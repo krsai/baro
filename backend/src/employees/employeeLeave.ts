@@ -22,13 +22,19 @@ async function calendar(db:any,orgId:number,row:any,year:number){
  const holidays=await db.organizationHoliday.findMany({where:{orgId,holidayDate:{gte:year+'-01-01',lte:year+'-12-31'}},select:{holidayDate:true}});
  return {policy:normalizeEmployeePayTypePolicy(policies[0],payType),holidays:new Set(holidays.map((day:any)=>day.holidayDate))};
 }
+export function defaultAnnualLeaveDays(joinedAt:any,year:number){
+ const joined=employmentDateKey(joinedAt);
+ if(!joined)return 12;
+ const joinedYear=Number(joined.slice(0,4));
+ return year<joinedYear?0:year===joinedYear?12-Number(joined.slice(5,7)):12;
+}
 export async function employeeLeaveBalance(db:any,orgId:number,id:number,year:number){
  const row=await employee(db,orgId,id),schedule=await calendar(db,orgId,row,year);
  const grants=await db.$queryRawUnsafe('SELECT * FROM "EmployeeLeaveGrant" WHERE "orgId"=$1 AND "employeeId"=$2 AND "year"=$3 ORDER BY "createdAt" DESC',orgId,id,year);
  const leaves=await db.$queryRawUnsafe('SELECT * FROM "EmployeeLeaveDay" WHERE "orgId"=$1 AND "employeeId"=$2 AND "leaveDate">=$3 AND "leaveDate"<=$4 ORDER BY "leaveDate" DESC,"createdAt" DESC',orgId,id,year+'-01-01',year+'-12-31');
  const counted=(entry:any)=>!entry.cancelledAt&&!schedule.holidays.has(entry.leaveDate)&&isPolicyWorkday(entry.leaveDate,schedule.policy);
  const approved=await db.workTimeDay.findMany({where:{orgId,workDate:{startsWith:year+'-'},request:{employeeId:id,status:'APPROVED',cancelsRequestId:null,kind:{in:['ANNUAL','ANNUAL_AM','ANNUAL_PM']}}},select:{portion:true,workDate:true}});
- const granted=grants.length?grants.reduce((sum:number,entry:any)=>sum+entry.days,0):12;
+ const granted=grants.length?grants.reduce((sum:number,entry:any)=>sum+entry.days,0):defaultAnnualLeaveDays(row.joinedAt,year);
  const usage=new Map<string,number>();for(const day of approved)usage.set(day.workDate,(usage.get(day.workDate)||0)+Number(day.portion));
  for(const entry of leaves)if(entry.kind==='ANNUAL'&&counted(entry))usage.set(entry.leaveDate,Math.max(1,usage.get(entry.leaveDate)||0));
  const used=Array.from(usage.values()).reduce((sum,n)=>sum+Math.min(1,n),0);
@@ -44,8 +50,8 @@ export async function grantEmployeeLeave(db:any,orgId:number,id:number,actorId:n
   const balance=await employeeLeaveBalance(tx,orgId,id,input.year);
   if(input.expectedGranted!==undefined&&input.expectedGranted!==balance.granted)fail('LEAVE_RETRY_CONFLICT',409);
   const remainingAfter=!balance.grants.length&&input.expectedGranted===undefined?input.days-balance.used:balance.remaining+input.days;
-  if(remainingAfter<0)fail('LEAVE_INSUFFICIENT_BALANCE',409);
-  if(input.expectedGranted!==undefined&&!balance.grants.length)await tx.$executeRawUnsafe('INSERT INTO "EmployeeLeaveGrant" (id,"orgId","employeeId","year",days,reason,"clientKey","createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8)',randomUUID(),orgId,id,input.year,12,'Annual Leave Default',`annual-default-${id}-${input.year}`,actorId);
+  if(remainingAfter<Math.min(0,balance.remaining))fail('LEAVE_INSUFFICIENT_BALANCE',409);
+  if(input.expectedGranted!==undefined&&!balance.grants.length&&balance.granted!==0)await tx.$executeRawUnsafe('INSERT INTO "EmployeeLeaveGrant" (id,"orgId","employeeId","year",days,reason,"clientKey","createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8)',randomUUID(),orgId,id,input.year,balance.granted,'Annual Leave Default',`annual-default-${id}-${input.year}`,actorId);
   await tx.$executeRawUnsafe('INSERT INTO "EmployeeLeaveGrant" (id,"orgId","employeeId","year",days,reason,"clientKey","createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8)',randomUUID(),orgId,id,input.year,input.days,input.reason.trim(),input.clientKey,actorId);
   return employeeLeaveBalance(tx,orgId,id,input.year);
  });
@@ -82,12 +88,19 @@ export async function cancelEmployeeLeave(db:any,orgId:number,id:number,actorId:
  });
 }
 export async function loadPayrollLeaves(db:any,orgId:number,month:string){
- const days=await db.workTimeDay.findMany({where:{orgId,workDate:{gte:month+'-01',lte:month+'-31'},request:{status:'APPROVED',cancelsRequestId:null,kind:{notIn:['OVERTIME','SPECIAL','BUSINESS_TRIP']}}},include:{request:{select:{employeeId:true,kind:true}}}});
+ // Sick leave excuses absence; it does not create paid leave without a pay policy.
+ const days=await db.workTimeDay.findMany({where:{orgId,workDate:{gte:month+'-01',lte:month+'-31'},request:{status:'APPROVED',cancelsRequestId:null,kind:{notIn:['OVERTIME','SPECIAL','BUSINESS_TRIP','SICK']}}},include:{request:{select:{employeeId:true,kind:true}}}});
  return days.map((d:any)=>({employeeId:d.request.employeeId,leaveDate:d.workDate,kind:d.request.kind,portion:Number(d.portion)}));
 }
 export async function assertCompanyLeaveBalances(db:any,orgId:number){
  const groups=await db.$queryRawUnsafe('SELECT DISTINCT "employeeId",left("leaveDate",4)::integer AS year FROM "EmployeeLeaveDay" WHERE "orgId"=$1 AND kind=$2 AND "cancelledAt" IS NULL',orgId,'ANNUAL');
- for(const group of groups)if((await employeeLeaveBalance(db,orgId,group.employeeId,group.year)).remaining<0)fail('LEAVE_INSUFFICIENT_BALANCE',409);
+ for(const group of groups){
+  const balance=await employeeLeaveBalance(db,orgId,group.employeeId,group.year);if(balance.remaining>=0)continue;
+  // A calendar save must preserve explicitly admin-approved excess leave as well.
+  const approved=await db.workTimeDay.findMany({where:{orgId,workDate:{startsWith:group.year+'-'},request:{employeeId:group.employeeId,status:'APPROVED',cancelsRequestId:null,kind:{in:['ANNUAL','ANNUAL_AM','ANNUAL_PM']}}},include:{request:{include:{steps:true,decisions:true}}}});
+  const authorized=approved.filter((d:any)=>d.request.policy?.leavePolicyVersion==='20261129'&&d.request.decisions.some((decision:any)=>decision.decision==='APPROVED'&&d.request.steps.some((step:any)=>step.position===decision.position&&step.role==='ADMIN'&&step.employeeId===decision.actorId))).reduce((sum:number,d:any)=>sum+Number(d.portion),0);
+  if(balance.remaining+authorized<0)fail('LEAVE_INSUFFICIENT_BALANCE',409);
+ }
 }
 export function registerEmployeeLeaveRoutes(app:any,db:any,gates:any){
  const route=(method:string,path:string,action:any)=>app[method](path,async(req:any,res:any)=>{

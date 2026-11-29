@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+const require=createRequire(import.meta.url);
+const {createEvidenceSource}=require('../backend/dist/services/evidenceSources');
+const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
+const {normalizeDocumentEvidence}=require('../backend/dist/services/documentEvidence');
+const {requestExpenseDeletion,decideExpenseDeletion}=require('../backend/dist/services/expenseDeletion');
+test('split metadata survives normalization and rejects missing, repeated or imprecise allocations',()=>{
+ const file={path:'/evidence/invoice.pdf',reference:'INV',sourceId:randomUUID(),allocationAmount:'800'};
+ assert.deepEqual(normalizeDocumentEvidence([file]),[file]);
+ for(const allocationAmount of ['','0','-1','1.00001'])assert.throws(()=>normalizeDocumentEvidence([{...file,allocationAmount}]),/EVIDENCE_SOURCE_INVALID/);
+ assert.throws(()=>normalizeDocumentEvidence([file,{...file,reference:'other'}]),/EVIDENCE_SOURCE_INVALID/);
+});
+test('one 1000 source supports 800 and 200 expenses, exact totals, retry, company isolation and rollback',async()=>{
+ const f=await changeApprovalFixture();try{
+ const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id;
+ const input={path:'/evidence/split.pdf',reference:'SUP-1000',currency:'USD',total:'1000'};
+ const source=await createEvidenceSource(db,org,actor,input);
+ assert.equal((await createEvidenceSource(db,org,actor,input)).id,source.id);
+ await assert.rejects(()=>createEvidenceSource(db,org,actor,{...input,total:'1001'}),/EVIDENCE_SOURCE_CHANGED/);
+ const body=amount=>({partnerOrgId:s.vendor.id,remark:'Split expense',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[{path:source.path,reference:source.reference,sourceId:source.id,allocationAmount:amount}],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:amount,vatRate:'0',details:{}}]});
+ const first=body('800');
+ const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,first));
+ assert.equal((await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,first))).id,doc.id);
+ assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'800.0000');
+ await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body('201'))),/EVIDENCE_SOURCE_EXCEEDED/);
+ const mismatch=body('200');mismatch.items[0].unitPrice='199';
+ await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,mismatch)),/EVIDENCE_SOURCE_TOTAL_MISMATCH/);
+ const wrong=body('200');wrong.evidenceFiles[0].path='/evidence/other.pdf';
+ await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,wrong)),/EVIDENCE_SOURCE_SCOPE/);
+ const untracked=body('1');delete untracked.evidenceFiles[0].sourceId;delete untracked.evidenceFiles[0].allocationAmount;
+ await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,untracked)),/EVIDENCE_SOURCE_SCOPE/);
+ const last=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body('200')));
+ assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'1000.0000');
+ await assert.rejects(()=>db.$executeRawUnsafe('UPDATE "EvidenceSource" SET used=0 WHERE id=$1',source.id),/EVIDENCE_SOURCE_IMMUTABLE/);
+ const deletion=await requestExpenseDeletion(db,org,s.people.admin.id,last.id,{version:last.version,reason:'Duplicate registration',clientKey:randomUUID()});
+ await decideExpenseDeletion(db,org,s.people.admin.id,deletion.id,{decision:'APPROVED'});
+ assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'800.0000');
+ assert.equal((await db.expenseRequest.findUnique({where:{id:last.id}})).evidenceFiles[0].allocationAmount,'200');
+ await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body('200')));
+ const sql=readFileSync('backend/prisma/migrations/20261129010000_evidence_split_usage/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
+ assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'1000.0000');
+ const otherSet=await db.employeeGradeSet.create({data:{orgId:s.other.id,code:'OTHER',name:'Grades'}});
+ const grade=await db.employeeGrade.create({data:{orgId:s.other.id,setId:otherSet.id,code:'ADMIN',name:'Admin',nameKo:'Admin',nameEn:'Admin',nameVi:'Admin',sortOrder:0}});
+ const otherActor=await db.employee.create({data:{orgId:s.other.id,gradeId:grade.id,name:'Other',email:randomUUID()+'@test.test',orgRole:'ADMIN',status:'ACTIVE'}});
+ const other=await createEvidenceSource(db,s.other.id,otherActor.id,input);
+ assert.notEqual(other.id,source.id);
+ }finally{await f.close();}
+});

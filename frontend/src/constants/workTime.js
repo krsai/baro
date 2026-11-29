@@ -8,4 +8,19 @@ const leaveRequestText={
  en:{HALF_DAY:'Half Day',BUSINESS_TRIP:'Business Trip',date:'Date',halfPeriod:'Morning / Afternoon',morning:'Morning',afternoon:'Afternoon',annualManage:'Annual Leave',annualDays:'Annual Leave Days',year:'Year',granted:'Granted Days',used:'Used Days',close:'Close'},
  vi:{HALF_DAY:'Nghỉ Nửa Ngày',BUSINESS_TRIP:'Công Tác',date:'Ngày',halfPeriod:'Sáng / Chiều',morning:'Sáng',afternoon:'Chiều',annualManage:'Quản Lý Phép Năm',annualDays:'Số Ngày Phép Năm',year:'Năm',granted:'Phép Được Cấp',used:'Phép Đã Dùng',close:'Đóng'},
 };
-for(const language of Object.keys(leaveRequestText))Object.assign(workTimeText[language],leaveRequestText[language]);
+const medicalLeaveText={
+ ko:{SICK:'병가',certificate:'본인 명의 병원 발급 증명서',patientName:'환자 이름',hospital:'발급 병원',issuedDate:'증명서 발급일',certificateConfirm:'첨부한 서류가 해당 직원 본인 명의로 병원에서 발급한 증명서임을 확인합니다.',adminReviewer:'추가 관리자 결재자 (연차 부족 또는 결재선 없는 병가)',shortageApproval:'연차 부족 신청 · 관리자 승인 필요',rules:'연차는 휴가 시작일 전까지 신청합니다. 병가는 본인 명의 병원 증명서를 첨부하면 사후 신청할 수 있습니다.'},
+ en:{SICK:'Sick Leave',certificate:'Hospital Certificate In The Employee’s Name',patientName:'Patient Name',hospital:'Issuing Hospital',issuedDate:'Certificate Issue Date',certificateConfirm:'I Confirm The Attached Certificate Was Issued By A Hospital In This Employee’s Name.',adminReviewer:'Additional Admin Reviewer (Insufficient Leave Or Sick Leave Without An Approval Line)',shortageApproval:'Insufficient Annual Leave · Admin Approval Required',rules:'Apply For Annual Leave Before Its Start Date. Sick Leave May Be Requested Afterwards With A Hospital Certificate In The Employee’s Name.'},
+ vi:{SICK:'Nghỉ Bệnh',certificate:'Giấy Chứng Nhận Bệnh Viện Mang Tên Nhân Viên',patientName:'Tên Bệnh Nhân',hospital:'Bệnh Viện Cấp',issuedDate:'Ngày Cấp Giấy',certificateConfirm:'Tôi Xác Nhận Giấy Đính Kèm Do Bệnh Viện Cấp Mang Tên Nhân Viên Này.',adminReviewer:'Quản Trị Viên Duyệt Bổ Sung (Thiếu Phép Hoặc Nghỉ Bệnh Chưa Có Luồng Duyệt)',shortageApproval:'Không Đủ Phép Năm · Cần Quản Trị Viên Duyệt',rules:'Đăng Ký Phép Năm Trước Ngày Bắt Đầu Nghỉ. Có Thể Đăng Ký Nghỉ Bệnh Sau Kỳ Nghỉ Với Giấy Bệnh Viện Mang Tên Nhân Viên.'},
+};
+const medicalLeaveErrors={
+ ko:{WORK_TIME_ADVANCE_REQUIRED:'연차·반차는 휴가 시작일 전까지 신청해야 합니다. 대리 신청도 가능합니다.',WORK_TIME_CERTIFICATE_REQUIRED:'해당 직원 본인 명의의 병원 증명서 첨부, 발급 병원·발급일 및 확인이 필요합니다.',WORK_TIME_ADMIN_REQUIRED:'연차 부족 또는 결재선 없는 병가에는 본인·신청자 외 활성 관리자를 추가 결재자로 선택하세요.'},
+ en:{WORK_TIME_ADVANCE_REQUIRED:'Annual And Half-Day Leave Must Be Requested Before The Start Date. Proxy Requests Are Allowed.',WORK_TIME_CERTIFICATE_REQUIRED:'Attach A Hospital Certificate In This Employee’s Name And Confirm Its Hospital And Issue Date.',WORK_TIME_ADMIN_REQUIRED:'Select An Active Admin Other Than The Employee Or Drafter For Insufficient Leave Or Sick Leave Without An Approval Line.'},
+ vi:{WORK_TIME_ADVANCE_REQUIRED:'Phải Đăng Ký Phép Năm Hoặc Nửa Ngày Trước Ngày Nghỉ. Có Thể Đăng Ký Thay.',WORK_TIME_CERTIFICATE_REQUIRED:'Đính Kèm Giấy Bệnh Viện Mang Tên Nhân Viên Và Xác Nhận Bệnh Viện Cùng Ngày Cấp.',WORK_TIME_ADMIN_REQUIRED:'Chọn Quản Trị Viên Đang Hoạt Động Khác Nhân Viên Và Người Lập Khi Thiếu Phép Hoặc Nghỉ Bệnh Chưa Có Luồng Duyệt.'},
+};
+for(const language of Object.keys(leaveRequestText)){
+ Object.assign(workTimeText[language],leaveRequestText[language],medicalLeaveText[language]);
+ Object.assign(workTimeText[language].errors,medicalLeaveErrors[language]);
+ workTimeText[language].certificateReview={ko:'병원 발급 증명서와 해당 직원 본인 명의를 확인했습니다.',en:'I Reviewed The Hospital Certificate And Verified This Employee’s Name.',vi:'Tôi Đã Kiểm Tra Giấy Bệnh Viện Và Xác Nhận Tên Nhân Viên.'}[language];
+ workTimeText[language].errors.WORK_TIME_CERTIFICATE_REVIEW_REQUIRED=workTimeText[language].certificateReview;
+}

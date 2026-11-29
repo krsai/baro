@@ -32,7 +32,7 @@ import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {shippingBillText} from '../constants/shippingBills';
 import {shippingOperationText} from '../constants/shippingOperations';
 import {freightText} from '../constants/freight';
-import {billHierarchy,initialBillData} from '../utils/shippingBillData.mjs';
+import {billHierarchy,initialBillData,usesForwarderParties} from '../utils/shippingBillData.mjs';
 
 export default function ShippingBills({job,orgId,languageCode,forwarder,branding,onBrandingSaved,partyMode,createHouseAfterMaster=false,onBeginHouse,onBillSaved,onBillSelected,onDirtyChange,onStateChange,onChanged,documentOnly=false,saveActionsTarget,initialBillId,initialKind,initialMasterId}){
  const t=shippingBillText[languageCode]||shippingBillText.en,dialogs=usePageDialogs();
@@ -49,7 +49,7 @@ export default function ShippingBills({job,orgId,languageCode,forwarder,branding
  const canEdit=job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED';
  const [chargeRevision,setChargeRevision]=useState(0);
  const chargesSaved=useCallback(()=>setChargeRevision(value=>value+1),[]);
- const current=draft||rows.find(row=>row.id===selected),forwarderPending=current?.kind==='MASTER'&&!current.version&&current.partyMode==='FORWARDER'&&!forwarder?.name;
+ const current=draft||rows.find(row=>row.id===selected),forwarderPending=current&&!current.version&&usesForwarderParties(job,current)&&!forwarder?.name;
  const discard=async()=>!dirty||await dialogs.confirm('',{purpose:'discard'});
  const choose=async row=>{if(busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain||row.id===selected&&!draft)return;if(!await discard())return;setDraft(null);setSelected(row.id);setError('');onBillSelected?.(row);};
 

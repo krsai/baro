@@ -5,16 +5,17 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {saveWorkTimePolicy:policy,submitWorkTimeRequest:submit,decideWorkTimeRequest:decide,readWorkTimeRequest:read,approvedWorkTime,workTimeAnnualBalance,registerWorkTimeRoutes}=require('../backend/dist/services/workTimeRequests');
+const {saveWorkTimePolicy:policy,submitWorkTimeRequest:submitAt,decideWorkTimeRequest:decide,readWorkTimeRequest:read,approvedWorkTime,workTimeAnnualBalance,registerWorkTimeRoutes}=require('../backend/dist/services/workTimeRequests');
+const submit=(db,o,a,input)=>submitAt(db,o,a,input,new Date('2026-01-01T00:00:00Z'));
 const {resolveSalaryAttendanceParameters:attendance}=require('../backend/dist/employees/salaryAttendanceParameters');
 const {loadPayrollLeaves,grantEmployeeLeave}=require('../backend/dist/employees/employeeLeave');
 const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
 
-test('leave API allows only annual and half days while preserving historical cancellation',async()=>{
+test('leave API allows annual, half days and evidenced sick leave while preserving historical cancellation',async()=>{
  const f=await fixture();try{
   const handlers={};const app=Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>{handlers[method+path]=handler;}]));
   registerWorkTimeRoutes(app,f.db,{requireOrgRole:async()=>({organization:{id:f.org}}),actorId:()=>f.worker.id});
-  const post=async body=>{let result;await handlers['post/work-time/requests']({body},{json:value=>{result=value;}});return result;};
+  const post=async body=>{body={...body,startDate:body.startDate.replace('2026-10-05','2030-10-07').replace('2026-10-06','2030-10-08').replace('2026-10-07','2030-10-09'),endDate:body.endDate.replace('2026-10-05','2030-10-07').replace('2026-10-06','2030-10-08').replace('2026-10-07','2030-10-09')};let result;await handlers['post/work-time/requests']({body},{json:value=>{result=value;}});return result;};
   for(const kind of ['OVERTIME','SPECIAL','PAID','UNPAID','BUSINESS_TRIP'])await assert.rejects(post(f.request({kind})),/WORK_TIME_INVALID_INPUT/);
   const annual=await post(f.request({kind:'ANNUAL',startDate:'2026-10-05',endDate:'2026-10-06'}));assert.equal(annual.days.length,2);
   for(const kind of ['ANNUAL_AM','ANNUAL_PM']){
@@ -24,6 +25,69 @@ test('leave API allows only annual and half days while preserving historical can
   await decide(f.db,f.org,f.p.senior.id,old.id,{revision:0,decision:'APPROVED',approvedMinutes:120});
   await decide(f.db,f.org,f.p.lead.id,old.id,{revision:1,decision:'APPROVED',approvedMinutes:120});
   const cancellation=await post(f.request({cancelsRequestId:old.id}));assert.equal(cancellation.cancelsRequestId,old.id);
+ }finally{await f.close();}
+});
+
+test('advance-only annual requests, proxy, admin shortage approval and retrospective medical certificates',async()=>{
+ const f=await fixture();try{
+  const {db,org,p,worker,request}=f,now=new Date('2026-11-03T02:00:00Z');
+  const annual=request({kind:'ANNUAL',startDate:'2026-11-03',endDate:'2026-11-03'});
+  await assert.rejects(submitAt(db,org,worker.id,annual,now),/WORK_TIME_ADVANCE_REQUIRED/);
+  await assert.rejects(submitAt(db,org,p.admin.id,{...annual,clientKey:randomUUID(),startDate:'2026-11-02'},now),/WORK_TIME_ADVANCE_REQUIRED/);
+  const future=await submitAt(db,org,p.admin.id,{...annual,clientKey:randomUUID(),startDate:'2026-11-04',endDate:'2026-11-04'},now);
+  assert.equal(future.drafterId,p.admin.id);assert.equal(future.employeeId,worker.id);
+  assert.equal((await submitAt(db,org,p.admin.id,{...annual,clientKey:future.clientKey,startDate:'2026-11-04',endDate:'2026-11-04'},new Date('2026-11-05'))).id,future.id,'uncertain retries remain valid after the deadline');
+  const file=await db.evidenceAttachment.create({data:{id:randomUUID(),orgId:org,createdByEmployeeId:worker.id,purpose:'SICK_LEAVE',status:'READY',readyAt:now,originalFileName:'hospital.pdf',contentType:'application/pdf',byteSize:1,sha256:'a'.repeat(64),storageRoot:'https://nas.invalid/company',storageKey:randomUUID()}});
+  const sick=request({kind:'SICK',startDate:'2026-10-05',endDate:'2026-10-06',attachmentIds:[file.id],medicalCertificate:{patientName:worker.name,hospital:'Hospital',issuedDate:'2026-11-02',confirmed:true}});
+  await assert.rejects(submitAt(db,org,worker.id,{...sick,clientKey:randomUUID(),attachmentIds:[]},now),/WORK_TIME_CERTIFICATE_REQUIRED/);
+  await assert.rejects(submitAt(db,org,worker.id,{...sick,clientKey:randomUUID(),medicalCertificate:{...sick.medicalCertificate,patientName:'Other Person'}},now),/WORK_TIME_CERTIFICATE_REQUIRED/);
+  await assert.rejects(submitAt(db,org,p.admin.id,{...sick,clientKey:randomUUID()},now),/WORK_TIME_CERTIFICATE_REQUIRED/);
+  let row=await submitAt(db,org,worker.id,sick,now);assert.equal(row.kind,'SICK');assert.equal(row.files.length,1);assert.equal(row.days.length,2);
+  assert.equal((await require('../backend/dist/services/employeeFeedbackAutomation').absenceFeedbackEvidence(db,org,worker.id,'2026-10-05','Asia/Ho_Chi_Minh',now)).state,'HOLD');
+  await decide(db,org,p.senior.id,row.id,{revision:0,decision:'APPROVED'});
+  await assert.rejects(decide(db,org,p.lead.id,row.id,{revision:1,decision:'APPROVED'}),/WORK_TIME_CERTIFICATE_REVIEW_REQUIRED/);
+  row=await decide(db,org,p.lead.id,row.id,{revision:1,decision:'APPROVED',certificateReviewed:true});assert.equal(row.status,'APPROVED');
+  assert.equal(await workTimeAnnualBalance(db,org,worker.id,'2026'),12);
+  assert.equal((await require('../backend/dist/services/employeeFeedbackAutomation').absenceFeedbackEvidence(db,org,worker.id,'2026-10-05','Asia/Ho_Chi_Minh',now)).state,'EXCLUDED');
+  assert.equal((await loadPayrollLeaves(db,org,'2026-10')).length,0,'sick leave does not invent a paid leave policy');
+  await assert.rejects(db.evidenceAttachmentLink.deleteMany({where:{workTimeRequestId:row.id}}),/EVIDENCE_LINK_IMMUTABLE/);
+  await assert.rejects(read(db,org,p.junior.id,row.id),/WORK_TIME_NOT_FOUND/);
+  const routes=new Map();let viewerId=p.junior.id;
+  require('../backend/dist/services/evidenceAttachments').registerEvidenceAttachmentRoutes({get:(path,handler)=>routes.set(path,handler),post:()=>{}},db,{requireOrgRole:async()=>({organization:f.s.company}),actorId:()=>viewerId,canAccess:async()=>true});
+  const content=routes.get('/evidence-attachments/:id/content'),response={setHeader(){},json(){}};
+  await assert.rejects(content({params:{id:file.id}},response),/EVIDENCE_FILE_NOT_FOUND/,'unrelated accountants cannot open medical certificates');
+  const oldConfig=process.env.EVIDENCE_NAS_COMPANIES_JSON;delete process.env.EVIDENCE_NAS_COMPANIES_JSON;
+  try{for(const id of [worker.id,p.senior.id,p.lead.id,p.admin.id]){viewerId=id;await assert.rejects(content({params:{id:file.id}},response),/EVIDENCE_STORAGE_NOT_CONFIGURED/,'subject and authorized reviewers reach storage only after file authorization');}}
+  finally{if(oldConfig===undefined)delete process.env.EVIDENCE_NAS_COMPANIES_JSON;else process.env.EVIDENCE_NAS_COMPANIES_JSON=oldConfig;}
+  const sql=readFileSync('backend/prisma/migrations/20261129030000_leave_policy_medical/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
+  assert.equal((await read(db,org,worker.id,row.id)).files.length,1);
+  await policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]});
+  await grantEmployeeLeave(db,org,worker.id,p.admin.id,{year:2026,days:1,reason:'Limited allowance',clientKey:randomUUID()});
+  const excess=await submitAt(db,org,worker.id,request({policyRevision:2,kind:'ANNUAL',startDate:'2026-11-05',endDate:'2026-11-06'}),now);
+  assert.equal(excess.status,'PENDING');assert.deepEqual(excess.steps.map(s=>s.employeeId),[p.admin.id]);assert.equal(excess.policy.shortageRequested,true);
+  await decide(db,org,p.admin.id,excess.id,{revision:0,decision:'APPROVED'});
+  assert.equal(await workTimeAnnualBalance(db,org,worker.id,'2026'),-1);
+  await db.$executeRawUnsafe('INSERT INTO "EmployeeLeaveDay"(id,"orgId","employeeId","leaveDate",kind,reason,"clientKey","requestHash","createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',randomUUID(),org,worker.id,'2026-09-01','ANNUAL','Preserved legacy leave',randomUUID(),'legacy-hash',p.admin.id);
+  await require('../backend/dist/employees/employeeLeave').assertCompanyLeaveBalances(db,org);
+  const corrected=await grantEmployeeLeave(db,org,worker.id,p.admin.id,{year:2026,days:1,expectedGranted:1,reason:'Partial correction of approved excess',clientKey:randomUUID()});
+  assert.equal(corrected.remaining,-1,'an administrator can replenish part of an approved deficit');
+  const {absenceFeedbackEvidence,runFeedbackAutomation,saveFeedbackAutomation}=require('../backend/dist/services/employeeFeedbackAutomation');
+  const {saveEmployeeFeedback}=require('../backend/dist/services/employeeFeedback');
+  const checkAt=new Date('2030-10-08T03:00:00Z'),zone='Asia/Ho_Chi_Minh';
+  assert.equal((await absenceFeedbackEvidence(db,org,worker.id,'2030-10-07',zone,checkAt)).state,'HOLD','missing attendance is not proof of absence');
+  const factory=await db.factory.create({data:{orgId:org,name:'Absence verification'}});
+  const entry=await db.attendanceEntry.create({data:{orgId:org,factoryId:factory.id,workerId:worker.id,workDate:'2030-10-07',workedSeconds:0}});
+  assert.equal((await absenceFeedbackEvidence(db,org,worker.id,'2030-10-07',zone,checkAt)).submittedAt,null);
+  await saveFeedbackAutomation(db,org,p.admin.id,{version:0,enabled:true},new Date('2030-10-06T00:00:00Z'));
+  await saveEmployeeFeedback(db,org,p.admin.id,'rules',randomUUID(),{version:0,employeeId:worker.id,factoryId:null,definition:{name:'Unauthorized Absence',kind:'WARNING',task:'UNAUTHORIZED_ABSENCE',timeZone:zone,effectiveFrom:'2030-10-07',dueAfterDays:1,deadlineTime:'09:00',threshold:1,weekdays:[1,2,3,4,5],message:'Unauthorized absence: {workDate}',automaticDelivery:true}});
+  const gates={canAccess:async()=>true,industryFeatures:async()=>['EMPLOYEE_SYSTEM','DASHBOARD','WORK_TIME']};
+  await runFeedbackAutomation(db,gates,checkAt);await runFeedbackAutomation(db,gates,checkAt);
+  const deliveries=await db.$queryRawUnsafe('SELECT * FROM "EmployeeFeedbackDelivery" WHERE "orgId"=$1',org);
+  assert.equal(deliveries.length,1);assert.equal(deliveries[0].employeeId,worker.id);assert.deepEqual(deliveries[0].evidence.source.sourceIds,[String(entry.id)]);
+  await db.attendanceEntry.update({where:{id:entry.id},data:{workedSeconds:null,clockIn:'08:00'}});
+  assert.equal((await absenceFeedbackEvidence(db,org,worker.id,'2030-10-07',zone,checkAt)).state,'HOLD','incomplete punches are held');
+  await db.attendanceEntry.update({where:{id:entry.id},data:{workedSeconds:3600,clockOut:'09:00'}});
+  assert.ok((await absenceFeedbackEvidence(db,org,worker.id,'2030-10-07',zone,checkAt)).submittedAt);
  }finally{await f.close();}
 });
 
@@ -150,7 +214,8 @@ test('half-day annual leave, pending reservations, balance at final approval and
   const pm=await submit(db,org,worker.id,leave('ANNUAL_PM'));await decide(db,org,p.senior.id,pm.id,{revision:0,decision:'APPROVED'});await decide(db,org,p.lead.id,pm.id,{revision:1,decision:'APPROVED'});
   assert.equal(await workTimeAnnualBalance(db,org,worker.id,'2026'),0);
   const next=await submit(db,org,worker.id,request({kind:'ANNUAL',startDate:'2026-10-06',endDate:'2026-10-06'}));await decide(db,org,p.senior.id,next.id,{revision:0,decision:'APPROVED'});
-  await assert.rejects(decide(db,org,p.lead.id,next.id,{revision:1,decision:'APPROVED'}),/WORK_TIME_LEAVE_BALANCE/);assert.equal((await read(db,org,worker.id,next.id)).decisions.length,1);
+  const pending=await decide(db,org,p.lead.id,next.id,{revision:1,decision:'APPROVED'});assert.equal(pending.status,'PENDING');assert.equal(pending.steps.at(-1).role,'ADMIN');
+  await decide(db,org,p.admin.id,next.id,{revision:2,decision:'APPROVED'});assert.equal(await workTimeAnnualBalance(db,org,worker.id,'2026'),-1);
   for(const seconds of [5*60,7.5*3600,9.5*3600])assert.equal(attendance({month:'2026-10',payType:'GENERAL',holidayDateKeys:[],attendanceEntries:[{workDate:'2026-10-05',workedSeconds:seconds}]}).ACTUAL_WORKDAYS,1);
   const holiday={month:'2026-10',payType:'GENERAL',holidayDateKeys:[],attendanceEntries:[{workDate:'2026-10-04',workedSeconds:12*3600}]};assert.equal(attendance(holiday).HOLIDAY_WORKDAYS,0);assert.equal(attendance({...holiday,approvedWork:[{workDate:'2026-10-04',kind:'SPECIAL',approvedMinutes:60}]}).HOLIDAY_WORKDAYS,1);
  }finally{await f.close();}

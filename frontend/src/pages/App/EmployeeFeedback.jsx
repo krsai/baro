@@ -60,7 +60,7 @@ function EmployeeFeedbackBody(){
   finally{if(transition.current===token)transition.current=null;}
  };
  const change=(key,value)=>{setDraft(current=>({...current,[key]:value}));setResult(null);};
- const field=(key,value)=>{const prop=category==='rules'?'definition':'content';setDraft(current=>({...current,[prop]:{...current[prop],[key]:value,...(category==='rules'&&key==='task'&&value==='OTHER'?{automaticDelivery:false}:{})}}));setResult(null);};
+ const field=(key,value)=>{const prop=category==='rules'?'definition':'content';setDraft(current=>({...current,[prop]:{...current[prop],[key]:value,...(category==='rules'&&key==='task'&&value==='OTHER'?{automaticDelivery:false}:{}),...(category==='rules'&&key==='task'&&value==='UNAUTHORIZED_ABSENCE'?{kind:'WARNING',threshold:1,dueAfterDays:1}:{})}}));setResult(null);};
  const save=async(state)=>{
   if(!draft||lock.current||loading||loadError)return;
   const orgId=activeOrgId,body=state?{...draft,state}:draft;lock.current=true;setSaving(true);
@@ -102,19 +102,19 @@ function EmployeeFeedbackBody(){
    detail={draft?<Paper variant="outlined" sx={{p:2,minWidth:0}}><Stack spacing={2}>
     {final&&<Chip label={t[draft.state]}/>}
     <SearchableSelect label={t.employee} options={people} getOptionDisabled={person=>person.status!==undefined&&person.status!=='ACTIVE'} value={people.find(person=>person.id===draft.employeeId)||null} getOptionLabel={person=>`${person.employeeNo||''} ${person.name}`} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={busy||final} onChange={(_event,value)=>change('employeeId',value?.id||null)} textFieldProps={{size:'small',required:true}}/>
-    {options('kind',['WARNING','PRAISE'])}
+    {options('kind',category==='rules'&&values?.task==='UNAUTHORIZED_ABSENCE'?['WARNING']:['WARNING','PRAISE'])}
     {category==='rules'?<>
      <FormControlLabel label={t.ruleSwitch} control={<Checkbox checked={values.automaticDelivery===true} disabled={busy||values.task==='OTHER'} onChange={(_event,checked)=>field('automaticDelivery',checked)}/>}/>
      <TextField label={t.name} value={values.name} disabled={busy} onChange={event=>field('name',event.target.value)} size="small" required/>
-     {options('task',['WORK_LOG_ENTRY','LEDGER_ENTRY','OTHER'])}
+     {options('task',['WORK_LOG_ENTRY','LEDGER_ENTRY','UNAUTHORIZED_ABSENCE','OTHER'])}
      <SearchableSelect label={t.factory} options={factories} value={factories.find(factory=>factory.id===draft.factoryId)||null} getOptionLabel={factory=>factory.name} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={busy} onChange={(_event,value)=>change('factoryId',value?.id||null)} textFieldProps={{size:'small',required:values.task==='WORK_LOG_ENTRY'}}/>
      <TextField label={t.effectiveFrom} type="date" value={values.effectiveFrom} disabled={busy} onChange={event=>field('effectiveFrom',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:2}}>
-      <TextField label={t.dueAfterDays} type="number" value={values.dueAfterDays} disabled={busy} onChange={event=>field('dueAfterDays',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:0,max:30}}}/>
+      <TextField label={t.dueAfterDays} type="number" value={values.dueAfterDays} disabled={busy} onChange={event=>field('dueAfterDays',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:values.task==='UNAUTHORIZED_ABSENCE'?1:0,max:30}}}/>
       <TextField label={t.deadlineTime} type="time" value={values.deadlineTime} disabled={busy} onChange={event=>field('deadlineTime',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      </Box>
      {options('timeZone',['Asia/Ho_Chi_Minh','Asia/Seoul'])}
-     <TextField label={t.threshold} type="number" value={values.threshold} disabled={busy} onChange={event=>field('threshold',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:1,max:365}}}/>
+     <TextField label={t.threshold} type="number" value={values.threshold} disabled={busy||values.task==='UNAUTHORIZED_ABSENCE'} onChange={event=>field('threshold',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:1,max:365}}}/>
      <Box><Typography variant="body2">{t.weekdays}</Typography><Stack direction="row" useFlexGap flexWrap="wrap">{t.week.map((label,index)=><FormControlLabel key={index} label={label} control={<Checkbox checked={values.weekdays.includes(index)} disabled={busy} onChange={(_event,checked)=>field('weekdays',checked?[...values.weekdays,index]:values.weekdays.filter(day=>day!==index))}/>}/>)}</Stack></Box>
     </>:<>
      <TextField label={t.subject} value={values.subject} disabled={busy||final} onChange={event=>field('subject',event.target.value)} size="small" required/>

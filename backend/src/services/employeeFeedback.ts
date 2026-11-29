@@ -21,8 +21,9 @@ async function employee(db:any,orgId:number,id:any){
 export function feedbackRuleInput(input:any){
  if(input?.automaticDelivery!==undefined&&typeof input.automaticDelivery!=='boolean')fail(400,'FEEDBACK_INVALID');
  if(input?.automaticDelivery===true&&input?.task==='OTHER')fail(400,'FEEDBACK_AUTOMATION_UNSUPPORTED');
- if(!text(input?.name,160)||!['WARNING','PRAISE'].includes(input?.kind)||!['WORK_LOG_ENTRY','LEDGER_ENTRY','OTHER'].includes(input?.task)||!['Asia/Ho_Chi_Minh','Asia/Seoul'].includes(input?.timeZone)||!date(input?.effectiveFrom)||!integer(input?.dueAfterDays,0,30)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(input?.deadlineTime)||!integer(input?.threshold,1,365)||!text(input?.message,4000))fail(400,'FEEDBACK_INVALID');
+ if(!text(input?.name,160)||!['WARNING','PRAISE'].includes(input?.kind)||!['WORK_LOG_ENTRY','LEDGER_ENTRY','UNAUTHORIZED_ABSENCE','OTHER'].includes(input?.task)||!['Asia/Ho_Chi_Minh','Asia/Seoul'].includes(input?.timeZone)||!date(input?.effectiveFrom)||!integer(input?.dueAfterDays,0,30)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(input?.deadlineTime)||!integer(input?.threshold,1,365)||!text(input?.message,4000))fail(400,'FEEDBACK_INVALID');
  if(!Array.isArray(input.weekdays)||!input.weekdays.length||input.weekdays.some((day:any)=>!integer(day,0,6))||new Set(input.weekdays).size!==input.weekdays.length)fail(400,'FEEDBACK_INVALID');
+ if(input.task==='UNAUTHORIZED_ABSENCE'&&(input.kind!=='WARNING'||input.threshold!==1||input.dueAfterDays<1))fail(400,'FEEDBACK_INVALID');
  return {name:input.name.trim(),kind:input.kind,task:input.task,timeZone:input.timeZone,effectiveFrom:input.effectiveFrom,dueAfterDays:input.dueAfterDays,deadlineTime:input.deadlineTime,threshold:input.threshold,weekdays:[...input.weekdays].sort(),message:input.message.trim(),automaticDelivery:input.automaticDelivery===true};
 }
 

@@ -1,5 +1,7 @@
+import DocumentItemsSection from '../../components/DocumentItemsSection';
 import {getRowActionsLabel} from '../../constants/rowActions';
 import DocumentEvidenceFiles from '../../components/DocumentEvidenceFiles';
+import {evidenceSplitError} from '../../constants/evidenceSplit';
 import {validDocumentEvidence,documentEvidenceText} from '../../utils/documentEvidence.mjs';
 import LocalizedDateField from '../../components/LocalizedDateField';
 import {accountingRemarkText} from '../../constants/accountingRemark';
@@ -113,7 +115,7 @@ export default function TransactionRequestEntry() {
         }
         return loaded;
       }) : Promise.resolve(null),
-      ...(!editing&&shippingChargeId?[requestJSON('/shipping-requests/charge-sources/'+encodeURIComponent(shippingChargeId)+query,{skipCache:true}).then(charge=>{if(charge.direction!=='PURCHASE')throw new Error('SHIPPING_CHARGE_DOCUMENT_SCOPE');if(alive&&!shippingSource.current){shippingSource.current=charge;const seeded={...newDocument(),partnerOrgId:charge.partyId||'',remark:charge.description,items:[{...newExpenseLine(),currency:charge.currencyCode,quantity:charge.quantity,unitPrice:charge.unitPrice,details:{reference:charge.jobNumber}}]};setForm(seeded);setInitialSnapshot(documentSnapshot(seeded));}return charge;})]:[]),
+      ...(!editing&&shippingChargeId?[requestJSON('/shipping-requests/charge-sources/'+encodeURIComponent(shippingChargeId)+query,{skipCache:true}).then(charge=>{if(charge.direction!=='PURCHASE')throw new Error('SHIPPING_CHARGE_DOCUMENT_SCOPE');if(alive&&!shippingSource.current){shippingSource.current=charge;const seeded={...newDocument(),partnerOrgId:charge.partyId||'',evidenceFiles:charge.evidenceFiles||[],originalEvidenceFiles:charge.evidenceFiles||[],remark:charge.description,items:(charge.items||[{quantity:charge.quantity,unitPrice:charge.unitPrice}]).map(item=>({...newExpenseLine(),currency:charge.currencyCode,description:item.description||'',quantity:item.quantity,unitPrice:item.unitPrice,details:{reference:charge.jobNumber}}))};setForm(seeded);setInitialSnapshot(documentSnapshot(seeded));}return charge;})]:[]),
     ])
       .then(([partners,codes,settings,orders,units,loaded]) => { if (alive) {
         if (loaded?.partner && !partners.some(row=>row.id===loaded.partner.id)) partners=[...partners,{...loaded.partner,isActive:false}];
@@ -227,6 +229,7 @@ export default function TransactionRequestEntry() {
       if ([400,403,404,409,422].includes(failure.status)) {
         setSubmission(null);
         const code=failure.details?.error || failure.message, line=String(code).match(/^EXPENSE_LINE:(\d+):(.+)$/);
+        if(evidenceSplitError(code,languageCode)){setError(evidenceSplitError(code,languageCode));return;}
         if((line?.[2]||code)==='MATERIAL_ITEM_REQUIRED'){setError((materialItemText[languageCode]||materialItemText.en).required);return;}
         if((line?.[2]||code)==='INVALID_MATERIAL_ITEM'){setError((materialItemText[languageCode]||materialItemText.en).changed);return;}
         if((changeApprovalText[languageCode]||changeApprovalText.en)[code]){setError((changeApprovalText[languageCode]||changeApprovalText.en)[code]);return;}
@@ -277,9 +280,8 @@ export default function TransactionRequestEntry() {
           <LocalizedDateField data-entry-field="date" fullWidth size="small" type="date" label={(cashScheduleText[languageCode]||cashScheduleText.en).payment} value={form.scheduledPaymentDate||''} disabled={disabled||form.paidCorrectionOnly} slotProps={{inputLabel:{shrink:true}}} onChange={event=>update({scheduledPaymentDate:event.target.value})}/>
           </Stack>
         </DocumentEntryHeader>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}><Typography variant="subtitle2">{lookup.details} · {form.items.length} {labels.count}</Typography>{loading && <CircularProgress size={20} />}</Stack>
         <DocumentEvidenceFiles orgId={activeOrgId} purpose="EXPENSE" onBusyChange={setAttachmentBusy} value={form.evidenceFiles||[]} previous={form.originalEvidenceFiles||[]} onChange={evidenceFiles=>update({evidenceFiles})} disabled={disabled} languageCode={languageCode} managementNumber={form.managementNumber}/>
-        <DragDropContext onBeforeCapture={() => {
+        <DocumentItemsSection languageCode={languageCode} count={form.items.length}><DragDropContext onBeforeCapture={() => {
           dragColumnWidths.current = Array.from(tableContainerRef.current?.querySelector('[data-testid="expense-line"]')?.cells || []).map(cell => cell.getBoundingClientRect().width);
         }} onDragEnd={reorderLines}>
           <Droppable droppableId="expense-items" isDropDisabled={disabled}>{provided => (
@@ -294,7 +296,7 @@ export default function TransactionRequestEntry() {
               {provided.placeholder}
             </Table></TableContainer>
           )}</Droppable>
-        </DragDropContext>
+        </DragDropContext></DocumentItemsSection>
         <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'minmax(0,1fr) 360px'},gap:3,p:3,bgcolor:'grey.50'}} data-testid="expense-summary">
           <TextField fullWidth multiline minRows={4} required={!form.paidCorrectionOnly} error={validationAttempt>0&&!form.paidCorrectionOnly&&!remarkValid} placeholder={(accountingRemarkText[languageCode]||accountingRemarkText.en).hint} label={header.remark} value={form.remark || ''} disabled={disabled||form.paidCorrectionOnly} inputProps={{maxLength:500}} onChange={event=>update({remark:event.target.value})} sx={{height:'100%','& .MuiInputBase-root':{height:'100%',alignItems:'flex-start'},'& textarea':{height:'100% !important',overflow:'auto !important'}}}/>
         <Stack alignItems="flex-end" spacing={1} data-testid="expense-totals" sx={{minWidth:0}}>

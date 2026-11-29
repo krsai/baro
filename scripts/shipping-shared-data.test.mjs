@@ -45,6 +45,14 @@ test('SR, waybill and BL common values synchronize atomically in both directions
   master=await saveJobBill(db,org,actor,job.id,{...master,data:{...master.data,shipper:'FORWARDER',cargo:'Custom Master'}},master.id);
   job=await read(db,'FreightJob',job.id);await patch({cargo:'Next Cargo',shipper:'SELLER\nNew Address'});
   master=await read(db,'FreightBill',master.id);assert.equal(master.data.shipper,'FORWARDER');
+  // Even identical text cannot make a forwarder Master a shipment party.
+  master=await saveJobBill(db,org,actor,job.id,{...master,data:{...master.data,shipper:sharedBillSource(job).shipper}},master.id);
+  const masterParty=master.data.shipper;
+  await patch({shipper:'SELLER\nHouse Address'});
+  master=await read(db,'FreightBill',master.id);
+  assert.equal(master.data.shipper,masterParty);
+  master=await saveJobBill(db,org,actor,job.id,{...master,data:{...master.data,shipper:'SELLER\nForwarder Address'}},master.id);
+  assert.equal((await read(db,'FreightJob',job.id)).data.shipper,'SELLER\nHouse Address');
   // Independent House quantities do not turn into shipment totals or sibling quantities.
   let second=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'H-2',masterId:master.id,data:{...sharedBillSource(job),quantity:'2'}});
   second=await saveJobBill(db,org,actor,job.id,{...second,data:{...second.data,quantity:'3'}},second.id);

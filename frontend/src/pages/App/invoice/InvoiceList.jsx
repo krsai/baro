@@ -1,4 +1,5 @@
-import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
+import FinancialRecordHeaders from '../../../components/FinancialRecordHeaders';
+import {TableActionsCell} from '../../../components/TableActions';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
 import {orderInvoiceNavigationText,getRowActionsLabel} from '../../../constants/rowActions';
 import {invoiceBillToName,invoiceListDescription,compactInvoiceList,invoiceListPresentationText} from '../../../utils/invoiceListPresentation.mjs';
@@ -104,7 +105,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     <Paper data-search-results variant="outlined" sx={{borderRadius:2,overflow:'hidden'}}>
     {error&&<Alert severity="error" action={<Button onClick={()=>setReload(v=>v+1)}>{common.retry}</Button>}>{error}</Alert>}
     <Box sx={{overflowX:'auto'}}><Table data-table-kind="records" data-table-layout="wide" size="small" sx={{minWidth:1340}}><TableHead><TableRow>
-      {[common.invoiceStatus,common.issuedDate,presentation.billTo,entry.codeDescription,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,workspace.currency,labels.statement,labels.received,labels.balance,bank.createdBy,getRowActionsLabel(languageCode)].map((label,index)=><TableActionsHeader languageCode={languageCode} when={index===10} key={index} data-table-actions={index===10?'':undefined} align={index>=6&&index<=8?'right':'left'} sx={{whiteSpace:'nowrap',...(index===1?{minWidth:110}:{})}}>{label}</TableActionsHeader>)}
+      <FinancialRecordHeaders languageCode={languageCode} columns={[common.invoiceStatus,common.issuedDate,presentation.billTo,entry.codeDescription,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,workspace.currency,labels.statement,labels.received,labels.balance,bank.createdBy,getRowActionsLabel(languageCode)].map((label,index)=>({label,numeric:index>=6&&index<=8,sx:{whiteSpace:'nowrap',...(index===1?{minWidth:110}:{})}}))}/>
     </TableRow></TableHead><RecordInteractionScope>
       {loading?<TableStatusRow colSpan={11} languageCode={languageCode} state="loading"/>:!issued.rows.length?<TableStatusRow colSpan={11} languageCode={languageCode} error={Boolean(error)} onRetry={()=>setReload(v=>v+1)}/>:issued.rows.map(row=><RecordRow key={row.id} data-cancelled={row.status==='CANCELLED'} hover  recordKey={row.id} onOpen={()=>navigateToPath('/invoices/'+encodeURIComponent(row.id))}  sx={{cursor:'pointer'}}><TableCell><StatusLabel tone={row.status==='ISSUED'?'blue':'gray'} label={{ISSUED:ui.issued,CANCELLED:ui.cancelled,SUPERSEDED:ui.superseded}[row.status]||row.status}/></TableCell>
         <TableCell sx={{whiteSpace:'nowrap'}}>{new Date(row.issuedAt).toLocaleDateString({ko:'ko-KR',vi:'vi-VN',en:'en-GB'}[languageCode]||'en-GB')}</TableCell>

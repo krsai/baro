@@ -1,3 +1,4 @@
+import {invoicePartyOrder} from './invoicePartyLayout.mjs';
 import {buildIssuedInvoicePrintHtml} from './issuedInvoicePrint.mjs';
 import {invoiceStyleRows} from './invoiceStyleRows.mjs';
 import {paymentAccountRows,paymentAccountSelections} from './invoicePaymentAccount.mjs';
@@ -49,7 +50,7 @@ export async function buildIssuedInvoiceExcel(invoice){
  cell(2,7,9,f.number,{bottom:'thin'});cell(2,10,12,f.date,{bottom:'thin'});
  for(let col=1;col<=12;col++)sheet.getCell(4,col).border={bottom:{style:'medium',color:{argb:ink}}};
  const addressHeight=Math.max(28,...[f.buyer,f.seller].map(p=>linesIn(p?.address,54)*13));
- for(const [offset,title,party] of [[0,'BILL TO',f.buyer||{}],[6,'SUPPLIER',f.seller||{}]]){
+ for(const [offset,title,party] of invoicePartyOrder.map((key,index)=>[index*6,key==='seller'?'SUPPLIER':'BILL TO',f[key]||{}])){
   cell(6,offset+1,offset+6,title,{bold:true,color:muted});
   label(7,offset+1,offset+4,'Company name');label(7,offset+5,offset+6,'Tax ID');
   cell(8,offset+1,offset+4,party.name,{bottom:'thin'});cell(8,offset+5,offset+6,party.taxId,{bottom:'thin'});
@@ -81,7 +82,6 @@ export async function buildIssuedInvoiceExcel(invoice){
  row+=1;
  if(invoice.status&&invoice.status!=='ISSUED'){cell(row,1,12,invoice.status,{bold:true,color:'A33939'});row++;}
  label(row++,1,12,'REMARK');cell(row,1,12,f.notes,{bottom:'thin'});sheet.getRow(row).height=Math.max(28,linesIn(f.notes,110)*13);row+=2;
- const summaryStart=row;
  label(row,1,6,'Bank / Payment instructions');
  let bankRow=row+1;
  const accounts=paymentAccountSelections(f);
@@ -111,7 +111,18 @@ export async function buildIssuedInvoiceExcel(invoice){
    if(order.vatRate!==undefined)amount(`VAT ${order.vatRate}%`,order.vatAmount);
   }amount('TOTAL',s.total,s.currencyCode,true);
  }
- const signatureRow=amountRow+2;
+ // Finish both columns before reserving the final page's signing block.
+ const printable=740,signatureHeight=137;
+ const signatureRow=Math.max(bankRow,amountRow)+2;
+ let used=0;
+ for(let r=1;r<signatureRow-1;r++){
+  const h=sheet.getRow(r).height||16;
+  if(used+h>printable){sheet.getRow(r-1).addPageBreak();used=0;}
+  used+=h;
+ }
+ if(used+signatureHeight+16>printable){sheet.getRow(signatureRow-2).addPageBreak();used=0;}
+ sheet.getRow(signatureRow-1).height=printable-used-signatureHeight;
+
  cell(signatureRow,7,12,f.seller?.name,{bold:true,align:'center'});
  sheet.mergeCells(signatureRow+1,7,signatureRow+7,12);
  // 7 x 15pt = 37mm of physical signing space before the caption.
@@ -120,10 +131,6 @@ export async function buildIssuedInvoiceExcel(invoice){
  sheet.getCell(signatureRow+8,7).border={top:{style:'thin',color:{argb:'94A3B8'}}};
  const lastRow=Math.max(bankRow,signatureRow+8);
  sheet.pageSetup.printArea=`A1:L${lastRow}`;
- // Keep the full payment/signature block together when item rows fill the page.
- const height=(from,to)=>Array.from({length:Math.max(0,to-from+1)},(_,i)=>sheet.getRow(from+i).height||16).reduce((a,b)=>a+b,0);
- const printable=740,used=height(1,summaryStart-1),remaining=printable-used%printable;
- if(used>printable||height(summaryStart,lastRow)>remaining)sheet.getRow(summaryStart-2).addPageBreak();
  return book;
 }
 

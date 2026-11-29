@@ -11,6 +11,9 @@ for(const kind of ['ORDER','GENERAL'])test(`${kind} workbook roundtrip preserves
  const sheet=loaded.getWorksheet('Invoice'),values=[];
  sheet.eachRow(row=>row.eachCell(c=>{if(!c.isMerged||c.master.address===c.address)values.push(c.value);}));
  assert.equal(sheet.pageSetup.paperSize,9);assert.equal(sheet.pageSetup.fitToWidth,1);assert.equal(sheet.pageSetup.fitToHeight,0);assert.match(sheet.pageSetup.printArea,/A1:L\d+/);
+ assert.equal(sheet.getCell('A6').value,'SUPPLIER');assert.equal(sheet.getCell('G6').value,'BILL TO');
+ assert.equal(sheet.getCell('A8').value,before.snapshot.fields.seller.name);assert.equal(sheet.getCell('G8').value,before.snapshot.fields.buyer.name);
+ assert.equal(sheet.getCell('A10').value,before.snapshot.fields.seller.address);assert.equal(sheet.getCell('G10').value,before.snapshot.fields.buyer.address);
  assert.equal(sheet.views[0].showGridLines,false);assert.equal(sheet.getCell('A10').alignment.wrapText,true);assert.ok(sheet.getRow(10).height>=28);
  for(const value of ['BARO GARMENT','Frozen Buyer',kind==='ORDER'?'26AW2\nFrozen shirt':'Frozen shirt','0012345678','0012345678901234567891','MB','Authorized signature / Company seal',before.snapshot.fields.notes])assert.ok(values.includes(value),value);
  assert.ok(values.includes(780));assert.ok(values.includes(1.3));
@@ -18,6 +21,15 @@ for(const kind of ['ORDER','GENERAL'])test(`${kind} workbook roundtrip preserves
  assert.deepEqual(invoice,before);
  const signature=values.indexOf('Authorized signature / Company seal');assert.ok(signature>0);
  let captionRow;sheet.eachRow(row=>{if(row.getCell(7).value==='Authorized signature / Company seal')captionRow=row.number;});
+ let finalPageHeight=0;
+ const printSheet=source.getWorksheet('Invoice');
+ const breaks=new Set(printSheet.rowBreaks.map(item=>item.id));
+ for(let r=1;r<=captionRow;r++){
+  finalPageHeight+=printSheet.getRow(r).height||16;
+  if(breaks.has(r)&&r<captionRow)finalPageHeight=0;
+ }
+ assert.ok(Math.abs(finalPageHeight-740)<0.1,'seal caption ends at final printable page bottom: '+finalPageHeight+' breaks '+JSON.stringify(sheet.rowBreaks));
+ assert.equal(Number(sheet.pageSetup.printArea.match(/L(\d+)/)[1]),captionRow);
  assert.ok(Array.from({length:7},(_,i)=>sheet.getRow(captionRow-1-i).height).reduce((a,b)=>a+b,0)>=105);
 });
 

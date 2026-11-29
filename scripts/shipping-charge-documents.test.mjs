@@ -17,9 +17,9 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',job.id);
-  const charge=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight Charge',currencyCode:'USD',quantity:'2',unitPrice:'10',amount:'20'};await saveShippingCharge(db,org,actor,job.id,input);return input;};
+  const charge=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight Charge',chargeDate:'2026-11-29',quantityUnit:'kg',evidenceFiles:[{path:'/evidence/freight.pdf',reference:'FRT-1'}],currencyCode:'USD',quantity:'2',unitPrice:'10',amount:'20'};await saveShippingCharge(db,org,actor,job.id,input);return input;};
   const ar=await charge('SALES'),ap=await charge('PURCHASE');
-  const source=await shippingChargeSource(db,org,actor,ar.id);assert.equal(source.jobId,job.id);assert.equal(source.partyId,s.vendor.id);assert.equal(source.invoiceDraftId,null);
+  const source=await shippingChargeSource(db,org,actor,ar.id);assert.equal(source.jobId,job.id);assert.equal(source.partyId,s.vendor.id);assert.equal(source.invoiceDraftId,null);assert.equal(source.chargeDate,'2026-11-29');assert.equal(source.quantityUnit,'kg');assert.deepEqual(source.evidenceFiles,ar.evidenceFiles);
   await assert.rejects(shippingChargeSource(db,s.other.id,actor,ar.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   const body={clientKey:randomUUID(),documentKind:'GENERAL',shippingChargeId:ar.id,shippingChargeVersion:1,buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{number:'',date:'2026-11-27',seller:{name:'Seller'},buyer:{name:'Buyer'},shipTo:'',shipmentDate:'',dueDate:'',incoterm:'',paymentTerms:'',bank:'',notes:''},percentages:{},settlements:{},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Freight Charge',unit:'',quantity:'2',unitPrice:'10',vatRate:'0',remark:''}]};
   await assert.rejects(saveInvoiceDraft(db,org,'actor',{...body,shippingChargeVersion:2}),/SHIPPING_CHANGED/);assert.equal(await db.invoiceDraft.count(),0);
@@ -40,6 +40,15 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   await saveShippingCharge(db,org,actor,job.id,{...ar2,version:1,description:'Revised Charge'});
   const recreated=await saveInvoiceDraft(db,org,'actor',{...body,clientKey:randomUUID(),shippingChargeId:ar2.id,shippingChargeVersion:2});assert.equal((await shippingChargeSource(db,org,actor,ar2.id)).invoiceDraftId,recreated.id);
   await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingChargeFinancialLink" SET "orgId"=$1 WHERE "chargeId"=$2',s.other.id,ar.id),/SHIPPING_CHARGE_CHANGED|SHIPPING_CHARGE_LINK_IMMUTABLE/);
+  const grouped={id:randomUUID(),direction:'PURCHASE',partyId:s.vendor.id,billId:null,description:'Trucking, Handling',currencyCode:'USD',chargeDate:'2026-11-29',quantity:null,unitPrice:null,quantityUnit:null,amount:'30',evidenceFiles:[{path:'/evidence/group-1.pdf',reference:'GROUP-1'},{path:'/evidence/group-2.pdf',reference:'GROUP-2'}],entryLines:[{id:randomUUID(),description:'Trucking',quantity:'2',unitPrice:'12.5',quantityUnit:'Trip'},{id:randomUUID(),description:'Handling',quantity:'1',unitPrice:'5',quantityUnit:'Job'}]};
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...grouped,amount:'31'}),/SHIPPING_INVALID/);
+  await saveShippingCharge(db,org,actor,job.id,grouped);
+  assert.equal((await saveShippingCharge(db,org,actor,job.id,{...grouped,version:1})).version,1);
+  const groupSource=await shippingChargeSource(db,org,actor,grouped.id);assert.equal(groupSource.items.length,2);assert.deepEqual(groupSource.evidenceFiles,grouped.evidenceFiles);
+  const groupExpense=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{shippingChargeId:grouped.id,shippingChargeVersion:1,partnerOrgId:s.vendor.id,automaticRequestDate:true,remark:'Two related items',clientKey:randomUUID(),evidenceFiles:groupSource.evidenceFiles,items:groupSource.items.map(item=>({transactionCodeId:s.code.id,currency:'USD',quantity:item.quantity,unitPrice:item.unitPrice,vatRate:'0',details:{reference:job.number}}))}));
+  assert.equal(groupExpense.items.length,2);assert.equal(groupExpense.evidenceFiles.length,2);assert.ok(groupExpense.items.every(item=>!item.details.evidenceFile));
+  assert.equal((await shippingChargeSource(db,org,actor,grouped.id)).expenseRequestId,groupExpense.id);
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...grouped,version:1,description:'Changed linked group'}),/SHIPPING_CHARGE_DOCUMENT_LINKED/);
   await db.employee.update({where:{id:actor},data:{status:'SUSPENDED'}});await assert.rejects(shippingChargeSource(db,org,actor,ar.id),/ACTIVE_EMPLOYEE_REQUIRED/);
  }finally{await f.close();}
 });

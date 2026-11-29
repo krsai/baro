@@ -217,6 +217,10 @@ model ShippingChargeDraft {
  partyId Int?
  quantity Decimal? @db.Decimal(20,4)
  unitPrice Decimal? @db.Decimal(24,4)
+ chargeDate String?
+ quantityUnit String?
+ evidenceFiles Json?
+ entryLines Json?
  sourceKind String @default("MANUAL")
  direction String
  description String
@@ -4005,6 +4009,7 @@ model WorkTimeRequest {
  drafter Employee @relation("WorkTimeDrafter",fields:[drafterId,orgId],references:[id,orgId],onDelete:Restrict,map:"WorkTimeRequest_drafter_fkey")
  original WorkTimeRequest? @relation("WorkTimeCancellation",fields:[cancelsRequestId,orgId],references:[id,orgId],onDelete:Restrict,map:"WorkTimeRequest_original_fkey")
  cancellations WorkTimeRequest[] @relation("WorkTimeCancellation")
+ files EvidenceAttachmentLink[]
  days WorkTimeDay[]
  steps WorkTimeStep[]
  decisions WorkTimeDecision[]
@@ -4199,7 +4204,31 @@ model EvidenceAttachment {
   @@unique([id,orgId],map:"EvidenceAttachment_scope_key")
   @@unique([storageRoot,storageKey],map:"EvidenceAttachment_storage_key")
 }
+// Composite company/actor/source FKs and split guards are installed by the evidence split migration.
+model EvidenceSource {
+ id String @id
+ orgId Int
+ createdByEmployeeId Int
+ path String
+ reference String @default("")
+ identityKey String
+ currency String
+ total Decimal @db.Decimal(24,4)
+ used Decimal @default(0) @db.Decimal(24,4)
+ createdAt DateTime @default(now())
+ @@unique([id,orgId],map:"EvidenceSource_scope_key")
+ @@unique([orgId,identityKey],map:"EvidenceSource_identity_key")
+}
+model EvidenceSourceUse {
+ sourceId String
+ orgId Int
+ requestId Int
+ amount Decimal @db.Decimal(24,4)
+ @@id([sourceId,requestId])
+}
 model EvidenceAttachmentLink {
+  workTimeRequestId String?
+  workTimeRequest WorkTimeRequest? @relation(fields:[workTimeRequestId,orgId],references:[id,orgId],onDelete:Restrict,map:"EvidenceLink_work_time_fkey")
   workReportId String?
   workReport WorkTaskReport? @relation(fields:[workReportId,orgId],references:[id,orgId],onDelete:Restrict,map:"EvidenceLink_work_report_fkey")
   id String @id

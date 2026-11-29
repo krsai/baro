@@ -9,9 +9,9 @@ import {ui} from '../theme/ui';
 import {keyboardAction} from '../utils/keyboardPolicy.mjs';
 
 // Shared presentation for lookup/preview and record managers. No implicit selection or save.
-export default function ListDetailDialog({title,titleActions,onNew,newLabel,newDisabled=false,search,tools,list,detail,detailTitle,detailActions,detailFooter,frameDetail=false,actions,contentRef,contentProps={},layoutProps={},listProps={},detailProps={},paperRef,slotProps={},maxWidth=false,...props}){
+export default function ListDetailDialog({title,titleActions,onNew,newLabel,newDisabled=false,search,tools,list,detail,detailTitle,detailActions,detailFooter,frameDetail=false,actions,contentRef,contentProps={},layoutProps={},listProps={},detailProps={},paperRef,slotProps={},maxWidth=false,documentLayout=false,...props}){
  const split=detail!==null&&detail!==undefined&&detail!==false;
- const paperSlot=ownerState=>{const paper=(typeof slotProps.paper==='function'?slotProps.paper(ownerState):slotProps.paper)||{};return {...paper,ref:paperRef||paper.ref,sx:[{width:maxWidth?undefined:split?ui.dialog.lookupDetailsWidth:ui.dialog.lookupWidth,height:ui.dialog.lookupHeight,maxWidth:maxWidth?undefined:'calc(100% - 32px)'},...(Array.isArray(paper.sx)?paper.sx:[paper.sx])]};};
+ const paperSlot=ownerState=>{const paper=(typeof slotProps.paper==='function'?slotProps.paper(ownerState):slotProps.paper)||{};return {...paper,ref:paperRef||paper.ref,sx:[{width:maxWidth?undefined:split?ui.dialog.lookupDetailsWidth:ui.dialog.lookupWidth,height:documentLayout?ui.dialog.documentHeight:ui.dialog.lookupHeight,maxWidth:maxWidth?undefined:'calc(100% - 32px)'},...(Array.isArray(paper.sx)?paper.sx:[paper.sx])]};};
  const navigateRecords=event=>{
   props.onKeyDownCapture?.(event);
   if(event.defaultPrevented||!event.currentTarget.contains(event.target))return;

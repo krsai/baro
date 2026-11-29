@@ -11,6 +11,9 @@ export function documentEvidence(document,legacy=[]){
 }
 export function validDocumentEvidence(items,previous=[]){
  const saved=new Set(previous.map(item=>JSON.stringify(item)));
+ if(!Array.isArray(items))return false;
+ const ids=items.filter(item=>item.sourceId).map(item=>item.sourceId);
+ if(new Set(ids).size!==ids.length||items.some(item=>(item.sourceId!==undefined||item.allocationAmount!==undefined)&&(!/^[-\w]{8,80}$/.test(item.sourceId||'')||typeof item.allocationAmount!=='string'||!/^\d{1,20}(\.\d{1,4})?$/.test(item.allocationAmount)||!/[1-9]/.test(item.allocationAmount))))return false;
  return Array.isArray(items)&&items.length<=50&&new Set(items.map(item=>JSON.stringify(item))).size===items.length&&items.every(item=>(nasEvidence(item)&&item.path.length<=500||validEvidencePath(item.path)||saved.has(JSON.stringify(item)))&&typeof item.reference==='string'&&item.reference.length<=500&&!/[\u0000-\u001f\u007f]/.test(item.reference));
 }
 export const normalizeEvidencePath=evidenceReference;

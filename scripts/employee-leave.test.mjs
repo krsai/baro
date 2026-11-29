@@ -45,6 +45,23 @@ test('employees default to twelve annual days and explicit adjustments are atomi
   assert.equal((await balance(db,1,1,2027)).granted,12);
  }finally{await pg.close();}
 });
+
+test('joining year excludes the joining month, expires yearly, and adjustment snapshots the prorated default',async()=>{
+ const {pg,db,query}=await fixture();try{
+  await query('UPDATE "Employee" SET "joinedAt"=$1 WHERE id=1','2026-07-01');
+  assert.equal((await balance(db,1,1,2025)).granted,0);
+  assert.equal((await balance(db,1,1,2026)).granted,5);
+  assert.equal((await balance(db,1,1,2027)).granted,12);
+  const input={year:2026,days:2,expectedGranted:5,reason:'Individual adjustment',clientKey:'prorated-adjust-0001'};
+  const adjusted=await grant(db,1,1,10,input);assert.equal(adjusted.granted,7);assert.equal(adjusted.grants.find(r=>r.reason==='Annual Leave Default').days,5);
+  assert.equal((await grant(db,1,1,10,input)).granted,7);
+  await query('UPDATE "Employee" SET "joinedAt"=$1 WHERE id=1','2026-12-15');
+  assert.equal((await balance(db,1,1,2026)).granted,7,'explicit grants stay immutable');
+  await query('UPDATE "Employee" SET "joinedAt"=$1 WHERE id=11','2026-12-15');
+  assert.equal((await balance(db,1,11,2026)).granted,0);
+  assert.equal((await grant(db,1,11,10,{...input,expectedGranted:0,clientKey:'zero-default-0001'})).granted,2);
+ }finally{await pg.close();}
+});
 test('company holiday overlap refunds annual days and a failed multi-day registration rolls back',async()=>{
  const {pg,db,query}=await fixture();try{
   await grant(db,1,1,10,{year:2026,days:2,reason:'Grant',clientKey:'grant-key-1001'});

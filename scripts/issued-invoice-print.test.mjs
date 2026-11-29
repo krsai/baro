@@ -81,3 +81,14 @@ test('print uses English for every UI language and keeps cancelled status visibl
  test('logo uses the issued snapshot only and signing space is separate from captions',()=>{
  for(const documentKind of ['GENERAL','ORDER']){const invoice=fixture();invoice.snapshot.documentKind=documentKind;invoice.logoDataUrl='https://example.com/live.png';let html=buildIssuedInvoicePrintHtml(invoice);assert.doesNotMatch(html,/<img /);invoice.snapshot.fields.logoDataUrl='data:image/png;base64,aGVsbG8=';html=buildIssuedInvoicePrintHtml(invoice);assert.match(html,/<img class="invoice-logo"/);assert.match(html,/<div class="invoice-signing-space"><\/div>/);invoice.snapshot.fields.logoDataUrl='https://example.com/external.png';assert.doesNotMatch(buildIssuedInvoicePrintHtml(invoice),/<img /);}
 });
+
+test('supplier precedes bill to in both issued layouts without rewriting snapshots',()=>{
+ for(const documentKind of ['ORDER','GENERAL']){
+  const invoice=fixture();invoice.snapshot.documentKind=documentKind;const before=structuredClone(invoice);
+  const html=buildIssuedInvoicePrintHtml(invoice);
+  assert.ok(html.indexOf('>SUPPLIER</h2>')<html.indexOf('>BILL TO</h2>'));
+  const parties=html.slice(html.indexOf('<div class="invoice-parties'));
+  assert.ok(parties.indexOf('Frozen seller')<parties.indexOf('Frozen buyer'));
+  assert.deepEqual(invoice,before);
+ }
+});

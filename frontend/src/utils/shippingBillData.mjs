@@ -2,6 +2,7 @@ import {billPortLabel} from './billPortLabel.mjs';
 import {shippingWorkData} from './shippingWorkData.mjs';
 export const billFields=['shipper','consignee','notify','deliveryAgent','vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','etd','eta','issueDate','issuePlace','marks','cargo','quantity','unit','weightKg','cbm','cbmFormula','freightTerms','billTo','incoterms','preCarriage','finalDestination','totalPackagesWords','revenueTons','rate','ratePer','prepaid','collect','freightPayableAt','originalCount','onBoardDate','releaseType','surrenderStatus','surrenderRequestedAt','surrenderConfirmedAt','surrenderReference','surrenderReason','logoDataUrl'];
 export const requiresBillHierarchy=job=>job?.service!=='EXPRESS'&&['SEA','AIR'].includes(job?.mode);
+export const usesForwarderParties=(job,bill)=>bill.kind==='MASTER'&&(bill.partyMode==='FORWARDER'||job.bills?.some(row=>row.kind==='HOUSE'&&!row.deletedAt));
 const routeFields=['vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','etd','eta'];
 export function initialBillData(job,bill,parent,forwarder){
  if(bill.version){const containers=shippingWorkData(job.data||{}).containers;return {...bill.data,...(bill.data?.containers===undefined&&containers&&!(bill.kind==='MASTER'&&bill.linkedJobCount>1)?{containers:structuredClone(containers)}:{})};}
@@ -21,7 +22,7 @@ export function initialBillData(job,bill,parent,forwarder){
  result.billTo=source.billTo||source.customer?.name||'';
  result.containers=structuredClone(source.containers||[]);
  if(parent)for(const key of routeFields)if(parent.data?.[key]!==undefined)result[key]=parent.data[key];
- if(!bill.version&&bill.kind==='MASTER'&&bill.partyMode==='FORWARDER'){
+ if(usesForwarderParties(job,bill)){
   const text=[forwarder?.name,forwarder?.address,[forwarder?.representative,forwarder?.phone,forwarder?.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n');
   for(const role of ['shipper','consignee','notify'])result[role]=text;
  }

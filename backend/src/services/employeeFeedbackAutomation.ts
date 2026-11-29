@@ -5,6 +5,8 @@ import {toDateKeyInTimeZone} from '../utils/atTrainingMonthKey';
 import {loadManagementPeriod} from '../factories/factoryManagementStart';
 import {feedbackRuleInput} from './employeeFeedback';
 import {runTaskReportWarnings} from './taskReports';
+import {normalizeEmployeePayTypePolicy,isPolicyWorkday} from '../employees/employeePayTypePolicy';
+import {resolveEmployeeEffectivePayType} from '../employees/employeeCompensation';
 
 const fail=(status:number,message:string):never=>{throw createHttpError(status,message);};
 const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
@@ -37,8 +39,26 @@ async function excluded(db:any,orgId:number,employeeId:number,date:string,rule:a
  if(!rule.weekdays.includes(new Date(date+'T00:00:00Z').getUTCDay())||p.joinedAt&&day(p.joinedAt,rule.timeZone)>date||p.leftAt&&day(p.leftAt,rule.timeZone)<date)return true;
  const rows=await db.$queryRawUnsafe(`SELECT 1 AS found FROM "OrganizationHoliday" WHERE "orgId"=$1 AND "holidayDate"=$3
  UNION ALL SELECT 1 FROM "EmployeeLeaveDay" WHERE "orgId"=$1 AND "employeeId"=$2 AND "leaveDate"=$3 AND "cancelledAt" IS NULL
- UNION ALL SELECT 1 FROM "WorkTimeDay" d JOIN "WorkTimeRequest" r ON r.id=d."requestId" AND r."orgId"=d."orgId" WHERE d."orgId"=$1 AND r."employeeId"=$2 AND d."workDate"=$3 AND r.status='APPROVED' AND r.kind IN ('ANNUAL','ANNUAL_AM','ANNUAL_PM','PAID','UNPAID') LIMIT 1`,orgId,employeeId,date);
+ UNION ALL SELECT 1 FROM "WorkTimeDay" d JOIN "WorkTimeRequest" r ON r.id=d."requestId" AND r."orgId"=d."orgId" WHERE d."orgId"=$1 AND r."employeeId"=$2 AND d."workDate"=$3 AND r.status='APPROVED' AND r.kind IN ('ANNUAL','ANNUAL_AM','ANNUAL_PM','PAID','UNPAID','SICK') LIMIT 1`,orgId,employeeId,date);
  return rows.length>0;
+}
+export async function absenceFeedbackEvidence(db:any,orgId:number,employeeId:number,date:string,zone:string,now=new Date()){
+ if(date>=day(now,zone))return {state:'HOLD',reason:'DAY_NOT_FINISHED'};
+ const employee=await db.employee.findFirst({where:{id:employeeId,orgId},include:{role:true}});
+ if(!employee)return {state:'HOLD',reason:'EMPLOYEE_NOT_FOUND'};
+ const payType=resolveEmployeeEffectivePayType(employee),saved=await db.employeePayTypePolicy.findFirst({where:{orgId,payType}});
+ if(!isPolicyWorkday(date,normalizeEmployeePayTypePolicy(saved,payType))||await db.organizationHoliday.findFirst({where:{orgId,holidayDate:date}}))return {state:'EXCLUDED'};
+ const leaves=await db.workTimeDay.findMany({where:{orgId,workDate:date,request:{employeeId,status:{in:['PENDING','APPROVED']},cancelsRequestId:null}},include:{request:{select:{id:true,kind:true,status:true,createdAt:true}}}});
+ if(leaves.some((d:any)=>d.request.kind==='SICK'&&d.request.status==='PENDING'))return {state:'HOLD',reason:'MEDICAL_REVIEW_PENDING'};
+ const excused=leaves.filter((d:any)=>d.request.kind==='SICK'||d.request.kind==='BUSINESS_TRIP'&&d.request.status==='APPROVED'||['ANNUAL','ANNUAL_AM','ANNUAL_PM','PAID','UNPAID'].includes(d.request.kind)&&day(d.request.createdAt,zone)<date);
+ if(excused.reduce((sum:number,d:any)=>sum+Number(d.portion),0)>=1)return {state:'EXCLUDED'};
+ const legacy=await db.$queryRawUnsafe('SELECT id FROM "EmployeeLeaveDay" WHERE "orgId"=$1 AND "employeeId"=$2 AND "leaveDate"=$3 AND "cancelledAt" IS NULL',orgId,employeeId,date);
+ if(legacy.length)return {state:'EXCLUDED'};
+ const entries=await db.attendanceEntry.findMany({where:{orgId,workerId:employeeId,workDate:date,managementExcluded:false},select:{id:true,workedSeconds:true,clockIn:true,clockOut:true,updatedAt:true}});
+ if(entries.some((d:any)=>Number(d.workedSeconds)>0))return {state:'VERIFIED',submittedAt:new Date(date+'T00:00:00+07:00'),sourceIds:entries.map((d:any)=>String(d.id)),actualActorId:employeeId};
+ // A missing punch or an incomplete clock pair is not proof of absence.
+ if(!entries.length||entries.some((d:any)=>d.workedSeconds!==0||d.clockIn||d.clockOut))return {state:'HOLD',reason:'ATTENDANCE_UNCONFIRMED'};
+ return {state:'VERIFIED',submittedAt:null,sourceIds:entries.map((d:any)=>String(d.id)),actualActorId:null};
 }
 export async function workLogFeedbackEvidence(db:any,orgId:number,ruleRow:any,date:string){
  const rows=await db.$queryRawUnsafe(`SELECT w.id,w."createdAt",w."createdByEmployeeId",(SELECT count(*)::int FROM "WorkLogWorkerReview" v WHERE v."workLogId"=w.id AND v."orgId"=w."orgId") AS reviews FROM "WorkLog" w WHERE w."orgId"=$1 AND w."factoryId"=$2 AND w."recordKind"='EMPLOYEE' AND w."workDate"=$3 AND COALESCE(w."coverageStartDate",w."workDate")=$3 AND COALESCE(w."coverageEndDate",w."workDate")=$3`,orgId,ruleRow.factoryId,date);
@@ -69,12 +89,12 @@ async function processRule(tx:any,r:any,policy:any,state:any,gates:any,now:Date)
  state.lastError=null;
  const rule=feedbackRuleInput(r.definition);
  const p=await person(tx,r.orgId,r.employeeId),authorizer=await person(tx,r.orgId,r.automationByEmployeeId,true),policyActor=await person(tx,r.orgId,policy.actorId,true);
- if(!await allowed(tx,gates,r.orgId,authorizer,'EMPLOYEE_SYSTEM')||!await allowed(tx,gates,r.orgId,policyActor,'EMPLOYEE_SYSTEM')||!await allowed(tx,gates,r.orgId,p,'DASHBOARD')||!await allowed(tx,gates,r.orgId,p,rule.task==='WORK_LOG_ENTRY'?'WORK_HISTORY':'BANK_LEDGER'))fail(403,'FEEDBACK_ACCESS_DENIED');
- const management=await loadManagementPeriod(tx,r.orgId,r.factoryId);
+ if(!await allowed(tx,gates,r.orgId,authorizer,'EMPLOYEE_SYSTEM')||!await allowed(tx,gates,r.orgId,policyActor,'EMPLOYEE_SYSTEM')||!await allowed(tx,gates,r.orgId,p,'DASHBOARD')||!await allowed(tx,gates,r.orgId,p,rule.task==='UNAUTHORIZED_ABSENCE'?'WORK_TIME':rule.task==='WORK_LOG_ENTRY'?'WORK_HISTORY':'BANK_LEDGER'))fail(403,'FEEDBACK_ACCESS_DENIED');
+ const management=rule.task==='UNAUTHORIZED_ABSENCE'?{startDate:rule.effectiveFrom}:await loadManagementPeriod(tx,r.orgId,r.factoryId);
  const since=new Date(Math.max(new Date(r.armedAt).getTime(),new Date(policy.enabledFrom).getTime()));
  const start=[rule.effectiveFrom,shift(day(since,rule.timeZone),1),management.startDate].sort().at(-1)!;
  const assess=async(date:string,key:string,evidence:any)=>{
-  if(date<start||await excluded(tx,r.orgId,r.employeeId,date,rule,p))return;
+  if(date<start||rule.task!=='UNAUTHORIZED_ABSENCE'&&await excluded(tx,r.orgId,r.employeeId,date,rule,p))return;
   if(evidence.state==='HOLD')fail(409,'FEEDBACK_SOURCE_HOLD');
   const deadline=feedbackDeadline(date,rule),submitted=evidence.submittedAt?new Date(evidence.submittedAt):null;
   if(submitted&&(!Number.isFinite(submitted.getTime())||submitted>now))fail(409,'FEEDBACK_SOURCE_HOLD');
@@ -83,7 +103,17 @@ async function processRule(tx:any,r:any,policy:any,state:any,gates:any,now:Date)
   if(matches){state.matchCount++;state.matchStartDate=state.matchStartDate||date;}else{state.matchCount=0;state.matchStartDate=null;}
   if(matches&&state.matchCount>=rule.threshold)await deliver(tx,r,policy,state,date,key,evidence,p,now);
  };
- if(rule.task==='WORK_LOG_ENTRY'){
+ if(rule.task==='UNAUTHORIZED_ABSENCE'){
+  let next=state.lastWorkDate?shift(state.lastWorkDate,1):start;
+  for(let i=0;i<31&&feedbackDeadline(next,rule)<=now;i++,next=shift(next,1)){
+   if(rule.weekdays.includes(new Date(next+'T00:00:00Z').getUTCDay())&&(!p.joinedAt||day(p.joinedAt,rule.timeZone)<=next)&&(!p.leftAt||day(p.leftAt,rule.timeZone)>=next)){
+    const evidence=await absenceFeedbackEvidence(tx,r.orgId,r.employeeId,next,rule.timeZone,now);
+    if(evidence.state==='HOLD'){state.lastError='SOURCE_UNCONFIRMED';break;}
+    if(evidence.state!=='EXCLUDED')await assess(next,next,evidence);
+   }
+   state.lastWorkDate=next;
+  }
+ }else if(rule.task==='WORK_LOG_ENTRY'){
   let next=state.lastWorkDate?shift(state.lastWorkDate,1):start;
   for(let i=0;i<31&&feedbackDeadline(next,rule)<=now;i++,next=shift(next,1)){
    try{if(next>=start&&!await excluded(tx,r.orgId,r.employeeId,next,rule,p))await assess(next,next,await workLogFeedbackEvidence(tx,r.orgId,r,next));}

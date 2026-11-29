@@ -1,3 +1,4 @@
+import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {getStyleGroupPastelStyle} from '../../../utils/orderItemPresentation';
 import {orderShipmentText} from '../../../constants/orderShipments';
@@ -1315,6 +1316,8 @@ const OrderList = () => {
     activeProfile?.entryType === 'SYSTEM' && activeProfile?.systemRole === 'SYSTEM_ADMIN';
   const [queryFailed, setQueryFailed] = useState(false);
   const [orders, setOrders] = useState([]);
+  const [invoiceOrderId,setInvoiceOrderId]=useState(null);
+  useEffect(()=>setInvoiceOrderId(null),[activeOrgId]);
   const [styles, setStyles] = useState([]);
   const [colorOptions, setColorOptions] = useState([]);
   const [buyerOptions, setBuyerOptions] = useState([]);
@@ -3056,6 +3059,7 @@ const OrderList = () => {
   if (!isDetailMode) {
     return (
       <>
+      {invoiceOrderId&&canAccessPath('/invoices',authState)&&<OrderInvoicesDialog key={activeOrgId+':'+invoiceOrderId} orgId={activeOrgId} orderId={invoiceOrderId} languageCode={languageCode} onClose={()=>setInvoiceOrderId(null)}/>}
       <AppPageContainer
         title={orderPageText.listTitle}
         titleActions={(
@@ -3233,7 +3237,7 @@ const OrderList = () => {
                         </TableCell>
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'center',whiteSpace:'nowrap' }}>
                           {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={order.shippingManagementExcluded?(orderShipmentText[languageCode]||orderShipmentText.en).excluded:(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} disabled={order.shippingManagementExcluded===true} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
-                          <Tooltip title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}><span><IconButton size="small" aria-label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view} disabled={!order.issuedInvoiceCount||!canAccessPath('/invoices',authState)} onClick={event=>{event.stopPropagation();navigateToPath('/invoices?orderId='+encodeURIComponent(order.id));}}>
+                          <Tooltip title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}><span><IconButton size="small" aria-label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view} disabled={!order.issuedInvoiceCount||!canAccessPath('/invoices',authState)} onClick={event=>{event.stopPropagation();setInvoiceOrderId(order.id);}}>
                             <span aria-hidden="true">🧾</span>
                           </IconButton></span></Tooltip>
                           <DeleteActionButton

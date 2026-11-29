@@ -68,6 +68,9 @@ async function ownBills(tx:any,job:any){
  return tx.$queryRawUnsafe(`SELECT b.*, (SELECT count(*)::int FROM "FreightJobMaster" l WHERE l."masterBillId"=b.id AND l."orgId"=b."orgId" AND l."deletedAt" IS NULL) AS "linkedJobs" FROM "FreightBill" b WHERE b."orgId"=$1 AND b."jobId"=$2 AND b."deletedAt" IS NULL ORDER BY b.id FOR UPDATE OF b`,job.orgId,job.id);
 }
 function allowed(bill:any,bills:any[],key:string){
+ // With a House, shipment parties belong to the House; Master parties are
+ // forwarders even when their text happens to match the shipment party.
+ if(['shipper','consignee','notify'].includes(key)&&bill.kind==='MASTER'&&bills.some(b=>b.kind==='HOUSE'))return false;
  // A consolidated Master or a House allocation is not the shipment total.
  if(bill.kind==='MASTER'&&bill.linkedJobs>1)return false;
  if(totals.has(key)&&(bills.filter(b=>b.kind==='HOUSE').length>1||bills.filter(b=>b.kind==='MASTER').length>1))return false;

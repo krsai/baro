@@ -17,27 +17,33 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:7,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}});`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const actions={showNotification(){},navigateToPath:path=>window.openedPath=path,markTabChanged(){},clearTabChanged(){},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){}};export const useAppActions=()=>actions;`}));
+  await page.route('**/evidence-attachments/status?**',route=>route.fulfill({json:{configured:false}}));
   await page.route('**/text-acronyms*',route=>route.fulfill({json:{revision:0,entries:[]}}));
   await page.route('**/shipping-requests/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};if(req.method()==='OPTIONS')return route.fulfill({headers});
    if(req.url().includes('/charge-sources/')){const row=rows.find(row=>req.url().includes(row.id));return route.fulfill({headers,json:{...row,jobId:'job-000002',jobNumber:'JOB-000002'}});}
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1}});}
    return route.fulfill({headers,json:{rows,parties:[],currencies:[{code:'USD'}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}`);
+  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.getByRole('dialog');
-  await dialog.getByRole('button',{name:t.add,exact:true}).waitFor().catch(async error=>{console.error(await page.locator('body').innerText());throw error;});await page.waitForFunction(()=>!document.querySelector('[data-table-action="add"]').disabled);
+  const addEntry={ko:'등록 건 추가',en:'Add Entry',vi:'Thêm Hồ Sơ'}[lang];
+  await dialog.getByRole('button',{name:addEntry,exact:true}).waitFor().catch(async error=>{console.error(await page.locator('body').innerText());throw error;});await page.waitForFunction(()=>!document.querySelector('[data-table-action="add"]').disabled);
   assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
   for(const [direction,tab] of [['SALES',t.ar],['PURCHASE',t.ap]]){
-   await dialog.getByRole('tab',{name:tab,exact:true}).click();await dialog.getByRole('button',{name:t.add,exact:true}).click();
+   await dialog.getByRole('tab',{name:tab,exact:true}).click();await dialog.getByRole('button',{name:addEntry,exact:true}).click();
    const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).inputValue(),'JOB-000002');
-   await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.equal(await editor.getByRole('textbox',{name:t.amount,exact:true}).inputValue(),'25');
+   await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'25');
+   await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
+   await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');
+   assert.equal(await editor.locator('[data-shipping-charge-line]').count(),2);assert.equal(await editor.locator('[data-document-evidence]').count(),1);assert.equal(await editor.locator('[data-shipping-charge-line] [data-document-evidence]').count(),0);
+   assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'30');
    await dialog.getByRole('button',{name:t.save,exact:true}).click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
    await page.waitForFunction(()=>document.querySelector('[data-dialog-record-actions] button')?.disabled).catch(async error=>{console.error(JSON.stringify({writes,body:await page.locator('body').innerText()}));throw error;});
    const label=direction==='SALES'?{ko:'청구서 작성',en:'Create Invoice',vi:'Lập Hóa Đơn'}[lang]:{ko:'비용신청 작성',en:'Create Expense Request',vi:'Lập Đề Nghị Chi Phí'}[lang];
-   await dialog.getByRole('button',{name:label,exact:true}).click();assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
+   await dialog.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(prefix=>window.openedPath?.startsWith(prefix),direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId=');assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
   }
-  assert.deepEqual(writes[0],writes[1]);assert.equal(writes[2].direction,'PURCHASE');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(writes[0],writes[1]);assert.equal(writes[2].direction,'PURCHASE');assert.equal(writes[2].entryLines.length,2);assert.equal(writes[2].amount,'30.0000');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   if(lang==='ko'&&width===1440&&theme==='standard'){mkdirSync('logs',{recursive:true});await page.screenshot({path:'logs/shipping-job-charges-preview.png',fullPage:true});}
   console.log('PASS job AR/AP split, list/detail entry, exact retry and native financial navigation',lang,width,theme);await page.close();
  }
