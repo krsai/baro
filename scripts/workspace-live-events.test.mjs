@@ -10,6 +10,20 @@ const {runWithRequestActor,setCurrentRequestActorEmployeeId}=require('../backend
 const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
 const response=()=>Object.assign(new EventEmitter(),{statusCode:200,frames:[],get headersSent(){return true;},set(){},flushHeaders(){},flush(){},write(frame){this.frames.push(frame);return true;},end(){this.ended=true;this.emit('close');},status(value){this.statusCode=value;return this;},json(value){this.body=value;return this;}});
 
+test('menu, industry and role saves publish global invalidation only after an authorized successful write',async()=>{
+ const writes=[];let admin=true;
+ const service=createWorkspaceEvents({$queryRawUnsafe:async(...args)=>writes.push(JSON.parse(args[2]))},{requireSystemAdmin:async()=>admin?{requesterEmail:'admin@example.test'}:null});
+ try{for(const path of ['/system/navigation-order','/system/access-policy','/system/industry-menu-policy']){
+  assert.deepEqual(workspaceTopics(path),['navigation-policy']);
+  const req={method:'PUT',path,get:()=>''},res=response();service.middleware(req,res,()=>{});res.json({ok:true,policy:{private:'not forwarded'}});await settle();
+  assert.equal(writes.at(-1).orgId,0);assert.deepEqual(writes.at(-1).topics,['navigation-policy']);assert.equal(JSON.stringify(writes.at(-1)).includes('private'),false);
+ }
+ const count=writes.length,req={method:'PUT',path:'/system/access-policy',get:()=>''};
+ const failed=response();failed.statusCode=409;service.middleware(req,failed,()=>{});failed.json({error:'CONFLICT'});await settle();assert.equal(writes.length,count);
+ admin=false;const denied=response();service.middleware(req,denied,()=>{});denied.json({ok:true});await settle();assert.equal(writes.length,count);
+ }finally{await service.close();}
+});
+
 test('metadata stream isolates companies, honors features, suppresses own client echo and ends on role revocation across server instances',async()=>{
  const previous={DATABASE_URL:process.env.DATABASE_URL,DIRECT_URL:process.env.DIRECT_URL};process.env.DATABASE_URL=process.env.DIRECT_URL='postgresql://test:local@127.0.0.1:5432/test';
  const clients=[],members=new Map([[1,{orgId:1,orgRole:'ADMIN'}],[2,{orgId:2,orgRole:'ADMIN'}]]);
@@ -124,6 +138,7 @@ test('company dashboards receive only public reference invalidations from SYSTEM
   notify(['bank-ledger']);notify(['accounting-codes'],{systemOnly:true});await settle();assert.equal(res.frames.filter(frame=>frame.startsWith('data:')).length,0);
   notify(['accounting-codes']);await settle();const data=res.frames.find(frame=>frame.startsWith('data:'));assert.ok(data);assert.deepEqual(JSON.parse(data.slice(6)).topics,['accounting-codes']);assert.ok(!data.includes('private'));
   notify(['text-acronyms']);await settle();const dictionary=res.frames.filter(frame=>frame.startsWith('data:')).at(-1);assert.deepEqual(JSON.parse(dictionary.slice(6)).topics,['text-acronyms']);assert.ok(!dictionary.includes('private'));assert.deepEqual(workspaceTopics('/system/text-acronyms'),['text-acronyms']);
+  notify(['navigation-policy']);await settle();const navigation=res.frames.filter(frame=>frame.startsWith('data:')).at(-1);assert.deepEqual(JSON.parse(navigation.slice(6)).topics,['navigation-policy']);assert.ok(!navigation.includes('private'));
  }finally{await service.close();for(const [key,value]of Object.entries(previous))if(value===undefined)delete process.env[key];else process.env[key]=value;}
 });
 

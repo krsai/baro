@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {referenceSettingsTopics} from '../frontend/src/utils/referenceSettingsEvents.mjs';
 
-function harness({loadAcronyms=async()=>{},supabase=null}={}) {
+function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[]}={}) {
   const source = readFileSync(new URL('../frontend/src/utils/apiClient.js', import.meta.url), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/export /g, '')
@@ -11,7 +12,7 @@ function harness({loadAcronyms=async()=>{},supabase=null}={}) {
   const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS',
     `${source}; return {requestJSON, setRequestContext, getRequestContext, clearGetResponseCache};`)(
     (url, options) => new Promise(resolve => calls.push({url, options, resolve})),
-    () => [], value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'});
+    referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'});
   const context = {accessToken: 'test-session', userEmail: 'test@example.test', orgId: 1};
   api.setRequestContext(context);
   const reply = (index, value, ok = true, status=ok?200:500) => calls[index].resolve({ok, status, text: async () => JSON.stringify(value)});
@@ -28,6 +29,15 @@ test('successful mutation prevents a pending old read from refilling cache or be
   h.reply(0, 'old'); await old;
   h.reply(2, 'new'); await fresh;
   assert.equal(await h.requestJSON('/orders'), 'new');
+});
+
+test('successful navigation setting saves invalidate the current app without broadcasting policy values',async()=>{
+ for(const path of ['/system/access-policy','/system/industry-menu-policy','/system/navigation-order']){
+  const h=harness({referenceTopics:referenceSettingsTopics});
+  const saving=h.requestJSON(path,{method:'PUT',body:'{}'});await new Promise(setImmediate);h.reply(0,{policy:{private:'not broadcast'}});await saving;
+  assert.deepEqual(h.events,[{topics:['navigation-policy'],source:'reference-settings'}]);
+  const failed=h.requestJSON(path,{method:'PUT',body:'{}'}).catch(error=>error);await new Promise(setImmediate);h.reply(1,{error:'conflict'},false,409);await failed;assert.equal(h.events.length,1);
+ }
 });
 
 test('a company switch during mutation preflight never sends the previous company payload',async()=>{

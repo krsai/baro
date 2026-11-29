@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {requestJSON} from '../utils/apiClient';
+import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 const listeners=new Set();
 
 export default function useNavigationOrder(enabled,scope='',system=false){
@@ -21,7 +22,8 @@ export default function useNavigationOrder(enabled,scope='',system=false){
   const receive=value=>{if(live&&!dirtyRef.current&&!busy.current)accept(value);};listeners.add(receive);
   const focus=()=>{if(document.visibilityState==='visible')reload();};
   window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);
-  return()=>{live=false;generation.current++;listeners.delete(receive);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};
+  const unsubscribe=subscribeWorkspaceDataChanged(event=>{if(event?.topics?.includes('navigation-policy')&&document.visibilityState==='visible')void reload();});
+  return()=>{live=false;generation.current++;listeners.delete(receive);unsubscribe();window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};
  },[enabled,scope,accept,reload,readUrl]);
  const save=async()=>{
   if(!loaded||!dirty)return;

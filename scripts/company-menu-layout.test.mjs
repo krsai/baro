@@ -15,10 +15,10 @@ const body = layout.slice(start, end);
 const code = ts.transpileModule(`function blueprint(){${body}}`, {
   compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-function source(system) {
+function source(system,profile={}) {
   const context = {
     React: { createElement: () => null }, languageCode: 'ko',
-    isSystemAdminProfile: system, isSystemProfile: system,activeProfile:{orgType:system?'SYSTEM':'MANUFACTURER'},pendingApprovalCount:1,
+    isSystemAdminProfile: system, isSystemProfile: system,activeProfile:{entryType:system?'SYSTEM':'ORG',orgType:system?'SYSTEM':'MANUFACTURER',...profile},pendingApprovalCount:1,
     pendingEmployeeCount: 1, missingSalesPriceCustomerCount: 1, pendingOnboardingCount: 1,
     getUiMessage: key => key, applyPageMenuNames: items => items,
     MENU_GROUP_KEYS: new Proxy({}, { get: (_, key) => key }),
@@ -28,6 +28,20 @@ function source(system) {
   return vm.runInNewContext(`${code}; blueprint()`, context);
 }
 const flatten = items => items.flatMap(item => item.isParent ? flatten(item.children || []) : item.mergedEntry?flatten(item.accessChildren):[item]);
+test('canonical company menus include role-restricted feedback even under a SYSTEM or worker profile',()=>{
+ const companyPaths=nodes=>Array.from(flatten(nodes),row=>row.path).filter(path=>!/^\/(system-setting|system-onboarding|attribute)(\/|$)/.test(path)).sort();
+ const expected=companyPaths(source(false,{orgRole:'ADMIN'}));
+ for(const [system,profile]of [[true,{}],[false,{orgRole:'ADMIN'}],[false,{orgRole:'WORKER'}]]){
+  const original=source(system,profile);
+  assert.deepEqual(companyPaths(original),expected,'new company menus must be declared before profile filtering');
+  for(const type of ['MANUFACTURER','SERVICE']){
+   const paths=flatten(organizeCompanyMenu(original,key=>key,type)).map(row=>row.path);
+   for(const path of ['/my-feedback','/employee-system/feedback'])assert.equal(paths.filter(p=>p===path).length,1,`${type} ${JSON.stringify(profile)} ${path}`);
+  }
+ }
+ const provider=layout.slice(layout.indexOf('const accessPolicyMenuBlueprint'),layout.indexOf('const menuItems ='));
+ assert.ok(provider.includes('baseMenuBlueprint'));assert.equal(provider.includes('menuStructureBlueprint'),false,'permission catalog is derived before company regrouping and role filtering');
+});
 test('sewing brands expose their existing business menus and shipping without manufacturer or accounting entries',()=>{
  const menu=organizeCompanyMenu(source(false),key=>key,'BRAND');
  assert.deepEqual(flatten(menu).map(row=>row.path),['/style','/order','/customer-production-report','/shipping']);

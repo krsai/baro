@@ -223,9 +223,12 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   return null;
 };
 
+import {companyMenuAccess} from './companyMenuAccess.mjs';
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
+  const sharedAccess=companyMenuAccess(path);
+  if(sharedAccess)return context?.entryType==='ORG'&&sharedAccess.roles.includes(context.orgRole)&&canAccessFeatureByContext(resolveFeatureByPath(sharedAccess.sourcePath),context);
   if(path==='/shipping'||path.startsWith('/shipping/'))return context?.entryType==='ORG'&&['SERVICE','MANUFACTURER','BRAND'].includes(context.orgType)&&hasOrgRole(context,'ADMIN','OPERATOR','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.SHIPPING_REQUEST,context);
   if(path.startsWith('/system-setting/approval-defaults'))return context?.entryType==='SYSTEM'&&context?.systemRole==='SYSTEM_ADMIN';
   if(path.startsWith('/system-setting/entities'))return context?.entryType==='SYSTEM'&&context?.systemRole==='SYSTEM_ADMIN';

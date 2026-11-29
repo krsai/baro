@@ -751,7 +751,7 @@ const MainLayout = () => {
             path: '/holiday',
           },
           {label:getUiMessage('menu.workTime','Work and leave requests',languageCode),icon:<CalendarMonthIcon/>,path:'/work-time'},
-          ...(activeProfile?.entryType==='ORG'?[{label:getUiMessage('menu.myFeedback','Received Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/my-feedback'}]:[]),
+          {label:getUiMessage('menu.myFeedback','Received Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/my-feedback'},
           ...(isSystemAdminProfile
             ? [
                 {
@@ -796,7 +796,7 @@ const MainLayout = () => {
             icon: <GroupIcon />,
             path: '/employee-system',
           },
-          ...(activeProfile?.entryType==='ORG'&&activeProfile?.orgRole==='ADMIN'?[{label:getUiMessage('menu.employeeFeedback','Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/employee-system/feedback'}]:[]),
+          {label:getUiMessage('menu.employeeFeedback','Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/employee-system/feedback'},
           {
             label: getUiMessage('menu.salarySystem', '급여 설정', languageCode),
             icon: <AccountBalanceWalletIcon />,
@@ -940,7 +940,7 @@ const MainLayout = () => {
 
   const accessPolicyMenuBlueprint = useMemo(
     () =>
-      menuStructureBlueprint
+      baseMenuBlueprint
         .filter(
           (item) =>
             ![
@@ -959,7 +959,7 @@ const MainLayout = () => {
             ),
           };
         }),
-    [menuStructureBlueprint]
+    [baseMenuBlueprint]
   );
 
   const menuItems = useMemo(() => {

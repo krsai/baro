@@ -216,7 +216,7 @@ export const AuthProvider = ({ children }) => {
   const [workspaceReload, setWorkspaceReload] = useState(0);
   useEffect(() => {
     const changed = event => {
-      if (event.detail?.source === 'organization-profile'||event.detail?.source==='server-change'&&event.detail?.topics?.includes('employees')) setWorkspaceReload(value => value + 1);
+      if (event.detail?.source === 'organization-profile'||event.detail?.topics?.includes('navigation-policy')||event.detail?.source==='server-change'&&event.detail?.topics?.includes('employees')) setWorkspaceReload(value => value + 1);
     };
     window.addEventListener('baro:workspace-data-changed', changed);
     return () => {

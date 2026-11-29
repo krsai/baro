@@ -4,7 +4,7 @@ import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 const {Client}=require('pg');
 const {assertSafeApplicationDatabaseEnv}=require('../config/databaseTargetGuard');
 const CHANNEL='baro_workspace_changes';
-const referenceTopics=['partner-classifications','accounting-codes','text-acronyms'];
+const referenceTopics=['partner-classifications','accounting-codes','text-acronyms','navigation-policy'];
 const filterVersions=(versions:any,topics:string[])=>Object.fromEntries(Object.entries(versions||{}).filter(([key])=>topics.includes(key.split(':').pop()||'')));
 const revisionKey=(scope:string,topic:string)=>`WORKSPACE_CHANGE:${scope}:${topic}`;
 // Durable invalidation counters allow reconnect catch-up without pretending
@@ -27,8 +27,9 @@ async function revisionSnapshot(db:any,orgId:number,topics:string[]){
  return versions;
 }
 const isReferenceUsagePath=(path:string)=>/^\/(partner-classifications|partner-editor|business-partners|customers|partners|organizations|organization-profile)(\/|$)/.test(path);
-const isReferencePath=(path:string)=>/^\/system-setting-defaults\/(services|partner-roles|code-bases|codes)(\/|\?|$)/.test(path)||path==='/system/text-acronyms';
+const isReferencePath=(path:string)=>/^\/system-setting-defaults\/(services|partner-roles|code-bases|codes)(\/|\?|$)/.test(path)||path==='/system/text-acronyms'||/^\/system\/(access-policy|industry-menu-policy|navigation-order)$/.test(path);
 export const workspaceTopics=(path:string):string[]=>{
+ if(/^\/system\/(access-policy|industry-menu-policy|navigation-order)(?:\?|$)/.test(path))return ['navigation-policy'];
  if(path.split('?')[0]==='/system/text-acronyms')return ['text-acronyms'];
  const route=path.split('?')[0]||'';
  if(/\/(?:acknowledge|read-receipt)(?:\/|$)/.test(route))return [];
@@ -158,7 +159,7 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
   const close=()=>{if(closed)return;closed=true;clearInterval(heartbeat);subscribers.delete(subscriber);res.end();};
   const subscriber={orgId:scope.organization.id,origin:origin(req),close,send:async(event:any)=>{
    if(closed)return;
-   const topics=event.topics.filter((topic:string)=>topic==='text-acronyms'||features.has(topicFeatures[topic]||''));if(!topics.length)return;
+   const topics=event.topics.filter((topic:string)=>['text-acronyms','navigation-policy'].includes(topic)||features.has(topicFeatures[topic]||''));if(!topics.length)return;
    // A connection is no authorization lease: recheck membership on each delivery.
    const current=await db.employee.findFirst({where:{id:employeeId,orgId:scope.organization.id,status:'ACTIVE',orgRole:employee.orgRole},select:{id:true}}).catch(()=>null);
    if(!current)return close();
@@ -167,7 +168,7 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
   }};
   const heartbeat=setInterval(()=>{if(!closed){res.write(': keepalive\n\n');res.flush?.();}},25000);
   subscribers.add(subscriber);res.on('close',close);
-  res.write('event: ready\ndata: '+JSON.stringify({orgId:scope.organization.id,versions:await revisionSnapshot(db,scope.organization.id,[...Object.keys(topicFeatures).filter(topic=>features.has(topicFeatures[topic]!)),'text-acronyms'])})+'\n\n');res.flush?.();
+  res.write('event: ready\ndata: '+JSON.stringify({orgId:scope.organization.id,versions:await revisionSnapshot(db,scope.organization.id,[...Object.keys(topicFeatures).filter(topic=>features.has(topicFeatures[topic]!)),'text-acronyms','navigation-policy'])})+'\n\n');res.flush?.();
   // The regular authentication middleware validated this token; never keep it past expiry.
   let expiresAt=Date.now()+3600000;try{const claims=JSON.parse(Buffer.from(String(req.get('authorization')).split('.')[1]||'','base64url').toString());if(Number.isFinite(claims.exp))expiresAt=Math.min(expiresAt,claims.exp*1000);}catch{}
   const expiry=setTimeout(close,Math.max(1000,expiresAt-Date.now()));res.on('close',()=>clearTimeout(expiry));

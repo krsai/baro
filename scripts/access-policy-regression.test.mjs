@@ -1,3 +1,4 @@
+import {companyMenuAccess} from '../frontend/src/utils/companyMenuAccess.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -16,10 +17,10 @@ import {readFileSync} from 'node:fs';
 
 test('every visible company menu has disjoint permission keys and split policies retain explicit denials',()=>{
  const paths=[...new Set([...readFileSync('frontend/src/utils/companyMenuLayout.mjs','utf8').split('export function')[0].matchAll(/'(\/[^']+)'/g)].map(match=>match[1]))].filter(path=>!path.startsWith('/system-'));
- const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set(['PROFILE'])});
+ const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set(['PROFILE'])});
  for(const orgType of ['MANUFACTURER','SERVICE']){
   const rows=buildMenuTree(paths.map(path=>({path,label:path,...(path==='/business-partner'?{accessChildren:['/customer','/outsourcing-partner','/material-supplier','/logistics-partner'].map(path=>({path,label:path}))}:{})})),'root',orgType);
-  for(const row of rows)for(const other of rows)if(row.path!==other.path)assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),[],`${orgType}: ${row.path} overlaps ${other.path}`);
+  for(const row of rows)for(const other of rows)if(row.path!==other.path&&!companyMenuAccess(row.path)&&!companyMenuAccess(other.path))assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),[],`${orgType}: ${row.path} overlaps ${other.path}`);
  }
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:18,MANUFACTURER:{ACCOUNTANT:['ORDER','INVENTORY','CUSTOMER','REVENUE_ANALYSIS'],WORKER:[]},SERVICE:{ACCOUNTANT:['FREIGHT']}});
  assert.ok(['PRODUCTION_STATUS','ORDER_SHIPMENTS','INVENTORY_STOCK','INVENTORY_MATERIALS','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','SHIPPING_REQUEST','REVENUE_FORECAST'].every(key=>legacy.MANUFACTURER.ACCOUNTANT.includes(key)));
@@ -33,6 +34,22 @@ test('every visible company menu has disjoint permission keys and split policies
 const withCurrentPolicyVersion = (policy) => ({
   __schemaVersion: ROLE_ACCESS_POLICY_SCHEMA_VERSION,
   ...policy,
+});
+
+test('feedback navigation retains real menu rows and inherits its existing role permissions',()=>{
+ const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set()});
+ const tree=buildMenuTree([{path:'/my-feedback',label:'Inbox'},{path:'/employee-system/feedback',label:'Feedback'}]);
+ assert.equal(tree[0].sharedAccess.sourcePath,'/dashboard');assert.deepEqual(tree[0].featureKeys,['DASHBOARD']);
+ assert.equal(tree[1].sharedAccess.sourcePath,'/employee-system');assert.deepEqual(tree[1].sharedAccess.roles,['ADMIN']);
+ for(const orgType of ['MANUFACTURER','SERVICE'])for(const orgRole of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER']){
+  const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:withCurrentPolicyVersion({[orgType]:{[orgRole]:['DASHBOARD','EMPLOYEE_SYSTEM']}})}};
+  assert.equal(canAccessPath('/my-feedback',state),true);assert.equal(canAccessPath('/employee-system/feedback',state),orgRole==='ADMIN');
+  state.accessProfile.accessPolicy[orgType][orgRole]=[];
+  assert.equal(canAccessPath('/my-feedback',state),false);assert.equal(canAccessPath('/employee-system/feedback',state),false);
+ }
+ const system={isAuthenticated:true,accessProfile:{entryType:'SYSTEM',systemRole:'SYSTEM_ADMIN'}};
+ assert.equal(canAccessPath('/employee-system/feedback',system),false);assert.equal(canAccessPath('/my-feedback',system),false);
+ assert.equal(canAccessPath('/employee-system',system),true,'SYSTEM employee configuration remains available');
 });
 
 test('approval settings and expense access are independent after legacy policy upgrade',()=>{
@@ -127,14 +144,14 @@ test('unified partners requires one existing partner permission without granting
 });
 
 test('permission editor retains category feature keys behind the single partners menu',()=>{
- const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
+ const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set()});
  const [menu]=buildMenuTree([{label:'Partners',path:'/business-partner',accessChildren:[{label:'Customers',path:'/customer'},{label:'Outsourcing',path:'/outsourcing-partner'},{label:'Suppliers',path:'/material-supplier'}]}]);
  assert.equal(menu.type,'menu');assert.equal(menu.path,'/business-partner');assert.equal(menu.children,undefined);assert.equal(menu.permissionOptions.length,3);
  assert.deepEqual(menu.featureKeys,['CUSTOMER','OUTSOURCING_PARTNER','MATERIAL_SUPPLIER']);
 });
 
 test('permission rows preserve navigation hierarchy and keep personal settings as fixed access',()=>{
- const {buildMenuTree,flattenMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree','flattenMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set(['PROFILE'])});
+ const {buildMenuTree,flattenMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree','flattenMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set(['PROFILE'])});
  const tree=buildMenuTree([{isParent:true,label:'Organization',children:[{path:'/employee',label:'Employees'},{path:'/business-partner',label:'Partners',accessChildren:[{path:'/customer',label:'Customers'}]}]},{isParent:true,label:'Settings',children:[{path:'/personal-settings',label:'Personal settings'},{path:'/employee-system',label:'Employee structure'}]}]);
  const rows=flattenMenuTree(tree);
  assert.deepEqual(rows.map(row=>row.label),['Organization','Employees','Partners','Settings','Personal settings','Employee structure']);
