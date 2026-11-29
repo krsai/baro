@@ -1,4 +1,5 @@
 import {cashScheduleDate} from './cashSchedule';
+import {isFormerDocumentNumber} from './documentNumber';
 import {randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction,editRevision,assertEditRevision} from '../utils/editRevision';
@@ -47,7 +48,10 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
   if(receipts.length){if(receipts[0].invoiceId!==id||receipts[0].requestHash!==requestHash)fail('INVOICE_EDIT_RETRY_MISMATCH');return {id,editRevision:invoiceEditRevision(original)};}
   const locked=await invoiceEditLock(tx,original);if(locked)fail(locked);
   assertEditRevision(body.editRevision,invoiceEditRevision(original));
-  if(content.buyerOrgId!==original.buyerOrgId||(content.documentKind==='GENERAL')!==(original.documentKind==='GENERAL')||content.fields.number!==original.invoiceNumber)fail('INVOICE_EDIT_SCOPE_CHANGED');
+  if(content.buyerOrgId!==original.buyerOrgId||(content.documentKind==='GENERAL')!==(original.documentKind==='GENERAL')||content.fields.number!==original.invoiceNumber&&!await isFormerDocumentNumber(tx,orgId,'Invoice',id,content.fields.number))fail('INVOICE_EDIT_SCOPE_CHANGED');
+  // The current management label can differ from the issued original. An
+  // ordinary content edit must keep the issued number in the print snapshot.
+  content.fields.number=original.snapshot.fields.number;
   for(const party of ['seller','buyer'])if(body.fields?.[party]?.address===original.snapshot?.fields?.[party]?.address)content.fields[party].address=original.snapshot.fields[party].address;
   await resolveInvoicePaymentAccount(tx,orgId,content.fields);
   let calculated:any,accounting:any=null;

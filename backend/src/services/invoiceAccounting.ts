@@ -1,3 +1,4 @@
+import {invoiceByManagementNumber} from './documentNumber';
 import {Prisma} from '@prisma/client';
 import {ACCOUNTING_CODE_INCLUDE,resolveAccountingCode} from './accountingCode';
 import {createHttpError} from '../utils/http';
@@ -13,7 +14,7 @@ export async function orderInvoiceAccounting(db:any,orgId:number,content:any){
 // Resolve the live company-scoped FK again during preview and final ledger posting.
 export async function invoiceEvidenceAccounting(db:any,orgId:number,body:any,currency:string){
  if(body.evidenceType!=='INVOICE'||!body.evidenceNumber)return body;
- const invoice=await db.invoice.findFirst({where:{sellerOrgId:orgId,invoiceNumber:body.evidenceNumber,status:'ISSUED',currencyCode:currency}});
+ const invoice=await invoiceByManagementNumber(db,orgId,body.evidenceNumber,{where:{currencyCode:currency}});
  if(!invoice?.transactionCodeId)return body; // Never invent a code or VAT for historical invoices.
  const rate=String(invoice.snapshot?.fields?.vatRate??'0');
  if(!/^\d+(\.\d{1,2})?$/.test(rate)||Number(rate)>100)throw createHttpError(409,'LEDGER_INVOICE_NOT_FOUND');

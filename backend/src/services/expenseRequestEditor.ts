@@ -9,7 +9,7 @@ import {companyBusinessTimeZone} from './serviceCompany';
 import {APPROVAL_SUBJECTS} from './approvalSubjects';
 import { requirePayeeBankAccount } from './entityBankAccount';
 import {expensePayeeIds,employeePayee,expenseApplicationDate} from './expensePayee';
-import {allocateDocumentNumber,normalizeDocumentNumber,legacyExpenseNumber} from './documentNumber';
+import {allocateDocumentNumber,normalizeDocumentNumber,legacyExpenseNumber,isFormerDocumentNumber} from './documentNumber';
 import { canDraftExpense, EXPENSE_APPROVAL_INCLUDE, EXPENSE_APPROVAL_ROLES, validateApprovalSettings, defaultApprovalSettings, replaceExpenseApprovers, resolveExpenseApproval, approvalSettingKey } from './expenseApproval';
 import { createHash } from 'node:crypto';
 import { createHttpError } from '../utils/http';
@@ -155,7 +155,7 @@ export async function saveExpenseEditor(tx: any, orgId: number, actorId: number,
   if(body.approvalSelection?.drafterEmployeeId!==undefined&&body.approvalSelection.drafterEmployeeId!==drafterId)return fail(400,'EXPENSE_DRAFTER_FIXED');
   const approval = approvedChange||await resolveExpenseApproval(tx,orgId,drafterId,body.items,body.approvalSelection,false,savedConfig);
   const approvers = approval.ids;
-  if(source.document&&body.managementNumber!==undefined&&normalizeDocumentNumber(body.managementNumber)!==(source.document.managementNumber||legacyExpenseNumber(source.document.id)))return fail(409,'DOCUMENT_NUMBER_LOCKED');
+  if(source.document&&body.managementNumber!==undefined&&normalizeDocumentNumber(body.managementNumber)!==(source.document.managementNumber||legacyExpenseNumber(source.document.id))&&!await isFormerDocumentNumber(tx,orgId,'ExpenseRequest',source.document.id,normalizeDocumentNumber(body.managementNumber)))return fail(409,'DOCUMENT_NUMBER_LOCKED');
   if(!source.document&&normalizeDocumentNumber(body.managementNumber))return fail(400,'DOCUMENT_NUMBER_AUTOMATIC');
   const managementNumber=source.document?.managementNumber||(!source.document?await allocateDocumentNumber(tx,orgId,'EXP',requestDate,body.managementNumber):null);
   const paymentSchedule:any[]=[];

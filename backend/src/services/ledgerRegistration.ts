@@ -1,3 +1,4 @@
+import {invoiceByManagementNumber} from './documentNumber';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {normalizeDocumentEvidence,storedDocumentEvidence} from './documentEvidence';
 import {validEvidencePath} from '../utils/evidencePath';
@@ -66,7 +67,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   const allocations:any[]=[];
   if(!input.allowIncomplete)await expensePaymentComparison(db,orgId,row,account.currencyCode,parentIndex===0?previousEntry?.id:undefined);
   if(!input.allowIncomplete){if(row.evidenceType==='EXPENSE'&&Object.keys(ledgerTaxInput(row)).length)fail('LEDGER_INVALID_VAT');await ledgerTaxSnapshot(db,orgId,row.accountingCodeId,row,account.currencyCode);for(const item of row.expenseItems||[]){if(item.subtotal!=null||item.vatRate!=null){const cost=await db.partnerTransactionCost.findFirst({where:{id:item.itemId,orgId},select:{transactionCodeId:true}});if(!cost)fail('LEDGER_INVALID_EVIDENCE');await ledgerTaxSnapshot(db,orgId,cost.transactionCodeId,item,account.currencyCode);}}}
-  if(row.evidenceType==='INVOICE'){const invoice=await db.invoice.findFirst({where:{sellerOrgId:orgId,invoiceNumber:row.evidenceNumber,status:'ISSUED'},select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND');allocations.push({invoiceId:invoice.id});}
+  if(row.evidenceType==='INVOICE'){const invoice=await invoiceByManagementNumber(db,orgId,row.evidenceNumber,{select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND');allocations.push({invoiceId:invoice.id});}
   if(row.evidenceType==='EXPENSE')for(const item of row.expenseItems||[])allocations.push({expenseItemId:item.itemId});
   const party=input.allowIncomplete&&!row.counterparty&&!allocations.length?{}:await resolveLedgerCounterparty(db,orgId,account,row,allocations);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(row.transactionDate)||!input.allowIncomplete&&(!/^\d+(\.\d{1,4})?$/.test(row.amount)||!new Prisma.Decimal(row.amount).gt(0)))fail('LEDGER_INVALID_AMOUNT');

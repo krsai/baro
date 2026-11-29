@@ -109,6 +109,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       ...(status ? { status } : {}),
       ...(search ? { OR: [
         { invoiceNumber: { contains: search, mode: 'insensitive' } },
+        { snapshot: { path: ['fields', 'number'], string_contains: search, mode: 'insensitive' } },
         { buyer: companyNameCodeSearch(access.organization.id,search) },
         { snapshot: { path: ['fields', 'buyer', 'name'], string_contains: search, mode: 'insensitive' } },
         { snapshot: { path: ['fields', 'buyer', 'code'], string_contains: search, mode: 'insensitive' } },

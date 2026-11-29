@@ -1,4 +1,5 @@
 import {validateAttachmentEvidence} from './evidenceAttachments';
+import {invoiceByManagementNumber} from './documentNumber';
 import {normalizeDocumentEvidence,storedDocumentEvidence} from './documentEvidence';
 import {ledgerDocumentEntries,ledgerDocumentRoot} from './ledgerDocument';
 import {assertInvoiceDeletable} from './invoiceDeletion';
@@ -98,7 +99,7 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   const master=!target&&String(proposed.accountId).startsWith('entity:')?await db.organizationBankAccount.findFirst({where:{id:proposed.accountId.slice(7),orgId,entityId:orgId},include:{currency:true}}):null;
   if(!target&&!master)fail('LEDGER_ACCOUNT_NOT_FOUND',404);s.proposedCurrency=target?.currencyCode||master.currency.code;s.snapshot.proposedAccount={name:target?.bankName||master?.displayName||master?.bankName,currencyCode:s.proposedCurrency};
   const allocations:any[]=[];
-  if(proposed.evidenceType==='INVOICE'){const invoice=await db.invoice.findFirst({where:{sellerOrgId:orgId,invoiceNumber:proposed.evidenceNumber,status:'ISSUED'},select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND',400);allocations.push({invoiceId:invoice.id});}
+  if(proposed.evidenceType==='INVOICE'){const invoice=await invoiceByManagementNumber(db,orgId,proposed.evidenceNumber,{select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND',400);allocations.push({invoiceId:invoice.id});}
   if(proposed.evidenceType==='EXPENSE')for(const item of proposed.expenseItems||[])allocations.push({expenseItemId:item.itemId});
   s.snapshot.proposedCounterparty=entryCounterparty(await resolveLedgerCounterparty(db,orgId,target||{id:proposed.accountId,entityAccountId:master.id,currencyCode:master.currency.code},proposed,allocations));
   if(proposed.counterparty?.kind==='ACCOUNT'){
