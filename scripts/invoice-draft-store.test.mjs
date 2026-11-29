@@ -25,6 +25,12 @@ function database({ source = [order], conflict = false, failLines = false } = {}
     assert.equal(options.isolationLevel, 'Serializable');
     const draft = structuredClone(state);
     const tx = {
+      $executeRawUnsafe: async (sql, sellerOrgId, id) => {
+        assert.match(sql, /^UPDATE "ShippingChargeFinancialLink" SET "invoiceDraftId"=NULL/);
+        assert.ok(Number.isSafeInteger(sellerOrgId));
+        assert.equal(typeof id, 'string');
+        return 0;
+      },
       workOrder: { findMany: async ({ where }) => source.filter(row => row.sellerOrgId === where.sellerOrgId &&
         row.buyerOrgId === where.buyerOrgId && where.orderId.in.includes(row.orderId)) },
       invoiceDraft: {
@@ -122,7 +128,7 @@ test('all draft routes require invoice access before reading or writing; reads a
   const routes = [];
   const app = Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, (path, handler) => routes.push({ method, path, handler })]));
   registerInvoiceDraftRoutes(app, { db: {}, requireAccess: async () => null });
-  assert.equal(routes.length, 21);
+  assert.equal(routes.length, 22);
   for (const route of routes) await route.handler({}, {});
   routes.length = 0;
   const scopes = [];

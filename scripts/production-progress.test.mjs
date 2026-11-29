@@ -193,6 +193,7 @@ test('actual customer report route uses the same order and style aggregates as i
   const rows = [row()];
   const deps = {
     ...require('../backend/dist/services/invoiceWorkflow.js'),
+    ...require('../backend/dist/services/orderReceiptSettlement.js'),
     app: { get: (_path, callback) => { handler = callback; } },
     getOrganizationByQuery: async () => ({ id: 1 }), toPositiveIntOrNull: value => Number(value) || null,
     getOrderAccessWhere: () => [{ orgId: 1 }], WORK_ORDER_RESPONSE_INCLUDE: {},

@@ -27,6 +27,7 @@ function harness() {
     const document = r => r && ({ ...r,...(s.schedules?{paymentSchedule:s.schedules.filter(row=>row.requestId===r.id&&row.active)}:{}), partner: { id: r.partnerOrgId, name: 'Vendor' }, createdByEmployee: { id: r.createdByEmployeeId, name: 'Author' }, items: s.costs.filter(x=>x.expenseRequestId===r.id).sort((a,b)=>a.expenseRequestLine-b.expenseRequestLine).map(cost) });
     const matches = (r,w) => Object.entries(w).every(([k,v])=>r[k]===v);
     return withDocumentNumbers({expensePaymentSchedule:{findFirst:async()=>null,findUnique:async({where})=>(s.schedules||[]).find(row=>row.id===where.id)||null,updateMany:async({where,data:patch})=>{for(const row of s.schedules||[])if(row.orgId===where.orgId&&row.requestId===where.requestId&&row.active)Object.assign(row,patch);},update:async({where,data:patch})=>Object.assign(s.schedules.find(row=>row.id===where.id),patch),create:async({data:row})=>{(s.schedules||=[]).push(row);return row;}},bankLedgerEvidenceAllocation:{findFirst:async()=>null},
+      evidenceAttachment: {findFirst:async({where})=>where.id==='11111111-1111-4111-8111-111111111111'&&where.orgId===1&&where.status==='READY'&&where.purpose==='EXPENSE'?{id:where.id,originalFileName:'supplier.pdf'}:null},
       expenseCodeLinkPolicy:{findUnique:async({where})=>({target:where.orgId_baseId.baseId===2?'PROCESS':'NONE',auditId:null})},
       organizationBankAccount: {findFirst:async()=>({id:"test-bank"})},
       employee: {findFirst:async({where})=>({id:where.id,orgId:where.orgId,status:'ACTIVE',orgRole:'ACCOUNTANT',gradeId:1,grade:{code:'CL2',isActive:true,set:{isActive:true}}})},
@@ -185,7 +186,8 @@ test('final invoice lock blocks all edits; completed production and confirmed pa
 });
 test('document and standalone-cost entry points resolve the saved form; item edits and removal preserve business identities',async()=>{
   const db=harness(), body=await input(db);
-  body.items.push({transactionCodeId:7,currency:'USD',description:'Additional expense',quantity:'2',unitPrice:'1.25',vatRate:'0',details:{reference:'REF-001',evidenceFile:'supplier.pdf'}});
+  body.evidenceFiles=[{path:'/nas-evidence/11111111-1111-4111-8111-111111111111/supplier.pdf',reference:'REF-001'}];
+  body.items.push({transactionCodeId:7,currency:'USD',description:'Additional expense',quantity:'2',unitPrice:'1.25',vatRate:'0',details:{reference:'REF-001'}});
   await db.save(body);
   const form=expenseEditorForm(await db.source());assert.equal(form.items.length,2);assert.equal(db.state().documents[0].currency,null);
   const firstId=form.items[0].itemId,secondId=form.items[1].itemId;

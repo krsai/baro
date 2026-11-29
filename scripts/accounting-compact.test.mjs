@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {readyEvidence} from './helpers/ready-evidence.mjs';
 import {ledgerExpenseRows,changeLedgerExpenseItem} from '../frontend/src/utils/ledgerExpenseRows.mjs';
 import {accountingSummary} from '../frontend/src/utils/accountingSummary.mjs';
 import {ledgerAccountingSummary} from '../frontend/src/utils/ledgerAccountingSummary.mjs';
@@ -29,7 +30,8 @@ test('ledger representative is the largest actual allocation, keeps ties in sour
 test('ledger activity returns every paid expense item even when codes repeat, so summary counts real lines',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
-  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,{partnerOrgId:s.vendor.id,automaticRequestDate:true,remark:'Multiple expenses',clientKey:randomUUID(),items:[1,2,3].map(n=>({transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'MULTI-'+n,evidenceFile:'invoice.pdf'}}))}));
+  const evidence = await readyEvidence(db, org, s.people.admin.id);
+  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,{partnerOrgId:s.vendor.id,automaticRequestDate:true,remark:'Multiple expenses',clientKey:randomUUID(),evidenceFiles:[evidence],items:[1,2,3].map(n=>({transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'MULTI-'+n}}))}));
   const entry=await postLedgerEntry(db,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-13',direction:'OUT',amount:'30',purpose:'Multiple expenses',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseRequestId:expense.id,expenseVersion:expense.version,expenseItems:expense.items.map(item=>({itemId:item.id,amount:'10'})),counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const result=await listLedgerActivity(db,org,{start:'2026-11-01',end:'2026-11-13'}),row=result.rows.find(row=>row.id===entry.id);
   assert.equal(row.allocations.length,3);assert.deepEqual(new Set(row.allocations.map(a=>a.expenseItem.id)),new Set(expense.items.map(item=>item.id)));
@@ -56,7 +58,7 @@ test('primary accounts are optional and unique per currency; permission, rollbac
   await assert.rejects(db.$transaction(tx=>saveEntityBankAccount(tx,org,actor,org,null,{...body,accountHolder:''})));assert.equal((await db.organizationBankAccount.findUnique({where:{id:second.id}})).isDefault,true);
   const krw=await db.currency.upsert({where:{code:'KRW'},create:{code:'KRW',name:'Won'},update:{}});
   await db.$transaction(tx=>saveEntityBankAccount(tx,org,actor,org,null,{...body,currencyId:krw.id,accountNumber:'KRW'}));
-  const text=await db.$transaction(tx=>invoicePrimaryAccountText(tx,org));assert.ok(text.includes('NEW / Company / USD'));assert.ok(text.includes('KRW / Company / KRW'));assert.ok(!text.includes('001 / Company / USD'));
+  const text=await db.$transaction(tx=>invoicePrimaryAccountText(tx,org));assert.ok(text.includes('NEW / COMPANY / USD'));assert.ok(text.includes('KRW / COMPANY / KRW'));assert.ok(!text.includes('001 / COMPANY / USD'));
   await db.organizationBankAccount.update({where:{id:s.payee.id},data:{isDefault:true}});
   await db.$transaction(tx=>saveEntityBankAccount(tx,org,s.people.junior.id,s.vendor.id,s.payee.id,{...body,accountNumber:'001'}));
   assert.equal((await db.organizationBankAccount.findUnique({where:{id:s.payee.id}})).isDefault,true,'Existing partner metadata is retained when editing its contact account');

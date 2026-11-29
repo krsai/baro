@@ -6,6 +6,8 @@ import { formatDateKeyInTimeZone, todayDateKey } from '../frontend/src/utils/dat
 import { resolveAtTrainingMonthKey } from '../backend/dist/utils/atTrainingMonthKey.js';
 import payrollMonth from '../backend/dist/utils/payrollMonth.js';
 import workLogCoverage from '../backend/dist/work-records/workLogCoverage.js';
+import workCalendar from '../backend/dist/employees/salaryMonthCalendar.js';
+import payTypePolicy from '../backend/dist/employees/employeePayTypePolicy.js';
 
 const { validateWorkLogSingleMonthRange } = workLogCoverage;
 const {
@@ -195,11 +197,17 @@ test('integrated payroll uses the salary system while retaining recorded product
 });
 
 test('factory monthly target converts to a per-second rate and preserves explicit fallback', () => {
-  const { resolveFactoryWageFields } = loadSourceBindings('backend/src/factories/factory.routes.ts', ['FACTORY_WORK_SECONDS_PER_MONTH', 'roundToScale', 'resolveFactoryWageFields'], {
+  const { resolveFactoryWageFields } = loadSourceBindings('backend/src/factories/factory.routes.ts', ['roundToScale', 'resolveFactoryWageFields'], {
     toNumberOrNull: value => value == null || value === '' ? null : Number(value),
   });
-  assert.deepEqual(resolveFactoryWageFields(7488000, 999), { targetMonthlyWage: 7488000, wagePerSecond: 10 });
-  assert.deepEqual(resolveFactoryWageFields(null, 7.5), { targetMonthlyWage: null, wagePerSecond: 7.5 });
+  const { salaryMonthCalendar } = workCalendar;
+  const policy = payTypePolicy.normalizeEmployeePayTypePolicy(null, 'OUTPUT');
+  for (const [month, days] of [['2026-02', 24], ['2026-12', 27]]) {
+    const calendar = salaryMonthCalendar(month, policy, []);
+    assert.equal(calendar.scheduledWorkdays, days);
+    assert.deepEqual(resolveFactoryWageFields(days * 8 * 3600 * 10, 999, calendar.scheduledHours * 3600), { targetMonthlyWage: days * 8 * 3600 * 10, wagePerSecond: 10 });
+  }
+  assert.deepEqual(resolveFactoryWageFields(null, 7.5, 0), { targetMonthlyWage: null, wagePerSecond: 7.5 });
 });
 
 test('payroll date enumeration and employment boundaries preserve leap days and leave', () => {
