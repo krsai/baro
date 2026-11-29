@@ -13,7 +13,7 @@ const destructive=node=>React.isValidElement(node)&&(
 function ordered(children){
  const nodes=React.Children.toArray(children).map(child=>React.isValidElement(child)&&child.props.children?
   React.cloneElement(child,{},Array.isArray(child.props.children)?ordered(child.props.children):ordered(child.props.children)[0]):child);
- return [...nodes.filter(child=>!destructive(child)),...nodes.filter(destructive)];
+ return [...nodes.filter(destructive),...nodes.filter(child=>!destructive(child))];
 }
 export function RowActions({children,sx}){
  return <Box data-row-actions sx={{display:'flex',alignItems:'center',justifyContent:'flex-end',gap:1,flexWrap:'nowrap',...sx}}>{ordered(children)}</Box>;

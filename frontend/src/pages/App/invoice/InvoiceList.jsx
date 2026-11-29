@@ -22,7 +22,7 @@ import PageContentStack from '../../../components/PageContentStack';
 import AppPageContainer from '../../../components/AppPageContainer';
 import SearchPanel from '../../../components/SearchPanel';
 import React, { useEffect, useState, useRef } from 'react';
-import {Button, Chip,CircularProgress, Box, Paper, MenuItem, TextField, Stack, Table, TableCell, TableHead, TableRow, Typography} from '@mui/material';
+import {IconButton, Button, Chip,CircularProgress, Box, Paper, MenuItem, TextField, Stack, Table, TableCell, TableHead, TableRow, Typography} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import { requestJSON, buildQueryString } from '../../../utils/apiClient';
 import { invoiceMessages } from '../../../constants/invoiceMessages';
@@ -115,7 +115,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
         <TableCell align="right">{row.currencyBalances?row.currencyBalances.map(total=><div key={total.currencyCode}>{amount(total.receivedAmount,total.currencyCode)}</div>):amount(row.receivedAmount,row.currencyCode)}</TableCell>
         <TableCell align="right" title={row.openingSettlementKind?`${(accountingOpeningText[languageCode]||accountingOpeningText.en)[row.openingSettlementKind]}: ${amount(row.openingSettlementAmount,row.currencyCode)}`:''}>{row.currencyBalances?row.currencyBalances.map(total=><div key={total.currencyCode}>{amount(total.balanceAmount,total.currencyCode)}</div>):amount(row.familyBalanceAmount,row.currencyCode)}</TableCell>
         <TableCell>{row.issuedByName||'\u2014'}</TableCell>
-        <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><Button aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></Button><Button aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:24}}/></Button></TableActionsCell>
+        <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><IconButton size="small" aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></IconButton><IconButton size="small" aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:20}}/></IconButton></TableActionsCell>
       </RecordRow>)}
     </RecordInteractionScope></Table></Box>
     <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1.5}}><Typography variant="caption" color="text.secondary">{ui.count}: {issued.rows.length}</Typography><ListPagination languageCode={languageCode} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)} previousDisabled={!page||loading} nextDisabled={!issued.hasMore||loading} previousLabel={common.previous} nextLabel={common.next}><Typography variant="caption">{page+1}</Typography></ListPagination></Stack>
