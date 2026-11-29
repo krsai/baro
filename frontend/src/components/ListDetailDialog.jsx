@@ -1,5 +1,5 @@
 import React from 'react';
-import {DialogActions,DialogContent,DialogTitle,Stack} from '@mui/material';
+import {Box,DialogActions,DialogContent,DialogTitle,Stack} from '@mui/material';
 import AppDialog from './AppDialog';
 import ListDetailLayout from './ListDetailLayout';
 import PageSectionHeader from './PageSectionHeader';
@@ -30,9 +30,9 @@ export default function ListDetailDialog({title,titleActions,onNew,newLabel,newD
  };
  return <AppDialog {...props} onKeyDownCapture={navigateRecords} fullWidth maxWidth={maxWidth} data-list-detail-dialog="true" slotProps={{...slotProps,paper:paperSlot}}>
   <DialogTitle component="div"><PageSectionHeader title={title} titleVariant="h6" actions={<>{titleActions}{onNew&&<AddActionButton showLabel title={newLabel} disabled={newDisabled} onClick={onNew}/>}</>}/></DialogTitle>
-  <DialogContent {...contentProps} ref={contentRef} dividers><Stack spacing={2}>
+  <DialogContent {...contentProps} ref={contentRef} dividers sx={[{display:'flex',flexDirection:'column',minHeight:0,overflowY:{xs:'auto',md:'hidden'}},...(Array.isArray(contentProps.sx)?contentProps.sx:[contentProps.sx])]}><Stack spacing={2} sx={{flex:'1 1 auto',minHeight:0,width:'100%','& > :not([data-list-detail])':{flexShrink:0}}}>
    {tools}{search&&<div data-record-search data-initial-focus-search>{search}</div>}
-   <ListDetailLayout {...layoutProps} list={<div {...listProps}>{list}</div>} detail={split?<div {...detailProps}>{frameDetail?<DialogDetailPanel title={detailTitle} actions={detailActions} footer={detailFooter}>{detail}</DialogDetailPanel>:detail}</div>:null}/>
+   <ListDetailLayout fillHeight {...layoutProps} list={<Box {...listProps}>{list}</Box>} detail={split?<Box {...detailProps} sx={[{display:'flex',flexDirection:'column',minHeight:0,height:{md:'100%'},'& > [data-dialog-detail]':{maxHeight:{md:'none'},flex:{md:'1 1 auto'},minHeight:0}},...(Array.isArray(detailProps.sx)?detailProps.sx:[detailProps.sx])]}>{frameDetail?<DialogDetailPanel title={detailTitle} actions={detailActions} footer={detailFooter}>{detail}</DialogDetailPanel>:detail}</Box>:null}/>
   </Stack></DialogContent>
   {actions&&<DialogActions data-record-actions>{actions}</DialogActions>}
  </AppDialog>;
