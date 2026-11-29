@@ -93,7 +93,7 @@ html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print .invoice-summary-details{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-height:0;line-height:1.8}
 .invoice-print .invoice-summary-details>p:last-of-type{flex:1 1 auto}
 .invoice-print .invoice-summary-details .invoice-total{margin-top:12px}
-.invoice-print .invoice-total{font-size:14px;padding:12px 0;margin:0;font-weight:700;border-top:2px solid #182b3d;border-bottom:1px solid #cbd5e1}
+.invoice-print .invoice-total{font-size:14px;padding:12px 0 13px;margin:0;font-weight:700;border-top:2px solid #182b3d;border-bottom:0}
 .invoice-print .invoice-total span:last-child{color:#182b3d}
 .invoice-print .invoice-bank-section{grid-column:1;grid-row:2;margin:0;padding:0;display:flex;flex-direction:column}
 .invoice-print .invoice-bank-grid{grid-template-columns:minmax(0,1fr);gap:2px}
