@@ -2,7 +2,7 @@
 export function ledgerFlowPreservesEvidence(row,patch,accounts){
  const next={...row,...patch};
  const currency=id=>accounts.find(account=>account.id===id)?.currencyCode;
- return currency(row.accountId)===currency(next.accountId)&&row.direction===next.direction&&
+ return (currency(row.accountId)||row.document?.currencyCode)===currency(next.accountId)&&row.direction===next.direction&&
   row.counterparty?.kind===next.counterparty?.kind&&row.counterparty?.id===next.counterparty?.id;
 }
 export function ledgerFlowEndpoints(row,account){
@@ -19,7 +19,7 @@ export function selectLedgerFlowEndpoint(row,accounts,side,value){
  const account=endpoint?accounts.find(a=>(a.entityAccountId||String(a.id).replace(/^entity:/,''))===endpoint.id):null;
  if(endpoint&&!account)return null;
  const direction=flow.from?.kind==='ACCOUNT'?'OUT':'IN',counterparty=direction==='OUT'?flow.to:flow.from;
- const changedCurrency=previousAccount?.currencyCode!==account?.currencyCode;
+ const changedCurrency=(previousAccount?.currencyCode||row.document?.currencyCode)!==account?.currencyCode;
  return {flowFrom:flow.from,flowTo:flow.to,accountId:account?.id||'',direction,counterparty:counterparty||null,
   ...(changedCurrency?{amount:''}:{}),transferAmount:'',transferCurrencyCode:''};
 }

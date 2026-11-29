@@ -42,9 +42,9 @@ export async function replaceExpensePaymentSchedule(tx:any,orgId:number,requestI
  }
 }
 
-export async function expensePaymentScheduleStatus(db:any,orgId:number,requestId:number,excludedEntryId?:string){
+export async function expensePaymentScheduleStatus(db:any,orgId:number,requestId:number,excludedEntryId?:string|string[]){
  const rows=await db.expensePaymentSchedule.findMany({where:{orgId,requestId,active:true},orderBy:{position:'asc'}});
- const allocations=rows.length?await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,paymentScheduleId:{in:rows.map((row:any)=>row.id)},entry:{voidedAt:null},...(excludedEntryId?{entryId:{not:excludedEntryId}}:{})},include:{entry:{select:{transactionDate:true}}}}):[];
+ const allocations=rows.length?await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,paymentScheduleId:{in:rows.map((row:any)=>row.id)},entry:{voidedAt:null},...(excludedEntryId?{entryId:Array.isArray(excludedEntryId)?{notIn:excludedEntryId}:{not:excludedEntryId}}:{})},include:{entry:{select:{transactionDate:true}}}}):[];
  return rows.map((row:any)=>{
   const paid=allocations.filter((a:any)=>a.paymentScheduleId===row.id).reduce((sum:any,a:any)=>sum.add(a.amount),new Prisma.Decimal(0));
   return {...row,amount:String(row.amount),paid:paid.toString(),remaining:new Prisma.Decimal(row.amount).sub(paid).toString(),payments:allocations.filter((a:any)=>a.paymentScheduleId===row.id).map((a:any)=>({entryId:a.entryId,date:a.entry.transactionDate,amount:String(a.amount)}))};

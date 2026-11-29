@@ -71,9 +71,9 @@ export async function importLockedPayrollPayables(db:any,orgId:number,actorId:nu
   return {importedCount:count};
  },120000);
 }
-export async function payrollPayableRemaining(tx:any,orgId:number,item:any,asOf?:string,excludeEntryId?:string){
+export async function payrollPayableRemaining(tx:any,orgId:number,item:any,asOf?:string,excludeEntryId?:string|string[]){
  const [paid,adjustments]=await Promise.all([
-  tx.payrollPayableAllocation.findMany({where:{orgId,payrollItemId:item.id,...(excludeEntryId?{entryId:{not:excludeEntryId}}:{}),entry:{voidedAt:null,...(asOf?{transactionDate:{lte:asOf}}:{})}}}),
+  tx.payrollPayableAllocation.findMany({where:{orgId,payrollItemId:item.id,...(excludeEntryId?{entryId:Array.isArray(excludeEntryId)?{notIn:excludeEntryId}:{not:excludeEntryId}}:{}),entry:{voidedAt:null,...(asOf?{transactionDate:{lte:asOf}}:{})}}}),
   tx.accountingOpeningItem.findMany({where:{orgId,payrollItemId:item.id,voidedAt:null,...(asOf?{balanceDate:{lte:asOf}}:{})}}),
  ]);
  return ledgerScale4(item.amount)-sum(paid)-sum(adjustments);
@@ -88,9 +88,9 @@ export async function validatePayrollEvidence(tx:any,orgId:number,account:any,bo
  if(ledgerScale4(amount)>await payrollPayableRemaining(tx,orgId,item))fail('LEDGER_EXCEEDS_DOCUMENT',400);
  return item;
 }
-export async function searchPayrollEvidence(db:any,orgId:number,query:any){
- const search=String(query.search||'').trim(),code=query.currencyCode;if(query.direction&&query.direction!=='OUT')return {documents:[]};if(!search)return {documents:[]};if(search.length>200||!['USD','VND','KRW'].includes(code))fail('LEDGER_INVALID_EVIDENCE',400);
+export async function searchPayrollEvidence(db:any,orgId:number,query:any,excluded:string[]=[]){
+ const search=String(query.search||'').trim(),code=query.currencyCode;if(query.direction&&query.direction!=='OUT')return {documents:[]};if(search.length>200||!['USD','VND','KRW'].includes(code))fail('LEDGER_INVALID_EVIDENCE',400);
  const items=await db.payrollPayableItem.findMany({where:{orgId,voidedAt:null,currencyCode:code,document:{snapshot:{isProvisional:false,payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]}},OR:[{document:{managementNumber:{contains:search,mode:'insensitive'}}},{document:{month:{contains:search}}},{employee:{OR:[{name:{contains:search,mode:'insensitive'}},{employeeNo:{contains:search,mode:'insensitive'}}]}}]},include:{employee:{select:{name:true,employeeNo:true,status:true,leftAt:true}},document:true},orderBy:[{document:{month:'desc'}},{employeeId:'asc'}]});
- const documents=[];for(const item of items){const remaining=await payrollPayableRemaining(db,orgId,item);if(remaining>0n)documents.push({id:item.id,reference:item.document.managementNumber+' / '+item.document.month+' / '+item.employee.name,payee:item.employee.name,month:item.document.month,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(remaining,code),accountingCodeId:item.document.accountingCodeId,counterparty:{kind:'EMPLOYEE',id:item.employeeId,name:item.employee.name,status:item.employee.status,leftAt:item.employee.leftAt},employeeStatus:item.employee.status});}
+ const documents=[];for(const item of items){const remaining=await payrollPayableRemaining(db,orgId,item,undefined,excluded);if(remaining>0n)documents.push({id:item.id,reference:item.document.managementNumber+' / '+item.document.month+' / '+item.employee.name,payee:item.employee.name,month:item.document.month,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(remaining,code),accountingCodeId:item.document.accountingCodeId,counterparty:{kind:'EMPLOYEE',id:item.employeeId,name:item.employee.name,status:item.employee.status,leftAt:item.employee.leftAt},employeeStatus:item.employee.status});}
  return {documents:documents.slice(0,100)};
 }

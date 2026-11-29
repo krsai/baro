@@ -303,17 +303,31 @@ export async function listLedgerActivity(db:any,orgId:number,query:any){
  });
 }
 export async function searchLedgerEvidence(db:any,orgId:number,query:any){
+ let excluded:string[]=[];
+ if(query.editingEntryId){
+  const source=await db.bankLedgerEntry.findFirst({where:{id:String(query.editingEntryId),orgId,voidedAt:null},select:{id:true,documentId:true}});
+  if(!source)return fail('LEDGER_ENTRY_CHANGED');
+  excluded=source.documentId?(await db.bankLedgerEntry.findMany({where:{orgId,documentId:source.documentId,voidedAt:null},select:{id:true}})).map((row:any)=>row.id):[source.id];
+ }
+ const codes=query.currencyCode?[currency(query.currencyCode)]:['USD','VND','KRW'];
+ const results=await Promise.all(codes.map(async(code)=>{
+  const result=await searchLedgerEvidenceCurrency(db,orgId,{...query,currencyCode:code},excluded);
+  return result.documents.map((row:any)=>({...row,currencyCode:code,selectionKey:[query.type,row.id,code].join(':'),direction:query.type==='INVOICE'?'IN':query.type==='OPENING'?(row.side==='AR'?'IN':'OUT'):'OUT'}));
+ }));
+ return {documents:results.flat()};
+}
+async function searchLedgerEvidenceCurrency(db:any,orgId:number,query:any,excluded:string[]){
  const code=currency(query.currencyCode),search=String(query.search||'').trim(),type=query.type;
- if(type==='PAYROLL')return searchPayrollEvidence(db,orgId,query);
+ if(type==='PAYROLL')return searchPayrollEvidence(db,orgId,query,excluded);
  if(!['INVOICE','EXPENSE','OPENING'].includes(type)||search.length>200)return fail('LEDGER_INVALID_EVIDENCE');
  if(type==='OPENING'){
-  const items=await db.accountingOpeningItem.findMany({where:{orgId,kind:'OPENING',voidedAt:null,currencyCode:code,...(query.direction?{side:query.direction==='IN'?'AR':'AP'}:{}),OR:[{reason:{contains:search,mode:'insensitive'}},{party:companyNameCodeSearch(orgId,search)},{employee:{OR:[{name:{contains:search,mode:'insensitive'}},{employeeNo:{contains:search,mode:'insensitive'}}]}},{accountingCode:{code:{contains:search,mode:'insensitive'}}}]},include:{party:{select:{name:true}},employee:{select:{name:true}},accountingCode:true,allocations:{where:{entry:{voidedAt:null}}}}});
+  const items=await db.accountingOpeningItem.findMany({where:{orgId,kind:'OPENING',voidedAt:null,currencyCode:code,...(query.direction?{side:query.direction==='IN'?'AR':'AP'}:{}),OR:[{reason:{contains:search,mode:'insensitive'}},{party:companyNameCodeSearch(orgId,search)},{employee:{OR:[{name:{contains:search,mode:'insensitive'}},{employeeNo:{contains:search,mode:'insensitive'}}]}},{accountingCode:{code:{contains:search,mode:'insensitive'}}}]},include:{party:{select:{name:true}},employee:{select:{name:true}},accountingCode:true,allocations:{where:{entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}}}}});
   return {documents:items.map((r:any)=>({id:r.id,reference:[r.accountingCode?.code,r.reason].filter(Boolean).join(' / '),payee:r.party?.name||r.employee?.name||'',counterparty:r.partyOrgId?{kind:'PARTNER',id:r.partyOrgId,name:r.party?.name}:{kind:'EMPLOYEE',id:r.employeeId,name:r.employee?.name},accountingCodeId:r.accountingCodeId,side:r.side,amount:String(r.amount),remaining:ledgerMoney(ledgerScale4(r.amount)-openingSum(r.allocations),code)})).filter((r:any)=>ledgerScale4(r.remaining)>0n)};
  }
  if(type==='INVOICE'){
   const invoices=await db.invoice.findMany({where:{sellerOrgId:orgId,status:'ISSUED',AND:[{OR:[{currencyCode:code},{currencyCode:'MIX',generalLines:{some:{currencyCode:code}}}]}],OR:[{invoiceNumber:{contains:search,mode:'insensitive'}},{buyer:companyNameCodeSearch(orgId,search)},{snapshot:{path:['fields','buyer','name'],string_contains:search,mode:'insensitive'}},{snapshot:{path:['fields','buyer','code'],string_contains:search,mode:'insensitive'}}]},select:{id:true,invoiceNumber:true,buyerOrgId:true,transactionCodeId:true,snapshot:true,total:true,rootInvoiceId:true,credits:{where:{voidedAt:null},select:{amount:true}},receivableAdded:true,issuedAt:true,buyer:{select:{name:true}}},orderBy:{issuedAt:'desc'},take:30});
-  const used=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:{in:invoices.map((row:any)=>row.id)},entry:{voidedAt:null}}});
-  return {documents:(await Promise.all(invoices.map(async(row:any)=>{const adjustment=await documentOpeningAmount(db,orgId,{invoiceId:row.id});const remaining=row.snapshot?.currencyCode==='MIX'?ledgerScale4(await mixedInvoiceRemaining(db,orgId,{...row,currencyCode:'MIX'},code)):adjustment>0n?(await invoiceOpeningRemaining(db,orgId,row)).remaining:ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code))-used.filter((a:any)=>a.invoiceId===row.id).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n);return {id:row.id,accountingCodeId:row.transactionCodeId,vatRate:row.transactionCodeId?String(row.snapshot?.fields?.vatRate??'0'):null,reference:row.invoiceNumber,date:row.issuedAt,payee:row.buyer?.name||'',counterparty:{kind:'PARTNER',id:row.buyerOrgId,name:row.buyer?.name||''},amount:ledgerMoney(ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code)),code),remaining:ledgerMoney(remaining,code)};}))).filter((row:any)=>ledgerScale4(row.remaining)>0n)};
+  const used=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:{in:invoices.map((row:any)=>row.id)},entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}}});
+  return {documents:(await Promise.all(invoices.map(async(row:any)=>{const adjustment=await documentOpeningAmount(db,orgId,{invoiceId:row.id});const remaining=row.snapshot?.currencyCode==='MIX'?ledgerScale4(await mixedInvoiceRemaining(db,orgId,{...row,currencyCode:'MIX'},code,excluded)):adjustment>0n?(await invoiceOpeningRemaining(db,orgId,row)).remaining+(excluded.length?(await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:row.id,entryId:{in:excluded},entry:{voidedAt:null,account:{currencyCode:code}}}})).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n):0n):ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code))-used.filter((a:any)=>a.invoiceId===row.id).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n);return {id:row.id,accountingCodeId:row.transactionCodeId,vatRate:row.transactionCodeId?String(row.snapshot?.fields?.vatRate??'0'):null,reference:row.invoiceNumber,date:row.issuedAt,payee:row.buyer?.name||'',counterparty:{kind:'PARTNER',id:row.buyerOrgId,name:row.buyer?.name||''},amount:ledgerMoney(ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code)),code),remaining:ledgerMoney(remaining,code)};}))).filter((row:any)=>ledgerScale4(row.remaining)>0n)};
  }
  const legacy=/^EXP-(\d{1,10})$/i.exec(search);
  const documents:any[]=[];
@@ -321,11 +335,11 @@ export async function searchLedgerEvidence(db:any,orgId:number,query:any){
  const requests=await db.expenseRequest.findMany({where:{orgId,deletedAt:null,items:{some:{currency:code}},...(search?{OR:[{managementNumber:{contains:search,mode:'insensitive'}},{partner:{name:{contains:search,mode:'insensitive'}}},{payeeEmployee:{name:{contains:search,mode:'insensitive'}}},...(legacy?[{id:Number(legacy[1]),managementNumber:null}]:[])]}:{})},include:{createdByEmployee:{select:{id:true,name:true,orgId:true,orgRole:true,status:true}},approvalSteps:{orderBy:{position:'asc'}},partner:{select:{name:true}},payeeEmployee:{select:{name:true}},items:{where:{currency:code},include:{transactionCode:{include:{base:{include:{expenseType:true}}}}},orderBy:{expenseRequestLine:'asc'}}},orderBy:[{requestDate:'desc'},{id:'desc'}],skip,take:30});
  const approved=(await attachExpenseApprovalStates(db,orgId,requests)).filter((row:any)=>row.approval.approved);
  const itemIds=approved.flatMap((row:any)=>row.items.map((item:any)=>item.id));
- const used=itemIds.length?await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,expenseItemId:{in:itemIds},entry:{voidedAt:null}}}):[];
+ const used=itemIds.length?await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,expenseItemId:{in:itemIds},entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}}}):[];
  const adjustments=itemIds.length?await db.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,expenseItemId:{in:itemIds}}}):[];
  for(const request of approved){
   const items=(await Promise.all(request.items.map(async(item:any)=>({id:item.id,line:item.expenseRequestLine,description:item.description,materialItemId:item.materialItemId,materialItemSnapshot:item.materialItemSnapshot,subtotal:item.subtotal==null?null:String(item.subtotal),vatRate:item.vatRate==null?null:String(item.vatRate),vatAmount:item.vatAmount==null?null:String(item.vatAmount),accountingCode:item.transactionCode,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(ledgerScale4(item.amount)-openingSum(adjustments.filter((a:any)=>a.expenseItemId===item.id))-used.filter((a:any)=>a.expenseItemId===item.id).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n),code)})))).filter((item:any)=>ledgerScale4(item.remaining)>0n);
-  const paymentSchedule=(await expensePaymentScheduleStatus(db,orgId,request.id)).filter((row:any)=>row.currency===code);
+  const paymentSchedule=(await expensePaymentScheduleStatus(db,orgId,request.id,excluded)).filter((row:any)=>row.currency===code);
   if(items.length)documents.push({paymentSchedule,id:request.id,version:request.version,remark:request.remark,reference:request.managementNumber||legacyExpenseNumber(request.id),date:request.requestDate,payee:request.partner?.name||request.payeeEmployee?.name||'',counterparty:request.payeeEmployeeId?{kind:'EMPLOYEE',id:request.payeeEmployeeId,name:request.payeeEmployee?.name||''}:{kind:'PARTNER',id:request.partnerOrgId,name:request.partner?.name||''},items,amount:ledgerMoney(request.items.reduce((sum:bigint,item:any)=>sum+ledgerScale4(item.amount),0n),code),remaining:ledgerMoney(items.reduce((sum:bigint,item:any)=>sum+ledgerScale4(item.remaining),0n),code)});
  }
  if(requests.length<30)break;

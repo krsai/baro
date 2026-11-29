@@ -23,3 +23,32 @@ test('reselecting the same document version preserves payment allocations and in
  selectDocument({...row,clientKey:'main',document},document);
  assert.deepEqual(updates,[{key:'main',patch:{document}}]);
 });
+
+test('document-first draft preserves source and amount when its matching account is subsequently chosen',()=>{
+ const draft={...row,accountId:'',amount:'100',document:{id:20,currencyCode:'VND'}};
+ const patch=selectLedgerFlowEndpoint(draft,accounts,'from',{kind:'ACCOUNT',id:3,currencyCode:'VND'});
+ assert.equal(patch.accountId,'c');assert.equal('amount' in patch,false);assert.equal(ledgerFlowPreservesEvidence(draft,patch,accounts),true);
+ const wrong=selectLedgerFlowEndpoint(draft,accounts,'from',{kind:'ACCOUNT',id:1,currencyCode:'USD'});
+ assert.equal(wrong.amount,'');assert.equal(ledgerFlowPreservesEvidence(draft,wrong,accounts),false);
+});
+
+function documentSelection(rows,documents,{locked=false}={}){
+ let state=rows,mutations=0;const selected=[];
+ const {applyEvidenceDocuments}=loadSourceBindings('frontend/src/pages/App/BankLedgerEntry.jsx',['isEmptyEvidenceRow','newRow','applyEvidenceDocuments'],{rows,accounts,locked,attachmentBusy:false,activeRef:{current:true},today:()=> '2026-11-29',mutate:fn=>{mutations++;state=fn(state);},selectDocument:(row,document)=>selected.push({row,document})});
+ applyEvidenceDocuments('EXPENSE',documents);return {state,selected,mutations};
+}
+const emptyDraft={clientKey:'blank',entryKind:'BANK',evidenceType:'FILE',accountId:'',amount:''};
+const vndDocument={id:42,currencyCode:'VND',direction:'OUT',remaining:'100'};
+test('header evidence selection preserves an incompatible account draft and adds source rows without overwriting it',()=>{
+ const draft={...emptyDraft,accountId:'a'};const result=documentSelection([draft],[vndDocument]);
+ assert.equal(result.state.length,2);assert.deepEqual(result.state[0],draft);assert.equal(result.selected[0].row.accountId,'');assert.equal(result.selected[0].row.direction,'OUT');
+});
+test('multiple source documents reuse the blank row once and retain distinct target rows',()=>{
+ const result=documentSelection([emptyDraft],[vndDocument,{...vndDocument,id:43,currencyCode:'USD'}]);
+ assert.equal(result.state.length,2);assert.equal(result.selected.length,2);assert.equal(result.selected[0].row.clientKey,'blank');assert.notEqual(result.selected[1].row.clientKey,'blank');
+});
+test('over-capacity selection is rejected before any draft is mutated and save locks remain effective',()=>{
+ const rows=Array.from({length:49},(_,index)=>({...emptyDraft,clientKey:String(index),amount:'10'}));
+ const result=documentSelection(rows,[vndDocument,{...vndDocument,id:43}]);assert.equal(result.mutations,0);assert.equal(result.selected.length,0);
+ assert.equal(documentSelection([emptyDraft],[vndDocument],{locked:true}).mutations,0);
+});
