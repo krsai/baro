@@ -20,3 +20,7 @@ export const invoiceSubmissionUi={
  en:{confirmIssue:'Validate the current orders, prices and settlements, then issue the invoice?',issued:'Invoice issued.',discard:'Discard your changes and reload?'},
  vi:{confirmIssue:'Kiểm tra đơn hàng, đơn giá và quyết toán hiện tại rồi phát hành hóa đơn?',issued:'Đã phát hành hóa đơn.',discard:'Bỏ thay đổi và tải lại?'},
 };
+
+Object.assign(invoiceUi.ko,{amountSummary:'\uCCAD\uAD6C \uAE08\uC561 \uD569\uACC4'});
+Object.assign(invoiceUi.en,{amountSummary:'Invoice Amount Summary'});
+Object.assign(invoiceUi.vi,{amountSummary:'T\u1ed5ng H\u1ee3p S\u1ed1 Ti\u1ec1n H\u00f3a \u0110\u01a1n'});

@@ -1,3 +1,4 @@
+import InvoicePdfAction from './InvoicePdfAction';
 import React,{useEffect,useState} from 'react';
 import {Button,CircularProgress,Stack,Typography} from '@mui/material';
 import ListDetailDialog from './ListDetailDialog';
@@ -39,7 +40,7 @@ export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose}
    columns={[{key:'number',label:t.invoiceNumber,value:row=>row.invoiceNumber},{key:'status',label:t.invoiceStatus,value:row=>({ISSUED:u.issued,CANCELLED:u.cancelled,SUPERSEDED:u.superseded}[row.status]||row.status)},{key:'amount',label:t.invoiceAmount,value:row=>formatCurrency(row.total,{currencyCode:row.currencyCode,languageCode})}]}/>
    <ListPagination languageCode={languageCode} previousDisabled={!page||loading} nextDisabled={!result.hasMore||loading} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)}><Typography variant="caption">{page+1}</Typography></ListPagination>
   </Stack>}
-  frameDetail detailTitle={detail?.invoiceNumber}
+  frameDetail detailTitle={detail?.invoiceNumber} detailActions={detail&&<InvoicePdfAction key={detail.id} orgId={orgId} invoiceId={detail.id} languageCode={languageCode} disabled={detailLoading||detailFailed}/>}
   detail={detailLoading?<CircularProgress size={22}/>:detailFailed?<AppNotice severity="error" action={<Button onClick={()=>setDetailRetry(v=>v+1)}>{t.retry}</Button>}>{u.failed}</AppNotice>:detail?<InvoiceIssuedForm invoice={detail} languageCode={languageCode}/>:<Typography color="text.secondary">{loading?'…':failed?u.failed:u.empty}</Typography>}
   actions={<Button onClick={onClose}>{languageCode==='ko'?'닫기':languageCode==='vi'?'Đóng':'Close'}</Button>}/>;
 }

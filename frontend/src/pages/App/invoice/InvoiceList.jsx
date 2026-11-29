@@ -1,3 +1,4 @@
+import InvoicePdfAction from '../../../components/InvoicePdfAction';
 import FinancialRecordHeaders from '../../../components/FinancialRecordHeaders';
 import {TableActionsCell} from '../../../components/TableActions';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
@@ -124,8 +125,8 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
       {error&&<Alert severity="error" action={<Button onClick={()=>setReload(v=>v+1)}>{common.retry}</Button>}>{error}</Alert>}
       {loading?<CircularProgress size={22}/>:detail&&<>
         {detail.status==='ISSUED'&&!detail.editLockedReason
-          ? React.createElement(detail.documentKind==='GENERAL'?GeneralInvoiceEditor:InvoiceEditor,{key:detail.editRevision||detail.id,orgId,revisionInvoice:detail,editInvoice:true,languageCode,pageTitle:d.title,onIssued:()=>setReload(n=>n+1)})
-          : <AppPageContainer title={d.title} titleActions={detail.editLockedReason?<Typography variant="body2" color="text.secondary">{(invoiceEditText[languageCode]||invoiceEditText.en).locked}</Typography>:undefined}><InvoiceIssuedForm invoice={detail} languageCode={languageCode}/></AppPageContainer>}
+          ? React.createElement(detail.documentKind==='GENERAL'?GeneralInvoiceEditor:InvoiceEditor,{key:detail.editRevision||detail.id,orgId,revisionInvoice:detail,editInvoice:true,documentActions:<InvoicePdfAction orgId={orgId} invoiceId={detail.id} languageCode={languageCode}/>,languageCode,pageTitle:d.title,onIssued:()=>setReload(n=>n+1)})
+          : <AppPageContainer title={d.title} titleActions={<Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">{detail.editLockedReason&&<Typography variant="body2" color="text.secondary">{(invoiceEditText[languageCode]||invoiceEditText.en).locked}</Typography>}<InvoicePdfAction orgId={orgId} invoiceId={detail.id} languageCode={languageCode}/></Stack>}><InvoiceIssuedForm invoice={detail} languageCode={languageCode}/></AppPageContainer>}
       </>}
     </>}
   <ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/>

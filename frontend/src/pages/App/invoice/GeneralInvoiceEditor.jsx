@@ -36,7 +36,7 @@ import {invoiceUi,invoiceSubmissionUi} from '../../../constants/invoiceUi';
 import {documentNumberError} from '../../../constants/documentNumber';
 import {emitWorkspaceDataChanged,WORKSPACE_DATA_TOPICS} from '../../../utils/workspaceDataEvents';
 
-export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,languageCode='ko',revisionInvoice,draftId,renderSelection,onIssued,onClose,inlineRevision=false,pageTitle,editInvoice=false}){
+export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,languageCode='ko',revisionInvoice,draftId,renderSelection,onIssued,onClose,inlineRevision=false,pageTitle,editInvoice=false,documentActions}){
  const editText=invoiceEditText[languageCode]||invoiceEditText.en;
  const t=generalInvoiceText[languageCode]||generalInvoiceText.en,ui=invoiceUi[languageCode]||invoiceUi.en,storage=invoiceSubmissionUi[languageCode]||invoiceSubmissionUi.en;
  const dialogs=usePageDialogs(),{showNotification}=useAppActions();
@@ -126,7 +126,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   }finally{busy.current=false;if(mounted.current&&scope.current===orgId)setSaving(false);}
  };
  if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
- return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!reviewed||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
+ return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!reviewed||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
   <MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
   <Paper variant="outlined" sx={{overflow:'hidden',minWidth:0}}><Stack spacing={0} sx={{minWidth:0}}>
    <GeneralInvoiceEntryHeader actions={<EvidenceInputAction scope={String(orgId)+':INVOICE'} languageCode={languageCode} disabled={locked||loading} preparationOnly/>} fields={fields} date={entryDate} selection={renderSelection?.({requestChange,disabled:locked})} languageCode={languageCode} disabled={locked||loading} loaded={Boolean(source)} onChange={(key,value)=>fields?changeField(key,value):setEntryDate(value)}/>
