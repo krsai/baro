@@ -87,7 +87,7 @@ try {
       for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert.equal(await number.isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       if(evidenceOnly){
        releaseCatalog();const e=documentEvidenceText[lang],files=page.locator('[data-document-evidence]');await files.waitFor();
-       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});await files.getByRole('button',{name:e.add,exact:true}).click();const paths=files.getByRole('textbox',{name:e.path,exact:true});await paths.last().fill('X');assert.equal(await paths.last().getAttribute('aria-invalid'),'true');await paths.last().fill('/evidence/extra.pdf');assert.equal(await paths.last().getAttribute('aria-invalid'),'false');await files.getByRole('button',{name:e.remove,exact:true}).last().click();assert.equal(await paths.count(),1);assert.equal(await paths.first().inputValue(),'/evidence/original.pdf');}
+       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});await page.getByTestId('document-entry-header').getByRole('button',{name:e.add,exact:true}).click();const paths=files.getByRole('textbox',{name:e.path,exact:true});await paths.last().fill('X');assert.equal(await paths.last().getAttribute('aria-invalid'),'true');await paths.last().fill('/evidence/extra.pdf');assert.equal(await paths.last().getAttribute('aria-invalid'),'false');await files.getByRole('button',{name:e.remove,exact:true}).last().click();assert.equal(await paths.count(),1);assert.equal(await paths.first().inputValue(),'/evidence/original.pdf');}
        assert.deepEqual(errors,[]);await page.close();continue;
       }
       if(numberOnly){assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);await page.close();continue;}
@@ -107,6 +107,7 @@ try {
     }
     if(layoutOnly){
       const text=EXPENSE_REQUEST_TEXT[lang],payment=expensePaymentText[lang],row=page.getByTestId('expense-line').first();await row.waitFor();await page.waitForFunction(()=>{const b=document.querySelector('[data-testid="expense-line"] [data-table-action="add"]');return b&&!b.disabled;});
+      assert.equal(await row.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).count(),1);
       const modeButton=row.getByRole('button',{name:payment.single,exact:true});await modeButton.waitFor();assert.equal(await page.getByTestId('expense-line-payment-details').count(),0);assert.equal(await page.locator('tr[data-testid="expense-line-links"]').count(),0);
       await row.getByLabel(text.quantity,{exact:false}).focus();await row.getByLabel(text.quantity,{exact:false}).press('Enter');assert.equal(await row.getByRole('combobox',{name:text.unit,exact:false}).evaluate(el=>document.activeElement===el),true);
       const add=row.getByRole('button',{name:text.add,exact:true}),remove=row.getByRole('button',{name:text.remove,exact:true});assert.equal(await add.getAttribute('data-table-action'),'add');assert.equal(await remove.getAttribute('data-table-action'),'delete');assert.equal(await remove.isDisabled(),true);assert.equal(Math.round((await add.boundingBox()).width),28);assert.equal(Math.round((await remove.boundingBox()).width),28);
@@ -146,7 +147,7 @@ try {
     const entryHeader=page.getByTestId('document-entry-header'),approvalBox=await page.getByTestId('document-entry-approval').boundingBox(),payeeBox=await page.getByTestId('expense-payee-button').boundingBox();
     assert.equal(await page.getByTestId('expense-payee-button').getByRole('combobox').getAttribute('required'),'');
     assert.equal(await page.getByTestId('expense-payee-button').locator('label').getAttribute('data-shrink'),'true','Payee label stays visible even when empty');
-    assert.ok(approvalBox.x>payeeBox.x+payeeBox.width);assert.equal(await page.getByTestId('expense-approval-stages').count(),1);
+    assert.ok(approvalBox.x>payeeBox.x+payeeBox.width);assert.equal(await page.getByTestId('expense-approval-stages').count(),1);const hb=await entryHeader.boundingBox(),ab=await page.getByTestId('expense-approval-button').boundingBox();assert.ok(Math.abs(ab.x+ab.width-(hb.x+hb.width-await entryHeader.evaluate(n=>parseFloat(getComputedStyle(n).paddingRight))))<2,'Approval is right-aligned');assert.equal(await entryHeader.locator('[data-entry-field="number"]').evaluate(n=>Math.round(n.getBoundingClientRect().width)),180);
     const approvalStrip=await page.getByTestId('expense-approval-stages').boundingBox(),approvalBlock=await page.getByTestId('document-entry-approval').boundingBox(),currentPayeeBox=await page.getByTestId('expense-payee-button').boundingBox();assert.ok(approvalStrip.height>=36);assert.ok(Math.abs((approvalBlock.y+approvalBlock.height/2)-(currentPayeeBox.y+currentPayeeBox.height/2))<1,'Payee and approval controls share the same vertical center');
     assert.equal(await page.getByTestId('expense-approval-stages').evaluate(element=>element.scrollWidth<=element.clientWidth),true,'Approval states fit the header without scrolling');
     if(mode==='GENERAL'&&lang==='ko'&&!locked){

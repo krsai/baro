@@ -35,7 +35,7 @@ try{
    await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'25');
    await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
    await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');
-   assert.equal(await editor.locator('[data-shipping-charge-line]').count(),2);assert.equal(await editor.locator('[data-document-evidence]').count(),1);assert.equal(await editor.locator('[data-shipping-charge-line] [data-document-evidence]').count(),0);
+   assert.equal(await editor.locator('[data-shipping-charge-line]').count(),2);assert.equal(await editor.locator('[data-document-evidence-actions]').count(),1);assert.equal(await editor.locator('[data-shipping-charge-line] [data-document-evidence]').count(),0);
    assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'30');
    await dialog.getByRole('button',{name:t.save,exact:true}).click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
