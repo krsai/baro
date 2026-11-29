@@ -56,10 +56,11 @@ async function renumber({db,orgIds,apply=false,afterNumberUpdates}){
   }
   const before=await fingerprints(tx);
   const triggers=await tx.$queryRawUnsafe('SELECT c.relname AS table,t.tgname AS name,t.tgenabled AS enabled FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=\'public\' AND NOT t.tgisinternal ORDER BY c.relname,t.tgname');
-  for(const row of keep){
-   await tx.$executeRawUnsafe('INSERT INTO "CompanyDocumentNumberReservation"("orgId",kind,number) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',row.orgId,row.kind,row.number);
-   const reservation=await tx.$queryRawUnsafe('SELECT "orgId",kind FROM "CompanyDocumentNumberReservation" WHERE lower(number)=lower($1)',row.number);
-   if(reservation.length!==1||reservation[0].orgId!==row.orgId||reservation[0].kind!==row.kind)throw Error('DOCUMENT_NUMBER_RESERVATION_SCOPE_CHANGED');
+  if(keep.length){
+   const labels=JSON.stringify(keep.map(({orgId,kind,number})=>({orgId,kind,number})));
+   await tx.$executeRawUnsafe('INSERT INTO "CompanyDocumentNumberReservation"("orgId",kind,number) SELECT "orgId",kind,number FROM jsonb_to_recordset($1::jsonb) AS r("orgId" integer,kind text,number text) ON CONFLICT DO NOTHING',labels);
+   const [scope]=await tx.$queryRawUnsafe('SELECT count(*)::int AS invalid FROM jsonb_to_recordset($1::jsonb) AS r("orgId" integer,kind text,number text) LEFT JOIN "CompanyDocumentNumberReservation" n ON lower(n.number)=lower(r.number) WHERE n."orgId" IS DISTINCT FROM r."orgId" OR n.kind IS DISTINCT FROM r.kind',labels);
+   if(scope.invalid)throw Error('DOCUMENT_NUMBER_RESERVATION_SCOPE_CHANGED');
   }
   const targetTables=new Set(targets.map(row=>row.sourceTable));
   for(const trigger of triggers.filter(t=>targetTables.has(t.table)&&t.enabled!=='D'))await tx.$executeRawUnsafe(`ALTER TABLE ${quote(trigger.table)} DISABLE TRIGGER ${quote(trigger.name)}`);
