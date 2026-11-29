@@ -18,6 +18,7 @@ function transfer(s,target,extra={}){return {entryKind:'BANK',clientKey:randomUU
 function input(rows,extra={}){const clientKey=randomUUID();return {menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:clientKey,clientKey:randomUUID(),selection:{},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey,rows},...extra};}
 async function approvedCreate(db,s,rows){
  const value=input(rows,{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
+ if(rows.some(row=>row.evidenceType==='FILE'&&row.counterparty?.kind!=='ACCOUNT'))Object.assign(value.payload,{documentVersion:1,evidenceFiles:[s.ledgerEvidence]});
  const request=await requestChangeApproval(db,s.company.id,s.people.admin.id,value);
  await decideChangeApproval(db,s.company.id,s.people.junior.id,request.id,{decision:'APPROVED'});
  const done=await decideChangeApproval(db,s.company.id,s.people.lead.id,request.id,{decision:'APPROVED'});
@@ -35,7 +36,7 @@ test('FX and a separate VND fee share approval and post three cash legs exactly 
   assert.equal(done.result.entryIds.length,2);assert.equal(await db.bankLedgerEntry.count(),3);assert.equal(await db.bankLedgerSettlementLine.count(),0);
   const balances=await readLedgerAccounts(db,org);assert.equal(balances.find(a=>a.id===s.account.id).currentBalance,'-40.00');assert.equal(balances.find(a=>a.entityAccountId===b.id).currentBalance,'999000');
   await requestChangeApproval(db,org,s.people.admin.id,value);assert.equal(await db.bankLedgerEntry.count(),3);
-  const bad=input([fx,{...fee,accountId:'missing'}]);await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,bad),/LEDGER_ACCOUNT_NOT_FOUND/);assert.equal(await db.bankLedgerEntry.count(),3);
+  const bad=input([fx,{...fee,accountId:'missing'}]);Object.assign(bad.payload,{documentVersion:1,evidenceFiles:[s.ledgerEvidence]});await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,bad),/LEDGER_ACCOUNT_NOT_FOUND/);assert.equal(await db.bankLedgerEntry.count(),3);
  }finally{await f.close();}
 });
 test('From/To identifies an external party or our account and derives direction without external bank details',()=>{

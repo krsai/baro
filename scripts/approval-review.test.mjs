@@ -1,3 +1,4 @@
+import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -12,9 +13,9 @@ const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
 const {accountReportToday}=require('../backend/dist/services/accountOverview');
 const {loadExpenseEditorSource,expenseEditorRevision}=require('../backend/dist/services/expenseRequestEditor');
 test('one approval list: legacy deletion, expense registration and changes share dates, pagination and authorized detail snapshots',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,admin=s.people.admin.id;
-  const create=(actorId=admin,createdAt)=>db.$transaction(tx=>registerExpenseRequest(createdAt?new Proxy(tx,{get(target,key){return key!=='expenseRequest'?target[key]:new Proxy(target.expenseRequest,{get(model,method){return method==='create'?args=>model.create({...args,data:{...args.data,createdAt}}):model[method];}});}}):tx,org,actorId,{remark:'Fixture expense',partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{evidenceFile:'fixture-evidence.pdf',reference:'DOC'}}]}),{timeout:30000});
+  const create=(actorId=admin,createdAt)=>db.$transaction(tx=>registerExpenseRequest(createdAt?new Proxy(tx,{get(target,key){return key!=='expenseRequest'?target[key]:new Proxy(target.expenseRequest,{get(model,method){return method==='create'?args=>model.create({...args,data:{...args.data,createdAt}}):model[method];}});}}):tx,org,actorId,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'DOC'}}]}),{timeout:30000});
   const original=await create(),another=await create();
   const legacy=await requestExpenseDeletion(db,org,admin,original.id,{clientKey:randomUUID(),version:original.version,reason:'Old deletion'});
   const change=await requestChangeApproval(db,org,admin,{menu:'EXPENSE',operation:'DELETE',sourceKind:'request',sourceId:String(another.id),version:another.version,payload:{},reason:'New deletion',clientKey:randomUUID()});
@@ -36,16 +37,17 @@ test('one approval list: legacy deletion, expense registration and changes share
   assert.equal((await listApprovalReviews(db,org,admin,{...query,status:'REJECTED'})).rows[0].id,legacy.id);
   await decideChangeApproval(db,org,admin,change.id,{decision:'APPROVED'});
   assert.equal((await approvalReviewDetail(db,org,admin,'CHANGE_APPROVAL',change.id)).canDecide,false);
-  const entry=await postLedgerEntry(db,org,'junior@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'LEDGER-REF',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const entry=await postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'LEDGER-REF',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},s.ledgerEvidence);
   const ledgerChange=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:entry.id,payload:{},reason:'Duplicate',clientKey:randomUUID()});
   const ledger=await approvalReviewDetail(db,org,s.people.senior.id,'CHANGE_APPROVAL',ledgerChange.id);assert.equal(ledger.menu,'BANK_LEDGER');assert.equal(ledger.before.entry.amount,'100');assert.equal(ledger.canDecide,true);assert.equal(ledger.approvalLine[0].person.name,'senior');assert.equal(ledger.before.entry.accountingCode.id,s.code.id);assert.equal(ledger.before.entry.accountingCode.code,s.code.code);assert.equal((await db.changeApprovalRequest.findUnique({where:{id:ledgerChange.id}})).beforeSnapshot.entry.accountingCode,undefined,'read-only display enrichment never rewrites the approval snapshot');
-  assert.equal((await listApprovalReviews(db,org,s.people.senior.id,query)).rows.find(r=>r.id===ledgerChange.id).managementNumber,'LEDGER-REF');
+  const savedLedgerDocument=await db.bankLedgerDocument.findUnique({where:{id:entry.documentId}});
+  assert.equal((await listApprovalReviews(db,org,s.people.senior.id,query)).rows.find(r=>r.id===ledgerChange.id).managementNumber,savedLedgerDocument.managementNumber);
   const listedLedger=(await listApprovalReviews(db,org,s.people.senior.id,query)).rows.find(r=>r.id===ledgerChange.id);
   assert.equal(listedLedger.transactionDate,'2026-04-02');assert.equal(listedLedger.targetName,s.vendor.name);assert.equal(listedLedger.changeReason,'Duplicate');assert.deepEqual(listedLedger.changedFields,[]);
   const authored=await create(s.people.junior.id),loaded=await loadExpenseEditorSource(db,org,'request',String(authored.id));
   const otherAdmin=await db.employee.create({data:{orgId:org,name:'Another admin',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
   const editor=await db.employee.create({data:{orgId:org,name:'Review editor',orgRole:'ADMIN',gradeId:s.people.lead.gradeId,status:'ACTIVE'}});
-  const payload={remark:authored.remark,partnerOrgId:s.vendor.id,requestDate:authored.requestDate,revision:expenseEditorRevision(loaded),version:authored.version,clientKey:randomUUID(),items:[{itemId:authored.items[0].id,transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'120.005',vatRate:'0',details:{evidenceFile:'fixture-evidence.pdf',reference:'DOC'}}]};
+  const payload={evidenceFiles:authored.evidenceFiles,remark:authored.remark,partnerOrgId:s.vendor.id,requestDate:authored.requestDate,revision:expenseEditorRevision(loaded),version:authored.version,clientKey:randomUUID(),items:[{itemId:authored.items[0].id,transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'120.005',vatRate:'0',details:{reference:'DOC'}}]};
   const edited=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'request',sourceId:String(authored.id),payload,selection:{changeAdminEmployeeId:otherAdmin.id},clientKey:randomUUID()});
   const review=await approvalReviewDetail(db,org,otherAdmin.id,'CHANGE_APPROVAL',edited.id);assert.equal(review.canDecide,true);assert.equal(review.before.costs[0].amount,'100');assert.equal(review.after.costs[0].amount,'120.0100');assert.equal(review.after.costs[0].transactionCode.code,s.code.code);assert.equal(review.after.document.createdByEmployee.name,'junior');assert.equal(review.drafter.name,'Review editor');
   const historical=await create(s.people.junior.id,new Date('2025-06-02T00:00:00Z'));

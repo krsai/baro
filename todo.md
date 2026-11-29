@@ -33,6 +33,7 @@
 
 ## 운영 배포·인수 확인
 
+- [ ] 비용 수정의 기존 문서 증빙 보존 변경 운영 반영·인수: 수정 요청에서 `evidenceFiles`를 생략해도 저장된 증빙을 유지하고 실제 항목 수정이 가능한지 확인한다. 명시한 증빙 변경/빈 배열의 기존 검증, 회사·버전·결재·분할 사용 보호는 유지한다. 신규 migration은 없다.
 - [ ] 공통 증빙 UI 운영 반영·인수: 청구서·비용신청·입출금의 공통 배치, ‘증빙’ 버튼·등록 상태 아이콘, 앱/로컬/NAS 단계 선택, 공통 복수 선택창, 입출금 번호·연결 번호 헤더를 확인한다. 새 로컬 경로 입력은 허용하고 기존 저장 경로와 결재·FK는 보존한다. 운영 배포·실제 사용자 인수는 미확인이며 migration은 없다.
 
 
@@ -69,8 +70,6 @@
 ## 별도 미확인·설계 대기
 
 - [ ] 기존 복수 통화 청구 회귀 `scripts/general-invoice-currencies.test.mjs`의 수금 연결 후 개정 기대를 현재 삭제/개정 보호 정책과 대조한다. 원문 테스트와 서버 소스를 변경하지 않은 상태에서 `INVOICE_DELETE_PAYMENT_LINKED`로 실패하며 이번 입력 배치 변경과 분리한다.
-
-- [ ] 금융 통합 회귀의 증빙 fixture 갱신 및 재검증: `bank-ledger`·`ledger-evidence`·`ledger-registration`·`change-approvals`·`approval-vacancy`·`approval-review`·`accounting-opening`·`internal-ledger-transfers`와 `accounting-compact`의 거래 수정 검사를 실제 앱 문서 FK/준비 완료된 회사 NAS 첨부로 갱신한다. 수기 경로 거부에서 먼저 실패하여 권한·대상·원자성·재시도를 충분히 검증하지 못하고, 앞 단계 실패로 후속 검사가 연쇄 실패한 범위를 구분한다. `ledger-registration-browser.test.mjs --ledger-only`의 예전 수기 경로 기대도 대조하며 공통 헤더는 `--header-only`로 검사한다. 증빙 방식의 동시 변경 사항은 최신 사용자 결정과 대조한 뒤 통합 회귀를 다시 실행한다. 실제 증빙 필수·회사·통화·원장 검증은 완화하지 않는다. 실행 로그는 `logs/.tmp-app-review.log`이며 최초 실행 결과이지 후속 수정 후 현재 실패 수가 아니다.
 
 | 항목 | 현재 상태와 다음 확인 |
 | --- | --- |

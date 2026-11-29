@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {prismaPGlite} from './prisma-pglite.mjs';
+import {readyEvidence} from './ready-evidence.mjs';
 const require=createRequire(import.meta.url);
 let schema;
 export async function changeApprovalFixture({registration=false,beforeMigration}={}){
@@ -48,5 +49,7 @@ export async function seedChangeApproval(db){
  const code=await db.transactionCode.create({data:{ownerOrgId:company.id,serviceTypeId:local.id,code:'TSTE',...names,baseId:base.id,systemDefaultId:variant.id,taxTreatmentId:tax.id}});
  const config={...require('../../backend/dist/services/expenseApproval').defaultApprovalSettings(),seniorGradeId:people.senior.gradeId,leadGradeId:people.lead.gradeId};
  await db.systemSetting.create({data:{key:'EXPENSE_APPROVAL_POLICY:'+company.id,value:config}});
- return {company,other,people,currency,vendor,own,payee,account,code,config};
+ const expenseEvidence=await readyEvidence(db,company.id,people.admin.id);
+ const ledgerEvidence=await readyEvidence(db,company.id,people.admin.id,'BANK_LEDGER');
+ return {company,other,people,currency,vendor,own,payee,account,code,config,expenseEvidence,ledgerEvidence};
 }

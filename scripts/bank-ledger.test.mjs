@@ -9,8 +9,10 @@ import {upgradeIndependentMenuPolicy} from '../frontend/src/utils/independentMen
 import {getDefaultRoleAccessPolicy,ROLE_ACCESS_POLICY_SCHEMA_VERSION,sanitizeRoleAccessPolicy} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
 import {formatLedgerMoney} from '../frontend/src/utils/bankLedgerMoney.mjs';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
+import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {ledgerScale4,ledgerMoney,validateLedgerMoney,ledgerDate,saveLedgerAccount,postLedgerEntry,listLedgerAccounts,listLedgerEntries,registerBankLedgerRoutes}=require('../backend/dist/services/bankLedger.js');
+const {ledgerScale4,ledgerMoney,validateLedgerMoney,ledgerDate,saveLedgerAccount,listLedgerAccounts,listLedgerEntries,registerBankLedgerRoutes}=require('../backend/dist/services/bankLedger.js');
+const postLedgerEntry=(db,org,actor,account,body)=>postDocumentLedgerEntry(db,org,actor,account,body,db.fixtureEvidence[org]);
 const {companyChoices,createServiceCompany,registerCompanyWorkspaceRoutes,resolveCompanyWorkspace}=require('../backend/dist/services/companyWorkspaces.js');
 const decimal=value=>{const negative=value<0n,s=(negative?-value:value).toString().padStart(5,'0');return `${negative?'-':''}${s.slice(0,-4)}.${s.slice(-4)}`;};
 const comparable=value=>value instanceof Date?value.getTime():value;
@@ -22,7 +24,7 @@ function matches(row,where={}){
  });
 }
 function memoryLedger(){
- const accounts=[],entries=[];let clock=0;
+ const accounts=[],entries=[],documents=[],batches=[];let clock=0;
  const model=rows=>({
   findFirst:async({where})=>rows.find(row=>matches(row,where))||null,
   findUnique:async({where})=>rows.find(row=>matches(row,Object.values(where)[0]))||null,
@@ -31,7 +33,8 @@ function memoryLedger(){
   update:async({where,data})=>{const row=rows.find(row=>row.id===where.id);Object.assign(row,data);return row;},
   groupBy:async({by,where})=>{const groups=new Map();for(const row of rows.filter(row=>matches(row,where))){const key=JSON.stringify(by.map(field=>row[field]));const group=groups.get(key)||{...Object.fromEntries(by.map(field=>[field,row[field]])),minor:0n};group.minor+=ledgerScale4(row.amount);groups.set(key,group);}return [...groups.values()].map(({minor,...row})=>({...row,_sum:{amount:decimal(minor)}}));},
  });
- const db={organization:{findFirst:async({where})=>({id:where.id,name:'Party',ownerOrgId:where.id===22?2:1,isActive:true})},organizationBankAccount:{findMany:async()=>[]},bankLedgerAccount:model(accounts),bankLedgerEntry:model(entries),$transaction:async run=>run(db)};
+ const attachments=[1,2].map(orgId=>({id:randomUUID(),orgId,status:'READY',purpose:'BANK_LEDGER',originalFileName:'receipt.pdf'}));
+ const db={fixtureEvidence:Object.fromEntries(attachments.map(row=>[row.orgId,{path:`/nas-evidence/${row.id}/${row.originalFileName}`,reference:'BANK-001'}])),evidenceAttachment:model(attachments),bankLedgerDocument:model(documents),bankLedgerBatch:model(batches),$queryRawUnsafe:async()=>[],organization:{findFirst:async({where})=>({id:where.id,name:'Party',ownerOrgId:where.id===22?2:1,isActive:true})},organizationBankAccount:{findMany:async()=>[]},bankLedgerAccount:model(accounts),bankLedgerEntry:model(entries),$transaction:async run=>run(db)};
  return {db,accounts,entries};
 }
 const accountBody=(extra={})=>({clientKey:randomUUID(),bankName:'Bank',accountNumber:'001',accountHolder:'Company',currencyCode:'USD',openingDate:'2026-10-01',openingBalance:'100.00',...extra});

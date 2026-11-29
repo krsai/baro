@@ -1,3 +1,4 @@
+import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -15,20 +16,21 @@ const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
 const {readLedgerEdit}=require('../backend/dist/services/bankLedgerEdit');
 const {previewChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {previewLedgerRegistration}=require('../backend/dist/services/ledgerRegistration');
+const {accountReportToday}=require('../backend/dist/services/accountOverview');
 
 test('expense requests by an accountant escalate and skip vacant intermediate grades while retaining administrator approval',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
   const config={...defaultApprovalSettings(),version:2,kind:'EXPENSE',revision:0,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'expense-vacancy',name:'Expense approval',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'EXACT'},{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}]};
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'EXPENSE',operation:'CREATE',settings:config}]);
   const {resolveExpenseApproval}=require('../backend/dist/services/expenseApproval');
-  const items=[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'receipt.pdf',reference:'EXPENSE'}}];
+  const items=[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXPENSE'}}];
   await db.employee.update({where:{id:s.people.senior.id},data:{status:'SUSPENDED'}});
   assert.deepEqual((await resolveExpenseApproval(db,org,s.people.junior.id,items,{},true,config)).ids,[s.people.lead.id,s.people.admin.id]);
   await db.employee.update({where:{id:s.people.lead.id},data:{status:'SUSPENDED'}});
   const preview=await resolveExpenseApproval(db,org,s.people.junior.id,items,{},true,config);
   assert.equal(preview.complete,true);assert.deepEqual(preview.ids,[s.people.admin.id]);assert.equal(preview.policy.vacantStages[0].key,'step1');
-  const request=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items}));
+  const request=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items}));
   assert.equal((await approvalState(db,org,request.id,s.people.admin.id)).canApprove,true);
   const result=await approveExpense(db,org,s.people.admin.id,request.id,1,'APPROVED');assert.equal(result.approved,true);
   await db.employee.update({where:{id:s.people.admin.id},data:{status:'SUSPENDED'}});
@@ -37,12 +39,12 @@ test('expense requests by an accountant escalate and skip vacant intermediate gr
 });
 
 test('ledger deletion escalates a vacant intermediate grade, then skips only a real vacancy and still requires the final administrator',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
   const config={...defaultApprovalSettings(),version:2,kind:'EXPENSE',revision:0,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'delete',name:'Delete approval',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'EXACT'},{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}]};
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'DELETE',settings:config}]);
   const key=`APPROVAL_POLICY:BANK_LEDGER:DELETE:${org}`,before=await db.systemSetting.findUnique({where:{key}});
-  const entry=await postLedgerEntry(db,org,'fixture',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const entry=await postDocumentLedgerEntry(db,org,'fixture',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},s.ledgerEvidence);
   const input={menu:'BANK_LEDGER',operation:'DELETE',reason:'Cancel incorrect receipt',sourceKind:'ledger',sourceId:entry.id,clientKey:randomUUID()};
   await db.employee.update({where:{id:s.people.senior.id},data:{status:'SUSPENDED'}});
   const higher=await previewChangeApproval(db,org,s.people.junior.id,input);
@@ -67,14 +69,14 @@ test('ledger deletion escalates a vacant intermediate grade, then skips only a r
 });
 
 test('older exact-grade policies escalate a vacant accountant grade for new ledger edits without rewriting settings or existing approvals',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
   const config={...defaultApprovalSettings(),version:2,kind:'EXPENSE',revision:0,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'legacy-final',name:'Legacy exact final',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.junior.gradeId,gradeMatch:'EXACT'}]}]};
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'UPDATE',settings:config}]);
   const key=`APPROVAL_POLICY:BANK_LEDGER:UPDATE:${org}`,before=await db.systemSetting.findUnique({where:{key}});
   const body={clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}};
-  const entry=await postLedgerEntry(db,org,'admin@example.test',s.account.id,body),loaded=await readLedgerEdit(db,org,entry.id);
-  const payload={schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...body,clientKey:randomUUID(),amount:'15',entryKind:'BANK',accountId:s.account.id}]};
+  const entry=await postDocumentLedgerEntry(db,org,'admin@example.test',s.account.id,body,s.ledgerEvidence),loaded=await readLedgerEdit(db,org,entry.id);
+  const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...body,clientKey:randomUUID(),amount:'15',entryKind:'BANK',accountId:s.account.id}]};
   const input={menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:entry.id,revision:loaded.revision,payload,clientKey:randomUUID()};
   const occupied=await previewChangeApproval(db,org,s.people.admin.id,input);assert.deepEqual(occupied.preview.ids,[s.people.junior.id]);
   await db.employee.update({where:{id:s.people.junior.id},data:{status:'SUSPENDED'}});
@@ -109,7 +111,7 @@ test('pending ledger and expense retain original slots, accept an eligible vacan
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
   const bank={entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()};
-  const payload={schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank]};
+  const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank]};
   const pending=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
   await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});
   await db.employee.update({where:{id:s.people.lead.id},data:{status:'SUSPENDED'}});
@@ -117,14 +119,14 @@ test('pending ledger and expense retain original slots, accept an eligible vacan
   await assert.rejects(decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/,'a remaining senior prevents downward fallback');
   await db.employee.update({where:{id:s.people.senior.id},data:{status:'SUSPENDED'}});
   assert.equal((await listChangeApprovals(db,org,s.people.junior.id)).find(r=>r.id===pending.id).canDecide,true);
-  const requestDay=new Date(pending.createdAt).getTime(),reviewStart=new Date(requestDay-86400000).toISOString().slice(0,10),reviewEnd=new Date(requestDay+86400000).toISOString().slice(0,10);
+  const requestDay=new Date(pending.createdAt).getTime(),reviewStart=new Date(requestDay-86400000).toISOString().slice(0,10),reviewEnd=accountReportToday();
   assert.ok((await listApprovalReviews(db,org,s.people.junior.id,{start:reviewStart,end:reviewEnd,status:'ALL'})).rows.some(r=>r.id===pending.id));
   const review=await approvalReviewDetail(db,org,s.people.junior.id,'CHANGE_APPROVAL',pending.id);assert.equal(review.canDecide,true);assert.equal(review.approvalLine[1].person.id,s.people.junior.id);
   const done=await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');assert.deepEqual(done.policy,pending.policy);
   const decisions=await db.changeApprovalDecision.findMany({where:{requestId:pending.id},orderBy:{position:'asc'}});assert.equal(decisions[1].employeeId,s.people.lead.id);assert.equal(decisions[1].actingEmployeeId,s.people.junior.id);assert.equal(decisions[1].delegation.reason,'APPROVER_VACANCY');assert.equal(await db.bankLedgerEntry.count(),1);
   await db.employee.updateMany({where:{id:{in:[s.people.lead.id,s.people.senior.id]}},data:{status:'ACTIVE'}});
   const operator=await db.employee.create({data:{orgId:org,name:'Operator',status:'ACTIVE',orgRole:'OPERATOR',gradeId:s.people.admin.gradeId}});
-  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,{remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'2000',vatRate:'0',details:{evidenceFile:'fixture-evidence.pdf',reference:'EXP-VACANCY'}}],approvalSelection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id}}));
+  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'2000',vatRate:'0',details:{reference:'EXP-VACANCY'}}],approvalSelection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id}}));
   await approveExpense(db,org,s.people.senior.id,expense.id,1,'APPROVED');await db.employee.update({where:{id:s.people.lead.id},data:{status:'SUSPENDED'}});
   assert.equal((await approvalState(db,org,expense.id,s.people.senior.id)).canApprove,true);
   const approved=await approveExpense(db,org,s.people.senior.id,expense.id,1,'APPROVED');assert.equal(approved.approved,true);
@@ -132,7 +134,7 @@ test('pending ledger and expense retain original slots, accept an eligible vacan
   const expenseReview=await approvalReviewDetail(db,org,s.people.senior.id,'EXPENSE_REQUEST',String(expense.id));assert.equal(expenseReview.approvalLine[1].person.id,s.people.senior.id);assert.equal(expenseReview.approvalLine[1].originalPerson.id,s.people.lead.id);
   const saved=await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'EXPENSE',operation:'CREATE',settings:{...defaultApprovalSettings(),revision:0,kind:'EXPENSE',stageAuthorityVersion:1,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'all',name:'All amounts',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'},{role:'ACCOUNTANT',gradeId:s.people.lead.gradeId,gradeMatch:'MINIMUM'}]}]}}]);
   assert.equal(saved[0].settings.stageAuthorityVersion,1);assert.equal(saved[0].settings.rules[0].stages[0].gradeMatch,'ANY');
-  const fresh=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,{remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'fixture-evidence.pdf',reference:'EXP-NEW-VACANCY'}}]}));
+  const fresh=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP-NEW-VACANCY'}}]}));
   const freshState=await approvalState(db,org,fresh.id,s.people.senior.id);assert.equal(freshState.steps.length,1);assert.equal(freshState.steps[0].employeeId,s.people.senior.id);assert.equal(freshState.canApprove,true);
  }finally{await f.close();}
 });

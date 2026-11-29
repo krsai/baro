@@ -4,10 +4,17 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
+import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {resolveEvidence,approveExpense}=require('../backend/dist/services/bankEvidence.js');
-const {readLedgerAccounts,postLedgerEntry,postLedgerBatch,listLedgerActivity}=require('../backend/dist/services/bankLedger.js');
-const {replaceLedgerEntry,deleteLedgerEntry}=require('../backend/dist/services/bankLedgerEdit.js');
+const {readLedgerAccounts,postLedgerSettlementBatch,listLedgerActivity}=require('../backend/dist/services/bankLedger.js');
+const {replaceLedgerEntry:replaceEntry,deleteLedgerEntry}=require('../backend/dist/services/bankLedgerEdit.js');
+const attachment={id:'11111111-1111-4111-8111-111111111111',orgId:1,status:'READY',purpose:'BANK_LEDGER',originalFileName:'scan.pdf'};
+const proof={path:`/nas-evidence/${attachment.id}/scan.pdf`,reference:'Receipt'};
+const documentBatch=body=>({...body,schemaVersion:2,documentVersion:1,evidenceFiles:body.evidenceFiles??[proof],rows:body.rows.map(row=>({entryKind:'BANK',...row}))});
+const postLedgerBatch=(db,org,actor,body)=>postLedgerSettlementBatch(db,org,actor,documentBatch(body));
+const postLedgerEntry=(db,org,actor,account,body)=>postDocumentLedgerEntry(db,org,actor,account,body,proof);
+const replaceLedgerEntry=(db,org,actor,id,body)=>replaceEntry(db,org,actor,id,documentBatch(body));
 const {listApprovalOverview}=require('../backend/dist/services/approvalOverview.js');
 const {reconcileLedgerBalances}=require('../backend/dist/services/ledgerBalance.js');
 async function fixture(){
@@ -39,6 +46,11 @@ async function fixture(){
  CREATE TABLE "TaxTreatment"(id INT PRIMARY KEY);INSERT INTO "TaxTreatment" VALUES(1);
  CREATE TABLE "SettingTransactionCodeDefault"("baseId" INT,"taxTreatmentId" INT,"isActive" BOOL,"isEnabled" BOOL);INSERT INTO "SettingTransactionCodeDefault" VALUES(1,1,true,true);
  UPDATE "TransactionCode" SET "baseId"=1;`);
+ // Minimal SQL adapter for document posting. Full approval/document triggers
+ // are exercised by the Prisma registration and document-evidence suites.
+ await db.exec(`CREATE TABLE "BankLedgerDocument"(id TEXT PRIMARY KEY,"orgId" INT NOT NULL,"managementNumber" TEXT,"transactionDate" TEXT,remark TEXT,"evidenceFiles" JSONB,"createdBy" TEXT,"createdAt" TIMESTAMP DEFAULT now(),UNIQUE(id,"orgId"));
+ ALTER TABLE "BankLedgerEntry" ADD COLUMN "documentId" TEXT,ADD COLUMN "documentPosition" INT,
+ ADD FOREIGN KEY("documentId","orgId") REFERENCES "BankLedgerDocument"(id,"orgId");`);
  await db.exec(await readFile('backend/prisma/migrations/20261030220000_ledger_accounting_codes/migration.sql','utf8'));
  return db;
 }
@@ -158,10 +170,15 @@ test('service validates invoice scope, actual receipt and fees without forcing f
 test('first transaction initializes an owned business account at zero without opening inputs, and retries keep one transaction',async()=>{
  let account=null,row=null;let creates=0;
  const tx={accountingOpeningItem:{findMany:async()=>[]},$queryRawUnsafe:async()=>[],organizationBankAccount:{findFirst:async({where})=>where.entityId===1&&where.orgId===1?{id:'master',currency:{code:'USD'},bankName:'',accountNumber:'',accountHolder:''}:null},bankLedgerAccount:{findFirst:async({where})=>account&&where.orgId===account.orgId&&(!where.id||where.id===account.id)&&(!where.entityAccountId||where.entityAccountId===account.entityAccountId)?account:null,create:async({data})=>account={id:'ledger',...data}},bankLedgerEntry:{findUnique:async()=>row,create:async({data})=>{creates++;return row={id:'entry',...data};}}};tx.$transaction=async fn=>fn(tx);
+ const receipts=[],documents=[];
+ tx.bankLedgerBatch={findUnique:async({where})=>receipts.find(receipt=>receipt.orgId===where.orgId_clientKey.orgId&&receipt.clientKey===where.orgId_clientKey.clientKey)||null,create:async({data})=>{receipts.push(data);return data;}};
+ tx.bankLedgerDocument={create:async({data})=>{const document={id:randomUUID(),...data};documents.push(document);return document;},findFirst:async({where})=>documents.find(document=>document.id===where.id&&document.orgId===where.orgId)||null};
+ tx.evidenceAttachment={findFirst:async({where})=>Object.entries(where).every(([key,value])=>attachment[key]===value)?attachment:null};
+ tx.bankLedgerEntry.findFirst=async({where})=>row&&row.id===where.id&&row.orgId===where.orgId?row:null;
  tx.organization={findFirst:async()=>({id:3,name:'Vendor',ownerOrgId:1,isActive:true})};
  const body={clientKey:'11111111-1111-4111-8111-111111111111',transactionDate:'2026-01-02',direction:'IN',amount:'10',purpose:'Received',evidenceNumber:'/evidence/receipt.pdf',evidenceType:'FILE',bankFee:'0',counterparty:{kind:'PARTNER',id:3}};
  await postLedgerEntry(tx,1,'actor','entity:master',body);await postLedgerEntry(tx,1,'actor','entity:master',body);assert.equal(creates,1);assert.equal(account.openingBalance,'0');
- await assert.rejects(postLedgerEntry(tx,2,'actor','entity:master',body),/ACCOUNT_NOT_FOUND/);
+ await assert.rejects(postLedgerEntry(tx,2,'actor','entity:master',body),/EVIDENCE_FILE_NOT_FOUND/);
  await assert.rejects(postLedgerEntry(tx,1,'actor','entity:master',{...body,evidenceNumber:'/evidence/different.pdf'}),/RETRY_CONFLICT/);
 });
 test('approval service uses active employee identity and only the designated next approver',async()=>{
@@ -183,15 +200,17 @@ function ledgerDatabase(pg){
  }).join(' AND ')||'TRUE';
  const dates=row=>{if(!row)return null;const {__createdAt,...rest}=row;return {...rest,createdAt:new Date(__createdAt.replace(' ','T')+'Z')};};
  const model=table=>({
-  findFirst:async({where})=>{const args=[];return dates((await q(`SELECT *,"createdAt"::text AS "__createdAt" FROM "${table}" WHERE ${whereSql(where,args)} LIMIT 1`,args))[0]);},
+  findFirst:async({where,include})=>{const args=[];const row=dates((await q(`SELECT *,"createdAt"::text AS "__createdAt" FROM "${table}" WHERE ${whereSql(where,args)} LIMIT 1`,args))[0]);if(row&&include?.ledgerDocument)row.ledgerDocument=row.documentId?await model('BankLedgerDocument').findFirst({where:{id:row.documentId,orgId:row.orgId}}):null;return row;},
   findUnique:async({where,include})=>{const row=await model(table).findFirst({where:Object.values(where)[0]});if(row&&include?.allocations)row.allocations=await q(`SELECT * FROM "BankLedgerEvidenceAllocation" WHERE "entryId"=$1`,[row.id]);return row;},
   findMany:async({where,orderBy=[],skip=0,take,include})=>{const args=[],order=orderBy.map(o=>{const [key,dir]=Object.entries(o)[0];return `"${key}" ${dir}`;}).join(',');return Promise.all((await q(`SELECT *,"createdAt"::text AS "__createdAt" FROM "${table}" WHERE ${whereSql(where,args)} ${order?'ORDER BY '+order:''} OFFSET ${skip} ${take?'LIMIT '+take:''}`,args)).map(dates).map(async row=>{if(table==='BankLedgerEntry'&&include?.allocations)row.allocations=await q('SELECT * FROM \"BankLedgerEvidenceAllocation\" WHERE \"entryId\"=$1',[row.id]);return row;}));},
-  create:async({data})=>{const {allocations,...fields}=data,row={id:randomUUID(),...fields},keys=Object.keys(row);const values=keys.map(key=>key==='entryIds'?JSON.stringify(row[key]):row[key]);const saved=(await q(`INSERT INTO "${table}"(${keys.map(k=>'"'+k+'"').join(',')}) VALUES(${keys.map((_,i)=>'$'+(i+1)).join(',')}) RETURNING *`,values))[0];for(const allocation of allocations?.create||[])await model('BankLedgerEvidenceAllocation').create({data:{...allocation,entryId:saved.id}});return saved;},
+  create:async({data})=>{const {allocations,...fields}=data,row={id:randomUUID(),...fields},keys=Object.keys(row);const values=keys.map(key=>['entryIds','evidenceFiles'].includes(key)?JSON.stringify(row[key]):row[key]);const saved=(await q(`INSERT INTO "${table}"(${keys.map(k=>'"'+k+'"').join(',')}) VALUES(${keys.map((_,i)=>'$'+(i+1)).join(',')}) RETURNING *`,values))[0];for(const allocation of allocations?.create||[])await model('BankLedgerEvidenceAllocation').create({data:{...allocation,entryId:saved.id}});return saved;},
   update:async({where,data})=>{const values=Object.values(data),sets=Object.keys(data).map((key,index)=>`"${key}"=$${index+1}`).join(',');return (await q(`UPDATE "${table}" SET ${sets} WHERE ${whereSql(where,values)} RETURNING *`,values))[0];},
   groupBy:async({by,where})=>{const args=[],fields=by.map(k=>'"'+k+'"').join(',');return (await q(`SELECT ${fields},sum(amount)::text AS total FROM "${table}" WHERE ${whereSql(where,args)} GROUP BY ${fields}`,args)).map(({total,...row})=>({...row,_sum:{amount:total}}));}
  });
  const db={bankLedgerFeeLink:{findFirst:async()=>null,findMany:async()=>[]},partnerTransactionCost:model('PartnerTransactionCost'),accountingOpeningItem:{findMany:async()=>[]},expensePaymentSchedule:{findMany:async()=>[]},changeApprovalRequest:{findMany:async()=>[],findFirst:async()=>null},organization:model('Organization'),transactionCode:{findFirst:async args=>{const row=await model('TransactionCode').findFirst(args.where.base?{where:{ownerOrgId:args.where.ownerOrgId,code:'BNFE',isActive:true}}:args);return row?{...row,taxTreatment:{code:'VAT',suffix:'E'},base:{code:row.code.slice(0,3),nameEn:row.nameEn,isActive:true,expenseType:{nameEn:'Expense',isActive:true},variants:[{id:1,taxTreatmentId:row.taxTreatmentId,isActive:true,isEnabled:true}]}}:null;}},bankLedgerAccount:model('BankLedgerAccount'),bankLedgerEntry:model('BankLedgerEntry'),bankLedgerBatch:model('BankLedgerBatch'),bankLedgerSettlementLine:model('BankLedgerSettlementLine'),organizationBankAccount:{findMany:async()=>[]},$queryRawUnsafe:async(sql,...args)=>q(sql,args)};
  // Identity enrichment is a boundary double in this historical minimal schema.
+ db.bankLedgerDocument=model('BankLedgerDocument');
+ db.evidenceAttachment={findFirst:async({where})=>Object.entries(where).every(([key,value])=>attachment[key]===value)?attachment:null};
  // The dedicated ledger-counterparty-names test verifies its company/FK query.
  const organizationFindMany=db.organization.findMany;
  db.organization.findMany=async args=>args.where?.id?.in
@@ -372,7 +391,8 @@ test('expense fees are included in actual withdrawal, require current approval a
 });
 test('multi-row save is atomic, receipts prevent changed or duplicate retries, and foreign accounts roll back the whole save',async()=>{
  const pg=await fixture(),db=ledgerDatabase(pg);try{
-  await assert.rejects(postLedgerBatch(db,1,'actor',{clientKey:randomUUID(),rows:[batchRow(),batchRow({evidenceNumber:''})]}),/LEDGER_ROW:2:LEDGER_FILE_REQUIRED/);
+  await assert.rejects(postLedgerBatch(db,1,'actor',{clientKey:randomUUID(),evidenceFiles:[],rows:[batchRow(),batchRow()]}),/LEDGER_ROW:1:LEDGER_FILE_REQUIRED/);
+  await assert.rejects(postLedgerBatch(db,1,'actor',{clientKey:randomUUID(),rows:[batchRow(),batchRow({amount:'0'})]}),/LEDGER_ROW:2:LEDGER_INVALID_AMOUNT/);
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM "BankLedgerEntry"`)).rows[0].n,1);
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM "BankLedgerBatch"`)).rows[0].n,0);
   const body={clientKey:randomUUID(),rows:[batchRow({evidenceType:'ADJUSTMENT',evidenceNumber:'',amount:'100'}),batchRow({direction:'OUT',amount:'20'})]};
