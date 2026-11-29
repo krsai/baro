@@ -17,6 +17,7 @@ export async function companyNumberFixture(){
  INSERT INTO "Invoice" VALUES('old',1,'INV-2026-000001','{"number":"INV-2026-000001"}');
  INSERT INTO "ExpenseRequest"("orgId",remark) VALUES(1,'Legacy');`);
  await pg.exec(migration);
+ await pg.exec(await readFile('backend/prisma/migrations/20261129050000_document_number_continuity/migration.sql','utf8'));
  const query=async(sql,...args)=>(await pg.query(sql,args)).rows;
  const allocate=async(org,kind,manual='',at='2026-11-30T16:59:59Z')=>(await query('SELECT baro_allocate_document_number($1,$2,$3,$4) AS number',org,kind,manual,at))[0].number;
  return {pg,query,allocate};

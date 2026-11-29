@@ -8,7 +8,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 import {readyEvidence} from './helpers/ready-evidence.mjs';
 import {documentNumberError} from '../frontend/src/constants/documentNumber.js';
 const require=createRequire(import.meta.url);
-const migration=await readFile('backend/prisma/migrations/20261129040000_company_document_numbers/migration.sql','utf8');
+const migration=await readFile('backend/prisma/migrations/20261129040000_company_document_numbers/migration.sql','utf8')+'\n'+await readFile('backend/prisma/migrations/20261129050000_document_number_continuity/migration.sql','utf8');
 const {allocateDocumentNumber}=require('../backend/dist/services/documentNumber');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {retryEditTransaction}=require('../backend/dist/utils/editRevision');
@@ -54,6 +54,39 @@ test('real TypeScript allocator uses issuance month, maps errors and preserves m
   assert.equal(await allocateDocumentNumber(tx,1,'EXP','2027-01-01',''),`DEXL-EXP-${expected}001`);
   await assert.rejects(allocateDocumentNumber(tx,3,'INV','2026-01-01',''),e=>e.status===409&&e.message==='DOCUMENT_NUMBER_PREFIX_REQUIRED');
   await assert.rejects(allocateDocumentNumber(tx,1,'EXP','2026-01-01','bad\nnumber'),/INVALID_DOCUMENT_NUMBER/);
+ }finally{await pg.close();}
+});
+test('new numbers continue after the highest existing/manual suffix, stay globally unique and retain deleted reservations',async()=>{
+ const {pg,query,allocate}=await fixture();try{
+  await query('INSERT INTO "Invoice" VALUES($1,$2,$3,$4)','existing',1,'DEXL-INV-2611015','{"number":"DEXL-INV-2611015"}');
+  const original=await query('SELECT * FROM "Invoice" ORDER BY id');
+  assert.equal(await allocate(1,'INV'),'DEXL-INV-2611016');
+  assert.equal(await allocate(1,'INV','DEXL-INV-2611030'),'DEXL-INV-2611030');
+  assert.equal(await allocate(1,'INV'),'DEXL-INV-2611031');
+  await assert.rejects(allocate(2,'EXP','dexl-inv-2611016'),/ALREADY_EXISTS/);
+  await assert.rejects(query('INSERT INTO "CompanyDocumentNumberReservation"("orgId",kind,number) VALUES(2,\'EXP\',\'dexl-inv-2611016\')'),/global_key/);
+  await query('INSERT INTO "FreightDispatch" VALUES($1,$2,$3)','foreign-manual',2,'DEXL-INV-2611040');
+  assert.equal(await allocate(1,'INV'),'DEXL-INV-2611041');
+  await pg.exec('DELETE FROM "FreightDispatch"');
+  assert.equal(await allocate(1,'INV'),'DEXL-INV-2611042');
+  await pg.exec('BEGIN');assert.equal(await allocate(1,'INV'),'DEXL-INV-2611043');await pg.exec('ROLLBACK');
+  assert.equal(await allocate(1,'INV'),'DEXL-INV-2611043');
+  assert.deepEqual(await query('SELECT * FROM "Invoice" ORDER BY id'),original);
+  await pg.exec(migration);assert.equal(await allocate(1,'INV'),'DEXL-INV-2611044');
+  await query('INSERT INTO "FreightJob" VALUES($1,$2,$3)','last',1,'DEXL-JOB-2611999');
+  await assert.rejects(allocate(1,'JOB'),/EXHAUSTED/);
+  const duplicates=await query('SELECT lower(number),count(*) FROM "CompanyDocumentNumberReservation" GROUP BY lower(number) HAVING count(*)>1');
+  assert.deepEqual(duplicates,[]);
+ }finally{await pg.close();}
+});
+test('migration refuses existing canonical duplicates without renumbering or deleting history',async()=>{
+ const {pg,query}=await fixture();try{
+  await pg.exec('DROP INDEX "CompanyDocumentNumberReservation_global_key"');
+  await pg.exec(`INSERT INTO "CompanyDocumentNumberReservation"("orgId",kind,number) VALUES(1,'INV','DEXL-INV-2611015'),(2,'EXP','dexl-inv-2611015')`);
+  const original=await query('SELECT * FROM "CompanyDocumentNumberReservation" ORDER BY "orgId"');
+  await assert.rejects(pg.exec('BEGIN;'+migration+'COMMIT;'),/unique index|duplicat/i);
+  await pg.exec('ROLLBACK');
+  assert.deepEqual(await query('SELECT * FROM "CompanyDocumentNumberReservation" ORDER BY "orgId"'),original);
  }finally{await pg.close();}
 });
 test('bank trigger retains final approval guard and one BNK number; legacy sidecars share the monthly series',async()=>{
