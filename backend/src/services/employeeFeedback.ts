@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {editRevision,retryEditTransaction} from '../utils/editRevision';
+import {independentMenuActor} from './independentMenuAccess';
 
 const fail=(status:number,message:string):never=>{throw createHttpError(status,message);};
 const integer=(value:any,min:number,max:number)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
@@ -12,8 +13,7 @@ const signature=(value:any)=>editRevision(canonical(value));
 
 async function admin(db:any,orgId:number,actorId:number){
  if(!integer(orgId,1,2147483647)||!integer(actorId,1,2147483647))fail(403,'FEEDBACK_ACCESS_DENIED');
- const person=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN',organization:{isActive:true,ownerOrgId:null}},select:{id:true}});
- if(!person)fail(403,'FEEDBACK_ACCESS_DENIED');
+ return independentMenuActor(db,orgId,actorId,'EMPLOYEE_FEEDBACK');
 }
 async function employee(db:any,orgId:number,id:any){
  if(!integer(id,1,2147483647)||!await db.employee.findFirst({where:{id,orgId,status:'ACTIVE'},select:{id:true}}))fail(400,'FEEDBACK_EMPLOYEE_REQUIRED');
@@ -100,9 +100,9 @@ export async function saveEmployeeFeedback(db:any,orgId:number,actorId:number,ca
 
 export function registerEmployeeFeedbackRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{
-  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN'],allowSystemAdmin:false});if(!ctx)return null;
-  const orgId=ctx.organization.id,actorId=gates.actorId();await admin(db,orgId,actorId);
-  if(!await gates.canAccess({orgType:ctx.organization.type,orgRole:'ADMIN',feature:'EMPLOYEE_SYSTEM'})||!(await gates.industryFeatures(db,orgId,ctx.organization.type)).includes('EMPLOYEE_SYSTEM'))fail(403,'FEEDBACK_ACCESS_DENIED');
+  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR','WORKER'],allowSystemAdmin:false});if(!ctx)return null;
+  const orgId=ctx.organization.id,actorId=gates.actorId(),actor=await admin(db,orgId,actorId);
+  if(!await gates.canAccess({orgType:ctx.organization.type,orgRole:actor.orgRole,feature:'EMPLOYEE_FEEDBACK'})||!(await gates.industryFeatures(db,orgId,ctx.organization.type)).includes('EMPLOYEE_FEEDBACK'))fail(403,'FEEDBACK_ACCESS_DENIED');
   res.setHeader('Cache-Control','no-store');return {orgId,actorId};
  };
  app.get('/employee-feedback',async(req:any,res:any)=>{const s=await access(req,res);if(s)res.json(await listEmployeeFeedback(db,s.orgId,s.actorId));});

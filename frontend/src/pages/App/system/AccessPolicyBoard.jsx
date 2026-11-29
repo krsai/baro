@@ -7,7 +7,6 @@ import {getStaticOptionLabel} from '../../../constants/staticOptionRegistry';
 import {fetchRoleAccessPolicy,saveRoleAccessPolicy} from '../../../utils/roleAccessPolicy';
 import {accessPolicyLayoutText} from '../../../constants/accessPolicyLayout';
 import {subscriberMenuBlueprint} from '../../../utils/subscriberMenus.mjs';
-import {companyMenuAccess} from '../../../utils/companyMenuAccess.mjs';
 import {subscribeWorkspaceDataChanged} from '../../../utils/workspaceDataEvents';
 import {subscriberAccessText} from '../../../constants/subscriberAccess';
 import {organizeCompanyMenu} from '../../../utils/companyMenuLayout.mjs';
@@ -35,7 +34,6 @@ const NON_EDITABLE_FEATURE_KEYS = new Set([
   'SUBSCRIPTION',
   'SYSTEM_SETTING',
   'SYSTEM_ONBOARDING',
-  'PROFILE',
   'ATTRIBUTE',
 ]);
 
@@ -68,7 +66,7 @@ const buildMenuTree = (nodes = [], parentId = 'root', orgType = 'SERVICE') =>
 
       if (!path) return null;
       const featureKey = resolveFeatureByPath(path,orgType);
-      if (NON_EDITABLE_FEATURE_KEYS.has(featureKey) && featureKey !== 'PROFILE') return null;
+      if (NON_EDITABLE_FEATURE_KEYS.has(featureKey)) return null;
       const permissionOptions = (node.accessChildren || []).map(child => ({label:child.label,path:child.path,featureKey:resolveFeatureByPath(child.path,orgType)})).filter(child=>child.featureKey && !NON_EDITABLE_FEATURE_KEYS.has(child.featureKey));
       const featureKeys = permissionOptions.length ? [...new Set(permissionOptions.map(child=>child.featureKey))] : featureKey && !NON_EDITABLE_FEATURE_KEYS.has(featureKey) ? [featureKey] : [];
       if (!featureKey && !permissionOptions.length) return null;
@@ -78,7 +76,6 @@ const buildMenuTree = (nodes = [], parentId = 'root', orgType = 'SERVICE') =>
         label: nodeLabel || path,
         icon: node?.icon || null,
         path,
-        sharedAccess: companyMenuAccess(path),
         featureKey,
         featureKeys,
         permissionOptions,
@@ -179,14 +176,14 @@ function AccessPolicyBoard(){
  const position=positionFor(row),onMove=delta=>{if(!locked)ordering.setDraft(previous=>moveNavigationNode(tree,previous,position.parentId,navigationNodeId(row),delta));};
  if(row.type==='group')return <ReorderRow key={row.id} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-group={row.menuGroupKey} sx={{bgcolor:'action.hover'}}>{handle=><TableCell colSpan={1+TYPES.length*roles.length}><Typography variant="subtitle2" fontWeight={700}>{handle}{row.label}</Typography></TableCell>}</ReorderRow>;
  return <ReorderRow key={row.path} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-path={row.path}>{handle=><>
- <TableCell><Typography sx={{pl:row.depth*2}}>{handle}{row.label.replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').trim()}</Typography>{row.sharedAccess&&<Typography variant="caption" color="text.secondary" sx={{pl:row.depth*2}}>{layout.sharedPermission}: {rows.find(source=>source.path===row.sharedAccess.sourcePath)?.label||row.sharedAccess.sourcePath}</Typography>}</TableCell>
+ <TableCell><Typography sx={{pl:row.depth*2}}>{handle}{row.label.replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').trim()}</Typography></TableCell>
  {TYPES.map(type=>{
  const features=row.featureKeys;
  const supported=features.every(feature=>codeDefinedMenuFeatures(type).includes(feature));
- const unavailable=row.disabled||!!row.sharedAccess;
+ const unavailable=row.disabled;
  const industryLabel=type==='MANUFACTURER'?t.factory:t.logistics;
  return <React.Fragment key={type}>
- {roles.map((role,index)=><TableCell key={role} data-menu-role={type+':'+role} align="center" sx={index===0?{borderLeft:1,borderColor:'divider'}:undefined}>{!supported?<Typography variant="caption" color="text.disabled">—</Typography>:<Checkbox size="small" checked={(!row.sharedAccess||row.sharedAccess.roles.includes(role))&&(row.fixedAccess||features.every(feature=>policy?.[type]?.[role]?.includes(feature)))} disabled={locked||unavailable||row.fixedAccess||(role==='WORKER'&&features.some(feature=>(['FREIGHT','INVOICE','SHIPPING_REQUEST','ORDER_SHIPMENTS'].includes(feature)||type==='SERVICE'&&feature==='PRODUCTION_STATUS')))} onChange={(_,checked)=>toggleRole(type,features,role,checked)} slotProps={{input:{'aria-label':industryLabel+' '+row.label+' '+labels[index]}}}/>}</TableCell>)}
+ {roles.map((role,index)=><TableCell key={role} data-menu-role={type+':'+role} align="center" sx={index===0?{borderLeft:1,borderColor:'divider'}:undefined}>{!supported?<Typography variant="caption" color="text.disabled">—</Typography>:<Checkbox size="small" checked={(row.fixedAccess||features.every(feature=>policy?.[type]?.[role]?.includes(feature)))} disabled={locked||unavailable||row.fixedAccess||(role==='WORKER'&&features.some(feature=>(['FREIGHT','INVOICE','SHIPPING_REQUEST','ORDER_SHIPMENTS'].includes(feature)||type==='SERVICE'&&feature==='PRODUCTION_STATUS')))} onChange={(_,checked)=>toggleRole(type,features,role,checked)} slotProps={{input:{'aria-label':industryLabel+' '+row.label+' '+labels[index]}}}/>}</TableCell>)}
  </React.Fragment>;
  })}
  </>}</ReorderRow>;

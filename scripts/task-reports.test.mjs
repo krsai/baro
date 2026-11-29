@@ -10,7 +10,7 @@ import storage from '../backend/dist/services/evidenceStorage.js';
 import evidence from '../backend/dist/services/evidenceAttachments.js';
 const {createWorkRequest,actWorkRequest,listWorkRequests}=requests;
 const {submitTaskReport,taskReportList,runTaskReportWarnings}=tasks;
-const gates={canAccess:async()=>true,industryFeatures:async()=>['DASHBOARD','EMPLOYEE_SYSTEM']};
+const gates={canAccess:async()=>true,industryFeatures:async()=>['DASHBOARD','EMPLOYEE_FEEDBACK','FEEDBACK_INBOX']};
 const input=(recipientId,patch={})=>({clientKey:randomUUID(),recipientId,title:'Monthly Task',message:'Prepare The Report.',reportRequired:true,dueAt:'2030-01-02T02:00:00Z',timeZone:'Asia/Ho_Chi_Minh',reportFileRequired:false,automaticWarning:true,warningMessage:'{employee}: {task} Was Not Reported By {deadline}.',...patch});
 const submission=(patch={})=>({clientKey:randomUUID(),requirementVersion:1,body:'Work Results',attachmentIds:[],...patch});
 

@@ -1,3 +1,4 @@
+import {upgradeIndependentMenuPolicy} from './services/independentMenuAccess';
 import {registerEvidenceAttachmentRoutes} from './services/evidenceAttachments';
 import {registerEmployeeFeedbackRoutes} from './services/employeeFeedback';
 import {registerFeedbackAutomationRoutes,startFeedbackAutomation} from './services/employeeFeedbackAutomation';
@@ -1362,9 +1363,10 @@ const ROLE_ACCESS_POLICY_SETTING_KEY = "ROLE_ACCESS_POLICY";
 // re-apply ALL legacy defaults (including outsourcing-
 // record/etc auto-add) on every load, silently reverting saved toggles -
 // this is exactly the bug that motivated this comment.
-const ROLE_ACCESS_POLICY_SCHEMA_VERSION = 20;
+const ROLE_ACCESS_POLICY_SCHEMA_VERSION = 21;
 const ROLE_ACCESS_POLICY_SCHEMA_VERSION_KEY = "__schemaVersion";
 const ROLE_ACCESS_POLICY_FEATURES = [
+  "PROFILE", "EMPLOYEE_FEEDBACK", "FEEDBACK_INBOX",
   "INVENTORY_MATERIALS",
   "INVENTORY_STOCK",
   "INVENTORY_MOVEMENTS",
@@ -1587,7 +1589,7 @@ const applyLegacySalarySystemDefault = (policy: RoleAccessPolicy): void => {
   });
 };
 const sanitizeRoleAccessPolicy = (value: unknown): RoleAccessPolicy => {
-  const policy = cloneRoleAccessPolicy(DEFAULT_ROLE_ACCESS_POLICY);
+  const policy = upgradeIndependentMenuPolicy(cloneRoleAccessPolicy(DEFAULT_ROLE_ACCESS_POLICY),20) as RoleAccessPolicy;
   if (!value || typeof value !== "object" || Array.isArray(value)) return policy;
   (Object.values(ORGANIZATION_TYPE_KEYS) as OrganizationTypeKey[]).forEach(
     (orgType) => {
@@ -1639,7 +1641,7 @@ const sanitizeRoleAccessPolicy = (value: unknown): RoleAccessPolicy => {
   if(sourceSchemaVersion<18)for(const roles of Object.values(policy))for(const features of Object.values(roles)){const index=features.indexOf('APPROVAL_SETTINGS');if(index>=0)features.splice(index,1);if(features.includes('OUTSOURCING_RECORD'))features.push('APPROVAL_SETTINGS');}
   if(sourceSchemaVersion<19)for(const [type,roles] of Object.entries(policy))for(const features of Object.values(roles))for(const [target,source] of Object.entries({INVENTORY_MATERIALS:'INVENTORY',INVENTORY_STOCK:'INVENTORY',INVENTORY_MOVEMENTS:'INVENTORY',INVENTORY_SETTINGS:'INVENTORY',PRODUCTION_STATUS:'ORDER',ORDER_SHIPMENTS:'ORDER',SHIPPING_REQUEST:'CUSTOMER',REVENUE_FORECAST:'REVENUE_ANALYSIS'})){const feature=target as RoleAccessPolicyFeature,old=features.indexOf(feature),granted=features.includes((target==='SHIPPING_REQUEST'?(type==='SERVICE'?'FREIGHT':type==='BRAND'?'ORDER':'CUSTOMER'):source) as RoleAccessPolicyFeature);if(old>=0)features.splice(old,1);if(granted)features.push(feature);}
   if(sourceSchemaVersion<20)for(const features of Object.values(policy.SERVICE)){const index=features.indexOf('PRODUCTION_STATUS');if(index>=0)features.splice(index,1);if(features.includes('FREIGHT'))features.push('PRODUCTION_STATUS');}
-  return policy;
+  return upgradeIndependentMenuPolicy(policy,sourceSchemaVersion) as RoleAccessPolicy;
 };
 const serializeRoleAccessPolicy = (
   policy: RoleAccessPolicy

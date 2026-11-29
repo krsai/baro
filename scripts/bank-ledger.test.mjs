@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {canAccessPath} from '../frontend/src/utils/accessControl.js';
+import {upgradeIndependentMenuPolicy} from '../frontend/src/utils/independentMenuAccess.mjs';
 import {getDefaultRoleAccessPolicy,ROLE_ACCESS_POLICY_SCHEMA_VERSION,sanitizeRoleAccessPolicy} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
 import {formatLedgerMoney} from '../frontend/src/utils/bankLedgerMoney.mjs';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
@@ -121,11 +122,13 @@ test('bank query bounds use the account opening date without inheriting factory 
 });
 test('frontend and backend access-policy defaults and upgrades stay aligned for both production and service tenants',()=>{
  const names=['ORGANIZATION_TYPE_KEYS','ORG_ACCESS_ROLES','ROLE_ACCESS_POLICY_SCHEMA_VERSION','ROLE_ACCESS_POLICY_SCHEMA_VERSION_KEY','ROLE_ACCESS_POLICY_FEATURES','ROLE_ACCESS_POLICY_FEATURE_SET','DEFAULT_ROLE_ACCESS_POLICY','cloneRoleAccessPolicy','sanitizeRoleAccessPolicyFeatureList','getRoleAccessPolicySchemaVersion','applyLegacyDashboardDefault','applyLegacyOutsourcingRecordDefault','applyLegacyBusinessPartnerSplitDefault','applyLegacyRevenueAnalysisDefault','applyLegacyRevenueForecastSplitDefault','applyLegacyEmployeeFactoryScopeAccessDefault','applyLegacyEmployeeSystemDefault','applyLegacySalarySystemDefault','sanitizeRoleAccessPolicy'];
- const backend=loadSourceBindings('backend/src/index.ts',names,{ensureArray:value=>Array.isArray(value)?value:[],SERVICE_ROLE_DEFAULTS:require('../backend/dist/services/serviceCompany.js').SERVICE_ROLE_DEFAULTS});
+ const backend=loadSourceBindings('backend/src/index.ts',names,{upgradeIndependentMenuPolicy,ensureArray:value=>Array.isArray(value)?value:[],SERVICE_ROLE_DEFAULTS:require('../backend/dist/services/serviceCompany.js').SERVICE_ROLE_DEFAULTS});
  const canonical=policy=>Object.fromEntries(Object.entries(policy).map(([type,roles])=>[type,Object.fromEntries(Object.entries(roles).map(([role,features])=>[role,[...features].sort()]))]));
+ const serverUpgrade=require('../backend/dist/services/independentMenuAccess.js').upgradeIndependentMenuPolicy;
+ for(const version of [20,21]){const policy={MANUFACTURER:{ADMIN:['EMPLOYEE_SYSTEM','DASHBOARD'],WORKER:[]},SERVICE:{OPERATOR:['DASHBOARD']}};assert.deepEqual(serverUpgrade(structuredClone(policy),version),upgradeIndependentMenuPolicy(structuredClone(policy),version));}
  assert.equal(backend.ROLE_ACCESS_POLICY_SCHEMA_VERSION,ROLE_ACCESS_POLICY_SCHEMA_VERSION);
  assert.deepEqual(canonical(backend.sanitizeRoleAccessPolicy({...backend.DEFAULT_ROLE_ACCESS_POLICY,__schemaVersion:18})),canonical(sanitizeRoleAccessPolicy({...getDefaultRoleAccessPolicy(),__schemaVersion:18})));
- for(const version of [0,12,13]){
+ for(const version of [0,12,13,20,21]){
   const value={__schemaVersion:version,MANUFACTURER:{ACCOUNTANT:['INVOICE']},BRAND:{ADMIN:['STYLE']}};
   const result=backend.sanitizeRoleAccessPolicy(value);
   assert.deepEqual(canonical({SERVICE:result.SERVICE}),canonical({SERVICE:getDefaultRoleAccessPolicy().SERVICE}));

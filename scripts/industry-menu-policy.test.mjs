@@ -48,7 +48,7 @@ test('real DB preserves archived menu settings, role grants and revisions withou
   const before=await db.systemSetting.findUnique({where:{key:'INDUSTRY_MENU_POLICY:1'}}),roleBefore=await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'}});
   assert.ok((await companyIndustryMenuFeatures(db,s.company.id,'MANUFACTURER')).includes('PAYROLL'));
   assert.ok((await companyIndustryMenuFeatures(db,s.company.id,'SERVICE')).includes('SHIPPING_REQUEST'));
-  assert.deepEqual(await companyIndustryMenuFeatures(db,s.other.id,'BRAND'),['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST']);
+  assert.deepEqual(await companyIndustryMenuFeatures(db,s.other.id,'BRAND'),['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST','PROFILE']);
   await assert.rejects(saveIndustryMenuPolicy(db,{revision:37,industries:{},subscribers:{SERVICE:[]}},'system@example.test'),error=>error.status===410&&error.message==='INDUSTRY_MENU_POLICY_RETIRED');
   assert.deepEqual(await db.systemSetting.findUnique({where:{key:'INDUSTRY_MENU_POLICY:1'}}),before);
   assert.deepEqual(await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'}}),roleBefore);

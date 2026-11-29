@@ -47,6 +47,8 @@ const FEATURE_KEYS = {
   BUSINESS: 'BUSINESS',
   EMPLOYEE: 'EMPLOYEE',
   EMPLOYEE_SYSTEM: 'EMPLOYEE_SYSTEM',
+  EMPLOYEE_FEEDBACK: 'EMPLOYEE_FEEDBACK',
+  FEEDBACK_INBOX: 'FEEDBACK_INBOX',
   SALARY_SYSTEM: 'SALARY_SYSTEM',
   APPROVAL_SETTINGS: 'APPROVAL_SETTINGS',
   CUSTOMER: 'CUSTOMER',
@@ -146,7 +148,7 @@ const canAccessFeatureByContext = (featureKey, context) => {
     );
   }
 
-  if(featureKey!==FEATURE_KEYS.PROFILE&&!codeDefinedMenuFeatures(context.orgType).includes(featureKey))return false;
+  if(!codeDefinedMenuFeatures(context.orgType).includes(featureKey))return false;
   const isOrgMember = hasOrgType(context, ORG_TYPES.MANUFACTURER, ORG_TYPES.BRAND, ORG_TYPES.SERVICE);
   const featureSet = resolveFeatureSetForContext(context);
 
@@ -160,7 +162,7 @@ const canAccessFeatureByContext = (featureKey, context) => {
     case FEATURE_KEYS.INVOICE:
       return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR')&&[ORG_TYPES.MANUFACTURER,'SERVICE'].includes(context.orgType)&&featureSet.has(featureKey);
     case FEATURE_KEYS.PROFILE:
-      return isOrgMember;
+      return isOrgMember&&featureSet.has(featureKey);
     case FEATURE_KEYS.SUBSCRIPTION:
     case FEATURE_KEYS.SYSTEM_SETTING:
     case FEATURE_KEYS.SYSTEM_ONBOARDING:
@@ -207,8 +209,9 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if (path.startsWith('/revenue-analysis')) return FEATURE_KEYS.REVENUE_ANALYSIS;
   if (path.startsWith('/revenue-forecast')) return FEATURE_KEYS.REVENUE_FORECAST;
   if (path.startsWith('/business')) return FEATURE_KEYS.BUSINESS;
+  if (path.startsWith('/employee-system/feedback')) return FEATURE_KEYS.EMPLOYEE_FEEDBACK;
   if (path.startsWith('/employee-system')) return FEATURE_KEYS.EMPLOYEE_SYSTEM;
-  if (path.startsWith('/my-feedback')) return FEATURE_KEYS.DASHBOARD;
+  if (path.startsWith('/my-feedback')) return FEATURE_KEYS.FEEDBACK_INBOX;
   if (path.startsWith('/salary-system')) return FEATURE_KEYS.SALARY_SYSTEM;
   if (path.startsWith('/employee')) return FEATURE_KEYS.EMPLOYEE;
   if (path.startsWith('/customer')) return FEATURE_KEYS.CUSTOMER;
@@ -223,12 +226,9 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   return null;
 };
 
-import {companyMenuAccess} from './companyMenuAccess.mjs';
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
-  const sharedAccess=companyMenuAccess(path);
-  if(sharedAccess)return context?.entryType==='ORG'&&sharedAccess.roles.includes(context.orgRole)&&canAccessFeatureByContext(resolveFeatureByPath(sharedAccess.sourcePath),context);
   if(path==='/shipping'||path.startsWith('/shipping/'))return context?.entryType==='ORG'&&['SERVICE','MANUFACTURER','BRAND'].includes(context.orgType)&&hasOrgRole(context,'ADMIN','OPERATOR','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.SHIPPING_REQUEST,context);
   if(path.startsWith('/system-setting/approval-defaults'))return context?.entryType==='SYSTEM'&&context?.systemRole==='SYSTEM_ADMIN';
   if(path.startsWith('/system-setting/entities'))return context?.entryType==='SYSTEM'&&context?.systemRole==='SYSTEM_ADMIN';

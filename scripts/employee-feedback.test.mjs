@@ -67,13 +67,32 @@ test('stored rules and draft reviews are company scoped, versioned, idempotent a
  assert.equal((await listEmployeeFeedback(f.db,1,1)).drafts[0].content.message,document.content.message);
  }finally{await f.close();}
 });
-test('rule editing routes enforce active administrator role plus stored feature and industry gates',async()=>{
+test('rule editing routes enforce active membership plus stored feature and industry gates',async()=>{
  const f=await fixture();try{
  const routes=[];const app={get:(path,fn)=>routes.push({method:'GET',path,fn}),put:(path,fn)=>routes.push({method:'PUT',path,fn}),post:(path,fn)=>routes.push({method:'POST',path,fn})};
  let allowed=true,industry=true,actorId=1;
- registerEmployeeFeedbackRoutes(app,f.db,{requireOrgRole:async(_req,_res,options)=>{assert.deepEqual(options.allowedRoles,['ADMIN']);assert.equal(options.allowSystemAdmin,false);return {organization:{id:1,type:'MANUFACTURER'}};},actorId:()=>actorId,canAccess:async()=>allowed,industryFeatures:async()=>industry?['EMPLOYEE_SYSTEM']:[]});
+ registerEmployeeFeedbackRoutes(app,f.db,{requireOrgRole:async(_req,_res,options)=>{assert.deepEqual(options.allowedRoles,['ADMIN','ACCOUNTANT','OPERATOR','WORKER']);assert.equal(options.allowSystemAdmin,false);return {organization:{id:1,type:'MANUFACTURER'}};},actorId:()=>actorId,canAccess:async()=>allowed,industryFeatures:async()=>industry?['EMPLOYEE_FEEDBACK']:[]});
  assert.ok(routes.every(row=>!/send|deliver|enable/i.test(row.path)));
  const read=routes.find(row=>row.method==='GET').fn,res={setHeader:()=>{},json:()=>{}};
  allowed=false;await assert.rejects(read({},res),/ACCESS_DENIED/);allowed=true;industry=false;await assert.rejects(read({},res),/ACCESS_DENIED/);industry=true;actorId=4;await assert.rejects(read({},res),/ACCESS_DENIED/);
+ }finally{await f.close();}
+});
+
+
+test('explicit independent grants enable non-admin management and revocation blocks settings and inbox APIs',async()=>{
+ const f=await fixture();try{
+  const {default:automation}=await import('../backend/dist/services/employeeFeedbackAutomation.js');
+  const set=async features=>f.pg.query('INSERT INTO "SystemSetting"(key,value) VALUES ($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value',['ROLE_ACCESS_POLICY',JSON.stringify({__schemaVersion:21,MANUFACTURER:{OPERATOR:features,ADMIN:[]}})]);
+  await set(['EMPLOYEE_FEEDBACK']);
+  assert.equal((await listEmployeeFeedback(f.db,1,2)).mode,'CONFIGURED_AUTOMATION');
+  const saved=await saveEmployeeFeedback(f.db,1,2,'rules','operator-rule-001',rule());assert.equal(saved.version,1);
+  await automation.saveFeedbackAutomation(f.db,1,2,{version:0,enabled:false});
+  await assert.rejects(automation.listFeedbackInbox(f.db,1,2),/ACCESS_DENIED/);
+  await assert.rejects(listEmployeeFeedback(f.db,1,1),/ACCESS_DENIED/);
+  await assert.rejects(listEmployeeFeedback(f.db,2,2),/ACCESS_DENIED/);
+  await set(['FEEDBACK_INBOX']);
+  await automation.listFeedbackInbox(f.db,1,2);
+  await assert.rejects(listEmployeeFeedback(f.db,1,2),/ACCESS_DENIED/);
+  await set([]);await assert.rejects(automation.listFeedbackInbox(f.db,1,2),/ACCESS_DENIED/);
  }finally{await f.close();}
 });

@@ -7,6 +7,7 @@ import {feedbackRuleInput} from './employeeFeedback';
 import {runTaskReportWarnings} from './taskReports';
 import {normalizeEmployeePayTypePolicy,isPolicyWorkday} from '../employees/employeePayTypePolicy';
 import {resolveEmployeeEffectivePayType} from '../employees/employeeCompensation';
+import {independentMenuActor} from './independentMenuAccess';
 
 const fail=(status:number,message:string):never=>{throw createHttpError(status,message);};
 const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
@@ -14,7 +15,8 @@ const day=(value:any,zone:string)=>toDateKeyInTimeZone(value,zone)||'';
 export const feedbackDeadline=(date:string,rule:any)=>new Date(`${shift(date,rule.dueAfterDays)}T${rule.deadlineTime}:00${rule.timeZone==='Asia/Seoul'?'+09:00':'+07:00'}`);
 async function person(db:any,orgId:number,id:number,admin=false){
  const row=(await db.$queryRawUnsafe(`SELECT e.id,e.name,e."orgRole"::text AS role,e."joinedAt",e."leftAt",o.type::text AS "orgType" FROM "Employee" e JOIN "Organization" o ON o.id=e."orgId" WHERE e.id=$1 AND e."orgId"=$2 AND e.status='ACTIVE' AND o."isActive" AND o."ownerOrgId" IS NULL FOR SHARE OF e,o`,id,orgId))[0];
- if(!row||admin&&row.role!=='ADMIN')fail(403,'FEEDBACK_ACCESS_DENIED');return row;
+ if(!row)fail(403,'FEEDBACK_ACCESS_DENIED');
+ await independentMenuActor(db,orgId,id,admin?'EMPLOYEE_FEEDBACK':'FEEDBACK_INBOX');return row;
 }
 async function allowed(db:any,gates:any,orgId:number,p:any,feature:string){
  return await gates.canAccess({orgType:p.orgType,orgRole:p.role,feature})&&(await gates.industryFeatures(db,orgId,p.orgType)).includes(feature);
@@ -89,7 +91,7 @@ async function processRule(tx:any,r:any,policy:any,state:any,gates:any,now:Date)
  state.lastError=null;
  const rule=feedbackRuleInput(r.definition);
  const p=await person(tx,r.orgId,r.employeeId),authorizer=await person(tx,r.orgId,r.automationByEmployeeId,true),policyActor=await person(tx,r.orgId,policy.actorId,true);
- if(!await allowed(tx,gates,r.orgId,authorizer,'EMPLOYEE_SYSTEM')||!await allowed(tx,gates,r.orgId,policyActor,'EMPLOYEE_SYSTEM')||!await allowed(tx,gates,r.orgId,p,'DASHBOARD')||!await allowed(tx,gates,r.orgId,p,rule.task==='UNAUTHORIZED_ABSENCE'?'WORK_TIME':rule.task==='WORK_LOG_ENTRY'?'WORK_HISTORY':'BANK_LEDGER'))fail(403,'FEEDBACK_ACCESS_DENIED');
+ if(!await allowed(tx,gates,r.orgId,authorizer,'EMPLOYEE_FEEDBACK')||!await allowed(tx,gates,r.orgId,policyActor,'EMPLOYEE_FEEDBACK')||!await allowed(tx,gates,r.orgId,p,'FEEDBACK_INBOX')||!await allowed(tx,gates,r.orgId,p,rule.task==='UNAUTHORIZED_ABSENCE'?'WORK_TIME':rule.task==='WORK_LOG_ENTRY'?'WORK_HISTORY':'BANK_LEDGER'))fail(403,'FEEDBACK_ACCESS_DENIED');
  const management=rule.task==='UNAUTHORIZED_ABSENCE'?{startDate:rule.effectiveFrom}:await loadManagementPeriod(tx,r.orgId,r.factoryId);
  const since=new Date(Math.max(new Date(r.armedAt).getTime(),new Date(policy.enabledFrom).getTime()));
  const start=[rule.effectiveFrom,shift(day(since,rule.timeZone),1),management.startDate].sort().at(-1)!;
@@ -173,9 +175,9 @@ export async function readFeedbackDelivery(db:any,orgId:number,actorId:number,id
 }
 export function registerFeedbackAutomationRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any,adminView=false)=>{
-  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:adminView?['ADMIN']:['ADMIN','ACCOUNTANT','OPERATOR','WORKER'],allowSystemAdmin:false});if(!ctx)return null;
+  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR','WORKER'],allowSystemAdmin:false});if(!ctx)return null;
   const orgId=ctx.organization.id,actorId=gates.actorId(),p=await person(db,orgId,actorId,adminView);
-  if(!await allowed(db,gates,orgId,p,adminView?'EMPLOYEE_SYSTEM':'DASHBOARD'))fail(403,'FEEDBACK_ACCESS_DENIED');res.setHeader('Cache-Control','no-store');return {orgId,actorId};
+  if(!await allowed(db,gates,orgId,p,adminView?'EMPLOYEE_FEEDBACK':'FEEDBACK_INBOX'))fail(403,'FEEDBACK_ACCESS_DENIED');res.setHeader('Cache-Control','no-store');return {orgId,actorId};
  };
  app.put('/employee-feedback/automation',async(req:any,res:any)=>{const s=await access(req,res,true);if(s)res.json(await saveFeedbackAutomation(db,s.orgId,s.actorId,req.body));});
  app.get('/employee-feedback/inbox',async(req:any,res:any)=>{const s=await access(req,res);if(s)res.json(await listFeedbackInbox(db,s.orgId,s.actorId,Number(req.query.page||0)));});

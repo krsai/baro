@@ -1,4 +1,5 @@
 import {createHttpError} from '../utils/http';
+import {independentMenuActor} from '../services/independentMenuAccess';
 
 // Context comes from verified request authentication and company membership.
 export async function personalProfileEmployee(db:any,context:any){
@@ -7,5 +8,6 @@ export async function personalProfileEmployee(db:any,context:any){
   throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
  const row=await db.employee.findFirst({where:{id:employee.id,orgId,status:'ACTIVE'}});
  if(!row)throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
+ await independentMenuActor(db,orgId,employee.id,'PROFILE');
  return row;
 }

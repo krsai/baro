@@ -1,3 +1,4 @@
+import {upgradeIndependentMenuPolicy} from './independentMenuAccess.mjs';
 import { SERVICE_FEATURES, SERVICE_ROLE_DEFAULTS } from './serviceCompany.mjs';
 export const ORG_TYPE_KEYS = {
   MANUFACTURER: 'MANUFACTURER',
@@ -42,6 +43,9 @@ export const ACCESS_FEATURE_KEYS = {
   BUSINESS: 'BUSINESS',
   EMPLOYEE: 'EMPLOYEE',
   EMPLOYEE_SYSTEM: 'EMPLOYEE_SYSTEM',
+  EMPLOYEE_FEEDBACK: 'EMPLOYEE_FEEDBACK',
+  FEEDBACK_INBOX: 'FEEDBACK_INBOX',
+  PROFILE: 'PROFILE',
   SALARY_SYSTEM: 'SALARY_SYSTEM',
   APPROVAL_SETTINGS: 'APPROVAL_SETTINGS',
   CUSTOMER: 'CUSTOMER',
@@ -53,7 +57,7 @@ export const ACCESS_FEATURE_KEYS = {
   SUBSCRIPTION: 'SUBSCRIPTION',
 };
 
-export const ROLE_ACCESS_POLICY_SCHEMA_VERSION = 20;
+export const ROLE_ACCESS_POLICY_SCHEMA_VERSION = 21;
 const ROLE_ACCESS_POLICY_SCHEMA_VERSION_KEY = '__schemaVersion';
 const POLICY_ORG_TYPES = [ORG_TYPE_KEYS.MANUFACTURER, ORG_TYPE_KEYS.BRAND, ORG_TYPE_KEYS.SERVICE];
 const POLICY_ORG_ROLES = [
@@ -274,7 +278,7 @@ export const getDefaultRoleAccessPolicy = () => {
       if(features.includes(original)&&!features.includes(target))features.push(target);
     }
   }
-  return policy;
+  return upgradeIndependentMenuPolicy(policy,20);
 };
 
 export const sanitizeRoleAccessPolicy = (candidate) => {
@@ -332,7 +336,7 @@ export const sanitizeRoleAccessPolicy = (candidate) => {
   if(sourceSchemaVersion<18)for(const roles of Object.values(base))for(const features of Object.values(roles)){const index=features.indexOf('APPROVAL_SETTINGS');if(index>=0)features.splice(index,1);if(features.includes('OUTSOURCING_RECORD'))features.push('APPROVAL_SETTINGS');}
   if(sourceSchemaVersion<19)for(const [type,roles] of Object.entries(base))for(const features of Object.values(roles))for(const [target,source] of Object.entries(MENU_SPLIT_SOURCES)){const old=features.indexOf(target);const granted=features.includes(target==='SHIPPING_REQUEST'?(type==='SERVICE'?'FREIGHT':type==='BRAND'?'ORDER':'CUSTOMER'):source);if(old>=0)features.splice(old,1);if(granted)features.push(target);}
   if(sourceSchemaVersion<20)for(const features of Object.values(base.SERVICE)){const index=features.indexOf('PRODUCTION_STATUS');if(index>=0)features.splice(index,1);if(features.includes('FREIGHT'))features.push('PRODUCTION_STATUS');}
-  return base;
+  return upgradeIndependentMenuPolicy(base,sourceSchemaVersion);
 };
 
 export const serializeRoleAccessPolicy = (policy) => {
@@ -359,7 +363,7 @@ export const getAllowedFeaturesForRole = ({ orgType, orgRole, policy = null }) =
   const normalizedOrgRole = normalizeRoleKey(orgRole);
   if (!normalizedOrgType || !normalizedOrgRole) return [];
   const features=sanitizeFeatureArray(resolvedPolicy?.[normalizedOrgType]?.[normalizedOrgRole]);
-  if(normalizedOrgType==='BRAND')return features.filter(key=>['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST'].includes(key));
+  if(normalizedOrgType==='BRAND')return features.filter(key=>['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST','PROFILE'].includes(key));
   return normalizedOrgType==='SERVICE'?features.filter(key=>SERVICE_FEATURES.includes(key)):features;
 };
 

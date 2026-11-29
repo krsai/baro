@@ -1850,6 +1850,7 @@ const MainLayout = () => {
 
           <Button
             color="inherit"
+            disabled={!hasPathAccess('/personal-settings')}
             onClick={() =>
               handleNavigation('/personal-settings', {
                 label: getUiMessage('menu.personalSettings', 'Personal Settings', languageCode),

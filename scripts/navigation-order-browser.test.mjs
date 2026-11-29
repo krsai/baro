@@ -34,7 +34,7 @@ window.roles??={__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,...getDefaultR
   for(const label of expectedRoles)assert.equal(await page.getByRole('columnheader',{name:label,exact:true}).count(),2);
   const grants=()=>page.locator('[data-menu-path]').evaluateAll(nodes=>Object.fromEntries(nodes.map(row=>[row.dataset.menuPath,[...row.querySelectorAll('input')].map(n=>[n.checked,n.disabled])])));
   assert.equal(await row('/my-feedback').count(),1);assert.equal(await row('/employee-system/feedback').count(),1);
-  for(const box of await row('/employee-system/feedback').getByRole('checkbox').all())assert.equal(await box.isDisabled(),true);assert.equal(await row('/employee-system/feedback').getByRole('checkbox').nth(1).isChecked(),false);
+  for(const box of await row('/employee-system/feedback').getByRole('checkbox').all())assert.equal(await box.isDisabled(),false);assert.equal(await row('/employee-system/feedback').getByRole('checkbox').nth(1).isChecked(),false);
   const bankAdmin=row('/bank-ledger').locator('[data-menu-role="MANUFACTURER:ADMIN"] input');await bankAdmin.uncheck();
   await page.evaluate(()=>{const nodes=structuredClone(window.initialBlueprint);nodes.find(n=>n.menuGroupKey==='ADMIN').children.push({path:'/holiday',label:'Live Holiday'});window.replaceBlueprint(nodes);});
   await row('/holiday').waitFor();assert.equal(await bankAdmin.isChecked(),false,'Live blueprint updates preserve permission drafts');

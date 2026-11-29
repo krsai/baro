@@ -3,6 +3,7 @@ import {prismaPGlite} from './prisma-pglite.mjs';
 export async function feedbackDeliveryFixture(){
  const f=await prismaPGlite();
  await f.pg.exec(`CREATE TYPE "OrgUserRole" AS ENUM ('ADMIN','WORKER','ACCOUNTANT','OPERATOR');CREATE TYPE "OrgMembershipStatus" AS ENUM ('ACTIVE','SUSPENDED','TERMINATED');
+ CREATE TABLE "SystemSetting"(key TEXT PRIMARY KEY,value JSONB);
  CREATE TABLE "Organization"(id INT PRIMARY KEY,"isActive" BOOL DEFAULT true,"ownerOrgId" INT,type TEXT DEFAULT 'MANUFACTURER');
  CREATE TABLE "Employee"(id INT PRIMARY KEY,"orgId" INT,"orgRole" "OrgUserRole",status "OrgMembershipStatus",name TEXT,"employeeNo" TEXT,"joinedAt" TIMESTAMP,"leftAt" TIMESTAMP,UNIQUE(id,"orgId"));
  CREATE TABLE "Factory"(id INT PRIMARY KEY,"orgId" INT,name TEXT,"managementStartDate" TEXT DEFAULT '2026-04-01',UNIQUE(id,"orgId"));

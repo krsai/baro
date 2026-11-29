@@ -1,4 +1,3 @@
-import {companyMenuAccess} from '../frontend/src/utils/companyMenuAccess.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -17,15 +16,15 @@ import {readFileSync} from 'node:fs';
 
 test('every visible company menu has disjoint permission keys and split policies retain explicit denials',()=>{
  const paths=[...new Set([...readFileSync('frontend/src/utils/companyMenuLayout.mjs','utf8').split('export function')[0].matchAll(/'(\/[^']+)'/g)].map(match=>match[1]))].filter(path=>!path.startsWith('/system-'));
- const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set(['PROFILE'])});
+ const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
  for(const orgType of ['MANUFACTURER','SERVICE']){
   const rows=buildMenuTree(paths.map(path=>({path,label:path,...(path==='/business-partner'?{accessChildren:['/customer','/outsourcing-partner','/material-supplier','/logistics-partner'].map(path=>({path,label:path}))}:{})})),'root',orgType);
-  for(const row of rows)for(const other of rows)if(row.path!==other.path&&!companyMenuAccess(row.path)&&!companyMenuAccess(other.path))assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),[],`${orgType}: ${row.path} overlaps ${other.path}`);
+  for(const row of rows)for(const other of rows)if(row.path!==other.path)assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),[],`${orgType}: ${row.path} overlaps ${other.path}`);
  }
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:18,MANUFACTURER:{ACCOUNTANT:['ORDER','INVENTORY','CUSTOMER','REVENUE_ANALYSIS'],WORKER:[]},SERVICE:{ACCOUNTANT:['FREIGHT']}});
  assert.ok(['PRODUCTION_STATUS','ORDER_SHIPMENTS','INVENTORY_STOCK','INVENTORY_MATERIALS','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','SHIPPING_REQUEST','REVENUE_FORECAST'].every(key=>legacy.MANUFACTURER.ACCOUNTANT.includes(key)));
  assert.ok(legacy.SERVICE.ACCOUNTANT.includes('SHIPPING_REQUEST'));
- assert.deepEqual(legacy.MANUFACTURER.WORKER,[]);
+ assert.deepEqual(legacy.MANUFACTURER.WORKER,['PROFILE']);
  const current=sanitizeRoleAccessPolicy(withCurrentPolicyVersion({MANUFACTURER:{ACCOUNTANT:['ORDER','INVENTORY','CUSTOMER','REVENUE_ANALYSIS']}}));
  assert.equal(current.MANUFACTURER.ACCOUNTANT.includes('PRODUCTION_STATUS'),false);
  assert.equal(current.MANUFACTURER.ACCOUNTANT.includes('SHIPPING_REQUEST'),false);
@@ -36,20 +35,19 @@ const withCurrentPolicyVersion = (policy) => ({
   ...policy,
 });
 
-test('feedback navigation retains real menu rows and inherits its existing role permissions',()=>{
- const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set()});
- const tree=buildMenuTree([{path:'/my-feedback',label:'Inbox'},{path:'/employee-system/feedback',label:'Feedback'}]);
- assert.equal(tree[0].sharedAccess.sourcePath,'/dashboard');assert.deepEqual(tree[0].featureKeys,['DASHBOARD']);
- assert.equal(tree[1].sharedAccess.sourcePath,'/employee-system');assert.deepEqual(tree[1].sharedAccess.roles,['ADMIN']);
- for(const orgType of ['MANUFACTURER','SERVICE'])for(const orgRole of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER']){
-  const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:withCurrentPolicyVersion({[orgType]:{[orgRole]:['DASHBOARD','EMPLOYEE_SYSTEM']}})}};
-  assert.equal(canAccessPath('/my-feedback',state),true);assert.equal(canAccessPath('/employee-system/feedback',state),orgRole==='ADMIN');
-  state.accessProfile.accessPolicy[orgType][orgRole]=[];
-  assert.equal(canAccessPath('/my-feedback',state),false);assert.equal(canAccessPath('/employee-system/feedback',state),false);
+test('feedback and personal settings use independent editable grants for every company role',()=>{
+ const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
+ const paths={'/my-feedback':'FEEDBACK_INBOX','/employee-system/feedback':'EMPLOYEE_FEEDBACK','/personal-settings':'PROFILE'};
+ for(const [path,key] of Object.entries(paths))assert.deepEqual(buildMenuTree([{path,label:path}])[0].featureKeys,[key]);
+ for(const orgType of ['MANUFACTURER','SERVICE'])for(const orgRole of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER'])for(const feature of ['DASHBOARD','EMPLOYEE_SYSTEM',...Object.values(paths)]){
+  const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:withCurrentPolicyVersion({[orgType]:{[orgRole]:[feature]}})}};
+  for(const [path,key] of Object.entries(paths))assert.equal(canAccessPath(path,state),feature===key,orgType+' '+orgRole+' '+path+' '+feature);
  }
+ const legacy=sanitizeRoleAccessPolicy({__schemaVersion:20,MANUFACTURER:{ADMIN:['DASHBOARD','EMPLOYEE_SYSTEM'],OPERATOR:['DASHBOARD'],WORKER:[]}});
+ assert.ok(legacy.MANUFACTURER.ADMIN.includes('EMPLOYEE_FEEDBACK'));assert.ok(legacy.MANUFACTURER.OPERATOR.includes('FEEDBACK_INBOX'));assert.deepEqual(legacy.MANUFACTURER.WORKER,['PROFILE']);
+ const current=sanitizeRoleAccessPolicy(withCurrentPolicyVersion({MANUFACTURER:{ADMIN:[],WORKER:[]}}));assert.deepEqual(current.MANUFACTURER.ADMIN,[]);assert.deepEqual(current.MANUFACTURER.WORKER,[]);
  const system={isAuthenticated:true,accessProfile:{entryType:'SYSTEM',systemRole:'SYSTEM_ADMIN'}};
- assert.equal(canAccessPath('/employee-system/feedback',system),false);assert.equal(canAccessPath('/my-feedback',system),false);
- assert.equal(canAccessPath('/employee-system',system),true,'SYSTEM employee configuration remains available');
+ for(const path of ['/my-feedback','/employee-system/feedback'])assert.equal(canAccessPath(path,system),false);
 });
 
 test('approval settings and expense access are independent after legacy policy upgrade',()=>{
@@ -98,7 +96,7 @@ test('profile editor preserves saved logistics and archived brand roles instead 
 test('freight is independently configurable, defaults to administrators on upgrade and rejects SYSTEM/worker access',()=>{
  assert.equal(resolveFeatureByPath('/freight'),'FREIGHT');
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:15,SERVICE:{ADMIN:[],OPERATOR:[],ACCOUNTANT:[],WORKER:[]}});
- assert.deepEqual(legacy.SERVICE.ADMIN,['WORK_TIME','FREIGHT','SHIPPING_REQUEST','PRODUCTION_STATUS']);assert.deepEqual(legacy.SERVICE.OPERATOR,['WORK_TIME']);
+ assert.deepEqual(legacy.SERVICE.ADMIN,['WORK_TIME','FREIGHT','SHIPPING_REQUEST','PRODUCTION_STATUS','PROFILE']);assert.deepEqual(legacy.SERVICE.OPERATOR,['WORK_TIME','PROFILE']);
  for(const role of ['ADMIN','OPERATOR','ACCOUNTANT','WORKER']){
   const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:role,accessPolicy:withCurrentPolicyVersion({SERVICE:{[role]:['FREIGHT']}})}};
   assert.equal(canAccessPath('/freight',state),role!=='WORKER');
@@ -109,7 +107,7 @@ test('freight is independently configurable, defaults to administrators on upgra
 test('account overview has an independent configurable permission and preserves current denials',()=>{
  assert.equal(resolveFeatureByPath('/account-overview'),'ACCOUNT_OVERVIEW');assert.equal(resolveFeatureByPath('/bank-ledger'),'BANK_LEDGER');
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:14,MANUFACTURER:{ADMIN:[],ACCOUNTANT:['BANK_LEDGER']}});
- assert.deepEqual(legacy.MANUFACTURER.ADMIN,['WORK_TIME','ACCOUNT_OVERVIEW','FREIGHT']);assert.deepEqual(legacy.MANUFACTURER.ACCOUNTANT,['BANK_LEDGER','WORK_TIME']);
+ assert.deepEqual(legacy.MANUFACTURER.ADMIN,['WORK_TIME','ACCOUNT_OVERVIEW','FREIGHT','PROFILE']);assert.deepEqual(legacy.MANUFACTURER.ACCOUNTANT,['BANK_LEDGER','WORK_TIME','PROFILE']);
  for(const orgType of Object.values(ORG_TYPE_KEYS))for(const orgRole of Object.values(ORG_ROLE_KEYS)){
   assert.equal(getDefaultRoleAccessPolicy()[orgType][orgRole].includes('ACCOUNT_OVERVIEW'),orgRole==='ADMIN');
   const auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:withCurrentPolicyVersion({[orgType]:{[orgRole]:['ACCOUNT_OVERVIEW']}})}};
@@ -144,20 +142,20 @@ test('unified partners requires one existing partner permission without granting
 });
 
 test('permission editor retains category feature keys behind the single partners menu',()=>{
- const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set()});
+ const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
  const [menu]=buildMenuTree([{label:'Partners',path:'/business-partner',accessChildren:[{label:'Customers',path:'/customer'},{label:'Outsourcing',path:'/outsourcing-partner'},{label:'Suppliers',path:'/material-supplier'}]}]);
  assert.equal(menu.type,'menu');assert.equal(menu.path,'/business-partner');assert.equal(menu.children,undefined);assert.equal(menu.permissionOptions.length,3);
  assert.deepEqual(menu.featureKeys,['CUSTOMER','OUTSOURCING_PARTNER','MATERIAL_SUPPLIER']);
 });
 
-test('permission rows preserve navigation hierarchy and keep personal settings as fixed access',()=>{
- const {buildMenuTree,flattenMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree','flattenMenuTree'],{resolveFeatureByPath,companyMenuAccess,NON_EDITABLE_FEATURE_KEYS:new Set(['PROFILE'])});
+test('permission rows preserve navigation hierarchy and keep personal settings independently configurable',()=>{
+ const {buildMenuTree,flattenMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree','flattenMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
  const tree=buildMenuTree([{isParent:true,label:'Organization',children:[{path:'/employee',label:'Employees'},{path:'/business-partner',label:'Partners',accessChildren:[{path:'/customer',label:'Customers'}]}]},{isParent:true,label:'Settings',children:[{path:'/personal-settings',label:'Personal settings'},{path:'/employee-system',label:'Employee structure'}]}]);
  const rows=flattenMenuTree(tree);
  assert.deepEqual(rows.map(row=>row.label),['Organization','Employees','Partners','Settings','Personal settings','Employee structure']);
  assert.deepEqual(rows.map(row=>row.depth),[0,1,1,0,1,1]);
  const personal=rows.find(row=>row.path==='/personal-settings');
- assert.equal(personal.fixedAccess,true);assert.deepEqual(personal.featureKeys,[]);
+ assert.equal(personal.fixedAccess,false);assert.deepEqual(personal.featureKeys,['PROFILE']);
 });
 
 test('manufacturer accountant defaults include employee and holiday menus', () => {

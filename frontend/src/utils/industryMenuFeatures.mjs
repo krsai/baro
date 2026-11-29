@@ -4,6 +4,6 @@ import {SERVICE_FEATURES} from './serviceCompany.mjs';
 export function codeDefinedMenuFeatures(orgType){
  if(orgType==='SERVICE')return [...new Set(SERVICE_FEATURES)];
  if(orgType==='MANUFACTURER')return getPolicyFeatures().filter(feature=>feature!=='FREIGHT');
- if(orgType==='BRAND')return ['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST'];
+ if(orgType==='BRAND')return ['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST','PROFILE'];
  return [];
 }

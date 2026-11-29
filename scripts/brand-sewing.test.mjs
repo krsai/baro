@@ -18,7 +18,7 @@ test('a brand-only admin cannot turn the limited portal into company provisionin
 
 test('brand menus and login matching never turn SYSTEM, labels or another company into a brand membership',()=>{
  const policy=getDefaultRoleAccessPolicy(),auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'BRAND',orgRole:'ADMIN',accessPolicy:policy,industryMenuFeatures:['STYLE','ORDER','PRODUCTION_STATUS']}};
- assert.deepEqual(new Set(getAllowedFeaturesForRole({orgType:'BRAND',orgRole:'ADMIN',policy})),new Set(['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST']));
+ assert.deepEqual(new Set(getAllowedFeaturesForRole({orgType:'BRAND',orgRole:'ADMIN',policy})),new Set(['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST','PROFILE']));
  for(const path of ['/style','/order','/customer-production-report','/shipping'])assert.equal(canAccessPath(path,auth),true);
  for(const path of ['/dashboard','/assignment','/work-history','/bank-ledger','/payroll','/employee'])assert.equal(canAccessPath(path,auth),false,path);
  const system={key:'system',type:'SYSTEM',role:'SYSTEM_ADMIN'};assert.equal(findLoginWorkspace([system],'TEST_THESAN'),null);

@@ -6,7 +6,7 @@ import automation from '../backend/dist/services/employeeFeedbackAutomation.js';
 import feedback from '../backend/dist/services/employeeFeedback.js';
 const {saveFeedbackAutomation,runFeedbackAutomation,listFeedbackInbox,readFeedbackDelivery,registerFeedbackAutomationRoutes}=automation;
 const {saveEmployeeFeedback}=feedback;
-const gates={canAccess:async()=>true,industryFeatures:async()=>['EMPLOYEE_SYSTEM','WORK_HISTORY','BANK_LEDGER','DASHBOARD']};
+const gates={canAccess:async()=>true,industryFeatures:async()=>['EMPLOYEE_FEEDBACK','FEEDBACK_INBOX','WORK_HISTORY','BANK_LEDGER','DASHBOARD']};
 const activated=new Date('2026-11-25T02:00:00Z'),now=new Date('2026-11-28T03:00:00Z');
 async function rule(f,id='rule-auto-001',kind='WARNING',task='WORK_LOG_ENTRY',threshold=1){
  const row=await saveEmployeeFeedback(f.db,1,1,'rules',id,{version:0,employeeId:2,factoryId:task==='WORK_LOG_ENTRY'?1:null,definition:{name:`${kind} ${task}`,kind,task,timeZone:'Asia/Ho_Chi_Minh',effectiveFrom:'2026-04-01',dueAfterDays:1,deadlineTime:'09:00',threshold,weekdays:[0,1,2,3,4,5,6],message:'{employee}: {workDate}, {count}, {deadline}',automaticDelivery:true}});

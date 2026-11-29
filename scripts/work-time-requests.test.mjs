@@ -78,9 +78,10 @@ test('advance-only annual requests, proxy, admin shortage approval and retrospec
   const factory=await db.factory.create({data:{orgId:org,name:'Absence verification'}});
   const entry=await db.attendanceEntry.create({data:{orgId:org,factoryId:factory.id,workerId:worker.id,workDate:'2030-10-07',workedSeconds:0}});
   assert.equal((await absenceFeedbackEvidence(db,org,worker.id,'2030-10-07',zone,checkAt)).submittedAt,null);
+  const menuPolicy=(await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'}})).value;menuPolicy.__schemaVersion=21;menuPolicy.SERVICE.ADMIN.push('EMPLOYEE_FEEDBACK');menuPolicy.SERVICE.WORKER.push('FEEDBACK_INBOX');await db.systemSetting.update({where:{key:'ROLE_ACCESS_POLICY'},data:{value:menuPolicy}});
   await saveFeedbackAutomation(db,org,p.admin.id,{version:0,enabled:true},new Date('2030-10-06T00:00:00Z'));
   await saveEmployeeFeedback(db,org,p.admin.id,'rules',randomUUID(),{version:0,employeeId:worker.id,factoryId:null,definition:{name:'Unauthorized Absence',kind:'WARNING',task:'UNAUTHORIZED_ABSENCE',timeZone:zone,effectiveFrom:'2030-10-07',dueAfterDays:1,deadlineTime:'09:00',threshold:1,weekdays:[1,2,3,4,5],message:'Unauthorized absence: {workDate}',automaticDelivery:true}});
-  const gates={canAccess:async()=>true,industryFeatures:async()=>['EMPLOYEE_SYSTEM','DASHBOARD','WORK_TIME']};
+  const gates={canAccess:async()=>true,industryFeatures:async()=>['EMPLOYEE_FEEDBACK','FEEDBACK_INBOX','DASHBOARD','WORK_TIME']};
   await runFeedbackAutomation(db,gates,checkAt);await runFeedbackAutomation(db,gates,checkAt);
   const deliveries=await db.$queryRawUnsafe('SELECT * FROM "EmployeeFeedbackDelivery" WHERE "orgId"=$1',org);
   assert.equal(deliveries.length,1);assert.equal(deliveries[0].employeeId,worker.id);assert.deepEqual(deliveries[0].evidence.source.sourceIds,[String(entry.id)]);

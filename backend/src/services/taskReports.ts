@@ -96,8 +96,8 @@ export async function runTaskReportWarnings(db:any,gates:any,now=new Date()){
   const checked=(await tx.$queryRawUnsafe('SELECT * FROM "WorkTaskReportCheck" WHERE "requestId"=$1 AND "requirementVersion"=$2',task.id,task.requirementVersion))[0];if(checked&&checked.result!=='PENDING')return;
   const people=await tx.$queryRawUnsafe(`SELECT e.id,e.name,e."orgRole"::text AS role,o.type::text AS "orgType" FROM "Employee" e JOIN "Organization" o ON o.id=e."orgId" WHERE e."orgId"=$1 AND e.id=ANY($2::int[]) AND e.status='ACTIVE' AND o."isActive" AND o."ownerOrgId" IS NULL FOR SHARE OF e,o`,task.orgId,[...new Set([task.senderId,task.recipientId,policy.actorId])]);
   const sender=people.find((p:any)=>p.id===task.senderId),recipient=people.find((p:any)=>p.id===task.recipientId),authorizer=people.find((p:any)=>p.id===policy.actorId);
-  if(!sender||sender.role!=='ADMIN'||!recipient||!authorizer||authorizer.role!=='ADMIN')fail('WORK_REQUEST_ACCESS_DENIED',403);
-  for(const [p,feature] of [[sender,'DASHBOARD'],[recipient,'DASHBOARD'],[authorizer,'EMPLOYEE_SYSTEM']] as any[])if(!await gates.canAccess({orgType:p.orgType,orgRole:p.role,feature})||!(await gates.industryFeatures(tx,task.orgId,p.orgType)).includes(feature))fail('WORK_REQUEST_ACCESS_DENIED',403);
+  if(!sender||sender.role!=='ADMIN'||!recipient||!authorizer)fail('WORK_REQUEST_ACCESS_DENIED',403);
+  for(const [p,feature] of [[sender,'DASHBOARD'],[recipient,'DASHBOARD'],[recipient,'FEEDBACK_INBOX'],[authorizer,'EMPLOYEE_FEEDBACK']] as any[])if(!await gates.canAccess({orgType:p.orgType,orgRole:p.role,feature})||!(await gates.industryFeatures(tx,task.orgId,p.orgType)).includes(feature))fail('WORK_REQUEST_ACCESS_DENIED',403);
   const reports=await tx.$queryRawUnsafe('SELECT id,"submittedAt" FROM "WorkTaskReport" WHERE "requestId"=$1 AND "orgId"=$2 AND "requirementVersion"=$3 AND "authorId"=$4',task.id,task.orgId,task.requirementVersion,task.recipientId);
   const report=reports[0],timely=report&&new Date(report.submittedAt)<=new Date(task.dueAt);let deliveryId:string|null=null;
   if(!report&&task.reportFileRequired&&!evidenceStorageConfig(task.orgId))fail('TASK_REPORT_STORAGE_UNAVAILABLE',503);
