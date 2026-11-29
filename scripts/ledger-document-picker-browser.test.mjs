@@ -25,7 +25,7 @@ try{
   const dialog=page.getByRole('dialog');await dialog.getByRole('cell').filter({hasText:'EXP-2026-000012'}).waitFor();assert.equal(queries[0],'');
   await dialog.getByRole('textbox',{name:t.search,exact:true}).fill('none');await dialog.getByRole('cell').filter({hasText:'EXP-2026-000012'}).waitFor({state:'hidden'});
   await dialog.getByRole('textbox',{name:t.search,exact:true}).fill('');await dialog.getByRole('cell').filter({hasText:'EXP-2026-000012'}).waitFor();
-  await dialog.getByRole('button',{name:t.select,exact:true}).click();assert.equal(await page.locator('output').textContent(),'12');assert.deepEqual(errors,[]);await page.close();
+  await dialog.locator('tbody tr').first().dblclick();assert.equal(await page.locator('output').textContent(),'12');assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS ledger picker initial list, search, clear and selection in ko/en/vi desktop/mobile.');
 }finally{await browser?.close();server.kill();unlinkSync(html);unlinkSync(jsx);}

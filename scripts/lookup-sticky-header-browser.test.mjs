@@ -24,7 +24,7 @@ try{
   const corner=await head.last().evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.MuiTableContainer-root').getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {right:r.right,containerRight:c.right,covered:!el.contains(hit)};});
   assert.ok(Math.abs(corner.right-corner.containerRight)<3&&!corner.covered,JSON.stringify(corner));
   await container.evaluate(el=>{el.scrollLeft=0;el.querySelector('table').style.minWidth='';});
-  await page.locator('tbody tr').nth(14).getByRole('button').click();assert.equal(await page.evaluate(()=>window.selected),15);
+  await page.locator('tbody tr').nth(14).dblclick();assert.equal(await page.evaluate(()=>window.selected),15);
   const input=page.getByRole('textbox');await input.fill('BAR00002');await input.press('Enter');assert.equal(await page.evaluate(()=>window.selected),2);
   assert.deepEqual(errors,[]);await page.close();
  }

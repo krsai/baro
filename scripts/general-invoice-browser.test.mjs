@@ -68,7 +68,7 @@ try{
   const customer=page.getByRole('textbox',{name:roleName(invoicePartyText[lang].target)});if(process.argv.includes('--customer-only')){
    await customer.fill('THE');await customer.press('Enter');const partial=page.getByRole('dialog');await partial.waitFor();assert.equal(await partial.getByText('THE SAN',{exact:true}).count(),1);assert.equal(await page.getByTestId('general-invoice-line').count(),0);await page.keyboard.press('Escape');await partial.waitFor({state:'hidden'});await customer.fill('');
    await customer.press('F2');const dialog=page.getByRole('dialog'),lookup=EXPENSE_LOOKUP_TEXT[lang];await dialog.getByText('CUST-001',{exact:true}).click();const details=dialog.getByTestId('payee-details');await details.getByText('0123456789',{exact:true}).waitFor();assert.equal(await details.getByText('TAX-123',{exact:true}).count(),1);assert.equal(await details.getByTestId('payee-accounts').count(),0);
-   await dialog.getByRole('textbox',{name:lookup.keyword,exact:true}).fill('BARO');await dialog.getByRole('button',{name:lookup.select,exact:true}).click();await dialog.waitFor({state:'hidden'});
+   await dialog.getByRole('textbox',{name:lookup.keyword,exact:true}).fill('BARO');await dialog.locator('tbody tr').first().dblclick();await dialog.waitFor({state:'hidden'});
    await page.getByTestId('general-invoice-line').waitFor();assert.equal(await customer.inputValue(),'CUST-001');
    for(const query of ['BARO','CUST-001']){await customer.fill(query);await customer.press('Enter');assert.equal(await page.getByRole('dialog').count(),0);}assert.deepEqual(errors,[]);await page.close();continue;
   }
@@ -93,17 +93,17 @@ try{
    for(const query of ['tissue','TISSUE','방습','giay lot','Giấy Lót','Tissue Paper']){
     await code.fill(query);await code.press('Enter');const dialog=page.getByRole('dialog');await dialog.waitFor();
     assert.equal(await dialog.getByRole('cell',{name:'TISE',exact:true}).count(),1);assert.equal(await dialog.getByRole('cell',{name:'TISV',exact:true}).count(),1);
-    await dialog.getByRole('row').filter({has:page.getByRole('cell',{name:'TISE',exact:true})}).getByRole('button').click();await dialog.waitFor({state:'hidden'});assert.equal(await code.inputValue(),'TISE');
+    await dialog.getByRole('row').filter({has:page.getByRole('cell',{name:'TISE',exact:true})}).dblclick();await dialog.waitFor({state:'hidden'});assert.equal(await code.inputValue(),'TISE');
     assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).inputValue(),({ko:'방습지',en:'Tissue Paper',vi:'Giấy Lót'})[lang]);
    }
    await code.fill('TISV');await code.press('Enter');assert.equal(await code.inputValue(),'TISV');assert.equal(await page.getByRole('dialog').count(),0);
    assert.equal(saves.length,0);assert.equal(sourceReads.length,1);assert.deepEqual(errors,[]);await page.close();continue;
   }
   if(process.argv.includes('--codes-only')){
-   for(const [query,expected]of [['POL','PBGV'],['TRK','TRKV'],['폴리백','PBGV']]){await code.fill(query);await code.press('Enter');const dialog=page.getByRole('dialog');await dialog.waitFor();const candidate=dialog.getByRole('row').filter({has:page.getByRole('cell',{name:expected,exact:true})});await candidate.getByRole('button').click();await dialog.waitFor({state:'hidden'});assert.equal(await code.inputValue(),expected);}
+   for(const [query,expected]of [['POL','PBGV'],['TRK','TRKV'],['폴리백','PBGV']]){await code.fill(query);await code.press('Enter');const dialog=page.getByRole('dialog');await dialog.waitFor();const candidate=dialog.getByRole('row').filter({has:page.getByRole('cell',{name:expected,exact:true})});await candidate.dblclick();await dialog.waitFor({state:'hidden'});assert.equal(await code.inputValue(),expected);}
   }else if(process.argv.includes('--material-only')){
    if(process.argv.includes('--focus-only')){
-    await code.fill('PBG');await code.press('Enter');const codeDialog=page.getByRole('dialog').filter({has:page.getByRole('cell',{name:'PBGV',exact:true})});await codeDialog.waitFor();await codeDialog.getByRole('row').filter({has:page.getByRole('cell',{name:'PBGV',exact:true})}).getByRole('button').click();await codeDialog.waitFor({state:'hidden'});
+    await code.fill('PBG');await code.press('Enter');const codeDialog=page.getByRole('dialog').filter({has:page.getByRole('cell',{name:'PBGV',exact:true})});await codeDialog.waitFor();await codeDialog.getByRole('row').filter({has:page.getByRole('cell',{name:'PBGV',exact:true})}).dblclick();await codeDialog.waitFor({state:'hidden'});
    }else{await code.fill('PBGV');await code.press('Enter');}
    const materialDialog=page.getByRole('dialog');await materialDialog.waitFor();
    await materialDialog.getByRole('row').filter({hasText:'Poly Bag Material'}).getByRole('button').click();await materialDialog.waitFor({state:'hidden'});

@@ -52,7 +52,7 @@ try {
     assert.equal(await page.getByRole('columnheader',{name:l.useDate,exact:true}).count(),0);
     await page.getByRole('combobox',{name:labels.code,exact:false}).fill(kind==='PROCESS'?'BT':'TRK');
     await page.getByRole('combobox',{name:labels.code,exact:false}).press('Enter');
-    await page.getByRole('textbox',{name:labels.partner,exact:false}).click();await page.getByRole('dialog').getByRole('button',{name:EXPENSE_LOOKUP_TEXT[lang].select,exact:true}).click();
+    await page.getByRole('textbox',{name:labels.partner,exact:false}).click();await page.getByRole('dialog').locator('tbody tr').first().dblclick();
     await page.getByRole('alert').filter({hasText:lang==='ko'?'지급 대상':lang==='en'?'payee':'đối tác'}).waitFor();
     assert.equal(await page.getByLabel('VAT (%)',{exact:true}).isDisabled(),kind==='PROCESS');
     assert.equal(await page.getByLabel('VAT (%)',{exact:true}).inputValue(),kind==='PROCESS'?'0':'8');
