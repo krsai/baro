@@ -1,3 +1,4 @@
+import {evidenceInputText} from '../frontend/src/constants/evidenceInput.js';
 import {accountingDirectionText} from '../frontend/src/constants/accountingDirection.js';
 import {invoicePaymentAccountText} from '../frontend/src/constants/invoicePaymentAccount.js';
 import {materialItemText} from '../frontend/src/constants/materialItems.js';
@@ -76,7 +77,7 @@ try{
   assert.equal(await page.locator('[data-invoice-form-header] input[name="number"]').count(),0,'automatic invoice number is not an input');
   const columnLabels=await page.locator('[data-invoice-entry-grid] thead th').allTextContents();assert.deepEqual(columnLabels.slice(0,11),['#',t.code,t.description,t.currency,t.quantity,t.unit,t.price,t.vat,t.subtotal,t.tax,t.total]);
   if(process.argv.includes('--layout-only')||process.argv.includes('--codes-only')){
-   const header=page.getByTestId('document-entry-header');
+   const header=page.getByTestId('document-entry-header');if(process.argv.includes('--layout-only')){const e=evidenceInputText[lang];await header.getByRole('button',{name:e.add,exact:true}).click();const menu=page.getByRole('menu',{name:e.title,exact:true});assert.equal(await menu.getByRole('menuitem').count(),3);assert.deepEqual(await menu.getByRole('menuitem').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-disabled'))),['true','true','true']);assert.equal(await menu.getByText(e.nasPreparing,{exact:true}).count(),1);assert.equal(saves.length,0);assert.equal(issues.length,0);await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});}
    assert.deepEqual(await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(n=>n.dataset.entryField)),['date','payee','number','date']);
    assert.equal(await page.locator('.invoice-sheet').count(),0,'Entry uses the active app theme');
    assert.equal(await header.locator('.compact-date-picker').count(),2);

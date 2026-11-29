@@ -12,7 +12,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/evidence-split-test.html`,{signal:AbortSignal.timeout(2000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const theme of ['standard','compact'])for(const width of [1440,390]){
+ for(const lang of (process.argv.includes('--smoke')?['ko']:['ko','en','vi']))for(const theme of (process.argv.includes('--smoke')?['standard']:['standard','compact']))for(const width of (process.argv.includes('--smoke')?[1440]:[1440,390])){
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),t=evidenceSplitText[lang],u=evidenceInputText[lang],errors=[];let used='0.0000';
   page.setDefaultTimeout(45000);page.on('pageerror',error=>errors.push(error.message));
   const source=()=>({id:'evidence-source-1000',path:'/nas-evidence/12345678-1234-1234-1234-123456789abc/invoice.pdf',reference:'INV-1000',currency:'USD',total:'1000.0000',used,remaining:used==='0.0000'?'1000.0000':'200.0000'});
@@ -28,7 +28,7 @@ try{
   await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-values]').textContent)[0]?.allocationAmount==='800');
   assert.equal((JSON.parse(await page.locator('[data-values]').textContent()))[0].sourceId,'evidence-source-1000');
   used='800.0000';await page.locator('[data-reset]').click();
-  await page.getByRole('button',{name:u.add,exact:true}).click();const choice=page.getByRole('dialog',{name:u.title,exact:true});await choice.getByRole('radio',{name:u.app,exact:true}).check();assert.deepEqual(JSON.parse(await page.locator('[data-values]').textContent()),[]);await choice.getByRole('button',{name:u.open,exact:true}).click();await choice.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:u.add,exact:true}).click();const choice=page.getByRole('menu',{name:u.title,exact:true});assert.deepEqual(JSON.parse(await page.locator('[data-values]').textContent()),[]);await choice.getByRole('menuitem',{name:u.appAction,exact:true}).click();await choice.waitFor({state:'hidden'});
   const candidates=page.locator('[data-lookup-dialog] tbody tr[data-record-interaction]');const old=candidates.filter({hasText:'LEGACY'});await old.waitFor();assert.equal(await old.getByRole('checkbox').isDisabled(),true);assert.equal(await page.getByRole('button',{name:t.apply+' (0)',exact:true}).isDisabled(),true);
   const row=candidates.filter({hasText:'INV-1000'});await row.getByRole('checkbox').waitFor();
   if(width===390)await row.getByRole('checkbox').tap();else await row.getByRole('checkbox').check();

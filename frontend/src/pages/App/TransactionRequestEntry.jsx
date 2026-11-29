@@ -1,3 +1,4 @@
+import PageActions from '../../components/PageActions';
 import DocumentItemsSection from '../../components/DocumentItemsSection';
 import {getRowActionsLabel} from '../../constants/rowActions';
 import DocumentEvidenceFiles from '../../components/DocumentEvidenceFiles';
@@ -253,12 +254,10 @@ export default function TransactionRequestEntry() {
   };
   return <AppPageContainer keyboardEntry
     title={(editing ? EDIT_TITLES : ENTRY_TITLES)[languageCode] || ENTRY_TITLES.en}
-    titleActions={<Stack direction="row" spacing={1}>
-      <Button disabled={saving} onClick={close}>{labels.cancel}</Button>
-      <SaveButton loading={saving} disabled={attachmentBusy || loading || loadError || form.readOnly || !submission && valid && editing && !dirty} onClick={save}>
+    titleActions={<PageActions secondary={<Button disabled={saving} onClick={close}>{labels.cancel}</Button>}
+      primary={<SaveButton loading={saving} disabled={attachmentBusy || loading || loadError || form.readOnly || !submission && valid && editing && !dirty} onClick={save}>
         {submission ? labels.retry : getUiMessage('common.save', 'Save', languageCode)}
-      </SaveButton>
-    </Stack>}
+      </SaveButton>}/>}
   >
     <PageContentStack>
       {loadError && <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>{labels.retryLoad}</Button>}>{labels.loadError}</Alert>}

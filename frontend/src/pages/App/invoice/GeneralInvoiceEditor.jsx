@@ -1,3 +1,5 @@
+import SaveButton from '../../../components/SaveButton';
+import EvidenceInputAction from '../../../components/EvidenceInputAction';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
 import GeneralInvoiceDocument from '../../../components/GeneralInvoiceDocument';
 import GeneralInvoiceBody from '../../../components/GeneralInvoiceBody';
@@ -124,10 +126,10 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   }finally{busy.current=false;if(mounted.current&&scope.current===orgId)setSaving(false);}
  };
  if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
- return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>} primary={<Button variant="contained" disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!reviewed||!calculation.valid||!fields?.date} onClick={()=>issue()}>{saving?<CircularProgress size={18}/>:editInvoice?editText.save:ui.issue}</Button>}/>}>
+ return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!reviewed||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
   <MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
   <Paper variant="outlined" sx={{overflow:'hidden',minWidth:0}}><Stack spacing={0} sx={{minWidth:0}}>
-   <GeneralInvoiceEntryHeader fields={fields} date={entryDate} selection={renderSelection?.({requestChange,disabled:locked})} languageCode={languageCode} disabled={locked||loading} loaded={Boolean(source)} onChange={(key,value)=>fields?changeField(key,value):setEntryDate(value)}/>
+   <GeneralInvoiceEntryHeader actions={<EvidenceInputAction scope={String(orgId)+':INVOICE'} languageCode={languageCode} disabled={locked||loading} preparationOnly/>} fields={fields} date={entryDate} selection={renderSelection?.({requestChange,disabled:locked})} languageCode={languageCode} disabled={locked||loading} loaded={Boolean(source)} onChange={(key,value)=>fields?changeField(key,value):setEntryDate(value)}/>
    {loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button disabled={locked} onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}
    {source&&fields&&<Box component="fieldset" disabled={locked} sx={{border:0,p:0,m:0,minWidth:0}}>
     <GeneralInvoiceBody entryLayout itemCount={lines.length} numberReadOnly={editInvoice} fields={fields} languageCode={languageCode} onChange={changeField} currencyCode={currency} currencyTotals={calculation.currencyTotals} summaryProps={{orgId,total:calculation.amount,onRemark:value=>changeField('notes',value),bankAccounts:source.sellerBankAccounts,disabled:locked,onBankChange:patch=>change(()=>setFields(current=>({...current,...patch})))}}>

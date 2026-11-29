@@ -1,3 +1,4 @@
+import PageActions from '../../components/PageActions';
 import ReadOnlyField from '../../components/ReadOnlyField';
 import LedgerAppEvidencePicker from '../../components/LedgerAppEvidencePicker';
 import DocumentItemsSection from '../../components/DocumentItemsSection';
@@ -152,7 +153,7 @@ function Entry({orgId,entryId}){
   for(const {empty,target,document} of plans){mutate(current=>empty?current.map(row=>row.clientKey===empty.clientKey?target:row):[...current,target]);selectDocument(target,document);}
  };
  const errorText=error?.field?`${w.row} ${error.rowNumber}${error.fee?' / '+l.bankFeeLabel:''}: ${w.inputIssues[error.field]}`:error;
- return <AppPageContainer keyboardEntry title={entryId?l.editTitle:t.addEntry} titleActions={<Stack direction="row" spacing={1}><Button disabled={locked} onClick={()=>navigateToPath('/bank-ledger',{closeTabId:path.current})}>{t.cancel}</Button><SaveButton type="submit" form="ledger-entry-form" loading={saving} disabled={loading||loadError||attachmentBusy||!accounts.length}>{uncertain?t.retry:t.save}</SaveButton></Stack>}><PageContentStack>{error&&<Alert severity={error?.field?"warning":"error"} action={loadError?<Button onClick={()=>setLoadRevision(value=>value+1)}>{t.retry}</Button>:undefined}>{errorText}</Alert>}
+ return <AppPageContainer keyboardEntry title={entryId?l.editTitle:t.addEntry} titleActions={<PageActions secondary={<Button disabled={locked} onClick={()=>navigateToPath('/bank-ledger',{closeTabId:path.current})}>{t.cancel}</Button>} primary={<SaveButton type="submit" form="ledger-entry-form" loading={saving} disabled={loading||loadError||attachmentBusy||!accounts.length}>{uncertain?t.retry:t.save}</SaveButton>}/> }><PageContentStack>{error&&<Alert severity={error?.field?"warning":"error"} action={loadError?<Button onClick={()=>setLoadRevision(value=>value+1)}>{t.retry}</Button>:undefined}>{errorText}</Alert>}
  {checks.vat&&<Alert severity="warning">{checkText.vat}</Alert>}{checks.difference&&<Alert severity="warning">{checkText.difference}</Alert>}
  <Box component="form" id="ledger-entry-form" onSubmit={submit} noValidate><Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2.5}}>
  {appEvidenceOpen&&<LedgerAppEvidencePicker orgId={orgId} editingEntryId={canonicalSourceId.current||entryId} languageCode={languageCode} maxSelected={50-rows.length+rows.filter(isEmptyEvidenceRow).length} onSelectMany={applyEvidenceDocuments} disabled={locked||attachmentBusy} onClose={()=>setAppEvidenceOpen(false)}/>}

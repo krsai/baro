@@ -9,10 +9,10 @@ import {invoicePartyText} from '../constants/invoiceParty';
 import {cashScheduleText} from '../constants/cashSchedule';
 
 const automatic={ko:'발행 시 자동 부여',en:'Assigned On Issue',vi:'Cấp Khi Phát Hành'};
-export default function GeneralInvoiceEntryHeader({fields,date,selection,languageCode,disabled,loaded,onChange}){
+export default function GeneralInvoiceEntryHeader({fields,date,selection,languageCode,disabled,loaded,onChange,actions}){
  const ui=invoiceUi[languageCode]||invoiceUi.en,t=invoiceDocumentText[languageCode]||invoiceDocumentText.en;
  const schedule=cashScheduleText[languageCode]||cashScheduleText.en;
- return <DocumentEntryHeader><Stack>
+ return <DocumentEntryHeader actions={actions}><Stack>
   <Box data-entry-field="date"><LocalizedDateField fullWidth size="small" label={ui.date} value={fields?.date??date} disabled={disabled} onChange={event=>onChange('date',event.target.value)}/></Box>
   {selection||<Box data-entry-field="payee"><ReadOnlyField label={(invoicePartyText[languageCode]||invoicePartyText.en).target} value={fields?.buyer?.name}/></Box>}
   <Box data-entry-field="number"><ReadOnlyField label={t.number} value={fields?.number||automatic[languageCode]||automatic.en}/></Box>
