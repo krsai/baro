@@ -1,4 +1,4 @@
-// Registration, detail, revision and print share the same document columns.
+// Read-only documents and print preserve these columns. Editable entry adds code and subtotal columns.
 export const generalInvoiceColumns=[
  {key:'row',width:38},{key:'description',width:300},{key:'quantity',width:100,numeric:true},
  {key:'unit',width:80},{key:'currency',width:80},

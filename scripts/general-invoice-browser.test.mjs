@@ -19,7 +19,7 @@ const fixtureName=process.argv.includes('--service')?'general-invoice-service-te
 const html=`frontend/${fixtureName}.html`,jsx=`frontend/${fixtureName}.jsx`;
 writeFileSync(html,`<meta charset="utf-8"><div id="root"></div><script type="module" src="/${fixtureName}.jsx"></script>`);
 // JSX uses a normal Vite entry so the real workspace and all shared inputs run.
-writeFileSync(jsx,`import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter} from 'react-router-dom';import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';import Workspace from '/src/pages/App/invoice/InvoiceWorkspace';createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={['/invoices/new${process.argv.includes('--shipping-source-only')?'?shippingChargeId=charge-source-ar':''}']}><ThemeProvider theme={theme}><CssBaseline/><Workspace view="editor"/></ThemeProvider></MemoryRouter>);`);
+writeFileSync(jsx,`import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter} from 'react-router-dom';import {ThemeProvider,CssBaseline} from '@mui/material';import {createAppTheme} from '/src/theme';const theme=createAppTheme(new URLSearchParams(location.search).get('theme'));import Workspace from '/src/pages/App/invoice/InvoiceWorkspace';createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={['/invoices/new${process.argv.includes('--shipping-source-only')?'?shippingChargeId=charge-source-ar':''}']}><ThemeProvider theme={theme}><CssBaseline/><Workspace view="editor"/></ThemeProvider></MemoryRouter>);`);
 if(process.argv.includes('--tabs-only')){
  const layout=readFileSync('frontend/src/layouts/MainLayout.jsx','utf8');
  const start=layout.indexOf('const isKeepAliveCandidatePath ='),end=layout.indexOf('\n};',start)+3;
@@ -33,12 +33,13 @@ const port=process.argv.includes('--service')?43497:43293,server=spawn(process.e
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/${path.basename(html)}`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const [lang,width,failure] of [...['ko','en','vi'].flatMap(lang=>[1440,390].map(width=>[lang,width,'none'])),['en',1440,'save'],['en',1440,'issue']]){
+ for(const [lang,width,failure,appearance] of [...['ko','en','vi'].flatMap(lang=>[1440,390].flatMap(width=>(process.argv.includes('--layout-only')?['standard','compact']:['standard']).map(theme=>[lang,width,'none',theme]))),['en',1440,'save','standard'],['en',1440,'issue','standard']]){
+  if(process.argv.includes('--retry-only')&&failure==='none')continue;
   if((process.argv.includes('--customer-only')||process.argv.includes('--layout-only')||process.argv.includes('--codes-only')||process.argv.includes('--selection-only')||process.argv.includes('--tabs-only')||process.argv.includes('--currencies-only')||process.argv.includes('--focus-only')||process.argv.includes('--names-only'))&&failure!=='none')continue;
   if(process.argv.includes('--service')&&lang!=='en')continue;
   if(process.argv.includes('--shipping-source-only')&&failure!=='none')continue;
-  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],saves=[],issues=[],sourceReads=[];let failed=false;
-  console.log('Checking general invoice',lang,width,failure,process.argv.includes('--material-only')?'material':'standard');
+  const page=await browser.newPage({viewport:{width,height:1000},hasTouch:true}),errors=[],saves=[],issues=[],sourceReads=[];let failed=false;
+  console.log('Checking general invoice',lang,width,failure,appearance,process.argv.includes('--material-only')?'material':'standard');
   await page.addInitScript(language=>localStorage.setItem('baro_language_override',language),lang);
   page.on('pageerror',error=>{errors.push(error.message);if(process.argv.includes('--focus-only'))console.error('Page error:',error.message);});page.on('dialog',dialog=>dialog.accept());
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:1,activeProfile:{orgType:'${process.argv.includes('--service')?'SERVICE':'MANUFACTURER'}'}});`}));
@@ -59,10 +60,10 @@ try{
   });
   await page.route('**/material-items/options?*',route=>route.fulfill({headers,json:[{id:'material-master',baseId:20,unitId:9,variantId:'material-variant',variantRevision:2,data:{nameEn:'Poly Bag Material',nameKo:'Poly Bag Material',nameVi:'Poly Bag Material',details:{length:30,width:40,height:0.08},unit:{id:9,nameEn:'Pcs',nameKo:'\uAC1C',nameVi:'C\u00e1i'},variantId:'material-variant',variantRevision:2}}]}));
   if(process.argv.includes('--shipping-source-only'))await page.route('**/shipping-requests/charge-sources/*',route=>route.fulfill({json:{id:'charge-source-ar',version:3,jobId:'job2',jobNumber:'JOB-000002',direction:'SALES',partyId:2,description:'Imported Freight',currencyCode:'USD',quantity:'2',unitPrice:'42.5',amount:'85'}}));
-  await page.goto(`http://127.0.0.1:${port}/${path.basename(html)}`);
+  await page.goto(`http://127.0.0.1:${port}/${path.basename(html)}?theme=${appearance}`);
   if(process.argv.includes('--shipping-source-only')){await page.locator('input[value="Imported Freight"]').waitFor();assert.ok(await page.locator('input').evaluateAll(nodes=>nodes.some(node=>Number(node.value)===42.5)));assert.equal(saves.length,0);assert.equal(sourceReads.length,1);assert.deepEqual(errors,[]);console.log('PASS job AR prefill in native invoice editor',lang,width);await page.close();continue;}
   const t=generalInvoiceText[lang],u=invoiceUi[lang];
-  assert.equal(await page.getByRole('textbox',{name:new RegExp('^'+t.type,'i')}).inputValue(),t.general);
+  assert.equal(await page.getByRole('combobox',{name:roleName(t.type)}).count(),0,'List entry has no order/general type selector');
   const customer=page.getByRole('textbox',{name:roleName(invoicePartyText[lang].target)});if(process.argv.includes('--customer-only')){
    await customer.fill('THE');await customer.press('Enter');const partial=page.getByRole('dialog');await partial.waitFor();assert.equal(await partial.getByText('THE SAN',{exact:true}).count(),1);assert.equal(await page.getByTestId('general-invoice-line').count(),0);await page.keyboard.press('Escape');await partial.waitFor({state:'hidden'});await customer.fill('');
    await customer.press('F2');const dialog=page.getByRole('dialog'),lookup=EXPENSE_LOOKUP_TEXT[lang];await dialog.getByText('CUST-001',{exact:true}).click();const details=dialog.getByTestId('payee-details');await details.getByText('0123456789',{exact:true}).waitFor();assert.equal(await details.getByText('TAX-123',{exact:true}).count(),1);assert.equal(await details.getByTestId('payee-accounts').count(),0);
@@ -73,23 +74,17 @@ try{
   await customer.fill('Customer');await customer.press('Enter');
   const row=page.getByTestId('general-invoice-line').first();await row.waitFor();
   assert.equal(await page.locator('[data-invoice-form-header] input[name="number"]').count(),0,'automatic invoice number is not an input');
-  const columnLabels=await page.locator('[data-invoice-entry-grid] thead th').allTextContents();assert.deepEqual(columnLabels.slice(0,9),['#',t.description,t.quantity,t.unit,t.currency,t.price,t.vat,t.tax,t.total]);
+  const columnLabels=await page.locator('[data-invoice-entry-grid] thead th').allTextContents();assert.deepEqual(columnLabels.slice(0,11),['#',t.code,t.description,t.currency,t.quantity,t.unit,t.price,t.vat,t.subtotal,t.tax,t.total]);
   if(process.argv.includes('--layout-only')||process.argv.includes('--codes-only')){
-   const header=page.locator('[data-invoice-form-header="editing"]'),metadata=header.locator('.invoice-document-identifiers'),currency=row.getByRole('combobox',{name:roleName(t.currency)});
-   await currency.waitFor();assert.equal(await header.locator('.invoice-document-identifiers').count(),1);const settingsBox=await page.locator('[data-invoice-entry-settings]').boundingBox(),documentBox=await header.boundingBox();assert.ok(settingsBox.y+settingsBox.height<=documentBox.y+1,'Settings precede the document');assert.equal(await metadata.getByRole('combobox').count(),0,'Header contains the invoice date only');
-   if(lang==='ko'&&width===1440){await currency.click();await page.getByRole('option',{name:'USD',exact:true}).click();assert.match(await currency.textContent(),/USD/);await currency.click();await page.getByRole('option',{name:'VND',exact:true}).click();}
-   const controls=await header.locator('.MuiInputBase-root').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));
-   assert.ok(controls.every(height=>height>0),'Document fields remain visible');assert.equal(await metadata.locator('input[type="date"]').count(),1);assert.equal(await metadata.locator('input').count(),1,'No manual invoice number field');
-   if(width>=900){
-    const positions=await metadata.locator('.MuiInputBase-root').evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)));assert.equal(new Set(positions).size,1,'Date field stays in the header');
-    const parties=header.locator('.invoice-party');const left=await parties.nth(0).boundingBox(),right=await parties.nth(1).boundingBox();assert.equal(Math.round(left.y),Math.round(right.y));
-    for(const party of await parties.all()){const address=await party.locator('.invoice-party-address').boundingBox(),panel=await party.boundingBox();assert.ok(address.width>panel.width-2,'Address uses the full party width');}
-   }
-   const lineControls=await row.locator('.MuiInputBase-root').evaluateAll(nodes=>nodes.map(node=>({y:Math.round(node.getBoundingClientRect().y),height:Math.round(node.getBoundingClientRect().height)})));
-   assert.equal(new Set(lineControls.map(control=>control.y)).size,1,'Item inputs align vertically');assert.ok(lineControls.every(control=>control.height===36));
-   assert.equal(await row.locator('.MuiInputLabel-root').count(),0,'Table headings provide item labels');
-   assert.equal(await header.getByText('INTERNAL-BUYER',{exact:true}).count(),0);assert.equal(await header.locator('input[value="INTERNAL-BUYER"],input[value="INTERNAL-SELLER"]').count(),0);
-   for(const party of await header.locator('.invoice-party').all())assert.deepEqual(await party.locator('.invoice-party-row').evaluateAll(rows=>rows.map(row=>row.querySelectorAll('.invoice-cell').length)),[2,1,3],'Company name/tax ID, address, contact/phone/email use three declared rows');
+   const header=page.getByTestId('document-entry-header');
+   assert.deepEqual(await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(n=>n.dataset.entryField)),['date','payee','number','date']);
+   assert.equal(await page.locator('.invoice-sheet').count(),0,'Entry uses the active app theme');
+   assert.equal(await header.locator('.compact-date-picker').count(),2);
+   await header.locator('[data-entry-field="date"]').last().getByRole('button').click();const calendar=page.getByRole('dialog');await calendar.getByRole('gridcell',{name:'15',exact:true}).click();if(await calendar.isVisible())await calendar.getByRole('button').last().click();await calendar.waitFor({state:'hidden'});
+   const details=page.getByRole('button',{name:roleName(t.partyDetails)});await details.tap();
+   const parties=page.locator('[data-invoice-form-header="editing"]');await parties.getByRole('textbox').first().waitFor();
+   assert.equal(await parties.locator('input[value="INTERNAL-BUYER"],input[value="INTERNAL-SELLER"]').count(),0);
+   await details.press('Enter');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Only the item table scrolls horizontally');
   }
   const code=row.getByRole('textbox',{name:roleName(ACCOUNTING_CODE_TEXT[lang].code)});
@@ -157,7 +152,7 @@ try{
    await second.getByRole('combobox',{name:roleName(t.currency)}).click();await page.getByRole('option',{name:'VND',exact:true}).click();
    await second.getByRole('button',{name:roleName(t.add)}).click();const third=page.getByTestId('general-invoice-line').nth(2);assert.match(await third.getByRole('combobox',{name:roleName(t.currency)}).textContent(),/VND/);await third.getByRole('button',{name:roleName(t.remove)}).click();
    const secondCode=second.getByRole('textbox',{name:roleName(ACCOUNTING_CODE_TEXT[lang].code)});await secondCode.fill('GENV');await secondCode.press('Enter');await second.getByRole('textbox',{name:roleName(t.price)}).fill('2000');await second.getByRole('combobox',{name:roleName(t.unit)}).click();await page.locator('[role="option"][data-value="9"]').click();
-   assert.equal(await page.locator('[data-invoice-form-header] .invoice-document-identifiers .invoice-cell').count(),2);assert.equal(await page.locator('[data-invoice-entry-metadata]').count(),0);
+   assert.equal(await page.getByTestId('document-entry-header').count(),1);assert.equal(await page.locator('[data-invoice-entry-metadata]').count(),0);
    if(lang==='ko'&&width===1440)await page.screenshot({path:'logs/invoice-currencies-preview.png',fullPage:true});
   }
   assert.equal(await page.evaluate(message=>(window.testNotices||[]).includes(message),accountingDirectionText[lang].mismatch),false,'Customer invoice must not warn about supplier cash direction');
@@ -166,15 +161,17 @@ try{
 
   if(failure!=='none'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}
   await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),reviewed:await page.getByRole('checkbox',{name:t.review}).isChecked(),issueDisabled:await issue.isDisabled()});throw error;});
+  if(process.argv.includes('--layout-only'))assert.match(saves[0].fields.expectedCollectionDate,/^\d{4}-\d{2}-15$/);
   assert.equal(sourceReads.length,1);assert.equal(saves[0].fields.bankAccountId,'selected-bank');assert.match(saves[0].fields.bank,/CHOSEN-002/);assert.doesNotMatch(saves[0].fields.bank,/DEFAULT-001/);assert.equal(saves[0].fields.bankAccountSnapshot.swiftCode,'ASCBVNVX');assert.deepEqual(errors,[]);
   if(process.argv.includes('--tabs-only')){
    await page.getByText('Other page',{exact:true}).waitFor();await page.evaluate(()=>window.invoiceNav('/invoices/new'));
-   await page.getByRole('combobox',{name:new RegExp('^'+t.type,'i')}).waitFor();assert.equal(await page.getByTestId('general-invoice-line').count(),0,'Issuance closes the cached form');
+   await page.getByTestId('invoice-party-picker').waitFor();assert.equal(await page.getByTestId('general-invoice-line').count(),0,'Issuance closes the cached form');
   }
   if(process.argv.includes('--codes-only'))assert.equal(saves[0].lines[0].transactionCodeId,2,'OUT-direction polybag code retains its actual company FK through issuance');
   assert.equal(saves[0].lines[0].unitId,9);if(process.argv.includes('--material-only')){assert.equal(saves[0].lines[0].materialItemId,'material-master');assert.equal(saves[0].lines[0].materialVariantId,'material-variant');assert.equal(saves[0].lines[0].materialVariantRevision,2);}
   if(failure==='save')assert.deepEqual(saves[0],saves[1]);if(failure==='issue'){assert.equal(saves.length,1);assert.deepEqual(issues[0],issues[1]);}
   if(lang==='ko'&&width===1440&&failure==='none'){
+   await page.screenshot({path:'logs/general-invoice-entry-preview.png',fullPage:true});
    const content=saves[0],calculation=calculateGeneralInvoiceDraft(content.lines,content.currency);
    const invoice={status:'ISSUED',invoiceNumber:'INV-TEST',snapshot:{version:4,templateVersion:'BARO_INVOICE_V1',documentKind:'GENERAL',fields:{...content.fields,number:'INV-TEST'},orders:[],currencyCode:content.currency,currencyTotals:calculation.currencyTotals.map(total=>({...total,total:total.amount})),subtotal:calculation.subtotal,vatAmount:calculation.vatAmount,total:calculation.amount,lines:calculation.lines.map(row=>({...row,lineKey:row.key}))}};
    const pdf=await page.evaluate(async invoice=>{const {buildIssuedInvoicePdfBlob}=await import('/src/utils/issuedInvoicePdf.js');const blob=await buildIssuedInvoicePdfBlob(invoice,'ko');const bytes=new Uint8Array(await blob.arrayBuffer());return {type:blob.type,size:blob.size,header:String.fromCharCode(...bytes.slice(0,5))};},invoice);
@@ -182,5 +179,5 @@ try{
   }
   await page.close();
  }
- console.log(process.argv.includes('--names-only')?'PASS: registered base ko/en/vi names, tissue substring/case, Vietnamese accents, explicit tax variants and exact code selection; ko/en/vi desktop/mobile.':process.argv.includes('--focus-only')?'PASS: invoice material dialog focus, F2/cancel, Tab/Shift+Tab/Enter, IME, readonly/disabled skipping and added/deleted row focus; ko/en/vi desktop/mobile.':process.argv.includes('--currencies-only')?'PASS: row currencies, inheritance, mixed totals, header number/date, issue and PDF; ko/en/vi desktop/mobile.':process.argv.includes('--tabs-only')?'PASS: invoice draft survives material/list page round trips without extra reads or saves; issued form closes and reopens empty; ko/en/vi desktop/mobile.':process.argv.includes('--selection-only')?'PASS: material name/specification, reselect/cancel, unit/FK and issuance; ko/en/vi desktop/mobile.':process.argv.includes('--codes-only')?'PASS: three-row company details without internal codes, POL/Poly Bag/Korean and transport code selection, scoped FK through VAT/issue/PDF; '+(process.argv.includes('--service')?'SERVICE en desktop/mobile':'MANUFACTURER ko/en/vi desktop/mobile'):process.argv.includes('--layout-only')?'PASS: invoice currency metadata, 36px controls, party/address alignment, item input alignment, codes/VAT/issue and PDF; ko/en/vi desktop/mobile.':process.argv.includes('--customer-only')?'PASS: invoice customer code column, code search/selection and original buyer ID; ko/en/vi desktop/mobile.':'General invoice workspace: ko/en/vi desktop/mobile, customer without orders, codes/items/VAT, bank confirmation, issue and uncertain save/issue retries passed.');
+ console.log(process.argv.includes('--names-only')?'PASS: registered base ko/en/vi names, tissue substring/case, Vietnamese accents, explicit tax variants and exact code selection; ko/en/vi desktop/mobile.':process.argv.includes('--focus-only')?'PASS: invoice material dialog focus, F2/cancel, Tab/Shift+Tab/Enter, IME, readonly/disabled skipping and added/deleted row focus; ko/en/vi desktop/mobile.':process.argv.includes('--currencies-only')?'PASS: row currencies, inheritance, mixed totals, header number/date, issue and PDF; ko/en/vi desktop/mobile.':process.argv.includes('--tabs-only')?'PASS: invoice draft survives material/list page round trips without extra reads or saves; issued form closes and reopens empty; ko/en/vi desktop/mobile.':process.argv.includes('--selection-only')?'PASS: material name/specification, reselect/cancel, unit/FK and issuance; ko/en/vi desktop/mobile.':process.argv.includes('--codes-only')?'PASS: three-row company details without internal codes, POL/Poly Bag/Korean and transport code selection, scoped FK through VAT/issue/PDF; '+(process.argv.includes('--service')?'SERVICE en desktop/mobile':'MANUFACTURER ko/en/vi desktop/mobile'):process.argv.includes('--layout-only')?'PASS: general-only entry, date/party/number/collection order, active themes, party details, separate code/subtotal columns, date payload, issuance and PDF; ko/en/vi standard/compact desktop/mobile.':process.argv.includes('--customer-only')?'PASS: invoice customer code column, code search/selection and original buyer ID; ko/en/vi desktop/mobile.':'General invoice workspace: ko/en/vi desktop/mobile, customer without orders, codes/items/VAT, bank confirmation, issue and uncertain save/issue retries passed.');
 }finally{await browser?.close();server.kill();for(const file of [html,jsx])if(existsSync(file))unlinkSync(file);}

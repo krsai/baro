@@ -6,11 +6,11 @@ import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 import {invoiceAmountFormulaRows} from '../utils/invoiceAmountFormula.mjs';
 import InvoicePaymentAccount from './InvoicePaymentAccount';
 
-export default function InvoiceFormSummary({orgId,fields,total,currencyTotals,orders=[],currencyCode,languageCode,onRemark,readOnly=false,bankAccounts,onBankChange,disabled=false,orderControls,subtotals,receivedTotals}){
+export default function InvoiceFormSummary({orgId,fields,total,currencyTotals,orders=[],currencyCode,languageCode,onRemark,readOnly=false,bankAccounts,onBankChange,disabled=false,orderControls,subtotals,receivedTotals,entryLayout=false}){
   const ui=invoiceUi[languageCode]||invoiceUi.en;
   const edit=invoiceEditText[languageCode]||invoiceEditText.en;
-  return <Box className="invoice-summary invoice-form-summary">
-    <TextField className="invoice-remark" fullWidth multiline minRows={3} label={ui.notes} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
+  return <Box className="invoice-summary invoice-form-summary" sx={entryLayout?{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'minmax(0,1fr) 360px'},gap:3,p:3,bgcolor:'action.hover','& .invoice-summary-details':{gridColumn:{md:2},gridRow:{md:1}},'& .invoice-total':{display:'flex',justifyContent:'space-between',gap:2,fontWeight:700,color:'primary.main',pt:1,borderTop:1,borderColor:'divider'},'& .invoice-bank-section':{gridColumn:'1 / -1'},'& .invoice-bank-grid':{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'},gap:2},'& .invoice-bank-card':{display:'grid',gridTemplateColumns:'auto minmax(0,1fr)',gap:1,m:0},'& dd':{m:0,overflowWrap:'anywhere'}}:undefined}>
+    <TextField className="invoice-remark" fullWidth multiline minRows={3} label={ui.notes} disabled={entryLayout&&disabled} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
     <Stack className="invoice-summary-details" spacing={1.5} sx={{minWidth:0}}>
       {subtotals?.map(row=><Box key={row.currencyCode}><Typography variant="body2">{edit.supply}: {formatInvoiceMoney(row.subtotal,row.currencyCode)}</Typography><Typography variant="body2">VAT: {formatInvoiceMoney(row.vatAmount,row.currencyCode)}</Typography></Box>)}
       {orders.map(order=><Box key={order.orderId||order.sourceOrderId} className="invoice-settlement"><Typography variant="body2">{edit.full}: {formatInvoiceMoney(order.subtotal??order.basisAmount,currencyCode)}</Typography>{!receivedTotals&&<Typography variant="body2">{edit.settled}: {formatInvoiceMoney(order.priorReceivedAmount||'0',currencyCode)}</Typography>}</Box>)}

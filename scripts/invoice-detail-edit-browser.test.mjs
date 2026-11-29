@@ -16,6 +16,7 @@ try{
  for(let n=0;n<100;n++){try{if((await fetch(`http://127.0.0.1:${port}/${path.basename(file)}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const kind of ['ORDER','GENERAL'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+  if(process.argv.includes('--general-only')&&kind!=='GENERAL')continue;
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];let paid=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},navigateToPath:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
@@ -44,8 +45,8 @@ try{
   assert.equal(writes.length,1);assert.equal(writes[0].fields.number,'INV-001');assert.equal(writes[0].editRevision,'revision-1');
   await page.locator('.invoice-summary').waitFor();
   assert.equal(await page.locator('table [data-invoice-order-controls]').count(),0);
-  const geometry=await page.locator('.invoice-summary').evaluate(el=>{const r=el.querySelector('.invoice-remark').getBoundingClientRect(),a=el.querySelector('.invoice-summary-details').getBoundingClientRect(),b=el.querySelector('.invoice-bank-section').getBoundingClientRect();return {above:r.bottom<=a.top+1,same:Math.abs(a.height-b.height)<2,side:a.right<=b.left+1};});
-  assert.equal(geometry.above,true);if(width>600){assert.equal(geometry.same,true);assert.equal(geometry.side,true);}assert.equal(await page.locator('[data-invoice-bank-card]').count(),1);
+  const geometry=await page.locator('.invoice-summary').evaluate(el=>{const r=el.querySelector('.invoice-remark').getBoundingClientRect(),a=el.querySelector('.invoice-summary-details').getBoundingClientRect(),b=el.querySelector('.invoice-bank-section').getBoundingClientRect();return {above:r.bottom<=a.top+1,same:Math.abs(a.height-b.height)<2,side:a.right<=b.left+1,remarkLeft:r.right<=a.left+1,bankBelow:b.top>=Math.max(r.bottom,a.bottom)-1};});
+  if(kind==='GENERAL'){if(width>600)assert.equal(geometry.remarkLeft,true);else assert.equal(geometry.above,true);assert.equal(geometry.bankBelow,true);}else{assert.equal(geometry.above,true);if(width>600){assert.equal(geometry.same,true);assert.equal(geometry.side,true);}}assert.equal(await page.locator('[data-invoice-bank-card]').count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   if(lang==='ko'&&kind==='ORDER'&&width===1440)await page.screenshot({path:'logs/invoice-detail-layout-preview.png',fullPage:true});
   paid=true;await page.reload();await page.getByText(invoiceEditText[lang].locked,{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:invoiceEditText[lang].save,exact:true}).count(),0);assert.deepEqual(errors,[]);
