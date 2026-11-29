@@ -40,7 +40,7 @@ test('one approved ledger document owns multiple actual transactions and evidenc
  const entries=await db.bankLedgerEntry.findMany({where:{orgId:org},orderBy:{documentPosition:'asc'}});
  assert.equal(entries.length,2);assert.ok(entries[0].documentId);assert.equal(entries[0].documentId,entries[1].documentId);
  assert.equal(await db.bankLedgerManagementNumber.count(),0);
- const document=await db.bankLedgerDocument.findFirst({where:{orgId:org}});assert.deepEqual(document.evidenceFiles,evidenceFiles);assert.match(document.managementNumber,/^BNK-2026-/);
+ const document=await db.bankLedgerDocument.findFirst({where:{orgId:org}});assert.deepEqual(document.evidenceFiles,evidenceFiles);assert.match(document.managementNumber,/^TEST-BNK-\d{7}$/);
  const editor=await readLedgerEdit(db,org,entries[1].id);assert.equal(editor.id,entries[0].id);assert.equal(editor.documentRows.length,2);assert.equal(editor.managementNumber,document.managementNumber);assert.deepEqual(editor.evidenceFiles,evidenceFiles);
  await assert.rejects(readLedgerEdit(db,s.other.id,entries[0].id),/LEDGER_ENTRY_NOT_FOUND/);
  await assert.rejects(db.bankLedgerEntry.update({where:{id:entries[0].id},data:{documentId:null}}),/IMMUTABLE/);

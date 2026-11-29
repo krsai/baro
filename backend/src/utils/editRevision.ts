@@ -12,11 +12,14 @@ export const assertEditRevision = (expected: unknown, current: string) => {
 };
 
 // Serializable transactions also reject writers that raced after the revision check.
+// A raw SQL allocator reports PostgreSQL serialization/deadlock SQLSTATE via P2010.
+const transactionConflict=(error:any)=>error?.code==='P2034'||error?.code==='P2002'
+  ||error?.code==='P2010'&&['40001','40P01'].includes(String(error?.meta?.code));
 export const editTransaction = async <T>(db: any, run: (tx: Prisma.TransactionClient) => Promise<T>, timeout = 30000): Promise<T> => {
   try {
     return await db.$transaction(run, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout });
   } catch (error: any) {
-    if (error?.code === "P2034" || error?.code === "P2002") throw createHttpError(409, STALE_EDIT);
+    if (transactionConflict(error)) throw createHttpError(409, STALE_EDIT);
     throw error;
   }
 };
@@ -29,8 +32,8 @@ export const retryEditTransaction = async <T>(db: any, run: (tx: Prisma.Transact
     try {
       return await db.$transaction(run, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout });
     } catch (error: any) {
-      if ((error?.code !== 'P2034' && error?.code !== 'P2002') || attempt === attempts) {
-        if (error?.code === 'P2034' || error?.code === 'P2002') throw createHttpError(409, STALE_EDIT);
+      if (!transactionConflict(error) || attempt === attempts) {
+        if (transactionConflict(error)) throw createHttpError(409, STALE_EDIT);
         throw error;
       }
     }

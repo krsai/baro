@@ -1,3 +1,4 @@
+import {documentNumberError} from '../../../constants/documentNumber';
 import Dialog from '../../../components/AppDialog';
 import PayrollTargetSettings from './PayrollTargetSettings';
 import {calendarPayrollText} from '../../../constants/calendarPayroll';
@@ -666,7 +667,7 @@ const PayrollEntry = () => {
       );
       setData((previous) => ({ ...previous, ...updated }));
     } catch (error) {
-      showNotification(error?.message || lockText.error, "error");
+      showNotification(documentNumberError(error?.message,languageCode) || error?.message || lockText.error, "error");
     } finally {
       setTogglingLock(false);
     }

@@ -2,48 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
-import {PGlite} from '@electric-sql/pglite';
+import {companyNumberFixture} from './helpers/company-number-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {allocateDocumentNumber,normalizeDocumentNumber}=require('../backend/dist/services/documentNumber.js');
 const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore.js');
 const {registerBankLedgerRoutes}=require('../backend/dist/services/bankLedger.js');
 async function fixture(){
- const pg=new PGlite();await pg.exec(`CREATE TABLE "SystemSetting"(key text primary key,value jsonb);CREATE TABLE "Invoice"(id text primary key,"sellerOrgId" int,"invoiceNumber" text,UNIQUE("sellerOrgId","invoiceNumber"));CREATE TABLE "ExpenseRequest"(id serial primary key,"orgId" int,remark text);INSERT INTO "ExpenseRequest"("orgId",remark) VALUES(1,'Legacy');`);
+ const f=await companyNumberFixture(),{pg}=f;
  await pg.exec(await readFile('backend/prisma/migrations/20261028140000_document_management_numbers/migration.sql','utf8'));
+ await pg.exec('CREATE UNIQUE INDEX invoice_number ON "Invoice"("sellerOrgId","invoiceNumber")');
  const query=async(sql,values=[])=> (await pg.query(sql,values)).rows;
- const tx={
-  $queryRawUnsafe:async(sql,...args)=>{assert.match(sql,/pg_advisory_xact_lock\(\$1::integer,\$2::integer\)::text/);assert.ok(args[0]>0);assert.ok([202610281,202610282].includes(args[1]));return [];},
-  systemSetting:{findUnique:async({where})=>(await query('SELECT * FROM "SystemSetting" WHERE key=$1',[where.key]))[0]||null,upsert:async({where,create,update})=>query('INSERT INTO "SystemSetting" VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=$2',[where.key,JSON.stringify(update.value)])},
-  invoice:{findFirst:async({where})=>(await query('SELECT id FROM "Invoice" WHERE "sellerOrgId"=$1 AND lower("invoiceNumber")=lower($2)',[where.sellerOrgId,where.invoiceNumber.equals]))[0]||null},
-  expenseRequest:{findFirst:async({where})=>(await query(where.managementNumber===null?'SELECT id FROM "ExpenseRequest" WHERE "orgId"=$1 AND id=$2 AND "managementNumber" IS NULL':'SELECT id FROM "ExpenseRequest" WHERE "orgId"=$1 AND lower("managementNumber")=lower($2)',[where.orgId,where.managementNumber===null?where.id:where.managementNumber.equals]))[0]||null}
- };
+ const tx={$queryRawUnsafe:async(sql,...args)=>query(sql.replace('($1::integer,$2::text,$3::text)',"($1::integer,$2::text,$3::text,'2026-10-28T00:00:00Z'::timestamptz)"),args)};
  let invoiceId=0;
  const save=async(kind,orgId,date,input,rollback=false)=>{await pg.exec('BEGIN');try{
-   const number=await allocateDocumentNumber(tx,orgId,kind,date,input);
-   await query(kind==='INV'?'INSERT INTO "Invoice" VALUES($1,$2,$3)':'INSERT INTO "ExpenseRequest"("orgId","managementNumber") VALUES($1,$2)',kind==='INV'?[String(++invoiceId),orgId,number]:[orgId,number]);
-   await pg.exec(rollback?'ROLLBACK':'COMMIT');return number;
-  }catch(error){await pg.exec('ROLLBACK');throw error;}};
+  const number=await allocateDocumentNumber(tx,orgId,kind,date,input);
+  await query(kind==='INV'?'INSERT INTO "Invoice"(id,"sellerOrgId","invoiceNumber") VALUES($1,$2,$3)':'INSERT INTO "ExpenseRequest"("orgId","managementNumber") VALUES($1,$2)',kind==='INV'?[String(++invoiceId),orgId,number]:[orgId,number]);
+  await pg.exec(rollback?'ROLLBACK':'COMMIT');return number;
+ }catch(error){await pg.exec('ROLLBACK');throw error;}};
  return {pg,save,tx,query};
 }
-test('company/year/type sequences, manual references, collisions and rollback share a management-number namespace',async()=>{
+
+test('company/type issuance-month sequences, manual references, collisions and rollback share a management-number namespace',async()=>{
  const {pg,save,query}=await fixture();try{
-  assert.equal(await save('INV',1,'2026-10-28',''),'INV-2026-000001');
-  assert.equal(await save('INV',1,'2026-10-28',''),'INV-2026-000002');
-  assert.equal(await save('INV',2,'2026-10-28',''),'INV-2026-000001');
-  assert.equal(await save('INV',1,'2027-01-01',''),'INV-2027-000001');
-  assert.equal(await save('EXP',1,'2026-10-28',''),'EXP-2026-000001');
+  assert.equal(await save('INV',1,'2026-10-28',''),'DEXL-INV-2610001');
+  assert.equal(await save('INV',1,'2026-10-28',''),'DEXL-INV-2610002');
+  assert.equal(await save('INV',2,'2026-10-28',''),'BRVN-INV-2610001');
+  assert.equal(await save('INV',1,'2027-01-01',''),'DEXL-INV-2610003');
+  assert.equal(await save('EXP',1,'2026-10-28',''),'DEXL-EXP-2610001');
   assert.equal(await save('EXP',1,'2026-10-28','  BARO-EXP-7  '),'BARO-EXP-7');
   await assert.rejects(save('EXP',1,'2026-10-28','baro-exp-7'),/ALREADY_EXISTS/);
   await assert.rejects(save('EXP',1,'2026-10-28','EXP-000001'),/ALREADY_EXISTS/);
   assert.equal(await save('EXP',2,'2026-10-28','EXP-000001'),'EXP-000001');
   assert.equal(await save('INV',1,'2026-10-28','INV-2026-000010'),'INV-2026-000010');
-  assert.equal(await save('INV',1,'2026-10-28',''),'INV-2026-000011');
-  assert.equal(await save('EXP',1,'2026-10-28','',true),'EXP-2026-000002');
-  assert.equal(await save('EXP',1,'2026-10-28',''),'EXP-2026-000002');
+  assert.equal(await save('INV',1,'2026-10-28',''),'DEXL-INV-2610004');
+  assert.equal(await save('EXP',1,'2026-10-28','',true),'DEXL-EXP-2610002');
+  assert.equal(await save('EXP',1,'2026-10-28',''),'DEXL-EXP-2610002');
   assert.deepEqual((await query('SELECT id,"orgId",remark,"managementNumber" FROM "ExpenseRequest" WHERE id=1'))[0],{id:1,orgId:1,remark:'Legacy',managementNumber:null});
   await assert.rejects(query('UPDATE "ExpenseRequest" SET "managementNumber"=$1 WHERE id=1',['NEW']),/DOCUMENT_NUMBER_LOCKED/);
   await assert.rejects(query('INSERT INTO "ExpenseRequest"("orgId","managementNumber") VALUES(1,$1)',['bad\nnumber']),/INVALID_DOCUMENT_NUMBER/);
-  await assert.rejects(query('INSERT INTO "ExpenseRequest"("orgId","managementNumber") VALUES(1,$1)',['EXP-2026-000001']),/unique constraint/);
+  await assert.rejects(query('INSERT INTO "ExpenseRequest"("orgId","managementNumber") VALUES(1,$1)',['DEXL-EXP-2610001']),/unique constraint/);
  }finally{await pg.close();}
 });
 test('manual number validation preserves exact user text and rejects control characters and overlong input',()=>{
@@ -56,12 +53,12 @@ test('invoice issue always allocates its number, ignores legacy custom values an
  let draft={id:'draft-1',sellerOrgId:1,buyerOrgId:2,revision:1,content};
  const tx={transactionCode:{findFirst:async()=>({id:1,isActive:true,taxTreatmentId:1,taxTreatment:{suffix:'E',code:'EXEMPT'},base:{code:'CMT',nameEn:'Manufacturing',isActive:true,cashDirection:'IN',variants:[{id:1,taxTreatmentId:1,isActive:true,isEnabled:true}]}})},orderInvoicePolicy:{findFirst:async()=>null},organizationBankAccount:{findMany:async()=>[]},invoiceDraft:{findFirst:async()=>draft},workOrder:{findMany:async()=>[{id:1,sellerOrgId:1,buyerOrgId:2,orderId:'order-1',orderNumber:'ORDER-NOT-INVOICE',updatedAt:date,workOrderItems:[{id:9,styleId:4,totalQuantity:1,style:{name:'Shirt',code:'S4'}}]}]},orgRelationship:{findFirst:async()=>null},invoiceOrder:{findMany:async()=>[],findFirst:async()=>null,create:async({data})=>({id:1,...data})},invoiceLine:{createMany:async()=>{}},
   invoice:{findFirst:async({where,orderBy})=>orderBy?invoices.at(-1):where.clientKey?invoices.find(row=>row.clientKey===where.clientKey):invoices.find(row=>row.sellerOrgId===where.sellerOrgId&&row.invoiceNumber.toLowerCase()===where.invoiceNumber.equals.toLowerCase()),create:async({data})=>{const row={id:'i'+(invoices.length+1),...data};invoices.push(row);return row;}},
-  systemSetting:{findUnique:async({where})=>settings.get(where.key)||null,upsert:async({where,update})=>settings.set(where.key,update)},$queryRawUnsafe:async()=>[]};tx.$transaction=async run=>run(tx);
- const first=await issueInvoiceDraft(tx,1,'test',draft.id,1);assert.equal(first.invoiceNumber,'INV-2026-000001');assert.equal(first.snapshot.fields.number,first.invoiceNumber);assert.equal(content.fields.number,'');
+  systemSetting:{findUnique:async({where})=>settings.get(where.key)||null,upsert:async({where,update})=>settings.set(where.key,update)},$queryRawUnsafe:async(sql,orgId,kind,manual)=>{if(!sql.includes('baro_allocate_document_number'))return [];assert.equal(manual,'');const key=orgId+':'+kind,n=(settings.get(key)||0)+1;settings.set(key,n);return [{number:'DEXL-'+kind+'-2610'+String(n).padStart(3,'0')}];}};tx.$transaction=async run=>run(tx);
+ const first=await issueInvoiceDraft(tx,1,'test',draft.id,1);assert.equal(first.invoiceNumber,'DEXL-INV-2610001');assert.equal(first.snapshot.fields.number,first.invoiceNumber);assert.equal(content.fields.number,'');
  assert.equal((await issueInvoiceDraft(tx,1,'test',draft.id,1)).id,first.id);assert.equal(invoices.length,1);
  draft={...draft,id:'draft-2',content:{...content,fields:{...content.fields,number:'CUSTOM-2026-A'}}};
- const manual=await issueInvoiceDraft(tx,1,'test',draft.id,1);assert.equal(manual.invoiceNumber,'INV-2026-000002');assert.equal(manual.snapshot.fields.number,manual.invoiceNumber);
- draft={...draft,id:'draft-3',content:{...content,fields:{...content.fields,number:'custom-2026-a'}}};const third=await issueInvoiceDraft(tx,1,'test',draft.id,1);assert.equal(third.invoiceNumber,'INV-2026-000003');
+ const manual=await issueInvoiceDraft(tx,1,'test',draft.id,1);assert.equal(manual.invoiceNumber,'DEXL-INV-2610002');assert.equal(manual.snapshot.fields.number,manual.invoiceNumber);
+ draft={...draft,id:'draft-3',content:{...content,fields:{...content.fields,number:'custom-2026-a'}}};const third=await issueInvoiceDraft(tx,1,'test',draft.id,1);assert.equal(third.invoiceNumber,'DEXL-INV-2610003');
 });
 test('bank evidence resolves a custom expense management number through its company FK and approved version',async()=>{
  const handlers=new Map();let orgId=1;

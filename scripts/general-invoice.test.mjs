@@ -81,7 +81,7 @@ test('Prisma/PostgreSQL: own-customer drafts, exact retries, issue, immutable sn
    assert.equal(invoice.snapshot.fields.logoDataUrl,logoDataUrl);
    await db.systemSetting.update({where:{key:`COMPANY_BRANDING:${org}`},data:{value:{version:2,logoDataUrl:''}}});
    assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot.fields.logoDataUrl,logoDataUrl);
-   assert.match(invoice.invoiceNumber,/^INV-2026-\d{6}$/);assert.equal(invoice.snapshot.fields.number,invoice.invoiceNumber);
+   assert.match(invoice.invoiceNumber,/^TEST-INV-\d{7}$/);assert.equal(invoice.snapshot.fields.number,invoice.invoiceNumber);
    assert.equal(invoice.documentKind,'GENERAL');assert.equal(invoice.pricingBasis,null);assert.equal(String(invoice.total),'1250');
    assert.equal((await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision)).id,invoice.id);
    assert.equal(await db.invoiceOrder.count(),0);assert.equal(await db.invoiceLine.count(),0);assert.equal(await db.invoiceGeneralLine.count(),1);

@@ -1,6 +1,6 @@
 import {createHttpError} from '../utils/http';
 
-export type DocumentKind='INV'|'EXP'|'PAY';
+export type DocumentKind='INV'|'EXP'|'PAY'|'JOB'|'DSP';
 export const legacyExpenseNumber=(id:number)=>`EXP-${String(id).padStart(6,'0')}`;
 export function normalizeDocumentNumber(value:unknown){
  if(value==null||value==='')return '';
@@ -12,27 +12,13 @@ export function normalizeDocumentNumber(value:unknown){
 export async function allocateDocumentNumber(tx:any,orgId:number,kind:DocumentKind,date:string,input:unknown){
  const manual=normalizeDocumentNumber(input),year=String(date).slice(0,4);
  if(!/^\d{4}$/.test(year)||Number(year)<1000)throw createHttpError(400,'INVALID_DOCUMENT_NUMBER_DATE');
- // Manual and automatic numbers share the same company/type lock and namespace.
- await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock($1::integer,$2::integer)::text',orgId,kind==='INV'?202610281:kind==='PAY'?202610283:202610282);
- const exists=async(number:string)=>{
-  if(kind==='PAY')return !!await tx.payrollPayableDocument.findFirst({where:{orgId,managementNumber:{equals:number,mode:'insensitive'}},select:{id:true}});
-  if(kind==='INV')return !!await tx.invoice.findFirst({where:{sellerOrgId:orgId,invoiceNumber:{equals:number,mode:'insensitive'}},select:{id:true}});
-  if(await tx.expenseRequest.findFirst({where:{orgId,managementNumber:{equals:number,mode:'insensitive'}},select:{id:true}}))return true;
-  const legacy=/^EXP-(\d{1,10})$/i.exec(number);
-  return !!(legacy&&await tx.expenseRequest.findFirst({where:{id:Number(legacy[1]),orgId,managementNumber:null},select:{id:true}}));
- };
- if(manual&&await exists(manual))throw createHttpError(409,'DOCUMENT_NUMBER_ALREADY_EXISTS');
- const key=`DOCUMENT_NUMBER:${orgId}:${kind}:${year}`;
- const counter=await tx.systemSetting.findUnique({where:{key}});
- let sequence=counter?.value?.lastNumber??0;
- if(!Number.isSafeInteger(sequence)||sequence<0)throw createHttpError(409,'DOCUMENT_NUMBER_COUNTER_INVALID');
- let number=manual;
- if(manual){
-  const match=new RegExp(`^${kind}-${year}-(\\d+)$`,'i').exec(manual);
-  if(match){const used=Number(match[1]);if(!Number.isSafeInteger(used))throw createHttpError(400,'INVALID_DOCUMENT_NUMBER');sequence=Math.max(sequence,used);}
- }else{
-  do{sequence++;if(!Number.isSafeInteger(sequence))throw createHttpError(409,'DOCUMENT_NUMBER_COUNTER_INVALID');number=`${kind}-${year}-${String(sequence).padStart(6,'0')}`;}while(await exists(number));
+ // Business dates stay on the document; numbering uses the issuance month in VN.
+ // The DB allocator is also used by final-approved bank documents.
+ try{
+  return (await tx.$queryRawUnsafe('SELECT baro_allocate_document_number($1::integer,$2::text,$3::text) AS number',orgId,kind,manual))[0].number as string;
+ }catch(error:any){
+  const code=String(error?.message||'').match(/DOCUMENT_NUMBER_(?:PREFIX_REQUIRED|EXHAUSTED|ALREADY_EXISTS)|INVALID_DOCUMENT_NUMBER/ )?.[0];
+  if(code)throw createHttpError(code==='INVALID_DOCUMENT_NUMBER'?400:409,code);
+  throw error;
  }
- if(sequence!==(counter?.value?.lastNumber??0))await tx.systemSetting.upsert({where:{key},create:{key,value:{lastNumber:sequence}},update:{value:{lastNumber:sequence}}});
- return number;
 }

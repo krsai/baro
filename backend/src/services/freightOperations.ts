@@ -1,4 +1,5 @@
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
+import {allocateDocumentNumber} from './documentNumber';
 import {prepareSharedJob,syncBillsFromJob} from './shippingSharedData';
 import {validateVolumeFormula} from '../utils/validateVolumeFormula';
 import {directoryShippingParty,recentShippingParties} from './shippingPartyDirectory';
@@ -165,13 +166,7 @@ export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof 
   if(before){
    rows=await tx.$queryRawUnsafe(`UPDATE "${tables[type]}" SET ${columns.map((k,i)=>`"${k}"=$${i+1}${k==='data'?'::jsonb':''}`).join(',')},version=version+1,"requestHash"=$${params.length+1},"updatedByEmployeeId"=$${params.length+2},"updatedAt"=CURRENT_TIMESTAMP WHERE id=$${params.length+3} AND "orgId"=$${params.length+4} RETURNING *`,...params,requestHash,actorId,sourceId,orgId);
   }else{
-   let number=type==='masters'?(value as any).number:`DSP-${sourceId.slice(0,8).toUpperCase()}`;
-   if(type==='jobs'){
-    // Serialize numbering using the highest saved suffix, including gaps after deletion.
-    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight-job-number:${orgId}`);
-    const count=await tx.$queryRawUnsafe(`SELECT COALESCE(max(CASE WHEN number ~ '^JOB-[0-9]+$' THEN substring(number from 5)::bigint ELSE 0 END),0)::integer AS count FROM "FreightJob" WHERE "orgId"=$1`,orgId);
-    number=`JOB-${String(count[0].count+1).padStart(6,'0')}`;
-   }
+   const number=type==='masters'?(value as any).number:await allocateDocumentNumber(tx,orgId,type==='jobs'?'JOB':'DSP',new Date().toISOString().slice(0,10),'');
    const values:any={id:sourceId,orgId,clientKey,requestHash,...value,...(type!=='masters'?{number}:{}),createdByEmployeeId:actorId,updatedByEmployeeId:actorId};
    const cols=Object.keys(values);rows=await tx.$queryRawUnsafe(`INSERT INTO "${tables[type]}"(${cols.map(k=>`"${k}"`).join(',')}) VALUES(${cols.map((k,i)=>`$${i+1}${k==='data'?'::jsonb':''}`).join(',')}) RETURNING *`,...cols.map(k=>k==='data'?JSON.stringify(values[k]):values[k]));
   }

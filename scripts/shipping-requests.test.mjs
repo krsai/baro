@@ -101,7 +101,9 @@ test('shipping migration preserves pre-existing transport rows, document snapsho
  const f=await changeApprovalFixture({beforeMigration:async(f,migration)=>{
   if(migration.version!=='20261108030000_shipping_request_jobs')return;
   const s=await seedChangeApproval(f.db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(f.db,org,actor,'jobs',{clientKey:randomUUID(),mode:'AIR',service:'GENERAL',houseStatus:'NONE',customerId:s.vendor.id,status:'DRAFT',data:{origin:'HAN',destination:'ICN',remark:'Existing internal note'}});jobId=job.id;
+  // Historical seed predates the common allocator; keep its original JOB label.
+  const historicalDb={employee:f.db.employee,$transaction:(run,options)=>f.db.$transaction(tx=>run({...tx,$queryRawUnsafe:(sql,...args)=>sql.includes('baro_allocate_document_number')?Promise.resolve([{number:'JOB-000001'}]):tx.$queryRawUnsafe(sql,...args)}),options)};
+  const job=await saveFreight(historicalDb,org,actor,'jobs',{clientKey:randomUUID(),mode:'AIR',service:'GENERAL',houseStatus:'NONE',customerId:s.vendor.id,status:'DRAFT',data:{origin:'HAN',destination:'ICN',remark:'Existing internal note'}});jobId=job.id;
   const source=await freightDetail(f.db,org,actor,'jobs',job.id);
   await issueFreightDocument(f.db,org,actor,'jobs',job.id,{kind:'AN',clientKey:randomUUID(),version:source.version,revision:source.revision});
   previous=await Promise.all(['FreightJob','FreightDocument','FreightAudit','BankLedgerEntry','ExpenseRequest','Invoice','TransportExchange'].map(table=>f.db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb) rows FROM "${table}" t`)));

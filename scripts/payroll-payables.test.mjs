@@ -30,7 +30,7 @@ test('payroll AP preserves frozen net pay, numbers and audit; exclusions and app
   const services=payrollServices(db),unlock=()=>services.unlockPayrollSnapshot(org,'2026-10',factory.id,actor.id);
   const lock=async()=>{const result=await services.lockPayrollSnapshot({orgId:org,month:'2026-10',factoryId:factory.id,lockedBy:actor.email,actorId:actor.id});snapshot=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});return result;};
   const first=await lock(),number=first.managementNumber;
-  assert.match(number,/^PAY-2026-\d{6}$/);
+  assert.match(number,/^TEST-PAY-\d{7}$/);
   assert.equal(await db.expenseRequest.count(),0,'salary evidence does not duplicate expenses');
   assert.equal(await db.bankLedgerEntry.count(),0,'locking does not invent cash');
   await db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,actor.id));assert.equal(await db.payrollPayableItem.count(),2);
