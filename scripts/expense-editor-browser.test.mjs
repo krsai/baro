@@ -87,7 +87,7 @@ try {
       for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert.equal(await number.isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       if(evidenceOnly){
        releaseCatalog();const e=documentEvidenceText[lang],files=page.locator('[data-document-evidence]');await files.waitFor();
-       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});await page.getByTestId('document-entry-header').getByRole('button',{name:e.add,exact:true}).click();const paths=files.getByRole('textbox',{name:e.path,exact:true});await paths.last().fill('X');assert.equal(await paths.last().getAttribute('aria-invalid'),'true');await paths.last().fill('/evidence/extra.pdf');assert.equal(await paths.last().getAttribute('aria-invalid'),'false');await files.getByRole('button',{name:e.remove,exact:true}).last().click();assert.equal(await paths.count(),1);assert.equal(await paths.first().inputValue(),'/evidence/original.pdf');}
+       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.getByRole('button',{name:e.add,exact:true}).count(),0);const path=files.getByRole('textbox',{name:e.path,exact:true});assert.equal(await path.inputValue(),'/evidence/original.pdf');assert.equal(await path.evaluate(n=>n.readOnly),true);assert.equal(await files.getByRole('button',{name:e.remove,exact:true}).count(),0);}
        assert.deepEqual(errors,[]);await page.close();continue;
       }
       if(numberOnly){assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);await page.close();continue;}
@@ -280,5 +280,5 @@ try {
     }
     assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);await page.close();
   }
-  console.log(evidenceOnly?'Expense document evidence passed: ko/en/vi desktop/mobile, multiple paths, invalid path detection, add/remove and original case preservation.':lookupOnly?'Expense lookup UI passed: ko/en/vi, general/process and disabled states.':'Expense edit form passed: ko/en/vi, selected source values, immutable production FKs, PUT edits, automatic payee information, one-time save navigation, inactive-save completion and final-lock read-only.');
+  console.log(evidenceOnly?'Expense legacy evidence passed: ko/en/vi desktop/mobile, read-only original paths, no manual add/remove and original case preservation.':lookupOnly?'Expense lookup UI passed: ko/en/vi, general/process and disabled states.':'Expense edit form passed: ko/en/vi, selected source values, immutable production FKs, PUT edits, automatic payee information, one-time save navigation, inactive-save completion and final-lock read-only.');
 }finally{await browser?.close();vite.kill();unlinkSync(fixture);}

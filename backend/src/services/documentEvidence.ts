@@ -1,4 +1,4 @@
-import {validEvidencePath,evidenceReference} from '../utils/evidencePath';
+import {evidenceReference} from '../utils/evidencePath';
 import {createHttpError} from '../utils/http';
 
 export function evidenceDisplayFilename(value:unknown){
@@ -14,9 +14,19 @@ export function storedDocumentEvidence(document:any,legacy:any[]=[]):any[]{
  const values=legacy.map(item=>({path:item?.details?.evidenceFile||item?.evidenceNumber||'',reference:item?.details?.reference||''})).filter(item=>item.path&&!item.path.startsWith('IBT:'));
  return [...new Map(values.map(item=>[JSON.stringify(item),item])).values()];
 }
+export const managedEvidencePath=(value:any)=>typeof value==='string'&&/^\/nas-evidence\/[a-f0-9-]{36}\/[^/]+$/i.test(value)&&value.length<=500;
+export function preserveLegacyLineEvidence(details:any,supplied:any,previous:any={}){
+ const savedFile=previous?.evidenceFile||'';
+ if(Object.hasOwn(supplied,'evidenceFile')&&(supplied.evidenceFile||'')!==savedFile)throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
+ if(savedFile){
+  if(Object.hasOwn(supplied,'reference')&&supplied.reference!==(previous.reference||''))throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
+  details.evidenceFile=savedFile;details.reference=previous.reference||'';
+ }
+}
 export function normalizeDocumentEvidence(value:any,previous:any[]=[]):any[]{
  if(!Array.isArray(value)||value.length>50)throw createHttpError(400,'LEDGER_FILE_REQUIRED');
  const retained=new Set(previous.map(item=>JSON.stringify({path:item.path,reference:item.reference||'',...(item.sourceId?{sourceId:item.sourceId,allocationAmount:item.allocationAmount}:{})})));
+ for(const old of previous.filter(item=>!managedEvidencePath(item.path)))if(!value.some(item=>JSON.stringify({path:item?.path,reference:item?.reference||'',...(item?.sourceId?{sourceId:item.sourceId,allocationAmount:item.allocationAmount}:{})})===JSON.stringify({path:old.path,reference:old.reference||'',...(old.sourceId?{sourceId:old.sourceId,allocationAmount:old.allocationAmount}:{})})))throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
  const result=value.map(item=>{
   if(!item||typeof item.path!=='string'||typeof (item.reference??'')!=='string'||Object.keys(item).some(key=>!['path','reference','sourceId','allocationAmount'].includes(key)))throw createHttpError(400,'LEDGER_FILE_REQUIRED');
   if(item.sourceId!==undefined||item.allocationAmount!==undefined){if(typeof item.sourceId!=='string'||!/^[-\w]{8,80}$/.test(item.sourceId)||typeof item.allocationAmount!=='string'||!/^\d{1,20}(\.\d{1,4})?$/.test(item.allocationAmount)||!/[1-9]/.test(item.allocationAmount))throw createHttpError(400,'EVIDENCE_SOURCE_INVALID');}
@@ -24,8 +34,9 @@ export function normalizeDocumentEvidence(value:any,previous:any[]=[]):any[]{
   const original={path:item.path,reference:item.reference||'',...split};
   if(retained.has(JSON.stringify(original)))return original;
   const entry={path:evidenceReference(item.path).trim(),reference:(item.reference||'').trim(),...split};
-  const attachment=/^\/nas-evidence\/[a-f0-9-]{36}\/[^/]+$/.test(entry.path)&&entry.path.length<=500;
-  if(entry.reference.length>500||/[\u0000-\u001f\u007f]/.test(entry.reference)||!attachment&&!validEvidencePath(entry.path)&&!retained.has(JSON.stringify(entry)))throw createHttpError(400,'LEDGER_FILE_REQUIRED');
+  const attachment=managedEvidencePath(entry.path);
+  if(!attachment)throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
+  if(entry.reference.length>500||/[\u0000-\u001f\u007f]/.test(entry.reference)||!attachment)throw createHttpError(400,'LEDGER_FILE_REQUIRED');
   return entry;
  });
  if(new Set(result.map(item=>JSON.stringify(item))).size!==result.length)throw createHttpError(400,'LEDGER_FILE_REQUIRED');

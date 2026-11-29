@@ -1,3 +1,4 @@
+import {documentEvidenceText} from '../frontend/src/utils/documentEvidence.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -21,6 +22,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/evidence-attachments-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded'});
   await page.getByText(a.notConfigured,{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:a.attach,exact:true}).isDisabled(),true);assert.equal(await page.locator('[data-values]').textContent(),'[{"path":"C:/Evidence/legacy.pdf","reference":"OLD"}]');
   configured=true;await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:a.attach,exact:true}).waitFor();await page.waitForFunction(label=>[...document.querySelectorAll('[data-document-evidence-actions] button')].some(button=>button.textContent===label&&!button.disabled),a.attach);
+  const legacy=page.locator('[data-legacy-evidence] input');assert.equal(await legacy.inputValue(),'C:/Evidence/legacy.pdf');assert.equal(await legacy.evaluate(n=>n.readOnly),true);assert.equal(await page.getByRole('button',{name:documentEvidenceText[lang].add,exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:documentEvidenceText[lang].remove,exact:true}).count(),0);
   const header=page.getByTestId('document-entry-header'),approval=page.getByTestId('approval-line-summary');
   assert.equal(await header.getByRole('button',{name:a.attach,exact:true}).count(),1);assert.equal(await page.locator('[data-document-evidence]').getByRole('button',{name:a.attach,exact:true}).count(),0);
   const hb=await header.boundingBox(),ab=await approval.boundingBox(),number=await page.getByRole('textbox',{name:'Number',exact:true}).boundingBox();assert.ok(Math.abs(number.width-180)<1);assert.ok(Math.abs(ab.x+ab.width-(hb.x+hb.width-await header.evaluate(n=>parseFloat(getComputedStyle(n).paddingRight))))<2,'Approval is aligned to the right header inset');

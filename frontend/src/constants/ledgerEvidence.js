@@ -17,3 +17,7 @@ export const ledgerEvidenceErrors={
 };
 
 for(const language of ['ko','en','vi'])ledgerEvidenceText[language].BANK_FEE=ledgerEvidenceText[language].fee;
+for(const [language,message] of Object.entries({ko:'기존 경로 증빙은 조회만 가능합니다. 새 증빙은 앱 자료 또는 회사 NAS 첨부를 사용하세요.',en:'Legacy Path Evidence Is Read Only. Use App Records Or Company NAS Attachments For New Evidence.',vi:'Chứng Từ Đường Dẫn Cũ Chỉ Để Xem. Dùng Hồ Sơ Ứng Dụng Hoặc Tệp NAS Công Ty Cho Chứng Từ Mới.'})){
+ ledgerEvidenceErrors[language].LEGACY_EVIDENCE_READ_ONLY=message;
+ ledgerEvidenceErrors[language].LEDGER_FILE_REQUIRED={ko:'앱 증빙 또는 회사 NAS 첨부를 선택해 주세요.',en:'Select App Evidence Or A Company NAS Attachment.',vi:'Chọn Chứng Từ Ứng Dụng Hoặc Tệp NAS Công Ty.'}[language];
+}

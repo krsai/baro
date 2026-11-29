@@ -1,3 +1,4 @@
+import {readyEvidence} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -10,7 +11,7 @@ const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'
 const {normalizeDocumentEvidence}=require('../backend/dist/services/documentEvidence');
 const {requestExpenseDeletion,decideExpenseDeletion}=require('../backend/dist/services/expenseDeletion');
 test('split metadata survives normalization and rejects missing, repeated or imprecise allocations',()=>{
- const file={path:'/evidence/invoice.pdf',reference:'INV',sourceId:randomUUID(),allocationAmount:'800'};
+ const file={path:'/nas-evidence/'+randomUUID()+'/invoice.pdf',reference:'INV',sourceId:randomUUID(),allocationAmount:'800'};
  assert.deepEqual(normalizeDocumentEvidence([file]),[file]);
  for(const allocationAmount of ['','0','-1','1.00001'])assert.throws(()=>normalizeDocumentEvidence([{...file,allocationAmount}]),/EVIDENCE_SOURCE_INVALID/);
  assert.throws(()=>normalizeDocumentEvidence([file,{...file,reference:'other'}]),/EVIDENCE_SOURCE_INVALID/);
@@ -18,7 +19,8 @@ test('split metadata survives normalization and rejects missing, repeated or imp
 test('one 1000 source supports 800 and 200 expenses, exact totals, retry, company isolation and rollback',async()=>{
  const f=await changeApprovalFixture();try{
  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id;
- const input={path:'/evidence/split.pdf',reference:'SUP-1000',currency:'USD',total:'1000'};
+ const input={...await readyEvidence(db,org,actor),reference:'SUP-1000',currency:'USD',total:'1000'};
+ await assert.rejects(()=>createEvidenceSource(db,org,actor,{...input,path:'C:/old.pdf'}),/LEGACY_EVIDENCE_READ_ONLY/);
  const source=await createEvidenceSource(db,org,actor,input);
  assert.equal((await createEvidenceSource(db,org,actor,input)).id,source.id);
  await assert.rejects(()=>createEvidenceSource(db,org,actor,{...input,total:'1001'}),/EVIDENCE_SOURCE_CHANGED/);
@@ -30,7 +32,7 @@ test('one 1000 source supports 800 and 200 expenses, exact totals, retry, compan
  await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body('201'))),/EVIDENCE_SOURCE_EXCEEDED/);
  const mismatch=body('200');mismatch.items[0].unitPrice='199';
  await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,mismatch)),/EVIDENCE_SOURCE_TOTAL_MISMATCH/);
- const wrong=body('200');wrong.evidenceFiles[0].path='/evidence/other.pdf';
+ const wrong=body('200');wrong.evidenceFiles[0].path='/nas-evidence/'+randomUUID()+'/other.pdf';
  await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,wrong)),/EVIDENCE_SOURCE_SCOPE/);
  const untracked=body('1');delete untracked.evidenceFiles[0].sourceId;delete untracked.evidenceFiles[0].allocationAmount;
  await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,untracked)),/EVIDENCE_SOURCE_SCOPE/);
@@ -47,7 +49,7 @@ test('one 1000 source supports 800 and 200 expenses, exact totals, retry, compan
  const otherSet=await db.employeeGradeSet.create({data:{orgId:s.other.id,code:'OTHER',name:'Grades'}});
  const grade=await db.employeeGrade.create({data:{orgId:s.other.id,setId:otherSet.id,code:'ADMIN',name:'Admin',nameKo:'Admin',nameEn:'Admin',nameVi:'Admin',sortOrder:0}});
  const otherActor=await db.employee.create({data:{orgId:s.other.id,gradeId:grade.id,name:'Other',email:randomUUID()+'@test.test',orgRole:'ADMIN',status:'ACTIVE'}});
- const other=await createEvidenceSource(db,s.other.id,otherActor.id,input);
+ const other=await createEvidenceSource(db,s.other.id,otherActor.id,{...input,...await readyEvidence(db,s.other.id,otherActor.id)});
  assert.notEqual(other.id,source.id);
  }finally{await f.close();}
 });

@@ -228,7 +228,7 @@ export async function postLedgerSettlementBatch(db:any,orgId:number,actor:string
   if(previous){if(previous.requestHash!==requestHash||previous.createdBy!==actor)return fail('LEDGER_RETRY_CONFLICT',409);return {entryIds:previous.entryIds};}
   const old=revisesEntryId?await tx.bankLedgerEntry.findFirst({where:{id:revisesEntryId,orgId},include:{ledgerDocument:true}}):null;
   if(old?.documentId&&body.documentVersion!==1)return fail('LEDGER_INVALID_BATCH');
-  const evidenceFiles=body.documentVersion===1?normalizeDocumentEvidence(body.evidenceFiles,old?.ledgerDocument?.evidenceFiles||(old?.evidenceType==='FILE'?[{path:old.evidenceNumber,reference:''}]:[])):undefined;
+  const evidenceFiles=body.documentVersion===1?normalizeDocumentEvidence(body.evidenceFiles,old?.ledgerDocument?.evidenceFiles||(old?.evidenceType==='FILE'&&!old.evidenceNumber?.startsWith('IBT:')?[{path:old.evidenceNumber,reference:''}]:[])):undefined;
   await validateAttachmentEvidence(tx,orgId,evidenceFiles,'BANK_LEDGER');
   const document=evidenceFiles?await tx.bankLedgerDocument.create({data:{orgId,managementNumber:'',transactionDate:parents[0].transactionDate,remark:parents[0].remark||parents[0].purpose||'',evidenceFiles,createdBy:actor}}):null;
   const entryIds:string[]=[],posted=new Map<string,any>();

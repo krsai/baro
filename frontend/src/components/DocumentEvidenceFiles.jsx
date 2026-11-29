@@ -6,9 +6,8 @@ import {Box,Button,Stack,TextField,Typography} from '@mui/material';
 import AppNotice from './AppNotice';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {nasEvidence,evidenceFileName,evidenceAttachmentText,readEvidenceFile,downloadEvidenceFile} from '../utils/evidenceAttachments.mjs';
-import AddActionButton from './AddActionButton';
 import DeleteActionButton from './DeleteActionButton';
-import {documentEvidenceText,normalizeEvidencePath,validDocumentEvidence} from '../utils/documentEvidence.mjs';
+import {documentEvidenceText,normalizeEvidencePath} from '../utils/documentEvidence.mjs';
 
 export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader}){
  const t=documentEvidenceText[languageCode]||documentEvidenceText.en;
@@ -44,16 +43,16 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
     {!storage&&<Typography variant="caption">{a.loading}</Typography>}{storage&&!storage.configured&&!storage.failed&&<Typography variant="caption">{a.notConfigured}</Typography>}
     {storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
    {purpose==='EXPENSE'&&<Button disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={()=>setPicker(true)}>{(evidenceSplitText[languageCode]||evidenceSplitText.en).load}</Button>}
-   {!attachmentOnly&&<AddActionButton showLabel aria-label={t.add} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={()=>onChange([...value,{reference:'',path:''}])}/>}
   </>}</Stack>;
- return <>{renderHeader?.(actions)}{(!renderHeader||value.length>0||error||picker)&&<Stack spacing={1.5} sx={{p:2,borderBottom:1,borderColor:'divider'}} data-document-evidence>
+ return <>{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{(!renderHeader||value.length>0||error||picker)&&<Stack spacing={1.5} sx={{p:2,borderBottom:1,borderColor:'divider'}} data-document-evidence>
   {!renderHeader&&actions}
   {error&&<AppNotice severity="error" action={pending?<Button disabled={disabled||busy} onClick={()=>upload(pending)}>{a.retry}</Button>:undefined}>{error}</AppNotice>}
   {value.map((item,index)=><Box key={index} sx={{display:'grid',gridTemplateColumns:attachmentOnly?'minmax(0,1fr) auto':{xs:'minmax(0,1fr) auto',sm:'minmax(120px,1fr) minmax(0,3fr) auto'},gap:1,alignItems:'start'}}>
-   {!attachmentOnly&&<TextField data-text-case="preserve" size="small" label={t.reference} value={item.reference} disabled={disabled||busy||splitBusy||Boolean(pending)||!onChange} inputProps={{maxLength:500,'data-text-case':'preserve'}} onChange={event=>change(index,{reference:event.target.value})}/>}
-   {nasEvidence(item)?<Stack direction="row" alignItems="center" spacing={1} sx={{minWidth:0,gridColumn:attachmentOnly?1:{xs:1,sm:'auto'},gridRow:attachmentOnly?'auto':{xs:2,sm:'auto'}}}><Typography sx={{overflowWrap:'anywhere',flex:1}}>{evidenceFileName(item)}</Typography><Button disabled={busy||!orgId} onClick={()=>download(item)}>{a.download}</Button></Stack>:<TextField data-text-case="preserve" size="small" label={t.path} value={normalizeEvidencePath(item.path)} disabled={disabled||busy||splitBusy||Boolean(pending)||!onChange} error={Boolean(onChange)&&!validDocumentEvidence([item],previous)} inputProps={{maxLength:500,'data-text-case':'preserve'}} sx={{gridColumn:{xs:1,sm:'auto'},gridRow:{xs:2,sm:'auto'}}} onChange={event=>change(index,{path:normalizeEvidencePath(event.target.value)})}/>}
-   {onChange&&<DeleteActionButton aria-label={t.remove} title={t.remove} disabled={disabled||busy||splitBusy||Boolean(pending)} sx={{gridColumn:attachmentOnly?2:{xs:2,sm:3},gridRow:attachmentOnly?'auto':{xs:'1 / span 2',sm:'auto'}}} onClick={()=>onChange(value.filter((_,i)=>i!==index))}/>}
-   {(purpose==='EXPENSE'||item.sourceId)&&<EvidenceSplitUsage key={item.sourceId||item.path||index} orgId={orgId} languageCode={languageCode} file={item} disabled={disabled||busy||splitBusy||Boolean(pending)} onChange={onChange?next=>change(index,next):undefined} onBusyChange={working=>sourceBusy(index,working)}/>}
+   {!attachmentOnly&&<TextField data-text-case="preserve" size="small" label={t.reference} value={item.reference} disabled={disabled||busy||splitBusy||Boolean(pending)||!onChange} InputProps={{readOnly:!nasEvidence(item)}} inputProps={{maxLength:500,'data-text-case':'preserve'}} onChange={event=>{if(nasEvidence(item))change(index,{reference:event.target.value});}}/>}
+   {nasEvidence(item)?<Stack direction="row" alignItems="center" spacing={1} sx={{minWidth:0,gridColumn:attachmentOnly?1:{xs:1,sm:'auto'},gridRow:attachmentOnly?'auto':{xs:2,sm:'auto'}}}><Typography sx={{overflowWrap:'anywhere',flex:1}}>{evidenceFileName(item)}</Typography><Button disabled={busy||!orgId} onClick={()=>download(item)}>{a.download}</Button></Stack>:<TextField data-text-case="preserve" size="small" label={t.path} value={normalizeEvidencePath(item.path)} disabled={disabled||busy||splitBusy||Boolean(pending)||!onChange} InputProps={{readOnly:true}} title={t.legacyReadOnly} data-legacy-evidence inputProps={{maxLength:500,'data-text-case':'preserve'}} sx={{gridColumn:{xs:1,sm:'auto'},gridRow:{xs:2,sm:'auto'}}} />}
+   {onChange&&nasEvidence(item)&&<DeleteActionButton aria-label={t.remove} title={t.remove} disabled={disabled||busy||splitBusy||Boolean(pending)} sx={{gridColumn:attachmentOnly?2:{xs:2,sm:3},gridRow:attachmentOnly?'auto':{xs:'1 / span 2',sm:'auto'}}} onClick={()=>onChange(value.filter((_,i)=>i!==index))}/>}
+   {!nasEvidence(item)&&<Typography variant="caption" color="text.secondary" sx={{gridColumn:'1 / -1'}}>{t.legacyReadOnly}</Typography>}
+   {(item.sourceId||purpose==='EXPENSE'&&nasEvidence(item))&&<EvidenceSplitUsage key={item.sourceId||item.path||index} orgId={orgId} languageCode={languageCode} file={item} disabled={disabled||busy||splitBusy||Boolean(pending)} onChange={onChange&&nasEvidence(item)?next=>change(index,next):undefined} onBusyChange={working=>sourceBusy(index,working)}/>}
   </Box>)}
   {picker&&<EvidenceSourcePicker orgId={orgId} languageCode={languageCode} disabled={disabled||busy||splitBusy} excluded={value.map(item=>item.sourceId).filter(Boolean)} onClose={()=>setPicker(false)} onSelect={file=>{onChange([...values.current,file]);setPicker(false);}}/>}
  </Stack>}</>;

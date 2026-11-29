@@ -1,3 +1,4 @@
+import {preserveLegacyLineEvidence} from './documentEvidence';
 import {prepareMaterialSelection} from './materialItems';
 import {prepareCodeItemAttributes} from './codeItemAttributes';
 import {expensePayeeIds,requireEmployeePayee,expensePartnerScope} from './expensePayee';
@@ -120,7 +121,7 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
   const partner = payeeIds.payeeEmployeeId ? await requireEmployeePayee(tx,orgId,payeeIds.payeeEmployeeId) : await tx.organization.findFirst({ where: {...expensePartnerScope(orgId),id:partnerOrgId} });
   if (!partner) return invalid('INVALID_PARTNER_SERVICE');
   const process = service.entryMode === 'PROCESS';
-  if(details.evidenceFile&&/[\r\n\u0000]/.test(details.evidenceFile))return invalid('INVALID_TRANSACTION_DETAILS');
+  preserveLegacyLineEvidence(details,body.details,edit?.cost?.details);
   if(payeeIds.payeeEmployeeId&&(process||edit?.record))return invalid('EMPLOYEE_PAYEE_PRODUCTION_NOT_ALLOWED');
   if (edit?.record && (edit.record.orgId !== orgId ||
     edit.record.styleId !== styleId || edit.record.styleProcessId !== styleProcessId || edit.record.assignmentPlanId !== assignmentPlanId ||
