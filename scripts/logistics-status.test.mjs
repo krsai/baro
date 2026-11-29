@@ -54,21 +54,21 @@ test('status board inherits old freight visibility once and retains independent 
  assert.ok(!service.find(g=>g.menuGroupKey==='ORDER').children.some(c=>c.path==='/customer-production-report'));
 });
 
-test('report route rejects non-service and explicit role/industry denial before querying business data',async()=>{
+test('report route enforces service and role access while ignoring retired availability masks',async()=>{
  let handler;const app={get:(_path,fn)=>handler=fn};let calls=0;
- const db={systemSetting:{findUnique:async()=>({value:{freightStatusSplit:true,fullScopeTypes:['SERVICE'],subscribers:{SERVICE:[]}}})}};
+ const db={employee:{findFirst:async()=>{throw Error('AUTHORIZED_QUERY_REACHED');}},systemSetting:{findUnique:async()=>({value:{freightStatusSplit:true,fullScopeTypes:['SERVICE'],subscribers:{SERVICE:[]}}})}};
  const ctx={organization:{id:1,type:'SERVICE'},employee:{orgRole:'ADMIN'}};
  let policy={SERVICE:{ADMIN:[]}};registerLogisticsStatusRoutes(app,db,{requireOrgRole:async(_r,_s,options)=>{assert.equal(options.allowSystemAdmin,false);return ctx;},loadPolicy:async()=>({policy}),actorId:()=>{calls++;return 1;}});
- await assert.rejects(handler({query:{}},{}),/FEATURE_ACCESS_DENIED/);policy.SERVICE.ADMIN=['PRODUCTION_STATUS'];await assert.rejects(handler({query:{}},{}),/FEATURE_ACCESS_DENIED/);
- ctx.organization.type='MANUFACTURER';await assert.rejects(handler({query:{}},{}),/FEATURE_ACCESS_DENIED/);assert.equal(calls,0);
+ await assert.rejects(handler({query:{}},{}),/FEATURE_ACCESS_DENIED/);policy.SERVICE.ADMIN=['PRODUCTION_STATUS'];await assert.rejects(handler({query:{}},{}),/AUTHORIZED_QUERY_REACHED/);
+ ctx.organization.type='MANUFACTURER';await assert.rejects(handler({query:{}},{}),/FEATURE_ACCESS_DENIED/);assert.equal(calls,1);
 });
 
-test('industry migration inherits SERVICE freight once and preserves a saved board denial',async()=>{
+test('developed SERVICE board ignores archived availability masks and preserves the archive',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db);
   await db.systemSetting.create({data:{key:'INDUSTRY_MENU_POLICY:1',value:{revision:0,menuSplitVersion:19,fullScopeTypes:['SERVICE'],subscribers:{SERVICE:['FREIGHT']},industries:{}}}});
   assert.ok((await companyIndustryMenuFeatures(db,s.company.id,'SERVICE')).includes('PRODUCTION_STATUS'));
-  const policy=await readIndustryMenuPolicy(db);await saveIndustryMenuPolicy(db,{...policy,subscribers:{SERVICE:['FREIGHT']},fullScopeTypes:['SERVICE']},'system@example.test');
-  assert.ok(!(await companyIndustryMenuFeatures(db,s.company.id,'SERVICE')).includes('PRODUCTION_STATUS'));
+  const policy=await readIndustryMenuPolicy(db);await assert.rejects(saveIndustryMenuPolicy(db,{...policy,subscribers:{SERVICE:['FREIGHT']},fullScopeTypes:['SERVICE']},'system@example.test'),/INDUSTRY_MENU_POLICY_RETIRED/);
+  assert.ok((await companyIndustryMenuFeatures(db,s.company.id,'SERVICE')).includes('PRODUCTION_STATUS'));assert.deepEqual(await readIndustryMenuPolicy(db),policy);
  }finally{await f.close();}
 });

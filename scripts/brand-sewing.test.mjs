@@ -19,8 +19,8 @@ test('a brand-only admin cannot turn the limited portal into company provisionin
 test('brand menus and login matching never turn SYSTEM, labels or another company into a brand membership',()=>{
  const policy=getDefaultRoleAccessPolicy(),auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'BRAND',orgRole:'ADMIN',accessPolicy:policy,industryMenuFeatures:['STYLE','ORDER','PRODUCTION_STATUS']}};
  assert.deepEqual(new Set(getAllowedFeaturesForRole({orgType:'BRAND',orgRole:'ADMIN',policy})),new Set(['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST']));
- for(const path of ['/style','/order','/customer-production-report'])assert.equal(canAccessPath(path,auth),true);
- for(const path of ['/dashboard','/assignment','/work-history','/bank-ledger','/payroll','/employee','/shipping'])assert.equal(canAccessPath(path,auth),false,path);
+ for(const path of ['/style','/order','/customer-production-report','/shipping'])assert.equal(canAccessPath(path,auth),true);
+ for(const path of ['/dashboard','/assignment','/work-history','/bank-ledger','/payroll','/employee'])assert.equal(canAccessPath(path,auth),false,path);
  const system={key:'system',type:'SYSTEM',role:'SYSTEM_ADMIN'};assert.equal(findLoginWorkspace([system],'TEST_THESAN'),null);
  assert.equal(findLoginWorkspace([{key:'org:1',code:'THES',type:'MANUFACTURER'}],'TEST_THESAN'),null);
  assert.equal(findLoginWorkspace([{key:'org:2',code:'THES',type:'BRAND'}],'TEST_THESAN').key,'org:2');
@@ -30,14 +30,14 @@ test('brand menus and login matching never turn SYSTEM, labels or another compan
 const context=()=>({organization:{id:2,type:'BRAND',ownerOrgId:null,isActive:true,subscription:{status:'ACTIVE'}},employee:{id:9,orgId:2,status:'ACTIVE',orgRole:'ADMIN'}});
 const response=()=>({statusCode:200,status(value){this.statusCode=value;return this;},json(value){this.body=value;return this;}});
 const policyDb=()=>({systemSetting:{findUnique:async()=>null},partnerClassification:{findUnique:async()=>null},systemUser:{findUnique:async()=>null}});
-test('brand APIs enforce active real membership, saved role/industry restrictions, subscription and private API denial',async()=>{
+test('brand APIs enforce active membership, saved roles, subscription and private data boundaries without retired availability masks',async()=>{
  const db=policyDb();let ctx=context(),allowed=['STYLE','ORDER'];
  const gates={getEmail:()=>BRAND_TEST_EMAIL,getOrganization:async()=>ctx.organization,requireOrgRole:async(_req,_res,options)=>{assert.equal(options.allowSystemAdmin,false);return ctx;},loadPolicy:async()=>({policy:{BRAND:{ADMIN:allowed}}})};
  const middleware=brandSewingMiddleware(db,gates);
  for(const path of ['/bank-ledger','/styles/7','/work-logs','/employees','/assignment-plan-progress','/invoices']){const res=response();await middleware({method:'GET',path,query:{orgId:2}},res,()=>assert.fail('private API reached'));assert.equal(res.statusCode,403);}
  for(const patch of [{employee:null},{employee:{...ctx.employee,orgId:3}},{employee:{...ctx.employee,status:'SUSPENDED'}},{organization:{...ctx.organization,subscription:{status:'SUSPENDED'}}}]){const original=ctx;ctx={...ctx,...patch};const res=response();await middleware({method:'GET',path:'/brand-sewing/orders',query:{orgId:2}},res,()=>assert.fail('invalid scope reached'));assert.equal(res.statusCode,403);ctx=original;}
  allowed=[];let res=response();await middleware({method:'GET',path:'/brand-sewing/orders',query:{orgId:2}},res,()=>assert.fail('saved denial ignored'));assert.equal(res.statusCode,403);allowed=['STYLE','ORDER'];
- db.systemSetting.findUnique=async()=>({value:{revision:1,subscribers:{BRAND:['STYLE']},industries:{}}});res=response();await middleware({method:'GET',path:'/brand-sewing/orders',query:{orgId:2}},res,()=>assert.fail('industry denial ignored'));assert.equal(res.statusCode,403);
+ db.systemSetting.findUnique=async()=>({value:{revision:1,subscribers:{BRAND:['STYLE']},industries:{}}});res=response();let continued=false;await middleware({method:'GET',path:'/brand-sewing/orders',query:{orgId:2}},res,()=>{continued=true;});assert.equal(continued,true,'archived menu masks do not override the saved ORDER grant');
 });
 
 test('order projection separates equal external IDs across manufacturers and strips all private data and wrong style owners',async()=>{

@@ -76,7 +76,7 @@ test('brand shipping follows its saved order permission and industry availabilit
  assert.equal(canAccessPath('/shipping',auth(['SHIPPING_REQUEST'])),true);
  assert.equal(canAccessPath('/shipping',auth(['STYLE'])),false);
  assert.equal(canAccessPath('/freight',auth(['ORDER'])),false);
- const unavailable=auth(['SHIPPING_REQUEST']);unavailable.accessProfile.industryMenuFeatures=['STYLE'];assert.equal(canAccessPath('/shipping',unavailable),false);
+ const unavailable=auth(['SHIPPING_REQUEST']);unavailable.accessProfile.industryMenuFeatures=['STYLE'];assert.equal(canAccessPath('/shipping',unavailable),true,'archived availability masks do not override a saved role grant');
  assert.equal(canAccessPath('/shipping',{isAuthenticated:true,accessProfile:{entryType:'SYSTEM',systemRole:'SYSTEM_ADMIN'}}),false);
 });
 

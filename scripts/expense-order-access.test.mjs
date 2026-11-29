@@ -39,12 +39,12 @@ test('accountant without ORDER can load payment request without forbidden order 
  assert.equal(result.loading.at(-1),false);
  assert.equal(result.data.length,1);
 });
-test('saved role and industry policy both control optional order candidates',async()=>{
+test('saved role controls optional order candidates independently of archived availability masks',async()=>{
  const allowed=await load({allowOrders:true});
  assert.equal(allowed.calls.some(path=>path.startsWith('/orders')),true);
  assert.deepEqual(Array.from(allowed.data[0].orders,row=>row.dbId),[42]);
  const unavailable=await load({allowOrders:true,industryAllows:false});
- assert.equal(unavailable.calls.some(path=>path.startsWith('/orders')),false);
+ assert.equal(unavailable.calls.some(path=>path.startsWith('/orders')),true);
 });
 test('editing without ORDER preserves existing order FK and reference snapshot',async()=>{
  const result=await load({editing:true});

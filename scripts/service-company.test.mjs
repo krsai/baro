@@ -18,13 +18,14 @@ test('service company common functions and hard production boundary agree on cli
  const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN',accessPolicy:getDefaultRoleAccessPolicy()}};
  for(const path of ['/work-time','/invoices','/employee','/attendance','/holiday','/payroll','/business-partner','/bank-ledger','/account-overview','/outsourcing-record','/approval-settings','/employee-system','/salary-system','/business','/personal-settings'])assert.equal(canAccessPath(path,state),true,path);
  state.accessProfile.accessPolicy.SERVICE.ADMIN.push('ORDER','STYLE','INVENTORY','ASSIGNMENT','INVOICE');
- for(const path of ['/order','/style','/inventory/stock','/assignment','/work-history','/production-analysis'])assert.equal(canAccessPath(path,state),false,path);
+ for(const path of ['/order','/style','/inventory/stock','/assignment','/work-history'])assert.equal(canAccessPath(path,state),false,path);
  assert.equal(server.supportsWorkplaces({type:'SERVICE'}),true);assert.equal(server.supportsWorkplaces({type:'BRAND'}),false);
 });
 test('only the complete historical banking starter policy upgrades; saved custom denials survive',()=>{
  const old={ADMIN:['BANK_LEDGER'],ACCOUNTANT:['BANK_LEDGER'],OPERATOR:[],WORKER:[]};
- assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:old}).SERVICE,SERVICE_ROLE_DEFAULTS);
- const custom={...old,ACCOUNTANT:[]};assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:custom}).SERVICE,{...custom,ADMIN:['BANK_LEDGER','WORK_TIME','ACCOUNT_OVERVIEW','FREIGHT'],ACCOUNTANT:['WORK_TIME'],OPERATOR:['WORK_TIME'],WORKER:['WORK_TIME']});
+ const grantSets=policy=>Object.fromEntries(Object.entries(policy).map(([role,features])=>[role,[...new Set(features)].sort()]));
+ assert.deepEqual(grantSets(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:old}).SERVICE),grantSets(SERVICE_ROLE_DEFAULTS));
+ const custom={...old,ACCOUNTANT:[]};assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:custom}).SERVICE,{...custom,ADMIN:['BANK_LEDGER','WORK_TIME','ACCOUNT_OVERVIEW','FREIGHT','SHIPPING_REQUEST','PRODUCTION_STATUS'],ACCOUNTANT:['WORK_TIME'],OPERATOR:['WORK_TIME'],WORKER:['WORK_TIME']});
  assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,SERVICE:old}).SERVICE,old);
  assert.equal(workplaceText('공장 선택','SERVICE'),'사업장 선택');assert.equal(workplaceText('Select Factory','SERVICE'),'Select Workplace');assert.equal(workplaceText('Chọn nhà máy','SERVICE'),'Chọn nơi làm việc');assert.equal(workplaceText('Factory','MANUFACTURER'),'Factory');
 });

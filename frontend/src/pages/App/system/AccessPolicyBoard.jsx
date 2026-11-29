@@ -1,12 +1,11 @@
-import useIndustryMenuPolicy from '../../../hooks/useIndustryMenuPolicy';
 import useNavigationOrder from '../../../hooks/useNavigationOrder';
 import {usePageDialogs} from '../../../components/PageDialogProvider';
 import {applyNavigationOrder,moveNavigationNode,navigationNodeId} from '../../../utils/navigationOrder.mjs';
-import {SERVICE_FEATURES} from '../../../utils/serviceCompany.mjs';
+import {codeDefinedMenuFeatures} from '../../../utils/industryMenuFeatures.mjs';
 import {ORG_ROLE_KEYS} from '../../../constants/organizationAccess';
 import {getStaticOptionLabel} from '../../../constants/staticOptionRegistry';
 import {fetchRoleAccessPolicy,saveRoleAccessPolicy} from '../../../utils/roleAccessPolicy';
-import {accessPolicyLayoutText,accessPolicyActionText} from '../../../constants/accessPolicyLayout';
+import {accessPolicyLayoutText} from '../../../constants/accessPolicyLayout';
 import {subscriberMenuBlueprint} from '../../../utils/subscriberMenus.mjs';
 import {companyMenuAccess} from '../../../utils/companyMenuAccess.mjs';
 import {subscribeWorkspaceDataChanged} from '../../../utils/workspaceDataEvents';
@@ -130,7 +129,7 @@ function ReorderRow({row,parentId,locked,onMove,children,...props}){
 function AccessPolicyBoard(){
  const {activeProfile}=useAuth(),{languageCode}=useLanguage(),{showNotification}=useAppActions();
  const allowed=activeProfile?.entryType==='SYSTEM'&&activeProfile?.systemRole==='SYSTEM_ADMIN';
- const menus=useIndustryMenuPolicy(allowed),blueprint=useMenuBlueprint();
+ const blueprint=useMenuBlueprint();
  const ordering=useNavigationOrder(allowed,activeProfile?.entryType,true);
  const dialogs=usePageDialogs();
  const t=subscriberAccessText[languageCode]||subscriberAccessText.en,layout=accessPolicyLayoutText[languageCode]||accessPolicyLayoutText.en;
@@ -146,7 +145,7 @@ function AccessPolicyBoard(){
  const rows=React.useMemo(()=>flattenMenuTree(tree),[tree]);
  const roles=Object.values(ORG_ROLE_KEYS);
  const labels=roles.map(role=>getStaticOptionLabel('orgRole',role,role,languageCode));
- const roleDirty=!!policy&&JSON.stringify(policy)!==JSON.stringify(original),dirty=menus.dirty||roleDirty||ordering.dirty;
+ const roleDirty=!!policy&&JSON.stringify(policy)!==JSON.stringify(original),dirty=roleDirty||ordering.dirty;
  roleState.current={dirty:roleDirty,saving};
  React.useEffect(()=>{
   if(!allowed)return;
@@ -156,8 +155,7 @@ function AccessPolicyBoard(){
   return()=>{unsubscribe();window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
  },[allowed,loadRoles]);
  useUnsavedChanges(dirty);
- const locked=menus.loading||ordering.loading||saving||!menus.loaded||!ordering.loaded||!policy||roleError;
- const actionText=accessPolicyActionText[languageCode]||accessPolicyActionText.en;
+ const locked=ordering.loading||saving||!ordering.loaded||!policy||roleError;
  const positionFor=row=>{
   const parent=row.depth===0?'root':row.id.split(':').slice(0,-1).join(':'),parentNode=rows.find(node=>node.id===parent);
   const parentId=row.depth===0?'root':navigationNodeId(parentNode||{}),siblings=row.depth===0?tree:parentNode?.children||[],index=siblings.findIndex(node=>node.id===row.id);
@@ -169,29 +167,26 @@ function AccessPolicyBoard(){
   ordering.setDraft(previous=>{let next=previous;const step=target>index?1:-1;for(let i=index;i!==target;i+=step)next=moveNavigationNode(applyNavigationOrder(tree,next),next,parentId,active.id,step);return next;});
  };
  const toggleRole=(type,features,role,checked)=>setPolicy(previous=>({...previous,[type]:{...previous[type],[role]:checked?[...new Set([...previous[type][role],...features])]:previous[type][role].filter(key=>!features.includes(key))}}));
- const save=async()=>{if(locked||!dirty)return;setSaving(true);try{if(ordering.dirty)await ordering.save();if(menus.dirty)await menus.save();if(roleDirty){const saved=toEditablePolicy(await saveRoleAccessPolicy(policy));setPolicy(saved);setOriginal(saved);}showNotification(layout.saved,'success');}catch{showNotification(layout.partial,'error');}finally{setSaving(false);}};
+ const save=async()=>{if(locked||!dirty)return;setSaving(true);try{if(ordering.dirty)await ordering.save();if(roleDirty){const saved=toEditablePolicy(await saveRoleAccessPolicy(policy));setPolicy(saved);setOriginal(saved);}showNotification(layout.saved,'success');}catch{showNotification(layout.partial,'error');}finally{setSaving(false);}};
  return <AppPageContainer title={getUiMessage('menu.accessPolicy','Access policy',languageCode)} titleActions={allowed?<Button variant="contained" disabled={locked||!dirty} onClick={save}>{layout.save}</Button>:null}>
  {!allowed?<Alert severity="error">{t.denied}</Alert>:<>
  {ordering.error&&<Alert severity="error" action={<Button onClick={async()=>{if(!ordering.dirty||await dialogs.confirm('',{purpose:'discard'}))ordering.reload({discard:true});}} disabled={saving}>{layout.reload}</Button>}>{t[ordering.error]}</Alert>}
- {menus.error&&<Alert severity="error" action={<Button onClick={menus.reload} disabled={saving}>{layout.reload}</Button>}>{t[menus.error]}</Alert>}
  {roleError&&<Alert severity="error" action={<Button onClick={loadRoles} disabled={saving}>{layout.reload}</Button>}>{t.failed}</Alert>}
  <DndContext sensors={sensors} accessibility={{screenReaderInstructions:{draggable:{ko:'드래그하거나 위·아래 방향키로 순서를 변경하세요.',en:'Drag or use the up and down arrow keys to reorder.',vi:'Kéo hoặc dùng phím mũi tên lên và xuống để đổi thứ tự.'}[languageCode]||'Drag or use the up and down arrow keys to reorder.'}}} collisionDetection={args=>closestCenter({...args,droppableContainers:args.droppableContainers.filter(item=>item.data.current?.parentId===args.active.data.current?.parentId)})} onDragStart={({active})=>setDragged(active.data.current.row)} onDragCancel={()=>setDragged(null)} onDragEnd={finishDrag}>
- <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="entry" size="small" stickyHeader sx={{minWidth:1100}}>
- <TableHead><TableRow><TableCell rowSpan={2}>{getUiMessage('accessPolicy.menuTree','Menu structure',languageCode)}</TableCell>{TYPES.map(type=><TableCell key={type} align="center" colSpan={5}>{type==='MANUFACTURER'?t.factory:t.logistics}</TableCell>)}</TableRow><TableRow>{TYPES.map(type=><React.Fragment key={type}><TableCell align="center">{layout.provided}</TableCell>{roles.map((role,index)=><TableCell key={role} align="center">{labels[index]}</TableCell>)}</React.Fragment>)}</TableRow></TableHead>
+ <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="entry" size="small" stickyHeader sx={{minWidth:900}}>
+ <TableHead><TableRow><TableCell rowSpan={2}>{getUiMessage('accessPolicy.menuTree','Menu structure',languageCode)}</TableCell>{TYPES.map(type=><TableCell key={type} align="center" colSpan={roles.length}>{type==='MANUFACTURER'?t.factory:t.logistics}</TableCell>)}</TableRow><TableRow>{TYPES.map(type=><React.Fragment key={type}>{roles.map((role,index)=><TableCell key={role} data-menu-role={type+':'+role} align="center" sx={index===0?{borderLeft:1,borderColor:'divider'}:undefined}>{labels[index]}</TableCell>)}</React.Fragment>)}</TableRow></TableHead>
  <TableBody>{rows.map(row=>{
  const position=positionFor(row),onMove=delta=>{if(!locked)ordering.setDraft(previous=>moveNavigationNode(tree,previous,position.parentId,navigationNodeId(row),delta));};
- if(row.type==='group')return <ReorderRow key={row.id} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-group={row.menuGroupKey} sx={{bgcolor:'action.hover'}}>{handle=><TableCell colSpan={11}><Typography variant="subtitle2" fontWeight={700}>{handle}{row.label}</Typography></TableCell>}</ReorderRow>;
+ if(row.type==='group')return <ReorderRow key={row.id} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-group={row.menuGroupKey} sx={{bgcolor:'action.hover'}}>{handle=><TableCell colSpan={1+TYPES.length*roles.length}><Typography variant="subtitle2" fontWeight={700}>{handle}{row.label}</Typography></TableCell>}</ReorderRow>;
  return <ReorderRow key={row.path} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-path={row.path}>{handle=><>
  <TableCell><Typography sx={{pl:row.depth*2}}>{handle}{row.label.replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').trim()}</Typography>{row.sharedAccess&&<Typography variant="caption" color="text.secondary" sx={{pl:row.depth*2}}>{layout.sharedPermission}: {rows.find(source=>source.path===row.sharedAccess.sourcePath)?.label||row.sharedAccess.sourcePath}</Typography>}</TableCell>
  {TYPES.map(type=>{
  const features=row.featureKeys;
- const supported=features.every(feature=>type==='SERVICE'?SERVICE_FEATURES.includes(feature):feature!=='FREIGHT');
- const enabled=supported&&(row.fixedAccess||features.every(feature=>menus.features(type).includes(feature)));
- const unavailable=!enabled||row.disabled||!!row.sharedAccess;
+ const supported=features.every(feature=>codeDefinedMenuFeatures(type).includes(feature));
+ const unavailable=row.disabled||!!row.sharedAccess;
  const industryLabel=type==='MANUFACTURER'?t.factory:t.logistics;
  return <React.Fragment key={type}>
- <TableCell align="center" data-menu-availability={type} sx={{borderLeft:1,borderColor:'divider'}}>{!supported||row.fixedAccess?<Typography variant="caption" color="text.secondary">{supported?actionText.always:layout.unsupported}</Typography>:<Checkbox size="small" checked={enabled} disabled={locked||row.disabled||!!row.sharedAccess} onChange={(_,checked)=>features.forEach(feature=>menus.toggle(type,feature,checked))} slotProps={{input:{'aria-label':industryLabel+' '+row.label+' '+layout.provided}}}/>}</TableCell>
- {roles.map((role,index)=><TableCell key={role} align="center">{!supported?<Typography variant="caption" color="text.disabled">—</Typography>:<Checkbox size="small" checked={(!row.sharedAccess||row.sharedAccess.roles.includes(role))&&(row.fixedAccess||features.every(feature=>policy?.[type]?.[role]?.includes(feature)))} disabled={locked||unavailable||row.fixedAccess||(role==='WORKER'&&features.some(feature=>(['FREIGHT','INVOICE','SHIPPING_REQUEST','ORDER_SHIPMENTS'].includes(feature)||type==='SERVICE'&&feature==='PRODUCTION_STATUS')))} onChange={(_,checked)=>toggleRole(type,features,role,checked)} slotProps={{input:{'aria-label':industryLabel+' '+row.label+' '+labels[index]}}}/>}</TableCell>)}
+ {roles.map((role,index)=><TableCell key={role} data-menu-role={type+':'+role} align="center" sx={index===0?{borderLeft:1,borderColor:'divider'}:undefined}>{!supported?<Typography variant="caption" color="text.disabled">—</Typography>:<Checkbox size="small" checked={(!row.sharedAccess||row.sharedAccess.roles.includes(role))&&(row.fixedAccess||features.every(feature=>policy?.[type]?.[role]?.includes(feature)))} disabled={locked||unavailable||row.fixedAccess||(role==='WORKER'&&features.some(feature=>(['FREIGHT','INVOICE','SHIPPING_REQUEST','ORDER_SHIPMENTS'].includes(feature)||type==='SERVICE'&&feature==='PRODUCTION_STATUS')))} onChange={(_,checked)=>toggleRole(type,features,role,checked)} slotProps={{input:{'aria-label':industryLabel+' '+row.label+' '+labels[index]}}}/>}</TableCell>)}
  </React.Fragment>;
  })}
  </>}</ReorderRow>;

@@ -1,6 +1,5 @@
 import {SERVICE_FEATURES} from './serviceCompany';
 import {createHttpError} from '../utils/http';
-import {retryEditTransaction} from '../utils/editRevision';
 
 export const INDUSTRY_MENU_KEY='INDUSTRY_MENU_POLICY:1';
 export const INDUSTRY_MENU_FEATURES=['INVENTORY_MATERIALS','INVENTORY_STOCK','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','PRODUCTION_STATUS','ORDER_SHIPMENTS','SHIPPING_REQUEST','APPROVAL_SETTINGS','WORK_TIME','FREIGHT','DASHBOARD','ORDER','INVOICE','BANK_LEDGER','ACCOUNT_OVERVIEW','STYLE','ST_REVIEW','SHIPMENT_REVIEW','ASSIGNMENT','PRODUCTION_PLAN','INVENTORY','ATTENDANCE','WORK_HISTORY','OUTSOURCING_RECORD','PAYROLL','REVENUE_FORECAST','REVENUE_ANALYSIS','BUSINESS','EMPLOYEE','EMPLOYEE_SYSTEM','SALARY_SYSTEM','CUSTOMER','OUTSOURCING_PARTNER','MATERIAL_SUPPLIER','LOGISTICS_PARTNER','PERMISSION','HOLIDAY'];
@@ -16,19 +15,12 @@ export async function readIndustryMenuPolicy(db:any){
  if(subscribers?.SERVICE&&!row?.value?.freightStatusSplit){const features=subscribers.SERVICE;if(features.includes('FREIGHT')&&!features.includes('PRODUCTION_STATUS'))features.push('PRODUCTION_STATUS');}
  return {...(row?.value?.freightStatusSplit?{freightStatusSplit:true}:{}),revision:row?.value?.revision??0,industries:row?.value?.industries??{},...(row?.value?.menuSplitVersion?{menuSplitVersion:row.value.menuSplitVersion}:{}),...(row?.value?.approvalSettingsSplit?{approvalSettingsSplit:true}:{}),...(row?.value?.fullScopeTypes?{fullScopeTypes:row.value.fullScopeTypes}:{}),...(row?.value?.subscribers?{subscribers}:{})};
 }
-export async function companyIndustryMenuFeatures(db:any,orgId:number,orgType:string){
- const policy=await readIndustryMenuPolicy(db);
- if(Object.hasOwn(policy.subscribers??{},orgType))return orgType==='BRAND'?policy.subscribers[orgType].filter((feature:string)=>['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST'].includes(feature)):policy.fullScopeTypes?.includes(orgType)?policy.subscribers[orgType]:[...new Set([...COMMON_MENU_FEATURES,...policy.subscribers[orgType]])];
- const classification=await db.partnerClassification.findUnique({where:{orgId_entityId:{orgId,entityId:orgId}},include:{industries:true}});
- const defaults=INDUSTRY_MENU_FEATURES.filter(feature=>orgType==='SERVICE'||feature!=='FREIGHT');
-
- const ids=(classification?.industries??[]).map((row:any)=>row.systemIndustryId);
- const selected=ids.length?ids.flatMap((id:number)=>policy.industries[String(id)]??defaults):defaults;
- if(orgType==='BRAND')return ['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST'].filter(feature=>selected.includes(feature)||['PRODUCTION_STATUS','SHIPPING_REQUEST'].includes(feature)&&selected.includes('ORDER'));
- const effective=[...new Set([...COMMON_MENU_FEATURES,...selected])];
- if(orgType==='SERVICE'&&effective.includes('FREIGHT')&&!policy.freightStatusSplit&&!effective.includes('PRODUCTION_STATUS'))effective.push('PRODUCTION_STATUS');
- for(const [target,source] of Object.entries(MENU_SPLIT_SOURCES))if(effective.includes(target==='SHIPPING_REQUEST'?(orgType==='SERVICE'?'FREIGHT':'CUSTOMER'):source)&&!effective.includes(target))effective.push(target);
- return effective;
+// Availability is developed in code. Archived SYSTEM toggles never override it.
+export async function companyIndustryMenuFeatures(_db:any,_orgId:number,orgType:string){
+ if(orgType==='SERVICE')return [...new Set(SERVICE_FEATURES)];
+ if(orgType==='MANUFACTURER')return INDUSTRY_MENU_FEATURES.filter(feature=>feature!=='FREIGHT');
+ if(orgType==='BRAND')return ['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST'];
+ return [];
 }
 export function industryMenuMiddleware(db:any,requireOrgRole:any,canAccess?:any){
  return async(req:any,res:any,next:any)=>{
@@ -43,25 +35,9 @@ export function industryMenuMiddleware(db:any,requireOrgRole:any,canAccess?:any)
   }catch(error){return next(error);}
  };
 }
-export async function saveIndustryMenuPolicy(db:any,input:any,email:string){
- if(!Number.isSafeInteger(input?.revision)||input.revision<0||!input.industries||typeof input.industries!=='object'||Array.isArray(input.industries))throw createHttpError(400,'INVALID_INDUSTRY_MENU_POLICY');
- const subscribers=input.subscribers;
- if(input.fullScopeTypes!==undefined&&(!Array.isArray(input.fullScopeTypes)||input.fullScopeTypes.some((type:string)=>!SUBSCRIBER_TYPES.includes(type))))throw createHttpError(400,'INVALID_INDUSTRY_MENU_POLICY');
- if(subscribers!==undefined&&(!subscribers||typeof subscribers!=='object'||Array.isArray(subscribers)||Object.entries(subscribers).some(([type,features]:any)=>!SUBSCRIBER_TYPES.includes(type)||!Array.isArray(features)||new Set(features).size!==features.length||features.some((feature:string)=>!INDUSTRY_MENU_FEATURES.includes(feature)||(type==='SERVICE'?!SERVICE_FEATURES.includes(feature):feature==='FREIGHT'))||(!input.fullScopeTypes?.includes(type)&&required.some(feature=>!features.includes(feature))))))throw createHttpError(400,'INVALID_INDUSTRY_MENU_POLICY');
- const entries=Object.entries(input.industries);
- if(entries.length>2000||entries.some(([id,features])=>!/^\d+$/.test(id)||String(Number(id))!==id||!Number.isSafeInteger(Number(id))||Number(id)<=0||!Array.isArray(features)||features.length>INDUSTRY_MENU_FEATURES.length||new Set(features).size!==features.length||features.some(feature=>!INDUSTRY_MENU_FEATURES.includes(feature))||required.some(feature=>!features.includes(feature))))throw createHttpError(400,'INVALID_INDUSTRY_MENU_POLICY');
- return retryEditTransaction(db,async(tx:any)=>{
-  const known=await tx.settingServiceDefault.findMany({where:{id:{in:entries.map(([id])=>Number(id))},partnerRoleId:{gt:0},code:{not:'GENERAL'}},select:{id:true}});
-  if(known.length!==entries.length)throw createHttpError(400,'INVALID_INDUSTRY_MENU_POLICY');
-  // Upsert takes the row lock even on the first concurrent configuration save.
-  await tx.systemSetting.upsert({where:{key:INDUSTRY_MENU_KEY},create:{key:INDUSTRY_MENU_KEY,value:{revision:0,industries:{}}},update:{}});
-  await tx.$queryRawUnsafe('SELECT key FROM "SystemSetting" WHERE key=$1 FOR UPDATE',INDUSTRY_MENU_KEY);
-  const current=await readIndustryMenuPolicy(tx);
-  if(current.revision!==input.revision)throw createHttpError(409,'INDUSTRY_MENU_POLICY_CHANGED');
-  const value={freightStatusSplit:true,...((input.fullScopeTypes??current.fullScopeTypes)?{fullScopeTypes:input.fullScopeTypes??current.fullScopeTypes}:{}),menuSplitVersion:19,approvalSettingsSplit:true,revision:current.revision+1,industries:Object.fromEntries(entries),...((subscribers??current.subscribers)?{subscribers:subscribers??current.subscribers}:{})};
-  await tx.systemSetting.update({where:{key:INDUSTRY_MENU_KEY},data:{value,updatedBy:email}});
-  return value;
- });
+// Retain the old setting and export for compatibility; writes are retired.
+export async function saveIndustryMenuPolicy(_db:any,_input:any,_email:string):Promise<never>{
+ throw createHttpError(410,'INDUSTRY_MENU_POLICY_RETIRED');
 }
 
 // Only business endpoints are gated. Shared catalogues and company identity
@@ -91,8 +67,7 @@ export function industryMenuApiFeature(path:string){
 export function registerIndustryMenuRoutes(app:any,db:any,gates:any){
  app.get('/system/industry-menu-policy',async(req:any,res:any)=>{
   if(!await gates.requireSystemAdmin(req,res))return;
-  const policy=await readIndustryMenuPolicy(db);
-  res.json({...policy,features:INDUSTRY_MENU_FEATURES,required,subscriberTypes:SUBSCRIBER_TYPES});
+  res.json({mode:'CODE_DEFINED',readOnly:true,features:INDUSTRY_MENU_FEATURES,subscriberTypes:SUBSCRIBER_TYPES,subscribers:Object.fromEntries(await Promise.all(SUBSCRIBER_TYPES.map(async type=>[type,await companyIndustryMenuFeatures(db,0,type)])))});
  });
  app.put('/system/industry-menu-policy',async(req:any,res:any)=>{
   const actor=await gates.requireSystemAdmin(req,res);if(!actor)return;

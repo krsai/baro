@@ -1,2 +1,9 @@
-// Shared administration, partners and finance menus stay under role permissions.
-export const INDUSTRY_SPECIFIC_FEATURES=['INVENTORY_MATERIALS','INVENTORY_STOCK','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','PRODUCTION_STATUS','ORDER_SHIPMENTS','SHIPPING_REQUEST','FREIGHT','ORDER','STYLE','ST_REVIEW','SHIPMENT_REVIEW','ASSIGNMENT','PRODUCTION_PLAN','INVENTORY','WORK_HISTORY','REVENUE_FORECAST','REVENUE_ANALYSIS'];
+import {getPolicyFeatures} from './roleAccessPolicyCore.mjs';
+import {SERVICE_FEATURES} from './serviceCompany.mjs';
+// Menu availability is defined by development, independently of stored role grants.
+export function codeDefinedMenuFeatures(orgType){
+ if(orgType==='SERVICE')return [...new Set(SERVICE_FEATURES)];
+ if(orgType==='MANUFACTURER')return getPolicyFeatures().filter(feature=>feature!=='FREIGHT');
+ if(orgType==='BRAND')return ['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST'];
+ return [];
+}
