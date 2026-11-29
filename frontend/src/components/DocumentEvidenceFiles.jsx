@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import EvidenceSplitUsage from './EvidenceSplitUsage';
 import EvidenceSourcePicker from './EvidenceSourcePicker';
-import {evidenceSplitText} from '../constants/evidenceSplit';
+import EvidenceInputAction from './EvidenceInputAction';
 import {Box,Button,Stack,TextField,Typography} from '@mui/material';
 import AppNotice from './AppNotice';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
@@ -9,7 +9,7 @@ import {nasEvidence,evidenceFileName,evidenceAttachmentText,readEvidenceFile,dow
 import DeleteActionButton from './DeleteActionButton';
 import {documentEvidenceText,normalizeEvidencePath} from '../utils/documentEvidence.mjs';
 
-export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader}){
+export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader,onOpenAppEvidence}){
  const t=documentEvidenceText[languageCode]||documentEvidenceText.en;
  const a=evidenceAttachmentText[languageCode]||evidenceAttachmentText.en;
  const [storage,setStorage]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0),[pending,setPending]=useState(null);
@@ -19,6 +19,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const input=useRef(),live=useRef(''),lock=useRef(false),values=useRef(value);values.current=value;
  const scope=String(orgId||'')+':'+String(purpose||''),generation=useRef({scope,revision:0});if(generation.current.scope!==scope)generation.current={scope,revision:generation.current.revision+1};live.current=scope+'#'+generation.current.revision;
  useEffect(()=>()=>{live.current='';},[]);
+ useEffect(()=>setPicker(false),[scope]);
  useEffect(()=>{setStorage(null);setPending(null);setError('');setBusy(false);lock.current=false;if(!orgId||!purpose||!onChange)return;let active=true;
   requestJSON('/evidence-attachments/status'+buildQueryString({orgId,purpose}),{skipCache:true}).then(result=>{if(active)setStorage(result);}).catch(()=>{if(active)setStorage({failed:true});});return()=>{active=false;};
  },[scope,retry,Boolean(onChange)]);
@@ -39,10 +40,9 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const download=async item=>{if(lock.current)return;const started=live.current;lock.current=started;setBusy(true);setError('');try{const file=await requestJSON('/evidence-attachments/'+item.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)downloadEvidenceFile(file);}catch{if(live.current===started)setError(a.failed);}finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}};
  const change=(index,patch)=>onChange(value.map((item,i)=>i===index?{...item,...patch}:item));
  const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{onChange&&<>
-   {orgId&&purpose&&<><input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><Button variant="outlined" disabled={disabled||busy||splitBusy||Boolean(pending)||!storage?.configured||value.length>=50} onClick={()=>input.current.click()}>{busy?a.uploading:a.attach}</Button>
+   {orgId&&purpose&&<><input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction scope={scope} languageCode={languageCode} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={onOpenAppEvidence||(purpose==='EXPENSE'?()=>setPicker(true):undefined)} onFile={()=>input.current.click()} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
     {!storage&&<Typography variant="caption">{a.loading}</Typography>}{storage&&!storage.configured&&!storage.failed&&<Typography variant="caption">{a.notConfigured}</Typography>}
     {storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
-   {purpose==='EXPENSE'&&<Button disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={()=>setPicker(true)}>{(evidenceSplitText[languageCode]||evidenceSplitText.en).load}</Button>}
   </>}</Stack>;
  return <>{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{(!renderHeader||value.length>0||error||picker)&&<Stack spacing={1.5} sx={{p:2,borderBottom:1,borderColor:'divider'}} data-document-evidence>
   {!renderHeader&&actions}
