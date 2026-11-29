@@ -12,15 +12,15 @@ const {readLedgerEdit}=require('../backend/dist/services/bankLedgerEdit');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {normalizeDocumentEvidence,storedDocumentEvidence}=require('../backend/dist/services/documentEvidence');
 
-test('document evidence freezes legacy originals and rejects new full paths',()=>{
+test('document evidence preserves historical originals and accepts explicit local paths',()=>{
  const legacy=[{details:{evidenceFile:'old.pdf',reference:'INV-1'}},{details:{evidenceFile:'old.pdf',reference:'INV-1'}}];
  const saved=storedDocumentEvidence({},legacy);assert.equal(saved.length,1);
  assert.deepEqual(normalizeDocumentEvidence(saved,saved),saved);
- assert.throws(()=>normalizeDocumentEvidence([{path:'X',reference:''}]),/LEGACY_EVIDENCE_READ_ONLY/);
+ assert.throws(()=>normalizeDocumentEvidence([{path:'X',reference:''}]),/LEDGER_FILE_REQUIRED/);
  for(const value of [[],[{...saved[0],path:'C:/Changed.pdf'}],[{...saved[0],reference:'Changed'}]])assert.throws(()=>normalizeDocumentEvidence(value,saved),/LEGACY_EVIDENCE_READ_ONLY/);
  const allocated=[{...saved[0],sourceId:randomUUID(),allocationAmount:'20'}];assert.deepEqual(normalizeDocumentEvidence(allocated,allocated),allocated);assert.throws(()=>normalizeDocumentEvidence([{...allocated[0],allocationAmount:'10'}],allocated),/LEGACY_EVIDENCE_READ_ONLY/);
  assert.equal(validDocumentEvidence(saved,saved),true);assert.equal(validDocumentEvidence(saved),false);assert.equal(validDocumentEvidence([],saved),false);
- for(const path of ['C:/receipt.pdf','\\\\server/share/file.pdf','/evidence/file.pdf','https://example.test/proof.pdf'])assert.throws(()=>normalizeDocumentEvidence([{path,reference:''}]),/LEGACY_EVIDENCE_READ_ONLY/);
+ for(const path of ['C:/receipt.pdf','\\\\server\\share\\file.pdf','/evidence/file.pdf','https://example.test/proof.pdf'])assert.deepEqual(normalizeDocumentEvidence([{path,reference:''}]),[{path,reference:''}]);
  assert.throws(()=>normalizeDocumentEvidence([saved[0],saved[0]],saved),/LEDGER_FILE_REQUIRED/);
  assert.deepEqual(storedDocumentEvidence({evidenceFiles:[]},legacy),[]);
 });
@@ -29,6 +29,7 @@ test('one approved ledger document owns multiple actual transactions and evidenc
  const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
  const bank=(extra={})=>({entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID(),...extra});
  const evidenceFiles=await Promise.all([readyEvidence(db,org,s.people.admin.id,'BANK_LEDGER'),readyEvidence(db,org,s.people.admin.id,'BANK_LEDGER')]);
+ evidenceFiles.push({path:'C:/Evidence/local.pdf',reference:'LOCAL-1'});
  const payload={documentVersion:1,evidenceFiles,schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank(),bank({amount:'20'})]};
  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}};
  const request=await requestChangeApproval(db,org,s.people.admin.id,input);

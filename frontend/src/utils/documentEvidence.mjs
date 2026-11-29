@@ -1,4 +1,4 @@
-import {evidenceReference} from './evidenceReference.mjs';
+import {evidenceReference,validEvidencePath} from './evidenceReference.mjs';
 import {nasEvidence} from './evidenceAttachments.mjs';
 export const documentEvidenceText={
  ko:{title:'증빙',add:'증빙 추가',remove:'증빙 제거',reference:'증빙 번호',path:'증빙 파일 전체 경로',required:'관리번호에 연결할 증빙의 전체 경로를 확인해 주세요.'},
@@ -18,6 +18,6 @@ export function validDocumentEvidence(items,previous=[]){
  if(previous.filter(item=>!nasEvidence(item)).some(item=>!items.some(next=>JSON.stringify(next)===JSON.stringify(item))))return false;
  const ids=items.filter(item=>item.sourceId).map(item=>item.sourceId);
  if(new Set(ids).size!==ids.length||items.some(item=>(item.sourceId!==undefined||item.allocationAmount!==undefined)&&(!/^[-\w]{8,80}$/.test(item.sourceId||'')||typeof item.allocationAmount!=='string'||!/^\d{1,20}(\.\d{1,4})?$/.test(item.allocationAmount)||!/[1-9]/.test(item.allocationAmount))))return false;
- return Array.isArray(items)&&items.length<=50&&new Set(items.map(item=>JSON.stringify(item))).size===items.length&&items.every(item=>(nasEvidence(item)&&item.path.length<=500||saved.has(JSON.stringify(item)))&&typeof item.reference==='string'&&item.reference.length<=500&&!/[\u0000-\u001f\u007f]/.test(item.reference));
+ return Array.isArray(items)&&items.length<=50&&new Set(items.map(item=>JSON.stringify(item))).size===items.length&&items.every(item=>(validEvidencePath(item.path)&&!item.sourceId||nasEvidence(item)&&item.path.length<=500||saved.has(JSON.stringify(item)))&&typeof item.reference==='string'&&item.reference.length<=500&&!/[\u0000-\u001f\u007f]/.test(item.reference));
 }
 export const normalizeEvidencePath=evidenceReference;

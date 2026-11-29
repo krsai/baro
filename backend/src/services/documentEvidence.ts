@@ -1,4 +1,4 @@
-import {evidenceReference} from '../utils/evidencePath';
+import {evidenceReference,validEvidencePath} from '../utils/evidencePath';
 import {createHttpError} from '../utils/http';
 
 export function evidenceDisplayFilename(value:unknown){
@@ -35,8 +35,8 @@ export function normalizeDocumentEvidence(value:any,previous:any[]=[]):any[]{
   if(retained.has(JSON.stringify(original)))return original;
   const entry={path:evidenceReference(item.path).trim(),reference:(item.reference||'').trim(),...split};
   const attachment=managedEvidencePath(entry.path);
-  if(!attachment)throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
-  if(entry.reference.length>500||/[\u0000-\u001f\u007f]/.test(entry.reference)||!attachment)throw createHttpError(400,'LEDGER_FILE_REQUIRED');
+  if(!attachment&&(!validEvidencePath(entry.path)||item.sourceId))throw createHttpError(400,'LEDGER_FILE_REQUIRED');
+  if(entry.reference.length>500||/[\u0000-\u001f\u007f]/.test(entry.reference))throw createHttpError(400,'LEDGER_FILE_REQUIRED');
   return entry;
  });
  if(new Set(result.map(item=>JSON.stringify(item))).size!==result.length)throw createHttpError(400,'LEDGER_FILE_REQUIRED');
