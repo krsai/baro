@@ -191,8 +191,9 @@ test('document and standalone-cost entry points resolve the saved form; item edi
   await db.save(body);
   const form=expenseEditorForm(await db.source());assert.equal(form.items.length,2);assert.equal(db.state().documents[0].currency,null);
   const firstId=form.items[0].itemId,secondId=form.items[1].itemId;
-  form.clientKey='edit-command-002';form.items[1].unitPrice='2.50';
+  form.clientKey='edit-command-002';form.items[1].unitPrice='2.50';delete form.evidenceFiles;
   await db.save(form,'cost',firstId);assert.equal(db.state().costs[1].id,secondId);assert.equal(db.state().costs[1].amount,'5');
+  assert.deepEqual(db.state().documents[0].evidenceFiles,body.evidenceFiles,'an omitted attachment field preserves the document evidence during item edits');
   await assert.rejects(db.save({...form,remark:'Changed retry'},'cost',firstId),/RETRY_MISMATCH/);
   const next=expenseEditorForm(await db.source());next.clientKey='edit-command-003';next.items=next.items.slice(1);
   await db.save(next,'request','1');assert.equal(db.state().costs.length,1);assert.equal(db.state().costs[0].id,secondId);
