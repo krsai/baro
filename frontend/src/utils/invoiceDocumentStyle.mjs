@@ -4,9 +4,9 @@ export const invoiceDocumentCss = `
 .invoice-sheet *{box-sizing:border-box}
 .invoice-sheet .invoice-heading{font-size:21px;font-weight:700;letter-spacing:1px;margin:0;padding:0 0 16px;line-height:1.4}
 .invoice-sheet .invoice-metadata{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 20px}
-.invoice-sheet .invoice-document-top{display:flex;justify-content:space-between;align-items:center;gap:24px;border-bottom:2px solid #182b3d;padding-bottom:12px}
+.invoice-sheet .invoice-document-top{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;border-bottom:2px solid #182b3d;padding-bottom:12px}
 .invoice-sheet .invoice-document-top .invoice-heading{padding:0}
-.invoice-sheet .invoice-document-identifiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;width:60%;max-width:560px;min-width:0}
+.invoice-sheet .invoice-document-identifiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;width:60%;max-width:560px;min-width:0;padding-top:8px}
 .invoice-sheet .invoice-document-identifiers.invoice-document-date-only{grid-template-columns:minmax(0,1fr);width:270px;max-width:100%}
 .invoice-sheet .invoice-party-identity{grid-column:1/-1;display:flex;gap:16px;align-items:end}
 .invoice-sheet .invoice-party-identity .invoice-cell:first-child:not(:last-child){width:110px;flex-shrink:0}
@@ -111,7 +111,7 @@ html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print .invoice-stamp strong{font-size:11px;color:#182b3d}
 .invoice-print .invoice-signing-space{height:36mm;flex-shrink:0}
 .invoice-print .invoice-stamp>p{border-top:1px solid #94a3b8;padding-top:6px}
-.invoice-print .invoice-brand{display:flex;align-items:center;gap:16px;min-width:0}
+.invoice-print .invoice-brand{display:flex;align-items:flex-start;gap:16px;min-width:0}
 .invoice-print .invoice-logo{display:block;width:30mm;height:16mm;object-fit:contain;object-position:left center}
 .invoice-print .invoice-settlement{margin-bottom:8px}
 .invoice-print .invoice-amount-row{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
