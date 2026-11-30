@@ -62,7 +62,7 @@ export async function savePartnerContacts(tx:any,orgId:number,entityId:number,ac
   const text=(value as string).trim();
   if(key==='address'&&text!==current?.data?.address&&(/[\r\n]/.test(text)||[...text].some(char=>/\p{L}/u.test(char)&&!/\p{Script=Latin}/u.test(char))))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED');
   if(key==='name'&&!text)throw createHttpError(400,'PARTNER_CONTACT_INVALID');
-  data[key]=partnerNameKeys.includes(key)?normalizeTextValue(text,namePolicy):key==='address'&&text!==current?.data?.address?normalizeStoredAddress(text):key==='contactName'?normalizeTextField(text,key):text;
+  data[key]=partnerNameKeys.includes(key)?normalizeTextValue(text,namePolicy):key==='address'?normalizeStoredAddress(text):key==='contactName'?normalizeTextField(text,key):text;
  }
  if(input.baseMode==='DEFAULT'&&input.defaultRevision!==undefined&&input.defaultRevision!==profile.contactDefaultRevision)throw createHttpError(409,'PARTNER_CONTACT_CHANGED');
  const mode=input.mode||(Object.values(input.patch).some(value=>value!==null)?'LOCAL':profile.contactMode);

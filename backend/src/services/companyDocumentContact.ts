@@ -13,10 +13,10 @@ export function companyDocumentContactUpdate(input:any,current:any){
   const value=input[key];
   if(value!==null&&(typeof value!=='string'||value.length>max&&value!==current[key]))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_INVALID');
   const text=typeof value==='string'?value.trim():null;
-  // Existing text is preserved until the user explicitly changes that field.
+  // Keep legacy language valid; an explicitly saved address still uses canonical casing.
   if(['representative','address'].includes(key)&&text&&text!==(current[key]??'')&&[...text].some(char=>/\p{L}/u.test(char)&&!/\p{Script=Latin}/u.test(char)))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED');
   if(key==='address'&&text&&text!==(current[key]??'')&&/[\r\n]/.test(text))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_INVALID');
-  result[key]=['address','representative'].includes(key)&&text&&text!==(current[key]??'')?normalizeTextField(text,key):text||null;
+  result[key]=text&&(key==='address'||key==='representative'&&text!==(current[key]??''))?normalizeTextField(text,key):text||null;
  }
  return result;
 }

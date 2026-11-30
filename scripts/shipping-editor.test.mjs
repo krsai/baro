@@ -58,9 +58,9 @@ test('real company/customer-scoped presets, FK guards, soft deletion, audit and 
   await assert.rejects(saveShippingPreset(db,scope,{...input,customerId:other.id,version:1}),/SHIPPING_NOT_FOUND/);
   await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingPreset" SET "customerId"=$1,version=version+1 WHERE id=$2',other.id,id),/SHIPPING_CHANGED/);
   const location={id:randomUUID(),customerId:s.vendor.id,kind:'LOCATION',label:'BARO warehouse',data:{address:'Hanoi warehouse'}};
-  await saveShippingPreset(db,scope,location);assert.equal((await listShippingPresets(db,scope,s.vendor.id,'LOCATION'))[0].data.address,'Hanoi warehouse');
+  await saveShippingPreset(db,scope,{...location,data:{address:'HANOI WAREHOUSE'}});assert.equal((await listShippingPresets(db,scope,s.vendor.id,'LOCATION'))[0].data.address,'Hanoi Warehouse');
   const updatedLocation=await saveShippingPreset(db,scope,{...location,version:1,label:'Main warehouse',data:{address:'Hanoi warehouse',contactName:'Kim',phone:'+84 123',privateCost:'secret'}});
-  assert.equal(updatedLocation.version,2);assert.deepEqual(updatedLocation.data,{address:'Hanoi warehouse',contactName:'Kim',phone:'+84 123'});
+  assert.equal(updatedLocation.version,2);assert.deepEqual(updatedLocation.data,{address:'Hanoi Warehouse',contactName:'Kim',phone:'+84 123'});
   assert.equal((await saveShippingPreset(db,scope,{...location,version:1,label:'Main warehouse',data:updatedLocation.data})).version,2,'same payload retry is idempotent');
   await assert.rejects(saveShippingPreset(db,scope,{...location,version:1,data:{address:'Stale update'}}),/SHIPPING_CHANGED/);
   await assert.rejects(saveShippingPreset(db,scope,{...location,version:2,data:{address:'Warehouse',phone:123}}),/SHIPPING_INVALID/);

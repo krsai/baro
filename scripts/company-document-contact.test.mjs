@@ -20,6 +20,18 @@ test('document contacts use the business master, validate explicit English edits
  const legacy={address:'12 Legacy Street'};assert.equal(companyDocumentContactUpdate({address:legacy.address},legacy).address,legacy.address);assert.equal(companyDocumentContactUpdate({address:'14 New Street'},legacy).address,'14 New Street');
  assert.equal(companyInvoiceParty({name:'DEX LOGIS',representative:'John Smith'}).contactName,'John Smith');
 });
+
+test('explicit address saves canonicalize uppercase source text and consumers read it verbatim',()=>{
+ const address='26-3, EONJU-RO 170-GIL, GANGNAM-GU, SEOUL, REPUBLIC OF KOREA';
+ const current={name:'DEX LOGIS',address};
+ const saved=companyDocumentContactUpdate({address},current);
+ assert.equal(saved.address,'26-3, Eonju-Ro 170-Gil, Gangnam-Gu, Seoul, Republic Of Korea');
+ assert.deepEqual(companyDocumentContactUpdate({phone:'123'},current),{phone:'123'});
+ assert.equal(companyDocumentContact(current).address,address);
+ assert.equal(companyInvoiceParty(current).address,address);
+ assert.equal(companyDocumentContact({...current,...saved}).address,saved.address);
+ assert.equal(companyInvoiceParty({...current,...saved}).address,saved.address);
+});
 test('shipping, order invoices and general invoices read the same independent company document contact',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),contact={representative:'John Smith',phone:'+84 123',email:'documents@example.test',address:'12 Main Street, Hanoi'};
