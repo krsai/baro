@@ -23,6 +23,10 @@ try{
   }
   const code=ledger.locator('[data-ledger-code-summary]').first(),expected=lang==='ko'?'EMBV \uC678 2\uAC74':lang==='vi'?'EMBV v\u00E0 2 m\u1EE5c kh\u00E1c':'EMBV + 2 more';assert.equal(await code.textContent(),expected);
   const codeFit=await code.evaluate(el=>{const cell=el.closest('td'),range=document.createRange();range.selectNodeContents(el);const text=range.getBoundingClientRect(),box=cell.getBoundingClientRect(),style=getComputedStyle(cell);return {full:cell.scrollWidth<=cell.clientWidth+1,left:text.left>=box.left+parseFloat(style.paddingLeft)-1,right:text.right<=box.right-parseFloat(style.paddingRight)+1,ellipsis:style.textOverflow==='ellipsis'};});assert.ok(codeFit.full&&codeFit.left&&codeFit.right&&!codeFit.ellipsis,JSON.stringify({lang,width,theme,...codeFit}));
+  const currency=ledger.locator('[data-ledger-currency]');
+  for(const cell of await currency.evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,title:node.title,whiteSpace:getComputedStyle(node).whiteSpace,overflow:getComputedStyle(node).overflow,textOverflow:getComputedStyle(node).textOverflow,height:node.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(node).lineHeight)})))){
+   assert.equal(cell.title,cell.text);assert.equal(cell.whiteSpace,'nowrap');assert.equal(cell.overflow,'hidden');assert.equal(cell.textOverflow,'ellipsis');assert.ok(cell.height<=cell.lineHeight+1,'currency heading and values never wrap vertically');
+  }
   const names=ledger.locator('[data-ledger-name]');assert.equal(await names.first().getAttribute('title'),'Alexandria Nguyen');
   const nameStyle=await names.first().evaluate(el=>({whiteSpace:getComputedStyle(el).whiteSpace,overflow:getComputedStyle(el).textOverflow,client:el.clientWidth,scroll:el.scrollWidth}));assert.equal(nameStyle.whiteSpace,'nowrap');assert.equal(nameStyle.overflow,'ellipsis');
   const heights=await ledger.locator('tbody tr').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<2,'long names do not increase row heights');
