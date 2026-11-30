@@ -16,9 +16,8 @@ export default function OrderShipmentGrid({data,text:t,languageCode,values,onCha
   <TableCell sx={{whiteSpace:'nowrap'}}>{row.style?.code||row.style?.name||'—'}</TableCell><TableCell>{shipmentLabel(row.color,languageCode)}</TableCell><TableCell>{t[row.gender]||row.gender||'—'}</TableCell>
   {sizes.map(size=>{const cell=cells.get(row.itemId+':'+size);if(!cell)return <TableCell key={size}>—</TableCell>;const key=shipmentCellKey(cell);return <TableCell key={size} align="right" sx={{minWidth:125}}><Stack spacing={.5}>
    {onChange?<TextField size="small" value={values[key]??''} placeholder={String(cell.remaining)} disabled={disabled} onChange={event=>onChange(key,event.target.value)} inputProps={{inputMode:'numeric',pattern:'[0-9]*','aria-label':[row.style?.code,shipmentLabel(row.color,languageCode),t[row.gender]||row.gender,size,t.current].filter(Boolean).join(' ')}}/>:<Typography variant="body2">{t.shipped}: {shipmentNumber(cell.shipped)}</Typography>}
-   <Typography variant="caption" color="text.secondary">{t.ordered}: {shipmentNumber(cell.ordered)} / {t.remaining}: {shipmentNumber(cell.remaining)}</Typography>
-   {onChange&&<Typography variant="caption" color="text.secondary">{t.shipped}: {shipmentNumber(cell.shipped)}</Typography>}
-   {cell.excess>0&&<Typography variant="caption" color="warning.main">{t.excess}: {shipmentNumber(cell.excess)}</Typography>}
+   <Typography variant="caption" color="text.secondary">{!onChange&&<>{t.ordered}: {shipmentNumber(cell.ordered)} / </>}{t.remaining}: {shipmentNumber(cell.remaining)}</Typography>
+   {!onChange&&cell.excess>0&&<Typography variant="caption" color="warning.main">{t.excess}: {shipmentNumber(cell.excess)}</Typography>}
   </Stack></TableCell>;})}
  </TableRow>)}</TableBody></Table></OrderItemsTableContainer>;
 }

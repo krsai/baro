@@ -1,6 +1,6 @@
 export const orderShipmentText={
  "ko": {
-  "title": "출고 관리",
+  "title": "출고 등록",
   "summary": "출고 현황",
   "ordered": "주문 수량",
   "shipped": "누적 출고",
@@ -38,7 +38,7 @@ export const orderShipmentText={
   "U": "공용"
  },
  "en": {
-  "title": "Order Shipments",
+  "title": "Register Shipment",
   "summary": "Shipment Status",
   "ordered": "Ordered",
   "shipped": "Shipped",
@@ -76,7 +76,7 @@ export const orderShipmentText={
   "U": "Unisex"
  },
  "vi": {
-  "title": "Quản Lý Xuất Hàng",
+  "title": "Đăng Ký Xuất Hàng",
   "summary": "Tình Hình Xuất Hàng",
   "ordered": "Số Đặt Hàng",
   "shipped": "Đã Xuất",

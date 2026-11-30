@@ -8,7 +8,7 @@ import LocalizedDateField from '../../components/LocalizedDateField';
 import SaveButton from '../../components/SaveButton';
 import TableStatusRow from '../../components/TableStatusRow';
 import OrderShipmentGrid,{shipmentCellKey,shipmentLabel,shipmentNumber} from '../../components/OrderShipmentGrid';
-import {ShipmentTotals} from '../../components/OrderShipmentSummary';
+import OrderShipmentSummary,{ShipmentTotals} from '../../components/OrderShipmentSummary';
 import {useAuth} from '../../context/AuthContext';
 import {useLanguage} from '../../context/LanguageContext';
 import {useAppActions} from '../../context/AppContext';
@@ -25,6 +25,7 @@ function ShipmentWorkspace({orgId,orderId}){
  const t=orderShipmentText[languageCode]||orderShipmentText.en;
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const [values,setValues]=useState({}),[date,setDate]=useState(today),[remark,setRemark]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[dialog,setDialog]=useState(null);
+ const [summaryOpen,setSummaryOpen]=useState(false);
  const baselineDate=useRef(date);
  const lock=useRef(false),pending=useRef(null),live=useRef(true);
  const dirty=Object.values(values).some(value=>value!=='')||remark!==''||date!==baselineDate.current;
@@ -53,7 +54,7 @@ function ShipmentWorkspace({orgId,orderId}){
  };
  const locked=loading||busy||uncertain;
  const over=data?.cells.some(cell=>Number(values[shipmentCellKey(cell)]||0)>cell.remaining);
- return <AppPageContainer title={data?data.order.orderNumber+' / '+t.title:t.title} titleActions={<Stack direction="row" spacing={1}><Button disabled={busy||uncertain} onClick={()=>navigateToPath('/order')}>{t.back}</Button><SaveButton onClick={submit} disabled={loading||!data?.cells?.length||!Object.values(values).some(value=>Number(value)>0)||!!dialog} loading={busy}>{uncertain?t.retry:t.register}</SaveButton></Stack>}>
+ return <AppPageContainer title={data?data.order.orderNumber+' / '+t.title:t.title} titleActions={<Stack direction="row" spacing={1}><Button disabled={loading||!data||busy||uncertain||!!dialog} onClick={()=>setSummaryOpen(true)}>{t.summary}</Button><Button disabled={busy||uncertain} onClick={()=>navigateToPath('/order')}>{t.back}</Button><SaveButton onClick={submit} disabled={loading||!data?.cells?.length||!Object.values(values).some(value=>Number(value)>0)||!!dialog} loading={busy}>{uncertain?t.retry:t.register}</SaveButton></Stack>}>
   <Stack spacing={2}>{loading&&<LinearProgress/>}{error&&<Alert severity="error" action={!busy&&!uncertain&&<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{error}</Alert>}
    {data&&<><Stack direction="row" spacing={2}><Typography variant="h6">{data.order.orderNumber}</Typography><Typography>{shipmentLabel(data.order.customerOrg,languageCode)}</Typography></Stack><ShipmentTotals data={data} text={t}/>
     <Paper variant="outlined" sx={{overflow:'hidden'}}><Stack direction={{xs:'column',sm:'row'}} spacing={2} sx={{p:2}}><LocalizedDateField label={t.date} value={date} disabled={locked} onChange={event=>edit(()=>setDate(event.target.value))}/><TextField label={t.remark} value={remark} disabled={locked} onChange={event=>edit(()=>setRemark(event.target.value))} inputProps={{maxLength:2000}} sx={{flex:1}}/><Typography>{t.current}: {shipmentNumber(Object.values(values).reduce((sum,value)=>sum+(Number(value)||0),0))}</Typography></Stack>
@@ -63,6 +64,7 @@ function ShipmentWorkspace({orgId,orderId}){
     <Paper variant="outlined"><Typography variant="h6" sx={{p:2}}>{t.history}</Typography><TableContainer><Table size="small" data-table-kind="records"><TableHead><TableRow>{[t.status,t.date,t.current,t.total,t.remark,t.by,t.cancelShipment].map((label,i)=><TableCell key={i}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{data.shipments.map(shipment=><TableRow key={shipment.id}><TableCell><Chip size="small" label={shipment.cancelledAt?t.cancelled:t.active}/></TableCell><TableCell>{shipment.shipmentDate}</TableCell><TableCell>{shipment.lines.map((cell,i)=><Typography key={i} variant="body2">{cell.style?.code} · {shipmentLabel(cell.color,languageCode)} · {t[cell.gender]||cell.gender} · {cell.size}: {shipmentNumber(cell.quantity)}</Typography>)}</TableCell><TableCell align="right">{shipmentNumber(shipment.lines.reduce((sum,cell)=>sum+cell.quantity,0))}</TableCell><TableCell>{shipment.remark}{shipment.cancelledAt&&<Typography>{shipment.cancellationReason}</Typography>}</TableCell><TableCell>{shipment.createdByName}</TableCell><TableCell>{!shipment.cancelledAt&&<Button color="error" disabled={locked||dirty} onClick={()=>setDialog({shipment,reason:''})}>{t.cancelShipment}</Button>}</TableCell></TableRow>)}{!data.shipments.length&&<TableStatusRow colSpan={7} languageCode={languageCode} state="empty"/>}</TableBody></Table></TableContainer></Paper>
    </>}
   </Stack>
+  <Dialog open={summaryOpen} onClose={()=>setSummaryOpen(false)} fullWidth maxWidth="xl"><DialogTitle>{t.summary}</DialogTitle><DialogContent>{summaryOpen&&<OrderShipmentSummary orgId={orgId} orderId={orderId} onRegister={()=>setSummaryOpen(false)}/>}</DialogContent><DialogActions><Button onClick={()=>setSummaryOpen(false)}>{t.cancel}</Button></DialogActions></Dialog>
   <Dialog open={!!dialog} onClose={()=>{if(!busy&&!uncertain)setDialog(null);}} fullWidth maxWidth="sm"><DialogTitle>{t.cancelTitle}</DialogTitle><DialogContent>{error&&<Alert severity="error">{error}</Alert>}<TextField fullWidth autoFocus required label={t.reason} value={dialog?.reason||''} disabled={busy||uncertain} onChange={event=>setDialog(old=>({...old,reason:event.target.value}))} inputProps={{maxLength:1000}}/></DialogContent><DialogActions><SaveButton onClick={cancel} loading={busy} disabled={!dialog?.reason.trim()}>{uncertain?t.retry:t.confirm}</SaveButton></DialogActions></Dialog>
  </AppPageContainer>;
 }
