@@ -12,7 +12,7 @@
 
 ## 다음 실행 순서
 
-- [ ] 운송 BL 편집의 운영 배포·사용자 인수: Master+House의 캐리어 검색 지정·House 실화주 유지, Master 로고 제거, 공통 당사자 검색, 초안 중복 추가 차단과 탭 왕복 초안 보존을 실제 계정으로 확인한다. 신규 migration은 없다. 별도 기존 `freight-jobs-browser.test.mjs`의 Shipping Request 버튼 조회 기대값을 현재 UI와 대조해야 하며 전체 운송 회귀 통과는 미확인이다.
+- [ ] 운송 BL 편집의 운영 배포·사용자 인수: One Master의 실제 당사자 원문 이름·주소·연락처 복사와 개인 PARTY 대문자 재변환 차단, BL ETD/ETA 입력 제거, Master+House의 캐리어 검색 지정·House 실화주 유지, Master 로고 제거, 공통 당사자 검색, 초안 중복 추가 차단과 탭 왕복 초안 보존을 실제 계정으로 확인한다. 신규 migration은 없다. 별도 기존 `freight-jobs-browser.test.mjs`의 Shipping Request 버튼 조회 기대값을 현재 UI와 대조해야 하며 전체 운송 회귀 통과는 미확인이다.
 
 
 - [ ] 현재 우선 작업 — NAS AI 앱 연결·비고 3개 언어 번역의 운영 반영/인수: `20261130030000_local_ai_remarks` 공통 migration·preflight 및 앱 배포 확인 → 회사 ADMIN의 앱 설정에서 연결 키 발급 → NAS connector 설치/회사별 전용 설정 → 최근 NAS 응답 및 연결 번역 시험 결과 확인. 이후 새 비용신청·발행 청구서·최종 반영 입출금의 원문/KO·EN·VI 별도 저장·실패 재시도·회사 격리·수정 전 결과 차단을 실제 확인한다. DS218+의 Ollama 및 `qwen2.5:0.5b` 짧은 ETA 응답은 사용자 화면으로 확인했으나 앱 연결은 아직 미확인이다. 청구 초안 및 결재 대기 중 입출금 번역은 현재 연결 대상이 아니며 추가 적용은 별도 후속 범위다.

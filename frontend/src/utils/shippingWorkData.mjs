@@ -16,11 +16,12 @@ export function shippingPackageTotals(rows){
  return {quantity:String(quantity),cbm:`${rounded/10000n}.${String(rounded%10000n).padStart(4,'0')}`};
 }
 export function shippingWorkValues(job){
- const d=shippingWorkData(job.data),result={};
+ const d=shippingWorkData(job.data||{}),result={};
  for(const key of ['assigneeId','vessel','voyage','etd','eta',...workFields])result[key]=d[key]??(key==='assigneeId'?null:['quantity','weightKg','cbm'].includes(key)?'0':key==='unit'?'PKG':'');
- for(const role of ['shipper','consignee','notify'])if(!Object.hasOwn(job.data.workDetails||{},role)){
+ for(const role of ['shipper','consignee','notify'])if(!Object.hasOwn(job.data?.workDetails||{},role)){
   const actual=role==='notify'&&d.notifySameAsConsignee?'consignee':role,p=d[actual+'Party'];
+  if(actual!==role&&Object.hasOwn(job.data?.workDetails||{},actual)){result[role]=d[actual]||'';continue;}
   result[role]=p?[p.name,p.address,[p.contactName,p.phone,p.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):d[actual]||'';
  }
- result.customerId=job.customerId??job.data.customer?.id??null;result.containers=d.containers||[];result.packages=d.packages||[];return result;
+ result.customerId=job.customerId??job.data?.customer?.id??null;result.containers=d.containers||[];result.packages=d.packages||[];return result;
 }

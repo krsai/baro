@@ -57,6 +57,9 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
  const normalizedKey=fieldKey(key);
  if(protectedTrees.has(normalizedKey)||/snapshots?$/.test(normalizedKey)||['contactdefaults','contactlocal','contactbase','contactoverrides','rawrow','originalrow','rawcells','sourcerow'].includes(normalizedKey))return value;
  // Existing selected source records carry their saved spelling into new work.
+ // Shipping party/address-book values have already been authored at their source.
+ // A private PARTY has no Organization ID; that is not permission to re-case it.
+ if(['shipperparty','consigneeparty','notifyparty'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0])&&value&&typeof value==='object'&&!Array.isArray(value))return value;
  if(referenceContainers.has(normalizedKey)&&value&&typeof value==='object'&&!Array.isArray(value)&&hasSourceId(value.id))return value;
  if(typeof value==='string'){
   if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination'].includes(normalizedKey))return value;

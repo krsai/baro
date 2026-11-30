@@ -51,7 +51,10 @@ export function sharedBillSource(job:any){
  result.billTo=d.billTo||d.customer?.name||'';
  for(const role of ['shipper','consignee','notify']){
   const actual=role==='notify'&&d.notifySameAsConsignee?'consignee':role;
-  if(!Object.hasOwn(job.data?.workDetails||{},role)&&d[actual+'Party'])result[role]=partyBlock(d[actual+'Party']);
+  if(!Object.hasOwn(job.data?.workDetails||{},role)){
+   if(actual!==role&&Object.hasOwn(job.data?.workDetails||{},actual))result[role]=copy(d[actual]||'');
+   else if(d[actual+'Party'])result[role]=partyBlock(d[actual+'Party']);
+  }
  }
  if(job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)){
   result.origin=job.billPorts?.origin||billPortLabel(d.routeLocations?.ORIGIN_TERMINAL||d.originPortCode||d.origin||'',d.originPortCode);

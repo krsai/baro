@@ -1,23 +1,17 @@
 import {billPortLabel} from './billPortLabel.mjs';
-import {shippingWorkData} from './shippingWorkData.mjs';
+import {shippingWorkData,shippingWorkValues} from './shippingWorkData.mjs';
 export const billFields=['shipper','consignee','notify','deliveryAgent','vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','etd','eta','issueDate','issuePlace','marks','cargo','quantity','unit','weightKg','cbm','cbmFormula','freightTerms','billTo','incoterms','preCarriage','finalDestination','totalPackagesWords','revenueTons','rate','ratePer','prepaid','collect','freightPayableAt','originalCount','onBoardDate','releaseType','surrenderStatus','surrenderRequestedAt','surrenderConfirmedAt','surrenderReference','surrenderReason','logoDataUrl'];
 export const requiresBillHierarchy=job=>job?.service!=='EXPRESS'&&['SEA','AIR'].includes(job?.mode);
-export const usesForwarderParties=(job,bill)=>bill.kind==='MASTER'&&(bill.partyMode==='FORWARDER'||job.bills?.some(row=>row.kind==='HOUSE'&&!row.deletedAt));
+export const usesForwarderParties=(job,bill)=>bill.kind==='MASTER'&&(bill.partyMode==='FORWARDER'||bill.partyMode!=='DIRECT'&&job.bills?.some(row=>row.kind==='HOUSE'&&!row.deletedAt));
 const routeFields=['vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','etd','eta'];
 export function initialBillData(job,bill,parent,forwarder){
  if(bill.version){const containers=shippingWorkData(job.data||{}).containers;return {...bill.data,...(bill.data?.containers===undefined&&containers&&!(bill.kind==='MASTER'&&bill.linkedJobCount>1)?{containers:structuredClone(containers)}:{})};}
- const source=shippingWorkData(job.data||{}),result=Object.fromEntries(billFields.map(key=>[key,String(source[key]??(['quantity','weightKg','cbm'].includes(key)?'0':key==='unit'?'PKG':''))]));
+ const source={...shippingWorkData(job.data||{}),...shippingWorkValues(job)},result=Object.fromEntries(billFields.map(key=>[key,String(source[key]??(['quantity','weightKg','cbm'].includes(key)?'0':key==='unit'?'PKG':''))]));
  if(job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)){
   result.origin=job.billPorts?.origin||billPortLabel(source.routeLocations?.ORIGIN_TERMINAL||source.originPortCode||source.origin||'',source.originPortCode);
   result.destination=job.billPorts?.destination||billPortLabel(source.routeLocations?.DESTINATION_TERMINAL||source.destinationPortCode||source.destination||'',source.destinationPortCode);
   result.placeOfReceipt=String(source.placeOfReceipt||source.origin||'');
   result.placeOfDelivery=String(source.placeOfDelivery||source.destination||'');
- }
- for(const role of ['shipper','consignee','notify']){
-  const party=source[(role==='notify'&&source.notifySameAsConsignee?'consignee':role)+'Party'];
-  if(Object.hasOwn(job.data.workDetails||{},role))continue;
-  if(party)result[role]=[party.name,party.address,[party.contactName,party.phone,party.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n');
-  else if(role==='notify'&&source.notifySameAsConsignee)result.notify=String(source.consignee||'');
  }
  result.billTo=source.billTo||source.customer?.name||'';
  result.containers=structuredClone(source.containers||[]);
