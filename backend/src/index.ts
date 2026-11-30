@@ -1,5 +1,6 @@
 import {upgradeIndependentMenuPolicy} from './services/independentMenuAccess';
 import {registerEvidenceAttachmentRoutes} from './services/evidenceAttachments';
+import {registerLocalAiWorkerRoutes,registerLocalAiRemarkRoutes} from './services/localAiRemarks';
 import {registerEmployeeFeedbackRoutes} from './services/employeeFeedback';
 import {registerFeedbackAutomationRoutes,startFeedbackAutomation} from './services/employeeFeedbackAutomation';
 import {registerTaskReportRoutes} from './services/taskReports';
@@ -226,6 +227,7 @@ const JSON_BODY_LIMIT =
   String(process.env.JSON_BODY_LIMIT || "10mb").trim() || "10mb";
 app.use(express.json({ limit: JSON_BODY_LIMIT }));
 app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }));
+registerLocalAiWorkerRoutes(app,prisma,{canAccess:(scope:any)=>hasRoleAccessPolicyFeature(scope)});
 app.use(async (req, res, next) => {
   try {
     const auth = await populateVerifiedRequestAuth(req);
@@ -19162,6 +19164,7 @@ registerOrderShipmentRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequest
 registerCompanyWorkspaceRoutes(app,prisma,{getEmail:getRequesterEmail,requireOrgRole});
 registerBrandSewingRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting,loadProgress:(orgId:number,ids:any[])=>buildAssignmentPlanProgressRows(orgId,ids)});
 registerEvidenceAttachmentRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
+registerLocalAiRemarkRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
 registerBankLedgerRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting});
 app.get("/auth/context", async (req, res) => {
   const requesterEmail = getRequesterEmail(req);

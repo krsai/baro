@@ -10,6 +10,7 @@ import {ledgerEvidenceText} from '../constants/ledgerEvidence';
 import {cashScheduleText} from '../constants/cashSchedule';
 import { expenseLineDescription, expenseRequestSummary } from '../utils/expenseCodePresentation.mjs';
 import React from 'react';
+import RemarkTranslations from './RemarkTranslations';
 import {Box,Button,DialogActions,DialogContent,DialogTitle,Divider,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import { EXPENSE_REQUEST_TEXT } from '../constants/expenseRequest';
 import { TRANSACTION_TEXT, serviceName } from './OutsourcingServiceDialog';
@@ -27,6 +28,7 @@ export function ExpenseRequestContent({ document, languageCode, orgId }) {
       <DocumentEvidenceFiles orgId={orgId||document.orgId} value={documentEvidence(document,document.items||[])} languageCode={languageCode} managementNumber={expenseRequestNumber(document)}/>
       <Typography variant="h6">{expenseRequestSummary(document,languageCode)}</Typography>
       {document.remark && <Typography>REMARK: {document.remark}</Typography>}
+      <RemarkTranslations kind="EXPENSE" id={document.id} sourceText={document.remark} languageCode={languageCode}/>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>{[[labels.payee,document.payeeEmployee?.name||document.partner?.name],[labels.date,document.requestDate],[(cashScheduleText[languageCode]||cashScheduleText.en).payment,document.scheduledPaymentDate],[labels.applicant,document.createdByEmployee?.name]].map(([label,value]) => <Box key={label}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography>{value || '—'}</Typography></Box>)}</Box>
       <Divider />
       <TableContainer><Table data-table-kind="summary" size="small" sx={{ minWidth: 1000 }}><TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.price,labels.subtotal,labels.tax,labels.total].map((label,index) => <TableCell key={index} align={index > 3 ? 'right' : 'left'} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{label}</TableCell>)}</TableRow></TableHead>

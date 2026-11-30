@@ -1,4 +1,5 @@
 import React from 'react';
+import RemarkTranslations from '../../../components/RemarkTranslations';
 import GeneralInvoiceDocument from '../../../components/GeneralInvoiceDocument';
 import {Box,Typography,Table,TableHead,TableBody,TableRow,TableCell} from '@mui/material';
 import InvoiceSheet from '../../../components/InvoiceSheet';
@@ -11,6 +12,9 @@ import {invoiceDocumentText} from '../../../constants/invoiceDocument';
 import {invoiceDetailText} from '../../../constants/invoiceDetail';
 
 export default function InvoiceIssuedForm({invoice,languageCode}){
+  return <><InvoiceIssuedDocument invoice={invoice} languageCode={languageCode}/><RemarkTranslations kind="INVOICE" id={invoice.id} sourceText={invoice.snapshot?.fields?.notes} languageCode={languageCode}/></>;
+}
+function InvoiceIssuedDocument({invoice,languageCode}){
   if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode}/>;
   const snapshot=invoice.snapshot,fields=snapshot.fields||{},currency=snapshot.currencyCode;
   const ui=invoiceUi[languageCode]||invoiceUi.en,text=invoiceDocumentText[languageCode]||invoiceDocumentText.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
