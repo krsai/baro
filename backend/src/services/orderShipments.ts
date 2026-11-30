@@ -29,19 +29,13 @@ async function policy(db:any,orgId:number,workOrderId:number){
 }
 export function shippingCells(items:any[],shipments:any[]){
  const used=new Map<string,number>();for(const shipment of shipments)if(!shipment.cancelledAt)for(const cell of shipment.lines){const id=cell.itemId+':'+cell.size;used.set(id,(used.get(id)||0)+cell.quantity);}
- return items.flatMap(item=>Object.entries(item.sizeQuantities||{}).filter(([,quantity])=>Number.isSafeInteger(quantity)&&Number(quantity)>0).map(([size,quantity])=>({itemId:item.id,size,ordered:Number(quantity),shipped:used.get(item.id+':'+size)||0,remaining:Number(quantity)-(used.get(item.id+':'+size)||0),style:item.style,color:item.color,gender:item.gender})));
-}
-export async function shipmentInvoiceComparison(db:any,orgId:number,workOrderId:number){
- const invoice=await db.invoice.findFirst({where:{sellerOrgId:orgId,status:'ISSUED',orders:{some:{workOrderId}}},orderBy:[{sequenceNumber:'desc'},{revisionNumber:'desc'}],include:{orders:{where:{workOrderId},include:{lines:true}}}});
- if(!invoice)return null;
- const source=invoice.orders[0];
- return {id:invoice.id,number:invoice.invoiceNumber,billingPercentage:Number(source.billingPercentage),quantity:source.lines.reduce((sum:number,line:any)=>sum+line.quantity,0),lines:source.lines.map((line:any)=>({itemId:line.workOrderItemId,size:line.size,quantity:line.quantity,description:line.description}))};
+ return items.flatMap(item=>Object.entries(item.sizeQuantities||{}).filter(([,quantity])=>Number.isSafeInteger(quantity)&&Number(quantity)>=0).map(([size,quantity])=>({itemId:item.id,size,ordered:Number(quantity),shipped:used.get(item.id+':'+size)||0,remaining:Math.max(0,Number(quantity)-(used.get(item.id+':'+size)||0)),excess:Math.max(0,(used.get(item.id+':'+size)||0)-Number(quantity)),style:item.style,color:item.color,gender:item.gender})));
 }
 export async function shippingDetail(db:any,orgId:number,actorId:number,id:number){
  await shippingActor(db,orgId,actorId);const row=await order(db,orgId,id);
- const [state,shipments,events]=await Promise.all([policy(db,orgId,id),db.$queryRawUnsafe('SELECT s.*,e.name AS "createdByName",c.name AS "cancelledByName" FROM "OrderShipment" s JOIN "Employee" e ON e.id=s."createdByEmployeeId" LEFT JOIN "Employee" c ON c.id=s."cancelledByEmployeeId" WHERE s."orgId"=$1 AND s."workOrderId"=$2 ORDER BY s."shipmentDate" DESC,s."createdAt" DESC',orgId,id),db.$queryRawUnsafe('SELECT a.*,e.name AS "actorName" FROM "OrderShippingPolicyEvent" a JOIN "Employee" e ON e.id=a."actorId" WHERE a."orgId"=$1 AND a."workOrderId"=$2 ORDER BY a."createdAt" DESC',orgId,id)]);
- const comparison=await shipmentInvoiceComparison(db,orgId,id);
- const cells=shippingCells(row.workOrderItems,shipments).map(cell=>({...cell,invoiced:comparison?comparison.lines.filter((line:any)=>line.itemId===cell.itemId&&line.size===cell.size).reduce((sum:number,line:any)=>sum+line.quantity,0):null}));return {order:row,policy:state,shipments,events,cells,comparison,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:shipments.filter((s:any)=>!s.cancelledAt).reduce((sum:number,s:any)=>sum+s.lines.reduce((n:number,c:any)=>n+c.quantity,0),0),remaining:cells.reduce((n,c)=>n+c.remaining,0)}};
+ const shipments=await db.$queryRawUnsafe('SELECT s.*,e.name AS "createdByName",c.name AS "cancelledByName" FROM "OrderShipment" s JOIN "Employee" e ON e.id=s."createdByEmployeeId" LEFT JOIN "Employee" c ON c.id=s."cancelledByEmployeeId" WHERE s."orgId"=$1 AND s."workOrderId"=$2 ORDER BY s."shipmentDate" DESC,s."createdAt" DESC',orgId,id);
+ const cells=shippingCells(row.workOrderItems,shipments);
+ return {order:row,shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
 }
 export async function saveShippingPolicy(db:any,orgId:number,actorId:number,id:number,input:any){
  return retryEditTransaction(db,tx=>saveShippingPolicyInTransaction(tx,orgId,actorId,id,input));
@@ -66,9 +60,8 @@ export async function createOrderShipment(db:any,orgId:number,actorId:number,id:
  return retryEditTransaction(db,async(tx:any)=>{
   await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
-  if((await policy(tx,orgId,id)).excluded)fail('SHIPPING_EXCLUDED',409);
-  const shipments=await tx.$queryRawUnsafe('SELECT lines,"cancelledAt" FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2',orgId,id),cells=shippingCells(row.workOrderItems,shipments);
-  const snapshots=lines.map((line:any)=>{const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size)!;if(!cell)fail('SHIPPING_INVALID_LINES');if(line.quantity>cell.remaining)fail('SHIPPING_EXCEEDS_ORDER',409);return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
+  const cells=shippingCells(row.workOrderItems,[]);
+  const snapshots=lines.map((line:any)=>{const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
   return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId))[0];
  });
 }
@@ -91,6 +84,6 @@ export function registerOrderShipmentRoutes(app:any,db:any,gates:any){
  });
  route('get','/orders/:orderId/shipments',(r:any,o:number,a:number)=>shippingDetail(db,o,a,Number(r.params.orderId)));
  route('post','/orders/:orderId/shipments',(r:any,o:number,a:number)=>createOrderShipment(db,o,a,Number(r.params.orderId),r.body));
- route('put','/orders/:orderId/shipping-policy',(r:any,o:number,a:number)=>saveShippingPolicy(db,o,a,Number(r.params.orderId),r.body));
+ route('put','/orders/:orderId/shipping-policy',()=>fail('SHIPPING_POLICY_RETIRED',410));
  route('post','/orders/:orderId/shipments/:shipmentId/cancel',(r:any,o:number,a:number)=>cancelOrderShipment(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
 }

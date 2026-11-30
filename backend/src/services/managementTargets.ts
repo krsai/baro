@@ -2,11 +2,12 @@ import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 import {requirePayrollActor} from './payrollPayables';
 import {setPayrollManagementInTransaction} from './payrollManagement';
-import {requireOrderTargetAdmin,saveShippingPolicyInTransaction} from './orderShipments';
+import {requireOrderTargetAdmin} from './orderShipments';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 const payrollKind=(kind:string)=>['PAYABLE','EVIDENCE'].includes(kind);
 export async function targetActor(db:any,orgId:number,actorId:number,kind:string){
- if(!['PAYABLE','EVIDENCE','INVOICE','SHIPPING'].includes(kind))fail('TARGET_INVALID');
+ if(kind==='SHIPPING')fail('SHIPPING_POLICY_RETIRED',410);
+ if(!['PAYABLE','EVIDENCE','INVOICE'].includes(kind))fail('TARGET_INVALID');
  if(payrollKind(kind))return requirePayrollActor(db,orgId,actorId);
  return requireOrderTargetAdmin(db,orgId,actorId);
 }
@@ -25,8 +26,7 @@ export async function listManagementTargets(db:any,orgId:number,actorId:number,k
   const rows=await db.workOrder.findMany({where:{sellerOrgId:orgId,invoiceOrders:blocked?{some:issued}:{none:issued},...(!blocked&&excluded?{invoiceTargetPolicy:{is:{excluded:true}}}:!blocked?{OR:[{invoiceTargetPolicy:{is:null}},{invoiceTargetPolicy:{is:{excluded:false}}}]}:{}),AND:q?[{OR:[{orderNumber:{contains:q,mode:'insensitive'}},{buyerOrg:{name:{contains:q,mode:'insensitive'}}},{buyerOrg:{nameKo:{contains:q,mode:'insensitive'}}},{buyerOrg:{nameVi:{contains:q,mode:'insensitive'}}}]}]:[]},select:{id:true,orderNumber:true,invoiceTargetPolicy:true,buyerOrg:{select:{name:true,nameKo:true,nameVi:true}}},orderBy:[{createdAt:'desc'},{id:'desc'}],skip:page*50,take:51});
   return {rows:rows.slice(0,50).map((r:any)=>({id:r.id,title:r.orderNumber,subtitle:r.buyerOrg?.name||'',nameKo:r.buyerOrg?.nameKo,nameVi:r.buyerOrg?.nameVi,revision:r.invoiceTargetPolicy?.revision||0,excluded:r.invoiceTargetPolicy?.excluded||false,blocked})),hasMore:rows.length>50};
  }
- const rows=await db.$queryRawUnsafe(`SELECT w.id,w."orderNumber" AS title,COALESCE(c.name,'') AS subtitle,c."nameKo",c."nameVi",COALESCE(p.version,0) AS revision,COALESCE(p.excluded,false) AS excluded FROM "WorkOrder" w LEFT JOIN "Organization" c ON c.id=w."customerId" LEFT JOIN "OrderShippingPolicy" p ON p."workOrderId"=w.id AND p."orgId"=w."orgId" WHERE w."orgId"=$1 AND COALESCE(w."sellerOrgId",w."orgId")=$1 AND COALESCE(p.excluded,false)=$2 AND ($3='' OR position(lower($3) IN lower(w."orderNumber"||' '||COALESCE(c.name,'')||' '||COALESCE(c."nameKo",'')||' '||COALESCE(c."nameVi",'')))>0) ORDER BY w."createdAt" DESC,w.id DESC LIMIT 51 OFFSET $4`,orgId,excluded,q,page*50);
- return {rows:rows.slice(0,50),hasMore:rows.length>50};
+ fail('TARGET_INVALID');
 }
 export async function saveManagementTargets(db:any,orgId:number,actorId:number,kind:string,input:any){
  if(!Array.isArray(input?.rows)||!input.rows.length||input.rows.length>200||new Set(input.rows.map((r:any)=>r?.id)).size!==input.rows.length)fail('TARGET_INVALID');
@@ -48,8 +48,7 @@ export async function saveManagementTargets(db:any,orgId:number,actorId:number,k
     const payableExcluded=row.excluded;
     const evidenceExcluded=row.excluded;
     await setPayrollManagementInTransaction(tx,orgId,actorId,source.month,source.factoryId,{payableExcluded,evidenceExcluded,revision:row.revision,snapshotRevision:row.snapshotRevision,clientKey:row.clientKey});
-   }else if(kind==='SHIPPING'){
-    await saveShippingPolicyInTransaction(tx,orgId,actorId,row.id,{excluded:row.excluded,version:row.revision,clientKey:row.clientKey,reason:reason});
+
    }else{
     const locked=await tx.$queryRawUnsafe('SELECT id FROM "WorkOrder" WHERE id=$1 AND "sellerOrgId"=$2 FOR UPDATE',row.id,orgId);if(!locked.length)fail('TARGET_NOT_FOUND',404);
     const old=await tx.orderInvoicePolicyEvent.findUnique({where:{orgId_clientKey:{orgId,clientKey:row.clientKey}}});

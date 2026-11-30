@@ -111,7 +111,7 @@ test('order list displays the same batched production progress used by invoice p
   assert.match(route, /buildAssignmentPlanProgressRows/);
   assert.match(route, /invoiceOrderProgress/);
   assert.doesNotMatch(route, /for \(const order[\s\S]*buildAssignmentPlanProgressRows/);
-  const listTable = page.slice(page.indexOf('<Table stickyHeader'), page.indexOf('<Dialog open={Boolean(orderValueDetail)}'));
+  const listTable = page.slice(page.indexOf('<Table data-table-kind="records" stickyHeader'), page.indexOf('<Dialog', page.indexOf('<Table data-table-kind="records" stickyHeader')));
   assert.ok(listTable.indexOf('{orderPageText.dueDate}') < listTable.indexOf('{orderPageText.productionProgress}'));
   assert.ok(listTable.indexOf('{orderPageText.productionProgress}') < listTable.indexOf('{orderPageText.actions}'));
 });

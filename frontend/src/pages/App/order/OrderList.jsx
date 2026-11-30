@@ -1,3 +1,4 @@
+import OrderShipmentSummary from '../../../components/OrderShipmentSummary';
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {getStyleGroupPastelStyle} from '../../../utils/orderItemPresentation';
@@ -1340,6 +1341,9 @@ const OrderList = () => {
   const [deferredMergeRowIds, setDeferredMergeRowIds] = useState(() => new Set());
   const pendingStyleAdvanceFocusItemIdRef = useRef('');
   const [ordersLoaded, setOrdersLoaded] = useState(false);
+  const [loadedOrderScope,setLoadedOrderScope]=useState(null);
+  const orderLoadRevisionRef=useRef(0);
+  const requestedOrderScope=String(activeOrgId)+':'+(isDetailMode&&!isNewOrder?orderId:'list');
   const detailInitKeyRef = useRef(null);
   const styleAddButtonRef = useRef(null);
   const styleInputRefs = useRef(new Map());
@@ -1402,29 +1406,31 @@ const OrderList = () => {
   }, [activeOrgId, languageCode, isDetailMode]);
 
   const loadOrdersFromDb = useCallback(async ({ forceRefresh = false, cancelledRef = null } = {}) => {
-    if (!cancelledRef?.current) {
+    const revision=++orderLoadRevisionRef.current;
+    if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
       setOrdersLoaded(false);
     }
     setQueryFailed(false);
     try {
-      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed });
-      if (!cancelledRef?.current) {
+      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, orderId:isDetailMode&&!isNewOrder?orderId:null });
+      if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setOrders(Array.isArray(items) ? items : []);
         setLoadedExcludeClosed(excludeClosed);
+        setLoadedOrderScope(requestedOrderScope);
       }
     } catch (error) {
-      if (!cancelledRef?.current) {
+      if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setQueryFailed(true);
         if (!forceRefresh) setOrders([]);
         showNotification(error?.message || orderPageText.ordersLoadError, 'error');
         return false;
       }
     } finally {
-      if (!cancelledRef?.current) {
+      if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setOrdersLoaded(true);
       }
     }
-  }, [activeOrgId, orderPageText.ordersLoadError, showNotification, excludeClosed]);
+  }, [activeOrgId, orderPageText.ordersLoadError, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope]);
 
   useEffect(() => {
     const cancelledRef = { current: false };
@@ -1575,7 +1581,7 @@ const OrderList = () => {
     }
 
     const initKey = isNewOrder ? 'new' : orderId || '';
-    if (!isNewOrder && (!ordersLoaded || loadedExcludeClosed !== excludeClosed)) {
+    if (!isNewOrder && (!ordersLoaded || loadedExcludeClosed !== excludeClosed || loadedOrderScope!==requestedOrderScope)) {
       return;
     }
     if (detailInitKeyRef.current === initKey) {
@@ -1605,6 +1611,8 @@ const OrderList = () => {
     orders,
     ordersLoaded,
     loadedExcludeClosed,
+    loadedOrderScope,
+    requestedOrderScope,
     excludeClosed,
     showNotification,
   ]);
@@ -2063,14 +2071,15 @@ const OrderList = () => {
     });
   }, [formData.items]);
   const currentDetailOrder = useMemo(() => {
-    if (isNewOrder) return null;
+    if (isNewOrder || loadedOrderScope!==requestedOrderScope) return null;
     return orders.find((order) => order.id === orderId) || null;
-  }, [isNewOrder, orderId, orders]);
+  }, [isNewOrder, orderId, orders,loadedOrderScope,requestedOrderScope]);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [orderChangedElsewhere, setOrderChangedElsewhere] = useState(false);
   const [reloadingOrder, setReloadingOrder] = useState(false);
   const [saveIssueRows, setSaveIssueRows] = useState([]);
   const [saveIssueDialogOpen, setSaveIssueDialogOpen] = useState(false);
+  const [shipmentSummaryOpen,setShipmentSummaryOpen]=useState(false);
   const [orderValueDetailId, setOrderValueDetailId] = useState(null);
   const orderValueDetail = useMemo(
     () => orders.find((order) => order.id === orderValueDetailId) || null,
@@ -2142,7 +2151,7 @@ const OrderList = () => {
     showNotification(orderRefreshText[0], 'warning', {source: `order-changed:${orderId}`});
   };
   const refreshOrderDetail = async (discardConfirmed = false) => {
-    const latest = await fetchOrdersFromApi({orgId:activeOrgId,forceRefresh:true});
+    const latest = await fetchOrdersFromApi({orgId:activeOrgId,forceRefresh:true,orderId});
     const target = latest.find(order => order.id === orderId);
     if(!discardConfirmed && orderDraftInUse.current){
       if(!target || target.updatedAt !== currentDetailOrder?.updatedAt) warnOrderChanged();
@@ -3236,7 +3245,7 @@ const OrderList = () => {
                           </Typography>
                         </TableCell>
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'center',whiteSpace:'nowrap' }}>
-                          {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={order.shippingManagementExcluded?(orderShipmentText[languageCode]||orderShipmentText.en).excluded:(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} disabled={order.shippingManagementExcluded===true} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
+                          {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
                           <Tooltip title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}><span><IconButton size="small" aria-label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view} disabled={!order.issuedInvoiceCount||!canAccessPath('/invoices',authState)} onClick={event=>{event.stopPropagation();setInvoiceOrderId(order.id);}}>
                             <span aria-hidden="true">🧾</span>
                           </IconButton></span></Tooltip>
@@ -3373,6 +3382,7 @@ const OrderList = () => {
     );
   }
 
+  if(!isNewOrder&&(!ordersLoaded||loadedOrderScope!==requestedOrderScope))return <AppPageContainer title={orderPageText.listTitle}>{queryFailed?<Alert severity="error" action={<Button onClick={()=>loadOrdersFromDb({forceRefresh:true})}>{(orderShipmentText[languageCode]||orderShipmentText.en).retry}</Button>}>{orderPageText.ordersLoadError}</Alert>:<CircularProgress/>}</AppPageContainer>;
   return (
     <>
     <GlobalStyles styles={{
@@ -3399,7 +3409,7 @@ const OrderList = () => {
           sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}
         >
           <LastUpdaterLabel />
-          {!isNewOrder&&currentDetailOrder&&authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId)&&<Button variant="outlined" disabled={isSavingOrder||hasFormChanges} onClick={()=>navigateToPath('/order/'+currentDetailOrder.dbId+'/shipments')}>{(orderShipmentText[languageCode]||orderShipmentText.en).title}</Button>}
+          {!isNewOrder&&currentDetailOrder&&authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId)&&<Button variant="outlined" disabled={isSavingOrder||hasFormChanges} onClick={()=>setShipmentSummaryOpen(true)}>{(orderShipmentText[languageCode]||orderShipmentText.en).title}</Button>}
           {!isNewOrder && currentDetailOrder && Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId) && canAccessPath('/invoices',authState) && <Button variant="outlined" disabled={isSavingOrder||orderChangedElsewhere||reloadingOrder||hasFormChanges} onClick={()=>navigateToPath('/invoices/new/order/'+encodeURIComponent(currentDetailOrder.id))}>{languageCode==='ko'?'청구서 작성':languageCode==='vi'?'Lập hóa đơn':'Create invoice'}</Button>}
           {orderChangedElsewhere&&<Button onClick={reloadLatestOrder} disabled={isSavingOrder||reloadingOrder}>{orderRefreshText[1]}</Button>}
           <SaveButton
@@ -3463,6 +3473,7 @@ const OrderList = () => {
         </Stack>
       </Box>
 
+      <Dialog open={shipmentSummaryOpen} onClose={()=>setShipmentSummaryOpen(false)} fullWidth maxWidth="xl"><DialogTitle>{(orderShipmentText[languageCode]||orderShipmentText.en).title}</DialogTitle><DialogContent>{shipmentSummaryOpen&&currentDetailOrder&&<OrderShipmentSummary key={activeOrgId+':'+currentDetailOrder.dbId} orgId={activeOrgId} orderId={currentDetailOrder.dbId}/>}</DialogContent><DialogActions><Button onClick={()=>setShipmentSummaryOpen(false)}>{(orderShipmentText[languageCode]||orderShipmentText.en).cancel}</Button></DialogActions></Dialog>
       {!loadingParties && (buyerOptions.length === 0 || sellerOptions.length === 0) && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {getUiMessage(

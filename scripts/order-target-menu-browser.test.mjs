@@ -54,6 +54,7 @@ async function configurePage(page, language, orgType, orgRole) {
   const stub = (name, body) => page.route('**/src/context/' + name + '.jsx*', route => route.fulfill({ contentType: 'application/javascript', body }));
   await stub('AuthContext', 'const auth=' + JSON.stringify({ isAuthenticated:true,activeOrgId: 1, activeOrgType: orgType, activeProfile: { entryType: 'ORG', orgType, orgRole },accessProfile:{entryType:'ORG',orgType,orgRole} }) + ';export const useAuth=()=>auth;');
   await stub('LanguageContext', "import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:"+JSON.stringify(language)+"});export const useLanguage=()=>({languageCode:" + JSON.stringify(language) + '});');
+  await page.route('**/src/pages/App/invoice/InvoiceIssuedForm.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"import React from '/node_modules/.vite/deps/react.js';export default function Form({invoice}){return React.createElement('div',{'data-testid':'issued-preview'},invoice.invoiceNumber);}"}));
   await stub('AppContext', 'const noop=()=>{};const actions={navigateToPath:path=>window.testNavigate(path),showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;export const useAppState=()=>({});');
   await page.route(url => url.origin === apiOrigin, async route => {
     const request = route.request();
@@ -85,8 +86,10 @@ async function configurePage(page, language, orgType, orgRole) {
     if (url.pathname === '/orders') {
       const workflowStatus = (saved.INVOICE.excluded || saved.receiptClosed) ? 'COMPLETED' : 'RECEIVED';
       orderReads.push(workflowStatus);orderQueries.push(Object.fromEntries(url.searchParams));
-      return route.fulfill({ headers, json: [{ id: 'order-001', dbId: 17, orderNumber: 'ORDER-001', sellerOrgId:1,shippingManagementExcluded:false,issuedInvoiceCount:1,items: [], workflowStatus },{id:'empty-order',dbId:18,orderNumber:'EMPTY-ORDER',sellerOrgId:1,shippingManagementExcluded:true,issuedInvoiceCount:0,items:[],workflowStatus:'RECEIVED'}].filter(row=>url.searchParams.get('excludeClosed')!=='true'||row.workflowStatus!=='COMPLETED') });
+      return route.fulfill({ headers, json: [{ id: 'order-001', dbId: 17, orderNumber: 'ORDER-001', sellerOrgId:1,shippingManagementExcluded:false,issuedInvoiceCount:1,items: [], workflowStatus },{id:'empty-order',dbId:18,orderNumber:'EMPTY-ORDER',sellerOrgId:1,shippingManagementExcluded:true,issuedInvoiceCount:0,items:[],workflowStatus:'RECEIVED'}].filter(row=>!url.searchParams.has('orderId')||row.id===url.searchParams.get('orderId')).filter(row=>url.searchParams.get('excludeClosed')!=='true'||row.workflowStatus!=='COMPLETED') });
     }
+    if (url.pathname === '/invoices/issued/scope-invoice') return route.fulfill({headers,json:{id:'scope-invoice',invoiceNumber:'INV-SCOPED'}});
+    if (url.pathname === '/orders/17/shipments') return route.fulfill({headers,json:{order:{id:17,orderNumber:'ORDER-001'},cells:[],shipments:[],totals:{ordered:20,shipped:8,remaining:12,excess:0}}});
     if (url.pathname === '/invoices/issued') {invoiceReads.push(Object.fromEntries(url.searchParams));return route.fulfill({ headers, json: { rows: [{id:'scope-invoice',invoiceNumber:'INV-SCOPED',status:'ISSUED',buyerName:'Frozen Buyer',buyerDisplayNames:{name:'BUYER EN',nameKo:'BUYER KO',nameVi:'BUYER VI'},currencyCode:'USD',total:'30',receivedAmount:'0',familyBalanceAmount:'30',familyBalanceKind:'DUE',issuedAt:'2020-01-02',orders:[{sourceOrderNumber:'26AW2'}],accountingCodes:['CMTE','PBGE'],descriptions:['TKD Crew Tee','Other'],itemSummary:{firstDescription:'TKD Crew Tee',additionalCount:2,quantities:[{unit:'GARMENT',quantity:'600.0000'}]}}], hasMore: false,orderScope:url.searchParams.has('orderId')?{orderId:url.searchParams.get('orderId'),orderNumber:'ORDER-001'}:null } });}
     if (url.pathname === '/orders/shipments') {
       const mode = url.searchParams.get('mode');
@@ -133,9 +136,8 @@ try {
     assert.equal(await page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true}).isDisabled(),true);
     const shippingText=orderShipmentText[language];
     const excludedShipping=page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:shippingText.title,exact:true});
-    assert.equal(await excludedShipping.isDisabled(),true);
+    assert.equal(await excludedShipping.isDisabled(),false);
     assert.equal(await excludedShipping.textContent(),'📦');
-    await excludedShipping.locator('..').hover();await page.getByRole('tooltip',{name:shippingText.excluded,exact:true}).waitFor();
     const invoiceButton=page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true});
     assert.equal(await invoiceButton.textContent(),'🧾');await invoiceButton.hover();await page.getByRole('tooltip',{name:orderInvoiceNavigationText[language].view,exact:true}).waitFor();
     const activeShipping=page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:shippingText.title,exact:true});
@@ -217,18 +219,13 @@ try {
       { kind: 'INVOICE', id: 17, excluded: false, revision: 1, reason: false },
     ]);
     await page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true}).click();
-    await page.getByText(orderInvoiceNavigationText[language].order+': ORDER-001',{exact:true}).waitFor();
-    const summary=invoiceListDescription({orders:[{sourceOrderNumber:'26AW2'}],itemSummary:{firstDescription:'TKD Crew Tee',additionalCount:2,quantities:[{unit:'GARMENT',quantity:'600.0000'}]}},language);
-    await page.getByRole('button',{name:summary,exact:true}).waitFor();
-    const invoiceHeaders=await page.getByRole('columnheader').allTextContents();assert.equal(invoiceHeaders.length,11);assert.equal(invoiceHeaders[1],invoiceListPresentationText[language].billTo);assert.equal(invoiceHeaders.at(-1),rowActionsText[language]);assert.equal(invoiceHeaders.includes('PDF'),false);
-    const invoiceCells=page.getByRole('row',{name:new RegExp('26AW2')}).getByRole('cell');assert.equal(await invoiceCells.nth(1).innerText(),({ko:'BUYER KO',en:'BUYER EN',vi:'BUYER VI'})[language]);assert.equal(await invoiceCells.nth(2).innerText(),summary);assert.equal(await invoiceCells.last().getByRole('button').count(),2);
-    assert.equal(invoiceReads.at(-1).orderId,'order-001');assert.equal(invoiceReads.at(-1).start,undefined);assert.equal(invoiceReads.at(-1).end,undefined);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    const invoiceDialog=page.getByRole('dialog');await invoiceDialog.getByTestId('issued-preview').waitFor();assert.equal(invoiceReads.at(-1).orderId,'order-001');await page.keyboard.press('Escape');await invoiceDialog.waitFor({state:'hidden'});
     saved.receiptClosed=true;
     await page.evaluate(()=>window.testNavigate('/order/order-001'));
     await page.locator('input[value="ORDER-001"]').waitFor();
-    assert.equal(orderQueries.at(-1).excludeClosed,undefined,'detail loads closed orders');
+    assert.equal(orderQueries.at(-1).excludeClosed,undefined,'detail loads closed orders');assert.equal(orderQueries.at(-1).orderId,'order-001','detail requests only its order');
     assert.ok(editorReads.includes('/styles')&&editorReads.includes('/attributes')&&editorReads.includes('/order-parties'),'editor catalogs load on entering detail');
+    await page.getByRole('button',{name:shippingText.title,exact:true}).filter({visible:true}).click();await page.getByTestId('order-shipment-summary').waitFor();await page.getByRole('dialog').getByText('12',{exact:true}).waitFor();assert.equal(await page.getByRole('dialog').getByRole('textbox').count(),0);await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     await page.close();
   }

@@ -3,60 +3,73 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture} from './helpers/change-approval-fixture.mjs';
-const {shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,registerOrderShipmentRoutes}=createRequire(import.meta.url)('../backend/dist/services/orderShipments');
+const require=createRequire(import.meta.url);
+const {shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
+const {loadOrderListCandidates}=require('../backend/dist/services/orderListCandidates');
+const {targetActor}=require('../backend/dist/services/managementTargets');
+async function seed(db){
+ const company=await db.organization.create({data:{name:'Factory',type:'MANUFACTURER'}}),org=company.id;
+ const set=await db.employeeGradeSet.create({data:{orgId:org,code:'SHIP',name:'Shipping'}}),grade=await db.employeeGrade.create({data:{orgId:org,setId:set.id,code:'CL1',name:'Staff',nameKo:'Staff',nameEn:'Staff',nameVi:'Staff',sortOrder:1}});
+ const actor=await db.employee.create({data:{orgId:org,name:'Shipping operator',gradeId:grade.id,orgRole:'OPERATOR',status:'ACTIVE'}}),admin=await db.employee.create({data:{orgId:org,name:'Administrator',gradeId:grade.id,orgRole:'ADMIN',status:'ACTIVE'}});
+ const buyer=await db.organization.create({data:{name:'Customer',ownerOrgId:org,type:'BRAND'}});await db.orgRelationship.create({data:{manufacturerOrgId:org,brandOrgId:buyer.id}});
+ const style=await db.style.create({data:{orgId:org,customerOrgId:buyer.id,code:'AJ2016',name:'Shirt'}}),color=await db.attrColor.create({data:{code:'SHIP-'+randomUUID(),name:'White'}});
+ const order=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,buyerOrgId:buyer.id,customerId:buyer.id,orderId:randomUUID(),orderNumber:'L19-1',totalQuantity:20,workOrderItems:{create:[{itemId:'white',styleId:style.id,colorId:color.id,gender:'M',sizeQuantities:{XL:20,L:0},totalQuantity:20}]}} ,include:{workOrderItems:true}});
+ return {company,org,grade,actor,admin,buyer,style,color,order,item:order.workOrderItems[0]};
+}
+const request=(item,quantity,extra={})=>({clientKey:randomUUID(),shipmentDate:'2026-11-30',remark:'Actual shipment',lines:[{itemId:item.id,size:'XL',quantity}],...extra});
 
-test('split order shipments preserve color/size balances, explicit exclusions, cancellations and company scope',async()=>{
+test('actual dated shipments use order quantities as hints and preserve retry, cancellation, FK and audit boundaries',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
-  const db=f.db,company=await db.organization.create({data:{name:'Factory',type:'MANUFACTURER'}}),org=company.id;
-  const set=await db.employeeGradeSet.create({data:{orgId:org,code:'SHIP',name:'Shipping'}}),grade=await db.employeeGrade.create({data:{orgId:org,setId:set.id,code:'CL1',name:'Staff',nameKo:'Staff',nameEn:'Staff',nameVi:'Staff',sortOrder:1}});
-  const actor=await db.employee.create({data:{orgId:org,name:'Shipping operator',gradeId:grade.id,orgRole:'OPERATOR',status:'ACTIVE'}});
-  const admin=await db.employee.create({data:{orgId:org,name:'Shipping administrator',gradeId:grade.id,orgRole:'ADMIN',status:'ACTIVE'}});
-  await assert.rejects(shippingActor(db,org,undefined),/SHIPPING_ACCESS_DENIED/);await assert.rejects(shippingActor(db,org,999999),/SHIPPING_ACCESS_DENIED/);
-  const buyer=await db.organization.create({data:{name:'Customer',ownerOrgId:org,type:'BRAND'}});
-  await db.orgRelationship.create({data:{manufacturerOrgId:org,brandOrgId:buyer.id}});
-  const style=await db.style.create({data:{orgId:org,customerOrgId:buyer.id,code:'SHIRT',name:'Shirt'}});
-  const red=await db.attrColor.create({data:{code:'SHIP-RED',name:'Red'}}),blue=await db.attrColor.create({data:{code:'SHIP-BLUE',name:'Blue'}});
-  const order=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,buyerOrgId:buyer.id,customerId:buyer.id,orderId:'shipping-test',orderNumber:'ORD-SHIP',totalQuantity:190,workOrderItems:{create:[{itemId:'red',styleId:style.id,colorId:red.id,gender:'M',sizeQuantities:{S:100,M:50},totalQuantity:150},{itemId:'blue',styleId:style.id,colorId:blue.id,gender:'M',sizeQuantities:{S:40},totalQuantity:40}]}} ,include:{workOrderItems:{orderBy:{id:'asc'}}}});
-  const [r,b]=order.workOrderItems,request=(lines)=>({clientKey:randomUUID(),shipmentDate:'2026-11-06',remark:'Partial shipment',lines});
-  assert.equal((await shippingDetail(db,org,actor.id,order.id)).comparison,null);
-  const invoice=async(sequence,status,quantity,percentage=100)=>db.invoice.create({data:{sellerOrgId:org,buyerOrgId:buyer.id,invoiceNumber:'SHIP-INV-'+sequence,clientKey:randomUUID(),sequenceNumber:sequence,status,pricingBasis:'MANUFACTURING_SERVICE_PRICE',currencyCode:'USD',subtotal:quantity,total:quantity,snapshot:{},issuedBy:'test',orders:{create:{workOrderId:order.id,sourceOrderId:order.orderId,sourceOrderNumber:order.orderNumber,sourceUpdatedAt:order.updatedAt,billingPercentage:percentage,basisAmount:190,billedAmount:quantity,installmentNumber:sequence}}}});
-  const firstInvoice=await invoice(1,'ISSUED',100,30),finalInvoice=await invoice(2,'ISSUED',190);
-  const invoiceOrder=await db.invoiceOrder.findFirst({where:{invoiceId:finalInvoice.id}});
-  await db.invoiceLine.create({data:{invoiceId:finalInvoice.id,invoiceOrderId:invoiceOrder.id,workOrderItemId:r.id,sourceItemId:r.id,lineKey:'red-S',styleId:style.id,styleCode:'SHIRT',styleName:'Shirt',description:'Shirt',color:'Red',gender:'M',size:'S',quantity:100,bucketQuantity:100,unitPrice:1,amount:100,remark:'',adjustmentReason:'',hsCode:'',origin:''}});
-  await invoice(3,'CANCELLED',999);
-  const comparison=(await shippingDetail(db,org,actor.id,order.id)).comparison;
-  assert.equal(comparison.id,finalInvoice.id,'latest valid invoice, not the cancelled newer document');assert.equal(comparison.quantity,100,'quantity comes from frozen lines, not money or summed cumulative invoices');assert.equal(comparison.billingPercentage,100);
-  assert.equal((await shippingDetail(db,org,actor.id,order.id)).cells.find(c=>c.itemId===r.id&&c.size==='S').invoiced,100);
-  const initial=await shippingDetail(db,org,actor.id,order.id);assert.equal(initial.totals.ordered,190);assert.equal(initial.totals.shipped,0);assert.equal(initial.policy.version,0);assert.equal(await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy"').then(rows=>rows.length),0,'reads do not create policies or fake historical shipments');
-  const firstInput=request([{itemId:r.id,size:'S',quantity:20},{itemId:r.id,size:'M',quantity:10}]);
-  const first=await createOrderShipment(db,org,actor.id,order.id,firstInput);
+  const db=f.db,s=await seed(db),{org,actor,admin,order,item}=s;
+  const original=await db.workOrder.findUnique({where:{id:order.id}});
+  const exclusion={excluded:true,version:0,reason:'Historical policy',clientKey:randomUUID()};
+  await saveShippingPolicy(db,org,admin.id,order.id,exclusion);
+  const oldPolicy=await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "workOrderId"=$1',order.id);
+  const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261130020000_order_shipment_recording');
+  await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);
+  const initial=await shippingDetail(db,org,actor.id,order.id);assert.equal(initial.totals.ordered,20);assert.equal(initial.totals.shipped,0);
+  const firstInput=request(item,8),first=await createOrderShipment(db,org,actor.id,order.id,firstInput);
+  assert.equal(first.shipmentDate,'2026-11-30');assert.equal(first.lines[0].style.code,'AJ2016');assert.equal(first.lines[0].gender,'M');
   assert.equal((await createOrderShipment(db,org,actor.id,order.id,firstInput)).id,first.id);
   await assert.rejects(createOrderShipment(db,org,actor.id,order.id,{...firstInput,remark:'Changed'}),/SHIPPING_CHANGED/);
-  const second=await createOrderShipment(db,org,actor.id,order.id,request([{itemId:r.id,size:'S',quantity:30},{itemId:b.id,size:'S',quantity:5}]));
-  const current=await shippingDetail(db,org,actor.id,order.id);assert.equal(current.totals.shipped,65);assert.equal(current.cells.find(c=>c.itemId===r.id&&c.size==='S').remaining,50);assert.equal(current.cells.find(c=>c.itemId===b.id).shipped,5);
-  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request([{itemId:r.id,size:'S',quantity:51},{itemId:b.id,size:'S',quantity:1}])),/SHIPPING_EXCEEDS_ORDER/);
-  await assert.rejects(db.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",lines,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING *',randomUUID(),org,order.id,randomUUID(),'direct-test','2026-11-06',JSON.stringify([{itemId:r.id,size:'S',quantity:51}]),actor.id),/SHIPPING_EXCEEDS_ORDER/,'SQL also rejects bypassing remaining quantities');
-  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request([{itemId:r.id,size:'XL',quantity:1}])),/SHIPPING_INVALID_LINES/);
-  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request([{itemId:r.id,size:'S',quantity:1},{itemId:r.id,size:'S',quantity:1}])),/SHIPPING_INVALID_INPUT/);
-  await assert.rejects(db.workOrderItem.update({where:{id:r.id},data:{sizeQuantities:{S:49,M:50}}}),/SHIPPING_EXCEEDS_ORDER/);
-  await assert.rejects(db.workOrderItem.delete({where:{id:r.id}}),/SHIPPING_ORDER_ITEM_IN_USE/);
+  const partial=await shippingDetail(db,org,actor.id,order.id);assert.equal(partial.cells.find(c=>c.size==='XL').remaining,12);assert.equal(partial.totals.shipped,8);
+  const over=await createOrderShipment(db,org,actor.id,order.id,request(item,15));
+  const exceeded=await shippingDetail(db,org,actor.id,order.id);assert.deepEqual(exceeded.totals,{ordered:20,shipped:23,remaining:0,excess:3});
+  await db.workOrderItem.update({where:{id:item.id},data:{sizeQuantities:{XL:19,L:0}}});
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.excess,4);
+  await assert.rejects(db.workOrderItem.update({where:{id:item.id},data:{sizeQuantities:{L:19}}}),/SHIPPING_ORDER_ITEM_IN_USE/);
+  await assert.rejects(db.workOrderItem.delete({where:{id:item.id}}),/SHIPPING_ORDER_ITEM_IN_USE/);
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1,{lines:[{itemId:item.id,size:'UNKNOWN',quantity:1}]})),/SHIPPING_INVALID_LINES/);
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1.5)),/SHIPPING_INVALID_INPUT/);
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,0)),/SHIPPING_INVALID_INPUT/);
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1,{shipmentDate:'2026-02-30'})),/SHIPPING_INVALID_INPUT/);
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "OrderShipment" WHERE id=$1',first.id),/SHIPPING_HISTORY_IMMUTABLE/);
-  const exclusion={excluded:true,version:0,reason:'Historical order; no backfill',clientKey:randomUUID()};
-  assert.equal((await saveShippingPolicy(db,org,admin.id,order.id,exclusion)).version,1);await saveShippingPolicy(db,org,admin.id,order.id,exclusion);
-  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request([{itemId:r.id,size:'S',quantity:1}])),/SHIPPING_EXCLUDED/);
-  assert.equal((await createOrderShipment(db,org,actor.id,order.id,firstInput)).id,first.id,'retry remains safe after exclusion');
-  const excluded=await shippingDetail(db,org,actor.id,order.id);assert.equal(excluded.totals.shipped,65);assert.equal(excluded.totals.remaining,125);assert.equal(excluded.events.length,1,'exclusion is not fabricated completion');
-  await assert.rejects(saveShippingPolicy(db,org,admin.id,order.id,{excluded:false,version:0,reason:'Resume',clientKey:randomUUID()}),/SHIPPING_CHANGED/);
-  await saveShippingPolicy(db,org,admin.id,order.id,{excluded:false,version:1,reason:'Resume',clientKey:randomUUID()});
-  await assert.rejects(db.$executeRawUnsafe('UPDATE "OrderShippingPolicy" SET excluded=true,reason=$1,version=version+1 WHERE "workOrderId"=$2','Without audit',order.id),/SHIPPING_POLICY_AUDIT_REQUIRED/);
-  await cancelOrderShipment(db,org,actor.id,order.id,second.id,{version:1,reason:'Wrong record'});await cancelOrderShipment(db,org,actor.id,order.id,second.id,{version:1,reason:'Wrong record'});
-  const final=await shippingDetail(db,org,actor.id,order.id);assert.equal(final.totals.shipped,30);assert.equal(final.shipments.length,2);assert.equal(final.events.length,2);assert.equal(final.cells.find(c=>c.itemId===r.id&&c.size==='S').remaining,80);
-  await db.attrColor.update({where:{id:red.id},data:{name:'Renamed red'}});assert.equal((await shippingDetail(db,org,actor.id,order.id)).shipments.find(s=>s.id===first.id).lines[0].color.name,'Red','historical color labels are snapshots');
-  const other=await db.organization.create({data:{name:'Other factory',type:'MANUFACTURER'}}),otherSet=await db.employeeGradeSet.create({data:{orgId:other.id,code:'OTHER',name:'Other'}}),otherGrade=await db.employeeGrade.create({data:{orgId:other.id,setId:otherSet.id,code:'CL1',name:'Staff',nameKo:'Staff',nameEn:'Staff',nameVi:'Staff',sortOrder:1}}),outsider=await db.employee.create({data:{orgId:other.id,name:'Other',gradeId:otherGrade.id,orgRole:'ADMIN',status:'ACTIVE'}});
-  await assert.rejects(shippingDetail(db,org,outsider.id,order.id),/SHIPPING_ACCESS_DENIED/);await assert.rejects(shippingDetail(db,other.id,outsider.id,order.id),/SHIPPING_NOT_FOUND/);
-  const worker=await db.employee.create({data:{orgId:org,name:'Worker',gradeId:grade.id,orgRole:'WORKER',status:'ACTIVE'}});await assert.rejects(shippingActor(db,org,worker.id),/SHIPPING_ACCESS_DENIED/);
+  await cancelOrderShipment(db,org,actor.id,order.id,over.id,{version:1,reason:'Wrong quantity'});
+  await cancelOrderShipment(db,org,actor.id,order.id,over.id,{version:1,reason:'Wrong quantity'});
+  const restored=await shippingDetail(db,org,actor.id,order.id);assert.equal(restored.totals.shipped,8);assert.equal(restored.totals.remaining,11);assert.equal(restored.shipments.length,2);
+  await db.attrColor.update({where:{id:s.color.id},data:{name:'Renamed White'}});
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).shipments.find(row=>row.id===first.id).lines[0].color.name,'White');
+  assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "workOrderId"=$1',order.id),oldPolicy);
+  assert.deepEqual(await db.workOrder.findUnique({where:{id:order.id}}),original);
+  assert.equal(await db.invoice.count(),0);assert.equal(await db.workRecord.count(),0);
+  await assert.rejects(targetActor(db,org,admin.id,'SHIPPING'),/SHIPPING_POLICY_RETIRED/);
+  const worker=await db.employee.create({data:{orgId:org,name:'Worker',gradeId:s.grade.id,orgRole:'WORKER',status:'ACTIVE'}});await assert.rejects(shippingActor(db,org,worker.id),/SHIPPING_ACCESS_DENIED/);
+  const other=await seed(db);await assert.rejects(shippingDetail(db,org,other.actor.id,order.id),/SHIPPING_ACCESS_DENIED/);await assert.rejects(shippingDetail(db,other.org,other.actor.id,order.id),/SHIPPING_NOT_FOUND/);
   const routes=new Map(),app=Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>routes.set(method+path,handler)]));
-  registerOrderShipmentRoutes(app,db,{requireOrgRole:async()=>({organization:company}),actorId:()=>actor.id,canAccess:async()=>false});
-  await assert.rejects(routes.get('get/orders/:orderId/shipments')({query:{}},{json:()=>assert.fail('denied role policy must not return data')}),/SHIPPING_ACCESS_DENIED/);
+  registerOrderShipmentRoutes(app,db,{requireOrgRole:async()=>({organization:s.company}),actorId:()=>actor.id,canAccess:async()=>false});
+  await assert.rejects(routes.get('get/orders/:orderId/shipments')({query:{},params:{orderId:order.id}},{json:()=>assert.fail()}),/SHIPPING_ACCESS_DENIED/);
+ }finally{await f.close();}
+});
+
+test('shipment migration rolls back its guard changes and detail queries select only the requested accessible order',async()=>{
+ const f=await changeApprovalFixture({beforeMigration:async(f,m)=>{
+  if(m.version!=='20261130020000_order_shipment_recording')return;
+  await f.pg.exec('BEGIN');await f.pg.exec(m.sql);await f.pg.exec('ROLLBACK');
+  assert.equal((await f.pg.query("SELECT to_regprocedure('baro_order_shipment_guard_v2()') IS NULL AS absent")).rows[0].absent,true);
+ }});try{
+  const s=await seed(f.db);await f.db.workOrder.create({data:{orgId:s.org,sellerOrgId:s.org,buyerOrgId:s.buyer.id,customerId:s.buyer.id,orderId:randomUUID(),orderNumber:'Other',totalQuantity:0}});
+  const result=await loadOrderListCandidates(f.db,s.org,[{orgId:s.org}],{workOrderItems:true},false,s.order.orderId);
+  assert.equal(result.orders.length,1);assert.equal(result.orders[0].id,s.order.id);
+  const other=await seed(f.db);assert.equal((await loadOrderListCandidates(f.db,other.org,[{orgId:other.org}],{workOrderItems:true},false,s.order.orderId)).orders.length,0);
  }finally{await f.close();}
 });

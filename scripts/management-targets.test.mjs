@@ -62,7 +62,7 @@ test('legacy differing payroll flags stay intact and exclude both uses until an 
   assert.equal(await f.db.payrollManagementEvent.count(),2);
  }finally{await f.close();}
 });
-test('invoice and shipment exclusions are independent, atomic, audited and preserve existing orders and drafts',async()=>{
+test('invoice exclusions remain atomic and audited while shipment exclusions are retired',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,a=s.people.admin;
   await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
@@ -83,7 +83,7 @@ test('invoice and shipment exclusions are independent, atomic, audited and prese
   assert.equal(await workflow(org),'COMPLETED');
   assert.equal(await workflow(s.vendor.id),'RECEIVED');
   assert.equal((await list('INVOICE',true)).rows[0].id,orders[0].id);
-  assert.equal((await list('SHIPPING',true)).rows.length,0);
+  await assert.rejects(list('SHIPPING',true),/SHIPPING_POLICY_RETIRED/);
   assert.equal((await shippingDetail(db,org,a.id,orders[0].id)).order.id,orders[0].id);
   const draft=await db.invoiceDraft.create({data:{sellerOrgId:org,buyerOrgId:s.vendor.id,clientKey:randomUUID(),createdBy:a.email,updatedBy:a.email,content:{fields:{date:'2026-11-13'},orders:[{orderId:orders[0].orderId}]}}});
   await assert.rejects(issueInvoiceDraft(db,org,a.email,draft.id,1),/INVOICE_ORDER_MANAGEMENT_EXCLUDED/);
@@ -92,10 +92,10 @@ test('invoice and shipment exclusions are independent, atomic, audited and prese
    await tx.invoiceOrder.create({data:{invoiceId:invoice.id,workOrderId:orders[0].id,sourceOrderId:orders[0].orderId,sourceOrderNumber:orders[0].orderNumber,sourceUpdatedAt:orders[0].updatedAt,billingPercentage:'50',basisAmount:'20',billedAmount:'10',installmentNumber:1}});
   }),/INVOICE_ORDER_MANAGEMENT_EXCLUDED/,'database rejects bypassed new invoice orders');
   assert.equal(await db.invoice.count(),0);assert.equal(await db.invoiceDraft.count(),1,'pending draft is preserved');
-  await save('SHIPPING',[change(orders[0])]);
-  await assert.rejects(createOrderShipment(db,org,a.id,orders[0].id,{clientKey:randomUUID(),shipmentDate:'2026-11-13',lines:[{itemId:123,size:'S',quantity:1}]}),/SHIPPING_EXCLUDED/);
+  await assert.rejects(save('SHIPPING',[change(orders[0])]),/SHIPPING_POLICY_RETIRED/);
+  await assert.rejects(createOrderShipment(db,org,a.id,orders[0].id,{clientKey:randomUUID(),shipmentDate:'2026-11-13',lines:[{itemId:123,size:'S',quantity:1}]}),/SHIPPING_INVALID_LINES/);
   await save('INVOICE',[change(orders[0],1,false)]);
-  assert.equal((await list('INVOICE',true)).rows.length,0);assert.equal((await list('SHIPPING',true)).rows.length,1);
+  assert.equal((await list('INVOICE',true)).rows.length,0);await assert.rejects(list('SHIPPING',true),/SHIPPING_POLICY_RETIRED/);
   assert.equal(await workflow(org),'RECEIVED');
   assert.equal(await db.invoicePayment.count(),0);
   assert.equal(await db.bankLedgerEntry.count(),0);
@@ -110,7 +110,7 @@ test('invoice and shipment exclusions are independent, atomic, audited and prese
   assert.equal((await db.orderInvoicePolicyEvent.findFirst({where:{orgId:org}})).reason,'');
   for(const role of ['OPERATOR','ACCOUNTANT']){
    const blocked=await db.employee.create({data:{orgId:org,name:role,orgRole:role,status:'ACTIVE',gradeId:a.gradeId}});
-   for(const kind of ['INVOICE','SHIPPING']){
+   for(const kind of ['INVOICE']){
     await assert.rejects(listManagementTargets(db,org,blocked.id,kind,{excluded:'false'}),/TARGET_ACCESS_DENIED/);
     await assert.rejects(saveManagementTargets(db,org,blocked.id,kind,{rows:[change(orders[1])]}),/TARGET_ACCESS_DENIED/);
    }
@@ -123,9 +123,9 @@ test('invoice and shipment exclusions are independent, atomic, audited and prese
   await save('INVOICE',[change(buyerOwned)]);
   assert.equal((await db.workOrder.findUnique({where:{id:buyerOwned.id}})).orgId,s.other.id);
   const lowAdmin=await db.employee.create({data:{orgId:org,name:'Lower grade admin',orgRole:'ADMIN',status:'ACTIVE',gradeId:s.people.junior.gradeId}});
-  for(const kind of ['INVOICE','SHIPPING'])assert.ok(await listManagementTargets(db,org,lowAdmin.id,kind,{excluded:'false'}));
+  for(const kind of ['INVOICE'])assert.ok(await listManagementTargets(db,org,lowAdmin.id,kind,{excluded:'false'}));
   await saveManagementTargets(db,org,lowAdmin.id,'INVOICE',{rows:[change(orders[1])]});
-  await saveManagementTargets(db,org,lowAdmin.id,'SHIPPING',{rows:[change(orders[1])]});
+  await assert.rejects(saveManagementTargets(db,org,lowAdmin.id,'SHIPPING',{rows:[change(orders[1])]}),/SHIPPING_POLICY_RETIRED/);
   const foreign=await db.workOrder.create({data:{orgId:s.other.id,sellerOrgId:s.other.id,orderId:randomUUID(),orderNumber:'FOREIGN',totalQuantity:10}});
   await assert.rejects(save('INVOICE',[change(foreign)]),/TARGET_NOT_FOUND/);
  }finally{await f.close();}
