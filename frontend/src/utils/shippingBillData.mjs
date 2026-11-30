@@ -23,11 +23,11 @@ export function initialBillData(job,bill,parent,forwarder){
  result.containers=structuredClone(source.containers||[]);
  if(parent)for(const key of routeFields)if(parent.data?.[key]!==undefined)result[key]=parent.data[key];
  if(usesForwarderParties(job,bill)){
-  const text=[forwarder?.name,forwarder?.address,[forwarder?.representative,forwarder?.phone,forwarder?.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n');
-  for(const role of ['shipper','consignee','notify'])result[role]=text;
+  // Carrier parties are selected explicitly; the current forwarder is not the carrier.
+  for(const role of ['shipper','consignee','notify'])result[role]='';
  }
  if(Object.hasOwn(bill.data||{},'cbm')&&!Object.hasOwn(bill.data||{},'cbmFormula'))delete result.cbmFormula;
- if(forwarder?.logoDataUrl)result.logoDataUrl=forwarder.logoDataUrl;
+ if(bill.kind==='MASTER')result.logoDataUrl='';else if(forwarder?.logoDataUrl)result.logoDataUrl=forwarder.logoDataUrl;
  if(job.mode==='SEA'){result.releaseType='ORIGINAL';result.surrenderStatus='NONE';}
  return {...result,...bill.data};
 }

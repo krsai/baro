@@ -1,0 +1,14 @@
+import React,{useEffect,useState} from 'react';
+import {Button,IconButton,InputAdornment,TextField} from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import LookupSearchDialog from './LookupSearchDialog';
+import AppNotice from './AppNotice';
+import {requestJSON,buildQueryString} from '../utils/apiClient';
+import {shippingPartySourceText} from '../utils/shippingParties.mjs';
+export default function BillPartyField({orgId,customerId,languageCode,label,name,value,onChange,disabled=false}){
+ const t=shippingPartySourceText[languageCode]||shippingPartySourceText.en;
+ const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[rows,setRows]=useState([]),[loading,setLoading]=useState(false),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ useEffect(()=>{if(!open)return;let live=true;const controller=new AbortController();setLoading(true);setError(false);const timer=setTimeout(()=>requestJSON('/shipping-requests/parties'+buildQueryString({orgId,customerId,...(query.trim().length>=2?{query:query.trim()}:{})}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(value=>{if(live)setRows(value.filter(row=>!row.isShippingGeneralCustomer));}).catch(e=>{if(live&&e.name!=='AbortError')setError(true);}).finally(()=>{if(live)setLoading(false);}),200);return()=>{live=false;clearTimeout(timer);controller.abort();};},[open,orgId,customerId,query,reload]);
+ const choose=row=>{if(disabled)return;onChange([row.name,row.address,[row.contactName,row.phone,row.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'));setOpen(false);};
+ return <><TextField fullWidth size="small" name={name} label={label} value={value||''} disabled={disabled} multiline minRows={3} onChange={event=>onChange(event.target.value)} slotProps={{inputLabel:{shrink:true},htmlInput:{'aria-label':label,maxLength:2000},input:{endAdornment:<InputAdornment position="end" sx={{alignSelf:'flex-start',mt:.25}}><IconButton size="small" disabled={disabled} aria-label={label+' · '+t.search} title={t.search} onClick={()=>{setQuery('');setOpen(true);}}><SearchIcon fontSize="small"/></IconButton></InputAdornment>}}}/>{open&&<LookupSearchDialog open title={label+' · '+t.search} onClose={()=>setOpen(false)} languageCode={languageCode} query={query} onQueryChange={setQuery} options={error?[]:rows} loading={loading} searchLabel={t.search} getSearchText={row=>[row.name,row.nameKo,row.nameVi,row.businessNumber,row.address].join(' ')} columns={[{key:'name',label:label,value:row=>row.name},{key:'businessNumber',label:t.businessNumber,value:row=>row.businessNumber||''},{key:'address',label:({ko:'주소',en:'Address',vi:'Địa chỉ'})[languageCode]||'Address',value:row=>row.address||''}]} onSelect={choose} feedback={error&&<AppNotice severity="error" action={<Button onClick={()=>setReload(v=>v+1)}>{({ko:'재시도',en:'Retry',vi:'Thử lại'})[languageCode]}</Button>}>{t.failed}</AppNotice>}/>}</>;
+}
