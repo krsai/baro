@@ -107,8 +107,8 @@ export async function listAccountingAlerts(db:any,orgId:number,actorId:number,pe
  const candidates=await accountingAlertCandidates(db,orgId,permissions),legacyPrefix=`ACCOUNTING_ALERT_ACK:${orgId}:`;
  const receipts=await db.systemSetting.findMany({where:{OR:[{key:{startsWith:prefix(orgId,actorId)}},{key:{startsWith:legacyPrefix}}]},select:{key:true,value:true}});
  // Historical company receipts retain their original signer, never hide peers' alerts.
- const acknowledged=new Set(receipts.filter((row:any)=>Date.parse(row.value?.hiddenUntil||'')>Date.now()).flatMap((row:any)=>row.key.startsWith(prefix(orgId,actorId))?[row.key.slice(prefix(orgId,actorId).length)]:row.value?.actorId===actorId&&row.value?.orgId===orgId?[row.key.slice(legacyPrefix.length)]:[]));
- const rows=candidates.filter((row:any)=>receivesAccountingAlert(row.kind,actor.orgRole,recipients)&&kinds.includes(row.kind)&&!acknowledged.has(row.signature));return {rows:rows.slice(page*10,page*10+10),total:rows.length,page};
+ const acknowledged=new Set(receipts.flatMap((row:any)=>row.key.startsWith(prefix(orgId,actorId))?[row.key.slice(prefix(orgId,actorId).length)]:row.value?.actorId===actorId&&row.value?.orgId===orgId?[row.key.slice(legacyPrefix.length)]:[]));
+ const rows=candidates.filter((row:any)=>receivesAccountingAlert(row.kind,actor.orgRole,recipients)&&kinds.includes(row.kind)&&(query.status==='ALL'||!acknowledged.has(row.signature)));return {rows:rows.slice(page*10,page*10+10).map((row:any)=>({...row,confirmed:acknowledged.has(row.signature)})),total:rows.length,page};
 }
 export async function acknowledgeAccountingAlert(db:any,orgId:number,actorId:number,permissions:any,signature:unknown){
  if(!Number.isSafeInteger(actorId)||actorId<=0)throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
@@ -121,7 +121,7 @@ export async function acknowledgeAccountingAlert(db:any,orgId:number,actorId:num
   if(!current)throw createHttpError(409,'ACCOUNTING_ALERT_CHANGED');
   if(!receivesAccountingAlert(current.kind,actor.orgRole,recipients))throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
   if(current.pendingOperation)throw createHttpError(409,'ACCOUNTING_ALERT_PENDING');
-  await tx.systemSetting.upsert({where:{key:prefix(orgId,actorId)+signature},create:{key:prefix(orgId,actorId)+signature,value:{signature,orgId,actorId,acknowledgedAt:new Date().toISOString(),hiddenUntil:new Date(Date.now()+86400000).toISOString()},updatedByEmployeeId:actorId},update:{value:{signature,orgId,actorId,hiddenUntil:new Date(Date.now()+86400000).toISOString()},updatedByEmployeeId:actorId}});return {acknowledged:true};
+  await tx.systemSetting.upsert({where:{key:prefix(orgId,actorId)+signature},create:{key:prefix(orgId,actorId)+signature,value:{signature,orgId,actorId,acknowledgedAt:new Date().toISOString()},updatedByEmployeeId:actorId},update:{value:{signature,orgId,actorId},updatedByEmployeeId:actorId}});return {acknowledged:true};
  });
 }
 export function registerAccountingAlertRoutes(app:any,db:any,gates:any){
