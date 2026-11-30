@@ -3415,6 +3415,7 @@ const WorkDetail = ({
                           data-work-desktop-row="true"
                           data-work-editing-row={isEditingRow ? row.id : undefined}
                           sx={{
+                            '--table-row-background': isRowExceeded ? '#fff5f5' : groupBackgroundColor,
                             '& > td': {
                               backgroundColor: isRowExceeded ? '#fff5f5' : groupBackgroundColor,
                             },
