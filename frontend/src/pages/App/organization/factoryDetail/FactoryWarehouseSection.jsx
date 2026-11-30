@@ -18,7 +18,7 @@ const buildDraft = (warehouse = {}) => ({
   nameVi: warehouse.nameVi || '',
 });
 
-const FactoryWarehouseSection = forwardRef(({ factoryId, onDirtyChange }, ref) => {
+const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirtyChange }, ref) => {
   const { languageCode } = useLanguage();
   const { showNotification } = useAppActions();
   const text = TEXT[languageCode] || TEXT.en;
@@ -108,7 +108,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, onDirtyChange }, ref) =
 
   const addWarehouse = async () => {
     const name = normalizeLocalizedName(newWarehouse, 'name').name;
-    if (!name) return;
+    if (!name || !isActive) return;
     setSavingId('new');
     try {
       await requestJSON(`/factories/${factoryId}/warehouses`, {
@@ -161,7 +161,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, onDirtyChange }, ref) =
             {['name', 'nameKo', 'nameVi'].map((field) => (
               <TextField key={field} size="small" fullWidth required={false} label={text[field]} value={newWarehouse[field]} onChange={(event) => setNewWarehouse((previous) => ({ ...previous, [field]: event.target.value }))} />
             ))}
-            <Button variant="outlined" startIcon={<AddIcon />} disabled={!hasLocalizedName(newWarehouse, 'name') || savingId !== null} onClick={addWarehouse} sx={{ whiteSpace: 'nowrap', minWidth: 88 }}>{text.add}</Button>
+            <Button variant="outlined" startIcon={<AddIcon />} disabled={!isActive || !hasLocalizedName(newWarehouse, 'name') || savingId !== null} onClick={addWarehouse} sx={{ whiteSpace: 'nowrap', minWidth: 88 }}>{text.add}</Button>
           </Stack>
         </Stack>
       )}

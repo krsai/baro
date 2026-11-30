@@ -549,6 +549,7 @@ export const createEmployeeRouter = ({
       const factory = await prisma.factory.findFirst({
         where: { id: factoryIdNum, orgId: existingEmployee.orgId },
       });
+      if(factory?.isActive===false && factoryIdNum!==existingEmployee.factoryId)return res.status(409).json({error:"FACTORY_INACTIVE"});
       if (!factory) {
         return res.status(404).json({ ok: false, error: "factory not found" });
       }

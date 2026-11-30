@@ -1034,16 +1034,8 @@ Object.assign(UI_MESSAGES, {
     fetchError: { ko: '\uACF5\uC7A5 \uBAA9\uB85D\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.', en: 'Failed to load factory list.', vi: 'Không thể tai danh sach nha may.' },
     saveSuccess: { ko: '\uACF5\uC7A5 \uC815\uBCF4\uB97C \uC800\uC7A5\uD588\uC2B5\uB2C8\uB2E4.', en: 'Factory information has been saved.', vi: 'Đã lưu thong tin nha may.' },
     saveError: { ko: '\uACF5\uC7A5 \uC815\uBCF4 \uC800\uC7A5\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4.', en: 'Failed to save factory information.', vi: 'Không thể luu thong tin nha may.' },
-    deleteConfirm: {
-      ko: "'{name}'\uB97C \uC0AD\uC81C\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?\\n\uAD00\uB828 \uB77C\uC778/\uC9C1\uC6D0/\uB77C\uC778\uBC30\uC815\uB3C4 \uD568\uAED8 \uC0AD\uC81C\uB429\uB2C8\uB2E4.",
-      en: "Delete '{name}'?\\nRelated lines, employees, and assignments will also be deleted.",
-      vi: "Xóa '{name}'?\\nCac chuyen, nhan vien va phan cong lien quan cung se bi xoa.",
-    },
-    deleteSuccess: {
-      ko: '공장을 삭제했습니다. 직원 {employeeCount}명도 함께 삭제되었습니다.',
-      en: 'Factory deleted. Employees deleted: {employeeCount}.',
-      vi: 'Đã xóa nhà máy và {employeeCount} nhân viên.',
-    },
+    deleteConfirm: {ko:"'{name}' 공장을 삭제하시겠습니까?",en:"Delete factory '{name}'?",vi:"Xóa nhà máy '{name}'?"},
+    deleteSuccess: {ko:'공장을 삭제했습니다.',en:'Factory deleted.',vi:'Đã xóa nhà máy.'},
     deleteError: { ko: '\uACF5\uC7A5 \uC0AD\uC81C\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4.', en: 'Failed to delete factory.', vi: 'Không thể xoa nha may.' },
   },
   factoryDetail: {

@@ -1,4 +1,5 @@
 import LocalizedDateField from '../../../../components/LocalizedDateField';
+import { LOCALIZED_NAME_HELP } from '../../../../components/LocalizedNameFields';
 import EntityCountryPhoneFields from '../../../../components/EntityCountryPhoneFields';
 import EntityPhoneField from '../../../../components/EntityPhoneField';
 import Dialog from '../../../../components/AppDialog';
@@ -715,6 +716,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
           <FactoryWarehouseSection
             ref={warehouseSectionRef}
             factoryId={factory?.id || null}
+            isActive={factory?.isActive !== false}
             onDirtyChange={setWarehouseDirty}
           />
         </Stack>

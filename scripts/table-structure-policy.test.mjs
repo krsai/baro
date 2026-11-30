@@ -5,13 +5,15 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),{parse}=require('../frontend/node_modules/@babel/parser'),traverse=require('../frontend/node_modules/@babel/traverse').default;
 const roles=new Set(['records','review','summary','lookup','entry','matrix','document']);
+// Entry/read-only components may declare both roles explicitly with a conditional.
+const declaredRoles=node=>node?.type==='StringLiteral'?[node.value]:node?.type==='JSXExpressionContainer'?declaredRoles(node.expression):node?.type==='ConditionalExpression'?[...declaredRoles(node.consequent),...declaredRoles(node.alternate)]:[null];
 test('all tables declare their role; ordinary rows have plain text, a final shared action cell and status first',()=>{
  const failures=[],inventory={};
  function scan(dir){for(const entry of readdirSync(dir,{withFileTypes:true})){
   const file=path.join(dir,entry.name);if(entry.isDirectory()){scan(file);continue;}if(!file.endsWith('.jsx'))continue;
   const source=readFileSync(file,'utf8'),ast=parse(source,{sourceType:'module',plugins:['jsx']}),report=(node,message)=>failures.push(`${file}:${node.loc.start.line} ${message}`);
   traverse(ast,{JSXElement(p){const node=p.node,name=node.openingElement.name.name;
-   if(['Table','table'].includes(name)){const role=node.openingElement.attributes.find(a=>a.name?.name==='data-table-kind')?.value?.value;if(!roles.has(role))report(node,'Declare data-table-kind.');else inventory[role]=(inventory[role]||0)+1;}
+   if(['Table','table'].includes(name)){const declared=declaredRoles(node.openingElement.attributes.find(a=>a.name?.name==='data-table-kind')?.value);if(declared.some(role=>!roles.has(role)))report(node,'Declare data-table-kind.');else for(const role of new Set(declared))inventory[role]=(inventory[role]||0)+1;}
    const table=p.findParent(q=>q.isJSXElement()&&['Table','table'].includes(q.node.openingElement.name.name));
    if(name==='RecordRow'&&table){const last=node.children.filter(n=>n.type==='JSXElement').at(-1);if(last?.openingElement.name.name!=='TableActionsCell')report(node,'Use the final TableActionsCell for explicit opening and actions.');}
    if(name==='RecordOpenButton'&&table&&p.findParent(q=>q.isJSXElement()&&q.node.openingElement.name.name==='RecordRow'))report(node,'Use RecordText for body values and the shared action cell for opening.');

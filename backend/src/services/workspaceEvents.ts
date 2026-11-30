@@ -53,7 +53,7 @@ export const workspaceTopics=(path:string):string[]=>{
   [/^\/entities\/[^/]+\/bank-accounts(?:\/|$)/,['bank-ledger','business-partners']],
   [/^\/organization-profile(?:\/|$)/,['organization-profile','business-partners','customers']],
   [/^\/accounting-opening(?:\/|$)/,['bank-ledger','issued-invoices','expense-requests','payroll-sources']],
-  [/^\/factories(?:\/[^/]+(?:\/production-allowance-version-boundaries)?)?\/?$/,['employees','attendance','assignment-board','payroll-sources','production-allowance-settings']],
+  [/^\/factories(?:\/[^/]+(?:\/(?:production-allowance-version-boundaries|status))?)?\/?$/,['employees','attendance','assignment-board','payroll-sources','production-allowance-settings']],
   [/^\/(payroll|salary|production-allowance)/,['payroll-sources','salary-system-settings','production-allowance-settings','employees']],
   [/^\/styles/,['styles','assignment-board']],
   [/^\/(assignment|work-logs|production)/,['assignment-board','payroll-sources','styles']],

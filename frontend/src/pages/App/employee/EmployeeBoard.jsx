@@ -1673,7 +1673,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                 >
                   <MenuItem value="">{tenantText('factorySelect', languageCode)}</MenuItem>
                   {factories.map((factory) => (
-                    <MenuItem key={factory.id} value={String(factory.id)}>
+                    <MenuItem key={factory.id} value={String(factory.id)} disabled={factory.isActive === false}>
                       {factory.name}
                     </MenuItem>
                   ))}
@@ -1788,7 +1788,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                           >
                             <MenuItem value="">{tenantText('factorySelect', languageCode)}</MenuItem>
                             {factories.map((factory) => (
-                              <MenuItem key={factory.id} value={String(factory.id)}>
+                              <MenuItem key={factory.id} value={String(factory.id)} disabled={factory.isActive === false}>
                                 {factory.name}
                               </MenuItem>
                             ))}

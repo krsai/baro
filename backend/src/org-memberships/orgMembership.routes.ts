@@ -282,6 +282,7 @@ export const createOrgMembershipRouter = ({
       const factory = await prisma.factory.findFirst({
         where: { id: factoryIdNum, orgId },
       });
+      if(factory?.isActive===false && factoryIdNum!==existingEmployee?.factoryId)return {ok:false as const,status:409,error:"FACTORY_INACTIVE"};
       if (!factory) {
         return { ok: false as const, status: 404, error: "factory not found" };
       }

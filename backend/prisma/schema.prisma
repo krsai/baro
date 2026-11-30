@@ -1131,6 +1131,8 @@ model Factory {
   feedbackRules EmployeeFeedbackRule[]
   id                           Int       @id @default(autoincrement())
   orgId                        Int
+  isActive                     Boolean   @default(true)
+  hasBeenUsed                  Boolean   @default(false)
   name                         String
   nameKo                       String?
   nameVi                       String?

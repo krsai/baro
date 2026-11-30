@@ -678,7 +678,7 @@ export const requestJSON = async (path, options = {}) => {
         if (/^\/(freight|shipping-requests)(\/|\?|$)/.test(path) && !/\/(charges|documents\/share)(\?|$)/.test(path)) {
           emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.SHIPPING], orgId: mutationOrgId, source: 'shipping' });
         }
-        if (/^\/factories(?:\/[^/?]+(?:\/production-allowance-version-boundaries)?)?(?:\?|$)/.test(path) && data?.ok!==false && !data?.error) {
+        if (/^\/factories(?:\/[^/?]+(?:\/(?:production-allowance-version-boundaries|status))?)?(?:\?|$)/.test(path) && data?.ok!==false && !data?.error) {
           emitWorkspaceDataChanged({topics:['employees','attendance','assignment-board','payroll-sources','production-allowance-settings'],orgId:mutationOrgId,source:'factory-settings'});
         }
         if (/^\/(attendance-entries|work-logs)(\/|\?|$)/.test(path) && data?.ok!==false && !data?.error && data?.requiresQuantityReview!==true) {

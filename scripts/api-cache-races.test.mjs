@@ -114,6 +114,11 @@ test('local factory changes invalidate dependent views and quantity review emits
  const review=h.requestJSON('/work-logs?orgId=1',{method:'POST'});h.reply(1,{ok:true,requiresQuantityReview:true});await review;assert.equal(h.events.length,1);
  const actual=h.requestJSON('/work-logs?orgId=1',{method:'POST'});h.reply(2,{ok:true});await actual;assert.equal(h.events.length,2);assert.ok(h.events[1].topics.includes('assignment-board'));
 });
+test('factory status changes invalidate dependent views once after success only',async()=>{
+ const h=harness();const change=h.requestJSON('/factories/12/status?orgId=1',{method:'PATCH'});h.reply(0,{ok:true});await change;
+ assert.equal(h.events.length,1);assert.equal(h.events[0].orgId,'1');assert.ok(h.events[0].topics.includes('assignment-board'));
+ const failure=h.requestJSON('/factories/12/status?orgId=1',{method:'PATCH'}).catch(error=>error);h.reply(1,{error:'FACTORY_CHANGED'},false,409);assert.equal((await failure).status,409);assert.equal(h.events.length,1);
+});
 
 test('force refresh wins even when an earlier read finishes later', async () => {
   const h = harness();

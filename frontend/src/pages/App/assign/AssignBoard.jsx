@@ -1,3 +1,4 @@
+import {inactiveFactoryMessage} from '../../../constants/factoryLifecycle';
 import CompletionFilter from '../../../components/CompletionFilter';
 import Dialog from '../../../components/AppDialog';
 import {assignmentCollisionDetection as assignBoardCollisionDetection,assignmentDropEvent} from '../../../utils/assignmentKeyboard.mjs';
@@ -6191,6 +6192,10 @@ const AssignBoard = () => {
         setActiveDrag(null);
         return;
       }
+      if (targetAssignment && activeId.startsWith('card-') && factoryScopeById.get(String(targetAssignment.factoryId))?.isActive===false) {
+        showNotification(inactiveFactoryMessage(languageCode),'warning');
+        setActiveDrag(null); return;
+      }
       if (targetAssignment && activeId.startsWith('card-')) {
         const sourceCardId = activeId.replace('card-', '');
         const sourceCard = cardById.get(sourceCardId);
@@ -6266,6 +6271,10 @@ const AssignBoard = () => {
     if (!factoryId || !Number.isFinite(dayIndex)) {
       setActiveDrag(null);
       return;
+    }
+    if (factoryScopeById.get(String(factoryId))?.isActive===false && (activeId.startsWith('card-') || String(assignmentById.get(activeId.replace('assign-',''))?.factoryId)!==String(factoryId))) {
+      showNotification(inactiveFactoryMessage(languageCode),'warning');
+      setActiveDrag(null); return;
     }
     if (isAssignmentSchedulerCompleted(targetOnDay)) {
       setActiveDrag(null);

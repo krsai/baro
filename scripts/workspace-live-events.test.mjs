@@ -71,7 +71,7 @@ test('posted bank changes and invoice writes invalidate order closure, but pendi
 });
 
 test('factory and production allowance changes invalidate every affected authorized view',()=>{
- for(const path of ['/factories','/factories/12','/factories/12/production-allowance-version-boundaries']){
+ for(const path of ['/factories','/factories/12','/factories/12/status','/factories/12/production-allowance-version-boundaries']){
   const topics=workspaceTopics(path);for(const topic of ['employees','attendance','assignment-board','payroll-sources','production-allowance-settings'])assert.ok(topics.includes(topic),path+': '+topic);
  }
  assert.ok(workspaceTopics('/production-allowance/versions').includes('production-allowance-settings'));

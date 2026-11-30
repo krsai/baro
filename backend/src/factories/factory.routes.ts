@@ -1,3 +1,5 @@
+import {changeFactoryLifecycle} from './factoryLifecycle';
+import {getCurrentRequestActorEmployeeId} from '../requestActor';
 import {companySalaryCalendar} from '../employees/companySalaryCalendar';
 import {resolveCurrentPayrollMonthKey} from '../utils/payrollMonth';
 import { normalizeEntityNameInput } from '../utils/localizedName';
@@ -655,8 +657,9 @@ export const createFactoryRouter = ({ isManufacturerOrg }: FactoryRoutesDeps) =>
     const organization = await getOrganizationByQuery(req);
     if (!organization) return res.status(404).json({ ok: false, error: "organization not found" });
     if (factoryId === null) return res.status(400).json({ ok: false, error: "invalid factory id" });
-    const factory = await prisma.factory.findFirst({ where: { id: factoryId, orgId: organization.id }, select: { id: true } });
+    const factory = await prisma.factory.findFirst({ where: { id: factoryId, orgId: organization.id }, select: { id: true, isActive: true } });
     if (!factory) return res.status(404).json({ ok: false, error: "factory not found" });
+    if (!factory.isActive) return res.status(409).json({error:"FACTORY_INACTIVE"});
     const name = normalizeOptionalFactoryText(req.body?.name);
     const nameKo = normalizeOptionalFactoryText(req.body?.nameKo);
     const nameVi = normalizeOptionalFactoryText(req.body?.nameVi);
@@ -721,105 +724,16 @@ export const createFactoryRouter = ({ isManufacturerOrg }: FactoryRoutesDeps) =>
     }
   });
 
-  factoryRouter.delete("/factories/:id", async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isFinite(id)) {
-      return res.status(400).json({ ok: false, error: "invalid id" });
-    }
-
-    const organization = await getOrganizationByQuery(req);
-    if (!organization) {
-      return res.status(404).json({ ok: false, error: "organization not found" });
-    }
-    if (!isManufacturerOrg(organization)) {
-      return res.status(400).json({ ok: false, error: "brand organizations have no factories" });
-    }
-
-    const existing = await prisma.factory.findFirst({
-      where: { id, orgId: organization.id },
+  for (const remove of [false,true]) {
+    factoryRouter[remove?'delete':'patch'](remove?'/factories/:id':'/factories/:id/status',async(req,res)=>{
+      const access=await requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});
+      if(!access)return;
+      const actorId=getCurrentRequestActorEmployeeId();
+      if(!actorId)return res.status(403).json({error:'ACTIVE_EMPLOYEE_REQUIRED'});
+      const result=await changeFactoryLifecycle(prisma,access.organization.id,actorId,Number(req.params.id),req.body,remove);
+      return res.status(result.ok?200:409).json(result);
     });
-    if (!existing) {
-      return res.status(404).json({ ok: false, error: "factory not found" });
-    }
-
-    const deleted = await prisma.$transaction(
-      async (tx) => {
-        const employees = await tx.employee.findMany({
-          where: { orgId: organization.id, factoryId: existing.id },
-          select: { id: true },
-        });
-        const employeeIds = employees.map((employee) => employee.id);
-
-        if (employeeIds.length > 0) {
-          await tx.factory.updateMany({
-            where: {
-              orgId: organization.id,
-              managerEmployeeId: { in: employeeIds },
-            },
-            data: { managerEmployeeId: null },
-          });
-        }
-
-        let deletedAssignmentPlans = 0;
-        {
-          const planRows = await tx.assignmentPlan.findMany({
-            where: {
-              orgId: organization.id,
-              factoryId: existing.id,
-            },
-            select: { id: true },
-          });
-          const planIds = planRows.map((plan) => plan.id);
-          if (planIds.length > 0) {
-            const [linkedWorkRecordCount, linkedOutsourcedWorkRecordCount] = await Promise.all([
-              tx.workRecord.count({
-                where: { assignmentPlanId: { in: planIds } },
-              }),
-              tx.outsourcedWorkRecord.count({
-                where: { assignmentPlanId: { in: planIds } },
-              }),
-            ]);
-            if (linkedWorkRecordCount + linkedOutsourcedWorkRecordCount > 0) {
-              throw createHttpError(409, "factory has assignment plans with work records");
-            }
-          }
-          const result =
-            planIds.length > 0
-              ? await tx.assignmentPlan.deleteMany({
-                  where: { id: { in: planIds } },
-                })
-              : { count: 0 };
-          deletedAssignmentPlans = Number(result?.count || 0);
-        }
-
-        let deletedEmployees = 0;
-        if (employeeIds.length > 0) {
-          const result = await tx.employee.deleteMany({
-            where: {
-              orgId: organization.id,
-              id: { in: employeeIds },
-            },
-          });
-          deletedEmployees = result.count;
-        }
-
-        await tx.factory.delete({ where: { id: existing.id } });
-
-        return {
-          deletedAssignmentPlans,
-          deletedEmployees,
-        };
-      },
-      { maxWait: 20_000, timeout: 120_000 }
-    );
-
-    return res.json({
-      ok: true,
-      deletedFactoryId: existing.id,
-      deletedFactoryName: existing.name,
-      ...deleted,
-    });
-  });
+  }
 
   return factoryRouter;
 };

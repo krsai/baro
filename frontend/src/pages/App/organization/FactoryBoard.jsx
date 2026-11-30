@@ -1,9 +1,10 @@
+import {factoryLifecycleText,factoryUsageMessage} from '../../../constants/factoryLifecycle';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 
 import DeleteActionButton from '../../../components/DeleteActionButton';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState, useRef } from 'react';
 import {Button, Chip, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Typography} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import AppPageContainer from '../../../components/AppPageContainer';
@@ -15,13 +16,10 @@ import { useAppActions } from '../../../context/AppContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { requestJSON } from '../../../utils/apiClient';
 import { normalizeFactoryManagementStartDateKey, resolveScopedFactoryManagementStartDateKey } from '../../../utils/factoryManagementStart';
-import {
-  emitWorkspaceDataChanged,
-  WORKSPACE_DATA_TOPICS,
-} from '../../../utils/workspaceDataEvents';
 
 const FactoryList = ({ embedded = false }) => {
   const pageDialogs = usePageDialogs();
+  const lifecycleBusy = useRef(false);
   const [queryFailed, setQueryFailed] = useState(false);
   const [factories, setFactories] = useState([]);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -32,6 +30,7 @@ const FactoryList = ({ embedded = false }) => {
   const { languageCode } = useLanguage();
   const { showNotification } = useAppActions();
 
+  const lifecycle = factoryLifecycleText[languageCode] || factoryLifecycleText.en;
   const text = {
     title: getUiMessage('factoryBoard.title', 'Factory', languageCode),
     addFactory: getUiMessage('factoryBoard.addFactory', 'Add Factory', languageCode),
@@ -57,16 +56,6 @@ const FactoryList = ({ embedded = false }) => {
     fetchError: getUiMessage('factoryBoard.fetchError', 'Failed to load factory list.', languageCode),
     saveSuccess: getUiMessage('factoryBoard.saveSuccess', 'Factory information has been saved.', languageCode),
     saveError: getUiMessage('factoryBoard.saveError', 'Failed to save factory information.', languageCode),
-    deleteConfirm: getUiMessage(
-      'factoryBoard.deleteConfirm',
-      "Delete '{name}'?\nRelated lines, employees, and assignments will also be deleted.",
-      languageCode
-    ),
-    deleteSuccess: getUiMessage(
-      'factoryBoard.deleteSuccess',
-      'Factory deleted. Employees deleted: {employeeCount}.',
-      languageCode
-    ),
     deleteError: getUiMessage('factoryBoard.deleteError', 'Failed to delete factory.', languageCode),
   };
 
@@ -130,7 +119,7 @@ const FactoryList = ({ embedded = false }) => {
   };
 
   const handleSave = async (savedData) => {
-    if (saving) return;
+    if (saving || deletingFactoryId) return;
     setSaving(true);
 
     const isEdit = Boolean(savedData.id);
@@ -173,11 +162,6 @@ const FactoryList = ({ embedded = false }) => {
         setFactories((prev) => [...prev, data]);
       }
 
-      emitWorkspaceDataChanged({
-        topics: [WORKSPACE_DATA_TOPICS.PRODUCTION_ALLOWANCE_SETTINGS],
-        orgId: data?.orgId,
-        source: isEdit ? 'factory-production-allowance-update' : 'factory-create',
-      });
 
       handleDetailClose();
       showNotification(text.saveSuccess, 'success');
@@ -190,40 +174,45 @@ const FactoryList = ({ embedded = false }) => {
 
   const handleDeleteFactory = async (factory, event) => {
     event?.stopPropagation?.();
-    if (!factory?.id || deletingFactoryId) return;
+    if (!factory?.id || lifecycleBusy.current || deletingFactoryId || saving || isDetailOpen) return;
+    lifecycleBusy.current = true;
     const confirmed = await pageDialogs.confirm(
-      formatWithParams(text.deleteConfirm, {
+      formatWithParams(lifecycle.confirm, {
         name: factory.name || text.title,
       })
     );
-    if (!confirmed) return;
+    if (!confirmed) { lifecycleBusy.current=false; return; }
 
     setDeletingFactoryId(factory.id);
     try {
-      const result = await requestJSON(`/factories/${factory.id}`, {
+      await requestJSON(`/factories/${factory.id}`, {
         method: 'DELETE',
+        body: JSON.stringify({updatedAt:factory.updatedAt}),
       });
       setFactories((prev) => prev.filter((item) => item.id !== factory.id));
-      emitWorkspaceDataChanged({
-        topics: [WORKSPACE_DATA_TOPICS.PRODUCTION_ALLOWANCE_SETTINGS],
-        orgId: factory?.orgId,
-        source: 'factory-delete',
-      });
       if (selectedFactory?.id === factory.id) {
         handleDetailClose();
       }
-      const deletedEmployees = Number(result?.deletedEmployees) || 0;
-      showNotification(
-        formatWithParams(text.deleteSuccess, {
-          employeeCount: deletedEmployees,
-        }),
-        'success'
-      );
+      showNotification(lifecycle.deleted, 'success');
     } catch (error) {
-      showNotification(error?.message || text.deleteError, 'error');
+      showNotification(error?.details?.error === 'FACTORY_IN_USE' ? factoryUsageMessage(error.details.usage,languageCode) : error?.message === 'FACTORY_CHANGED' ? lifecycle.changed : lifecycle.failed, 'error');
     } finally {
+      lifecycleBusy.current=false;
       setDeletingFactoryId(null);
     }
+  };
+
+  const handleFactoryStatus = async (factory) => {
+    if (lifecycleBusy.current || deletingFactoryId || saving || isDetailOpen) return;
+    lifecycleBusy.current=true;
+    if (!await pageDialogs.confirm(factory.isActive === false ? lifecycle.resumeConfirm : lifecycle.stopConfirm)) { lifecycleBusy.current=false; return; }
+    setDeletingFactoryId(factory.id);
+    try {
+      const result = await requestJSON('/factories/'+factory.id+'/status',{method:'PATCH',body:JSON.stringify({updatedAt:factory.updatedAt,isActive:factory.isActive===false})});
+      setFactories(prev=>prev.map(row=>row.id===factory.id?{...row,...result}:row));
+      showNotification(lifecycle.saved,'success');
+    } catch (error) { showNotification(error?.message==='FACTORY_CHANGED'?lifecycle.changed:lifecycle.failed,'error'); }
+    finally { lifecycleBusy.current=false; setDeletingFactoryId(null); }
   };
 
   return (
@@ -251,6 +240,7 @@ const FactoryList = ({ embedded = false }) => {
               variant="contained"
               startIcon={<AddIcon />}
               onClick={handleAddClick}
+              disabled={!!deletingFactoryId || saving}
             >
               {text.addFactory}
             </Button>
@@ -295,13 +285,14 @@ const FactoryList = ({ embedded = false }) => {
                     <RecordRow
                       key={factory.id}
                       hover
-                        recordKey={factory.id} onOpen={() => handleRowDoubleClick(factory)}
+                        recordKey={factory.id} onOpen={() => { if(!deletingFactoryId && !saving) handleRowDoubleClick(factory); }}
                       sx={{ cursor: 'pointer' }}
                     >
                       <TableCell>
                         <Stack spacing={0.5}>
                           <Typography variant="body2" sx={{ fontWeight: 700 }}>
                             {factory.name || '-'}
+                            {factory.isActive === false && <Chip size="small" label={lifecycle.inactive} sx={{ml:1}} />}
                           </Typography>
                           {localizedNames.length > 0 ? (
                             <Typography variant="caption" color="text.secondary">
@@ -317,13 +308,15 @@ const FactoryList = ({ embedded = false }) => {
                       <TableCell>{resolveScopedFactoryManagementStartDateKey({ factory, factories })}</TableCell>
                       <TableCell>{Number.isFinite(wage) ? wage.toFixed(2) : '-'}</TableCell>
                       <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'center' }}>
+                        <Button size="small" data-factory-status={factory.id} disabled={!!deletingFactoryId || saving || isDetailOpen} onClick={()=>handleFactoryStatus(factory)}>{factory.isActive===false?lifecycle.resume:lifecycle.stop}</Button>
                         <Tooltip title={text.deleteFactory}>
                           <span>
                             <DeleteActionButton
                               size="small"
                               color="error"
                               onClick={(event) => handleDeleteFactory(factory, event)}
-                              disabled={deletingFactoryId === factory.id}
+                              data-factory-delete={factory.id}
+                              disabled={!!deletingFactoryId || saving || isDetailOpen}
                              />
                           </span>
                         </Tooltip>

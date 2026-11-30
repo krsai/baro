@@ -8,6 +8,14 @@
 - 해상 BL의 새 POL/POD 기본값은 실제 originPortCode/destinationPortCode로 ShippingPort의 영문 항만명과 국가를 조회해 INCHEON, KOREA처럼 생성하며 코드/FK와 검색창의 식별 코드는 보존한다. 기존 저장 BL·부모 BL에서 복사한 문구·수기 원문은 조회·저장·출력 단계에서 billPortLabel이나 대문자로 다시 바꾸지 않는다. 새로 직접 입력하는 POL/POD 항목만 공통 입력 upper 정책을 사용한다. 당사자 합성 문구도 원본의 개인/개인사업자/법인 이름과 주소를 그대로 유지하며 복사나 한 줄 수정으로 첫 줄을 법인명으로 추정하지 않는다. 발행 snapshot·원장·결재 원문과 실제 소유 회사/FK는 보존한다. 검증은 test:human-text-case와 scripts/company-logo-ports.test.mjs다.
 
 
+## 공장 삭제와 사용 중지
+
+- 공장의 삭제 범위는 미사용 공장 원본과 비어 있는 자체 창고·공임 설정이다. 소속 직원(재직 상태 무관), 배정(실적 유무 무관), 작업·출퇴근·급여·학습·창고 업무 등 독립 자료를 함께 삭제하거나 FK를 해제하지 않는다. `baro_factory_usage`는 실제 Factory/Warehouse FK를 조사해 Cascade/SetNull 관계도 사전 차단한다. 공장과 창고를 먼저 잠그고 API와 DB 삭제 trigger가 같은 기준을 재검사한다.
+- `PATCH /factories/:id/status`와 삭제는 현재 회사 ACTIVE ADMIN/OPERATOR/ACCOUNTANT, 실제 actor FK와 클라이언트가 확인한 `updatedAt`을 검사한다. `changeFactoryLifecycle`의 Serializable 트랜잭션에서 처리하고 상태 변경·삭제의 회사/원본 ID/직원/원문은 `FactoryLifecycleEvent`에 불변 보존한다. 직원·배정·담당자 자동 삭제/초기화는 제공하지 않는다.
+- 사용 중지/재개는 `Factory.isActive`다. 직원의 신규 공장 배치·새 생산 배정·신규 창고를 DB trigger에서 막고 기존 동일 공장 연결의 수정과 과거 목록·출퇴근/작업·급여 조회는 유지한다. 직원 신규 배치 선택지는 비활성화하되 조회 필터는 사용 중지 공장도 선택한다. 생산 보드는 과거 배정을 숨기지 않고 새 카드/다른 공장 배정의 이동을 차단한다. 직원이나 배정이 사용한 공장은 `hasBeenUsed`를 영구 보존해 나중에 연결을 옮겨도 미사용 공장으로 되돌리지 않는다. 이 변경 이전에 이미 제거된 연결의 과거 사용 여부는 추정하지 않는다.
+- `20261130040000_factory_lifecycle`은 공통 실행기·Railway preflight·읽기 전용 시작/생성 클라이언트 검사에 등록한다. 기존 공장은 활성 기본값을 사용하고 살아 있는 FK 참조로 새 사용 이력 플래그만 초기화한다. 기존 금액·업무 FK·직원 상태·타임스탬프·snapshot은 보정하지 않는다. 재실행은 멱등이다. 롤백은 새 상태 변경 쓰기를 중지하고 현재 비활성 상태/불변 감사/DB 보호를 인식하는 호환 앱으로 하며 직원·배정을 삭제하던 과거 경로를 복원하지 않는다.
+- 회귀는 `test:factory-lifecycle`이다. 실제 Prisma/SQL FK로 미사용 삭제·재직/퇴사자 차단·직원 이동 후 사용 이력·새 FK 참조 보호·비활성 공장 신규 배치 차단·회사 경계·stale 요청·트랜잭션 롤백·migration 재실행을 검사한다. 브라우저는 KO/EN/VI·standard/compact·PC 마우스/키보드·모바일 터치의 확인/취소/제한 사유/사용 중지·재개를 검사한다. 운영 배포 및 실사용 인수는 todo에서 별도 관리한다.
+
 ## 자체 문서 관리번호
 
 - 최신 사용자 승인으로 기존 자료의 현재 관리번호도 새 형식으로 전환한다. 전용 실행기 `backend/scripts/renumber-existing-documents.js`의 명시적 `--org-ids`와 `--inspect`/`--prepare`/`--verify`/`--apply`를 사용한다. 대상은 INV/EXP/PAY/JOB/DSP와 입출금 문서/과거 sidecar이며 HBL·외부 Master/AWB·사번은 제외한다. 실제 생성·발급 시각의 베트남 월별로 정렬·채번하고, 이미 유효한 새 형식 번호와 이전 실행 결과는 보존한다. 이 문단은 아래의 기존 자료 변환 금지에 대한 이번 승인 범위의 예외이며 일반 API·시작 backfill에는 적용하지 않는다.
