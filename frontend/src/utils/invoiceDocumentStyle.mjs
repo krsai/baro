@@ -71,8 +71,8 @@ export const invoiceDocumentCss = `
 export const invoicePrintCss = `
 html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print{font-size:11px;line-height:1.5}
-.invoice-print .invoice-document-top{gap:20px;padding-bottom:16px;margin-bottom:24px}
-.invoice-print .invoice-heading{font-size:21px;letter-spacing:1px}
+.invoice-print .invoice-document-top{gap:20px;padding-bottom:6px;margin-bottom:24px;border-bottom:1px solid #94a3b8}
+.invoice-print .invoice-document-top .invoice-heading{font-size:21px;letter-spacing:1px;padding-top:8px}
 .invoice-print .invoice-document-identifiers{width:52%;gap:18px}
 .invoice-print .invoice-parties{gap:24px;margin:0 0 28px}
 .invoice-print .invoice-paired-parties{display:flex;flex-direction:column;gap:10px}
@@ -87,31 +87,31 @@ html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print th,.invoice-print td{padding:8px 5px;font-size:10px;line-height:1.5}
 .invoice-print th{font-size:9px;color:#475569;border-top:1px solid #cbd5e1}
 .invoice-print .num{white-space:nowrap;overflow-wrap:normal}
-.invoice-print .invoice-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:18px 0 0;border-top:1px solid #cbd5e1;background:#fff;align-items:stretch}
+.invoice-print .invoice-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:0;border-top:0;background:#fff;align-items:stretch}
 .invoice-print .invoice-subtotals{text-align:right;padding:0 0 14px;flex:1 1 auto}
-.invoice-print .invoice-remark{grid-column:1/-1;min-height:48px;padding:0 0 18px;border-bottom:1px solid #e7ecf2}
-.invoice-print .invoice-remark-empty{min-height:0;padding-bottom:8px}
+.invoice-print .invoice-remark{grid-column:1/-1;min-height:56px;padding:0 0 8px;border-bottom:0}
+.invoice-print .invoice-remark-empty{min-height:56px}
 .invoice-print .invoice-remark>.invoice-cell-label,.invoice-print .invoice-summary-title{font-size:12px;font-weight:700;line-height:1.5;color:#182b3d;letter-spacing:.2px}
 .invoice-print .invoice-remark>p+p{margin-top:12px!important}
-.invoice-print .invoice-summary-title{margin:0 0 14px!important;padding:0}
-.invoice-print .invoice-summary-details>.invoice-summary-title+*{border-top:1px solid #e7ecf2;padding-top:3px}
+.invoice-print .invoice-summary-title{margin:0 0 14px!important;padding:0;text-transform:uppercase}
+.invoice-print .invoice-summary-details>.invoice-summary-title+*{padding-top:3px}
 .invoice-print .invoice-summary-details{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-height:0;line-height:1.8}
 .invoice-print .invoice-summary-details>p:last-of-type{flex:1 1 auto}
 .invoice-print .invoice-summary-details .invoice-total{margin-top:12px}
-.invoice-print .invoice-total{font-size:14px;padding:12px 0 13px;margin:0;font-weight:700;border-top:2px solid #182b3d;border-bottom:0}
+.invoice-print .invoice-total{font-size:14px;padding:12px 0 13px;margin:0;font-weight:700;border-top:1px solid #94a3b8;border-bottom:0}
 .invoice-print .invoice-total span:last-child{color:#182b3d}
 .invoice-print .invoice-bank-section{grid-column:1;grid-row:2;margin:0;padding:0;display:flex;flex-direction:column}
 .invoice-print .invoice-bank-grid{grid-template-columns:minmax(0,1fr);gap:2px}
 .invoice-print .invoice-bank-section>.invoice-bank-grid{display:grid;height:auto;flex:1 1 auto}
 .invoice-print .invoice-bank-section>.invoice-bank-card,.invoice-print .invoice-bank-section>.invoice-bank-lines{height:auto;flex:1 1 auto}
-.invoice-print .invoice-bank-card{padding:3px 0;gap:0 12px;border:0;border-top:1px solid #e7ecf2;border-radius:0;align-content:space-between}
+.invoice-print .invoice-bank-card{padding:3px 0;gap:0 12px;border:0;border-radius:0;align-content:space-between}
 .invoice-print .invoice-bank-card dt,.invoice-print .invoice-bank-card dd{line-height:1.4}
 .invoice-print .invoice-bank-section>.invoice-bank-card,.invoice-print .invoice-bank-grid>.invoice-bank-card:last-child{padding-bottom:13px}
 .invoice-print .invoice-bank-card dt{font-size:9px}
 .invoice-print .invoice-signature{margin-top:40px;break-inside:avoid;page-break-inside:avoid}
-.invoice-print .invoice-stamp{border:0;border-radius:0;width:64mm;min-height:48mm;padding:0;text-align:center;font-size:10px;color:#475569;display:flex;flex-direction:column}
+.invoice-print .invoice-stamp{border:0;border-radius:0;width:52mm;min-height:32mm;padding:0;text-align:center;font-size:10px;color:#475569;display:flex;flex-direction:column}
 .invoice-print .invoice-stamp strong{font-size:11px;color:#182b3d}
-.invoice-print .invoice-signing-space{height:36mm;flex-shrink:0}
+.invoice-print .invoice-signing-space{height:22mm;flex-shrink:0}
 .invoice-print .invoice-stamp>p{border-top:1px solid #94a3b8;padding-top:6px}
 .invoice-print .invoice-brand{display:flex;align-items:flex-start;gap:16px;min-width:0}
 .invoice-print .invoice-logo{display:block;width:30mm;height:16mm;object-fit:contain;object-position:left center}
