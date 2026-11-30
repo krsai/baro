@@ -3644,8 +3644,7 @@ const OrderList = () => {
               >
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 'bold', width: '4%', textAlign: 'center' }}>No</TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: currentSizeSetUsesGender ? '29%' : '34%' }}>{orderPageText.detailStyleNameCode}</TableCell>
+                  <TableCell sx={{ fontWeight: 'bold', width: currentSizeSetUsesGender ? '33%' : '38%' }}>{orderPageText.detailStyleNameCode}</TableCell>
                   <TableCell sx={{ fontWeight: 'bold', width: '10%' }}>{orderPageText.color}</TableCell>
                   {currentSizeSetUsesGender && (
                     <TableCell sx={{ fontWeight: 'bold', width: '7%' }}>{orderPageText.gender}</TableCell>
@@ -3675,7 +3674,7 @@ const OrderList = () => {
                     (sum, row) => sum + getItemTotal(row?.item),
                     0
                   );
-                  return group.rows.map(({ item, displayNo, isColorFirstRow, colorRowSpan, colorRowItemIds }, rowIndex) => {
+                  return group.rows.map(({ item, isColorFirstRow, colorRowSpan, colorRowItemIds }, rowIndex) => {
                     const itemTotal = getItemTotal(item);
                     const groupStyleOption =
                       availableStyleOptions.find((option) => option.id === group.styleId) ||
@@ -3730,7 +3729,6 @@ const OrderList = () => {
                           },
                         }}
                       >
-                        <TableCell sx={{ textAlign: 'center' }}>{displayNo}</TableCell>
                         {isFirstRow && (
                           <TableCell
                             rowSpan={group.rows.length}
@@ -3978,8 +3976,8 @@ const OrderList = () => {
                   sx={{
                     viewTransitionName: 'order-gender-table',
                     minWidth: currentSizeSetUsesGender
-                      ? Math.max(980, 620 + visibleHorizontalQuantityColumnCount * 72)
-                      : Math.max(1180, 620 + currentSizeColumns.length * 72),
+                      ? Math.max(924, 564 + visibleHorizontalQuantityColumnCount * 72)
+                      : Math.max(1124, 564 + currentSizeColumns.length * 72),
                     tableLayout: 'fixed',
                     '& .MuiTableCell-root': {
                       px: 0.75,
@@ -3989,12 +3987,6 @@ const OrderList = () => {
                 >
                   <TableHead>
                     <TableRow>
-                      <TableCell
-                        rowSpan={2}
-                        sx={{ fontWeight: 'bold', width: 56, textAlign: 'center' }}
-                      >
-                        No
-                      </TableCell>
                       <TableCell
                         rowSpan={2}
                         sx={{
@@ -4165,7 +4157,6 @@ const OrderList = () => {
                               },
                             }}
                           >
-                            <TableCell sx={{ textAlign: 'center' }}>{colorRow.displayNo}</TableCell>
                             {isFirstColorRow && (
                               <TableCell
                                 rowSpan={group.colorRows.length}

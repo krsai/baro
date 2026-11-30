@@ -14,7 +14,7 @@ try{
  const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
  page.on('pageerror',error=>{errors.push(error.message);console.error('ORDER_UI_ERROR',error.message);});
  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{entryType:"ORG",orgRole:"ADMIN"}});'}));
- await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:"en"});'}));
+ await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});'}));
  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification:(...args)=>{(window.notices??=[]).push(args);},navigateToPath:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;export const useAppState=()=>({});'}));
  const colors=Array.from({length:14},(_,i)=>({id:i+1,code:`C${i+1}`,name:`Color ${i+1}`}));
  const styles=[{id:'s1',name:'Zulu',styleCode:'Z',customerId:2},{id:'s2',name:'Alpha',styleCode:'A',customerId:2}];
@@ -27,7 +27,7 @@ try{
  const rows=page.locator('[data-order-style-item-row]'),scroll=page.locator('[data-order-items-scroll]');
  await page.getByRole('button',{name:'Reorder color',exact:true}).first().waitFor();
  const assertHandlePositions=async()=>{
-  assert.equal(await rows.locator('td:first-child [data-order-color-drag]').count(),0,'Number cells contain no drag handles');
+  assert.equal(await scroll.getByRole('columnheader',{name:'No',exact:true}).count(),0,'Order item layouts have no number column');assert.ok(await rows.first().locator('td:first-child [data-order-color-drag]').count()>0,'Style is the first column');
   for(const name of ['Reorder style','Reorder color']){
    const positions=await page.getByRole('button',{name,exact:true}).first().evaluate(button=>{
     const input=button.closest('td').querySelector('input');
