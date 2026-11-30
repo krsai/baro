@@ -27,7 +27,6 @@ export function organizeCompanyMenu(items, translate, orgType) {
       return source&&children.length?[{...source,...(key==='LOGISTICS'?{label:translate('menu.logistics')}:key==='RECORDS'?{label:translate('menu.productionWorkflow')}:{}),children}]:children;
     });
   }
-  const transport=orgType==='SERVICE'&&shipping;
   const used = new Set();
   // One navigation entry; retain the original independently authorized nodes.
   const material=leaves.get('/inventory/materials'),reference=leaves.get('/inventory/settings');
@@ -39,8 +38,7 @@ export function organizeCompanyMenu(items, translate, orgType) {
     const source = groups.get(key);
     const children = paths.map(path => {
       used.add(path);
-      const leaf=leaves.get(path);
-      return transport&&path==='/business-partner'&&leaf?{...leaf,label:translate('menu.customerPartners')}:leaf;
+      return leaves.get(path);
     }).filter(Boolean);
     if (source && children.length) result.push({ ...source, label: translate(`menu.${orgType==='SERVICE'&&key==='ORDER'?'sales':labelKey}`), children });
   }

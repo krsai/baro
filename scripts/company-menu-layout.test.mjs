@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { organizeCompanyMenu,resolveMergedMenuAccess } from '../frontend/src/utils/companyMenuLayout.mjs';
+import { applyPageMenuNames,resolvePageNaming } from '../frontend/src/utils/pageNaming.mjs';
 import { organizeSystemMenu, findMenuGroupForPath } from '../frontend/src/utils/systemMenuLayout.mjs';
 
 const require = createRequire(import.meta.url);
@@ -29,6 +30,20 @@ function source(system,profile={}) {
 }
 const flatten = items => items.flatMap(item => item.isParent ? flatten(item.children || []) : item.mergedEntry?flatten(item.accessChildren):[item]);
 
+test('shared partner menu keeps the page identity across industries and languages',()=>{
+ const messages=readFileSync('frontend/src/constants/uiMessages.js','utf8');
+ const dictionary=vm.runInNewContext(messages.slice(messages.indexOf('export const UI_MESSAGES =')).replace('export const UI_MESSAGES =','const UI_MESSAGES =').split('\nexport ')[0]+'\nUI_MESSAGES.menu;', {rowActionsText:{}});
+ for(const language of ['ko','en','vi']){
+  const translate=key=>dictionary[key.replace('menu.','')]?.[language]||key;
+  const menus=['MANUFACTURER','SERVICE'].map(type=>organizeCompanyMenu(applyPageMenuNames(source(false),language,translate),translate,type));
+  const partners=menus.map(menu=>menu.find(group=>group.menuGroupKey==='ORDER').children.find(row=>row.path==='/business-partner'));
+  assert.equal(partners[0].label,dictionary.partners[language]);
+  assert.equal(partners[1].label,partners[0].label);
+  assert.equal(partners[1].label,resolvePageNaming('/business-partner',language,translate).menuLabel);
+  assert.equal(partners[1].accessChildren.length,4);
+ }
+});
+
 test('access policy preserves each industry menu name and merged navigation entry',()=>{
  const board=readFileSync('frontend/src/pages/App/system/AccessPolicyBoard.jsx','utf8');
  const treeCode=board.slice(board.indexOf('const buildMenuTree ='),board.indexOf('const flattenMenuTree ='));
@@ -41,7 +56,7 @@ test('access policy preserves each industry menu name and merged navigation entr
  assert.equal(sales.industryLabels.MANUFACTURER,'menu.salesWorkflow');
  assert.equal(sales.industryLabels.SERVICE,'menu.sales');
  const partner=sales.children.find(node=>node.path==='/business-partner');
- assert.equal(partner.industryLabels.SERVICE,'menu.customerPartners');
+ assert.equal(partner.industryLabels.SERVICE,partner.industryLabels.MANUFACTURER);
  assert.equal(partner.industryLabels.MANUFACTURER,trees[0].find(node=>node.menuGroupKey==='ORDER').children.find(node=>node.path==='/business-partner').label);
  const inventory=merged.find(node=>node.menuGroupKey==='INVENTORY');
  assert.equal(inventory.industryLabels.SERVICE,undefined);
@@ -83,7 +98,7 @@ test('service transport has a separate logistics group without inventory while p
  const group=menu.find(item=>item.menuGroupKey==='ORDER');
  assert.equal(group.label,'menu.sales');
  assert.equal(group.children[0].path,'/business-partner');
- assert.equal(group.children[0].label,'menu.customerPartners');
+ assert.equal(group.children[0].label,organizeCompanyMenu(source(false),key=>key,'MANUFACTURER').find(item=>item.menuGroupKey==='ORDER').children[0].label);
  assert.equal(menu.some(item=>item.menuGroupKey==='INVENTORY'),false);
  assert.equal(flatten(menu).some(row=>row.path.startsWith('/inventory')),false);
  assert.equal(menu.find(item=>item.menuGroupKey==='LOGISTICS').label,'menu.logistics');
