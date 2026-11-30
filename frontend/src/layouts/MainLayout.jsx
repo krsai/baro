@@ -1,3 +1,4 @@
+import {isOrderShipmentWorkspacePath,matchesTabReplacement} from '../utils/workspaceTabPolicy.mjs';
 import WorkspacePageBoundary from '../components/WorkspacePageBoundary';
 import useNavigationOrder from '../hooks/useNavigationOrder';
 import {applyNavigationOrder} from '../utils/navigationOrder.mjs';
@@ -1177,7 +1178,7 @@ const MainLayout = () => {
           openOptions.replacePrefix = '/style/';
         }
         // For order detail pages, ensure only one is open at a time.
-        if (nextPathname.startsWith('/order/') && nextPathname !== '/order') {
+        if (nextPathname.startsWith('/order/') && nextPathname !== '/order' && !isOrderShipmentWorkspacePath(nextPathname)) {
           openOptions.replacePrefix = '/order/';
         }
         // For work history detail pages, ensure only one detail tab is open.
@@ -1210,15 +1211,15 @@ const MainLayout = () => {
       if (!skipUnsavedChangesCheck) {
         const destructivePaths = new Set();
         if (closeTabId) destructivePaths.add(closeTabId);
-        if (openOptions.replacePrefix === '/outsourcing-record/') {
+        if (['/outsourcing-record/','/order/'].includes(openOptions.replacePrefix)) {
           openTabs.forEach(tab => {
-            if (tab.id !== nextPathname && tab.id.startsWith(openOptions.replacePrefix)) destructivePaths.add(tab.id);
+            if (tab.id !== nextPathname && matchesTabReplacement(tab.id,openOptions.replacePrefix)) destructivePaths.add(tab.id);
           });
         }
         if (
           !isSamePathNavigation &&
           openOptions.replacePrefix &&
-          currentPath.startsWith(openOptions.replacePrefix)
+          matchesTabReplacement(currentPath,openOptions.replacePrefix)
         ) {
           destructivePaths.add(currentPath);
         }

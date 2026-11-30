@@ -1,4 +1,3 @@
-import OrderShipmentSummary from '../../../components/OrderShipmentSummary';
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {getStyleGroupPastelStyle} from '../../../utils/orderItemPresentation';
@@ -2079,7 +2078,7 @@ const OrderList = () => {
   const [reloadingOrder, setReloadingOrder] = useState(false);
   const [saveIssueRows, setSaveIssueRows] = useState([]);
   const [saveIssueDialogOpen, setSaveIssueDialogOpen] = useState(false);
-  const [shipmentSummaryOpen,setShipmentSummaryOpen]=useState(false);
+
   const [orderValueDetailId, setOrderValueDetailId] = useState(null);
   const orderValueDetail = useMemo(
     () => orders.find((order) => order.id === orderValueDetailId) || null,
@@ -3409,7 +3408,7 @@ const OrderList = () => {
           sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}
         >
           <LastUpdaterLabel />
-          {!isNewOrder&&currentDetailOrder&&authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId)&&<Button variant="outlined" disabled={isSavingOrder||hasFormChanges} onClick={()=>setShipmentSummaryOpen(true)}>{(orderShipmentText[languageCode]||orderShipmentText.en).summary}</Button>}
+          {!isNewOrder&&currentDetailOrder&&authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId)&&<Button variant="outlined" disabled={isSavingOrder||hasFormChanges} onClick={()=>navigateToPath('/order/'+currentDetailOrder.dbId+'/shipment-status')}>{(orderShipmentText[languageCode]||orderShipmentText.en).summary}</Button>}
           {!isNewOrder && currentDetailOrder && Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId) && canAccessPath('/invoices',authState) && <Button variant="outlined" disabled={isSavingOrder||orderChangedElsewhere||reloadingOrder||hasFormChanges} onClick={()=>navigateToPath('/invoices/new/order/'+encodeURIComponent(currentDetailOrder.id))}>{languageCode==='ko'?'청구서 작성':languageCode==='vi'?'Lập hóa đơn':'Create invoice'}</Button>}
           {orderChangedElsewhere&&<Button onClick={reloadLatestOrder} disabled={isSavingOrder||reloadingOrder}>{orderRefreshText[1]}</Button>}
           <SaveButton
@@ -3473,7 +3472,6 @@ const OrderList = () => {
         </Stack>
       </Box>
 
-      <Dialog open={shipmentSummaryOpen} onClose={()=>setShipmentSummaryOpen(false)} fullWidth maxWidth="xl"><DialogTitle>{(orderShipmentText[languageCode]||orderShipmentText.en).summary}</DialogTitle><DialogContent>{shipmentSummaryOpen&&currentDetailOrder&&<OrderShipmentSummary key={activeOrgId+':'+currentDetailOrder.dbId} orgId={activeOrgId} orderId={currentDetailOrder.dbId} registerDisabled={isSavingOrder||hasFormChanges||orderChangedElsewhere||reloadingOrder} onRegister={()=>{setShipmentSummaryOpen(false);navigateToPath('/order/'+currentDetailOrder.dbId+'/shipments');}}/>}</DialogContent><DialogActions><Button onClick={()=>setShipmentSummaryOpen(false)}>{(orderShipmentText[languageCode]||orderShipmentText.en).cancel}</Button></DialogActions></Dialog>
       {!loadingParties && (buyerOptions.length === 0 || sellerOptions.length === 0) && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {getUiMessage(

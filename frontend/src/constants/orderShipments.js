@@ -1,5 +1,12 @@
 export const orderShipmentText={
  "ko": {
+  "entryHint": "입력칸의 연한 숫자는 남은 수량입니다. 어두운 칸도 실제 출고 수량을 입력할 수 있습니다.",
+  "hasRemaining": "미출고 잔량 있음",
+  "complete": "남은 수량 없음",
+  "remainingOnly": "잔량 있는 항목",
+  "all": "전체",
+  "balanceHint": "숫자는 남은 수량 · —는 잔량 없음 · +는 초과 출고",
+  "W": "여성",
   "title": "출고 등록",
   "summary": "출고 현황",
   "ordered": "주문 수량",
@@ -38,6 +45,13 @@ export const orderShipmentText={
   "U": "공용"
  },
  "en": {
+  "entryHint": "Faint numbers show the remaining quantity. Shaded cells also accept actual shipment quantities.",
+  "hasRemaining": "Remaining to ship",
+  "complete": "No remaining quantity",
+  "remainingOnly": "Remaining only",
+  "all": "All",
+  "balanceHint": "Numbers: remaining · —: none remaining · +: excess shipped",
+  "W": "Women",
   "title": "Register Shipment",
   "summary": "Shipment Status",
   "ordered": "Ordered",
@@ -76,6 +90,13 @@ export const orderShipmentText={
   "U": "Unisex"
  },
  "vi": {
+  "entryHint": "Số mờ là số lượng còn lại. Ô có nền tối vẫn nhập được số lượng xuất thực tế.",
+  "hasRemaining": "Còn hàng chưa xuất",
+  "complete": "Không còn hàng chưa xuất",
+  "remainingOnly": "Còn lại",
+  "all": "Tất cả",
+  "balanceHint": "Số: còn lại · —: hết · +: xuất vượt",
+  "W": "Nu",
   "title": "Đăng Ký Xuất Hàng",
   "summary": "Tình Hình Xuất Hàng",
   "ordered": "Số Đặt Hàng",

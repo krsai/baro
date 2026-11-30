@@ -369,6 +369,10 @@ const router = createBrowserRouter([
             element: <StReview />,
           },
           {
+            path: 'order/:orderId/shipment-status',
+            element: <OrderShipments />,
+          },
+          {
             path: 'order/:orderId/shipments',
             element: <OrderShipments />,
           },

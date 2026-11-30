@@ -35,6 +35,8 @@ function Menus() {
     React.createElement(Routes, null,
       React.createElement(Route, { path: '/order', element: null }),
       React.createElement(Route, { path: '/order/:orderId', element: React.createElement(OrderList) }),
+      React.createElement(Route, { path: '/order/:orderId/shipment-status', element: React.createElement(OrderShipments) }),
+      React.createElement(Route, { path: '/order/:orderId/shipments', element: React.createElement(OrderShipments) }),
       React.createElement(Route, { path: '/invoices', element: React.createElement(InvoiceWorkspace) })
     )
   );
@@ -225,7 +227,7 @@ try {
     await page.locator('input[value="ORDER-001"]').waitFor();
     assert.equal(orderQueries.at(-1).excludeClosed,undefined,'detail loads closed orders');assert.equal(orderQueries.at(-1).orderId,'order-001','detail requests only its order');
     assert.ok(editorReads.includes('/styles')&&editorReads.includes('/attributes')&&editorReads.includes('/order-parties'),'editor catalogs load on entering detail');
-    await page.getByRole('button',{name:shippingText.summary,exact:true}).filter({visible:true}).click();await page.getByTestId('order-shipment-summary').waitFor();await page.getByRole('dialog').getByText('12',{exact:true}).waitFor();assert.equal(await page.getByRole('dialog').getByRole('textbox').count(),0);assert.equal(await page.getByRole('dialog').getByRole('button',{name:shippingText.title,exact:true}).isEnabled(),true);await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:shippingText.summary,exact:true}).filter({visible:true}).click();await page.getByTestId('order-shipment-summary').waitFor();await page.getByTestId('order-shipment-summary').getByText('12',{exact:true}).waitFor();assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.getByRole('button',{name:shippingText.title,exact:true}).isEnabled(),true);
     assert.deepEqual(errors, []);
     await page.close();
   }

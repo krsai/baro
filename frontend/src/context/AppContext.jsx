@@ -1,3 +1,4 @@
+import {matchesTabReplacement} from '../utils/workspaceTabPolicy.mjs';
 import {createNotificationQueue} from '../utils/notificationQueue.mjs';
 import {NOTIFICATION_EVENT} from '../utils/appNotifications';
 import NotificationToast from '../components/NotificationToast';
@@ -50,8 +51,8 @@ const AppProviderState = ({ children }) => {
 
       // If a replacement pattern is given, first remove old tabs matching it.
       if (pattern) {
-        const removedTabs = tabs.filter((t) => t.id !== tab.id && t.id.startsWith(pattern));
-        replacementIndex = tabs.findIndex((t) => t.id !== tab.id && t.id.startsWith(pattern));
+        const removedTabs = tabs.filter((t) => t.id !== tab.id && matchesTabReplacement(t.id,pattern));
+        replacementIndex = tabs.findIndex((t) => t.id !== tab.id && matchesTabReplacement(t.id,pattern));
         removedTabs.forEach((removedTab) => {
           const removedPath = String(removedTab?.id || '').trim();
           if (!removedPath) return;
@@ -61,7 +62,7 @@ const AppProviderState = ({ children }) => {
             unsavedGuardsRef.current.delete(guardKey);
           });
         });
-        const filtered = tabs.filter((t) => t.id === tab.id || !t.id.startsWith(pattern));
+        const filtered = tabs.filter((t) => t.id === tab.id || !matchesTabReplacement(t.id,pattern));
         if (filtered.length !== tabs.length) {
           changed = true;
           tabs = filtered;

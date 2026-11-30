@@ -1,3 +1,4 @@
+import {matchesTabReplacement} from '../frontend/src/utils/workspaceTabPolicy.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +7,7 @@ import vm from 'node:vm';
 test('new and replacement detail tabs stay beside their list across navigation paths', () => {
   const source=fs.readFileSync('frontend/src/context/AppContext.jsx','utf8');
   let tabs=[{id:'/dashboard'},{id:'/outsourcing-record'},{id:'/invoices'},{id:'/invoices/new'}];
-  const context=vm.createContext({useCallback:fn=>fn,unsavedGuardsRef:{current:new Map()},setOpenTabs:fn=>{tabs=fn(tabs);}});
+  const context=vm.createContext({matchesTabReplacement,useCallback:fn=>fn,unsavedGuardsRef:{current:new Map()},setOpenTabs:fn=>{tabs=fn(tabs);}});
   vm.runInContext(source.slice(source.indexOf('  const openTab ='),source.indexOf('  const markTabChanged ='))+'\nglobalThis.open=openTab;',context);
   const ids=()=>Array.from(tabs,tab=>tab.id);
   context.open({id:'/outsourcing-record/new'});
@@ -27,7 +28,7 @@ test('expense forms share one slot even on automatic route opens and stale relab
   const source=fs.readFileSync('frontend/src/context/AppContext.jsx','utf8');
   let tabs=[{id:'/outsourcing-record'},{id:'/outsourcing-record/edit/legacy/1'},{id:'/outsourcing-record/edit/request/2'},{id:'/style/4'}];
   const guards=new Map([['draft',{path:'/outsourcing-record/edit/request/3',isDirty:true}]]);
-  const context=vm.createContext({useCallback:fn=>fn,unsavedGuardsRef:{current:guards},setOpenTabs:fn=>{tabs=fn(tabs);}});
+  const context=vm.createContext({matchesTabReplacement,useCallback:fn=>fn,unsavedGuardsRef:{current:guards},setOpenTabs:fn=>{tabs=fn(tabs);}});
   vm.runInContext(source.slice(source.indexOf('  const openTab ='),source.indexOf('  const markTabChanged ='))+'\nglobalThis.open=openTab;',context);
   context.open({id:'/outsourcing-record/edit/request/3',label:'Detail'});
   assert.deepEqual(Array.from(tabs,tab=>tab.id),['/outsourcing-record','/outsourcing-record/edit/request/3','/style/4']);
@@ -45,7 +46,7 @@ test('opening another expense from the list confirms a hidden dirty detail and c
   const start=source.indexOf('      if (!skipUnsavedChangesCheck) {',source.indexOf('const handleNavigation ='));
   const block=source.slice(start,source.indexOf('      const label = resolveTabLabel',start));
   const calls=[];
-  const context=vm.createContext({skipUnsavedChangesCheck:false,closeTabId:null,isSamePathNavigation:false,currentPath:'/outsourcing-record',nextPathname:'/outsourcing-record/edit/request/2',openOptions:{replacePrefix:'/outsourcing-record/'},openTabs:[{id:'/outsourcing-record'},{id:'/outsourcing-record/edit/request/1'}],confirmDiscardUnsavedChanges:({path})=>{calls.push(path);return false;}});
+  const context=vm.createContext({matchesTabReplacement,skipUnsavedChangesCheck:false,closeTabId:null,isSamePathNavigation:false,currentPath:'/outsourcing-record',nextPathname:'/outsourcing-record/edit/request/2',openOptions:{replacePrefix:'/outsourcing-record/'},openTabs:[{id:'/outsourcing-record'},{id:'/outsourcing-record/edit/request/1'}],confirmDiscardUnsavedChanges:({path})=>{calls.push(path);return false;}});
   assert.equal(await vm.runInContext('(async function(){'+block+'return "proceed";})()',context),undefined);
   assert.deepEqual(calls,['/outsourcing-record/edit/request/1']);
 });
@@ -53,7 +54,7 @@ test('opening another expense from the list confirms a hidden dirty detail and c
 test('tab editing aggregates all guards and clears only after every form is saved', () => {
   const source = fs.readFileSync(new URL('../frontend/src/context/AppContext.jsx', import.meta.url), 'utf8');
   let tabs = [{ id: '/order/1' }, { id: '/style/2' }];
-  const context = vm.createContext({ useCallback: fn => fn, unsavedGuardsRef: { current: new Map() }, setOpenTabs: fn => { tabs = fn(tabs); } });
+  const context = vm.createContext({matchesTabReplacement, useCallback: fn => fn, unsavedGuardsRef: { current: new Map() }, setOpenTabs: fn => { tabs = fn(tabs); } });
   const section = source.slice(source.indexOf('  const syncEditingTabs'), source.indexOf('  const hasUnsavedChanges'));
   vm.runInContext(section + '\nglobalThis.register = setUnsavedChangesGuard; globalThis.clear = clearUnsavedChangesGuard;', context);
   context.register('order', { path: '/order/1', isDirty: true });
@@ -102,7 +103,7 @@ test('tab states use compact separate indicators without recoloring the title', 
 
 test('one successful consumer cannot clear another consumer pending or failed refresh',()=>{
  const source=fs.readFileSync('frontend/src/context/AppContext.jsx','utf8');let tabs=[{id:'/style'}];
- const context=vm.createContext({useCallback:fn=>fn,externalChangeSourcesRef:{current:new Map()},setOpenTabs:fn=>{tabs=fn(tabs);}});
+ const context=vm.createContext({matchesTabReplacement,useCallback:fn=>fn,externalChangeSourcesRef:{current:new Map()},setOpenTabs:fn=>{tabs=fn(tabs);}});
  vm.runInContext(source.slice(source.indexOf('  const markTabChanged ='),source.indexOf('  const closeTab ='))+';globalThis.mark=markTabChanged;globalThis.clear=clearTabChanged;',context);
  const first=Symbol('orders'),second=Symbol('holidays');context.mark('/style',first);context.mark('/style',second);
  context.clear('/style',first);assert.equal(tabs[0].hasExternalChanges,true);context.clear('/style',first);assert.equal(tabs[0].hasExternalChanges,true);
@@ -124,7 +125,22 @@ test('close all confirms every dirty tab before changing anything and closes the
  const callback=source.slice(source.indexOf('  const handleCloseAllTabs ='),source.indexOf('  const isCurrentPathKeepAlive ='));
  const calls=[],refs={skipAutoOpenPathRef:{current:null},pendingCloseTabRef:{current:null},pendingManualTabCloseRef:{current:null},pendingNavigationPathRef:{current:null},recentTabHistoryRef:{current:['/style','/work']},currentPathRef:{current:'/work'}};
  let allow=false;
- const context=vm.createContext({...refs,React:{useCallback:fn=>fn},EMPTY_WORKSPACE_PATH:'/workspace',openTabs:[{id:'/style'},{id:'/work'}],confirmDiscardUnsavedChanges:(options)=>{calls.push(['confirm',options]);return allow;},closeTab:id=>calls.push(['close',id]),navigate:(...args)=>calls.push(['navigate',...args]),schedulePendingNavigationCleanup:(...args)=>calls.push(['cleanup',...args])});
+ const context=vm.createContext({matchesTabReplacement,...refs,React:{useCallback:fn=>fn},EMPTY_WORKSPACE_PATH:'/workspace',openTabs:[{id:'/style'},{id:'/work'}],confirmDiscardUnsavedChanges:(options)=>{calls.push(['confirm',options]);return allow;},closeTab:id=>calls.push(['close',id]),navigate:(...args)=>calls.push(['navigate',...args]),schedulePendingNavigationCleanup:(...args)=>calls.push(['cleanup',...args])});
  vm.runInContext(callback+'globalThis.closeAll=handleCloseAllTabs;',context);await context.closeAll();assert.deepEqual(calls,[['confirm',undefined]]);assert.equal(refs.pendingCloseTabRef.current,null);assert.equal(refs.recentTabHistoryRef.current.length,2);
  allow=true;calls.length=0;await context.closeAll();assert.deepEqual(calls[0],['confirm',undefined]);assert.deepEqual(calls[1],['close','/style']);assert.equal(calls[2][0],'navigate');assert.equal(calls[2][1],'/workspace');assert.equal(calls[2][2].replace,true);assert.equal(refs.pendingCloseTabRef.current,'/work');assert.equal(refs.pendingManualTabCloseRef.current.targetPath,'/workspace');assert.equal(refs.recentTabHistoryRef.current.length,0);
+});
+
+
+test('order registration drafts survive shipment status navigation and replacement of ordinary order details',()=>{
+ const source=fs.readFileSync('frontend/src/context/AppContext.jsx','utf8');
+ let tabs=[{id:'/order'},{id:'/order/source-1'},{id:'/order/12/shipments'}];
+ const guards=new Map([['draft',{path:'/order/12/shipments',isDirty:true}]]);
+ const context=vm.createContext({matchesTabReplacement,useCallback:fn=>fn,unsavedGuardsRef:{current:guards},setOpenTabs:fn=>{tabs=fn(tabs);}});
+ vm.runInContext(source.slice(source.indexOf('  const openTab ='),source.indexOf('  const markTabChanged ='))+'\nglobalThis.open=openTab;',context);
+ context.open({id:'/order/12/shipment-status'},{insertAfterId:'/order/12/shipments'});
+ context.open({id:'/order/source-2'},{replacePrefix:'/order/'});
+ assert.ok(tabs.some(t=>t.id==='/order/12/shipments'));
+ assert.ok(tabs.some(t=>t.id==='/order/12/shipment-status'));
+ assert.ok(guards.has('draft'));
+ assert.equal(tabs.some(t=>t.id==='/order/source-1'),false);
 });

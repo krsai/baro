@@ -72,6 +72,7 @@ export function formatPageTitle(name, mode, languageCode = 'ko') {
 export function resolvePageNaming(path, languageCode, translate) {
   const url = new URL(path || '/', 'https://baro.local');
   const pathname = url.pathname.replace(/\/$/,'') || '/';
+  if(/^\/order\/[^/]+\/shipment-status$/.test(pathname)){const label=translate('menu.orderShipmentStatus');return {path:pathname,key:'orderShipmentStatus',mode:'page',menuLabel:label,title:label};}
   if(/^\/order\/[^/]+\/shipments$/.test(pathname)){const label=translate('menu.orderShipments');return {path:pathname,key:'orderShipments',mode:'page',menuLabel:label,title:label};}
   const row = PAGE_ROUTES.filter(([base]) => pathname === base || pathname.startsWith(`${base}/`))
     .sort((a,b) => b[0].length - a[0].length)[0];

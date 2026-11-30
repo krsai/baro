@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
+const {shippingCells,shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
 const {loadOrderListCandidates}=require('../backend/dist/services/orderListCandidates');
 const {targetActor}=require('../backend/dist/services/managementTargets');
 async function seed(db){
@@ -27,6 +27,7 @@ test('actual dated shipments use order quantities as hints and preserve retry, c
   const oldPolicy=await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "workOrderId"=$1',order.id);
   const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261130020000_order_shipment_recording');
   await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);
+  const dimensions=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261130060000_order_shipment_dimensions');await f.pg.exec(dimensions.sql);await f.pg.exec(dimensions.sql);
   const initial=await shippingDetail(db,org,actor.id,order.id);assert.equal(initial.totals.ordered,20);assert.equal(initial.totals.shipped,0);
   const firstInput=request(item,8),first=await createOrderShipment(db,org,actor.id,order.id,firstInput);
   assert.equal(first.shipmentDate,'2026-11-30');assert.equal(first.lines[0].style.code,'AJ2016');assert.equal(first.lines[0].gender,'M');
@@ -72,4 +73,42 @@ test('shipment migration rolls back its guard changes and detail queries select 
   assert.equal(result.orders.length,1);assert.equal(result.orders[0].id,s.order.id);
   const other=await seed(f.db);assert.equal((await loadOrderListCandidates(f.db,other.org,[{orgId:other.org}],{workOrderItems:true},false,s.order.orderId)).orders.length,0);
  }finally{await f.close();}
+});
+
+
+test('zero-order gender and size shipments preserve source FKs, order quantities and gender-specific balances',async()=>{
+ const f=await changeApprovalFixture();try{
+  const {db}=f,{org,actor,order,item}=await seed(db);
+  const before=await db.workOrderItem.findMany({where:{workOrderId:order.id}});
+  const input=request(item,1,{lines:[{itemId:item.id,gender:'W',size:'S',quantity:3},{itemId:item.id,gender:'U',size:'S',quantity:2},{itemId:item.id,gender:'M',size:'S',quantity:1}]});
+  const shipment=await createOrderShipment(db,org,actor.id,order.id,input);
+  assert.equal((await createOrderShipment(db,org,actor.id,order.id,input)).id,shipment.id);
+  const detail=await shippingDetail(db,org,actor.id,order.id);
+  assert.deepEqual(detail.totals,{ordered:20,shipped:6,remaining:20,excess:6});
+  for(const [gender,quantity] of [['W',3],['U',2],['M',1]]){const cell=detail.cells.find(c=>c.gender===gender&&c.size==='S');assert.equal(cell.ordered,0);assert.equal(cell.shipped,quantity);assert.equal(cell.remaining,0);}
+  assert.deepEqual(await db.workOrderItem.findMany({where:{workOrderId:order.id}}),before);
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1,{lines:[{itemId:item.id,gender:'OTHER',size:'S',quantity:1}]})),/SHIPPING_INVALID_INPUT/);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "OrderShipment" SET lines=$1::jsonb WHERE id=$2',JSON.stringify([]),shipment.id),/SHIPPING_HISTORY_IMMUTABLE/);
+  await cancelOrderShipment(db,org,actor.id,order.id,shipment.id,{version:1,reason:'Correction'});
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.shipped,0);
+  const numeric=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,orderId:randomUUID(),orderNumber:'NUMERIC',workOrderItems:{create:[{styleId:item.styleId,colorId:item.colorId,gender:'U',sizeQuantities:{'100':5},totalQuantity:5}]}},include:{workOrderItems:true}});
+  const numericItem=numeric.workOrderItems[0];
+  await createOrderShipment(db,org,actor.id,numeric.id,request(numericItem,2,{lines:[{itemId:numericItem.id,gender:'U',size:'110',quantity:2}]}));
+  const numericDetail=await shippingDetail(db,org,actor.id,numeric.id);assert.equal(numericDetail.order.sizeSetCode,'URD_NUMERIC');assert.equal(numericDetail.cells.length,11);assert.equal(numericDetail.totals.excess,2);
+  await assert.rejects(createOrderShipment(db,org,actor.id,numeric.id,request(numericItem,1,{lines:[{itemId:numericItem.id,gender:'M',size:'110',quantity:1}]})),/SHIPPING_INVALID_LINES/);
+ }finally{await f.close();}
+});
+
+test('shipment dimension migration is rollback-safe and repeatable',async()=>{
+ const f=await changeApprovalFixture({beforeMigration:async(f,m)=>{if(m.version!=='20261130060000_order_shipment_dimensions')return;await f.pg.exec('BEGIN');await f.pg.exec(m.sql);await f.pg.exec('ROLLBACK');assert.equal((await f.pg.query("SELECT to_regprocedure('baro_order_shipment_guard_v3()') IS NULL AS absent")).rows[0].absent,true);await f.pg.exec(m.sql);}});await f.close();
+});
+
+
+test('balance grouping uses real style/color FKs and preserves historical source dimensions when a gender is added',()=>{
+ const source={id:1,styleId:10,colorId:20,style:{id:10},color:{id:20},gender:'M',sizeQuantities:{S:10}};
+ const lines=[{itemId:1,gender:'W',size:'S',quantity:3}];
+ const cells=shippingCells([source,{...source,id:2,gender:'W',sizeQuantities:{S:7}}],[{lines}]);
+ const women=cells.filter(c=>c.gender==='W'&&c.size==='S');assert.equal(women.length,1);assert.equal(women[0].itemId,2);assert.equal(women[0].shipped,3);assert.equal(women[0].remaining,4);
+ const numeric=shippingCells([{...source,gender:'U',sizeQuantities:{'100':5}}],[]);assert.equal(numeric.length,11);assert.ok(numeric.every(c=>c.gender==='U'));assert.equal(numeric.find(c=>c.size==='100').remaining,5);
+ const legacy=shippingCells([{...source,gender:null}],[]);assert.equal(legacy.find(c=>c.gender==='U'&&c.size==='S').ordered,10);
 });

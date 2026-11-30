@@ -27,15 +27,29 @@ async function order(db:any,orgId:number,id:number,lock=false){
 async function policy(db:any,orgId:number,workOrderId:number){
  return (await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "orgId"=$1 AND "workOrderId"=$2',orgId,workOrderId))[0]||{excluded:false,version:0,reason:''};
 }
-export function shippingCells(items:any[],shipments:any[]){
- const used=new Map<string,number>();for(const shipment of shipments)if(!shipment.cancelledAt)for(const cell of shipment.lines){const id=cell.itemId+':'+cell.size;used.set(id,(used.get(id)||0)+cell.quantity);}
- return items.flatMap(item=>Object.entries(item.sizeQuantities||{}).filter(([,quantity])=>Number.isSafeInteger(quantity)&&Number(quantity)>=0).map(([size,quantity])=>({itemId:item.id,size,ordered:Number(quantity),shipped:used.get(item.id+':'+size)||0,remaining:Math.max(0,Number(quantity)-(used.get(item.id+':'+size)||0)),excess:Math.max(0,(used.get(item.id+':'+size)||0)-Number(quantity)),style:item.style,color:item.color,gender:item.gender})));
+const shippingSizeSet=(items:any[])=>items.some(item=>Object.keys(item.sizeQuantities||{}).some(size=>['100','110','120','130','140','150','160','170','180','190','200'].includes(size)))?'URD_NUMERIC':'LEGACY_APPAREL';
+export function shippingCells(items:any[],shipments:any[],sizeSetCode=shippingSizeSet(items)){
+ const sizes=sizeSetCode==='URD_NUMERIC'?['100','110','120','130','140','150','160','170','180','190','200']:['XS','S','M','L','XL','2XL','3XL','4XL','FREE'];
+ const genders=sizeSetCode==='URD_NUMERIC'?['U']:['M','W','U'];
+ const groupKey=(item:any)=>JSON.stringify([item.styleId??item.style?.id??item.id,item.colorId??item.color?.id??item.id]);
+ const groups=new Map<string,any[]>();for(const item of items){const key=groupKey(item);groups.set(key,[...(groups.get(key)||[]),item]);}
+ return [...groups.values()].flatMap(group=>{
+  const ids=new Set(group.map(item=>item.id));
+  const lines=shipments.filter(s=>!s.cancelledAt).flatMap(s=>s.lines).filter((c:any)=>ids.has(c.itemId));
+  const allSizes=[...new Set([...sizes,...group.flatMap(item=>Object.keys(item.sizeQuantities||{})),...lines.map((c:any)=>c.size)])];
+  return [...new Set([...genders,...group.map(item=>item.gender||'U')])].flatMap(gender=>allSizes.map(size=>{
+   const item=group.find(item=>(item.gender||'U')===gender)||group[0];
+   const ordered=group.filter(item=>(item.gender||'U')===gender).reduce((n,item)=>n+(Number(item.sizeQuantities?.[size])||0),0);
+   const shipped=lines.filter((c:any)=>(c.gender||group.find(item=>item.id===c.itemId)?.gender||'U')===gender&&c.size===size).reduce((n:number,c:any)=>n+c.quantity,0);
+   return {itemId:item.id,size,gender,ordered,shipped,remaining:Math.max(0,ordered-shipped),excess:Math.max(0,shipped-ordered),style:item.style,color:item.color};
+  }));
+ });
 }
 export async function shippingDetail(db:any,orgId:number,actorId:number,id:number){
  await shippingActor(db,orgId,actorId);const row=await order(db,orgId,id);
  const shipments=await db.$queryRawUnsafe('SELECT s.*,e.name AS "createdByName",c.name AS "cancelledByName" FROM "OrderShipment" s JOIN "Employee" e ON e.id=s."createdByEmployeeId" LEFT JOIN "Employee" c ON c.id=s."cancelledByEmployeeId" WHERE s."orgId"=$1 AND s."workOrderId"=$2 ORDER BY s."shipmentDate" DESC,s."createdAt" DESC',orgId,id);
- const cells=shippingCells(row.workOrderItems,shipments);
- return {order:row,shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
+ const cells=shippingCells(row.workOrderItems,shipments,shippingSizeSet(row.workOrderItems));
+ return {order:{...row,sizeSetCode:shippingSizeSet(row.workOrderItems)},shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
 }
 export async function saveShippingPolicy(db:any,orgId:number,actorId:number,id:number,input:any){
  return retryEditTransaction(db,tx=>saveShippingPolicyInTransaction(tx,orgId,actorId,id,input));
@@ -55,13 +69,14 @@ export async function saveShippingPolicyInTransaction(db:any,orgId:number,actorI
 export async function createOrderShipment(db:any,orgId:number,actorId:number,id:number,input:any){
  await shippingActor(db,orgId,actorId);const clientKey=key(input?.clientKey),shipmentDate=text(input.shipmentDate,10),remark=text(input.remark||'',2000);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(shipmentDate)||!Number.isFinite(Date.parse(shipmentDate+'T00:00:00Z'))||new Date(shipmentDate+'T00:00:00Z').toISOString().slice(0,10)!==shipmentDate||!Array.isArray(input.lines)||!input.lines.length||input.lines.length>2000)fail('SHIPPING_INVALID_INPUT');
- const lines=input.lines.map((c:any)=>{if(!Number.isSafeInteger(c?.itemId)||c.itemId<=0||!Number.isSafeInteger(c.quantity)||c.quantity<=0||c.quantity>2147483647||typeof c.size!=='string'||!c.size||c.size.length>80)fail('SHIPPING_INVALID_INPUT');return {itemId:c.itemId,size:c.size,quantity:c.quantity};}).sort((a:any,b:any)=>a.itemId-b.itemId||a.size.localeCompare(b.size));
- if(new Set(lines.map((c:any)=>c.itemId+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');const requestHash=hash({id,shipmentDate,remark,lines});
+ const lines=input.lines.map((c:any)=>{if(!Number.isSafeInteger(c?.itemId)||c.itemId<=0||!Number.isSafeInteger(c.quantity)||c.quantity<=0||c.quantity>2147483647||typeof c.size!=='string'||!c.size||c.size.length>80||(c.gender!==undefined&&!['M','W','U'].includes(c.gender)))fail('SHIPPING_INVALID_INPUT');return {itemId:c.itemId,size:c.size,quantity:c.quantity,...(c.gender!==undefined?{gender:c.gender}:{})};}).sort((a:any,b:any)=>a.itemId-b.itemId||a.size.localeCompare(b.size)||String(a.gender||'').localeCompare(String(b.gender||'')));
+ if(new Set(lines.map((c:any)=>c.itemId+':'+(c.gender||'')+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');const requestHash=hash({id,shipmentDate,remark,lines});
  return retryEditTransaction(db,async(tx:any)=>{
   await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
-  const cells=shippingCells(row.workOrderItems,[]);
-  const snapshots=lines.map((line:any)=>{const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
+  const cells=shippingCells(row.workOrderItems,[],row.sizeSetCode);
+  const snapshots=lines.map((line:any)=>{const gender=line.gender??row.workOrderItems.find((item:any)=>item.id===line.itemId)?.gender??'U';const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size&&c.gender===gender)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
+  if(new Set(snapshots.map((c:any)=>JSON.stringify([c.style?.id??c.itemId,c.color?.id??c.itemId,c.gender,c.size]))).size!==snapshots.length)fail('SHIPPING_INVALID_INPUT');
   return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId))[0];
  });
 }
