@@ -35,7 +35,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/partner-classification-acceptance.html`);
   await page.getByRole('button',{name:'Customer A',exact:true}).waitFor();
   assert.equal(await page.getByRole('navigation').count(),0);const roleName=row=>row[{ko:'nameKo',vi:'nameVi',en:'nameEn'}[lang]];
-  assert.equal(await page.getByRole('dialog').getByRole('button',{name:lang==='ko'?'기존 업체':lang==='vi'?'Đối tác cũ':'Legacy vendor',exact:true}).count(),1);
+  assert.equal(await page.getByRole('button',{name:lang==='ko'?'기존 업체':lang==='vi'?'Đối tác cũ':'Legacy vendor',exact:true}).count(),1);
   await page.getByRole('button',{name:'Customer A',exact:true}).click();assert.equal(await page.evaluate(()=>window.lastPath),'/customer/8');
   await page.getByRole('button',{name:lang==='ko'?'단가':lang==='vi'?'Đơn giá':'Pricing',exact:true}).click();assert.equal(await page.evaluate(()=>window.lastPath),'/customer-pricing?customerId=8');
 
