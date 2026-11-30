@@ -90,9 +90,11 @@ html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print .invoice-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:18px 0 0;border-top:1px solid #cbd5e1;background:#fff;align-items:stretch}
 .invoice-print .invoice-subtotals{text-align:right;padding:0 0 14px;flex:1 1 auto}
 .invoice-print .invoice-remark{grid-column:1/-1;min-height:48px;padding:0 0 18px;border-bottom:1px solid #e7ecf2}
-.invoice-print .invoice-remark>.invoice-cell-label,.invoice-print .invoice-bank-section>.invoice-cell-label{font-size:12px;font-weight:700;line-height:1.5;color:#182b3d;letter-spacing:.2px}
+.invoice-print .invoice-remark-empty{min-height:0;padding-bottom:8px}
+.invoice-print .invoice-remark>.invoice-cell-label,.invoice-print .invoice-summary-title{font-size:12px;font-weight:700;line-height:1.5;color:#182b3d;letter-spacing:.2px}
 .invoice-print .invoice-remark>p+p{margin-top:12px!important}
-.invoice-print .invoice-bank-section>.invoice-cell-label{margin-bottom:14px!important}
+.invoice-print .invoice-summary-title{margin:0 0 14px!important;padding:0}
+.invoice-print .invoice-summary-details>.invoice-summary-title+*{border-top:1px solid #e7ecf2;padding-top:3px}
 .invoice-print .invoice-summary-details{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-height:0;line-height:1.8}
 .invoice-print .invoice-summary-details>p:last-of-type{flex:1 1 auto}
 .invoice-print .invoice-summary-details .invoice-total{margin-top:12px}

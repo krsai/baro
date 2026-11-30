@@ -11,6 +11,20 @@ const fixture = () => ({ status: 'ISSUED', buyer: { name: 'CURRENT MASTER' }, sn
   lines: [{ orderId: 'internal-order-id', quantity: 1, styleCode:'STYLE123',description: 'Jacket', color: 'Blue', gender: 'U', size: 'XL', hsCode:'HS123',origin:'Vietnam',unitPrice: '100', amount: '100', remark:'Customer remark',adjustmentReason: 'INTERNAL REASON' }],
 } });
 
+test('print uses inline order descriptions, compact empty remarks and paired payment headings',()=>{
+ for(const kind of ['ORDER','GENERAL']){
+  const invoice=fixture();invoice.snapshot.documentKind=kind;invoice.snapshot.fields.notes='';
+  const html=buildIssuedInvoicePrintHtml(invoice);
+  assert.match(html,/invoice-remark-empty/);
+  assert.match(html,/<h3 class="invoice-cell-label invoice-summary-title">Invoice Amount Summary<\/h3>/);
+  assert.match(html,/<p class="invoice-cell-label invoice-summary-title">Bank \/ Payment instructions<\/p>/);
+  if(kind==='ORDER')assert.match(html,/<td>ORDER-1 &middot; Jacket<\/td>/);
+  invoice.snapshot.fields.notes='Saved note\nSecond line';
+  const withNote=buildIssuedInvoicePrintHtml(invoice);
+  assert.match(withNote,/<div class="invoice-remark">/);assert.ok(withNote.includes('Saved note\nSecond line'));
+ }
+});
+
 test('order print omits duplicate settlement table and preserves totals while general items retain VAT',()=>{
  const order=fixture(),before=structuredClone(order),html=buildIssuedInvoicePrintHtml(order);
  assert.doesNotMatch(html,/<table class="invoice-billing">/);
