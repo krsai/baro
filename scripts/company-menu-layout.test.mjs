@@ -28,6 +28,16 @@ function source(system,profile={}) {
   return vm.runInNewContext(`${code}; blueprint()`, context);
 }
 const flatten = items => items.flatMap(item => item.isParent ? flatten(item.children || []) : item.mergedEntry?flatten(item.accessChildren):[item]);
+
+test('status board is declared once under sales for every company type and orders stay in production',()=>{
+ for(const type of ['MANUFACTURER','SERVICE','BRAND']){
+  const menu=organizeCompanyMenu(source(false),key=>key,type);
+  assert.equal(flatten(menu).filter(row=>row.path==='/customer-production-report').length,1);
+  assert.equal(findMenuGroupForPath(menu,'/customer-production-report'),'ORDER');
+  assert.equal(findMenuGroupForPath(menu,'/order'),'RECORDS');
+  assert.ok(!menu.find(row=>row.menuGroupKey==='LOGISTICS').children.some(row=>row.path==='/customer-production-report'));
+ }
+});
 test('canonical company menus include role-restricted feedback even under a SYSTEM or worker profile',()=>{
  const companyPaths=nodes=>Array.from(flatten(nodes),row=>row.path).filter(path=>!/^\/(system-setting|system-onboarding|attribute)(\/|$)/.test(path)).sort();
  const expected=companyPaths(source(false,{orgRole:'ADMIN'}));
