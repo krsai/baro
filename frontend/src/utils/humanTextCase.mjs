@@ -62,7 +62,7 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
  if(['shipperparty','consigneeparty','notifyparty'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0])&&value&&typeof value==='object'&&!Array.isArray(value))return value;
  if(referenceContainers.has(normalizedKey)&&value&&typeof value==='object'&&!Array.isArray(value)&&hasSourceId(value.id))return value;
  if(typeof value==='string'){
-  if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination'].includes(normalizedKey))return value;
+  if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination','placeofreceipt','placeofdelivery','finaldestination','issueplace'].includes(normalizedKey))return value;
   if(normalizedKey==='note'&&/^\/attendance-entries(?:\/|$)/.test(path.split('?')[0]))return value;
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();
   if(companyKeys.has(normalizedKey))return normalizeTextValue(value,person?'person':'upper');

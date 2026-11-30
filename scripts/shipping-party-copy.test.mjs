@@ -32,3 +32,12 @@ test('SR save/read and One Master save/read retain private source names, address
  assert.equal(loaded.bills.find(row=>row.id===bill.id).data.shipper,block(sender));assert.equal(loaded.data.shipperParty.name,sender.name);assert.equal(loaded.data.consigneeParty.address,buyer.address);
  }finally{await f.close();}
 });
+
+test('BL port labels stay uppercase while copied location addresses survive unrelated save normalization verbatim',async()=>{
+ const {billData}=require('../backend/dist/services/freightBillData');
+ const original={origin:'HAIPHONG, VIETNAM',destination:'INCHEON, KOREA',placeOfReceipt:'115 Ngoc Truc Village, iOS Building',placeOfDelivery:'26-3, EONJU-RO 170-GIL, GANGNAM-GU, SEOUL, KR',finalDestination:'Stored iOS DEPOT',issuePlace:'Legacy ISSUE PLACE'};
+ for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.deepEqual(billData(format({data:original},{path:'/freight/transport-jobs/job/bills/bill?orgId=1'}).data),original);
+ const job={mode:'SEA',service:'GENERAL',bills:[],data:{origin:original.placeOfReceipt,destination:original.placeOfDelivery,originPortCode:'VNHPH',destinationPortCode:'KRINC',routeLocations:{ORIGIN_TERMINAL:'Haiphong (VNHPH)',DESTINATION_TERMINAL:'Incheon (KRINC)'}}};
+ const initial=initialBillData(job,{kind:'MASTER',partyMode:'DIRECT',data:{}});assert.equal(initial.origin,original.origin);assert.equal(initial.destination,original.destination);assert.equal(initial.placeOfReceipt,original.placeOfReceipt);assert.equal(initial.placeOfDelivery,original.placeOfDelivery);
+ const saved={kind:'MASTER',version:1,data:original};assert.deepEqual(initialBillData(job,saved),original);
+});
