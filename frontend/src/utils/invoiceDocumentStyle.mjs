@@ -105,9 +105,8 @@ html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print .invoice-bank-section>.invoice-bank-grid{display:grid;height:auto;flex:1 1 auto}
 .invoice-print .invoice-bank-section>.invoice-bank-card,.invoice-print .invoice-bank-section>.invoice-bank-lines{height:auto;flex:1 1 auto}
 .invoice-print .invoice-bank-card{padding:3px 0;gap:0 12px;border:0;border-radius:0;align-content:space-between}
-.invoice-print .invoice-bank-card dt,.invoice-print .invoice-bank-card dd{line-height:1.4}
+.invoice-print .invoice-bank-card dt,.invoice-print .invoice-bank-card dd,.invoice-print .invoice-bank-line,.invoice-print .invoice-amount-row{font-family:Arial,sans-serif;font-size:11px;font-weight:400;line-height:1.6;color:#182b3d;font-variant-numeric:tabular-nums}
 .invoice-print .invoice-bank-section>.invoice-bank-card,.invoice-print .invoice-bank-grid>.invoice-bank-card:last-child{padding-bottom:13px}
-.invoice-print .invoice-bank-card dt{font-size:9px}
 .invoice-print .invoice-signature{margin-top:40px;break-inside:avoid;page-break-inside:avoid}
 .invoice-print .invoice-stamp{border:0;border-radius:0;width:52mm;min-height:32mm;padding:0;text-align:center;font-size:10px;color:#475569;display:flex;flex-direction:column}
 .invoice-print .invoice-stamp strong{font-size:11px;color:#182b3d}
