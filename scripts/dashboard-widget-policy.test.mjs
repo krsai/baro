@@ -18,7 +18,7 @@ test('widget policy uses company ACTIVE roles, revision, idempotent retry and tr
   const saved=await saveDashboardWidgetPolicy(db,org,admin,{revision:0,roles});assert.equal(saved.revision,1);
   assert.deepEqual(await saveDashboardWidgetPolicy(db,org,admin,{revision:0,roles}),saved);
   await assert.rejects(saveDashboardWidgetPolicy(db,org,admin,{revision:0,roles:initial.roles}),/CHANGED/);
-  const member=await getDashboardWidgetPolicy(db,org,accountant);assert.equal(member.roles,undefined);assert.deepEqual(member.allowed,['suspected-errors','approvals']);
+  const member=await getDashboardWidgetPolicy(db,org,accountant);assert.equal(member.roles,undefined);assert.deepEqual(member.allowed,['approvals']);
   assert.equal((await readDashboardWidgetPolicy(db,s.other.id)).revision,0);
   assert.equal(await db.systemSetting.count({where:{key:{startsWith:`DASHBOARD_WIDGET_POLICY_AUDIT:${org}:`}}}),1);
   const failing={$transaction:(run,options)=>db.$transaction(tx=>run(new Proxy(tx,{get(target,property){if(property==='systemSetting')return new Proxy(target.systemSetting,{get(model,method){return method==='create'?async()=>{throw Error('AUDIT_FAILED');}:typeof model[method]==='function'?model[method].bind(model):model[method];}});return typeof target[property]==='function'?target[property].bind(target):target[property];}})),options)};

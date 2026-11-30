@@ -1,8 +1,13 @@
-import React from 'react';
+import {DashboardReviewContext} from './DashboardReviewState';
+import React,{useContext} from 'react';
 import {Box,Button,ButtonBase,Chip,Typography} from '@mui/material';
 import {dashboardItemSx,dashboardCardText} from './dashboardWidgetStyles';
 import {getCurrentLanguageCode} from '../utils/appLanguage';
-export default function DashboardAlertItem({title,detail,countLabel,titleStatus=false,onClick,disabled=false,kind,actions,showConfirm=true,confirmLabel,languageCode=getCurrentLanguageCode()}){
+export default function DashboardAlertItem({reviewKey,title,detail,countLabel,titleStatus=false,onClick,disabled=false,kind,actions,showConfirm=true,confirmLabel,languageCode=getCurrentLanguageCode()}){
+ const review=useContext(DashboardReviewContext),id=reviewKey||JSON.stringify([kind,title,typeof detail==='string'?detail:null]);
+ const hidden=Number(review?.hidden?.[id])>Date.now();
+ if(review&&hidden!==review.showHidden)return null;
+ if(review){actions=<Button size="small" disabled={disabled} onClick={()=>review.change(id,!hidden)}>{review.t[hidden?3:0]}</Button>;showConfirm=false;}
  const t=dashboardCardText[languageCode]||dashboardCardText.en;
  const titleCount=titleStatus||['missing-record','production-excess'].includes(kind);
  const content=<Box sx={{textAlign:'left',width:'100%',minWidth:0,overflowWrap:'anywhere'}}><Box data-dashboard-card-title sx={{display:'flex',alignItems:'center',gap:.75,minWidth:0}}><Typography fontWeight={600} sx={{minWidth:0}}>{title}</Typography>{!titleStatus&&titleCount&&countLabel&&<Chip size="small" label={countLabel} sx={{flexShrink:0}}/>}</Box>{detail&&<Typography variant="caption" color="text.secondary" component="div" sx={{whiteSpace:'pre-wrap'}}>{detail}</Typography>}{!titleCount&&countLabel&&<Chip size="small" label={countLabel} sx={{mt:.5}}/>}</Box>;

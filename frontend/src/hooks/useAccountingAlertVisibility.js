@@ -7,7 +7,7 @@ import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 
 export default function useAccountingAlertVisibility(auth){
  const {active}=useRequestScopeContext(),orgId=auth.activeOrgId,role=dashboardRole(auth),scope=String(orgId)+':'+String(auth.activeProfile?.employeeId)+':'+role;
- const needsScope=!!orgId&&role==='OPERATOR'&&canAccessPath('/dashboard',auth)&&['/bank-ledger','/outsourcing-record','/invoices'].some(path=>canAccessPath(path,auth));
+ const needsScope=!!orgId&&role==='ADMIN'&&canAccessPath('/dashboard',auth)&&['/bank-ledger','/outsourcing-record','/invoices'].some(path=>canAccessPath(path,auth));
  const [result,setResult]=useState(null),[error,setError]=useState(false),[reload,setReload]=useState(0),[visible,setVisible]=useState(()=>document.visibilityState!=='hidden');
  const lastAttempt=useRef(0),failed=useRef(false),lastFailedScope=useRef(null);
  useEffect(()=>{const visibility=()=>setVisible(document.visibilityState!=='hidden'),focus=()=>{if(!failed.current&&Date.now()-lastAttempt.current>30000)setReload(n=>n+1);};document.addEventListener('visibilitychange',visibility);window.addEventListener('focus',focus);return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',focus);};},[]);

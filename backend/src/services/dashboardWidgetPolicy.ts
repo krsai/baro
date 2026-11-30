@@ -29,7 +29,7 @@ async function actor(db:any,orgId:number,actorId:number,admin=false){
 }
 export async function getDashboardWidgetPolicy(db:any,orgId:number,actorId:number){
  const person=await actor(db,orgId,actorId),policy=await readDashboardWidgetPolicy(db,orgId);
- return {revision:policy.revision,allowed:widgetIds.filter(id=>policy.roles[id]?.includes(person.orgRole)),...(person.orgRole==='ADMIN'?{roles:policy.roles}:{})};
+ return {revision:policy.revision,allowed:widgetIds.filter(id=>(id!=='suspected-errors'||person.orgRole==='ADMIN')&&policy.roles[id]?.includes(person.orgRole)),...(person.orgRole==='ADMIN'?{roles:policy.roles}:{})};
 }
 export async function saveDashboardWidgetPolicy(db:any,orgId:number,actorId:number,input:any){
  if(!input||Object.keys(input).some(k=>!['revision','roles'].includes(k))||!Number.isSafeInteger(input.revision)||input.revision<0)fail(400,'DASHBOARD_WIDGET_POLICY_INVALID');

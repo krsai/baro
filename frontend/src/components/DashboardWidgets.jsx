@@ -1,3 +1,4 @@
+import DashboardReviewState from './DashboardReviewState';
 import Dialog from './AppDialog';
 import DashboardWidgetPolicy,{useDashboardWidgetPolicy,widgetPolicyText} from './DashboardWidgetPolicy';
 import {useAuth} from '../context/AuthContext';
@@ -47,7 +48,8 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
  const auth=useAuth()||{},[policyOpen,setPolicyOpen]=useState(false);
  const companyScope=Number(companyId)>0&&!!auth.activeProfile?.employeeId&&auth.activeProfile?.entryType!=='SYSTEM';
  const policy=useDashboardWidgetPolicy(companyId,auth.activeProfile?.employeeId,companyScope,open||policyOpen);
- const widgets=companyScope?allWidgets.filter(widget=>policy.value?.allowed?.includes(widget.id)):allWidgets;
+ const eligibleWidgets=allWidgets.filter(widget=>widget.id!=='suspected-errors'||dashboardRole(auth)==='ADMIN');
+ const widgets=companyScope?eligibleWidgets.filter(widget=>policy.value?.allowed?.includes(widget.id)):eligibleWidgets;
  const pt=widgetPolicyText[languageCode]||widgetPolicyText.en;
  useEffect(()=>setPolicyOpen(false),[key]);
  const savedValue=stored?.key===key?stored.value:readStoredLayout(key).value;
@@ -71,7 +73,7 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
  };
  return <AppPageContainer title={title} titleActions={<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);setError(false);setOpen(true);}}>{t.select}</Button>}>
   <Box ref={gridRef} data-testid="dashboard-widget-layout" sx={{display:layout.length?'grid':'none',height:gridHeight??'calc(100dvh - 180px)',minHeight:0,gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'repeat(2,minmax(0,1fr))'},gridAutoRows:'minmax(0,1fr)',gap:2,alignItems:'stretch'}}>
-   {layout.map(item=><Box key={item.id} data-dashboard-widget={item.id} sx={{gridColumn:{lg:item.width==='full'?'span 2':'span 1'},minWidth:0,minHeight:0,'& > .MuiPaper-root':{height:'100%',minHeight:0,boxSizing:'border-box',overflow:'hidden'}}}><DashboardWidgetSettingsContext.Provider value={canManageWidgetSettings?{label:byId.get(item.id)?.label+' '+s.settings,open:()=>onWidgetSettings?onWidgetSettings({id:item.id,label:byId.get(item.id)?.label}):openWidgetSettings(item.id)}:null}>{typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardWidgetSettingsContext.Provider></Box>)}
+   {layout.map(item=><Box key={item.id} data-dashboard-widget={item.id} sx={{gridColumn:{lg:item.width==='full'?'span 2':'span 1'},minWidth:0,minHeight:0,'& > .MuiPaper-root':{height:'100%',minHeight:0,boxSizing:'border-box',overflow:'hidden'}}}><DashboardWidgetSettingsContext.Provider value={canManageWidgetSettings?{label:byId.get(item.id)?.label+' '+s.settings,open:()=>onWidgetSettings?onWidgetSettings({id:item.id,label:byId.get(item.id)?.label}):openWidgetSettings(item.id)}:null}>{item.id==='suspected-errors'?<DashboardReviewState key={key} scope={key} languageCode={languageCode}>{typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardReviewState>:typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardWidgetSettingsContext.Provider></Box>)}
   </Box>
   {companyScope&&!policy.value&&!policy.error&&<CircularProgress size={22}/>}
   {!layout.length&&(!companyScope||policy.value)&&<Typography color="text.secondary">{t.empty}</Typography>}
