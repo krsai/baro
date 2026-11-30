@@ -18,6 +18,8 @@ const ORG_ROLES = {
 };
 
 const FEATURE_KEYS = {
+  LABOR_QUOTATION: 'LABOR_QUOTATION',
+  FREIGHT_QUOTATION: 'FREIGHT_QUOTATION',
   INVENTORY_MATERIALS: 'INVENTORY_MATERIALS',
   INVENTORY_STOCK: 'INVENTORY_STOCK',
   INVENTORY_MOVEMENTS: 'INVENTORY_MOVEMENTS',
@@ -155,6 +157,8 @@ const canAccessFeatureByContext = (featureKey, context) => {
   switch (featureKey) {
     case FEATURE_KEYS.PRODUCTION_STATUS:
       return isOrgMember&&featureSet.has(featureKey)&&(context.orgType!=='SERVICE'||hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR'));
+    case FEATURE_KEYS.LABOR_QUOTATION:
+    case FEATURE_KEYS.FREIGHT_QUOTATION:
     case FEATURE_KEYS.FREIGHT:
       return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR')&&featureSet.has(featureKey);
     case FEATURE_KEYS.ACCOUNT_OVERVIEW:
@@ -178,6 +182,7 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if(path==='/shipping'||path.startsWith('/shipping/'))return FEATURE_KEYS.SHIPPING_REQUEST;
   if (path.replace(/\/+$/,'') === '/business-partner') return null; // Composite of existing partner permissions.
   if (path.startsWith('/transport-exchange')) return FEATURE_KEYS.CUSTOMER;
+  if (path.startsWith('/freight-quotations')) return FEATURE_KEYS.FREIGHT_QUOTATION;
   if (path.startsWith('/freight')) return FEATURE_KEYS.FREIGHT;
   if (path.startsWith('/account-overview')) return FEATURE_KEYS.ACCOUNT_OVERVIEW;
   if (path.startsWith('/bank-ledger')) return FEATURE_KEYS.BANK_LEDGER;
@@ -214,6 +219,7 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if (path.startsWith('/my-feedback')) return FEATURE_KEYS.FEEDBACK_INBOX;
   if (path.startsWith('/salary-system')) return FEATURE_KEYS.SALARY_SYSTEM;
   if (path.startsWith('/employee')) return FEATURE_KEYS.EMPLOYEE;
+  if (path.startsWith('/labor-quotation')||path.startsWith('/customer-pricing')) return FEATURE_KEYS.LABOR_QUOTATION;
   if (path.startsWith('/customer')) return FEATURE_KEYS.CUSTOMER;
   if (path.startsWith('/attribute')) return FEATURE_KEYS.ATTRIBUTE;
   if (path.startsWith('/app-settings')) return FEATURE_KEYS.PERMISSION;

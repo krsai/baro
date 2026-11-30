@@ -366,7 +366,7 @@ const CustomerPricingBoard = () => {
     setBucketConfirmation(null);
   }, []);
 
-  const customerQuery = useMemo(() => buildQueryString({ orgId: activeOrgId }), [activeOrgId]);
+  const customerQuery = useMemo(() => buildQueryString({ orgId: activeOrgId, quotation: '1' }), [activeOrgId]);
   const selectedCustomer = useMemo(
     () => customers.find((customer) => String(customer?.id) === selectedCustomerId) || null,
     [customers, selectedCustomerId]

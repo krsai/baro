@@ -37,7 +37,7 @@ try{
   assert.equal(await page.getByRole('navigation').count(),0);const roleName=row=>row[{ko:'nameKo',vi:'nameVi',en:'nameEn'}[lang]];
   assert.equal(await page.getByRole('button',{name:lang==='ko'?'기존 업체':lang==='vi'?'Đối tác cũ':'Legacy vendor',exact:true}).count(),1);
   await page.getByRole('button',{name:'Customer A',exact:true}).click();assert.equal(await page.evaluate(()=>window.lastPath),'/customer/8');
-  await page.getByRole('button',{name:lang==='ko'?'단가':lang==='vi'?'Đơn giá':'Pricing',exact:true}).click();assert.equal(await page.evaluate(()=>window.lastPath),'/customer-pricing?customerId=8');
+  assert.equal(await page.locator('[data-partner-pricing]').count(),0,'Pricing moved to the labor quotation menu');
 
   await page.getByRole('button',{name:lang==='ko'?'기존 업체':lang==='vi'?'Đối tác cũ':'Legacy vendor',exact:true}).click();
   const dialog=page.getByRole('dialog');await dialog.getByText(text.legacy+': GENERAL',{exact:true}).waitFor();

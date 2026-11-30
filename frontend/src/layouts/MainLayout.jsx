@@ -510,7 +510,7 @@ const MainLayout = () => {
   useWorkspaceLiveUpdates(activeProfile?.entryType==='SYSTEM'?'SYSTEM':activeProfile?.entryType==='ORG'?activeOrgId:null,session?.access_token);
   const pendingApprovalCount=usePendingApprovals(activeOrgId,activeProfile?.entryType==='ORG'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(activeProfile?.orgRole)&&hasPathAccess('/dashboard'));
   const canViewEmployeeMenu = hasPathAccess('/employee');
-  const canViewCustomerMenu = activeProfile?.orgType!=='SERVICE' && hasPathAccess('/customer');
+  const canViewCustomerMenu = activeProfile?.orgType==='MANUFACTURER' && hasPathAccess('/labor-quotation');
   const canViewSystemOnboardingMenu = hasPathAccess('/system-onboarding');
   const isSystemProfile = activeProfile?.entryType === 'SYSTEM';
   const isSystemAdminProfile =
@@ -593,7 +593,7 @@ const MainLayout = () => {
     }
     try {
       const data = await requestJSON(
-        `/customers${buildQueryString({ orgId: activeOrgId })}`,
+        `/customers${buildQueryString({ orgId: activeOrgId, quotation: '1' })}`,
         { forceRefresh: true, skipGlobalLoading: true }
       );
       const missingCustomerCount = Array.isArray(data)
@@ -771,7 +771,9 @@ const MainLayout = () => {
             icon: <BusinessIcon />,
             path: '/business',
           },
-          {label:getUiMessage('menu.partners','Partners',languageCode),icon:<PeopleIcon/>,path:'/business-partner',notificationActive:missingSalesPriceCustomerCount>0,accessChildren:[
+          {label:getUiMessage('menu.laborQuotation','Labor quotation',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/labor-quotation',notificationActive:missingSalesPriceCustomerCount>0},
+          {label:getUiMessage('menu.freightQuotation','Freight quotation',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/freight-quotations'},
+          {label:getUiMessage('menu.partners','Partners',languageCode),icon:<PeopleIcon/>,path:'/business-partner',accessChildren:[
             {label:getUiMessage('menu.customer','Customer',languageCode),path:'/customer'},
             {label:getUiMessage('menu.outsourcingPartner','Outsourcing Partner',languageCode),path:'/outsourcing-partner'},
             {label:getUiMessage('menu.materialSupplier','Material Supplier',languageCode),path:'/material-supplier'},
@@ -994,7 +996,7 @@ const MainLayout = () => {
       .filter(Boolean);
   }, [hasPathAccess, baseMenuBlueprint, menuStructureBlueprint, isSystemProfile, languageCode]);
 
-  const currentMenuGroup = findMenuGroupForPath(menuItems, currentPath.startsWith('/customer-pricing') ? '/customer' : currentPath);
+  const currentMenuGroup = findMenuGroupForPath(menuItems, currentPath.startsWith('/customer-pricing') ? '/labor-quotation' : currentPath);
   useEffect(() => {
     setExpandedMenuGroup(currentMenuGroup);
   }, [currentPath, currentMenuGroup, setExpandedMenuGroup]);

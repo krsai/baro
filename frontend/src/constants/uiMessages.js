@@ -32,6 +32,8 @@ export const UI_MESSAGES = {
     },
   },
   menu: {
+    laborQuotation: {ko:'공임 견적',en:'Labor quotation',vi:'Báo giá gia công'},
+    freightQuotation: {ko:'운송 견적',en:'Freight quotation',vi:'Báo giá vận chuyển'},
     shippingAirports:{ko:'공항 목록',en:'Airports',vi:'Danh sách sân bay'},
     shippingPorts:{ko:'항만·공항 관리',en:'Ports & airports',vi:'Quản lý cảng biển & sân bay'},
     textAcronyms:{ko:'약어 사전',en:'Acronym Dictionary',vi:'Từ Điển Viết Tắt'},
@@ -147,7 +149,7 @@ export const UI_MESSAGES = {
     logout: { ko: '로그아웃', en: 'Logout', vi: 'Đăng xuất' },
   },
   customerPricingBoard: {
-    title: { ko: '단가', en: 'Pricing', vi: 'Đơn giá' },
+    title: { ko: '공임 견적', en: 'Labor quotation', vi: 'Báo giá gia công' },
     save: { ko: '저장', en: 'Save', vi: 'Lưu' },
   },
   accessPolicy: {

@@ -39,6 +39,7 @@ const OnboardingBoard = lazyImportWithRetry(() => import('./pages/App/system/Onb
 const TradePartners = lazyImportWithRetry(() => import('./pages/App/TradePartners'));
 const CustomerDetail = lazyImportWithRetry(() => import('./pages/App/customer/CustomerDetail'));
 const CustomerPricingBoard = lazyImportWithRetry(() => import('./pages/App/customer/CustomerPricingBoard'));
+const FreightQuotations = lazyImportWithRetry(() => import('./pages/App/FreightQuotations'));
 const Style = lazyImportWithRetry(() => import('./pages/App/Style'));
 const StyleBoard = lazyImportWithRetry(() => import('./pages/App/style/StyleBoard'));
 const StyleDetail = lazyImportWithRetry(() => import('./pages/App/style/StyleDetail'));
@@ -320,6 +321,11 @@ const router = createBrowserRouter([
             path: 'customer/:customerId',
             element: <CustomerDetail />,
           },
+          {
+            path: 'labor-quotation',
+            element: <CustomerPricingBoard />,
+          },
+          {path: 'freight-quotations', element: <FreightQuotations />},
           {
             path: 'customer-pricing',
             element: <CustomerPricingBoard />,

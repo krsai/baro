@@ -62,9 +62,6 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
   const [deleting, setDeleting] = useState(false);
   const lockedTitle = type ? (TITLE_BY_TYPE[type]?.[languageCode] || TITLE_BY_TYPE[type]?.en) : null;
   const [directoryRoles,setDirectoryRoles]=useState([]);
-  const pricingLabel=({ko:'\uB2E8\uAC00',en:'Pricing',vi:'\u0110\u01a1n gi\u00e1'})[languageCode]||'Pricing';
-  const canViewPricing=!isService&&canAccessPath('/customer-pricing',auth);
-  const pricingTarget=partner=>canViewPricing&&partner?.sourceKind==='CUSTOMER'&&partner.relationshipId&&(!Array.isArray(partner.relationshipRoles)||partner.relationshipRoles.includes('CUSTOMER'))?'/customer-pricing?customerId='+encodeURIComponent(partner.relationshipId):null;
   const pageTitle = unified?(classificationName(directoryRoles.find(row=>row.id===category),languageCode)||labels.title):lockedTitle || labels.title;
   const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -128,7 +125,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
     } finally { setDeleting(false); }
   };
   const serviceName = useCallback(item=>partnerIndustryLabel(item,languageCode),[languageCode]);
-  const directoryRows=useMemo(()=>partners.filter(partner=>(!unified||!category||partner.classification?.roleIds?.includes(category))).map(partner=>({id:partner.id,source:partner,attentionLabel:!isService&&partner.sourceKind==='CUSTOMER'&&partner.missingSalesPriceStyleCount>0?({ko:'\uB2E8\uAC00',en:'Pricing',vi:'\u0110\u01a1n gi\u00e1'}[languageCode]||'Pricing'):null,code:partner.code,name:resolveCustomerDisplayName(partner,languageCode),country:partner.country,contactName:partner.contactName,phone:partner.contactPhone,email:partner.email,registeredAt:partner.createdAt,isActive:partner.isActive,subtitle:classificationSummary(partner.classification,languageCode),searchText:[partner.name,partner.nameKo,partner.nameVi,partner.address].filter(Boolean).join(' ')})),[partners,languageCode,serviceName,unified,category,isService]);
+  const directoryRows=useMemo(()=>partners.filter(partner=>(!unified||!category||partner.classification?.roleIds?.includes(category))).map(partner=>({id:partner.id,source:partner,code:partner.code,name:resolveCustomerDisplayName(partner,languageCode),country:partner.country,contactName:partner.contactName,phone:partner.contactPhone,email:partner.email,registeredAt:partner.createdAt,isActive:partner.isActive,subtitle:classificationSummary(partner.classification,languageCode),searchText:[partner.name,partner.nameKo,partner.nameVi,partner.address].filter(Boolean).join(' ')})),[partners,languageCode,serviceName,unified,category,isService]);
   const openHistory = async (partner) => {
     const generation=++historyGeneration.current;setSelected(partner); setHistory([]); setCosts([]); setHistoryError(false);setHistoryLoading(true);
     try { const result = await requestJSON(`/business-partners/${partner.id}/history${buildQueryString({ orgId: activeOrgId })}`, { skipGlobalLoading: true }); if(generation!==historyGeneration.current||!mounted.current)return;setHistory(Array.isArray(result?.records) ? result.records : []); setCosts(Array.isArray(result?.costs) ? result.costs : []); }
@@ -137,7 +134,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
   };
   return (
     <PartnerDirectory embedded={embedded} title={pageTitle} languageCode={languageCode} rows={directoryRows} loading={loading} error={queryFailed} onRetry={loadPartners} onAdd={()=>setCreateOpen(true)} canAdd={canEdit} onOpen={partner=>{setEditingPartner(partner);if(partner.sourceKind!=='CUSTOMER')void openHistory(partner);}} canOpen={canEdit}
-      renderActions={partner=><>{pricingTarget(partner)&&<Button size="small" data-partner-pricing onClick={event=>{event.stopPropagation();navigateToPath(pricingTarget(partner));}}>{pricingLabel}</Button>}<Tooltip title={partner.hasUsageHistory!==false?deleteLabels.blocked:deleteLabels.remove}><span><DeleteActionButton aria-label={deleteLabels.remove} disabled={!canEdit||deleting||partner.hasUsageHistory!==false} onClick={()=>setDeletingPartner(partner)}/></span></Tooltip></>}
+      renderActions={partner=><><Tooltip title={partner.hasUsageHistory!==false?deleteLabels.blocked:deleteLabels.remove}><span><DeleteActionButton aria-label={deleteLabels.remove} disabled={!canEdit||deleting||partner.hasUsageHistory!==false} onClick={()=>setDeletingPartner(partner)}/></span></Tooltip></>}
     >
       {error&&<Alert severity="error" onClose={()=>setError('')}>{error}</Alert>}
       <BusinessPartnerDialog
@@ -146,7 +143,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
         activeOrgId={activeOrgId}
         languageCode={languageCode}
         partner={editingPartner}
-        detailContent={editingPartner?.sourceKind==='CUSTOMER'?(pricingTarget(editingPartner)&&<Button onClick={()=>navigateToPath(pricingTarget(editingPartner))}>{pricingLabel}</Button>):selected&&<Stack spacing={2}><Typography variant="h6">{labels.history}</Typography>{historyError?<Alert severity="error" action={<Button onClick={()=>openHistory(selected)}>{({ko:'다시 시도',en:'Retry',vi:'Thử lại'}[languageCode])}</Button>}>{labels.historyError}</Alert>:<Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'auto', gap: 3 }}>
+        detailContent={editingPartner?.sourceKind==='CUSTOMER'?null:selected&&<Stack spacing={2}><Typography variant="h6">{labels.history}</Typography>{historyError?<Alert severity="error" action={<Button onClick={()=>openHistory(selected)}>{({ko:'다시 시도',en:'Retry',vi:'Thử lại'}[languageCode])}</Button>}>{labels.historyError}</Alert>:<Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'auto', gap: 3 }}>
         <Box sx={{ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Typography variant="subtitle1" fontWeight={700} mb={1} sx={{ flexShrink: 0 }}>{labels.workHistory}</Typography><TableContainer component={Paper} variant="outlined" sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}><Table data-table-kind="summary" size="small"><TableHead><TableRow><TableCell>{labels.date}</TableCell><TableCell>{labels.style}</TableCell><TableCell>{labels.process}</TableCell><TableCell align="right">{labels.unitPrice}</TableCell><TableCell align="right">{labels.quantity}</TableCell><TableCell align="right">{labels.amount}</TableCell></TableRow></TableHead><TableBody>{historyLoading ? <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={24} /></TableCell></TableRow> : null}{!historyLoading && history.length === 0 ? <TableStatusRow colSpan={6} languageCode={languageCode} state="empty"/> : null}{history.map((record) => <TableRow key={record.id}><TableCell>{record.workDate || '-'}</TableCell><TableCell>{record.styleCode || record.styleName || '-'}</TableCell><TableCell>{[record.processCode, record.processName].filter(Boolean).join(' · ') || '-'}</TableCell><TableCell align="right">{formatNumberWithCommas(record.unitPrice || 0)}</TableCell><TableCell align="right">{formatNumberWithCommas(record.quantity || 0)}</TableCell><TableCell align="right">{formatNumberWithCommas(record.amount || 0)}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
         </Box>

@@ -128,7 +128,8 @@ test('company groups, direct entry, partner scopes and notifications follow the 
   assert.deepEqual(menu.find(item=>item.menuGroupKey==='RECORDS').children.map(item=>item.path), ['/style','/order','/assignment','/work-history']);
   const partner = menu.find(item => item.menuGroupKey === 'ORDER').children[0];
   assert.equal(partner.path, '/business-partner');
-  assert.equal(partner.notificationActive, true);
+  assert.equal(partner.notificationActive, undefined);
+  assert.equal(menu.find(item => item.menuGroupKey === 'ORDER').children.find(item=>item.path==='/labor-quotation').notificationActive,true);
   assert.equal(partner.accessChildren.length, 4);
   assert.match(layout, /const currentMenuGroup = findMenuGroupForPath\(menuItems, currentPath/);
 });

@@ -1,6 +1,11 @@
 import {createHttpError} from '../utils/http';
 export const INDEPENDENT_MENU_FEATURES=['PROFILE','EMPLOYEE_FEEDBACK','FEEDBACK_INBOX'];
 export function upgradeIndependentMenuPolicy(policy:any,version:number){
+ if(version<22)for(const [type,roles] of Object.entries(policy) as [string,any][])for(const [role,features] of Object.entries(roles) as [string,any][]){
+  if(!Array.isArray(features)||role==='WORKER')continue;
+  const feature=type==='MANUFACTURER'&&features.includes('CUSTOMER')?'LABOR_QUOTATION':type==='SERVICE'&&features.includes('FREIGHT')?'FREIGHT_QUOTATION':null;
+  if(feature&&!features.includes(feature))features.push(feature);
+ }
  if(version>=21)return policy;
  for(const [type,roles] of Object.entries(policy) as [string,any][]){
   if(!['MANUFACTURER','SERVICE','BRAND'].includes(type))continue;

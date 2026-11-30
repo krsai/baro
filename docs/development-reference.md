@@ -3523,6 +3523,9 @@ AT 목적: 충분한 데이터 축적 후 CT/ST 조정 참고용.
 
 #### 2026-07-25 매출 단가 실사용 구현
 
+- 최신 사용자 정정: 기존 단가 기능은 영업의 공임 견적 메뉴(`/labor-quotation`)에서 재사용한다. 거래처 목록·상세의 단가 버튼과 경고는 없애고 누락 경고는 공임 견적 메뉴에 둔다. `/customer-pricing`은 기존 진입 호환 경로로 보존한다. 스타일/수량 구간/통화별 저장과 실제 고객 relationshipId, 청구 snapshot은 그대로 유지한다.
+- 운송 견적(`/freight-quotations`)은 별도의 건별 원본이다. 현재 회사의 ACTIVE 물류 관리 직원과 독립 FREIGHT_QUOTATION 권한을 검사한다. 의뢰 고객·Shipper/CNEE/Notify·항목별 매입 지급/매출 청구 대상을 명시 선택하고 실제 Organization FK 이력을 보존한다. Decimal 문자열로 통화별 세전 매입/매출/이익과 세액 포함 합계를 계산하며 환율 추정/통화 간 합산을 하지 않는다. 확정 시 발행자·당사자·조건·항목을 snapshot으로 보관하고 이후 내용 수정은 막는다. 고객용 문서는 선택 청구 대상의 매출 항목 whitelist만 사용하며 매입/마진/내부 메모를 반환하지 않는다. 확정 견적은 실제 같은 회사의 접수 운송건에 연결할 수 있지만 운송 원문/금액을 덮어쓰거나 청구서/비용/원장을 자동 생성하지 않는다. 취소는 미연결 확정본의 사유 있는 취소이며 원본·snapshot·불변 감사를 남긴다. SQL 관리 원본/당사자 연결/감사 테이블은 삭제하지 않고 migration·Railway preflight·시작 검사에 등록한다. 롤백은 견적 메뉴를 숨기는 호환 앱으로 수행하고 신규 원본을 삭제하지 않는다.
+
 - 매출 단가 버킷과 스타일 ST/AT 시간 버킷의 연결은 완전히 분리한다. 고객 기본 매출 버킷은 `OrgRelationship.salesBucketSetVersionId`, 고객×스타일 매출 예외는 `OrgRelationshipStyleSalesBucket.quantityBucketSetVersionId`, 시간 버킷은 `Style.timeBucketSetVersionId`만 사용한다. 단가 화면에서 매출 버킷을 바꿀 때 `Style.timeBucketSetVersionId`, `StyleProcessStandard`, ST/AT 값은 절대 변경하지 않는다.
 - 매출 단가는 `CustomerSalesPriceList`(고객 관계×스타일×CMT/FP×통화×버킷 버전 헤더)와 `CustomerSalesPrice`(버킷 entry별 Decimal 단가) 관계형 행으로 저장한다. 가격이 없는 버킷은 인접 버킷·다른 통화·다른 판매방식·레거시 JSON으로 추정하지 않는다.
 - `CustomerSalesPrice.quantityBucketEntryId`와 가격표 헤더가 같은 `quantityBucketSetVersionId`를 가리키는지는 DB 복합 FK와 저장 트랜잭션 양쪽에서 fail-closed로 검증한다. `bucketQuantity`는 일반 가격 행에 중복 저장하지 않고 `QuantityBucketEntry` relation에서 읽는다.
