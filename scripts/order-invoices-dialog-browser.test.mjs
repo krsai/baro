@@ -28,7 +28,12 @@ try{
   await page.goto('http://127.0.0.1:43521/'+path.basename(file)+'?lang='+lang+'&theme='+theme);
   const url=page.url();await page.getByRole('button',{name:'Open invoices'}).click();let dialog=page.getByRole('dialog');await dialog.getByText('Snapshot i1',{exact:true}).waitFor();
   const checkPane=async()=>dialog.evaluate(root=>{const content=root.querySelector('.MuiDialogContent-root'),pane=root.querySelector('[data-dialog-detail]'),body=pane.lastElementChild;return {bottom:pane.getBoundingClientRect().bottom,expectedBottom:content.getBoundingClientRect().bottom-parseFloat(getComputedStyle(content).paddingBottom),height:pane.getBoundingClientRect().height,bodyHeight:body.clientHeight,bodyScrollHeight:body.scrollHeight,contentScrollTop:content.scrollTop};});
-  const tall=await checkPane();assert.ok(Math.abs(tall.bottom-tall.expectedBottom)<=3,'detail fills the modal body to its lower inset');assert.ok(tall.height>420,'detail is not capped at 360px');assert.ok(tall.bodyScrollHeight>tall.bodyHeight,'long invoice scrolls inside the detail body');
+  const tall=await checkPane();assert.ok(Math.abs(tall.bottom-tall.expectedBottom)<=3,'detail fills the modal body to its lower inset');assert.ok(tall.height>700,'document detail uses available viewport height');assert.ok(tall.bodyScrollHeight>tall.bodyHeight,'long invoice scrolls inside the detail body');
+  const paginationGap=()=>dialog.evaluate(root=>Math.abs(root.querySelector('[data-list-pagination]').getBoundingClientRect().bottom-root.querySelector('[data-dialog-detail]').getBoundingClientRect().bottom));
+  assert.ok(await paginationGap()<=3,'pagination stays at the bottom');
+  await dialog.locator('[data-list-pagination] button').last().click();await dialog.getByText('Snapshot i3',{exact:true}).waitFor();
+  assert.equal(await dialog.locator('[data-record-row]').count(),1);assert.ok(await paginationGap()<=3,'single-record pagination stays at the bottom');
+  await dialog.locator('[data-list-pagination] button').first().click();await dialog.getByText('Snapshot i1',{exact:true}).waitFor();
   await page.setViewportSize({width:1440,height:560});const short=await checkPane();assert.ok(Math.abs(short.bottom-short.expectedBottom)<=3);assert.ok(short.height<tall.height-60,'pane adapts to a shorter viewport');await page.setViewportSize({width:1440,height:1000});
   await dialog.getByRole('button',{name:'INV-i1',exact:true}).click();await dialog.getByText('Snapshot i1',{exact:true}).waitFor();
   failDetail=true;await dialog.getByRole('button',{name:'INV-i2',exact:true}).click();const retry=dialog.locator('[data-dialog-detail] button');await retry.click();await dialog.getByText('Snapshot i2',{exact:true}).waitFor();

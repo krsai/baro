@@ -32,10 +32,11 @@ export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose}
   return()=>{alive=false;};
  },[orgId,selected,detailRetry]);
  const choose=row=>{if(row.id!==selected){setDetail(null);setSelected(row.id);}};
- return <ListDetailDialog open onClose={onClose} maxWidth="xl"
+ return <ListDetailDialog open onClose={onClose} maxWidth="xl" documentLayout
   title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}
   layoutProps={{listWidth:'minmax(240px,1fr)',detailWidth:'minmax(0,3fr)'}}
-  list={<Stack spacing={1}><DialogRecordList rows={result.rows} selectedKey={selected} onSelect={choose} onPreview={choose}
+  listProps={{sx:{height:{md:'100%'}}}}
+  list={<Stack spacing={1} sx={{height:{md:'100%'},minHeight:0,'& > [data-dialog-record-list]':{maxHeight:{md:'none'},minHeight:0,flex:{md:'1 1 0'}},'& > [data-list-pagination]':{flexShrink:0}}}><DialogRecordList rows={result.rows} selectedKey={selected} onSelect={choose} onPreview={choose}
    loading={loading} error={failed} onRetry={()=>setReload(v=>v+1)} languageCode={languageCode}
    columns={[{key:'number',label:t.invoiceNumber,value:row=>row.invoiceNumber},{key:'status',label:t.invoiceStatus,value:row=>({ISSUED:u.issued,CANCELLED:u.cancelled,SUPERSEDED:u.superseded}[row.status]||row.status)},{key:'amount',label:t.invoiceAmount,value:row=>formatCurrency(row.total,{currencyCode:row.currencyCode,languageCode})}]}/>
    <ListPagination languageCode={languageCode} previousDisabled={!page||loading} nextDisabled={!result.hasMore||loading} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)}><Typography variant="caption">{page+1}</Typography></ListPagination>
