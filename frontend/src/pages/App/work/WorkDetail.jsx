@@ -1899,13 +1899,14 @@ const WorkDetail = ({
       : LABELS.assignmentLinkRequired;
   }, [missingAssignmentPlanLinkLabels]);
   const ctWarningMessage = useMemo(() => {
+    if (!selectedFactoryId || loading || baseLoading || !contextReady || factoryScopeDataLoading || contextQueryError) return '';
     if (ctAssignmentPool.length > 0) return '';
     if (hasRowsWithAssignmentPlanId) return '';
     if (missingCtStyleLabels.length > 0) {
       return `CT 미저장 스타일: ${missingCtStyleLabels.join(', ')}`;
     }
     return 'CT가 저장된 배정카드가 없습니다.';
-  }, [ctAssignmentPool.length, hasRowsWithAssignmentPlanId, missingCtStyleLabels]);
+  }, [selectedFactoryId, loading, baseLoading, contextReady, factoryScopeDataLoading, contextQueryError, ctAssignmentPool.length, hasRowsWithAssignmentPlanId, missingCtStyleLabels]);
   const resolveWorkerOptions = useCallback(
     (row) => ensureOptionIncluded(
       isOutsourcingMode
