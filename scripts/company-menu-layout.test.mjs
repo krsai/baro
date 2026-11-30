@@ -29,6 +29,26 @@ function source(system,profile={}) {
 }
 const flatten = items => items.flatMap(item => item.isParent ? flatten(item.children || []) : item.mergedEntry?flatten(item.accessChildren):[item]);
 
+test('access policy preserves each industry menu name and merged navigation entry',()=>{
+ const board=readFileSync('frontend/src/pages/App/system/AccessPolicyBoard.jsx','utf8');
+ const treeCode=board.slice(board.indexOf('const buildMenuTree ='),board.indexOf('const flattenMenuTree ='));
+ const mergeCode=board.slice(board.indexOf('const mergeMenus='),board.indexOf('function ReorderRow'));
+ const context={NON_EDITABLE_FEATURE_KEYS:new Set(),resolveFeatureByPath:path=>path};
+ const {build,merge}=vm.runInNewContext(`${treeCode}\n${mergeCode}\n({build:buildMenuTree,merge:mergeMenus})`,context);
+ const trees=['MANUFACTURER','SERVICE'].map(type=>build(organizeCompanyMenu(source(false),key=>key,type),'root',type));
+ const merged=merge(...trees);
+ const sales=merged.find(node=>node.menuGroupKey==='ORDER');
+ assert.equal(sales.industryLabels.MANUFACTURER,'menu.salesWorkflow');
+ assert.equal(sales.industryLabels.SERVICE,'menu.sales');
+ const partner=sales.children.find(node=>node.path==='/business-partner');
+ assert.equal(partner.industryLabels.SERVICE,'menu.customerPartners');
+ assert.equal(partner.industryLabels.MANUFACTURER,trees[0].find(node=>node.menuGroupKey==='ORDER').children.find(node=>node.path==='/business-partner').label);
+ const inventory=merged.find(node=>node.menuGroupKey==='INVENTORY');
+ assert.equal(inventory.industryLabels.SERVICE,undefined);
+ assert.equal(inventory.children.some(node=>node.path==='/inventory/settings'),false);
+ assert.ok(inventory.children.find(node=>node.path==='/inventory/materials').featureKeys.includes('/inventory/settings'));
+});
+
 test('status board is declared once under sales for every company type and orders stay in production',()=>{
  for(const type of ['MANUFACTURER','SERVICE','BRAND']){
   const menu=organizeCompanyMenu(source(false),key=>key,type);
