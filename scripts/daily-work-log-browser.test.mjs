@@ -6,8 +6,8 @@ const html = 'frontend/daily-work-log-test.html', port = 43532;
 assert.ok(!existsSync(html));
 writeFileSync(html, `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme,{appThemes} from'/src/theme';import Work from'/src/pages/App/work/WorkDetail';
-const legacy=new URLSearchParams(location.search).has('legacy');window.saved=[];
-createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:appThemes[new URLSearchParams(location.search).get('theme')||'standard']},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Work,{initialLog:legacy?{id:42,factoryId:1,factoryName:'HANOI',workDate:'2026-11-26',coverageStartDate:'2026-11-01',coverageEndDate:'2026-11-26',records:[]}:null,onSave:async payload=>{window.saved.push(payload);return {};}}))));</script>`);
+const legacy=new URLSearchParams(location.search).has('legacy');const reviewed=new URLSearchParams(location.search).has('reviewed');window.saved=[];
+createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:appThemes[new URLSearchParams(location.search).get('theme')||'standard']},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Work,{initialLog:legacy?{id:42,factoryId:1,factoryName:'HANOI',workDate:'2026-11-26',coverageStartDate:'2026-11-01',coverageEndDate:'2026-11-26',workerReviews:[{workerId:1,noWork:false},{workerId:2,noWork:true}],records:[]}:reviewed?{id:43,factoryId:1,factoryName:'HANOI',workDate:'2026-11-26',coverageStartDate:'2026-11-26',coverageEndDate:'2026-11-26',workerReviews:[{workerId:1,noWork:false},{workerId:2,noWork:true}],records:[]}:null,onSave:async payload=>{window.saved.push(payload);return {};}}))));</script>`);
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: 'frontend', stdio: 'ignore', windowsHide: true });
 let browser;
 try {
@@ -45,6 +45,9 @@ try {
     await page.getByTestId('work-row-search').waitFor();
     assert.equal(await page.getByTestId('daily-worker-roster').count(), 0);
     assert.ok(await page.locator('.Mui-disabled').count() > 1);
+    await page.goto(`http://127.0.0.1:${port}/daily-work-log-test.html?reviewed&theme=${variant}`);
+    await page.getByTestId('work-row-search').waitFor();
+    assert.equal(await page.getByTestId('daily-worker-roster').count(), 0);
     assert.deepEqual(errors, []); await page.close();
     console.log('PASS blank manual entry without roster, legacy period', language, variant, mobile ? 'touch' : 'keyboard');
   }

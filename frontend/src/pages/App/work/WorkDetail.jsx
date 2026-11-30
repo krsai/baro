@@ -13,7 +13,6 @@ import DeleteActionButton from '../../../components/DeleteActionButton';
 import QueryFeedback from '../../../components/QueryFeedback';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Checkbox, FormControlLabel } from '@mui/material';
 import {Box,Chip,CircularProgress,IconButton,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Tooltip,Typography,useMediaQuery} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import { useTheme } from '@mui/material/styles';
@@ -1008,8 +1007,6 @@ const WorkDetail = ({
 }) => {
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
   const isLegacyPeriod = !isOutsourcingMode && Boolean(initialLog?.id) && toText(initialLog?.coverageStartDate || initialLog?.workDate) !== toText(initialLog?.coverageEndDate || initialLog?.workDate);
-  const usesDailyRoster = !isOutsourcingMode && Boolean(initialLog?.id && initialLog?.workerReviews?.length > 0);
-  const [noWorkWorkerIds, setNoWorkWorkerIds] = useState(() => (initialLog?.workerReviews || []).filter(row => row.noWork).map(row => Number(row.workerId)));
   const { activeOrgId, activeFactoryId, activeOrgRole, accessProfile } = useAuth();
   const { languageCode } = useLanguage();
   const LABELS = WORK_DETAIL_LABELS[languageCode] || WORK_DETAIL_LABELS.en;
@@ -1221,7 +1218,6 @@ const WorkDetail = ({
     initialRowsHydratedRef.current = false;
     coverageStartDateEditedRef.current = false;
     setPersistedSnapshotText(null);
-    setNoWorkWorkerIds((initialLog?.workerReviews || []).filter(row => row.noWork).map(row => Number(row.workerId)));
     setFactoryScopeContextReady(false);
     setSelectedFactory(initialFactoryOption);
     setWorkDate(buildInitialWorkDate(initialLog));
@@ -1261,7 +1257,6 @@ const WorkDetail = ({
     initialLog?.note,
     initialLog?.records,
     initialLog?.workDate,
-    initialLog?.workerReviews,
     languageCode,
     prefetchedAllAssignments,
     prefetchedAssignments,
@@ -1821,8 +1816,7 @@ const WorkDetail = ({
 
     note: toText(note),
     records: buildComparableWorkRecords(summary.records),
-    noWorkWorkerIds: [...noWorkWorkerIds].sort((a, b) => a - b),
-  }), [coverageStartDateKey, entryMode, note, selectedFactoryId, selectedFactoryId, summary.records, workDateKey, noWorkWorkerIds]);
+  }), [coverageStartDateKey, entryMode, note, selectedFactoryId, selectedFactoryId, summary.records, workDateKey]);
   const currentSnapshotText = useMemo(
     () => toStableSnapshotText(currentComparableSnapshot),
     [currentComparableSnapshot]
@@ -2238,7 +2232,6 @@ const WorkDetail = ({
   }, []);
 
   const handleFactoryChange = useCallback((nextFactory) => {
-    setNoWorkWorkerIds([]);
     coverageStartDateEditedRef.current = false;
     setSelectedFactory(nextFactory || null);
     setSelectedFactoryScope(null);
@@ -2289,7 +2282,6 @@ const WorkDetail = ({
       workLogOperationStartDateKey
     );
     setWorkDate(resolvedNextDate);
-    if (!isOutsourcingMode && !isLegacyPeriod) setNoWorkWorkerIds([]);
     setCoverageSuggestion({
       previousCoverageEndDate: null,
       suggestedCoverageStartDate: null,
@@ -2457,19 +2449,9 @@ const WorkDetail = ({
       setFormError(messages.factoryScopeRequired || '공장의 작업 정보를 확인해 주세요.');
       return;
     }
-    if (summary.records.length === 0 && !(usesDailyRoster && factoryScopeWorkers.length > 0 && factoryScopeWorkers.every(worker => noWorkWorkerIds.includes(Number(worker.id))))) {
+    if (summary.records.length === 0) {
       setFormError(messages.noRowsToSave || '저장할 작업 행이 없습니다.');
       return;
-    }
-    if (usesDailyRoster) {
-      const worked = new Set(summary.records.map(record => Number(record.workerId)));
-      const incomplete = factoryScopeWorkers.filter(worker => !worked.has(Number(worker.id)) && !noWorkWorkerIds.includes(Number(worker.id)));
-      const conflict = noWorkWorkerIds.some(id => worked.has(id));
-      const partialRow = rows.some(row => (row.assignment || row.process || row.quantity) && (!row.process || !(Number(row.quantity) > 0)));
-      if (incomplete.length || conflict || partialRow) {
-        setFormError(languageCode === 'ko' ? '모든 직원의 작업 내역을 완성하거나 작업 없음을 확인해 주세요. 입력 중인 행도 완성해 주세요.' : languageCode === 'vi' ? 'Hoàn Thành Công Việc Hoặc Xác Nhận Không Làm Việc Cho Tất Cả Nhân Viên.' : 'Complete Every Worker’s Entries Or Confirm No Work. Complete Any Unfinished Rows.');
-        return;
-      }
     }
     const availableWorkerIds = new Set(factoryScopeWorkers.map((worker) => toPositiveIdOrNull(worker?.id)).filter((workerId) => workerId !== null));
     const shouldValidateWorkerFactoryScopeMembership = availableWorkerIds.size > 0;
@@ -2499,7 +2481,6 @@ const WorkDetail = ({
       return;
     }
     saveWithQuantityReview({
-      ...(usesDailyRoster ? { workerReviews: factoryScopeWorkers.map(worker => ({ workerId: Number(worker.id), noWork: noWorkWorkerIds.includes(Number(worker.id)) })) } : {}),
       recordKind,
       workDate: workDateKey,
       coverageStartDate: coverageStartDateKey,
@@ -2521,7 +2502,7 @@ const WorkDetail = ({
         employmentAutoNote: savedEmploymentAutoNote,
       }),
     });
-  }, [usesDailyRoster, noWorkWorkerIds, rows, contextReady, factoryScopeDataLoading, autoExceededNote, coverageStartDateKey, currentFactory?.name, duplicateGroups, entryMode, hasFactoryWage, initialLog?.id, isDirty, isOutsourcingMode, languageCode, factoryScopeWorkers, missingAssignmentPlanLinkMessage, note, saveWithQuantityReview, recordKind, savedEmploymentAutoNote, selectedFactoryId, selectedFactoryWagePerSecond, currentFactory?.name, selectedFactoryId, summary.records, summary.workLogCtTotalSeconds, summary.workerCount, workDateKey, workLogOperationStartDateKey, workLogOperationStartErrorMessage]);
+  }, [rows, contextReady, factoryScopeDataLoading, autoExceededNote, coverageStartDateKey, currentFactory?.name, duplicateGroups, entryMode, hasFactoryWage, initialLog?.id, isDirty, isOutsourcingMode, languageCode, factoryScopeWorkers, missingAssignmentPlanLinkMessage, note, saveWithQuantityReview, recordKind, savedEmploymentAutoNote, selectedFactoryId, selectedFactoryWagePerSecond, currentFactory?.name, selectedFactoryId, summary.records, summary.workLogCtTotalSeconds, summary.workerCount, workDateKey, workLogOperationStartDateKey, workLogOperationStartErrorMessage]);
   const rowOrderIndexById = useMemo(() => {
     const map = new Map();
     rows.forEach((row, index) => {
@@ -2924,12 +2905,6 @@ const WorkDetail = ({
             </Box>
 
             {isAggregateLegacyLog ? <Alert severity="warning">{messages.legacyReadOnly}</Alert> : null}
-            {usesDailyRoster && factoryScopeContextReady && <Box data-testid="daily-worker-roster">
-              <Typography variant="subtitle2">{languageCode === 'ko' ? '전체 직원 확인 · 작업 없는 직원만 체크' : languageCode === 'vi' ? 'Xác Nhận Tất Cả Nhân Viên · Chỉ Chọn Người Không Làm Việc' : 'All Workers · Check Only Workers With No Work'}</Typography>
-              <Stack direction="row" useFlexGap flexWrap="wrap">
-                {factoryScopeWorkers.map(worker => <FormControlLabel key={worker.id} label={`${worker.employeeNo || ''} ${worker.name}`} control={<Checkbox size="small" checked={noWorkWorkerIds.includes(Number(worker.id))} disabled={saving || summary.records.some(record => Number(record.workerId) === Number(worker.id))} onChange={(_event, checked) => setNoWorkWorkerIds(current => checked ? [...current, Number(worker.id)] : current.filter(id => id !== Number(worker.id)))} />} />)}
-              </Stack>
-            </Box>}
             {formError ? <Alert severity="error">{formError}</Alert> : null}
             {duplicateGroups.length > 0 ? (
               <Alert severity="warning">

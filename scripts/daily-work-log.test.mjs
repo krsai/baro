@@ -71,6 +71,9 @@ test('actual save transaction validates current factory roster, rejects duplicat
     await f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 10, normalized, reviews, true));
     await assert.rejects(f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 10, normalized, reviews.slice(0, 1), false)));
     assert.equal(await f.db.workLogWorkerReview.count({where:{workLogId:10}}), 2);
+    // Manual edits preserve historical reviews without requiring every worker.
+    await f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 10, normalized, undefined, false));
+    assert.equal(await f.db.workLogWorkerReview.count({where:{workLogId:10}}), 2);
     await f.pg.exec(`INSERT INTO "WorkLog" VALUES(11,1,1,'2026-11-28','EMPLOYEE')`);
     await assert.rejects(f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 11, normalized, reviews, true)), /already exists/);
     await assert.rejects(f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 11, normalized, undefined, true)), /already exists/);

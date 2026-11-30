@@ -12311,9 +12311,9 @@ const saveDailyWorkerReviews = async (tx: any, orgId: number, workLogId: number,
   await tx.$queryRawUnsafe('SELECT id FROM "Factory" WHERE id=$1 AND "orgId"=$2 FOR UPDATE', normalized.factoryId, orgId);
   const other = await tx.workLog.findFirst({ where: { orgId, factoryId: normalized.factoryId, recordKind: 'EMPLOYEE', displayDate: normalized.displayDate, id: { not: workLogId } }, select: { id: true } });
   if (other) throw createHttpError(409, 'A work log already exists for this factory and day. Open the existing work log.');
-  // New manual entries do not require an all-worker review. Keep historical
-  // explicit reviews and import validation on their existing path.
-  if (existingReviews.length === 0 && rawReviews === undefined) return;
+  // Manual creates and edits preserve saved reviews without requiring a roster.
+  // Only the explicit import path validates and writes worker reviews.
+  if (rawReviews === undefined) return;
   const workerIds = await loadDailyRosterWorkerIds(tx, orgId, normalized.factoryId, normalized.displayDate);
   const reviews = Array.isArray(rawReviews) ? rawReviews.map(row => ({ workerId: Number(row?.workerId), noWork: row?.noWork })) : [];
   const error = validateDailyWorkLogRoster({ workerIds, records: normalized.records, reviews });
@@ -26092,7 +26092,7 @@ app.post("/work-logs", async (req, res) => {
         });
       }
 
-      await saveDailyWorkerReviews(tx, organization.id, next.id, normalized, req.body?.workerReviews, true);
+      await saveDailyWorkerReviews(tx, organization.id, next.id, normalized, undefined, true);
       return next;
     }, { timeout: 30000 });
   let created: any;
@@ -26427,7 +26427,7 @@ app.put("/work-logs/:id", async (req, res) => {
         });
       }
 
-      await saveDailyWorkerReviews(tx, organization.id, next.id, normalized, req.body?.workerReviews, false);
+      await saveDailyWorkerReviews(tx, organization.id, next.id, normalized, undefined, false);
       return next;
     }, { timeout: 30000 });
   let updated: any;
