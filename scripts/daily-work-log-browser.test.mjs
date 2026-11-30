@@ -36,8 +36,8 @@ try {
     if(await activator.count())await activator.click();
     await rows.first().locator('input').first().focus();
     await page.keyboard.press('F2');
-    await page.getByText('Nguyễn Thị Mai',{exact:true}).waitFor();
-    assert.equal(await page.getByText('NGUYỄN THỊ MAI',{exact:true}).count(),0);
+    await page.getByText('NGUYỄN THỊ MAI',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Nguyễn Thị Mai',{exact:true}).count(),0);
     await page.keyboard.press('Escape');
     const save = page.getByRole('button', { name: /^(저장|Luu|Lưu|Save)$/, exact: true });
     await save.click(); assert.equal(await page.evaluate(() => window.saved.length), 0);

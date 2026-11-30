@@ -1,4 +1,3 @@
-import {titleCaseWords} from '../../../utils/humanTextCase.mjs';
 import {TableActionsHeader,TableActionsCell} from '../../../components/TableActions';
 import GlobalNotice from "../../../components/AppNotice";
 import {canFocus} from '../../../utils/formFocus.mjs';
@@ -798,7 +797,7 @@ const buildHydratedRows = ({ records, workers, assignments, languageCode }) => {
   });
 };
 const normalizeWorkerOptions = (workers = []) =>
-  sortByLabel((Array.isArray(workers) ? workers : []).map(worker => worker.isOutsourced ? worker : {...worker, name: titleCaseWords(worker.name || '')}), (worker) => worker?.name || worker?.email || '');
+  sortByLabel((Array.isArray(workers) ? workers : []), (worker) => worker?.name || worker?.email || '');
 const dedupeAssignmentPlans = (plans = []) => {
   const seen = new Set();
   return (Array.isArray(plans) ? plans : []).filter((plan) => {
@@ -3467,14 +3466,14 @@ const WorkDetail = ({
                                   cursor: isAggregateLegacyLog ? 'default' : 'pointer',
                                 }}
                               >
-                                <Tooltip title={titleCaseWords(toText(row?.worker?.name)) || '-'} placement="bottom-start" arrow>
+                                <Tooltip title={toText(row?.worker?.name) || '-'} placement="bottom-start" arrow>
                                   <Typography
                                     variant="body2"
                                     noWrap
                                     color="inherit"
                                     sx={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
                                   >
-                                    {titleCaseWords(toText(row?.worker?.name)) || '-'}
+                                    {toText(row?.worker?.name) || '-'}
                                   </Typography>
                                 </Tooltip>
                               </Box>

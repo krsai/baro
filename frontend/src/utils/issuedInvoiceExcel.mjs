@@ -89,7 +89,7 @@ export async function buildIssuedInvoiceExcel(invoice){
   for(const account of accounts){
    for(const field of paymentAccountRows(account.snapshot,'en')){
     label(bankRow,1,2,field.label);
-    const value=field.key==='bankName'?String(field.value).toUpperCase():field.value;
+    const value=field.value;
     cell(bankRow,3,6,value,{size:9});sheet.getRow(bankRow).height=Math.max(sheet.getRow(bankRow).height||16,linesIn(value,34)*12+4);bankRow++;
    }bankRow++;
   }

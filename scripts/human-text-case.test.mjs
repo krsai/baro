@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {titleCaseWords,textFieldCase,normalizeHumanPayload,titleCasePartyBlock,setTextAcronyms} from '../frontend/src/utils/humanTextCase.mjs';
 import {defaultTextAcronyms} from '../frontend/src/utils/textAcronyms.js';
-import {humanTextDisplay} from '../frontend/src/utils/humanTextDisplay.mjs';
 const require=createRequire(import.meta.url);
 const backend=require('../backend/dist/utils/humanTextCase');
 const {humanTextCaseInput}=require('../backend/dist/middleware/humanTextCase');
@@ -14,7 +13,8 @@ test('bank fields use uppercase while route company labels keep addresses and ex
  const {shippingRouteFields}=require('../backend/dist/services/shippingRoute');
  const route={transportService:'GENERAL',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'12 Main Street',DESTINATION_DOOR:'34 Main Street'},routeLocationDetails:{ORIGIN_DOOR:{label:'baro garment'},DESTINATION_DOOR:{label:'the san'}}};
  const saved=shippingRouteFields(route,'ROAD');assert.equal(saved.routeLocationDetails.ORIGIN_DOOR.label,'BARO GARMENT');assert.equal(saved.routeLocationDetails.DESTINATION_DOOR.label,'THE SAN');
- assert.equal(shippingEndpointLabel({data:route},'origin'),'BARO GARMENT');assert.equal(shippingEndpointLabel({data:route},'destination'),'THE SAN');
+ assert.equal(shippingEndpointLabel({data:route},'origin'),'baro garment');assert.equal(shippingEndpointLabel({data:route},'destination'),'the san');
+ assert.equal(shippingEndpointLabel({data:{...route,...saved}},'origin'),'BARO GARMENT');assert.equal(shippingEndpointLabel({data:{...route,...saved}},'destination'),'THE SAN');
  for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload]){
   const result=format({displayName:'vcb main',bankName:'vcb',accountHolder:'dex logis',swiftCode:'bftvvnvx',accountNumber:'Ab001',snapshot:{bankName:'Original Bank'}},{path:'/entities/1/bank-accounts'});
   assert.deepEqual(result,{displayName:'VCB MAIN',bankName:'VCB',accountHolder:'DEX LOGIS',swiftCode:'BFTVVNVX',accountNumber:'Ab001',snapshot:{bankName:'Original Bank'}});
@@ -64,7 +64,8 @@ test('registered spelling applies in title fields regardless of input casing',()
 });
 test('field policy protects company, codes, search, IME lookup, email and read-only controls',()=>{
  for(const meta of [{label:'Company name'},{label:'업체명'},{label:'Mã khách hàng'},{label:'Code'},{type:'email'},{type:'password'},{label:'Name',readOnly:true},{label:'Name',select:true},{label:'Name',inputProps:{role:'combobox'}},{label:'Name','data-text-case':'preserve'}])assert.equal(textFieldCase(meta),'preserve',JSON.stringify(meta));
- for(const meta of [{name:'contactName'},{label:'담당자'},{label:'Địa chỉ'},{label:'Employee name'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
+ for(const meta of [{name:'contactName'},{label:'담당자'},{label:'Địa chỉ'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
+ assert.equal(textFieldCase({label:'Employee name'}),'person');
  assert.equal(textFieldCase({label:'SHPR'}),'party');
  for(const label of ['Currency','Country','Size','Master B/L','HBL No.'])assert.equal(textFieldCase({label}),'preserve',label);
  assert.equal(titleCasePartyBlock('dex logis\n12 MAIN STREET'),'DEX LOGIS\n12 Main Street');
@@ -85,13 +86,20 @@ test('HTTP normalization runs only for new JSON write input, keeping GET and bin
  }
 });
 
-test('external labels and typed detail fields format without rewriting company names or frozen text',()=>{
+test('external input labels keep the common input field policy',()=>{
  assert.equal(textFieldCase({inputProps:{'aria-label':'Contact person'}}),'title');
  assert.equal(textFieldCase({slotProps:{htmlInput:{'aria-label':'Email'}}}),'preserve');
  assert.equal(textFieldCase({slotProps:{htmlInput:{'data-text-case':'preserve'}},label:'Address'}),'preserve');
- for(const key of ['contactName','representative','employeeName','address'])assert.equal(humanTextDisplay('JEONG DONGWON',{key}),'Jeong Dongwon');
- for(const key of ['name','code','phone','email','country'])assert.equal(humanTextDisplay('EXACT VALUE',{key}),'EXACT VALUE');
- assert.equal(humanTextDisplay('JEONG DONGWON',{key:'name',textCase:'title'}),'Jeong Dongwon');
- assert.equal(humanTextDisplay('FROZEN ADDRESS',{key:'address',textCase:'preserve'}),'FROZEN ADDRESS');
- const node={type:'span',props:{children:'KEEP ORIGINAL'}};assert.equal(humanTextDisplay(node,{key:'address'}),node);
+});
+
+test('selected source records and every named snapshot retain saved spelling during new writes',()=>{
+ const sources={worker:{id:1,name:'At Mai'},employee:{id:2,name:'iOs Person'},buyer:{id:3,name:'Acme iOS',address:'Raw ADDRESS'},counterparty:{id:4,kind:'PARTNER',name:'Stored NAME'},document:{id:'doc-1',description:'Exact DESCRIPTION'},materialItemSnapshot:{name:'Frozen NAME'},partySnapshot:{address:'Frozen ADDRESS'}};
+ for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload]){
+  const input={...sources,description:'use bom with saas',employeeName:'AT MAI'};
+  const result=format(input,{path:'/work-logs'});
+  for(const key of Object.keys(sources))assert.deepEqual(result[key],sources[key],key);
+  assert.equal(result.description,'Use BOM With SaaS');
+  assert.equal(result.employeeName,'At Mai');
+  assert.deepEqual(format(result,{path:'/work-logs'}),result);
+ }
 });

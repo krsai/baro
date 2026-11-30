@@ -8,11 +8,12 @@ const {saveNewPartnerBankAccounts}=require('../backend/dist/services/newPartnerB
 const {registerEntityBankRoutes}=require('../backend/dist/services/entityBankAccount');
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 const {resolvePartnerIdentity}=require('../backend/dist/services/entityProfile');
+const {entityDocumentContactBaseline}=require('../backend/dist/services/companyDocumentContact');
 const {normalizeLocalizedName}=require('../backend/dist/utils/localizedName');
 function createRoute(db,s){
  const tree=ts.createSourceFile('index.ts',fs.readFileSync('backend/src/index.ts','utf8'),ts.ScriptTarget.Latest,true);
  const node=tree.statements.find(node=>ts.isExpressionStatement(node)&&ts.isCallExpression(node.expression)&&node.expression.expression.getText(tree)==='app.post'&&node.expression.arguments[0]?.text==='/business-partners');let handler;
- const dependencies={app:{post:(_path,fn)=>handler=fn},prisma:db,ORG_MANAGEMENT_ROLES:['ADMIN','ACCOUNTANT','OPERATOR'],requireOrgRole:async()=>({organization:s.company}),normalizeLocalizedName,resolveOptionalString:(value,fallback)=>value||fallback,getRequesterEmail:()=>s.people.admin.email,resolvePartnerServiceTypeIds:async()=>[],linkedPartnerCompany:async()=>null,resolvePartnerIdentity,partnerProfilePatch:()=>({}),subscriberProfilePatch:()=>({}),saveClassification,getCurrentRequestActorEmployeeId:()=>s.people.admin.id,saveNewPartnerBankAccounts,connectPartnerCompany:async()=>{},BUSINESS_PARTNER_SERVICE_INCLUDE:{},attachPartnerClassifications:async(_db,_org,rows)=>rows,toBusinessPartnerResponse:row=>row};
+ const dependencies={app:{post:(_path,fn)=>handler=fn},prisma:db,ORG_MANAGEMENT_ROLES:['ADMIN','ACCOUNTANT','OPERATOR'],requireOrgRole:async()=>({organization:s.company}),normalizeLocalizedName,entityDocumentContactBaseline,resolveOptionalString:(value,fallback)=>value||fallback,getRequesterEmail:()=>s.people.admin.email,resolvePartnerServiceTypeIds:async()=>[],linkedPartnerCompany:async()=>null,resolvePartnerIdentity,partnerProfilePatch:()=>({}),subscriberProfilePatch:()=>({}),saveClassification,getCurrentRequestActorEmployeeId:()=>s.people.admin.id,saveNewPartnerBankAccounts,connectPartnerCompany:async()=>{},BUSINESS_PARTNER_SERVICE_INCLUDE:{},attachPartnerClassifications:async(_db,_org,rows)=>rows,toBusinessPartnerResponse:row=>row};
  new Function(...Object.keys(dependencies),ts.transpileModule(node.getText(tree),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)(...Object.values(dependencies));return handler;
 }
 test('actual partner create route commits accounts and classification together, or rolls all of them back',async()=>{

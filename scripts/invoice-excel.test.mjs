@@ -15,7 +15,7 @@ for(const kind of ['ORDER','GENERAL'])test(`${kind} workbook roundtrip preserves
  assert.equal(sheet.getCell('A8').value,before.snapshot.fields.seller.name);assert.equal(sheet.getCell('G8').value,before.snapshot.fields.buyer.name);
  assert.equal(sheet.getCell('A10').value,before.snapshot.fields.seller.address);assert.equal(sheet.getCell('G10').value,before.snapshot.fields.buyer.address);
  assert.equal(sheet.views[0].showGridLines,false);assert.equal(sheet.getCell('A10').alignment.wrapText,true);assert.ok(sheet.getRow(10).height>=28);
- for(const value of ['BARO GARMENT','Frozen Buyer',kind==='ORDER'?'26AW2\nFrozen shirt':'Frozen shirt','0012345678','0012345678901234567891','MB','Authorized signature / Company seal',before.snapshot.fields.notes])assert.ok(values.includes(value),value);
+ for(const value of ['BARO GARMENT','Frozen Buyer',kind==='ORDER'?'26AW2\nFrozen shirt':'Frozen shirt','0012345678','0012345678901234567891','Mb','Authorized signature / Company seal',before.snapshot.fields.notes])assert.ok(values.includes(value),value);
  assert.ok(values.includes(780));assert.ok(values.includes(1.3));
  sheet.eachRow(row=>row.eachCell(c=>assert.equal(c.formula,undefined)));
  assert.deepEqual(invoice,before);

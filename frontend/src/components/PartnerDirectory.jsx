@@ -1,6 +1,5 @@
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from './RecordInteraction';
-import {titleCaseWords} from '../utils/humanTextCase.mjs';
 import SearchPanel from './SearchPanel';
 import {PARTY_KIND_TEXT} from '../constants/partyKind';
 import React,{useMemo,useState} from 'react';
@@ -44,7 +43,7 @@ export default function PartnerDirectory({embedded=false,title,rows,loading,erro
        </Stack>
        {row.subtitle && <Typography variant="caption" color="text.secondary">{row.subtitle}</Typography>}
       </TableCell>
-      <TableCell>{row.country?getStaticOptionLabel('country',row.country,row.country,languageCode):'-'}</TableCell><TableCell>{titleCaseWords(row.contactName)||'-'}</TableCell><TableCell>{row.phone||'-'}</TableCell><TableCell>{row.email||'-'}</TableCell>
+      <TableCell>{row.country?getStaticOptionLabel('country',row.country,row.country,languageCode):'-'}</TableCell><TableCell>{row.contactName||'-'}</TableCell><TableCell>{row.phone||'-'}</TableCell><TableCell>{row.email||'-'}</TableCell>
       <TableCell>{registeredDate(row.registeredAt,languageCode)}</TableCell>
       <TableActionsCell languageCode={languageCode} align="right" data-table-actions><Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center" onDoubleClick={event=>event.stopPropagation()}>{renderActions?.(row.source)}</Stack></TableActionsCell>
      </RecordRow>)}

@@ -1,6 +1,6 @@
 import {createHttpError} from '../utils/http';
-import {titleCaseWords} from '../utils/humanTextCase';
-export const normalizeStoredAddress=(value:string)=>titleCaseWords(value.trim());
+import {normalizeTextField} from '../utils/humanTextCase';
+export const normalizeStoredAddress=(value:string)=>normalizeTextField(value.trim(),'address');
 
 // Organization fields are the document master. Employee data is never a fallback.
 export const companyDocumentContact=(row:any)=>({representative:row?.representative??null,phone:row?.phone??null,email:row?.email??null,address:row?.address??null});
@@ -16,7 +16,7 @@ export function companyDocumentContactUpdate(input:any,current:any){
   // Existing text is preserved until the user explicitly changes that field.
   if(['representative','address'].includes(key)&&text&&text!==(current[key]??'')&&[...text].some(char=>/\p{L}/u.test(char)&&!/\p{Script=Latin}/u.test(char)))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED');
   if(key==='address'&&text&&text!==(current[key]??'')&&/[\r\n]/.test(text))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_INVALID');
-  result[key]=['address','representative'].includes(key)&&text&&text!==(current[key]??'')?titleCaseWords(text):text||null;
+  result[key]=['address','representative'].includes(key)&&text&&text!==(current[key]??'')?normalizeTextField(text,key):text||null;
  }
  return result;
 }

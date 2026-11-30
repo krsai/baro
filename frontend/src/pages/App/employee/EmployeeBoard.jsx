@@ -2,7 +2,6 @@ import {TableActionsCell,TableActionsHeader} from '../../../components/TableActi
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 import LocalizedDateField from '../../../components/LocalizedDateField';
 import PersonalPhoneField from '../../../components/PersonalPhoneField';
-import {titleCaseWords} from '../../../utils/humanTextCase.mjs';
 import Dialog from '../../../components/AppDialog';
 
 import TenureRecognitionDialog from '../../../components/TenureRecognitionDialog';
@@ -390,7 +389,7 @@ const buildEmployeeDraft = (member, employee, options = {}) => {
     : PAY_TYPE_KEYS.GENERAL;
   return {
     name:
-      titleCaseWords(String(employee?.name || '').trim()) ||
+      String(employee?.name || '').trim() ||
       String(options.currentUserName || '').trim() ||
       (options.useEmailFallback ? resolveNameFromEmail(member?.email) : ''),
     phone: employee?.phone || '',
@@ -427,7 +426,7 @@ const getEmployeeDisplayName = (member, employee, myEmail, currentUserName) => {
   const normalizedMemberEmail = normalizeEmail(member?.email);
   return (
     String(employee?.name || '').trim() ||
-    (normalizedMemberEmail === normalizeEmail(myEmail) ? titleCaseWords(String(currentUserName || '').trim()) : '') ||
+    (normalizedMemberEmail === normalizeEmail(myEmail) ? String(currentUserName || '').trim() : '') ||
     '-'
   );
 };

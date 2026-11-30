@@ -216,7 +216,7 @@ import {
 
 import {createHumanTextCaseInput} from './middleware/humanTextCase';
 import {registerTextAcronymRoutes} from './services/textAcronyms';
-import {titleCaseWords} from './utils/humanTextCase';
+import {normalizeTextField} from './utils/humanTextCase';
 
 const app = express();
 // Keep authenticated event streams uncompressed through the HTTP/2 proxy.
@@ -16566,17 +16566,17 @@ const resolveManagedAttributeNameData = (item: any) => {
   };
 };
 
-const capitalizeAttributeDisplayName = (value: string | null) => {
+const normalizeAttributeInputName = (value: string | null) => {
   const text = resolveOptionalString(value, null);
   if (!text) return null;
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  return normalizeTextField(text,'name');
 };
 
 const resolveManagedColorNameData = (item: any) => {
   const base = resolveManagedAttributeNameData(item);
-  const nameEn = capitalizeAttributeDisplayName(base.nameEn);
-  const nameVi = capitalizeAttributeDisplayName(base.nameVi);
-  const name = capitalizeAttributeDisplayName(nameEn ?? base.name) ?? "";
+  const nameEn = normalizeAttributeInputName(base.nameEn);
+  const nameVi = normalizeAttributeInputName(base.nameVi);
+  const name = normalizeAttributeInputName(nameEn ?? base.name) ?? "";
   return {
     name,
     nameKo: base.nameKo,
@@ -19596,8 +19596,8 @@ app.patch("/system/company-requests/:id/approve", async (req, res) => {
     data: {
       name: companyRequest.organizationNameEn,
       businessNumber: companyRequest.businessNumber,
-      representative: titleCaseWords(companyRequest.contactName) || null,
-      address: titleCaseWords(companyRequest.companyAddress) || null,
+      representative: normalizeTextField(companyRequest.contactName,'representative') || null,
+      address: normalizeTextField(companyRequest.companyAddress,'address') || null,
       country: organizationCountry ?? null,
       email: companyRequest.contactEmail,
       phone: companyRequest.contactPhone,

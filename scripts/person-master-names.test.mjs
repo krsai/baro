@@ -13,10 +13,10 @@ test('person masters use word initials without business acronym exceptions',()=>
  assert.equal(normalizeHumanPayload({partyKind:'CORPORATE',name:'Dex Logis'},{path:'/business-partners'}).name,'DEX LOGIS');
 });
 
-test('shared partner source formats saved personal aliases while preserving their original baseline',async()=>{
+test('shared partner source returns saved aliases verbatim and preserves their original baseline',async()=>{
  const db={$queryRawUnsafe:async(sql)=>sql.includes('FROM "PartnerContact"')?[{orgId:1,entityId:7,mode:'LOCAL',revision:3,data:{name:'NGUYỄN THỊ MAI'},base:{name:'OLD PERSONAL NAME'}}]:[]};
  const [row]=await attachPartnerContacts(db,1,[{id:7,entityId:7,name:'Nguyễn Thị Mai',businessLegalForm:'SOLE_PROPRIETOR'}]);
- assert.equal(row.name,'Nguyễn Thị Mai');
+ assert.equal(row.name,'NGUYỄN THỊ MAI');
  assert.equal(row.contactBase.name,'OLD PERSONAL NAME');
  assert.equal(row.contactOverrides.name,'NGUYỄN THỊ MAI');
 });

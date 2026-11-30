@@ -9,7 +9,6 @@ import SearchableSelect from './SearchableSelect';
 import AppNotice from './AppNotice';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {shippingOperationText} from '../constants/shippingOperations';
-import {humanTextDisplay} from '../utils/humanTextDisplay.mjs';
 import {workRouteSteps,routeStopText,routeDateComplete} from '../utils/shippingWorkPresentation.mjs';
 import {shippingWorkValues as values,shippingWorkData} from '../utils/shippingWorkData.mjs';
 import ShippingCargoRows from './ShippingCargoRows';
@@ -50,7 +49,7 @@ export default function ShippingOperations({job,employees,customers=[],languageC
   catch{if(live.current)setError(t.failed);}finally{if(live.current)setReloading(false);}
  };
  const selectedCustomer=customers.find(row=>row.id===value.customerId)||(job.data.customer?.id===value.customerId?job.data.customer:null);
- const customer=job.data.generalCustomer?humanTextDisplay(job.data.actualRequesterName,{textCase:'title'}):job.data.customer?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||job.data.customer?.name;
+ const customer=job.data.generalCustomer?job.data.actualRequesterName:job.data.customer?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||job.data.customer?.name;
  const source=shippingWorkData(job.data),routeSteps=workRouteSteps(job),hasMaster=job.bills.some(row=>row.kind==='MASTER');
  const completedStops=new Set(routeSteps.filter(step=>routeDateComplete(value[step.node==='ORIGIN_DOOR'?'plannedDate':'routeDate'+step.node]||value[step.node==='ORIGIN_TERMINAL'?'etd':step.node==='DESTINATION_TERMINAL'?'eta':''],today)).map(step=>step.node));
  const detail=(label,text)=><Box sx={{minWidth:0}}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{text||'—'}</Typography></Box>;
