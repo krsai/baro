@@ -191,8 +191,13 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
         const saved = await tx.salaryItem.upsert({ where: { factoryId_code: { factoryId: factory.id, code } }, create: { orgId: org.id, factoryId: factory.id, code, ...data }, update: data }); ids.set(code, saved.id);
       }
       await tx.salaryItem.updateMany({ where: { orgId: org.id, factoryId: factory.id, code: { notIn: [...codes] }, required: false }, data: { isActive: false } });
-      await tx.salaryItemRate.deleteMany({ where: { orgId: org.id, factoryId: factory.id } });
-      if (rates.length) await tx.salaryItemRate.createMany({ data: rates.map((r) => ({ orgId: org.id, factoryId: factory.id, payType: r.payType, gradeId: Number(r.gradeId), salaryItemId: ids.get(String(r.salaryItemCode))!, amount: Number(r.amount) })) });
+      const retainedRates:number[]=[];
+      for(const r of rates){
+        const key={factoryId:factory.id,payType:r.payType,gradeId:Number(r.gradeId),salaryItemId:ids.get(String(r.salaryItemCode))!};
+        const rate=await tx.salaryItemRate.upsert({where:{factoryId_payType_gradeId_salaryItemId:key},create:{orgId:org.id,...key,amount:Number(r.amount)},update:{amount:Number(r.amount)}});
+        retainedRates.push(rate.id);
+      }
+      await tx.salaryItemRate.deleteMany({where:{orgId:org.id,factoryId:factory.id,id:{notIn:retainedRates}}});
       if (req.body?.createVersion === true) {
         const current = await state(org.id, factory.id, tx);
         // Creation only stores a snapshot. The boundary endpoint exclusively

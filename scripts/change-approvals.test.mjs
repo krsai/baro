@@ -100,8 +100,9 @@ test('real Prisma and PostgreSQL guards: required parties, inherited policies, s
    await assert.rejects(decideChangeApproval(db,org,approver,removal.id,{decision:'APPROVED'}),/EXPENSE_ALREADY_RECONCILED/);
    assert.equal(await db.changeApprovalDecision.count({where:{requestId:removal.id}}),0);
    const voidPayment=await requestChangeApproval(db,org,actor,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:payment.id,payload:{},reason:'Wrong payment',clientKey:randomUUID()});await decideChangeApproval(db,org,approver,voidPayment.id,{decision:'APPROVED'});
-   await decideChangeApproval(db,org,approver,removal.id,{decision:'APPROVED'});
-   const deleted=await db.expenseRequest.findUnique({where:{id:document.id}});assert.ok(deleted.deletedAt);assert.equal(deleted.deletedChangeRequestId,removal.id);assert.equal(await db.partnerTransactionCost.count({where:{expenseRequestId:document.id}}),1);
+   await assert.rejects(decideChangeApproval(db,org,approver,removal.id,{decision:'APPROVED'}),/RECORD_DELETE_IN_USE/);
+   const retained=await db.expenseRequest.findUnique({where:{id:document.id}});assert.equal(retained.deletedAt,null);assert.equal(await db.partnerTransactionCost.count({where:{expenseRequestId:document.id}}),1);
+   assert.equal(await db.changeApprovalDecision.count({where:{requestId:removal.id}}),0,'voiding a payment does not erase prior use or partially approve deletion');
   });
  }finally{await f.close();}
 });

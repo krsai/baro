@@ -16,7 +16,7 @@ test('receipt display distinguishes received/rejected and active transport',()=>
  assert.equal(shippingState({receiptStatus:'ACCEPTED',status:'IN_TRANSIT'}),'IN_TRANSIT');
 });
 
-test('forwarder rejection keeps the customer source owner and only that owner may permanently delete',async()=>{
+test('direct unused deletion keeps the customer source owner and preserves accepted audit history',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),source=s.company.id,actor=s.people.admin.id,forwarder=s.other.id;
   await db.organization.update({where:{id:source},data:{type:'MANUFACTURER'}});
@@ -29,39 +29,32 @@ test('forwarder rejection keeps the customer source owner and only that owner ma
   const sent=await submitShippingRequest(db,source,actor,{clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'ROAD',data:{origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer',cargo:'Garment',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});
   const accepted=await actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:sent.version});
   const working=await saveJobOperationDetails(db,forwarder,admin.id,sent.id,{version:accepted.version,requestId:randomUUID(),fields:{remark:'Forwarder Work'}});
-  const rejected=await actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'REJECT',version:working.version});
+  await assert.rejects(actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'REJECT',version:working.version}),/SHIPPING_INVALID/);
+  const rejected=working;
   await assert.rejects(deleteRejectedShippingRequest(db,forwarder,admin.id,sent.id,{version:rejected.version}),/SHIPPING_ACCESS_DENIED/);
   await deleteRejectedShippingRequest(db,source,actor,sent.id,{version:rejected.version});
   assert.deepEqual(await deleteRejectedShippingRequest(db,source,actor,sent.id,{version:rejected.version}),{id:sent.id,deleted:true});
-  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightAudit" WHERE "sourceId"=$1',sent.id)).length,0);
+  assert.ok((await db.$queryRawUnsafe('SELECT id FROM "FreightAudit" WHERE "sourceId"=$1',sent.id)).length>0);
  }finally{await f.close();}
 });
 
-test('rejection and permanent deletion preserve company scope, references, revisions and remove every SR copy',async()=>{
+test('direct deletion protects use, ownership, stale revisions and issued documents',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const create=()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer'}});
   let job=await create();const second=await create();
-  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version}),/SHIPPING_DELETE_BLOCKED/);
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',job.id),/SHIPPING_DELETE_BLOCKED/);
-  const received=await listFreight(db,org,actor,'jobs',{status:'ACCEPTED'});assert.equal(received.total,2);
-  const request={action:'REJECT',version:job.version};
-  const rejected=await actOnShippingRequest(db,org,actor,job.id,request);
-  assert.deepEqual(await actOnShippingRequest(db,org,actor,job.id,request),rejected);
-  assert.equal((await listFreight(db,org,actor,'jobs',{status:'REJECTED'})).total,1);
-  await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{version:rejected.version,requestId:randomUUID(),fields:{cargo:'Changed'}}),/SHIPPING_NOT_ACCEPTED/);
-  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version}),/SHIPPING_CHANGED/);
-  await assert.rejects(deleteRejectedShippingRequest(db,s.other.id,actor,job.id,{version:rejected.version}));
-  await deleteRejectedShippingRequest(db,org,actor,job.id,{version:rejected.version});
-  for(const [table,column] of [['FreightJob','id'],['FreightAudit','sourceId'],['ShippingRequestEvent','jobId']])assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "${table}" WHERE "${column}"=$1`,job.id))[0].n,0);
-  const third=await create();assert.notEqual(third.number,second.number);assert.equal(third.number,'JOB-000003');
+  await assert.rejects(actOnShippingRequest(db,org,actor,job.id,{action:'REJECT',version:job.version}),/SHIPPING_INVALID/);
+  job=await saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),fields:{remark:'Revised'}});
+  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version-1}),/SHIPPING_CHANGED/);
+  await deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version});
+  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE id=$1',job.id)).length,0);
+  assert.ok((await db.$queryRawUnsafe('SELECT id FROM "FreightAudit" WHERE "sourceId"=$1',job.id)).length>0);
+  const third=await create();assert.notEqual(third.number,second.number);
   const document=await createJobDocument(db,org,actor,second.id,{clientKey:randomUUID(),version:second.version,kind:'AN'});
-  await assert.rejects(actOnShippingRequest(db,org,actor,second.id,{action:'REJECT',version:second.version}),/SHIPPING_REJECT_BLOCKED/);
-  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightDocument" WHERE id=$1',document.id)).length,1);
+  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,second.id,{version:second.version}),/SHIPPING_DELETE_BLOCKED/);
   job=await saveJobProgress(db,org,actor,third.id,{version:third.version,requestId:randomUUID(),status:'BOOKED',tasks:[]});
-  await assert.rejects(actOnShippingRequest(db,org,actor,third.id,{action:'REJECT',version:job.version}),/SHIPPING_REJECT_BLOCKED/);
-  const migration=readFileSync(new URL('../backend/prisma/migrations/20261125050000_shipping_rejection_delete/migration.sql',import.meta.url),'utf8');
-  await f.pg.exec(migration);await f.pg.exec(migration);
+  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,third.id,{version:job.version}),/SHIPPING_DELETE_BLOCKED/);
   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightDocument" WHERE id=$1',document.id)).length,1);
  }finally{await f.close();}
 });

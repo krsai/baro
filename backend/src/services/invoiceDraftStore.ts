@@ -1,3 +1,4 @@
+import {assertUnusedRecord} from './deletionPolicy';
 import {shippingChargeReference,linkShippingCharge} from './shippingChargeDocuments';
 import {cashScheduleDate} from './cashSchedule';
 import {resolveInvoicePaymentAccount,invoiceBankLinks} from './invoicePaymentAccount';
@@ -136,7 +137,9 @@ export async function saveInvoiceDraft(db: any, sellerOrgId: number, actor: stri
 export async function deleteInvoiceDraft(db: any, sellerOrgId: number, id: string, revision: unknown) {
   if (!Number.isSafeInteger(revision) || Number(revision) < 1) return bad();
   return editTransaction(db, async (tx: any) => {
-    await tx.$executeRawUnsafe('UPDATE "ShippingChargeFinancialLink" SET "invoiceDraftId"=NULL WHERE "orgId"=$1 AND "invoiceDraftId"=$2',sellerOrgId,id);
+    const source=await tx.invoiceDraft.findFirst({where:{id,sellerOrgId},select:{revision:true}});
+    if(!source||source.revision!==revision)throw createHttpError(409,STALE_EDIT);
+    await assertUnusedRecord(tx,'InvoiceDraft',id,sellerOrgId);
     const result = await tx.invoiceDraft.deleteMany({ where: { id, sellerOrgId, revision } });
     if (result.count !== 1) throw createHttpError(409, STALE_EDIT);
   });

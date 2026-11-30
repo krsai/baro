@@ -122,16 +122,9 @@ export async function deleteSetting(tx: any, kind: 'services' | 'codes', global:
   }
   if(global&&service){
     const source=await tx.settingServiceDefault.findUnique({where:{id},include:SYSTEM_INDUSTRY_USAGE_INCLUDE});
-    if(source.retirement)return;
+    if(source.retirement)throw createHttpError(409,'SETTING_IN_USE');
     if(systemIndustryInUse(source))throw createHttpError(409,'SETTING_IN_USE');
-    if(industryHasHistoricalReferences(source)){
-      const actor=actorEmail&&await tx.systemUser.findUnique({where:{email:actorEmail},select:{id:true,systemRole:true}});
-      if(!actor||actor.systemRole!=='SYSTEM_ADMIN')throw createHttpError(403,'SYSTEM_ADMIN_REQUIRED');
-      const original=await tx.settingServiceDefault.findUnique({where:{id}});
-      await tx.industryRetirement.create({data:{systemIndustryId:id,actorId:actor.id,beforeData:original,referenceSummary:{source:source._count,companies:source.services.map((row:any)=>({id:row.id,orgId:row.ownerOrgId,counts:row._count}))}}});
-      await tx.settingServiceDefault.update({where:{id},data:{isActive:false}});
-      return;
-    }
+    if(industryHasHistoricalReferences(source))throw createHttpError(409,'SETTING_IN_USE');
   }
   if (global) {
     const local = service ? tx.outsourcingServiceType : tx.transactionCode;

@@ -1,3 +1,5 @@
+import {unusedDeletionText} from '../constants/deletionPolicy';
+import {getCurrentLanguageCode} from './appLanguage';
 import {referenceSettingsTopics} from './referenceSettingsEvents.mjs';
 import {normalizeHumanPayload,isSourceTextPayload} from './humanTextCase.mjs';
 import {loadTextAcronyms} from './textAcronymLoader.mjs';
@@ -666,7 +668,9 @@ export const requestJSON = async (path, options = {}) => {
           typeof data?.error === 'string'
             ? data.error
             : `Request failed (${response.status})`;
-        throw createHttpError(message, response.status, data);
+        const failure=createHttpError(message==='RECORD_DELETE_IN_USE'?(unusedDeletionText[getCurrentLanguageCode()]||unusedDeletionText.en).blocked:message,response.status,data);
+        failure.code=typeof data?.error==='string'?data.error:null;
+        throw failure;
       }
 
       if (method !== 'GET') {

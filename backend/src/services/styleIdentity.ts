@@ -20,8 +20,8 @@ export const resolveStyleCategory = async (db: any, orgId: number, input: any, a
 
 // Global editing continues to replicate categories, while every style references
 // the immutable ID of its manufacturer's copy. Copy updates never recreate rows.
-export const syncCategoryCopies = async (prisma: any, sourceOrgId: number, items: any[], resolveCode?: (input: any) => string) =>
-  prisma.$transaction(async (tx: any) => {
+export const syncCategoryCopies = async (prisma: any, sourceOrgId: number, items: any[], resolveCode?: (input: any) => string) => {
+  const work=async (tx: any) => {
     await tx.$executeRawUnsafe('LOCK TABLE "AttrCategory" IN SHARE ROW EXCLUSIVE MODE');
     const organizations = await tx.organization.findMany({ where: { type: 'MANUFACTURER' }, select: { id: true } });
     if (!organizations.some((o: any) => o.id === sourceOrgId)) fail('category source must be a manufacturer');
@@ -66,4 +66,6 @@ export const syncCategoryCopies = async (prisma: any, sourceOrgId: number, items
       }
     }
     return tx.attrCategory.findMany({ where: { orgId: sourceOrgId }, orderBy: { id: 'asc' } });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30000 });
+  };
+  return typeof prisma.$transaction==='function'?prisma.$transaction(work,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:30000}):work(prisma);
+};

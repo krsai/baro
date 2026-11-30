@@ -173,7 +173,8 @@ model ShippingPortChange {
 }
 model ShippingRequestEvent {
  id String @id
- jobId String
+ jobId String?
+ sourceJobId String?
  orgId Int
  actorOrgId Int
  actorId Int

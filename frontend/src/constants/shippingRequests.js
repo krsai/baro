@@ -21,3 +21,9 @@ Object.assign(shippingText.ko,{ACCEPTED:'접수',REJECTED:'거부',actions:rowAc
 Object.assign(shippingText.en,{REJECTED:'Rejected',actions:rowActionsText.en,reject:'Reject',rejectConfirm:'Reject This Received Shipment?',deleteRejected:'Delete Permanently',deleteRejectedConfirm:'Permanently Delete The Rejected SR And Its History? No Backup Will Be Kept And This Cannot Be Undone.',deleted:'Deleted.',linkedBlocked:'The Shipment Has Started Or Has Linked Documents, Charges, Packages Or Other Records.',sourceOwnerOnly:'Only The Company That Created The Original SR Can Delete It.'});
 Object.assign(shippingText.vi,{REJECTED:'Đã Từ Chối',actions:rowActionsText.vi,reject:'Từ Chối',rejectConfirm:'Từ Chối Lô Hàng Đã Tiếp Nhận Này?',deleteRejected:'Xóa Vĩnh Viễn',deleteRejectedConfirm:'Xóa Vĩnh Viễn SR Đã Từ Chối Và Lịch Sử? Không Giữ Bản Sao Lưu Và Không Thể Khôi Phục.',deleted:'Đã Xóa.',linkedBlocked:'Lô Hàng Đã Bắt Đầu Hoặc Có Chứng Từ, Chi Phí, Kiện Hàng Hay Hồ Sơ Liên Kết.',sourceOwnerOnly:'Chỉ Công Ty Tạo SR Gốc Có Thể Xóa.'});
 export const shippingStatusTone=status=>({PENDING:"yellow",ACCEPTED:"green",REJECTED:"red",DRAFT:"gray",BOOKED:"blue",IN_TRANSIT:"blue",ARRIVED:"green",DELIVERED:"green",CANCELLED:"gray"}[status]||"gray");
+
+shippingText.ko.deleteUnusedConfirm='\uc774 \uc6b4\uc1a1\uac74\uc744 \uc0ad\uc81c\ud558\uc2dc\uaca0\uc2b5\ub2c8\uae4c? \uc0ac\uc6a9\ub418\uc9c0 \uc54a\uc740 \uc6b4\uc1a1\uac74\ub9cc \uc0ad\uc81c\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.';
+shippingText.en.deleteUnusedConfirm='Delete this shipment? Only unused shipments can be deleted.';
+shippingText.vi.deleteUnusedConfirm='X\u00f3a l\u00f4 v\u1eadn chuy\u1ec3n n\u00e0y? Ch\u1ec9 c\u00f3 th\u1ec3 x\u00f3a l\u00f4 ch\u01b0a s\u1eed d\u1ee5ng.';
+
+shippingText.ko.deleteUnused='\uc0ad\uc81c';shippingText.en.deleteUnused='Delete';shippingText.vi.deleteUnused='X\u00f3a';

@@ -20,10 +20,8 @@ export async function createInventoryApproval(tx:any,scope:any,movement:any,oper
   await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status='APPROVED',revision=revision+1 WHERE id=${id}`;
   if(operation==='CREATE')await tx.$executeRaw`UPDATE "InventoryMovement" SET status='APPROVED',revision=revision+1 WHERE id=${movement.id}`;
   else{
-   const [row]=await tx.$queryRaw`SELECT "variantId" FROM "InventoryMovement" WHERE id=${movement.id} AND "orgId"=${orgId}`;
    await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status='CANCELLED',revision=revision+1 WHERE "movementId"=${movement.id} AND operation='CREATE' AND status='PENDING'`;
    await tx.$executeRaw`DELETE FROM "InventoryMovement" WHERE id=${movement.id} AND "orgId"=${orgId}`;
-   await tx.$executeRaw`DELETE FROM "InventoryVariant" v WHERE v.id=${row.variantId} AND v."orgId"=${orgId} AND NOT v.managed AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=v."orgId" AND (stock."variantId"=v.id OR stock."definitionId"=v.id)) AND NOT EXISTS(SELECT 1 FROM "InventoryColorTransfer" color WHERE color."orgId"=v."orgId" AND (color."sourceId"=v.id OR color."targetId"=v.id)) AND NOT EXISTS(SELECT 1 FROM "BankLedgerEntry" ledger WHERE ledger."orgId"=v."orgId" AND ledger."materialVariantId"=v.id) AND NOT EXISTS(SELECT 1 FROM "PartnerTransactionCost" c WHERE c."orgId"=v."orgId" AND c."materialVariantId"=v.id) AND NOT EXISTS(SELECT 1 FROM "InventoryMovement" m WHERE m."variantId"=v.id)`;
   }
  }
  return id;
@@ -93,7 +91,6 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
     else if(status==='APPROVED'){
      await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status='CANCELLED',revision=revision+1 WHERE "movementId"=${movement.id} AND operation='CREATE' AND status='PENDING'`;
      await tx.$executeRaw`DELETE FROM "InventoryMovement" WHERE id=${movement.id} AND "orgId"=${scope.orgId}`;
-     await tx.$executeRaw`DELETE FROM "InventoryVariant" v WHERE v.id=${movement.variantId} AND v."orgId"=${scope.orgId} AND NOT v.managed AND NOT EXISTS(SELECT 1 FROM "InventoryMovement" m WHERE m."variantId"=v.id)`;
     }
    }
    return {status};

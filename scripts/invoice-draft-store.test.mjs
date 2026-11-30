@@ -25,12 +25,8 @@ function database({ source = [order], conflict = false, failLines = false } = {}
     assert.equal(options.isolationLevel, 'Serializable');
     const draft = structuredClone(state);
     const tx = {
-      $executeRawUnsafe: async (sql, sellerOrgId, id) => {
-        assert.match(sql, /^UPDATE "ShippingChargeFinancialLink" SET "invoiceDraftId"=NULL/);
-        assert.ok(Number.isSafeInteger(sellerOrgId));
-        assert.equal(typeof id, 'string');
-        return 0;
-      },
+      $queryRawUnsafe:async(sql,table,id,company)=>{assert.match(sql,/baro_assert_unused_record/);assert.equal(table,'InvoiceDraft');assert.equal(typeof id,'string');assert.equal(company,7);return [{unused:true}];},
+      $executeRawUnsafe:async()=>{throw Error('Draft deletion must not detach an independently used financial link');},
       workOrder: { findMany: async ({ where }) => source.filter(row => row.sellerOrgId === where.sellerOrgId &&
         row.buyerOrgId === where.buyerOrgId && where.orderId.in.includes(row.orderId)) },
       invoiceDraft: {

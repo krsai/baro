@@ -1,3 +1,6 @@
+import {createHttpError} from '../utils/http';
+import {assertUnusedRecord} from '../services/deletionPolicy';
+import {editTransaction} from '../utils/editRevision';
 import { Prisma, type OrgUserRole } from "@prisma/client";
 import { type Request, type Response, Router } from "express";
 import { prisma } from "../db";
@@ -600,7 +603,14 @@ export const createOrgMembershipRouter = ({
       });
     }
 
-    await prisma.employee.delete({ where: { id: employee.id } });
+    await editTransaction(prisma,async tx=>{
+      const actor=await tx.employee.findFirst({where:{orgId:employee.orgId,email:requesterEmail,status:"ACTIVE"},include:{organization:{select:{type:true}}}});
+      if(!actor||!await hasOrgFeatureAccess({orgType:actor.organization.type,orgRole:actor.orgRole,feature:"EMPLOYEE"}))throw createHttpError(403,"ACTIVE_EMPLOYEE_REQUIRED");
+      const current=await tx.employee.findFirst({where:{id:employee.id,orgId:employee.orgId}});
+      if(!current||!isEmptyEmployeeDraft(current)||current.updatedAt.getTime()!==employee.updatedAt.getTime())throw createHttpError(409,'RECORD_DELETE_IN_USE');
+      await assertUnusedRecord(tx,'Employee',employee.id,employee.orgId);
+      await tx.employee.delete({where:{id:employee.id}});
+    });
 
     return res.json({
       ok: true,

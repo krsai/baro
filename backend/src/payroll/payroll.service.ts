@@ -1,3 +1,4 @@
+import {assertUnusedRecord} from '../services/deletionPolicy';
 import {approvedWorkTime} from '../services/workTimeRequests';
 import {loadPayrollLeaves} from '../employees/employeeLeave';
 import {salaryMonthCalendar} from '../employees/salaryMonthCalendar';
@@ -1305,7 +1306,7 @@ export const getPayrollByMonth = async (
   };
 };
 
-export const savePayrollSnapshot = async ({
+const savePayrollSnapshotInTransaction = async ({
   orgId,
   month: monthInput,
   factoryId: factoryIdInput,
@@ -1554,6 +1555,9 @@ export const updatePayrollEmployeeRates = async ({
   return prisma.payrollSnapshot.findUniqueOrThrow({ where: { id: snapshot.id } });
 };
 
+export const savePayrollSnapshot = (input:Parameters<typeof savePayrollSnapshotInTransaction>[0]) =>
+ retryEditTransaction(applicationPrisma,tx=>payrollTransaction.run(tx,()=>savePayrollSnapshotInTransaction(input)),60000);
+
 export const deletePayrollSnapshot = async (orgId: number, monthInput: string, factoryIdInput: number) => {
   const month = String(monthInput || "");
   assertPayrollMonth(month);
@@ -1562,23 +1566,15 @@ export const deletePayrollSnapshot = async (orgId: number, monthInput: string, f
     throw createHttpError(400, "factoryId is required");
   }
 
-  const existing = await prisma.payrollSnapshot.findUnique({
-    where: { orgId_month_factoryId: { orgId, month, factoryId } },
-    select: { id: true, isProvisional: true, revision: true },
+  return retryEditTransaction(applicationPrisma,async tx=>{
+    const existing=await tx.payrollSnapshot.findUnique({where:{orgId_month_factoryId:{orgId,month,factoryId}},select:{id:true,isProvisional:true,revision:true}});
+    if(!existing)throw createHttpError(404,'snapshot not found');
+    if(!existing.isProvisional)throw createHttpError(409,'RECORD_DELETE_IN_USE');
+    await assertUnusedRecord(tx,'PayrollSnapshot',existing.id,orgId);
+    const deleted=await tx.payrollSnapshot.deleteMany({where:{id:existing.id,isProvisional:true,revision:existing.revision}});
+    if(deleted.count!==1)throw createHttpError(409,'payroll was locked while deleting');
+    return {ok:true,month};
   });
-  if (!existing) {
-    throw createHttpError(404, "snapshot not found");
-  }
-  if (!existing.isProvisional) {
-    throw createHttpError(409, "unlock production allowance before deletion");
-  }
-
-  if(await prisma.payrollManagementEvent.findFirst({where:{snapshotId:existing.id,orgId}}))throw createHttpError(409,'PAYROLL_MANAGEMENT_HISTORY_EXISTS');
-  if(await prisma.payrollPayableDocument.findUnique({where:{snapshotId:existing.id}}))throw createHttpError(409,'PAYROLL_PAYABLE_HISTORY_EXISTS');
-  const deleted = await prisma.payrollSnapshot.deleteMany({ where: { id: existing.id, isProvisional: true, revision: existing.revision } });
-  if (deleted.count !== 1) throw createHttpError(409, "payroll was locked while deleting");
-
-  return { ok: true, month };
 };
 
 export const unlockPayrollSnapshot = async (orgId:number,monthInput:string,factoryIdInput:number,actorId:number) => {

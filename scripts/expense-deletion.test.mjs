@@ -23,7 +23,7 @@ test('drafter scope supports all/specific roles and grades and rejects unauthori
  }
  const config=await validateApprovalSettings(db,7,{...defaultApprovalSettings(),rules:[],revision:0,drafterScope:{role:'OPERATOR',gradeId:10}});assert.deepEqual(config.drafterScope,{role:'OPERATOR',gradeId:10});
  await assert.rejects(validateApprovalSettings(db,7,{...defaultApprovalSettings(),drafterScope:{role:'SYSTEM',gradeId:null}}),/INVALID_APPROVAL_RULE/);
- db.systemSetting={findUnique:async()=>({value:config})};
+ db.systemSetting={findUnique:async({where})=>where.key==='EXPENSE_APPROVAL_POLICY:7'?{value:config}:null};
  await assert.rejects(resolveExpenseApproval(db,7,4,[{quantity:'1',unitPrice:'100',currency:'USD',vatRate:'0'}]),/DRAFTER_NOT_ALLOWED/);
  const existing=await resolveExpenseApproval(db,7,4,[{quantity:'1',unitPrice:'100',currency:'USD',vatRate:'0'}],undefined,false,config);
  assert.equal(existing.policy.exempt,true,'new submission restrictions do not revoke editing of an existing saved document');

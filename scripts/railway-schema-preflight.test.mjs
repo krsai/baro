@@ -23,7 +23,7 @@ test('missing Railway URLs and authentication database targets are refused befor
 });
 test('a complete schema skips SQL and closes the check connection', async () => {
   let closed=false;
-  await runRailwayPreflight({env,log:quiet,createClient:()=>({$queryRawUnsafe:async sql=>sql.includes('to_regclass') ? [{present:true}] : sql==='SELECT version,checksum FROM "ExpenseSchemaMigration"' ? migrations() : sql.includes('SELECT version,checksum FROM "EntitySchemaMigration"') ? entityMigration.migrations() : sql.includes('information_schema') ? columns.map(([table_name,column_name])=>({table_name,column_name})) : constraints.map(name=>({name,definition:name==='TransactionCost_style_scope_fkey'?'FOREIGN KEY ("styleId", "orgId") REFERENCES "Style"(id, "orgId")':name.endsWith('_payType_check')?'OUTPUT_FIXED':undefined})), $disconnect:async()=>{closed=true;}}),run:()=>{throw Error('No repeated migration');}});
+  await runRailwayPreflight({env,log:quiet,createClient:()=>({$queryRawUnsafe:async sql=>sql.includes('to_regclass') ? [{present:true}] : sql==='SELECT version,checksum FROM "ExpenseSchemaMigration"' ? migrations() : sql.includes('SELECT version,checksum FROM "EntitySchemaMigration"') ? entityMigration.migrations() : sql.includes('baro_delete_policy_ready()') ? [{ready:true}] : sql.includes('information_schema') ? columns.map(([table_name,column_name])=>({table_name,column_name})) : constraints.map(name=>({name,definition:name==='TransactionCost_style_scope_fkey'?'FOREIGN KEY ("styleId", "orgId") REFERENCES "Style"(id, "orgId")':name.endsWith('_payType_check')?'OUTPUT_FIXED':undefined})), $disconnect:async()=>{closed=true;}}),run:()=>{throw Error('No repeated migration');}});
   assert.ok(closed);
 });
 test('preflight applies the bounded additive transaction, preserves legacy costs, verifies constraints and skips the next launch', async () => {
@@ -68,7 +68,21 @@ test('preflight applies the bounded additive transaction, preserves legacy costs
       runs++;assert.ok(!args.includes(env.DATABASE_URL));assert.equal(options.shell,undefined);
       assert.match(options.input,/BEGIN;[\s\S]*pg_advisory_xact_lock[\s\S]*COMMIT;/);
       assert.ok([migrationSql(),entityMigration.migrationSql()].includes(options.input));
-      await db.exec(options.input);
+      // This preflight fixture deliberately models only the historical rollout
+      // columns. Complete missing baseline record tables before the new policy
+      // registration, without creating any business rows or skipping its checks.
+      const baseline=require('../backend/src/config/deletionPolicy.json').ordinary.map(name=>'CREATE TABLE IF NOT EXISTS "'+name+'"(id integer PRIMARY KEY);').join('\n')+`
+ALTER TABLE "WorkLog" ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS "workDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
+ALTER TABLE "AttendanceEntry" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS "workDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
+ALTER TABLE "OrganizationHoliday" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "holidayDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
+ALTER TABLE "PayrollSnapshot" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS month text,ADD COLUMN IF NOT EXISTS "lockedAt" timestamp;
+ALTER TABLE "SalaryItemRate" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer;
+ALTER TABLE "CustomerSalesPrice" ADD COLUMN IF NOT EXISTS "salesPriceListId" integer;
+ALTER TABLE "CustomerSalesPriceList" ADD COLUMN IF NOT EXISTS "manufacturerOrgId" integer, ADD COLUMN IF NOT EXISTS "brandOrgId" integer;
+ALTER TABLE "InvoiceLine" ADD COLUMN IF NOT EXISTS "priceId" integer;
+ALTER TABLE "Invoice" ADD COLUMN IF NOT EXISTS "buyerOrgId" integer;
+CREATE TABLE IF NOT EXISTS "SalarySystemVersion"(id integer PRIMARY KEY,"orgId" integer,"factoryId" integer,snapshot jsonb);`;
+      await db.exec(options.input.replace('-- Ordinary records are unused-only.',baseline+'\n-- Ordinary records are unused-only.'));
       if(options.input===entityMigration.migrationSql())assert.deepEqual(await missingSchema({$queryRawUnsafe:async sql=>(await db.query(sql)).rows}),[]);
       return {status:0};
     }};

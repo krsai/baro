@@ -1,3 +1,4 @@
+import {deletionErrorMessage} from '../../../constants/deletionPolicy';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 import Dialog from '../../../components/AppDialog';
@@ -502,15 +503,15 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
       const currentId = String(log.id);
       setDeletingId(currentId);
       try {
-        await deleteWorkLog(log.id, { orgId: activeOrgId });
+        await deleteWorkLog(log.id, { orgId: activeOrgId, updatedAt:log.updatedAt });
         setLogs((prev) => prev.filter((item) => String(item?.id || '') !== currentId));
         showNotification(
           resolveText(TEXT.deleteSuccess, languageCode, '기록을 삭제했습니다.'),
           'success'
         );
-      } catch (_error) {
+      } catch (error) {
         showNotification(
-          resolveText(TEXT.deleteError, languageCode, '기록 삭제에 실패했습니다.'),
+          deletionErrorMessage(error,languageCode) || resolveText(TEXT.deleteError, languageCode, '기록 삭제에 실패했습니다.'),
           'error'
         );
       } finally {

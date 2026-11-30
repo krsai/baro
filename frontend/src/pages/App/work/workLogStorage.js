@@ -184,6 +184,7 @@ export const deleteWorkLog = async (workLogId, options = {}) => {
     const query = buildQueryString({ orgId: options?.orgId });
     await requestJSON(`/work-logs/${encodeURIComponent(workLogId)}` + query, {
       method: 'DELETE',
+      body: JSON.stringify({updatedAt:options.updatedAt || existingBeforeDelete?.updatedAt}),
     });
     emitWorkLogWorkspaceDataChanged({
       orgId: options?.orgId,

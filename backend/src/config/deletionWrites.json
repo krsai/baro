@@ -1,0 +1,541 @@
+[
+  {
+    "file": "backend/src/employees/employeeGrades.ts",
+    "target": "EmployeeGrade",
+    "kind": "prisma",
+    "signature": "b815f0313ecc75ad1a6d",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/employees/salarySystem.routes.ts",
+    "target": "SalaryItemRate",
+    "kind": "prisma",
+    "signature": "fe0af4c326cdf877a972",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/factories/factoryLifecycle.ts",
+    "target": "Factory",
+    "kind": "prisma",
+    "signature": "c6fd454280065381d93a",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AssignmentCard",
+    "kind": "prisma",
+    "signature": "4dd28ecba7102a68f8ad",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AssignmentCard",
+    "kind": "prisma",
+    "signature": "a3e29435c00daeaefba6",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AssignmentCard",
+    "kind": "prisma",
+    "signature": "b62721c180ab26549944",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AssignmentPlan",
+    "kind": "prisma",
+    "signature": "35b5b9b12334ca7a8c9a",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AttendanceEntry",
+    "kind": "prisma",
+    "signature": "3e741d57e706898dd53e",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AtTrainingBucket",
+    "kind": "sql",
+    "signature": "1d7c580f61d54cbb760f",
+    "policy": "derived-rebuild"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AtTrainingBucket",
+    "kind": "sql",
+    "signature": "f06f7fd3e15048d19764",
+    "policy": "derived-rebuild"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AtTrainingBucketProcess",
+    "kind": "sql",
+    "signature": "667f937a1f0ee02ace2c",
+    "policy": "derived-rebuild"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AttrColor",
+    "kind": "prisma",
+    "signature": "25010f2886edf62fd2b5",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "AttrRole",
+    "kind": "prisma",
+    "signature": "7bf211bbe2e7e7f21299",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "CustomerSalesPrice",
+    "kind": "prisma",
+    "signature": "8cf36c58591a12100ed4",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "CustomerSalesPriceList",
+    "kind": "prisma",
+    "signature": "9bdc9f7ba9111ba5ef9f",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "Model",
+    "kind": "prisma",
+    "signature": "3b2ea826816d42c41cba",
+    "policy": "managed-attributes"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OrganizationHoliday",
+    "kind": "prisma",
+    "signature": "303afb153a3f91acf9f0",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OrganizationOutsourcingServiceType",
+    "kind": "prisma",
+    "signature": "1bb96b0394e44adb182d",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OrganizationOutsourcingServiceType",
+    "kind": "prisma",
+    "signature": "927df0c0661aee47c23b",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OrgRelationshipStyleSalesBucket",
+    "kind": "prisma",
+    "signature": "8b82122b3d09b5fd34ce",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OrgRelationshipStyleSalesCurrency",
+    "kind": "prisma",
+    "signature": "7413ed817611702909b3",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OrgRelationshipStyleTimeBucket",
+    "kind": "prisma",
+    "signature": "f2fb1dcb0524b788525c",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "OutsourcedWorkRecord",
+    "kind": "prisma",
+    "signature": "e6d0cd34d1840ca61233",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "ProcessMasterOption",
+    "kind": "sql",
+    "signature": "24296ac52f0a0bbdb8f3",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "ProcessMasterOptionRelation",
+    "kind": "sql",
+    "signature": "067bbd8e65c5f7e8e118",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "ProcessMasterOptionRelation",
+    "kind": "sql",
+    "signature": "28cde83697442f4844ef",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "Style",
+    "kind": "prisma",
+    "signature": "712be44efc6a18265e50",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "StyleProcess",
+    "kind": "prisma",
+    "signature": "0c3a5a01d07f0cc1ae3b",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "StyleProcessAtObservation",
+    "kind": "sql",
+    "signature": "48e905ac5fa218fad7ac",
+    "policy": "derived-rebuild"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "StyleProcessAtObservation",
+    "kind": "sql",
+    "signature": "48e905ac5fa218fad7ac",
+    "policy": "derived-rebuild"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "StyleProcessAtObservation",
+    "kind": "sql",
+    "signature": "48e905ac5fa218fad7ac",
+    "policy": "derived-rebuild"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "StyleProcessStandard",
+    "kind": "prisma",
+    "signature": "09ba1b7f58ed84c23dbd",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "StyleProcessStandard",
+    "kind": "prisma",
+    "signature": "a978ac3ea411b262ee28",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "WorkLogWorkerReview",
+    "kind": "prisma",
+    "signature": "0c41aa7c2506b922abac",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "WorkOrder",
+    "kind": "prisma",
+    "signature": "81769209a4df4b7dc0d0",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "WorkOrderItem",
+    "kind": "prisma",
+    "signature": "3c4807c11b88a2dfff32",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/index.ts",
+    "target": "WorkRecord",
+    "kind": "prisma",
+    "signature": "de421b59e6721fb8e15c",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/org-memberships/orgMembership.routes.ts",
+    "target": "Employee",
+    "kind": "prisma",
+    "signature": "fedac3065f315e0a3169",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/payroll/payroll.service.ts",
+    "target": "PayrollSnapshot",
+    "kind": "prisma",
+    "signature": "4e72c489adf85a6a8284",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/businessPartnerDeletion.ts",
+    "target": "Organization",
+    "kind": "prisma",
+    "signature": "cd067634744aef8a0707",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/businessPartnerDeletion.ts",
+    "target": "OrganizationBankAccount",
+    "kind": "prisma",
+    "signature": "36774986152f0ee83a4a",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/businessPartnerDeletion.ts",
+    "target": "OrganizationOutsourcingServiceType",
+    "kind": "prisma",
+    "signature": "927df0c0661aee47c23b",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/businessPartnerDeletion.ts",
+    "target": "OrgRelationship",
+    "kind": "prisma",
+    "signature": "03f87b883dc4ee1a3266",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/codeBaseManagement.ts",
+    "target": "AccountingCodeIndustry",
+    "kind": "prisma",
+    "signature": "e4ee8b421bab9fb2cc58",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/codeBaseManagement.ts",
+    "target": "Model",
+    "kind": "prisma",
+    "signature": "18634fb251e7f65eb9fd",
+    "policy": "managed-attributes"
+  },
+  {
+    "file": "backend/src/services/codeBaseManagement.ts",
+    "target": "TransactionCode",
+    "kind": "prisma",
+    "signature": "473ec7c9e052bf10e419",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/codeBaseManagement.ts",
+    "target": "TransactionCodeBase",
+    "kind": "prisma",
+    "signature": "15355dfe66790d8513d3",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/expenseApproval.ts",
+    "target": "ExpenseRequestApprovalStep",
+    "kind": "prisma",
+    "signature": "91a8901e4d8271d44faf",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/expenseMetadata.ts",
+    "target": "ExpenseItemReference",
+    "kind": "prisma",
+    "signature": "4fa599c31095b020c719",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/expenseRequestEditor.ts",
+    "target": "PartnerTransactionCost",
+    "kind": "prisma",
+    "signature": "9126b7f9621876c766d5",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/inventoryApprovals.ts",
+    "target": "InventoryMovement",
+    "kind": "sql",
+    "signature": "881586fea3bdbe895f24",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/inventoryApprovals.ts",
+    "target": "InventoryMovement",
+    "kind": "sql",
+    "signature": "fb09161d2735b169a0ea",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/inventoryVariants.ts",
+    "target": "InventoryVariant",
+    "kind": "sql",
+    "signature": "9278d5761e6962f1fe1c",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/invoiceDraftStore.ts",
+    "target": "InvoiceDraft",
+    "kind": "prisma",
+    "signature": "5319b0caf80bb1e25f39",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/invoiceDraftStore.ts",
+    "target": "InvoiceDraftLine",
+    "kind": "prisma",
+    "signature": "3b7eed884620abee2002",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/invoiceDraftStore.ts",
+    "target": "InvoiceDraftOrder",
+    "kind": "prisma",
+    "signature": "c28b343a267ab5192cb2",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/invoiceEdit.ts",
+    "target": "InvoiceGeneralLine",
+    "kind": "prisma",
+    "signature": "789b30410060e96b9c12",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/invoiceEdit.ts",
+    "target": "InvoiceLine",
+    "kind": "prisma",
+    "signature": "8e17d5e029295fe82d4d",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/invoiceIssueStore.ts",
+    "target": "AccountingOpeningItem",
+    "kind": "prisma",
+    "signature": "a861d2b37dc34a553c0f",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/invoiceIssueStore.ts",
+    "target": "Invoice",
+    "kind": "prisma",
+    "signature": "db89e109d717a0ddfc0f",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/invoiceIssueStore.ts",
+    "target": "InvoiceGeneralLine",
+    "kind": "prisma",
+    "signature": "9e3aa2187a05e9181472",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/invoiceIssueStore.ts",
+    "target": "InvoiceLine",
+    "kind": "prisma",
+    "signature": "152d20a5736a1b36606b",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/invoiceIssueStore.ts",
+    "target": "InvoiceOrder",
+    "kind": "prisma",
+    "signature": "cbeddb4b8f4e78a2186a",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/partnerClassification.ts",
+    "target": "OrganizationOutsourcingServiceType",
+    "kind": "prisma",
+    "signature": "93a718f011f9e84182a5",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/partnerClassification.ts",
+    "target": "PartnerClassificationIndustry",
+    "kind": "prisma",
+    "signature": "2ab608914c11fbb82273",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/partnerHandledItems.ts",
+    "target": "PartnerHandledSelection",
+    "kind": "prisma",
+    "signature": "9f18151092e4e62b5043",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/partnerRoleManagement.ts",
+    "target": "PartnerRole",
+    "kind": "prisma",
+    "signature": "354300b4a9e9fbe33771",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/shippingRequests.ts",
+    "target": "FreightAudit",
+    "kind": "sql",
+    "signature": "576958ef2d1a839d18b6",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/shippingRequests.ts",
+    "target": "FreightJob",
+    "kind": "sql",
+    "signature": "9b29da7a1db4e7c850d6",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/shippingRequests.ts",
+    "target": "ShippingRequestEvent",
+    "kind": "sql",
+    "signature": "66adda8f85f29e5e5c62",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/styleIdentity.ts",
+    "target": "AttrCategory",
+    "kind": "prisma",
+    "signature": "0d901eac8ab4bba595c8",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/systemEntities.ts",
+    "target": "Organization",
+    "kind": "prisma",
+    "signature": "e4a7f82b138eba760bab",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/systemEntities.ts",
+    "target": "PartnerClassification",
+    "kind": "prisma",
+    "signature": "660a6438a3edb037525d",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/systemEntities.ts",
+    "target": "PartnerClassificationIndustry",
+    "kind": "prisma",
+    "signature": "538fd19718b13a81ce7e",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/systemEntities.ts",
+    "target": "PartnerClassificationIndustry",
+    "kind": "prisma",
+    "signature": "993474d14566f9f65893",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/transactionRequest.ts",
+    "target": "ExpenseCostProcess",
+    "kind": "prisma",
+    "signature": "db3c45e3631fd223a938",
+    "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/workLogDeletion.ts",
+    "target": "WorkLog",
+    "kind": "prisma",
+    "signature": "7328a92a742070f82ee8",
+    "policy": "unused-only"
+  }
+]

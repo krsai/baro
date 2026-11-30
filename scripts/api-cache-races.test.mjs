@@ -1,3 +1,4 @@
+import {unusedDeletionText} from '../frontend/src/constants/deletionPolicy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -10,10 +11,10 @@ function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[]}
     .replace(/export /g, '')
     .replace(/import\.meta\.env\.VITE_API_BASE_URL/g, "''");
   const calls = [], events = [];
-  const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS','isSourceTextPayload',
+  const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS','isSourceTextPayload','unusedDeletionText','getCurrentLanguageCode',
     `${source}; return {requestJSON, setRequestContext, getRequestContext, clearGetResponseCache};`)(
     (url, options) => new Promise(resolve => calls.push({url, options, resolve})),
-    referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'},isSourceTextPayload);
+    referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'},isSourceTextPayload,unusedDeletionText,()=> 'ko');
   const context = {accessToken: 'test-session', userEmail: 'test@example.test', orgId: 1};
   api.setRequestContext(context);
   const reply = (index, value, ok = true, status=ok?200:500) => calls[index].resolve({ok, status, text: async () => JSON.stringify(value)});
@@ -201,3 +202,5 @@ test('failed mutations keep valid cache and failed refreshes can be retried', as
   h.reply(3, 'new'); await retry;
   assert.equal(await h.requestJSON('/orders'), 'new');
 });
+
+test('used-record deletion errors retain a stable code and localized explanation',async()=>{const h=harness();const pending=h.requestJSON('/styles/1',{method:'DELETE'}).catch(e=>e);h.reply(0,{error:'RECORD_DELETE_IN_USE'},false,409);const error=await pending;assert.equal(error.code,'RECORD_DELETE_IN_USE');assert.equal(error.message,unusedDeletionText.ko.blocked);assert.equal(h.events.length,0);});
