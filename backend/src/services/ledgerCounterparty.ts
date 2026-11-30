@@ -13,11 +13,14 @@ export const entryCounterparty=(row:any)=>row.counterpartyOrgId?{kind:'PARTNER',
 // Keep the saved ledger snapshot intact; only enrich the list presentation.
 export async function attachLedgerCounterpartyNames(db:any,orgId:number,rows:any[]){
  const ids=[...new Set(rows.map(row=>row.counterpartyOrgId).filter(Boolean))];
- if(!ids.length)return rows;
- const partners=await db.organization.findMany({where:{id:{in:ids},OR:[{ownerOrgId:orgId},{manufacturerRelationships:{some:{brandOrgId:orgId}}},{brandRelationships:{some:{manufacturerOrgId:orgId}}}]},select:{id:true,name:true}});
+ const employeeIds=[...new Set(rows.map(row=>row.counterpartyEmployeeId).filter(Boolean))];
+ if(!ids.length&&!employeeIds.length)return rows;
+ const partners=ids.length?await db.organization.findMany({where:{id:{in:ids},OR:[{ownerOrgId:orgId},{manufacturerRelationships:{some:{brandOrgId:orgId}}},{brandRelationships:{some:{manufacturerOrgId:orgId}}}]},select:{id:true,name:true,partyKind:true,businessLegalForm:true}}):[];
+ const employees=employeeIds.length?await db.employee.findMany({where:{orgId,id:{in:employeeIds}},select:{id:true,name:true}}):[];
  const current=await attachLinkedCompanies(db,orgId,partners.map((row:any)=>({...row,entityId:row.id})));
  const names=new Map(current.map((row:any)=>[row.id,row.name]));
- return rows.map(row=>({...row,currentCounterpartyName:names.get(row.counterpartyOrgId)||row.counterpartyName}));
+ const employeeNames=new Map(employees.map((row:any)=>[row.id,row.name]));
+ return rows.map(row=>({...row,currentCounterpartyName:(row.counterpartyOrgId?names.get(row.counterpartyOrgId):employeeNames.get(row.counterpartyEmployeeId))||row.counterpartyName}));
 }
 export async function ledgerCounterpartyOptions(db:any,orgId:number){
  const relationships=await db.orgRelationship.findMany({where:{OR:[{manufacturerOrgId:orgId},{brandOrgId:orgId}]},select:{manufacturerOrgId:true,brandOrgId:true}});

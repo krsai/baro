@@ -1,6 +1,6 @@
 import {syncPartnerDocuments} from './shippingSharedData';
 import {editRevision} from '../utils/editRevision';
-import {titleCaseWords} from '../utils/humanTextCase';
+import {titleCaseWords,personMasterName} from '../utils/humanTextCase';
 import {normalizeStoredAddress} from './companyDocumentContact';
 import {createHttpError} from '../utils/http';
 import {classificationTarget,requireClassificationActor} from './partnerClassification';
@@ -36,7 +36,8 @@ export async function attachPartnerContacts(db:any,orgId:number,rows:any[]){
   const local={...base,...overrides};
   const existingRelationshipContact=!row.linkedCompany&&partnerContactKeys.some(key=>localRow[key]!=null&&localRow[key]!==registration[key]);
   const mode=stored?.mode||(Object.keys(overrides).length||existedBeforeSelf||originalRegistrar||existingRelationshipContact?'LOCAL':'DEFAULT');
-  const effective=mode==='DEFAULT'?defaults:local;
+  const effective={...(mode==='DEFAULT'?defaults:local)};
+  if(row.partyKind==='INDIVIDUAL'||row.businessLegalForm==='SOLE_PROPRIETOR')for(const key of partnerNameKeys)if(typeof effective[key]==='string')effective[key]=personMasterName(effective[key]);
   const {localContactProfile,...visible}=row;
   return {...visible,...effective,representative:effective.contactName,phone:effective.contactPhone,...('manager' in row?{manager:effective.contactName,phoneNumber:effective.contactPhone}:{}),contactDefaults:defaults,contactDefaultRevision:editRevision(partnerContactKeys.map(key=>defaults[key]??null)),contactLocal:local,contactBase:base,contactMode:mode,contactOverrides:overrides,contactRevision:stored?.revision??0,contactSourceProtected:Boolean(source?.selfData||source?.legacySelfManaged),contactDefaultSource:{kind:source?.selfData?'SELF':'REGISTRATION',entityId:row.defaultSourceEntityId??row.entityId,orgId:source?.selfData?source.entityId:(source?.registrationOwnerOrgId??source?.ownerOrgId??source?.dataOwnerOrgId??null)}};
  });
@@ -52,6 +53,9 @@ export async function savePartnerContacts(tx:any,orgId:number,entityId:number,ac
  await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',entityId);
  const [current]=await tx.$queryRawUnsafe('SELECT * FROM "PartnerContact" WHERE "orgId"=$1 AND "entityId"=$2 FOR UPDATE',orgId,entityId);
  if((current?.revision??0)!==input.revision)throw createHttpError(409,'PARTNER_CONTACT_CHANGED');
+ let profile=loadedProfile;
+ if(!profile){[profile]=await attachLinkedCompanies(tx,orgId,[{...entityProfile(target.entity),entityId,id:entityId,contactConnectedAt:target.entity.createdAt}]);}
+ const person=profile.partyKind==='INDIVIDUAL'||profile.businessLegalForm==='SOLE_PROPRIETOR';
  const data={...(input.baseMode==='DEFAULT'?{}:current?.data||{})};
  for(const [key,value]of Object.entries(input.patch)){
   if(!partnerContactKeys.includes(key)||value!==null&&(typeof value!=='string'||value.length>(key==='address'?1000:['name','nameKo','nameVi','contactName'].includes(key)?200:key==='email'?254:100)))throw createHttpError(400,'PARTNER_CONTACT_INVALID');
@@ -59,10 +63,8 @@ export async function savePartnerContacts(tx:any,orgId:number,entityId:number,ac
   const text=(value as string).trim();
   if(key==='address'&&text!==current?.data?.address&&(/[\r\n]/.test(text)||[...text].some(char=>/\p{L}/u.test(char)&&!/\p{Script=Latin}/u.test(char))))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED');
   if(key==='name'&&!text)throw createHttpError(400,'PARTNER_CONTACT_INVALID');
-  data[key]=partnerNameKeys.includes(key)?text.toUpperCase():key==='address'&&text!==current?.data?.address?normalizeStoredAddress(text):key==='contactName'?titleCaseWords(text):text;
+  data[key]=partnerNameKeys.includes(key)?person?personMasterName(text):text.toUpperCase():key==='address'&&text!==current?.data?.address?normalizeStoredAddress(text):key==='contactName'?titleCaseWords(text):text;
  }
- let profile=loadedProfile;
- if(!profile){[profile]=await attachLinkedCompanies(tx,orgId,[{...entityProfile(target.entity),entityId,id:entityId,contactConnectedAt:target.entity.createdAt}]);}
  if(input.baseMode==='DEFAULT'&&input.defaultRevision!==undefined&&input.defaultRevision!==profile.contactDefaultRevision)throw createHttpError(409,'PARTNER_CONTACT_CHANGED');
  const mode=input.mode||(Object.values(input.patch).some(value=>value!==null)?'LOCAL':profile.contactMode);
  const base=input.baseMode==='DEFAULT'?profile.contactDefaults:current?.base||profile.contactBase;

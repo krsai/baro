@@ -293,7 +293,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
             />
           </Grid>
           <Grid size={{xs:12,sm:6,md:4}}>
-            <CompanyNameField
+            <CompanyNameField businessLegalForm={formData.businessLegalForm}
               fullWidth
               size="small"
               label={localText.nameEn}
@@ -305,7 +305,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
             />
           </Grid>
           <Grid size={{xs:12,sm:6,md:4}}>
-            <CompanyNameField
+            <CompanyNameField businessLegalForm={formData.businessLegalForm}
               fullWidth
               size="small"
               label={localText.nameKo}
@@ -315,7 +315,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
             />
           </Grid>
           <Grid size={{xs:12,sm:6,md:4}}>
-            <CompanyNameField
+            <CompanyNameField businessLegalForm={formData.businessLegalForm}
               fullWidth
               size="small"
               label={localText.nameVi}

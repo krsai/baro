@@ -22,8 +22,8 @@ test('uppercase company masters backfill with originals; preserve people, FKs an
   const audit=await f.db.companyNameCaseAudit.findUnique({where:{organizationId:original.id}});assert.equal(audit.beforeOrganization.name,original.name);assert.equal(audit.beforeIdentity.name,identity.name);assert.equal(audit.identityId,identity.id);
   await assert.rejects(f.db.companyIdentity.update({where:{id:identity.id},data:{name:'Arbitrary'}}));
   await assert.rejects(f.db.companyNameCaseAudit.update({where:{organizationId:original.id},data:{beforeIdentity:{}}}));
-  const partner=await f.db.organization.create({data:{name:'個人 Ms. Cuu',nameVi:null,type:'SERVICE',partyKind:'INDIVIDUAL',ownerOrgId:original.id}});assert.equal(partner.name,'個人 MS. CUU');
-  const saved=await f.db.organization.update({where:{id:partner.id},data:{name:'New Partner',nameVi:'Nguyễn'}});assert.equal(saved.name,'NEW PARTNER');assert.equal(saved.nameVi,'NGUYỄN');
+  const partner=await f.db.organization.create({data:{name:'個人 Ms. Cuu',nameVi:null,type:'SERVICE',partyKind:'INDIVIDUAL',ownerOrgId:original.id}});assert.equal(partner.name,'個人 Ms. Cuu');
+  const saved=await f.db.organization.update({where:{id:partner.id},data:{name:'New Partner',nameVi:'Nguyễn'}});assert.equal(saved.name,'New Partner');assert.equal(saved.nameVi,'Nguyễn');
   assert.equal(saved.ownerOrgId,original.id);assert.notEqual(saved.id,original.id);
   const checks=require('../backend/scripts/railway-schema-preflight').constraints;
   for(const name of ['Organization_name_uppercase','CompanyIdentity_name_uppercase','CompanyNameCaseAudit_immutable'])assert.ok(checks.includes(name));

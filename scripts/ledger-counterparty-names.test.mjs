@@ -12,14 +12,14 @@ test('list resolves current names by authorized FK and preserves saved snapshots
  const db={organization:{findMany:async({where,select})=>{
   assert.deepEqual(where.id,{in:[7,8]});
   assert.deepEqual(where.OR,[{ownerOrgId:1},{manufacturerRelationships:{some:{brandOrgId:1}}},{brandRelationships:{some:{manufacturerOrgId:1}}}]);
-  assert.deepEqual(select,{id:true,name:true});return [{id:7,name:'NGUYEN TRAN DAT'}];
+  assert.deepEqual(select,{id:true,name:true,partyKind:true,businessLegalForm:true});return [{id:7,name:'Nguyen Tran Dat',partyKind:'INDIVIDUAL'}];
  }},companyPartnerLink:{findMany:async({where})=>{assert.equal(where.orgId,1);assert.deepEqual(where.entityId,{in:[7]});return [];}},
- companyIdentityLink:{findMany:async()=>[]},$queryRawUnsafe:async()=>[]};
+ companyIdentityLink:{findMany:async()=>[]},employee:{findMany:async({where})=>{assert.deepEqual(where,{orgId:1,id:{in:[7]}});return [{id:7,name:'Nguyễn Thị Mai'}];}},$queryRawUnsafe:async()=>[]};
  const result=await attachLedgerCounterpartyNames(db,1,rows);
- assert.equal(result[0].currentCounterpartyName,'NGUYEN TRAN DAT');
+ assert.equal(result[0].currentCounterpartyName,'Nguyen Tran Dat');
  assert.equal(result[0].counterpartyName,'BUILDING OWNER');
  assert.equal(result[1].currentCounterpartyName,'Historical');
- assert.equal(result[2].currentCounterpartyName,'Employee');
+ assert.equal(result[2].currentCounterpartyName,'Nguyễn Thị Mai');
  assert.deepEqual(rows,original);
 });
 

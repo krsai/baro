@@ -15,11 +15,11 @@ try{
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/company-name-input-test.html?lang=${lang}`);
-  const name=page.locator('input[name=name]');await name.pressSequentially('acme Co.');assert.equal(await name.inputValue(),'ACME CO.');
-  await page.locator('input[name=nameVi]').fill('Nước uống Bình Minh');assert.equal(await page.locator('input[name=nameVi]').inputValue(),'NƯỚC UỐNG BÌNH MINH');
-  const ko=page.locator('input[name=nameKo]');await ko.dispatchEvent('compositionstart');await ko.fill('회사 acme');assert.equal(await ko.inputValue(),'회사 acme');await ko.dispatchEvent('compositionend');assert.equal(await ko.inputValue(),'회사 ACME');
+  const name=page.locator('input[name=name]');await name.pressSequentially('acme Co.');assert.equal(await name.inputValue(),'Acme Co.');
+  await page.locator('input[name=nameVi]').fill('Nước uống Bình Minh');assert.equal(await page.locator('input[name=nameVi]').inputValue(),'Nước Uống Bình Minh');
+  const ko=page.locator('input[name=nameKo]');await ko.dispatchEvent('compositionstart');await ko.fill('회사 acme');assert.equal(await ko.inputValue(),'회사 acme');await ko.dispatchEvent('compositionend');assert.equal(await ko.inputValue(),'회사 Acme');
   await page.locator('input[name=contactName]').fill('Ms. Nguyệt');assert.equal(await page.locator('input[name=contactName]').inputValue(),'Ms. Nguyệt');
-  assert.deepEqual(await page.evaluate(()=>[window.draft.name,window.draft.nameKo,window.draft.nameVi]),['ACME CO.','회사 ACME','NƯỚC UỐNG BÌNH MINH']);assert.deepEqual(errors,[]);await page.close();
+  assert.deepEqual(await page.evaluate(()=>[window.draft.name,window.draft.nameKo,window.draft.nameVi]),['Acme Co.','회사 Acme','Nước Uống Bình Minh']);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Company name input passed: ko/en/vi desktop/mobile, typing, pasted accents, IME composition, actual draft values and contact preservation.');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

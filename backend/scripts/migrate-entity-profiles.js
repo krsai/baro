@@ -16,6 +16,7 @@ versions.push('20261129030000_leave_policy_medical');
 versions.push('20261129040000_company_document_numbers');
 versions.push('20261129050000_document_number_continuity');
 versions.push('20261129060000_existing_document_number_changes');
+versions.push('20261130010000_person_master_names');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');

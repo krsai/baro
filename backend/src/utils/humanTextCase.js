@@ -51,7 +51,7 @@ export function titleCasePartyBlock(value){
  const at=value.indexOf('\n');return at<0?value.toUpperCase():value.slice(0,at).toUpperCase()+titleCaseWords(value.slice(at));
 }
 
-export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0,service=''}={}){
+export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0,service='',person=false}={}){
  // Dictionary spelling/expansions are authored verbatim, including mixed case.
  if(/^\/system\/text-acronyms(?:\/|$)/.test(path.split('?')[0]))return value;
  if(depth>40||value===null||value===undefined)return value;
@@ -61,16 +61,23 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
   if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination'].includes(normalizedKey))return value.toUpperCase();
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();
   if(normalizedKey==='label'&&ancestors.includes('routeLocationDetails')&&ancestors.at(-1)?.endsWith('_DOOR')&&service!=='EXPRESS')return value.toUpperCase();
-  if(companyKeys.has(normalizedKey))return value.toUpperCase();
+  if(companyKeys.has(normalizedKey))return person?personMasterName(value):value.toUpperCase();
   const companyPath=/\/(organizations?|business-partners|customers|partner-editor|company-profile|company-identity|system-entities|entities|onboarding|auth\/workspaces)(\/|$)/i.test(path)&&!/(employees?|users?)(\/|$)/i.test(path);
   const companyRecord=companyContainers.has(fieldKey(ancestors.at(-1)))||companyPath&&ancestors.length===0||companyPath&&ancestors.some(part=>['patch','contacts'].includes(part));
-  if(/^name(en|ko|vi)?$/.test(normalizedKey)&&companyRecord)return value.toUpperCase();
+  if(/^name(en|ko|vi)?$/.test(normalizedKey)&&companyRecord)return person?personMasterName(value):value.toUpperCase();
   if(['shipper','consignee','notify','deliveryagent'].includes(normalizedKey)){
    return titleCasePartyBlock(value);
   }
   return humanKeys.has(normalizedKey)?titleCaseWords(value):value;
  }
- if(Array.isArray(value))return value.map(item=>normalizeHumanPayload(item,{path,key,ancestors,depth:depth+1,service}));
+ if(Array.isArray(value))return value.map(item=>normalizeHumanPayload(item,{path,key,ancestors,depth:depth+1,service,person}));
  if(typeof value!=='object')return value;
- return Object.fromEntries(Object.entries(value).map(([child,item])=>[child,normalizeHumanPayload(item,{path,key:child,ancestors:key?[...ancestors,key]:ancestors,depth:depth+1,service:value.transportService||service})]));
+ return Object.fromEntries(Object.entries(value).map(([child,item])=>[child,normalizeHumanPayload(item,{path,key:child,ancestors:key?[...ancestors,key]:ancestors,depth:depth+1,service:value.transportService||service,person:Object.hasOwn(value,'partyKind')||Object.hasOwn(value,'businessLegalForm')?value.partyKind==='INDIVIDUAL'||value.businessLegalForm==='SOLE_PROPRIETOR':person})]));
+}
+
+// Canonical person names: the same word boundaries as PostgreSQL initcap.
+// Names do not use the business acronym dictionary.
+export function personMasterName(value){
+ if(typeof value!=='string')return value;
+ return value.replace(/[\p{L}\p{M}\p{N}]+/gu,word=>{const lower=word.toLocaleLowerCase('en-US');return lower.charAt(0).toLocaleUpperCase('en-US')+lower.slice(1);});
 }
