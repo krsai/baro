@@ -1,3 +1,4 @@
+import {titleCaseWords} from '../../../utils/humanTextCase.mjs';
 import {TableActionsHeader,TableActionsCell} from '../../../components/TableActions';
 import GlobalNotice from "../../../components/AppNotice";
 import {canFocus} from '../../../utils/formFocus.mjs';
@@ -798,7 +799,7 @@ const buildHydratedRows = ({ records, workers, assignments, languageCode }) => {
   });
 };
 const normalizeWorkerOptions = (workers = []) =>
-  sortByLabel(Array.isArray(workers) ? workers : [], (worker) => worker?.name || worker?.email || '');
+  sortByLabel((Array.isArray(workers) ? workers : []).map(worker => worker.isOutsourced ? worker : {...worker, name: titleCaseWords(worker.name || '')}), (worker) => worker?.name || worker?.email || '');
 const dedupeAssignmentPlans = (plans = []) => {
   const seen = new Set();
   return (Array.isArray(plans) ? plans : []).filter((plan) => {
@@ -1007,7 +1008,7 @@ const WorkDetail = ({
 }) => {
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
   const isLegacyPeriod = !isOutsourcingMode && Boolean(initialLog?.id) && toText(initialLog?.coverageStartDate || initialLog?.workDate) !== toText(initialLog?.coverageEndDate || initialLog?.workDate);
-  const usesDailyRoster = !isOutsourcingMode && (!initialLog?.id || initialLog?.workerReviews?.length > 0);
+  const usesDailyRoster = !isOutsourcingMode && Boolean(initialLog?.id && initialLog?.workerReviews?.length > 0);
   const [noWorkWorkerIds, setNoWorkWorkerIds] = useState(() => (initialLog?.workerReviews || []).filter(row => row.noWork).map(row => Number(row.workerId)));
   const { activeOrgId, activeFactoryId, activeOrgRole, accessProfile } = useAuth();
   const { languageCode } = useLanguage();
@@ -1477,15 +1478,6 @@ const WorkDetail = ({
       return safeRows.length > 0 ? safeRows : [createBlankRow()];
     });
   }, [hasInitialRecords, initialLog?.id, factoryScopeDataLoading, factoryScopeWorkers.length, selectedFactoryId, selectedFactoryId]);
-  useEffect(() => {
-    if (!usesDailyRoster || !factoryScopeContextReady || factoryScopeDataLoading || !selectedFactoryId) return;
-    setRows(current => {
-      const present = new Set(current.map(row => Number(row.worker?.id)));
-      const missing = factoryScopeWorkers.filter(worker => !present.has(Number(worker.id)));
-      if (!missing.length) return current;
-      return [...current.filter(row => row.worker || row.assignment || row.process || row.quantity), ...missing.map(worker => createBlankRow({ worker }))];
-    });
-  }, [usesDailyRoster, factoryScopeContextReady, factoryScopeDataLoading, selectedFactoryId, factoryScopeWorkers]);
   useEffect(() => {
     if (!Array.isArray(rows) || rows.length === 0) {
       if (editingRowId) setEditingRowId('');
@@ -3498,14 +3490,14 @@ const WorkDetail = ({
                                   cursor: isAggregateLegacyLog ? 'default' : 'pointer',
                                 }}
                               >
-                                <Tooltip title={toText(row?.worker?.name) || '-'} placement="bottom-start" arrow>
+                                <Tooltip title={titleCaseWords(toText(row?.worker?.name)) || '-'} placement="bottom-start" arrow>
                                   <Typography
                                     variant="body2"
                                     noWrap
                                     color="inherit"
                                     sx={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
                                   >
-                                    {toText(row?.worker?.name) || '-'}
+                                    {titleCaseWords(toText(row?.worker?.name)) || '-'}
                                   </Typography>
                                 </Tooltip>
                               </Box>

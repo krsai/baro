@@ -66,11 +66,14 @@ test('actual save transaction validates current factory roster, rejects duplicat
     await f.pg.exec(readFileSync('backend/prisma/migrations/20261128020000_daily_work_log_roster/migration.sql','utf8'));
     const normalized = { factoryId: 1, displayDate: '2026-11-28', records: [{ workerId: 1 }] };
     const reviews = [{ workerId: 1, noWork: false }, { workerId: 2, noWork: true }];
+    await f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 10, normalized, undefined, true));
+    assert.equal(await f.db.workLogWorkerReview.count({where:{workLogId:10}}), 0);
     await f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 10, normalized, reviews, true));
     await assert.rejects(f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 10, normalized, reviews.slice(0, 1), false)));
     assert.equal(await f.db.workLogWorkerReview.count({where:{workLogId:10}}), 2);
     await f.pg.exec(`INSERT INTO "WorkLog" VALUES(11,1,1,'2026-11-28','EMPLOYEE')`);
     await assert.rejects(f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 11, normalized, reviews, true)), /already exists/);
+    await assert.rejects(f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 11, normalized, undefined, true)), /already exists/);
     assert.equal(await f.db.workLogWorkerReview.count({where:{workLogId:11}}), 0);
     await f.db.$transaction(tx => saveDailyWorkerReviews(tx, 1, 11, normalized, [], false));
   } finally { await f.close(); }
