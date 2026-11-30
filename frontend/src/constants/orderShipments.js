@@ -1,5 +1,8 @@
 export const orderShipmentText={
  "ko": {
+  "balanceDetail": "잔량 상세",
+  "pendingItems": "잔량 품목",
+  "totalRemaining": "잔량 합계",
   "entryHint": "입력칸의 연한 숫자는 남은 수량입니다. 어두운 칸도 실제 출고 수량을 입력할 수 있습니다.",
   "hasRemaining": "미출고 잔량 있음",
   "complete": "남은 수량 없음",
@@ -45,6 +48,9 @@ export const orderShipmentText={
   "U": "공용"
  },
  "en": {
+  "balanceDetail": "Remaining quantities",
+  "pendingItems": "Items remaining",
+  "totalRemaining": "Remaining total",
   "entryHint": "Faint numbers show the remaining quantity. Shaded cells also accept actual shipment quantities.",
   "hasRemaining": "Remaining to ship",
   "complete": "No remaining quantity",
@@ -90,6 +96,9 @@ export const orderShipmentText={
   "U": "Unisex"
  },
  "vi": {
+  "balanceDetail": "Chi tiết còn lại",
+  "pendingItems": "Mặt hàng còn lại",
+  "totalRemaining": "Tổng còn lại",
   "entryHint": "Số mờ là số lượng còn lại. Ô có nền tối vẫn nhập được số lượng xuất thực tế.",
   "hasRemaining": "Còn hàng chưa xuất",
   "complete": "Không còn hàng chưa xuất",

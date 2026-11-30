@@ -1,11 +1,17 @@
 import React,{useState} from 'react';
-import {Chip,Paper,Stack,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material';
+import {Box,Chip,Paper,Stack,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material';
 import OrderShipmentGrid,{shipmentNumber} from './OrderShipmentGrid';
 export default function OrderShipmentSummary({data,text:t,languageCode}){
  const [filter,setFilter]=useState('remaining');
- return <Stack spacing={2} data-testid="order-shipment-summary">
-  <Paper variant="outlined" sx={{p:2}}><Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}><Stack><Typography variant="body2" color="text.secondary">{t.remaining}</Typography><Typography variant="h4">{shipmentNumber(data.totals.remaining)}</Typography></Stack><Chip color={data.totals.remaining>0?'warning':'success'} label={data.totals.remaining>0?t.hasRemaining:t.complete}/></Stack><Typography variant="body2" color="text.secondary">{t.ordered}: {shipmentNumber(data.totals.ordered)} · {t.shipped}: {shipmentNumber(data.totals.shipped)}{data.totals.excess>0?' · '+t.excess+': '+shipmentNumber(data.totals.excess):''}</Typography></Paper>
-  <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}><Typography variant="body2">{t.balanceHint}</Typography><ToggleButtonGroup exclusive size="small" value={filter} onChange={(_,value)=>{if(value)setFilter(value);}}><ToggleButton value="remaining">{t.remainingOnly}</ToggleButton><ToggleButton value="all">{t.all}</ToggleButton></ToggleButtonGroup></Stack>
-  {filter==='remaining'&&data.totals.remaining===0?<Paper variant="outlined" sx={{p:3}}><Typography>{t.complete}</Typography></Paper>:<OrderShipmentGrid data={data} text={t} languageCode={languageCode} remainingOnly={filter==='remaining'}/>}
+ const pendingItems=new Set(data.cells.filter(c=>c.remaining>0).map(c=>JSON.stringify([c.style?.id??c.itemId,c.color?.id??c.itemId]))).size;
+ const metrics=[['ordered',data.totals.ordered],['shipped',data.totals.shipped],...(data.totals.excess>0?[['excess',data.totals.excess]]:[])];
+ return <Stack spacing={1.5} data-testid="order-shipment-summary">
+  <Paper variant="outlined" sx={{p:{xs:1.5,sm:2},borderRadius:2}}><Stack direction={{xs:'column',sm:'row'}} spacing={2} alignItems={{sm:'center'}} justifyContent="space-between">
+   <Stack direction="row" alignItems="center" spacing={2}><Box sx={{width:4,height:48,bgcolor:data.totals.remaining>0?'primary.main':'success.main',borderRadius:1}}/><Stack><Typography variant="caption" color="text.secondary">{t.remaining}</Typography><Typography variant="h4" fontWeight={700} sx={{fontVariantNumeric:'tabular-nums',lineHeight:1.2}} data-testid="shipment-balance-total">{shipmentNumber(data.totals.remaining)}</Typography></Stack><Chip size="small" color={data.totals.remaining>0?'warning':'success'} label={data.totals.remaining>0?t.hasRemaining:t.complete}/></Stack>
+   <Stack direction="row" spacing={{xs:2,sm:3}} sx={{flexWrap:'wrap',rowGap:1}}>{metrics.map(([key,value])=><Stack key={key} sx={{minWidth:76}}><Typography variant="caption" color="text.secondary">{t[key]}</Typography><Typography variant="h6" fontWeight={600} color={key==='excess'?'warning.main':'text.primary'} sx={{fontVariantNumeric:'tabular-nums'}}>{shipmentNumber(value)}</Typography></Stack>)}</Stack>
+  </Stack></Paper>
+  <Stack direction={{xs:'column',sm:'row'}} alignItems={{xs:'flex-start',sm:'center'}} justifyContent="space-between" spacing={1}><Stack direction="row" spacing={1} alignItems="baseline"><Typography variant="subtitle2">{t.balanceDetail}</Typography><Typography variant="caption" color="text.secondary">{t.pendingItems} {shipmentNumber(pendingItems)}</Typography></Stack><ToggleButtonGroup exclusive size="small" value={filter} onChange={(_,value)=>{if(value)setFilter(value);}}><ToggleButton value="remaining">{t.remainingOnly}</ToggleButton><ToggleButton value="all">{t.all}</ToggleButton></ToggleButtonGroup></Stack>
+  {filter==='remaining'&&data.totals.remaining===0?<Paper variant="outlined" sx={{p:3,borderRadius:2,borderColor:'success.light',bgcolor:'background.paper'}}><Typography color="success.main" fontWeight={600}>{t.complete}</Typography></Paper>:<OrderShipmentGrid data={data} text={t} languageCode={languageCode} remainingOnly={filter==='remaining'}/>}
+  <Typography variant="caption" color="text.secondary">{t.balanceHint}</Typography>
  </Stack>;
 }
