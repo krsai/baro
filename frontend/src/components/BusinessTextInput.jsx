@@ -11,7 +11,7 @@ const BusinessTextInput=forwardRef(function BusinessTextInput({ownerState={},onC
  const format=value=>normalizeTextValue(value,policy);
  // Retrieved values remain verbatim. Normalize only actual user edits.
  const normalize=event=>{
-  if(!changed.current||composing.current||event.nativeEvent?.isComposing||!onChange||!['title','party','upper','person'].includes(policy))return;
+  if(!changed.current||composing.current||event.nativeEvent?.isComposing||!onChange||!['title','upper','person'].includes(policy))return;
   const before=event.target.value,next=format(before);
   if(next!==before){event.target.value=next;onChange(event);}
  };

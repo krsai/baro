@@ -1,5 +1,5 @@
 import {referenceSettingsTopics} from './referenceSettingsEvents.mjs';
-import {normalizeHumanPayload} from './humanTextCase.mjs';
+import {normalizeHumanPayload,isSourceTextPayload} from './humanTextCase.mjs';
 import {loadTextAcronyms} from './textAcronymLoader.mjs';
 import { supabase } from '../lib/supabaseClient';
 import { recordLastUpdaterForCurrentPath } from './lastUpdater';
@@ -500,7 +500,7 @@ export const requestJSON = async (path, options = {}) => {
   const method = String(requestOptions.method || 'GET')
     .trim()
     .toUpperCase();
-  if (['POST', 'PUT', 'PATCH'].includes(method) && typeof requestOptions.body === 'string') {
+  if (['POST', 'PUT', 'PATCH'].includes(method) && typeof requestOptions.body === 'string' && !isSourceTextPayload(path)) {
     try { await loadTextAcronyms(API_BASE); } finally { requireStartingContext(); }
     try {
       requestOptions.body = JSON.stringify(normalizeHumanPayload(JSON.parse(requestOptions.body), {path}));

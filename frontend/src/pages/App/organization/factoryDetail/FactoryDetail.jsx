@@ -563,7 +563,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
                   value={formData.factoryCode}
                   onChange={handleInputChange}
                   required
-                  inputProps={{ maxLength: 3, style: { textTransform: 'uppercase' } }}
+                  inputProps={{ maxLength: 3 }}
                   helperText={factoryCodeError || ' '}
                   error={Boolean(factoryCodeError)}
                 />

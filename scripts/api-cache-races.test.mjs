@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {referenceSettingsTopics} from '../frontend/src/utils/referenceSettingsEvents.mjs';
+import {isSourceTextPayload} from '../frontend/src/utils/humanTextCase.mjs';
 
 function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[]}={}) {
   const source = readFileSync(new URL('../frontend/src/utils/apiClient.js', import.meta.url), 'utf8')
@@ -9,15 +10,26 @@ function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[]}
     .replace(/export /g, '')
     .replace(/import\.meta\.env\.VITE_API_BASE_URL/g, "''");
   const calls = [], events = [];
-  const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS',
+  const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS','isSourceTextPayload',
     `${source}; return {requestJSON, setRequestContext, getRequestContext, clearGetResponseCache};`)(
     (url, options) => new Promise(resolve => calls.push({url, options, resolve})),
-    referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'});
+    referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'},isSourceTextPayload);
   const context = {accessToken: 'test-session', userEmail: 'test@example.test', orgId: 1};
   api.setRequestContext(context);
   const reply = (index, value, ok = true, status=ok?200:500) => calls[index].resolve({ok, status, text: async () => JSON.stringify(value)});
   return {...api, calls, reply, context, events};
 }
+
+test('source imports preserve exact payloads and do not depend on the acronym dictionary',async()=>{
+ for(const path of ['/work-logs/import','/attendance-entries/import','/shipping-requests/presets']){
+  let loads=0;
+  const h=harness({loadAcronyms:async()=>{loads++;throw Error('Dictionary unavailable');}});
+  const body=JSON.stringify({note:'Exact original SOURCE note',rows:[{employeeName:'AT MAI'}]});
+  const pending=h.requestJSON(path,{method:'POST',body});
+  assert.equal(h.calls.length,1);assert.equal(h.calls[0].options.body,body);
+  h.reply(0,{ok:true});assert.deepEqual(await pending,{ok:true});assert.equal(loads,0);
+ }
+});
 
 test('successful mutation prevents a pending old read from refilling cache or being shared', async () => {
   const h = harness();

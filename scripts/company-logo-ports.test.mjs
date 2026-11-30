@@ -35,10 +35,10 @@ test('POL/POD use uppercase English port and country while actual codes and snap
  for(const normalize of [normalizeHumanPayload,backendCase.normalizeHumanPayload]){
   const raw={data:{origin:'Incheon (KRINC)',destination:'Haiphong (VNHPH)',originPortCode:'KRINC',destinationPortCode:'VNHPH',routeLocations:{ORIGIN_TERMINAL:'Incheon (KRINC)'}},snapshot:{origin:'Original (Krinc)'}};
   const sr=normalize(raw,{path:'/shipping-requests'});assert.equal(sr.data.originPortCode,'KRINC');assert.equal(sr.data.destinationPortCode,'VNHPH');assert.equal(sr.data.routeLocations.ORIGIN_TERMINAL,'Incheon (KRINC)');assert.equal(sr.snapshot.origin,'Original (Krinc)');
-  const bl=normalize(raw,{path:'/freight/transport-jobs/job/bills'});assert.equal(bl.data.origin,'INCHEON (KRINC)');assert.equal(bl.data.originPortCode,'KRINC');
+  const bl=normalize(raw,{path:'/freight/transport-jobs/job/bills'});assert.equal(bl.data.origin,'Incheon (KRINC)');assert.equal(bl.data.originPortCode,'KRINC');
  }
  assert.equal(textFieldCase({name:'originPortCode'}),'preserve');
- assert.deepEqual(billData({origin:'Incheon (Krinc)',destination:'Haiphong (VNHPH)'}),{destination:'HAIPHONG, VIETNAM',origin:'INCHEON, KOREA'});
+ assert.deepEqual(billData({origin:'Incheon (Krinc)',destination:'Haiphong (VNHPH)'}),{destination:'Haiphong (VNHPH)',origin:'Incheon (Krinc)'});
  const job={mode:'SEA',service:'GENERAL',data:{originPortCode:'KRINC',destinationPortCode:'VNHPH',routeLocations:{ORIGIN_TERMINAL:'Incheon (KRINC)',DESTINATION_TERMINAL:'Haiphong (VNHPH)'}}};
  const fresh=initialBillData(job,{kind:'HOUSE',data:{}});assert.equal(fresh.origin,'INCHEON, KOREA');assert.equal(fresh.destination,'HAIPHONG, VIETNAM');
  const saved={kind:'HOUSE',version:1,data:{origin:'Legacy (Krinc)',logoDataUrl:'original'}};assert.equal(initialBillData(job,saved).origin,'Legacy (Krinc)');assert.equal(initialBillData(job,saved,null,{logoDataUrl:'new'}).logoDataUrl,'original');
@@ -59,7 +59,7 @@ test('company profile logo is tenant-owned, atomic with classification, retryabl
   assert.equal((await db.organization.findUnique({where:{id:org}})).name,before.name);assert.equal((await companyBranding(db,org)).version,1);assert.equal((await db.partnerClassification.findFirst({where:{orgId:org,entityId:org}})).revision,1);
   const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'HAIPHONG',destination:'INCHEON',shipper:'SHIPPER',consignee:'CONSIGNEE'}});
   const request={id:randomUUID(),kind:'HOUSE',number:'',data:{shipper:'SHIPPER',consignee:'CONSIGNEE',origin:'Haiphong (VNHPH)',destination:'Incheon (KRINC)'}};
-  const bill=await saveJobBill(db,org,actor,job.id,request);assert.equal(bill.data.logoDataUrl,logo);assert.equal(bill.data.origin,'HAIPHONG, VIETNAM');assert.equal(bill.data.destination,'INCHEON, KOREA');
+  const bill=await saveJobBill(db,org,actor,job.id,request);assert.equal(bill.data.logoDataUrl,logo);assert.equal(bill.data.origin,'Haiphong (VNHPH)');assert.equal(bill.data.destination,'Incheon (KRINC)');
   const detail=await jobDetail(db,org,actor,job.id),output=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:detail.version,kind:'HOUSE_DRAFT',billId:bill.id,billVersion:bill.version,fields:{}});
   await db.$transaction(tx=>saveCompanyBranding(tx,org,actor,{version:1,logoDataUrl:''}));
   assert.equal((await saveJobBill(db,org,actor,job.id,request)).data.logoDataUrl,logo,'retry preserves first copy after company change');

@@ -2,27 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {titleCaseWords,textFieldCase,normalizeHumanPayload,titleCasePartyBlock,setTextAcronyms} from '../frontend/src/utils/humanTextCase.mjs';
+import {titleCaseWords,textFieldCase,normalizeHumanPayload,setTextAcronyms} from '../frontend/src/utils/humanTextCase.mjs';
 import {defaultTextAcronyms} from '../frontend/src/utils/textAcronyms.js';
 const require=createRequire(import.meta.url);
 const backend=require('../backend/dist/utils/humanTextCase');
-const {humanTextCaseInput}=require('../backend/dist/middleware/humanTextCase');
+const {humanTextCaseInput,createHumanTextCaseInput}=require('../backend/dist/middleware/humanTextCase');
+const {mergeAttendancePunches}=require('../backend/dist/services/attendanceImport');
 
 test('bank fields use uppercase while route company labels keep addresses and express people separate',async()=>{
  const {shippingEndpointLabel}=await import('data:text/javascript,'+encodeURIComponent(readFileSync('frontend/src/utils/shippingPresentation.js','utf8').slice(readFileSync('frontend/src/utils/shippingPresentation.js','utf8').indexOf('export function shippingEndpointLabel'))));
  const {shippingRouteFields}=require('../backend/dist/services/shippingRoute');
  const route={transportService:'GENERAL',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'12 Main Street',DESTINATION_DOOR:'34 Main Street'},routeLocationDetails:{ORIGIN_DOOR:{label:'baro garment'},DESTINATION_DOOR:{label:'the san'}}};
- const saved=shippingRouteFields(route,'ROAD');assert.equal(saved.routeLocationDetails.ORIGIN_DOOR.label,'BARO GARMENT');assert.equal(saved.routeLocationDetails.DESTINATION_DOOR.label,'THE SAN');
+ const saved=shippingRouteFields(route,'ROAD');assert.equal(saved.routeLocationDetails.ORIGIN_DOOR.label,'baro garment');assert.equal(saved.routeLocationDetails.DESTINATION_DOOR.label,'the san');
  assert.equal(shippingEndpointLabel({data:route},'origin'),'baro garment');assert.equal(shippingEndpointLabel({data:route},'destination'),'the san');
- assert.equal(shippingEndpointLabel({data:{...route,...saved}},'origin'),'BARO GARMENT');assert.equal(shippingEndpointLabel({data:{...route,...saved}},'destination'),'THE SAN');
+ assert.equal(shippingEndpointLabel({data:{...route,...saved}},'origin'),'baro garment');assert.equal(shippingEndpointLabel({data:{...route,...saved}},'destination'),'the san');
  for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload]){
   const result=format({displayName:'vcb main',bankName:'vcb',accountHolder:'dex logis',swiftCode:'bftvvnvx',accountNumber:'Ab001',snapshot:{bankName:'Original Bank'}},{path:'/entities/1/bank-accounts'});
   assert.deepEqual(result,{displayName:'VCB MAIN',bankName:'VCB',accountHolder:'DEX LOGIS',swiftCode:'BFTVVNVX',accountNumber:'Ab001',snapshot:{bankName:'Original Bank'}});
   const data={transportService:'GENERAL',routeLocationDetails:{ORIGIN_DOOR:{label:'baro garment',contactName:'KIM HYUK'},ORIGIN_TERMINAL:{label:'main terminal'}},origin:'12 MAIN STREET'};
-  assert.equal(format(data).routeLocationDetails.ORIGIN_DOOR.label,'BARO GARMENT');
-  assert.equal(format(data).routeLocationDetails.ORIGIN_DOOR.contactName,'Kim Hyuk');
+  assert.equal(format(data).routeLocationDetails.ORIGIN_DOOR.label,'baro garment');
+  assert.equal(format(data).routeLocationDetails.ORIGIN_DOOR.contactName,'KIM HYUK');
   assert.equal(format(data).origin,'12 Main Street');
-  assert.equal(format({...data,transportService:'EXPRESS'}).routeLocationDetails.ORIGIN_DOOR.label,'Baro Garment');
+  assert.equal(format({...data,transportService:'EXPRESS'}).routeLocationDetails.ORIGIN_DOOR.label,'baro garment');
  }
  for(const meta of [{name:'bankName'},{name:'accountName'},{name:'swiftCode'},{label:'은행'},{label:'계좌명'},{label:'Ngân hàng'},{label:'Account Holder'}])assert.equal(textFieldCase(meta),'upper');
 });
@@ -66,9 +67,8 @@ test('field policy protects company, codes, search, IME lookup, email and read-o
  for(const meta of [{label:'Company name'},{label:'업체명'},{label:'Mã khách hàng'},{label:'Code'},{type:'email'},{type:'password'},{label:'Name',readOnly:true},{label:'Name',select:true},{label:'Name',inputProps:{role:'combobox'}},{label:'Name','data-text-case':'preserve'}])assert.equal(textFieldCase(meta),'preserve',JSON.stringify(meta));
  for(const meta of [{name:'contactName'},{label:'담당자'},{label:'Địa chỉ'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
  assert.equal(textFieldCase({label:'Employee name'}),'person');
- assert.equal(textFieldCase({label:'SHPR'}),'party');
+ assert.equal(textFieldCase({label:'SHPR'}),'preserve');
  for(const label of ['Currency','Country','Size','Master B/L','HBL No.'])assert.equal(textFieldCase({label}),'preserve',label);
- assert.equal(titleCasePartyBlock('dex logis\n12 MAIN STREET'),'DEX LOGIS\n12 Main Street');
 });
 test('payload normalizes human values only; company names and codes retain their separate contracts',()=>{
  const raw={name:'nguyen van an',code:'EXACT_CODE',status:'IN_PROGRESS',currencyCode:'USD',email:'Test@EXAMPLE.com',phone:'+84 123',requestId:'CaseSensitiveToken',description:'OCEAN FREIGHT',address:'12 MAIN STREET',companyName:'dex logis',seller:{name:'baro co., ltd.',address:'12 MAIN STREET'},snapshot:{name:'FROZEN NAME',address:'FROZEN ADDRESS'},metadata:{name:'OPAQUE'},lines:[{description:'LOCAL HANDLING',chargeCode:'ABC'}]};
@@ -101,5 +101,68 @@ test('selected source records and every named snapshot retain saved spelling dur
   assert.equal(result.description,'Use BOM With SaaS');
   assert.equal(result.employeeName,'At Mai');
   assert.deepEqual(format(result,{path:'/work-logs'}),result);
+ }
+});
+
+test('transport parties retain canonical personal names from SR composition through BL storage',async()=>{
+ const {initialBillData}=await import('../frontend/src/utils/shippingBillData.mjs');
+ const {billData}=require('../backend/dist/services/freightBillData');
+ const party={name:'Nguyễn Thị Mai',address:'12 iOS Street',contactName:'At Mai',phone:'0123456789'};
+ const job={mode:'ROAD',service:'GENERAL',bills:[],data:{shipperParty:party,consigneeParty:party,notifySameAsConsignee:true}};
+ const initial=initialBillData(job,{kind:'HOUSE',data:{}},null,null);
+ const blocks=Object.fromEntries(['shipper','consignee','notify'].map(key=>[key,initial[key]]));
+ for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload]){
+  const payload=format({data:blocks},{path:'/freight/transport-jobs/job-1/bills'});
+  assert.deepEqual(billData(payload.data),blocks);
+  assert.ok(payload.data.shipper.startsWith('Nguyễn Thị Mai\n'));
+  const sr={shipperPartyId:7,shipperParty:party};
+  assert.deepEqual(format(sr,{path:'/shipping-requests'}),sr);
+ }
+});
+
+test('file imports and generated attendance notes preserve provenance through both HTTP normalizers',async()=>{
+ const note='At Mai: Missing clock-out → 17:00 clock-out auto-filled';
+ const raw={fileName:'EXACT_file.xlsx',rows:[{employeeName:'AT MAI',description:'raw BOM saas',rowNumber:7}],dailyEntries:[{workDate:'2026-11-30',entries:[{workerId:1,clockIn:'07:40',clockOut:'17:00',note}]}]};
+ for(const path of ['/work-logs/import','/attendance-entries/import?orgId=1','/shipping-requests/presets']){
+  for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.deepEqual(format(raw,{path}),raw);
+  const req={method:'POST',path,body:structuredClone(raw),is:()=>true};let completed=false;
+  await createHumanTextCaseInput({systemSetting:{findUnique:()=>{throw Error('Imported source does not need the acronym dictionary');}}})(req,{},error=>{assert.equal(error,undefined);completed=true;});
+  assert.equal(completed,true);assert.deepEqual(req.body,raw);
+ }
+ const incoming=normalizeHumanPayload({workerId:1,clockIn:'07:40',clockOut:'17:00',note},{path:'/attendance-entries'});
+ assert.equal(incoming.note,note);
+ const merged=mergeAttendancePunches({workerId:1,clockIn:'07:30',clockOut:'18:22',note:'Saved Manual memo'},incoming);
+ assert.equal(merged.clockOut,'18:22','an imported automatic clock-out cannot replace an actual punch');
+ assert.equal(merged.note,'Saved Manual memo');
+ const source={rawRow:{name:'RAW name',description:'EXACT description'},originalRow:{employeeName:'AT MAI'}};
+ assert.deepEqual(normalizeHumanPayload(source),source);
+ const newMasters={styles:[{name:'COTTON shirt',code:'Exact_CODE',sourceSnapshot:{name:'Original FILE Name'}}]};
+ for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload]){
+  const normalized=format(newMasters,{path:'/styles/import'});
+  assert.equal(normalized.styles[0].name,'Cotton Shirt');assert.equal(normalized.styles[0].code,'Exact_CODE');assert.deepEqual(normalized.styles[0].sourceSnapshot,newMasters.styles[0].sourceSnapshot);
+ }
+});
+
+test('actual onboarding create/update routes persist the common address and contact spelling',async()=>{
+ const ts=require('../backend/node_modules/typescript');
+ const tree=ts.createSourceFile('index.ts',readFileSync('backend/src/index.ts','utf8'),ts.ScriptTarget.Latest,true);
+ const route=tree.statements.find(node=>ts.isExpressionStatement(node)&&ts.isCallExpression(node.expression)&&node.expression.expression.getText(tree)==='app.post'&&node.expression.arguments[0]?.text==='/onboarding/company-requests');
+ const {companyDocumentContactUpdate}=require('../backend/dist/services/companyDocumentContact');
+ for(const existing of [null,{id:7}]){
+  let handler,saved;
+  const dependencies={app:{post:(_path,callback)=>handler=callback},resolveOnboardingRequesterEmail:()=> 'member@example.test',getErrorStatus:()=>400,getErrorMessage:()=>'',resolveOptionalString:(value,fallback)=>typeof value==='string'&&value.trim()?value.trim():fallback,
+   ONBOARDING_COMPANY_NAME_MIN_LENGTH:2,ONBOARDING_COMPANY_NAME_MAX_LENGTH:200,ORGANIZATION_TYPE_KEYS:{MANUFACTURER:'MANUFACTURER',SERVICE:'SERVICE'},resolveOnboardingOrganizationType:value=>value,resolveOnboardingCountry:value=>value,
+   normalizeTextField:backend.normalizeTextField,ONBOARDING_COMPANY_ADDRESS_MAX_LENGTH:1000,normalizeOnboardingBusinessNumber:value=>value,isValidOnboardingBusinessNumber:()=>true,getOnboardingBusinessNumberIdentity:value=>value,
+   ONBOARDING_REPRESENTATIVE_NAME_MAX_LENGTH:200,normalizeEmail:value=>value,ONBOARDING_REPRESENTATIVE_CONTACT_MAX_LENGTH:100,companyDocumentContactUpdate,
+   findOrganizationByBusinessNumberIdentity:async()=>null,findPendingOnboardingRequestByBusinessNumberIdentity:async()=>null,toOnboardingRequestSummary:value=>value,
+   prisma:{employee:{count:async()=>0},onboardingRequest:{findFirst:async()=>existing,create:async({data})=>(saved=data,{id:8,...data}),update:async({where,data})=>{assert.equal(where.id,7);saved=data;return {id:7,...data};}}}};
+  new Function(...Object.keys(dependencies),ts.transpileModule(route.getText(tree),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)(...Object.values(dependencies));
+  const req={method:'POST',path:'/onboarding/company-requests',is:()=>true,body:{organizationName:'baro garment',country:'VN',companyAddress:'12 NGUYỄN VAN LINH',businessNumber:'0123456789',representativeName:'NGUYEN VAN AN',representativeEmail:'Exact@example.test',representativeContact:'0123456789'}};
+  humanTextCaseInput(req,{},()=>{});
+  const response={status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+  await handler(req,response);
+  assert.equal(response.code,existing?200:201);
+  assert.equal(saved.companyAddress,'12 Nguyễn Van Linh');assert.equal(saved.contactName,'Nguyen Van An');assert.equal(saved.organizationNameEn,'BARO GARMENT');
+  assert.equal(saved.contactEmail,'Exact@example.test');
  }
 });

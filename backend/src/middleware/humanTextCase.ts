@@ -1,5 +1,5 @@
 import type {RequestHandler} from 'express';
-import {normalizeHumanPayload} from '../utils/humanTextCase';
+import {normalizeHumanPayload,isSourceTextPayload} from '../utils/humanTextCase';
 import {createTextAcronymLoader} from '../services/textAcronyms';
 
 // Normalize new input only. Responses, stored snapshots and authorization stay intact.
@@ -14,7 +14,7 @@ export function createHumanTextCaseInput(db:any):RequestHandler{
  const load=createTextAcronymLoader(db);
  return async(req,res,next)=>{
   try{
-   if(['POST','PUT','PATCH'].includes(req.method)&&req.is('application/json'))await load();
+   if(['POST','PUT','PATCH'].includes(req.method)&&req.is('application/json')&&!isSourceTextPayload(req.path))await load();
    humanTextCaseInput(req,res,next);
   }catch(error){next(error);}
  };

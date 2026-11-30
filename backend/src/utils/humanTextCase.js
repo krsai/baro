@@ -10,10 +10,11 @@ export function setTextAcronyms(entries){
  if(JSON.stringify([...next])===JSON.stringify([...acronyms]))return;
  acronyms=next;acronymVersion++;for(const listener of acronymListeners)listener();
 }
-const humanKeys=new Set(['name','nameen','nameko','namevi','title','label','description','remark','remarks','memo','note','notes','address','addressen','companyaddress','pickupaddress','deliveryaddress','origin','destination','placeofreceipt','placeofdelivery','issueplace','contactname','manager','representative','driver','designer','season','vessel','bankname','employeename','recipient','recipientname','actualrequestername','actualrequesteraddress','purpose','rejectreason','reason','delayreason','warehousename','departmentname','positionname','stylename','processname','productname','itemname','currencyname']);
+const humanKeys=new Set(['name','nameen','nameko','namevi','title','label','description','remark','remarks','memo','note','notes','address','addressen','companyaddress','pickupaddress','deliveryaddress','origin','destination','placeofreceipt','placeofdelivery','issueplace','contactname','manager','representative','representativename','driver','designer','season','vessel','bankname','employeename','recipient','recipientname','actualrequestername','actualrequesteraddress','purpose','rejectreason','reason','delayreason','warehousename','departmentname','positionname','stylename','processname','productname','itemname','currencyname']);
 const companyKeys=new Set(['companyname','companynameen','companynameko','companynamevi','organizationname','organizationnameen','organizationnameko','organizationnamevi']);
-const protectedTrees=new Set(['snapshot','snapshots','requestsnapshot','sharedsnapshot','original','before','after','file','files','base64','html','template','signature','hash','auth','user','metadata','approvalSelection'.toLowerCase(),'policy','sourceSnapshot'.toLowerCase()]);
-const referenceContainers=new Set(['worker','employee','buyer','seller','customer','supplier','issuer','forwarder','linkedcompany','officialcompany','companyconnection','counterparty','flowfrom','flowto','document']);
+const protectedTrees=new Set(['snapshot','snapshots','requestsnapshot','sharedsnapshot','original','before','after','file','files','base64','html','template','signature','hash','auth','user','metadata','approvalSelection'.toLowerCase(),'policy','sourceSnapshot'.toLowerCase(),'routelocations','routelocationdetails']);
+const referenceContainers=new Set(['worker','employee','buyer','seller','customer','supplier','issuer','forwarder','linkedcompany','officialcompany','companyconnection','counterparty','flowfrom','flowto','document','shipperparty','consigneeparty','notifyparty']);
+const hasSourceId=value=>typeof value==='number'?Number.isSafeInteger(value)&&value>0:typeof value==='string'&&Boolean(value.trim());
 const companyContainers=new Set(['company','organization','entity','customer','supplier','seller','buyer','issuer','forwarder','shipperparty','consigneeparty','notifyparty','shipper','consignee','notify','linkedcompany','officialcompany','companyconnection']);
 const fieldKey=value=>String(value||'').replace(/[_-]/g,'').toLowerCase();
 const bankUpperKeys=new Set(['bankname','accountname','accountholder','swift','swiftcode']);
@@ -44,40 +45,40 @@ export function textFieldCase(meta={}){
  if(companyKeys.has(key)||/company\s*name|organization\s*name|업체명|회사명|사업체명|tên công ty|tên doanh nghiệp/i.test(label))return 'preserve';
  if(/^(country|currency|incoterm|size|gender|locale|language|timezone|swift|iban|sku)$/.test(key)||/\b(country|currency|incoterm|size|gender|language|time.?zone|swift|iban|sku)\b|통화|국가|사이즈|성별|언어|인코텀즈/i.test(label))return 'preserve';
  if(/code|number|email|phone|url|password|search|keyword|account.?holder|filename|token|\bno\.?\b|\bunit\b|\bmarks\b|코드|번호|이메일|전화|연락처|검색|비밀번호|예금주|단위|mã|số điện|tìm kiếm|điện thoại/i.test(key+' '+label)||/^(?:(?:master|house|m\.?|h\.?)\s*)?(?:b\/?l|awb)$/i.test(label.trim()))return 'preserve';
- if(/^(shipper|consignee|notify|deliveryagent)$/.test(key)||/shipper|consignee|notify|SHPR|CNEE|송하인|수하인|통지처/i.test(label)&&!/address|contact|주소|담당자|địa chỉ/i.test(label))return 'party';
+ if(/^(shipper|consignee|notify|deliveryagent)$/.test(key)||/shipper|consignee|notify|SHPR|CNEE|송하인|수하인|통지처/i.test(label)&&!/address|contact|주소|담당자|địa chỉ/i.test(label))return 'preserve';
  if(humanKeys.has(key)||/\b(name|address|description|remark|memo|notes?|purpose|title|representative|driver|designer|vessel)\b|이름|성명|담당자|대표자|주소|설명|내용|비고|메모|제목|직원명|품목명|공정명|스타일명|선박명|tên|địa chỉ|ghi chú|mô tả/i.test(label))return 'title';
  return label?'title':'preserve';
 }
 
-export function titleCasePartyBlock(value){
- const at=value.indexOf('\n');return at<0?value.toUpperCase():value.slice(0,at).toUpperCase()+titleCaseWords(value.slice(at));
-}
-
 export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0,service='',person=false}={}){
  // Dictionary spelling/expansions are authored verbatim, including mixed case.
- if(/^\/system\/text-acronyms(?:\/|$)/.test(path.split('?')[0]))return value;
+ if(isSourceTextPayload(path))return value;
  if(depth>40||value===null||value===undefined)return value;
  const normalizedKey=fieldKey(key);
- if(protectedTrees.has(normalizedKey)||/snapshots?$/.test(normalizedKey)||['contactdefaults','contactlocal','contactbase','contactoverrides'].includes(normalizedKey))return value;
+ if(protectedTrees.has(normalizedKey)||/snapshots?$/.test(normalizedKey)||['contactdefaults','contactlocal','contactbase','contactoverrides','rawrow','originalrow','rawcells','sourcerow'].includes(normalizedKey))return value;
  // Existing selected source records carry their saved spelling into new work.
- if(referenceContainers.has(normalizedKey)&&value&&typeof value==='object'&&!Array.isArray(value)&&value.id!=null)return value;
+ if(referenceContainers.has(normalizedKey)&&value&&typeof value==='object'&&!Array.isArray(value)&&hasSourceId(value.id))return value;
  if(typeof value==='string'){
-  if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination'].includes(normalizedKey))return value.toUpperCase();
+  if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination'].includes(normalizedKey))return value;
+  if(normalizedKey==='note'&&/^\/attendance-entries(?:\/|$)/.test(path.split('?')[0]))return value;
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();
-  if(normalizedKey==='label'&&ancestors.includes('routeLocationDetails')&&ancestors.at(-1)?.endsWith('_DOOR')&&service!=='EXPRESS')return value.toUpperCase();
   if(companyKeys.has(normalizedKey))return normalizeTextValue(value,person?'person':'upper');
   const companyPath=/\/(organizations?|business-partners|customers|partner-editor|company-profile|company-identity|system-entities|entities|onboarding|auth\/workspaces)(\/|$)/i.test(path)&&!/(employees?|users?)(\/|$)/i.test(path);
   const companyRecord=companyContainers.has(fieldKey(ancestors.at(-1)))||companyPath&&ancestors.length===0||companyPath&&ancestors.some(part=>['patch','contacts'].includes(part));
   if(/^name(en|ko|vi)?$/.test(normalizedKey)&&companyRecord)return person?personMasterName(value):value.toUpperCase();
   if(['shipper','consignee','notify','deliveryagent'].includes(normalizedKey)){
-   return titleCasePartyBlock(value);
+   // Composite document text has no reliable company/person type.
+   // Preserve it; names are normalized only at their owning master.
+   return value;
   }
   if(normalizedKey==='employeename'||normalizedKey==='name'&&/^\/employees(?:\/[^/]+)?$/.test(path.split('?')[0])&&ancestors.length===0)return normalizeTextValue(value,'person');
   return humanKeys.has(normalizedKey)?normalizeTextValue(value,'title'):value;
  }
  if(Array.isArray(value))return value.map(item=>normalizeHumanPayload(item,{path,key,ancestors,depth:depth+1,service,person}));
  if(typeof value!=='object')return value;
- return Object.fromEntries(Object.entries(value).map(([child,item])=>[child,normalizeHumanPayload(item,{path,key:child,ancestors:key?[...ancestors,key]:ancestors,depth:depth+1,service:value.transportService||service,person:Object.hasOwn(value,'partyKind')||Object.hasOwn(value,'businessLegalForm')?value.partyKind==='INDIVIDUAL'||value.businessLegalForm==='SOLE_PROPRIETOR':person})]));
+ return Object.fromEntries(Object.entries(value).map(([child,item])=>[child,
+  referenceContainers.has(fieldKey(child))&&hasSourceId(value[child+'Id']??value[child+'OrgId'])?item:
+  normalizeHumanPayload(item,{path,key:child,ancestors:key?[...ancestors,key]:ancestors,depth:depth+1,service:value.transportService||service,person:Object.hasOwn(value,'partyKind')||Object.hasOwn(value,'businessLegalForm')?value.partyKind==='INDIVIDUAL'||value.businessLegalForm==='SOLE_PROPRIETOR':person})]));
 }
 
 // Canonical person names: the same word boundaries as PostgreSQL initcap.
@@ -91,10 +92,16 @@ export function personMasterName(value){
 export const companyNameCase=({partyKind,businessLegalForm}={})=>partyKind==='INDIVIDUAL'||businessLegalForm==='SOLE_PROPRIETOR'?'person':'upper';
 export function normalizeTextValue(value,policy){
  if(typeof value!=='string')return value;
- return policy==='upper'?value.toUpperCase():policy==='person'?personMasterName(value):policy==='party'?titleCasePartyBlock(value):policy==='title'?titleCaseWords(value):value;
+ return policy==='upper'?value.toUpperCase():policy==='person'?personMasterName(value):policy==='title'?titleCaseWords(value):value;
 }
 
 // Storage services use the same named-field policy as JSON input.
 export function normalizeTextField(value,key,context={}){
  return normalizeHumanPayload(value,{...context,key});
+}
+
+// Referenced files, address-book copies and dictionary spelling are source-owned.
+export function isSourceTextPayload(path=''){
+ const route=path.split('?')[0];
+ return /^\/system\/text-acronyms(?:\/|$)/.test(route)||/^\/shipping-requests\/presets(?:\/|$)/.test(route)||/^\/(?:work-logs|attendance-entries)\/import(?:-file)?(?:\/|$)/.test(route);
 }

@@ -19349,10 +19349,10 @@ app.post("/onboarding/company-requests", async (req, res) => {
     return res.status(400).json({ ok: false, error: "country must be KR or VN" });
   }
 
-  const companyAddress = resolveOptionalString(
+  const companyAddress = normalizeTextField(resolveOptionalString(
     req.body?.companyAddress ?? req.body?.address,
     null
-  )?.toUpperCase();
+  ),'address');
   if (!companyAddress || companyAddress.length > ONBOARDING_COMPANY_ADDRESS_MAX_LENGTH) {
     return res.status(400).json({
       ok: false,
