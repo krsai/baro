@@ -10,11 +10,14 @@ const labels={
 };
 export default function LocalAiSettings({languageCode}){
  const t=labels[languageCode]||labels.en;
+ const keyLabels=languageCode==='ko'?{copy:'연결 키 복사',copied:'복사 완료',show:'키 표시',hide:'키 숨기기',failed:'복사하지 못했습니다. 키 표시를 누른 뒤 키를 직접 선택해 복사하세요.'}:languageCode==='vi'?{copy:'Sao chép khóa',copied:'Đã sao chép',show:'Hiện khóa',hide:'Ẩn khóa',failed:'Không thể sao chép. Hiện khóa rồi chọn và sao chép trực tiếp.'}:{copy:'Copy connection key',copied:'Copied',show:'Show key',hide:'Hide key',failed:'Could not copy. Show the key, then select and copy it manually.'};
+ const [showKey,setShowKey]=useState(false),[copied,setCopied]=useState(false),[copyError,setCopyError]=useState(false);
+ const copyKey=async()=>{setCopied(false);setCopyError(false);try{await navigator.clipboard.writeText(token);setCopied(true);}catch{setCopyError(true);}};
  const help=languageCode==='ko'?'모든 SaaS 사용 회사에 공통으로 사용하는 NAS AI 연결입니다. 한 번 연결하면 새 비고와 모든 업무 결재의 신청·승인·반려 사유를 한국어·영어·베트남어로 별도 저장합니다. 원문과 회사별 데이터는 보존하며, 신규 가입 회사도 자동 적용됩니다.':languageCode==='vi'?'Một kết nối NAS AI dùng chung cho mọi công ty SaaS, bao gồm công ty mới. Ghi chú và lý do đề nghị/phê duyệt/từ chối mới được lưu riêng bằng tiếng Hàn, Anh và Việt. Giữ nguyên nội dung gốc và phân tách dữ liệu từng công ty.':'One NAS AI connection serves all SaaS companies, including new companies. New remarks and application/approval/rejection reasons for every workflow are stored separately in Korean, English and Vietnamese. Original text and company data isolation are preserved.';
  const [status,setStatus]=useState(null),[token,setToken]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const query='';
  useEffect(()=>{let alive=true;const load=()=>requestJSON('/local-ai/connection'+query,{skipCache:true}).then(value=>{if(alive)setStatus(value);}).catch(err=>{if(alive&&err.status!==403)setError(t.error);});load();const timer=setInterval(load,15000);return()=>{alive=false;clearInterval(timer);};},[query,t.error]);
- const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method});if(result.token)setToken(result.token);if(method==='DELETE')setToken('');setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch{setError(t.error);}finally{setBusy(false);}};
+ const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method});if(result.token){setToken(result.token);setShowKey(false);setCopied(false);setCopyError(false);}if(method==='DELETE'){setToken('');setShowKey(false);setCopied(false);setCopyError(false);}setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch{setError(t.error);}finally{setBusy(false);}};
  if(!status&&!error)return null;
  const connected=status?.enabled&&status.lastSeenAt&&Date.now()-new Date(status.lastSeenAt).getTime()<60000;
  const testLabel=languageCode==='ko'?'연결 번역 시험':languageCode==='vi'?'Thử dịch kết nối':'Test translation';
@@ -41,7 +44,7 @@ export default function LocalAiSettings({languageCode}){
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/retry','POST')}>{t.retry}</Button>
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/test','POST')}>{testLabel}</Button>
   </Stack>
-  {token&&<><TextField label={t.key} type="password" value={token} InputProps={{readOnly:true}} onFocus={event=>event.target.select()}/><Typography variant="caption">{t.secret}</Typography></>}
+  {token&&<><TextField label={t.key} type={showKey?'text':'password'} value={token} InputProps={{readOnly:true}} onFocus={event=>event.target.select()}/><Stack direction="row" spacing={1}><Button disabled={busy} onClick={copyKey}>{copied?keyLabels.copied:keyLabels.copy}</Button><Button disabled={busy} onClick={()=>setShowKey(value=>!value)}>{showKey?keyLabels.hide:keyLabels.show}</Button></Stack>{copyError&&<Alert severity="error">{keyLabels.failed}</Alert>}<Typography variant="caption">{t.secret}</Typography></>}
   {status?.test&&<><Typography variant="subtitle2">{testLabel}: {status.test.status}</Typography>{status.test.translations&&['ko','en','vi'].map(lang=><Typography key={lang} variant="body2">{lang.toUpperCase()}: {status.test.translations[lang]}</Typography>)}</>}
   {status?.enabled&&<><Typography variant="subtitle2">{setupLabel}</Typography>{commands.map((command,index)=><TextField key={index} label={String(index+1)} value={command} multiline InputProps={{readOnly:true}} onFocus={event=>event.target.select()}/>)}</>}
  </Stack></Paper>;

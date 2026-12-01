@@ -16,6 +16,7 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{if(window.clipboardFails)throw new Error('Clipboard unavailable');window.testClipboard=value;}}}));
   await page.route('**/src/utils/apiClient.js*',route=>route.fulfill({contentType:'application/javascript',body:`
 export const API_BASE='https://api.example.test';export const buildQueryString=({orgId})=>'?orgId='+orgId;
 const state={configured:false,counts:[]};export async function requestJSON(path,options={}){
@@ -24,7 +25,7 @@ if(options.method==='POST'&&path.startsWith('/local-ai/connection')){state.confi
 if(options.method==='DELETE')state.enabled=false;
 if(path.startsWith('/local-ai/test')){state.lastSeenAt=new Date().toISOString();state.test={status:'READY',translations:{ko:'운송비 USD 100',en:'Freight USD 100',vi:'Cước USD 100'}};}
 return {...state};}` }));
-  await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification(){},removeNotification(){}});'}));
+  await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification(message){(window.testNotices??=[]).push(message);},removeNotification(){}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useLanguage=()=>({languageCode:'ko'});"}));
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
   await page.route('**/src/components/AppPageContainer.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export default function Page({children}){return children;}'}));
@@ -32,6 +33,17 @@ return {...state};}` }));
   await page.getByRole('button',{name:'연결 키 발급 / 교체'}).click();
   const key=page.getByLabel('NAS 연결 키 (이 화면에서만 표시)');await key.waitFor();assert.equal(await key.getAttribute('type'),'password');
   assert.equal(await key.inputValue(),'a'.repeat(64));
+  await page.getByRole('button',{name:'연결 키 복사',exact:true}).click();
+  await page.getByRole('button',{name:'복사 완료',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.testClipboard),'a'.repeat(64));
+  assert.equal(await key.getAttribute('type'),'password');
+  await page.getByRole('button',{name:'키 표시',exact:true}).click();assert.equal(await key.getAttribute('type'),'text');
+  await page.getByRole('button',{name:'연결 키 발급 / 교체'}).click();
+  assert.equal(await key.getAttribute('type'),'password');
+  await page.evaluate(()=>{window.clipboardFails=true;});
+  await page.getByRole('button',{name:'연결 키 복사',exact:true}).click();
+  await page.waitForFunction(()=>window.testNotices?.includes('복사하지 못했습니다. 키 표시를 누른 뒤 키를 직접 선택해 복사하세요.'));
+  assert.equal(await page.getByRole('button',{name:'복사 완료',exact:true}).count(),0);
   assert.match(await page.getByLabel('1',{exact:true}).inputValue(),/baro-ai-worker:\/config/);
   assert.match(await page.getByLabel('3',{exact:true}).inputValue(),/--network container:ollama/);
   assert.ok(!(await page.getByLabel('3',{exact:true}).inputValue()).includes('a'.repeat(64)));
