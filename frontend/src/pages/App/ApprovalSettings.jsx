@@ -24,6 +24,7 @@ import {approvalSettingsText} from '../../constants/approvalSettings';
 import {emitWorkspaceDataChanged} from '../../utils/workspaceDataEvents';
 import {approvalBandOrderErrors,cleanApprovalBands,invalidApprovalBands} from '../../utils/approvalBands.mjs';
 import {approvalMenuOptions} from '../../utils/approvalMenuOptions';
+import {useNavigationMenu} from '../../context/MenuBlueprintContext';
 
 const keyFor=(menu,operation)=>menu+':'+operation;
 const registrationFor=(menu,operation)=>menu==='BANK_LEDGER'&&operation==='CREATE';
@@ -39,7 +40,7 @@ const dirtyEntry=entry=>Boolean(entry?.form&&JSON.stringify(entry.form)!==entry.
 
 export default function ApprovalSettings({systemDefaults=false}){const {activeOrgId}=useAuth();return <CompanyApprovalSettings key={String(systemDefaults)+activeOrgId} activeOrgId={activeOrgId} systemDefaults={systemDefaults}/>;}
 function CompanyApprovalSettings({activeOrgId,systemDefaults}){
- const authState=useAuth(),availableMenus=approvalMenuOptions(authState,systemDefaults);
+ const authState=useAuth(),navigation=useNavigationMenu(),availableMenus=approvalMenuOptions(authState,systemDefaults,navigation);
  const location=useLocation();
  const {languageCode}=useLanguage(),{showNotification}=useAppActions();
  const t=approvalSettingsText[languageCode]||approvalSettingsText.en,subject=approvalSubjectText[languageCode]||approvalSubjectText.en,actionText=changeApprovalText[languageCode]||changeApprovalText.en,messages=approvalRuleText[languageCode]||approvalRuleText.en;

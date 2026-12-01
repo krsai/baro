@@ -9,7 +9,7 @@ import usePendingApprovals from '../hooks/usePendingApprovals';
 import { PageNamingProvider } from '../context/PageNamingContext';
 import { applyPageMenuNames, resolvePageNaming } from '../utils/pageNaming.mjs';
 import { ManagementPeriodProvider } from '../context/ManagementPeriodContext';
-import { MenuBlueprintContext } from '../context/MenuBlueprintContext';
+import { MenuBlueprintContext, NavigationMenuContext } from '../context/MenuBlueprintContext';
 import {companyMenuBlueprint,filterVisibleCompanyMenu} from '../utils/companyMenuContract.mjs';
 import { organizeSystemMenu, findMenuGroupForPath } from '../utils/systemMenuLayout.mjs';
 import WorkspaceDialogScope from '../components/WorkspaceDialogScope';
@@ -1781,7 +1781,7 @@ const MainLayout = () => {
   );
 
   return (
-    <MenuBlueprintContext.Provider value={accessPolicyMenuBlueprint}><ManagementPeriodProvider><Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden', bgcolor: 'background.default' }}>
+    <MenuBlueprintContext.Provider value={accessPolicyMenuBlueprint}><NavigationMenuContext.Provider value={menuItems}><ManagementPeriodProvider><Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden', bgcolor: 'background.default' }}>
       {/* Header */}
       <AppBar ref={appBarRef} position="fixed" sx={{ zIndex: 1201, bgcolor: 'white', color: 'text.primary' }}>
         <Toolbar
@@ -1995,7 +1995,7 @@ const MainLayout = () => {
           )}
         </Box>
       </Box>
-    </Box></ManagementPeriodProvider></MenuBlueprintContext.Provider>
+    </Box></ManagementPeriodProvider></NavigationMenuContext.Provider></MenuBlueprintContext.Provider>
   );
 };
 
