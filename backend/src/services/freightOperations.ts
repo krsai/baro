@@ -9,6 +9,7 @@ import {assertShippingEnglishData} from './shippingEnglish';
 import {shippingCargo,validateOogTransition} from './shippingCargo';
 import {generalCustomerFields,shippingGeneralCustomer,SHIPPING_GENERAL_CUSTOMER_CODE,SHIPPING_GENERAL_CUSTOMER_NAMES} from './shippingGeneralCustomer';
 import {shippingRouteFields} from './shippingRoute';
+import {shippingServicePlan} from './shippingServicePlan';
 import {shippingPortFields,validateShippingPorts} from './shippingPorts';
 import {registerJobRoutes} from './freightJobs';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
@@ -125,6 +126,8 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
   await scopedParty(tx,orgId,d.pickupPartyId);data.pickupPartyId=d.pickupPartyId;
  }
  data.incotermsPlace=optional(d.incotermsPlace,200);
+ if(d.servicePlan!==undefined)data.servicePlan=shippingServicePlan(d.servicePlan,previous?.servicePlan);
+ else if(previous?.servicePlan!==undefined)data.servicePlan=previous.servicePlan;
  const shipmentType=member(d.shipmentType||(mode==='SEA'?'FCL':mode==='AIR'?'AIR':'ROAD'),['FCL','LCL','AIR','ROAD']);
  if((['FCL','LCL'].includes(shipmentType)?'SEA':shipmentType)!==mode)fail('FREIGHT_INVALID_INPUT');
  for(const key of ['pickupRequired','dangerousGoods'])if(d[key]!==undefined&&typeof d[key]!=='boolean')fail('FREIGHT_INVALID_INPUT');
