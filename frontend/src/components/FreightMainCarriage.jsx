@@ -2,6 +2,7 @@ import React from 'react';
 import {Box,Typography} from '@mui/material';
 import Ship from '@mui/icons-material/DirectionsBoatOutlined';
 import Plane from '@mui/icons-material/FlightTakeoffOutlined';
+import Truck from '@mui/icons-material/LocalShippingOutlined';
 import {mainCarriagePayer} from '../utils/shippingIncoterms.mjs';
 import {mainCarriageScope} from '../utils/shippingRoute.mjs';
 
@@ -17,6 +18,8 @@ const confirmedLabels={
  vi:{INCLUDED:'Sau tiếp nhận · Có quyết toán',EXCLUDED:'Sau tiếp nhận · Không quyết toán',PARTIAL:'Sau tiếp nhận · Quyết toán một phần',UNCONFIRMED:'Sau tiếp nhận · Chưa rõ phạm vi quyết toán'}
 };
 
+const roadLabels={ko:'트럭 운송',en:'Road freight',vi:'Vận tải đường bộ'};
+
 export default function FreightMainCarriage({mode,service,incoterms,namedPlace,scope,pickup,languageCode,internalSettlement,confirmedCoverage,inDiagram=false}){
  const settlement=mainCarriageScope(mode,service,scope,pickup);
  if(!settlement)return null;
@@ -25,14 +28,14 @@ export default function FreightMainCarriage({mode,service,incoterms,namedPlace,s
  const term=[incoterms,namedPlace].filter(Boolean).join(' ');
  const payerText=payer?[term,t.term,t[payer]].join(' '):[incoterms,t.unknown].filter(Boolean).join(' · ');
  const confirmed=(confirmedLabels[languageCode]||confirmedLabels.en)[confirmedCoverage];
- const Icon=mode==='SEA'?Ship:Plane;
+ const Icon=mode==='SEA'?Ship:mode==='ROAD'?Truck:Plane;
  return <Box data-main-carriage={mode} sx={{
   minWidth:0,mt:inDiagram ? .5 : 0,py:.625,display:'flex',alignItems:'center',
   justifyContent:inDiagram?'center':'flex-start',flexWrap:'wrap',columnGap:1,rowGap:.25
  }}>
   <Box sx={{display:'inline-flex',alignItems:'center',gap:.625}}>
    {!inDiagram&&<Icon sx={{fontSize:18,color:'primary.main'}}/>}
-   <Typography variant="body2" fontWeight={650}>{t[service==='EXPRESS'?'EXPRESS':mode]}</Typography>
+   <Typography variant="body2" fontWeight={650}>{mode==='ROAD'?(roadLabels[languageCode]||roadLabels.en):t[service==='EXPRESS'?'EXPRESS':mode]}</Typography>
   </Box>
   <Typography variant="caption" data-settlement-scope={settlement} sx={{
    px:.75,py:.125,borderRadius:1,lineHeight:1.5,fontWeight:600,

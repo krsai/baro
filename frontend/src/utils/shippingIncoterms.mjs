@@ -14,7 +14,7 @@ export function incotermsForMode(mode) {
 }
 
 export function mainCarriagePayer(term, mode) {
-  if (mode !== 'SEA' && mode !== 'AIR') return null;
+  if (!['SEA', 'AIR', 'ROAD'].includes(mode)) return null;
   if (!incotermsForMode(mode).includes(term)) return null;
   return mainCarriageCost[term];
 }

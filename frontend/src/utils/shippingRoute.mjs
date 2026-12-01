@@ -3,12 +3,12 @@ export function effectivePickup(stops, confirmedOrigin) {
  return confirmedOrigin??stops?.find(stop=>stop.pickup==='CUSTOMER_DELIVERS');
 }
 export function mainCarriageScope(mode, service, scope, pickup=effectivePickup(scope?.stops)) {
- if(mode!=='SEA'&&mode!=='AIR')return null;
+ if(!['SEA','AIR','ROAD'].includes(mode))return null;
  const nodes=routeNodes(mode,service);
  const start=nodes.indexOf(scope?.start), end=nodes.indexOf(scope?.end);
  if(start<0||end<=start)return 'UNCONFIRMED';
- // Express records the two doors and has no airport anchors for an intermediate pickup.
- const express=service==='EXPRESS';
+ // Door-only routes have no terminal anchors for an intermediate pickup.
+ const express=service==='EXPRESS'||mode==='ROAD';
  const first=nodes.indexOf(express?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
  if(start>first||end<=first)return 'EXCLUDED';
  if(!pickup)return 'INCLUDED';

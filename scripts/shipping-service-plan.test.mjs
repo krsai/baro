@@ -6,7 +6,7 @@ import {incotermsForMode, mainCarriagePayer} from '../frontend/src/utils/shippin
 import {mainCarriageScope} from '../frontend/src/utils/shippingRoute.mjs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url),{shippingServicePlan}=require('../backend/dist/services/shippingServicePlan'),{saveFreight}=require('../backend/dist/services/freightOperations'),{transportSnapshot}=require('../backend/dist/services/transportExchange');
-test('main carriage shows the Incoterms cost bearer only for applicable sea and air rules',()=>{
+test('main carriage shows the Incoterms cost bearer for each applicable transport mode',()=>{
  const buyer=['EXW','FCA','FAS','FOB'];
  const seller=['CFR','CIF','CPT','CIP','DAP','DPU','DDP'];
  assert.deepEqual(incotermsForMode('SEA'),[...buyer,...seller]);
@@ -18,7 +18,8 @@ test('main carriage shows the Incoterms cost bearer only for applicable sea and 
  for(const term of multimodal)assert.equal(mainCarriagePayer(term,'AIR'),mainCarriagePayer(term,'SEA'));
  for(const term of ['FAS','FOB','CFR','CIF'])assert.equal(mainCarriagePayer(term,'AIR'),null);
  for(const term of ['',null,'DAT','toString'])assert.equal(mainCarriagePayer(term,'SEA'),null);
- assert.equal(mainCarriagePayer('CPT','ROAD'),null);
+ for(const term of multimodal)assert.equal(mainCarriagePayer(term,'ROAD'),mainCarriagePayer(term,'SEA'));
+ for(const term of ['FAS','FOB','CFR','CIF'])assert.equal(mainCarriagePayer(term,'ROAD'),null);
 });
 test('main freight settlement follows the route and the actual pickup boundary',()=>{
  const doorToDoor={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
@@ -37,7 +38,9 @@ test('main freight settlement follows the route and the actual pickup boundary',
  }
  assert.equal(mainCarriageScope('AIR','EXPRESS',doorToDoor),'INCLUDED');
  assert.equal(mainCarriageScope('AIR','EXPRESS',doorToDoor,{after:'ORIGIN_DOOR'}),'UNCONFIRMED');
- assert.equal(mainCarriageScope('ROAD','GENERAL',doorToDoor),null);
+ assert.equal(mainCarriageScope('ROAD','GENERAL',doorToDoor),'INCLUDED');
+ assert.equal(mainCarriageScope('ROAD','GENERAL',doorToDoor,{after:'ORIGIN_DOOR'}),'UNCONFIRMED');
+ assert.equal(mainCarriageScope('ROAD','GENERAL',{}),'UNCONFIRMED');
 });
 test('requested intermediate stops preserve the order of packing and CFS within the selected route',()=>{
  const stop={id:'pack',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:''};

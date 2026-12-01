@@ -3,6 +3,7 @@ import {Box,ButtonBase,Tooltip,Slider,Stack,Typography} from '@mui/material';
 import Warehouse from '@mui/icons-material/WarehouseOutlined';
 import Anchor from '@mui/icons-material/AnchorOutlined';
 import Ship from '@mui/icons-material/DirectionsBoatOutlined';
+import Truck from '@mui/icons-material/LocalShippingOutlined';
 import FreightRouteStops from './FreightRouteStops';
 import FreightMainCarriage from './FreightMainCarriage';
 import Flight from '@mui/icons-material/FlightTakeoffOutlined';
@@ -68,8 +69,8 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
  const stops=value.stops||[];
  const pickupStop=effectivePickup(stops);
  const mainScope=mainCarriageScope(mode,service,value,pickupStop);
- const mainIndex=nodes.indexOf(service==='EXPRESS'?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
- const MainIcon=mode==='SEA'?Ship:Flight;
+ const mainIndex=nodes.indexOf(mode==='ROAD'||service==='EXPRESS'?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
+ const MainIcon=mode==='SEA'?Ship:mode==='ROAD'?Truck:Flight;
  const firstCaption=pickupStop?.id?t.departure:t.pickup;
  return <Stack spacing={1.5} data-testid="freight-route-scope">
   {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
@@ -98,7 +99,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
        position:'absolute',pointerEvents:'none',left:(index/last*100)+'%',width:(100/last)+'%',top:'50%',
        height:12,transform:'translateY(-50%)',display:'grid',placeItems:'center',
        color:mainScope==='INCLUDED'||mainScope==='PARTIAL'?'primary.main':'text.secondary',
-       '&::before':{content:'""',position:'absolute',inset:'0 14px',borderBottom:'1px solid',
+       '&::before':{content:'""',position:'absolute',inset:0,borderBottom:'1px solid',
         borderBottomStyle:mainScope==='INCLUDED'?'solid':'dashed',borderInline:'1px solid',borderColor:'currentColor',opacity:.65}
       }}>
        <Box data-main-carriage-marker={mode} sx={{
@@ -112,8 +113,12 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
    <Box sx={{display:'grid',gridTemplateColumns:'var(--route-columns)',textAlign:'center',minHeight:20}}>
     {valid&&[[start,firstCaption],[end,t.delivery]].map(([i,title])=><Typography key={title} data-route-caption variant="caption" sx={{gridColumn:2*i+1,gridRow:1,lineHeight:1.4,fontWeight:600}}>{title}</Typography>)}
    </Box>
-   <FreightMainCarriage inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}
-    languageCode={languageCode} confirmedCoverage={readOnly?confirmedCoverage:undefined}/>
+   <Box data-main-carriage-lane sx={{display:'grid',gridTemplateColumns:'var(--route-columns)'}}>
+    <Box data-main-carriage-label-span sx={{gridColumn:`${2*mainIndex+1} / ${2*mainIndex+4}`,minWidth:0}}>
+     <FreightMainCarriage inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}
+      languageCode={languageCode} confirmedCoverage={readOnly?confirmedCoverage:undefined}/>
+    </Box>
+   </Box>
    </>}>
     {nodes.map((node,index)=>{
      const included=active(index),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
