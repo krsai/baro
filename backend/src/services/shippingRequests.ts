@@ -1,3 +1,4 @@
+import {confirmedHandover} from './confirmedHandover';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingChargeLines} from './shippingChargeLines';
 import {isDeepStrictEqual} from 'node:util';
@@ -63,7 +64,7 @@ export async function listShippingRequesters(db:any,orgId:number,actorId:number)
 export async function readShippingRequest(db:any,orgId:number,actorId:number,id:string){
  await actor(db,orgId,actorId);const row=await memberJob(db,orgId,id);
  if(row.orgId===orgId)return {...row,events:await db.$queryRawUnsafe('SELECT version,action,"actorOrgId","actorId","createdAt" FROM "ShippingRequestEvent" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY version',id,orgId)};
- return {...projection(row),documents:await db.$queryRawUnsafe('SELECT id,snapshot,"createdAt" FROM "ShippingDocumentShare" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY "createdAt",id',id,row.orgId)};
+ return {...projection(row),confirmedHandover:confirmedHandover(row.data?.workDetails?.confirmedHandover||{}),documents:await db.$queryRawUnsafe('SELECT id,snapshot,"createdAt" FROM "ShippingDocumentShare" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY "createdAt",id',id,row.orgId)};
 }
 export async function shareShippingDocument(db:any,orgId:number,actorId:number,id:string,input:any){
  if(typeof input.documentId!=='string'||Object.keys(input).some(key=>key!=='documentId'))fail('SHIPPING_INVALID');

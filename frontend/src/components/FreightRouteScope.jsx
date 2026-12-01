@@ -1,5 +1,5 @@
 import React from 'react';
-import {Box,ButtonBase,Tooltip,Checkbox,FormControlLabel,MenuItem,Slider,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,ButtonBase,Tooltip,Checkbox,FormControlLabel,MenuItem,Slider,Stack,TextField,Typography} from '@mui/material';
 import Warehouse from '@mui/icons-material/WarehouseOutlined';
 import Anchor from '@mui/icons-material/AnchorOutlined';
 import Flight from '@mui/icons-material/FlightTakeoffOutlined';
@@ -9,12 +9,13 @@ import {routeNodes,routeScopeText} from '../constants/freightRouteScope';
 import {servicePlanText} from '../constants/shippingServicePlan';
 
 const copy={
- ko:{drag:'양쪽 손잡이로 의뢰 구간 선택',options:'터미널·통관 옵션',pickup:'인수 지점',delivery:'인도 지점',fees:'터미널 비용 정산 의뢰',yes:'의뢰에 포함',no:'의뢰에서 제외',facility:'터미널 유형',packing:'포장 요청',place:'별도 포장 장소 (선택)',sea:'해상 운송',air:'항공 운송'},
- en:{drag:'Drag the handles to select the route',options:'Terminal and customs options',pickup:'Receive at',delivery:'Deliver to',fees:'Request terminal charge settlement',yes:'Requested',no:'Excluded',facility:'Terminal type',packing:'Request packing',place:'Separate packing location (optional)',sea:'Ocean freight',air:'Air freight'},
- vi:{drag:'Kéo hai đầu để chọn chặng',options:'Tùy chọn cảng và hải quan',pickup:'Điểm nhận',delivery:'Điểm giao',fees:'Quyết toán phí cảng',yes:'Có yêu cầu',no:'Không yêu cầu',facility:'Loại kho bãi',packing:'Yêu cầu đóng gói',place:'Địa điểm đóng gói riêng (tùy chọn)',sea:'Vận tải biển',air:'Vận tải hàng không'}
+ ko:{later:'접수 후 지정 가능',drag:'양쪽 손잡이로 의뢰 구간 선택',options:'요청 추가',pickup:'인수 지점',delivery:'인도 지점',fees:'터미널 비용 정산 의뢰',yes:'의뢰에 포함',no:'의뢰에서 제외',facility:'터미널 유형',packing:'포장 요청',place:'별도 포장 장소 (선택)',sea:'해상 운송',air:'항공 운송'},
+ en:{later:'Can be set after booking',drag:'Drag the handles to select the route',options:'Add request',pickup:'Receive at',delivery:'Deliver to',fees:'Request terminal charge settlement',yes:'Requested',no:'Excluded',facility:'Terminal type',packing:'Request packing',place:'Separate packing location (optional)',sea:'Ocean freight',air:'Air freight'},
+ vi:{later:'Có thể bổ sung sau',drag:'Kéo hai đầu để chọn chặng',options:'Thêm yêu cầu',pickup:'Điểm nhận',delivery:'Điểm giao',fees:'Quyết toán phí cảng',yes:'Có yêu cầu',no:'Không yêu cầu',facility:'Loại kho bãi',packing:'Yêu cầu đóng gói',place:'Địa điểm đóng gói riêng (tùy chọn)',sea:'Vận tải biển',air:'Vận tải hàng không'}
 };
 
 export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},completed={},onNodeClick,details={}}){
+ const [openNode,setOpenNode]=React.useState(null);
  const value=scope||{};
  const t=copy[languageCode]||copy.en,r=routeScopeText[languageCode]||routeScopeText.en,s=servicePlanText[languageCode]||servicePlanText.en;
  const nodes=routeNodes(mode,service),start=nodes.indexOf(value.start),end=nodes.indexOf(value.end);
@@ -38,6 +39,11 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
  const active=index=>valid&&index>=start&&index<=end;
  const edits=!(readOnly||disabled);
  const requestState=key=>key==='INCLUDED'?t.yes:key==='EXCLUDED'?t.no:s.UNCONFIRMED;
+ const extras=node=>{
+  const side=node==='ORIGIN_TERMINAL'?'origin':'destination';
+  return [value[side+'Facility'],value[side+'Fees']&&t.fees+' · '+requestState(value[side+'Fees']),value[side+'Customs']&&(side==='origin'?s.exportCustoms:s.importCustoms)+' · '+requestState(value[side+'Customs'])].filter(Boolean);
+ };
+ const summary=valid?[[locations[nodes[start]]||label(nodes[start]),locations[nodes[end]]||label(nodes[end])].join(' → '),...nodes.filter((node,i)=>terminal(node)&&active(i)).flatMap(node=>extras(node).map(item=>label(node)+' '+item)),value.packing&&t.packing].filter(Boolean).join('  ·  '):'';
  return <Stack spacing={1.5} data-testid="freight-route-scope">
   {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
   <Box sx={{px:{xs:0,sm:2}}}>
@@ -46,25 +52,25 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      const included=active(index),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
      const detail=details[node]||{},entered=completed[node]??Boolean(locations[node]);
      const info=readOnly?[detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n'):'';
-     return <Tooltip key={node} describeChild title={info}>
+     return <Stack key={node} sx={{minWidth:0,border:1,borderColor:included?'primary.main':'divider',borderRadius:1.5,bgcolor:included?'action.selected':'background.default',overflow:'hidden'}}><Tooltip describeChild title={info}>
       <Box component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={entered}
        aria-label={onNodeClick?label(node):undefined} tabIndex={!onNodeClick&&info?0:undefined}
        disabled={onNodeClick?(!edits||!included):undefined} onClick={onNodeClick?()=>onNodeClick(node):undefined}
-       sx={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',gap:.5,p:{xs:.5,sm:1.5},minHeight:120,minWidth:0,textAlign:'center',border:1,borderRadius:1.5,borderColor:included?'primary.main':'divider',bgcolor:included?'action.selected':'background.default',opacity:included?1:.45,overflowWrap:'anywhere','&:focus-visible':{outline:'2px solid',outlineColor:'primary.main'}}}>
+       sx={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',gap:.5,p:{xs:.5,sm:1.5},flex:1,minHeight:106,minWidth:0,textAlign:'center',opacity:included?1:.45,overflowWrap:'anywhere','&:focus-visible':{outline:'2px solid',outlineColor:'primary.main'}}}>
        <Icon color={included?'primary':'disabled'}/>
        <Typography variant="caption" fontWeight={600}>{label(node)}</Typography>
        {included&&<>
-        <Stack direction="row" alignItems="center" gap={.5}>{entered&&<CheckCircleOutline color="success" fontSize="small"/>}<Typography variant="caption" color={entered?'success.main':'text.secondary'}>{entered?r.entered:r.notEntered}</Typography></Stack>
+        <Stack direction="row" alignItems="center" gap={.5}>{entered&&<CheckCircleOutline color="success" fontSize="small"/>}<Typography variant="caption" color={entered?'success.main':'text.secondary'}>{entered?r.entered:index===start||index===end?r.notEntered:t.later}</Typography></Stack>
         <Typography variant="caption">{locations[node]||(readOnly?'—':r.clickLocation)}</Typography>
        </>}
       </Box>
-     </Tooltip>;
+     </Tooltip>{included&&terminal(node)&&(!readOnly||extras(node).length>0||value[node=== 'ORIGIN_TERMINAL'?'originPayer':'destinationPayer'])&&<Button size="small" data-request-options={node} aria-expanded={openNode===node} disabled={disabled&&!readOnly} onClick={()=>setOpenNode(openNode===node?null:node)} sx={{textTransform:'none',borderRadius:0,borderTop:1,borderColor:'divider'}}>{extras(node).length?extras(node).join(' · '):'+ '+t.options}</Button>}</Stack>;
     })}
    </Box>
-   <Box data-route-track sx={{position:'relative',mx:(50/nodes.length)+'%',mt:1,mb:3}}>
+   <Box data-route-track sx={{position:'relative',mx:(50/nodes.length)+'%',mt:1,mb:0}}>
      <Slider min={0} max={last} step={1} marks disableSwap
       disabled={!edits||last===1} value={valid?[start,end]:[0,last]}
-      valueLabelDisplay="on" valueLabelFormat={(_,thumb)=>thumb===0?t.pickup:t.delivery}
+      valueLabelDisplay="off"
       getAriaLabel={thumb=>thumb===0?t.pickup:t.delivery} getAriaValueText={pos=>label(nodes[pos])}
       onChange={(_,range)=>{if(range[0]<range[1])change({start:nodes[range[0]],end:nodes[range[1]]});}}
       sx={{
@@ -76,21 +82,19 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
         '&::before':{width:7,height:10,borderInline:'2px solid',borderColor:'primary.contrastText',borderRadius:0,boxShadow:'none'},
         '&::after':{width:44,height:44}
        },
-       '& .MuiSlider-valueLabel':{
-        top:'100%',transform:'translateY(2px)',background:'transparent',color:'text.primary',
-        fontSize:11,fontWeight:700,whiteSpace:'nowrap',padding:0,'&::before':{display:'none'}
-       },
        '&.Mui-disabled':{color:'primary.main'}
       }}/>
-     {last===3&&active(1)&&active(2)&&<Typography variant="caption" sx={{position:'absolute',left:'50%',top:'100%',transform:'translateX(-50%)',color:'primary.main',pointerEvents:'none',whiteSpace:'nowrap'}}>{mode==='SEA'?t.sea:t.air}</Typography>}
      {nodes.slice(0,last).map((node,index)=><Box key={node} component="svg" data-route-direction aria-hidden="true" viewBox="0 0 16 16" sx={{position:'absolute',pointerEvents:'none',left:((index+.5)/last*100)+'%',top:'50%',transform:'translate(-50%,-50%)',width:24,height:24,color:active(index)&&active(index+1)?'primary.main':'divider'}}><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></Box>)}
    </Box>
+   <Box sx={{display:'grid',gridTemplateColumns:'repeat('+nodes.length+',minmax(0,1fr))',textAlign:'center',minHeight:20}}>
+    {valid&&[[start,t.pickup],[end,t.delivery]].map(([i,title])=><Typography key={title} data-route-caption variant="caption" sx={{gridColumn:i+1,gridRow:1,lineHeight:1.4,fontWeight:600}}>{title}</Typography>)}
+   </Box>
+   {summary&&<Typography variant="body2" data-route-summary sx={{mt:1,overflowWrap:'anywhere'}}>{summary}{last===3&&active(1)&&active(2)?' · '+(mode==='SEA'?t.sea:t.air):''}</Typography>}
   </Box>
   <Stack direction={{xs:'column',sm:'row'}} gap={2}>
-   {nodes.filter((node,index)=>terminal(node)&&active(index)).map(node=>{
+   {nodes.filter((node,index)=>terminal(node)&&active(index)&&node===openNode).map(node=>{
     const side=node==='ORIGIN_TERMINAL'?'origin':'destination';
-    return <Box key={node} component="details" data-terminal-options={node} sx={{flex:1,minWidth:0,'& summary':{cursor:'pointer',fontSize:12,color:'text.secondary'}}}>
-       <summary>{[label(node),t.options,value[side+'Fees']&&t.fees+' '+requestState(value[side+'Fees']),value[side+'Facility']].filter(Boolean).join(' · ')}</summary>
+    return <Box key={node} data-terminal-options={node} sx={{flex:1,minWidth:0,'& summary':{cursor:'pointer',fontSize:12,color:'text.secondary'}}}>
        <Stack spacing={1.5} mt={1.5}>
         {select(side+'Fees',t.fees,['','INCLUDED','EXCLUDED'],requestState)}
         {mode==='SEA'&&select(side+'Facility',t.facility,['','CY','CFS'],key=>key||s.UNCONFIRMED)}

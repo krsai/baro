@@ -9,7 +9,10 @@ export function shippingRouteFields(data:any,mode:string){
  const locations:any={};
  for(const node of storedNodes)if(data.routeLocations[node]!==undefined){const v=data.routeLocations[node];if(typeof v!=='string'||v.length>160)fail();locations[node]=v.trim();}
  const start=nodes.indexOf(data.workScope?.start),end=nodes.indexOf(data.workScope?.end);if(start<0||end<=start)fail();
- for(const node of nodes.slice(start,end+1))if(!locations[node]||(mode==='SEA'&&node.endsWith('TERMINAL')&&!data[node==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']))fail();
+ for(const node of [nodes[start]!,nodes[end]!])if(!locations[node]||(mode==='SEA'&&node.endsWith('TERMINAL')&&!data[node==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']))fail();
+ if(mode==='SEA')for(const [node,key] of [['ORIGIN_TERMINAL','originPortCode'],['DESTINATION_TERMINAL','destinationPortCode']] as const){
+  if(nodes.slice(start,end+1).includes(node)&&Boolean(locations[node])!==Boolean(data[key]))fail();
+ }
  const details:any={};
  if(data.routeLocationDetails!==undefined){
   if(!data.routeLocationDetails||typeof data.routeLocationDetails!=='object'||Array.isArray(data.routeLocationDetails))fail();

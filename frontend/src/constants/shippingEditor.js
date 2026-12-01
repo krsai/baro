@@ -28,9 +28,9 @@ Object.assign(shippingEditorText.ko,{locationSearch:'장소 검색',ports:'항�
 Object.assign(shippingEditorText.en,{locationSearch:'Location search',ports:'Ports',savedAddresses:'Saved addresses',savedAddress:'Address',portCode:'UN/LOCODE',portName:'Port name',country:'Country',portSource:'UNECE UN/LOCODE 2025-1 · Maritime locations',refineSearch:'More results available. Refine by port name, code or country.',loading:'Loading...',containerSpec:'Container specification',reorder:'Reorder row',hsCode:'HS CODE (optional)',dgClass:'CLASS',unNumber:'UN number',booking:'Booking quantity',sea:'Sea',air:'Air',road:'Trucking',shipment:'Shipment type'});
 Object.assign(shippingEditorText.vi,{locationSearch:'Tìm địa điểm',ports:'Cảng biển',savedAddresses:'Địa chỉ đã lưu',savedAddress:'Địa chỉ',portCode:'UN/LOCODE',portName:'Tên cảng',country:'Quốc gia',portSource:'UNECE UN/LOCODE 2025-1 · Địa điểm cảng biển',refineSearch:'Còn nhiều kết quả. Tìm theo tên cảng, mã hoặc quốc gia.',loading:'Đang tải...',containerSpec:'Quy cách container',reorder:'Đổi thứ tự dòng',hsCode:'HS CODE (tùy chọn)',dgClass:'CLASS',unNumber:'Số UN',booking:'Số lượng đặt chỗ',sea:'Đường biển',air:'Hàng không',road:'Vận tải đường bộ',shipment:'Loại lô hàng'});
 
-Object.assign(shippingEditorText.ko,{applyLocation:"주소 적용",routeRequired:"선택한 구간의 각 지점을 눌러 주소나 항만을 입력해 주세요."});
-Object.assign(shippingEditorText.en,{applyLocation:"Apply address",routeRequired:"Click each stop in the selected route to enter its address or port."});
-Object.assign(shippingEditorText.vi,{applyLocation:"Áp dụng địa chỉ",routeRequired:"Nhấn từng điểm trong tuyến đã chọn để nhập địa chỉ hoặc cảng."});
+Object.assign(shippingEditorText.ko,{applyLocation:"주소 적용",routeRequired:"인수·인도 지점을 눌러 장소를 입력해 주세요. 중간 항구·공항은 나중에 정할 수 있습니다."});
+Object.assign(shippingEditorText.en,{applyLocation:"Apply address",routeRequired:"Enter the pickup and delivery locations. Intermediate ports or airports can be decided later."});
+Object.assign(shippingEditorText.vi,{applyLocation:"Áp dụng địa chỉ",routeRequired:"Nhập điểm nhận và điểm giao. Có thể xác định cảng trung gian sau."});
 
 Object.assign(shippingEditorText.ko,{seaFcl:"해상 FCL",seaLcl:"해상 LCL"});
 Object.assign(shippingEditorText.en,{seaFcl:"Sea FCL",seaLcl:"Sea LCL"});

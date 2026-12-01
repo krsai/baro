@@ -25,11 +25,12 @@ try{
   await slider.scrollIntoViewIfNeeded();
   const thumbs=slider.locator('.MuiSlider-thumb');
   assert.equal(await thumbs.count(),2);
-  for(const thumb of await thumbs.all()){
-   const label=thumb.locator('.MuiSlider-valueLabel');
+  for(const [index,thumb] of (await thumbs.all()).entries()){
+   const label=panel.locator('[data-route-caption]').nth(index);
    assert.equal(await label.isVisible(),true);
    assert.equal(await label.innerText(),await thumb.getByRole('slider').getAttribute('aria-label'));
    assert.ok((await thumb.boundingBox()).width>=28);
+   const bounds=await label.boundingBox();assert.ok(bounds.y>=(await thumb.boundingBox()).y+(await thumb.boundingBox()).height-1);
   }
   const drag=async(from,to)=>{
    await slider.scrollIntoViewIfNeeded();
@@ -49,7 +50,7 @@ try{
   await panel.getByRole('slider').last().press('ArrowLeft');
   const destination=panel.locator('[data-terminal-options=DESTINATION_TERMINAL]');
   const choose=async(control,index)=>{if(touch)await control.tap();else await control.click();await page.getByRole('option').nth(index).click();};
-  await destination.locator('summary').click();
+  await panel.locator('[data-request-options=DESTINATION_TERMINAL]').click();
   await choose(destination.getByRole('combobox').nth(0),1);
   await choose(destination.getByRole('combobox').nth(1),2);
   await choose(destination.getByRole('combobox').nth(2),2);

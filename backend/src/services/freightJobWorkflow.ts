@@ -1,3 +1,4 @@
+import {confirmedHandover} from './confirmedHandover';
 import {assignJobStagePartners,jobStagePartners,partnerStages} from './jobStagePartners';
 import {shippingTrucks} from './shippingTrucks';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
@@ -22,13 +23,14 @@ const writable=(row:any)=>{if(row.receiptStatus!=='ACCEPTED'||row.status==='CANC
 // Operational edits never resubmit or revalidate the customer's request form.
 export async function saveJobOperationDetails(db:any,orgId:number,actorId:number,id:string,input:any){
  await freightForwarder(db,orgId,actorId);
- const keys=['stagePartners','customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks'];
+ const keys=['confirmedHandover','stagePartners','customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks'];
  if(!input||Object.keys(input).some(key=>!['version','requestId','fields'].includes(key))||!Number.isSafeInteger(input.version)||typeof input.requestId!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.requestId)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)||!Object.keys(input.fields).length||Object.keys(input.fields).some(key=>!keys.includes(key)))fail('FREIGHT_INVALID_INPUT');
  const fields:any={};
  for(const key of keys)if(Object.hasOwn(input.fields,key)){
   const value=input.fields[key];
   if(key==='customerId'){if(!Number.isSafeInteger(value)||value<=0)fail('FREIGHT_INVALID_INPUT');fields[key]=value;}
   else if(key==='assigneeId'){if(value!==null&&(!Number.isSafeInteger(value)||value<=0))fail('FREIGHT_INVALID_INPUT');fields[key]=value;}
+  else if(key==='confirmedHandover')fields[key]=confirmedHandover(value);
   else if(key==='stagePartners'){
    if(!value||Array.isArray(value)||typeof value!=='object'||Object.entries(value).some(([stage,id])=>!partnerStages.includes(stage as any)||!Number.isSafeInteger(id)||Number(id)<=0))fail('FREIGHT_INVALID_INPUT');
    fields.stagePartners=value;
@@ -67,7 +69,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   }
   const customer=fields.customerId!==undefined&&fields.customerId!==row.customerId?await scopedParty(tx,orgId,fields.customerId):null;
   if(customer?.isShippingGeneralCustomer)fail('FREIGHT_INVALID_INPUT');
-  const working=Object.fromEntries(Object.entries(fields).filter(([key])=>Object.hasOwn(workFieldLimits,key)||key==='containers'||key==='packages'||key==='trucks'));
+  const working=Object.fromEntries(Object.entries(fields).filter(([key])=>Object.hasOwn(workFieldLimits,key)||key==='confirmedHandover'||key==='containers'||key==='packages'||key==='trucks'));
   if(Object.hasOwn(fields,'cbm')&&!Object.hasOwn(fields,'cbmFormula')&&shippingWorkData(row.data).cbmFormula)working.cbmFormula='';
   const base=Object.fromEntries(Object.entries(fields).filter(([key])=>!Object.hasOwn(working,key)&&key!=='customerId'&&key!=='stagePartners'));
   const data={...row.data,...base,...(customer?{customer,generalCustomer:false,...(!row.data.billTo||row.data.billTo===row.data.customer?.name?{billTo:customer.name}:{})}:{}),...(Object.keys(working).length?{workDetails:{...row.data.workDetails,...working}}:{}),operationEdit:{id:input.requestId,hash:requestHash}};

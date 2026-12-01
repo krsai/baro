@@ -39,6 +39,8 @@ test('official worldwide port catalogue, literal search, real FK persistence, is
   assert.equal(job.requestSnapshot.data.dgClass,'3');assert.equal(job.requestSnapshot.data.originPortCode,'VNHPH');
   const stops={ORIGIN_DOOR:'Hanoi factory',ORIGIN_TERMINAL:'Hai Phong (VNHPH)',DESTINATION_TERMINAL:'Busan (KRPUS)',DESTINATION_DOOR:'Busan warehouse'};
   const fullData={...data,workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:stops,routeLocationDetails:{ORIGIN_TERMINAL:{label:'Lach Huyen',contactName:'',phone:''},DESTINATION_TERMINAL:{label:'',contactName:'',phone:''}}};
+  const doorRequest=await saveFreight(db,s.company.id,s.people.admin.id,'jobs',{clientKey:randomUUID(),mode:'SEA',customerId:s.vendor.id,data:{...fullData,originPortCode:null,destinationPortCode:null,routeLocations:{ORIGIN_DOOR:stops.ORIGIN_DOOR,DESTINATION_DOOR:stops.DESTINATION_DOOR}}});
+  assert.equal(doorRequest.data.origin,stops.ORIGIN_DOOR);
   const full=await saveFreight(db,s.company.id,s.people.admin.id,'jobs',{clientKey:randomUUID(),mode:'SEA',customerId:s.vendor.id,data:fullData});
   assert.equal(full.data.origin,'Hanoi factory');assert.equal(full.data.destination,'Busan warehouse');assert.deepEqual(full.data.routeLocations,stops);assert.equal(full.originPortCode,'VNHPH');assert.equal(full.destinationPortCode,'KRPUS');assert.deepEqual(full.requestSnapshot.data.routeLocations,stops);
   assert.deepEqual(transportSnapshot(full).data.routeLocations,stops);

@@ -38,7 +38,12 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   assert.equal(job.id,sent.id);assert.equal(job.receiptStatus,'ACCEPTED');assert.equal(job.version,3);
   await assert.rejects(actOnShippingRequest(db,customerOrg,employee,sent.id,{action:'EDIT',version:3,mode:'SEA',data:input.data}),/SHIPPING_ACCESS_DENIED/);
   await saveFreight(db,forwarder,admin.id,'jobs',{...job,clientKey:randomUUID(),status:'BOOKED',data:{...job.data,remark:'PRIVATE COST',margin:900,eta:'2026-12-01'}},job.id);
+  const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
+  const handover={origin:{kind:'CFS',place:'Haiphong consolidation depot',charge:'CUSTOMER'}};
+  const current=await readShippingRequest(db,forwarder,admin.id,job.id);
+  await saveJobOperationDetails(db,forwarder,admin.id,job.id,{requestId:randomUUID(),version:current.version,fields:{confirmedHandover:handover}});
   const customerView=await readShippingRequest(db,customerOrg,employee,job.id);
+  assert.deepEqual(customerView.confirmedHandover,handover);assert.deepEqual(customerView.request.data.workScope,input.data.workScope);
   assert.equal(customerView.data,undefined);assert.equal(customerView.events,undefined);assert.equal(customerView.shared,null);assert.equal(customerView.request.data.cargo,'Updated garments');
   job=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',sent.id))[0];
   await actOnShippingRequest(db,forwarder,admin.id,job.id,{action:'PUBLISH',version:job.version});
