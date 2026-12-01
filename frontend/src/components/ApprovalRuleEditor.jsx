@@ -29,11 +29,19 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
  const rows=combineApprovalCurrencyRows(groups),orderErrors=approvalBandOrderErrors(rules);
  const gradeName=row=>row?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'nameEn']||row?.name||'';
  const updateGroup=(base,currency,next,reflow=false)=>{const source=groups.find(group=>group.currency===currency);return replaceApprovalGroup(base,source.group,reflow?reflowApprovalBands(next,currency):next);};
- const openConditions=row=>{const values=Object.fromEntries(row.entries.map(entry=>[entry.currency,entry.rule.max??'']));setConditionDraft({row,values,initial:JSON.stringify(values)});};
+ const openConditions=(row,baseRules)=>{const values=Object.fromEntries(row.entries.map(entry=>[entry.currency,entry.rule.max??'']));setConditionDraft({row,baseRules,splitIds:Object.fromEntries(row.entries.map(entry=>[entry.currency,crypto.randomUUID()])),values,initial:JSON.stringify(values)});};
  const closeConditions=async()=>{if(!conditionsDirty||await dialogs.confirm(t.discardConditions,{purpose:'discard'}))setConditionDraft(null);};
  const amountSummary=entry=>boundedApprovalBand(entry.rule)?`${entry.currency} ≤ ${formatEditableDecimal(entry.rule.max??'')}`:entry.rule.min==='0'?`${entry.currency} · ${t.noAmountCondition}`:`${entry.currency} > ${formatEditableDecimal(previousApprovalAmount(entry.rule.min,entry.currency))}`;
- let conditionResult=rules,conditionInvalid=false;
- if(conditionDraft){for(const entry of conditionDraft.row.entries){if(!boundedApprovalBand(entry.rule))continue;const max=conditionDraft.values[entry.currency];if(max===(entry.rule.max??''))continue;const source=groups.find(group=>group.currency===entry.currency);if(approvalAmountUnits(max,entry.currency)===null)conditionInvalid=true;conditionResult=updateGroup(conditionResult,entry.currency,source.rows.map((rule,index)=>index===entry.index?{...rule,max,__bounded:true}:rule),true);}conditionInvalid||=approvalBandOrderErrors(conditionResult).size>0;}
+ let conditionResult=conditionDraft?.baseRules||rules,conditionInvalid=false;
+ if(conditionDraft){for(const entry of conditionDraft.row.entries){
+  const max=conditionDraft.values[entry.currency],bounded=boundedApprovalBand(entry.rule);
+  if(!bounded&&max==='')continue;
+  const source=groups.find(group=>group.currency===entry.currency),sourceRows=conditionDraft.baseRules?conditionDraft.baseRules.filter(rule=>sameApprovalGroup(rule,source.group)):source.rows;
+  const units=approvalAmountUnits(max,entry.currency),min=approvalAmountUnits(sourceRows[entry.index].min,entry.currency);
+  if(units===null||min===null||units<min)conditionInvalid=true;
+  if(max===(entry.rule.max??''))continue;
+  conditionResult=updateGroup(conditionResult,entry.currency,sourceRows.flatMap((rule,index)=>index!==entry.index?[rule]:bounded?[{...rule,max,__bounded:true}]:[{...rule,id:conditionDraft.splitIds[entry.currency],max,__bounded:true,stages:rule.stages.map(stage=>({...stage}))},rule]),true);
+ }conditionInvalid||=conditionResult.length>30||approvalBandOrderErrors(conditionResult).size>0;}
  const updateEntries=(row,change,reflow=false)=>{let next=rules;for(const entry of row.entries){const source=groups.find(group=>group.currency===entry.currency);next=updateGroup(next,entry.currency,source.rows.flatMap((rule,index)=>index===entry.index?change(rule):[rule]),reflow);}onChange(next);};
  const patchStages=(row,stages)=>updateEntries(row,rule=>[{...rule,stages}]);
  const patchStage=(row,position,change)=>patchStages(row,row.stages.map((stage,index)=>position===index?{...stage,...change}:stage));
@@ -46,12 +54,12 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
   else {const row=rows.find(row=>'approval-stages:'+row.key===source.droppableId);if(row)patchStages(row,reorderApprovalStages(row.stages,source.index,destination.index));}
  };
  const addCondition=()=>{
-  if(disabled)return false;let result=rules;
+  if(disabled)return false;let result=rules;const entries=[];
   for(const source of groups){const next=[...source.rows],index=next.findIndex(row=>!boundedApprovalBand(row));
    const stages=next[index<0?Math.max(0,next.length-1):index]?.stages||[{role:['ALL','OPERATOR'].includes(role)?'ACCOUNTANT':'ADMIN',gradeId:['ALL','OPERATOR'].includes(role)?grades.find(row=>row.code==='CL2')?.id||null:null}];
-   next.splice(index<0?next.length:index,0,{id:crypto.randomUUID(),name:`${source.currency} / ${role}`,drafterRole:role,drafterGradeId:gradeId,...(gradeId&&drafterScope.gradeMatch?{drafterGradeMatch:drafterScope.gradeMatch}:{}),currency:source.currency,min:'0',max:'',__bounded:true,stages:stages.map(stage=>({...stage}))});result=updateGroup(result,source.currency,next,true);
+   const position=index<0?next.length:index,rule={id:crypto.randomUUID(),name:`${source.currency} / ${role}`,drafterRole:role,drafterGradeId:gradeId,...(gradeId&&drafterScope.gradeMatch?{drafterGradeMatch:drafterScope.gradeMatch}:{}),currency:source.currency,min:'0',max:'',__bounded:true,stages:stages.map(stage=>({...stage}))};next.splice(position,0,rule);entries.push({currency:source.currency,index:position,rule});result=updateGroup(result,source.currency,next,true);
   }
-  if(result.length>30)return false;onChange(result);return true;
+  if(result.length>30)return false;openConditions({entries,stages:entries[0].rule.stages},result);return true;
  };
  useImperativeHandle(ref,()=>({addCondition}));
  const roleOptions=['OPERATOR','ACCOUNTANT','ADMIN'].map(value=><MenuItem key={value} value={value}>{t[value]}</MenuItem>);
@@ -100,11 +108,11 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
   <DialogTitle>{t.conditionDetails}</DialogTitle><DialogContent><Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'280px minmax(0,1fr)'},gap:3,alignItems:'start',pt:1}}>
    <Stack data-condition-amounts spacing={2} sx={{minWidth:0}}><Typography variant="subtitle2">{t.amount}</Typography>
    {conditionDraft?.row.entries.map(entry=><Box key={entry.currency} data-cost-currency={entry.currency}>
-    {boundedApprovalBand(entry.rule)?<DecimalAmountField fullWidth currencyCode={entry.currency} size="small" label={t.amount+' · '+entry.currency} value={conditionDraft.values[entry.currency]} disabled={disabled} error={conditionInvalid} onValueChange={max=>setConditionDraft(current=>({...current,values:{...current.values,[entry.currency]:max}}))} InputProps={{startAdornment:<Typography component="span" sx={{mr:1}}>≤</Typography>}} inputProps={{'aria-label':t.amount+' '+entry.currency}}/>:<Typography>{amountSummary(entry)}</Typography>}
+    <DecimalAmountField fullWidth currencyCode={entry.currency} size="small" label={t.amount+' · '+entry.currency} value={conditionDraft.values[entry.currency]} disabled={disabled} error={conditionInvalid} helperText={!boundedApprovalBand(entry.rule)?amountSummary(entry)+' · '+t.splitAmountHint:undefined} onValueChange={max=>setConditionDraft(current=>({...current,values:{...current.values,[entry.currency]:max}}))} InputProps={{startAdornment:<Typography component="span" sx={{mr:1}}>≤</Typography>}} inputProps={{'aria-label':t.amount+' '+entry.currency}}/>
    </Box>)}
    {conditionInvalid&&<Alert severity="error">{t.orderError}</Alert>}</Stack>
    <Box data-condition-line sx={{minWidth:0}}><Typography variant="subtitle2" sx={{mb:1}}>{t.line}</Typography><Stack direction="row" alignItems="center" sx={{overflowX:'auto',py:1}}>{renderDrafter(true)}{conditionDraft?.row.stages.map((stage,position)=><React.Fragment key={position}><Box sx={approvalPolicyConnectorSx}><ArrowForward sx={{color:'text.disabled',fontSize:16}}/></Box>{stageCard(stage,position,conditionDraft.row,0,null,true)}</React.Fragment>)}</Stack></Box>
-  </Box></DialogContent><DialogActions><Button variant="contained" disabled={disabled||conditionInvalid} onClick={()=>{if(conditionsDirty)onChange(conditionResult);setConditionDraft(null);}}>{t.apply}</Button></DialogActions>
+  </Box></DialogContent><DialogActions><Button variant="contained" disabled={disabled||conditionInvalid} onClick={()=>{if(conditionDraft.baseRules||conditionsDirty)onChange(conditionResult);setConditionDraft(null);}}>{t.apply}</Button></DialogActions>
  </Dialog>
  </Paper>;
 });

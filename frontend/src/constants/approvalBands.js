@@ -23,3 +23,6 @@ Object.assign(approvalBandText.vi,{condition:'Điều kiện',conditionDetails:'
 Object.assign(approvalBandText.ko,{ALL:'전체 직종',allRoles:'전체 직종',drafterRole:'기안자 직종'});
 Object.assign(approvalBandText.en,{ALL:'All roles',allRoles:'All roles'});
 Object.assign(approvalBandText.vi,{ALL:'Tất cả vai trò',allRoles:'Tất cả vai trò'});
+approvalBandText.ko.splitAmountHint='상한 금액을 입력하면 이하 구간을 추가하고 초과 구간은 유지합니다. 비워두면 변경하지 않습니다.';
+approvalBandText.en.splitAmountHint='Enter an upper limit to add a band and keep the remaining open range. Leave blank to keep it unchanged.';
+approvalBandText.vi.splitAmountHint='Nhập hạn mức trên để thêm khoảng tiền và giữ khoảng vượt mức. Để trống nếu không thay đổi.';
