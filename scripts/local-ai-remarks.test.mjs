@@ -88,6 +88,10 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    const probe=await (await call(token)).json();assert.ok(probe.job);
    const body={leaseToken:probe.job.leaseToken,translations,model:'test'};
    assert.equal((await fetch(base+'/local-ai/worker/results/'+probe.job.id,{method:'POST',headers:{'Content-Type':'application/json','x-local-ai-token':token},body:JSON.stringify(body)})).status,200);
+   assert.equal((await fetch(base+'/local-ai/worker/heartbeat',{method:'POST',headers:{'x-local-ai-token':'invalid'}})).status,401);
+   assert.equal((await fetch(base+'/local-ai/worker/heartbeat',{method:'POST',headers:{'x-local-ai-token':token}})).status,200);
+   const connection=await (await fetch(base+'/local-ai/connection',{headers:{'x-test-system':'yes'}})).json();
+   assert.equal(connection.test.model,'test');assert.ok(connection.test.elapsedSeconds>=0);
    await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=false WHERE id=1');
    assert.equal((await call(token)).status,401);
    await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=true WHERE id=1; UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');

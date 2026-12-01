@@ -23,7 +23,7 @@ const state={configured:false,counts:[]};export async function requestJSON(path,
 if(path.startsWith('/local-ai/remarks/'))return{status:'READY',sourceText:'Sai Giao Dich',translations:{ko:'거래 오류',en:'Incorrect transaction',vi:'Sai Giao Dich'}};
 if(options.method==='POST'&&path.startsWith('/local-ai/connection')){state.configured=true;state.enabled=true;return{token:'a'.repeat(64)};}
 if(options.method==='DELETE')state.enabled=false;
-if(path.startsWith('/local-ai/test')){state.lastSeenAt=new Date().toISOString();state.test={status:'READY',translations:{ko:'운송비 USD 100',en:'Freight USD 100',vi:'Cước USD 100'}};}
+if(path.startsWith('/local-ai/test')){state.lastSeenAt=new Date().toISOString();state.test={status:'READY',model:'qwen2.5:0.5b',elapsedSeconds:12.4,translations:{ko:'운송비 USD 100',en:'Freight USD 100',vi:'Cước USD 100'}};}
 return {...state};}` }));
   await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification(message){(window.testNotices??=[]).push(message);},removeNotification(){}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useLanguage=()=>({languageCode:'ko'});"}));
@@ -47,9 +47,13 @@ return {...state};}` }));
   assert.match(await page.getByLabel('1',{exact:true}).inputValue(),/baro-ai-worker:\/config/);
   assert.match(await page.getByLabel('3',{exact:true}).inputValue(),/--network container:ollama/);
   assert.ok(!(await page.getByLabel('3',{exact:true}).inputValue()).includes('a'.repeat(64)));
+  assert.match(await page.getByLabel('업데이트 2',{exact:true}).inputValue(),/--configure-model qwen2\.5:0\.5b/);
+  assert.equal(await page.getByLabel('업데이트 3',{exact:true}).inputValue(),'sudo docker restart baro-ai-worker');
   await page.getByRole('button',{name:'연결 번역 시험',exact:true}).click();
   await page.getByText('EN: Freight USD 100',{exact:true}).waitFor();
   await page.getByText('VI: Cước USD 100',{exact:true}).waitFor();
+  await page.getByText('qwen2.5:0.5b',{exact:true}).waitFor();
+  await page.getByText('소요 시간 (대기 포함): 12s',{exact:true}).waitFor();
   assert.equal(await page.getByRole('combobox').count(),0);
   await page.getByRole('button',{name:'연결 중지',exact:true}).click();
   assert.equal(await key.count(),0);

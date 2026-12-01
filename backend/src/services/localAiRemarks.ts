@@ -83,6 +83,9 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   if(!connection)throw createHttpError(401,'LOCAL_AI_UNAUTHORIZED');
   await db.$executeRawUnsafe(`UPDATE "SystemLocalAiConnection" SET "lastSeenAt"=CURRENT_TIMESTAMP WHERE id=1`);
  };
+ app.post('/local-ai/worker/heartbeat',async(req:any,res:any)=>{
+  await worker(req);res.setHeader('Cache-Control','no-store');res.json({ok:true});
+ });
  app.post('/local-ai/worker/claim',async(req:any,res:any)=>{
   await worker(req);
   let job=await claimRemark(db,null,[]);
@@ -126,7 +129,7 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
   if(!await admin(req,res))return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);
   const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM "LocalAiRemark" GROUP BY status`);
-  const [test]=await db.$queryRawUnsafe(`SELECT status,translations,"errorCode" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
+  const [test]=await db.$queryRawUnsafe(`SELECT status,translations,model,"errorCode",CASE WHEN "completedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("completedAt"-"createdAt"))::float END AS "elapsedSeconds" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
   res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});
  });
  app.post('/local-ai/connection',async(req:any,res:any)=>{

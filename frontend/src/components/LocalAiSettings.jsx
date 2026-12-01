@@ -22,6 +22,7 @@ export default function LocalAiSettings({languageCode}){
  const connected=status?.enabled&&status.lastSeenAt&&Date.now()-new Date(status.lastSeenAt).getTime()<60000;
  const testLabel=languageCode==='ko'?'연결 번역 시험':languageCode==='vi'?'Thử dịch kết nối':'Test translation';
  const setupLabel=languageCode==='ko'?'NAS SSH에서 순서대로 실행 (처음 한 번)':languageCode==='vi'?'Chạy theo thứ tự trong SSH của NAS':'Run in NAS SSH in this order (once)';
+ const updateLabels=languageCode==='ko'?{title:'작은 모델 적용 / worker 업데이트',help:'기존 연결 키를 유지합니다. 아래 명령을 순서대로 실행한 뒤 연결 번역 시험으로 품질과 시간을 확인하세요. 0.5B 모델은 NAS에 설치되어 있어야 합니다.',step:'업데이트'}:languageCode==='vi'?{title:'Áp dụng mô hình nhỏ / cập nhật worker',help:'Giữ nguyên khóa. Chạy lần lượt rồi thử dịch để kiểm tra chất lượng và thời gian. NAS phải có mô hình 0.5B.',step:'Cập nhật'}:{title:'Apply small model / update worker',help:'Keeps the connection key. Run in order, then test translation quality and time. The 0.5B model must already be installed on the NAS.',step:'Update'};
  const apiAddress=new URL(API_BASE.replace(/\/$/,''),window.location.origin).href.replace(/\/$/,'');
  const workerUrl=new URL(apiAddress+'/local-ai/worker.py');
  const downloadCode=`import urllib.request; urllib.request.urlretrieve(${JSON.stringify(workerUrl.href)}, "/config/worker.py")`;
@@ -30,6 +31,7 @@ export default function LocalAiSettings({languageCode}){
  const commands=[`sudo docker run --rm -v ${workerName}:/config python:3.11-alpine python -c ${shellQuote(downloadCode)}`,
   `sudo docker run --rm -it -v ${workerName}:/config python:3.11-alpine python /config/worker.py --setup`,
   `sudo docker run -d --name ${workerName} --restart unless-stopped --network container:ollama -v ${workerName}:/config python:3.11-alpine python -u /config/worker.py`];
+ const updateCommands=[commands[0],`sudo docker run --rm -v ${workerName}:/config python:3.11-alpine python /config/worker.py --configure-model qwen2.5:0.5b`,`sudo docker restart ${workerName}`];
  return <Paper variant="outlined" sx={{p:2,mt:2}}><Stack spacing={2}>
   <Typography variant="h6">{t.title}</Typography><Typography variant="body2">{help}</Typography>
   {error&&<Alert severity="error">{error}</Alert>}
@@ -45,7 +47,8 @@ export default function LocalAiSettings({languageCode}){
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/test','POST')}>{testLabel}</Button>
   </Stack>
   {token&&<><TextField label={t.key} type={showKey?'text':'password'} value={token} InputProps={{readOnly:true}} onFocus={event=>event.target.select()}/><Stack direction="row" spacing={1}><Button disabled={busy} onClick={copyKey}>{copied?keyLabels.copied:keyLabels.copy}</Button><Button disabled={busy} onClick={()=>setShowKey(value=>!value)}>{showKey?keyLabels.hide:keyLabels.show}</Button></Stack>{copyError&&<Alert severity="error">{keyLabels.failed}</Alert>}<Typography variant="caption">{t.secret}</Typography></>}
-  {status?.test&&<><Typography variant="subtitle2">{testLabel}: {status.test.status}</Typography>{status.test.translations&&['ko','en','vi'].map(lang=><Typography key={lang} variant="body2">{lang.toUpperCase()}: {status.test.translations[lang]}</Typography>)}</>}
+  {status?.test&&<><Typography variant="subtitle2">{testLabel}: {status.test.status}</Typography>{status.test.model&&<Typography variant="caption">{status.test.model}</Typography>}{Number.isFinite(status.test.elapsedSeconds)&&<Typography variant="caption">{languageCode==='ko'?'소요 시간 (대기 포함)':languageCode==='vi'?'Thời gian (gồm chờ)':'Elapsed time (including queue)'}: {Math.round(status.test.elapsedSeconds)}s</Typography>}{status.test.translations&&['ko','en','vi'].map(lang=><Typography key={lang} variant="body2">{lang.toUpperCase()}: {status.test.translations[lang]}</Typography>)}</>}
   {status?.enabled&&<><Typography variant="subtitle2">{setupLabel}</Typography>{commands.map((command,index)=><TextField key={index} label={String(index+1)} value={command} multiline InputProps={{readOnly:true}} onFocus={event=>event.target.select()}/>)}</>}
+  {status?.enabled&&<><Typography variant="subtitle2">{updateLabels.title}</Typography><Typography variant="body2">{updateLabels.help}</Typography>{updateCommands.map((command,index)=><TextField key={index} label={`${updateLabels.step} ${index+1}`} value={command} multiline InputProps={{readOnly:true}} onFocus={event=>event.target.select()}/>)}</>}
  </Stack></Paper>;
 }
