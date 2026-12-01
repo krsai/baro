@@ -1,3 +1,4 @@
+import {hasApprovalRole} from './approvalDrafterScope';
 import {randomUUID,createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
@@ -25,7 +26,7 @@ export async function saveMaterialRegistrationPolicy(tx:any,orgId:number,actorId
 }
 async function preview(tx:any,scope:any,selection:any={}){
  const policy=await materialRegistrationPolicy(tx,scope.orgId),drafter=await tx.employee.findFirst({where:{id:scope.actorId,orgId:scope.orgId,status:'ACTIVE'}});
- if(!drafter||!policy.drafterRoles.includes(drafter.orgRole))fail('INVENTORY_DRAFTER_NOT_ALLOWED',403);
+ if(!drafter||!hasApprovalRole(policy.drafterRoles,drafter.orgRole))fail('INVENTORY_DRAFTER_NOT_ALLOWED',403);
  const used:number[]=[],stages=[];
  for(const [index,stage] of policy.stages.entries()){
   const candidates:any[]=await tx.$queryRaw`SELECT e.id,e.name,e."orgRole",e."gradeId" FROM "Employee" e WHERE e."orgId"=${scope.orgId} AND baro_inventory_stage_eligible(${scope.orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb) ORDER BY e.name,e.id`;

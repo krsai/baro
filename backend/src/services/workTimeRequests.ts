@@ -1,3 +1,4 @@
+import {hasApprovalRole} from './approvalDrafterScope';
 import {employeeLeaveBalance,grantEmployeeLeave} from '../employees/employeeLeave';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -112,7 +113,7 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
   await tx.$queryRawUnsafe("SELECT set_config('baro.work_time_actor',$1,true)",String(actorId));
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);const actor=await workTimeActor(tx,orgId,actorId);
   const previous=await tx.workTimeRequest.findUnique({where:{orgId_clientKey:{orgId,clientKey:input.clientKey}}});if(previous){if(previous.drafterId!==actorId||previous.requestHash!==hash)fail('WORK_TIME_RETRY_CONFLICT',409);return readWorkTimeRequest(tx,orgId,actorId,previous.id);}
-  const config=await workTimePolicy(tx,orgId);if(input.policyRevision!==config.revision)fail('WORK_TIME_POLICY_CHANGED',409);if(!(input.employeeId===actorId?config.drafterRoles:config.proxyRoles).includes(actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);
+  const config=await workTimePolicy(tx,orgId);if(input.policyRevision!==config.revision)fail('WORK_TIME_POLICY_CHANGED',409);if(!hasApprovalRole(input.employeeId===actorId?config.drafterRoles:config.proxyRoles,actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);
   const employee=await tx.employee.findFirst({where:{id:input.employeeId,orgId,status:{notIn:['PENDING','REJECTED']}},include:{role:true}});if(!employee)fail('WORK_TIME_INVALID_INPUT');
   let source:any;if(input.cancelsRequestId){
    const original=await tx.workTimeRequest.findFirst({where:{id:input.cancelsRequestId,orgId,status:'APPROVED',employeeId:employee.id,cancelsRequestId:null}});if(!original||!reason(input.reason)||await tx.workTimeRequest.findFirst({where:{orgId,cancelsRequestId:original.id,status:'PENDING'}}))fail('WORK_TIME_SOURCE_CHANGED',409);
@@ -152,7 +153,7 @@ export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:
  const actor=await workTimeActor(db,orgId,actorId);const row=await db.workTimeRequest.findFirst({where:{id,orgId},include:workTimeInclude});
  if(!row||actor.orgRole!=='ADMIN'&&row.drafterId!==actorId&&row.employeeId!==actorId&&!row.steps.some((s:any)=>s.employeeId===actorId))fail('WORK_TIME_NOT_FOUND',404);
  const config=await workTimePolicy(db,orgId);
- const canRequest=(row.employeeId===actorId?config.drafterRoles:config.proxyRoles).includes(actor.orgRole);
+ const canRequest=hasApprovalRole(row.employeeId===actorId?config.drafterRoles:config.proxyRoles,actor.orgRole);
  const next=row.steps.find((s:any)=>!row.decisions.some((d:any)=>d.position===s.position));
  const locked=await db.payrollSnapshot.findMany({where:{orgId,isProvisional:false,month:{gte:row.startDate.slice(0,7),lte:row.endDate.slice(0,7)}},select:{data:true}});
  const files=row.kind==='SICK'?await db.evidenceAttachmentLink.findMany({where:{orgId,workTimeRequestId:row.cancelsRequestId||row.id},include:{attachment:true}}):[];
@@ -196,7 +197,7 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:roles,allowSystemAdmin:false});if(!ctx)return;const actorId=gates.actorId();await workTimeActor(db,ctx.organization.id,actorId);res.json(await action(ctx.organization.id,actorId,req));
  });
  route('get','/catalog',async(orgId:number,actorId:number)=>{
-  const actor=await workTimeActor(db,orgId,actorId),config=await workTimePolicy(db,orgId),proxy=config.proxyRoles.includes(actor.orgRole);
+  const actor=await workTimeActor(db,orgId,actorId),config=await workTimePolicy(db,orgId),proxy=hasApprovalRole(config.proxyRoles,actor.orgRole);
   const employees=await db.employee.findMany({where:{orgId,...(actor.orgRole==='ADMIN'||proxy?{status:{notIn:['PENDING','REJECTED']}}:{id:actorId})},select:{id:true,name:true,employeeNo:true,orgRole:true,status:true},orderBy:{name:'asc'}});
   const managers=actor.orgRole==='ADMIN'?await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}}):[];
   const approvers=await db.employee.findMany({where:{orgId,id:{in:config.approverIds},status:'ACTIVE'},select:{id:true,name:true,orgRole:true}});
@@ -209,7 +210,7 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   const rows=await db.workTimeRequest.findMany({where:{orgId,...(status?{status}:{}),...(search?{AND:[{OR:[{reason:{contains:search,mode:'insensitive'}},{employee:{name:{contains:search,mode:'insensitive'}}},{employee:{employeeNo:{contains:search,mode:'insensitive'}}},{drafter:{name:{contains:search,mode:'insensitive'}}}]}]}:{}),startDate:{lte:req.query.end},endDate:{gte:req.query.start},...(actor.orgRole==='ADMIN'?{}:{OR:[{employeeId:actorId},{drafterId:actorId},{steps:{some:{employeeId:actorId}}}]})},include:workTimeInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:201});
   return {rows:rows.slice(0,200).map((r:any)=>({...r,days:r.days.map((d:any)=>({...d,portion:Number(d.portion)}))})),hasMore:rows.length>200};
  });
- route('get','/balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a),config=await workTimePolicy(db,o),id=Number(r.query.employeeId),year=String(r.query.year);if(!Number.isSafeInteger(id)||!/^20\d{2}$/.test(year))fail('WORK_TIME_INVALID_INPUT');if(id!==a&&actor.orgRole!=='ADMIN'&&!config.proxyRoles.includes(actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);if(!await db.employee.findFirst({where:{id,orgId:o}}))fail('WORK_TIME_NOT_FOUND',404);return {remaining:await workTimeAnnualBalance(db,o,id,year)};});
+ route('get','/balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a),config=await workTimePolicy(db,o),id=Number(r.query.employeeId),year=String(r.query.year);if(!Number.isSafeInteger(id)||!/^20\d{2}$/.test(year))fail('WORK_TIME_INVALID_INPUT');if(id!==a&&actor.orgRole!=='ADMIN'&&!hasApprovalRole(config.proxyRoles,actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);if(!await db.employee.findFirst({where:{id,orgId:o}}))fail('WORK_TIME_NOT_FOUND',404);return {remaining:await workTimeAnnualBalance(db,o,id,year)};});
  route('put','/policy',(o:number,a:number,r:any)=>saveWorkTimePolicy(db,o,a,r.body));
  route('get','/leave-balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a);if(actor.orgRole!=='ADMIN')fail('WORK_TIME_ACCESS_DENIED',403);const id=Number(r.query.employeeId),year=Number(r.query.year);if(!Number.isSafeInteger(id)||!Number.isInteger(year)||year<1900||year>2200)fail('WORK_TIME_INVALID_INPUT');return employeeLeaveBalance(db,o,id,year);});
  route('post','/leave-grants',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a);if(actor.orgRole!=='ADMIN')fail('WORK_TIME_ACCESS_DENIED',403);if(!Number.isInteger(r.body?.expectedGranted))fail('WORK_TIME_INVALID_INPUT');return grantEmployeeLeave(db,o,Number(r.body.employeeId),a,r.body);});

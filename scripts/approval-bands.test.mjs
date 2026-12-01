@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {approvalAmountUnits,approvalBandOrderErrors,boundedApprovalBand,cleanApprovalBands,combineApprovalCurrencyRows,defaultApprovalBands,invalidApprovalBands,previousApprovalAmount,reflowApprovalBands,reorderApprovalCurrencyBands,reorderApprovalStages,replaceApprovalGroup} from '../frontend/src/utils/approvalBands.mjs';
+import {changeApprovalDrafterScope,approvalAmountUnits,approvalBandOrderErrors,boundedApprovalBand,cleanApprovalBands,combineApprovalCurrencyRows,defaultApprovalBands,invalidApprovalBands,previousApprovalAmount,reflowApprovalBands,reorderApprovalCurrencyBands,reorderApprovalStages,replaceApprovalGroup} from '../frontend/src/utils/approvalBands.mjs';
 const grades=[{id:1,code:'CL1'},{id:10,code:'CL2'},{id:20,code:'CL3'}];
 const settings={limits:{USD:{senior:'1000',lead:'5000'},VND:{senior:'20000000',lead:'100000000'}}};
 const group={role:'OPERATOR',gradeId:null,currency:'USD'};
+
+test('changing drafter role or minimum grade keeps visible limits and stages without accumulating hidden copies',()=>{
+ const previous={role:'ALL',gradeId:null},next={role:'ACCOUNTANT',gradeId:null};let serial=0;
+ const accountant=changeApprovalDrafterScope([],settings,grades,previous,next,()=>`scope-${serial++}`);
+ assert.equal(accountant.length,6);assert.equal(invalidApprovalBands(accountant),false);
+ const before=JSON.stringify(accountant);
+ const specific=changeApprovalDrafterScope(accountant,settings,grades,next,{...next,gradeId:10,gradeMatch:'MINIMUM'});
+ assert.equal(specific.length,6);assert.equal(JSON.stringify(accountant),before);
+ assert.deepEqual(specific.map(row=>[row.id,row.min,row.max,row.stages]),accountant.map(row=>[row.id,row.min,row.max,row.stages]));
+ assert.ok(specific.every(row=>row.drafterGradeMatch==='MINIMUM'));
+ const restored=changeApprovalDrafterScope(specific,settings,grades,{...next,gradeId:10,gradeMatch:'MINIMUM'},previous);
+ assert.equal(restored.length,6);assert.ok(restored.every(row=>row.drafterRole==='ALL'&&!row.drafterGradeId&&!row.drafterGradeMatch));
+ const unrelated={...accountant[0],id:'unrelated',drafterRole:'ADMIN'};
+ const result=changeApprovalDrafterScope([...accountant,unrelated],settings,grades,next,{role:'OPERATOR',gradeId:null});
+ assert.equal(result.find(row=>row.id==='unrelated'),unrelated);
+});
 test('approval cards including the final card move without changing roles or grades',()=>{
  const stages=[{role:'OPERATOR',gradeId:20},{role:'ACCOUNTANT',gradeId:10},{role:'ADMIN',gradeId:null}],before=JSON.stringify(stages);
  const next=reorderApprovalStages(stages,2,0);assert.deepEqual(next,[stages[2],stages[0],stages[1]]);assert.equal(JSON.stringify(stages),before);assert.deepEqual(reorderApprovalStages(next,0,2),stages);

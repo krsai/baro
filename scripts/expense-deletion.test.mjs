@@ -19,7 +19,7 @@ test('drafter scope supports all/specific roles and grades and rejects unauthori
  const {db,people}=fixture();
  for(const role of ['ALL','OPERATOR','ACCOUNTANT','ADMIN'])for(const gradeId of [null,10,20]){
   const config={drafterScope:{role,gradeId}};
-  for(const p of people)assert.equal(!!canDraftExpense(p,config),(role==='ALL'||role===p.orgRole)&&(!gradeId||gradeId===p.gradeId));
+  for(const p of people)assert.equal(await canDraftExpense(p,config,db,7),(role==='ALL'||role===p.orgRole||p.orgRole==='ADMIN')&&(!gradeId||gradeId===p.gradeId));
  }
  const config=await validateApprovalSettings(db,7,{...defaultApprovalSettings(),rules:[],revision:0,drafterScope:{role:'OPERATOR',gradeId:10}});assert.deepEqual(config.drafterScope,{role:'OPERATOR',gradeId:10});
  await assert.rejects(validateApprovalSettings(db,7,{...defaultApprovalSettings(),drafterScope:{role:'SYSTEM',gradeId:null}}),/INVALID_APPROVAL_RULE/);

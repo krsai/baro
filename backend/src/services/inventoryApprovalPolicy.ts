@@ -1,3 +1,4 @@
+import {hasApprovalRole} from './approvalDrafterScope';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
@@ -33,7 +34,7 @@ export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:nu
 export async function resolveInventoryApproval(tx:any,orgId:number,actorId:number,operation:string,revision?:number,selection:any={},allowIncomplete=false){
  const policy=await inventoryApprovalPolicy(tx,orgId,operation);
  const drafter=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},select:{id:true,name:true,orgRole:true,gradeId:true,grade:{include:{set:true}}}});
- if(!drafter||!policy.drafterRoles.includes(drafter.orgRole))throw createHttpError(403,'INVENTORY_DRAFTER_NOT_ALLOWED');
+ if(!drafter||!hasApprovalRole(policy.drafterRoles,drafter.orgRole))throw createHttpError(403,'INVENTORY_DRAFTER_NOT_ALLOWED');
  if(policy.version===2){
   if(!Array.isArray(policy.stages))throw createHttpError(400,'INVENTORY_APPROVAL_NOT_CONFIGURED');
   if(revision!==undefined&&revision!==policy.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');

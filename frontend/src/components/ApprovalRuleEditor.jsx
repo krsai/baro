@@ -10,12 +10,12 @@ import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 import {approvalPolicyNodeSx,approvalPolicyConnectorSx,approvalPolicyColumns,approvalPolicySummarySx} from './approvalPolicyLayout';
 import DecimalAmountField from './DecimalAmountField';
 import {approvalBandText} from '../constants/approvalBands';
-import {approvalAmountUnits,approvalBandOrderErrors,boundedApprovalBand,combineApprovalCurrencyRows,defaultApprovalBands,previousApprovalAmount,reflowApprovalBands,reorderApprovalCurrencyBands,reorderApprovalStages,replaceApprovalGroup,sameApprovalGroup} from '../utils/approvalBands.mjs';
+import {changeApprovalDrafterScope,approvalAmountUnits,approvalBandOrderErrors,boundedApprovalBand,combineApprovalCurrencyRows,defaultApprovalBands,previousApprovalAmount,reflowApprovalBands,reorderApprovalCurrencyBands,reorderApprovalStages,replaceApprovalGroup,sameApprovalGroup} from '../utils/approvalBands.mjs';
 import {formatEditableDecimal} from '../utils/editableDecimal.mjs';
 export const approvalRuleText={
- ko:{OPERATOR:'운영',ACCOUNTANT:'회계',ADMIN:'관리자',error:'금액 구간과 결재자의 보직·직급을 확인해 주세요. 운영 기안에는 회계 결재가 필요합니다.',changed:'다른 관리자가 설정을 변경했습니다. 새로고침 후 다시 확인해 주세요.'},
- en:{OPERATOR:'Operations',ACCOUNTANT:'Accounting',ADMIN:'Administrator',error:'Check amount bands and approver roles and grades. Operations requests require accounting approval.',changed:'Another administrator changed these settings. Reload and review.'},
- vi:{OPERATOR:'Vận hành',ACCOUNTANT:'Kế toán',ADMIN:'Quản trị viên',error:'Kiểm tra khoảng tiền, vai trò và chức danh người duyệt. Đề nghị vận hành cần kế toán duyệt.',changed:'Quản trị viên khác đã thay đổi cài đặt. Tải lại để kiểm tra.'},
+ ko:{error:'금액 구간과 결재자의 보직·직급을 확인해 주세요. 운영 기안에는 회계 결재가 필요합니다.',changed:'다른 관리자가 설정을 변경했습니다. 새로고침 후 다시 확인해 주세요.'},
+ en:{error:'Check amount bands and approver roles and grades. Operations requests require accounting approval.',changed:'Another administrator changed these settings. Reload and review.'},
+ vi:{error:'Kiểm tra khoảng tiền, vai trò và chức danh người duyệt. Đề nghị vận hành cần kế toán duyệt.',changed:'Quản trị viên khác đã thay đổi cài đặt. Tải lại để kiểm tra.'},
 };
 const currencies=['USD','KRW','VND'];
 export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],onChange,disabled,languageCode,drafterScope={role:'ALL',gradeId:null},onScopeChange,headerActions,allowGradeRange=false},ref){
@@ -24,8 +24,8 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
  const conditionsDirty=!!conditionDraft&&JSON.stringify(conditionDraft.values)!==conditionDraft.initial;
  useUnsavedChanges(conditionsDirty);
  const role=drafterScope.role,gradeId=drafterScope.gradeId;
- const setScope=change=>onScopeChange?.({...drafterScope,...change});
- const groups=currencies.map(currency=>{const group={currency,role,gradeId},stored=rules.filter(row=>sameApprovalGroup(row,group));return {currency,group,stored,rows:stored.length?stored:defaultApprovalBands(settings,grades,group)};});
+ const setScope=change=>{const next={...drafterScope,...change};onScopeChange?.(next,changeApprovalDrafterScope(rules,settings,grades,drafterScope,next));};
+ const groups=currencies.map(currency=>{const group={currency,role,gradeId,gradeMatch:drafterScope.gradeMatch},stored=rules.filter(row=>sameApprovalGroup(row,group));return {currency,group,stored,rows:stored.length?stored:defaultApprovalBands(settings,grades,group)};});
  const rows=combineApprovalCurrencyRows(groups),orderErrors=approvalBandOrderErrors(rules);
  const gradeName=row=>row?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'nameEn']||row?.name||'';
  const updateGroup=(base,currency,next,reflow=false)=>{const source=groups.find(group=>group.currency===currency);return replaceApprovalGroup(base,source.group,reflow?reflowApprovalBands(next,currency):next);};
@@ -49,7 +49,7 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
   if(disabled)return false;let result=rules;
   for(const source of groups){const next=[...source.rows],index=next.findIndex(row=>!boundedApprovalBand(row));
    const stages=next[index<0?Math.max(0,next.length-1):index]?.stages||[{role:['ALL','OPERATOR'].includes(role)?'ACCOUNTANT':'ADMIN',gradeId:['ALL','OPERATOR'].includes(role)?grades.find(row=>row.code==='CL2')?.id||null:null}];
-   next.splice(index<0?next.length:index,0,{id:crypto.randomUUID(),name:`${source.currency} / ${role}`,drafterRole:role,drafterGradeId:gradeId,currency:source.currency,min:'0',max:'',__bounded:true,stages:stages.map(stage=>({...stage}))});result=updateGroup(result,source.currency,next,true);
+   next.splice(index<0?next.length:index,0,{id:crypto.randomUUID(),name:`${source.currency} / ${role}`,drafterRole:role,drafterGradeId:gradeId,...(gradeId&&drafterScope.gradeMatch?{drafterGradeMatch:drafterScope.gradeMatch}:{}),currency:source.currency,min:'0',max:'',__bounded:true,stages:stages.map(stage=>({...stage}))});result=updateGroup(result,source.currency,next,true);
   }
   if(result.length>30)return false;onChange(result);return true;
  };
@@ -57,7 +57,7 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
  const roleOptions=['OPERATOR','ACCOUNTANT','ADMIN'].map(value=><MenuItem key={value} value={value}>{t[value]}</MenuItem>);
  const gradeOptions=grades.map(row=><MenuItem key={row.id} value={row.id}>{gradeName(row)}</MenuItem>);
  const nodeSx=approvalPolicyNodeSx;
- const renderDrafter=(preview=false)=><Paper variant="outlined" data-band-drafter={preview?undefined:true} sx={nodeSx}><Stack spacing={.25}><Typography variant="caption" color="text.secondary" sx={{height:18}}>{t.drafter}</Typography><Stack direction="row" spacing={.5}><TextField fullWidth select size="small" value={role} disabled={disabled||preview} onChange={event=>setScope({role:event.target.value})} slotProps={{select:{inputProps:{'aria-label':t.drafterRole}}}}><MenuItem value="ALL">{t.allRoles}</MenuItem>{roleOptions}</TextField><TextField fullWidth select size="small" value={gradeId||''} disabled={disabled||preview} onChange={event=>setScope({gradeId:event.target.value||null})} slotProps={{select:{displayEmpty:true,inputProps:{'aria-label':t.drafterGrade}}}}><MenuItem value="">{t.allGrades}</MenuItem>{gradeOptions}</TextField></Stack></Stack></Paper>;
+ const renderDrafter=(preview=false)=><Paper variant="outlined" data-band-drafter={preview?undefined:true} sx={nodeSx}><Stack spacing={.25}><Typography variant="caption" color="text.secondary" sx={{height:18}}>{t.drafter}</Typography><Stack direction="row" spacing={.5}><TextField fullWidth select size="small" value={role} disabled={disabled||preview} onChange={event=>setScope({role:event.target.value})} slotProps={{select:{inputProps:{'aria-label':t.drafterRole}}}}><MenuItem value="ALL">{t.allRoles}</MenuItem>{roleOptions}</TextField><TextField fullWidth select size="small" value={gradeId?(allowGradeRange&&drafterScope.gradeMatch==='MINIMUM'?'MINIMUM:'+gradeId:gradeId):''} disabled={disabled||preview} onChange={event=>setScope({gradeId:event.target.value?Number(String(event.target.value).replace('MINIMUM:','')):null,gradeMatch:event.target.value&&allowGradeRange?'MINIMUM':undefined})} slotProps={{select:{displayEmpty:true,inputProps:{'aria-label':t.drafterGrade}}}}><MenuItem value="">{t.allGrades}</MenuItem>{allowGradeRange&&gradeId&&drafterScope.gradeMatch!=='MINIMUM'&&<MenuItem value={gradeId} disabled>{gradeName(grades.find(row=>row.id===gradeId))||t.selectGrade}</MenuItem>}{grades.map(row=><MenuItem key={row.id} value={allowGradeRange?'MINIMUM:'+row.id:row.id}>{allowGradeRange?t.gradeAtLeast.replace('{grade}',gradeName(row)):gradeName(row)}</MenuItem>)}</TextField></Stack></Stack></Paper>;
  const drafterCard=renderDrafter();
  const stageCard=(stage,position,row,index,stageDrag,preview=false)=>{const final=position===row.stages.length-1;return <Paper variant="outlined" data-band-stage={preview?undefined:position} data-condition-stage={preview?position:undefined} data-stage-final={final?'true':undefined} sx={nodeSx}><Stack spacing={.25}>
        <Stack direction="row" alignItems="center" spacing={.5} sx={{height:18}}><Box {...stageDrag?.dragHandleProps} data-stage-drag-handle={preview?undefined:position} aria-label={`${t.reorderStage} ${position+1}`} sx={{display:'flex',color:'text.disabled',touchAction:'none'}}><DragIndicator sx={{fontSize:15}}/></Box><Typography variant="caption" color="text.secondary" sx={{flex:1}}>{final?t.final:`${t.middle} ${position+1}`}</Typography>{!preview&&<IconButton size="small" aria-label={t.remove} disabled={disabled||preview} sx={{p:.25}} onClick={()=>patchStages(row,row.stages.filter((_,i)=>i!==position))}><Close sx={{fontSize:16}}/></IconButton>}</Stack>

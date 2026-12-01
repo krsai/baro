@@ -7,6 +7,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 import {rankMaterialCandidates} from '../frontend/src/utils/materialSimilarity.mjs';
 const require=createRequire(import.meta.url);
 const {registerInventoryVariantRoutes}=require('../backend/dist/services/inventoryVariants');
+const {registerMaterialRegistrationRoutes}=require('../backend/dist/services/materialRegistration');
 const {saveApprovalActionBatch,approvalActionSettings}=require('../backend/dist/services/approvalActions');
 test('material requests remain unselectable until ordered administrator approval; resolve duplicates before creating records',async()=>{
  const f=await changeApprovalFixture();try{
@@ -18,6 +19,7 @@ test('material requests remain unselectable until ordered administrator approval
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',type:'REQUIRED',color:'HIDDEN'}},materialRevision:{increment:1}}});
   const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(m=>[m,(p,h)=>routes.set(m+p,h)]));
   registerInventoryVariantRoutes(app,db,async req=>({orgId:req.org??org,actorId:req.actor??actor}));
+  registerMaterialRegistrationRoutes(app,db,async req=>({orgId:req.org??org,actorId:req.actor??actor}));
   const call=async(method,path,req={})=>{let value;await routes.get(method+path)({query:{},params:{},...req},{json(v){value=v;}});return value;};
   const config=await approvalActionSettings(db,org,'MATERIAL','CREATE');assert.equal(config.value.stages.at(-1).role,'ADMIN');
   await assert.rejects(saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:0,drafterRoles:['OPERATOR'],stages:[]}}]),/MATERIAL_ADMIN_APPROVAL_REQUIRED/);
@@ -41,9 +43,10 @@ test('material requests remain unselectable until ordered administrator approval
   await assert.rejects(decision(rejected.id,{revision:1,action:'REJECT'}),/CHANGE_REASON_REQUIRED/);
   assert.equal((await decision(rejected.id,{revision:1,action:'REJECT',reason:'Use the standard item'})).status,'REJECTED');
   await assert.rejects(decision(rejected.id,{revision:1,action:'APPROVE'}),/VARIANT_CHANGED/);
-  await assert.rejects(call('put','/material-items/variants/:id',{actor:admin,params:{id:variant.id},body:{revision:1,ownerId:org,typeId:variant.typeId}}),/VARIANT_IN_USE/);
+  await assert.rejects(call('put','/material-items/variants/:id',{actor:admin,params:{id:variant.id},body:{revision:1,ownerId:s.other.id,typeId:variant.typeId}}),/VARIANT_IN_USE/);
   await assert.rejects(db.$executeRaw`DELETE FROM "MaterialRegistrationRequest" WHERE id=${pending.id}`,/MATERIAL_REGISTRATION_AUDIT_IMMUTABLE/);
-  await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:0,drafterRoles:['ACCOUNTANT','ADMIN'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null},{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]}}]);
+  await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:0,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null},{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]}}]);
+  assert.equal((await call('get','/material-items/registration-preview',{actor:admin})).policy.revision,1,'administrator inherits drafter permission without changing the required approval stages');
   await assert.rejects(call('post','/material-items/variants',{body:{...input,clientKey:randomUUID()}}),/APPROVAL_SETTINGS_CHANGED/);
   const multi=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'60',approvalRevision:1,approvalSelection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:admin}}});
   await assert.rejects(decision(multi.id,{revision:1,action:'APPROVE'}),/ACTIVE_EMPLOYEE_REQUIRED/);

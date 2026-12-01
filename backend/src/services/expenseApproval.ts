@@ -4,12 +4,13 @@ import { calculateRequestAmounts } from './transactionRequest';
 import {validateApprovalRules,resolveApprovalRules} from './approvalRules';
 import {EXPENSE_APPROVAL_SUBJECT,approvalPolicyNamespace} from './approvalSubjects';
 import {effectiveApprovalDefault,noApprovalPolicy} from './approvalDefaults';
+import {matchesApprovalDrafter} from './approvalDrafterScope';
 
 export const EXPENSE_APPROVAL_ROLES = ['ADMIN','ACCOUNTANT'];
 export const approvalSettingKey = (orgId:number) => approvalPolicyNamespace(EXPENSE_APPROVAL_SUBJECT,orgId);
 export const defaultApprovalSettings = () => ({limits:{VND:{senior:'20000000',lead:'100000000'},USD:{senior:'1000',lead:'5000'},KRW:{senior:'1000000',lead:'5000000'}}});
-export const canDraftExpense=(drafter:any,config:any)=>!config?.drafterScope||
- (config.drafterScope.role==='ALL'||config.drafterScope.role===drafter.orgRole)&&(!config.drafterScope.gradeId||config.drafterScope.gradeId===drafter.gradeId);
+export const canDraftExpense=(drafter:any,config:any,db:any,orgId:number)=>
+ matchesApprovalDrafter(db,orgId,drafter,config?.drafterScope);
 
 export async function validateApprovalSettings(tx:any,orgId:number,value:any){
   if(!value||typeof value!=='object')throw createHttpError(400,'INVALID_EXPENSE_APPROVERS');
@@ -18,7 +19,8 @@ export async function validateApprovalSettings(tx:any,orgId:number,value:any){
   if(value.drafterScope!==undefined){
     const scope=value.drafterScope;
     if(!scope||!['ALL','OPERATOR','ACCOUNTANT','ADMIN'].includes(scope.role)||scope.gradeId!=null&&(!Number.isSafeInteger(scope.gradeId)||!await tx.employeeGrade.findFirst({where:{id:scope.gradeId,orgId,isActive:true,set:{isActive:true}}})))throw createHttpError(400,'INVALID_APPROVAL_RULE');
-    result.drafterScope={role:scope.role,gradeId:scope.gradeId??null};
+    if(scope.gradeMatch!==undefined&&(!['EXACT','MINIMUM'].includes(scope.gradeMatch)||!scope.gradeId))throw createHttpError(400,'INVALID_APPROVAL_RULE');
+    result.drafterScope={role:scope.role,gradeId:scope.gradeId??null,...(scope.gradeMatch?{gradeMatch:scope.gradeMatch}:{})};
   }
   for(const currency of ['VND','USD','KRW']){
     const limits=value.limits?.[currency];
@@ -43,7 +45,7 @@ export async function resolveExpenseApproval(tx:any, orgId:number, drafterId:num
   if(!drafter) throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
   const setting = await tx.systemSetting.findUnique({where:{key:approvalSettingKey(orgId)}});
   const config=savedConfig||await effectiveApprovalDefault(tx,orgId,'EXPENSE','CREATE')||setting?.value||defaultApprovalSettings();
-  if(!savedConfig&&!canDraftExpense(drafter,config))throw createHttpError(403,'EXPENSE_DRAFTER_NOT_ALLOWED');
+  if(!savedConfig&&!await canDraftExpense(drafter,config,tx,orgId))throw createHttpError(403,'EXPENSE_DRAFTER_NOT_ALLOWED');
   if(selection!==undefined && (!selection||typeof selection!=='object'||Array.isArray(selection)))throw createHttpError(400,'INVALID_EXPENSE_APPROVERS');
   if(selection?.drafterEmployeeId!==undefined&&selection.drafterEmployeeId!==drafterId)throw createHttpError(400,'EXPENSE_DRAFTER_FIXED');
   const totals=new Map<string,Prisma.Decimal>();

@@ -3,6 +3,7 @@ import {canSkipApprovalStage} from './approvalStageAuthority';
 import {Prisma} from '@prisma/client';
 import {createHttpError} from '../utils/http';
 import {EXPENSE_APPROVAL_SUBJECT,ApprovalSubject} from './approvalSubjects';
+import {matchesApprovalDrafter} from './approvalDrafterScope';
 const roles=['OPERATOR','ACCOUNTANT','ADMIN'];
 const fail=(code='INVALID_APPROVAL_RULE'):never=>{throw createHttpError(400,code);};
 export async function validateApprovalRules(db:any,orgId:number,input:any,subject:ApprovalSubject=EXPENSE_APPROVAL_SUBJECT){
@@ -25,19 +26,23 @@ export async function validateApprovalRules(db:any,orgId:number,input:any,subjec
    stages.push({role:stage.role,gradeId,...(stage.gradeMatch!==undefined||subject.key==='BANK_LEDGER'?{gradeMatch:stage.gradeMatch||(gradeId?'EXACT':'ANY')}: {})});
   }
   if(stages.length&&subject.key==='EXPENSE'&&['ALL','OPERATOR'].includes(row.drafterRole)&&!stages.some(stage=>stage.role==='ACCOUNTANT'))return fail('APPROVAL_ACCOUNTANT_REQUIRED');
-  rules.push({id:row.id,name:row.name.trim(),drafterRole:row.drafterRole,drafterGradeId:await grade(row.drafterGradeId),currency:subject.hasAmount?row.currency:null,min,max,stages});
+  const drafterGradeId=await grade(row.drafterGradeId);
+  if(row.drafterGradeMatch!==undefined&&(!['EXACT','MINIMUM'].includes(row.drafterGradeMatch)||!drafterGradeId))return fail();
+  rules.push({id:row.id,name:row.name.trim(),drafterRole:row.drafterRole,drafterGradeId,...(row.drafterGradeMatch?{drafterGradeMatch:row.drafterGradeMatch}:{}),currency:subject.hasAmount?row.currency:null,min,max,stages});
  }
  return rules;
 }
 export async function resolveApprovalRules(db:any,orgId:number,drafter:any,totals:Map<string,Prisma.Decimal>,config:any,selection:any,allowIncomplete:boolean,subject:ApprovalSubject=EXPENSE_APPROVAL_SUBJECT,fallback?:(currency:string)=>Promise<any[]>){
  if(config.version!==2||!config.rules?.length)return null;
  if(config.kind!==subject.key)return fail('INVALID_APPROVAL_SUBJECT');
- const applicable=config.rules.some((row:any)=>row.drafterRole==='ALL')?[...config.rules].sort((a:any,b:any)=>
-  (b.drafterRole===drafter.orgRole?2:0)+(b.drafterGradeId?1:0)-(a.drafterRole===drafter.orgRole?2:0)-(a.drafterGradeId?1:0)):config.rules;
+ const eligible=[];
+ for(const row of config.rules)if(await matchesApprovalDrafter(db,orgId,drafter,{role:row.drafterRole,gradeId:row.drafterGradeId,gradeMatch:row.drafterGradeMatch}))eligible.push(row);
+ const applicable=[...eligible].sort((a:any,b:any)=>
+  (b.drafterRole===drafter.orgRole?2:0)+(b.drafterGradeId?1:0)-(a.drafterRole===drafter.orgRole?2:0)-(a.drafterGradeId?1:0));
  const matched=[];
- if(!subject.hasAmount){const rule=applicable.find((row:any)=>(row.drafterRole==='ALL'||row.drafterRole===drafter.orgRole)&&(!row.drafterGradeId||row.drafterGradeId===drafter.gradeId));if(!rule)return fail('APPROVAL_RULE_NOT_FOUND');matched.push(rule);}
+ if(!subject.hasAmount){const rule=applicable[0];if(!rule)return fail('APPROVAL_RULE_NOT_FOUND');matched.push(rule);}
  if(subject.hasAmount){
-  const conditions=[...totals].map(([currency,amount])=>({currency,rule:applicable.find((row:any)=>(row.drafterRole==='ALL'||row.drafterRole===drafter.orgRole)&&(!row.drafterGradeId||row.drafterGradeId===drafter.gradeId)&&row.currency===currency&&amount.gte(row.min)&&(row.max==null||amount.lte(row.max)))}));
+  const conditions=[...totals].map(([currency,amount])=>({currency,rule:applicable.find((row:any)=>row.currency===currency&&amount.gte(row.min)&&(row.max==null||amount.lte(row.max)))}));
   if(!conditions.some(row=>row.rule))return null;
   for(const {currency,rule} of conditions){
    if(rule)matched.push(rule);

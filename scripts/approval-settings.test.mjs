@@ -10,7 +10,7 @@ function fixture(){
  const people=[{id:1,orgId:7,status:'ACTIVE',orgRole:'OPERATOR',gradeId:1},{id:2,orgId:7,status:'ACTIVE',orgRole:'ACCOUNTANT',gradeId:10},{id:3,orgId:7,status:'ACTIVE',orgRole:'ACCOUNTANT',gradeId:20},{id:4,orgId:7,status:'ACTIVE',orgRole:'ADMIN',gradeId:30}];
  people.forEach(person=>person.grade={code:person.gradeId===10?'CL2':person.gradeId===20?'CL3':'CL1',isActive:true,set:{isActive:true}});
  const matches=(person,where)=>Object.entries(where).every(([key,value])=>key==='grade'?person.grade.isActive&&person.grade.set.isActive&&(!value.code||person.grade.code===value.code):typeof value==='object'&&value?.notIn?!value.notIn.includes(person[key]):person[key]===value);
- const db={systemSetting:{findUnique:async({where})=>{assert.equal(where.key,'EXPENSE_APPROVAL_POLICY:7');return {value:config};}},employee:{findFirst:async({where})=>people.find(p=>matches(p,where)),findMany:async({where})=>people.filter(p=>matches(p,where))},employeeGrade:{findFirst:async({where})=>[10,20].includes(where.id)&&where.orgId===7?{id:where.id}:null}};
+ const db={systemSetting:{findUnique:async({where})=>{if(where.key==='APPROVAL_SHARED_COMPANIES:v1')return null;assert.equal(where.key,'EXPENSE_APPROVAL_POLICY:7');return {value:config};}},employee:{findFirst:async({where})=>people.find(p=>matches(p,where)),findMany:async({where})=>people.filter(p=>matches(p,where))},employeeGrade:{findFirst:async({where})=>[10,20].includes(where.id)&&where.orgId===7?{id:where.id}:null}};
  return {db,config,people};
 }
 const item=(unitPrice,currency='VND',vatRate='0')=>({unitPrice:String(unitPrice),currency,vatRate,quantity:'1'});

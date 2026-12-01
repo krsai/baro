@@ -164,7 +164,9 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   assert.deepEqual(await db.$queryRaw`SELECT * FROM "InventoryApprovalStep" WHERE "requestId"=${removed.id}`,[]);
   const finalMigration=readFileSync('backend/prisma/migrations/20261120090000_inventory_final_drafter/migration.sql','utf8');
   await f.pg.exec(finalMigration);await f.pg.exec(finalMigration);
-  const ownFinal={revision:3,drafterRoles:['ADMIN','ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'},{role:'ADMIN',gradeId:s.people.admin.gradeId,gradeMatch:'MINIMUM'}]};
+  const adminRolesMigration=readFileSync('backend/prisma/migrations/20261201020000_admin_drafter_roles/migration.sql','utf8');
+  await f.pg.exec(adminRolesMigration);await f.pg.exec(adminRolesMigration);
+  const ownFinal={revision:3,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'},{role:'ADMIN',gradeId:s.people.admin.gradeId,gradeMatch:'MINIMUM'}]};
   await saveApprovalActionBatch(db,org,reviewer,['CREATE','DELETE'].map(operation=>({menu:'INVENTORY',operation,settings:ownFinal})));
   const ownPreview=await call('GET','/inventory-entry/approval-preview',{actorId:reviewer});
   assert.equal(ownPreview.automatic,true);assert.equal(ownPreview.drafter.grade.nameEn,'ADMIN');

@@ -27,6 +27,7 @@ export async function defaultLedgerRegistration(db:any,orgId:number){
 export async function validateLedgerRegistration(db:any,orgId:number,input:any){
  const scope=input?.drafterScope||{role:'ALL',gradeId:null};
  if(!['ALL','ADMIN','ACCOUNTANT','OPERATOR'].includes(scope.role)||scope.gradeId!=null&&(!Number.isSafeInteger(scope.gradeId)||!await db.employeeGrade.findFirst({where:{id:scope.gradeId,orgId,isActive:true,set:{isActive:true}}})))fail('INVALID_APPROVAL_RULE');
+ if(scope.gradeMatch!==undefined&&(!['EXACT','MINIMUM'].includes(scope.gradeMatch)||!scope.gradeId))fail('INVALID_APPROVAL_RULE');
  if(input?.rules!==undefined&&input?.kind==='BANK_LEDGER'){
   if(!Array.isArray(input.rules)||!input.rules.length)fail('INVALID_APPROVAL_RULE');
   return {...(input.stageAuthorityVersion===1?{stageAuthorityVersion:1}:{}),version:2,kind:'BANK_LEDGER',revision:input.revision,drafterScope:scope,limits:defaultApprovalSettings().limits,rules:await validateApprovalRules(db,orgId,input.rules,subject)};

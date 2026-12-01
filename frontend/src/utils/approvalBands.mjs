@@ -6,7 +6,7 @@ export function approvalAmountUnits(value,currency){
 }
 const amountText=(units,currency)=>{const digits=scale(currency);if(!digits)return String(units);return String(units/100n)+'.'+String(units%100n).padStart(2,'0');};
 export function previousApprovalAmount(value,currency){const units=approvalAmountUnits(value,currency);return units!=null&&units>0n?amountText(units-1n,currency):'0';}
-export const sameApprovalGroup=(row,group)=>row.currency===group.currency&&row.drafterRole===group.role&&(row.drafterGradeId||null)===(group.gradeId||null);
+export const sameApprovalGroup=(row,group)=>row.currency===group.currency&&row.drafterRole===group.role&&(row.drafterGradeId||null)===(group.gradeId||null)&&(!group.gradeId||(row.drafterGradeMatch||'EXACT')===(group.gradeMatch||'EXACT'));
 export const boundedApprovalBand=row=>!!row.__bounded||row.max!==null&&row.max!==undefined&&row.max!=='';
 export function defaultApprovalBands(settings,grades,group){
  const grade=code=>grades.find(row=>row.code===code)?.id||null;
@@ -17,7 +17,7 @@ export function defaultApprovalBands(settings,grades,group){
  // This is a view of the existing fallback, not a write or an inferred new rule.
  // Self-authority depends on the drafter's grade and stays with the server.
  const ranges=['ALL','OPERATOR'].includes(group.role)?[{max:limits.senior,stages:[senior]},{max:limits.lead,stages:[senior,lead]},{max:null,stages:[senior,lead,admin]}]:[];
- return reflowApprovalBands(ranges.map((row,index)=>({...row,id:`band-${group.role}-${group.gradeId||0}-${group.currency}-${index}`,name:`${group.currency} / ${group.role} / ${index+1}`,drafterRole:group.role,drafterGradeId:group.gradeId||null,currency:group.currency,min:'0',stages:row.stages.map(stage=>({...stage}))})),group.currency);
+ return reflowApprovalBands(ranges.map((row,index)=>({...row,id:`band-${group.role}-${group.gradeId||0}-${group.currency}-${index}`,name:`${group.currency} / ${group.role} / ${index+1}`,drafterRole:group.role,drafterGradeId:group.gradeId||null,...(group.gradeId&&group.gradeMatch?{drafterGradeMatch:group.gradeMatch}:{}),currency:group.currency,min:'0',stages:row.stages.map(stage=>({...stage}))})),group.currency);
 }
 export function reflowApprovalBands(rows,currency){
  let min='0';return rows.map(row=>{const next={...row,min};const max=approvalAmountUnits(row.max,currency);if(boundedApprovalBand(row)&&max!==null)min=amountText(max+1n,currency);return next;});
@@ -29,6 +29,20 @@ export function replaceApprovalGroup(rules,group,rows){
  if(index<0)index=rest.length;
  if(!group.gradeId){const last=rest.findLastIndex(row=>row.currency===group.currency&&row.drafterRole===group.role&&row.drafterGradeId);if(last>=0)index=Math.max(index,last+1);}
  return [...rest.slice(0,index),...rows,...rest.slice(index)];
+}
+// A scope selector edits the current policy. Seed an empty destination from the
+// visible bands instead of showing a blank policy; keep unrelated scopes intact.
+export function changeApprovalDrafterScope(rules,settings,grades,previous,next,makeId=()=>crypto.randomUUID()){
+ let result=rules;
+ for(const currency of ['USD','KRW','VND']){
+  const from={...previous,currency},to={...next,currency};
+  if(rules.some(row=>sameApprovalGroup(row,to)))continue;
+  const stored=rules.filter(row=>sameApprovalGroup(row,from));
+  const visible=stored.length?stored:defaultApprovalBands(settings,grades,from);
+  const copied=visible.map(row=>({...row,id:stored.length?row.id:makeId(),drafterRole:next.role,drafterGradeId:next.gradeId||null,drafterGradeMatch:next.gradeId?next.gradeMatch:undefined,stages:row.stages.map(stage=>({...stage}))}));
+  result=replaceApprovalGroup(result.filter(row=>!sameApprovalGroup(row,from)),to,copied);
+ }
+ return result;
 }
 export function invalidApprovalBands(rules,{requireAccountant=true}={}){
  if(rules.length>30)return true;
