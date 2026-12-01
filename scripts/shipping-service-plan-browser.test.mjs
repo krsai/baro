@@ -31,10 +31,11 @@ try{
    assert.equal(await label.innerText(),await thumb.getByRole('slider').getAttribute('aria-label'));
    assert.ok((await thumb.boundingBox()).width>=28);
   }
-  const rail=await slider.locator('.MuiSlider-rail').boundingBox();
-  const y=rail.y+rail.height/2;
   const drag=async(from,to)=>{
-   const x=i=>rail.x+rail.width*i/4;
+   await slider.scrollIntoViewIfNeeded();
+   const rail=await slider.locator('.MuiSlider-rail').boundingBox();
+   const y=rail.y+rail.height/2;
+   const x=i=>rail.x+rail.width*i/3;
    if(touch){
     const client=await page.context().newCDPSession(page);
     for(const [type,points] of [['touchStart',[{x:x(from),y}]],['touchMove',[{x:x(to),y}]],['touchEnd',[]]])await client.send('Input.dispatchTouchEvent',{type,touchPoints:points});
@@ -44,9 +45,9 @@ try{
   await drag(1,0);assert.equal(await panel.getByRole('slider').first().inputValue(),'0');
   await drag(0,1);assert.equal(await panel.getByRole('slider').first().inputValue(),'1');
   await panel.getByRole('slider').last().press('ArrowRight');
-  assert.equal(await panel.getByRole('slider').last().inputValue(),'4');
+  assert.equal(await panel.getByRole('slider').last().inputValue(),'3');
   await panel.getByRole('slider').last().press('ArrowLeft');
-  const destination=panel.locator('[data-route-node=DESTINATION_TERMINAL]').locator('..');
+  const destination=panel.locator('[data-terminal-options=DESTINATION_TERMINAL]');
   const choose=async(control,index)=>{if(touch)await control.tap();else await control.click();await page.getByRole('option').nth(index).click();};
   await destination.locator('summary').click();
   await choose(destination.getByRole('combobox').nth(0),1);
