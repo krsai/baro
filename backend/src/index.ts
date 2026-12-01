@@ -19179,7 +19179,7 @@ registerOrderShipmentRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequest
 registerCompanyWorkspaceRoutes(app,prisma,{getEmail:getRequesterEmail,requireOrgRole});
 registerBrandSewingRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting,loadProgress:(orgId:number,ids:any[])=>buildAssignmentPlanProgressRows(orgId,ids)});
 registerEvidenceAttachmentRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
-registerLocalAiRemarkRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
+registerLocalAiRemarkRoutes(app,prisma,{requireSystemAdmin,requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
 registerBankLedgerRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting});
 app.get("/auth/context", async (req, res) => {
   const requesterEmail = getRequesterEmail(req);

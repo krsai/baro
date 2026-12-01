@@ -90,17 +90,32 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
 }
 export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  const admin=async(req:any,res:any)=>{
-  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN'],allowSystemAdmin:false});if(!ctx)return null;
-  const orgId=ctx.organization.id,actorId=gates.actorId();
-  const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'}});
-  if(!employee)throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');return {orgId,actorId};
+  if(!await gates.requireSystemAdmin(req,res))return null;
+  const orgId=Number(req.query.orgId);
+  if(!Number.isSafeInteger(orgId)||orgId<1)throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
+  const company=await db.organization.findFirst({where:{id:orgId,ownerOrgId:null,isActive:true,type:{in:['MANUFACTURER','BRAND','SERVICE']}}});
+  if(!company)throw createHttpError(404,'LOCAL_AI_COMPANY_NOT_FOUND');
+  let actorId:number|undefined;
+  if(req.method==='POST'&&req.path==='/local-ai/connection'){
+   actorId=Number(req.body?.actorId);
+   if(!Number.isSafeInteger(actorId))throw createHttpError(400,'LOCAL_AI_ACTOR_REQUIRED');
+   const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'}});
+   if(!employee)throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
+  }
+  return {orgId,actorId};
  };
+ app.get('/local-ai/companies',async(req:any,res:any)=>{
+  if(!await gates.requireSystemAdmin(req,res))return;
+  const rows=await db.organization.findMany({where:{ownerOrgId:null,isActive:true,type:{in:['MANUFACTURER','BRAND','SERVICE']}},select:{id:true,name:true},orderBy:{id:'asc'}});
+  res.setHeader('Cache-Control','no-store');res.json({rows});
+ });
  app.get('/local-ai/connection',async(req:any,res:any)=>{
   const c=await admin(req,res);if(!c)return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "LocalAiConnection" WHERE "orgId"=$1`,c.orgId);
   const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM "LocalAiRemark" WHERE "orgId"=$1 GROUP BY status`,c.orgId);
   const [test]=await db.$queryRawUnsafe(`SELECT status,translations,"errorCode" FROM "LocalAiRemark" WHERE "orgId"=$1 AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`,c.orgId);
-  res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});
+  const admins=await db.employee.findMany({where:{orgId:c.orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true},orderBy:{id:'asc'}});
+  res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null,admins});
  });
  app.post('/local-ai/connection',async(req:any,res:any)=>{
   const c=await admin(req,res);if(!c)return;

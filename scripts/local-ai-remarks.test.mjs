@@ -58,7 +58,8 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "expenseRequestId"=99')).rows.length,0);
   // Exercise real HTTP machine authentication: no company id supplied by the worker is trusted.
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
-  registerLocalAiRemarkRoutes(app,db,{canAccess:async()=>true,actorId:()=>11,requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return{organization:{id:1}};}});
+  db.organization.findFirst=async({where})=>(await pg.query('SELECT * FROM "Organization" WHERE id=$1',[where.id])).rows[0];
+  registerLocalAiRemarkRoutes(app,db,{requireSystemAdmin:async(req,res)=>{if(req.headers['x-test-system']==='yes')return true;res.status(403).json({error:'SYSTEM_ADMIN_REQUIRED'});return false;},canAccess:async()=>true,actorId:()=>11,requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return{organization:{id:1}};}});
   app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   try{
@@ -71,7 +72,12 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    assert.equal((await call('invalid')).status,401);
    const response=await call(token);assert.equal(response.status,200);const {job}=await response.json();
    assert.ok(job);assert.notEqual(job.sourceText,'Company two');
-   assert.equal((await fetch(base+'/local-ai/test',{method:'POST'})).status,200);
+   for(const [path,method] of [['connection','GET'],['connection','POST'],['connection','DELETE'],['retry','POST'],['test','POST'],['companies','GET']]){
+    assert.equal((await fetch(base+'/local-ai/'+path+'?orgId=1',{method})).status,403);
+   }
+   assert.equal((await fetch(base+'/local-ai/test',{method:'POST',headers:{'x-test-system':'yes'}})).status,400);
+   assert.equal((await fetch(base+'/local-ai/connection?orgId=2',{method:'POST',headers:{'x-test-system':'yes','Content-Type':'application/json'},body:JSON.stringify({actorId:11})})).status,403);
+   assert.equal((await fetch(base+'/local-ai/test?orgId=1',{method:'POST',headers:{'x-test-system':'yes'}})).status,200);
    assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "orgId"=1 AND "testKey" IS NOT NULL')).rows.length,1);
    await pg.exec('UPDATE "LocalAiConnection" SET enabled=false WHERE "orgId"=1');
    assert.equal((await call(token)).status,401);

@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Button,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Button,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 import Alert from './AppNotice';
 import {API_BASE,requestJSON,buildQueryString} from '../utils/apiClient';
 
@@ -11,9 +11,10 @@ const labels={
 export default function LocalAiSettings({orgId,languageCode}){
  const t=labels[languageCode]||labels.en;
  const [status,setStatus]=useState(null),[token,setToken]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [actorId,setActorId]=useState('');
  const query=buildQueryString({orgId});
  useEffect(()=>{let alive=true;const load=()=>requestJSON('/local-ai/connection'+query,{skipCache:true}).then(value=>{if(alive)setStatus(value);}).catch(err=>{if(alive&&err.status!==403)setError(t.error);});load();const timer=setInterval(load,15000);return()=>{alive=false;clearInterval(timer);};},[query,t.error]);
- const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method});if(result.token)setToken(result.token);if(method==='DELETE')setToken('');setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch{setError(t.error);}finally{setBusy(false);}};
+ const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method,...(path==='/local-ai/connection'&&method==='POST'?{body:JSON.stringify({actorId:Number(actorId)})}:{})});if(result.token)setToken(result.token);if(method==='DELETE')setToken('');setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch{setError(t.error);}finally{setBusy(false);}};
  if(!status&&!error)return null;
  const connected=status?.enabled&&status.lastSeenAt&&Date.now()-new Date(status.lastSeenAt).getTime()<60000;
  const testLabel=languageCode==='ko'?'연결 번역 시험':languageCode==='vi'?'Thử dịch kết nối':'Test translation';
@@ -33,8 +34,11 @@ export default function LocalAiSettings({orgId,languageCode}){
   {status?.lastSeenAt&&<Typography variant="caption">{t.seen}: {new Date(status.lastSeenAt).toLocaleString()}</Typography>}
   <Typography variant="body2">{[['PENDING','pending'],['PROCESSING','processing'],['READY','ready'],['FAILED','failed']].map(([key,label])=>`${t[label]} ${status?.counts?.find(row=>row.status===key)?.count||0}`).join(' · ')}</Typography>
   <TextField label={t.api} value={apiAddress} InputProps={{readOnly:true}}/>
+  <TextField select label={languageCode==='ko'?'회사 권한 확인 담당 관리자':languageCode==='vi'?'Quản trị viên công ty':'Company administrator'} value={actorId} onChange={event=>setActorId(event.target.value)} disabled={busy}>
+   {(status?.admins||[]).map(employee=><MenuItem key={employee.id} value={employee.id}>{employee.name}</MenuItem>)}
+  </TextField>
   <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-   <Button disabled={busy} onClick={()=>action('/local-ai/connection','POST')}>{t.connect}</Button>
+   <Button disabled={busy||!actorId} onClick={()=>action('/local-ai/connection','POST')}>{t.connect}</Button>
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/connection','DELETE')}>{t.disable}</Button>
    <Button disabled={busy} onClick={()=>action('/local-ai/connection','GET')}>{t.refresh}</Button>
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/retry','POST')}>{t.retry}</Button>

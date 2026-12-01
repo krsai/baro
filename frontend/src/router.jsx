@@ -1,3 +1,4 @@
+import SystemLocalAi from './pages/App/system/SystemLocalAi';
 import SystemShippingLocations from './pages/App/system/SystemShippingLocations';
 import ShippingRequests from './pages/App/ShippingRequests';
 import FreightJobs from './pages/App/FreightJobs';
@@ -279,6 +280,7 @@ const router = createBrowserRouter([
           {
             path: 'app-settings/transaction-codes', element: <TransactionCodeSettings />,
           },
+          { path: 'system-setting/local-ai', element: <SystemLocalAi /> },
           { path: 'system-setting/entities', element: <SystemEntities /> },
           { path: 'system-setting/text-acronyms', element: <SystemTextAcronyms /> },
           { path: 'system-setting/shipping-ports', element: <SystemShippingLocations /> },

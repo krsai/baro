@@ -893,6 +893,7 @@ const MainLayout = () => {
             path: '/system-setting/access-policy',
           },
 
+          { label: languageCode === 'ko' ? '로컬 AI 연결' : languageCode === 'vi' ? 'Kết nối AI nội bộ' : 'Local AI connection', icon: <TuneIcon />, path: '/system-setting/local-ai' },
           { label: languageCode === 'ko' ? '앱 기본 설정' : languageCode === 'vi' ? 'Mặc định ứng dụng' : 'App defaults', icon: <TuneIcon />, path: '/system-setting/app-defaults' },
           { label: languageCode === 'ko' ? '결재선 기본 설정' : languageCode === 'vi' ? 'Phê duyệt mặc định' : 'Approval defaults', icon: <TuneIcon />, path: '/system-setting/approval-defaults' },
           { label: getUiMessage('menu.transactionMasters', 'Accounting codes', languageCode), icon: <DnsIcon />, path: '/system-setting/transaction-codes' },

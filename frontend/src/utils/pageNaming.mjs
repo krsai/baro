@@ -15,6 +15,7 @@ export const PAGE_ROUTES = [
   ['/system-setting/entities','systemEntities','page'],
   ['/system-setting/shipping-ports','shippingPorts','page'],
   ['/system-setting/text-acronyms','textAcronyms','page'],
+  ['/system-setting/local-ai','localAi','page'],
   ['/system-setting/shipping-airports','shippingPorts','page'],
   ['/system-setting','subscription','page'],
   ['/app-settings/transaction-codes','transactionCodes','page'],
