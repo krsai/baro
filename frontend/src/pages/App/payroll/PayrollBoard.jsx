@@ -22,7 +22,6 @@ import CalculateIcon from '@mui/icons-material/Calculate';
 import AppPageContainer from '../../../components/AppPageContainer';
 import LastUpdaterLabel from '../../../components/LastUpdaterLabel';
 import LockToggleSwitch from '../../../components/LockToggleSwitch';
-import PageToolbar from '../../../components/PageToolbar';
 import TableStatusRow from '../../../components/TableStatusRow';
 import { getUiMessage } from '../../../constants/uiMessages';
 import { useAppActions } from '../../../context/AppContext';
@@ -456,13 +455,9 @@ const PayrollBoard = () => {
     <AppPageContainer
       title={text.title}
       titleActions={(
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" justifyContent="flex-end">
           <LastUpdaterLabel />
           <PayrollTargetSettings key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onSaved={()=>load({silent:true})} />
-        </Stack>
-      )}
-      toolbar={<PageToolbar showLastUpdater={false} right={(
-        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
           <Button
             variant="contained" startIcon={<CalculateIcon />}
             disabled={!canCalculate} onClick={handleCalculate}
@@ -474,7 +469,8 @@ const PayrollBoard = () => {
                   : `Calculate Payroll (${batchTargetRows.length})`}
           </Button>
         </Stack>
-      )} />}
+      )}
+
     >
       <SearchPanel
         search={<SearchInput value={search} placeholder={resolveText(languageCode,'searchPlaceholder')} inputProps={{'aria-label':resolveText(languageCode,'searchPlaceholder')}} disabled={loading||calculating||!!mutating} onChange={event=>setSearch(event.target.value)}/>}

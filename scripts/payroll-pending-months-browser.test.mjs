@@ -44,6 +44,16 @@ try{
    assert.deepEqual(errors,[]);
    console.log('Payroll readiness refreshes after a source change without writing a payroll snapshot.');
    process.exitCode=0;
+  }else if(process.argv.includes('--header-only')){
+   lockedMode=true;
+   for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+    await page.setViewportSize({width,height:1000});await page.goto('http://127.0.0.1:'+port+'/payroll-pending-acceptance.html?lang='+lang);await august.waitFor();
+    const header=page.locator('.app-page-header'),buttons=header.getByRole('button'),calc=buttons.last(),settings=buttons.nth((await buttons.count())-2);
+    assert.equal(await header.locator('button:has(svg[data-testid="CalculateIcon"])').count(),1);assert.equal(await page.locator('button:has(svg[data-testid="CalculateIcon"])').count(),1);assert.equal(await settings.locator('svg[data-testid="SettingsOutlinedIcon"]').count(),1);
+    const settingRect=await settings.boundingBox(),calcRect=await calc.boundingBox();if(width===1440){assert.ok(settingRect.x+settingRect.width<=calcRect.x);assert.ok(Math.abs(settingRect.y+settingRect.height/2-calcRect.y-calcRect.height/2)<=1);}
+    const search=page.locator('[data-search-panel] input[type="text"]').first();await search.fill('no-such-factory');assert.equal(await calc.isDisabled(),true);await search.fill('2026-08');assert.equal(await calc.isEnabled(),true);assert.equal(mutations,0);assert.deepEqual(errors,[]);
+   }
+   console.log('Payroll title actions passed: settings immediately before one calculation button; visible-row activation retained in ko/en/vi desktop/mobile.');
   }else{
   await page.locator('[data-search-panel]').getByText('SEARCH',{exact:true}).waitFor();assert.equal(await page.getByLabel('Start date').inputValue(),'2025-10-01');assert.equal(await page.getByLabel('End date').inputValue(),'2026-09-30');
   assert.equal(await page.locator('tbody tr').count(),3);
@@ -64,6 +74,8 @@ try{
   lockedMode=true;await page.reload();await july.waitFor();const lockInput=july.locator('input').first();await lockInput.waitFor();page.on('dialog',dialog=>dialog.accept());await lockInput.click();await page.getByRole('alert').getByText(payrollPayableText.ko.PAYROLL_MANAGEMENT_EXCLUDED,{exact:true}).waitFor();assert.equal(await lockInput.isChecked(),true);assert.equal(mutations,1);assert.deepEqual(errors,[]);
   for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});await page.goto(`http://127.0.0.1:${port}/payroll-pending-acceptance.html?lang=${lang}`);await august.waitFor();const panel=page.locator('[data-search-panel]'),search=panel.locator('input[type="text"]').first(),reset=panel.getByRole('button',{name:lang==='ko'?'초기화':lang==='vi'?'Đặt lại':'Reset',exact:true});
+    const header=page.locator('.app-page-header'),calculate=header.getByRole('button',{name:/급여 계산|Calculate Payroll|Tính lương/}),settings=header.getByRole('button',{name:lang==='ko'?'급여 AP 대상 설정':lang==='vi'?'Thiết lập khoản phải trả lương':'Payroll AP settings',exact:true});
+    assert.equal(await calculate.count(),1);assert.equal(await page.getByRole('button',{name:/급여 계산|Calculate Payroll|Tính lương/}).count(),1);const settingsRect=await settings.boundingBox(),calculateRect=await calculate.boundingBox();if(width===1440){assert.ok(settingsRect.x+settingsRect.width<=calculateRect.x);assert.ok(Math.abs(settingsRect.y+settingsRect.height/2-calculateRect.y-calculateRect.height/2)<=1);}
     await search.fill('PAY-2026-000001');assert.equal(await page.locator('tbody tr').count(),1);await july.getByText('PAY-2026-000001',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/급여 계산|Calculate Payroll|Tính lương/}).isDisabled(),true,'hidden calculable months must not be included');
     await search.fill('Factory');assert.equal(await page.locator('tbody tr').count(),3);await search.fill('2026-08');assert.equal(await page.locator('tbody tr').count(),1);assert.equal(await page.getByRole('button',{name:/급여 계산|Calculate Payroll|Tính lương/}).isEnabled(),true);
     await search.fill('no-such-factory');assert.equal(await page.getByRole('button',{name:/급여 계산|Calculate Payroll|Tính lương/}).isDisabled(),true);await reset.click();await august.waitFor();assert.equal(await search.inputValue(),'');assert.equal(await page.getByLabel('Start date').inputValue(),'2025-10-01');
