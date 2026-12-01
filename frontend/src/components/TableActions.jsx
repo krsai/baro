@@ -16,14 +16,14 @@ function ordered(children){
  return [...nodes.filter(destructive),...nodes.filter(child=>!destructive(child))];
 }
 export function RowActions({children,sx}){
- return <Box data-row-actions sx={{display:'flex',alignItems:'center',justifyContent:'flex-end',gap:1,flexWrap:'nowrap',...sx}}>{ordered(children)}</Box>;
+ return <Box data-row-actions sx={{display:'flex',alignItems:'center',gap:1,flexWrap:'nowrap',...sx,justifyContent:'flex-end'}}>{ordered(children)}</Box>;
 }
 export function TableActionsHeader({as:Component=TableCell,languageCode,when=true,children,...props}){
- return <Component {...props} data-table-actions={when?'':undefined} align={when&&Component===TableCell?'right':props.align}>{when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children}</Component>;
+ return <Component {...props} data-table-actions={when?'':undefined} align={when?'right':props.align} style={when?{...props.style,textAlign:'right'}:props.style}>{when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children}</Component>;
 }
 export function TableActionsCell({as:Component=TableCell,children,languageCode,showOpen=true,...props}){
  const record=useContext(RecordActionContext);
- return <Component {...props} data-table-actions align={Component===TableCell?'right':undefined}><RowActions>
+ return <Component {...props} data-table-actions align="right" style={{...props.style,textAlign:'right'}}><RowActions>
   {showOpen&&record?.onOpen&&<RecordOpenButton iconOnly disabled={record.disabled} onOpen={record.onOpen} aria-label={recordDetailsText[languageCode||getCurrentLanguageCode()]||recordDetailsText.en}/>}
   {children}
  </RowActions></Component>;

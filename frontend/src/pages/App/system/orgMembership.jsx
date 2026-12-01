@@ -1,4 +1,4 @@
-import {TableActionsHeader} from '../../../components/TableActions';
+import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {rowActionsText} from '../../../constants/rowActions';
 import LocalizedDateField from '../../../components/LocalizedDateField';
 import EntityCountryPhoneFields from '../../../components/EntityCountryPhoneFields';
@@ -387,7 +387,7 @@ const OrganizationSubscriptionBoard = () => {
                         <TableCell sx={{ color: 'text.secondary' }}>
                           {formatDateCell(organization.subscription?.activeEndsAt, languageCode)}
                         </TableCell>
-                        <TableCell align="right">
+                        <TableActionsCell showOpen={false} align="right">
                           <IconButton
                             size="small"
                             onClick={() => handleEditSubscription(organization)}
@@ -398,7 +398,7 @@ const OrganizationSubscriptionBoard = () => {
                               <ExpandMoreIcon fontSize="small" />
                             )}
                           </IconButton>
-                        </TableCell>
+                        </TableActionsCell>
                       </TableRow>
 
                       <TableRow>

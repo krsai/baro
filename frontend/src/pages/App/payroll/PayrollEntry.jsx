@@ -1,3 +1,4 @@
+import {TableActionsCell} from '../../../components/TableActions';
 import {documentNumberError} from '../../../constants/documentNumber';
 import Dialog from '../../../components/AppDialog';
 import PayrollTargetSettings from './PayrollTargetSettings';
@@ -793,7 +794,7 @@ const PayrollEntry = () => {
                           <TableCell align="right" sx={{ fontWeight: 700 }}>
                             {formatDong(employee.netSalary || 0)}
                           </TableCell>
-                          <TableCell align="center">
+                          <TableActionsCell showOpen={false} align="right">
                             <Button
                               size="small"
                               variant="outlined"
@@ -805,7 +806,7 @@ const PayrollEntry = () => {
                             >
                               {payslipText.open}
                             </Button>
-                          </TableCell>
+                          </TableActionsCell>
                         </TableRow>
                       </React.Fragment>
                     );

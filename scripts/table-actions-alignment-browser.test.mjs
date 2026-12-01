@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
+import {chromium} from 'playwright-core';
+const html='frontend/table-actions-alignment.html',jsx='frontend/table-actions-alignment.jsx',port=43512;
+for(const file of [html,jsx])assert.ok(!existsSync(file));
+writeFileSync(html,'<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/table-actions-alignment.jsx"></script>');
+writeFileSync(jsx,`import React from'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline,Table,TableBody,TableHead,TableRow,TableCell,Button,Stack,Box}from'@mui/material';import{createAppTheme}from'/src/theme';import{TableActionsCell,TableActionsHeader}from'/src/components/TableActions';import DeleteActionButton from'/src/components/DeleteActionButton';import'/src/styles/table.css';
+const q=new URLSearchParams(location.search),lang=q.get('lang');window.counts={open:0,deleted:0};
+function Buttons(){return <><Button disabled>Disabled</Button><Button onClick={()=>window.counts.open++}>Open</Button><DeleteActionButton aria-label="Delete" onClick={()=>window.counts.deleted++}/></>}
+function Demo(){return <ThemeProvider theme={createAppTheme(q.get('theme'))}><CssBaseline/><Box sx={{p:2}}><Table data-table-kind="records"><TableHead><TableRow><TableCell>Name</TableCell><TableActionsHeader languageCode={lang} align="center" sx={{textAlign:'center',width:'60%'}}/></TableRow></TableHead><TableBody><TableRow><TableCell>Shared</TableCell><TableActionsCell showOpen={false} align="center" sx={{textAlign:'center'}}><Buttons/></TableActionsCell></TableRow><TableRow><TableCell>Nested</TableCell><TableActionsCell showOpen={false}><Stack direction="row"><Buttons/></Stack></TableActionsCell></TableRow><TableRow><TableCell>Legacy</TableCell><TableCell><Button onClick={()=>window.counts.open++}>Legacy action</Button></TableCell></TableRow></TableBody></Table><table className="data-table" data-table-kind="records"><thead><tr><th>Name</th><TableActionsHeader as="th" languageCode={lang}/></tr></thead><tbody><tr><td>Native</td><TableActionsCell as="td" showOpen={false}><Buttons/></TableActionsCell></tr></tbody></table></Box></ThemeProvider>};createRoot(document.getElementById('root')).render(<Demo/>);`);
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
+try{
+ for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/table-actions-alignment.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
+ for(const theme of ['standard','compact'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(`http://127.0.0.1:${port}/table-actions-alignment.html?theme=${theme}&lang=${lang}`);await page.getByRole('button',{name:'Legacy action',exact:true}).waitFor();
+  for(const cell of await page.locator('tbody tr > td:last-child').all()){
+   const metrics=await cell.evaluate(el=>{const style=getComputedStyle(el),right=el.getBoundingClientRect().right-parseFloat(style.paddingRight),buttons=[...el.querySelectorAll('button')];return {align:style.textAlign,gap:right-Math.max(...buttons.map(b=>b.getBoundingClientRect().right))};});
+   assert.equal(metrics.align,'right');assert.ok(Math.abs(metrics.gap)<=1,JSON.stringify({theme,lang,width,...metrics}));
+  }
+  for(const header of await page.locator('thead tr > th:last-child').all())assert.equal(await header.evaluate(el=>getComputedStyle(el).textAlign),'right');
+  const shared=page.locator('tbody tr').first();assert.equal(await shared.getByRole('button',{name:'Disabled',exact:true}).isDisabled(),true);
+  await shared.getByRole('button',{name:'Open',exact:true}).click();await shared.getByRole('button',{name:'Delete',exact:true}).click();assert.deepEqual(await page.evaluate(()=>window.counts),{open:1,deleted:1});
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('Action headers and buttons align right across shared, nested, legacy and native cells; disabled states and callbacks remain intact.');
+}finally{await browser?.close();server.kill();for(const file of [html,jsx])if(existsSync(file))unlinkSync(file);}

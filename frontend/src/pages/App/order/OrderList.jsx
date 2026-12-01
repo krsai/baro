@@ -3161,7 +3161,7 @@ const OrderList = () => {
                     sx={{
                       fontWeight: 'bold',
                       width: ORDER_LIST_COLUMN_WIDTHS.actions,
-                      textAlign: 'center',
+                      textAlign: 'right',
                     }}
                   >
                     {orderPageText.actions}
@@ -3243,7 +3243,7 @@ const OrderList = () => {
                               : `${Number(order.producedQuantity).toLocaleString()} / ${Number(order.totalQuantity || 0).toLocaleString()}`}
                           </Typography>
                         </TableCell>
-                        <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'center',whiteSpace:'nowrap' }}>
+                        <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
                           {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
                           <Tooltip title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}><span><IconButton size="small" aria-label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view} disabled={!order.issuedInvoiceCount||!canAccessPath('/invoices',authState)} onClick={event=>{event.stopPropagation();setInvoiceOrderId(order.id);}}>
                             <span aria-hidden="true">🧾</span>
@@ -3664,7 +3664,7 @@ const OrderList = () => {
                   ))}
                   <TableCell sx={{ fontWeight: 'bold', width: '8%', textAlign: 'right' }}>{orderPageText.total}</TableCell>
                   <TableCell sx={{ fontWeight: 'bold', width: '8%', textAlign: 'right' }}>{orderPageText.styleSubtotal}</TableCell>
-                  <TableActionsHeader languageCode={languageCode} sx={{ fontWeight: 'bold', width: '4%', textAlign: 'center' }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
+                  <TableActionsHeader languageCode={languageCode} sx={{ fontWeight: 'bold', width: '4%', textAlign: 'right' }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -3961,7 +3961,7 @@ const OrderList = () => {
                         >
                           {isFirstRow ? formatQuantityDisplay(groupSubtotalQuantity) : ''}
                         </TableCell>
-                        <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'center' }}>
+                        <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'right' }}>
                           <DeleteActionButton size="small" onClick={() => handleRemoveItem(item.id)} />
                         </TableActionsCell>
                       </OrderColorDropRow>
@@ -4071,7 +4071,7 @@ const OrderList = () => {
                       </TableCell>
                       <TableActionsHeader languageCode={languageCode}
                         rowSpan={2}
-                        sx={{ fontWeight: 'bold', width: 64, textAlign: 'center' }}
+                        sx={{ fontWeight: 'bold', width: 64, textAlign: 'right' }}
                       >
                         {getRowActionsLabel(languageCode)}
                       </TableActionsHeader>
@@ -4397,7 +4397,7 @@ const OrderList = () => {
                                 ? formatQuantityDisplay(group.styleSubtotalQuantity)
                                 : ''}
                             </TableCell>
-                            <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'center' }}>
+                            <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'right' }}>
                               <DeleteActionButton
                                 size="small"
                                 onClick={() => handleRemoveItem(colorTargetIds)}

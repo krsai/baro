@@ -262,7 +262,7 @@ const FactoryList = ({ embedded = false }) => {
                   {text.columnStartDate}
                 </TableCell>
                 <TableCell sx={{ fontWeight: 'bold' }}>{text.columnWagePerSecond}</TableCell>
-                <TableActionsHeader languageCode={languageCode} sx={{ fontWeight: 'bold', width: 104, textAlign: 'center' }}>
+                <TableActionsHeader languageCode={languageCode} sx={{ fontWeight: 'bold', width: 104, textAlign: 'right' }}>
                   {text.columnAction}
                 </TableActionsHeader>
               </TableRow>
@@ -307,7 +307,7 @@ const FactoryList = ({ embedded = false }) => {
                       <TableCell>{resolveFactoryManagerLabel(factory)}</TableCell>
                       <TableCell>{resolveScopedFactoryManagementStartDateKey({ factory, factories })}</TableCell>
                       <TableCell>{Number.isFinite(wage) ? wage.toFixed(2) : '-'}</TableCell>
-                      <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'center' }}>
+                      <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'right' }}>
                         <Button size="small" data-factory-status={factory.id} disabled={!!deletingFactoryId || saving || isDetailOpen} onClick={()=>handleFactoryStatus(factory)}>{factory.isActive===false?lifecycle.resume:lifecycle.stop}</Button>
                         <Tooltip title={text.deleteFactory}>
                           <span>

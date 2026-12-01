@@ -472,7 +472,7 @@ const ProcessMasterSection = ({
               <TableCell sx={{ width: '21%', fontWeight: 700 }}>베트남어</TableCell>
               <TableCell sx={{ width: '6%', textAlign: 'center', fontWeight: 700 }}>스타일 공정 참조</TableCell>
               <TableCell sx={{ width: '6%', textAlign: 'center', fontWeight: 700 }}>중복</TableCell>
-              <TableActionsHeader languageCode={languageCode} sx={{ width: '5%', textAlign: 'center', fontWeight: 700 }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
+              <TableActionsHeader languageCode={languageCode} sx={{ width: '5%', textAlign: 'right', fontWeight: 700 }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
             </TableRow>
           </TableHead>
           <TableBody onFocusCapture={handleFocusWithinTable} onBlurCapture={handleBlurWithinTable}>
@@ -598,7 +598,7 @@ const ProcessMasterSection = ({
                         {isDuplicateCode ? '중복' : '-'}
                       </Typography>
                     </TableCell>
-                    <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'center' }}>
+                    <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'right' }}>
                       {usageConflict ? (
                         <Tooltip title="스타일 공정에 연결되어 삭제할 수 없습니다.">
                           <span>
@@ -1010,7 +1010,7 @@ const ProcessMasterLinkedSpecSection = ({
               <TableCell sx={{ width: '20%', fontWeight: 700 }}>베트남어</TableCell>
               <TableCell sx={{ width: '7%', textAlign: 'center', fontWeight: 700 }}>스타일 공정 참조</TableCell>
               <TableCell sx={{ width: '7%', textAlign: 'center', fontWeight: 700 }}>중복</TableCell>
-              <TableActionsHeader languageCode={languageCode} sx={{ width: '6%', textAlign: 'center', fontWeight: 700 }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
+              <TableActionsHeader languageCode={languageCode} sx={{ width: '6%', textAlign: 'right', fontWeight: 700 }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
             </TableRow>
           </TableHead>
           <TableBody onFocusCapture={handleFocusWithinTable} onBlurCapture={handleBlurWithinTable}>
@@ -1108,7 +1108,7 @@ const ProcessMasterLinkedSpecSection = ({
                       {isDuplicateCode ? '중복' : '-'}
                     </Typography>
                   </TableCell>
-                  <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'center' }}>
+                  <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'right' }}>
                     {usageConflict ? (
                       <Tooltip title="스타일 공정에 연결되어 삭제할 수 없습니다.">
                         <span>

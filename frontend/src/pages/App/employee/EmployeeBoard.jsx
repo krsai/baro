@@ -1762,6 +1762,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                     <TableCell>{tenantText('factoryLabel', languageCode)}</TableCell>
                     <TableCell>{tenantText('roleLabel', languageCode)}</TableCell>
                     <TableCell>{tenantText('requestDateColumn', languageCode)}</TableCell>
+                    <TableActionsHeader languageCode={languageCode}/>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -1819,12 +1820,8 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                         </TextField>
                       </TableCell>
 
-                      <TableCell>
-                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                          <Typography variant="body2">
-                            {formatDate(member.requestedAt)}
-                          </Typography>
-                          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      <TableCell>{formatDate(member.requestedAt)}</TableCell>
+                      <TableActionsCell languageCode={languageCode} showOpen={false}>
                             <Button
                               variant="contained"
                               size="small"
@@ -1846,9 +1843,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                                 ? tenantText('rejecting', languageCode)
                                 : tenantText('reject', languageCode)}
                             </Button>
-                          </Box>
-                        </Box>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   ))}
                 </TableBody>

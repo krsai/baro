@@ -302,7 +302,7 @@ const CustomerProductionReport = () => {
                   <TableCell align="right">{fmt(row.producedQuantity)}/{fmt(row.orderedQuantity)}</TableCell>
                   <TableCell sx={{ minWidth: 150 }}><ReportProgressCell percent={row.progressPercent} status={row.status} /></TableCell>
 
-                  <TableActionsCell languageCode={languageCode} showOpen={false} align="center">{soleStyle&&<RecordMenuButton languageCode={languageCode} onOpenMenu={event=>handleRowContextMenu(event,soleStyle)}/>}<Tooltip title={text.schedule}><IconButton size="small" color="primary" aria-label={text.schedule} onClick={() => openDailyProducedCalendar(row)}><CalendarMonthIcon fontSize="small" /></IconButton></Tooltip></TableActionsCell>
+                  <TableActionsCell languageCode={languageCode} showOpen={false} align="right">{soleStyle&&<RecordMenuButton languageCode={languageCode} onOpenMenu={event=>handleRowContextMenu(event,soleStyle)}/>}<Tooltip title={text.schedule}><IconButton size="small" color="primary" aria-label={text.schedule} onClick={() => openDailyProducedCalendar(row)}><CalendarMonthIcon fontSize="small" /></IconButton></Tooltip></TableActionsCell>
                 </TableRow>
               </React.Fragment>;
             })}</TableBody>

@@ -1,4 +1,4 @@
-import {TableActionsHeader} from '../../../components/TableActions';
+import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {rowActionsText} from '../../../constants/rowActions.js';
 import {RecordMenuButton} from '../../../components/RecordInteraction';
 import {isRecordActionTarget} from '../../../utils/recordInteraction.mjs';
@@ -334,7 +334,7 @@ const OnboardingBoard = () => {
                           )}
                         </Typography>
                       </TableCell>
-                      <TableCell align="right">
+                      <TableActionsCell showOpen={false} align="right">
                         <Box sx={{ display: 'inline-flex', gap: 1 }}>
                           <RecordMenuButton label={text.detailView} onOpenMenu={event=>handleRowContextMenu(event,row)}/>
                           <Button
@@ -355,7 +355,7 @@ const OnboardingBoard = () => {
                             {processingKey === `company-reject-${row.id}` ? text.processing : text.reject}
                           </Button>
                         </Box>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   ))}
                   {pendingCompanyRequests.length === 0 && (

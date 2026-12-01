@@ -687,7 +687,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
                 {canViewProcessSummary ? (
                   <TableCell sx={{ width: 160 }}>{formatTimeReferenceColumnLabel('AT')}</TableCell>
                 ) : null}
-                <TableActionsHeader languageCode={languageCode} align="center" sx={{ width: isBrand ? 96 : 128 }}>
+                <TableActionsHeader languageCode={languageCode} align="right" sx={{ width: isBrand ? 96 : 128 }}>
                   {getUiMessage('styleBoard.action', '작업', languageCode)}
                 </TableActionsHeader>
               </TableRow>
@@ -764,8 +764,8 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
                         </Box>
                       </TableCell>
                     ) : null}
-                    <TableActionsCell languageCode={languageCode} align="center" onDoubleClick={event => event.stopPropagation()}>
-                      <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, whiteSpace: 'nowrap'}}>
+                    <TableActionsCell languageCode={languageCode} align="right" onDoubleClick={event => event.stopPropagation()}>
+                      <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, whiteSpace: 'nowrap'}}>
                       <Tooltip title={getUiMessage('styleBoard.orderHistory', '주문 내역', languageCode)}>
                         <IconButton size="small" color="primary" aria-label={getUiMessage('styleBoard.orderHistory', '주문 내역', languageCode)} onClick={event => { event.stopPropagation(); setHistoryStyle(style); }}>
                           <ReceiptLongOutlinedIcon fontSize="small" />

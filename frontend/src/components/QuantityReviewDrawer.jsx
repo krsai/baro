@@ -1,3 +1,4 @@
+import {TableActionsCell} from './TableActions';
 import TableStatusRow from './TableStatusRow';
 import {activateOnKeyboard} from '../utils/keyboardPolicy.mjs';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -89,7 +90,7 @@ const QuantityReviewProcessTable = ({ processTotals, workRecords, planned, label
                                 <TableCell sx={{ pl: 6 }}>{record?.coverageStartDate && record?.coverageStartDate !== record?.coverageEndDate ? `${record.coverageStartDate} ~ ${record.coverageEndDate}` : record?.workDate || record?.coverageEndDate || '-'}</TableCell>
                                 <TableCell>{record?.isOutsourced ? `${label('외주', 'Outsourced', 'Gia công')} · ${record?.workerName || '-'}` : record?.workerName || '-'}</TableCell>
                                 <TableCell align="right" sx={{ fontWeight: 700 }}>{Math.max(0, Number(record?.quantity) || 0).toLocaleString()}</TableCell>
-                                <TableCell align="right">
+                                <TableActionsCell showOpen={false} align="right">
                                   <Button
                                     size="small"
                                     variant="outlined"
@@ -106,7 +107,7 @@ const QuantityReviewProcessTable = ({ processTotals, workRecords, planned, label
                                   >
                                     {label('작업 기록', 'Work log', 'Nhật ký')}
                                   </Button>
-                                </TableCell>
+                                </TableActionsCell>
                               </TableRow>
                             )) : (
                               <TableStatusRow colSpan={4} message={label('연결된 작업기록이 없습니다.', 'No linked work records.', 'Không có nhật ký công việc liên kết.')}/>

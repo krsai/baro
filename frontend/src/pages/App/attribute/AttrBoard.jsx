@@ -349,7 +349,7 @@ const AttributeRow = memo(function AttributeRow({
           </TableCell>
         );
       })}
-      <TableActionsCell sx={{ textAlign: 'center' }}>
+      <TableActionsCell sx={{ textAlign: 'right' }}>
         <DeleteActionButton size="small" onClick={() => onDeleteRow(sectionKey, row.id)} />
       </TableActionsCell>
     </TableRow>
@@ -451,7 +451,7 @@ const AttributeSection = memo(function AttributeSection({
                   {col.label}
                 </TableCell>
               ))}
-              <TableActionsHeader languageCode={languageCode} sx={{ width: '10%', textAlign: 'center' }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
+              <TableActionsHeader languageCode={languageCode} sx={{ width: '10%', textAlign: 'right' }}>{getRowActionsLabel(languageCode)}</TableActionsHeader>
             </TableRow>
           </TableHead>
           <TableBody>

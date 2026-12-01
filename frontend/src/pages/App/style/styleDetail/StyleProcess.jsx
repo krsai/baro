@@ -3634,7 +3634,7 @@ const StyleProcess = ({
                       )}
                     </Stack>
                   </TableCell>
-                  <TableActionsHeader languageCode={languageCode} align="center" sx={{ width: PROCESS_ACTION_COLUMN_WIDTH }}>
+                  <TableActionsHeader languageCode={languageCode} align="right" sx={{ width: PROCESS_ACTION_COLUMN_WIDTH }}>
                     {getStyleProcessMessage(languageCode, 'actionColumn')}
                   </TableActionsHeader>
                 </TableRow>
