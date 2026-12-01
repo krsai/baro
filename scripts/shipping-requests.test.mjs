@@ -19,8 +19,11 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:customerOrg,createdByEmployeeId:admin.id,matchMethod:'SELECTED'}});
   const financial=async()=>Promise.all(['BankLedgerEntry','ExpenseRequest','PartnerTransactionCost','Invoice'].map(table=>db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) rows FROM "${table}" t`)));
   const before=await financial();
-  const stops=[{id:'pack',kind:'PACKING_CENTER',place:'',after:'ORIGIN_DOOR'},{id:'cfs',kind:'CFS',place:'Haiphong CFS',after:'ORIGIN_DOOR'}];
-  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{origin:'Hai Phong',destination:'Busan',shipper:'BARO',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}};
+  const stops=[
+   {id:'pack',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',after:'ORIGIN_DOOR',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'},
+   {id:'cfs',kind:'CFS',place:'Incheon CFS',after:'ORIGIN_DOOR'}
+  ];
+  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{shipmentType:'FCL',origin:'Sungwon Factory, Korea',destination:'Hanoi Factory, Vietnam',shipper:'SUNGWON INDUSTRY',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}};
   await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,origin:'한글 주소'}}),/SHIPPING_ENGLISH_REQUIRED/);
   const sent=await submitShippingRequest(db,customerOrg,employee,input);
   assert.equal(sent.ownerOrgId,forwarder);assert.equal(sent.receiptStatus,'PENDING');
@@ -40,14 +43,32 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   await assert.rejects(actOnShippingRequest(db,customerOrg,employee,sent.id,{action:'EDIT',version:3,mode:'SEA',data:input.data}),/SHIPPING_ACCESS_DENIED/);
   await saveFreight(db,forwarder,admin.id,'jobs',{...job,clientKey:randomUUID(),status:'BOOKED',data:{...job.data,remark:'PRIVATE COST',margin:900,eta:'2026-12-01'}},job.id);
   const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
-  const handover={origin:{kind:'CFS',place:'Haiphong consolidation depot',charge:'CUSTOMER'}};
   const current=await readShippingRequest(db,forwarder,admin.id,job.id);
-  assert.equal(Object.hasOwn(await readShippingRequest(db,customerOrg,employee,job.id),'routeStops'),false);
-  const work={requestId:randomUUID(),version:current.version,fields:{confirmedHandover:handover,routeStops:[stops[1]]}};
+  const requested=await readShippingRequest(db,customerOrg,employee,job.id);
+  assert.deepEqual(requested.request.data.workScope.stops,stops);
+  assert.equal(Object.hasOwn(requested,'routeStops'),false);
+  const pickupPartner=await db.organization.create({data:{name:'Korean Pickup Forwarder',type:'LOGISTICS_PROVIDER',ownerOrgId:forwarder}});
+  const assigned=await saveJobOperationDetails(db,forwarder,admin.id,job.id,{
+   requestId:randomUUID(),version:current.version,fields:{stagePartners:{pickup:pickupPartner.id}}
+  });
+  assert.deepEqual(assigned.stagePartners,{pickup:pickupPartner.id});
+  const task=await db.freightTransportTask.findFirstOrThrow({where:{jobId:job.id,orgId:forwarder,kind:'PICKUP'}});
+  assert.equal(task.partnerId,pickupPartner.id);
+  const afterAssignment=await readShippingRequest(db,customerOrg,employee,job.id);
+  assert.deepEqual(afterAssignment.request,requested.request);
+  assert.equal(Object.hasOwn(afterAssignment,'routeStops'),false);
+  assert.equal(Object.hasOwn(afterAssignment,'stagePartners'),false);
+  assert.equal((await shippingCharges(db,forwarder,admin.id,job.id)).rows.length,0);
+  assert.deepEqual(await financial(),before);
+  const handover={origin:{kind:'CFS',place:'Incheon consolidation depot',charge:'CUSTOMER'}};
+  const confirmedStops=[{...stops[1],arrangedBy:'FORWARDER',pickup:'CUSTOMER_DELIVERS'}];
+  const work={requestId:randomUUID(),version:assigned.version,fields:{confirmedHandover:handover,routeStops:confirmedStops}};
   const amended=await saveJobOperationDetails(db,forwarder,admin.id,job.id,work);
   assert.equal((await saveJobOperationDetails(db,forwarder,admin.id,job.id,work)).version,amended.version);
   const customerView=await readShippingRequest(db,customerOrg,employee,job.id);
-  assert.deepEqual(customerView.routeStops,[stops[1]]);
+  assert.deepEqual(customerView.routeStops,confirmedStops);
+  assert.deepEqual(customerView.request,requested.request);
+  assert.equal(Object.hasOwn(customerView,'stagePartners'),false);
   assert.equal(customerView.routeStopsMode,current.mode);assert.equal(customerView.routeStopsService,current.service);
   await assert.rejects(saveFreight(db,forwarder,admin.id,'jobs',{...amended,clientKey:randomUUID(),data:{...amended.data,workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',stops:[]}}},job.id),/SHIPPING_CONFIRMED_STOPS_OUTSIDE_SCOPE/);
   await saveJobOperationDetails(db,forwarder,admin.id,job.id,{requestId:randomUUID(),version:amended.version,fields:{routeStops:[]}});
@@ -106,6 +127,24 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   const brandJob=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',brand.id))[0];assert.equal(brandJob.service,'EXPRESS');assert.equal(brandJob.customerId,brandCustomer.id);assert.equal(brandJob.data.shipperId,brandCustomer.id);assert.equal(brandJob.data.cbm,'0.250000');assert.equal(brandJob.data.shipperParty.id,undefined);
   context={organization:{id:brandOrg.id,type:'BRAND'},employee:{orgRole:'ADMIN'}};policy={BRAND:{ADMIN:[]}};await assert.rejects(routes.get('get:/shipping-requests')({},{json:()=>{}}),/SHIPPING_ACCESS_DENIED/);
   policy={BRAND:{ADMIN:['SHIPPING_REQUEST']}};await routes.get('get:/shipping-requests')({},{json:value=>{listed=value;}});assert.equal(listed.some(row=>row.id===brand.id),true);
+  const pickupData={...input.data,origin:'',routeLocations:{DESTINATION_DOOR:input.data.destination},cargoSchemaVersion:1,outOfGauge:false,containers:[{size:'20',type:'DC',count:'1'}]};
+  const submitPickup=data=>submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data});
+  for(const routeStops of [
+   [],[stops[1]],[{...stops[0],place:'  '}],[{...stops[0],after:'ORIGIN_TERMINAL'}]
+  ])await assert.rejects(submitPickup({...pickupData,workScope:{...pickupData.workScope,stops:routeStops}}),/SHIPPING_ROUTE_REQUIRED/);
+  await assert.rejects(submitPickup({...pickupData,destination:'',routeLocations:{}}),/SHIPPING_ROUTE_REQUIRED/);
+  await assert.rejects(submitPickup({...pickupData,routeLocations:undefined,workScope:{...pickupData.workScope,stops:[]}}),/TRANSPORT_REQUIRED/);
+  const depotOnly=await submitPickup(pickupData);
+  const depotRequest=await readShippingRequest(db,customerOrg,employee,depotOnly.id);
+  assert.deepEqual(depotRequest.request.data.workScope.stops,stops);
+  assert.equal(depotRequest.request.data.origin||'','');
+  assert.equal(depotRequest.request.data.routeLocations?.ORIGIN_DOOR||'','');
+  const accepted=await actOnShippingRequest(db,forwarder,admin.id,depotOnly.id,{action:'ACCEPT',version:depotRequest.version});
+  const depotWork=await saveJobOperationDetails(db,forwarder,admin.id,depotOnly.id,{
+   requestId:randomUUID(),version:accepted.version,fields:{stagePartners:{pickup:pickupPartner.id}}
+  });
+  assert.equal(depotWork.stagePartners.pickup,pickupPartner.id);
+  assert.deepEqual((await readShippingRequest(db,customerOrg,employee,depotOnly.id)).request,depotRequest.request);
   assert.deepEqual(await financial(),before);
  }finally{await f.close();}
 });

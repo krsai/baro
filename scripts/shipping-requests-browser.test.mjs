@@ -34,7 +34,7 @@ try{
     else if(p.endsWith('/ports'))json={rows:[...(new URL(req.url()).searchParams.get('kind')==='AIR'?[{id:'RKSI',code:'ICN',name:'Incheon International Airport',country:'KR'}]:[]),{code:'VNHPH',name:'Haiphong',country:'VN'},{code:'KRPUS',name:'Busan',country:'KR'}].filter(row=>[row.code,row.name].join(' ').toLowerCase().includes((new URL(req.url()).searchParams.get('q')||'').toLowerCase())),hasMore:false};
     else if(p.includes('/presets')){const url=new URL(req.url());if(req.method()==='GET')json=presets.filter(row=>row.customerId===Number(url.searchParams.get('customerId'))&&row.kind===url.searchParams.get('kind'));else if(req.method()==='DELETE'){presets=presets.filter(row=>row.id!==p.split('/').at(-1));json={};}else{const v=req.postDataJSON();presetAttempts++;const existing=presets.findIndex(row=>row.id===v.id);if(existing<0)presets.push({...v,version:1});else presets[existing]={...v,version:presets[existing].version+1};if(presetAttempts===1&&!process.argv.includes('--address-book-only'))return r.fulfill({headers,status:500,json:{error:'FAILED_AFTER_COMMIT'}});json=presets.find(row=>row.id===v.id);}}
     else if(p.endsWith('/charges'))json={rows:[],currencies:[{code:'USD',name:'USD'}]};
-    else if(req.method()==='GET')json=p.endsWith('/sr-1')?{id:job.id,number:job.number,ownerOrgId:2,company:'DEX',receiptStatus:job.receiptStatus,version:job.version,request:job.requestSnapshot,shared:job.sharedSnapshot,documents:[]}:job?[{id:job.id,number:job.number,company:'DEX',receiptStatus:job.receiptStatus}]:[];
+    else if(req.method()==='GET')json=p.endsWith('/sr-1')?{id:job.id,number:job.number,ownerOrgId:2,company:'DEX',receiptStatus:job.receiptStatus,version:job.version,request:job.requestSnapshot,shared:job.sharedSnapshot,documents:[],...job.confirmedRoute}:job?[{id:job.id,number:job.number,company:'DEX',receiptStatus:job.receiptStatus}]:[];
     else if(p.endsWith('/sr-1')){const body=req.postDataJSON();if(body.action==='ACCEPT'){accepts++;assert.equal(body.version,job.version);job={...job,receiptStatus:'ACCEPTED',version:job.version+1};}else if(body.action==='PUBLISH'){job={...job,version:job.version+1,sharedSnapshot:{mode:'SEA',status:'BOOKED',data:{...job.data,eta:'2026-12-01'}}};}else throw Error('Unexpected action');json={id:job.id,version:job.version};}
     else{const v=req.postDataJSON();submits++;posted.push(v);if(clientKey)assert.equal(v.clientKey,clientKey);clientKey=v.clientKey;assert.equal(v.forwarderOrgId,2);assert.equal(v.data.cargo,'Garments');assert.equal(v.data.routeLocationDetails.ORIGIN_TERMINAL.label,'Lach Huyen');assert.equal(v.data.routeLocationDetails.DESTINATION_TERMINAL.label,'');if(submits===1&&!process.argv.includes('--terminal-save-only'))return r.fulfill({headers,status:409,json:{error:'SHIPPING_CUSTOMER_MAPPING_REQUIRED'}});job={customerId:11,requestCreatedByOrgId:1,id:'sr-1',number:'SR-001',version:1,receiptStatus:'PENDING',status:'DRAFT',mode:v.mode,requestSnapshot:{mode:v.mode,status:'DRAFT',data:v.data},sharedSnapshot:null,data:{...v.data,customer:{name:'BARO'}},bills:[]};if(submits===2&&!process.argv.includes('--terminal-save-only'))return r.fulfill({headers,status:500,json:{error:'FAILED_AFTER_COMMIT'}});json={id:job.id};}
     await r.fulfill({headers,json});
@@ -51,6 +51,26 @@ try{
     await r.fulfill({headers,json});
    });return page;
   };
+  if(process.argv.includes('--pickup-read-only')){
+   const packing={id:'packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'};
+   const cfs={id:'cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Incheon CFS'};
+   const workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops:[packing,cfs]};
+   job={id:'sr-1',number:'SR-001',receiptStatus:'ACCEPTED',version:3,requestSnapshot:{mode:'SEA',status:'DRAFT',data:{shipmentType:'FCL',origin:'',destination:'Hanoi Factory',workScope}},sharedSnapshot:null};
+   const customer=await makePage(false);
+   await customer.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);
+   const openRequest=()=>customer.locator('[data-shipping-row="sr-1"]').dblclick();
+   const actual=customer.locator('[data-actual-pickup]');
+   await openRequest();assert.ok((await actual.innerText()).includes(packing.place));
+   const requestCard=customer.locator('[data-stop-id="packing"]');
+   assert.ok((await requestCard.innerText()).includes(packing.place));
+   job.confirmedRoute={routeStops:[{...cfs,arrangedBy:'FORWARDER',pickup:'CUSTOMER_DELIVERS'}],routeStopsMode:'SEA',routeStopsService:'GENERAL'};
+   await customer.reload();await openRequest();
+   assert.ok((await actual.innerText()).includes(cfs.place));
+   assert.ok((await requestCard.innerText()).includes(packing.place));
+   assert.equal(await customer.locator('[data-stage-partner]').count(),0);
+   assert.equal(submits,0);assert.deepEqual(errors,[]);
+   console.log('PASS customer reads original request and updated pickup',lang,width);await customer.close();continue;
+  }
   const customer=await makePage(false);try{await customer.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);}catch(error){console.error("PENDING_REQUESTS",[...customer.pending]);throw error;}
   const emptyNotice=customer.locator('[data-table-status=empty]').getByRole('status');await emptyNotice.waitFor();assert.ok((await emptyNotice.locator('xpath=ancestor::td').boundingBox()).height>=80);assert.equal(await customer.getByRole('columnheader').count(),6);
   await customer.getByRole('button',{name:textName(t.new)}).click();const dialog=customer.getByRole('dialog');

@@ -8,14 +8,14 @@ const labels={
  vi:{title:'Điểm dừng sau tiếp nhận',direct:'Không có điểm dừng trung gian'}
 };
 
-export default function ConfirmedRouteStops({languageCode,mode,service,scope,stops,onChange,disabled}){
+export default function ConfirmedRouteStops({languageCode,mode,service,scope,stops,confirmedOrigin,onChange,disabled}){
  if(!Array.isArray(stops)||(onChange&&!scope))return null;
  const requested=scope?.stops||[];
- const sameStops=requested.length===stops.length&&requested.every((stop,i)=>['after','kind','place'].every(key=>stop[key]===stops[i][key]));
+ const sameStops=requested.length===stops.length&&requested.every((stop,i)=>['after','kind','place','pickup','arrangedBy'].every(key=>stop[key]===stops[i][key]));
  if(!onChange&&sameStops)return null;
  const t=labels[languageCode]||labels.en;
  return <Stack spacing={.75} data-confirmed-route-stops>
   <Typography variant="subtitle2">{t.title}</Typography>
-  {!onChange&&!stops.length?<Typography variant="body2">{t.direct}</Typography>:<FreightRouteStops mode={mode} service={service} scope={scope} stops={stops} languageCode={languageCode} onChange={onChange} disabled={disabled}/>}
+  {!onChange&&!stops.length?<Typography variant="body2">{t.direct}</Typography>:<FreightRouteStops mode={mode} service={service} scope={scope} stops={stops} pickupLocked={Boolean(confirmedOrigin)} languageCode={languageCode} onChange={onChange} disabled={disabled}/>}
  </Stack>;
 }

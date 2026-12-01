@@ -2,6 +2,7 @@ import {requestedRoute} from './requestedRoute';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingCargo} from './shippingCargo';
 import {shippingRouteFields} from './shippingRoute';
+import {hasNamedOriginPickup} from './shippingRouteStops';
 import {shippingPortFields} from './shippingPorts';
 import {randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -71,7 +72,8 @@ export async function sendTransport(db:any,orgId:number,actorId:number,input:any
   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`transport:${orgId}:${input.clientKey}`);
   const snapshot=input.jobId?await ownJob(tx,orgId,input.jobId):transportSnapshot(input);
   if(org.type==='SERVICE'&&!input.jobId)fail('TRANSPORT_JOB_REQUIRED');
-  if(!snapshot.data.cargo?.trim()||!snapshot.data.origin?.trim()||!snapshot.data.destination?.trim()||!snapshot.data.shipper?.trim()||!snapshot.data.consignee?.trim()||!snapshot.data.workScope||snapshot.status==='CANCELLED')fail('TRANSPORT_REQUIRED');
+  if(!snapshot.data.cargo?.trim()||!snapshot.data.destination?.trim()||!snapshot.data.shipper?.trim()||!snapshot.data.consignee?.trim()||!snapshot.data.workScope||snapshot.status==='CANCELLED')fail('TRANSPORT_REQUIRED');
+  if(!snapshot.data.origin?.trim()&&!hasNamedOriginPickup(snapshot.data.workScope))fail('TRANSPORT_REQUIRED');
   const previous=(await tx.$queryRawUnsafe('SELECT *,"senderSnapshot"=$3::jsonb AS matches FROM "TransportExchange" WHERE "senderOrgId"=$1 AND "clientKey"=$2',orgId,input.clientKey,JSON.stringify(snapshot)))[0];
   if(previous){if(previous.receiverOrgId!==target||previous.senderJobId!==(input.jobId||null)||!previous.matches)fail('TRANSPORT_CHANGED',409);return {id:previous.id};}
   const row=(await tx.$queryRawUnsafe('INSERT INTO "TransportExchange"(id,"senderOrgId","receiverOrgId","senderJobId","clientKey","senderSnapshot","createdBy") VALUES($1,$2,$3,$4,$5,$6::jsonb,$7) RETURNING *',randomUUID(),orgId,target,input.jobId||null,input.clientKey,JSON.stringify(snapshot),actorId))[0];

@@ -141,7 +141,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  Object.assign(data,shippingPortFields(d,mode));
  data.transportService=member(input.service||'GENERAL',['GENERAL','EXPRESS']);
  if(previous?.workDetails?.routeStops && !stopsFitRoute(previous.workDetails.routeStops,data.workScope,mode!=='ROAD'&&data.transportService!=='EXPRESS'))fail('SHIPPING_CONFIRMED_STOPS_OUTSIDE_SCOPE',409);
- Object.assign(data,shippingRouteFields({...d,transportService:data.transportService},mode));
+ Object.assign(data,shippingRouteFields({...d,workScope:data.workScope,transportService:data.transportService},mode));
  await validateShippingPorts(tx,data,previous);
  for(const role of ['shipper','consignee','notify'])if(data[role+'Party'])data[role]=[data[role+'Party'].name,data[role+'Party'].address,data[role+'Party'].contactName,data[role+'Party'].phone,data[role+'Party'].email].filter(Boolean).join('\n');
  return {customerId,masterId,mode,service:member(input.service||'GENERAL',['GENERAL','EXPRESS']),houseStatus,houseNumber,status:member(input.status||'DRAFT',['DRAFT','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED']),data};

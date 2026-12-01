@@ -7,7 +7,8 @@ const base='shipping-service-plan-test',port=43573;
 for(const ext of ['html','jsx'])assert.ok(!existsSync(`frontend/${base}.${ext}`));
 writeFileSync(`frontend/${base}.html`,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/${base}.jsx"></script></html>`);
 writeFileSync(`frontend/${base}.jsx`,`import React from 'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline,Box}from'@mui/material';import{appThemes}from'/src/theme';import{MemoryRouter}from'react-router-dom';import Editor from'/src/components/FreightJobEditor';import{jobText}from'/src/constants/freightJobs';import'/src/styles/form.css';
-const p=new URLSearchParams(location.search),lang=p.get('lang'),seller={id:11,name:'VIETNAM SELLER',address:'Haiphong, Vietnam'},buyer={id:12,name:'KOREAN BUYER',address:'Incheon, Korea'},initial={id:'review-job',number:'REVIEW',version:1,customerId:11,mode:'SEA',service:'GENERAL',data:{customerRole:'shipper',shipperId:11,shipperParty:seller,consigneeId:12,consigneeParty:buyer,notifySameAsConsignee:true,workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'},origin:'Haiphong (VNHPH)',destination:'Incheon (KRINC)',originPortCode:'VNHPH',destinationPortCode:'KRINC',routeLocations:{ORIGIN_DOOR:'Haiphong Factory',ORIGIN_TERMINAL:'Haiphong (VNHPH)',DESTINATION_TERMINAL:'Incheon (KRINC)'},cargoSchemaVersion:1,cargo:'Fabric For Garment',quantity:'13',unit:'PKG',weightKg:'1680',cbm:'5.44',shipmentType:'FCL',containers:[{size:'20',type:'DC',count:'1'}]}};
+const p=new URLSearchParams(location.search),lang=p.get('lang'),seller={id:11,name:'VIETNAM SELLER',address:'Haiphong, Vietnam'},buyer={id:12,name:'KOREAN BUYER',address:'Incheon, Korea'},initial={id:'review-job',number:'REVIEW',version:1,customerId:11,mode:'SEA',service:'GENERAL',data:{customerRole:'shipper',shipperId:11,shipperParty:seller,consigneeId:12,consigneeParty:buyer,notifySameAsConsignee:true,workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',...(p.get('theme')==='compact'?{packing:true,packingPlace:'Legacy Packing Address'}:{})},origin:'Haiphong (VNHPH)',destination:'Incheon (KRINC)',originPortCode:'VNHPH',destinationPortCode:'KRINC',routeLocations:{ORIGIN_DOOR:'Haiphong Factory',ORIGIN_TERMINAL:'Haiphong (VNHPH)',DESTINATION_TERMINAL:'Incheon (KRINC)'},cargoSchemaVersion:1,cargo:'Fabric For Garment',quantity:'13',unit:'PKG',weightKg:'1680',cbm:'5.44',shipmentType:'FCL',containers:[{size:'20',type:'DC',count:'1'}]}};
+if(p.get('theme')==='compact')delete initial.data.routeLocations.ORIGIN_DOOR;
 function App(){const[saved,setSaved]=React.useState(initial),[busy,setBusy]=React.useState(false);window.setBusy=setBusy;return <ThemeProvider theme={appThemes[p.get('theme')]}><CssBaseline/><MemoryRouter><Editor t={jobText[lang]} customerMode={p.get('theme')==='compact'} initial={{...saved,forwarderOrgId:7}} options={{forwarders:[{id:7,name:'DEX'}],customers:[seller,buyer],forwarder:{id:7,name:'DEX'}}} orgId={7} name={row=>row?.name||''} busy={busy} onClose={()=>{window.closed=true}} onSave={async value=>{window.saved=JSON.parse(JSON.stringify(value));const next={...value,version:saved.version+1};setSaved(next);return next;}}/></MemoryRouter></ThemeProvider>;}createRoot(document.getElementById('root')).render(<App/>);`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
@@ -23,6 +24,37 @@ try{
   const panel=page.getByTestId('freight-route-scope');await panel.waitFor();
   const slider=panel.locator('.MuiSlider-root');
   await slider.scrollIntoViewIfNeeded();
+  const checkAlignment=async()=>{
+   const {rail,cards}=await panel.evaluate(el=>{
+    const rect=node=>node.getBoundingClientRect().toJSON();
+    return {rail:rect(el.querySelector('.MuiSlider-rail')),cards:[...el.querySelectorAll('[data-route-card]')].map(card=>{
+     const node=card.dataset.routeCard,button=el.querySelector('[data-add-stop="'+node+'"]');
+     return {node,box:rect(card),title:rect(card.querySelector('[data-card-title]')),address:rect(card.querySelector('[data-card-address]')),add:button&&rect(button)};
+    })};
+   });
+   assert.equal(cards.length,4);
+   const titles=[],addresses=[];
+   for(const [index,{node,box,title,address,add}] of cards.entries()){
+    assert.ok(title.height&&address.height,'Missing title or location: '+node);
+    if(touch)assert.ok(box.width>=56,'Route card too narrow to read: '+node+' '+box.width);
+    assert.ok(Math.abs(box.x+box.width/2-(rail.x+rail.width*index/3))<=2,'Track and card centers differ: '+node);
+    titles.push(title.y);addresses.push(address.y);
+    assert.ok(Math.abs(address.x-title.x)<=2,'Title and address left edges differ: '+node);
+    if(!add)continue;
+    const next=cards[index+1].box;
+    const gapCenter=(box.right+next.left)/2;
+    assert.ok(Math.abs(add.left+add.width/2-gapCenter)<=2,'Add button is not centered between cards: '+node);
+    if(touch){
+     assert.ok(add.top>=Math.max(box.bottom,next.bottom)-.6&&add.bottom<=rail.y+.6,'Add button overlaps a card or the range slider: '+node);
+     assert.ok(add.width>=36&&add.height>=36,'Touch target too small: '+node);
+    }else{
+     assert.ok(add.left>=box.right-.6&&add.right<=next.left+.6,'Add button overlaps adjacent cards: '+node);
+    }
+   }
+   assert.ok(Math.max(...titles)-Math.min(...titles)<=2,'Card titles are not aligned');
+   assert.ok(Math.max(...addresses)-Math.min(...addresses)<=2,'Address rows are not aligned');
+  };
+  await checkAlignment();
   const thumbs=slider.locator('.MuiSlider-thumb');
   assert.equal(await thumbs.count(),2);
   for(const [index,thumb] of (await thumbs.all()).entries()){
@@ -52,11 +84,13 @@ try{
   const add=panel.locator('[data-add-stop=ORIGIN_DOOR]');
   const stopForm=page.locator('[data-stop-form]');
   const activate=control=>touch?control.tap():control.click();
-  const writeStop=async(trigger,kind,place)=>{
+  const writeStop=async(trigger,kind,place,pickup=false)=>{
    await activate(trigger);
-   const select=stopForm.locator('[data-stop-kind]').getByRole('combobox');
-   await activate(select);
-   await activate(page.locator('[role=option][data-value="'+kind+'"]'));
+   await activate(stopForm.locator('[data-stop-kind="'+kind+'"]'));
+   if(pickup){
+    await stopForm.locator('[data-stop-pickup]').check();
+    await activate(stopForm.locator('[data-stop-arranger=CUSTOMER]'));
+   }
    await stopForm.locator('[data-stop-place]').fill(place);
    await activate(stopForm.locator('[data-stop-apply]'));
    await stopForm.waitFor({state:'hidden'});
@@ -64,7 +98,7 @@ try{
   await activate(add);
   await activate(stopForm.locator('[data-stop-cancel]'));
   assert.equal(await panel.locator('[data-stop-id]').count(),0);
-  await writeStop(add,'PACKING_CENTER','Haiphong Packing Center');
+  await writeStop(add,'PACKING_CENTER','Haiphong Packing Center',true);
   const stops=panel.locator('[data-stop-id]');
   const firstId=await stops.first().getAttribute('data-stop-id');
   await writeStop(stops.first().locator('[data-insert-stop]'),'CFS','Haiphong Freight Station');
@@ -79,9 +113,14 @@ try{
   assert.equal(await stops.count(),0);
   await panel.getByRole('slider').first().press('ArrowLeft');
   assert.deepEqual(await stops.evaluateAll(rows=>rows.map(row=>row.dataset.stopId)),[firstId,secondId]);
-  assert.match(await panel.locator('[data-route-summary]').innerText(),/Packing Warehouse → Haiphong Freight Station/);
+  const customerLeg=await panel.locator('[data-route-customer-leg]').innerText();
+  const forwarderLeg=await panel.locator('[data-route-forwarder-leg]').innerText();
+  assert.ok(customerLeg.includes('Packing Warehouse')&&!customerLeg.includes('Haiphong Freight Station'));
+  assert.match(forwarderLeg,/Packing Warehouse → Haiphong Freight Station/);
+  assert.ok(!forwarderLeg.includes('Haiphong Factory'));
+  if(theme==='standard')assert.match(customerLeg,/Haiphong Factory → Packing Warehouse/);
   const expectedStops=[
-   {id:firstId,after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Packing Warehouse'},
+   {id:firstId,after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Packing Warehouse',pickup:'CUSTOMER_DELIVERS',arrangedBy:'CUSTOMER'},
    {id:secondId,after:'ORIGIN_DOOR',kind:'CFS',place:'Haiphong Freight Station'}
   ];
   const destination=panel.locator('[data-terminal-options=DESTINATION_TERMINAL]');
@@ -91,14 +130,16 @@ try{
   await choose(destination.getByRole('combobox').nth(1),2);
   await choose(destination.getByRole('combobox').nth(2),2);
 
-  await panel.getByRole('checkbox').check();
-  await panel.getByRole('textbox').fill('Haiphong Packing Center');
+  assert.equal(await panel.getByRole('checkbox').count(),0);
+  await checkAlignment();
   await page.getByRole('combobox',{name:'Incoterms',exact:true}).click();
   await page.getByRole('option',{name:'CIF',exact:true}).click();
   await page.getByRole('button',{name:lang==='ko'?'저장':lang==='vi'?'Lưu':'Save',exact:true}).click();
   await page.waitForFunction(()=>!!window.saved);
   const {data}=await page.evaluate(()=>window.saved);
-  assert.deepEqual(data.workScope,{stops:expectedStops,start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL',destinationFacility:'CFS',destinationFees:'INCLUDED',destinationCustoms:'EXCLUDED',packing:true,packingPlace:'Haiphong Packing Center'});
+  assert.deepEqual(data.workScope,{stops:expectedStops,start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL',destinationFacility:'CFS',destinationFees:'INCLUDED',destinationCustoms:'EXCLUDED',...(theme==='compact'?{packing:true,packingPlace:'Legacy Packing Address'}:{})});
+  if(theme==='compact')assert.ok(!data.routeLocations.ORIGIN_DOOR,'Pickup center must not be stored as the factory address');
+  else assert.equal(data.routeLocations.ORIGIN_DOOR,'Haiphong Factory');
   assert.equal(data.incoterms,'CIF');
   assert.equal(await page.locator('.MuiDialog-paper').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);assert.deepEqual(errors,[]);
   console.log('PASS service plan',theme,lang,touch?'touch':'mouse');await page.close();

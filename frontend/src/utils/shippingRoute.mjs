@@ -1,6 +1,15 @@
 import {routeNodes} from '../constants/freightRouteScope.js';
+export function effectivePickup(stops, confirmedOrigin) {
+ return confirmedOrigin??stops?.find(stop=>stop.pickup==='CUSTOMER_DELIVERS');
+}
+export function hasNamedOriginPickup(scope){
+ const pickup=effectivePickup(scope?.stops);
+ return scope?.start==='ORIGIN_DOOR'&&pickup?.after==='ORIGIN_DOOR'&&Boolean(pickup.place?.trim());
+}
 export function routeLocations(data,mode){
  const result={...data.routeLocations};
+ if(data.routeLocations&&result.ORIGIN_DOOR===undefined&&hasNamedOriginPickup(data.workScope)&&data.origin)
+  result.ORIGIN_DOOR=data.origin;
  // Read legacy endpoints without rewriting the saved record on view.
  if(!data.routeLocations){
   if(data.workScope?.start)result[data.workScope.start]=data.origin||'';
@@ -14,5 +23,8 @@ export function routePatch(data,mode,scope,locations=routeLocations(data,mode)){
 }
 export function routeComplete(data,mode){
  const nodes=routeNodes(mode,data.transportService),start=nodes.indexOf(data.workScope?.start),end=nodes.indexOf(data.workScope?.end),locations=routeLocations(data,mode);
- return start>=0&&end>start&&[nodes[start],nodes[end]].every(node=>locations[node]?.trim()&&(mode!=='SEA'||!node.endsWith('TERMINAL')||data[node==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']));
+ return start>=0&&end>start&&[nodes[start],nodes[end]].every(node=>{
+  if(node==='ORIGIN_DOOR'&&hasNamedOriginPickup(data.workScope))return true;
+  return locations[node]?.trim()&&(mode!=='SEA'||!node.endsWith('TERMINAL')||data[node==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']);
+ });
 }

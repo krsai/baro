@@ -40,8 +40,12 @@ try{
   if(process.argv.includes('--shared-sr-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
   if(process.argv.includes('--multi-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
-  const requestedStops=[{id:'stop-packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Pacific Packing Center'},{id:'stop-cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Pacific CFS'}];
-  if(process.argv.includes('--route-stops-only'))job.data.workScope.stops=structuredClone(requestedStops);
+  const requestedStops=[{id:'stop-packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'},{id:'stop-cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Incheon CFS'}];
+  const pickupPartner={id:13,code:'PICKUP-KR',name:'Korean Pickup Forwarder'};
+  if(process.argv.includes('--route-stops-only')){
+   job.data.origin='';
+   job.data.workScope.stops=structuredClone(requestedStops);
+  }
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
@@ -49,7 +53,7 @@ try{
   const outputWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'}];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
+   if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'},...(process.argv.includes('--route-stops-only')?[pickupPartner]:[])];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
    else if(process.argv.includes('--inline-bl-only')&&key==='transport-jobs/job1/documents'){
     const body=req.postDataJSON();outputWrites.push(body);if(outputWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const bill=job.bills.find(row=>row.id===body.billId);json={id:'output-1',number:'HOUSE_DRAFT-OUTPUT',kind:'HOUSE_DRAFT',sourceVersion:job.version,snapshot:{layout:'bill-form-v3',issuer:{name:'DEX LOGIS'},source:{mode:'SEA',bill:{id:bill.id,number:bill.number,kind:bill.kind,issuer:bill.issuer},data:structuredClone(bill.data)}}};
    }
@@ -57,7 +61,7 @@ try{
     const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,number:body.kind==='HOUSE'&&!body.number?'DEXL2611001':body.number,houseNumberManaged:body.kind==='HOUSE',orgId:7,jobId:job.id,version:(body.version||0)+1};job.bills=job.bills.filter(row=>row.id!==body.id).concat(json);
    }
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[json];}
-   else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}job.data.workDetails={...job.data.workDetails,...body.fields};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
+   else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,...details}=body.fields;if(stagePartners)job.stagePartners=stagePartners;job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
    else throw Error('Unexpected freight API '+key);return route.fulfill({headers,json});});
   await page.route('**/shipping-requests/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/shipping-requests/')[1];let json;
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
@@ -84,16 +88,37 @@ try{
     await page.waitForFunction(()=>document.querySelector('button[form=shipping-operation-job1]')?.disabled);
    };
    assert.equal(await editor.locator('[data-stop-id]').count(),2);
+   const actualPickup=form.locator('[data-actual-pickup]');
+   const customerArranged={ko:'고객 수배',en:'Customer-arranged',vi:'Khách thu xếp'}[lang];
+   assert.ok((await actualPickup.innerText()).includes(requestedStops[0].place));
+   assert.ok((await actualPickup.innerText()).includes(customerArranged));
+   const partnerInput=form.locator('[data-stage-partner="pickup"] input');
+   await partnerInput.fill(pickupPartner.code);
+   await partnerInput.press('Enter');
+   await save();
+   assert.deepEqual(writes.at(-1).fields,{stagePartners:{pickup:pickupPartner.id}});
+   await page.reload({waitUntil:'domcontentloaded'});
+   await actualPickup.waitFor();
+   assert.ok((await partnerInput.inputValue()).includes(pickupPartner.name));
+   assert.deepEqual(job.data.workScope.stops,requestedStops);
+   assert.equal(job.data.origin,'');
    await editor.locator('[data-stop-id="stop-packing"] [data-remove-stop]').click();
-   assert.equal(writes.length,0);
+   assert.equal(writes.length,1);
    await save();assert.deepEqual(writes.at(-1).fields,{routeStops:[requestedStops[1]]});
    await page.reload({waitUntil:'domcontentloaded'});await editor.locator('[data-stop-id="stop-cfs"]').waitFor();
    assert.equal(await editor.locator('[data-stop-id]').count(),1);
    await editor.locator('[data-stop-id="stop-cfs"] [data-remove-stop]').click();await save();
    assert.deepEqual(writes.at(-1).fields,{routeStops:[]});assert.deepEqual(job.data.workScope.stops,requestedStops);
    await page.reload({waitUntil:'domcontentloaded'});await editor.waitFor();
-   assert.equal(await editor.locator('[data-stop-id]').count(),0);assert.equal(writes.length,2);assert.deepEqual(errors,[]);
-   console.log('PASS route stop inheritance, override and explicit removal',lang,width);await page.close();continue;
+   assert.equal(await editor.locator('[data-stop-id]').count(),0);
+   assert.equal(await actualPickup.count(),0);
+   job.data.workDetails={confirmedHandover:{origin:{kind:'CFS',place:'Incheon confirmed depot'}}};
+   await page.reload({waitUntil:'domcontentloaded'});
+   assert.ok((await actualPickup.innerText()).includes('Incheon confirmed depot'));
+   assert.equal((await actualPickup.innerText()).includes(requestedStops[0].place),false);
+   assert.equal((await actualPickup.innerText()).includes(customerArranged),false);
+   assert.equal(writes.length,3);assert.equal(chargeWrites.length,0);assert.deepEqual(errors,[]);
+   console.log('PASS customer delivery to packing center, pickup partner, confirmed override and explicit removal',lang,width);await page.close();continue;
   }
   if(process.argv.includes('--multi-bl-only')){
    const flow=billWorkflowText[lang];

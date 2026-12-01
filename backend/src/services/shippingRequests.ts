@@ -1,5 +1,5 @@
 import {confirmedHandover} from './confirmedHandover';
-import {inheritRouteStops,parseRouteStops} from './shippingRouteStops';
+import {hasNamedOriginPickup,inheritRouteStops,parseRouteStops} from './shippingRouteStops';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingChargeLines} from './shippingChargeLines';
 import {isDeepStrictEqual} from 'node:util';
@@ -31,7 +31,8 @@ const requestFields=(input:any)=>{
  if(Object.keys(input||{}).some(key=>!['mode','data','clientKey','forwarderOrgId','version'].includes(key)))fail('SHIPPING_INVALID');
  assertDistinctShippingParties({id:input?.data?.shipperId},{id:input?.data?.consigneeId});
  const value=transportSnapshot({...input,status:'DRAFT'});
- for(const key of ['origin','destination','shipper','consignee','cargo'])if(!value.data[key]?.trim())fail('TRANSPORT_REQUIRED');
+ for(const key of ['destination','shipper','consignee','cargo'])if(!value.data[key]?.trim())fail('TRANSPORT_REQUIRED');
+ if(!value.data.origin?.trim()&&!hasNamedOriginPickup(value.data.workScope))fail('TRANSPORT_REQUIRED');
  if(!value.data.workScope)fail('TRANSPORT_REQUIRED');
  return value;
 };
