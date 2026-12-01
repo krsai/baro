@@ -1,4 +1,4 @@
-import { getCurrentLanguageCode, normalizeLanguageCode } from '../utils/appLanguage';
+import { getCurrentLanguageCode, normalizeLanguageCode } from '../utils/appLanguage.js';
 
 const hasOwn = (target, key) => Object.prototype.hasOwnProperty.call(target, key);
 
