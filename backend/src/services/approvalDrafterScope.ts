@@ -1,8 +1,15 @@
-const companyRoles=['ADMIN','OPERATOR','ACCOUNTANT','WORKER'];
+import {companyRoleMatches} from '../utils/companyRoleAccess';
+
+export const approvalRoleFilter=(required:string)=>required==='ADMIN'?'ADMIN':{in:[required,'ADMIN']};
+// Prefer the sole configured-role approver for automatic routing. Administrators
+// remain selectable alternatives, without changing a saved employee assignment.
+export const automaticApprovalCandidate=(candidates:any[],required:string)=>{
+ const exact=candidates.filter(person=>person.orgRole===required);
+ return exact.length===1?exact[0]:candidates.length===1?candidates[0]:null;
+};
 
 // ADMIN inherits company role permissions, not another company's data or grade.
-export const approvalRoleMatches=(actual:string,required:string)=>
- required==='ALL'||actual===required||actual==='ADMIN'&&companyRoles.includes(required);
+export const approvalRoleMatches=companyRoleMatches;
 export const hasApprovalRole=(allowed:string[],actual:string)=>
  actual==='ADMIN'||allowed.includes(actual);
 

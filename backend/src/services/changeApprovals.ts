@@ -136,7 +136,7 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   preview.stages=[{key:'changeAdmin',role:'ADMIN',gradeId:null,minimumGradeId:minimum?.id||null,gradeMatch:'MINIMUM',requiredGrade:minimum,employeeId:chosen?.id||null,candidates}];preview.ids=chosen?[chosen.id]:[];preview.complete=!!chosen;
  }
  const stages=preview.stages.filter((stage:any)=>!stage.vacant);
- const policy={...preview.policy,highestSelfDeletion,autoApproved:automatic,exempt:false,requestedByRole:actor.orgRole,requestedByGradeId:actor.gradeId??null,menu:s.menu,operation:s.operation,resolvedStages:stages.filter((stage:any)=>stage.employeeId).map((stage:any)=>({employeeId:stage.employeeId,role:stage.role,gradeId:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.gradeId??stage.gradeId??null}))};
+ const policy={...preview.policy,highestSelfDeletion,autoApproved:automatic,exempt:false,requestedByRole:actor.orgRole,requestedByGradeId:actor.gradeId??null,menu:s.menu,operation:s.operation,resolvedStages:stages.filter((stage:any)=>stage.employeeId).map((stage:any)=>({employeeId:stage.employeeId,role:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.role||stage.role,gradeId:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.gradeId??stage.gradeId??null}))};
  return {source:s,preview:{...preview,policy},policy};
 }
 export async function requestChangeApproval(db:any,orgId:number,actorId:number,input:any,gates:any={}){

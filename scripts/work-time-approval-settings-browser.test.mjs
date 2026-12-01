@@ -14,10 +14,11 @@ try{
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],bodies=[],t=workTimeText[lang],a=approvalSettingsText[lang];page.on('pageerror',e=>errors.push(e.message));
   const mock=(pattern,body)=>page.route(pattern,r=>r.fulfill({contentType:'application/javascript',body}));
-  await mock('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');
+  await mock('**/src/context/AuthContext.jsx*',"export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'MANUFACTURER',orgRole:'ADMIN'}});");
   await mock('**/src/context/LanguageContext.jsx*',`export const useLanguage=()=>({languageCode:'${lang}'});`);
   await mock('**/src/context/AppContext.jsx*',`window.__notices=[];const noop=()=>{};export const useAppActions=()=>({showNotification:(...args)=>window.__notices.push(args),setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,navigateToPath:()=>{throw Error('Unexpected settings redirect');}});`);
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+  await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   let settings={revision:1,drafterRoles:['ADMIN','WORKER'],proxyRoles:['ADMIN'],approverIds:[3]};
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{canEdit:true,settings,managers:[{id:3,name:'Manager',employeeNo:'M001',orgRole:'ADMIN'}]}}));
   await page.route('**/approval-action-settings/batch?*',r=>{
@@ -29,13 +30,14 @@ try{
   await page.goto(`http://127.0.0.1:${port}/work-time-settings-test.html`);
   const editor=page.getByTestId('work-time-approval-settings');await editor.getByText(approvalBandText[lang].line,{exact:true}).waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.getByRole('button',{name:a.save,exact:true}).count(),1);
+  const condition=editor.locator('[data-work-time-condition]');assert.equal((await condition.innerText()).trim(),approvalBandText[lang].noAmountCondition);assert.equal(await condition.locator('[data-work-time-permissions]').count(),0);assert.equal(await editor.locator('[data-work-time-permissions]').count(),1);
   const stages=editor.locator('[data-work-time-stage]');assert.equal(await stages.count(),1);
   await editor.getByRole('button',{name:t.add,exact:true}).click();assert.equal(await stages.count(),2);
   assert.equal(await page.getByRole('button',{name:a.save,exact:true}).isDisabled(),true);
   if(width===1440){await stages.first().locator('[data-work-time-stage-handle]').focus();await page.keyboard.press('Space');await page.keyboard.press('ArrowRight');await page.keyboard.press('Space');await page.waitForTimeout(350);assert.equal(await stages.nth(1).locator('input').inputValue(),'Manager');await stages.first().getByRole('button',{name:t.remove,exact:true}).click();}else await stages.nth(1).getByRole('button',{name:t.remove,exact:true}).click();assert.equal(await stages.count(),1);
   const card=await stages.first().boundingBox();assert.equal(Math.round(card.width),208);assert.equal(Math.round(card.height),70);
   if(lang==='ko'&&width===1440)await page.screenshot({path:'logs/leave-approval-settings-preview.png'});
-  await editor.locator('[data-work-time-permissions]').click();let permissionDialog=page.getByRole('dialog');await permissionDialog.getByLabel(t.WORKER,{exact:true}).uncheck();await permissionDialog.getByRole('button',{name:approvalBandText[lang].apply,exact:true}).click();await page.getByRole('button',{name:a.save,exact:true}).click();await page.waitForFunction(()=>window.__notices?.some(notice=>notice[1]==='error'));await editor.locator('[data-work-time-permissions]').click();permissionDialog=page.getByRole('dialog');assert.equal(await permissionDialog.getByLabel(t.WORKER,{exact:true}).isChecked(),false);await permissionDialog.getByRole('button',{name:approvalBandText[lang].apply,exact:true}).click();
+  await editor.locator('[data-work-time-permissions]').click();let permissionDialog=page.getByRole('dialog');assert.equal(await permissionDialog.getByLabel(t.ADMIN,{exact:true}).first().isDisabled(),true);await permissionDialog.getByLabel(t.WORKER,{exact:true}).uncheck();await permissionDialog.getByRole('button',{name:approvalBandText[lang].apply,exact:true}).click();await page.getByRole('button',{name:a.save,exact:true}).click();await page.waitForFunction(()=>window.__notices?.some(notice=>notice[1]==='error'));await editor.locator('[data-work-time-permissions]').click();permissionDialog=page.getByRole('dialog');assert.equal(await permissionDialog.getByLabel(t.WORKER,{exact:true}).isChecked(),false);await permissionDialog.getByRole('button',{name:approvalBandText[lang].apply,exact:true}).click();
   await page.getByRole('button',{name:a.save,exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
   assert.equal(bodies.length,2);assert.deepEqual(bodies[1].changes,[{menu:'WORK_TIME',operation:'CREATE',settings:{revision:1,drafterRoles:['ADMIN'],proxyRoles:['ADMIN'],approverIds:[3]}}]);
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);await page.close();

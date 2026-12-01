@@ -1,5 +1,6 @@
 ﻿import "../config/env";
 import { type Request, type Response } from "express";
+import {companyRoleMatches} from '../utils/companyRoleAccess';
 import { type OrgUserRole } from "@prisma/client";
 import { getVerifiedRequestAuth } from "../auth/requestAuth";
 import { prisma } from "../db";
@@ -454,10 +455,11 @@ export const requireOrgRole = async (
     return null;
   }
 
+  const membershipRole=context.orgMembership.role;
   if (
     Array.isArray(allowedRoles) &&
     allowedRoles.length > 0 &&
-    !allowedRoles.includes(context.orgMembership.role as OrgUserRole)
+    !allowedRoles.some(role=>companyRoleMatches(membershipRole,role))
   ) {
     res.status(403).json({ ok: false, error: "insufficient org role" });
     return null;

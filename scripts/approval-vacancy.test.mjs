@@ -18,6 +18,12 @@ const {previewChangeApproval}=require('../backend/dist/services/changeApprovals'
 const {previewLedgerRegistration}=require('../backend/dist/services/ledgerRegistration');
 const {accountReportToday}=require('../backend/dist/services/accountOverview');
 
+async function lowestDrafter(db,s,role='ACCOUNTANT'){
+ const orgId=s.company.id,setId=(await db.employeeGrade.findUnique({where:{id:s.people.junior.gradeId}})).setId;
+ const grade=await db.employeeGrade.create({data:{orgId,setId,code:'TRAINEE',name:'Trainee',nameKo:'Trainee',nameEn:'Trainee',nameVi:'Trainee',sortOrder:-1}});
+ return db.employee.create({data:{orgId,name:'Trainee drafter',orgRole:role,status:'ACTIVE',gradeId:grade.id}});
+}
+
 test('expense requests by an accountant escalate and skip vacant intermediate grades while retaining administrator approval',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
@@ -29,7 +35,7 @@ test('expense requests by an accountant escalate and skip vacant intermediate gr
   assert.deepEqual((await resolveExpenseApproval(db,org,s.people.junior.id,items,{},true,config)).ids,[s.people.lead.id,s.people.admin.id]);
   await db.employee.update({where:{id:s.people.lead.id},data:{status:'SUSPENDED'}});
   const preview=await resolveExpenseApproval(db,org,s.people.junior.id,items,{},true,config);
-  assert.equal(preview.complete,true);assert.deepEqual(preview.ids,[s.people.admin.id]);assert.equal(preview.policy.vacantStages[0].key,'step1');
+  assert.equal(preview.complete,true);assert.deepEqual(preview.ids,[s.people.admin.id]);assert.ok(preview.policy.skipped.includes('step1'));
   const request=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items}));
   assert.equal((await approvalState(db,org,request.id,s.people.admin.id)).canApprove,true);
   const result=await approveExpense(db,org,s.people.admin.id,request.id,1,'APPROVED');assert.equal(result.approved,true);
@@ -52,7 +58,7 @@ test('ledger deletion escalates a vacant intermediate grade, then skips only a r
   await db.employee.update({where:{id:s.people.lead.id},data:{status:'SUSPENDED'}});
   const preview=await previewChangeApproval(db,org,s.people.junior.id,input);
   assert.equal(preview.preview.complete,true);assert.deepEqual(preview.preview.ids,[s.people.admin.id]);
-  assert.deepEqual(preview.policy.skipped,['step1']);assert.equal(preview.policy.vacantStages[0].reason,'NO_ACTIVE_AT_OR_ABOVE');
+  assert.deepEqual(preview.policy.skipped,['step1']);assert.equal(preview.policy.vacantStages,undefined,'the qualified final administrator covers the duplicate role; it is not an empty candidate pool');
   const request=await requestChangeApproval(db,org,s.people.junior.id,input);
   assert.equal((await db.bankLedgerEntry.findUnique({where:{id:entry.id}})).voidedAt,null);
   await assert.rejects(decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/);
@@ -70,7 +76,7 @@ test('ledger deletion escalates a vacant intermediate grade, then skips only a r
 
 test('older exact-grade policies escalate a vacant accountant grade for new ledger edits without rewriting settings or existing approvals',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=await lowestDrafter(db,s);
   const config={...defaultApprovalSettings(),version:2,kind:'EXPENSE',revision:0,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'legacy-final',name:'Legacy exact final',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.junior.gradeId,gradeMatch:'EXACT'}]}]};
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'UPDATE',settings:config}]);
   const key=`APPROVAL_POLICY:BANK_LEDGER:UPDATE:${org}`,before=await db.systemSetting.findUnique({where:{key}});
@@ -78,41 +84,43 @@ test('older exact-grade policies escalate a vacant accountant grade for new ledg
   const entry=await postDocumentLedgerEntry(db,org,'admin@example.test',s.account.id,body,s.ledgerEvidence),loaded=await readLedgerEdit(db,org,entry.id);
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...body,clientKey:randomUUID(),amount:'15',entryKind:'BANK',accountId:s.account.id}]};
   const input={menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:entry.id,revision:loaded.revision,payload,clientKey:randomUUID()};
-  const occupied=await previewChangeApproval(db,org,s.people.admin.id,input);assert.deepEqual(occupied.preview.ids,[s.people.junior.id]);
+  const occupied=await previewChangeApproval(db,org,drafter.id,input);assert.deepEqual(occupied.preview.ids,[s.people.junior.id]);
   await db.employee.update({where:{id:s.people.junior.id},data:{status:'SUSPENDED'}});
-  const preview=await previewChangeApproval(db,org,s.people.admin.id,input);assert.deepEqual(preview.preview.stages[0].candidates.map(p=>p.id).sort(),[s.people.lead.id,s.people.senior.id].sort());
-  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,{...input,selection:{step1EmployeeId:s.people.junior.id}}),/EXPENSE_APPROVER_REQUIRED|INVALID_EXPENSE_APPROVERS/);
-  const request=await requestChangeApproval(db,org,s.people.admin.id,{...input,selection:{step1EmployeeId:s.people.senior.id}});
+  const preview=await previewChangeApproval(db,org,drafter.id,input);assert.deepEqual(preview.preview.stages[0].candidates.map(p=>p.id).sort(),[s.people.lead.id,s.people.senior.id,s.people.admin.id].sort());
+  await assert.rejects(requestChangeApproval(db,org,drafter.id,{...input,selection:{step1EmployeeId:s.people.junior.id}}),/EXPENSE_APPROVER_REQUIRED|INVALID_EXPENSE_APPROVERS/);
+  const request=await requestChangeApproval(db,org,drafter.id,{...input,selection:{step1EmployeeId:s.people.senior.id}});
   assert.equal(request.policy.resolvedStages[0].gradeId,s.people.senior.gradeId);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:entry.id}})).voidedAt,null);
   const done=await decideChangeApproval(db,org,s.people.senior.id,request.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');assert.equal((await db.bankLedgerEntry.findUnique({where:{id:done.result.entryIds[0]}})).amount.toString(),'15');
   assert.deepEqual((await db.systemSetting.findUnique({where:{key}})).value,before.value);
-  const legacy=await previewLedgerRegistration(db,org,s.people.admin,{items:[{currency:'USD',unitPrice:'10'}]},{registrationStages:config.rules[0].stages},{step1EmployeeId:s.people.senior.id});assert.equal(legacy.complete,true);assert.deepEqual(legacy.ids,[s.people.senior.id]);
+  const legacy=await previewLedgerRegistration(db,org,drafter,{items:[{currency:'USD',unitPrice:'10'}]},{registrationStages:config.rules[0].stages},{step1EmployeeId:s.people.senior.id});assert.equal(legacy.complete,true);assert.deepEqual(legacy.ids,[s.people.senior.id]);
   const own=await previewLedgerRegistration(db,org,s.people.senior,{items:[{currency:'USD',unitPrice:'10'}]},{registrationStages:config.rules[0].stages});assert.equal(own.policy.exemptionReason,'FINAL_DRAFTER');
  }finally{await f.close();}
 });
 
 test('minimum grade candidates, vacancy fallback and final reservation stay inside the active company grade set',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=await lowestDrafter(db,s);
+  await db.employee.update({where:{id:s.people.admin.id},data:{status:'SUSPENDED'}});
   const stages=[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId},{role:'ACCOUNTANT',gradeId:s.people.lead.gradeId}];
-  const first=await flexibleApprovalStages(db,org,s.people.admin,stages,{},true);
+  const first=await flexibleApprovalStages(db,org,drafter,stages,{},true);
   assert.deepEqual(first.stages[0].candidates.map(p=>p.id),[s.people.senior.id]);assert.equal(first.stages[1].employeeId,s.people.lead.id);
   const extra=await db.employee.create({data:{orgId:org,name:'Responsible replacement',status:'ACTIVE',orgRole:'ACCOUNTANT',gradeId:s.people.lead.gradeId}});
-  const higher=await flexibleApprovalStages(db,org,s.people.admin,stages,{},true);assert.ok(higher.stages[0].candidates.some(p=>p.id===extra.id));
+  const higher=await flexibleApprovalStages(db,org,drafter,stages,{},true);assert.ok(higher.stages[0].candidates.some(p=>p.id===extra.id));
   await db.employee.updateMany({where:{id:{in:[s.people.lead.id,extra.id]}},data:{status:'SUSPENDED'}});
-  const fallback=await flexibleApprovalStages(db,org,s.people.admin,stages,{},true);assert.equal(fallback.stages.length,1);assert.equal(fallback.stages[0].employeeId,s.people.senior.id);assert.equal(fallback.policy.vacancy.effectiveGradeId,s.people.senior.gradeId);
+  const fallback=await flexibleApprovalStages(db,org,drafter,stages,{},true);assert.equal(fallback.stages.length,1);assert.equal(fallback.stages[0].employeeId,s.people.senior.id);assert.equal(fallback.policy.vacancy.effectiveGradeId,s.people.senior.gradeId);
   await db.employee.update({where:{id:s.people.senior.id},data:{status:'SUSPENDED'}});
-  const junior=await flexibleApprovalStages(db,org,s.people.admin,stages,{},true);assert.equal(junior.stages.length,1);assert.equal(junior.stages[0].employeeId,s.people.junior.id);
+  const junior=await flexibleApprovalStages(db,org,drafter,stages,{},true);assert.equal(junior.stages.length,1);assert.equal(junior.stages[0].employeeId,s.people.junior.id);
   const self=await flexibleApprovalStages(db,org,s.people.junior,stages,{},true);assert.equal(self.complete,true);assert.equal(self.policy.exempt,true);assert.equal(self.policy.exemptionReason,'FINAL_DRAFTER');assert.equal(self.stages.length,0);
  }finally{await f.close();}
 });
 
 test('pending ledger and expense retain original slots, accept an eligible vacancy signer and audit both identities',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=await lowestDrafter(db,s,'ADMIN');
+  await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[{role:'ACCOUNTANT',gradeId:s.people.junior.gradeId,gradeMatch:'EXACT'},{role:'ACCOUNTANT',gradeId:s.people.lead.gradeId,gradeMatch:'MINIMUM'}]}}]);
   const bank={entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()};
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank]};
-  const pending=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
+  const pending=await requestChangeApproval(db,org,drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
   await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});
   await db.employee.update({where:{id:s.people.lead.id},data:{status:'SUSPENDED'}});
   await assert.rejects(db.changeApprovalDecision.create({data:{orgId:org,requestId:pending.id,position:2,employeeId:s.people.lead.id,actingEmployeeId:s.people.junior.id,decision:'APPROVED'}}),/CHANGE_APPROVER_REQUIRED/,'SQL also rejects a lower delegate while a senior remains');
@@ -134,7 +142,7 @@ test('pending ledger and expense retain original slots, accept an eligible vacan
   const expenseReview=await approvalReviewDetail(db,org,s.people.senior.id,'EXPENSE_REQUEST',String(expense.id));assert.equal(expenseReview.approvalLine[1].person.id,s.people.senior.id);assert.equal(expenseReview.approvalLine[1].originalPerson.id,s.people.lead.id);
   const saved=await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'EXPENSE',operation:'CREATE',settings:{...defaultApprovalSettings(),revision:0,kind:'EXPENSE',stageAuthorityVersion:1,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'all',name:'All amounts',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'},{role:'ACCOUNTANT',gradeId:s.people.lead.gradeId,gradeMatch:'MINIMUM'}]}]}}]);
   assert.equal(saved[0].settings.stageAuthorityVersion,1);assert.equal(saved[0].settings.rules[0].stages[0].gradeMatch,'ANY');
-  const fresh=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP-NEW-VACANCY'}}]}));
-  const freshState=await approvalState(db,org,fresh.id,s.people.senior.id);assert.equal(freshState.steps.length,1);assert.equal(freshState.steps[0].employeeId,s.people.senior.id);assert.equal(freshState.canApprove,true);
+  const fresh=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP-NEW-VACANCY'}}],approvalSelection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.admin.id}}));
+  const freshState=await approvalState(db,org,fresh.id,s.people.senior.id);assert.equal(freshState.steps.length,2);assert.equal(freshState.steps[0].employeeId,s.people.senior.id);assert.equal(freshState.steps[1].employeeId,s.people.admin.id);assert.equal(freshState.canApprove,true);
  }finally{await f.close();}
 });

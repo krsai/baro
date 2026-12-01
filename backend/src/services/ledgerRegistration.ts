@@ -1,3 +1,4 @@
+import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
 import {invoiceByManagementNumber} from './documentNumber';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {normalizeDocumentEvidence,storedDocumentEvidence} from './documentEvidence';
@@ -119,11 +120,11 @@ export async function previewLedgerRegistration(db:any,orgId:number,drafter:any,
  for(const [index,stage] of config.registrationStages.entries()){
   if(await canSkipApprovalStage(db,orgId,drafter,stage,index===config.registrationStages.length-1)){skipped.push('step'+(index+1));continue;}
   const grade=stage.gradeId?await db.employeeGrade.findFirst({where:{id:stage.gradeId,orgId,isActive:true,set:{isActive:true}}}):null;
-  const pool=stage.gradeMatch!=='ANY'&&!grade?[]:await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:stage.role,...(grade?{grade:stage.gradeMatch==='MINIMUM'?{orgId,setId:grade.setId,sortOrder:{gte:grade.sortOrder},isActive:true,set:{isActive:true}}:{id:grade.id,isActive:true,set:{isActive:true}}}:{})},select:{id:true,name:true,gradeId:true,grade:{select:{name:true,nameKo:true,nameEn:true,nameVi:true}}},orderBy:[{name:'asc'},{id:'asc'}]});
+  const pool=stage.gradeMatch!=='ANY'&&!grade?[]:await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:approvalRoleFilter(stage.role),...(grade?{grade:stage.gradeMatch==='MINIMUM'?{orgId,setId:grade.setId,sortOrder:{gte:grade.sortOrder},isActive:true,set:{isActive:true}}:{id:grade.id,isActive:true,set:{isActive:true}}}:{})},select:{id:true,name:true,orgRole:true,gradeId:true,grade:{select:{name:true,nameKo:true,nameEn:true,nameVi:true}}},orderBy:[{name:'asc'},{id:'asc'}]});
   const candidates=pool.filter((person:any)=>person.id!==drafter.id&&!ids.includes(person.id));
   const unavailableReason=stage.gradeMatch!=='ANY'&&!grade?'GRADE_NOT_CONFIGURED':candidates.length?null:pool.some((person:any)=>person.id!==drafter.id&&ids.includes(person.id))?'ALREADY_SELECTED':pool.some((person:any)=>person.id===drafter.id)?'DRAFTER_ONLY':'NO_ELIGIBLE';
-  const key='step'+(index+1),chosen=candidates.find((p:any)=>p.id===(selection[key+'EmployeeId']??(candidates.length===1?candidates[0].id:null)));
-  if(chosen){ids.push(chosen.id);resolvedStages.push({employeeId:chosen.id,role:stage.role,gradeId:chosen.gradeId});}
+  const key='step'+(index+1),chosen=candidates.find((p:any)=>p.id===(selection[key+'EmployeeId']??(automaticApprovalCandidate(candidates,stage.role)?.id??null)));
+  if(chosen){ids.push(chosen.id);resolvedStages.push({employeeId:chosen.id,role:chosen.orgRole||stage.role,gradeId:chosen.gradeId});}
   stages.push({key,role:stage.role,gradeId:stage.gradeMatch==='EXACT'?stage.gradeId:null,minimumGradeId:stage.gradeMatch==='MINIMUM'?stage.gradeId:null,requiredGrade:grade?{id:grade.id,name:grade.name,nameKo:grade.nameKo,nameEn:grade.nameEn,nameVi:grade.nameVi}:null,gradeMatch:stage.gradeMatch,unavailableReason,employeeId:chosen?.id||null,name:chosen?.name,candidates});
   effectiveRegistrationStages.push(stage);
  }

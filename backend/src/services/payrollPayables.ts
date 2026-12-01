@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {Prisma} from '@prisma/client';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
@@ -15,7 +16,7 @@ export async function requirePayrollActor(tx:any,orgId:number,actorId:number,adm
   tx.organization.findUnique({where:{id:orgId},select:{type:true}}),
   tx.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'},select:{value:true}}),
  ]);
- const configured=(policy?.value as any)?.[org?.type]?.[actor?.orgRole];
+ const configured=policy?.value?companyRoleFeatures(policy.value,org?.type,actor?.orgRole):undefined;
  if(!actor||!['MANUFACTURER','SERVICE'].includes(org?.type)||Array.isArray(configured)&&!configured.includes('PAYROLL'))fail('PAYROLL_PAYABLE_ACCESS_DENIED',403);
  return actor;
 }

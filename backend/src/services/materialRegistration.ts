@@ -1,4 +1,4 @@
-import {hasApprovalRole} from './approvalDrafterScope';
+import {hasApprovalRole,automaticApprovalCandidate} from './approvalDrafterScope';
 import {randomUUID,createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
@@ -31,7 +31,7 @@ async function preview(tx:any,scope:any,selection:any={}){
  for(const [index,stage] of policy.stages.entries()){
   const candidates:any[]=await tx.$queryRaw`SELECT e.id,e.name,e."orgRole",e."gradeId" FROM "Employee" e WHERE e."orgId"=${scope.orgId} AND baro_inventory_stage_eligible(${scope.orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb) ORDER BY e.name,e.id`;
   const people=candidates.filter(p=>!used.includes(p.id));
-  const name='step'+(index+1),id=selection[name+'EmployeeId']??(people.length===1?people[0].id:null),person=people.find(p=>p.id===id);
+  const name='step'+(index+1),id=selection[name+'EmployeeId']??(automaticApprovalCandidate(people,stage.role)?.id??null),person=people.find(p=>p.id===id);
   if(person)used.push(person.id);
   stages.push({...stage,key:name,candidates:people,employeeId:person?.id||null,name:person?.name});
  }

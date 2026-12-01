@@ -364,7 +364,7 @@ export const getAllowedFeaturesForRole = ({ orgType, orgRole, policy = null }) =
   const normalizedOrgType = normalizeOrgTypeKey(orgType);
   const normalizedOrgRole = normalizeRoleKey(orgRole);
   if (!normalizedOrgType || !normalizedOrgRole) return [];
-  const features=sanitizeFeatureArray(resolvedPolicy?.[normalizedOrgType]?.[normalizedOrgRole]);
+  const features=sanitizeFeatureArray((normalizedOrgRole==='ADMIN'?POLICY_ORG_ROLES:[normalizedOrgRole]).flatMap(role=>resolvedPolicy?.[normalizedOrgType]?.[role]||[]));
   if(normalizedOrgType==='BRAND')return features.filter(key=>['STYLE','ORDER','PRODUCTION_STATUS','SHIPPING_REQUEST','PROFILE'].includes(key));
   return normalizedOrgType==='SERVICE'?features.filter(key=>SERVICE_FEATURES.includes(key)):features;
 };

@@ -10,6 +10,12 @@ const {postLedgerEntry,listLedgerActivity}=require('../backend/dist/services/ban
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {registerExpensePayeeRoutes}=require('../backend/dist/services/expensePayee');
 const {previewLedgerRegistration,validateLedgerRegistration}=require('../backend/dist/services/ledgerRegistration');
+const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
+async function independentDrafter(db,s){
+ const org=s.company.id;
+ await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[{role:'ACCOUNTANT',gradeMatch:'MINIMUM',gradeId:s.people.senior.gradeId},{role:'ACCOUNTANT',gradeMatch:'MINIMUM',gradeId:s.people.lead.gradeId}]}}]);
+ return db.employee.create({data:{orgId:org,name:'Administrator below approval grade',orgRole:'ADMIN',status:'ACTIVE',gradeId:s.people.junior.gradeId}});
+}
 
 test('bank fees debit only the owned account without evidence or recipient and require the real fee classification',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
@@ -18,9 +24,10 @@ test('bank fees debit only the owned account without evidence or recipient and r
   await assert.rejects(postDocumentLedgerEntry(db,org,'test',s.account.id,body,s.ledgerEvidence),/LEDGER_BANK_FEE_CODE_UNAVAILABLE/);
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'BNF'}});
   for(const patch of [{direction:'IN'},{evidenceNumber:'receipt'},{counterparty:{kind:'PARTNER',id:s.vendor.id}}])await assert.rejects(postDocumentLedgerEntry(db,org,'test',s.account.id,{...body,...patch},s.ledgerEvidence),/LEDGER_INVALID_EVIDENCE/);
-  const batchKey=randomUUID(),request=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[{...body,accountId:s.account.id,entryKind:'BANK'}]}});
+  const drafter=await independentDrafter(db,s);
+  const batchKey=randomUUID(),request=await requestChangeApproval(db,org,drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.lead.id},payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[{...body,accountId:s.account.id,entryKind:'BANK'}]}});
   assert.equal(await db.bankLedgerEntry.count(),0,'fees also wait for final approval');
-  await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});
+  await decideChangeApproval(db,org,s.people.senior.id,request.id,{decision:'APPROVED'});
   const result=await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});
   const row=await db.bankLedgerEntry.findFirstOrThrow({where:{clientKey:body.clientKey}});
   assert.equal(row.direction,'OUT');assert.equal(row.evidenceType,'BANK_FEE');assert.equal(row.evidenceNumber,'');assert.equal(row.counterpartyOrgId,null);assert.equal(row.counterpartyAccountId,null);
@@ -30,8 +37,8 @@ test('bank fees debit only the owned account without evidence or recipient and r
   assert.equal((await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'})).id,result.id);
   const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261111020000_bank_fee_without_evidence');await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);await f.pg.exec(require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261113030000_bank_fee_bnf_link').sql);assert.equal(await db.bankLedgerEntry.count(),1);
   for(const [amount,remark] of [['20','hidden intermediate'],['30','selected fee']]){
-   const key=randomUUID(),pending=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[{...body,clientKey:randomUUID(),amount,remark,accountId:s.account.id,entryKind:'BANK'}]}});
-   await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});await decideChangeApproval(db,org,s.people.lead.id,pending.id,{decision:'APPROVED'});
+   const key=randomUUID(),pending=await requestChangeApproval(db,org,drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.lead.id},payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[{...body,clientKey:randomUUID(),amount,remark,accountId:s.account.id,entryKind:'BANK'}]}});
+   await decideChangeApproval(db,org,s.people.senior.id,pending.id,{decision:'APPROVED'});await decideChangeApproval(db,org,s.people.lead.id,pending.id,{decision:'APPROVED'});
   }
   const selected=await listLedgerActivity(db,org,{start:'2026-11-05',end:'2026-11-05',search:'selected fee',includeVoided:'0'});assert.equal(selected.rows.length,1);assert.equal(selected.rows[0].balance,'-60.00','search must retain hidden transactions in actual running balance');assert.equal(selected.accounts.find(account=>account.id===s.account.id).currentBalance,'-60.00');
  }finally{await f.close();}
@@ -63,9 +70,11 @@ test('final drafter authority is automatic while a nonqualifying drafter still r
   const config={registrationStages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null},{role:'ACCOUNTANT',gradeMatch:'MINIMUM',gradeId:drafter.gradeId}]};
   const source={items:[{unitPrice:'3553561'}],entry:{account:{currencyCode:'VND'}}};
   const self=await previewLedgerRegistration(db,s.company.id,drafter,source,config);assert.equal(self.policy.exemptionReason,'FINAL_DRAFTER');assert.equal(self.complete,true);
-  const incomplete=await previewLedgerRegistration(db,s.company.id,s.people.junior,source,config);assert.equal(incomplete.complete,false);assert.equal(incomplete.stages[0].candidates.length,2);
+  const incomplete=await previewLedgerRegistration(db,s.company.id,s.people.junior,source,config);assert.equal(incomplete.complete,false);assert.equal(incomplete.stages[0].candidates.length,3);
   const chosen=await previewLedgerRegistration(db,s.company.id,s.people.junior,source,config,{step2EmployeeId:s.people.lead.id});assert.deepEqual(chosen.ids,[s.people.lead.id]);
   await db.employee.updateMany({where:{id:{in:[s.people.senior.id,s.people.lead.id]}},data:{status:'SUSPENDED'}});
+  const adminAvailable=await previewLedgerRegistration(db,s.company.id,s.people.junior,source,config);assert.deepEqual(adminAvailable.ids,[s.people.admin.id],'a qualified administrator remains available for the accountant stage');
+  await db.employee.update({where:{id:s.people.admin.id},data:{status:'SUSPENDED'}});
   const none=await previewLedgerRegistration(db,s.company.id,s.people.junior,source,config);assert.equal(none.complete,false);assert.equal(none.stages[0].unavailableReason,'NO_ELIGIBLE');
   const missing=await previewLedgerRegistration(db,s.company.id,s.people.junior,source,{registrationStages:[{role:'ACCOUNTANT',gradeMatch:'MINIMUM',gradeId:null}]});assert.equal(missing.complete,false);assert.equal(missing.stages[0].unavailableReason,'GRADE_NOT_CONFIGURED');
  }finally{await f.close();}
@@ -75,24 +84,25 @@ test('single-account ledger registration uses two independent accounting approva
  const f=await changeApprovalFixture({registration:true}),db=f.db;
  try{
   const s=await seedChangeApproval(db),org=s.company.id;
+  const drafter=await independentDrafter(db,s);
   const bank=(extra={})=>({entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID(),...extra});
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank({remark:'Vietnamese / English explanation',purpose:''}),bank({amount:'20'})]};
-  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}};
-  const preview=(await previewChangeApproval(db,org,s.people.admin.id,input)).preview;
-  assert.equal((await previewChangeApproval(db,org,s.people.admin.id,{...input,payload:{...payload,rows:[bank({amount:'',counterparty:null})]}})).preview.stages.length,2,'the amount-independent line can be selected before completing details');
-  assert.equal(preview.stages.length,2);assert.ok(preview.stages[0].candidates.some(p=>p.id===s.people.junior.id));assert.ok(preview.stages[1].candidates.some(p=>p.id===s.people.senior.id));assert.ok(preview.stages[1].candidates.some(p=>p.id===s.people.lead.id));assert.ok(!preview.stages[1].candidates.some(p=>p.id===s.people.junior.id));
-  await assert.rejects(previewChangeApproval(db,org,s.people.admin.id,{...input,payload:{...payload,rows:[bank(),bank({accountId:'foreign'})]}}),/LEDGER_ACCOUNT_NOT_FOUND/);
+  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.lead.id}};
+  const preview=(await previewChangeApproval(db,org,drafter.id,input)).preview;
+  assert.equal((await previewChangeApproval(db,org,drafter.id,{...input,payload:{...payload,rows:[bank({amount:'',counterparty:null})]}})).preview.stages.length,2,'the amount-independent line can be selected before completing details');
+  assert.equal(preview.stages.length,2);assert.ok(preview.stages[0].candidates.some(p=>p.id===s.people.senior.id));assert.ok(!preview.stages[1].candidates.some(p=>p.id===s.people.senior.id));assert.ok(preview.stages[1].candidates.some(p=>p.id===s.people.lead.id));assert.ok(!preview.stages[1].candidates.some(p=>p.id===s.people.junior.id));
+  await assert.rejects(previewChangeApproval(db,org,drafter.id,{...input,payload:{...payload,rows:[bank(),bank({accountId:'foreign'})]}}),/LEDGER_ACCOUNT_NOT_FOUND/);
   await assert.rejects(postLedgerEntry(db,org,'admin@example.test',s.account.id,bank()),/LEGACY_EVIDENCE_READ_ONLY/);
-  for(const remark of ['', '   '])await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,{...input,clientKey:randomUUID(),payload:{...payload,rows:[bank({remark})]}}),/LEDGER_REMARK_REQUIRED/);
-  const request=await requestChangeApproval(db,org,s.people.admin.id,input);assert.equal(await db.bankLedgerEntry.count(),0);
-  assert.equal((await requestChangeApproval(db,org,s.people.admin.id,input)).id,request.id);
+  for(const remark of ['', '   '])await assert.rejects(requestChangeApproval(db,org,drafter.id,{...input,clientKey:randomUUID(),payload:{...payload,rows:[bank({remark})]}}),/LEDGER_REMARK_REQUIRED/);
+  const request=await requestChangeApproval(db,org,drafter.id,input);assert.equal(await db.bankLedgerEntry.count(),0);
+  assert.equal((await requestChangeApproval(db,org,drafter.id,input)).id,request.id);
   await assert.rejects(decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/);
   await assert.rejects(decideChangeApproval(db,org,s.people.admin.id,request.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/);
-  await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),0);
+  await decideChangeApproval(db,org,s.people.senior.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),0);
   const done=await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');assert.equal(done.result.entryIds.length,2);assert.equal(await db.bankLedgerEntry.count(),2);
   assert.equal((await db.bankLedgerEntry.findUnique({where:{id:done.result.entryIds[0]}})).purpose,'Vietnamese / English explanation');
   await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),2);
-  const rejectPayload={...payload,clientKey:randomUUID(),rows:[bank()]};const rejected=await requestChangeApproval(db,org,s.people.admin.id,{...input,clientKey:randomUUID(),sourceId:rejectPayload.clientKey,payload:rejectPayload});await decideChangeApproval(db,org,s.people.junior.id,rejected.id,{decision:'REJECTED',reason:'Wrong receipt'});assert.equal(await db.bankLedgerEntry.count(),2);
+  const rejectPayload={...payload,clientKey:randomUUID(),rows:[bank()]};const rejected=await requestChangeApproval(db,org,drafter.id,{...input,clientKey:randomUUID(),sourceId:rejectPayload.clientKey,payload:rejectPayload});await decideChangeApproval(db,org,s.people.senior.id,rejected.id,{decision:'REJECTED',reason:'Wrong receipt'});assert.equal(await db.bankLedgerEntry.count(),2);
   const correction={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank({amount:'15'})]};
   const edit=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:done.result.entryIds[0],payload:correction,clientKey:randomUUID()});
   const corrected=await decideChangeApproval(db,org,s.people.senior.id,edit.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count({where:{voidedAt:null}}),1);assert.equal(await db.bankLedgerEntry.count({where:{id:{in:done.result.entryIds},voidedAt:{not:null}}}),2,'the replacement revises the entire original document');assert.equal((await db.bankLedgerEntry.findUnique({where:{id:corrected.result.entryIds[0]}})).amount.toString(),'15');

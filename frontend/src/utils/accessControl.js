@@ -78,7 +78,7 @@ const normalizePathname = (value) => {
 };
 
 const hasOrgRole = (context, ...roles) =>
-  context.entryType === 'ORG' && roles.includes(context.orgRole);
+  context.entryType === 'ORG' && (roles.includes(context.orgRole)||context.orgRole==='ADMIN'&&roles.length>0);
 
 const hasOrgType = (context, ...orgTypes) =>
   context.entryType === 'ORG' && orgTypes.includes(context.orgType);

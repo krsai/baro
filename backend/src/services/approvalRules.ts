@@ -1,3 +1,4 @@
+import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
 import {flexibleApprovalStages,hasApprovalGradeVacancy} from './flexibleApprovalStages';
 import {canSkipApprovalStage} from './approvalStageAuthority';
 import {Prisma} from '@prisma/client';
@@ -64,12 +65,12 @@ export async function resolveApprovalRules(db:any,orgId:number,drafter:any,total
   const key='step'+(index+1);
   if(await canSkipApprovalStage(db,orgId,drafter,stage,index===ordered.length-1)){skipped.push(key);continue;}
   const required=stage.gradeId&&stage.gradeMatch==='MINIMUM'?await db.employeeGrade.findFirst({where:{id:stage.gradeId,orgId,isActive:true,set:{isActive:true}}}):null;
-  const where={orgId,status:'ACTIVE',orgRole:stage.role,...(stage.gradeId?stage.gradeMatch==='MINIMUM'&&required?{grade:{orgId,setId:required.setId,sortOrder:{gte:required.sortOrder},isActive:true,set:{isActive:true}}}:{gradeId:stage.gradeId,grade:{isActive:true,set:{isActive:true}}}:{})};
-  const candidates=await db.employee.findMany({where:{...where,id:{notIn:[drafter.id,...ids]}},select:{id:true,name:true,gradeId:true,grade:{select:{name:true,nameKo:true,nameEn:true,nameVi:true}}},orderBy:[{name:'asc'},{id:'asc'}]});
-  const employeeId=selection?.[key+'EmployeeId']??(candidates.length===1?candidates[0].id:null);
+  const where={orgId,status:'ACTIVE',orgRole:approvalRoleFilter(stage.role),...(stage.gradeId?stage.gradeMatch==='MINIMUM'&&required?{grade:{orgId,setId:required.setId,sortOrder:{gte:required.sortOrder},isActive:true,set:{isActive:true}}}:{gradeId:stage.gradeId,grade:{isActive:true,set:{isActive:true}}}:{})};
+  const candidates=await db.employee.findMany({where:{...where,id:{notIn:[drafter.id,...ids]}},select:{id:true,name:true,orgRole:true,gradeId:true,grade:{select:{name:true,nameKo:true,nameEn:true,nameVi:true}}},orderBy:[{name:'asc'},{id:'asc'}]});
+  const employeeId=selection?.[key+'EmployeeId']??(automaticApprovalCandidate(candidates,stage.role)?.id??null);
   const chosen=candidates.find((candidate:any)=>candidate.id===employeeId);
   if(!chosen){complete=false;if(!allowIncomplete)return fail(employeeId?'INVALID_EXPENSE_APPROVERS':'EXPENSE_APPROVER_REQUIRED');}
-  else {ids.push(chosen.id);resolvedStages.push({employeeId:chosen.id,role:stage.role,gradeId:subject.key==='BANK_LEDGER'?chosen.gradeId:stage.gradeId});}
+  else {ids.push(chosen.id);resolvedStages.push({employeeId:chosen.id,role:chosen.orgRole||stage.role,gradeId:subject.key==='BANK_LEDGER'?chosen.gradeId:stage.gradeId});}
   effectiveRegistrationStages.push(stage);
   stages.push({key,role:stage.role,gradeId:stage.gradeMatch==='MINIMUM'?null:stage.gradeId,minimumGradeId:stage.gradeMatch==='MINIMUM'?stage.gradeId:null,gradeMatch:stage.gradeMatch,requiredGrade:required,employeeId:chosen?.id||null,name:chosen?.name,candidates,invalid:!!employeeId&&!chosen});
  }

@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {randomUUID,createHash} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {createHttpError} from '../utils/http';
@@ -33,7 +34,7 @@ export function quotationData(input:any){
 export async function quotationActor(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
  const setting=await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'},select:{value:true}}),raw=setting?.value;
- const values=raw?.SERVICE?.[actor.orgRole];
+ const values=raw?.SERVICE?companyRoleFeatures(raw,'SERVICE',actor.orgRole):undefined;
  const features=Array.isArray(values)?values.filter((v:any)=>typeof v==='string').map((v:string)=>v.trim().toUpperCase()):values;
  // New menu inherits existing freight access once; a saved v22 denial remains denied.
  const allowed=Array.isArray(features)?features.includes('FREIGHT_QUOTATION')||(Number(raw?.__schemaVersion??raw?.schemaVersion??0)<22&&(features.includes('FREIGHT')||actor.orgRole==='ADMIN'&&Number(raw?.__schemaVersion??raw?.schemaVersion??0)<16)):actor.orgRole==='ADMIN';

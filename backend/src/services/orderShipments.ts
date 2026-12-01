@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
@@ -14,7 +15,7 @@ export async function requireOrderTargetAdmin(db:any,orgId:number,actorId:number
  const actor=await shippingActor(db,orgId,actorId);
  if(actor.orgRole!=='ADMIN')fail('TARGET_ACCESS_DENIED',403);
  const policy=await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'}});
- const configured=policy?.value?.MANUFACTURER?.ADMIN;
+ const configured=policy?.value?.MANUFACTURER?companyRoleFeatures(policy.value,'MANUFACTURER','ADMIN'):undefined;
  if(Array.isArray(configured)&&!configured.includes('ORDER'))fail('TARGET_ACCESS_DENIED',403);
  return actor;
 }

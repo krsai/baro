@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {hasApprovalRole} from './approvalDrafterScope';
 import {employeeLeaveBalance,grantEmployeeLeave} from '../employees/employeeLeave';
 import {createHash} from 'node:crypto';
@@ -26,7 +27,7 @@ export async function workTimeActor(db:any,orgId:number,actorId:number){
  const row=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',organization:{isActive:true,type:{in:['MANUFACTURER','SERVICE']}}},include:{grade:true,role:true}});
  const policy=await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'}});
  const org=await db.organization.findUnique({where:{id:orgId},select:{type:true}});
- if(!row||!(policy?.value as any)?.[org?.type]?.[row.orgRole]?.includes('WORK_TIME'))fail('WORK_TIME_ACCESS_DENIED',403);
+ if(!row||!companyRoleFeatures(policy?.value,org?.type,row.orgRole).includes('WORK_TIME'))fail('WORK_TIME_ACCESS_DENIED',403);
  return row;
 }
 export async function workTimePolicy(db:any,orgId:number){

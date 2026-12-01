@@ -1,4 +1,4 @@
-import {hasApprovalRole} from './approvalDrafterScope';
+import {hasApprovalRole,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
@@ -48,7 +48,7 @@ export async function resolveInventoryApproval(tx:any,orgId:number,actorId:numbe
   for(const [index,stage] of policy.stages.entries()){
    const people=await tx.$queryRaw`SELECT e.id,e.name,e."orgRole",e."gradeId",jsonb_build_object('name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") AS grade FROM "Employee" e LEFT JOIN "EmployeeGrade" g ON g.id=e."gradeId" AND g."orgId"=e."orgId" WHERE e."orgId"=${orgId} AND baro_inventory_stage_eligible(${orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb) AND e.id<>${actorId} ORDER BY e.name,e.id`;
    const candidates=people.filter((p:any)=>!ids.includes(p.id)),key='step'+(index+1);
-   const chosen=selection[key+'EmployeeId']??(candidates.length===1?candidates[0].id:null);
+   const chosen=selection[key+'EmployeeId']??(automaticApprovalCandidate(candidates,stage.role)?.id??null);
    const person=candidates.find((p:any)=>p.id===chosen);
    if(!person&&!allowIncomplete)throw createHttpError(400,people.length?'EXPENSE_APPROVER_REQUIRED':'INVENTORY_APPROVER_UNAVAILABLE');
    if(person)ids.push(person.id);

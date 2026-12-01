@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {validateVolumeFormula} from '../utils/validateVolumeFormula';
 import {readStylePackaging} from './stylePackaging';
 import {createHttpError} from '../utils/http';
@@ -83,7 +84,7 @@ export function registerRevenueAnalysisRoutes(app:any,db:any,gates:any){
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return null;
   const actorId=gates.actorId(),actor=actorId&&await db.employee.findFirst({where:{id:actorId,orgId:ctx.organization.id,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}}});
   const policy=(await gates.loadPolicy()).policy;
-  if(!actor||!policy?.[ctx.organization.type]?.[actor.orgRole]?.includes('REVENUE_ANALYSIS'))fail('PROFIT_ACCESS_DENIED',403);
+  if(!actor||!companyRoleFeatures(policy,ctx.organization.type,actor.orgRole).includes('REVENUE_ANALYSIS'))fail('PROFIT_ACCESS_DENIED',403);
   return {orgId:ctx.organization.id,actorId};
  };
  app.get('/revenue-analysis/catalog',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await profitCatalog(db,scope.orgId,gates));});

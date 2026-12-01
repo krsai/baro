@@ -32,7 +32,7 @@ test('every visible company menu has disjoint permission keys and split policies
 
 const withCurrentPolicyVersion = (policy) => ({
   __schemaVersion: ROLE_ACCESS_POLICY_SCHEMA_VERSION,
-  ...policy,
+  ...Object.fromEntries(Object.entries(policy).map(([type,configured])=>[type,{ADMIN:[],OPERATOR:[],ACCOUNTANT:[],WORKER:[],...configured}])),
 });
 
 test('feedback and personal settings use independent editable grants for every company role',()=>{
