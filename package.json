@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:shipping-list-cargo": "npm --prefix backend run build && node --test scripts/shipping-list-cargo.test.mjs && node scripts/shipping-list-cargo-browser.test.mjs",
     "test:employee-annual-leave": "npm --prefix backend run build && node --test scripts/employee-leave.test.mjs && node scripts/employee-annual-leave-browser.test.mjs && node scripts/work-time-requests-browser.test.mjs",
     "test:approval-person-select": "node scripts/approval-person-select-browser.test.mjs",
     "test:shared-approval-settings": "npm --prefix backend run build && node --test scripts/shared-approval-settings.test.mjs scripts/approval-settings-batch.test.mjs scripts/system-approval-defaults.test.mjs scripts/railway-schema-preflight.test.mjs scripts/workspace-live-events.test.mjs && node scripts/approval-settings-browser.test.mjs",

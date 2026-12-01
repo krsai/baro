@@ -12,6 +12,8 @@
 
 ## 현재 구현 구조와 유지할 기준
 
+- 운송 목록의 화물 요약은 `shippingListCargo`가 실제 업무 값(`workDetails` 우선)으로 계산한다. FCL은 같은 규격을 합산해 대수가 가장 많은 컨테이너를 `5x20'DC 외 2대`로 표시하고 LCL은 CBM, 항공·특송은 저장된 CWT, 트럭은 실제 톤수별 대수를 `5x10ton 외 2대`로 표시한다. 미입력값을 중량·포장 수량으로 추정하지 않는다. 트럭 규격/대수는 운송상세의 `ShippingTruckRows`로 입력하고 기존 회사·접수 상태·revision·재시도·감사를 사용하는 업무 저장 경로에서 검증한다. SR·BL 원문과 snapshot에 자동 전파하지 않는다. 목록의 출발/도착 열은 같은 비율을 쓰며 기존 공통 행 선택/열기 계약을 유지한다. 검증은 `test:shipping-list-cargo`다.
+
 - 운송 명칭은 `shippingNames`를 공통 원본으로 쓴다. SR은 운송의뢰 / Shipping Request / Yêu cầu vận chuyển, 한 운송건의 정보·진행·서류·비용을 모은 종합 화면은 운송상세 / Shipment Details / Chi tiết vận chuyển다. 메뉴·제목·탭·진입 버튼에 동일하게 적용하고 목록 접미사는 공통 제목 규칙을 따른다. 기존 기준에서 JOB 업무 화면을 뜻하는 ‘운송장’은 운송상세로 읽으며 실제 BL·AWB·Sea Waybill 등의 서류 종류·원문·번호·snapshot은 개명하거나 재작성하지 않는다.
 
 - 보기 아이콘은 열리는 화면의 역할로 구분한다. 목록의 주 자료를 모달/드로어로 보거나 같은 화면에서 미리 보는 동작은 눈, 상세 페이지/업무 탭 이동은 문서 아이콘이다. `RecordRow.openPresentation`의 modal/page/inline 선언과 공통 `RecordOpenButton`·`TableActionsCell`로 구현한다. 운송 목록은 눈의 운송의뢰 보기 → 문서의 운송상세 순서이며 기존 행 선택/더블클릭·권한·초안 보호와 삭제 동작을 보존한다. 공통 UI README와 `test:record-interaction`을 따른다.
