@@ -4,9 +4,10 @@ import StatusLabel from './StatusLabel';
 import {approvalStepLabels,approvalStepTone} from '../utils/approvalStepState.mjs';
 
 export default function ApprovalLineSummary({cells,languageCode,onClick,disabled,label,testId='approval-line-summary',stagesTestId,readOnly=false}){
- const Root=readOnly?Box:Button;
+ const interactive=!readOnly&&typeof onClick==='function';
+ const Root=interactive?Button:Box;
  const labels=approvalStepLabels[languageCode]||approvalStepLabels.en;
- return <Root {...(!readOnly?{variant:'text',disabled,onClick}:{})} aria-label={label} data-testid={testId} sx={{p:0,minWidth:0,maxWidth:cells.length*174,width:'100%',textTransform:'none',borderRadius:1}}>
+ return <Root {...(interactive?{variant:'text',disabled,onClick}:{})} aria-label={label} data-testid={testId} sx={{p:0,minWidth:0,maxWidth:cells.length*174,width:'100%',textTransform:'none',borderRadius:1}}>
   <Box data-testid={stagesTestId} sx={{display:'grid',gridTemplateRows:'auto auto',gridTemplateColumns:`repeat(${cells.length},minmax(0,1fr))`,maxWidth:'100%',width:'100%'}}>
    {cells.map(cell=><Box key={cell.key} data-approval-summary-cell sx={{width:'100%',maxWidth:'100%',minWidth:0,boxSizing:'border-box',p:.75,display:'grid',gridTemplateRows:'subgrid',gridRow:'span 2',gap:.25}}>
     <Typography variant="caption" color="text.secondary" title={cell.label} data-approval-summary-title sx={{fontSize:11,textAlign:'center',width:'100%',overflowWrap:'anywhere'}}>{cell.label}</Typography>

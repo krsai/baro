@@ -36,6 +36,15 @@ const defaults=()=>({start:dayjs().subtract(11,'month').startOf('month'),end:day
 const tone={APPROVED:'success',REJECTED:'error',PENDING:'info',CANCELLED:'warning',WITHDRAWN:'default'};
 const errorText=(t,e)=>t.errors[e?.message]||t.error;
 export default function WorkTimeRequests(){const {activeOrgId}=useAuth();return <CompanyRequests key={activeOrgId} orgId={activeOrgId}/>;}
+function leaveApprovalStages(detail){
+ const next=detail.steps.find(step=>!detail.decisions.some(decision=>decision.position===step.position));
+ const stopped=['REJECTED','WITHDRAWN','CANCELLED'].includes(detail.status);
+ return detail.steps.map(step=>{
+  const decision=detail.decisions.find(row=>row.position===step.position);
+  const status=decision?.decision==='APPROVED'?'approved':decision?.decision==='REJECTED'?'rejected':stopped?'stopped':step.position===next?.position?'pending':'waiting';
+  return {key:String(step.position),role:step.role,employeeId:step.employeeId,candidates:[step.employee],status,reason:decision?.reason};
+ });
+}
 function CompanyRequests({orgId}){
  const {languageCode}=useLanguage(),t=workTimeText[languageCode]||workTimeText.en,{showNotification,navigateToPath}=useAppActions(),dialogs=usePageDialogs();
  const [period,setPeriod]=useState(defaults),[query,setQuery]=useState(''),[serverQuery,setServerQuery]=useState(''),[status,setStatus]=useState(''),[catalog,setCatalog]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
@@ -94,7 +103,7 @@ function CompanyRequests({orgId}){
    {detail.kind==='SICK'&&<><Typography>{detail.policy?.medicalCertificate?.patientName} · {detail.policy?.medicalCertificate?.hospital} · {detail.policy?.medicalCertificate?.issuedDate}</Typography><DocumentEvidenceFiles orgId={orgId} purpose="SICK_LEAVE" title={t.certificate} attachmentOnly value={detail.files||[]} languageCode={languageCode}/></>}
    {detail.policy?.shortageRequested&&<Typography>{t.shortageApproval}</Typography>}
    {detail.payrollLocked&&<Alert severity="warning">{t.locked}</Alert>}
-   <ApprovalStageFlow drafter={detail.drafter} stages={detail.steps.map(s=>({key:String(s.position),role:s.role,employeeId:s.employeeId,candidates:[s.employee]}))} languageCode={languageCode} disabled/>
+   <ApprovalStageFlow drafter={detail.drafter} stages={leaveApprovalStages(detail)} languageCode={languageCode} readOnly/>
    {detail.decisions.map(d=><Typography key={d.id}>{detail.steps.find(s=>s.position===d.position)?.employee.name} · {t[d.decision]} · {d.createdAt.slice(0,10)} {d.reason}</Typography>)}
    {detail.canDecide&&detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<FormControlLabel label={t.certificateReview} control={<Checkbox checked={certificateReviewed} disabled={busy} onChange={(_,checked)=>setCertificateReviewed(checked)}/>}/>}
    {detail.canDecide&&<><TextField label={t.reason} multiline value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} disabled={busy} inputProps={{maxLength:1000}}/>{detail.requestedMinutes!=null&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<TextField required type="number" label={t.minutes} value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy} inputProps={{min:1,max:detail.requestedMinutes}}/>}</>}

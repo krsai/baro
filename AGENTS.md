@@ -13,6 +13,8 @@
 ## 현재 구현 구조와 유지할 기준
 
 - 동일 기능·경로의 공통 메뉴는 업종과 관계없이 같은 공통 명칭을 사용한다. 거래처는 봉제/물류 모두 `menu.partners`의 ‘거래처’이며 업종별 재명명으로 사이드바·페이지 제목·접근 권한 표를 다르게 만들지 않는다. 제공 메뉴·권한·실제 업무가 다른 항목은 기존 도메인 구분을 유지한다.
+- 결재선 조회는 공통 `ApprovalLineSummary`의 단계명·대상·상태 요약을 사용한다. `ApprovalStageFlow`의 `readOnly`도 같은 요약으로 연결하며 비활성 입력칸을 조회 디자인으로 사용하지 않는다. 정책의 역할/직급/순서 설정은 `ApprovalRuleEditor`·`ApprovalRoleGradeStages`·`WorkTimeApprovalSettings`, 문서의 실제 결재자 선택은 `ApprovalStageFlow`·`ApprovalStagePerson`·`ApprovalPersonSelect`를 재사용한다. 선택 잠금 `disabled`와 조회 `readOnly`를 구별하고 기존 결재 FK·후보 제한·snapshot·저장 보호를 유지한다. 회귀 진입점은 `node scripts/approval-display-contract-browser.test.mjs`다.
+
 
 - 공장은 미사용 원본만 삭제한다. 소속 직원(퇴사자 포함)·배정·작업/출퇴근/급여·창고 업무 등 실제 FK 참조와 사용 이력이 있으면 연결 종류/건수를 반환해 차단한다. 공장 삭제로 직원·배정·담당자 연결을 지우거나 이동하지 않는다. 빈 자체 창고와 공임 설정만 미사용 공장에 종속된 설정으로 정리한다. 운영 종료는 `Factory.isActive`의 사용 중지/재개로 처리하고 신규 직원 배치·생산 배정·창고 등록을 서버/DB에서 차단하며 기존 FK·과거 조회·기존 연결의 수정·급여 snapshot은 보존한다. `hasBeenUsed`는 직원/생산 배정 사용 후 되돌리지 않으며, 이전 이력은 살아 있는 실제 FK 근거로만 초기화한다. 상태 변경/삭제는 실제 회사 ACTIVE 관리 직원·현재 updatedAt·원본/창고 잠금·Serializable 트랜잭션·불변 감사를 사용한다. 세부 기준은 [공장 삭제와 사용 중지](docs/development-reference.md#공장-삭제와-사용-중지), 회귀 진입점은 `test:factory-lifecycle`이다.
 

@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Box,MenuItem,TextField} from '@mui/material';
+import {Box,MenuItem,TextField,Typography} from '@mui/material';
 import {approvalBandText} from '../constants/approvalBands';
 import {approvalLineText} from '../constants/approvalLine';
 
@@ -18,7 +18,7 @@ export default function ApprovalStagePerson({stage,value,onChange,grades=[],lang
  const gradeValue=minimumGrade?gradeName(minimumGrade)+line.orAbove:gradeName(grades.find(row=>row.id===fixedGrade)||candidates.find(row=>row.gradeId===fixedGrade)?.grade||chosen?.grade||availableGrades[0]?.[1]);
  const noCandidates=stage.unavailableReason==='GRADE_NOT_CONFIGURED'?line.gradeNotConfigured:stage.unavailableReason==='ALREADY_SELECTED'?line.alreadySelected:stage.unavailableReason==='DRAFTER_ONLY'?line.drafterOnly:line.noCandidates;
  const label=personLabel||line.person;
- if(readOnly)return <Box data-approval-person-stage={stage.key} sx={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:1}}><TextField size="small" label={t.role} value={t[role]||role} InputProps={{readOnly:true}}/><TextField size="small" label={t.grade} value={gradeValue} InputProps={{readOnly:true}}/><TextField fullWidth size="small" label={label} value={chosen?.name||candidates.map(person=>person.name).join(', ')||'—'} InputProps={{readOnly:true}} sx={{gridColumn:'1 / -1'}}/></Box>;
+ if(readOnly)return <Box data-approval-person-stage={stage.key}><Typography variant="caption" color="text.secondary">{[t[role]||role,gradeValue].join(' / ')}</Typography><Typography variant="body2">{chosen?.name||candidates.map(person=>person.name).join(', ')||'\u2014'}</Typography></Box>;
  return <Box data-approval-person-stage={stage.key} sx={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:1}}>
   <TextField size="small" label={t.role} value={t[role]||role} InputProps={{readOnly:true}}/>
   {fixedGrade||availableGrades.length<=1?<TextField size="small" label={t.grade} value={gradeValue} InputProps={{readOnly:true}}/>:<TextField size="small" select label={t.grade} value={gradeFilter} disabled={disabled} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true}}} onChange={event=>{const gradeId=event.target.value;setGradeFilter(gradeId);const pool=gradeId?candidates.filter(row=>row.gradeId===gradeId):candidates;onChange(pool.some(row=>row.id===value)?value:pool.length===1?pool[0].id:null);}}><MenuItem value="">{t.allGrades}</MenuItem>{availableGrades.map(([id,grade])=><MenuItem key={id} value={id}>{gradeName(grade)}</MenuItem>)}</TextField>}

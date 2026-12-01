@@ -1,8 +1,10 @@
 import Dialog from './AppDialog';
 import ApprovalStatusLabel from './ApprovalStatusLabel';
+import ApprovalStageFlow from './ApprovalStageFlow';
+import {approvalStepState} from '../utils/approvalStepState.mjs';
 import {approvalWorkflowText} from '../constants/approvalWorkflow';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,Chip,CircularProgress,Collapse,DialogActions,DialogContent,DialogTitle,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,CircularProgress,Collapse,DialogActions,DialogContent,DialogTitle,Paper,Stack,TextField,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {ledgerEvidenceErrors} from '../constants/ledgerEvidence';
@@ -58,7 +60,7 @@ export default function ExpenseApprovalActions({requestId,version,orgId,language
   {stale&&<Alert severity="warning" sx={{mt:1}} action={onRefresh&&<Button disabled={disabled||busy} onClick={onRefresh}>{t.refresh}</Button>}>{t.changed}</Alert>}
   {error&&<Alert severity="error" sx={{mt:1}} action={!state&&<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{error}</Alert>}
   {!compact&&state&&!state.steps?.length&&<Typography variant="body2" sx={{mt:1}}>{state.exempt?t.exempt:t.none}</Typography>}
-  <Collapse in={!compact&&history} unmountOnExit><Stack spacing={1} sx={{mt:1}}>{state?.steps?.map(step=><Stack key={step.id} direction="row" spacing={1} alignItems="center"><Typography variant="body2">{step.position}. {step.employee?.name || '—'}</Typography><Chip size="small" color={step.rejected?'error':step.approved?'success':'default'} label={step.rejected?workflow.reject:step.blocked?workflow.stopped:step.approved?t.approved:t.pending}/>{(step.approvedAt||step.rejectedAt)&&<Typography variant="caption" color="text.secondary">{new Date(step.approvedAt||step.rejectedAt).toLocaleString(languageCode)}</Typography>}</Stack>)}</Stack></Collapse>
+  <Collapse in={!compact&&history} unmountOnExit><Stack spacing={1} sx={{mt:1}}><ApprovalStageFlow readOnly drafter={drafter} languageCode={languageCode} stages={(state?.steps||[]).map(step=>({key:String(step.id),name:step.employee?.name,status:approvalStepState(state,step.employeeId),reason:step.reason}))}/>{state?.steps?.filter(step=>step.approvedAt||step.rejectedAt).map(step=><Typography key={step.id} variant="caption" color="text.secondary">{step.employee?.name} / {new Date(step.approvedAt||step.rejectedAt).toLocaleString(languageCode)}</Typography>)}</Stack></Collapse>
   <Dialog open={Boolean(confirm)} onClose={busy?undefined:()=>setConfirm(false)} fullWidth maxWidth="xs" aria-labelledby="expense-approval-confirm-title">
    <DialogTitle id="expense-approval-confirm-title">{rejecting?workflow.rejectConfirm:t.confirm}</DialogTitle><DialogContent><Stack spacing={1}><Typography>{state?.managementNumber}</Typography><Typography>{t.version}: {version}</Typography><Typography>{t.next}: {next?.employee?.name}</Typography>{rejecting&&<TextField required autoFocus multiline minRows={3} label={workflow.reason} value={reason} disabled={busy} helperText={workflow.reasonHint} slotProps={{htmlInput:{maxLength:1000}}} onChange={event=>setReason(event.target.value)}/>} {error&&<Alert severity="error">{error}</Alert>}</Stack></DialogContent>
    <DialogActions><Button variant="contained" color={rejecting?'error':'primary'} disabled={busy||disabled||stale||!state?.canApprove||rejecting&&!reason.trim()} onClick={approve}>{busy?<CircularProgress size={18}/>:rejecting?workflow.reject:t.approve}</Button></DialogActions>

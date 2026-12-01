@@ -1,4 +1,6 @@
 # 작업 상태
+- [ ] 결재선 공통 표시/설정 UI 운영 반영·실제 사용자 인수: 비용·입출금·휴가·입출고·자재 등록·결재 검토에서 조회 요약과 대상 선택 UI를 확인한다. 신규 migration은 없다. 기존 `expense-approval-dialog-browser`의 step3 선택자와 `approval-summary-alignment-browser`의 PC 중앙 정렬 검사는 변경 전 HEAD에서도 같은 실패를 재현했으며 현재 UI 계약과 대조해 정리한다.
+- [ ] 추가 브라우저 회귀 확인: `inventory-approval-browser`는 입출고 등록 버튼 탐색, `approval-review-browser`는 Original cost 본문 탐색에서 실패했다. 해당 검사들의 변경 전 재현 여부와 현재 화면 계약은 미확인이다. 결재선 공통 표시/선택 계약 및 휴가 신청 브라우저 검증 결과와 구별한다.
 - [ ] 접근 권한 표·실제 메뉴 일치 운영 반영/인수: 덱스 계좌 현황이 실제 제공 메뉴와 같은 체크박스로 표시되는지, 업종별 전체 메뉴·관리자 상속·거래처 일부 권한·직접 URL·서버 API의 판정과 저장/재조회가 일치하는지 확인한다. 업종 미제공은 대시, 역할 제한은 비활성 체크박스로 구별하며 기존 역할 정책 원문·순서·revision은 보존한다. 신규 migration은 없다.
 - [ ] 기존 증빙/자금 분류 회귀 fixture 정합성: `ledger-evidence-path.test.mjs` 2건은 현재 LEGACY_EVIDENCE_READ_ONLY 정책과 예상 오류가 다르고, `internal-funds-code.test.mjs`는 폐기된 단일 업종 분류를 기대한다. 변경 전 코드에서도 확인한 실패이며 현재 실제 업종 FK·증빙 보호 정책에 맞춰 fixture를 정리한다.
 - [ ] 입출금 증빙 없음 옵션 운영 반영/인수: 승인된 자금 코드(UTM 제외)의 입력·결재와 ⓘ 설명의 한국어/영어/베트남어 표시를 실제 회사 계정에서 확인한다. 신규 migration은 없다.

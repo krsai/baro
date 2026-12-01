@@ -5,21 +5,17 @@ import ApprovalLineSummary from './ApprovalLineSummary';
 import {expenseDeletionText} from '../constants/expenseDeletion';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 import {approvalRuleText} from './ApprovalRuleEditor';
-import ApprovalStagePerson from './ApprovalStagePerson';
 import {approvalLineText} from '../constants/approvalLine';
-import {approvalStepState,approvalStepLabels,approvalStepTone} from '../utils/approvalStepState.mjs';
-import ArrowForward from '@mui/icons-material/ArrowForward';
+import {approvalStepState,approvalStepLabels} from '../utils/approvalStepState.mjs';
 import React,{forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,Typography} from '@mui/material';
+import {Button,DialogActions,DialogContent,DialogTitle,LinearProgress,Stack,Typography} from '@mui/material';
 import Alert from "./AppNotice";
-import StatusLabel from './StatusLabel';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {approvalSettingsText} from '../constants/approvalSettings';
 import {expenseHeaderActions} from '../constants/expenseHeaderActions';
 import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
-import {expenseApprovalActionsText} from '../constants/expenseApprovalActions';
 
-export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,steps=[],drafter,items=[],sourceKind,sourceId,value=null,onChange,disabled,actions,approvalStatus,vertical=false,horizontalStages=false,documentLoading=false,draftDirty=false,existingDocument=Boolean(sourceKind&&sourceId)},ref){
+export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,steps=[],drafter,items=[],sourceKind,sourceId,value=null,onChange,disabled,approvalStatus,documentLoading=false,draftDirty=false,existingDocument=Boolean(sourceKind&&sourceId)},ref){
  disabled=disabled||documentLoading;
  const lineText=approvalLineText[languageCode]||approvalLineText.en,ruleText=approvalRuleText[languageCode]||approvalRuleText.en;
  const t=expenseHeaderActions[languageCode]||expenseHeaderActions.en,rules=approvalSettingsText[languageCode]||approvalSettingsText.en;
@@ -47,15 +43,12 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
   return()=>{alive=false;clearTimeout(timeout);};
  },[orgId,input,selection,open,reload,viewOnly]);
  const name=(id)=>state?.candidates?.find(row=>row.id===id)?.name||steps.find(row=>row.employeeId===id)?.employee?.name||String(id);
- const progressText=expenseApprovalActionsText[languageCode]||expenseApprovalActionsText.en;
  const stateLabels=approvalStepLabels[languageCode]||approvalStepLabels.en;
  const drafterState=existingDocument&&!draftDirty?'submitted':'draft';
  const progressState=id=>draftDirty?'unconfirmed':approvalStepState(approvalStatus,id);
  const progress=id=>' · '+stateLabels[progressState(id)];
- const configured=value!==null||steps.length>0||approvalStatus!=null;
  const selfDirected=approvalStatus?.exempt===true||applied?.policy?.exempt===true||approvalStatus?.exemptionReason==='ADMIN_DRAFTER'||(!existingDocument&&!approvalStatus&&!drafter&&!applied&&state?.drafter?.orgRole==='ADMIN'&&!state?.settings?.rules?.some(rule=>['ALL','ADMIN'].includes(rule.drafterRole)));
  const selfAuthorized=!documentLoading&&!draftDirty&&(approvalStatus?.exempt===true||approvalStatus?.exemptionReason==='ADMIN_DRAFTER');
- const emptySummary=selfAuthorized?'':approvalStatus?.exempt||applied?.complete?'':configured?progressText.none:'';
  const summary=documentLoading?[]:applied?.stages?.filter(stage=>!stage.vacant&&stage.employeeId).map(stage=>({id:stage.employeeId,name:stage.name||name(stage.employeeId)}))||steps.map(step=>({id:step.employeeId,name:step.employee?.name||name(step.employeeId)}));
  const stageText=({ko:{review:'중간 결재',final:'최종 결재'},en:{review:'Review',final:'Final approval'},vi:{review:'Duyệt trung gian',final:'Duyệt cuối'}})[languageCode]||{review:'Review',final:'Final approval'};
  const actualDrafter=documentLoading?null:drafter||(!existingDocument?state?.drafter:null);
@@ -65,10 +58,7 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  const flowCardCount=Math.max(2,flowStages.length+1,preview?0:summary.length+1);
  const confirm=()=>{const selected={...draft,...Object.fromEntries(previewStages.filter(stage=>stage.employeeId).map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};setApplied(preview);onChange(selected);setOpen(false);pending.current?.(selected);pending.current=null;};
  return <>
-  {horizontalStages&&<ApprovalLineSummary cells={cells.map(cell=>({...cell,stateLabel:cell.key==='drafter'?stateLabels[drafterState]:stateLabels[cell.status]}))} languageCode={languageCode} disabled={disabled} onClick={()=>{setError('');setDraft(value||{});setViewOnly(false);setOpen(true);}} label={t.approval} testId="expense-approval-button" stagesTestId="expense-approval-stages"/>}
-  {!horizontalStages&&(vertical?<Box data-testid="expense-approval-column" sx={{minWidth:0}}><Typography variant="caption" color="text.secondary" sx={{display:'block',mb:.5}}>{t.approval}</Typography><Button variant="text" disabled={disabled} onClick={()=>{setError('');setDraft(value||{});setViewOnly(false);setOpen(true);}} aria-label={t.approval} data-testid="expense-approval-button" sx={{p:0,minWidth:0,justifyContent:'flex-start',textTransform:'none',textAlign:'left','&:hover':{bgcolor:'transparent'}}}><Stack spacing={.75} alignItems="flex-start">{summary.map((step,index)=>{const status=progressState(step.id),description=step.name+progress(step.id);return <Stack direction="row" spacing={1} alignItems="center" key={step.id} sx={{minHeight:30}}><Typography variant="caption" color="text.secondary">{index+1}</Typography><StatusLabel tone={approvalStepTone(status)} label={step.name+' / '+stateLabels[status]} title={description} aria-label={description} data-approval-state={status}/></Stack>;})}{!summary.length&&<Stack spacing={.5} alignItems="flex-start"><StatusLabel tone='blue' label={(actualDrafter?.name||t.drafter)+' / '+stateLabels[drafterState]} title={actualDrafter?.name||t.drafter} data-approval-state='drafter'/></Stack>}</Stack></Button></Box>:<Button variant="outlined" disabled={disabled} onClick={()=>{setError('');setDraft(value||{});setViewOnly(false);setOpen(true);}} aria-label={t.approval} data-testid="expense-approval-button" sx={{height:36,justifyContent:'flex-start',minWidth:0,textTransform:'none'}}>
-   <Box sx={{display:'flex',alignItems:'center',gap:.5,overflowX:'auto',whiteSpace:'nowrap',width:'100%',scrollbarWidth:'none','&::-webkit-scrollbar':{display:'none'},'& .MuiChip-root':{flexShrink:0}}}><Typography variant="caption" sx={{flexShrink:0}}>{t.approval}</Typography><StatusLabel tone='blue' label={(actualDrafter?.name||t.drafter)+' / '+stateLabels[drafterState]} title={actualDrafter?.name||t.drafter} data-approval-state='drafter'/>{summary.map(step=>{const status=progressState(step.id),description=step.name+progress(step.id);return <React.Fragment key={step.id}><Typography>›</Typography><StatusLabel tone={approvalStepTone(status)} label={step.name+' / '+stateLabels[status]} title={description} aria-label={description} data-approval-state={status}/></React.Fragment>;})}{configured&&!summary.length&&<Typography variant="caption">› {emptySummary}</Typography>}</Box>
-  </Button>)}
+  <ApprovalLineSummary cells={cells.map(cell=>({...cell,stateLabel:cell.key==='drafter'?stateLabels[drafterState]:stateLabels[cell.status]}))} languageCode={languageCode} disabled={disabled} onClick={()=>{setError('');setDraft(value||{});setViewOnly(false);setOpen(true);}} label={t.approval} testId="expense-approval-button" stagesTestId="expense-approval-stages"/>
   <Dialog open={open} onClose={close} maxWidth={false} slotProps={{paper:{sx:{width:Math.min(1440,flowCardCount*240+(flowCardCount-1)*24+50),maxWidth:'calc(100% - 32px)',m:2}}}} aria-labelledby="expense-approval-title">
    <DialogTitle id="expense-approval-title"><Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}><Typography component="span" variant="inherit">{t.approval}</Typography><Typography component="span" variant="body2" data-testid="approval-modal-amount">{preview?.policy?.totals?.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography></Stack></DialogTitle>
    <DialogContent dividers><Stack spacing={1.5}>
