@@ -13,9 +13,9 @@ import {approvalBandText} from '../constants/approvalBands';
 import {changeApprovalDrafterScope,approvalAmountUnits,approvalBandOrderErrors,boundedApprovalBand,combineApprovalCurrencyRows,defaultApprovalBands,previousApprovalAmount,reflowApprovalBands,reorderApprovalCurrencyBands,reorderApprovalStages,replaceApprovalGroup,sameApprovalGroup} from '../utils/approvalBands.mjs';
 import {formatEditableDecimal} from '../utils/editableDecimal.mjs';
 export const approvalRuleText={
- ko:{error:'금액 구간과 결재자의 보직·직급을 확인해 주세요. 운영 기안에는 회계 결재가 필요합니다.',changed:'다른 관리자가 설정을 변경했습니다. 새로고침 후 다시 확인해 주세요.'},
- en:{error:'Check amount bands and approver roles and grades. Operations requests require accounting approval.',changed:'Another administrator changed these settings. Reload and review.'},
- vi:{error:'Kiểm tra khoảng tiền, vai trò và chức danh người duyệt. Đề nghị vận hành cần kế toán duyệt.',changed:'Quản trị viên khác đã thay đổi cài đặt. Tải lại để kiểm tra.'},
+ ko:{error:'금액 구간과 결재자의 보직·직급을 확인해 주세요.',changed:'다른 관리자가 설정을 변경했습니다. 새로고침 후 다시 확인해 주세요.'},
+ en:{error:'Check amount bands and approver roles and grades.',changed:'Another administrator changed these settings. Reload and review.'},
+ vi:{error:'Kiểm tra khoảng tiền, vai trò và chức danh người duyệt.',changed:'Quản trị viên khác đã thay đổi cài đặt. Tải lại để kiểm tra.'},
 };
 const currencies=['USD','KRW','VND'];
 export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],onChange,disabled,languageCode,drafterScope={role:'ALL',gradeId:null},onScopeChange,headerActions,allowGradeRange=false},ref){

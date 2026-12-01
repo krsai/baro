@@ -63,6 +63,7 @@ function CompanyApprovalSettings({activeOrgId,systemDefaults}){
   shouldHandle:event=>event.source!=='approval-settings-save',onRefresh:()=>setReload(value=>value+1)});
  const update=(operation,patch)=>{setError('');setEntries(current=>{const key=keyFor(menu,operation),entry=current[key];if(!entry?.form)return current;return {...current,[key]:{...entry,form:{...entry.form,...patch}}};});};
  const disabled=saving||loading,invalid=dirty.some(entry=>!availableMenus.includes(entry.menu)||invalidEntry(entry)||!entry.data?.canEdit||entry.error);
+ const saveDisabledReason=saving?'':loading?t.loading:!dirty.length?t.noChanges:invalid?t.invalidChanges:'';
  const save=async()=>{
   if(lock.current||disabled||!dirty.length||invalid)return;lock.current=true;setSaving(true);setError('');const orgId=activeOrgId;
   const changes=dirty.map(entry=>({menu:entry.menu,operation:entry.operation,settings:['WORK_TIME','INVENTORY','MATERIAL'].includes(entry.menu)?entry.form:{...entry.form,stageAuthorityVersion:1,rules:cleanApprovalBands(entry.form.rules)}}));
@@ -75,7 +76,7 @@ function CompanyApprovalSettings({activeOrgId,systemDefaults}){
    showNotification(t.saved,'success');emitWorkspaceDataChanged({orgId,source:'approval-settings-save',topics:['approval-settings','expense-approval-settings',...workTimeTopics]});setReload(value=>value+1);
   }catch(failure){if(live.current&&scope.current===orgId)setError(['APPROVAL_SETTINGS_CHANGED','WORK_TIME_POLICY_CHANGED'].includes(failure.message)?messages.changed:messages.error);}finally{lock.current=false;if(live.current)setSaving(false);}
  };
- return <AppPageContainer title={systemDefaults?(approvalDefaultsText[languageCode]||approvalDefaultsText.en).system:t.title} titleActions={<SaveButton loading={saving} disabled={disabled||!dirty.length||invalid} onClick={save}>{t.save}</SaveButton>} contentSx={{flex:1,minWidth:0}}>
+ return <AppPageContainer title={systemDefaults?(approvalDefaultsText[languageCode]||approvalDefaultsText.en).system:t.title} titleActions={<Stack alignItems="flex-end" spacing={.5}><SaveButton loading={saving} disabled={disabled||!dirty.length||invalid} onClick={save}>{t.save}</SaveButton><Typography variant="caption" color="text.secondary" role="status" data-testid="approval-save-reason">{saveDisabledReason}</Typography></Stack>} contentSx={{flex:1,minWidth:0}}>
   <Stack spacing={3} data-testid="approval-settings-page" sx={{width:'100%',maxWidth:'none',minWidth:0,flex:1}}>
    <TextField select size="small" label={subject.label} value={menu} disabled={saving||!availableMenus.length} onChange={event=>{setMenu(event.target.value);setError('');}} sx={{width:{xs:'100%',sm:320}}}>{availableMenus.map(key=><MenuItem key={key} value={key}>{key==='MATERIAL'?(approvalDefaultsText[languageCode]||approvalDefaultsText.en).material:key==='INVENTORY'?(inventoryApprovalText[languageCode]||inventoryApprovalText.en).title:key==='WORK_TIME'?(workTimeText[languageCode]||workTimeText.en).title:actionText[key]}</MenuItem>)}</TextField>
    {error&&<Alert severity="error">{error}</Alert>}

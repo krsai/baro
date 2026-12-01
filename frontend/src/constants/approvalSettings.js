@@ -30,6 +30,9 @@ export const approvalSettingsText={
   selfError:'Người lập cũng là quản trị viên phê duyệt. Chọn quản trị viên khác.',notReady:'Nhập số tiền để xem luồng phê duyệt.',readonly:'Chỉ quản trị viên được thay đổi quy tắc của công ty.'
  }
 };
+Object.assign(approvalSettingsText.ko,{loading:'설정을 불러오는 중입니다.',noChanges:'저장할 변경 사항이 없습니다.',invalidChanges:'변경한 결재선의 입력값·편집 권한·조회 오류를 확인해 주세요.'});
+Object.assign(approvalSettingsText.en,{loading:'Loading settings.',noChanges:'No changes to save.',invalidChanges:'Check the edited approval lines, edit permissions and loading errors.'});
+Object.assign(approvalSettingsText.vi,{loading:'Đang tải thiết lập.',noChanges:'Không có thay đổi để lưu.',invalidChanges:'Kiểm tra dữ liệu luồng duyệt đã sửa, quyền chỉnh sửa và lỗi tải.'});
 approvalSettingsText.ko.accountantRequired='설정한 결재 단계의 담당자를 확인해 주세요.';
 approvalSettingsText.en.accountantRequired='Check the approvers for the configured stages.';
 approvalSettingsText.vi.accountantRequired='Kiểm tra người duyệt cho các bước đã thiết lập.';
