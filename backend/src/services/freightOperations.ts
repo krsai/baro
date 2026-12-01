@@ -1,4 +1,5 @@
 import {requestedRoute} from './requestedRoute';
+import {inheritRouteStops,stopsFitRoute} from './shippingRouteStops';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
 import {allocateDocumentNumber} from './documentNumber';
@@ -119,7 +120,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
   if(typeof d.workScope!=='object'||Array.isArray(d.workScope))fail('FREIGHT_INVALID_INPUT');
   const start=nodes.indexOf(d.workScope.start),end=nodes.indexOf(d.workScope.end);
   if(start<0||end<=start)fail('FREIGHT_INVALID_INPUT');
-  data.workScope=requestedRoute(d.workScope,mode,mode!=='ROAD'&&d.transportService!=='EXPRESS');
+  data.workScope=requestedRoute(inheritRouteStops(d.workScope,previous?.workScope),mode,mode!=='ROAD'&&input.service!=='EXPRESS');
   if(d.pickupRequired===true&&(start!==0||!optional(d.pickupAddress,1000)))fail('FREIGHT_PICKUP_REQUIRED');
  }
  if(d.pickupPartyId!=null){
@@ -139,6 +140,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  validateOogTransition(data,previous);
  Object.assign(data,shippingPortFields(d,mode));
  data.transportService=member(input.service||'GENERAL',['GENERAL','EXPRESS']);
+ if(previous?.workDetails?.routeStops && !stopsFitRoute(previous.workDetails.routeStops,data.workScope,mode!=='ROAD'&&data.transportService!=='EXPRESS'))fail('SHIPPING_CONFIRMED_STOPS_OUTSIDE_SCOPE',409);
  Object.assign(data,shippingRouteFields({...d,transportService:data.transportService},mode));
  await validateShippingPorts(tx,data,previous);
  for(const role of ['shipper','consignee','notify'])if(data[role+'Party'])data[role]=[data[role+'Party'].name,data[role+'Party'].address,data[role+'Party'].contactName,data[role+'Party'].phone,data[role+'Party'].email].filter(Boolean).join('\n');

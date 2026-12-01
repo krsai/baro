@@ -4,6 +4,16 @@ import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url),{shippingServicePlan}=require('../backend/dist/services/shippingServicePlan'),{saveFreight}=require('../backend/dist/services/freightOperations'),{transportSnapshot}=require('../backend/dist/services/transportExchange');
+test('requested intermediate stops preserve the order of packing and CFS within the selected route',()=>{
+ const stop={id:'pack',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:''};
+ const cfs={id:'cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Haiphong CFS'};
+ const scope=(stops,mode='SEA')=>transportSnapshot({mode,data:{workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}}).data.workScope;
+ assert.deepEqual(scope([stop,cfs]).stops,[stop,cfs]);
+ assert.deepEqual(scope([]).stops,[]);
+ assert.equal(Object.hasOwn(scope(undefined),'stops'),false);
+ for(const stops of [null,[stop,stop],[{...stop,after:'DESTINATION_DOOR'}],[{...stop,place:'x'.repeat(301)}],[{...stop,kind:'DOOR'}],[{...stop,internalCost:10}]])assert.throws(()=>scope(stops),/TRANSPORT_INVALID/);
+ assert.throws(()=>scope([{...stop,after:'ORIGIN_TERMINAL'}],'ROAD'),/TRANSPORT_INVALID/);
+});
 test('requested terminal settlement and packing survive the public snapshot independently of CIF',()=>{
  const workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',destinationFees:'EXCLUDED',destinationFacility:'CFS',packing:true,packingPlace:'Haiphong'};
  const input={mode:'SEA',data:{incoterms:'CIF',workScope:{...workScope,partnerId:99}}};

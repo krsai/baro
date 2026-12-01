@@ -1,4 +1,5 @@
 import {confirmedHandover} from './confirmedHandover';
+import {inheritRouteStops,parseRouteStops} from './shippingRouteStops';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingChargeLines} from './shippingChargeLines';
 import {isDeepStrictEqual} from 'node:util';
@@ -64,7 +65,9 @@ export async function listShippingRequesters(db:any,orgId:number,actorId:number)
 export async function readShippingRequest(db:any,orgId:number,actorId:number,id:string){
  await actor(db,orgId,actorId);const row=await memberJob(db,orgId,id);
  if(row.orgId===orgId)return {...row,events:await db.$queryRawUnsafe('SELECT version,action,"actorOrgId","actorId","createdAt" FROM "ShippingRequestEvent" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY version',id,orgId)};
- return {...projection(row),confirmedHandover:confirmedHandover(row.data?.workDetails?.confirmedHandover||{}),documents:await db.$queryRawUnsafe('SELECT id,snapshot,"createdAt" FROM "ShippingDocumentShare" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY "createdAt",id',id,row.orgId)};
+ const routeStops=row.data?.workDetails?.routeStops;
+ const confirmedRoute=routeStops===undefined?{}:{routeStops:parseRouteStops(routeStops),routeStopsMode:row.mode,routeStopsService:row.service};
+ return {...projection(row),...confirmedRoute,confirmedHandover:confirmedHandover(row.data?.workDetails?.confirmedHandover||{}),documents:await db.$queryRawUnsafe('SELECT id,snapshot,"createdAt" FROM "ShippingDocumentShare" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY "createdAt",id',id,row.orgId)};
 }
 export async function shareShippingDocument(db:any,orgId:number,actorId:number,id:string,input:any){
  if(typeof input.documentId!=='string'||Object.keys(input).some(key=>key!=='documentId'))fail('SHIPPING_INVALID');
@@ -122,7 +125,7 @@ export async function actOnShippingRequest(db:any,orgId:number,actorId:number,id
    const snapshot=transportSnapshot(row);
    updated=await tx.$queryRawUnsafe('UPDATE "FreightJob" SET "sharedSnapshot"=$1::jsonb,"updatedByEmployeeId"=$2,version=version+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$3 RETURNING *',JSON.stringify(snapshot),actorId,id);
   }else if(input.action==='EDIT'&&row.receiptStatus==='PENDING'){
-   const value=requestFields({mode:input.mode,data:input.data});
+   const value=requestFields({mode:input.mode,data:{...input.data,workScope:inheritRouteStops(input.data?.workScope,row.data.workScope)}});
    assertShippingEnglishData(value.data,row.data);
    validateOogTransition(value.data,row.data);
    await validateShippingPorts(tx,value.data,row.data);

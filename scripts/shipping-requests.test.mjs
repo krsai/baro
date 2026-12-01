@@ -19,7 +19,8 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:customerOrg,createdByEmployeeId:admin.id,matchMethod:'SELECTED'}});
   const financial=async()=>Promise.all(['BankLedgerEntry','ExpenseRequest','PartnerTransactionCost','Invoice'].map(table=>db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) rows FROM "${table}" t`)));
   const before=await financial();
-  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{origin:'Hai Phong',destination:'Busan',shipper:'BARO',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'}}};
+  const stops=[{id:'pack',kind:'PACKING_CENTER',place:'',after:'ORIGIN_DOOR'},{id:'cfs',kind:'CFS',place:'Haiphong CFS',after:'ORIGIN_DOOR'}];
+  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{origin:'Hai Phong',destination:'Busan',shipper:'BARO',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}};
   await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,origin:'한글 주소'}}),/SHIPPING_ENGLISH_REQUIRED/);
   const sent=await submitShippingRequest(db,customerOrg,employee,input);
   assert.equal(sent.ownerOrgId,forwarder);assert.equal(sent.receiptStatus,'PENDING');
@@ -30,7 +31,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   assert.equal((await listShippingRequests(db,forwarder,admin.id))[0].id,sent.id);
   assert.equal((await listShippingRequests(db,customerOrg,employee))[0].id,sent.id);
   await assert.rejects(saveJobBill(db,forwarder,admin.id,sent.id,{id:randomUUID(),kind:'MASTER',number:'Pending BL'}),/SHIPPING_NOT_ACCEPTED/);
-  await actOnShippingRequest(db,customerOrg,employee,sent.id,{action:'EDIT',version:1,mode:'SEA',data:{...input.data,cargo:'Updated garments'}});
+  await actOnShippingRequest(db,customerOrg,employee,sent.id,{action:'EDIT',version:1,mode:'SEA',data:{...input.data,workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},cargo:'Updated garments'}});
   await assert.rejects(actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:1}),/SHIPPING_CHANGED/);
   await actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:2});
   await actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:2});
@@ -41,8 +42,16 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
   const handover={origin:{kind:'CFS',place:'Haiphong consolidation depot',charge:'CUSTOMER'}};
   const current=await readShippingRequest(db,forwarder,admin.id,job.id);
-  await saveJobOperationDetails(db,forwarder,admin.id,job.id,{requestId:randomUUID(),version:current.version,fields:{confirmedHandover:handover}});
+  assert.equal(Object.hasOwn(await readShippingRequest(db,customerOrg,employee,job.id),'routeStops'),false);
+  const work={requestId:randomUUID(),version:current.version,fields:{confirmedHandover:handover,routeStops:[stops[1]]}};
+  const amended=await saveJobOperationDetails(db,forwarder,admin.id,job.id,work);
+  assert.equal((await saveJobOperationDetails(db,forwarder,admin.id,job.id,work)).version,amended.version);
   const customerView=await readShippingRequest(db,customerOrg,employee,job.id);
+  assert.deepEqual(customerView.routeStops,[stops[1]]);
+  assert.equal(customerView.routeStopsMode,current.mode);assert.equal(customerView.routeStopsService,current.service);
+  await assert.rejects(saveFreight(db,forwarder,admin.id,'jobs',{...amended,clientKey:randomUUID(),data:{...amended.data,workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',stops:[]}}},job.id),/SHIPPING_CONFIRMED_STOPS_OUTSIDE_SCOPE/);
+  await saveJobOperationDetails(db,forwarder,admin.id,job.id,{requestId:randomUUID(),version:amended.version,fields:{routeStops:[]}});
+  assert.deepEqual((await readShippingRequest(db,customerOrg,employee,job.id)).routeStops,[]);
   assert.deepEqual(customerView.confirmedHandover,handover);assert.deepEqual(customerView.request.data.workScope,input.data.workScope);
   assert.equal(customerView.data,undefined);assert.equal(customerView.events,undefined);assert.equal(customerView.shared,null);assert.equal(customerView.request.data.cargo,'Updated garments');
   job=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',sent.id))[0];

@@ -22,6 +22,7 @@ try{
   if((process.argv.includes('--info-layout-only')||process.argv.includes('--numeric-only')||process.argv.includes('--close-ui-only')||process.argv.includes('--empty-bl-only')||process.argv.includes('--inline-bl-only')||process.argv.includes('--multi-bl-only'))&&mode!=='FCL')continue;
   if(process.argv.includes('--shared-sr-only')&&mode!=='FCL')continue;
   if(process.argv.includes('--customer-only')&&mode!=='FCL')continue;
+  if(process.argv.includes('--route-stops-only')&&mode!=='FCL')continue;
   if(process.argv.includes('--volume-formula-only')&&mode!=='EXPRESS')continue;
   if(process.argv.includes('--return-locks-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
   if(process.argv.includes('--preview-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
@@ -39,6 +40,8 @@ try{
   if(process.argv.includes('--shared-sr-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
   if(process.argv.includes('--multi-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
+  const requestedStops=[{id:'stop-packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Pacific Packing Center'},{id:'stop-cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Pacific CFS'}];
+  if(process.argv.includes('--route-stops-only'))job.data.workScope.stops=structuredClone(requestedStops);
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
@@ -73,6 +76,25 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await dialog.getByRole('button',{name:t.close,exact:true}).click();console.log('PASS current SR shared cargo/containers edit and save',lang,width);await page.close();continue;
   }
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
+  if(process.argv.includes('--route-stops-only')){
+   const editor=form.locator('[data-confirmed-route-stops]');
+   const save=async()=>{
+    const button=page.locator('button[form=shipping-operation-job1]');
+    await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
+    await page.waitForFunction(()=>document.querySelector('button[form=shipping-operation-job1]')?.disabled);
+   };
+   assert.equal(await editor.locator('[data-stop-id]').count(),2);
+   await editor.locator('[data-stop-id="stop-packing"] [data-remove-stop]').click();
+   assert.equal(writes.length,0);
+   await save();assert.deepEqual(writes.at(-1).fields,{routeStops:[requestedStops[1]]});
+   await page.reload({waitUntil:'domcontentloaded'});await editor.locator('[data-stop-id="stop-cfs"]').waitFor();
+   assert.equal(await editor.locator('[data-stop-id]').count(),1);
+   await editor.locator('[data-stop-id="stop-cfs"] [data-remove-stop]').click();await save();
+   assert.deepEqual(writes.at(-1).fields,{routeStops:[]});assert.deepEqual(job.data.workScope.stops,requestedStops);
+   await page.reload({waitUntil:'domcontentloaded'});await editor.waitFor();
+   assert.equal(await editor.locator('[data-stop-id]').count(),0);assert.equal(writes.length,2);assert.deepEqual(errors,[]);
+   console.log('PASS route stop inheritance, override and explicit removal',lang,width);await page.close();continue;
+  }
   if(process.argv.includes('--multi-bl-only')){
    const flow=billWorkflowText[lang];
    for(const [kind,first,second] of [['MASTER','M-A','M-B'],['HOUSE','H-A','H-B']]){

@@ -23,5 +23,6 @@ export function shippingWorkValues(job){
   if(actual!==role&&Object.hasOwn(job.data?.workDetails||{},actual)){result[role]=d[actual]||'';continue;}
   result[role]=p?[p.name,p.address,[p.contactName,p.phone,p.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):d[actual]||'';
  }
+ result.routeStops=job.data?.workDetails?.routeStops??job.data?.workScope?.stops??[];
  result.confirmedHandover=job.data?.workDetails?.confirmedHandover||{};result.stagePartners=job.stagePartners||{};result.customerId=job.customerId??job.data?.customer?.id??null;result.trucks=d.trucks||[];result.containers=d.containers||[];result.packages=d.packages||[];return result;
 }

@@ -1,8 +1,13 @@
 import {createHttpError} from '../utils/http';
+import {parseRouteStops,stopsFitRoute} from './shippingRouteStops';
 
 // The request snapshot carries only choices made by the requester.
 export function requestedRoute(scope:any, mode:string, terminalRoute:boolean) {
  const result:any={start:scope.start,end:scope.end};
+ if(scope.stops!==undefined){
+  result.stops=parseRouteStops(scope.stops);
+  if(!stopsFitRoute(result.stops,scope,terminalRoute))throw createHttpError(400,'TRANSPORT_INVALID');
+ }
  for(const side of ['origin','destination']){
   const facility=side+'Facility', fees=side+'Fees';
   const payer=side+'Payer';
