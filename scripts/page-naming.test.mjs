@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {PAGE_ROUTES,formatPageTitle,resolvePageNaming,applyPageMenuNames} from '../frontend/src/utils/pageNaming.mjs';
+import {shippingNames} from '../frontend/src/constants/shippingNames.js';
+import {shippingText} from '../frontend/src/constants/shippingRequests.js';
+import {jobText} from '../frontend/src/constants/freightJobs.js';
+import {shippingOperationText} from '../frontend/src/constants/shippingOperations.js';
+import {shippingBillText} from '../frontend/src/constants/shippingBills.js';
+import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench.js';
+import {freightWorkflowText} from '../frontend/src/constants/freightWorkflow.js';
+import {billWorkflowText} from '../frontend/src/constants/billWorkflow.js';
+
+test('SR request and shipment workspace keep distinct names without renaming actual waybill documents',()=>{
+ for(const lang of ['ko','en','vi']){
+  const names=shippingNames[lang],op=shippingOperationText[lang];
+  for(const label of [shippingText[lang].title,shippingText[lang].new,jobText[lang].title,jobText[lang].new,shippingBillText[lang].requestTitle])assert.equal(label,names.request);
+  for(const label of [op.title,op.detail,op.viewWaybill,shippingBillText[lang].transportDetails,shippingWorkbenchText[lang].summary])assert.equal(label,names.details);
+  assert.notEqual(names.request,names.details);
+  assert.equal(freightWorkflowText[lang].SEA_WAYBILL,'Sea Waybill');
+  assert.equal(billWorkflowText[lang].waybill,'Sea Waybill');
+ }
+});
 
 const name = (path,lang='ko') => resolvePageNaming(path,lang,key=>({
   'menu.outsourcingRecord':'비용 신청','menu.order':'주문','menu.style':'스타일',

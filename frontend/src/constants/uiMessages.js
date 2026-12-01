@@ -1,3 +1,4 @@
+import {shippingNames} from './shippingNames.js';
 import {rowActionsText} from './rowActions';
 import { getCurrentLanguageCode, normalizeLanguageCode } from '../utils/appLanguage';
 import {titleCaseWords} from '../utils/humanTextCase.mjs';
@@ -51,9 +52,9 @@ export const UI_MESSAGES = {
     transportExchange:{ko:'운송 의뢰·공유',en:'Transport exchange',vi:'Trao đổi vận chuyển'},
     freight:{ko:'운송',en:'Transport',vi:'Vận chuyển'},
     transportWorkflow:{ko:'운송·영업',en:'Transport & sales',vi:'Vận chuyển & kinh doanh'},
-    transportList:{"ko":"운송","en":"Transport","vi":"Vận chuyển"},
-    shippingOperations:{ko:'운송장',en:'Waybill',vi:'Phiếu Vận Chuyển'},
-    shippingRequest:{ko:'운송 신청',en:'Shipping Request',vi:'Yêu Cầu Vận Chuyển'},
+    transportList:{"ko":shippingNames.ko.request,"en":shippingNames.en.request,"vi":shippingNames.vi.request},
+    shippingOperations:{ko:shippingNames.ko.details,en:shippingNames.en.details,vi:shippingNames.vi.details},
+    shippingRequest:{ko:shippingNames.ko.request,en:shippingNames.en.request,vi:shippingNames.vi.request},
     accountOverview:{ko:'계좌 현황',en:'Account overview',vi:'Tổng quan tài khoản'},
     bankLedger: {ko:'입출금',en:'Transactions',vi:'Thu chi'},
     accountManagement: {ko:'계좌 관리',en:'Account management',vi:'Quản lý tài khoản'},

@@ -201,4 +201,6 @@
 
 - [ ] 보기/상세 아이콘 운영 반영·사용자 인수: 운송 목록 눈 아이콘은 SR 모달, 문서 아이콘은 운송장 상세로 연결되는지 확인한다. 주문·스타일·청구서·출퇴근·작업 기록·급여·입출금·비용·고객 SR의 페이지 진입은 문서, 직원·거래처·공장·사업장·휴가 등 모달과 견적의 같은 화면 미리보기는 눈으로 구분한다. 기존 권한·선택/열기·초안·삭제 동작을 확인하며 신규 migration은 없다.
 
-- [ ] 기존 전체 UI/운송 탭 회귀 기준 정리: `check:ui-consistency`는 `ApprovalPersonSelect.jsx`의 직접 Autocomplete 사용 1건으로 실패한다. `shipping-workspace-tabs-browser.test.mjs` 전체 실행은 문서 버튼 이후 예전 `[data-shipping-bills]` 모달을 기다리다 실패하며 현재 저장 문서 보기와 대조가 필요하다. 보기/상세 아이콘의 집중 회귀는 `--record-icons-only`로 구분한다.
+- [ ] 기존 전체 UI/운송 회귀 기준 정리: `check:ui-consistency`는 `ApprovalPersonSelect.jsx`의 직접 Autocomplete 사용 1건으로 실패한다. `shipping-workspace-tabs-browser.test.mjs` 전체 실행은 문서 버튼 이후 예전 `[data-shipping-bills]` 모달을 기다리다 실패하며 현재 저장 문서 보기와 대조가 필요하다. `shipping-menu-browser.test.mjs` 전체 실행의 봉제 출고 메뉴 위치 기대도 현재 메뉴 구조와 대조해야 한다. 보기/상세 아이콘·명칭 회귀는 `--record-icons-only`, 사이드바 명칭은 `--shipping-names-only`로 구분하며 `test:shipping-names`에서 함께 검증한다.
+
+- [ ] 운송 명칭 운영 반영·사용자 인수: 사이드바·목록·상세·탭·보기/수정/돌아가기 버튼이 운송의뢰 / Shipping Request / Yêu cầu vận chuyển와 운송상세 / Shipment Details / Chi tiết vận chuyển로 일치하는지 확인한다. 실제 BL·AWB·Waybill 서류 명칭과 저장된 원문은 유지하며 신규 migration은 없다.

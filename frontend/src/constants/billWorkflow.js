@@ -5,6 +5,6 @@ export const billWorkflowText={
 };
 Object.assign(billWorkflowText.ko,{applyLogo:'회사 로고 적용',removeLogo:'이 BL 로고 제거',replaceLogo:'이 BL의 로고를 변경하시겠습니까?'});
 Object.assign(billWorkflowText.vi,{applyLogo:'Áp Dụng Logo Công Ty',removeLogo:'Xóa Logo BL Này',replaceLogo:'Thay Đổi Logo Trong BL Này?'});
-Object.assign(billWorkflowText.ko,{shipmentParties:'운송장 당사자',forwarderParties:'포워더 회사 정보'});
-Object.assign(billWorkflowText.en,{shipmentParties:'Shipment Parties',forwarderParties:'Forwarder Company Information'});
-Object.assign(billWorkflowText.vi,{shipmentParties:'Các Bên Của Lô Hàng',forwarderParties:'Thông Tin Công Ty Giao Nhận'});
+Object.assign(billWorkflowText.ko,{shipmentParties:"운송 당사자",forwarderParties:'포워더 회사 정보'});
+Object.assign(billWorkflowText.en,{shipmentParties:"Shipment Parties",forwarderParties:'Forwarder Company Information'});
+Object.assign(billWorkflowText.vi,{shipmentParties:"Các bên vận chuyển",forwarderParties:'Thông Tin Công Ty Giao Nhận'});

@@ -1,23 +1,24 @@
+import {shippingNames} from './shippingNames.js';
 export const shippingOperationText={
- ko:{title:'운송장',overview:'운송장 정보',schedule:'담당·운송 일정',assignee:'운송장 담당자',vessel:'선박명',voyage:'항차',flight:'항공편',flightNumber:'편명',etd:'출발 예정일',eta:'도착 예정일',customer:'고객',route:'운송 구간',cargo:'화물',parties:'운송 당사자',shipper:'Shipper',consignee:'Consignee',notify:'Notify Party',request:'의뢰 내용',received:'접수 내용',documents:'연결 서류',progress:'진행',charges:'금액 초안',save:'저장',retry:'같은 요청 재시도',failed:'저장하지 못했습니다. 입력과 현재 버전을 확인하세요.',conflict:'다른 화면에서 변경되었습니다. 입력을 보존했습니다. 최신 자료를 확인하세요.',saved:'저장했습니다.',close:'닫기'},
- en:{title:'Waybill',overview:'Waybill Information',schedule:'Assignment & Schedule',assignee:'Waybill Assignee',vessel:'Vessel',voyage:'Voyage',flight:'Flight',flightNumber:'Flight Number',etd:'Estimated Departure',eta:'Estimated Arrival',customer:'Customer',route:'Route',cargo:'Cargo',parties:'Transport Parties',shipper:'Shipper',consignee:'Consignee',notify:'Notify Party',request:'View Request',received:'Received Information',documents:'Linked Documents',progress:'Progress',charges:'Charge Drafts',save:'Save',retry:'Retry Same Request',failed:'Could not save. Check the input and current version.',conflict:'Changed in another screen. Your input is preserved. Review the latest record.',saved:'Saved.',close:'Close'},
- vi:{title:'Phiếu Vận Chuyển',overview:'Thông Tin Nghiệp Vụ',schedule:'Phụ Trách & Lịch Trình',assignee:'Người Phụ Trách',vessel:'Tên Tàu',voyage:'Chuyến Tàu',flight:'Chuyến Bay',flightNumber:'Số Hiệu Chuyến Bay',etd:'Ngày Đi Dự Kiến',eta:'Ngày Đến Dự Kiến',customer:'Khách Hàng',route:'Tuyến Vận Chuyển',cargo:'Hàng Hóa',parties:'Các Bên Vận Chuyển',shipper:'Shipper',consignee:'Consignee',notify:'Notify Party',request:'Xem Yêu Cầu',received:'Thông Tin Tiếp Nhận',documents:'Chứng Từ Liên Kết',progress:'Tiến Độ',charges:'Nháp Chi Phí',save:'Lưu',retry:'Thử Lại Cùng Yêu Cầu',failed:'Không Thể Lưu. Kiểm Tra Dữ Liệu Và Phiên Bản.',conflict:'Dữ Liệu Đã Thay Đổi. Nội Dung Nhập Được Giữ Lại. Kiểm Tra Bản Mới Nhất.',saved:'Đã Lưu.',close:'Đóng'}
+ ko:{title:shippingNames.ko.details,overview:"운송 정보",schedule:'담당·운송 일정',assignee:"운송 담당자",vessel:'선박명',voyage:'항차',flight:'항공편',flightNumber:'편명',etd:'출발 예정일',eta:'도착 예정일',customer:'고객',route:'운송 구간',cargo:'화물',parties:'운송 당사자',shipper:'Shipper',consignee:'Consignee',notify:'Notify Party',request:'의뢰 내용',received:'접수 내용',documents:'연결 서류',progress:'진행',charges:'금액 초안',save:'저장',retry:'같은 요청 재시도',failed:'저장하지 못했습니다. 입력과 현재 버전을 확인하세요.',conflict:'다른 화면에서 변경되었습니다. 입력을 보존했습니다. 최신 자료를 확인하세요.',saved:'저장했습니다.',close:'닫기'},
+ en:{title:shippingNames.en.details,overview:"Shipment Information",schedule:'Assignment & Schedule',assignee:"Shipment Assignee",vessel:'Vessel',voyage:'Voyage',flight:'Flight',flightNumber:'Flight Number',etd:'Estimated Departure',eta:'Estimated Arrival',customer:'Customer',route:'Route',cargo:'Cargo',parties:'Transport Parties',shipper:'Shipper',consignee:'Consignee',notify:'Notify Party',request:'View Request',received:'Received Information',documents:'Linked Documents',progress:'Progress',charges:'Charge Drafts',save:'Save',retry:'Retry Same Request',failed:'Could not save. Check the input and current version.',conflict:'Changed in another screen. Your input is preserved. Review the latest record.',saved:'Saved.',close:'Close'},
+ vi:{title:shippingNames.vi.details,overview:"Thông tin vận chuyển",schedule:'Phụ Trách & Lịch Trình',assignee:"Người phụ trách vận chuyển",vessel:'Tên Tàu',voyage:'Chuyến Tàu',flight:'Chuyến Bay',flightNumber:'Số Hiệu Chuyến Bay',etd:'Ngày Đi Dự Kiến',eta:'Ngày Đến Dự Kiến',customer:'Khách Hàng',route:'Tuyến Vận Chuyển',cargo:'Hàng Hóa',parties:'Các Bên Vận Chuyển',shipper:'Shipper',consignee:'Consignee',notify:'Notify Party',request:'Xem Yêu Cầu',received:'Thông Tin Tiếp Nhận',documents:'Chứng Từ Liên Kết',progress:'Tiến Độ',charges:'Nháp Chi Phí',save:'Lưu',retry:'Thử Lại Cùng Yêu Cầu',failed:'Không Thể Lưu. Kiểm Tra Dữ Liệu Và Phiên Bản.',conflict:'Dữ Liệu Đã Thay Đổi. Nội Dung Nhập Được Giữ Lại. Kiểm Tra Bản Mới Nhất.',saved:'Đã Lưu.',close:'Đóng'}
 };
-Object.assign(shippingOperationText.ko,{viewWaybill:'운송장 상세'});
-Object.assign(shippingOperationText.en,{viewWaybill:'Waybill Details'});
-Object.assign(shippingOperationText.vi,{viewWaybill:'Chi tiết phiếu vận chuyển'});
+Object.assign(shippingOperationText.ko,{viewWaybill:shippingNames.ko.details});
+Object.assign(shippingOperationText.en,{viewWaybill:shippingNames.en.details});
+Object.assign(shippingOperationText.vi,{viewWaybill:shippingNames.vi.details});
 
 Object.assign(shippingOperationText.ko,{masterChoice:'mBL 등록',houseChoice:'hBL의 Master 선택',oneMaster:'One Master B/L',masterHouse:'Master + House B/L',existingMaster:'기존 Master B/L 찾기 · 연결',createMaster:'새 Master B/L 등록',forwarderUnavailable:'포워더 회사 정보를 불러온 뒤 다시 시도해 주세요.'});
 Object.assign(shippingOperationText.en,{masterChoice:'Create mBL',houseChoice:'Choose Master For hBL',oneMaster:'One Master B/L',masterHouse:'Master + House B/L',existingMaster:'Find / Link Existing Master B/L',createMaster:'Create New Master B/L',forwarderUnavailable:'Load The Forwarder Company Information And Try Again.'});
 Object.assign(shippingOperationText.vi,{masterChoice:'Tạo mBL',houseChoice:'Chọn Master Cho hBL',oneMaster:'One Master B/L',masterHouse:'Master + House B/L',existingMaster:'Tìm / Liên Kết Master B/L Hiện Có',createMaster:'Tạo Master B/L Mới',forwarderUnavailable:'Tải Thông Tin Công Ty Giao Nhận Và Thử Lại.'});
 
-Object.assign(shippingOperationText.ko,{viewSr:'SR 보기',srUnavailable:'저장된 SR 원본이 없습니다.'});
-Object.assign(shippingOperationText.en,{viewSr:'View SR',srUnavailable:'No Saved SR Original Is Available.'});
-Object.assign(shippingOperationText.vi,{viewSr:'Xem SR',srUnavailable:'Không Có Bản Gốc SR Đã Lưu.'});
+Object.assign(shippingOperationText.ko,{viewSr:"운송의뢰 보기",srUnavailable:'저장된 SR 원본이 없습니다.'});
+Object.assign(shippingOperationText.en,{viewSr:"View Shipping Request",srUnavailable:'No Saved SR Original Is Available.'});
+Object.assign(shippingOperationText.vi,{viewSr:"Xem yêu cầu vận chuyển",srUnavailable:'Không Có Bản Gốc SR Đã Lưu.'});
 
-Object.assign(shippingOperationText.ko,{detail:'운송장',returnDetail:'운송장로 돌아가기',arAp:'AR/AP 입력',terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
-Object.assign(shippingOperationText.en,{detail:'Waybill',returnDetail:'Back to Waybill',arAp:'AR/AP Entry',terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
-Object.assign(shippingOperationText.vi,{detail:'Phiếu Vận Chuyển',returnDetail:'Quay Lại Phiếu Vận Chuyển',arAp:'Nhập AR/AP',terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
+Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송상세로 돌아가기",arAp:'AR/AP 입력',terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
+Object.assign(shippingOperationText.en,{detail:shippingNames.en.details,returnDetail:"Back to Shipment Details",arAp:'AR/AP Entry',terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
+Object.assign(shippingOperationText.vi,{detail:shippingNames.vi.details,returnDetail:"Quay lại chi tiết vận chuyển",arAp:'Nhập AR/AP',terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
 
 Object.assign(shippingOperationText.ko,{"refresh":"최신 자료 확인","review":"최신 자료를 불러왔습니다. 유지된 입력을 확인한 뒤 저장하세요."});
 
@@ -38,6 +39,6 @@ Object.assign(shippingOperationText.vi,{placeOfReceipt:'N\u01A1i Nh\u1EADn H\u00
 Object.assign(shippingOperationText.ko,{routeCompleted:'날짜 경과',routePending:'날짜 미경과'});
 Object.assign(shippingOperationText.en,{routeCompleted:'Date Passed',routePending:'Date Not Passed'});
 Object.assign(shippingOperationText.vi,{routeCompleted:'Đã Qua Ngày',routePending:'Chưa Qua Ngày'});
-Object.assign(shippingOperationText.ko,{editSr:'SR 수정'});
-Object.assign(shippingOperationText.en,{editSr:'Edit SR'});
-Object.assign(shippingOperationText.vi,{editSr:'Sửa SR'});
+Object.assign(shippingOperationText.ko,{editSr:"운송의뢰 수정"});
+Object.assign(shippingOperationText.en,{editSr:"Edit Shipping Request"});
+Object.assign(shippingOperationText.vi,{editSr:"Sửa yêu cầu vận chuyển"});

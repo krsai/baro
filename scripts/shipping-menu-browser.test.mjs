@@ -12,17 +12,19 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const profile={entryType:'ORG',orgId:7,orgType:'${type}',orgRole:'ADMIN',orgName:'Test company',employeeName:'Admin',employeeId:1};export const useAuth=()=>({activeOrgId:7,activeOrgType:'${type}',activeProfile:profile,accessProfile:profile,isAuthenticated:true,user:{},signOut:()=>{}});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"const actions=new Proxy({},{get:()=>()=>{}}),state={sidebarOpen:true,openTabs:[{id:'/shipping',path:'/shipping',label:'Transport'}],notification:null};export const useAppActions=()=>actions;export const useAppState=()=>state;"}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}',setLanguageCode:()=>{}});`}));
-  await page.route('**/src/utils/accessControl*',r=>r.fulfill({contentType:'application/javascript',body:"export const canAccessPath=()=>true;export const resolveFirstAccessiblePath=()=>'/shipping';"}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}',setLanguageCode:()=>{}});`}));
+  await page.route('**/src/utils/accessControl*',r=>r.fulfill({contentType:'application/javascript',body:"export const resolveFeatureByPath=()=>null;export const canAccessPath=()=>true;export const resolveFirstAccessiblePath=()=>'/shipping';"}));
   const headers={'Access-Control-Allow-Origin':'*'};
   await page.route('**/expense-approval-overview?*',r=>r.fulfill({headers,json:{total:0}}));
   for(const path of ['expense-deletion-requests','change-approval-requests','customers','org-memberships'])await page.route('**/'+path+'?*',r=>r.fulfill({headers,json:[]}));
   await page.route('**/system/onboarding-requests',r=>r.fulfill({headers,json:{pendingCompanyRequests:[]}}));
   await page.goto(`http://127.0.0.1:${port}/shipping-menu-acceptance.html`,{timeout:90000});
   const [name,old]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.transportList','Transport',lang),getUiMessage('menu.transportExchange','Transport exchange',lang)];},lang);
+  assert.equal(name.toLowerCase(),{ko:'운송의뢰',en:'Shipping Request',vi:'Yêu cầu vận chuyển'}[lang].toLowerCase());
   const drawer=page.locator('.MuiDrawer-paper:visible');await drawer.getByText(name,{exact:true}).waitFor();assert.equal(await drawer.getByText(name,{exact:true}).count(),1);assert.equal(await drawer.getByText(old,{exact:true}).count(),0);
   const [logistics,inventory]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.logistics','Logistics',lang),getUiMessage('menu.inventoryMaterials','Inventory & materials',lang)];},lang);
   const logisticsGroup=drawer.locator('li').filter({has:page.getByText(logistics,{exact:true})}).first();await drawer.getByText(logistics,{exact:true}).waitFor();assert.equal(await logisticsGroup.getByText(name,{exact:true}).count(),1);
+  if(process.argv.includes('--shipping-names-only')){await page.setViewportSize({width:390,height:900});await page.locator('.MuiDrawer-paper:visible').getByText(name,{exact:true}).waitFor();assert.deepEqual(errors,[]);await page.close();console.log('PASS shipping request menu naming',lang,type);continue;}
   const labels=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return ['orderShipments','inventoryHistory','inventoryStock','materials','materialSettings'].map(key=>getUiMessage('menu.'+key,key,lang));},lang);
   assert.equal(await logisticsGroup.getByText(labels[0],{exact:true}).count(),type==='MANUFACTURER'?1:0,'shipments belong to logistics');
   if(type==='MANUFACTURER'){
