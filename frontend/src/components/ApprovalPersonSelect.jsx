@@ -16,6 +16,6 @@ export default function ApprovalPersonSelect({textFieldProps={},languageCode, ..
   }}
   slotProps={{popper:{sx:{minWidth:280,maxWidth:'calc(100vw - 32px)'}},listbox:{sx:{maxHeight:280}}}}
   renderOption={(optionProps,person)=>{const {key,...attributes}=optionProps;return <li key={person.id} {...attributes}><Stack sx={{minWidth:0}}><Typography variant="body2" sx={{overflowWrap:'anywhere'}}>{person.name}</Typography><Typography variant="caption" color="text.secondary">{[person.employeeNo,t[person.orgRole]].filter(Boolean).join(' · ')}</Typography></Stack></li>;}}
-  renderInput={params=><TextField {...params} {...textFieldProps} inputProps={{...params.inputProps,'aria-label':textFieldProps.placeholder||t.manager,...textFieldProps.inputProps}}/>}
+  renderInput={params=><TextField {...params} {...textFieldProps} inputProps={{...params.inputProps,'aria-label':textFieldProps.label||textFieldProps.placeholder||t.manager,...textFieldProps.inputProps}}/>}
  />;
 }
