@@ -529,7 +529,7 @@ const PayrollBoard = () => {
                       const totalPayroll = payrollAmountSummary(summaryEmployees);
                       const factoryLabel = resolveFactoryDisplayName(factory, languageCode);
                       return (
-                        <RecordRow
+                        <RecordRow openPresentation="page"
                           key={key} hover sx={{ cursor: snapshot ? 'pointer' : 'default' }}
 
                           recordKey={key} onOpen={() => snapshot && navigateToPath(`/payroll/${month}?factoryId=${factory.id}`, { label: `${text.title} ${month} · ${factoryLabel}` })} disabled={!snapshot}

@@ -72,7 +72,7 @@ function Board({orgId}){
     <TableContainer component={Paper} variant="outlined"><Table data-table-kind="records" size="small" data-table-layout="wide" aria-label={t.title} sx={{tableLayout:'fixed',width:'100%'}}>
      <colgroup>{[10,18,10,10,10,10,14,10,8].map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>
      <TableHead><TableRow>{[t.status,t.customer,'CGO','ETD','ETA','DLV',t.information,t.remark].map(title=><TableCell key={title}>{title}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
-     <TableBody>{data.rows.map(row=><RecordRow key={row.id} recordKey={row.id} disabled={loading||!canOpen} onOpen={()=>navigateToPath('/shipping/'+encodeURIComponent(row.id))} data-logistics-row={row.id}>
+     <TableBody>{data.rows.map(row=><RecordRow openPresentation="page" key={row.id} recordKey={row.id} disabled={loading||!canOpen} onOpen={()=>navigateToPath('/shipping/'+encodeURIComponent(row.id))} data-logistics-row={row.id}>
       <TableCell sx={{whiteSpace:'nowrap'}}><StatusLabel label={statusText[row.status==='DRAFT'?'ACCEPTED':row.status]||row.status} tone={shippingStatusTone(row.status)}/></TableCell>
       <TableCell><RecordText  >{label(row.customer,languageCode)}</RecordText></TableCell>
       <TableCell sx={{whiteSpace:'nowrap'}}>{date(row.cargoReadyDate)}</TableCell>

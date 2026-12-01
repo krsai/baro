@@ -1,6 +1,7 @@
 import React, {createContext, useContext, useState} from 'react';
 import {Box, Button, IconButton, TableBody, TableRow, Tooltip} from '@mui/material';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import {keyboardAction, openContextMenuFor} from '../utils/keyboardPolicy.mjs';
 import {isRecordActionTarget} from '../utils/recordInteraction.mjs';
@@ -17,7 +18,7 @@ export function RecordInteractionScope({as: Component = TableBody, children, ...
   </SelectionContext.Provider>;
 }
 
-export function RecordRow({as: Component = TableRow, recordKey, onOpen, disabled = false, children, sx, ...props}) {
+export function RecordRow({as: Component = TableRow, recordKey, onOpen, openPresentation, openLabel, disabled = false, children, sx, ...props}) {
   const selection = useContext(SelectionContext);
   const selected = selection?.selectedKey === recordKey;
   const select = () => selection?.setSelectedKey(recordKey);
@@ -40,7 +41,7 @@ export function RecordRow({as: Component = TableRow, recordKey, onOpen, disabled
         event.preventDefault(); event.stopPropagation(); select();
       }
     }}
-    {...(typeof Component === 'string' ? {} : {sx})}><RecordActionContext.Provider value={{onOpen,disabled}}>{children}</RecordActionContext.Provider></Component>;
+    {...(typeof Component === 'string' ? {} : {sx})}><RecordActionContext.Provider value={{onOpen,openPresentation,openLabel,disabled}}>{children}</RecordActionContext.Provider></Component>;
 }
 
 export function RecordText({children,title,sx}){
@@ -48,8 +49,10 @@ export function RecordText({children,title,sx}){
 }
 
 // Child actions consume both clicks of a double-click; they never open the row.
-export function RecordOpenButton({onOpen, children, sx, iconOnly=false, ...props}) {
-  if(iconOnly)return <Tooltip disableInteractive title={props['aria-label']}><span><IconButton size="small" {...props} data-record-action="open" onClick={event=>{event.stopPropagation();if(event.detail<=1)onOpen?.(event);}} onDoubleClick={event=>event.stopPropagation()}><VisibilityOutlinedIcon fontSize="small"/></IconButton></span></Tooltip>;
+export function RecordOpenButton({onOpen, children, sx, iconOnly=false, openPresentation: presentation, ...props}) {
+  const record=useContext(RecordActionContext),openPresentation=presentation||record?.openPresentation||'modal';
+  const Icon=openPresentation==='page'?DescriptionOutlinedIcon:VisibilityOutlinedIcon;
+  if(iconOnly)return <Tooltip disableInteractive title={props['aria-label']}><span><IconButton size="small" sx={sx} {...props} data-record-action="open" data-record-presentation={openPresentation} onClick={event=>{event.stopPropagation();if(event.detail<=1)onOpen?.(event);}} onDoubleClick={event=>event.stopPropagation()}><Icon fontSize="small"/></IconButton></span></Tooltip>;
   return <Button {...props} data-record-action="open" onClick={event => {
     event.stopPropagation();
     if (event.detail <= 1) onOpen?.(event);

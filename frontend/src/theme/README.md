@@ -43,7 +43,7 @@
 
 ```jsx
 <RecordInteractionScope>
-  {rows.map(row => <RecordRow key={row.id} recordKey={row.id}
+  {rows.map(row => <RecordRow key={row.id} recordKey={row.id} openPresentation="page"
     disabled={loading || !canOpen} onOpen={() => openRecord(row.id)}>
     <TableCell><RecordText>{row.number}</RecordText></TableCell>
     <TableCell>{row.name}</TableCell>
@@ -51,6 +51,8 @@
   </RecordRow>)}
 </RecordInteractionScope>
 ```
+
+보기 작업은 실제 열리는 화면에 맞춰 `RecordRow.openPresentation`을 선언한다. `modal`은 목록의 주 자료를 모달/드로어로 보기·간단히 입력하기, `inline`은 같은 화면의 미리보기로 눈 아이콘을 사용한다. `page`는 상세 페이지나 업무 탭으로 이동하며 문서 아이콘을 사용한다. `TableActionsCell`의 자동 열기는 같은 선언을 상속하고, 별도 `RecordOpenButton`은 `openPresentation`으로 역할을 지정할 수 있다. 연결 페이지와 원본 모달을 함께 제공할 때는 `previewAction`에 원본 모달 버튼을 전달해 눈 → 문서 순서로 표시한다. 툴팁과 접근 가능한 이름은 실제 대상(SR 보기·운송장 상세 등)을 명시하고 권한·비활성·원래 콜백을 유지한다. 파일 다운로드·인쇄·증빙·삭제 등 별도 업무 아이콘과 기존 삭제 순서는 유지한다.
 
 - 청구서 문서형 배치: 일반 청구 등록·상세·개정은 `GeneralInvoiceBody`/`GeneralInvoiceLineTable`, 헤더는 `InvoiceFormHeader`를 공유한다. 조회/편집 전환 때문에 상단 식별자나 회사 정보의 위치·테두리·열 순서를 바꾸지 않는다. 편집용 코드 선택과 행 작업은 기존 문서 칸에 추가하고 입력/포커스/권한 검증은 유지한다. `generalInvoiceLayout.mjs`의 열 계약을 화면과 영어 출력에서 함께 사용하며 앱/PDF는 기본 문서 테마로 고정한다. 화면에서 발행 snapshot을 직접 수정하는 것으로 취급하지 않으며 원본은 기존 개정 발행 절차로 보존한다.
 
@@ -74,7 +76,7 @@
 
 - 운송 상세의 상단 전체 작업 줄은 운송 상세→MBL/HBL→AR/AP→서류 순서다. 운송 상세 버튼은 펼친 BL 연결 목록을 접고 본문으로 복귀하며 BL/서류·AR/AP 편집창 상단에도 명시적 ‘운송 상세로 돌아가기’를 제공한다. 하단 닫기·Esc와 기존 미저장 확인을 유지하고 상세 본문을 재생성하지 않는다. 저장 중/결과 불명 상태를 무시하고 복귀하지 않는다.
 
-- 운송 목록은 날짜를 첫 열에 두며 운송 방식은 FCL/LCL로 표시한다. 출발지·도착지는 실제 업무 범위 지점의 저장된 대표명(label)을 우선하고 없으면 기존 주소를 표시한다. 마지막 오른쪽 고정 SR 열은 문서 아이콘이며 툴팁·접근성 이름으로 ‘SR 보기’를 제공한다. 원본 의뢰는 읽기 전용 AppDialog로 조회하고 원본 없음/조회 실패를 업무 편집폼으로 대체하지 않는다. 버튼 이벤트는 행의 더블클릭·키보드 업무 탭 진입과 분리하며 목록 검색/페이지·열린 업무 탭을 보존한다.
+- 운송 목록은 날짜를 첫 열에 두며 운송 방식은 FCL/LCL로 표시한다. 출발지·도착지는 실제 업무 범위 지점의 저장된 대표명(label)을 우선하고 없으면 기존 주소를 표시한다. 오른쪽 작업 열은 눈 아이콘의 ‘SR 보기’, 문서 아이콘의 ‘운송장 상세’, 기존 삭제 순서다. SR 보기는 AppDialog로 열고 원본 없음/조회 실패를 업무 편집폼으로 대체하지 않는다. 버튼 이벤트는 행의 더블클릭·키보드 업무 탭 진입과 분리하며 목록 검색/페이지·열린 업무 탭을 보존한다.
 
 - 운송 업무 Route는 해당 지점의 저장된 대표명과 주소를 `대표명 (주소)`로 표시한다. 대표명이 없으면 주소를 유지하고 표시 조합을 주소 원문으로 저장하지 않는다. 저장된 지점 날짜가 현지 오늘보다 이전이면 번호 원을 공통 primary 색으로 채운다. 오늘·미래·빈 날짜·미저장 초안은 미진행이다. 열어둔 화면의 날짜 경과도 반영하되 운송 상태·서류·원본·snapshot을 자동 저장하지 않는다. 증빙 첨부/연결은 최신 사용자 지시로 제외한다.
 

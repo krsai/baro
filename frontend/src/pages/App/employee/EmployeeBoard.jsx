@@ -1911,7 +1911,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                       currentUserName
                     );
                     return (
-                      <RecordRow
+                      <RecordRow openPresentation="modal"
                         key={member.id}
                         hover
 

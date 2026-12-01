@@ -3181,7 +3181,7 @@ const OrderList = () => {
                       : order.hasAssignments ? orderPageText.deleteAssignmentBlocked : orderPageText.modificationLocked;
                     const progressStageLabel = getOrderWorkflowLabel(order.workflowStatus, languageCode);
                     return (
-                      <RecordRow
+                      <RecordRow openPresentation="page"
                         key={order.id}
                         hover
                           recordKey={order.id} onOpen={() => handleEdit(order)}

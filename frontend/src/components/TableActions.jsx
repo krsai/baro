@@ -21,10 +21,11 @@ export function RowActions({children,sx}){
 export function TableActionsHeader({as:Component=TableCell,languageCode,when=true,children,...props}){
  return <Component {...props} data-table-actions={when?'':undefined} align={when?'right':props.align} style={when?{...props.style,textAlign:'right'}:props.style}>{when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children}</Component>;
 }
-export function TableActionsCell({as:Component=TableCell,children,languageCode,showOpen=true,...props}){
+export function TableActionsCell({as:Component=TableCell,children,languageCode,showOpen=true,previewAction,...props}){
  const record=useContext(RecordActionContext);
  return <Component {...props} data-table-actions align="right" style={{...props.style,textAlign:'right'}}><RowActions>
-  {showOpen&&record?.onOpen&&<RecordOpenButton iconOnly disabled={record.disabled} onOpen={record.onOpen} aria-label={recordDetailsText[languageCode||getCurrentLanguageCode()]||recordDetailsText.en}/>}
+  {previewAction}
+  {showOpen&&record?.onOpen&&<RecordOpenButton iconOnly disabled={record.disabled} onOpen={record.onOpen} aria-label={record.openLabel||recordDetailsText[languageCode||getCurrentLanguageCode()]||recordDetailsText.en}/>}
   {children}
  </RowActions></Component>;
 }

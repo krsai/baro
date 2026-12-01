@@ -702,7 +702,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
                   ? resolveStyleDeleteBlockedByWorkRecordsMessage(languageCode)
                   : getUiMessage('common.delete', '삭제', languageCode);
                 return (
-                  <RecordRow
+                  <RecordRow openPresentation="page"
                     hover
                     key={style.id}
                       recordKey={style.id} onOpen={() => handleRowDoubleClick(style)}

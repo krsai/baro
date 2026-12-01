@@ -726,7 +726,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           ) : (
             <RecordInteractionScope as={Stack} spacing={1}>
               {filteredLogs.map((log) => (
-                <RecordRow as={Paper}
+                <RecordRow openPresentation="page" as={Paper}
                   key={log.id}
                   variant="outlined"
                     recordKey={log.id} onOpen={() => handleOpen(log)}
@@ -842,7 +842,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                 />
               ) : (
                 filteredLogs.map((log) => (
-                  <RecordRow
+                  <RecordRow openPresentation="page"
                     key={log.id}
                     hover
                       recordKey={log.id} onOpen={() => handleOpen(log)}

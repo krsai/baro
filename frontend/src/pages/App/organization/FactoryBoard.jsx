@@ -282,7 +282,7 @@ const FactoryList = ({ embedded = false }) => {
                   const localizedNames = formatFactoryLocalizedNames(factory);
 
                   return (
-                    <RecordRow
+                    <RecordRow openPresentation="modal"
                       key={factory.id}
                       hover
                         recordKey={factory.id} onOpen={() => { if(!deletingFactoryId && !saving) handleRowDoubleClick(factory); }}

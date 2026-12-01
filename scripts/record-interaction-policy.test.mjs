@@ -41,6 +41,7 @@ test('record opening uses the shared policy; preview/selection/expansion are exp
           }
         }
         if (name === 'RecordRow') {
+          if (!['modal','page','inline'].includes(attr('openPresentation')?.value?.value)) report('Declare modal/page/inline to match the actual open destination.');
           if (!attr('recordKey') || !attr('onOpen')) report('RecordRow requires an actual record key and open action.');
           if (attr('onClick') || attr('onDoubleClick') || attr('onKeyDown')) report('Do not override common row gestures.');
           if (!p.findParent(parent => parent.isJSXElement() && parent.node.openingElement.name.name === 'RecordInteractionScope')) {

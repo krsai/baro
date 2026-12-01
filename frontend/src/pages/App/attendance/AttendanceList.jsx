@@ -793,7 +793,7 @@ const AttendanceList = () => {
                   });
 
                   return (
-                    <RecordRow
+                    <RecordRow openPresentation="page"
                       key={row.workDate}
                       hover
                         recordKey={row.workDate} onOpen={() => handleOpenDetail(row)}
