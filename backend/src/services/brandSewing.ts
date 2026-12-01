@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {createHttpError} from '../utils/http';
 import {createStyleProduct,updateStyleProduct,STYLE_PRODUCT_FIELDS} from './styleProducts';
 import {invoiceOrderProgress} from './invoiceOrderProgress';
@@ -23,7 +24,7 @@ export function brandSewingMiddleware(db:any,gates:any){
    if(!activeWorkspace(ctx))return res.status(403).json({error:'BRAND_SEWING_ACCESS_DENIED'});
    if(/^\/(?:my-profile|profile)(?:\/|$)/.test(req.path))return next();
    const feature=brandSewingApiFeature(req.path),policy=(await gates.loadPolicy()).policy;
-   if(!feature||!policy?.BRAND?.[ctx.employee.orgRole]?.includes(feature)||!(await companyIndustryMenuFeatures(db,organization.id,'BRAND')).includes(feature))return res.status(403).json({error:'BRAND_SEWING_FEATURE_UNAVAILABLE'});
+   if(!feature||!companyRoleFeatures(policy,'BRAND',ctx.employee.orgRole).includes(feature)||!(await companyIndustryMenuFeatures(db,organization.id,'BRAND')).includes(feature))return res.status(403).json({error:'BRAND_SEWING_FEATURE_UNAVAILABLE'});
    return next();
   }catch(error){return next(error);}
  };
@@ -54,7 +55,7 @@ export async function readBrandSewingOrders(db:any,orgId:number,loadProgress:any
 export function registerBrandSewingRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any,feature:string)=>{
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;
-  if(!activeWorkspace(ctx)||!(await gates.loadPolicy()).policy?.BRAND?.[ctx.employee.orgRole]?.includes(feature)||!(await companyIndustryMenuFeatures(db,ctx.organization.id,'BRAND')).includes(feature))throw createHttpError(403,'BRAND_SEWING_FEATURE_UNAVAILABLE');
+  if(!activeWorkspace(ctx)||!companyRoleFeatures((await gates.loadPolicy()).policy,'BRAND',ctx.employee.orgRole).includes(feature)||!(await companyIndustryMenuFeatures(db,ctx.organization.id,'BRAND')).includes(feature))throw createHttpError(403,'BRAND_SEWING_FEATURE_UNAVAILABLE');
   return ctx;
  };
  app.get('/brand-sewing/styles',async(req:any,res:any)=>{const ctx=await access(req,res,'STYLE');if(!ctx)return;const rows=await db.styleProduct.findMany({where:{ownerOrgId:ctx.organization.id},select:{id:true,revision:true,fields:true},orderBy:{id:'desc'}});res.json(rows.map((row:any)=>({id:row.id,revision:row.revision,fields:Object.fromEntries(STYLE_PRODUCT_FIELDS.map(key=>[key,row.fields[key]??null]))})));});

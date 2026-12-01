@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {freightForwarder} from './freightOperations';
 import {shippingWorkData} from './shippingWorkData';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
@@ -38,7 +39,7 @@ export function registerLogisticsStatusRoutes(app:any,db:any,gates:any){
  app.get('/logistics-status-reports',async(req:any,res:any)=>{
   const context=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!context)return;
   const orgId=context.organization.id,role=context.employee.orgRole,policy=await gates.loadPolicy();
-  if(context.organization.type!=='SERVICE'||!policy.policy?.SERVICE?.[role]?.includes('PRODUCTION_STATUS')||!(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('PRODUCTION_STATUS'))throw createHttpError(403,'FEATURE_ACCESS_DENIED');
+  if(context.organization.type!=='SERVICE'||!companyRoleFeatures(policy.policy,'SERVICE',role).includes('PRODUCTION_STATUS')||!(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('PRODUCTION_STATUS'))throw createHttpError(403,'FEATURE_ACCESS_DENIED');
   res.json(await logisticsStatusReport(db,orgId,gates.actorId(),req.query));
  });
 }

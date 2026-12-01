@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 import {companyBusinessTimeZone} from '../services/serviceCompany';
@@ -55,7 +56,7 @@ export function registerTenureRecognitionRoutes(app:any,db:any,gates:any){
  for(const method of ['get','put'])app[method]('/employees/:id/tenure-recognition',async(req:any,res:any)=>{
   const access=await gates.requireOrgRole(req,res,{allowedRoles:method==='put'?['ADMIN']:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!access)return;
   const policy=await gates.loadPolicy();
-  if(!policy.policy?.[access.organization.type]?.[access.employee?.orgRole]?.includes('EMPLOYEE'))return res.status(403).json({error:'TENURE_ACCESS_DENIED'});
+  if(!companyRoleFeatures(policy.policy,access.organization.type,access.employee?.orgRole).includes('EMPLOYEE'))return res.status(403).json({error:'TENURE_ACCESS_DENIED'});
   const id=Number(req.params.id),actorId=gates.actorId();if(!Number.isSafeInteger(id)||id<=0)throw createHttpError(400,'EMPLOYEE_INVALID_ID');
   const month=resolveCurrentPayrollMonthKey({timeZone:companyBusinessTimeZone(access.organization)});
   res.json(method==='put'?await saveTenureRecognition(db,access.organization.id,id,actorId,req.body,month):await readTenureRecognition(db,access.organization.id,id,actorId,month));

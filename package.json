@@ -83,7 +83,7 @@
     "test:notification-toast": "node scripts/notification-toast-browser.test.mjs",
     "test:table-fit": "node scripts/table-fit-browser.test.mjs && node scripts/account-overview-layout-browser.test.mjs && node scripts/order-layout-drag-browser.test.mjs",
     "test:tenure-recognition": "npm --prefix backend run build && node --test scripts/tenure-recognition.test.mjs scripts/employee-salary-preview.test.mjs && node scripts/tenure-recognition-browser.test.mjs && node scripts/employee-salary-preview-browser.test.mjs",
-    "test:industry-menus": "npm --prefix backend run build && node --test scripts/industry-menu-policy.test.mjs scripts/access-policy-regression.test.mjs scripts/service-company.test.mjs && node scripts/industry-menu-browser.test.mjs",
+    "test:industry-menus": "npm --prefix backend run build && node --test scripts/menu-permission-parity.test.mjs scripts/industry-menu-policy.test.mjs scripts/access-policy-regression.test.mjs scripts/service-company.test.mjs && node scripts/menu-permission-parity-browser.test.mjs && node scripts/industry-menu-browser.test.mjs",
     "test:company-profile-save": "npm --prefix backend run build && node --test scripts/company-profile-save.test.mjs scripts/entity-code.test.mjs scripts/security-boundaries-regression.test.mjs && node scripts/company-industries-browser.test.mjs",
     "test:approval-menu-switch": "node scripts/approval-menu-switch-browser.test.mjs",
     "test:approval-settings-batch": "npm --prefix backend run build && node --test scripts/approval-settings-batch.test.mjs && node scripts/approval-menu-switch-browser.test.mjs",

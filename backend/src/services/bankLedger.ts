@@ -5,6 +5,7 @@ import {invoiceCurrencyAmount,mixedInvoiceRemaining} from './invoiceCurrencies';
 import {invoiceEvidenceAccounting} from './invoiceAccounting';
 import {prepareLedgerMaterial} from './materialItems';
 import {Prisma} from '@prisma/client';
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {ledgerTaxInput,ledgerTaxSnapshot} from './ledgerVat';
 import {searchPayrollEvidence,importLockedPayrollPayables} from './payrollPayables';
 import {readAccountingOpeningHistory} from './accountingOpeningHistory';
@@ -354,7 +355,7 @@ export function registerBankLedgerRoutes(app:any,db:any,gates:any){
     if(feature==='ACCOUNT_OVERVIEW'&&(!['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].includes(context.employee?.orgRole)||!Number.isSafeInteger(context.employee?.id))){res.status(403).json({error:'LEDGER_ACCESS_DENIED'});return null;}
     {
       const policy=(await gates.loadPolicy()).policy;
-      if(!policy?.[context.organization.type]?.[context.employee?.orgRole]?.includes(feature)){res.status(403).json({error:'LEDGER_ACCESS_DENIED'});return null;}
+      if(!companyRoleFeatures(policy,context.organization.type,context.employee?.orgRole).includes(feature)){res.status(403).json({error:'LEDGER_ACCESS_DENIED'});return null;}
     }
     return {orgId:context.organization.id,actor:context.requesterEmail,actorId:context.employee?.id,role:context.employee?.orgRole};
   };

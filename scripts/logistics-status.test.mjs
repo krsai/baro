@@ -50,8 +50,8 @@ test('status board inherits old freight visibility once and retains independent 
  auth.accessProfile.accessPolicy.SERVICE.OPERATOR.push('PRODUCTION_STATUS');assert.equal(canAccessPath('/customer-production-report',auth),true);
  auth.accessProfile.orgRole='WORKER';auth.accessProfile.accessPolicy.SERVICE.WORKER=['PRODUCTION_STATUS'];assert.equal(canAccessPath('/customer-production-report',auth),false);
  const tree=[{isParent:true,menuGroupKey:'ORDER',children:[{path:'/customer-production-report'},{path:'/business-partner'}]},{isParent:true,menuGroupKey:'LOGISTICS',children:[{path:'/shipping'}]}];
- const service=organizeCompanyMenu(tree,key=>key,'SERVICE');assert.ok(service.find(g=>g.menuGroupKey==='LOGISTICS').children.some(c=>c.path==='/customer-production-report'));
- assert.ok(!service.find(g=>g.menuGroupKey==='ORDER').children.some(c=>c.path==='/customer-production-report'));
+ const service=organizeCompanyMenu(tree,key=>key,'SERVICE');assert.ok(!service.find(g=>g.menuGroupKey==='LOGISTICS').children.some(c=>c.path==='/customer-production-report'));
+ assert.ok(service.find(g=>g.menuGroupKey==='ORDER').children.some(c=>c.path==='/customer-production-report'));
 });
 
 test('report route enforces service and role access while ignoring retired availability masks',async()=>{

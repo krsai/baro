@@ -163,6 +163,16 @@ const canAccessFeatureByContext = (featureKey, context) => {
       return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR')&&featureSet.has(featureKey);
     case FEATURE_KEYS.ACCOUNT_OVERVIEW:
       return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR','WORKER')&&featureSet.has(featureKey);
+    case FEATURE_KEYS.BANK_LEDGER:
+      return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT')&&featureSet.has(featureKey);
+    // These pages load management-only APIs even when an old saved policy
+    // contains a worker grant. Keep the menu and direct URL at that same limit.
+    case FEATURE_KEYS.OUTSOURCING_RECORD:
+    case FEATURE_KEYS.APPROVAL_SETTINGS:
+    case FEATURE_KEYS.ATTENDANCE:
+    case FEATURE_KEYS.EMPLOYEE:
+    case FEATURE_KEYS.HOLIDAY:
+      return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR')&&featureSet.has(featureKey);
     case FEATURE_KEYS.INVOICE:
       return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR')&&[ORG_TYPES.MANUFACTURER,'SERVICE'].includes(context.orgType)&&featureSet.has(featureKey);
     case FEATURE_KEYS.PROFILE:

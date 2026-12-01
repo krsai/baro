@@ -20,7 +20,7 @@ test('archived menu masks cannot hide developed functions or expand role and com
  for(const type of ['MANUFACTURER','SERVICE']){
   const policy=serializeRoleAccessPolicy(getDefaultRoleAccessPolicy()),state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:type,orgRole:'ADMIN',accessPolicy:policy,industryMenuFeatures:[]}};
   for(const path of ['/payroll','/bank-ledger','/account-overview','/work-time'])assert.equal(canAccessPath(path,state),true,path);
-  state.accessProfile.accessPolicy[type].ADMIN=[];
+  for(const role of ['ADMIN','OPERATOR','ACCOUNTANT','WORKER'])state.accessProfile.accessPolicy[type][role]=[];
   for(const path of ['/payroll','/bank-ledger','/account-overview','/work-time'])assert.equal(canAccessPath(path,state),false,'existing role denials remain authoritative');
  }
  const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN',accessPolicy:serializeRoleAccessPolicy(getDefaultRoleAccessPolicy()),industryMenuFeatures:['STYLE','ORDER','INVENTORY']}};

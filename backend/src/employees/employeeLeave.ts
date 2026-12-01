@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {randomUUID,createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {normalizeEmployeePayTypePolicy,isPolicyWorkday} from './employeePayTypePolicy';
@@ -109,7 +110,7 @@ export function registerEmployeeLeaveRoutes(app:any,db:any,gates:any){
   const orgId=access.organization.id;
   const actor=await db.employee.findFirst({where:{id:gates.actorId(),orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}}});
   const policy=await gates.loadPolicy();
-  if(!actor||!policy.policy?.[access.organization.type]?.[actor.orgRole]?.includes('EMPLOYEE')||!(await companyIndustryMenuFeatures(db,orgId,access.organization.type)).includes('EMPLOYEE'))return res.status(403).json({error:'LEAVE_ACCESS_DENIED'});
+  if(!actor||!companyRoleFeatures(policy.policy,access.organization.type,actor.orgRole).includes('EMPLOYEE')||!(await companyIndustryMenuFeatures(db,orgId,access.organization.type)).includes('EMPLOYEE'))return res.status(403).json({error:'LEAVE_ACCESS_DENIED'});
   const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)fail('LEAVE_INVALID_INPUT');
   const year=Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric'}).format(new Date()));
   const balance=await employeeLeaveBalance(db,orgId,id,year);
@@ -117,7 +118,7 @@ export function registerEmployeeLeaveRoutes(app:any,db:any,gates:any){
  });
  const route=(method:string,path:string,action:any)=>app[method](path,async(req:any,res:any)=>{
   const access=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!access)return;
-  const policy=await gates.loadPolicy();if(!policy.policy?.[access.organization.type]?.[access.employee?.orgRole]?.includes('HOLIDAY'))return res.status(403).json({error:'LEAVE_ACCESS_DENIED'});
+  const policy=await gates.loadPolicy();if(!companyRoleFeatures(policy.policy,access.organization.type,access.employee?.orgRole).includes('HOLIDAY'))return res.status(403).json({error:'LEAVE_ACCESS_DENIED'});
   if(req.params.id&&(!Number.isSafeInteger(Number(req.params.id))||Number(req.params.id)<=0))fail('LEAVE_INVALID_INPUT');
   return res.json(await action(req,access.organization.id,gates.actorId()));
  });

@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingChargeLines} from './shippingChargeLines';
 import {isDeepStrictEqual} from 'node:util';
 import {normalizeDocumentEvidence} from './documentEvidence';
@@ -202,7 +203,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;
   const orgId=ctx.organization.id,actorId=gates.actorId(),org=await actor(db,orgId,actorId),policy=(await gates.loadPolicy()).policy;
   const feature='SHIPPING_REQUEST';
-  if(!policy?.[org.type]?.[ctx.employee.orgRole]?.includes(feature)||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes(feature))fail('SHIPPING_ACCESS_DENIED',403);
+  if(!companyRoleFeatures(policy,org.type,ctx.employee.orgRole).includes(feature)||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes(feature))fail('SHIPPING_ACCESS_DENIED',403);
   return {orgId,actorId,org};
  };
  const route=(method:string,path:string,work:any)=>app[method]('/shipping-requests'+path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await work(scope,req));});
@@ -224,7 +225,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  route('post','/presets',(scope:any,req:any)=>saveShippingPreset(db,scope,req.body));
  route('delete','/presets/:presetId',(scope:any,req:any)=>saveShippingPreset(db,scope,{...req.body,id:req.params.presetId},true));
  route('get','/:id',({orgId,actorId}:any,req:any)=>readShippingRequest(db,orgId,actorId,req.params.id));
- const chargeAccess=async({orgId,actorId,org}:any)=>{const employee=await freightForwarder(db,orgId,actorId);if(!(await gates.loadPolicy()).policy?.[org.type]?.[employee.orgRole]?.includes('FREIGHT')||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes('FREIGHT'))fail('SHIPPING_ACCESS_DENIED',403);};
+ const chargeAccess=async({orgId,actorId,org}:any)=>{const employee=await freightForwarder(db,orgId,actorId);if(!companyRoleFeatures((await gates.loadPolicy()).policy,org.type,employee.orgRole).includes('FREIGHT')||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes('FREIGHT'))fail('SHIPPING_ACCESS_DENIED',403);};
  route('get','/charge-sources/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingChargeSource(db,scope.orgId,scope.actorId,req.params.chargeId);});
  route('get','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingCharges(db,scope.orgId,scope.actorId,req.params.id);});
  route('post','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return saveShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.body);});

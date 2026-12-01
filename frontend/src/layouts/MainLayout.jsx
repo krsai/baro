@@ -10,7 +10,7 @@ import { PageNamingProvider } from '../context/PageNamingContext';
 import { applyPageMenuNames, resolvePageNaming } from '../utils/pageNaming.mjs';
 import { ManagementPeriodProvider } from '../context/ManagementPeriodContext';
 import { MenuBlueprintContext } from '../context/MenuBlueprintContext';
-import { organizeCompanyMenu, resolveMergedMenuAccess } from '../utils/companyMenuLayout.mjs';
+import {companyMenuBlueprint,filterVisibleCompanyMenu} from '../utils/companyMenuContract.mjs';
 import { organizeSystemMenu, findMenuGroupForPath } from '../utils/systemMenuLayout.mjs';
 import WorkspaceDialogScope from '../components/WorkspaceDialogScope';
 import TabStateIndicators from '../components/TabStateIndicators';
@@ -936,7 +936,7 @@ const MainLayout = () => {
 
   const navigationOrder = useNavigationOrder(isAuthenticated, `${activeProfile?.entryType}:${activeOrgId}:${user?.id}`, activeProfile?.entryType==='SYSTEM');
   const menuStructureBlueprint = useMemo(
-    () => applyNavigationOrder(organizeCompanyMenu(baseMenuBlueprint, key => getUiMessage(key, key, languageCode), activeProfile?.orgType), navigationOrder.loaded?.order),
+    () => applyNavigationOrder(companyMenuBlueprint(baseMenuBlueprint, key => getUiMessage(key, key, languageCode), activeProfile?.orgType), navigationOrder.loaded?.order),
     [baseMenuBlueprint, languageCode, activeProfile?.orgType, navigationOrder.loaded]
   );
 
@@ -965,35 +965,8 @@ const MainLayout = () => {
   );
 
   const menuItems = useMemo(() => {
-    const filterVisibleMenuChildren = (children = []) =>
-      (Array.isArray(children) ? children : [])
-        .map((child) => {
-          if (hasNestedMenuChildren(child)) {
-            const visibleNestedChildren = filterVisibleMenuChildren(child.children);
-            if (visibleNestedChildren.length === 0) return null;
-            return {
-              ...child,
-              children: visibleNestedChildren,
-            };
-          }
-          return resolveMergedMenuAccess(child,hasPathAccess);
-        })
-        .filter(Boolean);
-
     const navigationBlueprint = isSystemProfile ? organizeSystemMenu(baseMenuBlueprint, languageCode, SYSTEM_MENU_ICONS) : menuStructureBlueprint;
-    return navigationBlueprint
-      .map((item) => {
-        if (!item.isParent) {
-          return hasPathAccess(item.path) ? item : null;
-        }
-        const visibleChildren = filterVisibleMenuChildren(item.children);
-        if (visibleChildren.length === 0) return null;
-        return {
-          ...item,
-          children: visibleChildren,
-        };
-      })
-      .filter(Boolean);
+    return filterVisibleCompanyMenu(navigationBlueprint,hasPathAccess);
   }, [hasPathAccess, baseMenuBlueprint, menuStructureBlueprint, isSystemProfile, languageCode]);
 
   const currentMenuGroup = findMenuGroupForPath(menuItems, currentPath.startsWith('/customer-pricing') ? '/labor-quotation' : currentPath);

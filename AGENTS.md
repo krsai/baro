@@ -94,6 +94,8 @@
 
 ## UI·저장·갱신
 
+- 접근 권한 표와 회사 사이드바는 `companyMenuContract.companyMenuBlueprint`로 같은 원본 메뉴를 먼저 재배치하고 이후 업종 제공 범위를 적용한다. 업종 필터를 먼저 적용해 이동 대상 그룹과 메뉴를 누락하지 않는다. 표의 보직별 체크/사용 가능 여부는 실제 `canAccessPath`를 사용하고, 관리자 상속·복합 메뉴 일부 권한·서버의 고정 역할 제한을 반영한다. 상속된 관리자 권한은 체크 상태로 잠그고 설명하며, 회사별 제공되지 않는 메뉴와 단순 권한 거부를 구별한다. 서버의 메뉴 feature 판정도 `companyRoleFeatures`를 사용하고 지정 직원 FK·회사·직급·업무 제공·최종 결재 검사를 변경하지 않는다. 회귀는 `scripts/menu-permission-parity.test.mjs`·`scripts/menu-permission-parity-browser.test.mjs`로 실제 MainLayout 메뉴 선언을 사용한다.
+
 - 권한 이름은 `organizationAccess`의 `ORG_ROLE_KEYS`·`ORG_ROLE_DEFAULT_LABELS` 공통 정의를 사용한다. 직원 메뉴·결재선 조건/단계·결재자 검색·알림 수신 역할에서 별도 약칭을 만들지 않는다. 한국어는 관리자·운영자·작업자·회계사이며 저장은 기존 권한 코드를 유지한다. 직급의 실제 FK와 결재 대상 허용 범위·기존 snapshot은 표시명 정리로 변경하지 않는다.
 
 - 결재 설정의 기안자 보직·직급 변경은 현재 금액 구간과 결재 단계를 유지한다. 비어 있는 대상 조건으로 변경할 때 현재 구간을 옮기고, 이미 저장된 대상 조건과 무관한 다른 조건은 덮어쓰지 않는다. 새 기안 직급 선택은 `gradeMatch`/`drafterGradeMatch:MINIMUM`으로 저장하고 기존 명시 없는 정확 일치 조건은 보존한다. ADMIN은 다른 보직의 기안/대리 신청 권한을 사용할 수 있지만 직급 조건은 동일 회사의 활성 직급 체계·순위로 동일하게 검사한다. 회사/ACTIVE 직원·업무 제공 범위·최종 승인·원장/재고 반영 보호는 우회하지 않는다. 재고 DB guard의 역할 상속도 공통 migration으로 반영하며 기존 신청·결재 snapshot은 재작성하지 않는다. 회귀는 `test:approval-settings`와 `scripts/inventory-approvals.test.mjs`다.

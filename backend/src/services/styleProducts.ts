@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import { createHttpError } from '../utils/http';
 import { retryEditTransaction } from '../utils/editRevision';
 
@@ -144,7 +145,7 @@ export function registerStyleProductRoutes(app: any, db: any, gates: any) {
     const ctx = await gates.requireOrgRole(req, res, { allowedRoles: ['ADMIN', 'OPERATOR', 'ACCOUNTANT'], allowSystemAdmin: false });
     if (!ctx) return null;
     const setting = await gates.loadPolicy();
-    if (!setting.policy?.[ctx.organization.type]?.[ctx.employee.orgRole]?.includes('STYLE')) throw createHttpError(403, 'STYLE_PRODUCT_ACCESS_DENIED');
+    if (!companyRoleFeatures(setting.policy,ctx.organization.type,ctx.employee.orgRole).includes('STYLE')) throw createHttpError(403, 'STYLE_PRODUCT_ACCESS_DENIED');
     return { orgId: ctx.organization.id, actorId: gates.actorId() };
   };
   app.get('/style-products', async (req: any, res: any) => {

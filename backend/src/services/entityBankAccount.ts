@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {normalizeTextField} from '../utils/humanTextCase';
 import { createHttpError } from '../utils/http';
 import {randomUUID} from 'node:crypto';
@@ -95,7 +96,7 @@ export function registerEntityBankRoutes(app:any,db:any,gates:any) {
     if(!actorId||!await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true}}))throw createHttpError(403,'BANK_ACCOUNT_ACCESS_DENIED');
     await requireEntityAccess(db,orgId,entityId);
     const role=auth.employee?.orgRole,type=auth.organization.type;
-    const canLedger=['ADMIN','ACCOUNTANT'].includes(role)&&!!(await gates.loadPolicy())?.policy?.[type]?.[role]?.includes('BANK_LEDGER');
+    const canLedger=['ADMIN','ACCOUNTANT'].includes(role)&&companyRoleFeatures((await gates.loadPolicy())?.policy,type,role).includes('BANK_LEDGER');
     return {orgId,entityId,actorId:gates.getActor(req),role,type,canLedger};
   };
   app.get('/entities/:entityId/bank-accounts',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;

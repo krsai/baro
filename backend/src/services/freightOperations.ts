@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
 import {allocateDocumentNumber} from './documentNumber';
 import {prepareSharedJob,syncBillsFromJob} from './shippingSharedData';
@@ -225,7 +226,7 @@ export async function issueFreightDocument(db:any,orgId:number,actorId:number,ty
  });
 }
 export function registerFreightRoutes(app:any,db:any,gates:any){
- const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await freightForwarder(db,orgId,actorId);const setting=await gates.loadPolicy();if(!setting.policy?.[ctx.organization.type]?.[ctx.employee.orgRole]?.includes('FREIGHT')||!(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('FREIGHT'))fail('FREIGHT_ACCESS_DENIED',403);return {orgId,actorId};};
+ const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await freightForwarder(db,orgId,actorId);const setting=await gates.loadPolicy();if(!companyRoleFeatures(setting.policy,ctx.organization.type,ctx.employee.orgRole).includes('FREIGHT')||!(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('FREIGHT'))fail('FREIGHT_ACCESS_DENIED',403);return {orgId,actorId};};
  registerJobRoutes(app,db,access);
  const route=(method:string,path:string,work:any)=>app[method](path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await work(scope,req));});
  route('get','/freight/options',({orgId,actorId}:any)=>freightOptions(db,orgId,actorId));

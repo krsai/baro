@@ -1,3 +1,4 @@
+import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingCargo} from './shippingCargo';
 import {shippingRouteFields} from './shippingRoute';
 import {shippingPortFields} from './shippingPorts';
@@ -106,9 +107,9 @@ export async function actOnTransport(db:any,orgId:number,actorId:number,id:strin
  });
 }
 export function registerTransportExchangeRoutes(app:any,db:any,gates:any){
- const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await actor(db,orgId,actorId);const setting=await gates.loadPolicy();if(!setting.policy?.[ctx.organization.type]?.[ctx.employee.orgRole]?.includes('CUSTOMER'))fail('TRANSPORT_ACCESS_DENIED',403);return {orgId,actorId};};
+ const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await actor(db,orgId,actorId);const setting=await gates.loadPolicy();if(!companyRoleFeatures(setting.policy,ctx.organization.type,ctx.employee.orgRole).includes('CUSTOMER'))fail('TRANSPORT_ACCESS_DENIED',403);return {orgId,actorId};};
  const route=(method:string,path:string,fn:any)=>app[method]('/transport-exchanges'+path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await fn(scope,req));});
- const canWork=async(orgId:number,actorId:number)=>{const org=await actor(db,orgId,actorId),employee=await freightActor(db,orgId,actorId),setting=await gates.loadPolicy();return org.type==='SERVICE'&&setting.policy?.SERVICE?.[employee.orgRole]?.includes('FREIGHT')&&(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('FREIGHT');};
+ const canWork=async(orgId:number,actorId:number)=>{const org=await actor(db,orgId,actorId),employee=await freightActor(db,orgId,actorId),setting=await gates.loadPolicy();return org.type==='SERVICE'&&companyRoleFeatures(setting.policy,'SERVICE',employee.orgRole).includes('FREIGHT')&&(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('FREIGHT');};
  route('get','',({orgId,actorId}:any)=>listTransportExchanges(db,orgId,actorId));
  route('get','/options',async({orgId,actorId}:any)=>({partners:await transportPartners(db,orgId),customers:await freightOptions(db,orgId,actorId),jobs:await canWork(orgId,actorId)?await db.$queryRawUnsafe('SELECT id,number FROM "FreightJob" WHERE "orgId"=$1 AND status<>\'CANCELLED\' ORDER BY "createdAt" DESC LIMIT 500',orgId):[]}));
  route('post','',async({orgId,actorId}:any,req:any)=>{if(req.body.jobId&&!await canWork(orgId,actorId))fail('TRANSPORT_ACCESS_DENIED',403);return sendTransport(db,orgId,actorId,req.body);});

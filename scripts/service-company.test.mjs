@@ -25,7 +25,7 @@ test('only the complete historical banking starter policy upgrades; saved custom
  const old={ADMIN:['BANK_LEDGER'],ACCOUNTANT:['BANK_LEDGER'],OPERATOR:[],WORKER:[]};
  const grantSets=policy=>Object.fromEntries(Object.entries(policy).map(([role,features])=>[role,[...new Set(features)].sort()]));
  assert.deepEqual(grantSets(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:old}).SERVICE),grantSets(SERVICE_ROLE_DEFAULTS));
- const custom={...old,ACCOUNTANT:[]};assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:custom}).SERVICE,{...custom,ADMIN:['BANK_LEDGER','WORK_TIME','ACCOUNT_OVERVIEW','FREIGHT','SHIPPING_REQUEST','PRODUCTION_STATUS','PROFILE'],ACCOUNTANT:['WORK_TIME','PROFILE'],OPERATOR:['WORK_TIME','PROFILE'],WORKER:['WORK_TIME','PROFILE']});
+ const custom={...old,ACCOUNTANT:[]};assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:13,SERVICE:custom}).SERVICE,{...custom,ADMIN:['BANK_LEDGER','WORK_TIME','ACCOUNT_OVERVIEW','FREIGHT','SHIPPING_REQUEST','PRODUCTION_STATUS','FREIGHT_QUOTATION','PROFILE'],ACCOUNTANT:['WORK_TIME','PROFILE'],OPERATOR:['WORK_TIME','PROFILE'],WORKER:['WORK_TIME','PROFILE']});
  assert.deepEqual(sanitizeRoleAccessPolicy({__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,SERVICE:old}).SERVICE,old);
  assert.equal(workplaceText('공장 선택','SERVICE'),'사업장 선택');assert.equal(workplaceText('Select Factory','SERVICE'),'Select Workplace');assert.equal(workplaceText('Chọn nhà máy','SERVICE'),'Chọn nơi làm việc');assert.equal(workplaceText('Factory','MANUFACTURER'),'Factory');
 });
