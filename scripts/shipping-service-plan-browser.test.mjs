@@ -23,6 +23,7 @@ try{
   const panel=page.locator('[data-shipping-service-plan]');await panel.waitFor().catch(error=>{throw new Error(error.message+' '+JSON.stringify(errors));});assert.equal(await panel.locator('[data-service-plan-row]').count(),0);
   const choose=async(locator,label,value)=>{const select=locator.getByRole('combobox',{name:label,exact:true});if(touch)await select.tap();else await select.click();await page.getByRole('option',{name:value,exact:true}).click();};
   const destinationCard=page.locator('[data-route-node="DESTINATION_TERMINAL"]').locator('..');
+  await destinationCard.getByRole('button',{name:/터미널 작업 · 당사 정산 구간|Terminal handling · Our settlement scope|Xử lý tại cảng · Phạm vi quyết toán/}).click();
   const fee=destinationCard.getByRole('combobox');await fee.click();await page.getByRole('option',{name:t.BUYER,exact:true}).click();
   for(const side of ['origin','destination']){
    const group=panel.locator('[data-handover-side='+side+']');assert.ok((await group.getByRole('combobox',{name:t[side],exact:true}).innerText()).includes(t.UNCONFIRMED));
@@ -34,7 +35,7 @@ try{
   const main=panel.locator('[data-service-plan-row=mainCarriage]');await choose(main,t.quote,t.INCLUDED);await choose(main,t.bearer,t.BUYER);
   const handling=panel.locator('[data-service-plan-row=destinationHandling]');await choose(handling,t.quote,t.EXTRA);
   await page.getByRole('button',{name:lang==='ko'?'저장':lang==='vi'?'Lưu':'Save',exact:true}).click();await page.waitForFunction(()=>!!window.saved);
-  const saved=await page.evaluate(()=>window.saved);assert.equal(saved.data.servicePlan.originTerminal,'CFS');assert.equal(saved.data.servicePlan.destinationFacility.name,'Incheon Logistics Center');assert.deepEqual(saved.data.servicePlan.services.mainCarriage,{scope:'OUR_SCOPE',quote:'INCLUDED',bearer:'BUYER'});assert.equal(saved.data.servicePlan.services.destinationHandling.bearer,'BUYER');assert.equal(saved.data.incoterms,undefined);assert.equal(saved.data.cbm,'5.44');
+  const saved=await page.evaluate(()=>window.saved);assert.equal(saved.data.servicePlan.services.destinationHandling.settlement,'INCLUDED');assert.equal(saved.data.servicePlan.originTerminal,'CFS');assert.equal(saved.data.servicePlan.destinationFacility.name,'Incheon Logistics Center');assert.deepEqual(saved.data.servicePlan.services.mainCarriage,{scope:'OUR_SCOPE',quote:'INCLUDED',bearer:'BUYER'});assert.equal(saved.data.servicePlan.services.destinationHandling.bearer,'BUYER');assert.equal(saved.data.incoterms,undefined);assert.equal(saved.data.cbm,'5.44');
   await page.evaluate(()=>window.setBusy(true));await page.waitForFunction(()=>document.querySelector('[data-shipping-service-plan] input')?.disabled);assert.equal(await main.getByRole('combobox',{name:t.quote,exact:true}).getAttribute('aria-disabled'),'true');await page.evaluate(()=>window.setBusy(false));
   await panel.getByRole('button',{name:t.trade,exact:true}).click();await panel.getByRole('combobox',{name:'Incoterms',exact:true}).focus();await page.keyboard.press('Enter');await page.getByRole('option',{name:'FCA',exact:true}).click();assert.ok((await main.getByRole('combobox',{name:t.bearer,exact:true}).innerText()).includes(t.BUYER));
 

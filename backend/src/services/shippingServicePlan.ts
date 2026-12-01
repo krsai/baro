@@ -21,9 +21,9 @@ export function shippingServicePlan(value:any,previous:any={}){
   if(!object(value.services)||Object.keys(value.services).some(key=>!serviceKeys.includes(key)))fail();
   result.services={};
   for(const [key,row] of Object.entries<any>(value.services)){
-   if(!object(row)||Object.keys(row).some(field=>!['scope','quote','bearer'].includes(field)))fail();
+   if(!object(row)||Object.keys(row).some(field=>!['scope','quote','bearer','settlement'].includes(field)))fail();
    result.services[key]={};
-   for(const [field,choices] of Object.entries({scope:['UNCONFIRMED','OUR_SCOPE','NOT_OUR_SCOPE'],quote:['UNCONFIRMED','INCLUDED','EXTRA','EXCLUDED'],bearer:['UNCONFIRMED','SELLER','BUYER','CUSTOMER','OTHER']}))if(row[field]!==undefined)result.services[key][field]=member(row[field],choices);
+   for(const [field,choices] of Object.entries({settlement:['INCLUDED','EXCLUDED'],scope:['UNCONFIRMED','OUR_SCOPE','NOT_OUR_SCOPE'],quote:['UNCONFIRMED','INCLUDED','EXTRA','EXCLUDED'],bearer:['UNCONFIRMED','SELLER','BUYER','CUSTOMER','OTHER']}))if(row[field]!==undefined)result.services[key][field]=member(row[field],choices);
   }
  }
  return result;

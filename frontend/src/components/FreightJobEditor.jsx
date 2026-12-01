@@ -130,9 +130,9 @@ export default function FreightJobEditor({t,options,initial,onClose,onSave,busy,
  <Box sx={{mt:2}}>{partyConflict&&<Alert severity="error" sx={{mb:2}}>{partyConflictText}</Alert>}<Box sx={grid}>{['shipper','consignee','notify'].map(role=>{const selected=party(role);return <Stack key={role} data-testid={'freight-party-'+role} data-focus-next-selector={role==='consignee'&&value.data.notifySameAsConsignee?'[data-route-node]:not(:disabled)':undefined} spacing={1}>
  {generalCustomer&&role===value.data.actualRequesterRole?<ReadOnlyField label={e[role]} value={selected?.name||''}/>:<ShippingLookupInput orgId={orgId} customerId={value.customerId} parties={allParties} fixedPartyId={role===value.data.customerRole?value.customerId:null} excludedParty={['shipper','consignee'].includes(role)?party(role==='shipper'?'consignee':'shipper'):null} label={e[role]} value={selected} required={role!=='notify'} disabled={locked||!value.customerId&&!generalCustomer} searchLabel={e[role]} onChange={row=>setParty(role,row)} onSearch={query=>void openParty(role,query)}/> }
  </Stack>;})}</Box></Box></Section>
- <Section title={e.route}><FreightRouteScope service={value.service} plan={value.data.servicePlan} onWorkChange={customerMode?undefined:(key,scope)=>setValue(v=>{
+ <Section title={e.route}><FreightRouteScope service={value.service} plan={value.data.servicePlan} onWorkChange={customerMode?undefined:(key,settlement)=>setValue(v=>{
   const plan=v.data.servicePlan||{},services=plan.services||{};
-  return {...v,data:{...v.data,servicePlan:{...plan,version:1,services:{...services,[key]:{...services[key],scope}}}}};
+  return {...v,data:{...v.data,servicePlan:{...plan,version:1,services:{...services,[key]:{...services[key],settlement}}}}};
  })} onBearerChange={customerMode?undefined:(key,bearer)=>setValue(v=>{
   const plan=v.data.servicePlan||{},services=plan.services||{};
   return {...v,data:{...v.data,servicePlan:{...plan,version:1,services:{...services,[key]:{...services[key],bearer}}}}};
