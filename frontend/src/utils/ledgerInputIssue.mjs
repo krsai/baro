@@ -15,7 +15,7 @@ export function ledgerInputIssue(rows,accounts,parties,evidenceFiles,previousEvi
    const account=accounts.find(account=>account.id===row.accountId);
    if(!account)field='account';
    else if(row.counterparty?.kind==='ACCOUNT'&&ledgerTransferCurrency(row,accounts,parties)!==account.currencyCode&&!row.transferAmount?.trim())field='transferAmount';
-   else if(row.evidenceType==='FILE'&&!row.counterparty)field='counterparty';
+   else if(['FILE','NONE'].includes(row.evidenceType)&&!row.counterparty)field='counterparty';
    else if(row.evidenceType==='FILE'&&row.counterparty?.kind!=='ACCOUNT'&&(evidenceFiles===undefined?!validEvidencePath(row.evidenceNumber):!evidenceFiles.length||!validDocumentEvidence(evidenceFiles,previousEvidence)))field='evidence';
    else if(['INVOICE','EXPENSE','OPENING','PAYROLL'].includes(row.evidenceType)&&!row.document?.id)field='document';
    else if(row.evidenceType==='EXPENSE'&&!row.expenseItems?.length)field='allocation';

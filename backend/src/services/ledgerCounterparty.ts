@@ -63,7 +63,7 @@ export async function resolveLedgerCounterparty(tx:any,orgId:number,account:any,
    const code=await tx.transactionCode.findFirst({where:{id:body.accountingCodeId,ownerOrgId:orgId,isActive:true},include:ACCOUNTING_CODE_INCLUDE});
    if(code?.base?.code!=='FXC')fail('LEDGER_EXCHANGE_CODE_REQUIRED');
   }
-  if(body.evidenceType&&body.evidenceType!=='FILE'||allocations.length)fail('LEDGER_TRANSFER_EVIDENCE_INVALID');
+  if(body.evidenceType&&!['FILE','NONE'].includes(body.evidenceType)||allocations.length)fail('LEDGER_TRANSFER_EVIDENCE_INVALID');
   if(!account.entityAccountId||!await tx.organizationBankAccount.findFirst({where:{id:account.entityAccountId,orgId,entityId:orgId,isActive:true}}))fail('LEDGER_COUNTERPARTY_INVALID');
  }
  return {counterpartyOrgId:party!.kind==='PARTNER'?party!.id:null,counterpartyEmployeeId:party!.kind==='EMPLOYEE'?party!.id:null,counterpartyAccountId:party!.kind==='ACCOUNT'?party!.id:null,counterpartyName:name!};

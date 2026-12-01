@@ -45,6 +45,17 @@ try{
   if(process.argv.includes('--expense-vat-only'))await reply('**/bank-ledger/evidence/search?*',{documents:[{id:22,version:3,reference:'EXP-2026-000004',remark:'Electricity and water October',amount:'7050950',remaining:'7050950',counterparty:{kind:'PARTNER',id:11,name:'BARO'},items:[{id:'electricity',description:'Electricity',amount:'6775950',remaining:'6775950',vatRate:'0',accountingCode:{id:7,code:'ELEE'}},{id:'water',description:'Water',amount:'275000',remaining:'275000',vatRate:'0',accountingCode:{id:8,code:'WTRE'}}]}]});
   if(!process.argv.includes('--partners-only')){
   await page.goto(`http://127.0.0.1:${port}/ledger-registration-acceptance.html?theme=${themeName}`);const t=bankLedgerMessages[lang],e=ledgerEvidenceText[lang],w=ledgerWorkspaceText[lang],l=ledgerEntryText[lang],c=changeApprovalText[lang];
+  if(process.argv.includes('--no-evidence-only')){
+   const row=page.locator('[data-ledger-entry-row="0"]');
+   await row.getByRole('combobox',{name:roleName(l.evidenceKind)}).click();
+   await page.getByRole('option',{name:roleName(l.NONE)}).click();
+   assert.equal(await row.getByRole('button',{name:roleName(l.unlinked)}).count(),0);
+   const info=row.getByRole('button',{name:new RegExp(l.NONE)});await info.click();
+   const dialog=page.getByRole('dialog');await dialog.waitFor();
+   const text=await dialog.innerText();assert.ok(text.includes('UTM'));assert.ok(text.includes(({ko:'은행 이자',en:'bank interest',vi:'lãi ngân hàng'})[lang]));
+   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   assert.deepEqual(errors,[]);console.log('PASS no evidence option and information dialog',lang,width);await page.close();continue;
+  }
   if(process.argv.includes('--expense-vat-only')){
 
    const row=page.locator('[data-ledger-entry-row="0"]');

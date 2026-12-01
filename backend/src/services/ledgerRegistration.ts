@@ -1,3 +1,4 @@
+import {validateNoEvidenceCode} from './ledgerNoEvidence';
 import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
 import {invoiceByManagementNumber} from './documentNumber';
 import {validateAttachmentEvidence} from './evidenceAttachments';
@@ -58,6 +59,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
  if(!input.allowIncomplete&&row.evidenceType!=='BANK_FEE'&&(typeof (row.remark??row.purpose)!=='string'||!(row.remark??row.purpose).trim()||(row.remark??row.purpose).length>1000))fail('LEDGER_REMARK_REQUIRED');
  if((row.evidenceType||'FILE')==='FILE'&&row.counterparty?.kind!=='ACCOUNT'&&evidenceFiles===undefined&&row.evidenceNumber)fail('LEGACY_EVIDENCE_READ_ONLY');
  if(!input.allowIncomplete&&(row.evidenceType||'FILE')==='FILE'&&row.counterparty?.kind!=='ACCOUNT'&&(evidenceFiles===undefined?!validEvidencePath(row.evidenceNumber):!evidenceFiles.length))fail('LEDGER_FILE_REQUIRED');
+ if(row.evidenceType==='NONE')await validateNoEvidenceCode(db,orgId,row);
  const accountId=row.accountId;
  const ledger=await db.bankLedgerAccount.findFirst({where:{id:accountId,orgId}});
  const masterId=ledger?.entityAccountId||String(accountId).replace(/^entity:/,'');

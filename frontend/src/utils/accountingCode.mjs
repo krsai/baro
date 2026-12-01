@@ -3,6 +3,7 @@ export function isInternalFundsCode(code){
  const sources=(code?.base?.industryLinks||[]).map(link=>link.industry);
  return sources.some(source=>source?.code==='FUNDS'||['FINANCE','FUNDS'].includes(source?.partnerRole?.code));
 }
+export const allowsNoEvidence=code=>code?.isActive!==false&&code?.base?.isActive!==false&&code?.base?.code!=='UTM'&&isInternalFundsCode(code);
 export function accountingCodeDescription(code,language='ko'){
  if(!code)return '';
  return localizedName(code.base,language)||localizedName(code,language);

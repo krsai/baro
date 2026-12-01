@@ -21,3 +21,7 @@ for(const [language,message] of Object.entries({ko:'기존 경로 증빙은 조�
  ledgerEvidenceErrors[language].LEGACY_EVIDENCE_READ_ONLY=message;
  ledgerEvidenceErrors[language].LEDGER_FILE_REQUIRED={ko:'앱 증빙 또는 회사 NAS 첨부를 선택해 주세요.',en:'Select App Evidence Or A Company NAS Attachment.',vi:'Chọn Chứng Từ Ứng Dụng Hoặc Tệp NAS Công Ty.'}[language];
 }
+
+Object.assign(ledgerEvidenceErrors.ko,{LEDGER_NO_EVIDENCE_CODE_REQUIRED:'증빙 없음은 승인된 자금 관리 코드에서만 사용할 수 있습니다. UTM은 제외됩니다.'});
+Object.assign(ledgerEvidenceErrors.en,{LEDGER_NO_EVIDENCE_CODE_REQUIRED:'No evidence requires an approved funds code. UTM is excluded.'});
+Object.assign(ledgerEvidenceErrors.vi,{LEDGER_NO_EVIDENCE_CODE_REQUIRED:'Không có chứng từ chỉ áp dụng cho mã vốn được duyệt, không gồm UTM.'});

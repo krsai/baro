@@ -37,3 +37,5 @@ Object.assign(ledgerEntryText.ko,{evidenceReset:'상대·통화 또는 입출금
 Object.assign(ledgerEntryText.en,{evidenceReset:'The party, currency or transaction direction changed. Select the evidence again.'});
 Object.assign(ledgerEntryText.vi,{evidenceReset:'Đối tác, tiền tệ hoặc chiều thu chi đã thay đổi. Vui lòng chọn lại chứng từ.'});
 Object.assign(ledgerEntryText.vi,{vatUnsplit:'Bản ghi chưa tách VAT. Nhập thuế suất để tách và giữ nguyên số tiền thu chi.'});
+
+ledgerEntryText.ko.NONE='증빙 없음';ledgerEntryText.en.NONE='No evidence';ledgerEntryText.vi.NONE='Không có chứng từ';
