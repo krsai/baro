@@ -16,7 +16,7 @@ import TransportModeSwitch from './TransportModeSwitch';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import FreightRouteScope from './FreightRouteScope';
 import {routeLocations,routePatch,routeComplete} from '../utils/shippingRoute.mjs';
-import {routeScopeText,routeNodes} from '../constants/freightRouteScope';
+import {incotermsOptions,routeScopeText,routeNodes} from '../constants/freightRouteScope';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Checkbox,DialogActions,DialogContent,DialogTitle,FormControlLabel,MenuItem,Paper,Stack,TextField,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material';
 import Alert from "./AppNotice";
@@ -130,7 +130,7 @@ export default function FreightJobEditor({t,options,initial,onClose,onSave,busy,
  <Box sx={{mt:2}}>{partyConflict&&<Alert severity="error" sx={{mb:2}}>{partyConflictText}</Alert>}<Box sx={grid}>{['shipper','consignee','notify'].map(role=>{const selected=party(role);return <Stack key={role} data-testid={'freight-party-'+role} data-focus-next-selector={role==='consignee'&&value.data.notifySameAsConsignee?'[data-route-node]:not(:disabled)':undefined} spacing={1}>
  {generalCustomer&&role===value.data.actualRequesterRole?<ReadOnlyField label={e[role]} value={selected?.name||''}/>:<ShippingLookupInput orgId={orgId} customerId={value.customerId} parties={allParties} fixedPartyId={role===value.data.customerRole?value.customerId:null} excludedParty={['shipper','consignee'].includes(role)?party(role==='shipper'?'consignee':'shipper'):null} label={e[role]} value={selected} required={role!=='notify'} disabled={locked||!value.customerId&&!generalCustomer} searchLabel={e[role]} onChange={row=>setParty(role,row)} onSearch={query=>void openParty(role,query)}/> }
  </Stack>;})}</Box></Box></Section>
- <Section title={e.route}><FreightRouteScope service={value.service} plan={value.data.servicePlan} onWorkChange={customerMode?undefined:(key,settlement)=>setValue(v=>{
+ <Section title={e.route}><Box sx={{display:'flex',gap:1.5,mb:2,flexWrap:'wrap'}}><TextField select size="small" label="Incoterms" value={value.data.incoterms||''} disabled={locked} sx={{minWidth:155}} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true,SelectDisplayProps:{'aria-label':'Incoterms','aria-labelledby':undefined}}}} onChange={event=>data('incoterms',event.target.value)}>{['',...new Set([...incotermsOptions.filter(code=>value.mode==='SEA'||!['FAS','FOB','CFR','CIF'].includes(code)),...(value.data.incoterms?[value.data.incoterms]:[])])].map(code=><MenuItem key={code} value={code}>{code||(servicePlanText[languageCode]||servicePlanText.en).UNCONFIRMED}</MenuItem>)}</TextField>{value.data.incoterms&&<TextField size="small" label={r.namedPlace} value={value.data.incotermsPlace||''} disabled={locked} inputProps={{maxLength:200}} onChange={event=>data('incotermsPlace',event.target.value)}/>}</Box><FreightRouteScope service={value.service} plan={value.data.servicePlan} onWorkChange={customerMode?undefined:(key,settlement)=>setValue(v=>{
   const plan=v.data.servicePlan||{},services=plan.services||{};
   return {...v,data:{...v.data,servicePlan:{...plan,version:1,services:{...services,[key]:{...services[key],settlement}}}}};
  })} onBearerChange={customerMode?undefined:(key,bearer)=>setValue(v=>{

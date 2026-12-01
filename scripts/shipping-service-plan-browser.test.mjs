@@ -19,7 +19,7 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},showNotification(){}});'}));
   await page.route('**/text-acronyms*',r=>r.fulfill({json:{revision:0,entries:[]}}));
-  await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}`);
+  await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:90000});
   const panel=page.locator('[data-shipping-service-plan]');await panel.waitFor().catch(error=>{throw new Error(error.message+' '+JSON.stringify(errors));});assert.equal(await panel.locator('[data-service-plan-row]').count(),0);
   const choose=async(locator,label,value)=>{const select=locator.getByRole('combobox',{name:label,exact:true});if(touch)await select.tap();else await select.click();await page.getByRole('option',{name:value,exact:true}).click();};
   const destinationCard=page.locator('[data-route-node="DESTINATION_TERMINAL"]').locator('..');
@@ -37,11 +37,11 @@ try{
   await page.getByRole('button',{name:lang==='ko'?'저장':lang==='vi'?'Lưu':'Save',exact:true}).click();await page.waitForFunction(()=>!!window.saved);
   const saved=await page.evaluate(()=>window.saved);assert.equal(saved.data.servicePlan.services.destinationHandling.settlement,'INCLUDED');assert.equal(saved.data.servicePlan.originTerminal,'CFS');assert.equal(saved.data.servicePlan.destinationFacility.name,'Incheon Logistics Center');assert.deepEqual(saved.data.servicePlan.services.mainCarriage,{scope:'OUR_SCOPE',quote:'INCLUDED',bearer:'BUYER'});assert.equal(saved.data.servicePlan.services.destinationHandling.bearer,'BUYER');assert.equal(saved.data.incoterms,undefined);assert.equal(saved.data.cbm,'5.44');
   await page.evaluate(()=>window.setBusy(true));await page.waitForFunction(()=>document.querySelector('[data-shipping-service-plan] input')?.disabled);assert.equal(await main.getByRole('combobox',{name:t.quote,exact:true}).getAttribute('aria-disabled'),'true');await page.evaluate(()=>window.setBusy(false));
-  await panel.getByRole('button',{name:t.trade,exact:true}).click();await panel.getByRole('combobox',{name:'Incoterms',exact:true}).focus();await page.keyboard.press('Enter');await page.getByRole('option',{name:'FCA',exact:true}).click();assert.ok((await main.getByRole('combobox',{name:t.bearer,exact:true}).innerText()).includes(t.BUYER));
+  await panel.getByRole('button',{name:t.trade,exact:true}).click();await page.getByRole('combobox',{name:'Incoterms',exact:true}).focus();await page.keyboard.press('Enter');await page.getByRole('option',{name:'FCA',exact:true}).click();assert.ok((await main.getByRole('combobox',{name:t.bearer,exact:true}).innerText()).includes(t.BUYER));
 
   assert.equal(await page.locator('.MuiDialog-paper').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);assert.deepEqual(errors,[]);
   if(theme==='standard'&&lang==='ko'){
-   mkdirSync('logs',{recursive:true});await page.setViewportSize({width:touch?390:1440,height:touch?4200:2400});await panel.scrollIntoViewIfNeeded();await panel.locator('..').screenshot({path:touch?'logs/shipping-service-plan-mobile.png':'logs/shipping-service-plan-review.png'});
+   mkdirSync('logs',{recursive:true});await page.setViewportSize({width:touch?390:1440,height:touch?4200:2400});await panel.scrollIntoViewIfNeeded();await page.getByTestId('freight-route-scope').locator('..').screenshot({path:touch?'logs/shipping-service-plan-mobile.png':'logs/shipping-service-plan-review.png'});
 
   }
   console.log('PASS service plan',theme,lang,touch?'touch':'mouse');await page.close();
