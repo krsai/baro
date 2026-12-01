@@ -45,6 +45,9 @@ try{
   if(process.argv.includes('--route-stops-only')){
    job.data.origin='';
    job.data.workScope.stops=structuredClone(requestedStops);
+   job.requestSnapshot={mode:job.mode,data:{...structuredClone(job.data),incoterms:'FOB',incotermsPlace:'Busan'}};
+   job.data.incotermsPlace='Incheon';
+   job.data.servicePlan={version:1,services:{mainCarriage:{settlement:'EXCLUDED'}}};
   }
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
@@ -82,6 +85,20 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--route-stops-only')){
    const editor=form.locator('[data-confirmed-route-stops]');
+   const carriage=form.locator('[data-shipping-work-route] > [data-main-carriage=SEA]');
+   await carriage.waitFor();
+   assert.equal(await carriage.locator('[data-settlement-scope=INCLUDED]').count(),1);
+   assert.equal(await carriage.locator('[data-freight-payer=SELLER]').count(),1);
+   assert.match(await carriage.locator('[data-freight-payer]').innerText(),/CIF Incheon/);
+   assert.equal(await carriage.locator('[data-internal-settlement=EXCLUDED]').count(),1);
+   const originalDiagram=form.getByTestId('freight-route-scope');
+   const requestDisclosure=originalDiagram.locator('xpath=ancestor::details[1]/summary');
+   assert.equal(await originalDiagram.isVisible(),false);
+   await requestDisclosure.click();
+   assert.equal(await originalDiagram.locator('[data-freight-payer=BUYER]').count(),1);
+   assert.match(await originalDiagram.locator('[data-freight-payer]').innerText(),/FOB Busan/);
+   assert.equal(await originalDiagram.locator('[data-internal-settlement]').count(),0);
+   await requestDisclosure.click();
    const save=async()=>{
     const button=page.locator('button[form=shipping-operation-job1]');
     await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
@@ -115,6 +132,7 @@ try{
    job.data.workDetails={confirmedHandover:{origin:{kind:'CFS',place:'Incheon confirmed depot'}}};
    await page.reload({waitUntil:'domcontentloaded'});
    assert.ok((await actualPickup.innerText()).includes('Incheon confirmed depot'));
+   assert.equal(await carriage.locator('[data-settlement-scope=UNCONFIRMED]').count(),1);
    assert.equal((await actualPickup.innerText()).includes(requestedStops[0].place),false);
    assert.equal((await actualPickup.innerText()).includes(customerArranged),false);
    assert.equal(writes.length,3);assert.equal(chargeWrites.length,0);assert.deepEqual(errors,[]);

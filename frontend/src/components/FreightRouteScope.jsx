@@ -2,19 +2,21 @@ import React from 'react';
 import {Box,Button,ButtonBase,Tooltip,MenuItem,Slider,Stack,TextField,Typography} from '@mui/material';
 import Warehouse from '@mui/icons-material/WarehouseOutlined';
 import Anchor from '@mui/icons-material/AnchorOutlined';
+import Ship from '@mui/icons-material/DirectionsBoatOutlined';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import FreightRouteStops,{routeStopLabel} from './FreightRouteStops';
+import FreightMainCarriage from './FreightMainCarriage';
 import Flight from '@mui/icons-material/FlightTakeoffOutlined';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 
 import {routeNodes,routeScopeText} from '../constants/freightRouteScope';
 import {servicePlanText} from '../constants/shippingServicePlan';
-import {effectivePickup,hasNamedOriginPickup} from '../utils/shippingRoute.mjs';
+import {effectivePickup,hasNamedOriginPickup,mainCarriageScope} from '../utils/shippingRoute.mjs';
 
 const copy={
- ko:{later:'접수 후 지정 가능',options:'터미널 옵션',pickup:'인수 지점',departure:'출발 지점',delivery:'인도 지점',fees:'터미널 비용 정산 의뢰',yes:'의뢰에 포함',no:'의뢰에서 제외',facility:'터미널 유형',packing:'포장 요청',sea:'해상 운송',air:'항공 운송'},
- en:{later:'Can be set after booking',options:'Terminal options',pickup:'Receive at',departure:'Route origin',delivery:'Deliver to',fees:'Request terminal charge settlement',yes:'Requested',no:'Excluded',facility:'Terminal type',packing:'Request packing',sea:'Ocean freight',air:'Air freight'},
- vi:{later:'Có thể bổ sung sau',options:'Tùy chọn cảng',pickup:'Điểm nhận',departure:'Điểm xuất phát',delivery:'Điểm giao',fees:'Quyết toán phí cảng',yes:'Có yêu cầu',no:'Không yêu cầu',facility:'Loại kho bãi',packing:'Yêu cầu đóng gói',sea:'Vận tải biển',air:'Vận tải hàng không'}
+ ko:{later:'접수 후 지정 가능',options:'터미널 옵션',pickup:'인수 지점',departure:'출발 지점',delivery:'인도 지점',fees:'터미널 비용 정산 의뢰',yes:'의뢰에 포함',no:'의뢰에서 제외',facility:'터미널 유형',packing:'포장 요청'},
+ en:{later:'Can be set after booking',options:'Terminal options',pickup:'Receive at',departure:'Route origin',delivery:'Deliver to',fees:'Request terminal charge settlement',yes:'Requested',no:'Excluded',facility:'Terminal type',packing:'Request packing'},
+ vi:{later:'Có thể bổ sung sau',options:'Tùy chọn cảng',pickup:'Điểm nhận',departure:'Điểm xuất phát',delivery:'Điểm giao',fees:'Quyết toán phí cảng',yes:'Có yêu cầu',no:'Không yêu cầu',facility:'Loại kho bãi',packing:'Yêu cầu đóng gói'}
 };
 
 const compactNames={
@@ -29,7 +31,7 @@ const handoffText={
  vi:{customer:'Khách tự giao',forwarder:'Chặng chúng tôi quyết toán',optionalOrigin:'Địa chỉ (tùy chọn)'}
 };
 
-export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},completed={},onNodeClick,details={}}){
+export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},completed={},onNodeClick,details={},confirmedCoverage}){
  const [openNode,setOpenNode]=React.useState(null);
  const hiddenStops=React.useRef([]);
  const value=scope||{};
@@ -84,13 +86,16 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
   }))
  ]);
  const pickupStop=effectivePickup(stops);
+ const mainScope=mainCarriageScope(mode,service,value,pickupStop);
+ const mainIndex=nodes.indexOf(service==='EXPRESS'?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
+ const MainIcon=mode==='SEA'?Ship:Flight;
  const pickupIndex=pickupStop?.id?routePoints.findIndex(point=>point.stopId===pickupStop.id):-1;
  const splitAtPickup=valid&&pickupIndex>0;
  const routeLine=points=>points.map(point=>point.name).join(' → ');
  const firstCaption=splitAtPickup?t.departure:t.pickup;
  const legacyPacking=value.packing&&[t.packing,value.packingPlace].filter(Boolean).join(' · ');
  const terminalOptions=nodes.filter((node,i)=>terminal(node)&&active(i)).flatMap(node=>extras(node).map(item=>label(node)+' '+item));
- const summaryNotes=[...terminalOptions,legacyPacking,last===3&&active(1)&&active(2)&&(mode==='SEA'?t.sea:t.air)].filter(Boolean);
+ const summaryNotes=[...terminalOptions,legacyPacking].filter(Boolean);
  const summary=valid?[routeLine(routePoints),...summaryNotes].join(' · '):legacyPacking;
  return <Stack spacing={1.5} data-testid="freight-route-scope">
   {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
@@ -114,11 +119,27 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
        },
        '&.Mui-disabled':{color:'primary.main'}
       }}/>
-     {nodes.slice(0,last).map((node,index)=><Box key={node} component="svg" data-route-direction aria-hidden="true" viewBox="0 0 16 16" sx={{position:'absolute',pointerEvents:'none',left:((index+.5)/last*100)+'%',top:'50%',transform:'translate(-50%,-50%)',width:24,height:24,color:active(index)&&active(index+1)?'primary.main':'divider'}}><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></Box>)}
+     {nodes.slice(0,last).map((node,index)=>{
+      if(mainScope&&index===mainIndex)return <Box key={node} data-main-carriage-span={mode} aria-hidden="true" sx={{
+       position:'absolute',pointerEvents:'none',left:(index/last*100)+'%',width:(100/last)+'%',top:'50%',
+       height:12,transform:'translateY(-50%)',display:'grid',placeItems:'center',
+       color:mainScope==='INCLUDED'||mainScope==='PARTIAL'?'primary.main':'text.secondary',
+       '&::before':{content:'""',position:'absolute',inset:'0 14px',borderBottom:'1px solid',
+        borderBottomStyle:mainScope==='INCLUDED'?'solid':'dashed',borderInline:'1px solid',borderColor:'currentColor',opacity:.65}
+      }}>
+       <Box data-main-carriage-marker={mode} sx={{
+        position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-50%)',
+        width:32,height:23,display:'grid',placeItems:'center',borderRadius:1,border:'1px solid currentColor',bgcolor:'background.paper'
+       }}><MainIcon sx={{fontSize:17}}/></Box>
+      </Box>;
+      return <Box key={node} component="svg" data-route-direction aria-hidden="true" viewBox="0 0 16 16" sx={{position:'absolute',pointerEvents:'none',left:((index+.5)/last*100)+'%',top:'50%',transform:'translate(-50%,-50%)',width:24,height:24,color:active(index)&&active(index+1)?'primary.main':'divider'}}><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></Box>;
+     })}
    </Box>
    <Box sx={{display:'grid',gridTemplateColumns:'var(--route-columns)',textAlign:'center',minHeight:20}}>
     {valid&&[[start,firstCaption],[end,t.delivery]].map(([i,title])=><Typography key={title} data-route-caption variant="caption" sx={{gridColumn:2*i+1,gridRow:1,lineHeight:1.4,fontWeight:600}}>{title}</Typography>)}
    </Box>
+   <FreightMainCarriage inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}
+    languageCode={languageCode} confirmedCoverage={readOnly?confirmedCoverage:undefined}/>
    </>}>
     {nodes.map((node,index)=>{
      const included=active(index),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;

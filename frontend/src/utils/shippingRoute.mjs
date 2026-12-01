@@ -2,6 +2,21 @@ import {routeNodes} from '../constants/freightRouteScope.js';
 export function effectivePickup(stops, confirmedOrigin) {
  return confirmedOrigin??stops?.find(stop=>stop.pickup==='CUSTOMER_DELIVERS');
 }
+export function mainCarriageScope(mode, service, scope, pickup=effectivePickup(scope?.stops)) {
+ if(mode!=='SEA'&&mode!=='AIR')return null;
+ const nodes=routeNodes(mode,service);
+ const start=nodes.indexOf(scope?.start), end=nodes.indexOf(scope?.end);
+ if(start<0||end<=start)return 'UNCONFIRMED';
+ // Express records the two doors and has no airport anchors for an intermediate pickup.
+ const express=service==='EXPRESS';
+ const first=nodes.indexOf(express?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
+ if(start>first||end<=first)return 'EXCLUDED';
+ if(!pickup)return 'INCLUDED';
+ const anchor=nodes.indexOf(pickup.after);
+ if(express||anchor<0)return 'UNCONFIRMED';
+ if(anchor===first)return 'PARTIAL';
+ return anchor<first?'INCLUDED':'EXCLUDED';
+}
 export function hasNamedOriginPickup(scope){
  const pickup=effectivePickup(scope?.stops);
  return scope?.start==='ORIGIN_DOOR'&&pickup?.after==='ORIGIN_DOOR'&&Boolean(pickup.place?.trim());
@@ -17,6 +32,10 @@ export function routeLocations(data,mode){
   if(mode==='SEA')for(const [node,key]of [['ORIGIN_TERMINAL','originPortCode'],['DESTINATION_TERMINAL','destinationPortCode']])if(data[key]&&!result[node])result[node]=data[key];
  }
  return result;
+}
+export function confirmedCarriageScope(mode,service,scope,stops,origin){
+ if(!scope||(!Array.isArray(stops)&&!origin))return undefined;
+ return mainCarriageScope(mode,service,scope,effectivePickup(stops??scope.stops,origin)??null);
 }
 export function routePatch(data,mode,scope,locations=routeLocations(data,mode)){
  return {workScope:scope,routeLocations:locations,origin:locations[scope.start]||'',destination:locations[scope.end]||'',...(mode!=='SEA'?{originPortCode:null,destinationPortCode:null}:{})};

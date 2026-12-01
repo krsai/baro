@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
-import {servicePlanText} from '../frontend/src/constants/shippingServicePlan.js';
 const base='shipping-service-plan-test',port=43573;
 for(const ext of ['html','jsx'])assert.ok(!existsSync(`frontend/${base}.${ext}`));
 writeFileSync(`frontend/${base}.html`,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/${base}.jsx"></script></html>`);
@@ -16,13 +15,32 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const theme of ['standard','compact'])for(const lang of ['ko','en','vi'])for(const touch of [false,true]){
   if(process.argv.includes('--review-only')&&(theme!=='standard'||lang!=='ko'))continue;
-  const page=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1440,height:1100}}),errors=[],t=servicePlanText[lang];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1440,height:1100}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},showNotification(){}});'}));
   await page.route('**/text-acronyms*',r=>r.fulfill({json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:90000});
   const panel=page.getByTestId('freight-route-scope');await panel.waitFor();
   const slider=panel.locator('.MuiSlider-root');
+  const terms=page.getByRole('combobox',{name:'Incoterms',exact:true});
+  const chooseTerm=async code=>{
+   await terms.click();
+   await page.getByRole('option',{name:code,exact:true}).click();
+  };
+  const leg=panel.locator('[data-main-carriage]');
+  const checkFreight=async(mode,scope,payer)=>{
+   assert.equal(await leg.getAttribute('data-main-carriage'),mode);
+   const settlement=leg.locator('[data-settlement-scope]'),freight=leg.locator('[data-freight-payer]');
+   assert.equal(await settlement.getAttribute('data-settlement-scope'),scope);
+   assert.equal(await freight.getAttribute('data-freight-payer'),payer);
+   assert.ok(await settlement.isVisible()&&await freight.isVisible());
+   const partyNames={ko:{SELLER:/매도인|판매자/,BUYER:/매수인|구매자/},en:{SELLER:/seller/i,BUYER:/buyer/i},vi:{SELLER:/bán/i,BUYER:/mua/i}};
+   if(payer!=='UNCONFIRMED')assert.match(await freight.innerText(),partyNames[lang][payer]);
+   const marker=panel.locator('[data-main-carriage-marker="'+mode+'"]');
+   assert.ok(await marker.isVisible(),'Expected the main leg on the route itself');
+   const markerBox=await marker.boundingBox(),railBox=await slider.locator('.MuiSlider-rail').boundingBox();
+   assert.ok(Math.abs(markerBox.x+markerBox.width/2-(railBox.x+railBox.width/2))<2,'Main carriage marker is not centered on its leg');
+  };
   await slider.scrollIntoViewIfNeeded();
   const checkAlignment=async()=>{
    const {rail,cards}=await panel.evaluate(el=>{
@@ -55,6 +73,17 @@ try{
    assert.ok(Math.max(...addresses)-Math.min(...addresses)<=2,'Address rows are not aligned');
   };
   await checkAlignment();
+  await checkFreight('SEA','INCLUDED','UNCONFIRMED');
+  await chooseTerm('FOB');
+  await checkFreight('SEA','INCLUDED','BUYER');
+  await panel.getByRole('slider').first().press('ArrowLeft');
+  await panel.getByRole('slider').last().press('ArrowLeft');
+  await checkFreight('SEA','EXCLUDED','BUYER');
+  await chooseTerm('CIF');
+  await checkFreight('SEA','EXCLUDED','SELLER');
+  await panel.getByRole('slider').last().press('ArrowRight');
+  await panel.getByRole('slider').first().press('ArrowRight');
+  await checkFreight('SEA','INCLUDED','SELLER');
   const thumbs=slider.locator('.MuiSlider-thumb');
   assert.equal(await thumbs.count(),2);
   for(const [index,thumb] of (await thumbs.all()).entries()){
@@ -65,13 +94,20 @@ try{
    const bounds=await label.boundingBox();assert.ok(bounds.y>=(await thumb.boundingBox()).y+(await thumb.boundingBox()).height-1);
   }
   const drag=async(from,to)=>{
-   await slider.scrollIntoViewIfNeeded();
+   await slider.evaluate(el=>new Promise(done=>{
+    el.scrollIntoView({block:'center',behavior:'instant'});
+    requestAnimationFrame(()=>requestAnimationFrame(done));
+   }));
    const rail=await slider.locator('.MuiSlider-rail').boundingBox();
    const y=rail.y+rail.height/2;
    const x=i=>rail.x+rail.width*i/3;
    if(touch){
     const client=await page.context().newCDPSession(page);
-    for(const [type,points] of [['touchStart',[{x:x(from),y}]],['touchMove',[{x:x(to),y}]],['touchEnd',[]]])await client.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x(from),y}]});
+    for(let i=1;i<=6;i++){
+     await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x(from+(to-from)*i/6),y}]});
+    }
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await client.detach();
    }else{await page.mouse.move(x(from),y);await page.mouse.down();await page.mouse.move(x(to),y,{steps:6});await page.mouse.up();}
   };
@@ -95,6 +131,10 @@ try{
    await activate(stopForm.locator('[data-stop-apply]'));
    await stopForm.waitFor({state:'hidden'});
   };
+  await writeStop(panel.locator('[data-add-stop=ORIGIN_TERMINAL]'),'OTHER','Main leg transfer',true);
+  await checkFreight('SEA','PARTIAL','SELLER');
+  await activate(panel.locator('[data-remove-stop]'));
+  await checkFreight('SEA','INCLUDED','SELLER');
   await activate(add);
   await activate(stopForm.locator('[data-stop-cancel]'));
   assert.equal(await panel.locator('[data-stop-id]').count(),0);
@@ -132,8 +172,7 @@ try{
 
   assert.equal(await panel.getByRole('checkbox').count(),0);
   await checkAlignment();
-  await page.getByRole('combobox',{name:'Incoterms',exact:true}).click();
-  await page.getByRole('option',{name:'CIF',exact:true}).click();
+  await checkFreight('SEA','INCLUDED','SELLER');
   await page.getByRole('button',{name:lang==='ko'?'저장':lang==='vi'?'Lưu':'Save',exact:true}).click();
   await page.waitForFunction(()=>!!window.saved);
   const {data}=await page.evaluate(()=>window.saved);
@@ -141,6 +180,21 @@ try{
   if(theme==='compact')assert.ok(!data.routeLocations.ORIGIN_DOOR,'Pickup center must not be stored as the factory address');
   else assert.equal(data.routeLocations.ORIGIN_DOOR,'Haiphong Factory');
   assert.equal(data.incoterms,'CIF');
+  if(lang==='ko'){
+   await activate(panel.locator('[data-stop-id="'+firstId+'"] [data-remove-stop]'));
+   const changeMode=type=>activate(page.locator('button[value="'+type+'"]').first());
+   await changeMode('AIR');
+   await checkFreight('AIR','INCLUDED','UNCONFIRMED');
+   await chooseTerm('CIP');
+   await checkFreight('AIR','INCLUDED','SELLER');
+   await changeMode('EXPRESS');
+   assert.equal(await panel.locator('[data-route-card]').count(),2);
+   await checkFreight('AIR','INCLUDED','SELLER');
+   await changeMode('ROAD');
+   assert.equal(await leg.count(),0);
+   assert.equal(await panel.locator('[data-main-carriage-marker]').count(),0);
+   assert.equal((await page.evaluate(()=>window.saved)).mode,'SEA');
+  }
   assert.equal(await page.locator('.MuiDialog-paper').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);assert.deepEqual(errors,[]);
   console.log('PASS service plan',theme,lang,touch?'touch':'mouse');await page.close();
  }

@@ -2,8 +2,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
+import {incotermsForMode, mainCarriagePayer} from '../frontend/src/utils/shippingIncoterms.mjs';
+import {mainCarriageScope} from '../frontend/src/utils/shippingRoute.mjs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url),{shippingServicePlan}=require('../backend/dist/services/shippingServicePlan'),{saveFreight}=require('../backend/dist/services/freightOperations'),{transportSnapshot}=require('../backend/dist/services/transportExchange');
+test('main carriage shows the Incoterms cost bearer only for applicable sea and air rules',()=>{
+ const buyer=['EXW','FCA','FAS','FOB'];
+ const seller=['CFR','CIF','CPT','CIP','DAP','DPU','DDP'];
+ assert.deepEqual(incotermsForMode('SEA'),[...buyer,...seller]);
+ for(const term of buyer)assert.equal(mainCarriagePayer(term,'SEA'),'BUYER');
+ for(const term of seller)assert.equal(mainCarriagePayer(term,'SEA'),'SELLER');
+ const multimodal=['EXW','FCA','CPT','CIP','DAP','DPU','DDP'];
+ assert.deepEqual(incotermsForMode('AIR'),multimodal);
+ assert.deepEqual(incotermsForMode('ROAD'),multimodal);
+ for(const term of multimodal)assert.equal(mainCarriagePayer(term,'AIR'),mainCarriagePayer(term,'SEA'));
+ for(const term of ['FAS','FOB','CFR','CIF'])assert.equal(mainCarriagePayer(term,'AIR'),null);
+ for(const term of ['',null,'DAT','toString'])assert.equal(mainCarriagePayer(term,'SEA'),null);
+ assert.equal(mainCarriagePayer('CPT','ROAD'),null);
+});
+test('main freight settlement follows the route and the actual pickup boundary',()=>{
+ const doorToDoor={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
+ for(const mode of ['SEA','AIR']){
+  assert.equal(mainCarriageScope(mode,'GENERAL',doorToDoor),'INCLUDED');
+  assert.equal(mainCarriageScope(mode,'GENERAL',{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'}),'INCLUDED');
+  assert.equal(mainCarriageScope(mode,'GENERAL',{start:'ORIGIN_DOOR',end:'ORIGIN_TERMINAL'}),'EXCLUDED');
+  assert.equal(mainCarriageScope(mode,'GENERAL',{start:'DESTINATION_TERMINAL',end:'DESTINATION_DOOR'}),'EXCLUDED');
+  for(const [after,expected] of [['ORIGIN_DOOR','INCLUDED'],['ORIGIN_TERMINAL','PARTIAL'],['DESTINATION_TERMINAL','EXCLUDED']]){
+   const scope={...doorToDoor,stops:[{after,pickup:'CUSTOMER_DELIVERS',kind:'CFS'}]};
+   assert.equal(mainCarriageScope(mode,'GENERAL',scope),expected);
+   assert.equal(mainCarriageScope(mode,'GENERAL',scope,null),'INCLUDED','Explicitly removed pickup is respected');
+  }
+  assert.equal(mainCarriageScope(mode,'GENERAL',doorToDoor,{kind:'OTHER',place:'Named site'}),'UNCONFIRMED');
+  assert.equal(mainCarriageScope(mode,'GENERAL',{}),'UNCONFIRMED');
+ }
+ assert.equal(mainCarriageScope('AIR','EXPRESS',doorToDoor),'INCLUDED');
+ assert.equal(mainCarriageScope('AIR','EXPRESS',doorToDoor,{after:'ORIGIN_DOOR'}),'UNCONFIRMED');
+ assert.equal(mainCarriageScope('ROAD','GENERAL',doorToDoor),null);
+});
 test('requested intermediate stops preserve the order of packing and CFS within the selected route',()=>{
  const stop={id:'pack',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:''};
  const cfs={id:'cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Haiphong CFS'};

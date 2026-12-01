@@ -129,7 +129,12 @@ export function installKeyboardNavigation(doc=document){
   if(choice)advanceAfterSelection(choice,{afterGroup:true});
  };
  const changed=event=>{if(event.target.tagName==='SELECT'&&!event.target.multiple)advanceAfterSelection(event.target);};
- const keyCapture=event=>{interacted(event);if(!event.isComposing&&event.keyCode!==229&&!event.shiftKey&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&(event.key==='Enter'||event.key===' '&&event.target.closest?.('[role="option"],input[type="radio"],[data-focus-next="group"] button')))clicked(event);};
+ const keyCapture=event=>{
+  interacted(event);
+  if(event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey)return;
+  // A held Space activates a native button on keyup. Its click then advances focus.
+  if(event.key==='Enter'||event.key===' '&&event.target.closest?.('[role="option"],input[type="radio"]'))clicked(event);
+ };
  const keyDown=event=>{
   if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.ctrlKey||event.altKey||event.metaKey)return;
   const target=event.target;if(!target.closest?.(pageSelector+','+dialogSelector))return;

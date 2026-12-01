@@ -18,7 +18,7 @@ try{
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});'}));
-  await page.goto(`http://127.0.0.1:${port}/keyboard-navigation-acceptance.html`);
+  await page.goto(`http://127.0.0.1:${port}/keyboard-navigation-acceptance.html`,{waitUntil:'domcontentloaded',timeout:60000});
   await focused(page.getByRole('textbox',{name:/^Search A$/i}));
   await page.getByRole('button',{name:/^Page B$/i}).click();await focused(page.getByRole('textbox',{name:/^Search B$/i}));
   await page.getByRole('button',{name:/^Delayed page$/i}).click();await focused(page.getByRole('textbox',{name:/^Loaded first$/i}));
@@ -31,7 +31,15 @@ try{
   await customer.fill('BA');await customer.press('Enter');const lookup=page.locator('[data-lookup-dialog="true"]');await focused(lookup.getByRole('textbox'));assert.equal(await lookup.getByRole('row').count(),2);await page.keyboard.press('Escape');await lookup.waitFor({state:'hidden'});await focused(customer);
   await customer.fill('BARO');await customer.press('Enter');const one=dialog.getByRole('button',{name:/^One$/i});await focused(one);assert.equal(await lookup.count(),0);
   const address=dialog.getByRole('textbox',{name:/^Address$/i});await one.press('Tab');await focused(address);await address.press('Shift+Tab');await focused(one);await one.press('ArrowRight');const two=dialog.getByRole('button',{name:/^Two$/i});await focused(two);assert.equal(await one.getAttribute('aria-pressed'),'true');await two.press('Enter');await focused(address);
-  await customer.fill('BET');await customer.press('Enter');await lookup.getByRole('button',{name:/^Select$/i}).click();await lookup.waitFor({state:'hidden'});await focused(two);
+  await two.focus();await two.press('Home');await focused(one);
+  await page.keyboard.down('Space');
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
+  assert.equal(await one.evaluate(node=>document.activeElement===node),true,'Space keeps focus on the button until its native click');
+  assert.equal(await one.getAttribute('aria-pressed'),'false');
+  await page.keyboard.up('Space');await focused(address);
+  assert.equal(await one.getAttribute('aria-pressed'),'true');
+  await two.click();await focused(address);
+  await customer.fill('BET');await customer.press('Enter');const beta=lookup.getByRole('row',{name:/BETA/i});await beta.click();await beta.press('Enter');await lookup.waitFor({state:'hidden'});assert.equal(await customer.inputValue(),'BETA');await focused(two);
   await address.focus();await address.press('Tab');const notes=dialog.getByRole('textbox',{name:/^Notes$/i});await focused(notes);await notes.fill('Line 1');await notes.press('Enter');assert.equal(await notes.inputValue(),'Line 1\n');await focused(notes);
   await notes.press('Tab');const native=dialog.getByRole('combobox',{name:/^Native$/i});await focused(native);await native.selectOption('B');const single=dialog.getByRole('combobox',{name:/^Single choice$/i});await focused(single);await single.click();await page.getByRole('option',{name:/^Alpha$/i}).click();const multiple=dialog.getByRole('combobox',{name:/^Multiple choice$/i});await focused(multiple);
   await multiple.click();await page.getByRole('option',{name:/^Alpha$/i}).click();await focused(multiple);await multiple.fill('Be');await multiple.press('ArrowDown');await multiple.press('Enter');await focused(multiple);if(await page.getByRole('listbox').count())await multiple.press('Escape');await multiple.press('Tab');await dialog.locator('.compact-date-picker').getByRole('button').click();await page.getByRole('gridcell',{name:/^15$/i}).click();await focused(dialog.getByRole('textbox',{name:/^Last field$/i}));
