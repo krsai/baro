@@ -41,14 +41,14 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const stubContext = (name, body) => page.route(`**/src/context/${name}.jsx*`, route => route.fulfill({ contentType: 'application/javascript', body }));
   await stubContext('AuthContext', 'const auth={activeOrgId:1,activeProfile:{entryType:"ORG",orgRole:"ADMIN"}};export const useAuth=()=>auth;');
-  await stubContext('LanguageContext', 'export const useLanguage=()=>({languageCode:"en"});');
+  await stubContext('LanguageContext', 'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});');
   await stubContext('AppContext', 'const noop=()=>{};const actions={navigateToPath:noop,showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;export const useAppState=()=>({});');
   const styles = [
     { id: 201, name: 'AP2039', styleCode: 'AP2039', customerOrgId: 2 },
     { id: 202, name: 'Work jacket', styleCode: 'WJ-705', customerOrgId: 2 },
     { id: 203, name: 'AP2039', styleCode: 'OTHER-CUSTOMER', customerOrgId: 3 },
   ];
-  const buyer = { id: 2, name: 'Test buyer' };
+  const buyer = { id: 2, code: 'BUYER-2', name: 'Test buyer' };
   const seller = { id: 1, name: 'Test seller' };
   await page.route(url => url.origin === apiOrigin, route => {
     const { pathname } = new URL(route.request().url());
@@ -64,6 +64,19 @@ try {
   for (const layout of ['Horizontal', 'Vertical']) {
     await page.goto(origin + '/' + filename);
     await page.getByRole('button', { name: layout, exact: true }).click();
+    const buyerField = page.locator('.MuiAutocomplete-root').filter({ has: page.getByPlaceholder('Select a buyer.') });
+    await buyerField.getByRole('button').click();
+    const buyerDialog = page.getByRole('dialog');
+    const buyerDetails = buyerDialog.locator('[data-list-detail-content]');
+    await buyerDetails.getByText('BUYER-2', { exact: true }).waitFor();
+    const buyerListBounds = await buyerDialog.locator('[data-list-detail-list]').boundingBox();
+    const buyerDetailBounds = await buyerDetails.boundingBox();
+    assert.ok(buyerDetailBounds.x > buyerListBounds.x + buyerListBounds.width, 'buyer lookup uses list on the left and details on the right');
+    await buyerDialog.locator('tbody tr').first().click();
+    assert.equal(await buyerDialog.isVisible(), true, 'preview keeps the picker open');
+    await buyerDialog.locator('tbody tr').first().press('Enter');
+    await buyerDialog.waitFor({ state: 'hidden' });
+    assert.equal(await buyerField.getByRole('textbox').inputValue(), buyer.name);
     const dialog = page.getByRole('dialog');
     const search = dialog.getByRole('textbox');
     const field = page.locator('.MuiAutocomplete-root').filter({ has: page.getByPlaceholder('Search style name') });
@@ -77,7 +90,7 @@ try {
     await input.fill('AP2039');
     await field.getByRole('button').click();
     await assertSingleResult('AP2039', 'AP2039');
-    await results.first().getByRole('button').click();
+    await results.first().dblclick();
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await input.inputValue(), 'AP2039');
 

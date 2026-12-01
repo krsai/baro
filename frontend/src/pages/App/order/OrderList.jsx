@@ -12,6 +12,7 @@ import Dialog from '../../../components/AppDialog';
 
 import {keyboardAction} from '../../../utils/keyboardPolicy.mjs';
 import Autocomplete from '../../../components/SearchableSelect';
+import RecordDetails from '../../../components/RecordDetails';
 import {DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter} from '@dnd-kit/core';
 import {OrderColorDragHandle, OrderColorDropRow, OrderItemsTableContainer} from '../../../components/OrderColorDrag';
 import {reorderOrderColorItems} from '../../../utils/orderColorOrder.mjs';
@@ -3506,6 +3507,13 @@ const OrderList = () => {
             <Box sx={{ minWidth: 0 }}>
               <Autocomplete
                 options={buyerOptions}
+                languageCode={languageCode}
+                renderLookupDetails={(option) => (
+                  <RecordDetails fields={[
+                    { key: 'code', label: languageCode === 'ko' ? '코드' : languageCode === 'vi' ? 'Mã' : 'Code', value: option.code },
+                    { key: 'name', label: orderPartyText.buyerWithType, value: resolveCustomerDisplayName(option, languageCode) || option.name },
+                  ]} />
+                )}
                 value={buyerValue}
                 onChange={handleBuyerChange}
                 getOptionLabel={(option) => resolveCustomerDisplayName(option, languageCode) || option?.name || ''}
