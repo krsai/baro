@@ -4,7 +4,7 @@ import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 const {Client}=require('pg');
 const {assertSafeApplicationDatabaseEnv}=require('../config/databaseTargetGuard');
 const CHANNEL='baro_workspace_changes';
-const referenceTopics=['partner-classifications','accounting-codes','text-acronyms','navigation-policy'];
+const referenceTopics=['partner-classifications','accounting-codes','text-acronyms','navigation-policy','approval-settings'];
 const filterVersions=(versions:any,topics:string[])=>Object.fromEntries(Object.entries(versions||{}).filter(([key])=>topics.includes(key.split(':').pop()||'')));
 const revisionKey=(scope:string,topic:string)=>`WORKSPACE_CHANGE:${scope}:${topic}`;
 // Durable invalidation counters allow reconnect catch-up without pretending

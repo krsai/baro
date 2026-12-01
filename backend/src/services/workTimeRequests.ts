@@ -6,6 +6,7 @@ import {normalizeEmployeePayTypePolicy,isPolicyWorkday} from '../employees/emplo
 import {resolveEmployeeEffectivePayType} from '../employees/employeeCompensation';
 import {employmentDateKey} from '../employees/salaryTenure';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
+import {validateApprovalRules} from './approvalRules';
 import {toDateKeyInTimeZone} from '../utils/atTrainingMonthKey';
 import {attachmentPath} from './evidenceStorage';
 
@@ -42,6 +43,14 @@ export async function saveWorkTimePolicyInTransaction(tx:any,orgId:number,actorI
    const receipt=await tx.systemSetting.findUnique({where:{key:key(orgId)+':REV:'+current.revision}});
    if(input?.revision+1===current.revision&&receipt?.value?.actorId===actorId&&['drafterRoles','proxyRoles','approverIds'].every(k=>JSON.stringify(input[k])===JSON.stringify(current[k])))return current;
    fail('WORK_TIME_POLICY_CHANGED',409);
+  }
+  if(current.synchronized&&Array.isArray(input.stages)){
+   if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r)))fail('WORK_TIME_INVALID_POLICY');
+   const rules=await validateApprovalRules(tx,orgId,[{id:'shared',name:'Shared',drafterRole:'ALL',stages:input.stages}],{key:'WORK_TIME',menuPath:null,hasAmount:false,enabled:true});
+   const value={version:2,revision:current.revision+1,drafterRoles:input.drafterRoles,proxyRoles:input.proxyRoles,stages:rules[0]!.stages};
+   await tx.systemSetting.create({data:{key:key(orgId)+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
+   await tx.systemSetting.upsert({where:{key:key(orgId)},create:{key:key(orgId),value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});
+   await localApprovalMode(tx,orgId,'WORK_TIME','CREATE',actorId);return value;
   }
   if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r))||!Array.isArray(input.approverIds)||input.approverIds.length>10||new Set(input.approverIds).size!==input.approverIds.length||input.approverIds.some((id:any)=>!Number.isSafeInteger(id)))fail('WORK_TIME_INVALID_POLICY');
   const people=await tx.employee.count({where:{orgId,id:{in:input.approverIds},status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}});if(people!==input.approverIds.length)fail('WORK_TIME_INVALID_POLICY');

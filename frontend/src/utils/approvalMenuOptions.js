@@ -6,6 +6,7 @@ const MENU_FEATURES = {
   INVOICE: 'INVOICE',
   WORK_TIME: 'WORK_TIME',
   INVENTORY: 'INVENTORY_MOVEMENTS',
+  MATERIAL: 'INVENTORY_MATERIALS',
 };
 
 export const approvalMenuOptions = (authState, systemDefaults = false) =>

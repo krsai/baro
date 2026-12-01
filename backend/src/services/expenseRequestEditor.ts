@@ -215,7 +215,7 @@ export function registerExpenseEditorRoutes(app: any, db: any, gates: any) {
       const current=inherited?{value:inherited}:await tx.systemSetting.findUnique({where:{key:approvalSettingKey(orgId)}});
       if(req.body?.drafterScope===undefined&&current?.value?.drafterScope)value.drafterScope=current.value.drafterScope;
       if(inherited&&req.body?.revision!==inherited.revision||current?.value?.version===2&&req.body?.rules===undefined||req.body?.rules!==undefined&&(req.body.revision!==(current?.value?.revision||0)))throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
-      if(value.version===2){
+      if(value.version===2||inherited?.synchronized){
         value.revision=(current?.value?.revision||0)+1;
         for(const key of ['seniorGradeId','leadGradeId'])if(current?.value?.[key]!=null)value[key]=current.value[key];
       }

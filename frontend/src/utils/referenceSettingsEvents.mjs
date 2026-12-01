@@ -1,4 +1,4 @@
-export const REFERENCE_SETTINGS_TOPICS = ['partner-classifications', 'accounting-codes', 'text-acronyms', 'navigation-policy'];
+export const REFERENCE_SETTINGS_TOPICS = ['partner-classifications', 'accounting-codes', 'text-acronyms', 'navigation-policy', 'approval-settings'];
 export function referenceSettingsTopics(path) {
  if(/^\/system\/(access-policy|industry-menu-policy|navigation-order)(?:\?|$)/.test(path))return ['navigation-policy'];
  if(/^\/system\/text-acronyms(?:\/|\?|$)/.test(path))return ['text-acronyms'];

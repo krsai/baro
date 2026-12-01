@@ -9,7 +9,7 @@ export default function useReferenceSettingsRefresh({onRefresh,blocked=false,ena
  const handled=useRef(0),latest=useRef(null),pump=useRef(null);
  latest.current={onRefresh,enabled,active,blocked,version};
  useEffect(()=>subscribeWorkspaceDataChanged(event=>{
-  if(event?.source==='transaction-request'||event?.topics?.some(topic=>[...REFERENCE_SETTINGS_TOPICS.filter(topic=>topic!=='text-acronyms'),'customers','business-partners'].includes(topic)))setVersion(value=>value+1);
+  if(event?.source==='transaction-request'||event?.topics?.some(topic=>[...REFERENCE_SETTINGS_TOPICS.filter(topic=>!['text-acronyms','approval-settings'].includes(topic)),'customers','business-partners'].includes(topic)))setVersion(value=>value+1);
  }),[]);
  useEffect(()=>{
   let disposed=false,running=false;

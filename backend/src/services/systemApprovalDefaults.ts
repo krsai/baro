@@ -4,6 +4,7 @@ import {approvalMenus,approvalOperations,approvalDefaultKey,approvalModeKey,appr
 import {validateApprovalSettings} from './expenseApproval';
 import {validateLedgerRegistration} from './ledgerRegistration';
 import {validateApprovalRules} from './approvalRules';
+import {isSharedApprovalCompany,notifySharedApprovalSettings} from './sharedApprovalSettings';
 
 const valid=(menu:string,operation:string)=>approvalMenus.includes(menu)&&approvalOperations(menu).includes(operation);
 export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
@@ -18,16 +19,17 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
  });
  app.put('/system-approval-action-settings/batch',async(req:any,res:any)=>{
   const user=await system(req,res);if(!user)return;const changes=req.body?.changes;
-  if(!Array.isArray(changes)||!changes.length||changes.length>10||changes.some((c:any)=>!valid(c.menu,c.operation))||new Set(changes.map((c:any)=>c.menu+':'+c.operation)).size!==changes.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
+  if(!Array.isArray(changes)||!changes.length||changes.length>11||changes.some((c:any)=>!valid(c.menu,c.operation))||new Set(changes.map((c:any)=>c.menu+':'+c.operation)).size!==changes.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
   const saved=await db.$transaction(async(tx:any)=>{
    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(2026112008)::text');
    const result=[];
    for(const change of changes){
     const key=approvalDefaultKey(change.menu,change.operation),row=await tx.systemSetting.findUnique({where:{key}});if(!row||row.value.revision!==change.settings?.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
     const orgId=row.value.sourceOrgId,input=change.settings;let value:any;
-    if(['INVENTORY','WORK_TIME'].includes(change.menu)){
+    if(['INVENTORY','WORK_TIME','MATERIAL'].includes(change.menu)){
      const roles=change.menu==='WORK_TIME'?['ADMIN','OPERATOR','ACCOUNTANT','WORKER']:['ADMIN','OPERATOR','ACCOUNTANT'];
      if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||change.menu==='WORK_TIME'&&(!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r))))throw createHttpError(400,'INVALID_APPROVAL_RULE');
+     if(change.menu==='MATERIAL'&&(!input.stages?.length||input.stages.at(-1)?.role!=='ADMIN'))throw createHttpError(400,'MATERIAL_ADMIN_APPROVAL_REQUIRED');
      const rules=await validateApprovalRules(tx,orgId,[{id:'default',name:'Default',drafterRole:'ALL',stages:input.stages}],{key:change.menu,menuPath:null,hasAmount:false,enabled:true});
      value={version:2,drafterRoles:input.drafterRoles,...(change.menu==='WORK_TIME'?{proxyRoles:input.proxyRoles}:{}),stages:rules[0]!.stages};
     }else value=change.menu==='BANK_LEDGER'&&change.operation==='CREATE'?await validateLedgerRegistration(tx,orgId,input):await validateApprovalSettings(tx,orgId,input);
@@ -38,8 +40,8 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
     await tx.systemSetting.create({data:{key:key+':REV:'+next.revision,updatedBy:user.email,value:{actorId:user.id,before:row.value,after:next}}});
     await tx.systemSetting.update({where:{key},data:{value:next,updatedBy:user.email}});
     result.push({menu:change.menu,operation:change.operation,settings:{...value,revision:next.revision}});
-   }return result;
-  },{isolationLevel:'Serializable'});res.json({saved});
+   }await notifySharedApprovalSettings(tx);return result;
+  },{isolationLevel:'Serializable'}).catch((error:any)=>{if(error.code==='P2034')throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');throw error;});res.json({saved});
  });
  app.put('/approval-action-settings/source',async(req:any,res:any)=>{
   const scope=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN'],allowSystemAdmin:false});if(!scope)return;
@@ -48,6 +50,7 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
   await db.$transaction(async(tx:any)=>{
    await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${orgId} FOR UPDATE`;
    if(!await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'}}))throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
+   if(await isSharedApprovalCompany(tx,orgId))throw createHttpError(409,'APPROVAL_SHARED_SOURCE_FIXED');
    const [current]=await tx.$queryRaw`SELECT baro_approval_effective(${orgId}::integer,${menu}::text,${operation}::text) AS value`;
    if((current?.value?.revision||0)!==revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
    if(!await tx.systemSetting.findUnique({where:{key:approvalDefaultKey(menu,operation)}}))throw createHttpError(409,'APPROVAL_DEFAULT_UNAVAILABLE');

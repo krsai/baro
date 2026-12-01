@@ -4,11 +4,12 @@ import {validateApprovalRules} from './approvalRules';
 import {materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
 import {systemMaterialOptions} from './materialItems';
 import {writeInventoryVariant} from './inventoryVariants';
+import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
 const fail=(code:string,status=409):never=>{throw createHttpError(status,code);};
 const key=(orgId:number)=>`APPROVAL_POLICY:MATERIAL:CREATE:${orgId}`;
 const normalize=(v:any)=>String(v||'').normalize('NFKC').trim().toLocaleLowerCase();
 export async function materialRegistrationPolicy(db:any,orgId:number){
- return (await db.systemSetting.findUnique({where:{key:key(orgId)}}))?.value||{version:2,revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]};
+ return await effectiveApprovalDefault(db,orgId,'MATERIAL','CREATE')||(await db.systemSetting.findUnique({where:{key:key(orgId)}}))?.value||{version:2,revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]};
 }
 export async function saveMaterialRegistrationPolicy(tx:any,orgId:number,actorId:number,input:any){
  const current=await materialRegistrationPolicy(tx,orgId);
@@ -19,6 +20,7 @@ export async function saveMaterialRegistrationPolicy(tx:any,orgId:number,actorId
  const value={version:2,revision:current.revision+1,drafterRoles:input.drafterRoles,stages:rules[0]!.stages};
  await tx.systemSetting.create({data:{key:key(orgId)+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
  await tx.systemSetting.upsert({where:{key:key(orgId)},create:{key:key(orgId),value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});
+ await localApprovalMode(tx,orgId,'MATERIAL','CREATE',actorId);
  return value;
 }
 async function preview(tx:any,scope:any,selection:any={}){

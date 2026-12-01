@@ -63,12 +63,12 @@ test('empty financial approval lines immediately create and delete ledger entrie
   const {db}=f,s=await seedChangeApproval(db),org=s.company.id;
   const expensePolicy={...s.config,version:2,kind:'EXPENSE',revision:1,rules:[{id:'none',name:'No approval',drafterRole:'ALL',currency:'USD',min:'0',max:null,stages:[]}]};
   await db.systemSetting.update({where:{key:`EXPENSE_APPROVAL_POLICY:${org}`},data:{value:expensePolicy}});
-  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,requestDate:'2026-11-05',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'fixture.pdf',reference:'EXP-1'}}]}));
+  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,requestDate:'2026-11-05',clientKey:randomUUID(),remark:'Approval test',evidenceFiles:[s.expenseEvidence],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP-1'}}]}));
   assert.equal((await approvalState(db,org,expense.id)).approved,true);assert.equal(await db.expenseApprovalDecision.count(),0);
   await db.systemSetting.create({data:{key:`APPROVAL_POLICY:BANK_LEDGER:CREATE:${org}`,value:{revision:0,version:2,drafterScope:{role:'ALL',gradeId:null},registrationStages:[],rules:[]}}});
   const key=randomUUID();
   const row={entryKind:'BANK',accountId:s.account.id,clientKey:randomUUID(),transactionDate:'2026-11-05',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}};
-  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[row]}};
+  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[row]}};
   const created=await requestChangeApproval(db,org,s.people.junior.id,input);
   assert.equal(created.status,'APPROVED');assert.equal(await db.changeApprovalDecision.count(),0);assert.equal(await db.bankLedgerEntry.count(),1);
   assert.equal((await requestChangeApproval(db,org,s.people.junior.id,input)).id,created.id);

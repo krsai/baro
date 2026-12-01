@@ -19,7 +19,7 @@ export default function useWorkspaceRefreshOnEvent({
   const topicKey = [...new Set(Array.isArray(topics) ? topics : [topics])].filter(Boolean).sort().join('|');
 
   useEffect(() => {
-    if (!(Number(orgId) > 0) || !topicKey) return undefined;
+    if ((!(Number(orgId) > 0) && orgId !== 'SYSTEM') || !topicKey) return undefined;
     const accepted = new Set(topicKey.split('|'));
     const source = Symbol(tabPath);
     let disposed = false;

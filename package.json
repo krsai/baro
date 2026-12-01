@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:shared-approval-settings": "npm --prefix backend run build && node --test scripts/shared-approval-settings.test.mjs scripts/approval-settings-batch.test.mjs scripts/system-approval-defaults.test.mjs scripts/railway-schema-preflight.test.mjs scripts/workspace-live-events.test.mjs && node scripts/approval-settings-browser.test.mjs",
     "test:quotations": "npm --prefix backend run build && node --test scripts/freight-quotations.test.mjs scripts/company-menu-layout.test.mjs scripts/access-policy-regression.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/quotations-browser.test.mjs",
     "test:local-ai-remarks": "npm --prefix backend run build && node --test scripts/local-ai-remarks.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/local-ai-remarks-browser.test.mjs",
     "test:existing-document-numbers": "npm --prefix backend run build && node --test scripts/existing-document-numbers.test.mjs scripts/invoice-detail-edit.test.mjs scripts/document-number.test.mjs scripts/ledger-evidence-search.test.mjs scripts/expense-request-editor.test.mjs scripts/railway-schema-preflight.test.mjs",
