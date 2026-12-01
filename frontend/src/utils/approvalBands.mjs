@@ -44,12 +44,12 @@ export function changeApprovalDrafterScope(rules,settings,grades,previous,next,m
  }
  return result;
 }
-export function invalidApprovalBands(rules,{requireAccountant=true}={}){
+export function invalidApprovalBands(rules){
  if(rules.length>30)return true;
  if(approvalBandOrderErrors(rules).size)return true;
  return rules.some(row=>{
   const min=approvalAmountUnits(row.min,row.currency),max=boundedApprovalBand(row)?approvalAmountUnits(row.max,row.currency):null;
-  if(min===null||boundedApprovalBand(row)&&(max===null||max<min)||!Array.isArray(row.stages)||row.stages.length>10||row.stages.length>0&&requireAccountant&&['ALL','OPERATOR'].includes(row.drafterRole)&&!row.stages.some(stage=>stage.role==='ACCOUNTANT'))return true;
+  if(min===null||boundedApprovalBand(row)&&(max===null||max<min)||!Array.isArray(row.stages)||row.stages.length>10)return true;
   return row.stages.some(stage=>!stage.role||stage.role!=='ADMIN'&&!stage.gradeId&&stage.gradeMatch!=='ANY');
  });
 }

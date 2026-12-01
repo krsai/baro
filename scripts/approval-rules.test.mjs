@@ -13,11 +13,11 @@ function fixture(){
  return {db,rule,config,people};
 }
 const item=amount=>({unitPrice:amount,currency:'USD',quantity:'1',vatRate:'0'});
-test('all-role rules retain accountant approval and specific role/grade rules take precedence',async()=>{
+test('all-role rules allow administrator-only approval and specific role/grade rules take precedence',async()=>{
  const {db,rule,config}=fixture();
  const common={...rule,id:'all-role',drafterRole:'ALL',drafterGradeId:null,min:'0',stages:[{role:'ACCOUNTANT',gradeId:2}]};
  assert.equal((await validateApprovalRules(db,7,[common]))[0].drafterRole,'ALL');
- await assert.rejects(validateApprovalRules(db,7,[{...common,stages:[{role:'ADMIN',gradeId:null}]}]),/ACCOUNTANT_REQUIRED/);
+ assert.deepEqual((await validateApprovalRules(db,7,[{...common,stages:[{role:'ADMIN',gradeId:null}]}]))[0].stages,[{role:'ADMIN',gradeId:null}]);
  config.rules=[common,{...rule,min:'0'}];
  const specific=await resolveExpenseApproval(db,7,10,[item('100')]);assert.deepEqual(specific.ids,[20,30,40]);
  const generic=await resolveExpenseApproval(db,7,40,[item('100')]);assert.deepEqual(generic.ids,[30]);
@@ -45,9 +45,9 @@ test('5500 USD request uses configurable operations lead, senior accountant and 
  const old=await resolveExpenseApproval(db,7,10,[item('5500')],undefined,false,original);
  assert.deepEqual(old.ids,[30,31,40]);assert.equal(old.policy.config.version,undefined);
 });
-test('rules validate actual company grades, accountant requirement and exact decimal bounds',async()=>{
+test('rules validate actual company grades and exact decimal bounds',async()=>{
  const {db,rule}=fixture();
- for(const changed of [{...rule,min:'5500.001'},{...rule,max:'100'},{...rule,stages:[{role:'OPERATOR',gradeId:3}]},{...rule,stages:[{role:'ACCOUNTANT',gradeId:999}]}])await assert.rejects(validateApprovalRules(db,7,[changed]));
+ for(const changed of [{...rule,min:'5500.001'},{...rule,max:'100'},{...rule,stages:[{role:'ACCOUNTANT',gradeId:999}]}])await assert.rejects(validateApprovalRules(db,7,[changed]));
  await assert.rejects(validateApprovalRules(db,8,[rule]));
  assert.equal((await resolveExpenseApproval(db,7,10,[item('5000')],undefined)).ids[0],20);
  const below=await resolveExpenseApproval(db,7,10,[item('4999.99')],undefined);assert.deepEqual(below.ids,[30,31]);

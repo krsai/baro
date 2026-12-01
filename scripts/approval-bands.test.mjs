@@ -50,7 +50,7 @@ test('unfinished amounts and invalid ranges block saving while repeated eligible
  const rows=defaultApprovalBands(settings,grades,group);
  const unfinished={...rows[0],max:'',__bounded:true};assert.equal(boundedApprovalBand(unfinished),true);assert.equal(invalidApprovalBands([unfinished]),true);
  assert.equal(invalidApprovalBands([{...rows[1],max:'999'}]),true);
- assert.equal(invalidApprovalBands([{...rows[0],stages:[{role:'OPERATOR',gradeId:20}]}]),true);
+ assert.equal(invalidApprovalBands([{...rows[0],stages:[{role:'OPERATOR',gradeId:20}]}]),false);
  const repeated={...rows[0],stages:[{role:'ACCOUNTANT',gradeId:10},{role:'ACCOUNTANT',gradeId:10}]};assert.equal(invalidApprovalBands([repeated]),false);
  assert.equal('__bounded' in cleanApprovalBands([{...rows[0],__bounded:true}])[0],false);
  assert.equal(approvalAmountUnits('1000.001','USD'),null);assert.equal(approvalAmountUnits('1000.1','VND'),null);
@@ -74,3 +74,5 @@ test('dragging bands preserves workflow identities, currency scopes, grade scope
  const restored=reorderApprovalCurrencyBands(moved,regroup,combineApprovalCurrencyRows(regroup),0,1);
  assert.equal(approvalBandOrderErrors(restored).size,0);assert.equal(invalidApprovalBands(restored),false);
 });
+
+test('administrator-only bands need no accountant for any drafter scope',()=>{for(const drafterRole of ['ALL','OPERATOR','ACCOUNTANT','ADMIN'])assert.equal(invalidApprovalBands([{id:'admin',currency:'USD',drafterRole,min:'0',max:null,stages:[{role:'ADMIN',gradeId:null}]}]),false);});

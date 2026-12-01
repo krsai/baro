@@ -26,7 +26,6 @@ export async function validateApprovalRules(db:any,orgId:number,input:any,subjec
    if((stage.gradeMatch==='ANY'&&gradeId||['EXACT','MINIMUM'].includes(stage.gradeMatch)&&!gradeId))return fail();
    stages.push({role:stage.role,gradeId,...(stage.gradeMatch!==undefined||subject.key==='BANK_LEDGER'?{gradeMatch:stage.gradeMatch||(gradeId?'EXACT':'ANY')}: {})});
   }
-  if(stages.length&&subject.key==='EXPENSE'&&['ALL','OPERATOR'].includes(row.drafterRole)&&!stages.some(stage=>stage.role==='ACCOUNTANT'))return fail('APPROVAL_ACCOUNTANT_REQUIRED');
   const drafterGradeId=await grade(row.drafterGradeId);
   if(row.drafterGradeMatch!==undefined&&(!['EXACT','MINIMUM'].includes(row.drafterGradeMatch)||!drafterGradeId))return fail();
   rules.push({id:row.id,name:row.name.trim(),drafterRole:row.drafterRole,drafterGradeId,...(row.drafterGradeMatch?{drafterGradeMatch:row.drafterGradeMatch}:{}),currency:subject.hasAmount?row.currency:null,min,max,stages});

@@ -1,7 +1,7 @@
 export const approvalSettingsText={
  ko:{
   title:'결재선 설정',drafter:'기안자',approver:'승인자',none:'추가 승인 불필요',
-  hint:'금액에 따라 선임 → 책임 → 관리자 순서로 승인합니다. 운영자 기안에는 회계사 확인이 필수이며, 회계사 공석을 관리자만으로 우회할 수 없습니다.',
+  hint:'설정한 금액 조건과 결재 순서를 따릅니다. 회계 담당자는 필수가 아니며 관리자만 지정할 수 있습니다.',
   save:'저장',saved:'결재선을 저장했습니다.',error:'결재 설정을 확인해 주세요.',missing:'필요한 승인자를 선택해 주세요.',
   senior:'선임 회계사',lead:'책임 회계사',admin:'관리자',limit:'승인 한도 (이하)',grade:'직급',vacant:'담당자 없음 · 상위 승인으로 우회',
   amountHint:'VAT 포함 통화별 합계를 각 한도와 비교합니다. 혼합 통화는 가장 높은 승인 단계를 적용합니다. USD·KRW 한도는 사용 전에 설정하세요.',
@@ -11,7 +11,7 @@ export const approvalSettingsText={
  },
  en:{
   title:'Approval settings',drafter:'Drafter',approver:'Approver',none:'No further approval',
-  hint:'Approvals accumulate: senior accountant → lead accountant → administrator. Operator requests require accountant confirmation; administrator approval alone cannot replace it.',
+  hint:'Approvals follow the configured amount conditions and stages. An accountant is optional; administrator-only approval is allowed.',
   save:'Save',saved:'Approval settings saved.',error:'Check the approval settings.',missing:'Select the required approvers.',
   senior:'Senior accountant',lead:'Lead accountant',admin:'Administrator',limit:'Approval limit (inclusive)',grade:'Grade',vacant:'Vacant · escalate',
   amountHint:'Compare tax-inclusive totals separately by currency. Mixed currencies use the highest required approval level. Configure USD and KRW limits before use.',
@@ -21,7 +21,7 @@ export const approvalSettingsText={
  },
  vi:{
   title:'Cài đặt phê duyệt',drafter:'Người lập',approver:'Người duyệt',none:'Không cần duyệt thêm',
-  hint:'Duyệt lần lượt: kế toán cấp cao → kế toán phụ trách → quản trị viên. Đề nghị của nhân viên vận hành bắt buộc có kế toán xác nhận; không thể chỉ chuyển cho quản trị viên.',
+  hint:'Phê duyệt theo điều kiện số tiền và các bước đã thiết lập. Kế toán không bắt buộc; có thể chỉ chọn quản trị viên.',
   save:'Lưu',saved:'Đã lưu thiết lập phê duyệt.',error:'Kiểm tra thiết lập phê duyệt.',missing:'Chọn người phê duyệt cần thiết.',
   senior:'Kế toán cấp cao',lead:'Kế toán phụ trách',admin:'Quản trị viên',limit:'Hạn mức duyệt (trở xuống)',grade:'Chức danh',vacant:'Chưa có · chuyển cấp trên',
   amountHint:'So sánh tổng gồm VAT theo từng loại tiền. Đề nghị nhiều loại tiền dùng cấp duyệt cao nhất. Thiết lập hạn mức USD và KRW trước khi sử dụng.',
@@ -30,6 +30,6 @@ export const approvalSettingsText={
   selfError:'Người lập cũng là quản trị viên phê duyệt. Chọn quản trị viên khác.',notReady:'Nhập số tiền để xem luồng phê duyệt.',readonly:'Chỉ quản trị viên được thay đổi quy tắc của công ty.'
  }
 };
-approvalSettingsText.ko.accountantRequired='운영자 기안은 회계사 확인이 필수입니다. 활성 회계 담당자를 등록해 주세요.';
-approvalSettingsText.en.accountantRequired='Operator requests require accountant confirmation. Register an active accountant.';
-approvalSettingsText.vi.accountantRequired='Đề nghị của nhân viên vận hành bắt buộc có kế toán xác nhận. Hãy đăng ký kế toán đang hoạt động.';
+approvalSettingsText.ko.accountantRequired='설정한 결재 단계의 담당자를 확인해 주세요.';
+approvalSettingsText.en.accountantRequired='Check the approvers for the configured stages.';
+approvalSettingsText.vi.accountantRequired='Kiểm tra người duyệt cho các bước đã thiết lập.';

@@ -34,7 +34,7 @@ const formFrom=(settings,registration)=>{
  return {...(registration?{version:2}:{}),kind:registration?'BANK_LEDGER':'EXPENSE',drafterScope:settings.drafterScope||{role:'ALL',gradeId:null},limits:settings.limits,rules:registration?ledgerApprovalBands(settings):settings.rules||[],revision:settings.revision||0};
 };
 const invalidInventory=entry=>!entry.form.drafterRoles?.length||(entry.form.stages?entry.form.stages.some(stage=>!['ADMIN','ACCOUNTANT','OPERATOR'].includes(stage.role)||stage.gradeMatch!=='ANY'&&!stage.gradeId):!Array.isArray(entry.form.approverIds)||entry.form.approverIds.some(id=>!id)||new Set(entry.form.approverIds).size!==entry.form.approverIds.length);
-const invalidEntry=entry=>{return ['WORK_TIME','INVENTORY','MATERIAL'].includes(entry.menu)?invalidInventory(entry):invalidApprovalBands(entry.form.rules,{requireAccountant:!registrationFor(entry.menu,entry.operation)});};
+const invalidEntry=entry=>{return ['WORK_TIME','INVENTORY','MATERIAL'].includes(entry.menu)?invalidInventory(entry):invalidApprovalBands(entry.form.rules);};
 const dirtyEntry=entry=>Boolean(entry?.form&&JSON.stringify(entry.form)!==entry.initial);
 
 export default function ApprovalSettings({systemDefaults=false}){const {activeOrgId}=useAuth();return <CompanyApprovalSettings key={String(systemDefaults)+activeOrgId} activeOrgId={activeOrgId} systemDefaults={systemDefaults}/>;}
