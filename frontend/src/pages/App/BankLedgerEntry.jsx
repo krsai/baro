@@ -20,7 +20,7 @@ import {expenseCodeCorrectionInput} from '../../utils/ledgerExpenseCodeCorrectio
 import {changeApprovalError} from '../../constants/changeApprovals';
 import {ledgerInputIssue} from '../../utils/ledgerInputIssue.mjs';
 import {updateLedgerVat,syncLedgerBankFees,ledgerTaxPayload,splitLedgerGross,validLedgerTax} from '../../utils/ledgerVat.mjs';
-import {ledgerTransferCurrency} from '../../utils/ledgerFlow.mjs';
+import {ledgerIsExchangeCode,ledgerTransferCurrency} from '../../utils/ledgerFlow.mjs';
 import {ledgerFlowText} from '../../constants/ledgerFlow';
 import {syncSingleExpenseAllocations} from '../../utils/ledgerExpenseAllocation.mjs';
 import {paymentAllocationAmount} from '../../utils/expensePaymentSchedule.mjs';
@@ -104,7 +104,7 @@ function Entry({orgId,entryId}){
   finally{busy.current=false;if(correctionScope.current===company){setSaving(false);setExpenseCodeRevision(n=>n+1);}}
  };
  const mutate=fn=>{if(locked)return;setErrorRow(null);setError('');batchKey.current=crypto.randomUUID();setRows(current=>syncLedgerBankFees(syncSingleExpenseAllocations(fn(current),accounts),accounts));};
- const edit=(key,patch)=>mutate(current=>current.map(row=>{if(row.clientKey!==key)return row;const next=updateLedgerVat(row,patch,codes.find(code=>code.id===(patch.accountingCodeId??row.accountingCodeId)),accounts.find(account=>account.id===(patch.accountId??row.accountId))?.currencyCode||row.document?.currencyCode,vatSettings?.defaultVatRate);if(row.feeForClientKey&&'accountId' in patch){delete next.flowFrom;delete next.flowTo;}return next;}));
+ const edit=(key,patch)=>mutate(current=>current.map(row=>{if(row.clientKey!==key)return row;const next=updateLedgerVat(row,patch,codes.find(code=>code.id===(patch.accountingCodeId??row.accountingCodeId)),accounts.find(account=>account.id===(patch.accountId??row.accountId))?.currencyCode||row.document?.currencyCode,vatSettings?.defaultVatRate);if('accountingCodeId' in patch&&!ledgerIsExchangeCode(codes.find(code=>code.id===next.accountingCodeId))&&next.counterparty?.kind==='ACCOUNT'&&ledgerTransferCurrency(next,accounts,parties)!==accounts.find(account=>account.id===next.accountId)?.currencyCode){next.counterparty=null;next.transferAmount='';next.transferCurrencyCode='';delete next.flowFrom;delete next.flowTo;}if(row.feeForClientKey&&'accountId' in patch){delete next.flowFrom;delete next.flowTo;}return next;}));
  const selectAccountingCode=async(row,selected)=>{
   if(busy.current||locked||attachmentBusy)return;
   if(row.entryKind!=='BANK'||row.evidenceType!=='FILE'||row.counterparty?.kind==='ACCOUNT'||!selected?.base?.materialSettings?.enabled){edit(row.clientKey,{accountingCodeId:selected?.id||'',materialItemId:null,materialItemSnapshot:null});return;}

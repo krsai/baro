@@ -59,6 +59,10 @@ export async function resolveLedgerCounterparty(tx:any,orgId:number,account:any,
   const employee=await tx.employee.findFirst({where:{id:party!.id,orgId,...(!allocations.length&&body.evidenceType!=='PAYROLL'?{status:'ACTIVE'}:{})},select:{name:true}});if(!employee)fail('LEDGER_COUNTERPARTY_INVALID');name=employee.name;
  }else{
   const target=await tx.organizationBankAccount.findFirst({where:{id:party!.id,orgId,entityId:orgId,isActive:true},include:{currency:true}});if(!target||target.id===account.entityAccountId||'entity:'+target.id===account.id)fail('LEDGER_COUNTERPARTY_INVALID');name=target.displayName||[target.bankName,target.accountNumber].filter(Boolean).join(' / ');
+  if(target.currency.code!==account.currencyCode){
+   const code=await tx.transactionCode.findFirst({where:{id:body.accountingCodeId,ownerOrgId:orgId,isActive:true},include:ACCOUNTING_CODE_INCLUDE});
+   if(code?.base?.code!=='FXC')fail('LEDGER_EXCHANGE_CODE_REQUIRED');
+  }
   if(body.evidenceType&&body.evidenceType!=='FILE'||allocations.length)fail('LEDGER_TRANSFER_EVIDENCE_INVALID');
   if(!account.entityAccountId||!await tx.organizationBankAccount.findFirst({where:{id:account.entityAccountId,orgId,entityId:orgId,isActive:true}}))fail('LEDGER_COUNTERPARTY_INVALID');
  }

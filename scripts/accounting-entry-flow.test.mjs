@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {ledgerFlowEndpoints,selectLedgerFlowEndpoint} from '../frontend/src/utils/ledgerFlow.mjs';
 const accounts=[{id:'usd',entityAccountId:'u',currencyCode:'USD'},{id:'vnd',entityAccountId:'v',currencyCode:'VND'}];
 const usd={kind:'ACCOUNT',id:'u',currencyCode:'USD'},vnd={kind:'ACCOUNT',id:'v',currencyCode:'VND'},party={kind:'PARTNER',id:17,name:'CUSTOMER'};
-const choose=(row,side,value)=>({...row,...selectLedgerFlowEndpoint(row,accounts,side,value)});
+const choose=(row,side,value)=>({...row,...selectLedgerFlowEndpoint(row,accounts,side,value,[{id:1,base:{code:'FXC'}}])});
 test('either side can be entered first; account and direction follow endpoints, not an initial default',()=>{
  for(const first of ['from','to']){
   let row={accountId:'',direction:'IN',amount:'',evidenceType:'FILE'};
@@ -15,7 +15,7 @@ test('either side can be entered first; account and direction follow endpoints, 
  assert.equal(row.direction,'OUT');assert.equal(row.accountId,'usd');assert.deepEqual(row.counterparty,party);
 });
 test('internal FX resolves one source account and preserves actual amounts only within the same currency',()=>{
- let row=choose({},'to',vnd);row={...row,amount:'1000000'};row=choose(row,'from',usd);
+ let row=choose({accountingCodeId:1},'to',vnd);row={...row,amount:'1000000'};row=choose(row,'from',usd);
  assert.equal(row.accountId,'usd');assert.equal(row.direction,'OUT');assert.deepEqual(row.counterparty,vnd);assert.equal(row.amount,'');
  assert.equal(selectLedgerFlowEndpoint(row,accounts,'to',usd),null);
  assert.equal(selectLedgerFlowEndpoint(choose({},'from',party),accounts,'to',{kind:'EMPLOYEE',id:9}),null);
@@ -23,4 +23,12 @@ test('internal FX resolves one source account and preserves actual amounts only 
  const external={...row,amount:'40',transferAmount:'1000000'};
  const changed=choose(external,'to',party);assert.equal(changed.amount,'40');assert.equal(changed.transferAmount,'');assert.equal(changed.transferCurrencyCode,'');
  const cleared=choose(changed,'from',null);assert.equal(cleared.accountId,'');assert.equal(cleared.flowFrom,null);assert.deepEqual(cleared.flowTo,party);
+});
+
+test('non-exchange codes reject different company currencies but allow external parties',()=>{
+ const row=choose({},'from',usd);
+ assert.equal(selectLedgerFlowEndpoint(row,accounts,'to',vnd),null);
+ assert.ok(selectLedgerFlowEndpoint(row,accounts,'to',party));
+ assert.ok(selectLedgerFlowEndpoint({...row,accountingCodeId:1},accounts,'to',vnd,[{id:1,base:{code:'FXC'}}]));
+ assert.equal(selectLedgerFlowEndpoint({...row,accountingCodeId:1},accounts,'to',vnd,[{id:1,base:{code:'ARF'}}]),null);
 });

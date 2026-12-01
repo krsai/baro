@@ -79,3 +79,7 @@ Object.assign(bankLedgerMessages.vi.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'Thuế 
 bankLedgerMessages.ko.errors.LEDGER_REMARK_REQUIRED='리마크를 입력해 주세요.';
 bankLedgerMessages.en.errors.LEDGER_REMARK_REQUIRED='Enter a remark.';
 bankLedgerMessages.vi.errors.LEDGER_REMARK_REQUIRED='Vui lòng nhập ghi chú.';
+
+bankLedgerMessages.ko.errors.LEDGER_EXCHANGE_CODE_REQUIRED='통화가 다른 회사 계좌는 환전 코드에서만 연결할 수 있습니다.';
+bankLedgerMessages.en.errors.LEDGER_EXCHANGE_CODE_REQUIRED='Company accounts with different currencies require a currency exchange code.';
+bankLedgerMessages.vi.errors.LEDGER_EXCHANGE_CODE_REQUIRED='Các tài khoản công ty khác tiền tệ chỉ được liên kết bằng mã đổi ngoại tệ.';

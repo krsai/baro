@@ -27,7 +27,7 @@ try{
   await dialog.getByRole('textbox').fill('Retired worker');await dialog.getByRole('cell',{name:'OLD001',exact:true}).waitFor();
   await dialog.getByRole('cell',{name:'Retired worker · '+({ko:'퇴사자',en:'Former employee',vi:'Đã nghỉ việc'}[lang]),exact:true}).waitFor();
   await dialog.getByRole('textbox').fill('THRE');
-  await dialog.getByRole('row').filter({hasText:'THRE'}).getByRole('button').click();await dialog.waitFor({state:'hidden'});
+  await dialog.getByRole('row').filter({hasText:'THRE'}).dblclick();await dialog.waitFor({state:'hidden'});
   assert.equal((await page.evaluate(()=>window.row.counterparty)).id,11);
   await input.fill('TH');await input.press('Enter');await dialog.waitFor();await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await input.fill('THRE');await input.press('Tab');assert.equal(await input.inputValue(),'NGUYEN THI MINH NGUYET');

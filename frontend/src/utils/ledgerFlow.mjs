@@ -1,3 +1,4 @@
+export const ledgerIsExchangeCode=code=>code?.base?.code==='FXC';
 // External endpoints identify a party, never a bank account owned by that party.
 export function ledgerFlowPreservesEvidence(row,patch,accounts){
  const next={...row,...patch};
@@ -12,9 +13,10 @@ export function ledgerFlowEndpoints(row,account){
  return row.direction==='OUT'?{from:own,to:row.counterparty||null}:{from:row.counterparty||null,to:own};
 }
 // UI drafts allow either endpoint to be entered first; posting still uses actual account/party FKs.
-export function selectLedgerFlowEndpoint(row,accounts,side,value){
+export function selectLedgerFlowEndpoint(row,accounts,side,value,codes=[]){
  const previousAccount=accounts.find(a=>a.id===row.accountId),flow={...ledgerFlowEndpoints(row,previousAccount),[side]:value};
  if(flow.from&&flow.to&&(flow.from.kind!=='ACCOUNT'&&flow.to.kind!=='ACCOUNT'||flow.from.kind===flow.to.kind&&flow.from.id===flow.to.id))return null;
+ if(flow.from?.kind==='ACCOUNT'&&flow.to?.kind==='ACCOUNT'&&flow.from.currencyCode!==flow.to.currencyCode&&!ledgerIsExchangeCode(codes.find(code=>code.id===row.accountingCodeId)))return null;
  const endpoint=flow.from?.kind==='ACCOUNT'?flow.from:flow.to?.kind==='ACCOUNT'?flow.to:null;
  const account=endpoint?accounts.find(a=>(a.entityAccountId||String(a.id).replace(/^entity:/,''))===endpoint.id):null;
  if(endpoint&&!account)return null;

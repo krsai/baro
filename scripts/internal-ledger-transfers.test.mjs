@@ -29,6 +29,7 @@ test('FX and a separate VND fee share approval and post three cash legs exactly 
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
   const vnd=await db.currency.upsert({where:{code:'VND'},create:{code:'VND',name:'Dong'},update:{}}),b=await ownAccount(db,s,{currencyId:vnd.id});
+  await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'FXC',nameEn:'Currency exchange'}});
   const fx=transfer(s,b,{amount:'40',transferAmount:'1000000'});
   const fee=transfer(s,b,{accountId:'entity:'+b.id,amount:'1000',counterparty:{kind:'PARTNER',id:s.vendor.id},evidenceNumber:'Bank fee receipt'});
   const {request,done,value}=await approvedCreate(db,s,[fx,fee]);
@@ -90,7 +91,7 @@ test('self, foreign, inactive accounts and incomplete or mismatched transfer amo
   const vnd=await db.currency.upsert({where:{code:'VND'},create:{code:'VND',name:'Dong'},update:{}}),v=await ownAccount(db,s,{currencyId:vnd.id});
   const bad=[s.own,s.payee,await ownAccount(db,s,{isActive:false})];
   for(const target of bad)await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,target)])),/LEDGER_COUNTERPARTY_INVALID/);
-  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,v)])),/LEDGER_INVALID_AMOUNT/);
+  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,v,{transferAmount:'1000000'})])),/LEDGER_EXCHANGE_CODE_REQUIRED/);
   await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,b,{transferAmount:'40'})])),/LEDGER_TRANSFER_AMOUNT_MISMATCH/);
   assert.equal(await db.bankLedgerEntry.count(),0);
   const ordinary=transfer(s,b,{counterparty:{kind:'PARTNER',id:s.vendor.id},direction:'IN',evidenceNumber:'Receipt'});
