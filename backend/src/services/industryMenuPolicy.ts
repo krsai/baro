@@ -50,6 +50,7 @@ export function industryMenuApiFeature(path:string){
   [/^\/shipping-requests(?:\/|$)/,'SHIPPING_REQUEST'],
   [/^\/orders\/(?:shipments(?:\/|$)|\d+\/(?:shipments|shipping-policy)(?:\/|$))/,'ORDER'],
   [/^\/employees\/\d+\/tenure-recognition\/?$/,'EMPLOYEE'],
+  [/^\/employees\/\d+\/annual-leave\/?$/,'EMPLOYEE'],
   [/^\/employees\/?$/,'EMPLOYEE'],[/^\/holidays(?:\/|$)/,'HOLIDAY'],
   [/^\/(?:work-time-requests|employee-leaves)(?:\/|$)/,'WORK_TIME'],
   [/^\/(?:employee-grades|employee-roles|employee-departments)(?:\/|$)/,'EMPLOYEE_SYSTEM'],

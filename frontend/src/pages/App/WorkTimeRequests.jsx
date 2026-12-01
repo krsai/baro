@@ -22,7 +22,7 @@ import useWorkspaceRefreshOnEvent from '../../hooks/useWorkspaceRefreshOnEvent';
 import {requestJSON,buildQueryString} from '../../utils/apiClient';
 import {emitWorkspaceDataChanged} from '../../utils/workspaceDataEvents';
 import {workTimeText} from '../../constants/workTime';
-import AnnualLeaveManager from './holiday/AnnualLeaveManager';
+
 import DocumentEvidenceFiles from '../../components/DocumentEvidenceFiles';
 import {RecordInteractionScope,RecordRow} from '../../components/RecordInteraction';
 import {TableActionsHeader,TableActionsCell} from '../../components/TableActions';
@@ -36,7 +36,7 @@ function CompanyRequests({orgId}){
  const {languageCode}=useLanguage(),t=workTimeText[languageCode]||workTimeText.en,{showNotification,navigateToPath}=useAppActions(),dialogs=usePageDialogs();
  const [period,setPeriod]=useState(defaults),[query,setQuery]=useState(''),[serverQuery,setServerQuery]=useState(''),[status,setStatus]=useState(''),[catalog,setCatalog]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
  const [form,setForm]=useState(null),[initial,setInitial]=useState(''),[detail,setDetail]=useState(null),[detailId,setDetailId]=useState(null),[busy,setBusy]=useState(false),[minutes,setMinutes]=useState(''),[decisionReason,setDecisionReason]=useState(''),[balance,setBalance]=useState(null);
- const [manageAnnual,setManageAnnual]=useState(false);
+
  const [attachmentBusy,setAttachmentBusy]=useState(false);
  const [certificateReviewed,setCertificateReviewed]=useState(false);
  const detailHeading=useRef(null),lock=useRef(false),live=useRef(true),dirty=!!form&&JSON.stringify(form)!==initial;
@@ -59,7 +59,7 @@ function CompanyRequests({orgId}){
  const closeForm=async()=>{if(!busy&&!attachmentBusy&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'}))){setForm(null);setError('');}};
  const rows=(result?.rows||[]).filter(r=>(!status||r.status===status)&&(!query||[r.employee.name,r.employee.employeeNo,r.drafter.name,r.reason].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())));
  const half=form&&['ANNUAL_AM','ANNUAL_PM'].includes(form.kind),single=half||form&&['OVERTIME','SPECIAL'].includes(form.kind);
- return <AppPageContainer title={t.title} titleActions={<Stack direction="row" spacing={1}>{catalog?.canConfigure&&<Button variant="outlined" onClick={()=>setManageAnnual(true)}>{t.annualManage}</Button>}<Button variant="contained" disabled={loading||!catalog||!(catalog?.policy.drafterRoles.includes(catalog.actor.orgRole)||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
+ return <AppPageContainer title={t.title} titleActions={<Stack direction="row" spacing={1}><Button variant="contained" disabled={loading||!catalog||!(catalog?.policy.drafterRoles.includes(catalog.actor.orgRole)||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
   <SearchPanel search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>} filters={<TextField select label={t.status} value={status} onChange={e=>setStatus(e.target.value)} sx={{minWidth:170}}><MenuItem value="">{t.all}</MenuItem>{Object.keys(tone).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>} dates={<DateRangeSelector startValue={period.start} endValue={period.end} onStartChange={value=>{if(value?.isValid())setPeriod(p=>({...p,start:value}));}} onEndChange={value=>{if(value?.isValid())setPeriod(p=>({...p,end:value}));}}/>} onReset={()=>{setPeriod(defaults());setQuery('');setStatus('');}}/>
   {error&&!form&&!detailId&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{error}</Alert>}{result?.hasMore&&<Alert severity="warning">{t.more}</Alert>}
   <Paper variant="outlined"><TableContainer><Table data-table-kind="records" size="small"><TableHead><TableRow>{[t.status,t.start,t.end,t.employee,t.kind,t.drafter].map(k=><TableCell key={k}>{k}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>{rows.map(r=><RecordRow recordKey={r.id} onOpen={()=>{setError('');setDetailId(r.id);}} key={r.id} data-cancelled={r.status==='CANCELLED'}><TableCell><RequestStatus row={r} t={t}/></TableCell><TableCell>{r.employee.name}</TableCell><TableCell>{r.cancelsRequestId?t.cancelRequest+' · ':''}{t[r.kind]}</TableCell><TableCell>{r.startDate}</TableCell><TableCell>{r.endDate}</TableCell><TableCell>{r.drafter.name}</TableCell><TableActionsCell languageCode={languageCode}/></RecordRow>)}{!rows.length&&<TableStatusRow colSpan={7} languageCode={languageCode} loading={loading} error={Boolean(error)} loaded={Boolean(result)} onRetry={()=>setReload(v=>v+1)}/>}</RecordInteractionScope></Table></TableContainer></Paper>
@@ -91,7 +91,7 @@ function CompanyRequests({orgId}){
    {detail.canDecide&&detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<FormControlLabel label={t.certificateReview} control={<Checkbox checked={certificateReviewed} disabled={busy} onChange={(_,checked)=>setCertificateReviewed(checked)}/>}/>}
    {detail.canDecide&&<><TextField label={t.reason} multiline value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} disabled={busy} inputProps={{maxLength:1000}}/>{detail.requestedMinutes!=null&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<TextField required type="number" label={t.minutes} value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy} inputProps={{min:1,max:detail.requestedMinutes}}/>}</>}
   </>}</Stack></DialogContent><DialogActions>{detail?.canWithdraw&&<Button onClick={()=>decide('WITHDRAWN')} disabled={busy}>{t.withdraw}</Button>}{detail?.canCancel&&<Button onClick={()=>begin(detail)} disabled={busy}>{t.cancel}</Button>}{detail?.canDecide&&<><Button color="error" disabled={busy||!decisionReason.trim()} onClick={()=>decide('REJECTED')}>{t.reject}</Button><SaveButton loading={busy} disabled={detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&!certificateReviewed} onClick={()=>decide('APPROVED')}>{t.approve}</SaveButton></>}</DialogActions></Dialog>
- <AnnualLeaveManager open={manageAnnual} onClose={()=>setManageAnnual(false)} orgId={orgId} employees={catalog?.employees||[]} languageCode={languageCode} onSaved={refresh}/>
+
  </AppPageContainer>;
 }
 function RequestStatus({row,t}){return <StatusLabel tone={{APPROVED:'green',REJECTED:'red',PENDING:'blue',CANCELLED:'gray',WITHDRAWN:'gray'}[row.status]} label={t[row.status]+(row.status==='PENDING'&&row.decisions.length?' '+row.decisions.length+'/'+row.steps.length:'')}/>;}

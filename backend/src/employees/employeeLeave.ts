@@ -3,6 +3,7 @@ import {createHttpError} from '../utils/http';
 import {normalizeEmployeePayTypePolicy,isPolicyWorkday} from './employeePayTypePolicy';
 import {resolveEmployeeEffectivePayType} from './employeeCompensation';
 import {employmentDateKey} from './salaryTenure';
+import {companyIndustryMenuFeatures} from '../services/industryMenuPolicy';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 const date=(value:any)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 const reason=(value:any)=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=1000;
@@ -103,6 +104,17 @@ export async function assertCompanyLeaveBalances(db:any,orgId:number){
  }
 }
 export function registerEmployeeLeaveRoutes(app:any,db:any,gates:any){
+ app.get('/employees/:id/annual-leave',async(req:any,res:any)=>{
+  const access=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!access)return;
+  const orgId=access.organization.id;
+  const actor=await db.employee.findFirst({where:{id:gates.actorId(),orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}}});
+  const policy=await gates.loadPolicy();
+  if(!actor||!policy.policy?.[access.organization.type]?.[actor.orgRole]?.includes('EMPLOYEE')||!(await companyIndustryMenuFeatures(db,orgId,access.organization.type)).includes('EMPLOYEE'))return res.status(403).json({error:'LEAVE_ACCESS_DENIED'});
+  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)fail('LEAVE_INVALID_INPUT');
+  const year=Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric'}).format(new Date()));
+  const balance=await employeeLeaveBalance(db,orgId,id,year);
+  res.setHeader('Cache-Control','no-store');res.json({employeeId:id,year,granted:balance.granted,used:balance.used,remaining:balance.remaining});
+ });
  const route=(method:string,path:string,action:any)=>app[method](path,async(req:any,res:any)=>{
   const access=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!access)return;
   const policy=await gates.loadPolicy();if(!policy.policy?.[access.organization.type]?.[access.employee?.orgRole]?.includes('HOLIDAY'))return res.status(403).json({error:'LEAVE_ACCESS_DENIED'});

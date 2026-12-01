@@ -5,6 +5,7 @@ import PersonalPhoneField from '../../../components/PersonalPhoneField';
 import Dialog from '../../../components/AppDialog';
 
 import TenureRecognitionDialog from '../../../components/TenureRecognitionDialog';
+import EmployeeAnnualLeave from '../../../components/EmployeeAnnualLeave';
 import {tenureRecognitionText} from '../../../constants/tenureRecognition';
 import ActionNotice from '../../../components/ActionNotice';
 import {workplaceText} from '../../../utils/serviceCompany.mjs';
@@ -1563,6 +1564,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                   ? tenantText('drawerAddTitle', languageCode)
                   : tenantText('drawerEditTitle', languageCode)}
               </Typography>
+              {drawerMode==='edit'&&isAddDrawerOpen&&employeeByMembership.get(selectedMemberId)?.id&&<EmployeeAnnualLeave key={String(activeOrgId)+':'+employeeByMembership.get(selectedMemberId).id} orgId={activeOrgId} employeeId={employeeByMembership.get(selectedMemberId).id} languageCode={languageCode}/>}
               <TextField
                 data-employee-field="email"
                 error={!!drawerErrors.email}

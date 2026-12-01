@@ -83,3 +83,25 @@ test('leave API requires actual company access and the holiday feature before re
  feature=true;res=response();await route(req,res);assert.equal(scope,7);assert.equal(res.body.employees[0].name,'Own employee');
  await assert.rejects(route({...req,query:{year:'2026',employeeId:'invalid'}},response()),/LEAVE_INVALID_INPUT/);
 });
+
+test('employee annual leave is a read-only current-year summary scoped to actual employee-menu access',async()=>{
+ const {pg,db,query}=await fixture();try{
+  const year=Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric'}).format(new Date()));
+  await grant(db,1,1,10,{year,days:2,expectedGranted:12,reason:'Existing adjustment',clientKey:'annual-summary-test'});
+  db.workTimeDay.findMany=async()=>[{portion:.5,workDate:`${year}-11-02`}];
+  const routes=new Map(),app={get:(path,handler)=>routes.set(path,handler),post(){}};
+  let permitted=true,feature=true;
+  registerEmployeeLeaveRoutes(app,db,{requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return permitted?{organization:{id:1,type:'MANUFACTURER'}}:null;},actorId:()=>11,loadPolicy:async()=>({policy:{MANUFACTURER:{OPERATOR:feature?['EMPLOYEE']:[]}}})});
+  const route=routes.get('/employees/:id/annual-leave'),request={params:{id:'1'},query:{orgId:'2',year:'1900'}};
+  const response=()=>({statusCode:200,body:null,status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;},setHeader(){}});
+  const before=await query('SELECT * FROM "EmployeeLeaveGrant" ORDER BY id');
+  let res=response();await route(request,res);assert.deepEqual(res.body,{employeeId:1,year,granted:14,used:.5,remaining:13.5});
+  assert.deepEqual(await query('SELECT * FROM "EmployeeLeaveGrant" ORDER BY id'),before);
+  assert.equal((await query('SELECT * FROM "EmployeeLeaveDay"')).length,0);
+  await assert.rejects(route({...request,params:{id:'20'}},response()),/LEAVE_EMPLOYEE_NOT_FOUND/);
+  await assert.rejects(route({...request,params:{id:'invalid'}},response()),/LEAVE_INVALID_INPUT/);
+  feature=false;res=response();await route(request,res);assert.equal(res.statusCode,403);
+  feature=true;await query('UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');res=response();await route(request,res);assert.equal(res.statusCode,403);
+  permitted=false;res=response();await route(request,res);assert.equal(res.body,null);
+ }finally{await pg.close();}
+});
