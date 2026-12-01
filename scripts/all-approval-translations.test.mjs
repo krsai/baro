@@ -53,6 +53,23 @@ test('every approval family queues remarks and request/decision reasons without 
   }
   assert.equal(count,14);
   assert.equal((await readApprovalTranslations(db,1,'WORK_TIME','leave'))[0].status,'READY');
+  // Business transactions commit without an AI process, including while another
+  // translation is in flight. No network/model call is part of these saves.
+  await pg.exec(`BEGIN;INSERT INTO "WorkTimeRequest" VALUES('slow-ai',1,'Slow AI original');COMMIT;`);
+  assert.equal((await pg.query(`SELECT reason FROM "WorkTimeRequest" WHERE id='slow-ai'`)).rows[0].reason,'Slow AI original');
+  assert.equal((await readApprovalTranslations(db,1,'WORK_TIME','slow-ai'))[0].status,'PENDING');
+  const slow=await claimRemark(db,1,features);assert.equal(slow.workTimeRequestId,'slow-ai');
+  await pg.exec(`BEGIN;INSERT INTO "WorkTimeRequest" VALUES('during-ai',1,'Saved while AI is busy');COMMIT;`);
+  assert.equal((await readApprovalTranslations(db,1,'WORK_TIME','slow-ai'))[0].status,'PROCESSING');
+  assert.equal((await pg.query(`SELECT reason FROM "WorkTimeRequest" WHERE id='during-ai'`)).rows[0].reason,'Saved while AI is busy');
+  await completeRemark(db,1,slow.id,{leaseToken:slow.leaseToken,model:'timeout-test',errorCode:'TRANSLATION_FAILED'});
+  assert.equal((await readApprovalTranslations(db,1,'WORK_TIME','slow-ai'))[0].status,'FAILED');
+  assert.equal((await pg.query(`SELECT reason FROM "WorkTimeRequest" WHERE id='slow-ai'`)).rows[0].reason,'Slow AI original');
+  await pg.query(`UPDATE "LocalAiRemark" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE id=$1`,[slow.id]);
+  const retry=await claimRemark(db,1,features);assert.equal(retry.id,slow.id);
+  await completeRemark(db,1,retry.id,{leaseToken:retry.leaseToken,model:'retry-test',translations:{ko:'재시도 번역',en:'Retry translation',vi:'Bản dịch thử lại'}});
+  assert.equal((await readApprovalTranslations(db,1,'WORK_TIME','slow-ai'))[0].status,'READY');
+  assert.equal((await pg.query(`SELECT reason FROM "WorkTimeRequest" WHERE id='slow-ai'`)).rows[0].reason,'Slow AI original');
   await pg.exec(`UPDATE "WorkTimeRequest" SET reason='Changed leave reason' WHERE id='leave'`);
   assert.ok(!(await readApprovalTranslations(db,1,'WORK_TIME','leave')).some(row=>row.sourceText==='Leave reason'));
   assert.equal((await pg.query(`SELECT status FROM "LocalAiRemark" WHERE "sourceText"='Leave reason'`)).rows[0].status,'READY');
