@@ -1,20 +1,20 @@
 import React,{useEffect,useState} from 'react';
-import {Button,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Button,Paper,Stack,TextField,Typography} from '@mui/material';
 import Alert from './AppNotice';
-import {API_BASE,requestJSON,buildQueryString} from '../utils/apiClient';
+import {API_BASE,requestJSON} from '../utils/apiClient';
 
 const labels={
- ko:{title:'로컬 AI 연결',help:'연결을 활성화한 회사의 이후 비용신청·발행 청구서·최종 반영 입출금 비고를 한국어·영어·베트남어로 별도 저장합니다. NAS가 작업을 가져가므로 공유기 포트 개방은 필요하지 않습니다.',connect:'연결 키 발급 / 교체',disable:'연결 중지',refresh:'상태 새로고침',retry:'실패 작업 재시도',key:'NAS 연결 키 (이 화면에서만 표시)',secret:'키는 NAS에 직접 입력하세요. 채팅에 보내지 마세요. 키를 교체하면 이전 키는 만료됩니다.',off:'미연결',waiting:'NAS 응답 대기',online:'NAS 연결됨',stopped:'중지됨',error:'로컬 AI 설정을 처리하지 못했습니다.',seen:'최근 NAS 응답',api:'NAS 설정에 입력할 API 주소',pending:'대기',processing:'번역 중',ready:'완료',failed:'실패'},
- en:{title:'Local AI connection',help:'After activation, remarks on new expense requests, issued invoices and posted bank documents are translated into Korean, English and Vietnamese. The NAS fetches work; router port forwarding is unnecessary.',connect:'Issue / replace connection key',disable:'Stop connection',refresh:'Refresh status',retry:'Retry failed jobs',key:'NAS connection key (shown only here)',secret:'Enter the key directly on your NAS. Do not share it in chat. Replacing the key expires the previous key.',off:'Not connected',waiting:'Waiting for NAS',online:'NAS connected',stopped:'Stopped',error:'Could not update local AI settings.',seen:'Last NAS response',api:'API address for NAS setup',pending:'Pending',processing:'Translating',ready:'Ready',failed:'Failed'},
- vi:{title:'Kết nối AI nội bộ',help:'Sau khi kích hoạt, ghi chú đề nghị chi phí, hóa đơn đã phát hành và chứng từ thu chi đã ghi sổ mới được dịch sang tiếng Hàn, Anh và Việt. NAS tự lấy công việc, không cần mở cổng bộ định tuyến.',connect:'Tạo / thay khóa kết nối',disable:'Dừng kết nối',refresh:'Làm mới trạng thái',retry:'Thử lại tác vụ lỗi',key:'Khóa kết nối NAS (chỉ hiện tại đây)',secret:'Nhập khóa trực tiếp trên NAS. Không gửi qua trò chuyện. Thay khóa sẽ vô hiệu hóa khóa cũ.',off:'Chưa kết nối',waiting:'Đang chờ NAS',online:'Đã kết nối NAS',stopped:'Đã dừng',error:'Không thể cập nhật cài đặt AI.',seen:'NAS phản hồi gần nhất',api:'Địa chỉ API để thiết lập NAS',pending:'Đang chờ',processing:'Đang dịch',ready:'Hoàn tất',failed:'Lỗi'}
+ ko:{title:'로컬 AI 연결',connect:'연결 키 발급 / 교체',disable:'연결 중지',refresh:'상태 새로고침',retry:'실패 작업 재시도',key:'NAS 연결 키 (이 화면에서만 표시)',secret:'키는 NAS에 직접 입력하세요. 채팅에 보내지 마세요. 키를 교체하면 이전 키는 만료됩니다.',off:'미연결',waiting:'NAS 응답 대기',online:'NAS 연결됨',stopped:'중지됨',error:'로컬 AI 설정을 처리하지 못했습니다.',seen:'최근 NAS 응답',api:'NAS 설정에 입력할 API 주소',pending:'대기',processing:'번역 중',ready:'완료',failed:'실패'},
+ en:{title:'Local AI connection',connect:'Issue / replace connection key',disable:'Stop connection',refresh:'Refresh status',retry:'Retry failed jobs',key:'NAS connection key (shown only here)',secret:'Enter the key directly on your NAS. Do not share it in chat. Replacing the key expires the previous key.',off:'Not connected',waiting:'Waiting for NAS',online:'NAS connected',stopped:'Stopped',error:'Could not update local AI settings.',seen:'Last NAS response',api:'API address for NAS setup',pending:'Pending',processing:'Translating',ready:'Ready',failed:'Failed'},
+ vi:{title:'Kết nối AI nội bộ',connect:'Tạo / thay khóa kết nối',disable:'Dừng kết nối',refresh:'Làm mới trạng thái',retry:'Thử lại tác vụ lỗi',key:'Khóa kết nối NAS (chỉ hiện tại đây)',secret:'Nhập khóa trực tiếp trên NAS. Không gửi qua trò chuyện. Thay khóa sẽ vô hiệu hóa khóa cũ.',off:'Chưa kết nối',waiting:'Đang chờ NAS',online:'Đã kết nối NAS',stopped:'Đã dừng',error:'Không thể cập nhật cài đặt AI.',seen:'NAS phản hồi gần nhất',api:'Địa chỉ API để thiết lập NAS',pending:'Đang chờ',processing:'Đang dịch',ready:'Hoàn tất',failed:'Lỗi'}
 };
-export default function LocalAiSettings({orgId,languageCode}){
+export default function LocalAiSettings({languageCode}){
  const t=labels[languageCode]||labels.en;
+ const help=languageCode==='ko'?'모든 SaaS 사용 회사에 공통으로 사용하는 NAS AI 연결입니다. 한 번 연결하면 새 비고와 수정·삭제 신청 사유를 한국어·영어·베트남어로 별도 저장합니다. 원문과 회사별 데이터는 보존하며, 신규 가입 회사도 자동 적용됩니다.':languageCode==='vi'?'Một kết nối NAS AI dùng chung cho mọi công ty SaaS, bao gồm công ty mới. Ghi chú và lý do yêu cầu sửa/xóa mới được lưu riêng bằng tiếng Hàn, Anh và Việt. Giữ nguyên nội dung gốc và phân tách dữ liệu từng công ty.':'One NAS AI connection serves all SaaS companies, including new companies. New remarks and change/deletion request reasons are stored separately in Korean, English and Vietnamese. Original text and company data isolation are preserved.';
  const [status,setStatus]=useState(null),[token,setToken]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [actorId,setActorId]=useState('');
- const query=buildQueryString({orgId});
+ const query='';
  useEffect(()=>{let alive=true;const load=()=>requestJSON('/local-ai/connection'+query,{skipCache:true}).then(value=>{if(alive)setStatus(value);}).catch(err=>{if(alive&&err.status!==403)setError(t.error);});load();const timer=setInterval(load,15000);return()=>{alive=false;clearInterval(timer);};},[query,t.error]);
- const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method,...(path==='/local-ai/connection'&&method==='POST'?{body:JSON.stringify({actorId:Number(actorId)})}:{})});if(result.token)setToken(result.token);if(method==='DELETE')setToken('');setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch{setError(t.error);}finally{setBusy(false);}};
+ const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method});if(result.token)setToken(result.token);if(method==='DELETE')setToken('');setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch{setError(t.error);}finally{setBusy(false);}};
  if(!status&&!error)return null;
  const connected=status?.enabled&&status.lastSeenAt&&Date.now()-new Date(status.lastSeenAt).getTime()<60000;
  const testLabel=languageCode==='ko'?'연결 번역 시험':languageCode==='vi'?'Thử dịch kết nối':'Test translation';
@@ -23,22 +23,19 @@ export default function LocalAiSettings({orgId,languageCode}){
  const workerUrl=new URL(apiAddress+'/local-ai/worker.py');
  const downloadCode=`import urllib.request; urllib.request.urlretrieve(${JSON.stringify(workerUrl.href)}, "/config/worker.py")`;
  const shellQuote=value=>"'"+value.replaceAll("'","'\\''")+"'";
- const workerName=`baro-ai-worker-${orgId}`;
+ const workerName='baro-ai-worker';
  const commands=[`sudo docker run --rm -v ${workerName}:/config python:3.11-alpine python -c ${shellQuote(downloadCode)}`,
   `sudo docker run --rm -it -v ${workerName}:/config python:3.11-alpine python /config/worker.py --setup`,
   `sudo docker run -d --name ${workerName} --restart unless-stopped --network container:ollama -v ${workerName}:/config python:3.11-alpine python -u /config/worker.py`];
  return <Paper variant="outlined" sx={{p:2,mt:2}}><Stack spacing={2}>
-  <Typography variant="h6">{t.title}</Typography><Typography variant="body2">{t.help}</Typography>
+  <Typography variant="h6">{t.title}</Typography><Typography variant="body2">{help}</Typography>
   {error&&<Alert severity="error">{error}</Alert>}
   <Typography>{!status?.configured?t.off:!status.enabled?t.stopped:connected?t.online:t.waiting}</Typography>
   {status?.lastSeenAt&&<Typography variant="caption">{t.seen}: {new Date(status.lastSeenAt).toLocaleString()}</Typography>}
   <Typography variant="body2">{[['PENDING','pending'],['PROCESSING','processing'],['READY','ready'],['FAILED','failed']].map(([key,label])=>`${t[label]} ${status?.counts?.find(row=>row.status===key)?.count||0}`).join(' · ')}</Typography>
   <TextField label={t.api} value={apiAddress} InputProps={{readOnly:true}}/>
-  <TextField select label={languageCode==='ko'?'회사 권한 확인 담당 관리자':languageCode==='vi'?'Quản trị viên công ty':'Company administrator'} value={actorId} onChange={event=>setActorId(event.target.value)} disabled={busy}>
-   {(status?.admins||[]).map(employee=><MenuItem key={employee.id} value={employee.id}>{employee.name}</MenuItem>)}
-  </TextField>
   <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-   <Button disabled={busy||!actorId} onClick={()=>action('/local-ai/connection','POST')}>{t.connect}</Button>
+   <Button disabled={busy} onClick={()=>action('/local-ai/connection','POST')}>{t.connect}</Button>
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/connection','DELETE')}>{t.disable}</Button>
    <Button disabled={busy} onClick={()=>action('/local-ai/connection','GET')}>{t.refresh}</Button>
    <Button disabled={busy||!status?.enabled} onClick={()=>action('/local-ai/retry','POST')}>{t.retry}</Button>

@@ -16,20 +16,25 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   employee:{findFirst:async({where})=>(await pg.query('SELECT * FROM "Employee" WHERE id=$1 AND "orgId"=$2 AND status=$3',[where.id,where.orgId,where.status])).rows[0]},
   organization:{findUnique:async({where})=>{const row=(await pg.query('SELECT * FROM "Organization" WHERE id=$1',[where.id])).rows[0];return row?{...row,subscription:{status:'ACTIVE'}}:null;}},
   expenseRequest:{findFirst:async({where})=>(await pg.query('SELECT remark FROM "ExpenseRequest" WHERE id=$1 AND "orgId"=$2',[where.id,where.orgId])).rows[0]},
+  changeApprovalRequest:{findFirst:async({where})=>(await pg.query('SELECT * FROM "ChangeApprovalRequest" WHERE id=$1 AND "orgId"=$2',[where.id,where.orgId])).rows[0]},
  };
  try{
   await pg.exec(`CREATE TABLE "Organization"(id int PRIMARY KEY,type text);CREATE TABLE "Employee"(id int PRIMARY KEY,"orgId" int,status text,"orgRole" text,UNIQUE(id,"orgId"));
-   CREATE TABLE "ExpenseRequest"(id int PRIMARY KEY,"orgId" int,remark text,UNIQUE(id,"orgId"));
+   CREATE TABLE "ChangeApprovalRequest"(id text PRIMARY KEY,"orgId" int,reason text,menu text,UNIQUE(id,"orgId")); CREATE TABLE "ExpenseRequest"(id int PRIMARY KEY,"orgId" int,remark text,UNIQUE(id,"orgId"));
    CREATE TABLE "Invoice"(id text PRIMARY KEY,"sellerOrgId" int,snapshot jsonb,UNIQUE(id,"sellerOrgId"));
    CREATE TABLE "BankLedgerDocument"(id text PRIMARY KEY,"orgId" int,remark text,UNIQUE(id,"orgId"));
    INSERT INTO "Organization" VALUES(1,'MANUFACTURER'),(2,'MANUFACTURER');
    INSERT INTO "Employee" VALUES(11,1,'ACTIVE','ADMIN'),(22,2,'ACTIVE','ADMIN');`);
   await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261130030000_local_ai_remarks/migration.sql',import.meta.url),'utf8'));
+  const globalSql=readFileSync(new URL('../backend/prisma/migrations/20261201010000_system_local_ai/migration.sql',import.meta.url),'utf8');
+  await pg.exec('BEGIN;'+globalSql+'ROLLBACK;');
+  assert.equal((await pg.query(`SELECT to_regclass('"SystemLocalAiConnection"') AS name`)).rows[0].name,null);
+  await pg.exec(globalSql);await pg.exec(globalSql);
   // No connection means new documents do not create work or touch existing remarks.
   await pg.exec(`INSERT INTO "ExpenseRequest" VALUES(1,1,'Before activation');`);
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark"')).rows.length,0);
   const token='a'.repeat(64),hash=createHash('sha256').update(token).digest('hex');
-  await pg.query('INSERT INTO "LocalAiConnection"("orgId","actorId","tokenHash") VALUES(1,11,$1),(2,22,\'other\')',[hash]);
+  await pg.query('INSERT INTO "SystemLocalAiConnection"(id,"tokenHash") VALUES(1,$1)',[hash]);
   await pg.exec(`INSERT INTO "ExpenseRequest" VALUES(2,1,'운임 USD 100\nABC-123'),(3,2,'Company two');
    INSERT INTO "Invoice" VALUES('inv',1,'{"fields":{"notes":"Invoice original"}}');
    INSERT INTO "BankLedgerDocument" VALUES('bank',1,'Bank original');`);
@@ -72,17 +77,27 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    assert.equal((await call('invalid')).status,401);
    const response=await call(token);assert.equal(response.status,200);const {job}=await response.json();
    assert.ok(job);assert.notEqual(job.sourceText,'Company two');
-   for(const [path,method] of [['connection','GET'],['connection','POST'],['connection','DELETE'],['retry','POST'],['test','POST'],['companies','GET']]){
+   for(const [path,method] of [['connection','GET'],['connection','POST'],['connection','DELETE'],['retry','POST'],['test','POST']]){
     assert.equal((await fetch(base+'/local-ai/'+path+'?orgId=1',{method})).status,403);
    }
-   assert.equal((await fetch(base+'/local-ai/test',{method:'POST',headers:{'x-test-system':'yes'}})).status,400);
-   assert.equal((await fetch(base+'/local-ai/connection?orgId=2',{method:'POST',headers:{'x-test-system':'yes','Content-Type':'application/json'},body:JSON.stringify({actorId:11})})).status,403);
-   assert.equal((await fetch(base+'/local-ai/test?orgId=1',{method:'POST',headers:{'x-test-system':'yes'}})).status,200);
-   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "orgId"=1 AND "testKey" IS NOT NULL')).rows.length,1);
-   await pg.exec('UPDATE "LocalAiConnection" SET enabled=false WHERE "orgId"=1');
+   assert.equal((await fetch(base+'/local-ai/test',{method:'POST',headers:{'x-test-system':'yes'}})).status,200);
+   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL')).rows.length,1);
+   const probe=await (await call(token)).json();assert.ok(probe.job);
+   const body={leaseToken:probe.job.leaseToken,translations,model:'test'};
+   assert.equal((await fetch(base+'/local-ai/worker/results/'+probe.job.id,{method:'POST',headers:{'Content-Type':'application/json','x-local-ai-token':token},body:JSON.stringify(body)})).status,200);
+   await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=false WHERE id=1');
    assert.equal((await call(token)).status,401);
-   await pg.exec('UPDATE "LocalAiConnection" SET enabled=true WHERE "orgId"=1; UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');
-   assert.equal((await call(token)).status,401);
+   await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=true WHERE id=1; UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');
+   assert.equal((await call(token)).status,200);
+   await pg.exec(`INSERT INTO "Organization" VALUES(3,'MANUFACTURER');INSERT INTO "ExpenseRequest" VALUES(31,3,'New SaaS company');INSERT INTO "ChangeApprovalRequest" VALUES('change-3',3,'Sai Giao Dich','EXPENSE');`);
+   const reason=(await pg.query('SELECT * FROM "LocalAiRemark" WHERE "changeRequestId"=\'change-3\'')).rows[0];assert.equal(reason.orgId,3);assert.equal(reason.sourceText,'Sai Giao Dich');
+   assert.equal((await fetch(base+'/local-ai/remarks/CHANGE_REQUEST/change-3')).status,404);
+   await assert.rejects(pg.query(`INSERT INTO "LocalAiRemark"("orgId","changeRequestId","sourceText","sourceHash") VALUES(1,'change-3','x',md5('x'))`));
+   const newJob=await claimRemark(db,3,['OUTSOURCING_RECORD']);assert.ok(newJob);
+   const reasonJob=await claimRemark(db,3,['OUTSOURCING_RECORD']);assert.ok(reasonJob);
+   const actualReason=[newJob,reasonJob].find(row=>row.changeRequestId);await completeRemark(db,3,actualReason.id,{leaseToken:actualReason.leaseToken,translations,model:'test'});
+   const stored=(await pg.query('SELECT * FROM "LocalAiRemark" WHERE id=$1',[actualReason.id])).rows[0];assert.deepEqual(stored.translations,translations);
+   assert.equal((await pg.query('SELECT reason FROM "ChangeApprovalRequest" WHERE id=\'change-3\'')).rows[0].reason,'Sai Giao Dich');
   }finally{await new Promise(resolve=>server.close(resolve));}
   assert.deepEqual((await pg.query('SELECT snapshot FROM "Invoice" WHERE id=\'inv\'')).rows[0].snapshot,{fields:{notes:'Invoice original'}});
   assert.equal((await pg.query('SELECT remark FROM "BankLedgerDocument" WHERE id=\'bank\'')).rows[0].remark,'Bank original');

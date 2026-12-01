@@ -19,6 +19,7 @@ versions.push('20261129060000_existing_document_number_changes');
 versions.push('20261130010000_person_master_names');
 versions.push('20261130020000_order_shipment_recording');
 versions.push('20261130030000_local_ai_remarks');
+versions.push('20261201010000_system_local_ai');
 versions.push('20261130040000_factory_lifecycle');
 versions.push('20261130050000_unused_record_deletion');
 versions.push('20261130060000_order_shipment_dimensions');

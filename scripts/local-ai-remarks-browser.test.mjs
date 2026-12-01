@@ -6,7 +6,9 @@ const file='frontend/local-ai-remarks-test.html',port=43587;
 assert.ok(!existsSync(file));
 writeFileSync(file,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import SystemLocalAi from '/src/pages/App/system/SystemLocalAi';
-createRoot(document.getElementById('root')).render(React.createElement(SystemLocalAi));
+import RemarkTranslations from '/src/components/RemarkTranslations';
+const root=createRoot(document.getElementById('root'));root.render(React.createElement(SystemLocalAi));
+window.renderReason=text=>root.render(React.createElement(RemarkTranslations,{kind:'CHANGE_REQUEST',id:'change-1',sourceText:text,languageCode:'ko'}));
 </script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
@@ -16,29 +18,35 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/src/utils/apiClient.js*',route=>route.fulfill({contentType:'application/javascript',body:`
 export const API_BASE='https://api.example.test';export const buildQueryString=({orgId})=>'?orgId='+orgId;
-const companies={};export async function requestJSON(path,options={}){if(path==='/local-ai/companies')return{rows:[{id:7,name:'BARO'},{id:8,name:'DEX'}]};const id=path.split('orgId=')[1];const state=companies[id]||={configured:false,counts:[],admins:[{id:11,name:'Company Admin'}]};
+const state={configured:false,counts:[]};export async function requestJSON(path,options={}){
+if(path.startsWith('/local-ai/remarks/'))return{status:'READY',sourceText:'Sai Giao Dich',translations:{ko:'거래 오류',en:'Incorrect transaction',vi:'Sai Giao Dich'}};
 if(options.method==='POST'&&path.startsWith('/local-ai/connection')){state.configured=true;state.enabled=true;return{token:'a'.repeat(64)};}
+if(options.method==='DELETE')state.enabled=false;
 if(path.startsWith('/local-ai/test')){state.lastSeenAt=new Date().toISOString();state.test={status:'READY',translations:{ko:'운송비 USD 100',en:'Freight USD 100',vi:'Cước USD 100'}};}
 return {...state};}` }));
   await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification(){},removeNotification(){}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useLanguage=()=>({languageCode:'ko'});"}));
+  await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
   await page.route('**/src/components/AppPageContainer.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export default function Page({children}){return children;}'}));
   await page.goto(`http://127.0.0.1:${port}/local-ai-remarks-test.html`);
-  await page.getByLabel('대상 회사').click();await page.getByRole('option',{name:/baro/i}).click();
-  await page.getByLabel('회사 권한 확인 담당 관리자').click();
-  await page.getByRole('option',{name:'Company Admin'}).click();
   await page.getByRole('button',{name:'연결 키 발급 / 교체'}).click();
   const key=page.getByLabel('NAS 연결 키 (이 화면에서만 표시)');await key.waitFor();assert.equal(await key.getAttribute('type'),'password');
   assert.equal(await key.inputValue(),'a'.repeat(64));
-  assert.match(await page.getByLabel('1',{exact:true}).inputValue(),/baro-ai-worker-7:\/config/);
+  assert.match(await page.getByLabel('1',{exact:true}).inputValue(),/baro-ai-worker:\/config/);
   assert.match(await page.getByLabel('3',{exact:true}).inputValue(),/--network container:ollama/);
   assert.ok(!(await page.getByLabel('3',{exact:true}).inputValue()).includes('a'.repeat(64)));
   await page.getByRole('button',{name:'연결 번역 시험',exact:true}).click();
   await page.getByText('EN: Freight USD 100',{exact:true}).waitFor();
   await page.getByText('VI: Cước USD 100',{exact:true}).waitFor();
-  await page.getByLabel('대상 회사').click();await page.getByRole('option',{name:/dex/i}).click();
-  await page.getByText('미연결',{exact:true}).waitFor();assert.equal(await key.count(),0);
+  assert.equal(await page.getByRole('combobox').count(),0);
+  await page.getByRole('button',{name:'연결 중지',exact:true}).click();
+  assert.equal(await key.count(),0);
+  await page.evaluate(()=>window.renderReason('Sai Giao Dich'));
+  await page.getByText('EN: Incorrect transaction',{exact:true}).waitFor();
+  await page.getByText('신청 사유 번역',{exact:true}).waitFor();
+  await page.evaluate(()=>window.renderReason('Changed reason'));
+  await page.waitForTimeout(100);assert.equal(await page.getByText('EN: Incorrect transaction',{exact:true}).count(),0);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Local AI setup, private key, round-trip result and company switch passed on desktop/mobile.');
+ console.log('Local AI setup, private key, round-trip result and system-wide controls passed on desktop/mobile.');
 }finally{await browser?.close();server.kill();if(existsSync(file))unlinkSync(file);}

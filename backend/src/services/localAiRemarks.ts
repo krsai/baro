@@ -3,8 +3,9 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createHttpError} from '../utils/http';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
+import {approvalReviewDetail} from './approvalReview';
 
-export const remarkTargets:any={EXPENSE:{column:'expenseRequestId',feature:'OUTSOURCING_RECORD'},INVOICE:{column:'invoiceId',feature:'INVOICE'},BANK_LEDGER:{column:'ledgerDocumentId',feature:'BANK_LEDGER'}};
+export const remarkTargets:any={EXPENSE:{column:'expenseRequestId',feature:'OUTSOURCING_RECORD'},INVOICE:{column:'invoiceId',feature:'INVOICE'},BANK_LEDGER:{column:'ledgerDocumentId',feature:'BANK_LEDGER'},CHANGE_REQUEST:{column:'changeRequestId',feature:null}};
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 export function validateRemarkTranslations(value:any){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!=='en,ko,vi'||['ko','en','vi'].some(key=>typeof value[key]!=='string'||!value[key].trim()||value[key].length>12000))throw createHttpError(400,'LOCAL_AI_INVALID_TRANSLATIONS');
@@ -12,13 +13,17 @@ export function validateRemarkTranslations(value:any){
 }
 export async function remarkFeatureAccess(db:any,gates:any,orgId:number,actorId:number,feature:string){
  const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});
+ if(!employee||!['ADMIN','ACCOUNTANT','OPERATOR'].includes(employee.orgRole))throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
+ await remarkCompanyAccess(db,gates,orgId,feature,employee.orgRole);
+ return employee;
+}
+async function remarkCompanyAccess(db:any,gates:any,orgId:number,feature:string,orgRole='ADMIN'){
  const org=await db.organization.findUnique({where:{id:orgId},include:{subscription:true}});
  const subscription=org?.subscription,now=Date.now();
  const date=(value:any)=>{const stamp=value?new Date(value).getTime():NaN;return stamp>=Date.UTC(1971,0,1)?stamp:null;};
  const trialEnd=date(subscription?.trialEndsAt),activeEnd=date(subscription?.activeEndsAt);
  const subscribed=['TRIAL','ACTIVE','GRACE'].includes(subscription?.status)&&!(subscription.status==='TRIAL'&&trialEnd!==null&&trialEnd<now)&&!(['ACTIVE','GRACE'].includes(subscription.status)&&activeEnd!==null&&activeEnd+30*86400000<now);
- if(!employee||!org||org.isActive===false||!subscribed||!['ADMIN','ACCOUNTANT','OPERATOR'].includes(employee.orgRole)||!await gates.canAccess({orgType:org.type,orgRole:employee.orgRole,feature})||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes(feature))throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
- return employee;
+ if(!org||org.isActive===false||!subscribed||!await gates.canAccess({orgType:org.type,orgRole,feature})||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes(feature))throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
 }
 export async function currentRemark(db:any,orgId:number,kind:string,id:string){
  if(typeof id!=='string'||!id||id.length>128||kind==='EXPENSE'&&!/^[1-9]\d{0,8}$/.test(id))throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
@@ -31,35 +36,41 @@ export async function currentRemark(db:any,orgId:number,kind:string,id:string){
  if(kind==='BANK_LEDGER'){
   const row=await db.bankLedgerDocument.findFirst({where:{id,orgId},select:{remark:true}});return row?.remark;
  }
+ if(kind==='CHANGE_REQUEST'){
+  const row=await db.changeApprovalRequest.findFirst({where:{id,orgId},select:{reason:true}});return row?.reason;
+ }
  throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
 }
-export async function claimRemark(db:any,orgId:number,features:string[]){
- await db.$executeRawUnsafe(`UPDATE "LocalAiRemark" SET status='FAILED',"errorCode"='TRANSLATION_FAILED',"leaseToken"=NULL,"leaseUntil"=NULL WHERE "orgId"=$1 AND status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP AND attempts>=5`,orgId);
+export async function claimRemark(db:any,orgId:number|null,features:string[]){
+ await db.$executeRawUnsafe(`UPDATE "LocalAiRemark" SET status='FAILED',"errorCode"='TRANSLATION_FAILED',"leaseToken"=NULL,"leaseUntil"=NULL WHERE "orgId" IS NOT DISTINCT FROM $1::integer AND status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP AND attempts>=5`,orgId);
  const lease=randomUUID();
  // A lease lasts longer than the worker timeout. Expired work is retryable after process/network loss.
  const rows=await db.$queryRawUnsafe(`WITH candidate AS (
- SELECT id FROM "LocalAiRemark" WHERE "orgId"=$1 AND attempts<5
+ SELECT id FROM "LocalAiRemark" WHERE "orgId" IS NOT DISTINCT FROM $1::integer AND attempts<5
  AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP))
- AND ("testKey" IS NOT NULL OR ($3 AND "expenseRequestId" IS NOT NULL) OR ($4 AND "invoiceId" IS NOT NULL) OR ($5 AND "ledgerDocumentId" IS NOT NULL))
+ AND ("testKey" IS NOT NULL OR ($3 AND "expenseRequestId" IS NOT NULL) OR ($4 AND "invoiceId" IS NOT NULL) OR ($5 AND "ledgerDocumentId" IS NOT NULL) OR EXISTS(SELECT 1 FROM "ChangeApprovalRequest" cr WHERE cr.id="LocalAiRemark"."changeRequestId" AND (($3 AND cr.menu='EXPENSE') OR ($4 AND cr.menu='INVOICE') OR ($5 AND cr.menu='BANK_LEDGER'))))
  ORDER BY "createdAt",id FOR UPDATE SKIP LOCKED LIMIT 1)
  UPDATE "LocalAiRemark" r SET status='PROCESSING',attempts=attempts+1,"leaseToken"=$2,"leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes',"errorCode"=NULL
  FROM candidate c WHERE r.id=c.id RETURNING r.*`,orgId,lease,features.includes('OUTSOURCING_RECORD'),features.includes('INVOICE'),features.includes('BANK_LEDGER'));
  return rows[0]||null;
 }
-export async function completeRemark(db:any,orgId:number,id:string,body:any){
+export async function completeRemark(db:any,orgId:number|null,id:string,body:any){
  if(typeof body?.leaseToken!=='string')throw createHttpError(400,'LOCAL_AI_LEASE_REQUIRED');
  const failure=body.errorCode==='TRANSLATION_FAILED';
  const translations=failure?null:validateRemarkTranslations(body.translations);
  const model=String(body.model||'').slice(0,100);
  if(!failure&&!model)throw createHttpError(400,'LOCAL_AI_MODEL_REQUIRED');
  const count=await db.$executeRawUnsafe(`UPDATE "LocalAiRemark" SET status=$4,translations=$5::jsonb,model=$6,"errorCode"=$7,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL
- WHERE id=$1 AND "orgId"=$2 AND status='PROCESSING' AND "leaseToken"=$3 AND "leaseUntil">CURRENT_TIMESTAMP`,id,orgId,body.leaseToken,failure?'FAILED':'READY',translations?JSON.stringify(translations):null,model,failure?'TRANSLATION_FAILED':null);
+ WHERE id=$1 AND "orgId" IS NOT DISTINCT FROM $2::integer AND status='PROCESSING' AND "leaseToken"=$3 AND "leaseUntil">CURRENT_TIMESTAMP`,id,orgId,body.leaseToken,failure?'FAILED':'READY',translations?JSON.stringify(translations):null,model,failure?'TRANSLATION_FAILED':null);
  if(count!==1)throw createHttpError(409,'LOCAL_AI_LEASE_EXPIRED');
  return {ok:true};
 }
 
-// Register only these machine routes before the user JWT middleware. A company-specific
-// random connector token authenticates them; it cannot be used on business APIs.
+// The SYSTEM connector handles all tenants; it cannot authenticate business APIs.
+async function changeFeature(db:any,orgId:number,id:string){
+ const row=await db.changeApprovalRequest.findFirst({where:{id,orgId},select:{menu:true}});
+ return row?.menu==='EXPENSE'?'OUTSOURCING_RECORD':row?.menu==='BANK_LEDGER'?'BANK_LEDGER':row?.menu==='INVOICE'?'INVOICE':null;
+}
 export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/worker.py',(_req:any,res:any)=>{
   res.setHeader('Cache-Control','no-store');res.type('text/plain').send(readFileSync(path.resolve(__dirname,'../../scripts/local-ai-worker.py'),'utf8'));
@@ -67,82 +78,75 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  const worker=async(req:any)=>{
   const token=String(req.headers['x-local-ai-token']||'');
   if(!/^[a-f0-9]{64}$/.test(token))throw createHttpError(401,'LOCAL_AI_UNAUTHORIZED');
-  const [connection]=await db.$queryRawUnsafe(`SELECT c.* FROM "LocalAiConnection" c JOIN "Employee" e ON e.id=c."actorId" AND e."orgId"=c."orgId" WHERE c."tokenHash"=$1 AND c.enabled AND e.status='ACTIVE' AND e."orgRole"='ADMIN'`,digest(token));
+  const [connection]=await db.$queryRawUnsafe(`SELECT id FROM "SystemLocalAiConnection" WHERE id=1 AND "tokenHash"=$1 AND enabled`,digest(token));
   if(!connection)throw createHttpError(401,'LOCAL_AI_UNAUTHORIZED');
-  const features:string[]=[];
-  for(const item of Object.values(remarkTargets) as any[])try{await remarkFeatureAccess(db,gates,connection.orgId,connection.actorId,item.feature);features.push(item.feature);}catch(error:any){if(error.status!==403)throw error;}
-  if(!features.length)throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
-  await db.$executeRawUnsafe(`UPDATE "LocalAiConnection" SET "lastSeenAt"=CURRENT_TIMESTAMP WHERE "orgId"=$1`,connection.orgId);
-  return {...connection,features};
+  await db.$executeRawUnsafe(`UPDATE "SystemLocalAiConnection" SET "lastSeenAt"=CURRENT_TIMESTAMP WHERE id=1`);
  };
  app.post('/local-ai/worker/claim',async(req:any,res:any)=>{
-  const c=await worker(req),job=await claimRemark(db,c.orgId,c.features);
+  await worker(req);
+  let job=await claimRemark(db,null,[]);
+  if(!job){
+   const companies=await db.$queryRawUnsafe(`SELECT "orgId" FROM "LocalAiRemark" WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
+   for(const company of companies){
+    const features:string[]=[];
+    for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER'])try{await remarkCompanyAccess(db,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
+    if(features.length)job=await claimRemark(db,company.orgId,features);
+    if(job)break;
+   }
+  }
   res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,sourceText:job.sourceText,leaseToken:job.leaseToken}:null});
  });
  app.post('/local-ai/worker/results/:id',async(req:any,res:any)=>{
-  const c=await worker(req);
-  const [row]=await db.$queryRawUnsafe(`SELECT * FROM "LocalAiRemark" WHERE id=$1 AND "orgId"=$2`,req.params.id,c.orgId);
+  await worker(req);
+  const [row]=await db.$queryRawUnsafe(`SELECT * FROM "LocalAiRemark" WHERE id=$1`,req.params.id);
   if(!row)throw createHttpError(404,'LOCAL_AI_JOB_NOT_FOUND');
-  const kind=row.expenseRequestId!=null?'EXPENSE':row.invoiceId?'INVOICE':'BANK_LEDGER';
-  if(!row.testKey&&!c.features.includes(remarkTargets[kind].feature))throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
-  res.setHeader('Cache-Control','no-store');res.json(await completeRemark(db,c.orgId,req.params.id,req.body));
+  if(!row.testKey){
+   const feature=row.changeRequestId?await changeFeature(db,row.orgId,row.changeRequestId):row.expenseRequestId!=null?'OUTSOURCING_RECORD':row.invoiceId?'INVOICE':'BANK_LEDGER';
+   if(!feature)throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
+   await remarkCompanyAccess(db,gates,row.orgId,feature);
+  }
+  res.setHeader('Cache-Control','no-store');res.json(await completeRemark(db,row.orgId,row.id,req.body));
  });
 }
 export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
- const admin=async(req:any,res:any)=>{
-  if(!await gates.requireSystemAdmin(req,res))return null;
-  const orgId=Number(req.query.orgId);
-  if(!Number.isSafeInteger(orgId)||orgId<1)throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
-  const company=await db.organization.findFirst({where:{id:orgId,ownerOrgId:null,isActive:true,type:{in:['MANUFACTURER','BRAND','SERVICE']}}});
-  if(!company)throw createHttpError(404,'LOCAL_AI_COMPANY_NOT_FOUND');
-  let actorId:number|undefined;
-  if(req.method==='POST'&&req.path==='/local-ai/connection'){
-   actorId=Number(req.body?.actorId);
-   if(!Number.isSafeInteger(actorId))throw createHttpError(400,'LOCAL_AI_ACTOR_REQUIRED');
-   const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'}});
-   if(!employee)throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
-  }
-  return {orgId,actorId};
- };
- app.get('/local-ai/companies',async(req:any,res:any)=>{
-  if(!await gates.requireSystemAdmin(req,res))return;
-  const rows=await db.organization.findMany({where:{ownerOrgId:null,isActive:true,type:{in:['MANUFACTURER','BRAND','SERVICE']}},select:{id:true,name:true},orderBy:{id:'asc'}});
-  res.setHeader('Cache-Control','no-store');res.json({rows});
- });
+ const admin=(req:any,res:any)=>gates.requireSystemAdmin(req,res);
  app.get('/local-ai/connection',async(req:any,res:any)=>{
-  const c=await admin(req,res);if(!c)return;
-  const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "LocalAiConnection" WHERE "orgId"=$1`,c.orgId);
-  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM "LocalAiRemark" WHERE "orgId"=$1 GROUP BY status`,c.orgId);
-  const [test]=await db.$queryRawUnsafe(`SELECT status,translations,"errorCode" FROM "LocalAiRemark" WHERE "orgId"=$1 AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`,c.orgId);
-  const admins=await db.employee.findMany({where:{orgId:c.orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true},orderBy:{id:'asc'}});
-  res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null,admins});
+  if(!await admin(req,res))return;
+  const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);
+  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM "LocalAiRemark" GROUP BY status`);
+  const [test]=await db.$queryRawUnsafe(`SELECT status,translations,"errorCode" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
+  res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});
  });
  app.post('/local-ai/connection',async(req:any,res:any)=>{
-  const c=await admin(req,res);if(!c)return;
+  if(!await admin(req,res))return;
   const token=randomBytes(32).toString('hex');
-  await db.$executeRawUnsafe(`INSERT INTO "LocalAiConnection"("orgId","actorId","tokenHash") VALUES($1,$2,$3) ON CONFLICT ("orgId") DO UPDATE SET "actorId"=$2,"tokenHash"=$3,enabled=true,"lastSeenAt"=NULL`,c.orgId,c.actorId,digest(token));
+  await db.$executeRawUnsafe(`INSERT INTO "SystemLocalAiConnection"(id,"tokenHash") VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET "tokenHash"=$1,enabled=true,"lastSeenAt"=NULL`,digest(token));
   res.setHeader('Cache-Control','no-store');res.json({token});
  });
  app.delete('/local-ai/connection',async(req:any,res:any)=>{
-  const c=await admin(req,res);if(!c)return;
-  await db.$executeRawUnsafe(`UPDATE "LocalAiConnection" SET enabled=false WHERE "orgId"=$1`,c.orgId);res.json({ok:true});
+  if(!await admin(req,res))return;
+  await db.$executeRawUnsafe(`UPDATE "SystemLocalAiConnection" SET enabled=false WHERE id=1`);res.json({ok:true});
  });
  app.post('/local-ai/retry',async(req:any,res:any)=>{
-  const c=await admin(req,res);if(!c)return;
-  await db.$executeRawUnsafe(`UPDATE "LocalAiRemark" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE "orgId"=$1 AND (status='FAILED' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP))`,c.orgId);res.json({ok:true});
+  if(!await admin(req,res))return;
+  await db.$executeRawUnsafe(`UPDATE "LocalAiRemark" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE status='FAILED' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)`);res.json({ok:true});
  });
  app.post('/local-ai/test',async(req:any,res:any)=>{
-  const c=await admin(req,res);if(!c)return;
-  const [connection]=await db.$queryRawUnsafe(`SELECT "orgId" FROM "LocalAiConnection" WHERE "orgId"=$1 AND enabled`,c.orgId);
+  if(!await admin(req,res))return;
+  const [connection]=await db.$queryRawUnsafe(`SELECT id FROM "SystemLocalAiConnection" WHERE id=1 AND enabled`);
   if(!connection)throw createHttpError(409,'LOCAL_AI_NOT_CONFIGURED');
-  const [pending]=await db.$queryRawUnsafe(`SELECT id FROM "LocalAiRemark" WHERE "orgId"=$1 AND "testKey" IS NOT NULL AND status IN ('PENDING','PROCESSING') LIMIT 1`,c.orgId);
-  if(!pending)await db.$executeRawUnsafe(`INSERT INTO "LocalAiRemark"("orgId","testKey","sourceText","sourceHash") VALUES($1,$2,$3,md5($3))`,c.orgId,randomUUID(),'운송비 USD 100');
+  const [pending]=await db.$queryRawUnsafe(`SELECT id FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL AND status IN ('PENDING','PROCESSING') LIMIT 1`);
+  if(!pending)await db.$executeRawUnsafe(`INSERT INTO "LocalAiRemark"("testKey","sourceText","sourceHash") VALUES($1,$2,md5($2))`,randomUUID(),'Freight USD 100');
   res.json({ok:true});
  });
  app.get('/local-ai/remarks/:kind/:id',async(req:any,res:any)=>{
   const target=remarkTargets[req.params.kind];if(!target)throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return;
-  const orgId=ctx.organization.id;await remarkFeatureAccess(db,gates,orgId,gates.actorId(),target.feature);
+  const orgId=ctx.organization.id;
+  const feature=req.params.kind==='CHANGE_REQUEST'?await changeFeature(db,orgId,req.params.id):target.feature;
+  if(!feature)throw createHttpError(404,'LOCAL_AI_DOCUMENT_NOT_FOUND');
+  await remarkFeatureAccess(db,gates,orgId,gates.actorId(),feature);
+  if(req.params.kind==='CHANGE_REQUEST')await approvalReviewDetail(db,orgId,gates.actorId(),'CHANGE_APPROVAL',req.params.id);
   const source=await currentRemark(db,orgId,req.params.kind,req.params.id);
   if(source===undefined)throw createHttpError(404,'LOCAL_AI_DOCUMENT_NOT_FOUND');
   const [row]=await db.$queryRawUnsafe(`SELECT status,"sourceText",translations,model,"errorCode" FROM "LocalAiRemark" WHERE "orgId"=$1 AND "${target.column}"=$2 AND "sourceHash"=md5($3) AND "sourceText"=$3`,orgId,req.params.kind==='EXPENSE'?Number(req.params.id):req.params.id,source||'');
