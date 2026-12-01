@@ -21,12 +21,12 @@ test('operational customer changes use a scoped FK while preserving SR, parties,
   const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',cargo:'Cargo',origin:'Hanoi',destination:'Busan'}});
   const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-CUSTOMER',data:{shipper:'SAVED SENDER'}});
   const document=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:job.version,kind:'MASTER_DRAFT',billId:bill.id});
-  const request={version:job.version,requestId:randomUUID(),fields:{customerId:customer.id}};
+  const request={version:job.version,requestId:randomUUID(),fields:{customerId:customer.id,stagePartners:{mainCarriage:s.vendor.id}}};
   for(const customerId of [null,0,'1'])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{...request,fields:{customerId}}),/FREIGHT_INVALID_INPUT/);
   for(const customerId of [s.other.id,inactive.id])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{...request,fields:{customerId}}),/FREIGHT_PARTY_SCOPE/);
   await assert.rejects(saveJobOperationDetails(db,org,999999,job.id,request),/ACTIVE_EMPLOYEE_REQUIRED/);
   const saved=await saveJobOperationDetails(db,org,actor,job.id,request);
-  assert.equal(saved.customerId,customer.id);assert.equal(saved.data.customer.id,customer.id);assert.equal(saved.version,job.version+1);
+  assert.deepEqual(saved.stagePartners,{mainCarriage:s.vendor.id});assert.equal(saved.customerId,customer.id);assert.equal(saved.data.customer.id,customer.id);assert.equal(saved.version,job.version+1);
   for(const key of ['sharedSnapshot','orgId','requesterOrgId','requestCreatedByOrgId'])assert.deepEqual(saved[key],job[key]);
   for(const key of ['shipper','consignee','notify','shipperId','consigneeId','origin','destination'])assert.deepEqual(saved.data[key],job.data[key]);
   assert.equal(saved.data.customerId,undefined);assert.equal(saved.data.workDetails?.customerId,undefined);

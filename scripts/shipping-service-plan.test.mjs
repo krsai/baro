@@ -4,6 +4,12 @@ import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url),{shippingServicePlan}=require('../backend/dist/services/shippingServicePlan'),{saveFreight}=require('../backend/dist/services/freightOperations'),{transportSnapshot}=require('../backend/dist/services/transportExchange');
+test('requested terminal settlement and packing survive the public snapshot independently of CIF',()=>{
+ const workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',destinationFees:'EXCLUDED',destinationFacility:'CFS',packing:true,packingPlace:'Haiphong'};
+ const input={mode:'SEA',data:{incoterms:'CIF',workScope:{...workScope,partnerId:99}}};
+ assert.deepEqual(transportSnapshot(input).data.workScope,workScope);
+ assert.throws(()=>transportSnapshot({...input,mode:'ROAD'}),/TRANSPORT_INVALID/);
+});
 const plan={version:1,originTerminal:'CFS',destinationTerminal:'CY',originFacility:{name:'Haiphong CFS',address:'Haiphong, Vietnam'},incotermsVersion:'2020',services:{mainCarriage:{scope:'OUR_SCOPE',quote:'INCLUDED',bearer:'BUYER'},destinationHandling:{scope:'UNCONFIRMED',quote:'EXTRA',bearer:'UNCONFIRMED'}}};
 test('internal service plans distinguish work, quotation and expected bearer without inferred assignments',()=>{
  assert.deepEqual(shippingServicePlan(plan),plan);assert.deepEqual(shippingServicePlan({version:1}),{version:1});

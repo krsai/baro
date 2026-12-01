@@ -1,3 +1,4 @@
+import {assignJobStagePartners,jobStagePartners,partnerStages} from './jobStagePartners';
 import {shippingTrucks} from './shippingTrucks';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
 import {billPortLabel} from '../utils/billPortLabel';
@@ -21,13 +22,17 @@ const writable=(row:any)=>{if(row.receiptStatus!=='ACCEPTED'||row.status==='CANC
 // Operational edits never resubmit or revalidate the customer's request form.
 export async function saveJobOperationDetails(db:any,orgId:number,actorId:number,id:string,input:any){
  await freightForwarder(db,orgId,actorId);
- const keys=['customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks'];
+ const keys=['stagePartners','customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks'];
  if(!input||Object.keys(input).some(key=>!['version','requestId','fields'].includes(key))||!Number.isSafeInteger(input.version)||typeof input.requestId!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.requestId)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)||!Object.keys(input.fields).length||Object.keys(input.fields).some(key=>!keys.includes(key)))fail('FREIGHT_INVALID_INPUT');
  const fields:any={};
  for(const key of keys)if(Object.hasOwn(input.fields,key)){
   const value=input.fields[key];
   if(key==='customerId'){if(!Number.isSafeInteger(value)||value<=0)fail('FREIGHT_INVALID_INPUT');fields[key]=value;}
   else if(key==='assigneeId'){if(value!==null&&(!Number.isSafeInteger(value)||value<=0))fail('FREIGHT_INVALID_INPUT');fields[key]=value;}
+  else if(key==='stagePartners'){
+   if(!value||Array.isArray(value)||typeof value!=='object'||Object.entries(value).some(([stage,id])=>!partnerStages.includes(stage as any)||!Number.isSafeInteger(id)||Number(id)<=0))fail('FREIGHT_INVALID_INPUT');
+   fields.stagePartners=value;
+  }
   else if(key==='trucks'){fields[key]=shippingTrucks(value);}
   else if(key==='packages'){
    if(!Array.isArray(value)||value.length>50||value.some((r:any)=>!r||Array.isArray(r)||typeof r!=='object'||Object.keys(r).some(k=>!['quantity','lengthM','widthM','heightM'].includes(k))||typeof r.quantity!=='string'||!/^\d{1,8}$/.test(r.quantity)||Number(r.quantity)<1||['lengthM','widthM','heightM'].some(k=>typeof r[k]!=='string'||r[k]!==''&&(!/^\d{1,10}(?:\.\d{1,6})?$/.test(r[k])||Number(r[k])<=0))))fail('FREIGHT_INVALID_INPUT');
@@ -48,19 +53,29 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(fields.cbmFormula){const parsed=parseVolumeInput(fields.cbmFormula),cbm=fields.cbm??shippingWorkData(row.data).cbm;if(!fields.cbmFormula.startsWith('=')||!parsed||typeof cbm!=='string'||!/^\d+(?:\.\d+)?$/.test(cbm)||!new Prisma.Decimal(cbm).equals(parsed.cbm))fail('FREIGHT_INVALID_INPUT');}
   if(fields.packages?.some((r:any)=>['lengthM','widthM','heightM'].some(k=>!r[k]))&&row.service!=='EXPRESS')fail('FREIGHT_INVALID_INPUT');
   const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'operation-details\' AND "sourceId"=$2 AND "after"->\'data\'->\'operationEdit\'->>\'id\'=$3',orgId,id,input.requestId);
-  if(prior.length){if(prior[0].after.data.operationEdit.hash!==requestHash)fail('FREIGHT_CHANGED',409);return row;}
+  if(prior.length){if(prior[0].after.data.operationEdit.hash!==requestHash)fail('FREIGHT_CHANGED',409);return {...row,stagePartners:await jobStagePartners(tx,orgId,id)};}
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
   if(fields.assigneeId&&!await tx.employee.findFirst({where:{id:fields.assigneeId,orgId,status:'ACTIVE',orgRole:'OPERATOR'},select:{id:true}}))fail('FREIGHT_ASSIGNEE_SCOPE',403);
+  const priorPartners=await jobStagePartners(tx,orgId,id);
+  if(fields.stagePartners){
+   for(const [stage,partner] of Object.entries(fields.stagePartners)){
+    if(priorPartners[stage]===partner)continue;
+    const party=await scopedParty(tx,orgId,Number(partner));
+    if(!party||party.isShippingGeneralCustomer)fail('FREIGHT_PARTY_SCOPE',403);
+   }
+   await assignJobStagePartners(tx,orgId,id,fields.stagePartners);
+  }
   const customer=fields.customerId!==undefined&&fields.customerId!==row.customerId?await scopedParty(tx,orgId,fields.customerId):null;
   if(customer?.isShippingGeneralCustomer)fail('FREIGHT_INVALID_INPUT');
   const working=Object.fromEntries(Object.entries(fields).filter(([key])=>Object.hasOwn(workFieldLimits,key)||key==='containers'||key==='packages'||key==='trucks'));
   if(Object.hasOwn(fields,'cbm')&&!Object.hasOwn(fields,'cbmFormula')&&shippingWorkData(row.data).cbmFormula)working.cbmFormula='';
-  const base=Object.fromEntries(Object.entries(fields).filter(([key])=>!Object.hasOwn(working,key)&&key!=='customerId'));
+  const base=Object.fromEntries(Object.entries(fields).filter(([key])=>!Object.hasOwn(working,key)&&key!=='customerId'&&key!=='stagePartners'));
   const data={...row.data,...base,...(customer?{customer,generalCustomer:false,...(!row.data.billTo||row.data.billTo===row.data.customer?.name?{billTo:customer.name}:{})}:{}),...(Object.keys(working).length?{workDetails:{...row.data.workDetails,...working}}:{}),operationEdit:{id:input.requestId,hash:requestHash}};
   const prepared=prepareSharedJob(row,data);
   const updated=(await tx.$queryRawUnsafe('UPDATE "FreightJob" SET data=$1::jsonb,"requestSnapshot"=$6::jsonb,"customerId"=$5,version=version+1,"updatedByEmployeeId"=$2,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$3 AND "orgId"=$4 RETURNING *',JSON.stringify(prepared.data),actorId,id,orgId,fields.customerId??row.customerId,JSON.stringify(prepared.requestSnapshot)))[0];
+  updated.stagePartners=fields.stagePartners??priorPartners;
   await syncBillsFromJob(tx,actorId,row,updated);
-  await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify(row),JSON.stringify(updated));
+  await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify({...row,stagePartners:priorPartners}),JSON.stringify(updated));
   return updated;
  });
 }

@@ -1,3 +1,4 @@
+import {requestedRoute} from './requestedRoute';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
 import {allocateDocumentNumber} from './documentNumber';
@@ -118,7 +119,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
   if(typeof d.workScope!=='object'||Array.isArray(d.workScope))fail('FREIGHT_INVALID_INPUT');
   const start=nodes.indexOf(d.workScope.start),end=nodes.indexOf(d.workScope.end);
   if(start<0||end<=start)fail('FREIGHT_INVALID_INPUT');
-  data.workScope={start:nodes[start],end:nodes[end]};
+  data.workScope=requestedRoute(d.workScope,mode,mode!=='ROAD'&&d.transportService!=='EXPRESS');
   if(d.pickupRequired===true&&(start!==0||!optional(d.pickupAddress,1000)))fail('FREIGHT_PICKUP_REQUIRED');
  }
  if(d.pickupPartyId!=null){

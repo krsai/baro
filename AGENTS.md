@@ -70,7 +70,7 @@
 
 ## 회사 경계와 보존
 
-- 운송 의뢰의 인수·인도/작업 계획은 `ShippingServicePlan`과 `data.servicePlan` 버전 1을 사용한다. Door는 실제 경로 끝점, CY/CFS/화물 터미널은 별도 유형·실제 시설명/주소로 구분한다. 당사 담당·견적 포함/별도 청구/제외·예정 부담 역할은 독립 입력이며 미정을 허용하고 Incoterms로 자동 확정하지 않는다. 판매자·구매자를 Shipper·Consignee로 추정하지 않는다. 현재는 회사 내부 계획만 저장하며 고객 작성·공유/발행 snapshot·AR/AP 실제 거래처 FK·금액·결재/원장에 자동 반영하지 않는다. 기존 미등록 계획을 조회로 생성하지 않고 구 클라이언트의 생략 저장에서도 보존한다. 실제 청구처·지급처는 기존 AR/AP에서 확정한다. 신규 DB migration은 없으며 회귀는 `test:shipping-service-plan`이다.
+- 운송 의뢰의 고객·포워더는 공통 FreightRouteScope에서 workScope의 인수·인도 지점, 터미널별 CY/CFS·비용 정산·통관 요청과 포장 장소를 지정한다. Incoterms와 별개이며 고객 snapshot에는 허용된 요청만 저장한다. 기존 내부 servicePlan 및 금융 거래처/금액은 별도로 보존한다. 회귀는 test:shipping-service-plan이다.
 
 - 앱 전체 삭제의 기본 전제는 **사용되지 않은 자료만 삭제**다. 실제 다른 업무에서 참조했거나 사용·확정 이력이 있는 자료는 현재 연결이 없거나 잔량/금액이 0이거나 취소 상태라는 이유만으로 미사용으로 취급하지 않는다. 사용 자료는 삭제를 차단하고 실제 연결/사용 사유를 안내한다. 사용 중지·취소·무효화·연결 해제·숨김은 삭제와 별개 업무로 구분한다.
 - 공통 삭제 대상/자체 항목/파생 자료/개별 예외는 `backend/src/config/deletionPolicy.json`, 실제 삭제 쓰기는 `deletionWrites.json`에서 관리한다. DB의 `RecordUsage`는 실제 참조·확정 사용을 불변 보존하며 연결 이동 후에도 삭제를 막는다. 신규 FK와 삭제 경로는 DB 보호·등록·`check:deletion-policy`를 함께 갱신한다. 작업 기록 삭제는 회사·현재 관리 직원·조회한 updatedAt과 사용 여부를 같은 트랜잭션에서 검사한다. 접수된 미사용 운송건은 거절 버튼 없이 원본 소유자가 직접 삭제하며 접수 감사와 이벤트 원문을 보존한다. 회귀 진입점은 `test:unused-record-deletion`이다.

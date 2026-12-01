@@ -1,3 +1,4 @@
+import {requestedRoute} from './requestedRoute';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingCargo} from './shippingCargo';
 import {shippingRouteFields} from './shippingRoute';
@@ -22,7 +23,7 @@ export function transportSnapshot(input:any){
  for(const key of ['etd','eta','plannedDate','deliveryDate'])if(data[key]&&(!/^\d{4}-\d{2}-\d{2}$/.test(data[key])||!Number.isFinite(Date.parse(data[key]))||new Date(data[key]+'T00:00:00Z').toISOString().slice(0,10)!==data[key]))fail('TRANSPORT_INVALID');
  if(data.shipmentType&&(input.mode==='SEA'?!['FCL','LCL'].includes(data.shipmentType):data.shipmentType!==input.mode))fail('TRANSPORT_INVALID');
  const scope=input.data?.workScope,nodes=input.mode==='ROAD'||input.mode==='AIR'&&input.data?.transportService==='EXPRESS'&&scope?.start==='ORIGIN_DOOR'&&scope?.end==='DESTINATION_DOOR'?['ORIGIN_DOOR','DESTINATION_DOOR']:['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR'];
- if(scope){if(nodes.indexOf(scope.start)<0||nodes.indexOf(scope.end)<=nodes.indexOf(scope.start))fail('TRANSPORT_INVALID');data.workScope={start:scope.start,end:scope.end};}
+ if(scope){if(nodes.indexOf(scope.start)<0||nodes.indexOf(scope.end)<=nodes.indexOf(scope.start))fail('TRANSPORT_INVALID');data.workScope=requestedRoute(scope,input.mode,nodes.length===4);}
  if(data.pickupRequired&&(!data.pickupAddress||scope?.start!=='ORIGIN_DOOR'))fail('FREIGHT_PICKUP_REQUIRED');
  if(input.data?.transportService!=null){if(!['GENERAL','EXPRESS'].includes(input.data.transportService)||input.data.transportService==='EXPRESS'&&input.mode!=='AIR')fail('TRANSPORT_INVALID');data.transportService=input.data.transportService;}
  Object.assign(data,shippingCargo(input.data||{},input.mode));

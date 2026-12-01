@@ -1,43 +1,74 @@
 import React from 'react';
-import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
-import {Box,Button,ButtonBase,Slider,Stack,TextField,MenuItem,Tooltip,Typography} from '@mui/material';
-import WarehouseOutlined from '@mui/icons-material/WarehouseOutlined';
-import FlightTakeoffOutlined from '@mui/icons-material/FlightTakeoffOutlined';
-import FlightLandOutlined from '@mui/icons-material/FlightLandOutlined';
-import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
-import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
-import DirectionsBoatOutlined from '@mui/icons-material/DirectionsBoatOutlined';
-import AnchorOutlined from '@mui/icons-material/AnchorOutlined';
+import {Box,Button,Checkbox,FormControlLabel,MenuItem,Stack,TextField,Typography} from '@mui/material';
+import Warehouse from '@mui/icons-material/WarehouseOutlined';
+import Anchor from '@mui/icons-material/AnchorOutlined';
+import Flight from '@mui/icons-material/FlightTakeoffOutlined';
+import Truck from '@mui/icons-material/LocalShippingOutlined';
+import Ship from '@mui/icons-material/DirectionsBoatOutlined';
 import {routeNodes,routeScopeText} from '../constants/freightRouteScope';
-
 import {servicePlanText} from '../constants/shippingServicePlan';
 
-function PortFee({plan,chargeKey:key,title,languageCode,disabled,onChange}){
- const labels=servicePlanText[languageCode]||servicePlanText.en;
- const bearer=plan?.services?.[key]?.bearer||'UNCONFIRMED';
- if(!onChange)return <Typography variant="body2" align="center">{title} · {labels[bearer]}</Typography>;
- return <TextField fullWidth select size="small" label={title} value={bearer} disabled={disabled} onChange={event=>onChange(key,event.target.value)}>
-  {['UNCONFIRMED','SELLER','BUYER','CUSTOMER','OTHER'].map(role=><MenuItem key={role} value={role}>{labels[role]}</MenuItem>)}
- </TextField>;
-}
+const copy={
+ ko:{pickup:'인수 지점',delivery:'인도 지점',fees:'터미널 비용 정산',yes:'의뢰에 포함',no:'의뢰에서 제외',facility:'터미널 유형',packing:'포장 요청',place:'별도 포장 장소 (선택)',sea:'해상 운송',air:'항공 운송'},
+ en:{pickup:'Receive at',delivery:'Deliver to',fees:'Terminal charge settlement',yes:'Requested',no:'Excluded',facility:'Terminal type',packing:'Request packing',place:'Separate packing location (optional)',sea:'Ocean freight',air:'Air freight'},
+ vi:{pickup:'Điểm nhận',delivery:'Điểm giao',fees:'Quyết toán phí cảng',yes:'Có yêu cầu',no:'Không yêu cầu',facility:'Loại kho bãi',packing:'Yêu cầu đóng gói',place:'Địa điểm đóng gói riêng (tùy chọn)',sea:'Vận tải biển',air:'Vận tải hàng không'}
+};
 
-export default function FreightRouteScope({mode,service,value,onChange,languageCode,disabled=false,readOnly=false,locations={},completed={},onNodeClick,details={},plan,onBearerChange,onWorkChange}){
- const t=routeScopeText[languageCode]||routeScopeText.en,nodes=routeNodes(mode,service),last=nodes.length-1;
- const range=[nodes.indexOf(value?.start),nodes.indexOf(value?.end)];
- const valid=range[0]>=0&&range[1]>range[0];
- const label=node=>mode==='ROAD'?t[node==='ORIGIN_DOOR'?'truckOrigin':'truckDestination']:mode==='AIR'&&node==='ORIGIN_TERMINAL'?t.originAirport:mode==='AIR'&&node==='DESTINATION_TERMINAL'?t.destinationAirport:t[node];
- const freightLabels=({ko:{SEA:"해상 운송",AIR:"항공 운송",fee:"터미널 비용 부담",freight:"운임 부담",handling:"터미널 작업"},en:{SEA:"Ocean freight",AIR:"Air freight",fee:"Terminal charge payer",freight:"Freight payer",handling:"Terminal handling"},vi:{SEA:"Vận tải biển",AIR:"Vận tải hàng không",fee:"Bên chịu phí cảng",freight:"Bên chịu cước",handling:"Xử lý tại cảng"}})[languageCode]||{SEA:"Ocean freight",AIR:"Air freight",fee:"Terminal charge payer",freight:"Freight payer",handling:"Terminal handling"};
- const settlement=({ko:'당사 정산 구간',en:'Our settlement scope',vi:'Phạm vi quyết toán của chúng ta'})[languageCode]||'Our settlement scope';
- const extended=nodes.length===4&&!!(onWorkChange||plan);
- const workButton=(key,title)=>{const active=plan?.services?.[key]?.settlement==="INCLUDED";return <Button size="small" disabled={disabled||!onWorkChange} aria-pressed={active} variant={active?"contained":"outlined"} onClick={()=>onWorkChange(key,active?"EXCLUDED":"INCLUDED")} aria-label={title+' · '+settlement}>{title}</Button>};
- const stages=servicePlanText[languageCode]||servicePlanText.en;
- const ancillary=(key,Icon,inside)=><Stack alignItems="center" justifyContent="center" gap={1} sx={{opacity:inside?1:.45}}><Icon color={inside?'primary':'disabled'}/>{inside?workButton(key,stages[key]):<Typography variant="caption">{stages[key]}</Typography>}</Stack>;
- const stops=extended?[0,3,5,8]:nodes.map((_,i)=>i);
- const select=([start,end])=>onChange({start:nodes[start],end:nodes[end]});
+export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},onNodeClick,details={}}){
+ const value=scope||{};
+ const t=copy[languageCode]||copy.en,r=routeScopeText[languageCode]||routeScopeText.en,s=servicePlanText[languageCode]||servicePlanText.en;
+ const nodes=routeNodes(mode,service),start=nodes.indexOf(value.start),end=nodes.indexOf(value.end);
+ const terminal=node=>node.endsWith('TERMINAL');
+ const label=node=>mode==='AIR'&&terminal(node)?r[node==='ORIGIN_TERMINAL'?'originAirport':'destinationAirport']:mode==='ROAD'?r[node==='ORIGIN_DOOR'?'truckOrigin':'truckDestination']:r[node];
+ const change=(key,next)=>{
+  const updated={...value,[key]:next};
+  for(const [side,node] of [['origin','ORIGIN_TERMINAL'],['destination','DESTINATION_TERMINAL']]){
+   const index=nodes.indexOf(node);
+   if(index<nodes.indexOf(updated.start)||index>nodes.indexOf(updated.end)){
+    for(const suffix of ['Facility','Fees','Customs','Payer'])delete updated[side+suffix];
+   }
+  }
+  onChange(updated);
+ };
+ const select=(key,title,choices,display)=>{
+  if(readOnly)return <Typography variant="body2">{title} · {display(value[key]||'')}</Typography>;
+  return <TextField select fullWidth size="small" label={title} value={value[key]||''} disabled={disabled} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true,SelectDisplayProps:{'aria-label':title,'aria-labelledby':undefined}}}} onChange={event=>change(key,event.target.value||undefined)}>{choices.map(option=><MenuItem key={option} value={option}>{display(option)}</MenuItem>)}</TextField>;
+ };
+ const main=nodes.length===4&&start>=0&&start<=1&&end>=2,Carrier=mode==='SEA'?Ship:Flight;
  return <Stack spacing={2} data-testid="freight-route-scope">
-  <Box sx={{px:{xs:0,sm:2}}}><Box sx={{display:'grid',gridTemplateColumns:{xs:nodes.length===2?'repeat(2,minmax(0,1fr))':'repeat(2,minmax(0,1fr))',sm:`repeat(${extended?9:nodes.length},minmax(0,1fr))`},gap:1.5}}>{nodes.map((node,i)=>{const included=valid&&i>=range[0]&&i<=range[1];const detail=details[node];const detailText=readOnly&&detail?[detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n'):'';const handlingKey=node==='ORIGIN_TERMINAL'?'originHandling':'destinationHandling';return <React.Fragment key={node}>{extended&&i===1&&<>{ancillary('pickup',LocalShippingOutlined,range[0]===0)}{ancillary('exportCustoms',AssignmentOutlined,included)}</>}{extended&&i===3&&<>{ancillary('importCustoms',AssignmentOutlined,range[1]>=2)}{ancillary('delivery',LocalShippingOutlined,included)}</>}{extended&&i===2&&<Stack spacing={1} justifyContent="center" alignItems="stretch">{valid&&range[0]<=1&&range[1]>=2?<>{mode==='SEA'?<DirectionsBoatOutlined sx={{alignSelf:'center'}} color="primary"/>:<FlightTakeoffOutlined sx={{alignSelf:'center'}} color="primary"/>}{workButton('mainCarriage',freightLabels[mode])}<PortFee chargeKey="mainCarriage" title={freightLabels.freight} plan={plan} languageCode={languageCode} disabled={disabled} onChange={onBearerChange}/></>:<Typography align="center">{freightLabels[mode]}</Typography>}</Stack>}<Stack spacing={1} sx={{minWidth:0,'& [data-route-node]':{flex:1}}}><Tooltip describeChild arrow title={detailText?<Box sx={{whiteSpace:'pre-wrap'}}>{detailText}</Box>:''}><Box tabIndex={detailText?0:undefined} component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={!!completed[node]} aria-label={onNodeClick?label(node):undefined} disabled={onNodeClick?(disabled||!included):undefined} onClick={onNodeClick?()=>onNodeClick(node):undefined} sx={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',gap:.5,p:{xs:1,sm:1.5},textAlign:'center',border:1,borderColor:included?'primary.main':'divider',bgcolor:included?'action.selected':'background.default',borderRadius:1.5,minWidth:0,opacity:included?1:.45,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main',outlineOffset:2}}}><Box sx={{color:included?'primary.main':'text.secondary'}}>{node.endsWith('DOOR')?<WarehouseOutlined/>:mode==='AIR'?(node==='DESTINATION_TERMINAL'?<FlightLandOutlined/>:<FlightTakeoffOutlined/>):<AnchorOutlined/>}</Box><Typography variant="caption" fontWeight={600} sx={{overflowWrap:'anywhere'}}>{label(node)}{included&&node.endsWith('TERMINAL')&&['CY','CFS'].includes(plan?.[node==='ORIGIN_TERMINAL'?'originTerminal':'destinationTerminal'])&&mode==='SEA'?' · '+plan[node==='ORIGIN_TERMINAL'?'originTerminal':'destinationTerminal']:''}</Typography>{included&&<><Stack direction="row" gap={.5} alignItems="center">{completed[node]&&<CheckCircleOutline fontSize="small" color="success"/>}<Typography variant="caption" color={completed[node]?'success.main':'text.secondary'}>{completed[node]?t.entered:t.notEntered}</Typography></Stack><Typography variant="caption" sx={{overflowWrap:'anywhere',whiteSpace:'normal'}}>{locations[node]||(!readOnly?t.clickLocation:'—')}</Typography></>}</Box></Tooltip>{included&&extended&&node.endsWith('TERMINAL')&&<>{workButton(handlingKey,freightLabels.handling)}<PortFee chargeKey={handlingKey} title={freightLabels.fee} plan={plan} languageCode={languageCode} disabled={disabled} onChange={onBearerChange}/></>}</Stack></React.Fragment>;})}</Box>
-   <Box data-route-track sx={{position:'relative',mt:1,mx:extended?'5.5556%':nodes.length===2?'25%':'12.5%',width:extended?'88.8888%':nodes.length===2?'50%':'75%'}}>{service==='EXPRESS'?<Box sx={{position:'relative',height:4,my:1.5,bgcolor:disabled?'grey.400':'primary.main',borderRadius:2}}>{[0,100].map(position=><Box key={position} data-route-endpoint aria-hidden="true" sx={{position:'absolute',left:position+'%',top:'50%',transform:'translate(-50%,-50%)',width:20,height:20,borderRadius:'50%',bgcolor:disabled?'grey.400':'primary.main',boxShadow:2,pointerEvents:'none'}}/>)}</Box>:<Slider disabled={disabled} min={0} max={stops[last]} step={null} marks={stops.map(value=>({value}))} disableSwap value={(valid?range:[0,last]).map(index=>stops[index])} getAriaLabel={index=>index?t.end:t.start} getAriaValueText={position=>label(nodes[stops.indexOf(position)])} onChange={(_event,next)=>{if(next[0]<next[1])select(next.map(position=>stops.indexOf(position)));}} sx={{display:'block',color:'primary.main','&.Mui-disabled':{color:'grey.400'}}}/>}{nodes.slice(0,last).map((node,i)=><Box key={node} component="svg" data-route-direction aria-hidden="true" viewBox="0 0 16 16" sx={{position:'absolute',left:`${(i+.5)/last*100}%`,top:'50%',transform:'translate(-50%,-50%)',width:24,height:24,color:disabled?'grey.400':'primary.main',opacity:disabled?1:valid&&i>=range[0]&&i<range[1]?1:.38,pointerEvents:'none'}}><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></Box>)}</Box>
+  {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
+  <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:1.5}}>
+   {select('start',t.pickup,nodes.slice(0,end>0?end:-1),key=>key?label(key):s.UNCONFIRMED)}
+   {select('end',t.delivery,nodes.slice(Math.max(start+1,1)),key=>key?label(key):s.UNCONFIRMED)}
   </Box>
-  {!valid&&<Typography variant="body2" color="text.secondary">{t.selectScope}</Typography>}
+
+  <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'repeat('+ (nodes.length+(main?1:0))+', minmax(0,1fr))'},gap:{xs:1,md:2},alignItems:'stretch'}}>
+  {nodes.map((node,index)=>{
+   const active=start>=0&&index>=start&&index<=end,side=node.startsWith('ORIGIN')?'origin':'destination',Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
+   const detail=details[node]||{};
+   return <React.Fragment key={node}>
+    {index===2&&main&&<Stack alignItems="center" justifyContent="center" direction={{xs:'row',md:'column'}} gap={1} sx={{color:'primary.main'}}><Carrier/><Typography variant="body2">{mode==='SEA'?t.sea:t.air}</Typography></Stack>}
+    <Stack spacing={1.5} sx={{position:'relative',alignSelf:'start',p:1.5,minWidth:0,border:1,
+      '&::after':active&&index<end?{content:{xs:'"↓"',md:'"→"'},position:'absolute',fontWeight:700,color:'primary.main',fontSize:14,lineHeight:1,left:{xs:'50%',md:'100%'},top:{xs:'100%',md:'50%'},transform:{xs:'translate(-50%, -15%)',md:'translateX(1px)'}}:undefined,borderColor:active?'primary.main':'divider',borderRadius:2,color:active?'text.primary':'text.secondary',bgcolor:active?'background.paper':'action.hover'}}>
+     <Stack direction="row" alignItems="center" gap={1}><Icon color={active?'primary':'disabled'}/><Typography variant="subtitle2">{label(node)}</Typography></Stack>
+     {active&&<>{readOnly?<Typography variant="body2" sx={{whiteSpace:'pre-line'}}>{[locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n')}</Typography>:<Button data-route-node={node} aria-label={label(node)} variant="outlined" disabled={disabled} onClick={()=>onNodeClick(node)} sx={{textTransform:'none',overflowWrap:'anywhere'}}>{locations[node]||r.clickLocation}</Button>}
+      {terminal(node)&&<>
+       {select(side+'Fees',t.fees,['','INCLUDED','EXCLUDED'],key=>key==='INCLUDED'?t.yes:key==='EXCLUDED'?t.no:s.UNCONFIRMED)}
+       <Box component="details" sx={{'& summary':{cursor:'pointer',fontSize:'0.8rem',color:'text.secondary'}}}>
+        <summary>{[mode==='SEA'?(value[side+'Facility']||t.facility):null,side==='origin'?s.exportCustoms:s.importCustoms,value[side+'Payer']?s[value[side+'Payer']]:s.bearer].filter(Boolean).join(' · ')}</summary>
+        <Stack spacing={1.5} mt={1.5}>
+         {mode==='SEA'&&select(side+'Facility',t.facility,['','CY','CFS'],key=>key||s.UNCONFIRMED)}
+         {select(side+'Customs',side==='origin'?s.exportCustoms:s.importCustoms,['','INCLUDED','EXCLUDED'],key=>key==='INCLUDED'?t.yes:key==='EXCLUDED'?t.no:s.UNCONFIRMED)}
+         {select(side+'Payer',s.bearer,['','SELLER','BUYER','CUSTOMER','OTHER'],key=>s[key]||s.UNCONFIRMED)}
+        </Stack>
+       </Box>
+      </>}
+      {!terminal(node)&&nodes.length===4&&<Stack direction="row" gap={1} alignItems="center"><Truck fontSize="small"/><Typography variant="caption">{side==='origin'?s.pickup:s.delivery}</Typography></Stack>}
+     </>}
+    </Stack>
+   </React.Fragment>;
+  })}
+  </Box>
+  {(!readOnly||value.packing)&&<Box><FormControlLabel control={<Checkbox checked={!!value.packing} disabled={disabled||readOnly} onChange={event=>onChange({...value,packing:event.target.checked,packingPlace:event.target.checked?value.packingPlace:undefined})}/>} label={t.packing}/>{value.packing&&<TextField fullWidth size="small" label={t.place} disabled={disabled||readOnly} value={value.packingPlace||''} inputProps={{maxLength:300}} onChange={event=>change('packingPlace',event.target.value)}/>}</Box>}
  </Stack>;
 }
