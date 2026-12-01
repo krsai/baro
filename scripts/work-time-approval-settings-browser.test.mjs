@@ -11,7 +11,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/work-time-settings-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+ for(const mode of ['LOCAL','SHARED'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+  console.log('CHECK leave drafter roles',mode,lang,width);
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],bodies=[],t=workTimeText[lang],a=approvalSettingsText[lang];page.on('pageerror',e=>errors.push(e.message));
   const mock=(pattern,body)=>page.route(pattern,r=>r.fulfill({contentType:'application/javascript',body}));
   await mock('**/src/context/AuthContext.jsx*',"export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'MANUFACTURER',orgRole:'ADMIN'}});");
@@ -19,28 +20,30 @@ try{
   await mock('**/src/context/AppContext.jsx*',`window.__notices=[];const noop=()=>{};export const useAppActions=()=>({showNotification:(...args)=>window.__notices.push(args),setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,navigateToPath:()=>{throw Error('Unexpected settings redirect');}});`);
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
-  let settings={revision:1,drafterRoles:['ADMIN','WORKER'],proxyRoles:['ADMIN'],approverIds:[3]};
+  let settings={revision:1,drafterRoles:['ADMIN','WORKER'],proxyRoles:['ADMIN'],...(mode==='SHARED'?{synchronized:true,stages:[{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'}]}:{approverIds:[3]})};
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{canEdit:true,settings,managers:[{id:3,name:'Manager',employeeNo:'M001',orgRole:'ADMIN'}]}}));
   await page.route('**/approval-action-settings/batch?*',r=>{
    if(r.request().method()==='OPTIONS')return r.fulfill({headers});
    const body=r.request().postDataJSON();bodies.push(body);
    if(bodies.length===1)return r.fulfill({headers,status:409,json:{error:'WORK_TIME_POLICY_CHANGED'}});
-   settings={...body.changes[0].settings,revision:2};return r.fulfill({headers,json:{saved:[{menu:'WORK_TIME',operation:'CREATE',settings}]}});
+   settings={...body.changes[0].settings,...(mode==='SHARED'?{synchronized:true}:{}),revision:2};return r.fulfill({headers,json:{saved:[{menu:'WORK_TIME',operation:'CREATE',settings}]}});
   });
   await page.goto(`http://127.0.0.1:${port}/work-time-settings-test.html`);
   const editor=page.getByTestId('work-time-approval-settings');await editor.getByText(approvalBandText[lang].line,{exact:true}).waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.getByRole('button',{name:a.save,exact:true}).count(),1);
   const condition=editor.locator('[data-work-time-condition]');assert.equal((await condition.innerText()).trim(),approvalBandText[lang].noAmountCondition);assert.equal(await condition.locator('[data-work-time-permissions]').count(),0);assert.equal(await editor.locator('[data-work-time-permissions]').count(),1);
-  const stages=editor.locator('[data-work-time-stage]');assert.equal(await stages.count(),1);
+  const stages=editor.locator(mode==='SHARED'?'[data-inventory-stage]':'[data-work-time-stage]');assert.equal(await stages.count(),1);
   await editor.getByRole('button',{name:t.add,exact:true}).click();assert.equal(await stages.count(),2);
-  assert.equal(await page.getByRole('button',{name:a.save,exact:true}).isDisabled(),true);
-  if(width===1440){await stages.first().locator('[data-work-time-stage-handle]').focus();await page.keyboard.press('Space');await page.keyboard.press('ArrowRight');await page.keyboard.press('Space');await page.waitForTimeout(350);assert.equal(await stages.nth(1).locator('input').inputValue(),'Manager');await stages.first().getByRole('button',{name:t.remove,exact:true}).click();}else await stages.nth(1).getByRole('button',{name:t.remove,exact:true}).click();assert.equal(await stages.count(),1);
+  assert.equal(await page.getByRole('button',{name:a.save,exact:true}).isDisabled(),mode==='LOCAL');
+  if(width===1440&&mode==='LOCAL'){await stages.first().locator('[data-work-time-stage-handle]').focus();await page.keyboard.press('Space');await page.keyboard.press('ArrowRight');await page.keyboard.press('Space');await page.waitForTimeout(350);assert.equal(await stages.nth(1).locator('input').inputValue(),'Manager');await stages.first().getByRole('button',{name:t.remove,exact:true}).click();}else await stages.nth(1).getByRole('button',{name:mode==='SHARED'?approvalBandText[lang].remove:t.remove,exact:true}).click();assert.equal(await stages.count(),1);
   const card=await stages.first().boundingBox();assert.equal(Math.round(card.width),208);assert.equal(Math.round(card.height),70);
   if(lang==='ko'&&width===1440)await page.screenshot({path:'logs/leave-approval-settings-preview.png'});
-  await editor.locator('[data-work-time-permissions]').click();let permissionDialog=page.getByRole('dialog');assert.equal(await permissionDialog.getByLabel(t.ADMIN,{exact:true}).first().isDisabled(),true);await permissionDialog.getByLabel(t.WORKER,{exact:true}).uncheck();await permissionDialog.getByRole('button',{name:approvalBandText[lang].apply,exact:true}).click();await page.getByRole('button',{name:a.save,exact:true}).click();await page.waitForFunction(()=>window.__notices?.some(notice=>notice[1]==='error'));await editor.locator('[data-work-time-permissions]').click();permissionDialog=page.getByRole('dialog');assert.equal(await permissionDialog.getByLabel(t.WORKER,{exact:true}).isChecked(),false);await permissionDialog.getByRole('button',{name:approvalBandText[lang].apply,exact:true}).click();
+  const drafter=editor.locator('[data-work-time-permissions]').getByRole('combobox');await drafter.click();assert.equal(await page.getByRole('option',{name:t.ADMIN,exact:true}).getAttribute('aria-disabled'),'true');await page.getByRole('option',{name:t.WORKER,exact:true}).click();await page.getByRole('option',{name:t.OPERATOR,exact:true}).click();await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);
+  const proxy=editor.locator('[data-work-time-proxy]').getByRole('combobox');await proxy.click();assert.equal(await page.getByRole('option',{name:t.WORKER,exact:true}).count(),0);await page.getByRole('option',{name:t.ACCOUNTANT,exact:true}).click();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:a.save,exact:true}).click();await page.waitForFunction(()=>window.__notices?.some(notice=>notice[1]==='error'));await drafter.click();assert.equal(await page.getByRole('option',{name:t.WORKER,exact:true}).getAttribute('aria-selected'),'false');assert.equal(await page.getByRole('option',{name:t.OPERATOR,exact:true}).getAttribute('aria-selected'),'true');await page.keyboard.press('Escape');
   await page.getByRole('button',{name:a.save,exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
-  assert.equal(bodies.length,2);assert.deepEqual(bodies[1].changes,[{menu:'WORK_TIME',operation:'CREATE',settings:{revision:1,drafterRoles:['ADMIN'],proxyRoles:['ADMIN'],approverIds:[3]}}]);
+  assert.equal(bodies.length,2);assert.deepEqual(bodies[1].changes,[{menu:'WORK_TIME',operation:'CREATE',settings:{revision:1,drafterRoles:['ADMIN','OPERATOR'],proxyRoles:['ADMIN','ACCOUNTANT'],...(mode==='SHARED'?{stages:[{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'}]}:{approverIds:[3]})}}]);
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Central leave approval settings passed: ko/en/vi desktop/mobile, shared condition/flow layout and cards, permission editor, existing policy, one top save and conflict draft retention.');
+ console.log('Central leave approval settings passed: ko/en/vi desktop/mobile, shared condition/flow layout and cards, inline drafter/proxy role selection, shared and legacy policies, one top save and conflict draft retention.');
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}
