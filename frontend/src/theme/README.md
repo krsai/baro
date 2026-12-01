@@ -241,6 +241,8 @@ Esc 닫기는 `AppDialog`와 업무 임시 Drawer의 `WorkspaceDialogRoot`가 �
 
 키 해석은 `utils/keyboardPolicy.mjs`, 경계·초기 포커스·다음 입력 이동은 `utils/formFocus.mjs`, 코드 매칭은 `utils/expenseLookup.mjs`, 검색 선택은 `LookupInput`/`LookupSearchDialog`/`SearchableSelect`가 담당한다. 네이티브 버튼의 Enter/Space와 체크박스의 Space를 상위 검색 핸들러가 중복 처리하지 않는다. 다중 검색 모달 안의 체크박스 Enter만 공통 전체 확정으로 처리하며 일반 체크박스의 동작은 유지한다. IME 조합 중 Enter와 keyCode 229, 수정키 조합, 이미 처리된 이벤트는 공통 명령으로 실행하지 않는다.
 
+직원 지정 결재선의 `ApprovalPersonSelect`는 사용자 요청에 따라 카드 안에서 여는 인라인 자동완성이다. 이름·사번·현지화된 보직을 검색하고 이름 아래 사번/보직을 표시한다. 후보 클릭 또는 방향키·Enter로 선택하며 Escape/blur는 미확정 검색어를 원래 선택으로 되돌린다. 중복 후보·disabled·실제 직원 ID·상단 저장 전 초안을 보존하며 보직/직급 규칙 편집에는 적용하지 않는다. 회귀는 `scripts/approval-person-select-browser.test.mjs`다.
+
 검색 결과 행을 마우스로 누르면 실제 행 포커스와 강조 후보를 일치시킨다. 단일 클릭은 탐색이고 Enter·선택 버튼·더블클릭이 확정이다. 행에서 방향키로 탐색하면 실제 포커스도 새 행으로 이동하며 검색 입력에서 탐색할 때는 입력 포커스를 유지한다. 선택 행과 우측 고정 작업 셀은 공통 선택 배경을 사용하고 마우스가 벗어나도 선택 상태의 배경을 유지한다.
 
 페이지는 DOM 순서로 입력 순서를 배치하고 필요한 경우 `data-initial-focus`만 선언한다. 양수 tabindex로 순서를 맞추거나 화면별 타이머/전역 검색으로 포커스를 빼앗지 않는다. 도메인 전용 단축키/특수 편집기는 명시적 경계와 실제 업무 콜백을 유지한다. 읽기 전용·숨김·비활성은 입력 순서에서 제외하며 모달은 내부에서 순환하고, 닫기는 미저장 확인·저장 중 제한을 따른다. 공통 회귀 검사는 `npm run test:keyboard-navigation`이다. 기존 화면 전체의 도메인 단축키 전환 완료를 의미하지 않는다.
