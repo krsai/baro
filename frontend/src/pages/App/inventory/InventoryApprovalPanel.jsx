@@ -1,3 +1,4 @@
+import ApprovalTranslations from '../../../components/ApprovalTranslations';
 import Dialog from '../../../components/AppDialog';
 import {inventoryEntryText} from '../../../constants/inventoryEntry';
 import {approvalDefaultsText} from '../../../constants/approvalDefaults';
@@ -61,7 +62,7 @@ export default function InventoryApprovalPanel({onChanged}){
   <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {row.quantity} {materialItemName(row.master.unit,languageCode)}</Typography>
   {row.userSnapshot&&<Typography variant="body2">{(inventoryEntryText[languageCode]||inventoryEntryText.en).user} ? {[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / ')}</Typography>}
   {row.purchaseSnapshot&&<Typography variant="body2">{t.purchase} · {row.purchaseSnapshot.managementNumber||row.purchaseSnapshot.requestId} / {row.purchaseSnapshot.line} · {row.purchaseSnapshot.description}</Typography>}
-  <ApprovalStageFlow drafter={row.drafter} stages={stagesFor(row.stages).map((stage,index)=>({...stage,status:stage.decision==='APPROVED'?'approved':stage.decision==='REJECTED'?'rejected':row.stages.some(item=>item.decision==='REJECTED')?'stopped':index===row.stages.findIndex(item=>!item.decision)?'pending':'waiting'}))} languageCode={languageCode} readOnly/>
+  <ApprovalTranslations kind="INVENTORY" id={row.id} sourceVersion={row} languageCode={languageCode}/><ApprovalStageFlow drafter={row.drafter} stages={stagesFor(row.stages).map((stage,index)=>({...stage,status:stage.decision==='APPROVED'?'approved':stage.decision==='REJECTED'?'rejected':row.stages.some(item=>item.decision==='REJECTED')?'stopped':index===row.stages.findIndex(item=>!item.decision)?'pending':'waiting'}))} languageCode={languageCode} readOnly/>
   {row.canDecide&&<Stack direction="row" spacing={1} justifyContent="flex-end"><Button disabled={busy||Boolean(pending.current)} onClick={()=>decide(row,'REJECTED')}>{t.reject}</Button><Button variant="contained" disabled={busy||Boolean(pending.current)} onClick={()=>decide(row,'APPROVED')}>{t.approve}</Button></Stack>}
  </Stack></Paper>)}</Stack>;
 }

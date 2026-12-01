@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {PGlite} from '@electric-sql/pglite';
+import {approvalTranslationFixture} from './helpers/approval-translation-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {claimRemark,completeRemark,validateRemarkTranslations,registerLocalAiWorkerRoutes,registerLocalAiRemarkRoutes}=require('../backend/dist/services/localAiRemarks');
 const express=require('../backend/node_modules/express');
@@ -30,12 +31,14 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec('BEGIN;'+globalSql+'ROLLBACK;');
   assert.equal((await pg.query(`SELECT to_regclass('"SystemLocalAiConnection"') AS name`)).rows[0].name,null);
   await pg.exec(globalSql);await pg.exec(globalSql);
+  await pg.exec(approvalTranslationFixture);
+  await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261201060000_all_approval_translations/migration.sql',import.meta.url),'utf8'));
   // No connection means new documents do not create work or touch existing remarks.
-  await pg.exec(`INSERT INTO "ExpenseRequest" VALUES(1,1,'Before activation');`);
+  await pg.exec(`INSERT INTO "ExpenseRequest"(id,"orgId",remark) VALUES(1,1,'Before activation');`);
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark"')).rows.length,0);
   const token='a'.repeat(64),hash=createHash('sha256').update(token).digest('hex');
   await pg.query('INSERT INTO "SystemLocalAiConnection"(id,"tokenHash") VALUES(1,$1)',[hash]);
-  await pg.exec(`INSERT INTO "ExpenseRequest" VALUES(2,1,'운임 USD 100\nABC-123'),(3,2,'Company two');
+  await pg.exec(`INSERT INTO "ExpenseRequest"(id,"orgId",remark) VALUES(2,1,'운임 USD 100\nABC-123'),(3,2,'Company two');
    INSERT INTO "Invoice" VALUES('inv',1,'{"fields":{"notes":"Invoice original"}}');
    INSERT INTO "BankLedgerDocument" VALUES('bank',1,'Bank original');`);
   const jobs=(await pg.query('SELECT * FROM "LocalAiRemark" ORDER BY "expenseRequestId" NULLS LAST')).rows;
@@ -59,7 +62,7 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await assert.rejects(completeRemark(db,1,revised.id,{leaseToken:revised.leaseToken,model:'test',translations}),e=>e.status===409);
   await completeRemark(db,1,retried.id,{leaseToken:retried.leaseToken,errorCode:'TRANSLATION_FAILED',model:'test'});
   assert.equal((await pg.query('SELECT status FROM "LocalAiRemark" WHERE id=$1',[retried.id])).rows[0].status,'FAILED');
-  await pg.exec('BEGIN; INSERT INTO "ExpenseRequest" VALUES(99,1,\'Rollback\'); ROLLBACK;');
+  await pg.exec('BEGIN; INSERT INTO "ExpenseRequest"(id,"orgId",remark) VALUES(99,1,\'Rollback\'); ROLLBACK;');
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "expenseRequestId"=99')).rows.length,0);
   // Exercise real HTTP machine authentication: no company id supplied by the worker is trusted.
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
@@ -89,7 +92,7 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    assert.equal((await call(token)).status,401);
    await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=true WHERE id=1; UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');
    assert.equal((await call(token)).status,200);
-   await pg.exec(`INSERT INTO "Organization" VALUES(3,'MANUFACTURER');INSERT INTO "ExpenseRequest" VALUES(31,3,'New SaaS company');INSERT INTO "ChangeApprovalRequest" VALUES('change-3',3,'Sai Giao Dich','EXPENSE');`);
+   await pg.exec(`INSERT INTO "Organization" VALUES(3,'MANUFACTURER');INSERT INTO "ExpenseRequest"(id,"orgId",remark) VALUES(31,3,'New SaaS company');INSERT INTO "ChangeApprovalRequest" VALUES('change-3',3,'Sai Giao Dich','EXPENSE');`);
    const reason=(await pg.query('SELECT * FROM "LocalAiRemark" WHERE "changeRequestId"=\'change-3\'')).rows[0];assert.equal(reason.orgId,3);assert.equal(reason.sourceText,'Sai Giao Dich');
    assert.equal((await fetch(base+'/local-ai/remarks/CHANGE_REQUEST/change-3')).status,404);
    await assert.rejects(pg.query(`INSERT INTO "LocalAiRemark"("orgId","changeRequestId","sourceText","sourceHash") VALUES(1,'change-3','x',md5('x'))`));

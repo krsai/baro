@@ -4,6 +4,7 @@ import path from 'node:path';
 import {createHttpError} from '../utils/http';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 import {approvalReviewDetail} from './approvalReview';
+import {approvalTranslationTargets,authorizeApprovalTranslation,readApprovalTranslations} from './approvalTranslations';
 
 export const remarkTargets:any={EXPENSE:{column:'expenseRequestId',feature:'OUTSOURCING_RECORD'},INVOICE:{column:'invoiceId',feature:'INVOICE'},BANK_LEDGER:{column:'ledgerDocumentId',feature:'BANK_LEDGER'},CHANGE_REQUEST:{column:'changeRequestId',feature:null}};
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
@@ -13,7 +14,7 @@ export function validateRemarkTranslations(value:any){
 }
 export async function remarkFeatureAccess(db:any,gates:any,orgId:number,actorId:number,feature:string){
  const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});
- if(!employee||!['ADMIN','ACCOUNTANT','OPERATOR'].includes(employee.orgRole))throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
+ if(!employee||!(feature==='WORK_TIME'?['ADMIN','ACCOUNTANT','OPERATOR','WORKER']:['ADMIN','ACCOUNTANT','OPERATOR']).includes(employee.orgRole))throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
  await remarkCompanyAccess(db,gates,orgId,feature,employee.orgRole);
  return employee;
 }
@@ -48,10 +49,10 @@ export async function claimRemark(db:any,orgId:number|null,features:string[]){
  const rows=await db.$queryRawUnsafe(`WITH candidate AS (
  SELECT id FROM "LocalAiRemark" WHERE "orgId" IS NOT DISTINCT FROM $1::integer AND attempts<5
  AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP))
- AND ("testKey" IS NOT NULL OR ($3 AND "expenseRequestId" IS NOT NULL) OR ($4 AND "invoiceId" IS NOT NULL) OR ($5 AND "ledgerDocumentId" IS NOT NULL) OR EXISTS(SELECT 1 FROM "ChangeApprovalRequest" cr WHERE cr.id="LocalAiRemark"."changeRequestId" AND (($3 AND cr.menu='EXPENSE') OR ($4 AND cr.menu='INVOICE') OR ($5 AND cr.menu='BANK_LEDGER'))))
+ AND ("testKey" IS NOT NULL OR ($3 AND ("expenseRequestId" IS NOT NULL OR "expenseDeletionRequestId" IS NOT NULL)) OR ($4 AND "invoiceId" IS NOT NULL) OR ($5 AND "ledgerDocumentId" IS NOT NULL) OR ($6 AND "workTimeRequestId" IS NOT NULL) OR ($7 AND "inventoryRequestId" IS NOT NULL) OR ($8 AND "materialRequestId" IS NOT NULL) OR EXISTS(SELECT 1 FROM "ChangeApprovalRequest" cr WHERE cr.id="LocalAiRemark"."changeRequestId" AND (($3 AND cr.menu='EXPENSE') OR ($4 AND cr.menu='INVOICE') OR ($5 AND cr.menu='BANK_LEDGER'))))
  ORDER BY "createdAt",id FOR UPDATE SKIP LOCKED LIMIT 1)
  UPDATE "LocalAiRemark" r SET status='PROCESSING',attempts=attempts+1,"leaseToken"=$2,"leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes',"errorCode"=NULL
- FROM candidate c WHERE r.id=c.id RETURNING r.*`,orgId,lease,features.includes('OUTSOURCING_RECORD'),features.includes('INVOICE'),features.includes('BANK_LEDGER'));
+ FROM candidate c WHERE r.id=c.id RETURNING r.*`,orgId,lease,features.includes('OUTSOURCING_RECORD'),features.includes('INVOICE'),features.includes('BANK_LEDGER'),features.includes('WORK_TIME'),features.includes('INVENTORY_MOVEMENTS'),features.includes('INVENTORY_MATERIALS'));
  return rows[0]||null;
 }
 export async function completeRemark(db:any,orgId:number|null,id:string,body:any){
@@ -89,7 +90,7 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
    const companies=await db.$queryRawUnsafe(`SELECT "orgId" FROM "LocalAiRemark" WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
    for(const company of companies){
     const features:string[]=[];
-    for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER'])try{await remarkCompanyAccess(db,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
+    for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','WORK_TIME','INVENTORY_MOVEMENTS','INVENTORY_MATERIALS'])try{await remarkCompanyAccess(db,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
     if(features.length)job=await claimRemark(db,company.orgId,features);
     if(job)break;
    }
@@ -101,7 +102,7 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   const [row]=await db.$queryRawUnsafe(`SELECT * FROM "LocalAiRemark" WHERE id=$1`,req.params.id);
   if(!row)throw createHttpError(404,'LOCAL_AI_JOB_NOT_FOUND');
   if(!row.testKey){
-   const feature=row.changeRequestId?await changeFeature(db,row.orgId,row.changeRequestId):row.expenseRequestId!=null?'OUTSOURCING_RECORD':row.invoiceId?'INVOICE':'BANK_LEDGER';
+   const feature=row.changeRequestId?await changeFeature(db,row.orgId,row.changeRequestId):row.workTimeRequestId?'WORK_TIME':row.inventoryRequestId?'INVENTORY_MOVEMENTS':row.materialRequestId?'INVENTORY_MATERIALS':row.expenseDeletionRequestId||row.expenseRequestId!=null?'OUTSOURCING_RECORD':row.invoiceId?'INVOICE':'BANK_LEDGER';
    if(!feature)throw createHttpError(403,'LOCAL_AI_ACCESS_DENIED');
    await remarkCompanyAccess(db,gates,row.orgId,feature);
   }
@@ -110,6 +111,17 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
 }
 export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  const admin=(req:any,res:any)=>gates.requireSystemAdmin(req,res);
+ app.get('/local-ai/approval-texts/:kind/:id',async(req:any,res:any)=>{
+  const {kind,id}=req.params,target=approvalTranslationTargets[kind];
+  if(!target||!id||id.length>128||kind==='EXPENSE_REQUEST'&&!/^[1-9]\d{0,8}$/.test(id))throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
+  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:kind==='WORK_TIME'?['ADMIN','ACCOUNTANT','OPERATOR','WORKER']:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return;
+  const orgId=ctx.organization.id,actorId=gates.actorId();
+  const feature=kind==='CHANGE_APPROVAL'?await changeFeature(db,orgId,id):target.feature;
+  if(!feature)throw createHttpError(404,'LOCAL_AI_DOCUMENT_NOT_FOUND');
+  await remarkFeatureAccess(db,gates,orgId,actorId,feature);
+  await authorizeApprovalTranslation(db,orgId,actorId,kind,id);
+  res.setHeader('Cache-Control','no-store');res.json({rows:await readApprovalTranslations(db,orgId,kind,id)});
+ });
  app.get('/local-ai/connection',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);

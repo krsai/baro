@@ -171,6 +171,7 @@
     "realign:time-model": "node backend/scripts/reset-to-baseline.js time-model",
     "check:encoding": "node scripts/collect-logs.mjs --check && node scripts/check-encoding.mjs && node --test scripts/check-encoding.test.mjs",
     "check:i18n": "node scripts/check-ui-message-keys.mjs",
+    "test:approval-translations": "npm --prefix backend run build && node --test scripts/local-ai-remarks.test.mjs scripts/all-approval-translations.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/all-approval-translations-browser.test.mjs && node scripts/local-ai-remarks-browser.test.mjs",
     "check:ui-notices": "node scripts/check-ui-notices.mjs",
     "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs",
     "test:ui-consistency": "node scripts/ui-consistency.test.mjs && node scripts/ui-status-browser.test.mjs",

@@ -1,3 +1,4 @@
+import ApprovalTranslations from '../../components/ApprovalTranslations';
 import LocalizedDateField from '../../components/LocalizedDateField';
 import Dialog from '../../components/AppDialog';
 import TableStatusRow from '../../components/TableStatusRow';
@@ -103,7 +104,7 @@ function CompanyRequests({orgId}){
    {detail.kind==='SICK'&&<><Typography>{detail.policy?.medicalCertificate?.patientName} · {detail.policy?.medicalCertificate?.hospital} · {detail.policy?.medicalCertificate?.issuedDate}</Typography><DocumentEvidenceFiles orgId={orgId} purpose="SICK_LEAVE" title={t.certificate} attachmentOnly value={detail.files||[]} languageCode={languageCode}/></>}
    {detail.policy?.shortageRequested&&<Typography>{t.shortageApproval}</Typography>}
    {detail.payrollLocked&&<Alert severity="warning">{t.locked}</Alert>}
-   <ApprovalStageFlow drafter={detail.drafter} stages={leaveApprovalStages(detail)} languageCode={languageCode} readOnly/>
+   <ApprovalTranslations kind="WORK_TIME" id={detail.id} sourceVersion={detail} languageCode={languageCode}/><ApprovalStageFlow drafter={detail.drafter} stages={leaveApprovalStages(detail)} languageCode={languageCode} readOnly/>
    {detail.decisions.map(d=><Typography key={d.id}>{detail.steps.find(s=>s.position===d.position)?.employee.name} · {t[d.decision]} · {d.createdAt.slice(0,10)} {d.reason}</Typography>)}
    {detail.canDecide&&detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<FormControlLabel label={t.certificateReview} control={<Checkbox checked={certificateReviewed} disabled={busy} onChange={(_,checked)=>setCertificateReviewed(checked)}/>}/>}
    {detail.canDecide&&<><TextField label={t.reason} multiline value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} disabled={busy} inputProps={{maxLength:1000}}/>{detail.requestedMinutes!=null&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<TextField required type="number" label={t.minutes} value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy} inputProps={{min:1,max:detail.requestedMinutes}}/>}</>}

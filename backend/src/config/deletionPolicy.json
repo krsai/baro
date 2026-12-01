@@ -44,6 +44,7 @@
     "CustomerSalesPriceList"
   ],
   "delegated": {
+    "LocalAiRemark": "Retained original text and translations; tenant/approval FK restrictions and local AI history guard",
     "FreightQuotation": "Retained originals and confirmed snapshots; quotation SQL guard",
     "FreightQuotationParty": "Retained real party FK history; quotation SQL guard",
     "FreightQuotationEvent": "Immutable quotation audit; quotation SQL guard",
