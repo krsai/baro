@@ -13,6 +13,7 @@
 ## 현재 구현 구조와 유지할 기준
 
 - 결재선에 회계 담당자를 필수로 요구하지 않는다. 청구서·비용 등 공통 설정은 관리자만 지정할 수 있으며 실제 설정한 단계의 적격 결재자·회사·권한·자기 결재 방지는 유지한다. 기존 결재 snapshot은 재작성하지 않는다.
+- 최종 관리자 지정 직급 이상의 ACTIVE 관리자가 실제로 없으면 같은 회사·활성 직급 체계에서 현재 최상위 직급의 관리자가 대결한다. 기존 정확 일치 설정도 새 신청에서는 이 공석 해석을 사용한다. 원래 설정 직급/revision을 낮춰 저장하지 않으며 적격 관리자 입사·복귀 후 새 신청은 원래 직급 기준으로 자동 복귀한다. 기안자·선택자 제외로 생긴 빈 후보를 공석으로 취급하지 않으며 관리자 자체가 없으면 차단한다. 기존 진행·완료 결재 snapshot과 대결 감사는 보존한다.
 
 - 동일 기능·경로의 공통 메뉴는 업종과 관계없이 같은 공통 명칭을 사용한다. 거래처는 봉제/물류 모두 `menu.partners`의 ‘거래처’이며 업종별 재명명으로 사이드바·페이지 제목·접근 권한 표를 다르게 만들지 않는다. 제공 메뉴·권한·실제 업무가 다른 항목은 기존 도메인 구분을 유지한다.
 - 결재선 조회는 공통 `ApprovalLineSummary`의 단계명·대상·상태 요약을 사용한다. `ApprovalStageFlow`의 `readOnly`도 같은 요약으로 연결하며 비활성 입력칸을 조회 디자인으로 사용하지 않는다. 정책의 역할/직급/순서 설정은 `ApprovalRuleEditor`·`ApprovalRoleGradeStages`·`WorkTimeApprovalSettings`, 문서의 실제 결재자 선택은 `ApprovalStageFlow`·`ApprovalStagePerson`·`ApprovalPersonSelect`를 재사용한다. 선택 잠금 `disabled`와 조회 `readOnly`를 구별하고 기존 결재 FK·후보 제한·snapshot·저장 보호를 유지한다. 회귀 진입점은 `node scripts/approval-display-contract-browser.test.mjs`다.

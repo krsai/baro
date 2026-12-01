@@ -24,6 +24,27 @@ async function lowestDrafter(db,s,role='ACCOUNTANT'){
  return db.employee.create({data:{orgId,name:'Trainee drafter',orgRole:role,status:'ACTIVE',gradeId:grade.id}});
 }
 
+test('legacy final administrator falls back to the highest active lower grade and restores after hiring without changing policy',async()=>{
+ const f=await changeApprovalFixture({registration:true});try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+  const {resolveApprovalRules}=require('../backend/dist/services/approvalRules');
+  const {Prisma}=require('../backend/node_modules/@prisma/client');
+  await db.employee.update({where:{id:s.people.admin.id},data:{gradeId:s.people.junior.gradeId}});
+  const config={version:2,kind:'EXPENSE',rules:[{id:'final-admin',name:'Final administrator',drafterRole:'ALL',drafterGradeId:null,currency:'USD',min:'0',max:null,stages:[{role:'ADMIN',gradeId:s.people.senior.gradeId,gradeMatch:'EXACT'}]}]};
+  const original=JSON.stringify(config),drafter=s.people.junior;
+  const resolve=()=>resolveApprovalRules(db,org,drafter,new Map([['USD',new Prisma.Decimal('10')]]),config,{},true);
+  const fallback=await resolve();assert.equal(fallback.complete,true);assert.deepEqual(fallback.ids,[s.people.admin.id]);
+  assert.equal(fallback.policy.vacancy.requestedGradeId,s.people.senior.gradeId);assert.equal(fallback.policy.vacancy.effectiveGradeId,s.people.junior.gradeId);
+  const hire=await db.employee.create({data:{orgId:org,name:'New senior administrator',status:'ACTIVE',orgRole:'ADMIN',gradeId:s.people.lead.gradeId}});
+  const restored=await resolve();assert.equal(restored.complete,true);assert.deepEqual(restored.ids,[hire.id]);assert.equal(restored.policy.vacancy,undefined);
+  await db.employee.update({where:{id:hire.id},data:{status:'SUSPENDED'}});
+  assert.deepEqual((await resolve()).ids,[s.people.admin.id]);
+  await db.employee.update({where:{id:s.people.admin.id},data:{status:'SUSPENDED'}});
+  assert.equal((await resolve()).complete,false,'no active administrator must still block approval');
+  assert.equal(JSON.stringify(config),original);assert.deepEqual(fallback.ids,[s.people.admin.id],'previously resolved snapshots remain unchanged');
+ }finally{await f.close();}
+});
+
 test('expense requests by an accountant escalate and skip vacant intermediate grades while retaining administrator approval',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;

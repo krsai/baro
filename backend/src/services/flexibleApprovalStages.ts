@@ -18,6 +18,12 @@ export async function hasApprovalGradeVacancy(db:any,orgId:number,ordered:any[])
   if(!people.length){
    const higher=await (db.authorityEmployee||db.employee).findMany({where:{orgId,status:'ACTIVE',orgRole:stage.role,grade:{orgId,setId:grade.setId,sortOrder:{gt:grade.sortOrder},isActive:true,set:{isActive:true}}},select:{id:true}});
    if(higher.length||maySkip)return true;
+   // Legacy final administrator grades also use the live roster fallback.
+   // Do not persist the lower grade: a later hire restores the original rule.
+   if(index===ordered.length-1&&stage.role==='ADMIN'){
+    const lower=await (db.authorityEmployee||db.employee).findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN',grade:{orgId,setId:grade.setId,sortOrder:{lt:grade.sortOrder},isActive:true,set:{isActive:true}}},select:{id:true}});
+    if(lower.length)return true;
+   }
   }
  }
  return false;
