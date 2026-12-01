@@ -17,7 +17,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-work-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS'])for(const theme of process.argv.includes('--inline-bl-only')?['standard','compact']:[null]){
+ for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS'])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only'))?['standard','compact']:[null]){
   if(process.argv.includes('--inline-smoke')&&(lang!=='ko'||width!==1440))continue;
   if((process.argv.includes('--info-layout-only')||process.argv.includes('--numeric-only')||process.argv.includes('--close-ui-only')||process.argv.includes('--empty-bl-only')||process.argv.includes('--inline-bl-only')||process.argv.includes('--multi-bl-only'))&&mode!=='FCL')continue;
   if(process.argv.includes('--shared-sr-only')&&mode!=='FCL')continue;
@@ -36,7 +36,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification(message,severity){window.notices=[...(window.notices||[]),{message,severity}];},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},markTabChanged(){},clearTabChanged(){},navigateToPath(){}};export const useAppActions=()=>a;'}));
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:0,entries:[{acronym:'MBL'},{acronym:'HBL'},{acronym:'AR'},{acronym:'AP'}]}}));
   const customer={id:11,name:'CUSTOMER'},job={id:'job1',number:'JOB-000001',createdAt:'2026-11-25T04:00:00Z',orgId:7,mode:['FCL','LCL'].includes(mode)?'SEA':'AIR',service:mode==='EXPRESS'?'EXPRESS':'GENERAL',receiptStatus:'ACCEPTED',status:'DRAFT',version:1,bills:[],documents:[],data:{customer,shipmentType:mode,shipper:'SENDER\nSender Address',consignee:'BUYER\nBuyer Address',notify:'NOTIFY',origin:'Origin Address',destination:'Destination Address',originPortCode:'VNHPH',destinationPortCode:'KRINC',cargo:'Garment',marks:'PRESERVE MARKS',placeOfReceipt:'PRESERVE RECEIPT',placeOfDelivery:'PRESERVE DELIVERY',incoterms:'CIF',freightTerms:'Prepaid',quantity:'99',cbm:'88',weightKg:'120',unit:'PKG',containers:mode==='FCL'?[{size:'20',type:'DC',count:'1'}]:[],packages:mode==='FCL'?[]:[{quantity:'3',lengthM:'0.1',widthM:'0.2',heightM:'0.3'}]}},original=structuredClone(job.data);
-  if(process.argv.includes('--shared-sr-only')){job.customerId=11;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
+  if(process.argv.includes('--shared-sr-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
   if(process.argv.includes('--multi-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
@@ -46,7 +46,7 @@ try{
   const outputWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'}];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;
+   if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'}];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
    else if(process.argv.includes('--inline-bl-only')&&key==='transport-jobs/job1/documents'){
     const body=req.postDataJSON();outputWrites.push(body);if(outputWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const bill=job.bills.find(row=>row.id===body.billId);json={id:'output-1',number:'HOUSE_DRAFT-OUTPUT',kind:'HOUSE_DRAFT',sourceVersion:job.version,snapshot:{layout:'bill-form-v3',issuer:{name:'DEX LOGIS'},source:{mode:'SEA',bill:{id:bill.id,number:bill.number,kind:bill.kind,issuer:bill.issuer},data:structuredClone(bill.data)}}};
    }
@@ -64,10 +64,12 @@ try{
    await page.getByRole('button',{name:opView(),exact:true}).click();
    function opView(){return t.viewSr+' \u00b7 '+job.number;}
    const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:t.editSr,exact:true}).click();
-   const sr=dialog.getByTestId('shipping-operations-form');await sr.waitFor();await sr.locator('[name=cargo]').fill('SR Changed Cargo');
+   const sr=dialog.getByTestId('shipping-detail-form');await sr.waitFor();await sr.getByLabel((await import('../frontend/src/constants/freightJobEditor.js')).freightJobEditorText[lang].cargo,{exact:true}).fill('SR Changed Cargo');
+   const sliders=sr.getByRole('slider');assert.equal(await sliders.count(),2);await sliders.first().focus();await sliders.first().press('ArrowRight');assert.equal(await sr.locator('[data-route-node=ORIGIN_DOOR]').isDisabled(),true);
+   const stop=sr.locator('[data-route-node=DESTINATION_DOOR]');if(width===390)await stop.tap();else await stop.click();const address=page.getByTestId('route-address-dialog');await address.waitFor();await address.getByRole('button',{name:(await import('../frontend/src/constants/shippingEditor.js')).shippingEditorText[lang].close,exact:true}).click();
    const count=sr.locator('[data-container-row] input').first();await count.fill('3');assert.equal(writes.length,0);
    await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>window.notices?.some(n=>n.severity==='success'));
-   assert.equal(writes.length,1);assert.deepEqual(writes[0].fields,{cargo:'SR Changed Cargo',containers:[{size:'20',type:'DC',count:'3'}]});assert.equal(job.requestSnapshot.data.cargo,'SR Changed Cargo');
+   assert.equal(writes.length,1);assert.equal(writes[0].data.cargo,'SR Changed Cargo');assert.deepEqual(writes[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(writes[0].data.workScope,{start:'ORIGIN_TERMINAL',end:'DESTINATION_DOOR'});assert.equal(job.requestSnapshot.data.cargo,'SR Changed Cargo');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await dialog.getByRole('button',{name:t.close,exact:true}).click();console.log('PASS current SR shared cargo/containers edit and save',lang,width);await page.close();continue;
   }
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});

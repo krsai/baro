@@ -5717,3 +5717,5 @@ runtime 조회값:
 - 공통 API의 비동기 요청은 시작한 회사/사용자와 로그인 세대를 유지한다. 회사·사용자 변경과 로그아웃은 `requestContextRevision`을 증가시키며 사전 로딩/요청 큐 대기/세션 조회/401 갱신 후 실제 전송 전에 이전 요청을 499 취소로 종료한다. 같은 회사·사용자의 정상 토큰 갱신은 유지한다. 이전 로그인에서 늦게 완료된 세션 갱신이 현재 token/email/org 조합을 덮어쓰지 않게 검증한다. 이미 전송·성공한 요청을 다른 회사로 재전송하지 않고 갱신 이벤트는 실제 전송한 회사, fallback updater는 요청을 시작한 사용자 기준으로 기록한다. 서버의 현재 회사/직원/feature 검사를 대체하거나 우회하지 않는다. 회귀 진입점은 api-cache-races.test.mjs 및 auth-company-handoff-browser.test.mjs다.
 
 - 최신 사용자 정정: 기존 오류 의심과 알림의 검토 항목은 관리자 전용 검토 필요로 통합한다. 내부 suspected-errors ID와 개인 배치를 보존하며 기존 분류보다 이 정책을 우선한다. 확인은 개인 브라우저에 만료 없이 저장하고 제목 행에서 미확인/확인됨/전체로 필터한다. 원본은 변경하지 않는다. 업무 요청 등록은 + 하나로 열고 폼 안에서 Task 여부를 선택한다.
+
+- SR 보기의 SR 수정은 공통 `FreightJobEditor`와 기존 운송건 PUT 저장을 재사용하여 구간 범위·지점 주소·항만을 편집한다. 운송 업무용 `ShippingOperations`로 대체하지 않는다. 초안·저장 중·결과 불명 상태를 모달 닫기 보호에 전달하며 회사/소유권·revision·공유 whitelist·발행 snapshot 보호를 유지한다. 회귀는 `node scripts/shipping-work-layout-browser.test.mjs --shared-sr-only`다.
