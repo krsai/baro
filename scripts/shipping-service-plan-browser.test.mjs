@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {existsSync,writeFileSync,unlinkSync,mkdirSync} from 'node:fs';
+import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 import {servicePlanText} from '../frontend/src/constants/shippingServicePlan.js';
 const base='shipping-service-plan-test',port=43573;
@@ -21,13 +21,30 @@ try{
   await page.route('**/text-acronyms*',r=>r.fulfill({json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:90000});
   const panel=page.getByTestId('freight-route-scope');await panel.waitFor();
+  const slider=panel.locator('.MuiSlider-root');
+  await slider.scrollIntoViewIfNeeded();
+  const rail=await slider.locator('.MuiSlider-rail').boundingBox();
+  const y=rail.y+rail.height/2;
+  const drag=async(from,to)=>{
+   const x=i=>rail.x+rail.width*i/4;
+   if(touch){
+    const client=await page.context().newCDPSession(page);
+    for(const [type,points] of [['touchStart',[{x:x(from),y}]],['touchMove',[{x:x(to),y}]],['touchEnd',[]]])await client.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+    await client.detach();
+   }else{await page.mouse.move(x(from),y);await page.mouse.down();await page.mouse.move(x(to),y,{steps:6});await page.mouse.up();}
+  };
+  await drag(1,0);assert.equal(await panel.getByRole('slider').first().inputValue(),'0');
+  await drag(0,1);assert.equal(await panel.getByRole('slider').first().inputValue(),'1');
+  await panel.getByRole('slider').last().press('ArrowRight');
+  assert.equal(await panel.getByRole('slider').last().inputValue(),'4');
+  await panel.getByRole('slider').last().press('ArrowLeft');
   const destination=panel.locator('[data-route-node=DESTINATION_TERMINAL]').locator('..');
   const choose=async(control,index)=>{if(touch)await control.tap();else await control.click();await page.getByRole('option').nth(index).click();};
   await destination.locator('summary').click();
   await choose(destination.getByRole('combobox').nth(0),1);
   await choose(destination.getByRole('combobox').nth(1),2);
   await choose(destination.getByRole('combobox').nth(2),2);
-  await choose(destination.getByRole('combobox').nth(3),2);
+
   await panel.getByRole('checkbox').check();
   await panel.getByRole('textbox').fill('Haiphong Packing Center');
   await page.getByRole('combobox',{name:'Incoterms',exact:true}).click();
@@ -35,13 +52,9 @@ try{
   await page.getByRole('button',{name:lang==='ko'?'저장':lang==='vi'?'Lưu':'Save',exact:true}).click();
   await page.waitForFunction(()=>!!window.saved);
   const {data}=await page.evaluate(()=>window.saved);
-  assert.deepEqual(data.workScope,{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',destinationFacility:'CFS',destinationFees:'INCLUDED',destinationCustoms:'EXCLUDED',destinationPayer:'BUYER',packing:true,packingPlace:'Haiphong Packing Center'});
+  assert.deepEqual(data.workScope,{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',destinationFacility:'CFS',destinationFees:'INCLUDED',destinationCustoms:'EXCLUDED',packing:true,packingPlace:'Haiphong Packing Center'});
   assert.equal(data.incoterms,'CIF');
   assert.equal(await page.locator('.MuiDialog-paper').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);assert.deepEqual(errors,[]);
-  if(theme==='standard'&&lang==='ko'){
-   mkdirSync('logs',{recursive:true});await page.setViewportSize({width:touch?390:1440,height:touch?4200:2400});await panel.scrollIntoViewIfNeeded();await page.getByTestId('freight-route-scope').locator('..').screenshot({path:touch?'logs/shipping-service-plan-mobile.png':'logs/shipping-service-plan-review.png'});
-
-  }
   console.log('PASS service plan',theme,lang,touch?'touch':'mouse');await page.close();
  }
 }finally{await browser?.close();server.kill();for(const ext of ['html','jsx'])if(existsSync(`frontend/${base}.${ext}`))unlinkSync(`frontend/${base}.${ext}`);}
