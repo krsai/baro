@@ -39,6 +39,7 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
     jsonb_build_object('id',e.id,'name',e.name,'orgRole',e."orgRole",'gradeId',e."gradeId",'grade',(SELECT jsonb_build_object('id',g.id,'name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") FROM "EmployeeGrade" g WHERE g.id=e."gradeId" AND g."orgId"=e."orgId")) AS drafter,
     (SELECT jsonb_agg(jsonb_build_object('employeeId',s."employeeId",'name',s."employeeName",'decision',s.decision) ORDER BY s.position) FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id) AS stages,
     ((SELECT s."employeeId" FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id AND s.decision IS NULL ORDER BY s.position LIMIT 1)=${scope.actorId}
+      AND NOT EXISTS(SELECT 1 FROM "Employee" participant WHERE participant.id=${scope.actorId} AND participant."orgId"=${scope.orgId} AND participant."approvalExcluded")
       AND NOT (r.operation='CREATE' AND EXISTS(SELECT 1 FROM "InventoryApprovalRequest" deletion WHERE deletion."movementId"=r."movementId" AND deletion.operation='DELETE' AND deletion.status='PENDING'))) AS "canDecide"
    FROM "InventoryApprovalRequest" r JOIN "InventoryMovement" m ON m.id=r."movementId" AND m."orgId"=r."orgId"
    JOIN "InventoryVariant" v ON v.id=m."variantId" JOIN "MaterialItem" i ON i.id=v."masterId" JOIN "Employee" e ON e.id=r."drafterId" AND e."orgId"=r."orgId"

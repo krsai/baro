@@ -1,3 +1,4 @@
+import {approvalParticipant} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {invoiceByManagementNumber} from './documentNumber';
@@ -27,7 +28,7 @@ import {postLedgerSettlementBatch,validateLedgerMoney,ledgerScale4} from './bank
 const fail=(code:string,status=409):never=>{throw createHttpError(status,code);};
 const json=(v:any)=>JSON.parse(JSON.stringify(v));
 const digest=(v:any)=>createHash('sha256').update(JSON.stringify(json(v))).digest('hex');
-const person={orgId:true,id:true,name:true,orgRole:true,gradeId:true,status:true,grade:{select:{id:true,name:true,nameKo:true,nameEn:true,nameVi:true,sortOrder:true,setId:true,isActive:true,set:{select:{isActive:true}}}}};
+const person={approvalExcluded:true,orgId:true,id:true,name:true,orgRole:true,gradeId:true,status:true,grade:{select:{id:true,name:true,nameKo:true,nameEn:true,nameVi:true,sortOrder:true,setId:true,isActive:true,set:{select:{isActive:true}}}}};
 async function source(db:any,orgId:number,input:any,lock=false):Promise<any>{
  const menu=String(input.menu),operation=String(input.operation),kind=String(input.sourceKind||'request'),id=String(input.sourceId||'');
  approvalActionKey(orgId,menu,operation);if(!/^[-\w]{1,100}$/.test(id))fail('CHANGE_INVALID_SOURCE',400);
@@ -201,7 +202,7 @@ async function decideChangeApprovalTx(tx:any,db:any,orgId:number,actorId:number,
  const reason=typeof body.reason==='string'?body.reason.trim():'';
   let row=await tx.changeApprovalRequest.findFirst({where:{id,orgId}});if(!row)fail('CHANGE_NOT_FOUND',404);
   await tx.$queryRawUnsafe('SELECT id FROM "ChangeApprovalRequest" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',id,orgId);row=await tx.changeApprovalRequest.findFirst({where:{id,orgId}});
-  const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},include:{grade:{include:{set:true}}}});if(!actor||row.requestedByEmployeeId===actorId&&!(automatic&&row.policy.autoApproved&&row.policy.exemptionReason==='FINAL_DRAFTER')&&!(row.menu==='EXPENSE'&&row.operation==='DELETE'&&row.policy.highestSelfDeletion===true&&await isHighestCompanyApprover(tx,orgId,actor)))fail('CHANGE_APPROVER_REQUIRED',403);
+  const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},include:{grade:{include:{set:true}}}});if(!actor||actor.approvalExcluded===true||row.requestedByEmployeeId===actorId&&!(automatic&&row.policy.autoApproved&&row.policy.exemptionReason==='FINAL_DRAFTER')&&!(row.menu==='EXPENSE'&&row.operation==='DELETE'&&row.policy.highestSelfDeletion===true&&await isHighestCompanyApprover(tx,orgId,actor)))fail('CHANGE_APPROVER_REQUIRED',403);
   const decisions=await tx.changeApprovalDecision.findMany({where:{requestId:id,orgId},orderBy:{position:'asc'}});
   if(row.status!=='PENDING'){const old=[...decisions].reverse().find((d:any)=>(d.actingEmployeeId||d.employeeId)===actorId);if(old?.decision===body.decision&&(old.reason||'')===reason)return row;fail('CHANGE_ALREADY_DECIDED');}
   const next=row.policy.resolvedStages[decisions.length];const delegated=!!next&&!(row.menu==='EXPENSE'&&row.operation==='DELETE')&&await approvalDelegate(tx,orgId,row.requestedByEmployeeId,next.employeeId,actorId);if(!next||!delegated&&(next.employeeId!==actorId||next.role!==actor.orgRole||next.gradeId!=null&&(next.gradeId!==actor.gradeId||!actor.grade?.isActive||!actor.grade?.set?.isActive)))fail('CHANGE_APPROVER_REQUIRED',403);
@@ -219,13 +220,14 @@ async function decideChangeApprovalTx(tx:any,db:any,orgId:number,actorId:number,
   await tx.changeApprovalRequest.update({where:{id},data:{result}});return {...row,result};
 }
 export async function listChangeApprovals(db:any,orgId:number,actorId:number){
+ const participant=await approvalParticipant(db,orgId,actorId);
  const delegatedIds=await delegatedChangeIds(db,orgId,actorId);
  const rows=await db.changeApprovalRequest.findMany({where:{orgId,status:'PENDING',OR:[{id:{in:delegatedIds}},{requestedByEmployeeId:actorId},{policy:{path:['resolvedStages'],array_contains:[{employeeId:actorId}]}}]},orderBy:{createdAt:'asc'},take:200});
  const highestSelf=rows.some((row:any)=>row.requestedByEmployeeId===actorId&&row.policy.highestSelfDeletion===true)?await isHighestCompanyApprover(db,orgId,await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},select:person})):false;
  const decisions=rows.length?await db.changeApprovalDecision.findMany({where:{orgId,requestId:{in:rows.map((r:any)=>r.id)}},orderBy:{position:'asc'}}):[];
  const people=await db.employee.findMany({where:{orgId,id:{in:[...new Set(rows.map((r:any)=>r.requestedByEmployeeId))]}},select:{id:true,name:true}});
  const delegateNext=new Set<string>();for(const r of rows){const next=r.policy.resolvedStages[decisions.filter((d:any)=>d.requestId===r.id).length];if(next&&delegatedIds.includes(r.id)&&await approvalDelegate(db,orgId,r.requestedByEmployeeId,next.employeeId,actorId))delegateNext.add(r.id);}
- return rows.filter((r:any)=>delegatedIds.includes(r.id)||r.requestedByEmployeeId===actorId||r.policy.resolvedStages.some((s:any)=>s.employeeId===actorId)).map((r:any)=>{const accepted=decisions.filter((d:any)=>d.requestId===r.id);return {...r,requesterName:people.find((p:any)=>p.id===r.requestedByEmployeeId)?.name||'',decisions:accepted,canDecide:(r.requestedByEmployeeId!==actorId||r.menu==='EXPENSE'&&r.operation==='DELETE'&&r.policy.highestSelfDeletion===true&&highestSelf)&&(r.policy.resolvedStages[accepted.length]?.employeeId===actorId||delegateNext.has(r.id))};});
+ return rows.filter((r:any)=>delegatedIds.includes(r.id)||r.requestedByEmployeeId===actorId||r.policy.resolvedStages.some((s:any)=>s.employeeId===actorId)).map((r:any)=>{const accepted=decisions.filter((d:any)=>d.requestId===r.id);return {...r,requesterName:people.find((p:any)=>p.id===r.requestedByEmployeeId)?.name||'',decisions:accepted,canDecide:participant&&(r.requestedByEmployeeId!==actorId||r.menu==='EXPENSE'&&r.operation==='DELETE'&&r.policy.highestSelfDeletion===true&&highestSelf)&&(r.policy.resolvedStages[accepted.length]?.employeeId===actorId||delegateNext.has(r.id))};});
 }
 export function registerChangeApprovalRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return null;const actorId=gates.actorId();const employee=actorId&&await db.employee.findFirst({where:{id:actorId,orgId:ctx.organization.id,status:'ACTIVE'}});if(!employee)fail('ACTIVE_EMPLOYEE_REQUIRED',403);const menus=await dashboardApprovalMenus(db,ctx.organization.id,ctx.organization.type,employee,gates);return {orgId:ctx.organization.id,actorId,ctx,employee,menus};};

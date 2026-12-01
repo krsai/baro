@@ -1,3 +1,4 @@
+import {approvalCandidateDb} from './approvalParticipation';
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
 import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
 import {invoiceByManagementNumber} from './documentNumber';
@@ -106,6 +107,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
  return {menu:'BANK_LEDGER',operation:'CREATE',kind:'batch',id:input.sourceId,version:null,revision,snapshot,entry:{account,evidenceType:'FILE'},items};
 }
 export async function previewLedgerRegistration(db:any,orgId:number,drafter:any,source:any,config:any,selection:any={}){
+ db=approvalCandidateDb(db);
  const currencyTotals=new Map<string,Prisma.Decimal>();for(const item of source.items)currencyTotals.set(item.currency||source.entry.account.currencyCode,(currencyTotals.get(item.currency||source.entry.account.currencyCode)||new Prisma.Decimal(0)).add(item.unitPrice));
  const totals=[...currencyTotals].map(([currency,amount])=>({currency,amount:amount.toString()}));
  if(config.approvalRequired===false||Array.isArray(config.registrationStages)&&config.registrationStages.length===0)return {ids:[],stages:[],complete:true,drafter,policy:{...noApprovalPolicy(config,drafter.id),totals}};

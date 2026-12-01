@@ -58,7 +58,7 @@ export async function approvalReviewDetail(db:any,orgId:number,actorId:number,ki
   const stages=row.policy.resolvedStages||[],decisions=await db.changeApprovalDecision.findMany({where:{orgId,requestId:id},orderBy:{position:'asc'}}),names=await people(db,orgId,[row.requestedByEmployeeId,...stages.map((s:any)=>s.employeeId),...decisions.map((d:any)=>d.actingEmployeeId).filter(Boolean),actorId]);
   const next=stages[decisions.length],self=row.requestedByEmployeeId===actorId;
   const delegated=!!next&&delegatedIds.includes(row.id)&&await approvalDelegate(db,orgId,row.requestedByEmployeeId,next.employeeId,actorId);
-  const canDecide=row.status==='PENDING'&&(delegated||next?.employeeId===actorId&&next.role===a.orgRole&&(next.gradeId==null||next.gradeId===a.gradeId&&a.grade?.isActive&&a.grade.set?.isActive))&&(!self||row.menu==='EXPENSE'&&row.operation==='DELETE'&&row.policy.highestSelfDeletion===true&&await isHighestCompanyApprover(db,orgId,a));
+  const canDecide=a.approvalExcluded!==true&&row.status==='PENDING'&&(delegated||next?.employeeId===actorId&&next.role===a.orgRole&&(next.gradeId==null||next.gradeId===a.gradeId&&a.grade?.isActive&&a.grade.set?.isActive))&&(!self||row.menu==='EXPENSE'&&row.operation==='DELETE'&&row.policy.highestSelfDeletion===true&&await isHighestCompanyApprover(db,orgId,a));
   let after:any=row.payload;
   let before:any=row.beforeSnapshot;
   if(row.menu==='BANK_LEDGER'){

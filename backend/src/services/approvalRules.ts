@@ -1,3 +1,4 @@
+import {approvalCandidateDb} from './approvalParticipation';
 import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
 import {flexibleApprovalStages,hasApprovalGradeVacancy} from './flexibleApprovalStages';
 import {canSkipApprovalStage} from './approvalStageAuthority';
@@ -33,6 +34,7 @@ export async function validateApprovalRules(db:any,orgId:number,input:any,subjec
  return rules;
 }
 export async function resolveApprovalRules(db:any,orgId:number,drafter:any,totals:Map<string,Prisma.Decimal>,config:any,selection:any,allowIncomplete:boolean,subject:ApprovalSubject=EXPENSE_APPROVAL_SUBJECT,fallback?:(currency:string)=>Promise<any[]>){
+ db=approvalCandidateDb(db);
  if(config.version!==2||!config.rules?.length)return null;
  if(config.kind!==subject.key)return fail('INVALID_APPROVAL_SUBJECT');
  const eligible=[];

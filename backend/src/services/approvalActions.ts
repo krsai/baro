@@ -1,4 +1,5 @@
 import {registerSystemApprovalDefaults} from './systemApprovalDefaults';
+import {approvalCandidateDb,requireApprovalParticipationManager,readApprovalParticipation,saveApprovalParticipation} from './approvalParticipation';
 import {createHttpError} from '../utils/http';
 import {defaultApprovalSettings,validateApprovalSettings} from './expenseApproval';
 import {defaultLedgerRegistration,validateLedgerRegistration} from './ledgerRegistration';
@@ -57,10 +58,12 @@ export function registerApprovalActionRoutes(app:any,db:any,gates:any){
   if(!actor)throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');return {orgId:ctx.organization.id,actor};
  };
  app.put('/approval-action-settings/batch',async(req:any,res:any)=>{const scope=await access(req,res,true);if(!scope)return;res.json({saved:await saveApprovalActionBatch(db,scope.orgId,scope.actor.id,req.body?.changes)});});
+ app.get('/approval-participation',async(req:any,res:any)=>{const scope=await access(req,res,true);if(!scope)return;await requireApprovalParticipationManager(db,scope.orgId,scope.actor.id);res.json(await readApprovalParticipation(db,scope.orgId));});
+ app.put('/approval-participation',async(req:any,res:any)=>{const scope=await access(req,res,true);if(!scope)return;res.json(await saveApprovalParticipation(db,scope.orgId,scope.actor.id,req.body));});
  app.get('/approval-action-settings',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;const {orgId,actor}=scope,menu=String(req.query.menu||''),operation=String(req.query.operation||'');
   const selected=await approvalActionSettings(db,orgId,menu,operation),config=selected.value||defaultApprovalSettings();
   if(['INVENTORY','MATERIAL'].includes(menu)){
-   const managers=await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}});
+   const managers=await approvalCandidateDb(db).employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}});
    const grades=await db.employeeGrade.findMany({where:{orgId,isActive:true,set:{isActive:true}},select:{id:true,code:true,name:true,nameKo:true,nameEn:true,nameVi:true},orderBy:{sortOrder:'asc'}});
    const people=config.approverIds?.length?await db.employee.findMany({where:{orgId,id:{in:config.approverIds}},select:{id:true,orgRole:true,gradeId:true,status:true}}):[];
    const legacyStages=(config.approverIds||[]).map((id:number)=>{const person=people.find((p:any)=>p.id===id);return {role:person?.status==='ACTIVE'?person.orgRole:'',gradeId:person?.gradeId??null,gradeMatch:person?.gradeId?'MINIMUM':'ANY'};});

@@ -1,3 +1,4 @@
+import {approvalCandidateDb} from './approvalParticipation';
 import { createHttpError } from '../utils/http';
 import { Prisma } from '@prisma/client';
 import { calculateRequestAmounts } from './transactionRequest';
@@ -41,7 +42,8 @@ export async function validateApprovalSettings(tx:any,orgId:number,value:any){
 }
 
 export async function resolveExpenseApproval(tx:any, orgId:number, drafterId:number,items:any[]=[],selection?:any,allowIncomplete=false,savedConfig?:any) {
-  const drafter = await tx.employee.findFirst({where:{id:drafterId,orgId,status:'ACTIVE'},select:{id:true,name:true,orgRole:true,gradeId:true,grade:{select:{code:true,name:true,nameKo:true,nameEn:true,nameVi:true,isActive:true,set:{select:{isActive:true}}}}}});
+ tx=approvalCandidateDb(tx);
+  const drafter = await tx.employee.findFirst({where:{id:drafterId,orgId,status:'ACTIVE'},select:{approvalExcluded:true,id:true,name:true,orgRole:true,gradeId:true,grade:{select:{code:true,name:true,nameKo:true,nameEn:true,nameVi:true,isActive:true,set:{select:{isActive:true}}}}}});
   if(!drafter) throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
   const setting = await tx.systemSetting.findUnique({where:{key:approvalSettingKey(orgId)}});
   const config=savedConfig||await effectiveApprovalDefault(tx,orgId,'EXPENSE','CREATE')||setting?.value||defaultApprovalSettings();
@@ -73,7 +75,7 @@ export async function resolveExpenseApproval(tx:any, orgId:number, drafterId:num
     if(!limits?.senior||!limits?.lead)throw createHttpError(400,'APPROVAL_CURRENCY_LIMIT_REQUIRED');
     level=Math.max(level,amount.lte(limits.senior)?0:amount.lte(limits.lead)?1:2);
   }
-  const ownLevel=drafter.orgRole==='ADMIN'?2:drafter.orgRole==='ACCOUNTANT'&&drafter.grade?.isActive&&drafter.grade.set?.isActive ? (config.leadGradeId?drafter.gradeId===config.leadGradeId:drafter.grade.code==='CL3')?1:(config.seniorGradeId?drafter.gradeId===config.seniorGradeId:drafter.grade.code==='CL2')?0:-1 : -1;
+  const ownLevel=drafter.approvalExcluded===true?-1:drafter.orgRole==='ADMIN'?2:drafter.orgRole==='ACCOUNTANT'&&drafter.grade?.isActive&&drafter.grade.set?.isActive ? (config.leadGradeId?drafter.gradeId===config.leadGradeId:drafter.grade.code==='CL3')?1:(config.seniorGradeId?drafter.gradeId===config.seniorGradeId:drafter.grade.code==='CL2')?0:-1 : -1;
   const ids:number[]=[],skipped:string[]=[],stages:any[]=[];let requiredLevel=level,complete=true;
   for(let index=0;index<=requiredLevel;index++){
     if(index<=ownLevel)continue;
@@ -88,7 +90,7 @@ export async function resolveExpenseApproval(tx:any, orgId:number, drafterId:num
       skipped.push(key);stages.push({...stageScope,key,employeeId:null,vacant:true,candidates});requiredLevel=Math.max(requiredLevel,index+1);continue;
     }
     const employee=employeeId ? await tx.employee.findFirst({where:{...where,id:employeeId}}):null;
-    if(selection!==undefined&&employeeId&&(!employee||employeeId===drafterId||ids.includes(employeeId))){
+    if(selection!==undefined&&employeeId&&(!employee||employee.approvalExcluded===true||employeeId===drafterId||ids.includes(employeeId))){
       if(!allowIncomplete)throw createHttpError(400,'INVALID_EXPENSE_APPROVERS');
       complete=false;stages.push({...stageScope,key,employeeId:null,candidates,invalid:true});continue;
     }

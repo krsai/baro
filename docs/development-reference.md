@@ -2,6 +2,8 @@
 
 ## 공통 결재선 설정
 
+- 결재 참여 제외는 업무 조회 권한/기안 역할이나 급여 대상 여부와 별개다. 외주 업무 지원 직원도 실제 회사 직원 FK를 유지하고 해당 회사 ADMIN이 별도로 제외/복원한다. 제외 시 후보 조회와 전결·공석 판단·실제 서명/대결을 서버/DB에서 함께 검사한다. 원래 결재 담당자 FK와 결정은 남기고 제외된 담당자의 대결은 기존 적격 기준으로 처리하며 결재를 자동 생략하지 않는다. Employee의 approvalExcluded/approvalParticipationRevision과 ApprovalParticipationEvent의 회사·직원·실제 변경자 FK/이전·새 상태·revision은 조직 잠금·Serializable·불변 감사로 보호한다. 다른 회사·비활성 관리자·APPROVAL_SETTINGS 미허용·오래된 화면을 차단하고 같은 변경자의 동일 revision 재시도는 중복 기록하지 않는다. 출퇴근·급여 제외는 기존 직원 관리 설정의 적용월 버전을 별도 저장하며 이 설정의 변경으로 확정 급여나 과거 급여 snapshot을 수정하지 않는다. `20261201070000_approval_participation`은 공통 실행기·Railway preflight·읽기 전용 시작 검사와 공통 FK 사용 추적에 등록한다.
+
 - 바로·덱스·SYSTEM은 사용자 요청으로 같은 결재 정책을 편집한다. 과거의 회사별 LOCAL 분리 UI보다 이 기준이 우선하며 다른 회사의 기존 상속/독립 설정 동작은 유지한다. `20261201010000_shared_approval_settings`는 기존 `APPROVAL_DEFAULT_BOOTSTRAP:v1`에 보존된 실제 1/1845 연결과 활성 회사를 확인해 공통 그룹을 등록한다. 새 회사나 이름이 비슷한 회사를 자동 추가하지 않는다.
 - 정책별 공통 원본은 `APPROVAL_DEFAULT:<menu>:<operation>`이고, 회사 저장도 `localApprovalMode`의 공통 저장 경로로 이 원본과 revision·감사를 같은 트랜잭션에서 갱신한다. 대상은 비용/입출금 CREATE·UPDATE·DELETE, INVOICE DELETE, WORK_TIME CREATE, INVENTORY CREATE·DELETE, MATERIAL CREATE다. 회사 ACTIVE ADMIN·SYSTEM_ADMIN 인증과 원래 역할·직급·금액/구간·자재 마지막 ADMIN 검증은 유지한다. 한 배치의 후속 항목 실패는 회사 입력·공통 원본·감사·변경 알림까지 롤백한다. 오래된 화면 저장은 409로 거부하며 기존 초안을 보존한다.
 - 최초 통합은 각 정책의 현재 유효한 회사 로컬 저장과 시스템 기본값 중 최근 저장을 선택하고 `APPROVAL_SHARED_BOOTSTRAP:<menu>:<operation>`에 선택 근거·이전 기본값·회사 원문을 보존한다. 숨겨진 비활성 로컬 값은 최신 원본 후보로 선택하지 않는다. 이후 읽기는 두 회사의 LOCAL 모드 잔존 여부와 관계없이 공통 정책을 사용하며 LOCAL/DEFAULT 전환 API는 공통 그룹에서 차단한다. migration 재실행은 통합 정책을 다시 선택하거나 덮어쓰지 않는다.

@@ -1,3 +1,4 @@
+import {approvalCandidateDb} from './approvalParticipation';
 import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
 import {canSkipApprovalStage} from './approvalStageAuthority';
 import {createHttpError} from '../utils/http';
@@ -5,6 +6,7 @@ import {createHttpError} from '../utils/http';
 // Older saved rule policies may still use exact grades without authorityVersion.
 // Check the real company roster before excluding the drafter or selected people.
 export async function hasApprovalGradeVacancy(db:any,orgId:number,ordered:any[]){
+ db=approvalCandidateDb(db);
  for(const [index,stage] of ordered.entries()){
   const maySkip=db.allowIntermediateVacancySkip&&index<ordered.length-1&&ordered[ordered.length-1]?.role==='ADMIN';
   if(maySkip&&stage.gradeMatch==='ANY'){
@@ -31,6 +33,7 @@ export async function hasApprovalGradeVacancy(db:any,orgId:number,ordered:any[])
 
 // Resolve only new policies. Issued documents keep their employee/grade snapshot.
 export async function flexibleApprovalStages(db:any,orgId:number,drafter:any,ordered:any[],selection:any,allowIncomplete:boolean){
+ db=approvalCandidateDb(db);
  const pools=[];
  for(const stage of ordered){
   const grade=stage.gradeId?await db.employeeGrade.findFirst({where:{id:stage.gradeId,orgId,isActive:true,set:{isActive:true}}}):null;

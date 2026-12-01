@@ -19,7 +19,11 @@ export async function changeApprovalFixture({registration=false,beforeMigration}
    if(!registration&&migration.version==='20261105060000_ledger_registration_approvals')continue;
    for(const match of migration.sql.matchAll(/CREATE TABLE "([^"]+)"/g))await f.pg.exec(`DROP TABLE IF EXISTS "${match[1]}" CASCADE`);
    for(const match of migration.sql.matchAll(/CREATE (?:UNIQUE )?INDEX "([^"]+)"/g))await f.pg.exec(`DROP INDEX IF EXISTS "${match[1]}"`);
-   for(const match of migration.sql.matchAll(/ALTER TABLE "([^"]+)" ADD CONSTRAINT "([^"]+)"/g))await f.pg.exec(`ALTER TABLE IF EXISTS "${match[1]}" DROP CONSTRAINT IF EXISTS "${match[2]}"`);
+   for(const match of migration.sql.matchAll(/ALTER TABLE "([^"]+)" ADD CONSTRAINT "([^"]+)"/g)){
+    // A forward migration replacing a constraint must see the old constraint.
+    if(migration.sql.includes(`DROP CONSTRAINT "${match[2]}"`)||migration.sql.includes(`DROP CONSTRAINT IF EXISTS "${match[2]}"`))continue;
+    await f.pg.exec(`ALTER TABLE IF EXISTS "${match[1]}" DROP CONSTRAINT IF EXISTS "${match[2]}"`);
+   }
    await f.pg.exec(migration.sql);
   }
   return f;

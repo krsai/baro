@@ -1312,6 +1312,8 @@ model Employee {
   leaveEndAt          DateTime?
   alwaysFullAttendance Boolean       @default(false)
   payrollExcluded      Boolean       @default(false)
+  approvalExcluded     Boolean       @default(false)
+  approvalParticipationRevision Int  @default(0)
   createdAt           DateTime       @default(now())
   createdBy           String         @default("system@baro.local")
   createdByEmployeeId Int?

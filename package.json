@@ -323,7 +323,8 @@
     "test:shipping-browser-regression": "node scripts/shipping-requests-browser.test.mjs && node scripts/freight-jobs-browser.test.mjs && node scripts/freight-jobs-browser.test.mjs --compact",
     "test:ledger-document-search": "npm --prefix backend run build && node --test scripts/ledger-evidence-search.test.mjs scripts/ledger-evidence-preservation.test.mjs scripts/ledger-expense-allocation.test.mjs && node scripts/ledger-registration-browser.test.mjs --source-picker-only && node scripts/evidence-attachments-browser.test.mjs",
     "check:deletion-policy": "node --test scripts/deletion-policy-check.test.mjs",
-    "test:unused-record-deletion": "npm --prefix backend run build && node --test --test-concurrency=2 scripts/unused-record-deletion.test.mjs scripts/deletion-policy-check.test.mjs scripts/shipping-rejection.test.mjs && node scripts/shipping-rejection-browser.test.mjs"
+    "test:unused-record-deletion": "npm --prefix backend run build && node --test --test-concurrency=2 scripts/unused-record-deletion.test.mjs scripts/deletion-policy-check.test.mjs scripts/shipping-rejection.test.mjs && node scripts/shipping-rejection-browser.test.mjs",
+    "test:approval-participation": "npm --prefix backend run build && node --test scripts/approval-participation.test.mjs scripts/approval-rules.test.mjs scripts/approval-vacancy.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/approval-participation-browser.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

@@ -1,3 +1,4 @@
+import {approvalCandidateDb} from './approvalParticipation';
 import {hasApprovalRole,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
@@ -32,6 +33,7 @@ export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:nu
  return value;
 }
 export async function resolveInventoryApproval(tx:any,orgId:number,actorId:number,operation:string,revision?:number,selection:any={},allowIncomplete=false){
+ tx=approvalCandidateDb(tx);
  const policy=await inventoryApprovalPolicy(tx,orgId,operation);
  const drafter=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},select:{id:true,name:true,orgRole:true,gradeId:true,grade:{include:{set:true}}}});
  if(!drafter||!hasApprovalRole(policy.drafterRoles,drafter.orgRole))throw createHttpError(403,'INVENTORY_DRAFTER_NOT_ALLOWED');
@@ -46,7 +48,7 @@ export async function resolveInventoryApproval(tx:any,orgId:number,actorId:numbe
   }
   const ids:number[]=[],stages:any[]=[];
   for(const [index,stage] of policy.stages.entries()){
-   const people=await tx.$queryRaw`SELECT e.id,e.name,e."orgRole",e."gradeId",jsonb_build_object('name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") AS grade FROM "Employee" e LEFT JOIN "EmployeeGrade" g ON g.id=e."gradeId" AND g."orgId"=e."orgId" WHERE e."orgId"=${orgId} AND baro_inventory_stage_eligible(${orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb) AND e.id<>${actorId} ORDER BY e.name,e.id`;
+   const people=await tx.$queryRaw`SELECT e.id,e.name,e."orgRole",e."gradeId",jsonb_build_object('name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") AS grade FROM "Employee" e LEFT JOIN "EmployeeGrade" g ON g.id=e."gradeId" AND g."orgId"=e."orgId" WHERE e."orgId"=${orgId} AND NOT e."approvalExcluded" AND baro_inventory_stage_eligible(${orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb) AND e.id<>${actorId} ORDER BY e.name,e.id`;
    const candidates=people.filter((p:any)=>!ids.includes(p.id)),key='step'+(index+1);
    const chosen=selection[key+'EmployeeId']??(automaticApprovalCandidate(candidates,stage.role)?.id??null);
    const person=candidates.find((p:any)=>p.id===chosen);

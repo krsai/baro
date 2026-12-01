@@ -4,7 +4,7 @@ import {approvalRoleMatches} from './approvalDrafterScope';
 export async function canSkipApprovalStage(db:any,orgId:number,drafter:any,stage:any,final:boolean){
  if(final||!approvalRoleMatches(drafter.orgRole,stage.role))return false;
  const own=await db.employee.findFirst({where:{id:drafter.id,orgId,status:'ACTIVE',orgRole:drafter.orgRole},include:{grade:{include:{set:true}}}});
- if(!own)return false;
+ if(!own||own.approvalExcluded===true)return false;
  if(stage.gradeMatch==='ANY'||stage.role==='ADMIN'&&!stage.gradeId)return true;
  if(!own.grade?.isActive||!own.grade.set?.isActive)return false;
  if(!stage.gradeId)return false;

@@ -25,6 +25,7 @@ import {emitWorkspaceDataChanged} from '../../utils/workspaceDataEvents';
 import {approvalBandOrderErrors,cleanApprovalBands,invalidApprovalBands} from '../../utils/approvalBands.mjs';
 import {approvalMenuOptions} from '../../utils/approvalMenuOptions';
 import {useNavigationMenu} from '../../context/MenuBlueprintContext';
+import ApprovalParticipationSettings from '../../components/ApprovalParticipationSettings';
 
 const keyFor=(menu,operation)=>menu+':'+operation;
 const registrationFor=(menu,operation)=>menu==='BANK_LEDGER'&&operation==='CREATE';
@@ -77,7 +78,7 @@ function CompanyApprovalSettings({activeOrgId,systemDefaults}){
    showNotification(t.saved,'success');emitWorkspaceDataChanged({orgId,source:'approval-settings-save',topics:['approval-settings','expense-approval-settings',...workTimeTopics]});setReload(value=>value+1);
   }catch(failure){if(live.current&&scope.current===orgId)setError(['APPROVAL_SETTINGS_CHANGED','WORK_TIME_POLICY_CHANGED'].includes(failure.message)?messages.changed:messages.error);}finally{lock.current=false;if(live.current)setSaving(false);}
  };
- return <AppPageContainer title={systemDefaults?(approvalDefaultsText[languageCode]||approvalDefaultsText.en).system:t.title} titleActions={<Stack alignItems="flex-end" spacing={.5}><SaveButton loading={saving} disabled={disabled||!dirty.length||invalid} onClick={save}>{t.save}</SaveButton><Typography variant="caption" color="text.secondary" role="status" data-testid="approval-save-reason">{saveDisabledReason}</Typography></Stack>} contentSx={{flex:1,minWidth:0}}>
+ return <AppPageContainer title={systemDefaults?(approvalDefaultsText[languageCode]||approvalDefaultsText.en).system:t.title} titleActions={<Stack alignItems="flex-end" spacing={.5}><Stack direction="row" alignItems="center" spacing={1}>{!systemDefaults&&<ApprovalParticipationSettings key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} disabled={saving||!Object.values(entries).some(entry=>entry.data?.canEdit)} onSaved={()=>setReload(value=>value+1)}/>}<SaveButton loading={saving} disabled={disabled||!dirty.length||invalid} onClick={save}>{t.save}</SaveButton></Stack><Typography variant="caption" color="text.secondary" role="status" data-testid="approval-save-reason">{saveDisabledReason}</Typography></Stack>} contentSx={{flex:1,minWidth:0}}>
   <Stack spacing={3} data-testid="approval-settings-page" sx={{width:'100%',maxWidth:'none',minWidth:0,flex:1}}>
    <TextField select size="small" label={subject.label} value={menu} disabled={saving||!availableMenus.length} onChange={event=>{setMenu(event.target.value);setError('');}} sx={{width:{xs:'100%',sm:320}}}>{availableMenus.map(key=><MenuItem key={key} value={key}>{key==='MATERIAL'?(approvalDefaultsText[languageCode]||approvalDefaultsText.en).material:key==='INVENTORY'?(inventoryApprovalText[languageCode]||inventoryApprovalText.en).title:key==='WORK_TIME'?(workTimeText[languageCode]||workTimeText.en).title:actionText[key]}</MenuItem>)}</TextField>
    {error&&<Alert severity="error">{error}</Alert>}

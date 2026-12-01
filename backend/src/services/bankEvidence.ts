@@ -47,7 +47,7 @@ export async function approvalState(db:any,orgId:number,requestId:number,actorId
  const operatorPolicy=actor?.orgRole==='OPERATOR'?(await db.expenseRequestAudit.findFirst({where:{orgId,requestId,version:request.version},orderBy:{id:'desc'}}))?.afterSnapshot?.approvalPolicy:null;
  const operatorAllowed=actor?.orgRole!=='OPERATOR'||operatorPolicy?.config?.version===2&&operatorPolicy.config.kind==='EXPENSE'&&operatorPolicy.resolvedStages?.some((stage:any)=>stage.employeeId===actorId&&stage.role==='OPERATOR'&&stage.gradeId===actor.gradeId);
  const delegated=!!next&&!!actor&&await approvalDelegate(db,orgId,request.createdByEmployeeId,next.employeeId,actorId!);
- const canApprove=!request.deletedAt&&!!actor&&(operatorAllowed||delegated)&&!!next&&(next.employeeId===actorId||delegated)&&request.createdByEmployeeId!==actorId;
+ const canApprove=!request.deletedAt&&!!actor&&actor.approvalExcluded!==true&&(operatorAllowed||delegated)&&!!next&&(next.employeeId===actorId||delegated)&&request.createdByEmployeeId!==actorId;
  return {version:request.version,managementNumber:request.managementNumber||legacyExpenseNumber(request.id),...summary,exemptionReason:exemption.exemptionReason,canApprove,canReject:canApprove,delegated};
 }
 export async function attachExpenseApprovalStates(db:any,orgId:number,requests:any[]){

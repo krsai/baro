@@ -59,7 +59,8 @@
     "FreightJob": "Unused DRAFT source-owner deletion without rejection prerequisite; shipping SQL guard",
     "FreightAudit": "Rejected SR purge only; other audit history retained",
     "BankLedgerEntry": "Approved void/replacement only, preserve original ledger",
-    "ExpenseRequest": "Unused-only soft deletion plus existing approval guards"
+    "ExpenseRequest": "Unused-only soft deletion plus existing approval guards",
+    "ApprovalParticipationEvent": "Immutable employee approval participation audit; never deleted"
   },
   "derived": [
     "AtTrainingBucket",

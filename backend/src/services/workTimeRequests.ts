@@ -1,3 +1,4 @@
+import {approvalCandidateDb} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {hasApprovalRole} from './approvalDrafterScope';
 import {employeeLeaveBalance,grantEmployeeLeave} from '../employees/employeeLeave';
@@ -111,6 +112,7 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
  if(typeof input?.clientKey!=='string'||!/^[-\w]{8,80}$/.test(input.clientKey))fail('WORK_TIME_INVALID_INPUT');
  const hash=createHash('sha256').update(JSON.stringify({policyRevision:input.policyRevision,employeeId:input.employeeId,kind:input.kind,startDate:input.startDate,endDate:input.endDate,startTime:input.startTime||null,endTime:input.endTime||null,reason:input.reason,cancelsRequestId:input.cancelsRequestId||null,...(input.medicalCertificate||input.attachmentIds?.length||input.reviewerId?{medicalCertificate:input.medicalCertificate||null,attachmentIds:input.attachmentIds||[],reviewerId:input.reviewerId||null}:{})})).digest('hex');
  return retryEditTransaction(db,async(tx:any)=>{
+  tx=approvalCandidateDb(tx);
   await tx.$queryRawUnsafe("SELECT set_config('baro.work_time_actor',$1,true)",String(actorId));
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);const actor=await workTimeActor(tx,orgId,actorId);
   const previous=await tx.workTimeRequest.findUnique({where:{orgId_clientKey:{orgId,clientKey:input.clientKey}}});if(previous){if(previous.drafterId!==actorId||previous.requestHash!==hash)fail('WORK_TIME_RETRY_CONFLICT',409);return readWorkTimeRequest(tx,orgId,actorId,previous.id);}
@@ -158,7 +160,7 @@ export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:
  const next=row.steps.find((s:any)=>!row.decisions.some((d:any)=>d.position===s.position));
  const locked=await db.payrollSnapshot.findMany({where:{orgId,isProvisional:false,month:{gte:row.startDate.slice(0,7),lte:row.endDate.slice(0,7)}},select:{data:true}});
  const files=row.kind==='SICK'?await db.evidenceAttachmentLink.findMany({where:{orgId,workTimeRequestId:row.cancelsRequestId||row.id},include:{attachment:true}}):[];
- return {...row,files:files.map((l:any)=>({path:attachmentPath(l.attachment.id,l.attachment.originalFileName),reference:''})),drafter:{...row.drafter,orgRole:row.policy.drafterRole},days:row.days.map((d:any)=>({...d,portion:Number(d.portion)})),canDecide:row.status==='PENDING'&&next?.employeeId===actorId&&next.role===actor.orgRole,canWithdraw:row.status==='PENDING'&&row.drafterId===actorId,canCancel:canRequest&&row.status==='APPROVED'&&!row.cancelsRequestId,payrollLocked:locked.some((snapshot:any)=>Array.isArray(snapshot.data)&&snapshot.data.some((person:any)=>Number(person.workerId)===row.employeeId))};
+ return {...row,files:files.map((l:any)=>({path:attachmentPath(l.attachment.id,l.attachment.originalFileName),reference:''})),drafter:{...row.drafter,orgRole:row.policy.drafterRole},days:row.days.map((d:any)=>({...d,portion:Number(d.portion)})),canDecide:actor.approvalExcluded!==true&&row.status==='PENDING'&&next?.employeeId===actorId&&next.role===actor.orgRole,canWithdraw:row.status==='PENDING'&&row.drafterId===actorId,canCancel:canRequest&&row.status==='APPROVED'&&!row.cancelsRequestId,payrollLocked:locked.some((snapshot:any)=>Array.isArray(snapshot.data)&&snapshot.data.some((person:any)=>Number(person.workerId)===row.employeeId))};
 }
 export async function decideWorkTimeRequest(db:any,orgId:number,actorId:number,id:string,input:any){
  if(!['APPROVED','REJECTED','WITHDRAWN'].includes(input?.decision)||input.decision==='REJECTED'&&!reason(input.reason))fail('WORK_TIME_INVALID_INPUT');
@@ -202,7 +204,7 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   const employees=await db.employee.findMany({where:{orgId,...(actor.orgRole==='ADMIN'||proxy?{status:{notIn:['PENDING','REJECTED']}}:{id:actorId})},select:{id:true,name:true,employeeNo:true,orgRole:true,status:true},orderBy:{name:'asc'}});
   const managers=actor.orgRole==='ADMIN'?await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}}):[];
   const approvers=await db.employee.findMany({where:{orgId,id:{in:config.approverIds},status:'ACTIVE'},select:{id:true,name:true,orgRole:true}});
-  const reviewers=await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true},orderBy:{name:'asc'}});
+  const reviewers=await approvalCandidateDb(db).employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true},orderBy:{name:'asc'}});
   return {today:leaveToday(),reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy};
  });
  route('get','/requests',async(orgId:number,actorId:number,req:any)=>{

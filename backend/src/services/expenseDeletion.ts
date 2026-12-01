@@ -6,10 +6,10 @@ import {companyBusinessTimeZone} from './serviceCompany';
 
 const fail=(status:number,code:string):never=>{throw createHttpError(status,code);};
 const personInclude={grade:{include:{set:true}}};
-export const canApproveExpenseDeletion=(actor:any,row:any,highestOrder?:number)=>actor?.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.setId===row.gradeSetId&&((actor.id!==row.requestedByEmployeeId&&actor.grade.sortOrder>row.finalGradeOrder)||(highestOrder!==undefined&&actor.grade.sortOrder===highestOrder&&actor.grade.sortOrder>=row.finalGradeOrder));
+export const canApproveExpenseDeletion=(actor:any,row:any,highestOrder?:number)=>actor?.approvalExcluded!==true&&actor?.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.setId===row.gradeSetId&&((actor.id!==row.requestedByEmployeeId&&actor.grade.sortOrder>row.finalGradeOrder)||(highestOrder!==undefined&&actor.grade.sortOrder===highestOrder&&actor.grade.sortOrder>=row.finalGradeOrder));
 const highestDeletionGrade=async(db:any,orgId:number,setId:number)=>(await db.employeeGrade.findFirst({where:{orgId,setId,isActive:true,set:{isActive:true}},orderBy:{sortOrder:'desc'},select:{sortOrder:true}}))?.sortOrder;
 
-export const isHighestCompanyApprover=async(db:any,orgId:number,actor:any)=>actor?.orgId===orgId&&actor.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.sortOrder===await highestDeletionGrade(db,orgId,actor.grade.setId);
+export const isHighestCompanyApprover=async(db:any,orgId:number,actor:any)=>actor?.approvalExcluded!==true&&actor?.orgId===orgId&&actor.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.sortOrder===await highestDeletionGrade(db,orgId,actor.grade.setId);
 async function deletionSource(tx:any,orgId:number,requestId:number,version:number){
  await tx.$queryRawUnsafe('SELECT id FROM "ExpenseRequest" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',requestId,orgId);
  const source=await loadExpenseEditorSource(tx,orgId,'request',String(requestId));
