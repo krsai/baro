@@ -59,12 +59,27 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      })}
      {hasCarrier&&<Stack alignItems="center" spacing={.75} sx={{gridColumn:3,gridRow:1,color:start<=1&&end>=2?'primary.main':'text.disabled'}}><Carrier sx={{height:36}}/><Typography variant="caption" align="center">{mode==='SEA'?t.sea:t.air}</Typography></Stack>}
     </Box>
-    <Box sx={{mx:(50/columns)+'%',my:.5}}>
+    <Box sx={{mx:(50/columns)+'%',mt:1,mb:3.5}}>
      <Slider min={0} max={positions.at(-1)} step={null} marks={positions.map(value=>({value}))} disableSwap
       disabled={!edits||!hasCarrier} value={[positions[start]??0,positions[end]??positions.at(-1)]}
+      valueLabelDisplay="on" valueLabelFormat={(_,thumb)=>thumb===0?t.pickup:t.delivery}
       getAriaLabel={thumb=>thumb===0?t.pickup:t.delivery} getAriaValueText={pos=>label(nodes[positions.indexOf(pos)])}
       onChange={(_,range)=>{if(range[0]<range[1])change({start:nodes[positions.indexOf(range[0])],end:nodes[positions.indexOf(range[1])]});}}
-      sx={{display:'block','& .MuiSlider-rail':{opacity:.2},'& .MuiSlider-thumb':{width:18,height:18,border:'3px solid',borderColor:'background.paper',boxShadow:1},'&.Mui-disabled':{color:'primary.main'}}}/>
+      sx={{
+       display:'block',height:6,
+       '& .MuiSlider-rail':{bgcolor:'text.disabled',opacity:.4},
+       '& .MuiSlider-thumb':{
+        width:28,height:28,border:'2px solid',borderColor:'background.paper',boxShadow:2,cursor:edits?'grab':'default',
+        '&:active':{cursor:'grabbing'},
+        '&::before':{width:7,height:10,borderInline:'2px solid',borderColor:'primary.contrastText',borderRadius:0,boxShadow:'none'},
+        '&::after':{width:44,height:44}
+       },
+       '& .MuiSlider-valueLabel':{
+        top:'100%',transform:'translateY(2px)',background:'transparent',color:'text.primary',
+        fontSize:11,fontWeight:700,whiteSpace:'nowrap',padding:0,'&::before':{display:'none'}
+       },
+       '&.Mui-disabled':{color:'primary.main'}
+      }}/>
     </Box>
    </Box>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat('+Math.max(1,end-start+1)+',minmax(0,1fr))'},borderTop:1,borderColor:'divider'}}>

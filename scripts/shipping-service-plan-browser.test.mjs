@@ -23,6 +23,14 @@ try{
   const panel=page.getByTestId('freight-route-scope');await panel.waitFor();
   const slider=panel.locator('.MuiSlider-root');
   await slider.scrollIntoViewIfNeeded();
+  const thumbs=slider.locator('.MuiSlider-thumb');
+  assert.equal(await thumbs.count(),2);
+  for(const thumb of await thumbs.all()){
+   const label=thumb.locator('.MuiSlider-valueLabel');
+   assert.equal(await label.isVisible(),true);
+   assert.equal(await label.innerText(),await thumb.getByRole('slider').getAttribute('aria-label'));
+   assert.ok((await thumb.boundingBox()).width>=28);
+  }
   const rail=await slider.locator('.MuiSlider-rail').boundingBox();
   const y=rail.y+rail.height/2;
   const drag=async(from,to)=>{
