@@ -1,16 +1,14 @@
 import React from 'react';
-import {Box,Button,ButtonBase,Tooltip,MenuItem,Slider,Stack,TextField,Typography} from '@mui/material';
+import {Box,ButtonBase,Tooltip,Slider,Stack,Typography} from '@mui/material';
 import Warehouse from '@mui/icons-material/WarehouseOutlined';
 import Anchor from '@mui/icons-material/AnchorOutlined';
 import Ship from '@mui/icons-material/DirectionsBoatOutlined';
-import ExpandMore from '@mui/icons-material/ExpandMore';
-import FreightRouteStops,{routeStopLabel} from './FreightRouteStops';
+import FreightRouteStops from './FreightRouteStops';
 import FreightMainCarriage from './FreightMainCarriage';
 import Flight from '@mui/icons-material/FlightTakeoffOutlined';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 
 import {routeNodes,routeScopeText} from '../constants/freightRouteScope';
-import {servicePlanText} from '../constants/shippingServicePlan';
 import {effectivePickup,hasNamedOriginPickup,mainCarriageScope} from '../utils/shippingRoute.mjs';
 
 const copy={
@@ -32,10 +30,9 @@ const handoffText={
 };
 
 export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},completed={},onNodeClick,details={},confirmedCoverage}){
- const [openNode,setOpenNode]=React.useState(null);
  const hiddenStops=React.useRef([]);
  const value=scope||{};
- const t=copy[languageCode]||copy.en,r=routeScopeText[languageCode]||routeScopeText.en,s=servicePlanText[languageCode]||servicePlanText.en;
+ const t=copy[languageCode]||copy.en,r=routeScopeText[languageCode]||routeScopeText.en;
  const nodes=routeNodes(mode,service),start=nodes.indexOf(value.start),end=nodes.indexOf(value.end);
  const terminal=node=>node.endsWith('TERMINAL');
  const compact=compactNames[languageCode]||compactNames.en;
@@ -65,38 +62,15 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
   }
   onChange(updated);
  };
- const select=(key,title,choices,display)=>{
-  if(readOnly)return <Typography variant="body2">{title} · {display(value[key]||'')}</Typography>;
-  return <TextField select fullWidth size="small" label={title} value={value[key]||''} disabled={disabled} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true,SelectDisplayProps:{'aria-label':title,'aria-labelledby':undefined}}}} onChange={event=>change({[key]:event.target.value||undefined})}>{choices.map(option=><MenuItem key={option} value={option}>{display(option)}</MenuItem>)}</TextField>;
- };
  const last=nodes.length-1,valid=start>=0&&end>start;
  const active=index=>valid&&index>=start&&index<=end;
  const edits=!(readOnly||disabled);
- const requestState=key=>key==='INCLUDED'?t.yes:key==='EXCLUDED'?t.no:s.UNCONFIRMED;
- const extras=node=>{
-  const side=node==='ORIGIN_TERMINAL'?'origin':'destination';
-  return [value[side+'Facility'],value[side+'Fees']&&t.fees+' · '+requestState(value[side+'Fees']),value[side+'Customs']&&(side==='origin'?s.exportCustoms:s.importCustoms)+' · '+requestState(value[side+'Customs'])].filter(Boolean);
- };
  const stops=value.stops||[];
- const routePoints=(stops.length?nodes.slice(start,end+1):[nodes[start],nodes[end]]).filter(Boolean).flatMap(node=>[
-  {name:locations[node]||label(node)},
-  ...stops.filter(stop=>stop.after===node).map(stop=>({
-   stopId:stop.id,
-   name:stop.place||routeStopLabel({kind:stop.kind},languageCode)
-  }))
- ]);
  const pickupStop=effectivePickup(stops);
  const mainScope=mainCarriageScope(mode,service,value,pickupStop);
  const mainIndex=nodes.indexOf(service==='EXPRESS'?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
  const MainIcon=mode==='SEA'?Ship:Flight;
- const pickupIndex=pickupStop?.id?routePoints.findIndex(point=>point.stopId===pickupStop.id):-1;
- const splitAtPickup=valid&&pickupIndex>0;
- const routeLine=points=>points.map(point=>point.name).join(' → ');
- const firstCaption=splitAtPickup?t.departure:t.pickup;
- const legacyPacking=value.packing&&[t.packing,value.packingPlace].filter(Boolean).join(' · ');
- const terminalOptions=nodes.filter((node,i)=>terminal(node)&&active(i)).flatMap(node=>extras(node).map(item=>label(node)+' '+item));
- const summaryNotes=[...terminalOptions,legacyPacking].filter(Boolean);
- const summary=valid?[routeLine(routePoints),...summaryNotes].join(' · '):legacyPacking;
+ const firstCaption=pickupStop?.id?t.departure:t.pickup;
  return <Stack spacing={1.5} data-testid="freight-route-scope">
   {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
   <Box sx={{px:{xs:0,sm:2}}}>
@@ -146,10 +120,8 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      const optionalOrigin=node==='ORIGIN_DOOR'&&hasNamedOriginPickup(value);
      const detail=details[node]||{},entered=optionalOrigin&&!locations[node]?false:completed[node]??Boolean(locations[node]);
      const info=[detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n');
-     const services=extras(node);
      const secondary=locations[node]||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
      const mobileSecondary=locations[node]||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');
-     const canOpenOptions=included&&terminal(node)&&(!readOnly||services.length>0||value[node==='ORIGIN_TERMINAL'?'originPayer':'destinationPayer']);
      return <Stack key={node} data-route-card={node} sx={{minWidth:0,border:1,borderColor:included?'primary.main':'divider',borderRadius:1.5,bgcolor:'background.paper',overflow:'hidden'}}>
       <Tooltip describeChild title={info}>
        <Box component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={entered}
@@ -166,40 +138,9 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
         {entered&&included&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{gridColumn:1,gridRow:2,display:{xs:'none',sm:'block'},fontSize:13,justifySelf:'center'}}/>}
        </Box>
       </Tooltip>
-      {canOpenOptions&&<Button size="small" data-request-options={node} aria-label={label(node)+' · '+t.options} aria-expanded={openNode===node} disabled={disabled&&!readOnly}
-       endIcon={<ExpandMore sx={{fontSize:'14px !important',transform:openNode===node?'rotate(180deg)':undefined}}/>}
-       onClick={()=>setOpenNode(openNode===node?null:node)}
-       sx={{minWidth:0,px:.5,py:.25,minHeight:24,textTransform:'none',borderRadius:0,borderTop:1,borderColor:'divider',fontSize:11,fontWeight:500,lineHeight:1.3,backgroundColor:'action.hover','& .MuiButton-endIcon':{ml:.25,mr:0,display:{xs:'none',sm:'inline-flex'}}}}>
-       <Box component="span" sx={{display:{xs:'none',sm:'inline'}}}>{t.options}</Box>
-       <Box component="span" sx={{display:{xs:'inline',sm:'none'},wordBreak:'keep-all'}}>{compact.options}</Box>
-       {services.length?' ('+services.length+')':''}
-      </Button>}
      </Stack>;
     })}
    </FreightRouteStops>
-   {splitAtPickup ? <Box data-route-summary sx={{mt:1,py:.5,display:'grid',rowGap:.5,columnGap:1.25,gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'max-content minmax(0,1fr)'},overflowWrap:'anywhere'}}>
-    {[
-     {title:handoff.customer,path:routeLine(routePoints.slice(0,pickupIndex+1)),attributes:{'data-route-customer-leg':true}},
-     {title:handoff.forwarder,path:routeLine(routePoints.slice(pickupIndex)),attributes:{'data-route-forwarder-leg':true}}
-    ].map(({title,path,attributes})=><Box key={title} {...attributes} sx={{display:'grid',alignItems:'baseline',gridColumn:'1/-1',gridTemplateColumns:'subgrid'}}>
-     <Typography variant="caption" fontWeight={650} color="text.secondary">{title}</Typography>
-     <Typography variant="body2">{path}</Typography>
-    </Box>)}
-    {summaryNotes.length>0&&<Typography variant="caption" color="text.secondary" sx={{gridColumn:'1/-1'}}>{summaryNotes.join(' · ')}</Typography>}
-   </Box> : summary&&<Typography variant="body2" data-route-summary sx={{mt:1,overflowWrap:'anywhere'}}>{summary}</Typography>}
   </Box>
-  <Stack direction={{xs:'column',sm:'row'}} gap={2}>
-   {nodes.filter((node,index)=>terminal(node)&&active(index)&&node===openNode).map(node=>{
-    const side=node==='ORIGIN_TERMINAL'?'origin':'destination';
-    return <Box key={node} data-terminal-options={node} sx={{flex:1,minWidth:0,'& summary':{cursor:'pointer',fontSize:12,color:'text.secondary'}}}>
-       <Stack spacing={1.5} mt={1.5}>
-        {select(side+'Fees',t.fees,['','INCLUDED','EXCLUDED'],requestState)}
-        {mode==='SEA'&&select(side+'Facility',t.facility,['','CY','CFS'],key=>key||s.UNCONFIRMED)}
-        {select(side+'Customs',side==='origin'?s.exportCustoms:s.importCustoms,['','INCLUDED','EXCLUDED'],requestState)}
-        {value[side+'Payer']&&<Typography variant="caption">{s.bearer} · {s[value[side+'Payer']]}</Typography>}
-       </Stack>
-    </Box>;
-   })}
-  </Stack>
  </Stack>;
 }

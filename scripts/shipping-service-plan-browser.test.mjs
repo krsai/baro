@@ -153,22 +153,13 @@ try{
   assert.equal(await stops.count(),0);
   await panel.getByRole('slider').first().press('ArrowLeft');
   assert.deepEqual(await stops.evaluateAll(rows=>rows.map(row=>row.dataset.stopId)),[firstId,secondId]);
-  const customerLeg=await panel.locator('[data-route-customer-leg]').innerText();
-  const forwarderLeg=await panel.locator('[data-route-forwarder-leg]').innerText();
-  assert.ok(customerLeg.includes('Packing Warehouse')&&!customerLeg.includes('Haiphong Freight Station'));
-  assert.match(forwarderLeg,/Packing Warehouse → Haiphong Freight Station/);
-  assert.ok(!forwarderLeg.includes('Haiphong Factory'));
-  if(theme==='standard')assert.match(customerLeg,/Haiphong Factory → Packing Warehouse/);
+  assert.equal(await panel.locator('[data-route-summary], [data-route-customer-leg], [data-route-forwarder-leg]').count(),0);
   const expectedStops=[
    {id:firstId,after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Packing Warehouse',pickup:'CUSTOMER_DELIVERS',arrangedBy:'CUSTOMER'},
    {id:secondId,after:'ORIGIN_DOOR',kind:'CFS',place:'Haiphong Freight Station'}
   ];
-  const destination=panel.locator('[data-terminal-options=DESTINATION_TERMINAL]');
-  const choose=async(control,index)=>{if(touch)await control.tap();else await control.click();await page.getByRole('option').nth(index).click();};
-  await panel.locator('[data-request-options=DESTINATION_TERMINAL]').click();
-  await choose(destination.getByRole('combobox').nth(0),1);
-  await choose(destination.getByRole('combobox').nth(1),2);
-  await choose(destination.getByRole('combobox').nth(2),2);
+  assert.equal(await panel.locator('[data-request-options], [data-terminal-options]').count(),0);
+  assert.equal(await panel.getByRole('combobox').count(),0);
 
   assert.equal(await panel.getByRole('checkbox').count(),0);
   await checkAlignment();
@@ -176,7 +167,7 @@ try{
   await page.getByRole('button',{name:lang==='ko'?'저장':lang==='vi'?'Lưu':'Save',exact:true}).click();
   await page.waitForFunction(()=>!!window.saved);
   const {data}=await page.evaluate(()=>window.saved);
-  assert.deepEqual(data.workScope,{stops:expectedStops,start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL',destinationFacility:'CFS',destinationFees:'INCLUDED',destinationCustoms:'EXCLUDED',...(theme==='compact'?{packing:true,packingPlace:'Legacy Packing Address'}:{})});
+  assert.deepEqual(data.workScope,{stops:expectedStops,start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL',...(theme==='compact'?{packing:true,packingPlace:'Legacy Packing Address'}:{})});
   if(theme==='compact')assert.ok(!data.routeLocations.ORIGIN_DOOR,'Pickup center must not be stored as the factory address');
   else assert.equal(data.routeLocations.ORIGIN_DOOR,'Haiphong Factory');
   assert.equal(data.incoterms,'CIF');
