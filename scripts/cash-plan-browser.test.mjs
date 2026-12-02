@@ -26,12 +26,24 @@ try{
   await page.getByTestId('all-account-balance').waitFor();
 
   const charts=page.getByTestId('cashflow-charts-panel');await page.getByTestId('cash-plan-panel').waitFor();
-  assert.equal(await charts.locator('[data-cashflow-list]').count(),0);
-  await charts.getByRole('switch').check();
-  assert.equal(await charts.locator('[data-cashflow-list]').count(),2);
-  if(width>=1440){for(const direction of ['IN','OUT']){const list=await charts.locator('[data-cashflow-list="'+direction+'"]').boundingBox();const svg=await charts.locator('svg').nth(direction==='IN'?0:1).boundingBox();assert.ok(direction==='IN'?list.x>svg.x:list.x<svg.x);}}
-  await charts.locator('[data-cashflow-list="IN"] button').first().click();await page.getByRole('dialog').waitFor();await page.getByRole('dialog').getByRole('button',{name:t.close,exact:true}).click();
-  await charts.getByRole('switch').uncheck();assert.equal(await charts.locator('[data-cashflow-list]').count(),0);
+  assert.equal(await charts.getByRole('switch').count(),0);
+  const before=await charts.boundingBox(),readsBefore=await page.evaluate(()=>window.calls);
+  for(const kind of ['IN','OUT']){
+   await page.mouse.move(0,0);await page.waitForTimeout(750);
+   const source=charts.locator('[data-cashflow-slot="'+kind+'"]');
+   await source.locator('[data-cashflow-chart]').hover();
+   const list=charts.locator('[data-cashflow-list="'+kind+'"]');await list.waitFor();
+   const other=charts.locator('[data-cashflow-slot="'+(kind==='IN'?'OUT':'IN')+'"]');
+   const bounds=await list.boundingBox(),target=await other.boundingBox();assert.ok(Math.abs(bounds.x-target.x)<2&&Math.abs(bounds.width-target.width)<2);assert.equal(await other.locator('[inert]').count(),1);
+   await list.hover();await page.waitForTimeout(750);assert.ok(await list.isVisible());
+   await list.evaluate(el=>{el.scrollTop=el.scrollHeight;});await list.hover();await page.waitForTimeout(100);assert.ok(await list.evaluate(el=>el.scrollTop)>0);
+   assert.ok(Math.abs((await charts.boundingBox()).height-before.height)<2);
+   await list.evaluate(el=>{el.scrollTop=0;});await list.getByRole('button').first().click();const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('button',{name:t.close,exact:true}).click();
+  }
+  await page.mouse.move(0,0);await page.waitForTimeout(750);
+  const segment=charts.locator('[data-cashflow-chart="in"] [data-cashflow-item]').first();await segment.focus();
+  const list=charts.locator('[data-cashflow-list="IN"]');await list.waitFor();await list.getByRole('button').first().focus();await page.keyboard.press('Escape');await list.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.calls),readsBefore);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS cash plan and integrated items in ko/en/vi, desktop/mobile');

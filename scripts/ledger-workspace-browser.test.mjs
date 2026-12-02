@@ -23,7 +23,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],posts=[],balancePosts=[],queries=[],t=bankLedgerMessages[lang],w=ledgerWorkspaceText[lang],e=ledgerEvidenceText[lang],l=ledgerEntryText[lang],o=accountOverviewText[lang],b=ledgerBalanceText[lang];let blockOnce=true,failOnce=true,saved=false,edited=false,deleted=false;
   page.setDefaultTimeout(30000);page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:1,activeOrgRole:window.testRole||'ACCOUNTANT',activeProfile:{orgName:'Company'}});`}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   const accounts=[{id:'a',displayName:'USD cash',currencyCode:'USD',currentBalance:'100.00',totalIn:'120.00',totalOut:'20.00',openingDate:'0001-01-01'},{id:'b',bankName:'Bank',accountNumber:'001',currencyCode:'VND',currentBalance:'500',totalIn:'700',totalOut:'200',openingDate:'0001-01-01'}];
   let outstandingTotals=[{currencyCode:'USD',receivable:'123.45',payable:'67.89',customerCredit:'0'}],exchangeRatesUnavailable=false;
@@ -50,9 +50,9 @@ try{
   await page.evaluate(()=>window.testNavigate('/account-overview'));await page.getByTestId('account-balance-chart').waitFor();
   const topChart=await page.getByTestId('balance-chart-panel').boundingBox(),topStatus=await page.getByTestId('account-status-panel').boundingBox();assert.ok(topStatus.x>topChart.x+topChart.width-1);assert.ok(Math.abs(topStatus.y-topChart.y)<1);
   assert.equal(await page.getByTestId('all-account-balance-row').count(),1);assert.equal(await page.locator('[data-cashflow-chart]').count(),2);assert.equal(await page.getByTestId('account-status-panel').getByRole('button',{name:o.receivable,exact:true}).count(),1);assert.ok((await page.getByTestId('account-status-panel').innerText()).includes('$123.45'));
-  assert.equal(await page.locator('[data-cashflow-list]').count(),2);for(const direction of ['IN','OUT'])assert.equal(await page.locator('[data-cashflow-list="'+direction+'"] tbody tr').count(),2);
-  const slice=page.locator('[data-cashflow-chart="in"] [data-cashflow-item="BASE:1"]');const sliceBox=await slice.boundingBox();await slice.hover({position:{x:sliceBox.width*.65,y:sliceBox.height*.2}});await page.getByTestId('cashflow-tooltip').waitFor();assert.equal(await page.locator('[data-cashflow-chart="out"] [data-cashflow-item="BASE:2"]').getAttribute('opacity'),'1');assert.ok((await page.locator('[data-cashflow-row="BASE:1"][data-direction="IN"]').getAttribute('class')).includes('Mui-selected'));
-  await slice.focus();await slice.press('Enter');await page.getByRole('dialog').waitFor();assert.equal(await page.getByRole('dialog').getByRole('row').count(),2);await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.equal(await page.locator('[data-cashflow-list]').count(),0);
+  const slice=page.locator('[data-cashflow-chart="in"] [data-cashflow-item="BASE:1"]');const sliceBox=await slice.boundingBox();await slice.hover({position:{x:sliceBox.width*.65,y:sliceBox.height*.2}});await page.locator('[data-cashflow-list="IN"]').waitFor();assert.equal(await page.locator('[data-cashflow-list="IN"] tbody tr').count(),2);assert.equal(await page.locator('[data-cashflow-chart="out"] [data-cashflow-item="BASE:2"]').getAttribute('opacity'),'1');assert.ok((await page.locator('[data-cashflow-row="BASE:1"][data-direction="IN"]').getAttribute('class')).includes('Mui-selected'));
+  await slice.focus();await slice.press('Enter');await page.getByRole('dialog').waitFor();assert.equal(await page.getByRole('dialog').getByRole('table').count(),2);assert.equal(await page.getByRole('dialog').getByRole('row').count(),4);await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
   assert.equal(await page.getByTestId('all-account-balance').textContent(),'₫2,500,500');
   assert.equal(await page.getByTestId('final-balance').textContent(),'₫3,889,500');
   assert.equal(await page.getByTestId('final-balance-row').getByRole('cell').first().textContent(),o.finalBalance);
@@ -75,7 +75,7 @@ try{
   if(process.argv.includes('--overview-only')){
    for(const width of [768,390]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);const left=await page.getByTestId('balance-chart-panel').boundingBox(),right=await page.getByTestId('account-status-panel').boundingBox();assert.ok(right.y>=left.y+left.height-1);}
    const finalBalance=page.getByTestId('final-balance');
-   const refresh=()=>page.evaluate(()=>dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,source:'bank-ledger'}})));
+   const refresh=()=>page.evaluate(async()=>{const {emitWorkspaceDataChanged}=await import('/src/utils/workspaceDataEvents.js');emitWorkspaceDataChanged({orgId:1,topics:['account-overview'],source:'bank-ledger'});});
    outstandingTotals=[{currencyCode:'USD',receivable:'0',payable:'200.01',customerCredit:'3.01'}];
    await refresh();
    await finalBalance.filter({hasText:'-₫2,575,000'}).waitFor();
