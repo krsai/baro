@@ -15,6 +15,33 @@ const {validEvidencePath}=require('../backend/dist/utils/evidencePath');
 const bytes=Buffer.from('%PDF-1.7\nTest Evidence\n%%EOF');
 const input=(extra={})=>({clientKey:randomUUID(),fileName:'11월 운송비 영수증.pdf',contentBase64:bytes.toString('base64'),...extra});
 const envFor=org=>({EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify({[org]:{baseUrl:'https://nas.example.test/DEX_EVIDENCE/',username:'dex_app',password:'test-only'}})});
+const sharedEnv={EVIDENCE_NAS_SHARED_JSON:JSON.stringify({baseUrl:'https://nas.example.test/lineos/',username:'lineos_app',password:'test-only',cloudflareAccess:{clientId:'test-client.access',clientSecret:'test-secret'}})};
+
+test('shared SaaS storage automatically isolates new tenants and preserves explicit legacy roots',async()=>{
+ const a=evidenceStorageConfig(1,sharedEnv),b=evidenceStorageConfig(1845,sharedEnv),newTenant=evidenceStorageConfig(98765,sharedEnv);
+ assert.equal(a.baseUrl,'https://nas.example.test/lineos/1/');
+ assert.equal(b.baseUrl,'https://nas.example.test/lineos/1845/');
+ assert.equal(newTenant.baseUrl,'https://nas.example.test/lineos/98765/');
+ assert.equal(a.username,b.username);
+ const mixed={...sharedEnv,...envFor(1)};
+ assert.equal(evidenceStorageConfig(1,mixed).baseUrl,'https://nas.example.test/DEX_EVIDENCE/');
+ assert.equal(evidenceStorageConfig(1845,mixed).baseUrl,b.baseUrl);
+ for(const org of [0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'1/../2'])assert.throws(()=>evidenceStorageConfig(org,sharedEnv),/EVIDENCE_STORAGE_CONFIG/);
+ for(const value of ['broken','null','[]','{}',JSON.stringify({baseUrl:'http://nas.test/lineos/',username:'x',password:'y'})])assert.throws(()=>evidenceStorageConfig(1,{EVIDENCE_NAS_SHARED_JSON:value}),/EVIDENCE_STORAGE_CONFIG/);
+ const overlap={...sharedEnv,EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify({2:{baseUrl:a.baseUrl,username:'legacy',password:'test'}})};
+ assert.throws(()=>evidenceStorageConfig(1,overlap),/EVIDENCE_STORAGE_CONFIG/);
+ const calls=[],key='2026/12/'+randomUUID()+'.pdf';
+ const fake=async(url,o)=>{calls.push({url:String(url),...o});return o.method==='GET'?new Response(bytes):new Response(null,{status:201});};
+ await webdavEvidenceStore(a,fake).write(key,bytes);
+ assert.deepEqual(calls.map(c=>[c.method,c.url]),[
+  ['MKCOL',a.baseUrl],['MKCOL',a.baseUrl+'2026/'],['MKCOL',a.baseUrl+'2026/12/'],['PUT',a.baseUrl+key],['GET',a.baseUrl+key],
+ ]);
+ assert.ok(calls.every(c=>c.headers['CF-Access-Client-Secret']==='test-secret'&&c.redirect==='error'));
+ calls.length=0;
+ await assert.rejects(webdavEvidenceStore(a,fake).write('../1845/receipt.pdf',bytes),/EVIDENCE_FILE_INVALID/);
+ assert.equal(calls.length,0);
+ await assert.rejects(webdavEvidenceStore(a,async()=>new Response(null,{status:403})).write(key,bytes),/EVIDENCE_STORAGE_UNAVAILABLE/);
+});
 
 test('company storage config is absent by default and cannot overlap companies or use plaintext transport',()=>{
  assert.equal(evidenceStorageConfig(1,{}),null);
@@ -115,5 +142,17 @@ test('company attachments retain original names, retry safely, link actual docum
  const ledger=await db.bankLedgerDocument.findFirst({where:{orgId:org}});assert.equal(await db.evidenceAttachmentLink.count({where:{ledgerDocumentId:ledger.id}}),1);assert.deepEqual(ledger.evidenceFiles,[bank]);
  const sql=readFileSync('backend/prisma/migrations/20261128010000_nas_evidence_attachments/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
  assert.equal(await db.evidenceAttachmentLink.count(),3);
+ // Shared storage needs no company mapping, and does not change the original attachment roots.
+ const sharedInput=input(),sharedObjects=new Map();let sharedWrites=0;
+ const sharedStore=config=>({write:async(key,data)=>{sharedWrites++;sharedObjects.set(config.baseUrl+key,data);}});
+ const sharedEvidence=await uploadEvidence(db,scope,sharedInput,sharedStore,sharedEnv);
+ const sharedRow=await db.evidenceAttachment.findUnique({where:{id:sharedInput.clientKey}});
+ assert.equal(sharedRow.storageRoot,`https://nas.example.test/lineos/${org}/`);
+ assert.deepEqual(sharedObjects.get(sharedRow.storageRoot+sharedRow.storageKey),bytes);
+ assert.deepEqual(await uploadEvidence(db,scope,sharedInput,sharedStore,sharedEnv),sharedEvidence);assert.equal(sharedWrites,1);
+ await assert.rejects(validateAttachmentEvidence(db,s.other.id,[sharedEvidence],'EXPENSE'),/EVIDENCE_FILE_NOT_FOUND/);
+ await assert.rejects(uploadEvidence(db,{...scope,orgId:s.other.id},input(),sharedStore,sharedEnv),/ACTIVE_EMPLOYEE_REQUIRED/);
+ assert.equal((await db.evidenceAttachment.findUnique({where:{id:first.clientKey}})).storageRoot,row.storageRoot);
+ assert.deepEqual(await uploadEvidence(db,scope,first,store,{...sharedEnv,...env}),evidence);
  }finally{await f.close();}
 });

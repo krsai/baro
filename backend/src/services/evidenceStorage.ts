@@ -6,10 +6,10 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 export const attachmentPath=(id:string,fileName:string)=>`/nas-evidence/${id}/${encodeURIComponent(fileName)}`;
 export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process.env){
+ if(!Number.isSafeInteger(orgId)||orgId<1)return fail('EVIDENCE_STORAGE_CONFIG',503);
  let all:any;try{all=JSON.parse(env.EVIDENCE_NAS_COMPANIES_JSON||'{}');}catch{return fail('EVIDENCE_STORAGE_CONFIG',503);}
  if(!all||typeof all!=='object'||Array.isArray(all))return fail('EVIDENCE_STORAGE_CONFIG',503);
- const selected=all[String(orgId)];if(!selected)return null;
- const validated=Object.entries(all).map(([key,value]:[string,any])=>{
+ const validate=(key:string,value:any)=>{
   let url:URL;try{url=new URL(value.baseUrl);}catch{return fail('EVIDENCE_STORAGE_CONFIG',503);}
   if(!/^[1-9]\d*$/.test(key)||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!url.pathname.endsWith('/')||url.pathname==='/'||!value.username||!value.password)return fail('EVIDENCE_STORAGE_CONFIG',503);
   const access=value.cloudflareAccess;
@@ -17,10 +17,19 @@ export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process
    typeof access.clientId!=='string'||typeof access.clientSecret!=='string'||
    !/^[\x21-\x7e]{1,512}$/.test(access.clientId)||!/^[\x21-\x7e]{1,512}$/.test(access.clientSecret)))return fail('EVIDENCE_STORAGE_CONFIG',503);
   return {orgId:Number(key),baseUrl:url.href,username:String(value.username),password:String(value.password),
+   sharedBaseUrl:undefined as string|undefined,
    ...(access===undefined?{}:{cloudflareAccess:{clientId:access.clientId as string,clientSecret:access.clientSecret as string}})};
- });
+ };
+ const validated=Object.entries(all).map(([key,value])=>validate(key,value));
  for(const a of validated)for(const b of validated)if(a.orgId!==b.orgId&&(a.baseUrl.startsWith(b.baseUrl)||b.baseUrl.startsWith(a.baseUrl)||a.username===b.username))fail('EVIDENCE_STORAGE_CONFIG',503);
- return validated.find(row=>row.orgId===orgId)!;
+ const selected=validated.find(row=>row.orgId===orgId);if(selected)return selected;
+ if(!env.EVIDENCE_NAS_SHARED_JSON)return null;
+ let shared:any;try{shared=JSON.parse(env.EVIDENCE_NAS_SHARED_JSON);}catch{return fail('EVIDENCE_STORAGE_CONFIG',503);}
+ const config=validate(String(orgId),shared);
+ const baseUrl=new URL(`${orgId}/`,config.baseUrl).href;
+ // Never mix a legacy company's root with another tenant's generated namespace.
+ if(validated.some(row=>row.baseUrl.startsWith(baseUrl)||baseUrl.startsWith(row.baseUrl)))return fail('EVIDENCE_STORAGE_CONFIG',503);
+ return {...config,sharedBaseUrl:config.baseUrl,baseUrl};
 }
 export function evidenceUploadInput(input:any){
  if(!uuid.test(input?.clientKey||'')||typeof input.fileName!=='string'||!input.fileName.trim()||input.fileName.length>180||/[\\/\u0000-\u001f\u007f]/.test(input.fileName)||['.','..'].includes(input.fileName)||attachmentPath(input.clientKey,input.fileName).length>500)fail('EVIDENCE_FILE_INVALID');
@@ -55,6 +64,11 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
   return Buffer.concat(chunks);
  };
  return {read,async write(key:string,bytes:Buffer){
+  if(!/^\d{4}\/\d{2}\/[a-f0-9-]+\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
+  if(config.sharedBaseUrl){
+   let r:Response;try{r=await fetcher(config.baseUrl,{method:'MKCOL',headers:{...headers},redirect:'error',signal:AbortSignal.timeout(10000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
+   if(!r.ok&&r.status!==405)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);
+  }
   // Create only the server-generated year/month folders. Existing collections return 405.
   const parts=key.split('/');for(let i=1;i<3;i++){
    let r:Response;try{r=await fetcher(new URL(parts.slice(0,i).join('/')+'/',config.baseUrl),{method:'MKCOL',headers:{...headers},redirect:'error',signal:AbortSignal.timeout(10000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
