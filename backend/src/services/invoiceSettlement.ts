@@ -11,6 +11,16 @@ export const decimal4 = (value: bigint) => {
 };
 export const invoiceFamily = (invoice: any) => invoice.rootInvoiceId || invoice.id;
 
+// Bank allocations and legacy receipt records can describe the same money.
+// Prefer actual linked receipts for a family/currency; never add the two sources.
+export async function attachInvoiceBankReceipts(db:any,orgId:number,invoices:any[]){
+  if(!invoices.length)return;
+  const cash=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:{in:invoices.map(row=>row.id)},entry:{voidedAt:null}},select:{invoiceId:true,amount:true,entry:{select:{account:{select:{currencyCode:true}}}}}});
+  for(const invoice of invoices){
+    invoice.bankReceipts=cash.filter((row:any)=>row.invoiceId===invoice.id).map((row:any)=>({amount:row.amount,currencyCode:row.entry.account.currencyCode}));
+  }
+}
+
 export function invoiceFamilyBalance(invoices: any[], familyId: string):any {
   const family = invoices.filter(invoice => invoiceFamily(invoice) === familyId);
   const current = family.find(invoice => invoice.status === 'ISSUED') || null;
@@ -19,7 +29,9 @@ export function invoiceFamilyBalance(invoices: any[], familyId: string):any {
     const currencyBalances=currencies.map(currencyCode=>{
       const scoped=family.map(invoice=>({...invoice,currencyCode,
         receivableAdded:invoice.snapshot?.currencyTotals?.find((row:any)=>row.currencyCode===currencyCode)?.receivableAdded||'0',
-        credits:[],openingAdjustments:[],payments:(invoice.payments||[]).filter((row:any)=>row.currencyCode===currencyCode)}));
+        credits:[],openingAdjustments:(invoice.openingAdjustments||[]).filter((row:any)=>row.currencyCode===currencyCode),
+        bankReceipts:(invoice.bankReceipts||[]).filter((row:any)=>row.currencyCode===currencyCode),
+        payments:(invoice.payments||[]).filter((row:any)=>row.currencyCode===currencyCode)}));
       return {currencyCode,...invoiceFamilyBalance(scoped,familyId)};
     });
     return {currentInvoiceId:current?.id??null,receivedAmount:null,debtAmount:null,balanceAmount:null,balanceKind:currencyBalances.some(row=>row.balanceKind==='DUE')?'DUE':currencyBalances.some(row=>row.balanceKind==='CREDIT')?'CREDIT':'SETTLED',currencyBalances};
@@ -31,7 +43,9 @@ export function invoiceFamilyBalance(invoices: any[], familyId: string):any {
   const credit = (current?.credits || []).filter((row: any) => !row.voidedAt)
     .reduce((sum: bigint, row: any) => sum + money4(row.amount), 0n);
   const historical = (current?.openingAdjustments || []).filter((row:any)=>!row.voidedAt).reduce((sum:bigint,row:any)=>sum+money4(row.amount),0n);
-  if (historical>0n) received=family.reduce((sum:bigint,row:any)=>sum+money4(row.ledgerReceivedAmount||'0'),0n);
+  const bankReceipts=family.flatMap(invoice=>(invoice.bankReceipts||[]).filter((row:any)=>row.currencyCode===invoice.currencyCode));
+  if(bankReceipts.length)received=bankReceipts.reduce((sum:bigint,row:any)=>sum+money4(row.amount),0n);
+  else if (historical>0n) received=family.reduce((sum:bigint,row:any)=>sum+money4(row.ledgerReceivedAmount||'0'),0n);
   const debt = current ? money4(current.receivableAdded) - credit - historical : 0n;
   return { currentInvoiceId: current?.id ?? null, receivedAmount: decimal4(received),
     debtAmount: decimal4(debt), balanceAmount: decimal4(debt >= received ? debt - received : received - debt),

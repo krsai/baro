@@ -35,3 +35,7 @@ Object.assign(accountOverviewText.vi,{details:'Biến động hôm qua',balances
 Object.assign(accountOverviewText.ko,{showItems:'항목별 보기'});
 Object.assign(accountOverviewText.en,{showItems:'Show items'});
 Object.assign(accountOverviewText.vi,{title:'Phân tích dòng tiền',showItems:'Xem theo khoản mục'});
+
+Object.assign(accountOverviewText.ko,{receivableDate:'발생일',receivableSource:'구분',invoiceSource:'청구서',openingSource:'기초 미수금'});
+Object.assign(accountOverviewText.en,{receivableDate:'Accrued date',receivableSource:'Source',invoiceSource:'Invoice',openingSource:'Opening receivable'});
+Object.assign(accountOverviewText.vi,{receivableDate:'Ngày phát sinh',receivableSource:'Nguồn',invoiceSource:'Hóa đơn',openingSource:'Phải thu đầu kỳ'});

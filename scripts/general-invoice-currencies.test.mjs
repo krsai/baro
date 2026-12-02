@@ -48,7 +48,7 @@ test('mixed invoice preserves one number, independent debts, currency-scoped rec
   const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+path,fn)]));
   registerInvoiceDraftRoutes(app,{db,requireAccess:async()=>({organization:{id:org,name:'Seller'}}),actor:()=> 'actor'});
   let listed;await routes.get('get/invoices/issued')({query:{}},{setHeader(){},json(value){listed=value;}});
-  assert.deepEqual(listed.rows[0].currencyBalances.map(row=>[row.currencyCode,row.balanceAmount]),[['USD','0.7500'],['VND','1500.0000']]);
+  assert.deepEqual(listed.rows[0].currencyBalances.map(row=>[row.currencyCode,row.balanceAmount]),[['USD','2.0000'],['VND','2500.0000']],'List balances use linked bank receipts without adding separate legacy receipt records');
   assert.equal(listed.rows[0].total,null,'A mixed invoice must not expose an added scalar total');
   const family=await db.invoice.findMany({include:{payments:true,credits:true}}),balance=invoiceFamilyBalance(family,invoice.id);
   assert.deepEqual(balance.currencyBalances.map(row=>[row.currencyCode,row.balanceAmount]),[['USD','1.2500'],['VND','2000.0000']]);

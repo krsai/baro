@@ -6,7 +6,7 @@ import { saveInvoiceDraft, deleteInvoiceDraft } from "../services/invoiceDraftSt
 import { createInvoiceRevisionDraft, issueInvoiceDraft, recordInvoicePayment, replaceInvoicePaymentAllocations, voidInvoicePayment } from "../services/invoiceIssueStore";
 import { approveInvoiceFinalLock, unlockInvoiceFinalLock, unlockInvoiceFinalLocksForInvoice } from "../services/invoiceFinalLock";
 import { invoiceFinalReview } from '../services/invoiceFinalReview';
-import { invoiceFamily, invoiceFamilyBalance } from '../services/invoiceSettlement';
+import { invoiceFamily, invoiceFamilyBalance, attachInvoiceBankReceipts } from '../services/invoiceSettlement';
 import {generalInvoiceSource} from '../services/generalInvoice';
 import {ACCOUNTING_CODE_INCLUDE,resolveAccountingCode} from '../services/accountingCode';
 import {listInvoicePaymentAccounts} from '../services/invoicePaymentAccount';
@@ -133,18 +133,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       OR: [{ id: { in: familyIds } }, { rootInvoiceId: { in: familyIds } }] },
       select: { id: true, rootInvoiceId: true, status: true, currencyCode:true,snapshot:true,receivableAdded: true, credits: true, openingAdjustments:{where:{voidedAt:null}},
         payments: { select: { amount: true, kind: true,currencyCode:true, voidedAt: true } } } }) : [];
-    const historicalFamilies=familyInvoices.filter((invoice:any)=>invoice.openingAdjustments?.length).map((invoice:any)=>invoiceFamily(invoice));
-    const mixedFamilies=new Set(familyInvoices.filter((invoice:any)=>invoice.currencyCode==='MIX').map((invoice:any)=>invoiceFamily(invoice)));
-    const mixedIds=familyInvoices.filter((invoice:any)=>mixedFamilies.has(invoiceFamily(invoice))).map((invoice:any)=>invoice.id);
-    if(mixedIds.length){
-      const cash=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId:access.organization.id,invoiceId:{in:mixedIds},entry:{voidedAt:null}},select:{invoiceId:true,amount:true,entry:{select:{account:{select:{currencyCode:true}}}}}});
-      for(const invoice of familyInvoices as any[])if(mixedIds.includes(invoice.id))invoice.payments.push(...cash.filter((row:any)=>row.invoiceId===invoice.id).map((row:any)=>({amount:row.amount,kind:'RECEIPT',currencyCode:row.entry.account.currencyCode,voidedAt:null})));
-    }
-    if(historicalFamilies.length){
-      const historicalIds=familyInvoices.filter((invoice:any)=>historicalFamilies.includes(invoiceFamily(invoice))).map((invoice:any)=>invoice.id);
-      const cash=await db.bankLedgerEvidenceAllocation.groupBy({by:['invoiceId'],where:{orgId:access.organization.id,invoiceId:{in:historicalIds},entry:{voidedAt:null}},_sum:{amount:true}});
-      for(const invoice of familyInvoices as any[])invoice.ledgerReceivedAmount=String(cash.find((row:any)=>row.invoiceId===invoice.id)?._sum.amount||'0');
-    }
+    await attachInvoiceBankReceipts(db,access.organization.id,familyInvoices);
     res.setHeader("Cache-Control", "no-store");
       return res.json({orderScope:orderScope?{orderId:orderScope.orderId,orderNumber:orderScope.orderNumber}:null, rows: visible.map((row: any) => { const familyBalance = invoiceFamilyBalance(familyInvoices, invoiceFamily(row)); return ({ id: row.id,documentKind:row.documentKind||'ORDER', invoiceNumber: row.invoiceNumber,
       expectedCollectionDate:(row.snapshot as any)?.fields?.expectedCollectionDate||null, status: row.status,buyerOrgId:row.buyerOrgId,buyerDisplayNames:buyerNames.get(row.buyerOrgId)||null, buyerName: (row.snapshot as any)?.fields?.buyer?.name ?? row.buyer.name, currencyCode: row.currencyCode, total: row.currencyCode==='MIX'?null:String(row.total),
