@@ -34,6 +34,8 @@ export function titleCaseWords(value){
   // ordinary lowercase words (or historical mixed-case prose) into guessed codes.
   if(protectedTextCodes.has(token))return token;
   if(/^x$/i.test(token))return 'x';
+  // Standalone measurement symbols take precedence over acronym spelling.
+  if(/^(?:cm|m|mm|kg|g)$/i.test(token))return token.toLowerCase();
   if(acronyms.has(token.toUpperCase()))return acronyms.get(token.toUpperCase());
   if(/\d/.test(token)||!/^[\p{Script=Latin}\p{M}/'’]+$/u.test(token))return token;
   if(token.includes('/'))return token.split('/').map(part=>titleCaseWords(part)).join('/');

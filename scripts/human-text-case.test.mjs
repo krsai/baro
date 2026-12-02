@@ -33,6 +33,8 @@ test('words preserve separators, scripts, acronyms, technical references and con
   ['nguyen VAN an','Nguyen Van An'],['12 MAIN STREET, HANOI','12 Main Street, Hanoi'],
   ['35 x 25 / 35 X 25 / x / X','35 x 25 / 35 x 25 / x / x'],
   ['extra box XML X1 35x25','Extra Box XML X1 35x25'],
+  ['cm m mm kg g / CM M MM KG G','cm m mm kg g / cm m mm kg g'],
+  ['width (cm), weight kg; gamma cmx 10mm G1','Width (cm), Weight kg; Gamma Cmx 10mm G1'],
   ["o'connor and john's shipment","O'Connor And John's Shipment"],
   ['master b/l / house b/l USD AR/AP','Master B/L / House B/L USD AR/AP'],
   ['đẶNG thị hỒng / 한국 이름','Đặng Thị Hồng / 한국 이름'],
@@ -52,7 +54,7 @@ test('registered spelling applies in title fields regardless of input casing',()
   ['iOS IOS ios Ios','iOS iOS iOS iOS'],['QC OOG ICAO PT/ST ST/AT L/W/H','QC OOG ICAO PT/ST ST/AT L/W/H'],
   ['COTTON FABRIC XYZ','Cotton Fabric Xyz'],['BOM/QC','BOM/QC'],['at AT At','AT AT AT'],
  ]){assert.equal(titleCaseWords(input),expected);assert.equal(backend.titleCaseWords(input),expected);}
- for(const entry of defaultTextAcronyms)assert.equal(titleCaseWords(entry.acronym),entry.acronym,entry.acronym);
+ for(const entry of defaultTextAcronyms)assert.equal(titleCaseWords(entry.acronym),/^(?:cm|m|mm|kg|g)$/i.test(entry.acronym)?entry.acronym.toLowerCase():entry.acronym,entry.acronym);
  assert.equal(readFileSync('frontend/src/utils/textAcronyms.js','utf8'),readFileSync('backend/src/utils/textAcronyms.js','utf8'));
  const entries=[{acronym:'eSIM',expansion:'',meaning:''},{acronym:'eSIM2',expansion:'',meaning:''}];
  try{

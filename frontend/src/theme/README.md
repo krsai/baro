@@ -377,3 +377,5 @@ Dialog의 크기·내부 스크롤은 공통 테마가, 업무 Drawer의 작업 
 - 여러 항목을 작성하는 문서형 목록/상세 모달은 `ListDetailDialog`·`DialogDetailPanel`의 `documentLayout`과 공통 `ui.dialog.documentHeight/documentPaneMaxHeight`를 사용한다. 작은 조회/선택 모달의 기존 높이는 유지하고 문서형 입력만 가용 화면 높이를 사용하며 작업 버튼과 초안/저장 잠금을 유지한다.
 
 - 회계 코드 검색은 왼쪽 업종 분류와 오른쪽 코드 목록을 사용하며 검색 결과는 페이지 구분 없이 표시한다. 한 코드의 복수 업종 연결과 과거 서비스 분류·미분류 fallback을 유지한다. 검색·분류 변경은 선택 확정이 아니며 실제 코드 ID와 Enter/더블클릭의 명시 선택을 유지한다.
+
+- Title Case treats standalone cm, m, mm, kg, and g as lowercase measurement symbols regardless of input case, before acronym lookup. Embedded words, identifiers, upper/person/preserve policies, and stored originals retain their existing rules.

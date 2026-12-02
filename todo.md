@@ -262,3 +262,5 @@
 - [ ] Material master form order and color guidance: owner/type/color guidance/unit implemented; production rollout and user acceptance remain unverified. Broader master/item terminology reconciliation remains pending.
 
 - [ ] Material list action alignment: equal small view/delete buttons now use the shared action cell without a nested unaligned Stack. Standard/compact, ko/en/vi, desktop/mobile browser alignment checks passed. Production rollout and user acceptance remain unverified.
+
+- [ ] Standalone measurement symbol casing: production rollout and user acceptance remain unverified. Confirm new title inputs retain lowercase cm/m/mm/kg/g. No migration or stored-text rewrite.
