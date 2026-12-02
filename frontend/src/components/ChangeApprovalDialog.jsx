@@ -1,5 +1,7 @@
+import {approvalPresentationText} from '../utils/approvalPresentation.mjs';
+import {approvalReviewText} from '../constants/approvalReview';
 import {approvalSourcePath} from '../utils/approvalSource.mjs';
-import {ApprovalDialogTitle} from './ApprovalDialogLayout';
+import {ApprovalDialogTitle,ApprovalRequestSummary,ApprovalSection} from './ApprovalDialogLayout';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
 import {approvalVacancyText} from '../constants/approvalVacancy';
@@ -12,7 +14,7 @@ import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {emitWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko',summary},ref){
- const t=changeApprovalText[languageCode]||changeApprovalText.en;
+ const t=changeApprovalText[languageCode]||changeApprovalText.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const [input,setInput]=useState(null),[selection,setSelection]=useState({}),[reason,setReason]=useState(''),[preview,setPreview]=useState(null),[grades,setGrades]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
  const [reload,setReload]=useState(0);
  const resolver=useRef(null),key=useRef(''),submitted=useRef(null),locked=useRef(false),scope=useRef(orgId);scope.current=orgId;
@@ -34,13 +36,14 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
  const errorText=changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&errorText!==t.error;
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError;
- return <Dialog open={!!input} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="md"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.menu==='INVOICE'?t.requestDelete:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent dividers><Stack spacing={2}>
+ return <Dialog open={!!input} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="md"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.menu==='INVOICE'?t.requestDelete:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
-  {summary&&input?.menu==='EXPENSE'&&<Typography variant="body2" sx={{whiteSpace:'pre-line'}}>{summary}</Typography>}
-  <Typography variant="body2">{preview?.policy?.totals?.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>
-  {!input?.selectionOnly&&<TextField fullWidth label={t.reason} required={reasonRequired} value={reason} disabled={busy||uncertain} inputProps={{maxLength:1000}} onChange={e=>{setReason(e.target.value);if(error?.message==='CHANGE_REASON_REQUIRED')setError('');key.current=crypto.randomUUID();submitted.current=null;}}/>}
+  <ApprovalRequestSummary languageCode={languageCode} drafter={preview?.drafter?.name} target={summary||undefined}>
+  <>{preview?.policy?.totals?.length>0&&<Typography variant="body2">{v.approvalAmount}: {preview.policy.totals.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>}</>
+  {!input?.selectionOnly&&<TextField fullWidth size="small" multiline minRows={1} maxRows={3} label={t.reason} required={reasonRequired} value={reason} disabled={busy||uncertain} inputProps={{maxLength:1000}} onChange={e=>{setReason(e.target.value);if(error?.message==='CHANGE_REASON_REQUIRED')setError('');key.current=crypto.randomUUID();submitted.current=null;}}/>}
+  </ApprovalRequestSummary>
   {preview?.policy?.autoApproved&&<Typography variant="body2">{(approvalVacancyText[languageCode]||approvalVacancyText.en).automatic}</Typography>}
-  {preview&&<ApprovalStageFlow drafter={preview?.drafter} stages={preview?.stages?.filter(s=>!s.vacant)||[]} grades={grades} languageCode={languageCode} value={selection} disabled={busy||uncertain||loading} onChange={(stageKey,id)=>{setSelection(current=>({...current,[stageKey+'EmployeeId']:id}));key.current=crypto.randomUUID();submitted.current=null;}}/>}
+  {preview&&<ApprovalSection title={(approvalReviewText[languageCode]||approvalReviewText.en).line}><ApprovalStageFlow compact drafter={preview?.drafter} stages={preview?.stages?.filter(s=>!s.vacant)||[]} grades={grades} languageCode={languageCode} value={selection} disabled={busy||uncertain||loading} onChange={(stageKey,id)=>{setSelection(current=>({...current,[stageKey+'EmployeeId']:id}));key.current=crypto.randomUUID();submitted.current=null;}}/></ApprovalSection>}
 
   {preview&&!preview.complete&&<Alert severity="warning">{t.required}</Alert>}
  </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={()=>finish(null)}>{t.cancel}</Button><Button variant="contained" disabled={busy||loading||!uncertain&&(!preview?.complete||!!error||reasonRequired&&!reason.trim())} onClick={send}>{uncertain?t.retry:t.request}</Button></DialogActions></Dialog>;

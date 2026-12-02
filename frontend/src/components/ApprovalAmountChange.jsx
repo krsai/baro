@@ -14,6 +14,7 @@ function amountRows(detail, side) {
  if(side==='before'){
   const entry=source?.entry;
   if(!entry)return [];
+  if(entry.documentEntries?.length)return entry.documentEntries.map(row=>({...row,currency:row.account?.currencyCode||currency}));
   return withPeer([entry,...(entry.bankFeeLinks||[]).map(link=>link.fee).filter(Boolean)].map(row=>({...row,currency:row.account?.currencyCode||currency})),entry,source.transfer);
  }
  return (source?.rows||[]).filter(row=>row.entryKind==='BANK').flatMap(row=>{
@@ -39,11 +40,11 @@ export default function ApprovalAmountChange({detail,languageCode}){
    totals.set(key,total);
   }
  }
- if(!totals.size)return null;
+ if(!totals.size||detail.operation==='UPDATE'&&[...totals.values()].every(row=>row.before===row.after))return null;
  const t=approvalReviewText[languageCode]||approvalReviewText.en;
  const label={ko:'금액 변동',en:'Amount change',vi:'Thay đổi số tiền'}[languageCode]||'Amount change';
  const money=(units,currency)=>formatInvoiceMoney(formatDecimalUnits(units,4),currency);
- return <Paper variant="outlined" sx={{p:2}} data-testid="approval-amount-change">
+ return <Paper variant="outlined" sx={{p:1.5}} data-testid="approval-amount-change">
   <Typography variant="subtitle2">{label}</Typography>
   {[...totals.values()].map(({currency,direction,before,after})=>{
    const delta=after-before;

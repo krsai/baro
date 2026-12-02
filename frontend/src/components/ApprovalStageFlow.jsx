@@ -9,7 +9,7 @@ import {approvalStepLabels} from '../utils/approvalStepState.mjs';
 import {approvalBandText} from '../constants/approvalBands';
 import {approvalLineText} from '../constants/approvalLine';
 
-export default function ApprovalStageFlow({drafter,stages=[],grades=[],languageCode,value={},onChange,disabled,readOnly=false,renderStatus}){
+export default function ApprovalStageFlow({drafter,stages=[],grades=[],languageCode,value={},onChange,disabled,compact=false,readOnly=false,renderStatus}){
  const t=approvalBandText[languageCode]||approvalBandText.en,line=approvalLineText[languageCode]||approvalLineText.en;
  if(readOnly){
   const labels=approvalStepLabels[languageCode]||approvalStepLabels.en;
@@ -20,7 +20,7 @@ export default function ApprovalStageFlow({drafter,stages=[],grades=[],languageC
   })];
   return <Stack spacing={1} data-testid="approval-dialog-flow"><ApprovalLineSummary readOnly cells={cells} languageCode={languageCode}/>{!stages.length&&<Typography variant="caption" color="text.secondary">{(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval}</Typography>}</Stack>;
  }
- const cardSx={p:1.5,width:240,minWidth:240,alignSelf:'stretch',boxSizing:'border-box'};
+ const cardSx={p:compact?1:1.5,width:compact?180:240,minWidth:compact?180:240,alignSelf:'stretch',boxSizing:'border-box'};
  return <Stack data-testid="approval-dialog-flow" direction="row" alignItems="center" sx={{overflowX:'auto',py:1}}>
   <Paper variant="outlined" data-approval-flow-card="drafter" sx={cardSx}><Typography variant="subtitle2" sx={{mb:1.5,textAlign:'center'}}>{t.drafter}</Typography>{drafter&&<ApprovalStagePerson stage={{key:'drafter',role:drafter.orgRole,gradeId:drafter.gradeId,employeeId:drafter.id,candidates:[drafter]}} personLabel={line.name} grades={grades} languageCode={languageCode} disabled readOnly={readOnly} onChange={()=>{}}/>}</Paper>
   {!stages.length&&<Typography sx={{px:2,whiteSpace:'nowrap'}} color="text.secondary">{(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval}</Typography>}

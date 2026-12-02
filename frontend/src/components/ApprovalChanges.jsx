@@ -1,7 +1,9 @@
+import {approvalEvidenceText,approvalLineEvidenceText,approvalExpenseDescription,isAccountingName,approvalPresentationText} from '../utils/approvalPresentation.mjs';
+import {ApprovalSection} from './ApprovalDialogLayout';
 import {evidenceFileName} from '../utils/evidenceAttachments.mjs';
 import {documentEvidence,documentEvidenceText} from '../utils/documentEvidence.mjs';
 import React from 'react';
-import {Box,Paper,Typography,Tooltip} from '@mui/material';
+import {Box,Typography,Tooltip} from '@mui/material';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
 import {evidenceReference} from '../utils/evidenceReference.mjs';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
@@ -26,23 +28,42 @@ const codeText=(code,language)=>[code?.code,accountingCodeDescription(code,langu
 export default function ApprovalChanges({detail,languageCode}){
  const t=approvalReviewText[languageCode]||approvalReviewText.en,x=TEXT[languageCode]||TEXT.en,flow=ledgerFlowText[languageCode]||ledgerFlowText.en;
  const ledgerLabels=ledgerEntryText[languageCode]||ledgerEntryText.en;
- const rows=[];
- const add=(key,label,before,after,beforeKey=before,afterKey=after,help)=>rows.push({key,label,before:before??'—',after:after??'—',changed:String(beforeKey??'')!==String(afterKey??''),help});
+ const rows=[];let group='';
+ const v=approvalPresentationText[languageCode]||approvalPresentationText.en;
+ const add=(key,label,before,after,beforeKey=before,afterKey=after,help)=>{if((before==null||before==='')&&(after==null||after===''))return;rows.push({key,label,group,before:before??'—',after:after??'—',changed:String(beforeKey??'')!==String(afterKey??''),help});};
  if(detail.menu==='BANK_LEDGER'){
   const before=detail.before?.entry||{},after=detail.after?.rows?.find(row=>row.entryKind==='BANK')||{},account=detail.before?.account||{},proposed=detail.before?.proposedAccount||account;
   const evidenceLabel=(documentEvidenceText[languageCode]||documentEvidenceText.en).title;
-  const showEvidence=items=>items.map(item=>[item.reference,evidenceFileName(item)].filter(Boolean).join(' ? ')).join('\n');
+  const showEvidence=approvalEvidenceText;
   add('document-evidence',evidenceLabel,showEvidence(documentEvidence(before.ledgerDocument,before.evidenceType==='FILE'?[before]:[])),showEvidence(documentEvidence(detail.after||{},[])));
   const documentRows=before.documentEntries?.filter(item=>item.documentPosition!=null&&!item.bankFeeParent)||[];
   const nextRows=(detail.after?.rows?.filter(item=>item.entryKind==='BANK')||[]).map(item=>({...item,...detail.before?.proposedRows?.find(row=>row.clientKey===item.clientKey),accountingCode:item.accountingCode}));
-  if(documentRows.length||detail.after?.documentVersion===1){
-   for(let index=0;index<Math.max(documentRows.length,nextRows.length);index++){
-    const old=documentRows[index],next=nextRows[index];
-    const party=row=>row?.counterparty?row.counterparty.kind+':'+row.counterparty.id:row?.counterpartyOrgId?'PARTNER:'+row.counterpartyOrgId:row?.counterpartyEmployeeId?'EMPLOYEE:'+row.counterpartyEmployeeId:row?.counterpartyAccountId?'ACCOUNT:'+row.counterpartyAccountId:'';
-    const comparable=row=>row&&JSON.stringify([row.accountId,row.direction,canonical(row.amount),row.accountingCodeId,party(row),row.evidenceType,row.payrollItemId||row.openingItemId||row.evidenceNumber,row.remark||row.purpose,...['subtotal','vatRate','vatAmount','transferAmount','transferCurrencyCode'].map(key=>row[key]??null),(row.expenseItems||row.allocations?.filter(item=>item.expenseItemId)||[]).map(item=>[item.itemId||item.expenseItemId,canonical(item.amount),item.subtotal??null,item.vatRate??null,item.vatAmount??null,item.paymentScheduleId||''])]);
-    const show=(row,currency)=>row?[row.account?.bankName||detail.before?.proposedAccounts?.find(item=>item.accountId===row.accountId)?.name,t[row.direction]||row.direction,row.counterpartyName||row.counterparty?.name,formatInvoiceMoney(String(row.amount),currency),codeText(row.accountingCode,languageCode),row.vatRate!=null?String(row.vatRate)+'%':null,row.remark||row.purpose,row.evidenceType==='FILE'?null:row.evidenceNumber,(row.expenseItems||row.allocations?.filter(item=>item.expenseItemId)||[]).map(item=>[item.label||item.expenseItem?.description,formatInvoiceMoney(String(item.amount),currency),item.vatRate!=null?String(item.vatRate)+'%':null].filter(Boolean).join(' / ')).join('; ')].filter(Boolean).join(' ? '):'';
-    add('document-row-'+index,(languageCode==='ko'?'\uAC70\uB798':languageCode==='vi'?'Giao D\u1ECBch':'Transaction')+' '+(index+1),show(old,old?.account?.currencyCode||account.currencyCode),show(next,detail.before?.proposedAccounts?.find(item=>item.accountId===next?.accountId)?.currency||old?.account?.currencyCode||account.currencyCode),comparable(old),comparable(next));
+  const documentMode=documentRows.length>0||detail.after?.documentVersion===1,additionalRows=[];
+  if(documentMode){
+   for(let index=1;index<Math.max(documentRows.length,nextRows.length);index++){
+    const old=documentRows[index],next=nextRows[index],start=rows.length;
+    group=(languageCode==='ko'?'\uAC70\uB798':languageCode==='vi'?'Giao d\u1ECBch':'Transaction')+' '+(index+1);
+    const oldCurrency=old?.account?.currencyCode||account.currencyCode,newAccount=detail.before?.proposedAccounts?.find(item=>item.accountId===next?.accountId),newCurrency=newAccount?.currency||oldCurrency;
+    const key='document-row-'+index+'-';
+    add(key+'date',t.dateTransaction,old?.transactionDate,next?.transactionDate);
+    add(key+'account',t.account,old?.account?.bankName,newAccount?.name||old?.account?.bankName,old?.accountId,next?.accountId);
+    add(key+'party',t.party,old?.counterpartyName,next?.counterparty?.name||next?.counterpartyName);
+    add(key+'direction',t.direction,t[old?.direction],t[next?.direction],old?.direction,next?.direction);
+    add(key+'code',x.code,codeText(old?.accountingCode,languageCode),codeText(next?.accountingCode,languageCode),old?.accountingCodeId,next?.accountingCodeId);
+    add(key+'amount',t.amount,old?formatInvoiceMoney(String(old.amount),oldCurrency):null,next?formatInvoiceMoney(String(next.amount),newCurrency):null,old?oldCurrency+':'+canonical(old.amount):'',next?newCurrency+':'+canonical(next.amount):'');
+    for(const [field,label] of [['subtotal',ledgerLabels.subtotal],['vatRate',ledgerLabels.vatRate],['vatAmount',ledgerLabels.vatAmount]])if(old?.[field]!=null||next?.[field]!=null)add(key+field,label,old?.[field]==null?null:field==='vatRate'?old[field]+'%':formatInvoiceMoney(String(old[field]),oldCurrency),next?.[field]==null?null:field==='vatRate'?next[field]+'%':formatInvoiceMoney(String(next[field]),newCurrency),old?.[field]==null?'':oldCurrency+':'+canonical(old[field]),next?.[field]==null?'':newCurrency+':'+canonical(next[field]));
+    add(key+'remark',v.note,old?.remark||old?.purpose,next?.remark||next?.purpose);
+    add(key+'evidenceType',ledgerLabels.evidenceKind,ledgerLabels[old?.evidenceType]||old?.evidenceType,ledgerLabels[next?.evidenceType]||next?.evidenceType);
+    add(key+'reference',t.reference,old?.evidenceType==='FILE'?null:old?.evidenceNumber,next?.evidenceType==='FILE'?null:next?.evidenceNumber);
+    const allocations=(row,currency)=>(row?.expenseItems||row?.allocations?.filter(item=>item.expenseItemId)||[]).map(item=>[item.label||item.expenseItem?.description,formatInvoiceMoney(String(item.amount),currency),item.vatRate!=null?String(item.vatRate)+'%':null].filter(Boolean).join(' / ')).join('\n');
+    if(allocations(old,oldCurrency)||allocations(next,newCurrency))add(key+'allocations',v.items,allocations(old,oldCurrency),allocations(next,newCurrency));
+    if(old?.internalTransferAmount||next?.transferAmount)add(key+'transfer',flow.transferAmount,old?.internalTransferAmount==null?null:formatInvoiceMoney(String(old.internalTransferAmount),oldCurrency),next?.transferAmount==null?null:formatInvoiceMoney(String(next.transferAmount),next.transferCurrencyCode||newCurrency));
+    const oldFees=(old?.bankFeeLinks||[]).map(link=>formatInvoiceMoney(String(link.fee.amount),oldCurrency)).join(' + '),newFees=(detail.after?.rows||[]).filter(row=>row.feeForClientKey&&row.feeForClientKey===next?.clientKey).map(row=>formatInvoiceMoney(String(row.amount),newCurrency)).join(' + ');
+    if(oldFees||newFees)add(key+'fees',x.fee,oldFees,newFees);
+    for(let i=start;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
+    additionalRows.push(...rows.splice(start));
    }
+   group=(languageCode==='ko'?'\uAC70\uB798':languageCode==='vi'?'Giao d\u1ECBch':'Transaction')+' 1';
   }
   const currency=account.currencyCode,afterCurrency=proposed.currencyCode||currency;
   add('date',t.dateTransaction,before.transactionDate,after.transactionDate);
@@ -52,7 +73,7 @@ export default function ApprovalChanges({detail,languageCode}){
   add('code',x.code,codeText(before.accountingCode,languageCode),codeText(after.accountingCode,languageCode),before.accountingCodeId,after.accountingCodeId);
   add('amount',t.amount,formatInvoiceMoney(String(before.amount||0),currency),formatInvoiceMoney(String(after.amount||0),afterCurrency),currency+':'+canonical(before.amount),afterCurrency+':'+canonical(after.amount));
   if(before.subtotal!=null||after.subtotal!=null){const taxLabels=ledgerEntryText[languageCode]||ledgerEntryText.en;for(const [key,label] of [['subtotal',taxLabels.subtotal],['vatRate',taxLabels.vatRate],['vatAmount',taxLabels.vatAmount]])add(key,label,before[key]==null?null:key==='vatRate'?before[key]+'%':formatInvoiceMoney(String(before[key]),currency),after[key]==null?null:key==='vatRate'?after[key]+'%':formatInvoiceMoney(String(after[key]),afterCurrency),before[key]==null?'':canonical(before[key]),after[key]==null?'':canonical(after[key]));}
-  add('purpose',t.purpose,before.remark||before.purpose,after.remark||after.purpose);
+  add('purpose',v.note,before.remark||before.purpose,after.remark||after.purpose);
   add('reference',t.reference,evidenceFileName({path:evidenceReference(before.evidenceNumber)}),evidenceFileName({path:evidenceReference(after.evidenceNumber)}));
   add('evidenceType',ledgerLabels.evidenceKind,ledgerLabels[before.evidenceType]||before.evidenceType,ledgerLabels[after.evidenceType]||after.evidenceType,before.evidenceType,after.evidenceType);
   const oldTax=detail.before?.taxAllocations||[],newTax=after.expenseItems||[];
@@ -69,14 +90,15 @@ export default function ApprovalChanges({detail,languageCode}){
   const oldLinkedFees=(before.bankFeeLinks||[]).map(link=>link.fee),newLinkedFees=(detail.after?.rows||[]).filter(row=>row.feeForClientKey===after.clientKey);
   if(oldLinkedFees.length||newLinkedFees.length)add('linked-bank-fees',x.fee+' \u00b7 BNFE',oldLinkedFees.length?oldLinkedFees.map(row=>formatInvoiceMoney(String(row.amount),currency)).join(' + '):formatInvoiceMoney('0',currency),newLinkedFees.length?newLinkedFees.map(row=>formatInvoiceMoney(String(row.amount),afterCurrency)).join(' + '):formatInvoiceMoney('0',afterCurrency),oldLinkedFees.map(row=>canonical(row.amount)).join('+')||'0',newLinkedFees.map(row=>canonical(row.amount)).join('+')||'0');
   if(detail.before?.transfer||after.transferCurrencyCode)add('transfer',flow.transferAmount,detail.before?.transfer?formatInvoiceMoney(String(detail.before.transfer.amount),detail.before.transfer.currencyCode):'—',after.transferAmount?formatInvoiceMoney(String(after.transferAmount),after.transferCurrencyCode):'—');
-  for(const [index,row] of (detail.after?.rows||[]).filter(row=>row.entryKind==='BANK'&&row!==after&&!row.feeForClientKey).entries()){
+  for(const [index,row] of (documentMode?[]:detail.after?.rows||[]).filter(row=>row.entryKind==='BANK'&&row!==after&&!row.feeForClientKey).entries()){
    const source=detail.before?.proposedRows?.find(item=>item.clientKey===row.clientKey)||row,cash=detail.before?.proposedAccounts?.find(item=>item.accountId===row.accountId)?.currency||afterCurrency;
    add('extra-'+index,`${t.CREATE} ${index+2}`,'—',[codeText(row.accountingCode,languageCode),source.counterparty?.name,formatInvoiceMoney(String(row.amount),cash)].filter(Boolean).join(' · '));
   }
+  rows.push(...additionalRows);group='';
  }else if(detail.menu==='EXPENSE'){
   const before=detail.before?.document||{},after=detail.after?.document||{},oldItems=detail.before?.costs||before.items||[],newItems=detail.after?.costs||after.items||[];
-  add('date',t.dateTransaction,before.requestDate,after.requestDate);add('party',t.party,before.partner?.name||before.payeeEmployee?.name,after.partner?.name||after.payeeEmployee?.name,before.payeeEmployeeId?'E:'+before.payeeEmployeeId:before.partnerOrgId,after.payeeEmployeeId?'E:'+after.payeeEmployeeId:after.partnerOrgId);add('remark',t.purpose,before.remark,after.remark);
-  const showEvidence=items=>items.map(item=>[item.reference,evidenceFileName(item)].filter(Boolean).join(' ? ')).join('\n');
+  add('date',t.dateTransaction,before.requestDate,after.requestDate);add('party',t.party,before.partner?.name||before.payeeEmployee?.name,after.partner?.name||after.payeeEmployee?.name,before.payeeEmployeeId?'E:'+before.payeeEmployeeId:before.partnerOrgId,after.payeeEmployeeId?'E:'+after.payeeEmployeeId:after.partnerOrgId);add('remark',v.note,before.remark,after.remark);
+  const showEvidence=approvalEvidenceText;
   add('document-evidence',(documentEvidenceText[languageCode]||documentEvidenceText.en).title,showEvidence(documentEvidence(before,oldItems)),showEvidence(documentEvidence(after,newItems)));
   const summary=expenseSummary[languageCode]||expenseSummary.en;
   const totals=document=>[...(document.currencyTotals||[])].sort((a,b)=>a.currency.localeCompare(b.currency));
@@ -85,41 +107,33 @@ export default function ApprovalChanges({detail,languageCode}){
   add('expense-total',summary.total,displayTotals(beforeTotals),displayTotals(afterTotals));
   add('expense-count',summary.count,String(oldItems.length),String(newItems.length));
   const used=new Set();
-  const itemRows=(old,next,index)=>{const heading=`${x.item} ${index+1}`,label=heading+' · ';
+  const itemRows=(old,next,index)=>{const heading=`${x.item} ${index+1}`,label='';group=heading;
    const firstField=rows.length;
-   if(!next)add('item-status-'+index,heading,null,summary.removed);
-   add('description-'+index,label+t.purpose,old?.description,next?.description);
+   const description=approvalExpenseDescription(old,next);
+   if((old?.description||description)&&!((!old||isAccountingName(old.description,old.transactionCode))&&(!next||isAccountingName(description,next.transactionCode))))add('description-'+index,v.description,old?.description,description);
    add('code-'+index,label+x.code,codeText(old?.transactionCode,languageCode),codeText(next?.transactionCode,languageCode),old?.transactionCodeId,next?.transactionCodeId);
    for(const [key,title] of [['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount]])add(key+index,label+title,old?key==='amount'||key==='unitPrice'?formatInvoiceMoney(String(old[key]||0),old.currency):key==='quantity'?quantityText(old[key]):old[key]:'—',next?key==='amount'||key==='unitPrice'?formatInvoiceMoney(String(next[key]||0),next.currency):key==='quantity'?quantityText(next[key]):next[key]:'—',old?old.currency+':'+canonical(old[key]):'',next?next.currency+':'+canonical(next[key]):'');
-   add('details'+index,label+t.reference,[old?.details?.reference,evidenceReference(old?.details?.evidenceFile)].filter(Boolean).join('\n'),[next?.details?.reference,evidenceReference(next?.details?.evidenceFile)].filter(Boolean).join('\n'));
-   if(!old)for(let i=firstField;i<rows.length;i++)rows[i].added=true;
+   add('details'+index,label+t.reference,approvalLineEvidenceText(old,documentEvidence(before,oldItems)),approvalLineEvidenceText(next,documentEvidence(after,newItems)));
+   for(let i=firstField;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
   };
   oldItems.forEach((old,index)=>{const next=old.id==null?undefined:newItems.find(row=>!used.has(row)&&(row.itemId||row.id)===old.id);if(next)used.add(next);itemRows(old,next,index);});newItems.filter(row=>!used.has(row)).forEach((next,index)=>itemRows(null,next,oldItems.length+index));
  }
- const isAdded=row=>row.added||row.key.startsWith('extra-');
- const addedRows=rows.filter(isAdded);
- const renderCell=(row,side)=>{
-  const highlighted=side==='after'&&row.changed;
-  return <Box key={side} data-changed={highlighted||undefined} sx={{minWidth:0,p:1,borderRadius:1,bgcolor:highlighted?'action.selected':undefined}}>
-   <Typography variant="caption" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{row.help?<Tooltip title={row.help}><span>{row.label}</span></Tooltip>:row.label}</Typography>
-   <Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontWeight:highlighted?600:undefined,color:highlighted?'primary.main':undefined}}>{row[side]||'\u2014'}</Typography>
+ const changed=rows.filter(row=>row.changed),unchanged=rows.filter(row=>!row.changed);
+ const renderRow=row=>{
+  const sides=!row.changed?['before']:row.added?['after']:row.removed?['before']:['before','after'];
+  return <Box key={row.key} data-approval-field={row.key} sx={{py:.75,borderBottom:1,borderColor:'divider','&:last-child':{borderBottom:0}}}>
+   <Typography variant="caption" sx={{fontWeight:600,overflowWrap:'anywhere'}}>{row.help?<Tooltip title={row.help}><span>{row.label}</span></Tooltip>:row.label}</Typography>
+   {sides.map(side=><Box key={side} data-approval-comparison={side} data-changed={row.changed&&side==='after'||undefined} sx={{display:'grid',gridTemplateColumns:row.changed&&!row.added&&!row.removed?'72px minmax(0,1fr)':'minmax(0,1fr)',gap:1,px:1,py:.375,borderRadius:.5,bgcolor:row.changed&&side==='after'?'action.selected':undefined}}>
+    {row.changed&&!row.added&&!row.removed&&<Typography variant="caption" color="text.secondary">{v[side]}</Typography>}
+    <Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontWeight:row.changed&&side==='after'?600:undefined,color:row.changed&&side==='after'?'primary.main':'text.primary'}}>{row[side]||'\u2014'}</Typography>
+   </Box>)}
   </Box>;
  };
- const columns={display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',columnGap:{xs:1,sm:2}};
- return <Box data-testid="approval-changes">
-  <Paper variant="outlined" sx={{p:{xs:1,sm:2}}}>
-   <Box sx={{...columns,mb:1}}>
-    {['before','after'].map(side=><Typography key={side} variant="h6" data-approval-comparison={side} sx={{px:1}}>{t[side]}</Typography>)}
-   </Box>
-   {rows.filter(row=>!isAdded(row)).map(row=><Box key={row.key} data-approval-field={row.key} sx={{...columns,mb:0.5}}>
-    {renderCell(row,'before')}{renderCell(row,'after')}
-   </Box>)}
-   {addedRows.length>0&&<Box sx={columns}>
-    <Box data-testid="approval-added-fields" sx={{gridColumn:2,minWidth:0,mt:1}}>
-     <Typography variant="h6" sx={{px:1,mb:1}}>{(expenseSummary[languageCode]||expenseSummary.en).added}</Typography>
-     {addedRows.map(row=><Box key={row.key}>{renderCell(row,'after')}</Box>)}
-    </Box>
-   </Box>}
-  </Paper>
- </Box>;
+ const renderGroups=items=>[...items.reduce((groups,row)=>{const key=row.group||'';groups.set(key,[...(groups.get(key)||[]),row]);return groups;},new Map())].map(([name,fields])=><Box key={name} data-approval-group={name||'document'} data-testid={fields.every(row=>row.added)?'approval-added-fields':undefined} sx={{minWidth:0}}>
+  {name&&<Typography variant="subtitle2" sx={{pt:1,pb:.25}}>{name}{fields.every(row=>row.added)?' \u00b7 '+(expenseSummary[languageCode]||expenseSummary.en).added:fields.every(row=>row.removed)?' \u00b7 '+(expenseSummary[languageCode]||expenseSummary.en).removed:''}</Typography>}{fields.map(renderRow)}
+ </Box>);
+ return <Box data-testid="approval-changes"><ApprovalSection title={v.changes}>
+  {changed.length?renderGroups(changed):<Typography variant="body2" color="text.secondary">{x.none}</Typography>}
+  {unchanged.length>0&&<Box component="details" data-approval-unchanged sx={{mt:1}}><Typography component="summary" variant="body2" sx={{cursor:'pointer',color:'text.secondary',py:.5}}>{v.unchanged} ({unchanged.length})</Typography>{renderGroups(unchanged)}</Box>}
+ </ApprovalSection></Box>;
 }

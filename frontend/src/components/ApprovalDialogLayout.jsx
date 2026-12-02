@@ -24,8 +24,12 @@ export function ApprovalDialogTitle({children,languageCode='ko',sourcePath,onOpe
 export function ApprovalRequestSummary({languageCode='ko',drafter,date,reference,target,reason,children}){
  const t=approvalDialogText[languageCode]||approvalDialogText.en;
  const fields=[['reference',reference],['target',target],['drafter',drafter],['date',date]].filter(([,value])=>value);
- return <Paper variant="outlined" data-approval-request-summary sx={{p:2,minWidth:0}}><Stack spacing={1.5}>
- {fields.length>0&&<Box component="dl" sx={{m:0,display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{fields.map(([key,value])=><Box key={key}><Typography component="dt" variant="caption" color="text.secondary">{t[key]}</Typography><Typography component="dd" variant="body2" sx={{m:0,overflowWrap:'anywhere'}}>{value}</Typography></Box>)}</Box>}
+ return <Paper variant="outlined" data-approval-request-summary sx={{p:1.5,minWidth:0}}><Stack spacing={1}>
+ {fields.length>0&&<Box component="dl" sx={{m:0,display:'grid',gridTemplateColumns:{xs:'1fr',sm:`repeat(${Math.min(fields.length,3)},minmax(0,1fr))`},gap:1}}>{fields.map(([key,value])=><Box key={key}><Typography component="dt" variant="caption" color="text.secondary">{t[key]}</Typography><Typography component="dd" variant="body2" sx={{m:0,overflowWrap:'anywhere'}}>{value}</Typography></Box>)}</Box>}
  {reason!==undefined&&<Box data-approval-request-reason><Typography variant="caption" color="text.secondary">{t.reason}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{reason||'—'}</Typography></Box>}{children}
  </Stack></Paper>;
+}
+
+export function ApprovalSection({title,children,...props}){
+ return <Paper variant="outlined" {...props} sx={{p:1.5,minWidth:0,...props.sx}}>{title&&<Typography variant="subtitle2" sx={{mb:1}}>{title}</Typography>}{children}</Paper>;
 }
