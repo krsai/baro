@@ -15,6 +15,8 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
  const f=await changeApprovalFixture({registration:true}),db=f.db;
  try{
   const s=await seedChangeApproval(db),org=s.company.id,author=s.people.admin.id;
+  // Exercise the real approval translation triggers alongside financial guards.
+  await db.$executeRawUnsafe('INSERT INTO "SystemLocalAiConnection" (id,"tokenHash") VALUES (1,$1)', 'expense-regression');
   // Original approved admin expense; a second administrator submits the correction.
   const editor=await db.employee.create({data:{orgId:org,name:'Editor',email:'editor@test',orgRole:'ADMIN',gradeId:s.people.lead.gradeId,status:'ACTIVE'}});
   const approver=await db.employee.create({data:{orgId:org,name:'Approver',email:'approver@test',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
@@ -40,6 +42,8 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const {inspectExpenseChange}=require('../backend/scripts/audit-expense-change');
   const diagnosis=await db.$transaction(async tx=>{await tx.$executeRawUnsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');return inspectExpenseChange(tx,await tx.changeApprovalRequest.findUnique({where:{id:change.id}}));});
   assert.equal(diagnosis.expenseRevisionMatches,true);assert.equal(diagnosis.payloadRevisionMatches,true);assert.equal(diagnosis.versionMatches,true);assert.equal(diagnosis.requesterActive,true);assert.equal(diagnosis.requesterRoleMatches,true);assert.equal(diagnosis.requesterGradeMatches,true);assert.deepEqual(diagnosis.changedCostFields,[]);assert.ok(diagnosis.changedDocumentFields.includes('bankReconciled'));assert.equal((await db.changeApprovalRequest.findUnique({where:{id:change.id}})).status,'PENDING');
+  const reports=await require('../backend/scripts/diagnose-expense-approval').diagnose(db,org);
+  assert.equal(reports.find(report=>report.requestId===change.id).correctionEligible,true);
   const done=await decideChangeApproval(db,org,approver.id,change.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');
   const after=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(after.document.version,2);assert.deepEqual(after.document.evidenceFiles,[newProof]);assert.equal(String(after.costs[0].amount),'100');
   const replacement=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.ok(original.documentId);assert.equal(replacement.documentId,original.documentId);assert.equal(replacement.documentPosition,original.documentPosition);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(replacement.revisesEntryId,original.id);assert.equal(String(replacement.amount),'40');assert.equal(replacement.accountId,original.accountId);assert.equal(replacement.transactionDate,original.transactionDate);assert.equal(replacement.accountingCodeId,correctedCode.id);assert.equal(after.costs[0].transactionCodeId,correctedCode.id);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:original.id}})).accountingCodeId,s.code.id);

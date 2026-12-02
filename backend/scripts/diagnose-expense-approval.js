@@ -35,7 +35,7 @@ async function diagnose(db,orgId=1){
   for(const request of requests){
    const source=await loadExpenseEditorSource(tx,orgId,request.sourceKind,request.sourceId);
    const current=expenseEditorRevision(source);
-   let correctionEligible=true,blockedReason=null,paymentCount=0;try{assertPaidExpenseCorrection(source,request.payload);paymentCount=(await paidExpenseEntries(tx,orgId,source)).length;}catch(error){correctionEligible=false;blockedReason=error.message;}
+   let correctionEligible=true,blockedReason=null,paymentCount=0;try{await assertPaidExpenseCorrection(source,request.payload,tx);paymentCount=(await paidExpenseEntries(tx,orgId,source)).length;}catch(error){correctionEligible=false;blockedReason=error.message;}
    results.push({requestId:request.id,sourceId:request.sourceId,createdAt:request.createdAt,reason:request.reason,status:request.status,requestedByEmployeeId:request.requestedByEmployeeId,stages:request.policy?.resolvedStages,sourceVersion:request.sourceVersion,currentVersion:source.document?.version,revisionMatches:request.revision===current,payloadRevisionMatches:request.payload?.revision===current,bankReconciled:source.document?.bankReconciled,correctionEligible,blockedReason,paymentCount,items:source.costs.map(c=>({id:c.id,codeId:c.transactionCodeId,amount:String(c.amount)})),proposed:request.payload?.items?.map(c=>({id:c.itemId,codeId:c.transactionCodeId}))});
   }
   return results;
