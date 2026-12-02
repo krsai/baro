@@ -29,13 +29,13 @@ versions.push('20261202020000_shipping_port_audit_ownership');
 versions.push('20261202030000_inventory_variant_audit_ownership');
 versions.push('20261202040000_opening_cash_schedule');
 versions.push('20261202050000_invoice_cash_schedule');
+versions.push('20261202060000_order_billing_completion');
+versions.push('20261202070000_shipping_party_acronyms');
 versions.push('20261130070000_business_quotations');
 versions.push('20261201010000_shared_approval_settings');
 versions.push('20261201020000_admin_drafter_roles');
 versions.push('20261201030000_admin_role_inheritance');
 versions.push('20261201070000_approval_participation');
-versions.push('20261202060000_order_billing_completion');
-versions.push('20261202070000_shipping_party_acronyms');
 versions.push('20261202080000_missing_measurement_units');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
