@@ -21,9 +21,9 @@ test('accounting search includes registered base names in all languages and keep
 });
 
 test('accounting categories use linked industries, preserve multiple memberships and handle legacy/unclassified codes',()=>{
- const air={id:10,nameKo:'??',nameEn:'Air',nameVi:'H?ng kh?ng'},bank={id:11,nameEn:'Bank'};
+ const air={id:10,nameKo:'항공',nameEn:'Air',nameVi:'Hàng không'},bank={id:11,nameEn:'Bank'};
  const row={base:{industryLinks:[{industry:air},{industry:bank}],industries:[air]}};
- assert.deepEqual(accountingCodeGroups(row,'ko'),[{key:'10',label:'??'},{key:'11',label:'Bank'}]);
- assert.deepEqual(accountingCodeGroups({serviceType:air},'vi'),[{key:'10',label:'H?ng kh?ng'}]);
+ assert.deepEqual(accountingCodeGroups(row,'ko'),[{key:'10',label:'항공'},{key:'11',label:'Bank'}]);
+ assert.deepEqual(accountingCodeGroups({serviceType:air},'vi'),[{key:'10',label:'Hàng không'}]);
  assert.equal(accountingCodeGroups({},'en')[0].label,'Unclassified');
 });
