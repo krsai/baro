@@ -1,13 +1,14 @@
 import {evidenceFileName} from './evidenceAttachments.mjs';
+import {isLegacyNoEvidence} from './evidenceReference.mjs';
 
-// Evidence fields are saved text. Deduplicate display only; never interpret
-// phrases such as KHÔNG CÓ as an attachment or rewrite the saved evidence.
+// Keep the raw snapshots intact. A verified historical absence marker is not a file.
 export function approvalEvidenceText(items=[]){
  return items.map(item=>[...new Set([item.reference,evidenceFileName(item)].filter(Boolean))].join(' · ')).join('\n');
 }
 
 export function approvalLineEvidenceText(line,documentItems=[]){
  const entry={reference:line?.details?.reference||'',path:line?.details?.evidenceFile||''};
+ if(isLegacyNoEvidence(entry))return '';
  if(documentItems.some(item=>(item.reference||'')===entry.reference&&(item.path||'')===entry.path))return '';
  return approvalEvidenceText([entry]);
 }

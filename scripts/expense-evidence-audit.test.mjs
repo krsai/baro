@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const {auditExpenseEvidence,evidenceFields}=createRequire(import.meta.url)('../backend/scripts/audit-expense-evidence.js');
+const {Prisma}=createRequire(import.meta.url)('../backend/node_modules/@prisma/client');
 const changeRequestId='fbcc86ac-bd3a-4554-8e6f-911df57fcb0b';
 test('provenance redacts saved paths/text and distinguishes omitted and empty evidence',()=>{
  const fields=evidenceFields({evidenceFiles:null,items:[{details:{reference:'KHÔNG CÓ',evidenceFile:'private/receipt.pdf'}}]});
@@ -18,7 +19,7 @@ test('audit uses exact company/source FKs in a read-only transaction and never g
  const tx={
   $executeRawUnsafe:async sql=>calls.push(sql),
   changeApprovalRequest:{findFirst:async query=>{assert.deepEqual(query.where,{id:changeRequestId,orgId:1,menu:'EXPENSE'});return {expenseRequestId:42,status:'PENDING',beforeSnapshot:{document:{evidenceFiles:null}},payload:{},requestedByEmployeeId:7};}},
-  expenseRequest:{findFirst:async query=>{assert.deepEqual(query.where,{id:42,orgId:1});return {id:42,version:3,evidenceFiles:[],items:[{details:{evidenceFile:'KHÔNG CÓ'}}]};}},
+  expenseRequest:{findFirst:async query=>{assert.deepEqual(query.where,{id:42,orgId:1});const fields=new Set(Prisma.dmmf.datamodel.models.find(model=>model.name==='PartnerTransactionCost').fields.map(field=>field.name));for(const field of Object.keys(query.select.items.select))assert.ok(fields.has(field),'Invalid Prisma field: '+field);return {id:42,version:3,evidenceFiles:[],items:[{details:{evidenceFile:'KHÔNG CÓ'}}]};}},
   expenseRequestAudit:{findMany:async query=>{assert.deepEqual(query.where,{orgId:1,requestId:42});return [{id:'audit',actorId:7,version:1,beforeSnapshot:{},afterSnapshot:{evidenceFiles:[{path:'private/original.pdf'}]}}];}},
   evidenceAttachmentLink:{findMany:async query=>{assert.deepEqual(query.where,{orgId:1,OR:[{expenseRequestId:42},{changeRequestId}]});return [{attachmentId:'linked',attachment:{status:'READY'}}];}},
   evidenceSourceUse:{findMany:async query=>{assert.deepEqual(query.where,{orgId:1,requestId:42});return [{sourceId:'source'}];}},

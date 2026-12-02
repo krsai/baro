@@ -1,4 +1,4 @@
-import {evidenceReference,validEvidencePath} from '../utils/evidencePath';
+import {evidenceReference,validEvidencePath,isLegacyNoEvidence} from '../utils/evidencePath';
 import {createHttpError} from '../utils/http';
 
 export function evidenceDisplayFilename(value:unknown){
@@ -11,7 +11,7 @@ export function evidenceDisplayFilename(value:unknown){
 
 export function storedDocumentEvidence(document:any,legacy:any[]=[]):any[]{
  if(Array.isArray(document?.evidenceFiles))return document.evidenceFiles;
- const values=legacy.map(item=>({path:item?.details?.evidenceFile||item?.evidenceNumber||'',reference:item?.details?.reference||''})).filter(item=>item.path&&!item.path.startsWith('IBT:'));
+ const values=legacy.map(item=>({path:item?.details?.evidenceFile||item?.evidenceNumber||'',reference:item?.details?.reference||''})).filter(item=>item.path&&!item.path.startsWith('IBT:')&&!isLegacyNoEvidence(item));
  return [...new Map(values.map(item=>[JSON.stringify(item),item])).values()];
 }
 export const managedEvidencePath=(value:any)=>typeof value==='string'&&/^\/nas-evidence\/[a-f0-9-]{36}\/[^/]+$/i.test(value)&&value.length<=500;

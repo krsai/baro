@@ -9,6 +9,11 @@ export function evidenceReference(value){
 }
 
 // Mirrored in backend/src/utils/evidencePath.js. Syntax only; never opens a file or URL.
+export function isLegacyNoEvidence(item){
+ const none=value=>typeof value==='string'&&value.normalize('NFC').trim().toLocaleUpperCase('vi')==='KHÔNG CÓ';
+ return !!item&&!item.sourceId&&item.allocationAmount===undefined&&none(item.path)&&(!item.reference||none(item.reference));
+}
+
 export function validEvidencePath(value){
  if(typeof value!=='string')return false;
  const path=evidenceReference(value).trim();

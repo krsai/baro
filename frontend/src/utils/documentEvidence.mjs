@@ -1,4 +1,4 @@
-import {evidenceReference,validEvidencePath} from './evidenceReference.mjs';
+import {evidenceReference,validEvidencePath,isLegacyNoEvidence} from './evidenceReference.mjs';
 import {nasEvidence} from './evidenceAttachments.mjs';
 export const documentEvidenceText={
  ko:{title:'증빙',add:'증빙 추가',remove:'증빙 제거',reference:'증빙 번호',path:'증빙 파일 전체 경로',required:'관리번호에 연결할 증빙의 전체 경로를 확인해 주세요.'},
@@ -8,9 +8,12 @@ export const documentEvidenceText={
 Object.assign(documentEvidenceText.ko,{legacyReadOnly:'기존 경로 증빙 · 조회 전용',required:'앱 증빙 또는 회사 NAS 첨부를 선택해 주세요.'});
 Object.assign(documentEvidenceText.en,{legacyReadOnly:'Legacy Path Evidence · Read Only',required:'Select App Evidence Or A Company NAS Attachment.'});
 Object.assign(documentEvidenceText.vi,{legacyReadOnly:'Chứng Từ Đường Dẫn Cũ · Chỉ Xem',required:'Chọn Chứng Từ Trong Ứng Dụng Hoặc Tệp NAS Công Ty.'});
+Object.assign(documentEvidenceText.ko,{none:'등록된 증빙 없음'});
+Object.assign(documentEvidenceText.en,{none:'No evidence registered'});
+Object.assign(documentEvidenceText.vi,{none:'Chưa có chứng từ'});
 export function documentEvidence(document,legacy=[]){
  if(Array.isArray(document?.evidenceFiles))return document.evidenceFiles;
- return [...new Map(legacy.map(item=>({path:item.details?.evidenceFile||item.evidenceNumber||'',reference:item.details?.reference||''})).filter(item=>item.path&&!item.path.startsWith('IBT:')).map(item=>[JSON.stringify(item),item])).values()];
+ return [...new Map(legacy.map(item=>({path:item.details?.evidenceFile||item.evidenceNumber||'',reference:item.details?.reference||''})).filter(item=>item.path&&!item.path.startsWith('IBT:')&&!isLegacyNoEvidence(item)).map(item=>[JSON.stringify(item),item])).values()];
 }
 export function validDocumentEvidence(items,previous=[]){
  const saved=new Set(previous.map(item=>JSON.stringify(item)));

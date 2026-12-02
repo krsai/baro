@@ -1,5 +1,6 @@
 import {readyEvidence} from './helpers/ready-evidence.mjs';
-import {validDocumentEvidence} from '../frontend/src/utils/documentEvidence.mjs';
+import {validDocumentEvidence,documentEvidence} from '../frontend/src/utils/documentEvidence.mjs';
+import {approvalLineEvidenceText} from '../frontend/src/utils/approvalPresentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -11,6 +12,20 @@ const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/serv
 const {readLedgerEdit}=require('../backend/dist/services/bankLedgerEdit');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {normalizeDocumentEvidence,storedDocumentEvidence}=require('../backend/dist/services/documentEvidence');
+
+test('verified legacy absence markers do not become files and real references stay intact',()=>{
+ const marker={details:{evidenceFile:'KHÔNG CÓ',reference:'KHÔNG CÓ'}};
+ const before=JSON.stringify(marker);
+ for(const read of [storedDocumentEvidence,documentEvidence]){
+  assert.deepEqual(read({},[marker]),[]);
+  assert.deepEqual(read({},[{details:{evidenceFile:' không có ',reference:''}}]),[]);
+  for(const file of [{details:{evidenceFile:'C:/KHÔNG CÓ.pdf',reference:'KHÔNG CÓ'}},{details:{evidenceFile:'KHÔNG CÓ',reference:'ACTUAL-REFERENCE'}}])assert.equal(read({},[file]).length,1);
+  const saved=[{path:'KHÔNG CÓ',reference:'ACTUAL-REFERENCE'}];
+  assert.deepEqual(read({evidenceFiles:saved},[marker]),saved);
+ }
+ assert.equal(approvalLineEvidenceText(marker,[]),'');
+ assert.equal(JSON.stringify(marker),before,'Historical original must not be rewritten');
+});
 
 test('document evidence preserves historical originals and accepts explicit local paths',()=>{
  const legacy=[{details:{evidenceFile:'old.pdf',reference:'INV-1'}},{details:{evidenceFile:'old.pdf',reference:'INV-1'}}];
@@ -52,8 +67,8 @@ test('one approved ledger document owns multiple actual transactions and evidenc
  assert.equal(await db.bankLedgerEntry.count({where:{orgId:org,documentId:document.id,voidedAt:{not:null}}}),2);
  assert.deepEqual((await db.bankLedgerDocument.findUnique({where:{id:document.id}})).evidenceFiles,evidenceFiles);
  const expenseFiles=[await readyEvidence(db,org,s.people.junior.id)];
- const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Expense',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:expenseFiles,items:[1,2].map(()=>({transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}))}));
- await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Blocked path',automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'C:/legacy.pdf'}}]})),/LEGACY_EVIDENCE_READ_ONLY/);
+ const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Expense',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:expenseFiles,items:[1,2].map(()=>({transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}))}));
+ await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Blocked path',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'C:/legacy.pdf'}}]})),/LEGACY_EVIDENCE_READ_ONLY/);
  assert.deepEqual(expense.evidenceFiles,expenseFiles);assert.equal(expense.items.length,2);assert.ok(expense.items.every(item=>!item.details.evidenceFile));
  const current=await readLedgerEdit(db,org,(await db.changeApprovalRequest.findUnique({where:{id:edit.id}})).result.entryIds[0]);
  const deletion=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',reason:'Cancel whole document',sourceKind:'ledger',sourceId:current.id,revision:current.revision,clientKey:randomUUID()});

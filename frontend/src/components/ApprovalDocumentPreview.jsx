@@ -2,7 +2,7 @@ import React from 'react';
 import {Box,Stack,Typography} from '@mui/material';
 import {ApprovalSection} from './ApprovalDialogLayout';
 import DocumentEvidenceFiles from './DocumentEvidenceFiles';
-import {documentEvidence} from '../utils/documentEvidence.mjs';
+import {documentEvidence,documentEvidenceText} from '../utils/documentEvidence.mjs';
 import {approvalEvidenceText,approvalPresentationText,isAccountingName} from '../utils/approvalPresentation.mjs';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
@@ -41,6 +41,7 @@ export default function ApprovalDocumentPreview({detail,source,orgId,languageCod
   {totals.length>0&&<Typography variant="body2" fontWeight={600}>{v.total}: {totals.join(' / ')}</Typography>}
   {items.map((item,index)=><Box key={item.key} sx={{py:.5,borderTop:1,borderColor:'divider'}}><Typography variant="body2" fontWeight={600}>{index+1}. {item.name||'—'}</Typography>{item.description&&<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>{item.description}</Typography>}<Typography variant="body2" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{item.values.join(' · ')}</Typography></Box>)}
   {evidence.length>0&&<Box><Typography variant="caption" color="text.secondary">{({ko:'증빙',en:'Evidence',vi:'Chứng từ'})[languageCode]||'Evidence'}</Typography>{evidence.some(item=>!item.path?.startsWith('/nas-evidence/'))&&<Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{approvalEvidenceText(evidence.filter(item=>!item.path?.startsWith('/nas-evidence/')))}</Typography>}<DocumentEvidenceFiles orgId={orgId} value={evidence.filter(item=>item.path?.startsWith('/nas-evidence/'))} languageCode={languageCode} renderHeader={()=>null}/></Box>}
+  {detail.menu==='EXPENSE'&&!evidence.length&&<Typography variant="body2" color="text.secondary">{(documentEvidenceText[languageCode]||documentEvidenceText.en).none}</Typography>}
   <Box component="details" data-approval-full-source><Typography component="summary" variant="body2" sx={{cursor:'pointer',color:'text.secondary'}}>{v.details}</Typography><Box sx={{pt:1,overflowX:'auto'}}>{children}</Box></Box>
  </Stack></ApprovalSection>;
 }

@@ -30,7 +30,7 @@ async function auditExpenseEvidence(db,orgId,changeRequestId){
   assert.ok(requestId,'NO_LINKED_EXPENSE_REQUEST');
   const document=await tx.expenseRequest.findFirst({where:{id:requestId,orgId},
    select:{id:true,version:true,createdAt:true,createdByEmployeeId:true,evidenceFiles:true,
-    items:{select:{id:true,expenseRequestLine:true,evidenceNumber:true,details:true}}}});
+    items:{select:{id:true,expenseRequestLine:true,details:true}}}});
   assert.ok(document,'EXPENSE_NOT_FOUND');
   const history=await tx.expenseRequestAudit.findMany({where:{orgId,requestId},orderBy:[{version:'asc'},{createdAt:'asc'}],
    select:{id:true,actorId:true,version:true,action:true,createdAt:true,beforeSnapshot:true,afterSnapshot:true}});
