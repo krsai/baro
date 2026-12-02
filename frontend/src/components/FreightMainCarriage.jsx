@@ -30,12 +30,13 @@ export default function FreightMainCarriage({mode,service,incoterms,namedPlace,s
  const confirmed=(confirmedLabels[languageCode]||confirmedLabels.en)[confirmedCoverage];
  const Icon=mode==='SEA'?Ship:mode==='ROAD'?Truck:Plane;
  return <Box data-main-carriage={mode} sx={{
-  minWidth:0,mt:inDiagram ? .5 : 0,py:.625,display:'flex',alignItems:'center',
-  justifyContent:inDiagram?'center':'flex-start',flexWrap:'wrap',columnGap:1,rowGap:.25
+  minWidth:0,py:inDiagram?1:.625,px:inDiagram?1.25:0,display:'flex',alignItems:inDiagram?'flex-start':'center',
+  flexDirection:inDiagram?'column':'row',flexWrap:'wrap',columnGap:1,rowGap:.5,
+  ...(inDiagram?{border:1,borderColor:settlement==='INCLUDED'||settlement==='PARTIAL'?'primary.main':'divider',borderRadius:1.5,bgcolor:'background.paper'}:{})
  }}>
   <Box sx={{display:'inline-flex',alignItems:'center',gap:.625}}>
-   {!inDiagram&&<Icon sx={{fontSize:18,color:'primary.main'}}/>}
-   <Typography variant="body2" fontWeight={650}>{mode==='ROAD'?(roadLabels[languageCode]||roadLabels.en):t[service==='EXPRESS'?'EXPRESS':mode]}</Typography>
+   <Icon sx={{fontSize:18,color:'primary.main'}}/>
+   <Typography variant={inDiagram?'caption':'body2'} fontWeight={650}>{mode==='ROAD'?(roadLabels[languageCode]||roadLabels.en):t[service==='EXPRESS'?'EXPRESS':mode]}</Typography>
   </Box>
   <Typography variant="caption" data-settlement-scope={settlement} sx={{
    px:.75,py:.125,borderRadius:1,lineHeight:1.5,fontWeight:600,

@@ -2,8 +2,6 @@ import React from 'react';
 import {Box,ButtonBase,Tooltip,Slider,Stack,Typography} from '@mui/material';
 import Warehouse from '@mui/icons-material/WarehouseOutlined';
 import Anchor from '@mui/icons-material/AnchorOutlined';
-import Ship from '@mui/icons-material/DirectionsBoatOutlined';
-import Truck from '@mui/icons-material/LocalShippingOutlined';
 import FreightRouteStops from './FreightRouteStops';
 import FreightMainCarriage from './FreightMainCarriage';
 import Flight from '@mui/icons-material/FlightTakeoffOutlined';
@@ -70,19 +68,23 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
  const pickupStop=effectivePickup(stops);
  const mainScope=mainCarriageScope(mode,service,value,pickupStop);
  const mainIndex=nodes.indexOf(mode==='ROAD'||service==='EXPRESS'?'ORIGIN_DOOR':'ORIGIN_TERMINAL');
- const MainIcon=mode==='SEA'?Ship:mode==='ROAD'?Truck:Flight;
+ const slot=index=>index+(mainScope&&index>mainIndex?1:0);
+ const slotCount=nodes.length+(mainScope?1:0),trackLast=slotCount-1;
+ const marks=nodes.map((node,index)=>({value:slot(index)}));
  const firstCaption=pickupStop?.id?t.departure:t.pickup;
  return <Stack spacing={1.5} data-testid="freight-route-scope">
   {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
-  <Box sx={{px:{xs:0,sm:2}}}>
+  <Box sx={{overflowX:'auto'}}><Box sx={{px:{xs:0,sm:2},minWidth:{xs:mainScope?580:0,sm:0}}}>
    <FreightRouteStops mode={mode} service={service} scope={value} stops={value.stops||[]} maxStops={50-hiddenStops.current.length} languageCode={languageCode}
+    carriage={mainScope&&<FreightMainCarriage inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}
+     languageCode={languageCode} confirmedCoverage={readOnly?confirmedCoverage:undefined}/>}
     disabled={disabled} onChange={readOnly?undefined:stops=>change({stops})} track={<>
    <Box data-route-track sx={{position:'relative',mx:'var(--route-inset)',mt:1,mb:0}}>
-     <Slider min={0} max={last} step={1} marks disableSwap
-      disabled={!edits||last===1} value={valid?[start,end]:[0,last]}
+     <Slider min={0} max={trackLast} step={null} marks={marks} disableSwap
+      disabled={!edits||last===1} value={valid?[slot(start),slot(end)]:[0,trackLast]}
       valueLabelDisplay="off"
-      getAriaLabel={thumb=>thumb===0?firstCaption:t.delivery} getAriaValueText={pos=>label(nodes[pos])}
-      onChange={(_,range)=>{if(range[0]<range[1])change({start:nodes[range[0]],end:nodes[range[1]]});}}
+      getAriaLabel={thumb=>thumb===0?firstCaption:t.delivery} getAriaValueText={pos=>label(nodes[marks.findIndex(mark=>mark.value===pos)])}
+      onChange={(_,range)=>{if(range[0]<range[1])change({start:nodes[marks.findIndex(mark=>mark.value===range[0])],end:nodes[marks.findIndex(mark=>mark.value===range[1])]});}}
       sx={{
        display:'block',height:6,
        '& .MuiSlider-rail':{bgcolor:'text.disabled',opacity:.4},
@@ -94,31 +96,16 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
        },
        '&.Mui-disabled':{color:'primary.main'}
       }}/>
-     {nodes.slice(0,last).map((node,index)=>{
-      if(mainScope&&index===mainIndex)return <Box key={node} data-main-carriage-span={mode} aria-hidden="true" sx={{
-       position:'absolute',pointerEvents:'none',left:(index/last*100)+'%',width:(100/last)+'%',top:'50%',
-       height:12,transform:'translateY(-50%)',display:'grid',placeItems:'center',
-       color:mainScope==='INCLUDED'||mainScope==='PARTIAL'?'primary.main':'text.secondary',
-       '&::before':{content:'""',position:'absolute',inset:0,borderBottom:'1px solid',
-        borderBottomStyle:mainScope==='INCLUDED'?'solid':'dashed',borderInline:'1px solid',borderColor:'currentColor',opacity:.65}
-      }}>
-       <Box data-main-carriage-marker={mode} sx={{
-        position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-50%)',
-        width:32,height:23,display:'grid',placeItems:'center',borderRadius:1,border:'1px solid currentColor',bgcolor:'background.paper'
-       }}><MainIcon sx={{fontSize:17}}/></Box>
-      </Box>;
-      return <Box key={node} component="svg" data-route-direction aria-hidden="true" viewBox="0 0 16 16" sx={{position:'absolute',pointerEvents:'none',left:((index+.5)/last*100)+'%',top:'50%',transform:'translate(-50%,-50%)',width:24,height:24,color:active(index)&&active(index+1)?'primary.main':'divider'}}><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></Box>;
+     {Array.from({length:trackLast},(_,index)=>{
+      const before=nodes.findIndex((_,i)=>slot(i)<=index&&slot(i+1)>index);
+      const included=before>=0&&active(before)&&active(before+1);
+      return <Box key={index} component="svg" data-route-direction aria-hidden="true" viewBox="0 0 16 16" sx={{position:'absolute',pointerEvents:'none',left:((index+.5)/trackLast*100)+'%',top:'50%',transform:'translate(-50%,-50%)',width:24,height:24,color:included?'primary.main':'divider'}}><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></Box>;
      })}
    </Box>
    <Box sx={{display:'grid',gridTemplateColumns:'var(--route-columns)',textAlign:'center',minHeight:20}}>
-    {valid&&[[start,firstCaption],[end,t.delivery]].map(([i,title])=><Typography key={title} data-route-caption variant="caption" sx={{gridColumn:2*i+1,gridRow:1,lineHeight:1.4,fontWeight:600}}>{title}</Typography>)}
+    {valid&&[[start,firstCaption],[end,t.delivery]].map(([i,title])=><Typography key={title} data-route-caption variant="caption" sx={{gridColumn:2*slot(i)+1,gridRow:1,lineHeight:1.4,fontWeight:600}}>{title}</Typography>)}
    </Box>
-   <Box data-main-carriage-lane sx={{display:'grid',gridTemplateColumns:'var(--route-columns)'}}>
-    <Box data-main-carriage-label-span sx={{gridColumn:`${2*mainIndex+1} / ${2*mainIndex+4}`,minWidth:0}}>
-     <FreightMainCarriage inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}
-      languageCode={languageCode} confirmedCoverage={readOnly?confirmedCoverage:undefined}/>
-    </Box>
-   </Box>
+
    </>}>
     {nodes.map((node,index)=>{
      const included=active(index),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
@@ -146,6 +133,6 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      </Stack>;
     })}
    </FreightRouteStops>
-  </Box>
+  </Box></Box>
  </Stack>;
 }

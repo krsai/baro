@@ -37,25 +37,25 @@ try{
    assert.ok(await settlement.isVisible()&&await freight.isVisible());
    const partyNames={ko:{SELLER:/매도인|판매자/,BUYER:/매수인|구매자/},en:{SELLER:/seller/i,BUYER:/buyer/i},vi:{SELLER:/bán/i,BUYER:/mua/i}};
    if(payer!=='UNCONFIRMED')assert.match(await freight.innerText(),partyNames[lang][payer]);
-   const marker=panel.locator('[data-main-carriage-marker="'+mode+'"]');
-   assert.ok(await marker.isVisible(),'Expected the main leg on the route itself');
-   const markerBox=await marker.boundingBox(),railBox=await slider.locator('.MuiSlider-rail').boundingBox();
-   assert.ok(Math.abs(markerBox.x+markerBox.width/2-(railBox.x+railBox.width/2))<2,'Main carriage marker is not centered on its leg');
+   const carriage=panel.locator('[data-main-carriage-card]');
+   assert.equal(await carriage.count(),1);
+   const card=await carriage.boundingBox();
    const cards=await panel.locator('[data-route-card]').all();
    const first=cards.length===4?1:0,last=cards.length===4?2:1;
    const origin=await cards[first].boundingBox(),destination=await cards[last].boundingBox();
-   const span=await panel.locator('[data-main-carriage-span]').boundingBox();
-   assert.ok(Math.abs(span.x-(origin.x+origin.width/2))<2,'Main leg must start at its port/airport/door');
-   assert.ok(Math.abs(span.x+span.width-(destination.x+destination.width/2))<2,'Main leg must end at its port/airport/door');
-   const caption=await panel.locator('[data-main-carriage-label-span]').boundingBox();
-   assert.ok(Math.abs(caption.x-origin.x)<2&&Math.abs(caption.x+caption.width-destination.x-destination.width)<2,'Freight caption must stay within the corresponding route nodes');
+   assert.ok(origin.x+origin.width<=card.x&&card.x+card.width<=destination.x,'Transport card must be between the two endpoints');
+   assert.ok(Math.abs(card.y-origin.y)<2&&Math.abs(card.y-destination.y)<2,'Transport card must share the location card row');
+   assert.ok(Math.abs(card.height-origin.height)<2,'Transport and location cards must have equal height');
+   assert.equal(await carriage.getByRole('button').count(),0);
+   assert.equal(await carriage.locator('input,select,textarea').count(),0);
+   assert.equal(await panel.locator('[data-main-carriage-lane], [data-main-carriage-marker]').count(),0);
    assert.equal(await panel.locator('[data-route-summary], [data-request-options], [data-terminal-options]').count(),0);
   };
   await slider.scrollIntoViewIfNeeded();
   const checkAlignment=async()=>{
-   const {rail,cards}=await panel.evaluate(el=>{
+   const {rail,cards,carriage}=await panel.evaluate(el=>{
     const rect=node=>node.getBoundingClientRect().toJSON();
-    return {rail:rect(el.querySelector('.MuiSlider-rail')),cards:[...el.querySelectorAll('[data-route-card]')].map(card=>{
+    return {carriage:rect(el.querySelector('[data-main-carriage-card]')),rail:rect(el.querySelector('.MuiSlider-rail')),cards:[...el.querySelectorAll('[data-route-card]')].map(card=>{
      const node=card.dataset.routeCard,button=el.querySelector('[data-add-stop="'+node+'"]');
      return {node,box:rect(card),title:rect(card.querySelector('[data-card-title]')),address:rect(card.querySelector('[data-card-address]')),add:button&&rect(button)};
     })};
@@ -65,11 +65,11 @@ try{
    for(const [index,{node,box,title,address,add}] of cards.entries()){
     assert.ok(title.height&&address.height,'Missing title or location: '+node);
     if(touch)assert.ok(box.width>=56,'Route card too narrow to read: '+node+' '+box.width);
-    assert.ok(Math.abs(box.x+box.width/2-(rail.x+rail.width*index/3))<=2,'Track and card centers differ: '+node);
+    assert.ok(Math.abs(box.x+box.width/2-(rail.x+rail.width*[0,1,3,4][index]/4))<=2,'Track and card centers differ: '+node);
     titles.push(title.y);addresses.push(address.y);
     assert.ok(Math.abs(address.x-title.x)<=2,'Title and address left edges differ: '+node);
     if(!add)continue;
-    const next=cards[index+1].box;
+    const next=index===1?carriage:cards[index+1].box;
     const gapCenter=(box.right+next.left)/2;
     assert.ok(Math.abs(add.left+add.width/2-gapCenter)<=2,'Add button is not centered between cards: '+node);
     if(touch){
@@ -84,6 +84,12 @@ try{
   };
   await checkAlignment();
   await checkFreight('SEA','INCLUDED','UNCONFIRMED');
+  const activate=async control=>{
+   await control.scrollIntoViewIfNeeded();
+   await control.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   if(touch)await control.tap();else await control.click();
+  };
+  if(!process.argv.includes('--cards-only')){
   await chooseTerm('FOB');
   await checkFreight('SEA','INCLUDED','BUYER');
   await panel.getByRole('slider').first().press('ArrowLeft');
@@ -106,11 +112,15 @@ try{
   const drag=async(from,to)=>{
    await slider.evaluate(el=>new Promise(done=>{
     el.scrollIntoView({block:'center',behavior:'instant'});
+    el.closest('[data-testid=freight-route-scope]').querySelector(':scope > div:last-child').scrollLeft=0;
     requestAnimationFrame(()=>requestAnimationFrame(done));
    }));
    const rail=await slider.locator('.MuiSlider-rail').boundingBox();
    const y=rail.y+rail.height/2;
-   const x=i=>rail.x+rail.width*i/3;
+   const x=i=>{
+    const positions=[0,1,3,4],lo=Math.floor(i),hi=Math.ceil(i);
+    return rail.x+rail.width*(positions[lo]+(positions[hi]-positions[lo])*(i-lo))/4;
+   };
    if(touch){
     const client=await page.context().newCDPSession(page);
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x(from),y}]});
@@ -124,16 +134,12 @@ try{
   await drag(1,0);assert.equal(await panel.getByRole('slider').first().inputValue(),'0');
   await drag(0,1);assert.equal(await panel.getByRole('slider').first().inputValue(),'1');
   await panel.getByRole('slider').last().press('ArrowRight');
-  assert.equal(await panel.getByRole('slider').last().inputValue(),'3');
+  assert.equal(await panel.getByRole('slider').last().inputValue(),'4');
   await panel.getByRole('slider').last().press('ArrowLeft');
   await panel.getByRole('slider').first().press('ArrowLeft');
   const add=panel.locator('[data-add-stop=ORIGIN_DOOR]');
   const stopForm=page.locator('[data-stop-form]');
-  const activate=async control=>{
-   await control.scrollIntoViewIfNeeded();
-   await control.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-   if(touch)await control.tap();else await control.click();
-  };
+
   const writeStop=async(trigger,kind,place,pickup=false)=>{
    await activate(trigger);
    await activate(stopForm.locator('[data-stop-kind="'+kind+'"]'));
@@ -207,6 +213,13 @@ try{
    assert.equal((await page.evaluate(()=>window.saved)).mode,'SEA');
   }
   assert.equal(await page.locator('.MuiDialog-paper').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);assert.deepEqual(errors,[]);
+  }else{
+   await panel.getByRole('slider').last().press('ArrowRight');
+   await panel.getByRole('slider').first().press('ArrowRight');
+   assert.equal(await panel.getByRole('slider').first().inputValue(),'3','Keyboard must skip the transport card');
+   await panel.getByRole('slider').first().press('ArrowLeft');
+   assert.equal(await panel.getByRole('slider').first().inputValue(),'1');
+  }
   for(const variant of ['LCL','AIR','ROAD','EXPRESS']){
    await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}&variant=${variant}`,{waitUntil:'domcontentloaded'});
    await panel.waitFor();

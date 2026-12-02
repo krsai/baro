@@ -17,7 +17,7 @@ export function routeStopLabel(stop,languageCode,hidePickup=false) {
   return [t[stop.kind], stop.place, t[stop.arrangedBy], !hidePickup && stop.pickup==='CUSTOMER_DELIVERS' && t.pickupTag].filter(Boolean).join(' · ');
 }
 
-export default function FreightRouteStops({mode, service, scope, stops=[], maxStops=50, languageCode, disabled=false, pickupLocked=false, onChange, children, track}) {
+export default function FreightRouteStops({mode, service, scope, stops=[], maxStops=50, languageCode, disabled=false, pickupLocked=false, onChange, children, track, carriage}) {
   const [draft, setDraft] = useState(null);
   const titleId = useId();
   const t = labels[languageCode] || labels.en;
@@ -27,6 +27,9 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
   const standaloneSummary = !children && !onChange;
   const legs = standaloneSummary ? nodes.slice(0,-1) : start >= 0 && end > start ? nodes.slice(start, end) : [];
   const cards = Children.toArray(children);
+  const carriageAfter=mode==='ROAD'||service==='EXPRESS'?0:1;
+  const slot=index=>index+(carriage&&index>carriageAfter?1:0);
+  const slotCount=nodes.length+(carriage?1:0);
   const name = node => mode === 'ROAD' ? r[node === 'ORIGIN_DOOR' ? 'truckOrigin' : 'truckDestination']
     : mode === 'AIR' && node.endsWith('TERMINAL') ? r[node === 'ORIGIN_TERMINAL' ? 'originAirport' : 'destinationAirport'] : r[node];
   const legName = node => name(node)+' → '+name(nodes[nodes.indexOf(node)+1]);
@@ -67,17 +70,18 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
       '--route-wide-gutter':'36px',
       '@media (pointer:coarse)':{'--route-wide-gutter':'40px'},
       '--route-gutter':{xs:'6px',sm:'var(--route-wide-gutter)'},
-      '--route-columns':Array.from({length:nodes.length},()=> 'minmax(0,1fr)').join(' var(--route-gutter) '),
-      '--route-inset':'calc('+50/nodes.length+'% - var(--route-gutter) * '+((nodes.length-1)/(2*nodes.length))+')'
+      '--route-columns':Array.from({length:slotCount},()=> 'minmax(0,1fr)').join(' var(--route-gutter) '),
+      '--route-inset':'calc('+50/slotCount+'% - var(--route-gutter) * '+((slotCount-1)/(2*slotCount))+')'
     }}>
       <Box data-route-card-grid sx={{display:'grid', gridTemplateColumns:'var(--route-columns)', alignItems:'stretch',rowGap:{xs:.5,sm:0}}}>
         {nodes.map((node,index)=>{
           const title=legs.includes(node) ? t.add+' · '+legName(node) : '';
           return <React.Fragment key={node}>
-            <Box sx={{gridColumn:2*index+1, gridRow:1, display:'grid', minWidth:0}}>
+            <Box sx={{gridColumn:2*slot(index)+1, gridRow:1, display:'grid', minWidth:0}}>
               {cards[index] || <Typography variant="caption" align="center" sx={{minWidth:0,py:1,px:.5,bgcolor:index>=start&&index<=end?'action.selected':'action.hover',color:index>=start&&index<=end?'text.primary':'text.secondary',borderRadius:1,alignContent:'center'}}>{name(node)}</Typography>}
             </Box>
-            {onChange && legs.includes(node) && <Box sx={{gridColumn:2*index+2,gridRow:{xs:2,sm:1},alignSelf:'center',justifySelf:'center',display:'flex'}}>
+            {carriage&&index===carriageAfter&&<Box data-main-carriage-card sx={{gridColumn:2*(slot(index)+1)+1,gridRow:1,display:'grid',minWidth:0}}>{carriage}</Box>}
+            {onChange && legs.includes(node) && <Box sx={{gridColumn:2*slot(index)+2,gridRow:{xs:2,sm:1},alignSelf:'center',justifySelf:'center',display:'flex'}}>
               <Tooltip title={title}><span><IconButton size="small" aria-label={title} aria-haspopup="dialog" data-add-stop={node} disabled={addingDisabled}
                 onClick={e => openAdd(e.currentTarget,node,group(node).at(-1)?.id || '')}
                 sx={{width:{xs:24,sm:28},height:28,'@media (pointer:coarse)':{width:36,height:36},borderRadius:1,color:'primary.main',bgcolor:'action.hover'}}><Add sx={{fontSize:16}}/></IconButton></span></Tooltip>
