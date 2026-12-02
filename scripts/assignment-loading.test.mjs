@@ -114,7 +114,7 @@ test('actual bootstrap renders summaries first, requests editable details once a
 
 
 test('progress source reads start together and preserve scoped inputs and failure behavior', async () => {
- const source=readFileSync('backend/src/index.ts','utf8');
+ const source=readFileSync('backend/src/production/assignmentProgress.ts','utf8').replace(/^export /gm,'');
  const start=source.indexOf('const buildAssignmentPlanProgressRows =');
  const end=source.indexOf('  const statsByPlanId',start);
  const ts=require('../backend/node_modules/typescript');

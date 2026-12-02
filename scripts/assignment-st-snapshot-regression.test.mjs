@@ -1,11 +1,9 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const backend = await readFile(
-  new URL('../backend/src/index.ts', import.meta.url),
-  'utf8'
-);
+const backend = readServerSource();
 const assignBoard = await readFile(
   new URL('../frontend/src/pages/App/assign/AssignBoard.jsx', import.meta.url),
   'utf8'
@@ -114,7 +112,10 @@ test('assignment card readiness only inspects linked orders while styles load in
 
 test('large assignment bootstrap responses use HTTP compression', () => {
   assert.match(backend, /import compression from "compression"/);
-  assert.match(backend, /const app = express\(\);\s*app\.use\(compression\(\)\);/);
+  assert.match(backend, /app\.use\(compression\(\{/);
+  assert.match(backend, /req\.path\s*===\s*'\/workspace-events'/);
+  assert.match(backend, /req\.path\s*===\s*'\/system-setting-events'/);
+  assert.match(backend, /compression\.filter\(req,\s*res\)/);
 });
 
 test('style process mirrors fetch only standards from active relationship versions', () => {

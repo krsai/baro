@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import {loadSourceBindings} from './helpers/source-bindings.mjs';
 const require = createRequire(new URL('../backend/package.json', import.meta.url));
 const { snapshotProcessIds, hasValidAssignmentProcessRefs, assertAssignmentProcessRefs, invalidAssignmentProcessRefIds, invalidProductionProcessRefIds } = require('../backend/dist/utils/assignmentSnapshotIntegrity.js');
 // Source assertions must behave identically in Windows CRLF and LF checkouts.
-const backend = fs.readFileSync(new URL('../backend/src/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const backend = ['index.ts','production/assignmentProgress.ts'].map(file=>fs.readFileSync(new URL('../backend/src/'+file,import.meta.url),'utf8')).join('\n').replace(/\r\n/g, '\n');
 const plan = () => ({ id: 1, orgId: 1, styleId: 5, styleProcessVersionId: 7,
   assignmentCtSnapshot: { styleProcessVersionId: 7, processes: [11, 22, 33].map(styleProcessId => ({ styleProcessId, snapshotCtSeconds: 12 })) },
   assignmentStSnapshot: { styleProcessVersionId: 7, processes: [11, 22, 33].map((styleProcessId, index) => ({ styleProcessId, stSeconds: (index + 1) * 10 })) },
@@ -63,12 +64,9 @@ test('production still rejects missing/foreign CT identities and changed confirm
 const extract = (name, next) => backend.slice(backend.indexOf(`const ${name} =`), backend.indexOf(`const ${next} =`, backend.indexOf(`const ${name} =`)));
 
 test('capacity and progress query projections retain style ownership for valid remaining ST', async () => {
-  const scope = vm.createContext({});
-  vm.runInContext(require('typescript').transpileModule(
-    extract('ASSIGNMENT_PLAN_SELECT_CORE', 'isAssignmentPlanMissingColumnError') +
-    '\nglobalThis.selects = [ASSIGNMENT_PLAN_SELECT_CORE, ASSIGNMENT_PLAN_SELECT_WITH_CLOSE, ASSIGNMENT_PLAN_SELECT_WITH_SCHEDULE_REALIZATION, ASSIGNMENT_PLAN_SELECT_LEGACY, ASSIGNMENT_PLAN_SELECT_WITH_CLOSE_LEGACY];',
-    { compilerOptions: { target: require('typescript').ScriptTarget.ES2022 } }
-  ).outputText, scope);
+  const names=['ASSIGNMENT_PLAN_SELECT_CORE','ASSIGNMENT_PLAN_SELECT_WITH_CLOSE','ASSIGNMENT_PLAN_SELECT_WITH_SCHEDULE_REALIZATION','ASSIGNMENT_PLAN_SELECT_LEGACY','ASSIGNMENT_PLAN_SELECT_WITH_CLOSE_LEGACY'];
+  const bindings=loadSourceBindings('backend/src/production/assignmentProgressCore.ts',names);
+  const scope={selects:names.map(name=>bindings[name])};
   for (const select of scope.selects) {
     assert.equal(select.styleId, true);
   }
@@ -94,13 +92,9 @@ const context = {
   toOptionalProcessSeconds: value => Number(value) > 0 ? Number(value) : null,
   resolveStyleProcessIdFromAssignmentProcessKey: key => Number(key.split(':')[1]),
 };
-vm.createContext(context);
-vm.runInContext(require('typescript').transpileModule(
-  extract('resolveAssignmentPlanRequiredProcessGroups', 'resolveAssignmentPlanStyleQueryValues') +
-  extract('calculateRemainingStTotalSecondsFromProcessProgress', 'buildAssignmentStSnapshot') +
-  '\nglobalThis.groups = resolveAssignmentPlanRequiredProcessGroups; globalThis.remaining = calculateRemainingStTotalSecondsFromProcessProgress;',
-  { compilerOptions: { target: require('typescript').ScriptTarget.ES2022 } }
-).outputText, context);
+const calculations=loadSourceBindings('backend/src/production/assignmentProgressCore.ts',['resolveAssignmentPlanRequiredProcessGroups','calculateRemainingStTotalSecondsFromProcessProgress'],context);
+context.groups=calculations.resolveAssignmentPlanRequiredProcessGroups;
+context.remaining=calculations.calculateRemainingStTotalSecondsFromProcessProgress;
 
 test('partial reference loss cannot turn 3800 seconds of remaining work into 1800', () => {
   const item = plan(); const totals = new Map([['style-process:11', 100], ['style-process:33', 40]]);

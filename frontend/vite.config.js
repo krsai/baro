@@ -11,6 +11,10 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('commonjsHelpers')) return 'vendor-core'
           if (!id.includes('node_modules')) return undefined
+          // Contact editors and drag-and-drop must not enlarge the login bundle.
+          const moduleId = id.replaceAll('\\','/')
+          if (/node_modules\/libphonenumber-js\//.test(moduleId)) return 'vendor-phone'
+          if (/node_modules\/(react-redux|redux|redux-thunk|reselect|use-sync-external-store)\//.test(moduleId)) return 'vendor-dnd-state'
           // Work/attendance spreadsheets are used only from their lazy pages.
           if (/node_modules\/xlsx\//.test(id.replaceAll('\\','/'))) return 'vendor-work-excel'
           // Keep Excel generation out of the initial application bundle.

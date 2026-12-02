@@ -52,7 +52,7 @@ test('failure survives restart, backs off, retries current records and acknowled
 });
 test('runtime and deploy register the additive migration and read-only schema checks',()=>{
  const runner=readFileSync('backend/scripts/migrate-entity-profiles.js','utf8');assert.ok(runner.includes('20261126010000_assignment_progress_retry'));
- for(const file of ['backend/src/index.ts','backend/scripts/railway-schema-preflight.js'])assert.ok(readFileSync(file,'utf8').includes('AssignmentProgressSync'));
+ for(const file of ['backend/src/runtime/schemaCatalog.ts','backend/scripts/railway-schema-preflight.js'])assert.ok(readFileSync(file,'utf8').includes('AssignmentProgressSync'));
  assert.ok(readFileSync('backend/src/index.ts','utf8').includes('startAssignmentProgressRetry(prisma'));
 });
 test('overlapping worker invocations acknowledge a pending revision once',async()=>{

@@ -7,7 +7,7 @@ import readModule from '../backend/dist/services/inFlightRead.js';
 import listModule from '../backend/dist/services/styleListResponse.js';
 const {contentMemo}=memoModule,{coalesceInFlightRead}=readModule,{toStyleListResponse}=listModule;
 const require=createRequire(import.meta.url),ts=require('../backend/node_modules/typescript');
-const source=fs.readFileSync('backend/src/index.ts','utf8');
+const source=fs.readFileSync('backend/src/style/processStorage.ts','utf8').replace(/^export /gm,'');
 const timeSource=fs.readFileSync('frontend/src/utils/processTime.js','utf8').replace(/^\uFEFF?import .*;\r?\n/,'const formatNumberWithCommas = String;\n');
 const time=await import('data:text/javascript;base64,'+Buffer.from(timeSource).toString('base64'));
 

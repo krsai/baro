@@ -1,7 +1,9 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import styleProducts from '../backend/dist/services/styleProducts.js';
 import prior from '../backend/dist/services/atSharedPrior.js';
 import memoModule from '../backend/dist/services/contentMemo.js';
 import deletionModule from '../backend/dist/services/styleDeletion.js';
@@ -207,9 +209,10 @@ test('actual style-list storage and response path delivers overall validation to
   const records=[row(1),row(2),row(3)];
   let predictionCalls=0;
   const db={styleProcess:{findMany:async()=>records}};
-  const backend=loadDeclarations(readFileSync('backend/src/index.ts','utf8'),
+  const backend=loadDeclarations(readServerSource(),
     ['memoStyleAtPredictions','loadStyleAtPredictions','ensureStyleProcessStorageForStyles','toStyleResponse'],{
       contentMemo: memoModule.contentMemo,
+      styleOwnershipDto: styleProducts.styleOwnershipDto,
       styleDeletionState: deletionModule.styleDeletionState,
       prisma:db,buildValidatedSharedAtPrediction:(...args)=>{predictionCalls++;return buildValidatedSharedAtPrediction(...args);},AT_V2_MODEL_VERSION:2,
       ensureArray:x=>Array.isArray(x)?x:[],toPositiveIntOrNull:x=>Number(x)>0?Number(x):null,

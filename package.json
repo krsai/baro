@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:server-structure": "npm --prefix backend run build && node --test scripts/server-modules.test.mjs scripts/assignment-loading.test.mjs scripts/assignment-st-snapshot-regression.test.mjs scripts/assignment-snapshot-integrity-regression.test.mjs scripts/assignment-progress-retry.test.mjs scripts/at-shared-prior.test.mjs scripts/customer-production-report-regression.test.mjs scripts/fk-identity-regression.test.mjs scripts/order-save-performance.test.mjs scripts/legacy-retirement.test.mjs scripts/general-invoice-material.test.mjs scripts/salary-system-regression.test.mjs scripts/production-progress.test.mjs scripts/production-progress-combinations.test.mjs scripts/service-customer-ownership.test.mjs scripts/style-list-performance.test.mjs scripts/deletion-policy-check.test.mjs",
     "test:shipping-list-cargo": "npm --prefix backend run build && node --test scripts/shipping-list-cargo.test.mjs && node scripts/shipping-list-cargo-browser.test.mjs",
     "test:employee-annual-leave": "npm --prefix backend run build && node --test scripts/employee-leave.test.mjs && node scripts/employee-annual-leave-browser.test.mjs && node scripts/work-time-requests-browser.test.mjs",
     "test:approval-person-select": "node scripts/approval-person-select-browser.test.mjs",

@@ -3,6 +3,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import {compressFrontendAssets} from './compress-assets.mjs';
 
 export const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const MIB = 1024 ** 2;
@@ -170,6 +171,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const result = spawnSync(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build'], { cwd: root, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status || 1);
+  const compressed = await compressFrontendAssets(join(root, 'dist'));
+  console.log(`Prepared ${compressed} compressed frontend representations.`);
   const retainedCount = await finalizeFrontendAssets(join(root, 'dist'), { origin });
   console.log(`Retained ${retainedCount} previous frontend files (14-day window).`);
 }

@@ -55,7 +55,7 @@ test('current manual completion still rejects missing or excessive reasons befor
 
 function frontendModule(file, requestJSON, extra = {}) {
   const exports={};
-  const dependencies={ './apiClient':{ requestJSON, buildQueryString:params=>`?${new URLSearchParams(params)}` }, './roleAccessPolicyCore.mjs':policyCore };
+  const dependencies={ './apiClient':{ requestJSON, buildQueryString:params=>`?${new URLSearchParams(params)}` }, './roleAccessPolicyCore.mjs':policyCore, './workspaceDataEvents':{emitWorkspaceDataChanged(){}} };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {
     exports, require:name=>{assert.ok(dependencies[name],name);return dependencies[name];},
     window:{ localStorage:new Proxy({}, {get(){throw Error('Legacy browser settings must never be read or deleted');}}),dispatchEvent(){} },
@@ -79,7 +79,7 @@ test('holiday request failures propagate instead of returning unrelated legacy b
 
 test('explicit holiday saving still normalizes and uses the selected organization', async () => {
   let input;
-  const api=frontendModule('frontend/src/utils/holidayApi.js',async(path,options)=>{input={path,options};return JSON.parse(options.body);});
+  const api=frontendModule('frontend/src/utils/holidayApi.js',async(path,options)=>{input={path,options};return JSON.parse(options.body).holidays;});
   const result=await api.saveHolidayKeys({orgId:2,holidays:['2026-10-20','invalid','2026-10-20']});
   assert.equal(input.path,'/holidays?orgId=2'); assert.equal(input.options.method,'PUT');
   assert.equal(JSON.stringify(result),'["2026-10-20"]');
@@ -89,11 +89,11 @@ test('opening an unsaved access policy only reads the server policy and does not
   const calls=[];
   const api=frontendModule('frontend/src/utils/roleAccessPolicy.js',async(path,options)=>{calls.push({path,options});return {stored:false,policy:policyCore.getDefaultRoleAccessPolicy()};});
   let saved,draft;
-  const {loadPolicy}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['loadPolicy'],{
-    setLoadingPolicy(){}, fetchRoleAccessPolicy:api.fetchRoleAccessPolicy, cancelled:false, toEditablePolicy:value=>value,
-    setSavedPolicy:value=>{saved=value;},setDraftPolicy:value=>{draft=value;},showNotification(){throw Error('Unexpected policy error');},
+  const {loadRoles}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['loadRoles'],{
+    React:{useCallback:fn=>fn},setLoadingPolicy(){}, fetchRoleAccessPolicy:api.fetchRoleAccessPolicy, cancelled:false, toEditablePolicy:value=>value,
+    roleState:{current:{dirty:false,saving:false}},setRoleError(){},setOriginal:value=>{saved=value;},setPolicy:value=>{draft=value;},showNotification(){throw Error('Unexpected policy error');},
   });
-  await loadPolicy();
+  await loadRoles();
   assert.ok(saved); assert.equal(saved,draft); assert.equal(calls.length,1); assert.equal(calls[0].path,'/system/access-policy');
   assert.equal(calls[0].options.method,undefined);
 });
@@ -154,10 +154,10 @@ test('runtime schema drift fails closed with an operator command and never appli
 });
 
 test('runtime schema readiness recognizes enabled non-constraint audit and business triggers',async()=>{
-  const names=['ExpenseRequest_write_guard','ExpenseRequestAudit_append_only','baro_transaction_cost_guard'];
-  const {findMissingRuntimeSchemaConstraints}=loadSourceBindings('backend/src/index.ts',['findMissingRuntimeSchemaConstraints'],{
+  const names=['baro_delete_policy_ready','ExpenseRequest_write_guard','ExpenseRequestAudit_append_only','baro_transaction_cost_guard'];
+  const {findMissingRuntimeSchemaConstraints}=loadSourceBindings('backend/src/runtime/schemaChecks.ts',['findMissingRuntimeSchemaConstraints'],{
     STARTUP_REQUIRED_RUNTIME_CONSTRAINTS:names,
-    prisma:{$queryRaw:async parts=>{assert.match(parts.join(''),/FROM pg_trigger/);assert.match(parts.join(''),/tgenabled <> 'D'/);return names.map(constraint_name=>({constraint_name}));}},
+    prisma:{$queryRawUnsafe:async()=>[{ready:true}],$queryRaw:async parts=>{assert.match(parts.join(''),/FROM pg_trigger/);assert.match(parts.join(''),/tgenabled <> 'D'/);return names.map(constraint_name=>({constraint_name}));}},
   });
   assert.deepEqual(await findMissingRuntimeSchemaConstraints(),[]);
 });

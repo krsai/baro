@@ -55,7 +55,7 @@ test('base salary is a valid allowance basis with exact same-version grade rates
 
 test('startup drift detection repairs the nullable salary version boundary column', async () => {
   const [server, migration] = await Promise.all([
-    readFile(new URL('../backend/src/index.ts', import.meta.url), 'utf8'),
+    Promise.all(['schemaCatalog','schemaChecks'].map(name=>readFile(new URL('../backend/src/runtime/'+name+'.ts',import.meta.url),'utf8'))).then(parts=>parts.join('\n')),
     readFile(new URL('../backend/migration_fix.sql', import.meta.url), 'utf8'),
   ]);
   assert.match(server, /STARTUP_REQUIRED_NULLABLE_RUNTIME_COLUMNS[\s\S]*SalarySystemVersion[\s\S]*effectiveMonth/);

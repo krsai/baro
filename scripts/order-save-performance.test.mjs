@@ -1,3 +1,4 @@
+import {readServerSource} from './helpers/server-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -5,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const require=createRequire(import.meta.url);
 const write=require('../backend/dist/utils/assignmentCardWrite.js');
-const source=readFileSync('backend/dist/index.js','utf8');
+const ts=require('../backend/node_modules/typescript');
+const source=ts.transpileModule(readServerSource(),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const section=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
 
 test('persisted card comparison ignores JSON property order and catches FK, quantity and ordering changes',()=>{

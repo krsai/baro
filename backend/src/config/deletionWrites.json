@@ -190,13 +190,6 @@
   },
   {
     "file": "backend/src/index.ts",
-    "target": "StyleProcess",
-    "kind": "prisma",
-    "signature": "0c3a5a01d07f0cc1ae3b",
-    "policy": "unused-only"
-  },
-  {
-    "file": "backend/src/index.ts",
     "target": "StyleProcessAtObservation",
     "kind": "sql",
     "signature": "48e905ac5fa218fad7ac",
@@ -215,20 +208,6 @@
     "kind": "sql",
     "signature": "48e905ac5fa218fad7ac",
     "policy": "derived-rebuild"
-  },
-  {
-    "file": "backend/src/index.ts",
-    "target": "StyleProcessStandard",
-    "kind": "prisma",
-    "signature": "09ba1b7f58ed84c23dbd",
-    "policy": "unused-only"
-  },
-  {
-    "file": "backend/src/index.ts",
-    "target": "StyleProcessStandard",
-    "kind": "prisma",
-    "signature": "a978ac3ea411b262ee28",
-    "policy": "unused-only"
   },
   {
     "file": "backend/src/index.ts",
@@ -536,6 +515,27 @@
     "target": "WorkLog",
     "kind": "prisma",
     "signature": "7328a92a742070f82ee8",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/style/processStorage.ts",
+    "target": "StyleProcess",
+    "kind": "prisma",
+    "signature": "0c3a5a01d07f0cc1ae3b",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/style/processStorage.ts",
+    "target": "StyleProcessStandard",
+    "kind": "prisma",
+    "signature": "09ba1b7f58ed84c23dbd",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/style/processStorage.ts",
+    "target": "StyleProcessStandard",
+    "kind": "prisma",
+    "signature": "a978ac3ea411b262ee28",
     "policy": "unused-only"
   }
 ]

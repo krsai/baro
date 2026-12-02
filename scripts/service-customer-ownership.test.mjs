@@ -56,7 +56,7 @@ test('production ownership triggers reproduce the SERVICE failure; full linked c
 test('ownership fix is versioned and checked by deploy preflight and read-only startup',()=>{
  assert.ok(require('../backend/scripts/migrate-entity-profiles').versions.includes(version));
  assert.ok(require('../backend/scripts/railway-schema-preflight').constraints.includes('baro_customer_relationship_data_owner'));
- assert.match(readFileSync('backend/src/index.ts','utf8'),/STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = \[[^\n]*'baro_customer_relationship_data_owner'/);
+ assert.ok(require('../backend/dist/runtime/schemaCatalog').STARTUP_REQUIRED_RUNTIME_CONSTRAINTS.includes('baro_customer_relationship_data_owner'));
  assert.ok(require('../backend/scripts/migrate-entity-profiles').versions.includes('20261104150000_service_partner_data_owner'));
  assert.ok(require('../backend/scripts/railway-schema-preflight').constraints.includes('baro_company_partner_data_owner'));
  assert.doesNotMatch(migration,/UPDATE "Organization"[\s\S]*WHERE[^;]*;[\s\S]*UPDATE "Organization"/);

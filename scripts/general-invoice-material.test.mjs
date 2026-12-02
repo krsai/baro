@@ -10,9 +10,9 @@ const migration=await readFile(new URL('../backend/prisma/migrations/20261125020
 
 test('startup accepts the generated client and still rejects missing invoice material fields',async()=>{
  const {Prisma}=require('../backend/node_modules/@prisma/client');
- const built=await readFile(new URL('../backend/dist/index.js',import.meta.url),'utf8');
+ const built=await readFile(new URL('../backend/dist/runtime/clientShape.js',import.meta.url),'utf8');
  const start=built.indexOf('function assertGeneratedPrismaClientShape()');
- const end=built.indexOf('\nassertGeneratedPrismaClientShape();',start);
+ const end=built.length;
  assert.ok(start>=0&&end>start);
  const check=built.slice(start,end)+'\nassertGeneratedPrismaClientShape();';
  assert.doesNotThrow(()=>runInNewContext(check,{client_1:{Prisma}}));
@@ -20,7 +20,7 @@ test('startup accepts the generated client and still rejects missing invoice mat
  const model=broken.models.find(row=>row.name==='InvoiceGeneralLine');
  model.fields=model.fields.filter(row=>row.name!=='materialItemId');
  assert.throws(()=>runInNewContext(check,{client_1:{Prisma:{dmmf:{datamodel:broken}}}}),/InvoiceGeneralLine.materialItemId is missing/);
- const source=await readFile(new URL('../backend/src/index.ts',import.meta.url),'utf8');
+ const source=await readFile(new URL('../backend/src/runtime/schemaCatalog.ts',import.meta.url),'utf8');
  for(const column of ['materialBaseId','materialVariantId'])assert.ok(source.includes('"tableName":"InvoiceGeneralLine","columnName":"'+column+'"'),'SQL generated columns remain in database startup checks');
 });
 

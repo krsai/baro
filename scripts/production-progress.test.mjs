@@ -74,7 +74,7 @@ test('L16-1 production remains 2245/2245 when two ST snapshots need review, with
   const workOrder={id:16,totalQuantity:2245,workOrderItems:quantities.map((q,i)=>({styleId:i+1,totalQuantity:q}))};
   const plans=quantities.map((q,i)=>({id:i+1,externalId:`L16-1:${i}`,workOrderId:16,styleId:i+1,assignmentQuantity:q,isCompleted:false}));
   const rows=quantities.map((quantity,i)=>{
-    const bindings=loadSourceBindings('backend/src/index.ts',['hasExactProcessCompletion','isProductionProgressUnknown','scheduleStatus'],{
+    const bindings=loadSourceBindings('backend/src/production/assignmentProgress.ts',['hasExactProcessCompletion','isProductionProgressUnknown','scheduleStatus'],{
       hasInvalidProductionProcessReferences:false,hasInvalidProcessReferences:i===3||i===4,
       baselineQuantityRaw:quantity,processCount:3,processGroupTotals:[quantity,quantity,quantity],producedQuantity:quantity,
       requiredProcessGroups:[[1],[2],[3]],ratioProgressUnknownCandidate:false,isMarkedCompleted:false,productionCompletedDateKey:null,
@@ -229,7 +229,7 @@ test('actual assignment display uses approval instead of a rounded operational 1
     [100, 'IN_PROGRESS', 99], [100, 'REVIEW_REQUIRED', 99],
     [0, 'PRODUCTION_COMPLETED', 100], [125, 'REVIEW_REQUIRED', 125], [null, 'IN_PROGRESS', null],
   ]) {
-    const actual = loadSourceBindings('backend/src/index.ts', ['displayProgressPercent'], {
+    const actual = loadSourceBindings('backend/src/production/assignmentProgress.ts', ['displayProgressPercent'], {
       operationalProgressPercent, scheduleStatus, displayProductionProgress,
       ASSIGNMENT_STATUS_PRODUCTION_COMPLETED: 'PRODUCTION_COMPLETED',
     });

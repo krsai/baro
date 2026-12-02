@@ -1,6 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const {preferredEncodings} = require('./asset-encoding.cjs');
 
 const host = String(process.env.HOST || "0.0.0.0").trim() || "0.0.0.0";
 const configuredPort = Number(process.env.PORT);
@@ -56,7 +57,7 @@ const resolveCacheControl = (filePath) => {
   return STATIC_CACHE_CONTROL;
 };
 
-const sendFile = async (res, filePath, statusCode = 200) => {
+const sendFile = async (req, res, filePath, statusCode = 200) => {
   try {
     // Apply the same boundary to direct assets and the SPA fallback.
     const [realRoot, realFile] = await Promise.all([
@@ -66,11 +67,27 @@ const sendFile = async (res, filePath, statusCode = 200) => {
       sendJson(res, 404, { ok: false, error: 'not found' });
       return;
     }
-    const buffer = await fs.promises.readFile(realFile);
+    const original = await fs.promises.stat(realFile);
+    let selected;
+    for (const encoding of preferredEncodings(req.headers['accept-encoding'])) {
+      if (encoding === 'identity') { selected = {file:realFile,stat:original}; break; }
+      const candidate = path.join(distDir,'.compressed',path.relative(distDir,filePath)) + (encoding === 'br' ? '.br' : '.gz');
+      try {
+        const actual = await fs.promises.realpath(candidate);
+        if (!isInsideDist(actual,realRoot)) continue;
+        const stat = await fs.promises.stat(actual);
+        if (stat.isFile() && stat.mtimeMs >= original.mtimeMs) { selected = {file:actual,stat,encoding}; break; }
+      } catch (error) { if (!['ENOENT','ENOTDIR'].includes(error.code)) throw error; }
+    }
+    if (!selected) { sendJson(res,406,{ok:false,error:'no acceptable encoding'}); return; }
+    const buffer = req.method === 'HEAD' ? null : await fs.promises.readFile(selected.file);
     const ext = path.extname(filePath).toLowerCase();
     res.writeHead(statusCode, {
       "Content-Type": CONTENT_TYPES[ext] || "application/octet-stream",
       "Cache-Control": resolveCacheControl(filePath),
+      "Content-Length": buffer?.length ?? selected.stat.size,
+      "Vary": "Accept-Encoding",
+      ...(selected.encoding ? {"Content-Encoding":selected.encoding} : {}),
     });
     res.end(buffer);
   } catch (error) {
@@ -83,8 +100,9 @@ const resolveStaticPath = (requestPath) => {
   const decodedPath = decodeURIComponent(String(requestPath || "/"));
   if (decodedPath.includes('\0')) throw new URIError('Invalid path');
   const normalizedPath = decodedPath.replace(/^\/+/, "");
+  if (/^\.compressed(?:[\\/]|$)/i.test(normalizedPath)) return null;
   const absolutePath = path.resolve(distDir, normalizedPath);
-  if (!isInsideDist(absolutePath)) return null;
+  if (!isInsideDist(absolutePath) || path.relative(distDir,absolutePath).split(path.sep)[0].toLowerCase() === '.compressed') return null;
   return absolutePath;
 };
 
@@ -112,7 +130,7 @@ const server = http.createServer(async (req, res) => {
   try { stat = await fs.promises.stat(requestedPath); }
   catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
   if (stat?.isFile()) {
-    await sendFile(res, requestedPath);
+    await sendFile(req, res, requestedPath);
     return;
   }
 
@@ -122,7 +140,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  await sendFile(res, indexFile);
+  await sendFile(req, res, indexFile);
  } catch (error) {
    const malformed = error instanceof URIError || error.code === 'ERR_INVALID_URL';
    sendJson(res, malformed ? 400 : 500, { ok: false, error: malformed ? 'invalid URL' : 'failed to read file' });

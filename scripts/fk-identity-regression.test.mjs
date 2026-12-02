@@ -1,10 +1,11 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ts = require('../backend/node_modules/typescript');
-const backend = readFileSync('backend/src/index.ts', 'utf8');
+const backend = readServerSource();
 const work = readFileSync('frontend/src/pages/App/work/WorkDetail.jsx', 'utf8');
 const order = readFileSync('frontend/src/pages/App/order/OrderList.jsx', 'utf8');
 const positive = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
@@ -153,7 +154,8 @@ test('import review precedes every write and requires fresh server quantities an
   let creates=0; let reviewKey='original';
   const deps={
     prisma:{$transaction:async fn=>fn({workLog:{create:async()=>{creates++;return {id:3};}},workRecord:{createMany:async()=>{}}})},
-    organization:{id:1},validatedGroups:[{normalized:{records:[{assignmentPlanId:7,styleProcessId:648,quantity:60}],note:null}}],
+    organization:{id:1},validatedGroups:[{normalized:{records:[{assignmentPlanId:7,styleProcessId:648,quantity:60,workerId:15}],note:null}}],
+    saveDailyWorkerReviews:async(tx,orgId,workLogId,normalized,reviews,isNew)=>{assert.equal(orgId,1);assert.equal(workLogId,3);assert.deepEqual(reviews,[{workerId:15,noWork:false}]);assert.equal(isNew,true);},
     req:{body:{}},updatedBy:'Reviewer',ensureArray:v=>Array.isArray(v)?v:[],
     appendWorkLogQuantityRemark:async args=>{ if(args.reviewItems)args.reviewItems.push({key:reviewKey,assignmentPlanIds:[7],styleProcessId:648,description:'Existing 20 + new 60 = 80; target 60'});return null;},
     createHttpError:(status,message)=>Object.assign(Error(message),{status}),
@@ -411,7 +413,7 @@ test('import refuses ambiguous processes inside one assignment instead of choosi
 });
 
 test('assignment progress reads current outsourced vendor through the relation', () => {
-  const query = backend.slice(backend.indexOf('const outsourcedRows: any[] = await db.outsourcedWorkRecord.findMany'), backend.indexOf('const outsourcedRows: any[] = await db.outsourcedWorkRecord.findMany') + 2000);
+  const query = serverDeclaration('loadAssignmentPlanProgressWorkRows');
   assert.match(query, /outsourcingPartner: \{ select: \{ name: true \} \}/);
   assert.match(backend, /resolveOptionalString\(record\?\.outsourcingPartner\?\.name, "외주"\)/);
 });

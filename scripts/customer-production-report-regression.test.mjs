@@ -1,3 +1,4 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -63,10 +64,7 @@ test('forecast is withheld until the full order-style quantity is assigned', () 
 });
 
 test('assignment progress does not hide missing outsource columns with a legacy query', () => {
-  const progressLoader = server.slice(
-    server.indexOf('const loadAssignmentPlanProgressWorkRows'),
-    server.indexOf('const resolveAssignmentProcessGroupTotals')
-  );
+  const progressLoader = serverDeclaration('loadAssignmentPlanProgressWorkRows');
   assert.match(progressLoader, /isOutsourced: true/);
   assert.match(progressLoader, /outsourceVendorName: true/);
   assert.doesNotMatch(progressLoader, /loadRows\(false\)|P2022/);

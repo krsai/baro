@@ -14,9 +14,10 @@
 
 ## 현재 구현 구조와 유지할 기준
 
-- 프런트 정적 서버는 잘못된 URL/인코딩을 400으로 격리하고 정상 요청 처리를 계속한다. 경로는 구분자 경계와 실제 경로로 확인하여 인접 폴더·심볼릭 링크를 통한 외부 파일 조회를 차단한다. SPA fallback과 HTML/해시 자산 캐시 계약은 유지한다. 검증은 `test:frontend-server`다.
+- 프런트 정적 서버는 잘못된 URL/인코딩을 400으로 격리하고 정상 요청 처리를 계속한다. 경로는 구분자 경계와 실제 경로로 확인하여 인접 폴더·심볼릭 링크를 통한 외부 파일 조회를 차단한다. 빌드 시 현재 자산의 Brotli/gzip을 `.compressed`에 준비하고 Accept-Encoding 품질·제외 조건에 따라 전송한다. 원본보다 오래된 압축본은 사용하지 않으며 압축본 직접 접근을 차단한다. 이전 배포 보존 자산의 원본 fallback·무결성 검사와 SPA/HTML/해시 자산 캐시 계약은 유지한다. 검증은 `test:frontend-server`다.
 - `/partner-transaction-costs`·`/outsourcing-requests`·`/transaction-request-options`는 실제 회사 ACTIVE 직원과 저장된 OUTSOURCING_RECORD 권한을 검사한다. 구형 직접 비용 원본 등록 POST `/partner-transaction-costs`는 410으로 거부하며 신규 비용은 기존 문서·READY 증빙·결재 경로로 등록한다. 과거 비용·증빙·생산/FK와 기존 안전한 문서 작성 호환 경로는 보존한다. 검증은 `test:legacy-cost-access`다.
-- 운송 의뢰·운송 상세·SYSTEM 로컬 AI/항만 화면은 기존 lazy/Suspense 경로를 사용한다. 작업/근태 XLSX는 별도 지연 자산으로 분리하며 로그인에서 운송·Excel·PDF 의존성을 미리 받지 않는다. 기존 열린 탭/초안·청크 오류 복구·배포 자산 보존은 유지한다. 실제 빌드의 로그인과 지연 화면은 `test:frontend-bundle`로 검증한다.
+- 운송 의뢰·운송 상세·SYSTEM 로컬 AI/항만 화면은 기존 lazy/Suspense 경로를 사용한다. 작업/근태 XLSX·전화번호 검증·드래그 상태 의존성은 별도 지연 자산으로 분리하며 로그인에서 운송·Excel·PDF·연락처 편집·배정 의존성을 미리 받지 않는다. 기존 열린 탭/초안·청크 오류 복구·배포 자산 보존은 유지한다. 실제 빌드의 로그인과 지연 화면은 `test:frontend-bundle`로 검증한다.
+- 서버 진입부는 라우트 등록·시작 순서를 소유한다. 생산 진행률/공장 월 용량은 `production/`, 공정 정규화/저장은 `style/`, AT 학습 원본은 `services/atTrainingSource`, 역할 접근은 `services/roleAccessPolicy`, Prisma/읽기 전용 시작 검사는 `runtime/`, 공통 오류 응답은 `middleware/apiErrorHandler`에서 관리한다. 도메인 모듈에서 진입부를 역참조하거나 순환 의존성을 만들지 않는다. 같은 DB·권한·트랜잭션·FK·snapshot·영속 재시도·시작 guard를 유지한다. 소스 추출 회귀는 실제 모듈 선언을 읽으며 API나 DB를 시작하지 않는다. 검증은 `test:server-structure`다.
 
 - 운송 목록의 화물 요약은 `shippingListCargo`가 실제 업무 값(`workDetails` 우선)으로 계산한다. FCL은 같은 규격을 합산해 대수가 가장 많은 컨테이너를 `5x20'DC 외 2대`로 표시하고 LCL은 CBM, 항공·특송은 저장된 CWT, 트럭은 실제 톤수별 대수를 `5x10ton 외 2대`로 표시한다. 미입력값을 중량·포장 수량으로 추정하지 않는다. 트럭 규격/대수는 운송상세의 `ShippingTruckRows`로 입력하고 기존 회사·접수 상태·revision·재시도·감사를 사용하는 업무 저장 경로에서 검증한다. SR·BL 원문과 snapshot에 자동 전파하지 않는다. 목록의 출발/도착 열은 같은 비율을 쓰며 기존 공통 행 선택/열기 계약을 유지한다. 검증은 `test:shipping-list-cargo`다.
 
