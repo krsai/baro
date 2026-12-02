@@ -67,9 +67,9 @@ function VariantForm({orgId,baseId,row,languageCode,onClose,onSaved,selector,dir
  const form=<Stack spacing={2}>
   {error&&<AppNotice severity="error" action={!options||!attributes||!row&&registered===null?<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
   {!options&&!error&&<LinearProgress/>}
-  <TextField label={t.unit} value={materialItemName(row?.unit||options?.master?.data.unit,languageCode)} slotProps={{input:{readOnly:true},inputLabel:{shrink:true}}}/>
   {attributes&&<ExpenseLookupField label={t.owner} required options={attributes.owners} value={owner} onChange={setOwner} disabled={isLocked||Boolean(row?.used)} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>value[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||value.name||''} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.owner,value:value=>value.name}]}/>}
   {options&&<><Autocomplete freeSolo disabled={isLocked||!typeEnabled||!attributes} options={attributes?.types||[]} getOptionLabel={value=>typeof value==='string'?value:materialItemName(value,languageCode)} inputValue={typeText} onInputChange={(_,value)=>{createdType.current=null;setTypeText(value);}} onChange={(_,value)=>{createdType.current=null;setTypeText(typeof value==='string'?value:materialItemName(value,languageCode));}} renderInput={params=><TextField {...params} label={t.variant} required={options.fields.type==='REQUIRED'} slotProps={{htmlInput:{...params.inputProps,maxLength:100}}}/>}/></>}
+  <RecordDetails framed={false} fields={[{key:'color',label:t.color,value:m.colorAtStock},{key:'unit',label:t.unit,value:materialItemName(row?.unit||options?.master?.data.unit,languageCode)}]}/>
  </Stack>;
  return <ListDetailDialog open title={title} slotProps={{paper:{'aria-labelledby':undefined,'aria-label':title}}} onClose={close} maxWidth={row?'sm':false}
   tools={selector&&React.cloneElement(selector,{disabled:isLocked})}
