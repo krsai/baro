@@ -259,8 +259,8 @@
 
 - [ ] ?? ?? ?? ?? ?? ?? ?? ??/??: ??/? ??? 640px ?? ??? ????. ? ?? ??????? ????/?/?????? `lookup-height-browser.test.mjs` ??. ?? compact-lookup ??? DUP ?? ? Tab ???? ??? ?? ??? ????. ?? ?? ??? ?????.
 
-- [ ] Material master form order and color guidance: owner/type/color guidance/unit implemented; production rollout and user acceptance remain unverified. Broader master/item terminology reconciliation remains pending.
+- [ ] 자재 관리 개념·명칭·등록 흐름 개선은 사용자와 재논의 후 진행한다. 현재의 ‘SYSTEM 자재 코드(분류) → 자재 마스터(소유자·타입·단위) → 실제 재고(색상·수량)’ 구분과 ‘소유자 → 타입 → 색상 안내 → 단위’ 폼에도 개선 여지가 있으며 최종 확정안으로 취급하지 않는다. 마스터/품목 용어와 단계 수, 색상 입력 시점·필수 조건, 목록·등록 화면 구성을 함께 상의한다. 색상별 마스터 선등록을 요구하지 않는 사용자 의도를 유지하며, 후속 개념·구조·명칭 변경을 임의로 확정하지 않는다. 현재 폼 수정의 운영 반영·사용자 인수는 미확인이다.
 
 - [ ] Material list action alignment: equal small view/delete buttons now use the shared action cell without a nested unaligned Stack. Standard/compact, ko/en/vi, desktop/mobile browser alignment checks passed. Production rollout and user acceptance remain unverified.
 
-- [ ] Standalone measurement symbol casing: production rollout and user acceptance remain unverified. Confirm all SYSTEM unit codes and localized names preserve entered casing in new title inputs. No migration or stored-text rewrite.
+- [ ] Standalone measurement symbol casing: production rollout and user acceptance remain unverified. Production settings were read: CM/MM/G are absent. Confirm standard cm/m/mm/kg/g become lowercase and other SYSTEM unit codes/localized names preserve entered casing in new title inputs. Existing saved Cm values require explicit editing; no read-time conversion. No migration or stored-text rewrite.
