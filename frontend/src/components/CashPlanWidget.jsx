@@ -27,8 +27,8 @@ export default function CashPlanWidget({data,code,rates,languageCode}){
      <Typography variant="body2" sx={{...numberSx,fontWeight:700,color:key==='closing'?(plan.closing?.startsWith('-')?'error.main':'primary.main'):'text.primary'}}>{money(plan[key])}</Typography>
     </Box>)}
    </Box>
-   {plan.minimum&&plan.schedule.length>0&&<Box data-testid="cash-plan-chart-frame" sx={{px:1,pb:1,flex:1,minHeight:252,display:'flex',flexDirection:'column'}}>
-    <Box sx={{flex:1,minHeight:244,minWidth:0}}><AccountBalanceChart fillHeight minHeight={244} showLatestTooltip={false} step points={plan.points} currencyCode={code} label={t.title} renderPointDetails={point=><>
+   {plan.minimum&&plan.schedule.length>0&&<Box data-testid="cash-plan-chart-frame" sx={{px:1,pb:1,flex:1,minHeight:'var(--account-widget-chart-min,252px)',display:'flex',flexDirection:'column'}}>
+    <Box sx={{flex:1,minHeight:'var(--account-widget-chart-min,244px)',minWidth:0}}><AccountBalanceChart fillHeight minHeight={0} showLatestTooltip={false} step points={plan.points} currencyCode={code} label={t.title} renderPointDetails={point=><>
      <Typography variant="caption" display="block">{t.incoming}: {money(point.incoming)}</Typography>
      <Typography variant="caption" display="block">{t.outgoing}: {money(point.outgoing)}</Typography>
      <Typography variant="caption" color="text.secondary" display="block">{t.balance}</Typography>
