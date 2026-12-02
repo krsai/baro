@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
+import {chromium} from 'playwright-core';
+import {linkedEvidenceText} from '../frontend/src/utils/linkedLedgerEvidence.mjs';
+
+const fixture='frontend/linked-ledger-evidence-acceptance.html',port=43469;
+assert.ok(!existsSync(fixture));
+const path='/nas-evidence/550e8400-e29b-41d4-a716-446655440000/receipt.pdf';
+writeFileSync(fixture,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
+import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,Button} from '@mui/material';import theme from '/src/theme';import Review from '/src/components/LedgerEvidenceReview';import DocumentEvidenceFiles from '/src/components/DocumentEvidenceFiles';
+const lang=new URLSearchParams(location.search).get('lang'),file={path:${JSON.stringify(path)},reference:'REF'};
+function App(){const [mode,setMode]=React.useState('expense');const rows=mode==='expense'?[{entryKind:'BANK',evidenceType:'EXPENSE',expenseItems:[{itemId:'cost-a'}]}]:mode==='invoice'?[{entryKind:'BANK',evidenceType:'INVOICE',document:{id:'invoice-a'}}]:[];return React.createElement(ThemeProvider,{theme},React.createElement(Button,{onClick:()=>setMode('invoice')},'Invoice mode'),React.createElement(Button,{onClick:()=>setMode('empty')},'Unlink'),React.createElement(Button,{onClick:()=>setMode('expense')},'Expense mode'),React.createElement(DocumentEvidenceFiles,{orgId:1,purpose:'BANK_LEDGER',value:mode==='expense'?[file]:[],onChange:()=>{},languageCode:lang,renderHeader:actions=>React.createElement('header',null,actions),reviewAction:React.createElement(Review,{orgId:1,rows,directFiles:mode==='expense'?[file]:[],languageCode:lang})}));}createRoot(document.getElementById('root')).render(React.createElement(App));</script>`);
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
+try{
+ for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
+ browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
+ for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:1000}}),t=linkedEvidenceText[lang],errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
+  await page.route('**/src/components/AppNotice.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"import React from '/node_modules/.vite/deps/react.js';export default function Notice({children,action}){return React.createElement('div',{role:'alert'},React.createElement('span',null,children),action);}"}));
+  await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:path=>{window.destination=path;}});'}));
+  const json=(route,value,status=200)=>route.fulfill({status,headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'},body:JSON.stringify(value)});
+  let fail=false,downloads=0;
+  await page.route('**/bank-ledger/evidence/linked*',route=>{
+   if(fail)return json(route,{error:'FAILED'},500);
+   const url=new URL(route.request().url());assert.equal(url.searchParams.get('orgId'),'1');
+   const invoice=JSON.parse(url.searchParams.get('invoiceIds'));
+   if(invoice.length)return json(route,{documents:[{kind:'INVOICE',id:'invoice-a',number:'INV-A',appDocument:true,status:'ISSUED',sourcePath:'/invoices/invoice-a',files:[]}]});
+   assert.deepEqual(JSON.parse(url.searchParams.get('expenseItemIds')),['cost-a']);
+   return json(route,{documents:[{kind:'EXPENSE',id:1,number:'EXP-A',status:'APPROVED',sourcePath:'/outsourcing-record/edit/request/1',files:[{path,reference:'REF'}]}]});
+  });
+  await page.route('**/evidence-attachments/status*',route=>json(route,{configured:false}));
+  await page.route('**/evidence-attachments/*/content*',route=>{downloads++;return json(route,{fileName:'receipt.pdf',contentType:'application/pdf',contentBase64:'JVBERi0xLjcK'});});
+  await page.goto(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html?lang=${lang}`);
+  await page.getByRole('button',{name:t.view+' (1)',exact:true}).click();let dialog=page.getByRole('dialog');
+  assert.equal(await dialog.getByText('receipt.pdf',{exact:true}).count(),1,'same direct/inherited file appears once');
+  assert.equal(await dialog.getByText(t.direct,{exact:true}).count(),1);await dialog.getByText(t.EXPENSE+' · EXP-A',{exact:false}).waitFor();
+  const download=page.waitForEvent('download');await dialog.getByRole('button',{name:t.download,exact:true}).click();await download;assert.equal(downloads,1);
+  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Invoice mode',exact:true}).click();
+  await page.getByRole('button',{name:t.view+' (1)',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByText(t.INVOICE+' · INV-A',{exact:true}).waitFor();assert.equal(await dialog.getByText(t.empty,{exact:true}).count(),0);
+  await dialog.getByRole('button',{name:t.open,exact:true}).click();assert.equal(await page.evaluate(()=>window.destination),'/invoices/invoice-a');
+  await page.getByRole('button',{name:'Unlink',exact:true}).click();await page.getByRole('button',{name:t.view+' (0)',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByText(t.empty,{exact:true}).waitFor();await page.keyboard.press('Escape');
+  fail=true;await page.getByRole('button',{name:'Expense mode',exact:true}).click();await page.getByRole('button',{name:t.view,exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByText(t.failed,{exact:true}).waitFor();assert.equal(await dialog.getByText(t.empty,{exact:true}).count(),0);
+  fail=false;await dialog.getByRole('button',{name:t.retry,exact:true}).click();await dialog.getByText('receipt.pdf',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('PASS merged evidence, NAS download, app invoice, unlink, error/retry ko/en/vi desktop/mobile');
+}finally{await browser?.close();server.kill();unlinkSync(fixture);}

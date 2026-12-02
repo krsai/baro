@@ -1,3 +1,4 @@
+import {linkedLedgerEvidence} from './linkedLedgerEvidence';
 import {changeOpeningCashSchedule} from './openingCashSchedule';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {normalizeDocumentEvidence} from './documentEvidence';
@@ -378,6 +379,7 @@ export function registerBankLedgerRoutes(app:any,db:any,gates:any){
   app.post('/bank-ledger/entries/batch',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.status(409).json({error:'CHANGE_APPROVAL_REQUIRED'});});
   app.post('/bank-ledger/accounts',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.status(410).json({error:'REGISTER_ACCOUNT_IN_BUSINESS'});});
   app.post('/bank-ledger/payroll/import',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await importLockedPayrollPayables(db,scope.orgId,scope.actorId,req.body));});
+  app.get('/bank-ledger/evidence/linked',async(req:any,res:any)=>{const scope=await access(req,res);if(scope){res.setHeader('Cache-Control','no-store');res.json(await linkedLedgerEvidence(db,scope.orgId,scope.actorId,req.query));}});
   app.get('/bank-ledger/evidence/search',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await searchLedgerEvidence(db,scope.orgId,req.query));});
   app.get('/bank-ledger/evidence/expenses',async(req:any,res:any)=>{
     const scope=await access(req,res);if(!scope)return;

@@ -74,7 +74,7 @@ test('company attachments retain original names, retry safely, link actual docum
  assert.equal((await db.evidenceAttachment.findUnique({where:{id:pending.clientKey}})).status,'PENDING');
  await assert.rejects(validateAttachmentEvidence(db,org,[{path:attachmentPath(pending.clientKey,pending.fileName),reference:''}],'EXPENSE'),/EVIDENCE_FILE_NOT_FOUND/);
  await uploadEvidence(db,scope,pending,store,env);assert.equal((await db.evidenceAttachment.findUnique({where:{id:pending.clientKey}})).status,'READY');
- const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Expense',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[evidence],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
+ const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{scheduledPaymentDate:'2026-12-15',partnerOrgId:s.vendor.id,remark:'Expense',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[evidence],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
  const link=await db.evidenceAttachmentLink.findFirst({where:{attachmentId:first.clientKey,orgId:org}});assert.equal(link.expenseRequestId,expense.id);
  await assert.rejects(db.evidenceAttachment.update({where:{id:first.clientKey},data:{originalFileName:'changed.pdf'}}),/EVIDENCE_ATTACHMENT_IMMUTABLE/);
  await assert.rejects(db.evidenceAttachment.delete({where:{id:first.clientKey}}),/EVIDENCE_ATTACHMENT_IMMUTABLE/);

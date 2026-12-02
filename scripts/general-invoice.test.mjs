@@ -15,6 +15,7 @@ const {registerInvoiceDraftRoutes}=require('../backend/dist/routes/invoiceDraft.
 const {issueInvoiceDraft,createInvoiceRevisionDraft,recordInvoicePayment,cancelIssuedInvoice}=require('../backend/dist/services/invoiceIssueStore');
 const {invoiceFamilyBalance}=require('../backend/dist/services/invoiceSettlement');
 const {resolveEvidence}=require('../backend/dist/services/bankEvidence');
+const {linkedLedgerEvidence}=require('../backend/dist/services/linkedLedgerEvidence');
 const line=(patch={})=>({key:randomUUID(),transactionCodeId:1,description:'Polybag purchase',unit:'pcs',quantity:'1000',unitPrice:'1250.1234',vatRate:'10',remark:'',...patch});
 const fields=()=>({number:'',date:'2026-11-10',seller:{name:'Seller'},buyer:{name:'Buyer'},shipTo:'',shipmentDate:'',dueDate:'2026-11-30',expectedCollectionDate:'2026-12-15',incoterm:'',paymentTerms:'',bank:'',notes:'Agency purchase without an order'});
 
@@ -82,6 +83,8 @@ test('Prisma/PostgreSQL: own-customer drafts, exact retries, issue, immutable sn
    await db.systemSetting.update({where:{key:`COMPANY_BRANDING:${org}`},data:{value:{version:2,logoDataUrl:''}}});
    assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot.fields.logoDataUrl,logoDataUrl);
    assert.match(invoice.invoiceNumber,/^TEST-INV-\d{7}$/);assert.equal(invoice.snapshot.fields.number,invoice.invoiceNumber);
+   const proof=await linkedLedgerEvidence(db,org,s.people.admin.id,{invoiceIds:JSON.stringify([invoice.id])});
+   assert.equal(proof.documents[0].appDocument,true);assert.deepEqual(proof.documents[0].files,[]);assert.equal(proof.documents[0].sourcePath,'/invoices/'+invoice.id);assert.equal(proof.documents[0].status,'ISSUED');
    assert.equal(invoice.documentKind,'GENERAL');assert.equal(invoice.pricingBasis,null);assert.equal(String(invoice.total),'1250');
    assert.equal((await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision)).id,invoice.id);
    assert.equal(await db.invoiceOrder.count(),0);assert.equal(await db.invoiceLine.count(),0);assert.equal(await db.invoiceGeneralLine.count(),1);

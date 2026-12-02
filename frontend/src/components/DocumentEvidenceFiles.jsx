@@ -13,7 +13,7 @@ import {nasEvidence,evidenceFileName,evidenceAttachmentText,readEvidenceFile,dow
 import DeleteActionButton from './DeleteActionButton';
 import {documentEvidenceText,normalizeEvidencePath} from '../utils/documentEvidence.mjs';
 
-export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader,onOpenAppEvidence,registered=false}){
+export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader,onOpenAppEvidence,registered=false,reviewAction}){
  const inputText=evidenceInputText[languageCode]||evidenceInputText.en;
  const t=documentEvidenceText[languageCode]||documentEvidenceText.en;
  const a=evidenceAttachmentText[languageCode]||evidenceAttachmentText.en;
@@ -46,7 +46,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const download=async item=>{if(lock.current)return;const started=live.current;lock.current=started;setBusy(true);setError('');try{const file=await requestJSON('/evidence-attachments/'+item.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)downloadEvidenceFile(file);}catch{if(live.current===started)setError(a.failed);}finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}};
  const historical=item=>previous.some(old=>old.path===item.path);
  const change=(index,patch)=>onChange(value.map((item,i)=>i===index?{...item,...patch}:item));
- const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{onChange&&<>
+ const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{onChange&&<>
    {orgId&&purpose&&<><input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction scope={scope} languageCode={languageCode} registered={registered||value.length>0} onLocal={()=>{setLocalPath('');setLocalReference('');setLocal(true);}} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={onOpenAppEvidence||(purpose==='EXPENSE'?()=>setPicker(true):undefined)} onFile={()=>input.current.click()} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
     {storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
   </>}</Stack>;
