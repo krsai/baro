@@ -1,4 +1,4 @@
-import {TableActionsHeader} from '../../../../components/TableActions';
+import {TableActionsCell,TableActionsHeader} from '../../../../components/TableActions';
 import {rowActionsText} from '../../../../constants/rowActions.js';
 import TableStatusRow from '../../../../components/TableStatusRow';
 import GlobalNotice from "../../../../components/AppNotice";
@@ -129,6 +129,7 @@ const ACTION_SPEC_NONE_OPTION_CODE = '__NONE_ACTION_SPEC__';
 
 const STYLE_PROCESS_MESSAGES = {
   ko: {
+    addedToDraft: '공정을 목록에 추가했습니다. 상단 저장 버튼을 눌러 저장하세요.',
     title: '스타일 공정 목록',
     addRow: '공정 추가',
     addingTitle: '새 공정 추가',
@@ -219,6 +220,7 @@ const STYLE_PROCESS_MESSAGES = {
     stGapNormal: 'AT 대비 ST 차이율 {label}',
   },
   en: {
+    addedToDraft: "Process added to the list. Use Save at the top to save your changes.",
     title: 'Style Process List',
     addRow: 'Add Process',
     addingTitle: 'New Process',
@@ -309,6 +311,7 @@ const STYLE_PROCESS_MESSAGES = {
     stGapNormal: 'ST difference relative to AT: {label}',
   },
   vi: {
+    addedToDraft: 'Đã thêm công đoạn vào danh sách. Nhấn Lưu ở trên để lưu thay đổi.',
     title: 'Danh sách cong doan style',
     addRow: 'Them cong doan',
     addingTitle: 'Công đoạn moi',
@@ -1302,6 +1305,7 @@ const collectProcessCompositionOptionsFromProcesses = (
 const StyleProcess = ({
   processes = [],
   onProcessesChange,
+  notify,
   onOpenProcessVersions,
   canManageVersions = false,
   versionManagementDisabled = false,
@@ -2574,7 +2578,8 @@ const StyleProcess = ({
       applyEditedProcess(editingInstanceId, nextProcess);
     } else {
       onProcessesChange([...safeProcesses, nextProcess]);
-      handleStartAddRow();
+      handleCancelAddRow();
+      notify?.(getStyleProcessMessage(languageCode, 'addedToDraft'), 'success');
     }
   };
 
@@ -2606,7 +2611,7 @@ const StyleProcess = ({
   const renderRowActions = useCallback((process) => {
     const deleteDisabled = isAddingRow;
     return (
-      <Stack direction="row" spacing={0.25} justifyContent="center">
+      <>
         <Tooltip title={getStyleProcessMessage(languageCode, 'edit')}>
           <span>
             <IconButton
@@ -2633,7 +2638,7 @@ const StyleProcess = ({
              />
           </span>
         </Tooltip>
-      </Stack>
+      </>
     );
   }, [handleRemoveProcess, handleStartEditRow, isAddingRow, languageCode]);
 
@@ -2859,9 +2864,9 @@ const StyleProcess = ({
                     {formatSecondsOrDash(previewAtTotalSeconds, languageCode)}
                   </Typography>
                 </TableCell>
-                <TableCell align="center" sx={{ width: PROCESS_ACTION_COLUMN_WIDTH }}>
+                <TableActionsCell showOpen={false} languageCode={languageCode} sx={{ width: PROCESS_ACTION_COLUMN_WIDTH }}>
                   {renderRowActions(process)}
-                </TableCell>
+                </TableActionsCell>
               </TableRow>
             );
           }}

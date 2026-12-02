@@ -523,6 +523,7 @@ const StyleDetail = () => {
             <RequestScopeBoundary scopeId="processInfo" active={currentTab === 'processInfo'}>
               <Box sx={{ display: currentTab === 'processInfo' ? 'block' : 'none' }}>
                 <StyleProcess
+                  notify={showNotification}
                   processes={styleFormData.processes}
                   onProcessesChange={handleProcessesChange}
                   onOpenProcessVersions={() => setVersionManagerOpen(true)}
