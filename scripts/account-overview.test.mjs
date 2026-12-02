@@ -24,11 +24,28 @@ test('cashflow groups by role without duplicating amounts across multiple indust
  const group=(itemKey,industries,amount)=>({itemKey,industries,direction:'OUT',currencyCode:'VND',entries:[{amount,direction:'OUT'}]});
  const rows=categorizeCashflow([group('BASE:1',[industry],12),group('BASE:2',[industry,{...industry,id:11}],30),group('BASE:3',[industry,{id:12,partnerRole:{id:2}}],8)],{unclassified:{nameEn:'Unclassified'}});
  assert.equal(rows[0].sourceIndustry.id,10);
- assert.equal(rows[1].sourceIndustry.nameEn,'Unclassified');
+ assert.equal(rows[1].sourceIndustry.itemKey,'INDUSTRIES:10:11');
  const items=accountCashflowItems(rows,'','VND');
  assert.equal(items.find(row=>row.itemKey==='ROLE:1').out,'42');
- assert.equal(items.find(row=>row.itemKey==='UNCLASSIFIED').out,'8');
+ assert.equal(items.find(row=>row.itemKey==='ROLES:1:2').out,'8');
  assert.equal(accountCashflowTotal(items,'OUT','VND'),'50');
+});
+
+test('finance and banking classifications remain visible in stable groups and count interest once',()=>{
+ const funds={id:98,nameKo:'자금',nameEn:'Funds',nameVi:'Vốn',partnerRole:{id:6,nameKo:'재무',nameEn:'Finance',nameVi:'Tài chính'}};
+ const banking={id:119,nameKo:'은행',nameEn:'Banking',nameVi:'Ngân hàng',partnerRole:{id:13,nameKo:'금융기관',nameEn:'Financial Institution',nameVi:'Tổ chức tài chính'}};
+ const group=(industries,amount)=>({itemKey:'BASE:21',industries,direction:'IN',currencyCode:'VND',entries:[{amount,direction:'IN',accountId:'bank',code:'INTE'}]});
+ const original=[group([funds,banking],'1622'),group([banking,funds,banking],'193')],snapshot=JSON.stringify(original);
+ const classified=categorizeCashflow(original,{unclassified:{nameKo:'구분 미확정'}});
+ for(const row of classified){
+  assert.equal(row.itemKey,'ROLES:6:13');assert.equal(row.nameKo,'재무 · 금융기관');
+  assert.equal(row.nameEn,'Finance · Financial Institution');assert.equal(row.nameVi,'Tài chính · Tổ chức tài chính');
+  assert.equal(row.sourceIndustry.itemKey,'INDUSTRIES:98:119');assert.equal(row.sourceIndustry.nameKo,'자금 · 은행');
+ }
+ const items=accountCashflowItems(classified,'','VND');assert.equal(items.length,1);assert.equal(items[0].in,'1815');assert.equal(items[0].entries.length,2);
+ assert.equal(JSON.stringify(original),snapshot);
+ const unknown=categorizeCashflow([group([],'1'),group([{id:10,nameKo:'미지정'}],'2')],{unclassified:{nameKo:'구분 미확정'}});
+ assert.ok(unknown.every(row=>row.itemKey==='UNCLASSIFIED'));
 });
 
 test('cashflow excludes internal account transfers and exchanges while retaining bank fees',()=>{

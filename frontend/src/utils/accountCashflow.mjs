@@ -17,12 +17,17 @@ export function accountCashflowNet(items,target,rates){
  return incoming===null||outgoing===null?null:money(scaled(incoming)-scaled(outgoing),target);
 }
 export function categorizeCashflow(groups,labels){
+ const classification=(values,prefix)=>{
+  const unique=[...new Map(values.filter(value=>value?.id!=null).map(value=>[value.id,value])).values()].sort((a,b)=>String(a.id).localeCompare(String(b.id),'en',{numeric:true}));
+  if(!unique.length)return null;
+  if(unique.length===1)return unique[0];
+  return {itemKey:prefix+unique.map(value=>value.id).join(':'),...Object.fromEntries(['nameKo','nameEn','nameVi'].map(field=>[field,unique.map(value=>value[field]||value.nameEn||value.code||'—').join(' · ')]))};
+ };
  return (groups||[]).map(group=>{
   if(!Array.isArray(group.industries)||group.itemKey==='UNCODED')return group;
-  const roles=new Map(group.industries.filter(industry=>industry.partnerRole).map(industry=>[industry.partnerRole.id,industry.partnerRole]));
-  const role=roles.size===1?[...roles.values()][0]:null;
+  const role=group.industries.every(industry=>industry.partnerRole?.id!=null)?classification(group.industries.map(industry=>industry.partnerRole),'ROLES:'):null;
   const category=role||labels.unclassified;
-  return {...group,...category,code:'',itemKey:role?`ROLE:${role.id}`:'UNCLASSIFIED',sourceIndustry:group.industries.length===1?group.industries[0]:labels.unclassified};
+  return {...group,...category,code:'',itemKey:role?(role.itemKey||`ROLE:${role.id}`):'UNCLASSIFIED',sourceIndustry:classification(group.industries,'INDUSTRIES:')||labels.unclassified};
  });
 }
 export function cashflowSegments(items,direction){
