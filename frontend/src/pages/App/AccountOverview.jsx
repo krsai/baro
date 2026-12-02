@@ -19,7 +19,7 @@ import {accountCashflowItems,accountCashflowTotal,accountCashflowNet,cashflowCol
 import {accountOverviewText} from '../../constants/accountOverview';
 const Money=({value,code,bold=false,...props})=><TableCell {...props} align="right" sx={{whiteSpace:'nowrap',fontWeight:bold?700:undefined,fontVariantNumeric:'tabular-nums'}}>{formatLedgerMoney(value,code)}</TableCell>;
 const Header=({labels,numericFrom=1})=><TableHead><TableRow>{labels.map((label,index)=><TableCell key={index} align={index>=numericFrom?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>;
-const Section=({title,children,note,actions,testId,bodySx,alignedHeader=false})=><Paper data-testid={testId} variant="outlined" sx={{minWidth:0,overflow:'hidden',height:'100%',...bodySx}}><Box data-section-header sx={{p:2,flexShrink:0,minHeight:alignedHeader?88:undefined}}><Box sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1,minHeight:32}}><Typography variant="h6" sx={{flex:1}}>{title}</Typography>{actions}</Box>{note&&<Typography variant="caption" color="text.secondary">{note}</Typography>}</Box>{children}</Paper>;
+const Section=({title,children,actions,testId,bodySx})=><Paper data-testid={testId} variant="outlined" sx={{minWidth:0,overflow:'hidden',height:'100%',...bodySx}}><Box data-section-header sx={{px:1.5,py:1,minHeight:52,boxSizing:'border-box',flexShrink:0,display:'flex',alignItems:'center',gap:1}}><Typography variant="h6" sx={{flex:1}}>{title}</Typography>{actions}</Box>{children}</Paper>;
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'repeat(2,minmax(0,1fr))'},gap:2,alignItems:'stretch'};
 export default function AccountOverview(){const {activeOrgId}=useAuth();return <Report key={activeOrgId} orgId={activeOrgId}/>;}
 function Report({orgId}){
@@ -50,8 +50,6 @@ function Report({orgId}){
  const totalBalance=data?convertAccountBalances(data.currencyTotals,code,fx?.rates):null,chartReady=points.every(row=>row.balance!==null),flowsReady=items.every(row=>row.in!==null&&row.out!==null),flowAvailable=Array.isArray(data?.cashflowGroups);
  const finalBalance=data?convertAccountFinalBalance(data.currencyTotals,data.outstandingTotals,code,fx?.rates):null;
  const cashflowNet=flowAvailable&&flowsReady?accountCashflowNet(items,code,fx?.rates):null;
- const conversionLabel=fx?.stale?t.fxStale:t.converted;
- const conversionNeeded=accounts.filter(row=>!selected||row.id===selected).some(row=>row.currencyCode!==code),period=data?data.historyStart+' ~ '+data.asOf:'';
  const outstanding=rows=><TableContainer><Table data-table-kind="summary" data-table-layout="wide" size="small" sx={{minWidth:600}}><Header labels={[t.party,t.currency,t.debt,t.matched,t.balance]}/><TableBody>{rows.map(row=><TableRow key={`${row.partyKind||'PARTNER'}:${row.partyId}:${row.currencyCode}`}><TableCell><Typography variant="body2">{row.party}</Typography>{row.references.map(ref=><Typography key={ref.kind+':'+ref.id} variant="caption" sx={{display:'block'}}>{ref.number}</Typography>)}{row.hasUnlinkedReceipt&&<Typography variant="caption" color="warning.main" display="block">{t.separate}: {formatLedgerMoney(row.separateReceived,row.currencyCode)}</Typography>}</TableCell><TableCell align="right">{row.currencyCode}</TableCell><Money value={row.debt} code={row.currencyCode}/><Money value={row.matched} code={row.currencyCode}/><Money value={row.balance} code={row.currencyCode} bold/></TableRow>)}{!rows.length&&<TableStatusRow colSpan={5} languageCode={languageCode} state="empty"/>}</TableBody></Table></TableContainer>;
  const receivableTable=rows=><TableContainer><Table data-table-kind="summary" data-table-layout="wide" size="small" sx={{minWidth:850}}>
   <Header labels={[t.receivableDate,t.receivableSource,t.reference,t.party,t.currency,t.debt,t.matched,t.balance]} numericFrom={4}/>
@@ -80,10 +78,10 @@ function Report({orgId}){
   {error&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&(data?<LinearProgress/>:<CircularProgress size={24}/>)}
   {data&&<>
    {fxError&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.fxUnavailable}</Alert>}
-   <Box sx={{display:'grid',gap:2,gridAutoRows:{xs:'auto',lg:'1fr'}}}>
+   <Box sx={{display:'grid',gap:2}}>
    <Box data-testid="account-overview-top" sx={grid}>
-    <Section testId="balance-chart-panel" alignedHeader bodySx={{display:'flex',flexDirection:'column',minHeight:320}} title={t.chart} note={`${period} · ${t.history}${conversionNeeded?' · '+conversionLabel:''}`}><Box sx={{px:2,pb:2,flex:1,minHeight:220}}>{chartReady?<AccountBalanceChart fillHeight key={code+':'+selected+':'+months} points={points} currencyCode={code} label={t.chart}/>:<Typography color="text.secondary">{fxError?t.fxUnavailable:'...'}</Typography>}</Box></Section>
-    <Section testId="account-status-panel" alignedHeader title={t.accountStatus} actions={<Button size="small" onClick={()=>setDetails('accounts')}>{t.details}</Button>}>
+    <Section testId="balance-chart-panel" bodySx={{display:'flex',flexDirection:'column',minHeight:320}} title={t.chart}><Box sx={{px:2,pb:2,flex:1,minHeight:220}}>{chartReady?<AccountBalanceChart fillHeight key={code+':'+selected+':'+months} points={points} currencyCode={code} label={t.chart}/>:<Typography color="text.secondary">{fxError?t.fxUnavailable:'...'}</Typography>}</Box></Section>
+    <Section testId="account-status-panel" title={t.accountStatus} actions={<Button size="small" onClick={()=>setDetails('accounts')}>{t.details}</Button>}>
      <TableContainer><Table data-table-kind="summary" size="small" sx={{minWidth:340,'& tr':{height:40},'& th,& td':{py:.75,verticalAlign:'middle'},'& td button':{p:0,height:'auto',minWidth:0,minHeight:0,lineHeight:'inherit',textAlign:'left',justifyContent:'flex-start'}}}><Header labels={[t.account,t.currency,t.current]}/><TableBody>{accounts.map(row=><TableRow key={row.id}><TableCell>{row.name}</TableCell><TableCell align="right">{row.currencyCode}</TableCell><Money value={row.currentBalance} code={row.currencyCode}/></TableRow>)}
       <TableRow data-testid="all-account-balance-row" sx={{bgcolor:'action.hover'}}><TableCell sx={{fontWeight:700}}>{t.totalBalance}</TableCell><TableCell align="right">{code}</TableCell><Money data-testid="all-account-balance" value={totalBalance} code={code} bold/></TableRow>
       {(data.outstandingTotals.length?data.outstandingTotals:[{currencyCode:code,receivable:'0',payable:'0',customerCredit:'0'}]).flatMap(row=>[[t.receivable,row.receivable],[t.payable,row.payable],...(Number(row.customerCredit)!==0?[[t.credit,row.customerCredit]]:[])].map(([label,value])=><TableRow key={row.currencyCode+label}><TableCell><Button size="small" onClick={()=>{setOutstandingTab(label===t.payable?'payable':'receivable');setDetails('outstanding');}}>{label}</Button></TableCell><TableCell align="right">{row.currencyCode}</TableCell><Money value={value} code={row.currencyCode} bold/></TableRow>))}
@@ -92,7 +90,7 @@ function Report({orgId}){
     </Section>
    </Box>
    <Box data-testid="account-overview-bottom" sx={grid}>
-    <Section testId="cashflow-charts-panel" alignedHeader bodySx={{position:'relative',display:'flex',flexDirection:'column'}} title={t.cashflow} note={period+(conversionNeeded?' · '+conversionLabel:'')}>
+    <Section testId="cashflow-charts-panel" bodySx={{position:'relative',display:'flex',flexDirection:'column'}} title={t.cashflow}>
      {!flowAvailable?<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.flowUnavailable}</Alert>:!flowsReady?<Typography sx={{p:2}} color="text.secondary">{fxError?t.fxUnavailable:'...'}</Typography>:<Box sx={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:1,px:1,pb:1,flex:1,alignItems:'center'}}>{[['in','IN',t.in],['out','OUT',t.out]].map(([direction,kind,title])=>{
       const previewKind=kind==='IN'?'OUT':'IN',previewDirection=previewKind.toLowerCase(),previewOpen=active?.direction===previewKind;
       return <Box key={direction} data-cashflow-slot={kind} sx={{position:'relative',minWidth:0}}>
@@ -108,7 +106,7 @@ function Report({orgId}){
        </Box>}
       </Box>;
      })}</Box>}
-     {cashflowNet!==null&&<Box data-testid="cashflow-net" sx={{textAlign:'center',px:2,pb:2,flexShrink:0}}><Typography variant="body2" color="text.secondary">{t.cashflowNet.replace('{period}',period)}</Typography><Typography variant="h6" sx={{fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere'}}>{!cashflowNet.startsWith('-')&&cashflowNet!=='0'&&cashflowNet!=='0.00'?'+':''}{formatLedgerMoney(cashflowNet,code)}</Typography></Box>}
+     {cashflowNet!==null&&<Box data-testid="cashflow-net" sx={{textAlign:'center',px:2,pb:2,flexShrink:0}}><Typography variant="caption" color="text.secondary">{t.change} </Typography><Typography component="span" variant="body2" fontWeight={700} sx={{fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere'}}>{!cashflowNet.startsWith('-')&&cashflowNet!=='0'&&cashflowNet!=='0.00'?'+':''}{formatLedgerMoney(cashflowNet,code)}</Typography></Box>}
     </Section>
     <CashPlanWidget data={data} code={code} rates={fx?.rates} languageCode={languageCode}/>
 

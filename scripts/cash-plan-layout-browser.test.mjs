@@ -9,8 +9,8 @@ writeFileSync(file,`<!doctype html><html><head><meta charset="UTF-8"><meta name=
 import React from 'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline,Box}from'@mui/material';import{appThemes}from'/src/theme';import Widget from'/src/components/CashPlanWidget';
 const query=new URLSearchParams(location.search),lang=query.get('lang'),theme=query.get('theme');
 const base={asOf:'2026-12-02',currencyTotals:[{currencyCode:'VND',currentBalance:'25735649'}],cashPlan:[]};
-const scenarios={empty:[],undated:[{direction:'IN',currencyCode:'VND',amount:'289839186',date:null},{direction:'OUT',currencyCode:'VND',amount:'10000000',date:'2026-11-30'}],scheduled:[{direction:'OUT',currencyCode:'VND',amount:'30000000',date:'2026-12-10'},{direction:'IN',currencyCode:'VND',amount:'100000000',date:'2026-12-15'}],many:Array.from({length:20},(_,i)=>({direction:'IN',currencyCode:'VND',amount:'1000000',date:'2026-12-'+String(i+3).padStart(2,'0')})),missing:[{direction:'IN',currencyCode:'USD',amount:'100',date:'2026-12-15'}]};
-function App(){const[scenario,setScenario]=React.useState(query.get('scenario')||'undated');window.setScenario=setScenario;return React.createElement(ThemeProvider,{theme:appThemes[theme]},React.createElement(CssBaseline),React.createElement(Box,{sx:{maxWidth:700,m:1.5}},React.createElement(Widget,{data:{...base,cashPlan:scenarios[scenario]},code:'VND',languageCode:lang}),React.createElement(Box,{'data-testid':'after-card'},'After card')))}createRoot(document.getElementById('root')).render(React.createElement(App));
+const scenarios={empty:[],undated:[{direction:'IN',currencyCode:'VND',amount:'289839186',date:null},{direction:'OUT',currencyCode:'VND',amount:'10000000',date:'2026-11-30'}],scheduled:[{direction:'OUT',currencyCode:'VND',amount:'30000000',date:'2026-12-10'},{direction:'OUT',currencyCode:'VND',amount:'10000000',date:'2026-12-12'},{direction:'IN',currencyCode:'VND',amount:'100000000',date:'2026-12-15'}],many:Array.from({length:20},(_,i)=>({direction:'IN',currencyCode:'VND',amount:'1000000',date:'2026-12-'+String(i+3).padStart(2,'0')})),missing:[{direction:'IN',currencyCode:'USD',amount:'100',date:'2026-12-15'}]};
+function App(){const[scenario,setScenario]=React.useState(query.get('scenario')||'undated');window.setScenario=setScenario;return React.createElement(ThemeProvider,{theme:appThemes[theme]},React.createElement(CssBaseline),React.createElement(Box,{'data-scenario':scenario,sx:{maxWidth:700,m:1.5}},React.createElement(Widget,{data:{...base,cashPlan:scenarios[scenario]},code:'VND',languageCode:lang}),React.createElement(Box,{'data-testid':'after-card'},'After card')))}createRoot(document.getElementById('root')).render(React.createElement(App));
 </script></body></html>`);
 const port=43337,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
@@ -34,23 +34,26 @@ try{
   const metrics=panel.locator('[data-plan-metric]'),a=await metrics.nth(0).boundingBox(),b=await metrics.nth(2).boundingBox();
   assert.equal(Math.abs(a.y-b.y)<2,width>484,'summary follows the card width, not the viewport');
   const excluded=await panel.getByTestId('cash-plan-exceptions').innerText();assert.match(excluded,/289,839,186/);assert.match(excluded,/10,000,000/);
-  await page.evaluate(()=>window.setScenario('scheduled'));await page.getByTestId('cash-plan-schedule').waitFor();await svg.waitFor();
+  await page.evaluate(()=>window.setScenario('scheduled'));await svg.waitFor();
   assert.equal(await panel.getByTestId('balance-chart-tooltip').count(),0,'no permanent tooltip obscures the forecast');
-  const table=page.getByTestId('cash-plan-schedule');assert.equal(await table.locator('tbody tr').count(),2);
-  assert.match(await table.locator('tbody tr').first().innerText(),/12-10/);assert.match(await table.locator('tbody tr').first().innerText(),/-.*4,264,351/);
-  const frame=await panel.getByTestId('cash-plan-chart-frame').boundingBox(),tableBox=await table.boundingBox();assert.ok(tableBox.y>=frame.y+frame.height-1,'schedule never overlaps chart labels');
+  assert.equal(await panel.locator('table').count(),0,'no repeated schedule or exception tables');
+  const status=panel.getByTestId('cash-plan-funding-status');assert.match(await status.innerText(),/2026-12-10/);assert.match(await status.innerText(),/4,264,351/);
+  assert.match(await panel.getByTestId('cash-plan-risk').innerText(),/14,264,351/);assert.match(await panel.getByTestId('cash-plan-risk').innerText(),/2026-12-12/);
+  assert.equal(await panel.locator('[data-section-header] .MuiTypography-caption').count(),0,'no widget subtitle');
   assert.equal(await panel.getByTestId('cash-plan-exceptions').count(),0,'zero exception rows are omitted');
   await page.waitForFunction(()=>{const svg=document.querySelector('[data-testid="account-balance-chart"] svg'),box=svg.getBoundingClientRect();return Math.abs(svg.viewBox.baseVal.width-box.width)<1&&Math.abs(svg.viewBox.baseVal.height-box.height)<1;});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const dateTicks=await svg.locator('[data-axis-date]').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right};}));
+  assert.ok(dateTicks.every((tick,i)=>i===0||tick.left>=dateTicks[i-1].right),'date labels do not collide at the period end');
   const cursor=await svg.evaluate(el=>{const point=el.createSVGPoint(),line=el.querySelector('[data-balance-line]');const coordinates=line.points.getItem(26);point.x=coordinates.x;point.y=coordinates.y;const screen=point.matrixTransform(el.getScreenCTM());return{x:screen.x,y:screen.y};});
   await page.mouse.move(cursor.x,cursor.y);const tip=panel.getByTestId('balance-chart-tooltip');await tip.waitFor();assert.match(await tip.innerText(),/2026-12-15/);assert.match(await tip.innerText(),/100,000,000/);
   await svg.focus();await page.keyboard.press('ArrowLeft');assert.match(await tip.innerText(),/2026-12-14/);
   await page.mouse.move(0,0);await svg.blur();
-  await page.evaluate(()=>window.setScenario('many'));await page.waitForFunction(()=>document.querySelectorAll('[data-testid="cash-plan-schedule"] tbody tr').length===20);
-  assert.ok(await table.evaluate(el=>el.scrollHeight>el.clientHeight));await table.evaluate(el=>{el.scrollTop=el.scrollHeight;});assert.ok(await table.evaluate(el=>el.scrollTop>0));await verifyBounds(true);
-  await page.evaluate(()=>window.setScenario('empty'));await page.getByTestId('cash-plan-empty').waitFor();assert.equal(await panel.getByTestId('cash-plan-exceptions').count(),0);
+  await page.evaluate(()=>window.setScenario('many'));await page.locator('[data-scenario="many"]').waitFor();
+  assert.equal(await panel.locator('table').count(),0);await verifyBounds(true);
+  await page.evaluate(()=>window.setScenario('empty'));await page.locator('[data-scenario="empty"]').waitFor();assert.equal(await panel.getByTestId('cash-plan-exceptions').count(),0);
   await page.evaluate(()=>window.setScenario('missing'));await svg.waitFor({state:'detached'});assert.match(await panel.locator('[data-plan-metric="closing"]').innerText(),/—/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS cash plan compact layout: ko/en/vi, standard/compact, wide/narrow cards, no chart overlap, daily balances, scroll, unknown FX and pointer/keyboard details.');
+ console.log('PASS cash plan compact layout: ko/en/vi, standard/compact, wide/narrow cards, no chart overlap, funding deadlines, no repeated lists, unknown FX and pointer/keyboard details.');
 }finally{await browser?.close();server.kill();unlinkSync(file);}

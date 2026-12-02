@@ -42,3 +42,17 @@ test('daily cash plan preserves calendar spacing, same-day flows and the earlies
  assert.equal(empty.schedule.length,0);
  assert.deepEqual(empty.minimum,{date:'2026-12-02',balance:'100.00'});
 });
+
+test('funding deadline uses the first shortfall, separately from peak funding and a positive monthly closing',()=>{
+ const data={asOf:'2026-12-02',currencyTotals:[{currencyCode:'USD',currentBalance:'100.00'}],cashPlan:[
+  {direction:'OUT',currencyCode:'USD',amount:'130',date:'2026-12-05'},
+  {direction:'OUT',currencyCode:'USD',amount:'50',date:'2026-12-10'},
+  {direction:'IN',currencyCode:'USD',amount:'200',date:'2026-12-15'},
+ ]};
+ const plan=buildCashPlan(data,'USD');
+ assert.equal(plan.firstShortfall.date,'2026-12-05');assert.equal(plan.firstShortfall.balance,'-30.00');
+ assert.equal(plan.minimum.date,'2026-12-10');assert.equal(plan.funding,'80.00');assert.equal(plan.closing,'120.00');
+ data.cashPlan[2].date='2026-12-03';assert.equal(buildCashPlan(data,'USD').firstShortfall,null);
+ data.currencyTotals[0].currentBalance='-10.00';const negative=buildCashPlan(data,'USD');assert.equal(negative.firstShortfall.date,data.asOf);assert.equal(negative.firstShortfall.balance,'-10.00');
+ data.currencyTotals[0].currencyCode='VND';assert.equal(buildCashPlan(data,'USD').firstShortfall,null);
+});

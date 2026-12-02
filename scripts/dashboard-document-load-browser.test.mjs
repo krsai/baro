@@ -16,10 +16,11 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const mode of (process.argv.includes('--paid-only')?['paid']:process.argv.includes('--expense-only')?['expense']:['failure','expense']))for(const lang of ['ko','en','vi'])for(const width of mode==='expense'?[3440,1920,1440,390]:[1440,390]){
   const page=await browser.newPage({viewport:{width,height:900}});let requests=0,navigations=0;
+  page.on('pageerror',error=>console.error('PAGE ERROR',error.message));
   page.on('dialog',dialog=>dialog.accept());
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())navigations++;});
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>{const profile={entryType:'ORG',orgType:'MANUFACTURER',orgRole:'ADMIN',orgId:2};return {isAuthenticated:true,activeOrgId:2,activeProfile:profile,accessProfile:profile};};"}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   if(mode==='failure')await page.route('**/pages/App/BankLedgerEntry*',r=>{requests++;return r.fulfill({contentType:'application/javascript',body:"export default function Detail(){if(!window.detailCanRender)throw new Error('Injected detail render failure');return 'Recovered detail';}"});});
   else{
    const headers={'Access-Control-Allow-Origin':'*'},partner={id:11,name:'Source vendor',isActive:true,type:'MATERIAL_SUPPLIER',serviceTypes:[]};
@@ -45,6 +46,10 @@ try{
   if(mode==='expense'||mode==='paid'){
    const dialog=page.getByRole('dialog'),remark=dialog.getByTestId('expense-summary').getByRole('textbox');
    await remark.waitFor();
+   assert.equal(await dialog.locator(':scope > .MuiDialog-container > .MuiDialog-paper > .MuiDialogTitle-root').count(),0);
+   assert.equal(await dialog.locator('[data-legacy-evidence]').count(),0);
+   if(width>=1440){const fields=await dialog.getByTestId('document-entry-fields').boundingBox(),button=await dialog.locator('[data-document-evidence-actions]').boundingBox();assert.ok(button.y>=fields.y&&button.y+button.height<=fields.y+fields.height+1);assert.ok(fields.height<80,'Evidence stays on the first header row');}
+   if(process.argv.includes('--header-only')){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.close();continue;}
    const table=dialog.getByTestId('expense-entry-table'),row=dialog.getByTestId('expense-line').first();await row.waitFor();
    if(mode==='paid'){
     const text=EXPENSE_REQUEST_TEXT[lang],evidence=ledgerEvidenceText[lang],compact=accountingCompactText[lang],cells=row.locator('td');
@@ -87,5 +92,5 @@ try{
   await page.getByRole('button',{name:'Open alert',exact:true}).click();await dialog.getByText('Recovered detail',{exact:true}).waitFor();assert.equal(navigations,1);assert.equal(requests,1);
   await page.close();
  }
- console.log('PASS dashboard document routes: ko/en/vi desktop/mobile, actual expense editor draft survives parent loading/error refresh without remount, source params preserved, editors preload before the alert opens, render failures recover locally and close/reopen preserves dashboard.');
+ console.log(process.argv.includes('--header-only')?'PASS source header: ko/en/vi at 3440/1920/1440/390, evidence on the first desktop row, no redundant source title or legacy path fields, no viewport overflow.':'PASS dashboard document routes: ko/en/vi desktop/mobile, actual expense editor draft survives parent loading/error refresh without remount, source params preserved, editors preload before the alert opens, render failures recover locally and close/reopen preserves dashboard.');
 }finally{await browser?.close();server.kill();for(const file of [html,jsx])if(existsSync(file))unlinkSync(file);}

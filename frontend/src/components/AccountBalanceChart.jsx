@@ -19,11 +19,12 @@ export default function AccountBalanceChart({points,currencyCode,label,fillHeigh
   setSelected(Math.max(0,Math.min(points.length-1,Math.round((at-left)/plotWidth*(points.length-1)))));
  };
  const tooltipX=point?x(index):0,tooltipY=point?y(Number(point.balance)):0;
+ const dateTickCount=Math.min(points.length,width<500?4:7),dateTicks=new Set(Array.from({length:dateTickCount},(_,i)=>Math.round(i*(points.length-1)/Math.max(1,dateTickCount-1))));
  const linePoints=points.flatMap((row,i)=>step&&i>0?[`${x(i)},${y(Number(points[i-1].balance))}`,`${x(i)},${y(Number(row.balance))}`]:[`${x(i)},${y(Number(row.balance))}`]).join(' ');
  return <Box ref={container} sx={{minWidth:0,position:'relative',width:'100%',height:fillHeight?'100%':300,minHeight:fillHeight?minHeight:300}} data-testid="account-balance-chart">
  <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} tabIndex={0} onPointerMove={choose} onPointerLeave={()=>setSelected(null)} onFocus={()=>{if(!showLatestTooltip&&selected===null)setSelected(points.length-1);}} onBlur={()=>{if(!showLatestTooltip)setSelected(null);}} onKeyDown={event=>{if(['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();setSelected(Math.max(0,Math.min(points.length-1,index+(event.key==='ArrowLeft'?-1:1))));}}} style={{display:'block',width:'100%',height:fillHeight?'100%':300}}>
   {ticks.map(value=><g key={value}><line x1={left} x2={width-right} y1={y(value)} y2={y(value)} stroke="var(--color-border, #e1e8ef)"/><text data-axis-tick x={left-10} y={y(value)+4} textAnchor="end" fill="currentColor" fontSize="12">{value.toLocaleString()}</text></g>)}
-  {points.filter((_,i)=>i%Math.max(1,Math.ceil((points.length-1)/(width<500?3:6)))===0||i===points.length-1).map(row=>{const i=points.indexOf(row);return <text key={row.date} x={x(i)} y={height-12} textAnchor={i===points.length-1?'end':'middle'} fill="currentColor" fontSize="12">{row.date.slice(5)}</text>;})}
+  {points.filter((_,i)=>dateTicks.has(i)).map(row=>{const i=points.indexOf(row);return <text data-axis-date key={row.date} x={x(i)} y={height-12} textAnchor={i===points.length-1?'end':'middle'} fill="currentColor" fontSize="12">{row.date.slice(5)}</text>;})}
   <polyline data-balance-line points={linePoints} fill="none" stroke="#2e74ff" strokeWidth="3" strokeLinejoin="round"/>
   {point&&<><line x1={x(index)} x2={x(index)} y1={top} y2={height-bottom} stroke="#98b8ee" strokeDasharray="4 4"/><circle cx={x(index)} cy={y(Number(point.balance))} r="5" fill="#2e74ff"/></>}
  </svg>
