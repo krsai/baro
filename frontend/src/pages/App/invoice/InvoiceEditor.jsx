@@ -219,6 +219,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
 
     const issue = async (options={}) => {
     if (!source || saving || calculation?.issues.length || !fields?.date) return;
+    if(!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
     if(editInvoice){
       setSaving(true);setError('');

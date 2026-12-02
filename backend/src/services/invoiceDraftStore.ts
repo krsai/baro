@@ -1,6 +1,6 @@
 import {assertUnusedRecord} from './deletionPolicy';
 import {shippingChargeReference,linkShippingCharge} from './shippingChargeDocuments';
-import {cashScheduleDate} from './cashSchedule';
+import {requiredCashScheduleDate} from './cashSchedule';
 import {resolveInvoicePaymentAccount,invoiceBankLinks} from './invoicePaymentAccount';
 import {normalizeStoredAddress} from './companyDocumentContact';
 import {generalInvoiceSource,normalizeGeneralInvoiceLines,validateGeneralInvoiceCodes} from './generalInvoice';
@@ -47,7 +47,7 @@ export const normalizeInvoiceDraftContent = (body: any) => {
     ...(row.unitPriceOverride !== undefined ? { unitPriceOverride: text(row.unitPriceOverride, 32) } : {}),
   }));
   if (new Set(lines.map((row: any) => row.key)).size !== lines.length) return bad();
-  const expectedCollectionDate=cashScheduleDate(body.fields?.expectedCollectionDate);
+  const expectedCollectionDate=requiredCashScheduleDate(body.fields?.expectedCollectionDate);
   const fields:any = { ...(body.fields?.vatTreatment!==undefined?{vatTreatment:text(body.fields.vatTreatment,1),vatRate:text(body.fields.vatRate??'0',8)}:{}), ...(expectedCollectionDate?{expectedCollectionDate}:{}), ...pickText(body.fields, ["number", "date", "shipTo", "shipmentDate", "dueDate", "incoterm", "paymentTerms", "bank", "notes", "bankAccountRevision"], 5000),
     seller: { ...pickText(body.fields.seller, ["name", "address", "country", "taxId", "email", "phone"]),
       address:normalizeStoredAddress(text(body.fields.seller.address??'')),

@@ -2,7 +2,7 @@ import {validateAttachmentEvidence} from './evidenceAttachments';
 import {shippingChargeReference,linkShippingCharge} from './shippingChargeDocuments';
 import {normalizeDocumentEvidence,storedDocumentEvidence} from './documentEvidence';
 import {normalizeExpensePaymentSchedule,replaceExpensePaymentSchedule} from './expensePaymentSchedule';
-import {cashScheduleDate} from './cashSchedule';
+import {requiredCashScheduleDate} from './cashSchedule';
 import {companyBusinessTimeZone} from './serviceCompany';
 import { requirePayeeBankAccount } from './entityBankAccount';
 import {expensePayeeIds,expenseApplicationDate} from './expensePayee';
@@ -56,7 +56,7 @@ export async function registerExpenseRequest(tx: any, orgId: number, actorId: nu
   const evidenceFiles=body.evidenceFiles===undefined?undefined:normalizeDocumentEvidence(body.evidenceFiles,previous?storedDocumentEvidence(previous,previous.items):[]);
   await validateAttachmentEvidence(tx,orgId,evidenceFiles,'EXPENSE');
   const paymentSchedule:any[]=[];
-  const scheduledPaymentDate=cashScheduleDate(body?.scheduledPaymentDate);
+  const scheduledPaymentDate=requiredCashScheduleDate(body?.scheduledPaymentDate);
   const remark = typeof body?.remark === 'string' ? body.remark.trim() : '';
   if ((!remark && !previous) || remark.length > 500) fail('INVALID_EXPENSE_REMARK');
   const payeeIds=expensePayeeIds(body);

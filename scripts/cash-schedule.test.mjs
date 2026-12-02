@@ -18,7 +18,7 @@ test('scheduled dates reject impossible days, timestamps and guessing',()=>{
  const body={buyerOrgId:8,orders:[{orderId:'o1',sourceUpdatedAt:'2026-11-01T00:00:00Z'}],basis:'MANUFACTURING_SERVICE_PRICE',currency:'USD',lines:[{key:'line',quantity:'1',remark:'',adjustmentReason:'',hsCode:'',origin:''}],fields:{seller:{},buyer:{},dueDate:'2026-11-10',expectedCollectionDate:'2026-11-20'},percentages:{}};
  const content=normalizeInvoiceDraftContent(body);
  assert.equal(content.fields.expectedCollectionDate,'2026-11-20');assert.equal(content.fields.dueDate,'2026-11-10');
- delete body.fields.expectedCollectionDate;assert.equal(normalizeInvoiceDraftContent(body).fields.expectedCollectionDate,undefined);
+ delete body.fields.expectedCollectionDate;assert.throws(()=>normalizeInvoiceDraftContent(body),/INVALID_CASH_SCHEDULE_DATE/);
  body.fields.expectedCollectionDate='2026-02-30';assert.throws(()=>normalizeInvoiceDraftContent(body),/INVALID_CASH_SCHEDULE_DATE/);
 });
 

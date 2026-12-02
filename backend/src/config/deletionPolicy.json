@@ -44,6 +44,7 @@
     "CustomerSalesPriceList"
   ],
   "delegated": {
+    "OpeningCashScheduleEvent": "Immutable opening AR/AP scheduled dates with real source and actor FKs; opening cash schedule guard",
     "LocalAiRemark": "Retained original text and translations; tenant/approval FK restrictions and local AI history guard",
     "FreightQuotation": "Retained originals and confirmed snapshots; quotation SQL guard",
     "FreightQuotationParty": "Retained real party FK history; quotation SQL guard",

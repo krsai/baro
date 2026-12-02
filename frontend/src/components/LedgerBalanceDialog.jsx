@@ -37,7 +37,7 @@ export default function LedgerBalanceDialog({orgId,languageCode,onClose,onNotify
  const edited=accounts.filter(account=>targets[account.id]!==undefined&&targets[account.id]!==''),count=tab==='accounts'?edited.length:openingRows.length;
  const valid=tab!=='history'&&!!balanceDate&&reason.trim().length>0&&(tab==='accounts'
   ?accountReady&&!loading&&edited.length>0&&edited.length<=50&&edited.every(account=>scale(targets[account.id],account.currencyCode)!==null)
-  :openingReady&&openingRows.length>0&&openingRows.length<=100&&openingRows.every(row=>row.kind!=='OPENING'||row.counterparty&&row.accountingCodeId&&scale(row.amount,row.currencyCode)>0n));
+  :openingReady&&openingRows.length>0&&openingRows.length<=100&&openingRows.every(row=>row.kind!=='OPENING'||row.scheduledDate&&row.counterparty&&row.accountingCodeId&&scale(row.amount,row.currencyCode)>0n));
  const save=async()=>{
   if(busy.current)return;if(!request.current&&!valid){setError(t.invalid);return;}
   busy.current=true;setSaving(true);setError('');

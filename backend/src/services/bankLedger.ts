@@ -1,3 +1,4 @@
+import {changeOpeningCashSchedule} from './openingCashSchedule';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {normalizeDocumentEvidence} from './documentEvidence';
 import {ledgerReferenceDetails} from './ledgerReferences';
@@ -363,6 +364,7 @@ export function registerBankLedgerRoutes(app:any,db:any,gates:any){
   app.get('/bank-ledger/accounts',async(req:any,res:any)=>{const scope=await access(req,res);if(scope){const date=req.query.balanceDate===undefined?undefined:ledgerDate(req.query.balanceDate);res.json({accounts:date?await retryEditTransaction(db,tx=>readLedgerAccounts(tx,scope.orgId,date,true)):await listLedgerAccounts(db,scope.orgId)});}});
   app.get('/bank-ledger/opening',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;res.json(await readAccountingOpening(db,scope.orgId,scope.actorId,req.query));});
   app.get('/bank-ledger/opening/history',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;res.json(await readAccountingOpeningHistory(db,scope.orgId,scope.actorId,req.query));});
+  app.post('/bank-ledger/opening/:id/schedule',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;res.json(await changeOpeningCashSchedule(db,scope.orgId,scope.actorId,req.params.id,req.body));});
   app.post('/bank-ledger/opening/:id/void',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;res.json(await voidAccountingOpening(db,scope.orgId,scope.actorId,req.params.id,req.body.reason));});
   app.post('/bank-ledger/balance-adjustments',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;if(scope.role!=='ADMIN'||!scope.actorId)return fail('LEDGER_ADJUSTMENT_ADMIN_REQUIRED',403);res.json(await reconcileLedgerBalances(db,scope,req.body));});
   app.post('/bank-ledger/changes/:entryId/acknowledge',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await acknowledgeLedgerChange(db,scope.orgId,scope.actorId,req.params.entryId));});

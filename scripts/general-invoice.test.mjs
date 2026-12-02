@@ -16,7 +16,7 @@ const {issueInvoiceDraft,createInvoiceRevisionDraft,recordInvoicePayment,cancelI
 const {invoiceFamilyBalance}=require('../backend/dist/services/invoiceSettlement');
 const {resolveEvidence}=require('../backend/dist/services/bankEvidence');
 const line=(patch={})=>({key:randomUUID(),transactionCodeId:1,description:'Polybag purchase',unit:'pcs',quantity:'1000',unitPrice:'1250.1234',vatRate:'10',remark:'',...patch});
-const fields=()=>({number:'',date:'2026-11-10',seller:{name:'Seller'},buyer:{name:'Buyer'},shipTo:'',shipmentDate:'',dueDate:'2026-11-30',expectedCollectionDate:'',incoterm:'',paymentTerms:'',bank:'',notes:'Agency purchase without an order'});
+const fields=()=>({number:'',date:'2026-11-10',seller:{name:'Seller'},buyer:{name:'Buyer'},shipTo:'',shipmentDate:'',dueDate:'2026-11-30',expectedCollectionDate:'2026-12-15',incoterm:'',paymentTerms:'',bank:'',notes:'Agency purchase without an order'});
 
 test('general billing retains saved invoice permission and requires a real company role instead of SYSTEM alone',async()=>{
  for(const orgType of ['MANUFACTURER','SERVICE'])for(const role of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER'])for(const grant of [true,false]){

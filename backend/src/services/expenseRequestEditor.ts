@@ -4,7 +4,7 @@ import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
 import {paidExpenseEntries} from './paidExpenseCorrection';
 import {attachLinkedCompanies} from './companyConnections';
 import {normalizeExpensePaymentSchedule,replaceExpensePaymentSchedule,expensePaymentScheduleStatus} from './expensePaymentSchedule';
-import {cashScheduleDate} from './cashSchedule';
+import {cashScheduleDate,requiredCashScheduleDate} from './cashSchedule';
 import {companyBusinessTimeZone} from './serviceCompany';
 import {APPROVAL_SUBJECTS} from './approvalSubjects';
 import { requirePayeeBankAccount } from './entityBankAccount';
@@ -160,7 +160,7 @@ export async function saveExpenseEditor(tx: any, orgId: number, actorId: number,
   const managementNumber=source.document?.managementNumber||(!source.document?await allocateDocumentNumber(tx,orgId,'EXP',requestDate,body.managementNumber):null);
   const paymentSchedule:any[]=[];
   const lineSchedules=body.items.map((item:any)=>normalizeExpensePaymentSchedule(item.paymentSchedule===undefined?(source.document?.paymentSchedule||[]).filter((row:any)=>row.expenseItemId===item.itemId).map((row:any)=>({...row,amount:String(row.amount)})):item.paymentSchedule));
-  const scheduledPaymentDate=cashScheduleDate(body.scheduledPaymentDate===undefined?source.document?.scheduledPaymentDate:body.scheduledPaymentDate);
+  const scheduledPaymentDate=(approvedChange?.paidCorrection?cashScheduleDate:requiredCashScheduleDate)(body.scheduledPaymentDate===undefined?source.document?.scheduledPaymentDate:body.scheduledPaymentDate);
   const header = { ...(evidenceFiles===undefined?{}:{evidenceFiles}), remark, requestDate, scheduledPaymentDate, ...payeeIds,payeeEmployeeId:payeeIds.payeeEmployeeId??null, updatedAt: new Date(), updatedByEmployeeId: actorId,
     currency: body.items.every((item: any)=>item.currency===body.items[0].currency) ? body.items[0].currency : null };
   const document = source.document ? await tx.expenseRequest.update({ where: { id: source.document.id }, data: { ...header, version: { increment: 1 } } }) :

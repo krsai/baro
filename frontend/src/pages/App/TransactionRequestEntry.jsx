@@ -181,6 +181,7 @@ export default function TransactionRequestEntry() {
   };
   const save = async () => {
     if(attachmentBusy)return;
+    if(!submission&&!form.scheduledPaymentDate&&!form.paidCorrectionOnly){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     if (saveLock.current || disabled && !submission || saving || !submission && valid && editing && !dirty) return;
     if(!submission&&!valid){
       setValidationAttempt(value=>value+1);
@@ -276,7 +277,7 @@ export default function TransactionRequestEntry() {
             onChange={(selected,accounts)=>{update({partnerOrgId:selected?.employeeId?null:selected?.id||null,payeeEmployeeId:selected?.employeeId||null});setPayeeBanks({entityId:selected?.id,accounts,loaded:true});}}
             onSaved={saved=>{if(organizationRef.current===activeOrgId&&mountedRef.current)setData(current=>({...current,partners:current.partners.map(row=>row.id===saved.id?saved:row)}));}}/>
           <ReadOnlyField data-entry-field="number" label={(documentNumberText[languageCode]||documentNumberText.en).expense} value={form.managementNumber||(!editing?FORM_TEXT[languageCode]?.auto||FORM_TEXT.en.auto:'')}/>
-          <LocalizedDateField data-entry-field="date" fullWidth size="small" type="date" label={(cashScheduleText[languageCode]||cashScheduleText.en).payment} value={form.scheduledPaymentDate||''} disabled={disabled||form.paidCorrectionOnly} slotProps={{inputLabel:{shrink:true}}} onChange={event=>update({scheduledPaymentDate:event.target.value})}/>
+          <LocalizedDateField required data-entry-field="date" fullWidth size="small" type="date" label={(cashScheduleText[languageCode]||cashScheduleText.en).payment} value={form.scheduledPaymentDate||''} disabled={disabled||form.paidCorrectionOnly} slotProps={{inputLabel:{shrink:true}}} onChange={event=>update({scheduledPaymentDate:event.target.value})}/>
           </Stack>
         </DocumentEntryHeader>}/>
         <DocumentItemsSection languageCode={languageCode} count={form.items.length}><DragDropContext onBeforeCapture={() => {

@@ -1,3 +1,4 @@
+import {requiredCashScheduleDate} from './cashSchedule';
 import {payrollMonthEnd,payrollPayableRemaining} from './payrollPayables';
 import {companyNameCodeSearch} from './companySearch';
 import {createHttpError} from '../utils/http';
@@ -39,7 +40,7 @@ export function normalizeOpeningRows(value:any){
   if(row.kind==='OPENING'){
    if(!['USD','VND','KRW'].includes(row.currencyCode)||!row.counterparty||!['PARTNER','EMPLOYEE'].includes(row.counterparty.kind)||!Number.isSafeInteger(row.counterparty.id)||!Number.isSafeInteger(row.accountingCodeId))fail();
    const source=row.source===undefined?undefined:normalizeOpeningRows([{...row.source,kind:'EXCLUDED'}])[0];
-   return {kind:row.kind,side:row.side,currencyCode:row.currencyCode,amount:validateLedgerMoney(row.amount,row.currencyCode),accountingCodeId:row.accountingCodeId,counterparty:{kind:row.counterparty.kind,id:row.counterparty.id},...(source?{source}:{})};
+   return {scheduledDate:requiredCashScheduleDate(row.scheduledDate),kind:row.kind,side:row.side,currencyCode:row.currencyCode,amount:validateLedgerMoney(row.amount,row.currencyCode),accountingCodeId:row.accountingCodeId,counterparty:{kind:row.counterparty.kind,id:row.counterparty.id},...(source?{source}:{})};
   }
   if(typeof row.sourceId!=='string'||!row.sourceId||row.sourceId.length>100||typeof row.expectedRemaining!=='string')fail();
   return {...(row.sourceType==='PAYROLL'?{sourceType:'PAYROLL'}:{}),kind:row.kind,side:row.side,sourceId:row.sourceId,expectedRemaining:row.expectedRemaining,sourceVersion:row.sourceVersion??null};
@@ -90,7 +91,9 @@ export async function applyAccountingOpening(tx:any,scope:any,body:any,rows:any[
    if(remaining<=0n||ledgerScale4(row.expectedRemaining)!==remaining)fail('OPENING_SOURCE_CHANGED',409);
    data.amount=ledgerMoney(remaining!,data.currencyCode);
   }
-  createdIds.push((await tx.accountingOpeningItem.create({data})).id);
+  const created=await tx.accountingOpeningItem.create({data});
+  if(row.kind==='OPENING')await tx.openingCashScheduleEvent.create({data:{orgId,openingItemId:created.id,revision:1,scheduledDate:row.scheduledDate,actorId:scope.actorId,origin:'USER',clientKey:body.clientKey+':'+line}});
+  createdIds.push(created.id);
  }
  return createdIds;
 }

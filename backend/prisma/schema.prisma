@@ -893,6 +893,7 @@ model BankLedgerFeeLink {
 }
 
 model AccountingOpeningItem {
+  cashScheduleEvents OpeningCashScheduleEvent[]
   replacesItemId String? @unique
   replacesItem AccountingOpeningItem? @relation("OpeningReplacement",fields:[replacesItemId,orgId],references:[id,orgId],onDelete:Restrict)
   replacementItems AccountingOpeningItem[] @relation("OpeningReplacement")
@@ -4249,4 +4250,19 @@ model EvidenceAttachmentLink {
   ledgerDocument BankLedgerDocument? @relation(fields:[ledgerDocumentId,orgId],references:[id,orgId],onDelete:Restrict,onUpdate:Restrict,map:"EvidenceLink_ledger_fkey")
   changeRequest ChangeApprovalRequest? @relation(fields:[changeRequestId,orgId],references:[id,orgId],onDelete:Restrict,onUpdate:Restrict,map:"EvidenceLink_change_fkey")
   @@index([attachmentId,orgId])
+}
+
+model OpeningCashScheduleEvent {
+ id String @id @default(uuid())
+ orgId Int
+ openingItemId String
+ revision Int
+ scheduledDate String
+ actorId Int?
+ origin String
+ clientKey String
+ createdAt DateTime @default(now())
+ openingItem AccountingOpeningItem @relation(fields:[openingItemId,orgId],references:[id,orgId],onDelete:Restrict)
+ @@unique([openingItemId,revision])
+ @@unique([orgId,clientKey])
 }

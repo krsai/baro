@@ -10,7 +10,7 @@ import {calculateRequestAmounts} from './transactionRequest';
 import {companyBillableCode} from './companyIndustries';
 import {publicCompanyFields} from './companyIdentity';
 import {attachLinkedCompanies} from './companyConnections';
-import {cashScheduleDate} from './cashSchedule';
+import {cashScheduleDate,requiredCashScheduleDate} from './cashSchedule';
 import {allocateDocumentNumber} from './documentNumber';
 
 const invalid=(code='GENERAL_INVOICE_INVALID'):never=>{throw createHttpError(400,code);};
@@ -58,6 +58,7 @@ export async function validateGeneralInvoiceCodes(db:any,orgId:number,lines:any[
  return codes;
 }
 export function calculateGeneralInvoice(content:any,codes:Map<number,any>){
+ requiredCashScheduleDate(content.fields?.expectedCollectionDate);
  if(!['VND','USD','KRW'].includes(content.currency)||!cashScheduleDate(content.fields?.date))return invalid();
  const inputs=normalizeGeneralInvoiceLines(content.lines);
  const lines=inputs.map((input:any)=>{

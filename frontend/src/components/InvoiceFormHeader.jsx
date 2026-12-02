@@ -17,6 +17,7 @@ export default function InvoiceFormHeader({fields,languageCode,onChange,readOnly
     {!hideIdentifiers&&<DocumentEntryHeader><Stack>
       <Box data-entry-field="date"><LocalizedDateField fullWidth size="small" label={dateLabel||ui.date} value={fields.date} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={e=>onChange('date',e.target.value)}/></Box>
       {!hideNumber&&<Box data-entry-field="number"><InvoiceDocumentField name="number" appearance="form" label={numberLabel||text.number} value={fields.number} placeholder={numberPlaceholder??labels.automatic} readOnly={numberReadOnly} disabled={disabled} onChange={e=>onChange('number',e.target.value)} maxLength={200}/></Box>}
+      <Box data-entry-field="date"><LocalizedDateField required fullWidth size="small" label={(cashScheduleText[languageCode]||cashScheduleText.en).collection} value={fields.expectedCollectionDate||''} disabled={disabled} onChange={e=>onChange('expectedCollectionDate',e.target.value)}/></Box>
       {currencyControl}
     </Stack></DocumentEntryHeader>}
     <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(2,minmax(0,1fr))'},gap:2,p:2,borderBottom:1,borderColor:'divider'}}>{invoicePartyOrder.map(party=><Stack key={party} spacing={1.5}>

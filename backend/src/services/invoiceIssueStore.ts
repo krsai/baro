@@ -1,3 +1,4 @@
+import {requiredCashScheduleDate} from './cashSchedule';
 import {companyBranding} from './companyBranding';
 import {invoiceCurrencyAmount} from './invoiceCurrencies';
 import {orderInvoiceAccounting} from './invoiceAccounting';
@@ -162,6 +163,7 @@ export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: str
     if (existing) return existing;
     if (draft.revision !== revision) throw createHttpError(409, STALE_EDIT);
     const content: any = structuredClone(draft.content);
+    requiredCashScheduleDate(content.fields?.expectedCollectionDate);
     if(content.documentKind==='GENERAL')return issueGeneralInvoice(tx,sellerOrgId,actor,{...draft,content},issueKey);
     const revisionReason = String(draft.revisionReason || "").trim();
     const revisedFrom = draft.revisionOfInvoiceId ? await tx.invoice.findFirst({

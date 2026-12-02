@@ -11,7 +11,7 @@ export async function readyEvidence(db,orgId,actorId,purpose='EXPENSE'){
 // attributes, schedules). Legacy-evidence rejection tests submit raw inputs.
 export function currentExpenseInput(seed,input){
  if(!seed.expenseEvidence)throw Error('Missing ready expense evidence fixture');
- return {...input,remark:input.remark??'Expense regression',evidenceFiles:input.evidenceFiles??[seed.expenseEvidence],items:input.items.map(item=>{
+ return {...input,scheduledPaymentDate:input.scheduledPaymentDate===undefined?'2026-12-15':input.scheduledPaymentDate,remark:input.remark??'Expense regression',evidenceFiles:input.evidenceFiles??[seed.expenseEvidence],items:input.items.map(item=>{
   const {evidenceFile,...details}=item.details||{};
   return {...item,details};
  })};

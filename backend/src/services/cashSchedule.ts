@@ -8,3 +8,9 @@ export function cashScheduleDate(value:unknown):string|null {
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)throw createHttpError(400,'INVALID_CASH_SCHEDULE_DATE');
   return value;
 }
+
+export function requiredCashScheduleDate(value:unknown):string {
+ const date=cashScheduleDate(value);
+ if(!date)throw createHttpError(400,'INVALID_CASH_SCHEDULE_DATE');
+ return date;
+}

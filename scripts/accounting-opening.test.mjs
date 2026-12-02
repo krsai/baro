@@ -21,7 +21,7 @@ test('opening history combines signed account adjustments and AR/AP without chan
   const adjustmentBase=await db.transactionCodeBase.create({data:{code:'FAD',nameKo:'Funds adjustment',nameEn:'Funds adjustment',nameVi:'Funds adjustment',entryMode:'GENERAL',serviceTypeId:base.serviceTypeId,expenseTypeId:base.expenseTypeId}});
   await db.settingTransactionCodeDefault.create({data:{code:'FADE',nameKo:'Funds adjustment',nameEn:'Funds adjustment',nameVi:'Funds adjustment',serviceTypeId:base.serviceTypeId,baseId:adjustmentBase.id,taxTreatmentId:s.code.taxTreatmentId}});
   await db.transactionCode.create({data:{ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:adjustmentBase.id,taxTreatmentId:s.code.taxTreatmentId,code:'FADE',nameKo:'Funds adjustment',nameEn:'Funds adjustment',nameVi:'Funds adjustment'}});
-  await reconcileLedgerBalances(db,scope,{clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Opening setup',accounts:[{accountId:s.account.id,currencyCode:'USD',expectedBalance:'0',targetBalance:'-10'}],openingRows:[{kind:'OPENING',side:'AP',currencyCode:'USD',amount:'25',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]});
+  await reconcileLedgerBalances(db,scope,{clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Opening setup',accounts:[{accountId:s.account.id,currencyCode:'USD',expectedBalance:'0',targetBalance:'-10'}],openingRows:[{kind:'OPENING',scheduledDate:'2026-12-15',side:'AP',currencyCode:'USD',amount:'25',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]});
   const before=await db.bankLedgerEntry.count();
   const history=await readAccountingOpeningHistory(db,org,scope.actorId,{page:0});assert.equal(history.rows.length,2);assert.equal(history.hasMore,false);
   const account=history.rows.find(row=>row.source==='ACCOUNT'),arap=history.rows.find(row=>row.source==='ARAP');
@@ -42,7 +42,7 @@ test('bill lookup and replacement manage one balance, preserve source and cash, 
   assert.deepEqual(bill.counterparty,{kind:'PARTNER',id:s.vendor.id});assert.equal(bill.remaining,'150.00');
   await assert.rejects(readAccountingOpening(db,org,s.people.junior.id,{balanceDate:'2026-11-01',search:'LOAD'}),/LEDGER_ADJUSTMENT_ADMIN_REQUIRED/);
   assert.equal((await readAccountingOpening(db,s.other.id,scope.actorId,{balanceDate:'2026-11-01',search:'LOAD'}).catch(()=>({documents:[]}))).documents.length,0);
-  const row={kind:'OPENING',side:'AR',currencyCode:'USD',amount:'100',accountingCodeId:s.code.id,counterparty:bill.counterparty,source:{side:'AR',sourceId:bill.id,expectedRemaining:bill.remaining}};
+  const row={kind:'OPENING',scheduledDate:'2026-12-15',side:'AR',currencyCode:'USD',amount:'100',accountingCodeId:s.code.id,counterparty:bill.counterparty,source:{side:'AR',sourceId:bill.id,expectedRemaining:bill.remaining}};
   const body={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Correct opening from bill',accounts:[],openingRows:[row]};
   await assert.rejects(reconcileLedgerBalances(db,scope,{...body,openingRows:[{...row,source:{...row.source,expectedRemaining:'140'}}]}),/OPENING_SOURCE_CHANGED/);
   assert.equal(await db.accountingOpeningItem.count(),0);
@@ -79,10 +79,10 @@ test('bill lookup and replacement manage one balance, preserve source and cash, 
 test('expense bill lookup fills the actual item code, party and currency and rolls back the whole replacement on stale versions',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email};
-  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,scope.actorId,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',clientKey:randomUUID(),partnerOrgId:s.vendor.id,requestDate:'2026-10-20',paymentMethod:'CASH',plannedInstallments:1,dueDate:'2026-11-10',items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'150',vatRate:'0',details:{reference:'BILL'}}]}));
+  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,scope.actorId,{scheduledPaymentDate:'2026-12-15',evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',clientKey:randomUUID(),partnerOrgId:s.vendor.id,requestDate:'2026-10-20',paymentMethod:'CASH',plannedInstallments:1,dueDate:'2026-11-10',items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'150',vatRate:'0',details:{reference:'BILL'}}]}));
   const bill=(await readAccountingOpening(db,org,scope.actorId,{balanceDate:'2026-11-01',search:expense.managementNumber})).documents[0];
   assert.equal(bill.accountingCodeId,s.code.id);assert.deepEqual(bill.counterparty,{kind:'PARTNER',id:s.vendor.id});assert.equal(bill.currencyCode,'USD');
-  const row={kind:'OPENING',side:'AP',currencyCode:'USD',amount:'100',accountingCodeId:bill.accountingCodeId,counterparty:bill.counterparty,source:{side:bill.side,sourceId:bill.id,sourceVersion:bill.sourceVersion,expectedRemaining:bill.remaining}};
+  const row={kind:'OPENING',scheduledDate:'2026-12-15',side:'AP',currencyCode:'USD',amount:'100',accountingCodeId:bill.accountingCodeId,counterparty:bill.counterparty,source:{side:bill.side,sourceId:bill.id,sourceVersion:bill.sourceVersion,expectedRemaining:bill.remaining}};
   const body={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Opening payable',accounts:[],openingRows:[row]};
   await assert.rejects(reconcileLedgerBalances(db,scope,{...body,openingRows:[{...row,source:{...row.source,sourceVersion:bill.sourceVersion+1}}]}),/OPENING_SOURCE_CHANGED/);
   assert.equal(await db.accountingOpeningItem.count(),0);await reconcileLedgerBalances(db,scope,body);
@@ -97,8 +97,8 @@ test('opening AR/AP preserves cash, uses real party/code FKs, settles partly, re
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email};
   const input={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Prior balances',accounts:[],openingRows:[
-   {kind:'OPENING',side:'AR',currencyCode:'USD',amount:'100',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},
-   {kind:'OPENING',side:'AP',currencyCode:'USD',amount:'60',accountingCodeId:s.code.id,counterparty:{kind:'EMPLOYEE',id:s.people.junior.id}},
+   {kind:'OPENING',scheduledDate:'2026-12-15',side:'AR',currencyCode:'USD',amount:'100',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},
+   {kind:'OPENING',scheduledDate:'2026-12-15',side:'AP',currencyCode:'USD',amount:'60',accountingCodeId:s.code.id,counterparty:{kind:'EMPLOYEE',id:s.people.junior.id}},
   ]};
   await assert.rejects(reconcileLedgerBalances(db,{...scope,actorId:s.people.junior.id},input),/LEDGER_ADJUSTMENT_ADMIN_REQUIRED/);
   await reconcileLedgerBalances(db,scope,input);await reconcileLedgerBalances(db,scope,input);
@@ -155,13 +155,13 @@ test('prior invoice settlement clears only remaining debt, preserves source, blo
 test('expense exclusions preserve cost evidence and opening payments wait for final approval',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email};
-  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,requestDate:'2026-10-30',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'70',vatRate:'0',details:{reference:'PRIOR'}}]}));
+  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,{scheduledPaymentDate:'2026-12-15',evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,requestDate:'2026-10-30',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'70',vatRate:'0',details:{reference:'PRIOR'}}]}));
   const cost=expense.items[0];
   const input={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Prior payment',accounts:[],openingRows:[{kind:'EXCLUDED',side:'AP',sourceId:cost.id,sourceVersion:expense.version,expectedRemaining:String(cost.amount)}]};
   await reconcileLedgerBalances(db,scope,input);assert.equal(String((await db.partnerTransactionCost.findUnique({where:{id:cost.id}})).amount),'70');
   const state=await readAccountingOpening(db,org,scope.actorId,{balanceDate:'2026-11-01'});assert.equal(state.documents.some(r=>r.id===cost.id),false);assert.equal(await db.bankLedgerEntry.count(),0);
   assert.equal((await searchLedgerEvidence(db,org,{type:'EXPENSE',currencyCode:'USD',search:expense.managementNumber})).documents.length,0);
-  const opening={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Unrecorded liability',accounts:[],openingRows:[{kind:'OPENING',side:'AP',currencyCode:'USD',amount:'20',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
+  const opening={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Unrecorded liability',accounts:[],openingRows:[{kind:'OPENING',scheduledDate:'2026-12-15',side:'AP',currencyCode:'USD',amount:'20',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
   await reconcileLedgerBalances(db,scope,opening);const item=await db.accountingOpeningItem.findFirst({where:{kind:'OPENING'}}),batchKey=randomUUID();
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[{entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'8',remark:'Prior liability payment',accountingCodeId:s.code.id,evidenceType:'OPENING',openingItemId:item.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
   const pending=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});

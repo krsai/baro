@@ -1,3 +1,4 @@
+import {cashScheduleText} from '../../../constants/cashSchedule';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import SaveButton from '../../../components/SaveButton';
 import EvidenceInputAction from '../../../components/EvidenceInputAction';
@@ -106,7 +107,8 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  const issue=async(options={})=>{
   if(busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!reviewed||!calculation.valid)return;
   if(!editInvoice&&!uncertain&&!await dialogs.confirm(storage.confirmIssue))return;
-  const issueFields={...fields};
+  if(!submission.current&&!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
+    const issueFields={...fields};
   if(!editInvoice&&revisionInvoice&&!draft.current&&!revisionRequest.current){const reason=await dialogs.prompt(t.reason);if(!reason?.trim())return;revisionRequest.current={clientKey:clientKey.current,reason:reason.trim()};}
   busy.current=true;setSaving(true);setError('');
   try{
@@ -123,7 +125,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    if(!mounted.current||scope.current!==orgId)return;
    const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);
    if(!unknown)submission.current=null;
-   setError((failure.message?.startsWith('INVOICE_DELETE_')?editText.locked:'')||paymentAccountError(failure.details?.error||failure.message,languageCode)||documentNumberError(failure.details?.error||failure.message,languageCode)|| (unknown?t.uncertain:failure.message==='COMPANY_BILLING_CODE_INVALID'?t.codeInvalid:failure.message==='GENERAL_INVOICE_BUYER_INVALID'?t.buyerInvalid:t.failed));
+   setError((failure.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'')||(failure.message?.startsWith('INVOICE_DELETE_')?editText.locked:'')||paymentAccountError(failure.details?.error||failure.message,languageCode)||documentNumberError(failure.details?.error||failure.message,languageCode)|| (unknown?t.uncertain:failure.message==='COMPANY_BILLING_CODE_INVALID'?t.codeInvalid:failure.message==='GENERAL_INVOICE_BUYER_INVALID'?t.buyerInvalid:t.failed));
   }finally{busy.current=false;if(mounted.current&&scope.current===orgId)setSaving(false);}
  };
  if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;

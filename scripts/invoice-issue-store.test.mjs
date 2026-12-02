@@ -35,7 +35,7 @@ const { calculateInvoiceIssueSnapshot, createInvoiceRevisionDraft, recordInvoice
 test('stale new invoice selection cannot issue a fully billed order; successful retries return the original invoice', async () => {
   const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore.js');
   const locks=[];
-  const tx={orderInvoicePolicy:{findFirst:async()=>null},invoiceDraft:{findFirst:async()=>({id:'d',revision:1,buyerOrgId:8,content:{fields:{date:'2026-10-31'},orders:[{orderId:'o'}]}})},
+  const tx={orderInvoicePolicy:{findFirst:async()=>null},invoiceDraft:{findFirst:async()=>({id:'d',revision:1,buyerOrgId:8,content:{fields:{date:'2026-10-31',expectedCollectionDate:'2026-12-15'},orders:[{orderId:'o'}]}})},
     invoice:{findFirst:async()=>null},workOrder:{findMany:async()=>[{id:10,orderId:'o'}]},
     $queryRawUnsafe:async(...args)=>locks.push(args),invoiceOrder:{findFirst:async({where})=>{
       assert.deepEqual(where,{workOrderId:{in:[10]},billingPercentage:{gte:100},invoice:{sellerOrgId:7,buyerOrgId:8,status:'ISSUED'}});
@@ -214,7 +214,7 @@ test('issued list preserves frozen buyer names and exposes remaining locks only 
   const app = Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, (path, handler) => handlers.set(`${method} ${path}`, handler)]));
   const base = { total: '100', receivableAdded: '0', buyer: { name: 'Changed master' }, payments: [], snapshot: { fields: { buyer: { name: 'Issued name' } } } };
   registerInvoiceDraftRoutes(app, { actor: () => 'actor', requireAccess: async () => ({ organization: { id: 7 } }),
-    db: { invoice: { findMany: async ({ where }) => {
+    db: { bankLedgerEvidenceAllocation:{findMany:async()=>[]}, invoice: { findMany: async ({ where }) => {
       assert.equal(where.sellerOrgId, 7);
       return [{ ...base, id: 'i1', orders: [{ workOrder: { invoiceFinalLockedAt: new Date(), invoiceFinalLockInvoiceId: 'i1' } }, { workOrder: null }] },
         { ...base, id: 'old', orders: [{ workOrder: { invoiceFinalLockedAt: new Date(), invoiceFinalLockInvoiceId: 'new' } }] }];
