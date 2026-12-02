@@ -63,7 +63,7 @@ const sendFile = async (req, res, filePath, statusCode = 200) => {
     const [realRoot, realFile] = await Promise.all([
       fs.promises.realpath(distDir), fs.promises.realpath(filePath),
     ]);
-    if (!isInsideDist(realFile, realRoot)) {
+    if (!isInsideDist(realFile, realRoot) || isInsideDist(realFile, path.join(realRoot, '.compressed'))) {
       sendJson(res, 404, { ok: false, error: 'not found' });
       return;
     }

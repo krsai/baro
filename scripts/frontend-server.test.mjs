@@ -34,6 +34,7 @@ test('static server isolates malformed URLs and rejects sibling/symlink escapes 
   await copyFile('frontend/asset-encoding.cjs',path.join(root,'asset-encoding.cjs'));
   await symlink(path.join(root,'dist-private'),path.join(root,'dist/external'),process.platform==='win32'?'junction':'dir');
   assert.ok(await compressFrontendAssets(path.join(root,'dist'))>=2);
+  await symlink(path.join(root,'dist/.compressed'),path.join(root,'dist/compressed-alias'),process.platform==='win32'?'junction':'dir');
   // An ephemeral port avoids interfering with any user server.
   child=spawn(process.execPath,[path.join(root,'server.cjs')],{env:{...process.env,HOST:'127.0.0.1',PORT:'0'},stdio:['ignore','pipe','pipe'],windowsHide:true});
   let stderr='';child.stderr.on('data',data=>stderr+=data);
@@ -60,6 +61,7 @@ test('static server isolates malformed URLs and rejects sibling/symlink escapes 
   const head=await get('/assets/app.js',{'Accept-Encoding':'br'},'HEAD');assert.equal(head.bytes.length,0);assert.equal(head.headers['content-encoding'],'br');assert.ok(Number(head.headers['content-length'])>0);
   assert.equal((await get('/assets/app.js',{'Accept-Encoding':'identity;q=0,*;q=0'})).status,406);
   assert.equal((await get('/.compressed/assets/app.js.br')).status,404);
+  assert.equal((await get('/compressed-alias/assets/app.js.br')).status,404);
   assert.equal((await get('/assets/..%2f.compressed/assets/app.js.br')).status,404);
   const stale=new Date(Date.now()-60000);
   for(const extension of ['br','gz'])await utimes(path.join(root,'dist/.compressed/assets/app.js.'+extension),stale,stale);
