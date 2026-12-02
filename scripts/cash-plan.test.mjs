@@ -18,3 +18,27 @@ test('month end, overdue, missing dates and missing FX do not invent funds',()=>
  const plan=buildCashPlan(data,'VND');assert.equal(plan.end,'2026-02-28');assert.equal(plan.closing,'100');assert.equal(plan.exceptions[0].incoming,'999');assert.equal(plan.exceptions[1].outgoing,'60');
  data.cashPlan.push({direction:'IN',amount:'1',currencyCode:'USD',date:'2026-02-01'});assert.equal(buildCashPlan(data,'VND').minimum,null);
 });
+
+test('daily cash plan preserves calendar spacing, same-day flows and the earliest minimum',()=>{
+ const data={asOf:'2026-12-02',currencyTotals:[{currencyCode:'USD',currentBalance:'100.00'}],cashPlan:[
+  {direction:'IN',amount:'50.25',currencyCode:'USD',date:'2026-12-15',reference:'INV-1'},
+  {direction:'OUT',amount:'20.10',currencyCode:'USD',date:'2026-12-15',reference:'EXP-1'},
+  {direction:'OUT',amount:'30.15',currencyCode:'USD',date:'2026-12-20'},
+  {direction:'IN',amount:'900',currencyCode:'USD',date:'2027-01-03'},
+ ]};
+ const plan=buildCashPlan(data,'USD');
+ assert.equal(plan.points.length,32);
+ assert.equal(plan.points[13].date,'2026-12-15');
+ assert.equal(plan.points[12].balance,'100.00');
+ assert.equal(plan.points[13].balance,'130.15');
+ assert.equal(plan.points[13].incoming,'50.25');
+ assert.equal(plan.points[13].outgoing,'20.10');
+ assert.deepEqual(plan.schedule.map(row=>row.date),['2026-12-15','2026-12-20']);
+ assert.deepEqual(plan.schedule[0].references,['INV-1','EXP-1']);
+ assert.equal(plan.closing,'100.00');
+ assert.equal(plan.minimum.date,'2026-12-02');
+ data.cashPlan=[];
+ const empty=buildCashPlan(data,'USD');
+ assert.equal(empty.schedule.length,0);
+ assert.deepEqual(empty.minimum,{date:'2026-12-02',balance:'100.00'});
+});
