@@ -22,5 +22,20 @@ try{
  await page.getByRole('textbox').fill('C065');assert.equal(await rows.count(),1);
  await page.getByRole('textbox').fill('missing');assert.equal(await page.locator('[data-record-interaction=lookup]').count(),0);
  await page.getByRole('textbox').fill('');await page.setViewportSize({width:390,height:850});assert.ok((await nav.boundingBox()).width<390);
- await page.close();console.log('PASS accounting categories: all 65 rows, category filtering, no pagination, keyboard/double-click, search, empty state, desktop/mobile layout');
+ await page.close();
+ for(const lang of ['ko','en','vi'])for(const width of [1280,390]){
+  const localized=await browser.newPage({viewport:{width,height:900}});
+  await localized.goto(`http://127.0.0.1:${port}/accounting-group-test.html?lang=${lang}`);
+  const category={ko:'분류',en:'Category',vi:'Phân loại'}[lang],all={ko:'전체',en:'All',vi:'Tất cả'}[lang];
+  const navigation=localized.getByRole('navigation',{name:category,exact:true});
+  await navigation.getByText(category,{exact:true}).waitFor();
+  await navigation.getByRole('button',{name:all+' 65',exact:true}).waitFor();
+  assert.equal((await navigation.innerText()).includes('?'),false);
+  await navigation.getByRole('button',{name:'Air 40',exact:true}).click();
+  assert.equal(await localized.locator('tbody tr').count(),40);
+  await navigation.getByRole('button',{name:all+' 65',exact:true}).click();
+  assert.equal(await localized.locator('tbody tr').count(),65);
+  await localized.close();
+ }
+ console.log('PASS accounting categories: all 65 rows, filtering, explicit selection and intact ko/en/vi category labels on desktop/mobile');
 }finally{await browser?.close();vite.kill();for(const path of [html,jsx])if(existsSync(path))unlinkSync(path);}

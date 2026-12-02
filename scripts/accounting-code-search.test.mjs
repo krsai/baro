@@ -26,4 +26,6 @@ test('accounting categories use linked industries, preserve multiple memberships
  assert.deepEqual(accountingCodeGroups(row,'ko'),[{key:'10',label:'항공'},{key:'11',label:'Bank'}]);
  assert.deepEqual(accountingCodeGroups({serviceType:air},'vi'),[{key:'10',label:'Hàng không'}]);
  assert.equal(accountingCodeGroups({},'en')[0].label,'Unclassified');
+ assert.equal(accountingCodeGroups({},'ko')[0].label,'미분류');
+ assert.equal(accountingCodeGroups({},'vi')[0].label,'Chưa phân loại');
 });

@@ -37,3 +37,26 @@ test('preserves damaged historical bytes only with a valid original checksum and
  write('docs/originals/old.source.json',JSON.stringify({...archive,sha256:'0'.repeat(64)}));let result=check();assert.equal(result.status,1);assert.match(result.output,/checksum/);
  write('docs/originals/old.source.json',JSON.stringify(archive));write('docs/domain-reference.md','Broken ??? visible text\n');assert.equal(check().status,1);
 }));
+
+test('detects two-question labels, damaged words and escaped strings without confusing operators or URLs',()=>fixture((write,check)=>{
+ write('frontend/src/example.jsx',`const fallback=value??other; const url='/invoices/new?revision=1'; const help='계속할까요?'; const vi='Chọn ngành nghề'; const regex=new RegExp('a?b/c'); const avatar='?';`);
+ assert.equal(check().status,0);
+ for(const value of ['??','??/??','Ch?a ph?n lo?i','H?ng kh?ng','\\u003f\\u003f']){
+  write('frontend/src/example.jsx',`const label='${value}';`);
+  const result=check();assert.equal(result.status,1,value);assert.match(result.output,/frontend\/src\/example.jsx:1.*lossy string value/);
+ }
+ write('frontend/src/example.jsx',`const label='정상';`);
+ write('frontend/src/example.tsx','export const Label=()=> <span title="??">정상</span>;');assert.equal(check().status,1);
+ write('frontend/src/example.tsx','export const Label=()=> <span>??</span>;');assert.equal(check().status,1);
+ write('frontend/src/example.tsx','export const Label=()=> <span>정상</span>;');assert.equal(check().status,0);
+ write('frontend/src/example.jsx',String.raw`const label='\uFFFD';`);assert.equal(check().status,1);
+}));
+
+test('checks public and reference data as well as Western mojibake while preserving valid Vietnamese',()=>fixture((write,check)=>{
+ write('frontend/public/manifest.json',JSON.stringify({name:'Tất cả'}));
+ write('backend/data/catalogue.json',JSON.stringify({label:'Chưa phân loại'}));assert.equal(check().status,0);
+ write('backend/data/catalogue.json',JSON.stringify({label:'Ch?a ph?n lo?i'}));let result=check();assert.equal(result.status,1);assert.match(result.output,/backend\/data\/catalogue.json/);
+ write('backend/data/catalogue.json','{}');write('frontend/public/manifest.json',JSON.stringify({name:'??'}));assert.equal(check().status,1);
+ write('frontend/public/manifest.json','{}');write('frontend/src/western.js',`const label='FranÃ§ais';`);result=check();assert.equal(result.status,1);assert.match(result.output,/UTF-8 decoded as Western text/);
+ write('frontend/src/western.js',`const label='Châu Âu';`);assert.equal(check().status,0);
+}));

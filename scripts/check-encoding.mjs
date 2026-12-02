@@ -1,12 +1,19 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
+
+const require=createRequire(new URL('../backend/package.json',import.meta.url));
+const ts=require('typescript');
 
 const ROOT = process.cwd();
-const TARGET_DIRS = ['frontend/src', 'backend/src'];
+const TARGET_DIRS = ['frontend/src', 'backend/src', 'frontend/public', 'backend/data'];
+const ENTRY_FILES = ['frontend/index.html','frontend/server.js'];
 const EXCLUDED_DOCUMENT_DIRS = new Set(['node_modules','dist','build','coverage','.git','.cache','.next','.agents','.codex','.aws']);
 const TEXT_EXTENSIONS = new Set([
   '.js',
+  '.mjs',
+  '.cjs',
   '.jsx',
   '.ts',
   '.tsx',
@@ -14,6 +21,8 @@ const TEXT_EXTENSIONS = new Set([
   '.css',
   '.scss',
   '.html',
+  '.svg',
+  '.txt',
   '.md',
 ]);
 
@@ -22,7 +31,32 @@ const PATTERNS = [
   { label: 'CJK compatibility ideograph', regex: /[\uF900-\uFAFF]/u },
   { label: 'NUL character in text', regex: /\u0000/u },
   { label: 'Possible lossy text (question-mark runs)', regex: /\?{3,}|\?{2,}(?:[ \t]+\?+)+/u },
+  { label: 'UTF-8 decoded as Western text', regex: /Ã[\u0080-\u00BF]|Â[\u0080-\u00BF]|â(?:€[™œž“”˜¦]|„¢)|ðŸ/u },
 ];
+
+// Parse values rather than matching JavaScript operators. This also sees Unicode
+// escapes, JSX attributes/text and JSON strings that look harmless in raw source.
+function findLossyValues(file,content) {
+  if(!/\.(?:[cm]?[jt]sx?|json)$/i.test(file))return [];
+  const source=ts.createSourceFile(file,content,ts.ScriptTarget.Latest,true);
+  const issues=[];
+  const inspect=node=>{
+    if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)||ts.isTemplateHead(node)||ts.isTemplateMiddle(node)||ts.isTemplateTail(node)||ts.isJsxText(node)){
+      const value=node.text;
+      // URL query delimiters and regular-expression syntax are not prose damage.
+      const words=value.split(/\s+/u).filter(word=>!/[\/\\=]/u.test(word));
+      if(/\?{2,}/u.test(value)||words.some(word=>/\p{L}\?\p{L}/u.test(word))){
+        issues.push({file:path.relative(ROOT,file),line:findLineNumber(content,node.getStart(source)),label:'Possible lossy string value (question marks)'});
+      }
+      if(/[\uFFFD\uF900-\uFAFF]/u.test(value)&&!/[\uFFFD\uF900-\uFAFF]/u.test(node.getText(source))){
+        issues.push({file:path.relative(ROOT,file),line:findLineNumber(content,node.getStart(source)),label:'Escaped replacement/compatibility character'});
+      }
+    }
+    ts.forEachChild(node,inspect);
+  };
+  inspect(source);
+  return issues;
+}
 
 async function listDocuments(dir=ROOT) {
   const documents=[];
@@ -61,19 +95,22 @@ async function main() {
   const issues = [];
   let sourceCount=0;
 
-  for (const relativeDir of TARGET_DIRS) {
+  for (const relativeDir of [...TARGET_DIRS,...ENTRY_FILES]) {
     const absDir = path.join(ROOT, relativeDir);
     let files = [];
     try {
-      files = await listFiles(absDir);
-    } catch {
-      continue;
+      files = ENTRY_FILES.includes(relativeDir)?[absDir]:await listFiles(absDir);
+      if(ENTRY_FILES.includes(relativeDir))await fs.access(absDir);
+    } catch(error) {
+      if(error.code==='ENOENT')continue;
+      throw error;
     }
 
     for (const file of files) {
       if(path.extname(file).toLowerCase()==='.md')continue;
       sourceCount++;
       const content = await fs.readFile(file, 'utf8');
+      issues.push(...findLossyValues(file,content));
       for (const pattern of PATTERNS) {
         const match = pattern.regex.exec(content);
         if (!match) continue;
@@ -109,7 +146,7 @@ async function main() {
   }
 
   if (issues.length === 0) {
-    console.log('Encoding check passed: no suspicious mojibake patterns found.');
+    console.log('Encoding check passed: no suspicious mojibake patterns found (static files and parsed string values).');
     console.log(`Checked ${sourceCount} source files, ${documents.length} Markdown documents and ${archiveCount} preserved sources.`);
     return;
   }
