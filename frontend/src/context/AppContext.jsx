@@ -354,6 +354,8 @@ export const useAppState = () => {
   return context;
 };
 
+export const useOptionalAppActions = () => useContext(AppActionsContext);
+
 export const useAppActions = () => {
   const context = useContext(AppActionsContext);
   if (!context) {

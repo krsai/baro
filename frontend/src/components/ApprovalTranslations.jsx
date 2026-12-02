@@ -12,7 +12,7 @@ function visibleTexts(value,result=new Set()){
  }
  return result;
 }
-export default function ApprovalTranslations({kind,id,sourceVersion,languageCode}){
+export default function ApprovalTranslations({kind,id,sourceVersion,languageCode,displayedTexts=[]}){
  const {activeOrgId}=useAuth();
  const [state,setState]=useState(null),[reload,setReload]=useState(0);
  const key=JSON.stringify([activeOrgId,kind,id,sourceVersion]);
@@ -32,7 +32,7 @@ export default function ApprovalTranslations({kind,id,sourceVersion,languageCode
  return <Stack className="approval-translations" spacing={1} sx={{mt:1,'@media print':{display:'none'}}}>
   <Typography variant="caption" fontWeight={700}>{t.title}</Typography>
   {state.error?<Typography variant="caption">{t.error}</Typography>:rows.map(row=><Stack spacing={.5} key={row.sourceText}>
-   <Typography variant="caption" color="text.secondary" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.sourceText}</Typography>
+   {!displayedTexts.includes(row.sourceText)&&<Typography variant="caption" color="text.secondary" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.sourceText}</Typography>}
    {row.status==='READY'?['ko','en','vi'].map(lang=><Typography key={lang} variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}><strong>{lang.toUpperCase()}: </strong>{row.translations[lang]}</Typography>):<Typography variant="caption">{row.status==='FAILED'?t.failed:t.pending}</Typography>}
   </Stack>)}
   {(state.error||rows.some(row=>row.status==='FAILED'))&&<Button size="small" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}

@@ -1,9 +1,11 @@
+import {approvalSourcePath} from '../utils/approvalSource.mjs';
+import {ApprovalDialogTitle} from './ApprovalDialogLayout';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
 import {approvalVacancyText} from '../constants/approvalVacancy';
 import ApprovalStageFlow from './ApprovalStageFlow';
 import React,{forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,DialogActions,DialogContent,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import {changeApprovalText,changeApprovalError} from '../constants/changeApprovals';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
@@ -32,7 +34,7 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
  const errorText=changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&errorText!==t.error;
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError;
- return <Dialog open={!!input} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="md"><DialogTitle>{t[input?.menu]} · {input?.menu==='INVOICE'?t.requestDelete:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</DialogTitle><DialogContent dividers><Stack spacing={2}>
+ return <Dialog open={!!input} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="md"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.menu==='INVOICE'?t.requestDelete:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent dividers><Stack spacing={2}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
   {summary&&input?.menu==='EXPENSE'&&<Typography variant="body2" sx={{whiteSpace:'pre-line'}}>{summary}</Typography>}
   <Typography variant="body2">{preview?.policy?.totals?.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>
@@ -41,5 +43,5 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   {preview&&<ApprovalStageFlow drafter={preview?.drafter} stages={preview?.stages?.filter(s=>!s.vacant)||[]} grades={grades} languageCode={languageCode} value={selection} disabled={busy||uncertain||loading} onChange={(stageKey,id)=>{setSelection(current=>({...current,[stageKey+'EmployeeId']:id}));key.current=crypto.randomUUID();submitted.current=null;}}/>}
 
   {preview&&!preview.complete&&<Alert severity="warning">{t.required}</Alert>}
- </Stack></DialogContent><DialogActions><Button variant="contained" disabled={busy||loading||!uncertain&&(!preview?.complete||!!error||reasonRequired&&!reason.trim())} onClick={send}>{uncertain?t.retry:t.request}</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={()=>finish(null)}>{t.cancel}</Button><Button variant="contained" disabled={busy||loading||!uncertain&&(!preview?.complete||!!error||reasonRequired&&!reason.trim())} onClick={send}>{uncertain?t.retry:t.request}</Button></DialogActions></Dialog>;
 });

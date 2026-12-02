@@ -1,0 +1,31 @@
+import React from 'react';
+import {Box,DialogTitle,IconButton,Paper,Stack,Tooltip,Typography} from '@mui/material';
+import {useAuth} from '../context/AuthContext';
+import * as AppContext from '../context/AppContext';
+import {usePageDialogs} from './PageDialogProvider';
+import {canAccessPath} from '../utils/accessControl';
+import {approvalDialogText} from '../utils/approvalSource.mjs';
+
+export function ApprovalDialogTitle({children,languageCode='ko',sourcePath,onOpenSource,onNavigate,onClose,disabled=false,dirty=false,titleProps={}}){
+ const auth=useAuth(),actions=(AppContext.useOptionalAppActions||AppContext.useAppActions)(),dialogs=usePageDialogs(),t=approvalDialogText[languageCode]||approvalDialogText.en;
+ const allowed=Boolean(onOpenSource||sourcePath&&(!auth||canAccessPath(sourcePath,auth)));
+ const navigate=onNavigate||actions?.navigateToPath;
+ const open=async()=>{
+  if(disabled||!allowed)return;
+  if(dirty&&!await dialogs.confirm(t.discard,{purpose:'discard'}))return;
+  if(onOpenSource){await onOpenSource();return;}
+  if(!navigate||actions?.confirmDiscardUnsavedChanges&&!await actions.confirmDiscardUnsavedChanges())return;
+  if(await onClose?.()===false)return;
+  navigate(sourcePath,{skipUnsavedChangesCheck:true});
+ };
+ return <DialogTitle {...titleProps} data-approval-title><Stack direction="row" alignItems="center" gap={1}><Typography component="span" variant="inherit" sx={{flex:1,minWidth:0,overflowWrap:'anywhere'}}>{children}</Typography><Tooltip title={allowed?t.source:sourcePath?t.denied:t.unavailable}><span><IconButton size="small" aria-label={t.source} data-approval-source disabled={disabled||!allowed||!onOpenSource&&!navigate} onClick={open}><span aria-hidden="true">🔗</span></IconButton></span></Tooltip></Stack></DialogTitle>;
+}
+
+export function ApprovalRequestSummary({languageCode='ko',drafter,date,reference,target,reason,children}){
+ const t=approvalDialogText[languageCode]||approvalDialogText.en;
+ const fields=[['reference',reference],['target',target],['drafter',drafter],['date',date]].filter(([,value])=>value);
+ return <Paper variant="outlined" data-approval-request-summary sx={{p:2,minWidth:0}}><Stack spacing={1.5}>
+ {fields.length>0&&<Box component="dl" sx={{m:0,display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{fields.map(([key,value])=><Box key={key}><Typography component="dt" variant="caption" color="text.secondary">{t[key]}</Typography><Typography component="dd" variant="body2" sx={{m:0,overflowWrap:'anywhere'}}>{value}</Typography></Box>)}</Box>}
+ {reason!==undefined&&<Box data-approval-request-reason><Typography variant="caption" color="text.secondary">{t.reason}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{reason||'—'}</Typography></Box>}{children}
+ </Stack></Paper>;
+}

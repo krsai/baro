@@ -1,3 +1,4 @@
+import {ApprovalDialogTitle,ApprovalRequestSummary} from './ApprovalDialogLayout';
 import ApprovalTranslations from './ApprovalTranslations';
 import Dialog from './AppDialog';
 import ApprovalStatusLabel from './ApprovalStatusLabel';
@@ -5,7 +6,7 @@ import ApprovalStageFlow from './ApprovalStageFlow';
 import {approvalStepState} from '../utils/approvalStepState.mjs';
 import {approvalWorkflowText} from '../constants/approvalWorkflow';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,CircularProgress,Collapse,DialogActions,DialogContent,DialogTitle,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,CircularProgress,Collapse,DialogActions,DialogContent,Paper,Stack,TextField,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {ledgerEvidenceErrors} from '../constants/ledgerEvidence';
@@ -63,8 +64,8 @@ export default function ExpenseApprovalActions({requestId,version,orgId,language
   {!compact&&state&&!state.steps?.length&&<Typography variant="body2" sx={{mt:1}}>{state.exempt?t.exempt:t.none}</Typography>}
   {!compact&&history&&state&&<ApprovalTranslations kind="EXPENSE_REQUEST" id={requestId} sourceVersion={state} languageCode={languageCode}/>}<Collapse in={!compact&&history} unmountOnExit><Stack spacing={1} sx={{mt:1}}><ApprovalStageFlow readOnly drafter={drafter} languageCode={languageCode} stages={(state?.steps||[]).map(step=>({key:String(step.id),name:step.employee?.name,status:approvalStepState(state,step.employeeId),reason:step.reason}))}/>{state?.steps?.filter(step=>step.approvedAt||step.rejectedAt).map(step=><Typography key={step.id} variant="caption" color="text.secondary">{step.employee?.name} / {new Date(step.approvedAt||step.rejectedAt).toLocaleString(languageCode)}</Typography>)}</Stack></Collapse>
   <Dialog open={Boolean(confirm)} onClose={busy?undefined:()=>setConfirm(false)} fullWidth maxWidth="xs" aria-labelledby="expense-approval-confirm-title">
-   <DialogTitle id="expense-approval-confirm-title">{rejecting?workflow.rejectConfirm:t.confirm}</DialogTitle><DialogContent><Stack spacing={1}><Typography>{state?.managementNumber}</Typography><Typography>{t.version}: {version}</Typography><Typography>{t.next}: {next?.employee?.name}</Typography>{rejecting&&<TextField required autoFocus multiline minRows={3} label={workflow.reason} value={reason} disabled={busy} helperText={workflow.reasonHint} slotProps={{htmlInput:{maxLength:1000}}} onChange={event=>setReason(event.target.value)}/>} {error&&<Alert severity="error">{error}</Alert>}</Stack></DialogContent>
-   <DialogActions><Button variant="contained" color={rejecting?'error':'primary'} disabled={busy||disabled||stale||!state?.canApprove||rejecting&&!reason.trim()} onClick={approve}>{busy?<CircularProgress size={18}/>:rejecting?workflow.reject:t.approve}</Button></DialogActions>
+   <ApprovalDialogTitle titleProps={{id:'expense-approval-confirm-title'}} languageCode={languageCode} sourcePath={'/outsourcing-record/edit/request/'+requestId} onOpenSource={()=>setConfirm(false)} disabled={busy} dirty={!!reason.trim()}>{rejecting?workflow.rejectConfirm:t.confirm}</ApprovalDialogTitle><DialogContent><Stack spacing={1}><ApprovalRequestSummary languageCode={languageCode} reference={state?.managementNumber} drafter={drafter?.name}/><Typography>{t.version}: {version}</Typography><Typography>{t.next}: {next?.employee?.name}</Typography>{rejecting&&<TextField required autoFocus multiline minRows={3} label={workflow.reason} value={reason} disabled={busy} helperText={workflow.reasonHint} slotProps={{htmlInput:{maxLength:1000}}} onChange={event=>setReason(event.target.value)}/>} {error&&<Alert severity="error">{error}</Alert>}</Stack></DialogContent>
+   <DialogActions><Button disabled={busy} onClick={()=>setConfirm(false)}>{t.close}</Button><Button variant="contained" color={rejecting?'error':'primary'} disabled={busy||disabled||stale||!state?.canApprove||rejecting&&!reason.trim()} onClick={approve}>{busy?<CircularProgress size={18}/>:rejecting?workflow.reject:t.approve}</Button></DialogActions>
   </Dialog>
  </Container>;
 }

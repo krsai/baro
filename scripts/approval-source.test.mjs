@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {approvalSourcePath} from '../frontend/src/utils/approvalSource.mjs';
+
+test('approval source routes follow original IDs across registration, correction and deletion',()=>{
+ assert.equal(approvalSourcePath({menu:'EXPENSE',sourceKind:'request',sourceId:'27'}),'/outsourcing-record/edit/request/27');
+ assert.equal(approvalSourcePath({menu:'EXPENSE',sourceKind:'cost',sourceId:'cost-id'}),'/outsourcing-record/edit/cost/cost-id');
+ assert.equal(approvalSourcePath({menu:'EXPENSE',requestId:29}),'/outsourcing-record/edit/request/29');
+ assert.equal(approvalSourcePath({menu:'EXPENSE',before:{document:{id:30}}},{id:'approval-id',kind:'CHANGE_APPROVAL'}),'/outsourcing-record/edit/request/30');
+ assert.equal(approvalSourcePath({menu:'BANK_LEDGER',ledgerEntryId:'entry-id',sourceId:'request-id'}),'/bank-ledger/edit/entry-id');
+ assert.equal(approvalSourcePath({menu:'INVOICE',sourceId:'invoice-id',before:{invoice:{invoiceNumber:'TEST-INV-2612001'}}}),'/invoices/invoice-id');
+});
+
+test('uncreated sources never link to a fabricated document or treat a batch key as a ledger ID',()=>{
+ assert.equal(approvalSourcePath(null),null);
+ assert.equal(approvalSourcePath({menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:'client-key'}),null);
+ assert.equal(approvalSourcePath({menu:'BANK_LEDGER',operation:'CREATE',result:{entryIds:['created-id']}}),'/bank-ledger/edit/created-id');
+ assert.equal(approvalSourcePath({menu:'EXPENSE',sourceKind:'batch',sourceId:'client-key'}),null);
+});

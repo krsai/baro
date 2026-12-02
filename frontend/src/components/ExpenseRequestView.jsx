@@ -1,3 +1,4 @@
+import {approvalReviewText} from '../constants/approvalReview';
 import DocumentEvidenceFiles from './DocumentEvidenceFiles';
 import {documentEvidence} from '../utils/documentEvidence.mjs';
 import Dialog from './AppDialog';
@@ -17,19 +18,19 @@ import { TRANSACTION_TEXT, serviceName } from './OutsourcingServiceDialog';
 import { formatCurrency } from '../utils/currencyFormat';
 
 export const expenseRequestNumber = document => document?.managementNumber || `EXP-${String(document?.id ?? document).padStart(6, '0')}`;
-export function ExpenseRequestContent({ document, languageCode, orgId }) {
+export function ExpenseRequestContent({approvalReview=false,hideRemark=false, document, languageCode, orgId }) {
   const labels = EXPENSE_REQUEST_TEXT[languageCode] || EXPENSE_REQUEST_TEXT.ko;
   const common = TRANSACTION_TEXT[languageCode] || TRANSACTION_TEXT.ko;
   const money = (value, currency = document?.currency) => formatCurrency(value, { currencyCode: currency, languageCode });
   const totals = document?.currencyTotals || (document ? [document] : []);
   const unitPrice = value => Number(value).toLocaleString(languageCode === 'ko' ? 'ko-KR' : languageCode === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 4 });
   return document && <Stack spacing={2}>
-      <Typography variant="subtitle1">{labels.numbering}: {expenseRequestNumber(document)}</Typography>
+      {!approvalReview&&<Typography variant="subtitle1">{labels.numbering}: {expenseRequestNumber(document)}</Typography>}
       <DocumentEvidenceFiles orgId={orgId||document.orgId} value={documentEvidence(document,document.items||[])} languageCode={languageCode} managementNumber={expenseRequestNumber(document)}/>
       <Typography variant="h6">{expenseRequestSummary(document,languageCode)}</Typography>
-      {document.remark && <Typography>REMARK: {document.remark}</Typography>}
-      <RemarkTranslations kind="EXPENSE" id={document.id} sourceText={document.remark} languageCode={languageCode}/>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>{[[labels.payee,document.payeeEmployee?.name||document.partner?.name],[labels.date,document.requestDate],[(cashScheduleText[languageCode]||cashScheduleText.en).payment,document.scheduledPaymentDate],[labels.applicant,document.createdByEmployee?.name]].map(([label,value]) => <Box key={label}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography>{value || '—'}</Typography></Box>)}</Box>
+      {!hideRemark&&document.remark && <Typography>REMARK: {document.remark}</Typography>}
+      {!hideRemark&&<RemarkTranslations kind="EXPENSE" id={document.id} sourceText={document.remark} languageCode={languageCode}/>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>{[[labels.payee,document.payeeEmployee?.name||document.partner?.name],[labels.date,document.requestDate],[(cashScheduleText[languageCode]||cashScheduleText.en).payment,document.scheduledPaymentDate],[labels.applicant,document.createdByEmployee?.name]].filter(([label])=>!approvalReview||label!==labels.applicant&&(approvalReview!=='CREATE'||label!==labels.date)).map(([label,value]) => <Box key={label}><Typography variant="caption" color="text.secondary">{approvalReview&&label===labels.date?(approvalReviewText[languageCode]||approvalReviewText.en).dateTransaction:label}</Typography><Typography>{value || '—'}</Typography></Box>)}</Box>
       <Divider />
       <TableContainer><Table data-table-kind="summary" size="small" sx={{ minWidth: 1000 }}><TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.price,labels.subtotal,labels.tax,labels.total].map((label,index) => <TableCell key={index} align={index > 3 ? 'right' : 'left'} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{label}</TableCell>)}</TableRow></TableHead>
         <TableBody>{document.items.map((item,index) => <TableRow key={item.id} sx={{ '& td': { verticalAlign: 'top' } }}>
