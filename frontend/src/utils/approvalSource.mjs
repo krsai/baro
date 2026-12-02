@@ -7,7 +7,7 @@ export function approvalSourcePath(detail,row={}) {
   return id?'/invoices/'+segment(id):null;
  }
  if(detail.menu==='BANK_LEDGER'){
-  const id=detail.ledgerEntryId||detail.before?.entry?.id||detail.result?.entryIds?.[0];
+  const id=detail.ledgerEntryId||detail.before?.entry?.id||(detail.sourceKind==='ledger'&&detail.operation!=='CREATE'?detail.sourceId:null)||detail.result?.entryIds?.[0];
   return id?'/bank-ledger/edit/'+segment(id):null;
  }
  const kind=detail.sourceKind||'request';

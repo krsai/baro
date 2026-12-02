@@ -8,6 +8,7 @@ test('approval source routes follow original IDs across registration, correction
  assert.equal(approvalSourcePath({menu:'EXPENSE',requestId:29}),'/outsourcing-record/edit/request/29');
  assert.equal(approvalSourcePath({menu:'EXPENSE',before:{document:{id:30}}},{id:'approval-id',kind:'CHANGE_APPROVAL'}),'/outsourcing-record/edit/request/30');
  assert.equal(approvalSourcePath({menu:'BANK_LEDGER',ledgerEntryId:'entry-id',sourceId:'request-id'}),'/bank-ledger/edit/entry-id');
+ assert.equal(approvalSourcePath({menu:'BANK_LEDGER',operation:'UPDATE',sourceKind:'ledger',sourceId:'entry-id'}),'/bank-ledger/edit/entry-id');
  assert.equal(approvalSourcePath({menu:'INVOICE',sourceId:'invoice-id',before:{invoice:{invoiceNumber:'TEST-INV-2612001'}}}),'/invoices/invoice-id');
 });
 
