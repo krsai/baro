@@ -52,7 +52,7 @@ test('registered spelling applies in title fields regardless of input casing',()
   ['iOS IOS ios Ios','iOS iOS iOS iOS'],['QC OOG ICAO PT/ST ST/AT L/W/H','QC OOG ICAO PT/ST ST/AT L/W/H'],
   ['COTTON FABRIC XYZ','Cotton Fabric Xyz'],['BOM/QC','BOM/QC'],['at AT At','AT AT AT'],
  ]){assert.equal(titleCaseWords(input),expected);assert.equal(backend.titleCaseWords(input),expected);}
- for(const entry of defaultTextAcronyms)assert.equal(titleCaseWords(entry.acronym),entry.acronym,entry.acronym);
+ for(const entry of defaultTextAcronyms)assert.equal(titleCaseWords(entry.acronym),/^(?:cm|m|mm|kg|g)$/i.test(entry.acronym)?entry.acronym.toLowerCase():entry.acronym,entry.acronym);
  assert.equal(readFileSync('frontend/src/utils/textAcronyms.js','utf8'),readFileSync('backend/src/utils/textAcronyms.js','utf8'));
  const entries=[{acronym:'eSIM',expansion:'',meaning:''},{acronym:'eSIM2',expansion:'',meaning:''}];
  try{
@@ -188,10 +188,23 @@ test('registered accounting identifiers survive prose normalization without gues
 test('all SYSTEM unit codes and localized names preserve input spelling only as complete units',()=>{
  for(const api of [{setTextUnits,titleCaseWords},backend]){
   try{
-   api.setTextUnits(['CM','m','mm','KG','g','PCS','custom unit','m.h','m+','m3']);
-   assert.equal(api.titleCaseWords('cm m mm kg g pcs CM KG custom unit m.h m+ m3 gamma cmx 10mm'), 'cm m mm kg g pcs CM KG custom unit m.h m+ m3 Gamma Cmx 10mm');
+   api.setTextUnits(['PCS','M','KG','custom unit','m.h','m+','m3']);
+   assert.equal(api.titleCaseWords('cm m mm kg g pcs CM KG custom unit m.h m+ m3 gamma cmx 10mm'), 'cm m mm kg g pcs cm kg custom unit m.h m+ m3 Gamma Cmx 10mm');
    api.setTextUnits(['newunit']);
-   assert.equal(api.titleCaseWords('newunit cm'), 'newunit Cm');
+   assert.equal(api.titleCaseWords('newunit cm'), 'newunit cm');
+  }finally{api.setTextUnits([]);}
+ }
+});
+
+test('standard measurement symbols work before settings load and when absent from production SYSTEM units',()=>{
+ for(const api of [{setTextUnits,titleCaseWords},backend]){
+  try{
+   for(const units of [[],['PCS','M','Meter','KG','Kilogram','HOUR','TRIP','JOB','BL','RTON','CONE','PKG']]){
+    api.setTextUnits(units);
+    for(const input of ['35 x 25 cm','35 x 25 Cm','35 X 25 CM'])assert.equal(api.titleCaseWords(input),'35 x 25 cm');
+    assert.equal(api.titleCaseWords('30 x 40 x 0.08 Cm / 59 x 39 x 30 Cm / 14 Cm'),'30 x 40 x 0.08 cm / 59 x 39 x 30 cm / 14 cm');
+    assert.equal(api.titleCaseWords('MM m KG g Gamma Cmx G1 10mm'),'mm m kg g Gamma Cmx G1 10mm');
+   }
   }finally{api.setTextUnits([]);}
  }
 });
