@@ -18,7 +18,8 @@ import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {materialItemName,materialItemText} from '../constants/materialItems';
 import {materialVariantManagementText,variantManagementError} from '../constants/materialVariantManagement';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
-const normalized=value=>String(value||'').normalize('NFKC').trim().toLocaleLowerCase();
+import {titleCaseWords} from '../utils/humanTextCase.mjs';
+const normalized=value=>titleCaseWords(String(value||'').normalize('NFKC').trim());
 export default function MaterialVariantEditor({orgId,baseId,row,languageCode,onClose,onSaved,codes}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en,dialogs=usePageDialogs();
  const [code,setCode]=useState(codes?.find(item=>item.baseId===baseId)||null),dirty=useRef(false),locked=useRef(false),closeForm=useRef(null);

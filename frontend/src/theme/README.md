@@ -379,3 +379,5 @@ Dialog의 크기·내부 스크롤은 공통 테마가, 업무 Drawer의 작업 
 - 회계 코드 검색은 왼쪽 업종 분류와 오른쪽 코드 목록을 사용하며 검색 결과는 페이지 구분 없이 표시한다. 한 코드의 복수 업종 연결과 과거 서비스 분류·미분류 fallback을 유지한다. 검색·분류 변경은 선택 확정이 아니며 실제 코드 ID와 Enter/더블클릭의 명시 선택을 유지한다.
 
 - Title Case preserves the entered spelling of every SYSTEM ExpenseUnit code and localized name when matched as a complete unit (case-insensitive), before acronym lookup. The shared normalization settings refresh supplies all units to both client and server; standard symbols cm/m/mm/kg/g also preserve entered uppercase, lowercase, or mixed case even if absent from SYSTEM. Embedded words, identifiers, upper/person/preserve policies, and stored originals retain their existing rules.
+
+- Material type lookup uses the shared Title Case policy to compare names, preserving unit-case differences. Editing Cm to cm creates/reuses a distinct immutable type rather than silently returning the old case-insensitive match; existing type masters and historical snapshots are not rewritten.

@@ -28,7 +28,8 @@ try{
   await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:message=>{window.notice=message;},setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop});');
   const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,...names('Each')},owners=[{id:1,code:'BARO',name:'BARO'},{id:2,code:'TSAN',name:'THE SAN'}];
   const code={baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Carton Box'),unit}};
-  let types=[],rows=[{id:'used-item',baseId:1,masterId:'master',revision:1,used:true,unit,ownerId:1,attributes:{owner:owners[0],type:{id:9,...names('Used item')}}}],attempt=0,typeWrites=0;
+  const casing=process.argv.includes('--unit-case');
+  let types=casing?[{id:9,...names('35 x 25 Cm')}]:[],rows=[{id:'used-item',baseId:1,masterId:'master',revision:1,used:true,unit,ownerId:1,attributes:{owner:owners[0],type:{id:9,...names(casing?'35 x 25 Cm':'Used item')}}}],attempt=0,typeWrites=0;
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route(/\/(material-items|code-item-options|code-item-types)(\/|\?)/,r=>{
    const req=r.request(),url=new URL(req.url()),path=url.pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
@@ -45,16 +46,17 @@ try{
   });
   await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}`);
-  const used=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Used item',exact:true})});await used.waitFor();
+  const used=page.getByRole('row').filter({has:page.getByRole('cell',{name:casing?'35 x 25 Cm':'Used item',exact:true})});await used.waitFor();
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).isDisabled(),false);assert.equal(await used.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);
   await used.getByRole('button',{name:exactLabel(m.edit)}).click();
   const readOnlyDetail=page.getByRole('dialog');await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
   assert.equal(await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).isDisabled(),false);
   assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),true);assert.equal(writes.length,0);
-  if(process.argv.includes('--used-only')){
-   await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).fill('35 x 26');
+  if(process.argv.includes('--used-only')||casing){
+   await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).fill(casing?'35 x 25 cm':'35 x 26');
    await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).click();await readOnlyDetail.waitFor({state:'hidden'});
-   await page.getByRole('cell',{name:'35 x 26',exact:true}).waitFor();
+   await page.getByRole('cell',{name:casing?'35 x 25 cm':'35 x 26',exact:true}).waitFor();
+   if(casing){assert.equal(typeWrites,1);assert.equal(writes[0].body.typeId,11);assert.equal(rows[0].attributes.type.nameEn,'35 x 25 cm');}
    assert.equal(writes[0].method,'PUT');assert.equal(writes[0].body.ownerId,1);assert.equal(writes[0].body.revision,1);
    assert.equal(rows[0].id,'used-item');assert.equal(rows[0].used,true);assert.equal(rows[0].revision,2);
    assert.deepEqual(errors,[]);await page.close();continue;

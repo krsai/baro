@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {titleCaseWords} from '../utils/humanTextCase';
 import {createHttpError} from '../utils/http';
 import {Prisma} from '@prisma/client';
 import {normalizeLocalizedName,validLocalizedName} from '../utils/localizedName';
@@ -57,7 +59,11 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
    if(!await tx.transactionCode.findFirst({where:{ownerOrgId:orgId,baseId,isActive:true}}))fail('INVALID_EXPENSE_CODE_BASE');
    await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
    const existing=await tx.codeItemType.findUnique({where:{orgId_baseId_nameKey:{orgId,baseId,nameKey}}});
-   return existing??tx.codeItemType.create({data:{...data,nameKey,orgId,baseId,createdByEmployeeId:actorId}});
+   // Retain immutable historical types; distinct unit spelling needs its own FK.
+   // Ordinary words still deduplicate through the shared title-case policy.
+   if(!existing||titleCaseWords(existing.nameEn.normalize('NFKC').trim())===titleCaseWords(nameEn.normalize('NFKC').trim()))return existing??tx.codeItemType.create({data:{...data,nameKey,orgId,baseId,createdByEmployeeId:actorId}});
+   const spellingKey='case:'+createHash('sha256').update(titleCaseWords(nameEn.normalize('NFKC').trim())).digest('hex');
+   return await tx.codeItemType.findUnique({where:{orgId_baseId_nameKey:{orgId,baseId,nameKey:spellingKey}}})??tx.codeItemType.create({data:{...data,nameKey:spellingKey,orgId,baseId,createdByEmployeeId:actorId}});
   }));
  });
 }

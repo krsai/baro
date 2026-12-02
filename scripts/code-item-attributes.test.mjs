@@ -84,6 +84,12 @@ test('code defaults, company overrides, local types, real customer FKs and expen
  await assert.rejects(register(input({itemCustomerId:customer.id})),/REQUIRED_ITEM_TYPE/);
  await assert.rejects(register(input({itemCustomerId:s.other.id,itemTypeId:type.id})),/INVALID_ITEM_CUSTOMER/);
  const otherSet=await db.employeeGradeSet.create({data:{orgId:s.other.id,code:'OTHER',name:'Other'}});const otherGrade=await db.employeeGrade.create({data:{orgId:s.other.id,setId:otherSet.id,sortOrder:0,code:'ADMIN',name:'Admin',nameKo:'Admin',nameEn:'Admin',nameVi:'Admin'}});
+ const oldSpelling=await call('POST','/code-item-types',{baseId:base.id,nameEn:'35 x 25 Cm',nameKo:'35 x 25 Cm',nameVi:'35 x 25 Cm'});
+ const newSpelling=await call('POST','/code-item-types',{baseId:base.id,nameEn:'35 x 25 cm',nameKo:'35 x 25 cm',nameVi:'35 x 25 cm'});
+ assert.notEqual(newSpelling.id,oldSpelling.id);
+ assert.equal(newSpelling.nameEn,'35 x 25 cm');
+ assert.equal((await call('POST','/code-item-types',{baseId:base.id,nameEn:'35 x 25 cm',nameKo:'35 x 25 cm',nameVi:'35 x 25 cm'})).id,newSpelling.id);
+ assert.equal((await db.codeItemType.findUnique({where:{id:oldSpelling.id}})).nameEn,'35 x 25 Cm');
  const foreign=await db.codeItemType.create({data:{orgId:s.other.id,baseId:base.id,nameKey:'foreign',nameEn:'Foreign',nameKo:'Foreign',nameVi:'Foreign',createdByEmployeeId:(await db.employee.create({data:{orgId:s.other.id,name:'Other',status:'ACTIVE',orgRole:'ADMIN',gradeId:otherGrade.id}})).id}});
  await assert.rejects(register(input({itemCustomerId:customer.id,itemTypeId:foreign.id})),/INVALID_ITEM_TYPE/);
  const body=input({itemCustomerId:customer.id,itemTypeId:type.id}),doc=await register(body);
