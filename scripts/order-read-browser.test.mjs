@@ -65,8 +65,10 @@ try{
  const row=page.getByRole('row').filter({has:page.getByText('PERF-001',{exact:true})});
  assert.equal(await row.getByRole('button',{name:t.title,exact:true}).count(),1);
  const excludedRow=page.getByRole('row').filter({has:page.getByText('PERF-002',{exact:true})});
- assert.equal(await excludedRow.getByRole('button',{name:t.title,exact:true}).count(),0);
- if(process.argv.includes('--shipment-exclusions-only')){console.log('PASS operator order list shows shipment entry only for included orders.');}else{
+ const excludedButton=excludedRow.getByRole('button',{name:t.title,exact:true});
+ assert.equal(await excludedButton.isDisabled(),true);
+ assert.deepEqual(await excludedButton.evaluate(el=>({filter:getComputedStyle(el).filter,opacity:getComputedStyle(el).opacity})),{filter:'grayscale(1)',opacity:'0.38'});
+ if(process.argv.includes('--shipment-exclusions-only')){console.log('PASS operator order list disables and greys shipment entry for excluded orders.');}else{
  const detailStart=performance.now();await row.dblclick();await page.locator('input[name="orderNumber"]').waitFor();await frames();
  assert.equal(await page.locator('input[name="orderNumber"]').inputValue(),'PERF-001');
  const detailMs=performance.now()-detailStart;

@@ -56,7 +56,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   assert.deepEqual(response.map(order => order.workflowStatus), ['COMPLETED', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
   assert.equal(response[0].productionProgressPercent, 0);
   assert.deepEqual(response.map(row=>row.shippingManagementExcluded),[true,false,false,false,false]);
-  assert.match(page,/!order.shippingManagementExcluded&&<Tooltip/);
+  assert.ok(page.includes('disabled={Boolean(order.shippingManagementExcluded)}'));
   assert.deepEqual(response.map(order => order.hasProductionRecords), [true, true, true, false, false]);
   assert.deepEqual(response.map(order => order.hasAssignments), [true, true, true, true, false]);
   expectedIds=[2,3,4,5];await handler({query:{excludeClosed:'true'}},{json:value=>{response=value;}});
