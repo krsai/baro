@@ -7,6 +7,7 @@ const require=createRequire(import.meta.url);
 const {shippingCells,shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
 const {loadOrderListCandidates}=require('../backend/dist/services/orderListCandidates');
 const {targetActor}=require('../backend/dist/services/managementTargets');
+const {listManagementTargets,saveManagementTargets}=require('../backend/dist/services/managementTargets');
 async function seed(db){
  const company=await db.organization.create({data:{name:'Factory',type:'MANUFACTURER'}}),org=company.id;
  const set=await db.employeeGradeSet.create({data:{orgId:org,code:'SHIP',name:'Shipping'}}),grade=await db.employeeGrade.create({data:{orgId:org,setId:set.id,code:'CL1',name:'Staff',nameKo:'Staff',nameEn:'Staff',nameVi:'Staff',sortOrder:1}});
@@ -18,12 +19,47 @@ async function seed(db){
 }
 const request=(item,quantity,extra={})=>({clientKey:randomUUID(),shipmentDate:'2026-11-30',remark:'Actual shipment',lines:[{itemId:item.id,size:'XL',quantity}],...extra});
 
+test('shipment targets preserve history, reject new writes in API and DB, and restore independently of invoicing',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seed(db),{org,admin,actor,order,item}=s;
+  const input=request(item,8),first=await createOrderShipment(db,org,actor.id,order.id,input);
+  const original=await db.workOrder.findUnique({where:{id:order.id}});
+  const list=excluded=>listManagementTargets(db,org,admin.id,'SHIPPING',{excluded:String(excluded),q:'L19'});
+  assert.equal((await list(false)).rows[0].id,order.id);
+  const row={id:order.id,revision:0,excluded:true,clientKey:randomUUID()};
+  const secondOrder=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,buyerOrgId:s.buyer.id,customerId:s.buyer.id,orderId:randomUUID(),orderNumber:'L19-2',totalQuantity:0}});
+  await assert.rejects(saveManagementTargets(db,org,admin.id,'SHIPPING',{rows:[row,{id:secondOrder.id,revision:9,excluded:true,clientKey:randomUUID()}]}),/SHIPPING_CHANGED/);
+  assert.equal((await list(true)).rows.length,0,'a stale row rolls back the entire target batch');
+  await saveManagementTargets(db,org,admin.id,'SHIPPING',{rows:[row]});
+  await saveManagementTargets(db,org,admin.id,'SHIPPING',{rows:[row]});
+  assert.equal((await list(true)).rows[0].revision,1);assert.equal((await list(false)).rows.some(row=>row.id===order.id),false);
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.shipped,8);
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).policy.excluded,true);
+  assert.equal((await createOrderShipment(db,org,actor.id,order.id,input)).id,first.id,'successful retry remains valid after exclusion');
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1)),/SHIPPING_MANAGEMENT_EXCLUDED/);
+  await assert.rejects(db.$executeRawUnsafe(`INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId") SELECT $1,"orgId","workOrderId",$2,"requestHash","shipmentDate",remark,lines,"createdByEmployeeId" FROM "OrderShipment" WHERE id=$3`,randomUUID(),randomUUID(),first.id),/SHIPPING_MANAGEMENT_EXCLUDED/);
+  await assert.rejects(saveManagementTargets(db,org,actor.id,'SHIPPING',{rows:[{...row,clientKey:randomUUID()}]}),/TARGET_ACCESS_DENIED/);
+  await assert.rejects(saveManagementTargets(db,org,admin.id,'SHIPPING',{rows:[{...row,excluded:false,clientKey:randomUUID()}]}),/SHIPPING_CHANGED/);
+  const other=await seed(db);
+  await assert.rejects(saveManagementTargets(db,other.org,other.admin.id,'SHIPPING',{rows:[{...row,revision:1,excluded:false,clientKey:randomUUID()}]}),/SHIPPING_NOT_FOUND/);
+  await cancelOrderShipment(db,org,actor.id,order.id,first.id,{version:1,reason:'Correct shipment'});
+  await saveManagementTargets(db,org,admin.id,'SHIPPING',{rows:[{...row,revision:1,excluded:false,clientKey:randomUUID()}]});
+  await createOrderShipment(db,org,actor.id,order.id,request(item,3));
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.shipped,3);
+  assert.equal((await list(true)).rows.length,0);
+  assert.deepEqual(await db.workOrder.findUnique({where:{id:order.id}}),original);
+  assert.equal(await db.orderInvoicePolicy.count(),0);assert.equal(await db.invoice.count(),0);
+ }finally{await f.close();}
+});
+
 test('actual dated shipments use order quantities as hints and preserve retry, cancellation, FK and audit boundaries',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seed(db),{org,actor,admin,order,item}=s;
   const original=await db.workOrder.findUnique({where:{id:order.id}});
   const exclusion={excluded:true,version:0,reason:'Historical policy',clientKey:randomUUID()};
   await saveShippingPolicy(db,org,admin.id,order.id,exclusion);
+  await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1)),/SHIPPING_MANAGEMENT_EXCLUDED/);
+  await saveShippingPolicy(db,org,admin.id,order.id,{excluded:false,version:1,clientKey:randomUUID()});
   const oldPolicy=await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "workOrderId"=$1',order.id);
   const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261130020000_order_shipment_recording');
   await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);
@@ -53,7 +89,7 @@ test('actual dated shipments use order quantities as hints and preserve retry, c
   assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "workOrderId"=$1',order.id),oldPolicy);
   assert.deepEqual(await db.workOrder.findUnique({where:{id:order.id}}),original);
   assert.equal(await db.invoice.count(),0);assert.equal(await db.workRecord.count(),0);
-  await assert.rejects(targetActor(db,org,admin.id,'SHIPPING'),/SHIPPING_POLICY_RETIRED/);
+  assert.equal((await targetActor(db,org,admin.id,'SHIPPING')).id,admin.id);
   const worker=await db.employee.create({data:{orgId:org,name:'Worker',gradeId:s.grade.id,orgRole:'WORKER',status:'ACTIVE'}});await assert.rejects(shippingActor(db,org,worker.id),/SHIPPING_ACCESS_DENIED/);
   const other=await seed(db);await assert.rejects(shippingDetail(db,org,other.actor.id,order.id),/SHIPPING_ACCESS_DENIED/);await assert.rejects(shippingDetail(db,other.org,other.actor.id,order.id),/SHIPPING_NOT_FOUND/);
   const routes=new Map(),app=Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>routes.set(method+path,handler)]));
@@ -72,6 +108,19 @@ test('shipment migration rolls back its guard changes and detail queries select 
   const result=await loadOrderListCandidates(f.db,s.org,[{orgId:s.org}],{workOrderItems:true},false,s.order.orderId);
   assert.equal(result.orders.length,1);assert.equal(result.orders[0].id,s.order.id);
   const other=await seed(f.db);assert.equal((await loadOrderListCandidates(f.db,other.org,[{orgId:other.org}],{workOrderItems:true},false,s.order.orderId)).orders.length,0);
+ }finally{await f.close();}
+});
+
+test('shipment target guard migration is rollback-safe and repeatable without changing records',async()=>{
+ const f=await changeApprovalFixture({beforeMigration:async(f,m)=>{
+  if(m.version!=='20261202010000_order_shipping_targets')return;
+  await f.pg.exec('BEGIN');await f.pg.exec(m.sql);await f.pg.exec('ROLLBACK');
+  assert.equal((await f.pg.query("SELECT to_regprocedure('baro_order_shipment_target_guard()') IS NULL AS absent")).rows[0].absent,true);
+ }});try{
+  const s=await seed(f.db),input=request(s.item,1),first=await createOrderShipment(f.db,s.org,s.actor.id,s.order.id,input);
+  const m=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261202010000_order_shipping_targets');
+  await f.pg.exec(m.sql);await f.pg.exec(m.sql);
+  assert.equal((await shippingDetail(f.db,s.org,s.actor.id,s.order.id)).shipments[0].id,first.id);
  }finally{await f.close();}
 });
 

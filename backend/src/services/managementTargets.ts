@@ -2,12 +2,11 @@ import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 import {requirePayrollActor} from './payrollPayables';
 import {setPayrollManagementInTransaction} from './payrollManagement';
-import {requireOrderTargetAdmin} from './orderShipments';
+import {requireOrderTargetAdmin,saveShippingPolicyInTransaction} from './orderShipments';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 const payrollKind=(kind:string)=>['PAYABLE','EVIDENCE'].includes(kind);
 export async function targetActor(db:any,orgId:number,actorId:number,kind:string){
- if(kind==='SHIPPING')fail('SHIPPING_POLICY_RETIRED',410);
- if(!['PAYABLE','EVIDENCE','INVOICE'].includes(kind))fail('TARGET_INVALID');
+ if(!['PAYABLE','EVIDENCE','INVOICE','SHIPPING'].includes(kind))fail('TARGET_INVALID');
  if(payrollKind(kind))return requirePayrollActor(db,orgId,actorId);
  return requireOrderTargetAdmin(db,orgId,actorId);
 }
@@ -15,6 +14,15 @@ export async function listManagementTargets(db:any,orgId:number,actorId:number,k
  await targetActor(db,orgId,actorId,kind);
  const q=String(query.q||'').trim(),page=Number(query.page||0),excluded=query.excluded==='true';
  if(q.length>120||!Number.isSafeInteger(page)||page<0||page>100000||!['true','false'].includes(query.excluded))fail('TARGET_INVALID');
+ if(kind==='SHIPPING'){
+  const rows=await db.$queryRawUnsafe(`SELECT w.id,w."orderNumber" AS title,COALESCE(b.name,'') AS subtitle,b."nameKo",b."nameVi",COALESCE(p.version,0) AS revision,COALESCE(p.excluded,false) AS excluded
+   FROM "WorkOrder" w LEFT JOIN "Organization" b ON b.id=w."buyerOrgId"
+   LEFT JOIN "OrderShippingPolicy" p ON p."workOrderId"=w.id AND p."orgId"=w."orgId"
+   WHERE w."orgId"=$1 AND COALESCE(w."sellerOrgId",w."orgId")=$1 AND COALESCE(p.excluded,false)=$2
+    AND ($3='' OR w."orderNumber" ILIKE $4 OR b.name ILIKE $4 OR b."nameKo" ILIKE $4 OR b."nameVi" ILIKE $4)
+   ORDER BY w."createdAt" DESC,w.id DESC OFFSET $5 LIMIT 51`,orgId,excluded,q,'%'+q+'%',page*50);
+  return {rows:rows.slice(0,50),hasMore:rows.length>50};
+ }
  if(payrollKind(kind)){
   const condition=excluded?{OR:[{payableManagementExcluded:true},{evidenceManagementExcluded:true}]}:{payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]};
   const rows=await db.payrollSnapshot.findMany({where:{orgId,...condition,AND:q?[{OR:[{month:{contains:q}},{factory:{name:{contains:q,mode:'insensitive'}}},{factory:{nameKo:{contains:q,mode:'insensitive'}}},{factory:{nameVi:{contains:q,mode:'insensitive'}}},{payableDocument:{managementNumber:{contains:q,mode:'insensitive'}}}]}]:[]},select:{id:true,month:true,factoryId:true,revision:true,managementRevision:true,payableManagementExcluded:true,evidenceManagementExcluded:true,factory:{select:{name:true,nameKo:true,nameVi:true}},payableDocument:{select:{managementNumber:true}}},orderBy:[{month:'desc'},{factoryId:'asc'}],skip:page*50,take:51});
@@ -49,6 +57,8 @@ export async function saveManagementTargets(db:any,orgId:number,actorId:number,k
     const evidenceExcluded=row.excluded;
     await setPayrollManagementInTransaction(tx,orgId,actorId,source.month,source.factoryId,{payableExcluded,evidenceExcluded,revision:row.revision,snapshotRevision:row.snapshotRevision,clientKey:row.clientKey});
 
+   }else if(kind==='SHIPPING'){
+    await saveShippingPolicyInTransaction(tx,orgId,actorId,row.id,{excluded:row.excluded,version:row.revision,clientKey:row.clientKey,reason});
    }else{
     const locked=await tx.$queryRawUnsafe('SELECT id FROM "WorkOrder" WHERE id=$1 AND "sellerOrgId"=$2 FOR UPDATE',row.id,orgId);if(!locked.length)fail('TARGET_NOT_FOUND',404);
     const old=await tx.orderInvoicePolicyEvent.findUnique({where:{orgId_clientKey:{orgId,clientKey:row.clientKey}}});

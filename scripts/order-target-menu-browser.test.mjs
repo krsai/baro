@@ -128,7 +128,7 @@ try {
       .getByText(getOrderWorkflowLabel(status, language), { exact: true });
     await page.goto(origin + '/' + filename);
     await page.getByRole('heading', { level: 1 }).waitFor();
-    assert.equal(await button('SHIPPING').count(), 0);
+    assert.equal(await button('SHIPPING').count(), 1);
     assert.equal(await button('INVOICE').count(), 1);
     await orderStatus('RECEIVED').waitFor();
     assert.equal(orderQueries[0].excludeClosed,'true');assert.deepEqual(editorReads,[],'list does not preload editor catalogs');
@@ -155,7 +155,7 @@ try {
       assert.equal((await row.locator('p').innerText()).startsWith(getOrderWorkflowLabel(status,language)+':'),false);
     }
     const explanationTone=await explanation.locator('[data-order-workflow-explanation="RECEIVED"] .MuiChip-root').evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(explanationTone,tableTone);
-    if(language==='ko'&&width===1440){await page.waitForTimeout(300);await page.screenshot({path:'logs/order-status-label-explanation-preview.png'});}
+
     await page.keyboard.press('Escape');await explanation.waitFor({state:'hidden'});assert.equal(await information.evaluate(el=>document.activeElement===el),true);
     async function changeTarget(kind, excluded = true) {
       const gear = button(kind);
@@ -220,6 +220,9 @@ try {
       { kind: 'INVOICE', id: 17, excluded: true, revision: 0, reason: false },
       { kind: 'INVOICE', id: 17, excluded: false, revision: 1, reason: false },
     ]);
+    await changeTarget('SHIPPING', true);
+    await changeTarget('SHIPPING', false);
+    assert.deepEqual(writes.filter(r=>r.kind==='SHIPPING').map(r=>r.input.rows[0].excluded),[true,false]);
     await page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true}).click();
     const invoiceDialog=page.getByRole('dialog');await invoiceDialog.getByTestId('issued-preview').waitFor();assert.equal(invoiceReads.at(-1).orderId,'order-001');await page.keyboard.press('Escape');await invoiceDialog.waitFor({state:'hidden'});
     saved.receiptClosed=true;

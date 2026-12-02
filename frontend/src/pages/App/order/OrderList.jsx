@@ -3074,6 +3074,7 @@ const OrderList = () => {
         titleActions={(
           <Stack direction="row" spacing={1} alignItems="center">
           {canManageInvoiceTargets && <ManagementTargetSettingsButton orgId={activeOrgId} languageCode={languageCode} kind="INVOICE" />}
+          {canManageInvoiceTargets && <ManagementTargetSettingsButton orgId={activeOrgId} languageCode={languageCode} kind="SHIPPING" />}
           <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
             {orderPageText.addOrder}
           </Button>

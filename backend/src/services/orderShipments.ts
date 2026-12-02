@@ -50,18 +50,18 @@ export async function shippingDetail(db:any,orgId:number,actorId:number,id:numbe
  await shippingActor(db,orgId,actorId);const row=await order(db,orgId,id);
  const shipments=await db.$queryRawUnsafe('SELECT s.*,e.name AS "createdByName",c.name AS "cancelledByName" FROM "OrderShipment" s JOIN "Employee" e ON e.id=s."createdByEmployeeId" LEFT JOIN "Employee" c ON c.id=s."cancelledByEmployeeId" WHERE s."orgId"=$1 AND s."workOrderId"=$2 ORDER BY s."shipmentDate" DESC,s."createdAt" DESC',orgId,id);
  const cells=shippingCells(row.workOrderItems,shipments,shippingSizeSet(row.workOrderItems));
- return {order:{...row,sizeSetCode:shippingSizeSet(row.workOrderItems)},shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
+ return {order:{...row,sizeSetCode:shippingSizeSet(row.workOrderItems)},policy:await policy(db,orgId,id),shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
 }
 export async function saveShippingPolicy(db:any,orgId:number,actorId:number,id:number,input:any){
  return retryEditTransaction(db,tx=>saveShippingPolicyInTransaction(tx,orgId,actorId,id,input));
 }
 export async function saveShippingPolicyInTransaction(db:any,orgId:number,actorId:number,id:number,input:any){
- await requireOrderTargetAdmin(db,orgId,actorId);if(typeof input?.excluded!=='boolean'||!Number.isSafeInteger(input.version))fail('SHIPPING_INVALID_INPUT');
+ await requireOrderTargetAdmin(db,orgId,actorId);if(typeof input?.excluded!=='boolean'||!Number.isSafeInteger(input.version)||input.version<0)fail('SHIPPING_INVALID_INPUT');
  const clientKey=key(input.clientKey),reason=text(input.reason||'',1000);
  const requestHash=hash({id,excluded:input.excluded,version:input.version,reason});
  const tx=db;
   await requireOrderTargetAdmin(tx,orgId,actorId);await order(tx,orgId,id,true);
-  const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicyEvent" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old.snapshot;}
+  const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicyEvent" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash||old.actorId!==actorId)fail('SHIPPING_CHANGED',409);return old.snapshot;}
   const before=await policy(tx,orgId,id);if(before.version!==input.version)fail('SHIPPING_CHANGED',409);
   const snapshot={excluded:input.excluded,reason,version:before.version+1};
   await tx.$executeRawUnsafe('INSERT INTO "OrderShippingPolicy"("orgId","workOrderId",excluded,reason,version,"updatedByEmployeeId") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT("workOrderId") DO UPDATE SET excluded=EXCLUDED.excluded,reason=EXCLUDED.reason,version=EXCLUDED.version,"updatedByEmployeeId"=EXCLUDED."updatedByEmployeeId","updatedAt"=CURRENT_TIMESTAMP',orgId,id,input.excluded,reason,snapshot.version,actorId);
@@ -75,6 +75,7 @@ export async function createOrderShipment(db:any,orgId:number,actorId:number,id:
  return retryEditTransaction(db,async(tx:any)=>{
   await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
+  if((await policy(tx,orgId,id)).excluded)fail('SHIPPING_MANAGEMENT_EXCLUDED',409);
   const cells=shippingCells(row.workOrderItems,[],row.sizeSetCode);
   const snapshots=lines.map((line:any)=>{const gender=line.gender??row.workOrderItems.find((item:any)=>item.id===line.itemId)?.gender??'U';const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size&&c.gender===gender)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
   if(new Set(snapshots.map((c:any)=>JSON.stringify([c.style?.id??c.itemId,c.color?.id??c.itemId,c.gender,c.size]))).size!==snapshots.length)fail('SHIPPING_INVALID_INPUT');
