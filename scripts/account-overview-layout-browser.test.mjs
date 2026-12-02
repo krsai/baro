@@ -45,6 +45,13 @@ try{
    const source=charts.locator('[data-cashflow-slot="'+kind+'"]');
    await source.locator('[data-cashflow-chart]').hover();
    const list=charts.locator('[data-cashflow-list="'+kind+'"]');await list.waitFor();
+   const expectedCount=kind==='IN'?13:12;
+   assert.equal(await list.locator('tbody tr').count(),expectedCount);
+   assert.equal(await source.locator('svg title').count(),0);
+   for(const position of [{x:2,y:2},{x:100,y:100}]){
+    const svg=source.locator('svg');const box=await svg.boundingBox();await svg.hover({position:{x:Math.min(position.x,box.width-2),y:Math.min(position.y,box.height-2)}});
+    assert.equal(await list.locator('tbody tr').count(),expectedCount);
+   }
    const other=charts.locator('[data-cashflow-slot="'+(kind==='IN'?'OUT':'IN')+'"]');
    const bounds=await list.boundingBox(),target=await other.boundingBox();assert.ok(Math.abs(bounds.x-target.x)<2&&Math.abs(bounds.width-target.width)<2);assert.equal(await other.locator('[inert]').count(),1);
    await list.hover();await page.waitForTimeout(750);assert.ok(await list.isVisible());
