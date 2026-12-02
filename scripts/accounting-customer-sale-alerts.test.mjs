@@ -1,3 +1,4 @@
+import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -7,7 +8,7 @@ const require=createRequire(import.meta.url);
 const {accountingAlertKinds,accountingAlertCandidates}=require('../backend/dist/services/accountingAlerts');
 const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
 const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore');
-const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
+
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 
 test('customer sales use the transaction role, while expenses, uncoded receipts and payment differences remain checked',()=>{
@@ -24,7 +25,7 @@ test('customer sales use the transaction role, while expenses, uncoded receipts 
 });
 
 test('own issued invoice and its actual buyer/code/currency-linked receipt are normal; free receipts remain anomalies',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.upsert({where:{baseId_systemIndustryId:{baseId:base.id,systemIndustryId:base.serviceTypeId}},create:{baseId:base.id,systemIndustryId:base.serviceTypeId},update:{}});
@@ -34,8 +35,8 @@ test('own issued invoice and its actual buyer/code/currency-linked receipt are n
   await db.$transaction(tx=>saveClassification(tx,org,s.vendor.id,s.people.admin.id,{revision:0,roleIds:[source.partnerRoleId],industryIds:[other.id]}));
   const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{number:'SALE-TEST',date:'2026-11-25',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),transactionCodeId:s.code.id,currencyCode:'USD',quantity:'10',unitPrice:'2',vatRate:'0',unit:'Piece',description:'Purchased For Customer',remark:''}]};
   const draft=await saveInvoiceDraft(db,org,'actor',body),invoice=await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision);
-  const receipt=await postLedgerEntry(db,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'10',accountingCodeId:s.code.id,evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Reimbursement'});
-  const free=await postLedgerEntry(db,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'1',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Same Number Without Invoice FK'});
+  const receipt=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'10',accountingCodeId:s.code.id,evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Reimbursement'});
+  const free=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'1',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Same Number Without Invoice FK'});
   const before=await db.invoice.findUnique({where:{id:invoice.id}}),cashBefore=await db.bankLedgerEntry.findUnique({where:{id:receipt.id}});
   const alerts=await accountingAlertCandidates(db,org,{ledger:true,expense:true,invoice:true});
   assert.equal(alerts.some(row=>row.sourceKind==='INVOICE'),false);

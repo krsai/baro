@@ -1,3 +1,5 @@
+import {ROLE_ACCESS_POLICY_SCHEMA_VERSION} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -9,10 +11,11 @@ const {dashboardApprovalMenus}=require('../backend/dist/services/dashboardAccess
 const {registerApprovalReviewRoutes}=require('../backend/dist/services/approvalReview');
 const {listApprovalReviews,approvalReviewDetail}=require('../backend/dist/services/approvalReview');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
-const auth=(role,features)=>({isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'MANUFACTURER',orgRole:role,...(features?{accessPolicy:{__schemaVersion:19,MANUFACTURER:{[role]:features}}}:{})}});
+const auth=(role,features)=>({isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'MANUFACTURER',orgRole:role,...(features?{accessPolicy:{__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,MANUFACTURER:{ADMIN:[],ACCOUNTANT:[],OPERATOR:[],WORKER:[],[role]:features}}}:{})}});
 
 test('dashboard separates accounting review responsibility from operator participation',()=>{
- for(const role of ['ADMIN','ACCOUNTANT'])assert.equal(canShowAccountingAlerts(auth(role)),true);
+ assert.equal(canShowAccountingAlerts(auth('ADMIN')),true);
+ for(const role of ['ACCOUNTANT','OPERATOR','WORKER'])assert.equal(canShowAccountingAlerts(auth(role)),false);
  for(const role of ['OPERATOR','WORKER'])assert.equal(canShowAccountingAlerts(auth(role)),false);
  assert.equal(canShowApprovals(auth('OPERATOR')),true);
  assert.equal(canShowApprovals(auth('WORKER')),false);
@@ -51,8 +54,8 @@ test('operator tracks own applications without receiving unrelated company appro
   const s=await seedChangeApproval(db),org=s.company.id;
   const operator=await db.employee.create({data:{orgId:org,name:'Operator',gradeId:s.people.junior.gradeId,orgRole:'OPERATOR',status:'ACTIVE'}});
   const input=()=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-10',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'REF',evidenceFile:'stored.pdf'}}]});
-  const own=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,input()));
-  const unrelated=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,input()));
+  const own=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,currentExpenseInput(s,input())));
+  const unrelated=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,currentExpenseInput(s,input())));
   const rows=await listApprovalReviews(db,org,operator.id,{status:'ALL'},['EXPENSE']);
   assert.deepEqual(rows.rows.map(row=>row.id),[own.id]);
   assert.equal((await approvalReviewDetail(db,org,operator.id,'EXPENSE_REQUEST',String(own.id))).canDecide,false);

@@ -20,7 +20,7 @@ test('one 1000 source supports 800 and 200 expenses, exact totals, retry, compan
  const f=await changeApprovalFixture();try{
  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id;
  const input={...await readyEvidence(db,org,actor),reference:'SUP-1000',currency:'USD',total:'1000'};
- await assert.rejects(()=>createEvidenceSource(db,org,actor,{...input,path:'C:/old.pdf'}),/LEGACY_EVIDENCE_READ_ONLY/);
+ const local=await createEvidenceSource(db,org,actor,{...input,path:'C:/old.pdf'});assert.equal(local.path,'C:/old.pdf');assert.notEqual(local.id,(await createEvidenceSource(db,org,actor,input)).id);
  const source=await createEvidenceSource(db,org,actor,input);
  assert.equal((await createEvidenceSource(db,org,actor,input)).id,source.id);
  await assert.rejects(()=>createEvidenceSource(db,org,actor,{...input,total:'1001'}),/EVIDENCE_SOURCE_CHANGED/);
@@ -40,10 +40,10 @@ test('one 1000 source supports 800 and 200 expenses, exact totals, retry, compan
  assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'1000.0000');
  await assert.rejects(()=>db.$executeRawUnsafe('UPDATE "EvidenceSource" SET used=0 WHERE id=$1',source.id),/EVIDENCE_SOURCE_IMMUTABLE/);
  const deletion=await requestExpenseDeletion(db,org,s.people.admin.id,last.id,{version:last.version,reason:'Duplicate registration',clientKey:randomUUID()});
- await decideExpenseDeletion(db,org,s.people.admin.id,deletion.id,{decision:'APPROVED'});
- assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'800.0000');
+ await assert.rejects(decideExpenseDeletion(db,org,s.people.admin.id,deletion.id,{decision:'APPROVED'}),/RECORD_DELETE_IN_USE/);
+ assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'1000.0000');
  assert.equal((await db.expenseRequest.findUnique({where:{id:last.id}})).evidenceFiles[0].allocationAmount,'200');
- await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body('200')));
+ await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body('200'))),/EVIDENCE_SOURCE_EXCEEDED/);
  const sql=readFileSync('backend/prisma/migrations/20261129010000_evidence_split_usage/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
  assert.equal((await db.$queryRawUnsafe('SELECT used::text FROM "EvidenceSource" WHERE id=$1',source.id))[0].used,'1000.0000');
  const otherSet=await db.employeeGradeSet.create({data:{orgId:s.other.id,code:'OTHER',name:'Grades'}});

@@ -11,6 +11,9 @@ const {registerCodeItemAttributeRoutes}=require('../backend/dist/services/codeIt
 test('stock item CRUD shares inventory identities, keeps managed definitions, protects used rows and audits physical deletion',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const ownership=readFileSync('backend/prisma/migrations/20261202030000_inventory_variant_audit_ownership/migration.sql','utf8');
+  await f.pg.exec(ownership);await f.pg.exec(ownership);
+  s.company=await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
   const unit=await db.expenseUnit.create({data:{code:'ITEMS',nameEn:'Each',nameKo:'개',nameVi:'Cái'}});
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
@@ -38,6 +41,13 @@ test('stock item CRUD shares inventory identities, keeps managed definitions, pr
   assert.equal((await call('put','/material-items/variants/:id',{params:{id:item.id},body:edit})).revision,2);
   assert.equal((await call('put','/material-items/variants/:id',{params:{id:item.id},body:edit})).revision,2,'retries do not add another revision');
   await assert.rejects(call('put','/material-items/variants/:id',{params:{id:item.id},body:{...edit,ownerId:s.vendor.id}}),/VARIANT_CHANGED/);
+  const [previousOwnership]=await db.$queryRawUnsafe("SELECT pg_get_functiondef('baro_delete_owned_before_inventory_variant_audit(text,text)'::regprocedure) AS definition");
+  const beforeDelete=await db.$queryRaw`SELECT * FROM "InventoryVariantEvent" WHERE "originalId"=${item.id} ORDER BY revision`;
+  try{
+   await f.pg.exec(previousOwnership.definition.replace('baro_delete_owned_before_inventory_variant_audit(', 'baro_delete_owned('));
+   await assert.rejects(call('delete','/material-items/variants/:id',{params:{id:item.id},body:{revision:2}}),/RECORD_DELETE_IN_USE/);
+   assert.deepEqual(await db.$queryRaw`SELECT * FROM "InventoryVariantEvent" WHERE "originalId"=${item.id} ORDER BY revision`,beforeDelete,'failed deletion rolls its own event changes back');
+  }finally{await f.pg.exec(ownership);}
   await call('delete','/material-items/variants/:id',{params:{id:item.id},body:{revision:2}});
   await call('delete','/material-items/variants/:id',{params:{id:item.id},body:{revision:2}});
   assert.equal((await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${item.id}`).length,0);
@@ -64,7 +74,7 @@ test('stock item CRUD shares inventory identities, keeps managed definitions, pr
   const movement=await call('post','/inventory-entry',{body:movementBody});
   assert.deepEqual(await call('post','/inventory-entry',{body:movementBody}),movement);
   const [storedMovement]=await db.$queryRaw`SELECT "actorId","userEmployeeId","userSnapshot" FROM "InventoryMovement" WHERE id=${movement.id}`;
-  assert.equal(storedMovement.actorId,actor);assert.equal(storedMovement.userEmployeeId,s.people.junior.id);assert.equal(storedMovement.userSnapshot.name,'junior');
+  assert.equal(storedMovement.actorId,actor);assert.equal(storedMovement.userEmployeeId,s.people.junior.id);assert.equal(storedMovement.userSnapshot.name,'Junior');
   assert.ok((await call('get','/inventory-entry/history')).some(row=>row.id===movement.id&&row.userSnapshot.id===s.people.junior.id));
   const userMigration=readFileSync('backend/prisma/migrations/20261120110000_inventory_movement_user/migration.sql','utf8');await f.pg.exec(userMigration);await f.pg.exec(userMigration);
   await assert.rejects(db.$executeRaw`UPDATE "InventoryMovement" SET "userEmployeeId"=${actor} WHERE id=${movement.id}`,/INVENTORY_USER_IMMUTABLE|inventory movement approval mismatch/);
@@ -87,6 +97,7 @@ test('stock item CRUD shares inventory identities, keeps managed definitions, pr
   await call('put','/material-items/variants/:id',{params:{id:retained.id},body:{...body,revision:2}});
   await call('post','/inventory-entry/:id/delete-request',{params:{id:movement.id},body:{clientKey:randomUUID(),revision:2,approvalRevision:0}});
   assert.equal((await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${retained.id}`).length,1,'registered definitions survive deletion of their last movement');
+  await assert.rejects(call('delete','/material-items/variants/:id',{params:{id:retained.id},body:{revision:3}}),/VARIANT_IN_USE|RECORD_DELETE_IN_USE/,'removing a movement never makes a previously used definition unused');
   const migration=readFileSync('backend/prisma/migrations/20261120100000_inventory_variant_management/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
   assert.deepEqual((await db.$queryRaw`SELECT attributes FROM "InventoryVariant" WHERE id=${retained.id}`)[0].attributes,definition.attributes);
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}},materialRevision:{increment:1}}});

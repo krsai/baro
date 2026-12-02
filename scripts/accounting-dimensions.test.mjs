@@ -1,3 +1,4 @@
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -50,13 +51,13 @@ test('company policy, server validation, SQL guard and editor round trip retain 
   await db.$transaction(tx=>saveExpenseCodeLinkPolicy(tx,org,actor,s.code.baseId,'NONE',{requiredFields:['length','width']}));
   const input=()=>({partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'DIM',evidenceFile:'proof.pdf',length:'200',width:'300.5',height:'9'}}]});
   const missing=input();delete missing.items[0].details.width;
-  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,missing)),/REQUIRED_TRANSACTION_FIELD:width/);
+  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,missing))),/REQUIRED_TRANSACTION_FIELD:width/);
   const invalid=input();invalid.items[0].details.height='-1';
-  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,invalid)),/INVALID_TRANSACTION_DETAILS/);
-  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,input()));
+  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,invalid))),/INVALID_TRANSACTION_DETAILS/);
+  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,input())));
   const form=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));
   assert.equal(form.items[0].details.length,'200');assert.equal(form.items[0].details.width,'300.5');assert.equal(form.items[0].details.height,'9');
-  const three=input();three.items[0].details.height='12';const doc3=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,three));assert.equal(doc3.items[0].details.height,'12');
+  const three=input();three.items[0].details.height='12';const doc3=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,three)));assert.equal(doc3.items[0].details.height,'12');
   const checked=await db.$queryRawUnsafe('SELECT baro_accounting_inputs_valid($1::jsonb) AS valid',JSON.stringify({orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN',requiredFields:['length']}));assert.equal(checked[0].valid,false);
   const existing=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:doc.id}});
   await assert.rejects(db.partnerTransactionCost.create({data:{...existing,id:undefined,clientKey:randomUUID(),expenseRequestId:null,details:{...existing.details,height:'0'}}}),/positive length width height|invalid dimension/);

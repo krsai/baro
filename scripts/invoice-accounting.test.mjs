@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {orderInvoiceAccounting,invoiceEvidenceAccounting}=require('../backend/dist/services/invoiceAccounting');
 const {requestChangeApproval,decideChangeApproval,previewChangeApproval}=require('../backend/dist/services/changeApprovals');
@@ -13,7 +13,7 @@ const {accountingCodeUsage}=require('../backend/dist/services/accountingCodeUsag
 
 test('CMT uses a company code FK and frozen VAT in partial receipts, waits for approval and blocks deletion with financial history',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
- const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+ const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
  await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'CMT',cashDirection:'IN'}});
  const accounting=await orderInvoiceAccounting(db,org,{basis:'MANUFACTURING_SERVICE_PRICE',fields:{}});
  assert.equal(accounting.transactionCodeId,s.code.id);assert.equal(accounting.code,'CMTE');
@@ -22,7 +22,7 @@ test('CMT uses a company code FK and frozen VAT in partial receipts, waits for a
  const body={clientKey:randomUUID(),entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-11',direction:'IN',amount:'40',evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,accountingCodeId:s.code.id,remark:'Customer invoice receipt'};
  const resolved=await invoiceEvidenceAccounting(db,org,{...body,accountingCodeId:999,vatRate:'99'},'USD');
  assert.equal(resolved.accountingCodeId,s.code.id);assert.equal(resolved.vatRate,'0');assert.equal(resolved.subtotal,'40');
- const batchKey=randomUUID(),request=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[body]}});
+ const batchKey=randomUUID(),request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[body]}});
  assert.equal(await db.bankLedgerEntry.count(),0);
  for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});
  const entry=await db.bankLedgerEntry.findFirstOrThrow({where:{clientKey:body.clientKey}});

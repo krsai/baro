@@ -1,3 +1,5 @@
+import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -7,7 +9,7 @@ import {LIVE_TOPICS} from '../frontend/src/utils/workspaceLiveEvents.mjs';
 const require=createRequire(import.meta.url);
 const {getDashboardRecipients,readDashboardRecipients,saveDashboardRecipients,registerDashboardRecipientRoutes}=require('../backend/dist/services/dashboardAlertRecipients');
 const {listAccountingAlerts,acknowledgeAccountingAlert,registerAccountingAlertRoutes}=require('../backend/dist/services/accountingAlerts');
-const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
+
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 const {registerPartnerHandledItemRoutes,saveHandledItems}=require('../backend/dist/services/partnerHandledItems');
@@ -15,7 +17,7 @@ const {workspaceTopics}=require('../backend/dist/services/workspaceEvents');
 const permissions={ledger:true,expense:true,invoice:false};
 
 test('company recipients enforce actual roles on lists and acknowledgement; revisions, audit, rollback and company boundaries',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,admin=s.people.admin.id,accountant=s.people.senior.id;
   const operator=await db.employee.create({data:{orgId:org,name:'Operations',orgRole:'OPERATOR',status:'ACTIVE',gradeId:s.people.junior.gradeId}});
   assert.deepEqual(await getDashboardRecipients(db,org,admin),{revision:0,handledRoles:['ADMIN','ACCOUNTANT'],uncodedRoles:['ADMIN','ACCOUNTANT']});
@@ -31,8 +33,8 @@ test('company recipients enforce actual roles on lists and acknowledgement; revi
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:industryId}});
   await db.$transaction(tx=>saveClassification(tx,org,s.vendor.id,admin,{revision:0,roleIds:[industry.partnerRoleId],industryIds:[industryId]}));
   const otherBase=await db.transactionCodeBase.create({data:{code:'OTHER_ITEM',nameEn:'Other item',nameKo:'Other',nameVi:'Other',serviceTypeId:industryId,entryMode:'GENERAL',industryLinks:{create:{systemIndustryId:industryId}}}});
-  await db.$transaction(tx=>registerExpenseRequest(tx,org,admin,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'DOC',evidenceFile:'proof.pdf'}}]}));
-  const ledger=await postLedgerEntry(db,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'10',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'DOC',counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  await db.$transaction(tx=>registerExpenseRequest(tx,org,admin,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'DOC',evidenceFile:'proof.pdf'}}]})));
+  const ledger=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'10',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'DOC',counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const routes=new Map();registerPartnerHandledItemRoutes({get:()=>{},put:(p,h)=>routes.set(p,h)},db,{requireSystemAdmin:async()=>true,requireOrgRole:async()=>({organization:s.company}),actorId:()=>admin});
   await routes.get('/system-setting-defaults/services/:id/handled-items')({params:{id:String(industryId)},body:{enabled:true,revision:0}},{json:()=>{}});
   await db.$transaction(tx=>saveHandledItems(tx,org,s.vendor.id,admin,{revision:0,industries:[{industryId,baseIds:[otherBase.id]}]}));
@@ -42,17 +44,17 @@ test('company recipients enforce actual roles on lists and acknowledgement; revi
   const first=await saveDashboardRecipients(db,org,admin,{revision:0,handledRoles:['OPERATOR','ADMIN']});assert.deepEqual(first,{revision:1,handledRoles:['ADMIN','OPERATOR'],uncodedRoles:['ADMIN','ACCOUNTANT']});
   assert.deepEqual(await saveDashboardRecipients(db,org,admin,{revision:0,handledRoles:['ADMIN','OPERATOR']}),first,'unknown-result retry is idempotent');
   await assert.rejects(saveDashboardRecipients(db,org,admin,{revision:0,handledRoles:['ADMIN']}),/CHANGED/);
-  const operations=await listAccountingAlerts(db,org,operator.id,permissions,{kinds:'DIRECTION,PARTNER_HANDLED_ITEM'});assert.equal(operations.total,2);assert.ok(operations.rows.every(row=>row.kind==='PARTNER_HANDLED_ITEM'));
-  const finance=await listAccountingAlerts(db,org,accountant,permissions);assert.equal(finance.total,2);assert.ok(finance.rows.every(row=>row.kind==='DIRECTION'));
-  await assert.rejects(acknowledgeAccountingAlert(db,org,operator.id,permissions,finance.rows[0].signature),/ACCESS_DENIED/);
-  await assert.rejects(acknowledgeAccountingAlert(db,org,accountant,permissions,operations.rows[0].signature),/ACCESS_DENIED/);
-  await acknowledgeAccountingAlert(db,org,operator.id,permissions,operations.rows[0].signature);
-  assert.equal((await listAccountingAlerts(db,org,operator.id,permissions)).total,1);
-  assert.equal((await listAccountingAlerts(db,org,admin,permissions)).total,4,'personal receipts do not hide administrator alerts');
+  // The current review widget is administrator-only even when an older
+  // recipient policy lists other roles. A stored policy never grants access.
+  await assert.rejects(listAccountingAlerts(db,org,operator.id,permissions,{kinds:'DIRECTION,PARTNER_HANDLED_ITEM'}),/ACCESS_DENIED/);
+  await assert.rejects(listAccountingAlerts(db,org,accountant,permissions),/ACCESS_DENIED/);
+  const operations=initial.rows.filter(row=>row.kind==='PARTNER_HANDLED_ITEM');assert.equal(operations.length,2);
+  for(const actor of [operator.id,accountant])await assert.rejects(acknowledgeAccountingAlert(db,org,actor,permissions,operations[0].signature),/ACCESS_DENIED/);
+  assert.equal((await listAccountingAlerts(db,org,admin,permissions)).total,4);
   const handlers=new Map();registerAccountingAlertRoutes({get:(p,h)=>handlers.set('GET '+p,h),post:(p,h)=>handlers.set('POST '+p,h)},db,{requireOrgRole:async()=>({organization:s.company}),actorId:()=>operator.id,canAccess:async scope=>scope.feature==='DASHBOARD'});
   await assert.rejects(handlers.get('GET /dashboard/accounting-alerts')({query:{}},{setHeader(){},json(){assert.fail('no financial data without a source menu');}}),/ACCESS_DENIED/);
   const second=await saveDashboardRecipients(db,org,admin,{revision:1,handledRoles:['ADMIN']});assert.equal(second.revision,2);
-  await assert.rejects(acknowledgeAccountingAlert(db,org,operator.id,permissions,operations.rows[1].signature),/ACCESS_DENIED/);
+  await assert.rejects(acknowledgeAccountingAlert(db,org,operator.id,permissions,operations[1].signature),/ACCESS_DENIED/);
   await assert.rejects(listAccountingAlerts(db,org,operator.id,permissions),/ACCESS_DENIED/);
   assert.deepEqual(await readDashboardRecipients(db,s.other.id),{revision:0,handledRoles:['ADMIN','ACCOUNTANT'],uncodedRoles:['ADMIN','ACCOUNTANT']});
   assert.equal(await db.systemSetting.count({where:{key:{startsWith:`DASHBOARD_ALERT_RECIPIENTS_AUDIT:${org}:`}}}),2);
@@ -61,10 +63,10 @@ test('company recipients enforce actual roles on lists and acknowledgement; revi
   assert.deepEqual(await readDashboardRecipients(db,org),second,'audit failure rolls the policy back');
   await saveDashboardRecipients(db,org,admin,{revision:2,handledRoles:['ACCOUNTANT']});
   assert.ok((await listAccountingAlerts(db,org,admin,permissions)).rows.every(row=>row.kind==='DIRECTION'));
-  await assert.rejects(acknowledgeAccountingAlert(db,org,admin,permissions,operations.rows[1].signature),/ACCESS_DENIED/);
+  await assert.rejects(acknowledgeAccountingAlert(db,org,admin,permissions,operations[1].signature),/ACCESS_DENIED/);
   const nobody=await saveDashboardRecipients(db,org,admin,{revision:3,handledRoles:[]});
   assert.deepEqual(await readDashboardRecipients(db,org),nobody);
-  assert.ok((await listAccountingAlerts(db,org,accountant,permissions)).rows.every(row=>row.kind==='DIRECTION'));
+  await assert.rejects(listAccountingAlerts(db,org,accountant,permissions),/ACCESS_DENIED/);
   await db.employee.update({where:{id:admin},data:{status:'SUSPENDED'}});
   await assert.rejects(saveDashboardRecipients(db,org,admin,{revision:2,handledRoles:['ADMIN','ACCOUNTANT']}),/ADMIN_REQUIRED/);
   assert.equal((await db.bankLedgerEntry.findUnique({where:{id:ledger.id}})).amount.toString(),'10');

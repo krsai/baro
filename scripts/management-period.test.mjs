@@ -15,6 +15,7 @@ function route(path,deps) {
 function condition(where,args) {
   return Object.entries(where||{}).map(([key,value])=>{
     if(key==='AND'||key==='OR')return '('+value.map(child=>condition(child,args)).join(key==='AND'?' AND ':' OR ')+')';
+    if(key==='expenseRequest')return '("expenseRequestId" IS NULL OR EXISTS (SELECT 1 FROM "ExpenseRequest" WHERE id="PartnerTransactionCost"."expenseRequestId" AND '+condition(value,args)+'))';
     const column='"'+key+'"';
     if(value===null)return column+' IS NULL';
     if(typeof value==='object')return '('+Object.entries(value).map(([op,input])=>{
@@ -33,8 +34,8 @@ async function fixture() {
     INSERT INTO "WorkLog" VALUES(1,1,10,'EMPLOYEE','2026-06-14',NULL,NULL),(2,1,10,'EMPLOYEE','2026-06-15',NULL,NULL),(3,1,11,'EMPLOYEE','2026-07-31',NULL,NULL),(4,1,11,'EMPLOYEE','2026-08-01',NULL,NULL),(5,1,NULL,'EMPLOYEE','2026-06-14',NULL,NULL),(6,1,NULL,'EMPLOYEE','2026-06-16',NULL,NULL),(7,2,20,'EMPLOYEE','2026-03-01',NULL,NULL);
     CREATE TABLE "PayrollSnapshot"(id INT,"orgId" INT,"factoryId" INT,month TEXT,data JSONB);
     INSERT INTO "PayrollSnapshot" VALUES(1,1,10,'2026-05','[]'),(2,1,10,'2026-06','[]'),(3,1,11,'2026-07','[]'),(4,1,11,'2026-08','[]');
-    CREATE TABLE "PartnerTransactionCost"(id INT,"orgId" INT,"transactionDate" TEXT);
-    INSERT INTO "PartnerTransactionCost" VALUES(1,1,'2026-06-14'),(2,1,'2026-06-15'),(3,2,'2026-06-16');
+    CREATE TABLE "ExpenseRequest"(id INT,"deletedAt" TIMESTAMP);CREATE TABLE "PartnerTransactionCost"(id INT,"orgId" INT,"transactionDate" TEXT,"expenseRequestId" INT);
+    INSERT INTO "PartnerTransactionCost" VALUES(1,1,'2026-06-14',NULL),(2,1,'2026-06-15',NULL),(3,2,'2026-06-16',NULL);
     CREATE TABLE "AttendanceEntry"(id INT,"orgId" INT,"factoryId" INT,"workDate" TEXT,"managementExcluded" BOOLEAN DEFAULT false);
     INSERT INTO "AttendanceEntry"(id,"orgId","factoryId","workDate") VALUES(1,1,10,'2026-06-14'),(2,1,10,'2026-06-15'),(3,1,11,'2026-07-31'),(4,1,11,'2026-08-01');`);
   const model=table=>({findMany:async({where})=>{const args=[];return(await db.query(`SELECT * FROM "${table}" WHERE ${condition(where,args)} ORDER BY id`,args)).rows;},findFirst:async({where})=>{const args=[];return(await db.query(`SELECT * FROM "${table}" WHERE ${condition(where,args)}`,args)).rows[0];}});

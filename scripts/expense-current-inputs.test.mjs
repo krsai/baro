@@ -1,3 +1,4 @@
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {randomUUID} from 'node:crypto';import {readFileSync} from 'node:fs';import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';import {expenseCodeForLine} from '../frontend/src/utils/expenseRequest.mjs';
 const require=createRequire(import.meta.url),{resolveExpenseCodeLink}=require('../backend/dist/services/expenseCodeLinkPolicy');
 test('current settings replace old requirements while preserving populated references and production identity',async()=>{
@@ -13,7 +14,7 @@ test('SQL guard validates latest required fields on real document edits without 
  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
  const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'),{saveExpenseEditor,loadExpenseEditorSource,expenseEditorForm}=require('../backend/dist/services/expenseRequestEditor');
  await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{requiredFields:['reference','origin']}});
- const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'DOC',origin:'Old origin',evidenceFile:'receipt.pdf'}}]}));
+ const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'DOC',origin:'Old origin',evidenceFile:'receipt.pdf'}}]})));
  const audits=await db.expenseRequestAudit.findMany({where:{requestId:doc.id}});
  await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{requiredFields:['reference','destination']}});
  const form=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));

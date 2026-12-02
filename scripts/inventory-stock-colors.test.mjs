@@ -12,6 +12,7 @@ const {registerCodeItemAttributeRoutes}=require('../backend/dist/services/codeIt
 test('definitions, palette stock colors, audited partial classification, retries and isolation',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  s.company=await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
   const unit=await db.expenseUnit.create({data:{code:'ITEMS',nameEn:'Each',nameKo:'개',nameVi:'Cái'}});
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});

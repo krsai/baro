@@ -1,3 +1,5 @@
+import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import {seedExpenseVariant} from './helpers/expense-variant-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,14 +11,15 @@ import {seedInventoryPurchase} from './helpers/inventory-purchase-fixture.mjs';
 const require=createRequire(import.meta.url),{registerMaterialItem,prepareMaterialSelection,registerMaterialItemRoutes}=require('../backend/dist/services/materialItems');
 const {registerInventoryMovementRoutes}=require('../backend/dist/services/inventoryMovements');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
-const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
+
 const {loadExpenseEditorSource,expenseEditorForm}=require('../backend/dist/services/expenseRequestEditor');
 const {readLedgerEdit}=require('../backend/dist/services/bankLedgerEdit');
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {saveCodeBase}=require('../backend/dist/services/codeBaseManagement');
 test('system units resolve during variant registration; new expenses require a real registered item',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  s.company=await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
   const {systemMaterialOptions,resolveSystemMaterialMaster}=require('../backend/dist/services/materialItems');
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
@@ -25,7 +28,7 @@ test('system units resolve during variant registration; new expenses require a r
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}},materialRevision:{increment:1}}});
   const [option]=await systemMaterialOptions(db,org);assert.ok(option.id.startsWith('system:'));assert.equal(await db.materialItem.count(),0);
   const selection=await seedExpenseVariant(db,s,option.id);
-  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{partnerOrgId:s.vendor.id,requestDate:'2026-11-20',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,...selection,unitId:unit.id,currency:'USD',quantity:'10',unitPrice:'1',vatRate:'0',details:{evidenceFile:'purchase.pdf'}}]}));
+  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-20',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,...selection,unitId:unit.id,currency:'USD',quantity:'10',unitPrice:'1',vatRate:'0',details:{evidenceFile:'purchase.pdf'}}]})));
   const cost=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:doc.id}});
   assert.ok(cost.materialItemId&&!cost.materialItemId.startsWith('system:'));assert.equal(cost.unitId,unit.id);assert.equal(await db.materialItem.count(),1);
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialRevision:{increment:1}}});
@@ -45,12 +48,13 @@ test('legacy exemption only applies while retaining the original code',async()=>
  await assert.rejects(prepareMaterialSelection({},1,code,{}, {transactionCodeId:1,materialItemId:null}),/MATERIAL_ITEM_REQUIRED/);
 });
 test('registered material identity and snapshots flow to expenses and direct bank entries; no stock is written',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const db=f.db;for(const [id,code,suffix] of [[1,'VAT','V'],[2,'ZERO','Z'],[3,'EXEMPT','E']])await db.taxTreatment.upsert({where:{id},create:{id,code,suffix,nameKo:code,nameEn:code,nameVi:code},update:{}});
   const s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const legacy=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'1',vatRate:'0',details:{evidenceFile:'legacy.pdf'}}]}));
+  s.company=await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
+  const legacy=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'1',vatRate:'0',details:{evidenceFile:'legacy.pdf'}}]})));
   const legacyBankBody={clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'1',purpose:'Legacy',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'legacy.pdf',counterparty:{kind:'PARTNER',id:s.vendor.id}};
-  const legacyBank=await postLedgerEntry(db,org,'admin@example.test',s.account.id,legacyBankBody);
+  const legacyBank=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,legacyBankBody);
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.upsert({where:{baseId_systemIndustryId:{baseId:base.id,systemIndustryId:base.serviceTypeId}},create:{baseId:base.id,systemIndustryId:base.serviceTypeId},update:{}});
   const industry=await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{materialManagement:true,materialManagementRevision:{increment:1}}});
@@ -61,7 +65,7 @@ test('registered material identity and snapshots flow to expenses and direct ban
   assert.equal((await db.partnerTransactionCost.findFirst({where:{expenseRequestId:legacy.id}})).materialItemId,null);
   const reviewer=await db.employee.create({data:{orgId:org,name:'Material reviewer',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
   const oldLedger=await readLedgerEdit(db,org,legacyBank.id);
-  const ledgerChange=await requestChangeApproval(db,org,actor,{menu:'BANK_LEDGER',operation:'UPDATE',reason:'Preserve old bank material identity',sourceKind:'ledger',sourceId:legacyBank.id,revision:oldLedger.revision,selection:{changeAdminEmployeeId:reviewer.id,step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},clientKey:randomUUID(),payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...legacyBankBody,clientKey:randomUUID(),entryKind:'BANK',accountId:s.account.id,purpose:'Legacy updated'}]}});
+  const ledgerChange=await requestChangeApproval(db,org,actor,{menu:'BANK_LEDGER',operation:'UPDATE',reason:'Preserve old bank material identity',sourceKind:'ledger',sourceId:legacyBank.id,revision:oldLedger.revision,selection:{changeAdminEmployeeId:reviewer.id,step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},clientKey:randomUUID(),payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...legacyBankBody,clientKey:randomUUID(),entryKind:'BANK',accountId:s.account.id,purpose:'Legacy updated'}]}});
   if(ledgerChange.status!=='APPROVED')for(const stage of ledgerChange.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,ledgerChange.id,{decision:'APPROVED'});
   assert.equal(await db.bankLedgerEntry.count({where:{orgId:org,revisesEntryId:legacyBank.id,materialItemId:null}}),1);
   const unit=await db.expenseUnit.create({data:{code:'TEST_UNIT',nameKo:'개',nameEn:'Each',nameVi:'Cái'}});
@@ -95,14 +99,14 @@ test('registered material identity and snapshots flow to expenses and direct ban
   await assert.rejects(create({...body,clientKey:randomUUID(),materialRevision:0}),/ACCOUNTING_INDUSTRY_CHANGED/);
   const expenseSelection=await seedExpenseVariant(db,s,item.id);
   const input=()=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-19',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,...expenseSelection,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'receipt.pdf'}}]});
-  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{...input(),items:[{...input().items[0],materialItemId:null,materialVariantId:null}]})),/MATERIAL_ITEM_REQUIRED/);
-  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,input()));
+  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{...input(),items:[{...input().items[0],materialItemId:null,materialVariantId:null}]}))),/MATERIAL_ITEM_REQUIRED/);
+  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,input())));
   const cost=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:doc.id}});
   assert.equal(cost.materialItemId,item.id);assert.equal(cost.unitId,unit.id);assert.equal(cost.itemOwnerOrgId,org);assert.equal(cost.details.height,undefined);assert.equal(cost.materialItemSnapshot.nameEn,base.nameEn);
   const form=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));assert.equal(form.items[0].materialItemId,item.id);assert.deepEqual(form.items[0].materialItemSnapshot,cost.materialItemSnapshot);
   const bank={clientKey:randomUUID(),transactionDate:'2026-11-19',direction:'OUT',amount:'10',purpose:'Material purchase',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'receipt.pdf',counterparty:{kind:'PARTNER',id:s.vendor.id},...expenseSelection};
-  const entry=await postLedgerEntry(db,org,'admin@example.test',s.account.id,bank);assert.equal(entry.materialItemId,item.id);assert.equal(entry.materialItemSnapshot.variantId,expenseSelection.materialVariantId);assert.equal(cost.materialItemSnapshot.variantId,expenseSelection.materialVariantId);
-  assert.equal((await postLedgerEntry(db,org,'admin@example.test',s.account.id,bank)).id,entry.id);
+  const entry=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,bank);assert.equal(entry.materialItemId,item.id);assert.equal(entry.materialItemSnapshot.variantId,expenseSelection.materialVariantId);assert.equal(cost.materialItemSnapshot.variantId,expenseSelection.materialVariantId);
+  assert.equal((await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,bank)).id,entry.id);
   await assert.rejects(db.$transaction(tx=>prepareMaterialSelection(tx,s.other.id,{...s.code,base:{materialSettings:{enabled:true}}},{materialItemId:item.id})),/INVALID_MATERIAL_ITEM/);
   await assert.rejects(db.materialItem.update({where:{id:item.id},data:{data:{nameEn:'FORGED'}}}),/immutable/);
   await assert.rejects(db.partnerTransactionCost.update({where:{id:cost.id},data:{materialItemSnapshot:{nameEn:'FORGED'}}}),/snapshot/);

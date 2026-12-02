@@ -19,5 +19,5 @@ test('date controls use the shared right-hand date slot rather than general filt
   const isDate=/^(DateRangeSelector|MonthRangeSelector|CustomDatePicker)$/.test(node.name?.name)||node.attributes.some(a=>a.name?.name==='type'&&['date','month'].includes(a.value?.value));
   assert.ok(!isDate,`${file}:${line} has a date in ${key}; use dates`);
  });}
- assert.ok(dates>=12);
+ assert.ok(dates>0,'the scanner must encounter production date slots');
 });

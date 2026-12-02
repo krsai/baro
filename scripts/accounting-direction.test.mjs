@@ -1,3 +1,5 @@
+import {postDocumentLedgerBatch} from './helpers/ready-evidence.mjs';
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -25,22 +27,22 @@ test('historical migration is unchanged and retains its original guards',async()
  }finally{await db.close();}
 });
 test('unusual directions save, are detected by the current basis, and retries preserve history',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
   const s=await seedChangeApproval(f.db),orgId=s.company.id,code=s.code.id;
   await f.db.transactionCodeBase.update({where:{id:s.code.baseId},data:{cashDirection:'IN'}});
   const row=direction=>({entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-04-02',direction,amount:'10',purpose:'Cash',remark:'Cash',accountingCodeId:code,evidenceType:'FILE',evidenceNumber:'REF',counterparty:{kind:'PARTNER',id:s.vendor.id}});
-  const failed={clientKey:randomUUID(),accountingCodeVersion:1,rows:[row('IN'),row('OUT')]};
-  await postLedgerBatch(f.db,orgId,'actor@test',failed);
+  const failed={documentVersion:1,schemaVersion:2,evidenceFiles:[s.ledgerEvidence],clientKey:randomUUID(),accountingCodeVersion:1,rows:[row('IN'),row('OUT')]};
+  await postDocumentLedgerBatch(f.db,s,orgId,s.people.admin.email,failed);
   assert.equal(await f.db.bankLedgerEntry.count(),2);
   const anomalies=await f.db.$queryRawUnsafe('SELECT * FROM \"AccountingDirectionAnomaly\" WHERE \"orgId\"=$1',orgId);assert.equal(anomalies.length,1);assert.equal(anomalies[0].actualDirection,'OUT');
-  const body={...failed,clientKey:randomUUID(),rows:[row('IN')]},saved=await postLedgerBatch(f.db,orgId,'actor@test',body);
+  const body={...failed,clientKey:randomUUID(),rows:[row('IN')]},saved=await postDocumentLedgerBatch(f.db,s,orgId,s.people.admin.email,body);
   await f.db.transactionCodeBase.update({where:{id:s.code.baseId},data:{cashDirection:'OUT'}});
-  assert.deepEqual(await postLedgerBatch(f.db,orgId,'actor@test',body),saved);
+  assert.deepEqual(await postDocumentLedgerBatch(f.db,s,orgId,s.people.admin.email,body),saved);
   assert.equal(await f.db.bankLedgerEntry.count(),3);
   assert.equal(accountingDirectionAnomaly({base:{cashDirection:'IN'}},'OUT'),true);
   assert.equal(accountingDirectionAnomaly({base:{cashDirection:'BOTH'}},'OUT'),false);
   await f.db.transactionCodeBase.update({where:{id:s.code.baseId},data:{cashDirection:'IN'}});
-  const expense=await f.db.$transaction(tx=>registerExpenseRequest(tx,orgId,s.people.admin.id,{partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:code,currency:'USD',unitPrice:'10',quantity:'1',vatRate:'0',details:{reference:'R1',evidenceFile:'file.pdf'}}]}),{timeout:30000});
+  const expense=await f.db.$transaction(tx=>registerExpenseRequest(tx,orgId,s.people.admin.id,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[{transactionCodeId:code,currency:'USD',unitPrice:'10',quantity:'1',vatRate:'0',details:{reference:'R1',evidenceFile:'file.pdf'}}]})),{timeout:30000});
   assert.ok(expense.id);const warnings=await f.db.$queryRawUnsafe('SELECT * FROM \"AccountingDirectionAnomaly\" WHERE \"orgId\"=$1 AND \"sourceKind\"=\'EXPENSE\'',orgId);assert.equal(warnings.length,1);
   assert.deepEqual(await f.db.$queryRawUnsafe('SELECT * FROM \"AccountingDirectionAnomaly\" WHERE \"orgId\"=$1',s.other.id),[]);
  }finally{await f.close();}

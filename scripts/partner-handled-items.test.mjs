@@ -1,3 +1,4 @@
+import {currentExpenseInput,postDocumentLedgerEntry,readyEvidence} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -8,7 +9,7 @@ const {handledItemAnomaly,accountingAlertKinds,accountingAlertCandidates}=requir
 const {saveHandledItems,readHandledItems,registerPartnerHandledItemRoutes}=require('../backend/dist/services/partnerHandledItems');
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
-const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
+
 const {acknowledgeAccountingAlert}=require('../backend/dist/services/accountingAlerts');
 const {registerPartnerEditorRoutes}=require('../backend/dist/services/partnerEditor');
 test('restriction is optional, per shared industry, base-ID based and distinguishes stale configuration',()=>{
@@ -26,7 +27,7 @@ test('restriction is optional, per shared industry, base-ID based and distinguis
  assert.deepEqual(accountingAlertKinds({...source,code:{base:{...source.code.base,industryLinks:[{systemIndustryId:1,industry:{code:'FUNDS'}}]}}},{classification:{industryIds:[1]}}),['DIRECTION'],'current financial exception leaves the direction check intact');
 });
 test('toggle and local item policy round trip, update existing expense/ledger alerts, preserve history and reject stale/foreign writes',async()=>{
- const f=await changeApprovalFixture();try{
+ const f=await changeApprovalFixture({registration:true});try{
  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id,base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}}),industryId=base.serviceTypeId;
  assert.equal((await db.settingServiceDefault.findUnique({where:{id:industryId}})).handledItemSelection,false);
  await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:industryId}});
@@ -36,8 +37,8 @@ test('toggle and local item policy round trip, update existing expense/ledger al
  const variant=await db.settingTransactionCodeDefault.create({data:{baseId:second.id,serviceTypeId:industryId,taxTreatmentId:s.code.taxTreatmentId,code:'MBTE',nameEn:'Mobilon',nameKo:'Mobilon',nameVi:'Mobilon'}});
  const code=await db.transactionCode.create({data:{ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:second.id,systemDefaultId:variant.id,taxTreatmentId:s.code.taxTreatmentId,code:'MBTE',nameEn:'Mobilon',nameKo:'Mobilon',nameVi:'Mobilon'}});
  const input=()=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-17',remark:'Handled item alert review',clientKey:crypto.randomUUID(),items:[{transactionCodeId:code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'DOC',evidenceFile:'proof.pdf'}}]});
- await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,input()));
- await postLedgerEntry(db,org,'admin@example.test',s.account.id,{clientKey:crypto.randomUUID(),transactionDate:'2026-11-17',direction:'OUT',amount:'10',remark:'Handled item payment review',accountingCodeId:code.id,evidenceType:'FILE',evidenceNumber:'DOC',counterparty:{kind:'PARTNER',id:s.vendor.id}});
+ await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,input())));
+ await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:crypto.randomUUID(),transactionDate:'2026-11-17',direction:'OUT',amount:'10',remark:'Handled item payment review',accountingCodeId:code.id,evidenceType:'FILE',evidenceNumber:'DOC',counterparty:{kind:'PARTNER',id:s.vendor.id}});
  const alerts=()=>accountingAlertCandidates(db,org,{expense:true,ledger:true,invoice:false});assert.equal((await alerts()).length,0);
  const beforeCosts=await db.partnerTransactionCost.findMany(),beforeLedger=await db.bankLedgerEntry.findMany();
  const routes=new Map(),app={get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)};

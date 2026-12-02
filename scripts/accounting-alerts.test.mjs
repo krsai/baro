@@ -1,3 +1,5 @@
+import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -7,7 +9,7 @@ import {isInternalFundsCode} from '../frontend/src/utils/accountingCode.mjs';
 const require=createRequire(import.meta.url);
 const {accountingAlertKinds,listAccountingAlerts,acknowledgeAccountingAlert,registerAccountingAlertRoutes,isFinancialAccountingCode}=require('../backend/dist/services/accountingAlerts');
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
-const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
+
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 const permissions={ledger:true,expense:true,invoice:true};
@@ -72,24 +74,27 @@ test('current financial links retain the exception in both helpers while directi
 });
 
 test('actual company-scoped sources, personal acknowledgement, current-state revisions, immutable ledger and active membership',async()=>{
- const f=await changeApprovalFixture(),db=f.db;try{
-  const s=await seedChangeApproval(db),org=s.company.id,base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
+ const f=await changeApprovalFixture({registration:true}),db=f.db;try{
+  const s=await seedChangeApproval(db),org=s.company.id;
+  const peer=await db.employee.create({data:{orgId:org,name:'Peer administrator',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
+  const peer2=await db.employee.create({data:{orgId:org,name:'Second administrator',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
+  const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.upsert({where:{baseId_systemIndustryId:{baseId:base.id,systemIndustryId:base.serviceTypeId}},create:{baseId:base.id,systemIndustryId:base.serviceTypeId},update:{}});
   await db.transactionCodeBase.update({where:{id:base.id},data:{cashDirection:'IN'}});
-  const row=await postLedgerEntry(db,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-05',direction:'OUT',amount:'10',remark:'Saved amount',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'Reference',counterparty:{kind:'PARTNER',id:s.vendor.id}});
-  await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,{partnerOrgId:s.vendor.id,requestDate:'2026-11-05',remark:'Insurance alert review',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'12',vatRate:'0',details:{reference:'ALERT-TEST',evidenceFile:'stored.pdf'}}]}),{timeout:30000});
+  const row=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-05',direction:'OUT',amount:'10',remark:'Saved amount',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'Reference',counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-05',remark:'Insurance alert review',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'12',vatRate:'0',details:{reference:'ALERT-TEST',evidenceFile:'stored.pdf'}}]})),{timeout:30000});
   const sourceIndustry=await db.settingServiceDefault.findUnique({where:{id:base.serviceTypeId}}),otherIndustry=await db.settingServiceDefault.create({data:{code:'ALERT_OTHER',nameEn:'Other industry',nameKo:'Other',nameVi:'Other',partnerRoleId:sourceIndustry.partnerRoleId,entryMode:'GENERAL'}});
   await db.$transaction(tx=>saveClassification(tx,org,s.vendor.id,s.people.admin.id,{revision:0,roleIds:[sourceIndustry.partnerRoleId],industryIds:[otherIndustry.id]}));
   const initial=await listAccountingAlerts(db,org,s.people.admin.id,permissions);assert.equal(initial.total,4);assert.ok(initial.rows.some(item=>item.sourceKind==='EXPENSE'&&item.kind==='PARTNER_INDUSTRY'));
   const request=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:row.id,payload:{},reason:'Duplicate',clientKey:randomUUID()});
-  const during=await listAccountingAlerts(db,org,s.people.senior.id,permissions);
+  const during=await listAccountingAlerts(db,org,peer.id,permissions);
   assert.ok(during.rows.filter(item=>item.sourceId===row.id).every(item=>item.pendingOperation==='DELETE'));
-  await assert.rejects(acknowledgeAccountingAlert(db,org,s.people.senior.id,permissions,during.rows.find(item=>item.sourceId===row.id).signature),/ACCOUNTING_ALERT_PENDING/,'a request opened after review cannot be acknowledged');
+  await assert.rejects(acknowledgeAccountingAlert(db,org,peer.id,permissions,during.rows.find(item=>item.sourceId===row.id).signature),/ACCOUNTING_ALERT_PENDING/,'a request opened after review cannot be acknowledged');
   assert.ok(during.rows.filter(item=>item.sourceKind==='EXPENSE').every(item=>item.pendingOperation===null));
   assert.ok(during.rows.every(item=>!('payload' in item)&&!('reason' in item)&&!('requestedByEmployeeId' in item)));
   assert.deepEqual(during.rows.map(item=>item.signature).sort(),initial.rows.map(item=>item.signature).sort());
   await decideChangeApproval(db,org,s.people.senior.id,request.id,{decision:'REJECTED',reason:'Keep original'});
-  assert.ok((await listAccountingAlerts(db,org,s.people.senior.id,permissions)).rows.every(item=>item.pendingOperation===null));
+  assert.ok((await listAccountingAlerts(db,org,peer.id,permissions)).rows.every(item=>item.pendingOperation===null));
   await assert.rejects(listAccountingAlerts(db,s.other.id,s.people.admin.id,permissions),/ACCESS_DENIED/);
   assert.ok((await listAccountingAlerts(db,org,s.people.admin.id,{ledger:true,expense:false})).rows.every(item=>item.sourceKind==='LEDGER'));
   const alert=initial.rows.find(item=>item.sourceId===row.id&&item.kind==='DIRECTION');
@@ -97,13 +102,13 @@ test('actual company-scoped sources, personal acknowledgement, current-state rev
   const legacyKey='ACCOUNTING_ALERT_ACK:'+org+':'+alert.signature;
   await db.systemSetting.create({data:{key:legacyKey,value:{signature:alert.signature,orgId:org,actorId:s.people.admin.id}}});
   assert.equal((await listAccountingAlerts(db,org,s.people.admin.id,permissions)).total,3,'the original signer keeps their own historical acknowledgement');
-  assert.equal((await listAccountingAlerts(db,org,s.people.senior.id,permissions)).total,4,'old company receipts do not hide other employees alerts');
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,4,'old company receipts do not hide other employees alerts');
   await acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,alert.signature);await acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,alert.signature);
   assert.equal((await listAccountingAlerts(db,org,s.people.admin.id,permissions)).total,3);
-  assert.equal((await listAccountingAlerts(db,org,s.people.senior.id,permissions)).total,4,'another employee must still review the alert');
-  await acknowledgeAccountingAlert(db,org,s.people.senior.id,permissions,alert.signature);
-  assert.equal((await listAccountingAlerts(db,org,s.people.senior.id,permissions)).total,3);
-  assert.equal((await listAccountingAlerts(db,org,s.people.junior.id,permissions)).total,4);
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,4,'another employee must still review the alert');
+  await acknowledgeAccountingAlert(db,org,peer.id,permissions,alert.signature);
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,3);
+  assert.equal((await listAccountingAlerts(db,org,peer2.id,permissions)).total,4);
   assert.equal(await db.systemSetting.count({where:{key:{startsWith:'ACCOUNTING_ALERT_ACK_USER:'+org+':'}}}),2);assert.ok(await db.systemSetting.findUnique({where:{key:legacyKey}}),'retain historical company receipt');
   await db.transactionCodeBase.update({where:{id:base.id},data:{cashDirection:'BOTH'}});assert.equal((await listAccountingAlerts(db,org,s.people.admin.id,permissions)).total,2);
   await assert.rejects(acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,alert.signature),/CHANGED/);
@@ -128,7 +133,7 @@ test('actual company-scoped sources, personal acknowledgement, current-state rev
   await db.transactionCodeBase.update({where:{id:base.id},data:{cashDirection:'IN'}});
   const financeAlerts=await listAccountingAlerts(db,org,s.people.admin.id,permissions);assert.ok(financeAlerts.total>0);assert.ok(financeAlerts.rows.some(alert=>alert.kind==='DIRECTION'));assert.ok(!financeAlerts.rows.some(alert=>alert.kind==='PARTNER_INDUSTRY'));
   await db.employee.update({where:{id:s.people.admin.id},data:{status:'SUSPENDED'}});await assert.rejects(acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,changed.rows[0].signature),/ACCESS_DENIED/);await assert.rejects(listAccountingAlerts(db,org,s.people.admin.id,permissions),/ACCESS_DENIED/);
-  const retained=await db.bankLedgerEntry.findUnique({where:{id:row.id}});assert.equal(retained.amount.toString(),'10');assert.equal(retained.voidedAt,null);assert.equal(retained.evidenceNumber,'Reference');
+  const retained=await db.bankLedgerEntry.findUnique({where:{id:row.id}});assert.equal(retained.amount.toString(),'10');assert.equal(retained.voidedAt,null);assert.equal(retained.evidenceNumber,s.ledgerEvidence.path);
   await db.employee.update({where:{id:s.people.junior.id},data:{orgRole:'OPERATOR'}});
   await assert.rejects(listAccountingAlerts(db,org,s.people.junior.id,permissions),/ACCESS_DENIED/);
   await assert.rejects(acknowledgeAccountingAlert(db,org,s.people.junior.id,permissions,changed.rows[0].signature),/ACCESS_DENIED/);

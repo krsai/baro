@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {readLedgerEdit}=require('../backend/dist/services/bankLedgerEdit');
@@ -26,13 +26,13 @@ test('document evidence preserves historical originals and accepts explicit loca
 });
 test('one approved ledger document owns multiple actual transactions and evidence files',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
- const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+ const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
  const bank=(extra={})=>({entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID(),...extra});
  const evidenceFiles=await Promise.all([readyEvidence(db,org,s.people.admin.id,'BANK_LEDGER'),readyEvidence(db,org,s.people.admin.id,'BANK_LEDGER')]);
  evidenceFiles.push({path:'C:/Evidence/local.pdf',reference:'LOCAL-1'});
  const payload={documentVersion:1,evidenceFiles,schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank(),bank({amount:'20'})]};
  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}};
- const request=await requestChangeApproval(db,org,s.people.admin.id,input);
+ const request=await requestChangeApproval(db,org,s.people.drafter.id,input);
  assert.equal(await db.bankLedgerDocument.count(),0);
  await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});
  const done=await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});
@@ -68,10 +68,10 @@ test('one approved ledger document owns multiple actual transactions and evidenc
 
 test('internal transfer mirrors share the document identity without becoming extra input rows',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
- const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
+ const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
  const target=await db.organizationBankAccount.create({data:{orgId:org,entityId:org,currencyId:s.currency.id,bankName:'Second Bank',accountNumber:'002',accountHolder:'Company',createdByEmployeeId:s.people.admin.id,updatedByEmployeeId:s.people.admin.id}});
  const payload={documentVersion:1,evidenceFiles:[],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'OUT',amount:'10',remark:'Transfer',purpose:'Transfer',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'ACCOUNT',id:target.id},clientKey:randomUUID()}]};
- const request=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
+ const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
  for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});
  const rows=await db.bankLedgerEntry.findMany({where:{orgId:org}});assert.equal(rows.length,2);assert.equal(rows[0].documentId,rows[1].documentId);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(await db.bankLedgerManagementNumber.count(),0);
  const mirror=rows.find(row=>row.internalTransferSourceId);assert.ok(mirror);

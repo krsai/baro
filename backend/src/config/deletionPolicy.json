@@ -102,6 +102,9 @@
   "ownedAuditRelationships": {
     "ShippingPort": [
       "ShippingPortChange"
+    ],
+    "InventoryVariant": [
+      "InventoryVariantEvent"
     ]
   }
 }

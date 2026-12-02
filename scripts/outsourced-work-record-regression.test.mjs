@@ -1,3 +1,4 @@
+import {readServerSource} from './helpers/server-source.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ const [
 ] = await Promise.all([
   readFile(new URL('../backend/prisma/schema.prisma', import.meta.url), 'utf8'),
   readFile(new URL('../backend/migration_fix.sql', import.meta.url), 'utf8'),
-  readFile(new URL('../backend/src/index.ts', import.meta.url), 'utf8'),
+  readServerSource(),
   readFile(new URL('../backend/src/payroll/payroll.service.ts', import.meta.url), 'utf8'),
   readFile(new URL('../backend/src/work-records/workRecord.shared.ts', import.meta.url), 'utf8'),
   readFile(new URL('../frontend/src/pages/App/work/WorkDetail.jsx', import.meta.url), 'utf8'),
@@ -100,8 +101,8 @@ test('outsourcing services use owner-scoped foreign keys and support multiple se
   const settingsRoutes = readFileSync('backend/src/services/transactionSettingRoutes.ts', 'utf8');
   assert.match(settingsRoutes, /'\/outsourcing-service-types'/);
   assert.match(settingsRoutes, /app\.get\(localPath/);
-  assert.match(partnerDialog, /serviceTypeIds/);
-  assert.match(partnerPage, /partner\.serviceTypes/);
+  assert.match(partnerDialog, /PartnerClassificationFields/);
+  assert.match(partnerPage, /classificationSummary/);
 });
 
 test('WorkDetail supports a recordKind prop that gates the worker/vendor picker', () => {
@@ -122,7 +123,7 @@ test('outsourcing-record routes and menu entry are registered', () => {
   assert.match(router, /path: 'outsourcing-record'/);
   assert.match(router, /path: 'outsourcing-record\/new'/);
   assert.match(router, /path: 'outsourcing-record\/:workLogId'/);
-  assert.match(router, /recordKind="OUTSOURCING"/);
+  assert.match(router, /<OutsourcingRecordList/);
   assert.match(layout, /menu\.outsourcingRecord/);
   assert.match(layout, /path: '\/outsourcing-record'/);
 });
@@ -136,7 +137,7 @@ test('OUTSOURCING_RECORD is its own access-control feature, independent of WORK_
 
 test('sales partner screen lists both localized partner types and exposes history', () => {
   assert.match(partnerPage, /title=\{pageTitle\}/);
-  assert.match(partnerPage, /getBusinessPartnerTypeLabel/);
+  assert.match(partnerPage, /classificationSummary/);
   assert.match(partnerPage, /record\.unitPrice/);
   assert.match(partnerPage, /record\.quantity/);
   assert.match(partnerDialog, /contactName/);

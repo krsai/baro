@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {setPayrollManagement}=require('../backend/dist/services/payrollManagement');
 const {searchPayrollEvidence,validatePayrollEvidence}=require('../backend/dist/services/payrollPayables');
@@ -16,7 +16,7 @@ function payrollServices(db){
 }
 test('monthly exclusion preserves wages, scope and audit; restores AP and evidence; blocks stale and paid sources',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin;
+  const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id,actor=s.people.admin;
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
   const factory=await db.factory.create({data:{orgId:org,name:'Payroll factory'}}),services=payrollServices(db);
   const data=[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100},{workerId:s.people.senior.id,currencyCode:'USD',netSalary:60}];
@@ -34,7 +34,7 @@ test('monthly exclusion preserves wages, scope and audit; restores AP and eviden
   assert.equal(payableTotal(await overview()),320);
   const item=await db.payrollPayableItem.findFirst({where:{document:{snapshotId:before.id},employeeId:s.people.junior.id}});
   const row={entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'40',remark:'October salary',accountingCodeId:s.code.id,evidenceType:'PAYROLL',payrollItemId:item.id,counterparty:{kind:'EMPLOYEE',id:item.employeeId}};
-  const batchKey=randomUUID(),pending=await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[row]}});
+  const batchKey=randomUUID(),pending=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[row]}});
   await assert.rejects(toggle({...input,snapshotRevision:before.revision+1}),/PAYROLL_MANAGEMENT_CHANGED/);
   await assert.rejects(setPayrollManagement(db,s.other.id,actor.id,before.month,factory.id,input),/PAYROLL_PAYABLE_ACCESS_DENIED/);
   assert.equal((await evidence()).documents.length,2);
@@ -72,7 +72,7 @@ test('monthly exclusion preserves wages, scope and audit; restores AP and eviden
 
 test('exclusion survives unlock and relock without changing wages; factory and actor boundaries apply',async()=>{
  const f=await changeApprovalFixture();try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin;
+  const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id,actor=s.people.admin;
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
   const factory=await db.factory.create({data:{orgId:org,name:'Monthly exclusion'}}),otherFactory=await db.factory.create({data:{orgId:s.other.id,name:'Other factory'}});
   const data=[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100}],month='2026-10';

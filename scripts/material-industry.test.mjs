@@ -25,7 +25,8 @@ test('industry switch updates linked defaults, covers future links and N:M union
   assert.equal((await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings.enabled,true,'another material industry retains eligibility');
   await toggle(second.id,false,1);assert.equal((await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings.enabled,false);
   await toggle(first.id,true,2);
-  const fresh=await db.$transaction(tx=>saveCodeBase(tx,{code:'NEW',nameEn:'New',nameKo:'신규',nameVi:'Mới',industryIds:[first.id],taxTreatmentIds:[1,2,3]}));
+  const unit=await db.expenseUnit.create({data:{code:'TEST_UNIT',nameEn:'Each',nameKo:'Each',nameVi:'Each'}});
+  const fresh=await db.$transaction(tx=>saveCodeBase(tx,{materialUnitId:unit.id,code:'NEW',nameEn:'New',nameKo:'신규',nameVi:'Mới',industryIds:[first.id],taxTreatmentIds:[1,2,3]}));
   assert.equal(fresh.materialSettings.enabled,true,'future code inherits industry material eligibility');
   current=await db.transactionCodeBase.findUnique({where:{id:base.id}});
   const moved=await db.$transaction(tx=>saveCodeBase(tx,{...current,industryIds:[second.id],industryRevision:current.industryRevision},current.id));

@@ -118,7 +118,7 @@ function deletion({ assigned = false, historical = false, stale = false, failCar
       assert.equal(db, tx); assert.deepEqual(ids, [8, 7]); if (failCards) throw Error('card failure');
     },
   });
-  return { run: () => handler({ params: { orderId: 'a' } }, { status: () => ({ send() {} }) }),
+  return { run: () => handler({ params: { orderId: 'a' } }, { locals:{}, status: () => ({ send() {} }) }),
     state: () => ({ committed, deleted }) };
 }
 

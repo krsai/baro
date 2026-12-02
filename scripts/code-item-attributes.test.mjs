@@ -1,3 +1,4 @@
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -67,7 +68,7 @@ test('code defaults, company overrides, local types, real customer FKs and expen
  const customer=await db.organization.create({data:{name:'THE SAN',code:'THES',type:'BRAND'}});
  await db.orgRelationship.create({data:{manufacturerOrgId:org,brandOrgId:customer.id}});
  const input=(attributes={})=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-17',clientKey:crypto.randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'LABEL',evidenceFile:'proof.pdf'},...attributes}]});
- const register=body=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,body),{timeout:30000});
+ const register=body=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,body)),{timeout:30000});
  const legacy=await register(input()),before=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:legacy.id}});
  const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
  await db.$transaction(tx=>saveCodeBase(tx,{...base,orderInput:'HIDDEN',attributeInputs:modes,industryIds:[base.serviceTypeId],industryRevision:base.industryRevision},base.id));

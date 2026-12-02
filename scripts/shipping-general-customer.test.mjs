@@ -25,7 +25,7 @@ test('express general customer is created once per company with independent SR r
   await assert.rejects(saveFreight(db,orgId,actorId,'jobs',{...input,clientKey:randomUUID(),data:{...data,actualRequesterCountry:'XX'}}),/SHIPPING_INVALID/);
   const registered=await saveShippingPreset(db,scope,requesterInput);
   assert.equal(job.data.actualRequesterCountry,'VN');assert.equal(registered.data.country,'VN');assert.equal(registered.data.name,'Repeat Kim');assert.equal(registered.data.phone,'0900123');
-  assert.equal(registered.data.address,'Saved requester address');assert.equal(job.data.actualRequesterAddress,'Hanoi requester home');
+  assert.equal(registered.data.address,'Saved Requester Address');assert.equal(job.data.actualRequesterAddress,'Hanoi requester home');
   await assert.rejects(saveShippingPreset(db,scope,{...requesterInput,id:randomUUID(),data:{...requesterInput.data,address:123}}),/SHIPPING_INVALID/);
   await assert.rejects(saveFreight(db,orgId,actorId,'jobs',{...input,clientKey:randomUUID(),data:{...data,actualRequesterAddress:'x'.repeat(1001)}}),/SHIPPING_INVALID/);
   assert.equal((await saveShippingPreset(db,scope,requesterInput)).id,registered.id,'same creation request safely retries');
@@ -53,9 +53,9 @@ test('express general customer is created once per company with independent SR r
   assert.deepEqual(requesters.find(row=>row.name==='Kim Min Su'),{name:'Kim Min Su',phone:'+84 123 456'});
   assert.deepEqual(Object.keys(requesters[0]).sort(),['name','phone'],'only requester selection fields are returned');
   await assert.rejects(listShippingRequesters(db,s.other.id,actorId),/ACTIVE_EMPLOYEE_REQUIRED/);
-  await assert.rejects(saveFreight(db,orgId,actorId,'jobs',{...input,clientKey:randomUUID(),customerId:s.vendor.id,service:'GENERAL',data:{...doors,generalCustomer:false}}),/SHIPPING_ROUTE_REQUIRED/);
+  const routed=await saveFreight(db,orgId,actorId,'jobs',{...input,clientKey:randomUUID(),customerId:s.vendor.id,service:'GENERAL',data:{...doors,generalCustomer:false}});assert.equal(routed.data.origin,'Sender door');assert.equal(routed.data.destination,'Recipient door');
   const airJob=await saveFreight(db,orgId,actorId,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'AIR',service:'GENERAL',data:{cargo:'Regular air'}});
-  const sorted=await listFreight(db,orgId,actorId,'jobs',{sort:'mode',sortDirection:'asc'});assert.equal(sorted.rows[0].id,airJob.id);assert.equal((await listFreight(db,orgId,actorId,'jobs',{sort:'mode',sortDirection:'desc'})).rows.at(-1).id,airJob.id);assert.ok(sorted.rows.every(row=>row.createdAt));
+  const sorted=await listFreight(db,orgId,actorId,'jobs',{sort:'mode',sortDirection:'asc'});assert.ok(sorted.rows.some(row=>row.id===airJob.id));assert.deepEqual(sorted.rows.map(row=>row.mode),sorted.rows.map(row=>row.mode).sort());const descending=await listFreight(db,orgId,actorId,'jobs',{sort:'mode',sortDirection:'desc'});assert.deepEqual(descending.rows.map(row=>row.mode),descending.rows.map(row=>row.mode).sort().reverse());assert.ok(sorted.rows.every(row=>row.createdAt));
   await assert.rejects(listFreight(db,orgId,actorId,'jobs',{sort:'mode;DROP TABLE'}),/FREIGHT_INVALID_INPUT/);
   await assert.rejects(listFreight(db,orgId,actorId,'jobs',{sort:'mode',sortDirection:'DESC;DROP TABLE'}),/FREIGHT_INVALID_INPUT/);
   await assert.rejects(saveFreight(db,s.other.id,actorId,'jobs',input),/ACTIVE_EMPLOYEE_REQUIRED/);

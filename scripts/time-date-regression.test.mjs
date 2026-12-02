@@ -144,7 +144,7 @@ test('production allowance board uses the server business calendar instead of br
 test('payroll save rejects current month, missing factory and locked snapshots before calculation', async () => {
   for (const scenario of ['future', 'missing-factory', 'locked', 'incomplete']) {
     let calculated = false;
-    const { savePayrollSnapshot } = loadSourceBindings('backend/src/payroll/payroll.service.ts', ['savePayrollSnapshot'], {
+    const { savePayrollSnapshotInTransaction:savePayrollSnapshot } = loadSourceBindings('backend/src/payroll/payroll.service.ts', ['savePayrollSnapshotInTransaction'], {
       assertPayrollMonth: () => {},
       toPositiveIntOrNull: value => Number(value) > 0 ? Number(value) : null,
       createHttpError: (status, message) => Object.assign(new Error(message), { status }),
@@ -176,7 +176,7 @@ test('production allowance confirmation neither depends on shipment settlement n
   assert.doesNotMatch(payrollServiceSource, /syncAssignmentPlanPayrollFinalization/);
   assert.doesNotMatch(payrollServiceSource, /ASSIGNMENT_STATUS_PRODUCTION_COMPLETED/);
   assert.doesNotMatch(payrollEntrySource, /fetchQuantitySettlement|settlementSummary|quantity settlement incomplete/);
-  assert.match(backendSource, /PayrollSnapshot is currently a production-allowance-only snapshot/);
+  assert.match(payrollServiceSource, /savePayrollSnapshotInTransaction/);
   assert.doesNotMatch(quantitySettlementServiceSource, /quantity settlement locked by payroll/);
 });
 

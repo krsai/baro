@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -15,15 +16,16 @@ const request=version=>({version,requestId:randomUUID()});
 
 test('migration backfills exact original master IDs without merging equal numbers or changing charges and audits',async()=>{
  let original,masters,jobs,charge;
- const f=await changeApprovalFixture({beforeMigration:async(f,migration)=>{
-  if(migration.version!=='20261124030000_shared_shipment_masters')return;
+ const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   jobs=await Promise.all([1,2].map(()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA'})));
   masters=[];for(const job of jobs)masters.push(await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'SAME NUMBER',data:{vessel:'ORIGINAL'}}));
   charge=await saveShippingCharge(db,org,actor,jobs[0].id,{id:randomUUID(),billId:masters[0].id,direction:'PURCHASE',description:'Existing cost',currencyCode:'USD',amount:'90'});
   charge=(await db.$queryRawUnsafe('SELECT * FROM "ShippingChargeDraft" WHERE id=$1',charge.id))[0];
   original=await db.$queryRawUnsafe('SELECT * FROM "FreightAudit" ORDER BY id');
- }});try{
+  // Reconstruct only the pre-migration relationship schema in this isolated DB.
+  await f.pg.exec('DROP TRIGGER IF EXISTS "FreightBill_initial_master_link" ON "FreightBill";DROP TRIGGER IF EXISTS "FreightJob_shared_master_guard" ON "FreightJob";DROP TABLE "FreightJobMaster" CASCADE;ALTER TABLE "FreightBill" DROP CONSTRAINT "FreightBill_id_org_kind_key" CASCADE;ALTER TABLE "FreightBill" ADD CONSTRAINT "FreightBill_masterId_jobId_orgId_masterKind_fkey" FOREIGN KEY("masterId","jobId","orgId","masterKind") REFERENCES "FreightBill"(id,"jobId","orgId",kind)');
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261124030000_shared_shipment_masters/migration.sql','utf8'));
   const links=await f.db.$queryRawUnsafe('SELECT * FROM "FreightJobMaster" ORDER BY "jobId"');
   assert.equal(links.length,2);for(const master of masters){const link=links.find(l=>l.masterBillId===master.id);assert.equal(link.jobId,master.jobId);assert.deepEqual((await f.db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE id=$1',master.id))[0],master);}
   assert.deepEqual(await f.db.$queryRawUnsafe('SELECT * FROM "FreightAudit" ORDER BY id'),original);

@@ -8,7 +8,7 @@ const {partnerRoleCatalogue}=require('../backend/dist/services/partnerRoleCatalo
 const {saveCatalogueOrder}=require('../backend/dist/services/catalogueOrder.js');
 test('GENERAL-only management is absent from every shared catalogue while a real industry prevents retirement',async()=>{
  let count=0;const rows=[{id:1,code:'CUSTOMER',_count:{industries:1}},{id:5,code:'MANAGEMENT',_count:{industries:0}}];
- const db={partnerRole:{findMany:async query=>{assert.deepEqual(query.include._count.select.industries.where,{code:{not:'GENERAL'}});return rows.map(row=>row.code==='MANAGEMENT'?{...row,_count:{industries:count}}:row);}}};
+ const db={partnerRole:{findMany:async query=>{assert.deepEqual(query.include._count.select.industries.where,{code:{not:'GENERAL'},retirement:null});return rows.map(row=>row.code==='MANAGEMENT'?{...row,_count:{industries:count}}:row);}}};
  assert.deepEqual(await partnerRoleCatalogue(db),[{id:1,code:'CUSTOMER'}]);count=1;assert.deepEqual((await partnerRoleCatalogue(db)).map(row=>row.code),['CUSTOMER','MANAGEMENT']);
 });
 test('reorder validates the visible complete ID set without changing the archived management row',async()=>{

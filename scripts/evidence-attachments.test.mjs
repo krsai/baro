@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {ledgerReferenceRows} from '../frontend/src/utils/ledgerReferences.mjs';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {evidenceStorageConfig,evidenceUploadInput,uploadEvidence,webdavEvidenceStore,attachmentPath}=require('../backend/dist/services/evidenceStorage');
 const {validateAttachmentEvidence,evidenceAttachmentActor,registerEvidenceAttachmentRoutes}=require('../backend/dist/services/evidenceAttachments');
@@ -46,9 +46,9 @@ test('NAS evidence routes fail closed for inactive employees, company roles and 
 });
 test('company attachments retain original names, retry safely, link actual document FKs and preserve approval history',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
- const db=f.db,s=await seedChangeApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.junior.id,purpose:'EXPENSE'},env=envFor(org),first=input(),objects=new Map();let writes=0;
+ const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.junior.id,purpose:'EXPENSE'},env=envFor(org),first=input(),objects=new Map();let writes=0;
  const store=()=>({write:async(key,data)=>{writes++;objects.set(key,data);},read:async key=>objects.get(key)});
- await assert.rejects(uploadEvidence(db,scope,first,store,{}),/EVIDENCE_STORAGE_NOT_CONFIGURED/);assert.equal(await db.evidenceAttachment.count(),0);
+ await assert.rejects(uploadEvidence(db,scope,first,store,{}),/EVIDENCE_STORAGE_NOT_CONFIGURED/);assert.equal(await db.evidenceAttachment.count(),2);
  const evidence=await uploadEvidence(db,scope,first,store,env);assert.equal(evidence.path,attachmentPath(first.clientKey,first.fileName));
  const routes=new Map(),gates={requireOrgRole:async()=>({organization:s.company}),actorId:()=>s.people.junior.id,canAccess:async()=>true};
  registerEvidenceAttachmentRoutes({get:(path,fn)=>routes.set('GET '+path,fn),post:(path,fn)=>routes.set('POST '+path,fn)},db,gates);
@@ -81,7 +81,7 @@ test('company attachments retain original names, retry safely, link actual docum
  await assert.rejects(db.evidenceAttachmentLink.delete({where:{id:link.id}}),/EVIDENCE_LINK_IMMUTABLE/);
  const bank=await uploadEvidence(db,{...scope,purpose:'BANK_LEDGER'},input(),store,env);
  const payload={documentVersion:1,evidenceFiles:[bank],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()}]};
- const request=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
+ const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
  assert.equal(await db.evidenceAttachmentLink.count({where:{changeRequestId:request.id}}),1);
  for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});
  const ledger=await db.bankLedgerDocument.findFirst({where:{orgId:org}});assert.equal(await db.evidenceAttachmentLink.count({where:{ledgerDocumentId:ledger.id}}),1);assert.deepEqual(ledger.evidenceFiles,[bank]);

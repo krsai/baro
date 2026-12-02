@@ -1,3 +1,4 @@
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -12,7 +13,7 @@ test('material owner uses an independent FK, accepts self and actual partners, r
  const f=await changeApprovalFixture();try{
   const {db}=f,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id;
   const input=extra=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:crypto.randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'MAIN',evidenceFile:'proof.pdf'},...extra}]});
-  const register=body=>db.$transaction(tx=>registerExpenseRequest(tx,orgId,actorId,body),{timeout:30000});
+  const register=body=>db.$transaction(tx=>registerExpenseRequest(tx,orgId,actorId,currentExpenseInput(s,body)),{timeout:30000});
   const customer=await db.organization.create({data:{name:'LEGACY CUSTOMER',type:'BRAND'}});
   await db.orgRelationship.create({data:{manufacturerOrgId:orgId,brandOrgId:customer.id}});
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{attributeInputs:{customer:'OPTIONAL'}}});

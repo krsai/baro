@@ -22,7 +22,8 @@ test('dynamic workspace tab titles are recalculated for the current language', (
 test('seconds use the selected Korean, English, or Vietnamese unit', () => {
   assert.match(processTime, /languageCode === 'vi'\) return ' giây'/);
   assert.match(processTime, /languageCode === 'en'\) return ' sec'/);
-  assert.match(workDetail, /formatSeconds\(ctSeconds, languageCode\)/);
+  assert.match(workDetail, /formatCount\(ctSeconds\)\} sec\/pcs/);
+  assert.match(workDetail, /formatCount\(totalCtSeconds\)\} sec/);
   assert.match(styleProcess, /formatSeconds\(totalPT, languageCode\)/);
   assert.match(styleMatrix, /\(giây\)/);
 });

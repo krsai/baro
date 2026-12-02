@@ -1,8 +1,9 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const read = (path) => path==='backend/src/index.ts'?readServerSource():readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('WorkRecord canonical relations are required and cross-org constrained', async () => {
   const schema = await read('backend/prisma/schema.prisma');
@@ -97,9 +98,11 @@ test('runtime migration has balanced PostgreSQL dollar-quoted blocks', async () 
 test('factory deletion never detaches WorkRecords and the line router is removed', async () => {
   const source = await read('backend/src/factories/factory.routes.ts');
   assert.doesNotMatch(source, /data:\s*\{\s*assignmentPlanId:\s*null/);
-  assert.match(source, /workRecord\.count/);
-  assert.match(source, /createHttpError\(409/);
-  assert.match(source, /factoryId: existing\.id/);
+  assert.match(source, /changeFactoryLifecycle/);
+  const lifecycle = await read('backend/src/factories/factoryLifecycle.ts');
+  assert.match(lifecycle, /baro_factory_usage/);
+  assert.match(lifecycle, /FACTORY_IN_USE/);
+  assert.doesNotMatch(lifecycle, /workRecord\.(?:deleteMany|updateMany)/);
 });
 
 test('dashboard order KPI uses the WorkOrder FK only', async () => {
@@ -114,10 +117,7 @@ test('dashboard order KPI uses the WorkOrder FK only', async () => {
 
 test('WorkRecord normalization loads customer-owned Styles by canonical PK', async () => {
   const backend = await read('backend/src/index.ts');
-  const start = backend.indexOf('const resolveWorkRecordCanonicalStyleRefs = async (');
-  const end = backend.indexOf('const resolveAssignmentPlanStyleMetaById', start);
-  assert.ok(start >= 0 && end > start);
-  const helper = backend.slice(start, end);
+  const helper=serverDeclaration('resolveWorkRecordCanonicalStyleRefs');
   assert.match(helper, /prisma\.style\.findMany\(\{\s*where: \{ id: \{ in: styleIds \} \}/);
   assert.doesNotMatch(helper, /prisma\.style\.findMany\(\{[\s\S]{0,160}orgId/);
   assert.doesNotMatch(helper, /linkedStyle\?\.(?:code|name) \?\? record\?\.style/);

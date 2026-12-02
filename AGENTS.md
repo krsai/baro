@@ -14,6 +14,9 @@
 
 ## 현재 구현 구조와 유지할 기준
 
+- 입출금 문서의 결재 후 저장과 재시도 해시는 선택한 자재 `materialItemId`·`materialVariantId`·`materialVariantRevision`을 함께 전달한다. 실제 회사/품목 FK·현재 revision·불변 원장 snapshot을 검사하며 정규화 과정에서 세부 품목을 버리지 않는다. 자재 정의의 자체 `InventoryVariantEvent`만 관리 감사로 분류하고 실제 재고·입출고·금융 참조와 기존 `RecordUsage`는 삭제를 계속 막는다. `20261202030000_inventory_variant_audit_ownership`은 공통 migration·preflight·시작 검사에 등록하며 기존 감사·사용 영수증을 지우지 않는다. 검증은 `expense-material-payment.test.mjs`·`inventory-variant-management.test.mjs`다.
+- 구형 `production-invoice-numbers`의 번호 변경은 DB 접근 전에 `LEGACY_INVOICE_RENUMBER_RETIRED`로 차단한다. 읽기 전용 과거 번호 검사는 유지하며 기존 관리번호 전환은 아래 전용 실행기만 사용한다. 발행 snapshot을 바꾸는 구형 절차를 되살리지 않는다.
+
 - 공통 API는 취소 신호의 문자열·사용자 지정 Error·AbortError를 같은 499 취소 응답으로 처리하고 원래 reason을 보존한다. 이미 취소된 요청은 세션 조회·통신·캐시 반환을 시작하지 않으며 실제 네트워크 실패는 취소로 바꾸지 않는다. 저장 오류는 `requestFailure.isDefinitiveRequestError`로 판정한다. 408·499·통신 오류·5xx는 저장 결과 미확인으로 남기고 원래 nonce·본문·첨부·revision과 편집 잠금을 보존하며 동일 요청으로 재시도한다. 기존 회사/사용자 세대·인증 갱신 보호를 유지한다. 검증은 `test:api-cache-races`·`test:mutation-recovery`다.
 - SYSTEM 항만의 `ShippingPortChange`는 해당 항만 자체의 불변 관리 감사이며 다른 운송 업무 사용과 구분한다. 자체 감사 연결만 `baro_delete_owned`에서 분류하고 실제 FreightJob FK와 기존 `RecordUsage`는 그대로 삭제를 막는다. 감사 원문·기존 사용 이력을 지우거나 재분류하지 않는다. 목록·명시적 정리 도구의 사용 표시는 현재 운송 FK와 영속 사용 이력을 함께 읽으며 조회/정리 미리보기는 읽기 전용이다. `20261202020000_shipping_port_audit_ownership`은 공통 실행기·Railway preflight·시작 검사에 등록하고 미사용 항만의 삭제/복원 감사·재시도·멱등 migration·롤백을 검증한다. 검증은 `system-shipping-ports.test.mjs`다.
 - 프런트 정적 서버는 잘못된 URL/인코딩을 400으로 격리하고 정상 요청 처리를 계속한다. 경로는 구분자 경계와 실제 경로로 확인하여 인접 폴더·심볼릭 링크를 통한 외부 파일 조회를 차단한다. 빌드 시 현재 자산의 Brotli/gzip을 `.compressed`에 준비하고 Accept-Encoding 품질·제외 조건에 따라 전송한다. 원본보다 오래된 압축본은 사용하지 않으며 압축본 직접 접근을 차단한다. 이전 배포 보존 자산의 원본 fallback·무결성 검사와 SPA/HTML/해시 자산 캐시 계약은 유지한다. 검증은 `test:frontend-server`다.

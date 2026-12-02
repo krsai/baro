@@ -60,7 +60,7 @@ async function fixture(legacyCode = 'OLD_CODE') {
     CREATE TABLE "ExpenseRequest"(id INT,"orgId" INT,"deletedAt" TIMESTAMP);
     CREATE TABLE "IndustryRetirement"("systemIndustryId" INT PRIMARY KEY);
     CREATE TABLE "BankLedgerEntry"(id TEXT,"orgId" INT,"accountingCodeId" INT,"voidedAt" TIMESTAMP);
-    CREATE TABLE "BankLedgerSettlementLine"("orgId" INT,"entryId" TEXT,"accountingCodeId" INT); CREATE TABLE "Invoice"(id TEXT,"sellerOrgId" INT,status TEXT,"deletedAt" TIMESTAMP,"cancelledAt" TIMESTAMP);CREATE TABLE "InvoiceGeneralLine"("invoiceId" TEXT,"sellerOrgId" INT,"transactionCodeId" INT);`);
+    CREATE TABLE "BankLedgerSettlementLine"("orgId" INT,"entryId" TEXT,"accountingCodeId" INT); CREATE TABLE "Invoice"(id TEXT,"sellerOrgId" INT,"transactionCodeId" INT,status TEXT,"deletedAt" TIMESTAMP,"cancelledAt" TIMESTAMP);CREATE TABLE "InvoiceGeneralLine"("invoiceId" TEXT,"sellerOrgId" INT,"transactionCodeId" INT);`);
   return db;
 }
 

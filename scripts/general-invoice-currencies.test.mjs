@@ -54,11 +54,13 @@ test('mixed invoice preserves one number, independent debts, currency-scoped rec
   assert.deepEqual(balance.currencyBalances.map(row=>[row.currencyCode,row.balanceAmount]),[['USD','1.2500'],['VND','2000.0000']]);
   const report=outstandingReport(family.map(row=>({...row,buyer:{name:'Buyer'}})),[],[]);
   assert.ok(JSON.stringify(report).includes('USD'));assert.ok(JSON.stringify(report).includes('VND'));assert.ok(!JSON.stringify(report).includes('MIX'));
-  const revision=await createInvoiceRevisionDraft(db,org,'actor',invoice.id,{clientKey:randomUUID(),reason:'Correct prices'});assert.deepEqual(revision.content.lines.map(row=>row.currencyCode),['USD','VND']);
+  await assert.rejects(createInvoiceRevisionDraft(db,org,'actor',invoice.id,{clientKey:randomUUID(),reason:'Correct paid prices'}),/INVOICE_DELETE_PAYMENT_LINKED/);
+  const unpaidDraft=await saveInvoiceDraft(db,org,'actor',{...body,clientKey:randomUUID()}),unpaid=await issueInvoiceDraft(db,org,'actor',unpaidDraft.id,unpaidDraft.revision);
+  const revision=await createInvoiceRevisionDraft(db,org,'actor',unpaid.id,{clientKey:randomUUID(),reason:'Correct prices'});assert.deepEqual(revision.content.lines.map(row=>row.currencyCode),['USD','VND']);
   const changed=await saveInvoiceDraft(db,org,'actor',{...revision.content,buyerOrgId:s.vendor.id,clientKey:revision.clientKey,revision:revision.revision,lines:revision.content.lines.map(row=>row.currencyCode==='USD'?{...row,unitPrice:'2'}:row)},revision.id);
   const revised=await issueInvoiceDraft(db,org,'actor',changed.id,changed.revision);
-  assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'USD',search:revised.invoiceNumber})).documents[0].remaining,'2.25');
-  assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'VND',search:revised.invoiceNumber})).documents[0].remaining,'1500');
+  assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'USD',search:revised.invoiceNumber})).documents[0].remaining,'4.00');
+  assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'VND',search:revised.invoiceNumber})).documents[0].remaining,'3000');
   for(const lang of ['ko','en','vi']){const html=buildIssuedInvoicePrintHtml(invoice,lang);assert.match(html,/USD/);assert.match(html,/VND/);assert.doesNotMatch(html,/>MIX</);}
   const sql=readFileSync('backend/prisma/migrations/20261125040000_general_invoice_currencies/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
   assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).invoiceNumber,invoice.invoiceNumber);

@@ -334,7 +334,8 @@
     "test:frontend-server": "node --test scripts/frontend-server.test.mjs",
     "test:legacy-cost-access": "npm --prefix backend run build && node --test scripts/industry-menu-policy.test.mjs scripts/legacy-cost-route.test.mjs",
     "test:frontend-bundle": "npm --prefix frontend run build && node scripts/frontend-bundle-browser.test.mjs",
-    "test:mutation-recovery": "node --test scripts/request-failure.test.mjs scripts/api-cache-races.test.mjs && node scripts/inventory-approval-browser.test.mjs && node scripts/shipping-error-retry-browser.test.mjs && node scripts/task-reports-browser.test.mjs"
+    "test:mutation-recovery": "node --test scripts/request-failure.test.mjs scripts/api-cache-races.test.mjs && node scripts/inventory-approval-browser.test.mjs && node scripts/shipping-error-retry-browser.test.mjs && node scripts/task-reports-browser.test.mjs",
+    "test:app-review-expanded": "npm --prefix backend run build && node scripts/run-app-review.mjs --expanded"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

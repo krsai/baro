@@ -58,12 +58,14 @@ test('SYSTEM-only state management: filtered search, revision/retry, referenced-
   assert.equal((await searchShippingPorts(db,'NLRTM')).rows.length,0);assert.equal((await db.$queryRawUnsafe('SELECT code FROM "ShippingPort" WHERE code=$1','NLRTM')).length,1);
   const restored=await call('NLRTM','RESTORE',2);assert.equal(restored.deletedAt,null);assert.equal(restored.isActive,true);await call('NLRTM','ACTIVATE',3);assert.equal((await searchShippingPorts(db,'NLRTM')).rows.length,0);
   const ownership=require('../backend/scripts/migrate-entity-profiles').migrations().find(row=>row.version==='20261202020000_shipping_port_audit_ownership');
+  const subsequentOwnership=require('../backend/scripts/migrate-entity-profiles').migrations().filter(row=>row.version>ownership.version&&row.version.endsWith('_audit_ownership'));
+  const replayOwnership=()=>f.pg.exec([ownership,...subsequentOwnership].map(row=>row.sql).join('\n'));
   const definition=async()=>(await db.$queryRawUnsafe("SELECT pg_get_functiondef('baro_delete_owned(text,text)'::regprocedure) AS definition"))[0].definition;
-  const savedDefinition=await definition();await f.pg.exec(ownership.sql);await f.pg.exec(ownership.sql);assert.equal(await definition(),savedDefinition);
+  const savedDefinition=await definition();await replayOwnership();await replayOwnership();assert.equal(await definition(),savedDefinition);
   const policy=require('../backend/src/config/deletionPolicy.json');assert.deepEqual(policy.ownedAuditRelationships.ShippingPort,['ShippingPortChange']);
   const pairs=(await db.$queryRawUnsafe("SELECT baro_delete_owned('ShippingPort','ShippingPortChange') AS audit,baro_delete_owned('ShippingPort','FreightJob') AS freight,baro_delete_owned('WorkLog','WorkRecord') AS work"))[0];assert.deepEqual(pairs,{audit:true,freight:false,work:true});
   await db.$executeRawUnsafe(`INSERT INTO "RecordUsage"("tableName","recordKey","sourceTable") VALUES('ShippingPort',jsonb_build_object('code','AEABU'),'FreightJob')`);
-  await f.pg.exec(ownership.sql);
+  await replayOwnership();
   assert.equal((await listSystemShippingPorts(db,admin.email,{q:'AEABU'})).rows[0].inUse,true);
   await assert.rejects(call('AEABU','DELETE',1),/SHIPPING_PORT_IN_USE/);
   const receiptCount=(await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "RecordUsage"'))[0].count;
