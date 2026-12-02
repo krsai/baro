@@ -37,7 +37,7 @@ export function titleCaseWords(value){
  // Match complete protected tokens first; never rewrite references embedded in prose.
  return value.replace(/https?:\/\/[^\s<>]+|[\w.!#$%&'*+/=?^`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}|\{[^{}]+\}|[\p{L}\p{M}\d]+(?:[/'’][\p{L}\p{M}\d]+)*/giu,(token,offset)=>{
   // Standard symbols remain available even when SYSTEM has only counting units.
-  if(/^(?:cm|m|mm|kg|g)$/i.test(token))return token.toLowerCase();
+  if(/^(?:cm|m|mm|kg|g)$/i.test(token))return token;
   if(unitRanges.some(([start,end])=>offset>=start&&offset+token.length<=end))return token;
   if(token.includes('@')||/^https?:\/\//i.test(token)||token.startsWith('{'))return token;
   // Only exact, registered uppercase codes are identifiers here. Do not turn
