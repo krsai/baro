@@ -27,6 +27,22 @@ test('system units resolve during variant registration; new expenses require a r
   const unit=await db.expenseUnit.create({data:{code:'SYSUNIT',nameKo:'개',nameEn:'Each',nameVi:'Cái'}});
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}},materialRevision:{increment:1}}});
   const [option]=await systemMaterialOptions(db,org);assert.ok(option.id.startsWith('system:'));assert.equal(await db.materialItem.count(),0);
+  // A newly added SYSTEM material must appear before any accounting screen is opened.
+  const template=await db.settingTransactionCodeDefault.findFirst({where:{baseId:base.id}});
+  const fresh=await db.transactionCodeBase.create({data:{code:'PACKTAPE',nameEn:'Box packing tape',nameKo:'????????',nameVi:'B?ng keo ??ng th?ng',serviceTypeId:base.serviceTypeId,entryMode:'GENERAL',materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN'},industryLinks:{create:{systemIndustryId:base.serviceTypeId}}}});
+  await db.settingTransactionCodeDefault.create({data:{code:'PACKTAPEE',nameEn:fresh.nameEn,nameKo:fresh.nameKo,nameVi:fresh.nameVi,baseId:fresh.id,serviceTypeId:base.serviceTypeId,taxTreatmentId:template.taxTreatmentId,vatEnabled:template.vatEnabled,isActive:true,isEnabled:true}});
+  assert.equal(await db.transactionCode.count({where:{ownerOrgId:org,baseId:fresh.id}}),0);
+  const catalogueRoutes=new Map();
+  registerMaterialItemRoutes({get:(path,fn)=>catalogueRoutes.set(path,fn),post(){},put(){},delete(){}},db,{requireOrgRole:async()=>({organization:s.company}),actorId:()=>actor,canAccessCodeItems:async()=>true});
+  let catalogue;
+  const readCatalogue=()=>catalogueRoutes.get('/material-items/catalogue')({query:{}},{json:value=>{catalogue=value;}});
+  await readCatalogue();
+  assert.ok(catalogue.codes.some(code=>code.baseId===fresh.id),'new SYSTEM material is provisioned on first catalogue lookup');
+  const savedCode=await db.transactionCode.findFirst({where:{ownerOrgId:org,baseId:fresh.id}});
+  await readCatalogue();
+  assert.equal(await db.transactionCode.count({where:{ownerOrgId:org,baseId:fresh.id}}),1);
+  assert.deepEqual(await db.transactionCode.findUnique({where:{id:savedCode.id}}),savedCode,'repeated lookup preserves existing company settings');
+  assert.equal(await db.materialItem.count(),0,'catalogue lookup does not create material definitions');
   const selection=await seedExpenseVariant(db,s,option.id);
   const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-20',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,...selection,unitId:unit.id,currency:'USD',quantity:'10',unitPrice:'1',vatRate:'0',details:{evidenceFile:'purchase.pdf'}}]})));
   const cost=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:doc.id}});

@@ -1,3 +1,4 @@
+import {provisionSettingDefaults} from './settingDefaults';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {Prisma} from '@prisma/client';
@@ -129,6 +130,7 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
  });
  app.get('/material-items/catalogue',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
+  await db.$transaction((tx:any)=>provisionSettingDefaults(tx,scope.orgId,true),{isolationLevel:'ReadCommitted'});
   const codes=await db.transactionCode.findMany({where:{ownerOrgId:scope.orgId,isActive:true,base:{isActive:true}},include:{base:{include:{industryLinks:{include:{industry:{include:{retirement:true}}}}}}}});
   const policies=await db.expenseCodeLinkPolicy.findMany({where:{orgId:scope.orgId}});
  const seen=new Set();res.json({codes:codes.filter((code:any)=>code.base?.materialSettings?.enabled&&code.base.industryLinks.some((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)&&!seen.has(code.baseId)&&seen.add(code.baseId)).map((code:any)=>materialMasterCode(effectiveExpenseCode(code,policies.find((p:any)=>p.baseId===code.baseId)))),units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:{sortOrder:'asc'}})});
