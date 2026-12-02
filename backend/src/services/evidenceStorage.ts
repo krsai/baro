@@ -12,7 +12,12 @@ export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process
  const validated=Object.entries(all).map(([key,value]:[string,any])=>{
   let url:URL;try{url=new URL(value.baseUrl);}catch{return fail('EVIDENCE_STORAGE_CONFIG',503);}
   if(!/^[1-9]\d*$/.test(key)||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!url.pathname.endsWith('/')||url.pathname==='/'||!value.username||!value.password)return fail('EVIDENCE_STORAGE_CONFIG',503);
-  return {orgId:Number(key),baseUrl:url.href,username:String(value.username),password:String(value.password)};
+  const access=value.cloudflareAccess;
+  if(access!==undefined&&(!access||typeof access!=='object'||Array.isArray(access)||
+   typeof access.clientId!=='string'||typeof access.clientSecret!=='string'||
+   !/^[\x21-\x7e]{1,512}$/.test(access.clientId)||!/^[\x21-\x7e]{1,512}$/.test(access.clientSecret)))return fail('EVIDENCE_STORAGE_CONFIG',503);
+  return {orgId:Number(key),baseUrl:url.href,username:String(value.username),password:String(value.password),
+   ...(access===undefined?{}:{cloudflareAccess:{clientId:access.clientId as string,clientSecret:access.clientSecret as string}})};
  });
  for(const a of validated)for(const b of validated)if(a.orgId!==b.orgId&&(a.baseUrl.startsWith(b.baseUrl)||b.baseUrl.startsWith(a.baseUrl)||a.username===b.username))fail('EVIDENCE_STORAGE_CONFIG',503);
  return validated.find(row=>row.orgId===orgId)!;
@@ -32,9 +37,14 @@ export function evidenceUploadInput(input:any){
 export function attachmentEvidence(row:any){return {path:attachmentPath(row.id,row.originalFileName),reference:''};}
 // The endpoint and credentials are server configuration; no request may supply a NAS URL.
 export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenceStorageConfig>>,fetcher:typeof fetch=fetch){
+ const headers:Record<string,string>={Authorization:'Basic '+Buffer.from(config.username+':'+config.password).toString('base64')};
+ if(config.cloudflareAccess){
+  headers['CF-Access-Client-Id']=config.cloudflareAccess.clientId;
+  headers['CF-Access-Client-Secret']=config.cloudflareAccess.clientSecret;
+ }
  const request=async(key:string,method:string,bytes?:Buffer)=>{
   if(!/^\d{4}\/\d{2}\/[a-f0-9-]+\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
-  try{return await fetcher(new URL(key,config.baseUrl),{method,headers:{Authorization:'Basic '+Buffer.from(config.username+':'+config.password).toString('base64'),...(method==='PUT'?{'If-None-Match':'*','Content-Type':'application/octet-stream'}:{})},body:bytes as any,redirect:'error',signal:AbortSignal.timeout(25000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
+  try{return await fetcher(new URL(key,config.baseUrl),{method,headers:{...headers,...(method==='PUT'?{'If-None-Match':'*','Content-Type':'application/octet-stream'}:{})},body:bytes as any,redirect:'error',signal:AbortSignal.timeout(25000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
  };
  const read=async(key:string)=>{
   const response=await request(key,'GET');if(!response.ok)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);
@@ -47,7 +57,7 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
  return {read,async write(key:string,bytes:Buffer){
   // Create only the server-generated year/month folders. Existing collections return 405.
   const parts=key.split('/');for(let i=1;i<3;i++){
-   let r:Response;try{r=await fetcher(new URL(parts.slice(0,i).join('/')+'/',config.baseUrl),{method:'MKCOL',headers:{Authorization:'Basic '+Buffer.from(config.username+':'+config.password).toString('base64')},redirect:'error',signal:AbortSignal.timeout(10000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
+   let r:Response;try{r=await fetcher(new URL(parts.slice(0,i).join('/')+'/',config.baseUrl),{method:'MKCOL',headers:{...headers},redirect:'error',signal:AbortSignal.timeout(10000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
    if(!r.ok&&r.status!==405)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);
   }
   const response=await request(key,'PUT',bytes);if(!response.ok&&response.status!==412)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);

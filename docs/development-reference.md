@@ -63,13 +63,17 @@
 사용자가 **“NAS 연결 이어서 해줘”**라고 하면 이 절과 todo의 NAS 상태를 읽고 아래 순서로 이어간다. 장비는 **Synology DS218+**, 사용 회사는 **BARO와 DEX**다. 앱 구현은 `e48bed82`에 있으며 재설계나 파일명 결정부터 다시 시작하지 않는다. 운영 반영 여부는 실제로 재확인한다.
 
 1. **접속과 현황 확인:** 사용자가 DSM에 로그인하도록 돕고 설치된 DSM 버전·디스크 건강/여유 공간·현재 공유폴더·백업을 확인한다. 기존 저장소를 초기화하거나 볼륨을 재생성하지 않는다. 관리 화면에 직접 접근할 도구가 없으면 사용자가 수행할 현재 단계만 짧게 안내한다.
-2. **회사별 보관 공간:** `BARO_EVIDENCE`, `DEX_EVIDENCE` 공유폴더와 서로 다른 전용 계정(예: `baro_app`, `dex_app`)을 준비한다. 각 계정은 자기 공유폴더만 읽기/쓰기 가능하도록 하고 상대 폴더 접근을 차단한다. 실제 기존 명칭/권한과 충돌하면 기존 자료를 보존하는 별도 위치를 사용한다.
+2. **회사별 보관 공간:** 사용자 화면에서 기존 `lineos/BARO`, `lineos/DEXL` 폴더와 `lineos_baro`, `lineos_dexl` 전용 계정을 확인했다. 새 폴더/계정을 중복 생성하지 않는다. 각 계정은 자기 회사 폴더만 읽기/쓰기 가능해야 하며 상대 폴더 접근 차단은 실제 서버 연결 시험에서 확인한다. 시스템 이름은 LINEOS, BARO는 회사 이름이다.
 3. **서버 연결:** DSM/패키지 호환성을 확인하고 WebDAV Server의 HTTPS 접속을 준비한다. Railway에서 도달할 네트워크 경로·인증서·접근 제한을 확인한다. 사무실 PC에서 열리는 내부 IP나 QuickConnect 주소를 그대로 서버 WebDAV 주소로 단정하지 않는다. 관리 포트/SMB를 무작정 인터넷에 공개하지 않는다. 현재 코드가 요구하는 `MKCOL`, 조건부 `PUT`, `GET`을 실제 장비에서 확인하고 호환 문제가 있으면 앱 어댑터를 수정한다.
 4. **앱 서버 설정:** 공식 회사 연결로 확인한 BARO/DEX의 실제 Organization ID에 각각의 공유폴더 HTTPS URL(끝 `/`)과 전용 계정을 매핑해 Railway 서버 비밀 환경 변수 `EVIDENCE_NAS_COMPANIES_JSON`에 입력한다. 형식은 `backend/.env.example`, 구현은 `backend/src/services/evidenceStorage.ts`를 따른다. 비밀번호는 사용자가 비밀 설정 화면에 직접 입력하며 채팅·문서·Git·터미널 출력에 남기지 않는다. 회사 ID를 추측하거나 이름만으로 연결하지 않는다.
 5. **배포와 실제 시험:** 앱 버전·`20261128010000_nas_evidence_attachments` migration 영수증·정상 시작을 확인한다. 누락 시 기존 Railway 공통 실행기/preflight로 반영하고 DB guard를 우회하지 않는다. 각 회사에서 작은 PDF/사진을 첨부하고 NAS의 `연/월/UUID.확장자` 저장, 앱의 원본명 표시·동일 내용 다운로드·문서 저장/결재 연결을 확인한다. 같은 이름 두 파일, 다른 회사 접근 차단, NAS 중단/복구 후 동일 요청 재시도, 기존 경로 증빙 보존도 확인한다. 테스트는 승인된 시험 문서로 하며 실제 금융 거래를 임의 생성/최종 승인하지 않는다.
 6. **인수 마무리:** 회사별 백업 대상/일정과 복구 가능 여부를 확인한다. 확인한 결과만 todo에 구현·운영 배포·실제 연결·인수·남은 작업으로 구분해 갱신한다. 연결 실패 시 입력/기존 증빙을 보존하고 실패 단계를 기록한다. 과거 경로 파일 일괄 이전·원본 삭제·기존 증빙 재작성은 별도 요청 없이 하지 않는다.
 
 사용자에게 한꺼번에 긴 설정 설명을 요구하지 말고 현재 필요한 한 단계씩 진행한다. 모델명·회사 구분·파일명 정책·구현 내역을 다시 설명받지 않는다.
+
+- **현재 Tunnel 구성:** `lineos-nas` 터널과 NAS의 `lineos-nas-tunnel` 컨테이너가 Healthy/연결 성공으로 확인됐다. 공개 경로는 `nas.barogarment.com` → NAS 내부 HTTPS WebDAV `192.168.0.119:5006`이며 `nas` Access 앱의 Service Auth 정책은 `lineos-nas-server`만 허용한다. 미인증 외부 요청의 Cloudflare 403을 확인했으며 이는 인증된 WebDAV 왕복 성공을 뜻하지 않는다. DSM/SMB 관리 서비스는 이 경로로 공개하지 않는다. 컨테이너 자동 재시작은 설정했고 일회성 이미지 다운로드 작업은 비활성화했다. 기존 AI 컨테이너는 중지 상태를 유지한다.
+- **인증 구성:** 회사별 NAS 설정에 선택적 `cloudflareAccess: {clientId, clientSecret}`를 추가한다. 둘 다 유효한 값일 때만 허용하며 모든 `MKCOL`·조건부 `PUT`·`GET`에 `CF-Access-Client-Id`·`CF-Access-Client-Secret`과 기존 NAS Basic 인증을 함께 보낸다. 터널 실행 토큰과 Access 서비스 토큰은 별개다. 다른 회사/다른 원본으로 인증을 전달하거나 redirect를 따라가지 않는다. 브라우저·DB 원문·Git·로그에 비밀을 저장하지 않는다. [Cloudflare 서비스 토큰 공식 문서](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)를 따른다.
+- **인증서 상태:** 현재 터널 원본의 인증서 검증은 비활성이다. NAS 내부 IP로 HTTPS 연결하지만 원본 신원은 검증하지 않으므로 운영 인증서 이름/신뢰 CA 설정 후 검증 활성화 확인이 남아 있다. Cloudflare 외부 HTTPS와 구분한다. 실제 파일 시험·운영 서버 설정·배포 확인·Access 토큰 재발급은 todo에서 관리한다.
 
 ### NAS 연결과 함께 재개할 로컬 AI 서류 분석
 

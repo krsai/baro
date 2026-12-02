@@ -30,6 +30,34 @@ test('upload validates original filenames, actual signatures and bounded payload
  assert.equal(evidenceDisplayFilename('/nas-evidence/'+file.id+'/%bad%'),'%bad%');
  for(const bad of [{fileName:'../file.pdf'},{fileName:'bad.exe'},{fileName:'receipt.pdf',contentBase64:Buffer.from('not pdf').toString('base64')},{contentBase64:'a'.repeat(8*1024*1024)},{clientKey:'not-an-id'}])assert.throws(()=>evidenceUploadInput(input(bad)),/EVIDENCE_FILE_/);
 });
+
+test('Cloudflare Access credentials are paired, scoped to company storage, and sent with WebDAV authentication',async()=>{
+ const companies=JSON.parse(envFor(1).EVIDENCE_NAS_COMPANIES_JSON);
+ companies[1].cloudflareAccess={clientId:'test-client.access',clientSecret:'test-secret'};
+ companies[2]={baseUrl:'https://other-nas.example.test/BARO/',username:'baro_app',password:'other-test'};
+ const env={EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify(companies)},config=evidenceStorageConfig(1,env),calls=[];
+ const fake=async(url,options)=>{calls.push({url:String(url),...options});return options.method==='GET'?new Response(bytes):new Response(null,{status:201});};
+ const key='2026/12/'+randomUUID()+'.pdf';
+ await webdavEvidenceStore(config,fake).write(key,bytes);
+ await webdavEvidenceStore(config,fake).read(key);
+ assert.deepEqual(calls.map(c=>c.method),['MKCOL','MKCOL','PUT','GET','GET']);
+ for(const call of calls){
+  assert.equal(call.headers['CF-Access-Client-Id'],'test-client.access');
+  assert.equal(call.headers['CF-Access-Client-Secret'],'test-secret');
+  assert.equal(call.headers.Authorization,'Basic '+Buffer.from('dex_app:test-only').toString('base64'));
+  assert.ok(call.url.startsWith(config.baseUrl));assert.equal(call.redirect,'error');
+ }
+ calls.length=0;
+ await webdavEvidenceStore(evidenceStorageConfig(2,env),fake).read(key);
+ assert.equal(calls[0].headers['CF-Access-Client-Id'],undefined);
+ assert.equal(calls[0].headers['CF-Access-Client-Secret'],undefined);
+ for(const access of [null,{},[],{clientId:'id'},{clientSecret:'secret'},{clientId:'',clientSecret:'secret'},{clientId:'id',clientSecret:'bad\r\nheader'},{clientId:12,clientSecret:'secret'}]){
+  companies[1].cloudflareAccess=access;
+  assert.throws(()=>evidenceStorageConfig(1,{EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify(companies)}),/EVIDENCE_STORAGE_CONFIG/);
+ }
+ await assert.rejects(webdavEvidenceStore(config,async()=>new Response(null,{status:403})).write(key,bytes),/EVIDENCE_STORAGE_UNAVAILABLE/);
+ await assert.rejects(webdavEvidenceStore(config,async()=>{throw Error('sensitive upstream details');}).read(key),/^Error: EVIDENCE_STORAGE_UNAVAILABLE$/);
+});
 test('WebDAV creates server folders, refuses overwrites and verifies retry content',async()=>{
  const config=evidenceStorageConfig(1,envFor(1)),calls=[];
  const fake=async(url,options)=>{calls.push({url:String(url),...options});return options.method==='MKCOL'?new Response(null,{status:405}):options.method==='PUT'?new Response(null,{status:412}):new Response(bytes);};
