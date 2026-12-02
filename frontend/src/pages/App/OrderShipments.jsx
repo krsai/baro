@@ -1,7 +1,7 @@
 import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../components/TableActions';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useLocation,useParams} from 'react-router-dom';
 import {Accordion,AccordionDetails,AccordionSummary,Button,Chip,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import Dialog from '../../components/AppDialog';
@@ -36,6 +36,7 @@ function ShipmentWorkspace({orgId,orderId,statusView}){
  useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);setError('');requestJSON('/orders/'+orderId+'/shipments'+buildQueryString({orgId}),{skipCache:true,signal:controller.signal}).then(result=>{if(active)setData(result);}).catch(e=>{if(active&&e.name!=='AbortError'){setData(null);setError(t.failed);}}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;controller.abort();};},[orgId,orderId,reload,statusView]);
  useWorkspaceRefreshOnEvent({orgId,topics:['orders','order-shipments'],isActive,isBlocked:dirty||busy||uncertain||!!dialog,onRefresh:()=>setReload(n=>n+1)});
  const edit=action=>{if(!busy&&!uncertain){pending.current=null;action();}};
+ const changeQuantity=useCallback((key,value)=>{if(!busy&&!uncertain){pending.current=null;setValues(old=>({...old,[key]:value}));}},[busy,uncertain]);
  const changed=()=>{setReload(n=>n+1);emitWorkspaceDataChanged({orgId,source:'order-shipments',topics:['orders','order-shipments']});showNotification(t.saved,'success');};
  const failure=e=>{const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?t.uncertain:String(e.message).includes('SHIPPING_MANAGEMENT_EXCLUDED')?t.excluded:String(e.message).includes('SHIPPING_CHANGED')?t.changed:t.failed);return unknown;};
  const submit=async()=>{
@@ -64,7 +65,7 @@ function ShipmentWorkspace({orgId,orderId,statusView}){
     {!statusView&&<Paper variant="outlined" sx={{overflow:'hidden'}}><Stack direction={{xs:'column',sm:'row'}} spacing={2} sx={{p:2}}><LocalizedDateField label={t.date} value={date} disabled={entryLocked} onChange={event=>edit(()=>setDate(event.target.value))}/><TextField label={t.remark} value={remark} disabled={entryLocked} onChange={event=>edit(()=>setRemark(event.target.value))} inputProps={{maxLength:2000}} sx={{flex:1}}/><Typography>{t.current}: {shipmentNumber(Object.values(values).reduce((sum,value)=>sum+(Number(value)||0),0))}</Typography></Stack>
      <Typography variant="body2" color="text.secondary" sx={{px:2,pb:1}}>{t.entryHint}</Typography>
      {over&&<Alert severity="warning">{t.overWarning}</Alert>}
-     {data.cells.length?<OrderShipmentGrid data={data} text={t} languageCode={languageCode} values={values} disabled={entryLocked} onChange={(key,value)=>edit(()=>setValues(old=>({...old,[key]:value})))}/>:<Alert severity="info">{t.noCells}</Alert>}
+     {data.cells.length?<OrderShipmentGrid data={data} text={t} languageCode={languageCode} values={values} disabled={entryLocked} onChange={changeQuantity}/>:<Alert severity="info">{t.noCells}</Alert>}
     </Paper>}
     {statusView&&<Accordion disabled={!data.shipments.length}><AccordionSummary expandIcon={<ExpandMoreIcon/>}><Typography>{t.history} ({data.shipments.length})</Typography></AccordionSummary><AccordionDetails><Paper variant="outlined"><TableContainer><Table size="small" data-table-kind="records"><TableHead><TableRow>{[t.status,t.date,t.current,t.total,t.remark,t.by,t.cancelShipment].map((label,i)=><TableCell key={i}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{data.shipments.map(shipment=><TableRow key={shipment.id}><TableCell><Chip size="small" label={shipment.cancelledAt?t.cancelled:t.active}/></TableCell><TableCell>{shipment.shipmentDate}</TableCell><TableCell>{shipment.lines.map((cell,i)=><Typography key={i} variant="body2">{shipmentStyleLabel(cell.style)} · {shipmentLabel(cell.color,languageCode)} · {t[cell.gender]||cell.gender} · {cell.size}: {shipmentNumber(cell.quantity)}</Typography>)}</TableCell><TableCell align="right">{shipmentNumber(shipment.lines.reduce((sum,cell)=>sum+cell.quantity,0))}</TableCell><TableCell>{shipment.remark}{shipment.cancelledAt&&<Typography>{shipment.cancellationReason}</Typography>}</TableCell><TableCell>{shipment.createdByName}</TableCell><TableActionsCell showOpen={false}>{!shipment.cancelledAt&&<Button color="error" disabled={locked||dirty} onClick={()=>setDialog({shipment,reason:''})}>{t.cancelShipment}</Button>}</TableActionsCell></TableRow>)}{!data.shipments.length&&<TableStatusRow colSpan={7} languageCode={languageCode} state="empty"/>}</TableBody></Table></TableContainer></Paper></AccordionDetails></Accordion>}
    </>}

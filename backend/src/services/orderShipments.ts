@@ -33,15 +33,22 @@ export function shippingCells(items:any[],shipments:any[],sizeSetCode=shippingSi
  const sizes=sizeSetCode==='URD_NUMERIC'?['100','110','120','130','140','150','160','170','180','190','200']:['XS','S','M','L','XL','2XL','3XL','4XL','FREE'];
  const genders=sizeSetCode==='URD_NUMERIC'?['U']:['M','W','U'];
  const groupKey=(item:any)=>JSON.stringify([item.styleId??item.style?.id??item.id,item.colorId??item.color?.id??item.id]);
- const groups=new Map<string,any[]>();for(const item of items){const key=groupKey(item);groups.set(key,[...(groups.get(key)||[]),item]);}
- return [...groups.values()].flatMap(group=>{
-  const ids=new Set(group.map(item=>item.id));
-  const lines=shipments.filter(s=>!s.cancelledAt).flatMap(s=>s.lines).filter((c:any)=>ids.has(c.itemId));
+ const groups=new Map<string,any[]>(),groupByItem=new Map<number,string>();
+ for(const item of items){const key=groupKey(item),group=groups.get(key)||[];group.push(item);groups.set(key,group);groupByItem.set(item.id,key);}
+ const linesByGroup=new Map<string,any[]>();
+ for(const shipment of shipments){if(shipment.cancelledAt)continue;for(const line of shipment.lines){
+  const key=groupByItem.get(line.itemId);if(key===undefined)continue;
+  const lines=linesByGroup.get(key)||[];lines.push(line);linesByGroup.set(key,lines);
+ }}
+ return [...groups.entries()].flatMap(([key,group])=>{
+  const lines=linesByGroup.get(key)||[],itemsById=new Map(group.map(item=>[item.id,item]));
+  const shippedByCell=new Map<string,number>();
+  for(const line of lines){const key=JSON.stringify([line.gender||itemsById.get(line.itemId)?.gender||'U',line.size]);shippedByCell.set(key,(shippedByCell.get(key)||0)+line.quantity);}
   const allSizes=[...new Set([...sizes,...group.flatMap(item=>Object.keys(item.sizeQuantities||{})),...lines.map((c:any)=>c.size)])];
   return [...new Set([...genders,...group.map(item=>item.gender||'U')])].flatMap(gender=>allSizes.map(size=>{
    const item=group.find(item=>(item.gender||'U')===gender)||group[0];
    const ordered=group.filter(item=>(item.gender||'U')===gender).reduce((n,item)=>n+(Number(item.sizeQuantities?.[size])||0),0);
-   const shipped=lines.filter((c:any)=>(c.gender||group.find(item=>item.id===c.itemId)?.gender||'U')===gender&&c.size===size).reduce((n:number,c:any)=>n+c.quantity,0);
+   const shipped=shippedByCell.get(JSON.stringify([gender,size]))||0;
    return {itemId:item.id,size,gender,ordered,shipped,remaining:Math.max(0,ordered-shipped),excess:Math.max(0,shipped-ordered),style:item.style,color:item.color};
   }));
  });

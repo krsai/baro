@@ -6,6 +6,23 @@ export { productionProducedQuantity as invoiceProducedQuantity } from './product
 export function invoiceOrderProgress(order: any, plans: any[], progress: any[]) {
   const byId = new Map(progress.map(row => [row.id, row]));
   const related = orderAssignmentPlans(order.id, plans);
+  return summarizeOrderProgress(order, related, byId);
+}
+
+// Request-local indexes only: retain source order and direct-FK precedence.
+export function createInvoiceOrderProgressReader(plans: any[], progress: any[]) {
+  const byId = new Map(progress.map(row => [row.id, row]));
+  const byOrder = new Map<number, any[]>();
+  for (const plan of plans) {
+    const orderId = plan.workOrderId ?? plan.assignmentCard?.workOrderId;
+    const related = byOrder.get(orderId) || [];
+    related.push(plan);
+    byOrder.set(orderId, related);
+  }
+  return (order: any) => summarizeOrderProgress(order, byOrder.get(order.id) || [], byId);
+}
+
+function summarizeOrderProgress(order: any, related: any[], byId: Map<any, any>) {
   const assignments = related.map(plan => {
     const row = byId.get(plan.externalId);
     const completed = row?.isCompleted === true;

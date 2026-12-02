@@ -30,7 +30,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
     loadOrderAssignmentModificationLockMap: async () => new Map(),
     loadCurrentOrderValueByOrderDbId: async () => new Map(),
     resolveOptionalString: value => value,
-    invoiceOrderProgress: () => ({ progressPercent: 0, producedQuantity: 0, assignments: [] }),
+    createInvoiceOrderProgressReader: () => () => ({ progressPercent: 0, producedQuantity: 0, assignments: [] }),
     toOrderResponse: order => order,
     prisma: {
       invoiceOrder: { findMany: async () => [],groupBy:async()=>[] },
@@ -109,7 +109,7 @@ test('order list displays the same batched production progress used by invoice p
   assert.match(page, /order\.producedQuantity/);
   const route = backend.slice(backend.indexOf('app.get("/orders"'), backend.indexOf('app.get("/customer-production-reports"'));
   assert.match(route, /buildAssignmentPlanProgressRows/);
-  assert.match(route, /invoiceOrderProgress/);
+  assert.match(route, /createInvoiceOrderProgressReader\(orderPlans, orderProgressRows\)/);
   assert.doesNotMatch(route, /for \(const order[\s\S]*buildAssignmentPlanProgressRows/);
   const listTable = page.slice(page.indexOf('<Table data-table-kind="records" stickyHeader'), page.indexOf('<Dialog', page.indexOf('<Table data-table-kind="records" stickyHeader')));
   assert.ok(listTable.indexOf('{orderPageText.dueDate}') < listTable.indexOf('{orderPageText.productionProgress}'));

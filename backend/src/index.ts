@@ -290,7 +290,7 @@ import {attachLinkedCompanies} from './services/companyConnections';
 import { registerInvoiceDraftRoutes } from "./routes/invoiceDraft.routes";
 import { buildInvoiceSource } from "./services/invoiceSource";
 import { invoiceFamily, invoiceSettlement } from "./services/invoiceSettlement";
-import { invoiceOrderProgress, invoiceProducedQuantity } from "./services/invoiceOrderProgress";
+import { createInvoiceOrderProgressReader, invoiceOrderProgress, invoiceProducedQuantity } from "./services/invoiceOrderProgress";
 import { isOrderReadyForAssignment } from "./utils/orderAssignmentReadiness";
 import { calculateOrderSalesValue } from "./utils/orderSalesValue";
 import { guardOrderSaveAssignments } from "./services/orderSaveAssignmentGuard";
@@ -21151,12 +21151,9 @@ app.get("/orders", async (req, res) => {
     prisma,organization.id,getOrderAccessWhere(organization.id),WORK_ORDER_RESPONSE_INCLUDE,
     !orderKey&&req.query.excludeClosed==='true',orderKey,
   );
-  const [invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId]=await Promise.all([
-    loadOrderInvoiceCounts(prisma,organization.id,orders),loadOrderAssignmentModificationLockMap(orders),loadCurrentOrderValueByOrderDbId(orders),
-  ]);
   // Match DELETE's history guard across both direct and card links, regardless
   // of the viewing party. Zero-quantity records and other factories still count.
-  const deletionPlans = orders.length ? await prisma.assignmentPlan.findMany({
+  const deletionPlansPromise = orders.length ? prisma.assignmentPlan.findMany({
     where: { OR: [
       { workOrderId: { in: orders.map((order) => order.id) } },
       { assignmentCard: { is: { workOrderId: { in: orders.map((order) => order.id) } } } },
@@ -21166,7 +21163,18 @@ app.get("/orders", async (req, res) => {
       assignmentCard: { select: { workOrderId: true } },
       _count: { select: { workRecords: true, outsourcedWorkRecords: true } },
     },
-  }) : [];
+  }) : Promise.resolve([]);
+  const orderPlansPromise = orders.length ? prisma.assignmentPlan.findMany({
+    where: { orgId: organization.id, OR: [
+      { workOrderId: { in: orders.map(order => order.id) } },
+      { workOrderId: null, assignmentCard: { is: { workOrderId: { in: orders.map(order => order.id) } } } },
+    ] },
+    select: { externalId: true, workOrderId: true, styleId: true, assignmentCard: { select: { workOrderId: true } }, style: { select: { name: true } } },
+  }) : Promise.resolve([]);
+  const [invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId,deletionPlans,orderPlans]=await Promise.all([
+    loadOrderInvoiceCounts(prisma,organization.id,orders),loadOrderAssignmentModificationLockMap(orders),loadCurrentOrderValueByOrderDbId(orders),
+    deletionPlansPromise,orderPlansPromise,
+  ]);
   const assignedOrderIds = new Set<number>();
   const productionOrderIds = new Set<number>();
   orders.forEach(order => { if ((order.priorCompletions || []).length > 0) productionOrderIds.add(order.id); });
@@ -21177,21 +21185,15 @@ app.get("/orders", async (req, res) => {
       if (plan._count.workRecords || plan._count.outsourcedWorkRecords) productionOrderIds.add(id);
     }
   }
-  const orderPlans = orders.length ? await prisma.assignmentPlan.findMany({
-    where: { orgId: organization.id, OR: [
-      { workOrderId: { in: orders.map(order => order.id) } },
-      { workOrderId: null, assignmentCard: { is: { workOrderId: { in: orders.map(order => order.id) } } } },
-    ] },
-    select: { externalId: true, workOrderId: true, styleId: true, assignmentCard: { select: { workOrderId: true } }, style: { select: { name: true } } },
-  }) : [];
   const orderProgressRows = orderPlans.length
     ? await buildAssignmentPlanProgressRows(organization.id, orderPlans.map((plan) => plan.externalId))
     : [];
+  const readOrderProgress = createInvoiceOrderProgressReader(orderPlans, orderProgressRows);
   res.json(
     orders.map((order) =>
       {
         const orderKey = resolveOptionalString(order?.orderId ?? order?.id, null) ?? "";
-        const production = invoiceOrderProgress(order, orderPlans, orderProgressRows);
+        const production = readOrderProgress(order);
         const workflowStatus = orderWorkflowStatus({
           ...order,
           isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production),
