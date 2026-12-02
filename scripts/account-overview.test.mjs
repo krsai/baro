@@ -152,6 +152,7 @@ test('overview reads real Prisma relations and resolves daily counterparties onl
   {id:'missing',accountId:'a',direction:'IN',amount:'1',purpose:'Missing',allocations:[{invoiceId:'foreign'},{expenseItemId:'missing'}],settlementLines:[]},
  ];
  const tx={
+  expensePaymentSchedule:{findMany:async query=>{validateQuery('ExpensePaymentSchedule',query);assert.equal(query.where.orgId,orgId);return [];}},
   payrollPayableItem:{findMany:async query=>{validateQuery('PayrollPayableItem',query);assert.equal(query.where.orgId,orgId);return [];}},
   accountingOpeningItem:{findMany:async()=>[]},bankLedgerAccount:{findMany:async query=>{assert.equal(query.where.orgId,orgId);return [{id:'a',currencyCode:'USD',openingDate:'2026-01-01',openingBalance:'100',bankName:'Bank',createdAt:new Date(),entityAccount:null}];}},
   organizationBankAccount:{findMany:async query=>{assert.deepEqual(query.where,{orgId,entityId:orgId});return [];}},

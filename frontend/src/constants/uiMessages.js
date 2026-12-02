@@ -55,7 +55,7 @@ export const UI_MESSAGES = {
     transportList:{"ko":shippingNames.ko.request,"en":shippingNames.en.request,"vi":shippingNames.vi.request},
     shippingOperations:{ko:shippingNames.ko.details,en:shippingNames.en.details,vi:shippingNames.vi.details},
     shippingRequest:{ko:shippingNames.ko.request,en:shippingNames.en.request,vi:shippingNames.vi.request},
-    accountOverview:{ko:'계좌 현황',en:'Account overview',vi:'Tổng quan tài khoản'},
+    accountOverview:{ko:'자금 분석',en:'Cash analysis',vi:'Phân tích dòng tiền'},
     bankLedger: {ko:'입출금',en:'Transactions',vi:'Thu chi'},
     accountManagement: {ko:'계좌 관리',en:'Account management',vi:'Quản lý tài khoản'},
     permission: { ko: '권한 관리', en: 'Permissions', vi: 'Quản lý quyền' },

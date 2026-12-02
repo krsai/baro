@@ -99,12 +99,13 @@ async function loadOutstanding(tx:any,orgId:number,asOf:string):Promise<any>{
  const [invoices,requests,allocations,openings]=await Promise.all([
   tx.invoice.findMany({where:{sellerOrgId:orgId},select:{id:true,buyerOrgId:true,currencyCode:true,snapshot:true,status:true,invoiceNumber:true,receivableAdded:true,issuedAt:true,buyer:{select:{name:true}},credits:{where:{voidedAt:null},select:{amount:true}},payments:{where:{voidedAt:null,receivedAt:{lte:new Date(`${asOf}T23:59:59.999+07:00`)}},select:{kind:true,amount:true,currencyCode:true}}}}),
   tx.expenseRequest.findMany({where:{orgId,requestDate:{lte:asOf}},include:{partner:{select:{name:true}},payeeEmployee:{select:{name:true}},createdByEmployee:{select:{id:true,orgId:true,status:true,orgRole:true}},approvalSteps:{orderBy:{position:'asc'}},items:{orderBy:[{expenseRequestLine:'asc'},{id:'asc'}],select:{id:true,currency:true,amount:true,description:true,transactionCode:{select:{code:true,base:{select:{code:true}}}}}}}}),
-  tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,entry:{voidedAt:null,transactionDate:{lte:asOf}}},select:{invoiceId:true,expenseItemId:true,amount:true,entry:{select:{account:{select:{currencyCode:true}}}}}}),
+  tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,entry:{voidedAt:null,transactionDate:{lte:asOf}}},select:{invoiceId:true,expenseItemId:true,paymentScheduleId:true,amount:true,entry:{select:{account:{select:{currencyCode:true}}}}}}),
   tx.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,balanceDate:{lte:asOf}},include:{party:{select:{name:true}},employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}}),
  ]);
  const approved=(await attachExpenseApprovalStates(tx,orgId,requests)).filter((row:any)=>row.approval.approved);
  const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{isProvisional:false,payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lte:asOf.slice(0,7)}}},include:{document:true,employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}});
- return outstandingReport(invoices,approved,allocations,openings,payroll);
+ const schedules=await tx.expensePaymentSchedule.findMany({where:{orgId,active:true,requestId:{in:approved.map((row:any)=>row.id)}}});
+ return {...outstandingReport(invoices,approved,allocations,openings,payroll),cashPlan:cashPlanRows(invoices,approved,allocations,openings,payroll,schedules)};
 }
 export function outstandingReport(invoices:any[],requests:any[],allocations:any[],openings:any[]=[],payroll:any[]=[]){
  const receivable=new Map<string,any>(),payable=new Map<string,any>();
@@ -151,4 +152,30 @@ export function outstandingReport(invoices:any[],requests:any[],allocations:any[
   .sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||String(a.number||'').localeCompare(String(b.number||'')))
   .map(({representativeAmount,...row})=>format(row));
  return {receivables,payables,payableRows,outstandingTotals:totals};
+}
+
+export function cashPlanRows(invoices:any[],requests:any[],allocations:any[],openings:any[],payroll:any[],schedules:any[]){
+ const rows:any[]=[];
+ const add=(direction:string,currencyCode:string,amount:bigint,date:any,reference:any)=>{if(amount>0n)rows.push({direction,currencyCode,amount:ledgerMoney(amount,currencyCode),date:date||null,reference});};
+ for(const invoice of invoices.filter(row=>row.status==='ISSUED').flatMap(invoice=>invoice.currencyCode==='MIX'?invoiceCurrencyTotals(invoice).map(total=>({...invoice,...total,credits:[]})):[invoice])){
+  const matched=openingSum(openings.filter(row=>row.invoiceId===invoice.id&&row.currencyCode===invoice.currencyCode))+allocations.filter(row=>row.invoiceId===invoice.id&&row.entry?.account?.currencyCode===invoice.currencyCode).reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
+  add('IN',invoice.currencyCode,ledgerScale4(invoice.receivableAdded)-invoice.credits.reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n)-matched,invoice.snapshot?.fields?.expectedCollectionDate,invoice.invoiceNumber);
+ }
+ for(const request of requests)for(const item of request.items){
+  const own=allocations.filter(row=>row.expenseItemId===item.id),parts=schedules.filter(row=>row.expenseItemId===item.id),matched=openingSum(openings.filter(row=>row.expenseItemId===item.id))+own.reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
+  let remaining=ledgerScale4(item.amount)-matched;
+  if(parts.length){
+   let unassigned=matched-own.filter(row=>row.paymentScheduleId&&parts.some(part=>part.id===row.paymentScheduleId)).reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
+   for(const part of [...parts].sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||a.position-b.position)){
+    let amount=ledgerScale4(part.amount)-own.filter(row=>row.paymentScheduleId===part.id).reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
+    if(amount<0n)amount=0n;const used=unassigned>0n?(unassigned<amount?unassigned:amount):0n;amount-=used;unassigned-=used;
+    if(amount>remaining)amount=remaining;
+    add('OUT',item.currency,amount,part.scheduledDate,request.managementNumber);remaining-=amount;
+   }
+  }
+  add('OUT',item.currency,remaining,parts.length?null:request.scheduledPaymentDate,request.managementNumber);
+ }
+ for(const item of openings.filter(row=>row.kind==='OPENING'))add(item.side==='AR'?'IN':'OUT',item.currencyCode,ledgerScale4(item.amount)-openingSum(item.allocations),null,item.reason);
+ for(const item of payroll)add('OUT',item.currencyCode,ledgerScale4(item.amount)-openingSum(item.allocations)-openingSum(openings.filter(row=>row.payrollItemId===item.id)),null,item.document.managementNumber);
+ return rows;
 }

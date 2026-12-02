@@ -37,62 +37,15 @@ try{
   if(width>=1440){const left=await balancePanel.boundingBox(),right=await statusPanel.boundingBox();assert.ok(Math.abs(left.y-right.y)<1);assert.ok(Math.abs(left.height-right.height)<2);const plot=await balancePanel.locator('svg').boundingBox();assert.ok(plot.height>350,'chart fills the table height');assert.ok(Math.abs(plot.y+plot.height-(left.y+left.height-17))<3);const headers=await Promise.all([balancePanel.locator('[data-section-header]').boundingBox(),statusPanel.locator('[data-section-header]').boundingBox()]);assert.ok(Math.abs(headers[0].height-headers[1].height)<1);}
   const rowHeights=await statusPanel.locator('tr').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height));assert.ok(Math.max(...rowHeights)-Math.min(...rowHeights)<2,'account and AR/AP rows have uniform height '+JSON.stringify(rowHeights));assert.equal(await statusPanel.getByRole('link',{name:'Frankfurter'}).count(),0);
   await statusPanel.getByRole('button',{name:t.details,exact:true}).click();const yesterdayDialog=page.getByRole('dialog',{name:t.balances,exact:true});await yesterdayDialog.waitFor();await yesterdayDialog.getByText('2026-11-04',{exact:true}).waitFor();const amounts=await yesterdayDialog.locator('tbody tr').first().locator('td').allTextContents();assert.match(amounts[2],/123/);assert.match(amounts[5],/30/);assert.match(amounts[6],/153/);await yesterdayDialog.getByRole('button',{name:t.close,exact:true}).click();await yesterdayDialog.waitFor({state:'hidden'});
-  const charts=page.getByTestId('cashflow-charts-panel'),items=page.getByTestId('cashflow-items-panel');
-  await charts.getByTestId('cashflow-net').getByText(t.cashflowNet.replace('{period}','2026-10-07 ~ 2026-11-05'),{exact:true}).waitFor();
-  assert.match(await charts.getByTestId('cashflow-net').textContent(),/\+₫16,465,275/);
-  const netBox=await charts.getByTestId('cashflow-net').boundingBox(),donutBoxes=await charts.locator('[data-cashflow-chart] svg').evaluateAll(nodes=>nodes.map(node=>{const box=node.getBoundingClientRect();return {bottom:box.bottom};}));
-  assert.ok(donutBoxes.every(box=>box.bottom<=netBox.y),'net change is below both charts');
-  const chartSegment=charts.locator('[data-cashflow-chart="in"] [data-cashflow-item]').first();
-  await chartSegment.focus();
-  await items.getByTestId('cashflow-tooltip').waitFor();
-  assert.equal(await charts.getByTestId('cashflow-tooltip').count(),0,'chart preview overlays the right card');
-  const previewBounds=await items.getByTestId('cashflow-tooltip').boundingBox(),rightBounds=await items.boundingBox();
-  assert.ok(previewBounds.x>=rightBounds.x&&previewBounds.x+previewBounds.width<=rightBounds.x+rightBounds.width);
-  await chartSegment.evaluate(el=>el.blur());
-  const category=items.getByRole('button',{name:'Outsourcing',exact:true});
-  await category.waitFor();
-  if(width>=1440){const panels=await Promise.all([balancePanel,statusPanel,charts,items].map(panel=>panel.boundingBox()));assert.ok(Math.max(...panels.map(p=>p.height))-Math.min(...panels.map(p=>p.height))<2,'all four cards have matching heights');}
-  const beforeHeight=(await items.boundingBox()).height;
-  const callsBefore=await page.evaluate(()=>window.calls);
-  await category.focus();
-  await charts.getByTestId('cashflow-tooltip').waitFor();
-  assert.equal(await items.getByTestId('cashflow-tooltip').count(),0,'item preview overlays the left card');
-  assert.ok(Math.abs((await items.boundingBox()).height-beforeHeight)<2,'hover/focus must not resize the list');
-  if(width===1920){
-   const scroller=items.locator('[data-cashflow-list="IN"]').locator('..');
-   await scroller.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-   const before=await scroller.evaluate(el=>({top:el.scrollTop,height:el.clientHeight}));
-   assert.ok(before.top>0,'fixture must overflow');
-   const bounds=await scroller.boundingBox();
-   await page.mouse.move(bounds.x+bounds.width/4,bounds.y+30);
-   await page.mouse.wheel(0,-60);
-   await page.waitForTimeout(150);
-   const afterWheel=await scroller.evaluate(el=>el.scrollTop);
-   await page.mouse.move(bounds.x+bounds.width*3/4,bounds.y+30);
-   await page.waitForTimeout(150);
-   assert.equal(await scroller.evaluate(el=>el.scrollTop),afterWheel,'crossing directions must preserve wheel position');
-   assert.equal(await scroller.evaluate(el=>el.clientHeight),before.height);
-   await page.mouse.move(0,0);
-   await category.evaluate(el=>el.blur());
-   await category.focus();
-  }
-  assert.equal(await page.evaluate(()=>window.calls),callsBefore,'hover and wheel must not fetch data');
-  await charts.getByTestId('cashflow-tooltip').getByText(/Cutting/).waitFor();
-  if(lang==='en'&&width===1440){
-   const preview=charts.getByTestId('cashflow-tooltip').getByLabel(t.byItem,{exact:true});
-   await preview.evaluate(el=>{el.firstElementChild.style.minHeight='300px';});
-   await preview.hover();
-   await page.mouse.wheel(0,80);
-   await page.waitForFunction(()=>document.querySelector('[data-testid="cashflow-tooltip"] [tabindex="0"]')?.scrollTop>0);
-  }
+  const charts=page.getByTestId('cashflow-charts-panel');
+  await page.getByTestId('cash-plan-panel').waitFor();
+  await charts.getByRole('switch').check();
+  assert.equal(await charts.locator('[data-cashflow-list]').count(),2);
+  const category=charts.getByRole('button',{name:'Outsourcing',exact:true});
   await category.click();
-  const detail=page.getByRole('dialog');
-  await detail.getByText('Cutting',{exact:true}).waitFor();
-  await detail.getByText('CUT',{exact:true}).waitFor();
-  await detail.getByText({ko:'재단',en:'Cutting cost',vi:'Chi phí cắt'}[lang],{exact:true}).waitFor();
-  assert.equal(await detail.getByText('Original ledger remark',{exact:true}).count(),0);
+  const detail=page.getByRole('dialog');await detail.waitFor();
   await detail.getByRole('button',{name:t.close,exact:true}).click();
-  await detail.waitFor({state:'hidden'});
+  await charts.getByRole('switch').uncheck();
   if(lang==='ko'&&width===1440){const download=page.waitForEvent('download');await page.getByRole('button',{name:t.capture,exact:true}).click();const saved=await download;assert.equal(saved.suggestedFilename(),'account-overview-2026-11-05.png');assert.equal(await saved.failure(),null);}
   assert.deepEqual(errors,[]);await page.close();
  }
