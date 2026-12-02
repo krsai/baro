@@ -5,6 +5,7 @@ import { Box, Stack } from '@mui/material';
 import PageSectionHeader from './PageSectionHeader';
 import { ui } from '../theme/ui';
 import { usePageNaming } from '../context/PageNamingContext';
+import {useDashboardDocumentActions} from '../context/DashboardDocumentContext';
 
 const AppPageContainer = ({
   title,
@@ -23,9 +24,10 @@ const AppPageContainer = ({
 }) => {
   useKeyboardNavigation();
   const pageNaming = usePageNaming();
+  const documentActions=useDashboardDocumentActions();
   if (title) title = pageNaming?.title || title;
   const resolvedHeader = header || ((title || titleActions) ? (
-    <PageSectionHeader title={title} titleComponent="h1" context={context} actions={titleActions} />
+    <PageSectionHeader title={title} titleComponent="h1" context={context} actions={<>{titleActions}{documentActions}</>} />
   ) : null);
   const hasHeader = Boolean(resolvedHeader);
 

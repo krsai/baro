@@ -1,3 +1,4 @@
+import {DashboardMetrics} from './DashboardDetailSummary';
 import {TableActionsCell} from './TableActions';
 import TableStatusRow from './TableStatusRow';
 import {activateOnKeyboard} from '../utils/keyboardPolicy.mjs';
@@ -223,6 +224,7 @@ const QuantityReviewDrawer = ({
   const label = (ko, en, vi) => (languageCode === 'ko' ? ko : languageCode === 'vi' ? vi : en);
   const reason = data || {};
   const planned = Math.max(0, Number(reason.plannedQuantity ?? headerQuantity) || 0);
+  const verified = Math.max(0, Number(reason.producedQuantity) || 0);
   const processTotals = Array.isArray(reason.processTotals) ? reason.processTotals : [];
   const workRecords = Array.isArray(reason.workRecords) ? reason.workRecords : [];
 
@@ -235,16 +237,16 @@ const QuantityReviewDrawer = ({
     >
       {open ? (
         <Stack spacing={2}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{position:'sticky',top:0,zIndex:1,bgcolor:'background.paper',pb:1}}>
             <Box>
-              <Typography variant="h6" fontWeight={800}>
+              <Typography variant="h6" fontWeight={700}>
                 {label('수량 확인', 'Quantity review', 'Kiểm tra số lượng')}
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {[headerOrderNo, headerStyleLabel].filter(Boolean).join(' · ')}
               </Typography>
             </Box>
-            <IconButton onClick={onClose}><CloseIcon /></IconButton>
+            <IconButton size="small" aria-label={label('닫기','Close','Đóng')} onClick={onClose}><CloseIcon fontSize="small"/></IconButton>
           </Stack>
           {error ? <Alert severity="error">{error}</Alert> : null}
           {loading ? (
@@ -256,30 +258,7 @@ const QuantityReviewDrawer = ({
             </Stack>
           ) : data ? (
             <>
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                <Paper variant="outlined" sx={{ p: 1.5, minWidth: 150 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {label('주문·배정 수량', 'Order / assigned qty', 'SL đơn / phân công')}
-                  </Typography>
-                  <Typography variant="h6" fontWeight={800}>{planned.toLocaleString()}</Typography>
-                </Paper>
-                <Paper variant="outlined" sx={{ p: 1.5, minWidth: 150 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {label('확인 생산수량', 'Verified output', 'Sản lượng xác nhận')}
-                  </Typography>
-                  <Typography variant="h6" fontWeight={800}>
-                    {Math.max(0, Number(reason.producedQuantity) || 0).toLocaleString()}
-                  </Typography>
-                </Paper>
-                <Paper variant="outlined" sx={{ p: 1.5, minWidth: 150 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {label('작업기록 합계', 'Work-record total', 'Tổng nhật ký')}
-                  </Typography>
-                  <Typography variant="h6" fontWeight={800}>
-                    {Math.max(0, Number(reason.recordedTotalQuantity) || 0).toLocaleString()}
-                  </Typography>
-                </Paper>
-              </Stack>
+              <DashboardMetrics items={[{label:label('주문·배정 수량','Order / assigned qty','SL đơn / phân công'),value:planned.toLocaleString()},{label:label('확인 생산수량','Verified output','Sản lượng xác nhận'),value:verified.toLocaleString()},{label:label('작업기록 합계','Work-record total','Tổng nhật ký'),value:Math.max(0,Number(reason.recordedTotalQuantity)||0).toLocaleString()}]}/>
               <QuantityReviewProcessTable
                 processTotals={processTotals}
                 workRecords={workRecords}

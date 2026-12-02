@@ -46,6 +46,12 @@ try{
   if(mode==='expense'||mode==='paid'){
    const dialog=page.getByRole('dialog'),remark=dialog.getByTestId('expense-summary').getByRole('textbox');
    await remark.waitFor();
+   const sourceActions=dialog.locator('[data-dashboard-document-actions]');
+   assert.equal(await sourceActions.count(),1);
+   assert.equal(await sourceActions.locator('svg').count(),2);
+   assert.equal(await sourceActions.locator('button').first().innerText(),'');
+   assert.equal(await dialog.locator(':scope > .MuiDialog-container > .MuiDialog-paper > .MuiDialogActions-root').count(),0);
+   assert.equal(await sourceActions.evaluate(node=>Boolean(node.closest('.app-page-header'))),true);
    assert.equal(await dialog.locator(':scope > .MuiDialog-container > .MuiDialog-paper > .MuiDialogTitle-root').count(),0);
    assert.equal(await dialog.locator('[data-legacy-evidence]').count(),0);
    if(width>=1440){const fields=await dialog.getByTestId('document-entry-fields').boundingBox(),button=await dialog.locator('[data-document-evidence-actions]').boundingBox();assert.ok(button.y>=fields.y&&button.y+button.height<=fields.y+fields.height+1);assert.ok(fields.height<80,'Evidence stays on the first header row');}

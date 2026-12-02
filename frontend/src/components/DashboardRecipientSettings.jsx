@@ -1,4 +1,4 @@
-import Dialog from './AppDialog';
+import Dialog from './DashboardDialog';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Checkbox,CircularProgress,DialogActions,DialogContent,DialogTitle,FormControlLabel,Stack,Typography} from '@mui/material';
 import AppNotice from './AppNotice';
@@ -26,11 +26,11 @@ export default function DashboardRecipientSettings({orgId,widget,languageCode,on
   try{await requestJSON('/dashboard/alert-recipients'+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({revision:loaded.revision,[rolesKey]:roles})});if(!alive.current)return;emitWorkspaceDataChanged({orgId,source:'dashboard-recipients',topics:['accounting-alerts']});showNotification(t.saved,'success');onClose();}
   catch(e){if(alive.current)setError(e.status===409?'changed':'save');}finally{saving.current=false;if(alive.current)setBusy(false);}
  };
- return <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="dashboard-recipients-title">
+ return <Dialog languageCode={languageCode} closeDisabled={busy} open onClose={close} fullWidth maxWidth="sm" aria-labelledby="dashboard-recipients-title">
   <DialogTitle id="dashboard-recipients-title">{dashboardSettingsTitle(widget.label,languageCode)}</DialogTitle>
   <DialogContent><Stack spacing={2}>
    {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={error==='save'?save:refresh}>{error==='changed'?t.reload:t.retry}</Button>}>{error==='changed'?t.changed:t.failed}</AppNotice>}
    {!supported?<Typography color="text.secondary">{t.empty}</Typography>:loading?<CircularProgress size={22}/>:loaded?<><Typography fontWeight={600}>{rolesKey==='uncodedRoles'?t.uncoded:t.handled}</Typography><Stack direction="row" useFlexGap flexWrap="wrap" columnGap={2} role="group" aria-label={t.roles}>{['ADMIN','ACCOUNTANT','OPERATOR'].map(role=><FormControlLabel key={role} label={t[role]} control={<Checkbox checked={role==='ADMIN'&&roles.includes(role)} disabled={busy||role!=='ADMIN'} onChange={event=>setRoles(current=>['ADMIN','ACCOUNTANT','OPERATOR'].filter(item=>item===role?event.target.checked:current.includes(item)))}/>}/>)}</Stack></>:null}
-  </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={close}>{t.close}</Button>{supported&&<Button variant="contained" disabled={!dirty||loading||busy||error==='changed'||error==='load'} onClick={save}>{busy?<CircularProgress size={18}/>:t.save}</Button>}</DialogActions>
+  </Stack></DialogContent>{supported&&<DialogActions><Button variant="contained" disabled={!dirty||loading||busy||error==='changed'||error==='load'} onClick={save}>{busy?<CircularProgress size={18}/>:t.save}</Button></DialogActions>}
  </Dialog>;
 }

@@ -21,7 +21,7 @@ export default class DashboardDocumentBoundary extends React.Component{
  retry=event=>{
   const dialog=event.currentTarget.closest('[role="dialog"]');
   this.setState({failed:false,error:null},()=>{
-   const target=dialog?.querySelector('.MuiDialogActions-root button:not(:disabled)')||dialog;
+   const target=dialog?.querySelector('[data-dashboard-document-actions] button:not(:disabled)')||dialog;
    target?.focus({preventScroll:true});
   });
  };
@@ -29,6 +29,6 @@ export default class DashboardDocumentBoundary extends React.Component{
   if(!this.state.failed)return this.props.children;
   const t=TEXT[this.props.languageCode]||TEXT.en;
   const renderText=RENDER_TEXT[this.props.languageCode]||RENDER_TEXT.en,moduleFailure=isModuleLoadFailure(this.state.error);
-  return <Stack spacing={2} data-testid="dashboard-document-load-error" data-error-kind={moduleFailure?'module':'render'}><Alert severity="error">{moduleFailure?t.failed:renderText.failed}</Alert><Stack direction="row" spacing={1} sx={{flexWrap:'wrap'}}>{!moduleFailure&&<Button onClick={this.retry}>{renderText.retry}</Button>}<Button onClick={this.props.onReload}>{t.reload}</Button></Stack></Stack>;
+  return <Stack spacing={2}><Stack direction="row" justifyContent="flex-end">{this.props.actions}</Stack><Stack spacing={2} data-testid="dashboard-document-load-error" data-error-kind={moduleFailure?'module':'render'}><Alert severity="error">{moduleFailure?t.failed:renderText.failed}</Alert><Stack direction="row" spacing={1} sx={{flexWrap:'wrap'}}>{!moduleFailure&&<Button onClick={this.retry}>{renderText.retry}</Button>}<Button onClick={this.props.onReload}>{t.reload}</Button></Stack></Stack></Stack>;
  }
 }

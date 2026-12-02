@@ -1,7 +1,9 @@
-import Dialog from './AppDialog';
+import Dialog,{DashboardDialogClose} from './DashboardDialog';
+import {DashboardDocumentActionsProvider} from '../context/DashboardDocumentContext';
+import OpenInNew from '@mui/icons-material/OpenInNew';
 import React,{Suspense,useCallback} from 'react';
 import {Routes,Route,UNSAFE_RouteContext} from 'react-router-dom';
-import {Button,CircularProgress,DialogActions,DialogContent} from '@mui/material';
+import {Box,CircularProgress,DialogContent,IconButton,Stack,Tooltip} from '@mui/material';
 import {AppActionsScope,useAppActions} from '../context/AppContext';
 import {PageNamingProvider} from '../context/PageNamingContext';
 import {useAuth} from '../context/AuthContext';
@@ -24,10 +26,12 @@ export default function DashboardDocumentDialog({row,languageCode,onClose,onNavi
  const actions=useAppActions(),auth=useAuth(),t=TEXT[languageCode]||TEXT.en;
  const close=useCallback(async()=>{if(await actions.confirmDiscardUnsavedChanges())onClose();},[actions,onClose]);
  const navigate=useCallback(async(path,options)=>{if(options?.skipUnsavedChangesCheck){onClose();return;}if(!await actions.confirmDiscardUnsavedChanges())return;if(['/bank-ledger','/outsourcing-record','/invoices'].includes(path)){onClose();return;}onClose();onNavigate(path,{...options,skipUnsavedChangesCheck:true});},[actions,onClose,onNavigate]);
+ const openPage=async()=>{if(await actions.confirmDiscardUnsavedChanges()){onClose();onNavigate(row.path,{skipUnsavedChangesCheck:true});}};
+ const headerActions=<Stack direction="row" alignItems="center" spacing={.5} data-dashboard-document-actions><Tooltip title={t.move}><span><IconButton size="small" aria-label={t.move} onClick={openPage}><OpenInNew fontSize="small"/></IconButton></span></Tooltip><DashboardDialogClose languageCode={languageCode} onClose={close}/></Stack>;
  if(!row||!canAccessPath(row.path,auth))return null;
- return <Dialog open onClose={close} fullWidth maxWidth="xl" slotProps={row.path.startsWith('/outsourcing-record/edit/')?{paper:{sx:{width:'100%',maxWidth:2080}}}:undefined}><DialogContent sx={{
+ return <Dialog open embeddedHeader languageCode={languageCode} aria-label={t.title} onClose={close} fullWidth maxWidth="xl" slotProps={row.path.startsWith('/outsourcing-record/edit/')?{paper:{sx:{width:'100%',maxWidth:2080}}}:undefined}><DialogContent sx={{
   '& .app-page':{minHeight:0},
   '& .app-page > .app-page-layout':{px:0,pb:0,minHeight:0},
   '& .app-page-header':{pt:0,bgcolor:'background.paper'},
- }}><PageNamingProvider path={row.path}><AppActionsScope navigateToPath={navigate}><DashboardDocumentBoundary key={row.path} languageCode={languageCode} onReload={async()=>{if(await actions.confirmDiscardUnsavedChanges())reloadAfterConfirmation();}}><Suspense fallback={<CircularProgress size={24}/>}><UNSAFE_RouteContext.Provider value={DOCUMENT_ROUTE_CONTEXT}><Routes location={row.path}><Route path="/order" element={<Order/>}/><Route path="/employee" element={<Employee/>}/><Route path="/customer" element={<Partners initialType="CUSTOMER"/>}/><Route path="/bank-ledger/edit/:entryId" element={<Ledger/>}/><Route path="/outsourcing-record/edit/:sourceKind/:sourceId" element={<Expense/>}/><Route path="/invoices/:invoiceId" element={<Invoice view="detail"/>}/></Routes></UNSAFE_RouteContext.Provider></Suspense></DashboardDocumentBoundary></AppActionsScope></PageNamingProvider></DialogContent><DialogActions><Button onClick={async()=>{if(await actions.confirmDiscardUnsavedChanges()){onClose();onNavigate(row.path,{skipUnsavedChangesCheck:true});}}}>{t.move}</Button></DialogActions></Dialog>;
+ }}><DashboardDocumentActionsProvider actions={headerActions}><PageNamingProvider path={row.path}><AppActionsScope navigateToPath={navigate}><DashboardDocumentBoundary key={row.path} languageCode={languageCode} actions={headerActions} onReload={async()=>{if(await actions.confirmDiscardUnsavedChanges())reloadAfterConfirmation();}}><Suspense fallback={<Box sx={{minHeight:120}}><Stack direction="row" justifyContent="flex-end">{headerActions}</Stack><CircularProgress size={24}/></Box>}><UNSAFE_RouteContext.Provider value={DOCUMENT_ROUTE_CONTEXT}><Routes location={row.path}><Route path="/order" element={<Order/>}/><Route path="/employee" element={<Employee/>}/><Route path="/customer" element={<Partners initialType="CUSTOMER"/>}/><Route path="/bank-ledger/edit/:entryId" element={<Ledger/>}/><Route path="/outsourcing-record/edit/:sourceKind/:sourceId" element={<Expense/>}/><Route path="/invoices/:invoiceId" element={<Invoice view="detail"/>}/></Routes></UNSAFE_RouteContext.Provider></Suspense></DashboardDocumentBoundary></AppActionsScope></PageNamingProvider></DashboardDocumentActionsProvider></DialogContent></Dialog>;
 }

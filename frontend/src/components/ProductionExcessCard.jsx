@@ -1,6 +1,7 @@
 import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
-import Dialog from './AppDialog';
+import Dialog from './DashboardDialog';
+import {DashboardMetrics} from './DashboardDetailSummary';
 import ListPagination from './DashboardPagination';
 import {dialogTitle} from '../constants/dialogTitles';
 import React,{useEffect,useState} from 'react';
@@ -36,13 +37,13 @@ export default function ProductionExcessCard({orgId,languageCode='ko',onNavigate
     <ListPagination label={t.title} languageCode={languageCode} onPrevious={()=>setPage(value=>value-1)} onNext={()=>setPage(value=>value+1)} previousDisabled={loading||page===0} nextDisabled={loading||(page+1)*5>=data.total}></ListPagination>
    </>}
   </>}
-  <Dialog open={!!selected} onClose={close} fullWidth maxWidth="lg"><DialogTitle>{dialogTitle('productionDetails',languageCode)}</DialogTitle><DialogContent>
+  <Dialog languageCode={languageCode} open={!!selected} onClose={close} fullWidth maxWidth="lg"><DialogTitle>{dialogTitle('productionDetails',languageCode)}</DialogTitle><DialogContent>
    <Stack spacing={2}>{detailLoading&&<LinearProgress/>}{detailError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}
     <Typography variant="subtitle2">{selected?.orderNumber} · {selected?.styleCode||selected?.styleName} · {selected?.processCode} {selected?.processName}</Typography>
     {detail?.resolved&&<Alert severity="success">{t.resolved}</Alert>}{detail?.unverified>0&&<Alert severity="warning">{t.unverified}</Alert>}
-    <Box sx={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:2}}>{[['target',summary?.target],['recorded',summary?.recorded],['excess',summary?.excess]].map(([key,value])=><Box key={key}><Typography variant="caption" color="text.secondary">{t[key]}</Typography><Typography variant="h6" align="right" color={key==='excess'&&value>0?'error.main':'text.primary'}>{value==null?'—':number(value)}</Typography></Box>)}</Box>
+    <DashboardMetrics items={['target','recorded','excess'].map(key=>({label:t[key],value:summary?.[key]==null?'—':number(summary[key]),tone:key==='excess'&&summary?.excess>0?'error.main':undefined}))}/>
     {detail&&!detailError&&<TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[t.date,t.factory,t.worker,t.kind,t.quantity,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index} align={index===4?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{detail.records.map(row=><TableRow key={row.kind+':'+row.recordId}><TableCell>{row.coverageStartDate&&row.coverageEndDate&&row.coverageStartDate!==row.coverageEndDate?row.coverageStartDate+' ~ '+row.coverageEndDate:row.coverageEndDate||row.workDate}</TableCell><TableCell>{row.factoryName||'—'}</TableCell><TableCell>{row.name||'—'}</TableCell><TableCell>{t[row.kind]}</TableCell><TableCell align="right">{number(row.quantity)}</TableCell><TableActionsCell showOpen={false}><Button disabled={row.kind==='OUTSOURCING'&&!canOpenExpense} onClick={()=>openRecord(row)}>{t.open}</Button></TableActionsCell></TableRow>)}</TableBody></Table></TableContainer>}
    </Stack>
-  </DialogContent><DialogActions><Button disabled={detailLoading||detailPage===0} onClick={()=>setDetailPage(value=>value-1)}>{t.previous}</Button><Button disabled={detailLoading||!detail||(detailPage+1)*20>=detail.total} onClick={()=>setDetailPage(value=>value+1)}>{t.next}</Button><Button onClick={close}>{t.close}</Button></DialogActions></Dialog>
+  </DialogContent><DialogActions><Button disabled={detailLoading||detailPage===0} onClick={()=>setDetailPage(value=>value-1)}>{t.previous}</Button><Button disabled={detailLoading||!detail||(detailPage+1)*20>=detail.total} onClick={()=>setDetailPage(value=>value+1)}>{t.next}</Button></DialogActions></Dialog>
  </Box>;
 }

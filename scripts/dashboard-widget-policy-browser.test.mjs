@@ -17,6 +17,7 @@ try{
   let policy={revision:0,roles},writes=[],reads=0,role='ADMIN';const errors=[];
   const page=await browser.newPage({viewport:{width,height:900}});page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const p={entryType:'ORG',orgType:'SERVICE',orgRole:'${role}',orgId:1,employeeId:1};export const useAuth=()=>({activeOrgId:1,activeProfile:p,accessProfile:p,isAuthenticated:true});`}));
+  await page.route('**/src/utils/textAcronymLoader*',r=>r.fulfill({contentType:'application/javascript',body:'export const loadTextAcronyms=async()=>[];'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route(/\/dashboard\/widget-policy\?/,async r=>{
    const req=r.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};

@@ -6,7 +6,7 @@ import {TableActionsCell} from './TableActions';
 import {evidenceFileName} from '../utils/evidenceAttachments.mjs';
 import DocumentEvidenceFiles from './DocumentEvidenceFiles';
 import {documentEvidence} from '../utils/documentEvidence.mjs';
-import Dialog from './AppDialog';
+import Dialog from './DashboardDialog';
 import TableStatusRow from './TableStatusRow';
 import {approvalStepLabels} from '../utils/approvalStepState.mjs';
 import ApprovalLineSummary from './ApprovalLineSummary';
@@ -57,7 +57,7 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
   const values=[[t.dateTransaction,main?.transactionDate],...(main?.evidenceType==='ADJUSTMENT'?[[t.account,account?.name]]:[[flowText.from,main?.direction==='OUT'?account?.name:party],[flowText.to,main?.direction==='IN'?account?.name:party]]),[t.amount,main?.amount==null?'—':formatInvoiceMoney(String(main.amount),account?.currencyCode)],...(transfer&&transfer.currencyCode!==account?.currencyCode?[[flowText.transferAmount,formatInvoiceMoney(String(transfer.amount),transfer.currencyCode)]]:[]),[t.purpose,main?.remark||main?.purpose],[t.reference,evidenceFileName({path:evidenceReference(main?.evidenceNumber)})],...(!proposed?[[t.fee,main?.bankFee],[t.writeoff,main?.writeOffAmount]].filter(([,value])=>Number(value)!==0&&value!=null):[])];
   return <Stack spacing={1}><DocumentEvidenceFiles orgId={orgId} value={proposed?documentEvidence(detail.after):documentEvidence(main?.ledgerDocument,main?.evidenceType==='FILE'?[main]:[])} languageCode={languageCode}/>{values.map(([label,value])=><Box key={label}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{value??'—'}</Typography></Box>)}{proposed&&detail.after.rows.filter(r=>r.entryKind!=='BANK').map((r,index)=><Typography key={index}>{r.entryKind}: {formatInvoiceMoney(String(r.amount),account?.currencyCode)} · {r.purpose}</Typography>)}</Stack>;
  };
- return <Dialog open={!!row} onClose={()=>{if(!busy)onClose();}} fullWidth maxWidth="md" aria-labelledby="approval-review-title"><ApprovalDialogTitle titleProps={{id:"approval-review-title"}} languageCode={languageCode} sourcePath={approvalSourcePath(detail,row)} onNavigate={onNavigate} onClose={onClose} disabled={busy||!detail} dirty={!!reason.trim()}>{approvalCardTitle(row,languageCode)}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
+ return <Dialog languageCode={languageCode} closeDisabled={busy} open={!!row} onClose={()=>{if(!busy)onClose();}} fullWidth maxWidth="md" aria-labelledby="approval-review-title"><ApprovalDialogTitle titleProps={{id:"approval-review-title"}} languageCode={languageCode} sourcePath={approvalSourcePath(detail,row)} onNavigate={onNavigate} onClose={onClose} disabled={busy||!detail} dirty={!!reason.trim()}>{approvalCardTitle(row,languageCode)}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
  {error&&<Alert severity="error" action={!detail&&<Button onClick={()=>setReload(n=>n+1)}>{c.retry}</Button>}>{changeApprovalError(error,c)}</Alert>}
  {!detail&&!error?<CircularProgress size={24}/>:detail&&<>
 <ApprovalRequestSummary languageCode={languageCode} drafter={person(detail.drafter)} date={row.requestDate} reference={/[\\/]/.test(row.managementNumber||'')?null:row.managementNumber} reason={detail.reason}><ApprovalTranslations collapsible displayedTexts={[detail.reason]} kind={row.kind} id={row.id} sourceVersion={detail} languageCode={languageCode}/></ApprovalRequestSummary>
@@ -67,5 +67,5 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
  {!detail.canDecide&&<Typography variant="caption" color="text.secondary">{t.readonly}</Typography>}
  {detail.canDecide&&<TextField id="approval-review-reason" fullWidth multiline minRows={1} maxRows={3} size="small" label={t.rejectReason} value={reason} disabled={busy} inputProps={{maxLength:1000}} onChange={e=>setReason(e.target.value)}/>}
  </>}
- </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={onClose}>{t.close}</Button>{detail?.canDecide&&<><Button disabled={busy||!reason.trim()} onClick={()=>decide('REJECTED')}>{t.reject}</Button><Button variant="contained" disabled={busy} onClick={()=>decide('APPROVED')}>{t.approve}</Button></>}</DialogActions></Dialog>;
+ </Stack></DialogContent>{detail?.canDecide&&<DialogActions><Button disabled={busy||!reason.trim()} onClick={()=>decide('REJECTED')}>{t.reject}</Button><Button variant="contained" disabled={busy} onClick={()=>decide('APPROVED')}>{t.approve}</Button></DialogActions>}</Dialog>;
 }

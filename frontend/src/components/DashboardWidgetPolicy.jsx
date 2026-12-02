@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Checkbox,CircularProgress,DialogActions,DialogContent,DialogTitle,FormControlLabel,Stack,Typography} from '@mui/material';
-import AppDialog from './AppDialog';
+import AppDialog from './DashboardDialog';
 import AppNotice from './AppNotice';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {emitWorkspaceDataChanged,subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
@@ -48,9 +48,9 @@ export default function DashboardWidgetPolicy({orgId,languageCode,onClose,onSave
   try{await requestJSON('/dashboard/widget-policy'+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({revision:loaded.revision,roles})});if(!alive.current)return;emitWorkspaceDataChanged({orgId,source:'dashboard-widget-policy',topics:['accounting-alerts']});onSaved?.(t.saved);onClose();}
   catch(e){if(alive.current)setError(e.status===409?'changed':'save');}finally{saving.current=false;if(alive.current)setBusy(false);}
  };
- return <AppDialog open onClose={close} fullWidth maxWidth="md"><DialogTitle>{t.title}</DialogTitle><DialogContent><Stack spacing={2}>
+ return <AppDialog languageCode={languageCode} closeDisabled={busy} open onClose={close} fullWidth maxWidth="md"><DialogTitle>{t.title}</DialogTitle><DialogContent><Stack spacing={2}>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={error==='save'?save:refresh}>{error==='save'?t.save:t.retry}</Button>}>{error==='changed'?t.changed:t.failed}</AppNotice>}
   {!loaded&&!error&&<CircularProgress size={22}/>}
-  {loaded&&Object.keys(roles).map(id=><Stack key={id} spacing={.5}><Typography fontWeight={600}>{t[id]}</Typography><Stack direction="row" useFlexGap flexWrap="wrap" role="group" aria-label={t[id]}>{['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].map(role=><FormControlLabel key={role} label={t[role]} control={<Checkbox disabled={busy||error==='save'||id==='suspected-errors'&&role!=='ADMIN'} checked={(id!=='suspected-errors'||role==='ADMIN')&&roles[id].includes(role)} onChange={e=>setRoles(current=>({...current,[id]:['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].filter(item=>item===role?e.target.checked:current[id].includes(item))}))}/>}/>)}</Stack></Stack>)}
- </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={close}>{t.close}</Button><Button variant="contained" disabled={!dirty||busy||!!error} onClick={save}>{busy?<CircularProgress size={18}/>:t.save}</Button></DialogActions></AppDialog>;
+  {loaded&&Object.keys(roles).map(id=><Stack key={id} spacing={.5} sx={{p:1.5,border:1,borderColor:'divider',borderRadius:1.5}}><Typography fontWeight={600}>{t[id]}</Typography><Stack direction="row" useFlexGap flexWrap="wrap" role="group" aria-label={t[id]}>{['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].map(role=><FormControlLabel key={role} label={t[role]} control={<Checkbox disabled={busy||error==='save'||id==='suspected-errors'&&role!=='ADMIN'} checked={(id!=='suspected-errors'||role==='ADMIN')&&roles[id].includes(role)} onChange={e=>setRoles(current=>({...current,[id]:['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].filter(item=>item===role?e.target.checked:current[id].includes(item))}))}/>}/>)}</Stack></Stack>)}
+ </Stack></DialogContent><DialogActions><Button variant="contained" disabled={!dirty||busy||!!error} onClick={save}>{busy?<CircularProgress size={18}/>:t.save}</Button></DialogActions></AppDialog>;
 }

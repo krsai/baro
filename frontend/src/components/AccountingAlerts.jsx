@@ -1,5 +1,6 @@
 import {ledgerReferenceRows} from '../utils/ledgerReferences.mjs';
-import Dialog from './AppDialog';
+import Dialog from './DashboardDialog';
+import {DashboardFacts} from './DashboardDetailSummary';
 import ListPagination from './DashboardPagination';
 import {formatLedgerMoney} from '../utils/bankLedgerMoney.mjs';
 import useChangeDrivenEffect from '../hooks/useChangeDrivenEffect';
@@ -62,14 +63,12 @@ export default function AccountingAlerts({orgId,languageCode='ko',onNavigate,set
    <DashboardAlertItem reviewKey={row.signature} initiallyConfirmed={row.confirmed} disabled={busy||Boolean(row.pendingOperation)} languageCode={languageCode} showConfirm={false} title={accountingAlertTitle(row,languageCode)} detail={[row.date,...ledgerReferenceRows(row,languageCode).map(([label,value])=>label+': '+value),row.partyName,row.code,row.description,...(row.kind==='UNCODED_LEDGER'?[text[row.actualDirection],formatLedgerMoney(row.amount,row.currencyCode)]:[]),row.kind==='EXPENSE_PAYMENT_DIFFERENCE'?[text.expenseExpected+': '+formatLedgerMoney(row.comparison.expected,row.comparison.currency),text.paymentActual+': '+formatLedgerMoney(row.comparison.actual,row.comparison.currency),row.comparison.reason].join(' ? '):row.kind==='DIRECTION'?text.expected+': '+text[row.expectedDirection]+' · '+text.actual+': '+text[row.actualDirection]:null].filter(Boolean).join(' · ')} onClick={row.pendingOperation?undefined:()=>setSelected(row)} actions={<Button size="small" disabled={busy||Boolean(row.pendingOperation)} onClick={()=>openReview(row)}>{row.pendingOperation?pendingText:text.confirm}</Button>}/>
   </Box>)}
   {!!data?.total&&data.total>10&&<ListPagination label={({ko:'\uD68C\uACC4 \uC54C\uB9BC',en:'Accounting Alerts',vi:'Th\u00F4ng B\u00E1o K\u1EBF To\u00E1n'}[languageCode]||'Accounting Alerts')} languageCode={languageCode} onPrevious={()=>setPage(value=>value-1)} onNext={()=>setPage(value=>value+1)} previousDisabled={!page||loading||busy} nextDisabled={(page+1)*10>=data.total||loading||busy}></ListPagination>}
-  <Dialog open={Boolean(review)} onClose={closeReview} fullWidth maxWidth="sm" aria-labelledby="accounting-alert-review-title">
-   <DialogTitle id="accounting-alert-review-title">{text.review}</DialogTitle>
+  <Dialog languageCode={languageCode} closeDisabled={busy} open={Boolean(review)} onClose={closeReview} fullWidth maxWidth="sm" aria-labelledby="accounting-alert-review-title">
+   <DialogTitle id="accounting-alert-review-title">{accountingAlertTitle(review,languageCode)}</DialogTitle>
    <DialogContent><Stack spacing={2}>
-    <Alert severity="warning">{accountingAlertTitle(review,languageCode)}</Alert>
     {reviewError&&<Alert severity="error" action={reviewError.stale?<Button disabled={busy} onClick={()=>{closeReview();setReload(value=>value+1);}}>{text.refreshAlert}</Button>:undefined}>{reviewError.pending?pendingText:reviewError.stale?text.stale:text.failed}</Alert>}
-    <Box component="dl" sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'auto 1fr'},gap:1.25,m:0}}>
-     {[[text.date,review?.date],...ledgerReferenceRows(review,languageCode),[text.party,review?.partyName],[text.code,review?.code],[text.description,review?.description],...(review?.kind==='UNCODED_LEDGER'?[[text.actual,text[review.actualDirection]],[text.amount,formatLedgerMoney(review.amount,review.currencyCode)]]:[]),...(review?.kind==='EXPENSE_PAYMENT_DIFFERENCE'?[[text.expenseExpected,formatLedgerMoney(review.comparison.expected,review.comparison.currency)],[text.paymentActual,formatLedgerMoney(review.comparison.actual,review.comparison.currency)],[text.reason,review.comparison.reason]]:[]),...(review?.kind==='DIRECTION'?[[text.expected,text[review.expectedDirection]],[text.actual,text[review.actualDirection]]]:[])].filter(([,value])=>value).map(([label,value])=><React.Fragment key={label}><Typography component="dt" variant="body2" color="text.secondary">{label}</Typography><Typography component="dd" variant="body2" sx={{m:0,overflowWrap:'anywhere'}}>{value}</Typography></React.Fragment>)}
-    </Box>
+    <DashboardFacts items={[[text.date,review?.date],...ledgerReferenceRows(review,languageCode),[text.party,review?.partyName],[text.code,review?.code],[text.description,review?.description],...(review?.kind==='UNCODED_LEDGER'?[[text.actual,text[review.actualDirection]],[text.amount,formatLedgerMoney(review.amount,review.currencyCode)]]:[]),...(review?.kind==='EXPENSE_PAYMENT_DIFFERENCE'?[[text.expenseExpected,formatLedgerMoney(review.comparison.expected,review.comparison.currency)],[text.paymentActual,formatLedgerMoney(review.comparison.actual,review.comparison.currency)],[text.reason,review.comparison.reason]]:[]),...(review?.kind==='DIRECTION'?[[text.expected,text[review.expectedDirection]],[text.actual,text[review.actualDirection]]]:[])]}/>
+
     <Typography variant="body2" color="text.secondary">{text.personalNote}</Typography>
    </Stack></DialogContent>
    <DialogActions><Button disabled={busy} onClick={()=>setSelected(review)}>{text.openSource}</Button><Button variant="contained" disabled={busy||Boolean(reviewError?.stale)} onClick={()=>acknowledge(review)}>{busy?<CircularProgress size={18} color="inherit"/>:text.confirm}</Button></DialogActions>
