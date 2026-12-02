@@ -41,7 +41,7 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
  const decide=async decision=>{if(lock.current||!detail?.canDecide)return;if(decision==='REJECTED'&&!reason.trim())return;lock.current=true;setBusy(true);setError('');const submitted=scope;
   const path=row.kind==='CHANGE_APPROVAL'?`/change-approval-requests/${row.id}/decision`:row.kind==='EXPENSE_DELETION'?`/expense-deletion-requests/${row.id}/decision`:`/expense-requests/${row.id}/approval`;
   try{await requestJSON(path+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({decision,reason:reason.trim(),...(row.kind==='EXPENSE_REQUEST'?{version:detail.version}:{})})});emitWorkspaceDataChanged({orgId,source:'approval-review',topics:['expense-approvals','change-approvals','expense-requests','bank-ledger','issued-invoices']});if(current.current===submitted){onDecided?.();onClose();}}
-  catch(e){if(current.current===submitted)setError(changeApprovalError(e,c));}finally{if(current.current===submitted){lock.current=false;setBusy(false);}}
+  catch(e){if(current.current===submitted)setError(e);}finally{if(current.current===submitted){lock.current=false;setBusy(false);}}
  };
  const person=p=>p?[(approvalBandText[languageCode]||approvalBandText.en)[p.orgRole],p.name,p.grade?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'nameEn']||p.grade?.name].filter(Boolean).join(' · '):'—';
  const flowText=ledgerFlowText[languageCode]||ledgerFlowText.en;

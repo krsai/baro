@@ -14,6 +14,8 @@
 
 ## 현재 구현 구조와 유지할 기준
 
+- 결재 검토 오류 상태는 서버 오류 객체를 보존하고 표시할 때만 `changeApprovalError`로 변환한다. 이미 번역한 문자열을 다시 오류 코드로 해석해 `CHANGE_SOURCE_CHANGED` 등의 구체 안내를 일반 실패로 덮어쓰지 않는다. 원본 revision·연결·신청자 적격 검사와 승인 트랜잭션은 유지한다. 검증은 `approval-review-browser.test.mjs`다.
+
 - 입출금 문서의 결재 후 저장과 재시도 해시는 선택한 자재 `materialItemId`·`materialVariantId`·`materialVariantRevision`을 함께 전달한다. 실제 회사/품목 FK·현재 revision·불변 원장 snapshot을 검사하며 정규화 과정에서 세부 품목을 버리지 않는다. 자재 정의의 자체 `InventoryVariantEvent`만 관리 감사로 분류하고 실제 재고·입출고·금융 참조와 기존 `RecordUsage`는 삭제를 계속 막는다. `20261202030000_inventory_variant_audit_ownership`은 공통 migration·preflight·시작 검사에 등록하며 기존 감사·사용 영수증을 지우지 않는다. 검증은 `expense-material-payment.test.mjs`·`inventory-variant-management.test.mjs`다.
 - 구형 `production-invoice-numbers`의 번호 변경은 DB 접근 전에 `LEGACY_INVOICE_RENUMBER_RETIRED`로 차단한다. 읽기 전용 과거 번호 검사는 유지하며 기존 관리번호 전환은 아래 전용 실행기만 사용한다. 발행 snapshot을 바꾸는 구형 절차를 되살리지 않는다.
 
