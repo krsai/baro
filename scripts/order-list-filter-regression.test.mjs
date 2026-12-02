@@ -24,6 +24,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
     ...require('../backend/dist/services/orderListCandidates.js'),
     ...require('../backend/dist/services/orderInvoiceList.js'),
     orderWorkflowStatus: require('../backend/dist/services/orderWorkflow.js').orderWorkflowStatus,
+    loadOrderShippingExclusions: async (_db,org,rows) => {assert.equal(org,99);return new Set(rows.filter(row=>row.id===1).map(row=>row.id));},
     app: { get: (_path, callback) => { handler = callback; } },
     getOrganizationByQuery: async () => ({ id: 99 }),
     getOrderAccessWhere: () => [], WORK_ORDER_RESPONSE_INCLUDE: {},
@@ -54,6 +55,8 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   await handler({query:{}}, { json: value => { response = value; } });
   assert.deepEqual(response.map(order => order.workflowStatus), ['COMPLETED', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
   assert.equal(response[0].productionProgressPercent, 0);
+  assert.deepEqual(response.map(row=>row.shippingManagementExcluded),[true,false,false,false,false]);
+  assert.match(page,/!order.shippingManagementExcluded&&<Tooltip/);
   assert.deepEqual(response.map(order => order.hasProductionRecords), [true, true, true, false, false]);
   assert.deepEqual(response.map(order => order.hasAssignments), [true, true, true, true, false]);
   expectedIds=[2,3,4,5];await handler({query:{excludeClosed:'true'}},{json:value=>{response=value;}});

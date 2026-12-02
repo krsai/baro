@@ -144,7 +144,7 @@ import {registerSystemShippingPortRoutes} from './services/systemShippingPorts';
 import {registerSystemEntityRoutes} from './services/systemEntities';
 import {registerEmployeeLeaveRoutes,assertCompanyLeaveBalances} from './employees/employeeLeave';
 import {registerProductionExcessRoutes} from './services/productionExcess';
-import {registerOrderShipmentRoutes} from './services/orderShipments';
+import {registerOrderShipmentRoutes,loadOrderShippingExclusions} from './services/orderShipments';
 import {registerCategoryPackagingRoutes} from './services/categoryPackaging';
 import {registerTenureRecognitionRoutes} from './employees/tenureRecognition';
 import {registerIndustryMenuRoutes,industryMenuMiddleware,companyIndustryMenuFeatures} from './services/industryMenuPolicy';
@@ -21171,9 +21171,9 @@ app.get("/orders", async (req, res) => {
     ] },
     select: { externalId: true, workOrderId: true, styleId: true, assignmentCard: { select: { workOrderId: true } }, style: { select: { name: true } } },
   }) : Promise.resolve([]);
-  const [invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId,deletionPlans,orderPlans]=await Promise.all([
+  const [invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId,deletionPlans,orderPlans,shippingExclusions]=await Promise.all([
     loadOrderInvoiceCounts(prisma,organization.id,orders),loadOrderAssignmentModificationLockMap(orders),loadCurrentOrderValueByOrderDbId(orders),
-    deletionPlansPromise,orderPlansPromise,
+    deletionPlansPromise,orderPlansPromise,loadOrderShippingExclusions(prisma,organization.id,orders),
   ]);
   const assignedOrderIds = new Set<number>();
   const productionOrderIds = new Set<number>();
@@ -21202,7 +21202,7 @@ app.get("/orders", async (req, res) => {
         return { ...toOrderResponse(order, {
           isAssignmentModificationLocked: Boolean(assignmentLockMap.get(orderKey)),
           currentOrderValue: currentOrderValueByOrderDbId.get(order.id),
-        }),issuedInvoiceCount:invoiceCounts.get(order.id)||0, shippingManagementExcluded:false, workflowStatus, productionProgressPercent: production.progressPercent,
+        }),issuedInvoiceCount:invoiceCounts.get(order.id)||0, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
           hasProductionRecords: productionOrderIds.has(order.id),
           hasAssignments: assignedOrderIds.has(order.id),
           producedQuantity: production.producedQuantity,

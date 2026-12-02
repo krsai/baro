@@ -25,6 +25,12 @@ async function order(db:any,orgId:number,id:number,lock=false){
  const row=await db.workOrder.findFirst({where:{id,orgId,OR:[{sellerOrgId:orgId},{sellerOrgId:null}]},include:{customerOrg:{select:{id:true,name:true,nameKo:true,nameVi:true}},workOrderItems:{include:{style:{select:{id:true,code:true,name:true}},color:true},orderBy:[{sortOrder:'asc'},{id:'asc'}]}}});
  if(!row)fail('SHIPPING_NOT_FOUND',404);return row;
 }
+export async function loadOrderShippingExclusions(db:any,orgId:number,orders:any[]){
+ const ids=orders.filter(row=>row.orgId===orgId&&(row.sellerOrgId==null||row.sellerOrgId===orgId)).map(row=>row.id);
+ if(!ids.length)return new Set<number>();
+ const rows=await db.$queryRawUnsafe('SELECT "workOrderId" FROM "OrderShippingPolicy" WHERE "orgId"=$1 AND "workOrderId"=ANY($2::integer[]) AND excluded',orgId,ids);
+ return new Set<number>(rows.map((row:any)=>row.workOrderId));
+}
 async function policy(db:any,orgId:number,workOrderId:number){
  return (await db.$queryRawUnsafe('SELECT * FROM "OrderShippingPolicy" WHERE "orgId"=$1 AND "workOrderId"=$2',orgId,workOrderId))[0]||{excluded:false,version:0,reason:''};
 }

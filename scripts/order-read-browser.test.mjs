@@ -13,6 +13,7 @@ const port=43529,origin='http://127.0.0.1:'+port,apiOrigin='http://127.0.0.1:435
 const colors=Array.from({length:25},(_,i)=>({id:i+1,code:'C'+i,name:'Color '+i}));
 const items=colors.map(color=>({id:'item-'+color.id,styleId:7,styleName:'Large Shirt',styleCode:'LS',colorId:color.id,colorName:color.name,colorCode:color.code,gender:'M',sizeQuantities:{S:100},totalQuantity:100}));
 const orders=Array.from({length:100},(_,i)=>({id:'order-'+(i+1),dbId:i+1,orderNumber:'PERF-'+String(i+1).padStart(3,'0'),buyerOrgId:2,buyerOrgName:'Customer',sellerOrgId:1,sellerOrgName:'Factory',sizeSetCode:'LEGACY_APPAREL',createdAt:'2026-12-01',dueDate:'2026-12-31',workflowStatus:'PRODUCTION',productionProgressPercent:50,producedQuantity:1250,totalQuantity:2500,items,currentOrderValue:{status:'AVAILABLE',amount:'2500',currencyCode:'USD'},hasAssignments:true}));
+orders[1].shippingManagementExcluded=true;
 const cells=colors.flatMap(color=>['M','W','U'].flatMap(gender=>['XS','S','M','L','XL','2XL','3XL','4XL','FREE'].map(size=>({itemId:color.id,style:{id:7,name:'Large Shirt'},color,gender,size,ordered:gender==='M'&&size==='S'?100:0,shipped:0,remaining:gender==='M'&&size==='S'?100:0,excess:0}))));
 const shipmentData={order:{id:1,orderNumber:'PERF-001',sizeSetCode:'LEGACY_APPAREL',customerOrg:{name:'Customer'}},policy:{excluded:false},cells,shipments:[],totals:{ordered:2500,shipped:0,remaining:2500,excess:0}};
 writeFileSync(fixture,`<!doctype html><html><meta charset="UTF-8"><div id="root"></div><script type="module">
@@ -33,7 +34,7 @@ try{
  page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
  page.on('console',msg=>{if(msg.type()==='error')console.error('BROWSER',msg.text());});
  page.on('requestfailed',req=>console.error('REQUEST_FAILED',new URL(req.url()).pathname,req.failure()?.errorText));
- await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{entryType:"ORG",orgRole:"ADMIN"}};export const useAuth=()=>auth;'}));
+ await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{entryType:"ORG",orgRole:"OPERATOR"}};export const useAuth=()=>auth;'}));
  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});'}));
  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const actions={navigateToPath:path=>window.testNavigate(path),showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;export const useAppState=()=>({});'}));
  await page.route('**/src/components/OrderShipmentGrid.jsx*',async route=>{
@@ -62,6 +63,10 @@ try{
  const start=performance.now();await page.goto(origin+'/'+filename);await page.getByText('PERF-100',{exact:true}).waitFor();await frames();
  const listMs=performance.now()-start;
  const row=page.getByRole('row').filter({has:page.getByText('PERF-001',{exact:true})});
+ assert.equal(await row.getByRole('button',{name:t.title,exact:true}).count(),1);
+ const excludedRow=page.getByRole('row').filter({has:page.getByText('PERF-002',{exact:true})});
+ assert.equal(await excludedRow.getByRole('button',{name:t.title,exact:true}).count(),0);
+ if(process.argv.includes('--shipment-exclusions-only')){console.log('PASS operator order list shows shipment entry only for included orders.');}else{
  const detailStart=performance.now();await row.dblclick();await page.locator('input[name="orderNumber"]').waitFor();await frames();
  assert.equal(await page.locator('input[name="orderNumber"]').inputValue(),'PERF-001');
  const detailMs=performance.now()-detailStart;
@@ -70,7 +75,7 @@ try{
  const statusMs=performance.now()-statusStart;
  const entryStart=performance.now();await page.getByRole('button',{name:t.title,exact:true}).click();
  const input=page.getByRole('textbox',{name:'Large Shirt Color 0 '+t.M+' S '+t.current,exact:true});
- await page.getByTestId('order-shipment-grid').getByRole('textbox').first().waitFor();await frames();
+ await page.getByTestId('order-shipment-grid').getByRole('textbox').first().waitFor();await page.getByRole('progressbar').waitFor({state:'hidden'});await frames();
  const entryMs=performance.now()-entryStart;
  assert.equal(await page.getByTestId('order-shipment-grid').getByRole('textbox').count(),675);
  const target=await input.count()?input:page.getByTestId('order-shipment-grid').locator('input[placeholder="100"]').first();
@@ -93,5 +98,6 @@ try{
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({environment:'local Vite, synthetic read-only API',orders:100,colorRows:25,shipmentInputs:675,listColdMs:+listMs.toFixed(1),detailMs:+detailMs.toFixed(1),statusMs:+statusMs.toFixed(1),entryMs:+entryMs.toFixed(1),measurements}));
  console.log('PASS actual list -> order-scoped detail -> shipment status -> entry, 675 inputs, single-cell rerender, CPU throttling, draft preservation, no business writes.');
+ }
 }catch(error){console.error(JSON.stringify({errors,requests,body:await page?.locator('body').innerText().catch(()=>null)}));throw error;}
 finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

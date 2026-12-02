@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {shippingCells,shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
+const {shippingCells,shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,loadOrderShippingExclusions,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
 const {loadOrderListCandidates}=require('../backend/dist/services/orderListCandidates');
 const {targetActor}=require('../backend/dist/services/managementTargets');
 const {listManagementTargets,saveManagementTargets}=require('../backend/dist/services/managementTargets');
@@ -35,6 +35,9 @@ test('shipment targets preserve history, reject new writes in API and DB, and re
   assert.equal((await list(true)).rows[0].revision,1);assert.equal((await list(false)).rows.some(row=>row.id===order.id),false);
   assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.shipped,8);
   assert.equal((await shippingDetail(db,org,actor.id,order.id)).policy.excluded,true);
+  assert.deepEqual([...await loadOrderShippingExclusions(db,org,[{...order},{...secondOrder}])],[order.id]);
+  assert.equal((await loadOrderShippingExclusions(db,org+1000,[order])).size,0);
+  assert.equal((await loadOrderShippingExclusions(db,org,[{...order,sellerOrgId:org+1000}])).size,0);
   assert.equal((await createOrderShipment(db,org,actor.id,order.id,input)).id,first.id,'successful retry remains valid after exclusion');
   await assert.rejects(createOrderShipment(db,org,actor.id,order.id,request(item,1)),/SHIPPING_MANAGEMENT_EXCLUDED/);
   await assert.rejects(db.$executeRawUnsafe(`INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId") SELECT $1,"orgId","workOrderId",$2,"requestHash","shipmentDate",remark,lines,"createdByEmployeeId" FROM "OrderShipment" WHERE id=$3`,randomUUID(),randomUUID(),first.id),/SHIPPING_MANAGEMENT_EXCLUDED/);
