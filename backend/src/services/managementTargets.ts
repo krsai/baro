@@ -7,7 +7,7 @@ const fail=(code:string,status=400):never=>{throw createHttpError(status,code);}
 const payrollKind=(kind:string)=>['PAYABLE','EVIDENCE'].includes(kind);
 export async function targetActor(db:any,orgId:number,actorId:number,kind:string){
  if(!['PAYABLE','EVIDENCE','INVOICE','SHIPPING'].includes(kind))fail('TARGET_INVALID');
- if(payrollKind(kind))return requirePayrollActor(db,orgId,actorId);
+ if(payrollKind(kind))return requirePayrollActor(db,orgId,actorId,true);
  return requireOrderTargetAdmin(db,orgId,actorId);
 }
 export async function listManagementTargets(db:any,orgId:number,actorId:number,kind:string,query:any){
@@ -75,7 +75,7 @@ export async function saveManagementTargets(db:any,orgId:number,actorId:number,k
 }
 export function registerManagementTargetRoutes(app:any,db:any,gates:any){
  for(const method of ['get','put'])app[method]('/management-targets/:kind',async(req:any,res:any)=>{
-  const access=await gates.requireOrgRole(req,res,{allowedRoles:payrollKind(String(req.params.kind))?['ADMIN','OPERATOR','ACCOUNTANT']:['ADMIN'],allowSystemAdmin:false});if(!access)return;
+  const access=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN'],allowSystemAdmin:false});if(!access)return;
   res.setHeader('Cache-Control','no-store');const args=[db,access.organization.id,access.employee?.id||gates.actorId(),String(req.params.kind)] as const;
   res.json(method==='get'?await listManagementTargets(...args,req.query):await saveManagementTargets(...args,req.body));
  });

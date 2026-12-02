@@ -19,13 +19,13 @@ import {
 const PAYROLL_ROLES = ["ADMIN", "OPERATOR", "ACCOUNTANT"] as const;
 
 export const getPayrollSettingsController = async (req: Request, res: Response) => {
-  const accessContext = await requireOrgRole(req, res, { allowedRoles: [...PAYROLL_ROLES] });
+  const accessContext = await requireOrgRole(req, res, { allowedRoles: ["ADMIN"] });
   if (!accessContext) return;
   return res.json(await getPayrollSettings(accessContext.organization.id, req.query.month,companyBusinessTimeZone(accessContext.organization)));
 };
 
 export const updatePayrollSettingsController = async (req: Request, res: Response) => {
-  const accessContext = await requireOrgRole(req, res, { allowedRoles: [...PAYROLL_ROLES] });
+  const accessContext = await requireOrgRole(req, res, { allowedRoles: ["ADMIN"] });
   if (!accessContext) return;
   return res.json(await updatePayrollSettings(
     accessContext.organization.id,
@@ -109,7 +109,7 @@ export const getPayrollController = async (req: Request, res: Response) => {
     Number(req.query.factoryId),
     {timeZone:companyBusinessTimeZone(organization)}
   );
-  return res.json({...payroll,canManagePayables:Boolean(accessContext.employee?.status==='ACTIVE'&&PAYROLL_ROLES.includes(accessContext.employee?.orgRole as any))});
+  return res.json({...payroll,canManagePayables:Boolean(accessContext.employee?.status==='ACTIVE'&&accessContext.employee?.orgRole==='ADMIN')});
 };
 
 export const getPayrollReadinessController = async (req: Request, res: Response) => {
@@ -208,6 +208,6 @@ export const lockPayrollSnapshotController = async (req: Request, res: Response)
 };
 
 export const setPayrollManagementController=async(req:Request,res:Response)=>{
- const access=await requireOrgRole(req,res,{allowedRoles:[...PAYROLL_ROLES],allowSystemAdmin:false});if(!access)return;
+ const access=await requireOrgRole(req,res,{allowedRoles:["ADMIN"],allowSystemAdmin:false});if(!access)return;
  res.json(await setPayrollManagement(prisma,access.organization.id,access.employee?.id??0,String(req.params.month),Number(req.query.factoryId??req.body?.factoryId),req.body));
 };

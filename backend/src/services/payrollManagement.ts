@@ -13,7 +13,7 @@ export async function setPayrollManagementInTransaction(tx:any,orgId:number,acto
  const fail=(status:number,code:string):never=>{throw createHttpError(status,code);};
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!Number.isSafeInteger(factoryId)||factoryId<=0||typeof payableExcluded!=='boolean'||typeof evidenceExcluded!=='boolean'||!Number.isSafeInteger(input.revision)||input.revision<0||!Number.isSafeInteger(input.snapshotRevision)||input.snapshotRevision<0||!/^[-\w]{8,100}$/.test(input.clientKey||''))return fail(400,'PAYROLL_MANAGEMENT_INVALID');
 
-  await requirePayrollActor(tx,orgId,actorId);
+  await requirePayrollActor(tx,orgId,actorId,true);
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   const period=await loadManagementPeriod(tx,orgId,factoryId);assertManagedDate(month,period.startDate,true);
   const found=await tx.$queryRawUnsafe('SELECT id FROM "PayrollSnapshot" WHERE "orgId"=$1 AND "factoryId"=$2 AND month=$3 FOR UPDATE',orgId,factoryId,month);
