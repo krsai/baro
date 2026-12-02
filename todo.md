@@ -265,4 +265,4 @@
 
 - [ ] Standalone measurement symbol casing: production rollout and user acceptance remain unverified. Production settings were read: CM/MM/G are absent. Confirm all SYSTEM unit codes/localized names and standard cm/m/mm/kg/g preserve uppercase, lowercase, and mixed case exactly as entered in new title inputs. Existing saved Cm values require explicit editing; no read-time conversion. No migration or stored-text rewrite.
 
-- [ ] Missing SYSTEM measurement units: CM (Centimeter), MM (Millimeter), G (Gram) added through 20261202080000_missing_measurement_units. Verify production migration and unit-list visibility; preserve existing unit names, IDs, activation, order, and references.
+- [ ] Missing SYSTEM measurement units: user acceptance of unit-list visibility remains. Backend deployment 335d91e4 SUCCESS and production public settings confirm CM (Centimeter), MM (Millimeter), G (Gram) with all localized names after 20261202080000_missing_measurement_units. Local migration/preflight tests: 7 passed, including idempotence, rollback, existing masters and references.
