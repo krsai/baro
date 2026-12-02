@@ -84,7 +84,7 @@ test('30% and 100% advances can be issued before production finishes without clo
    invoiceOrder:{findMany:async()=>ledger.map(row=>({...row,invoice:{...row.invoice,orders:ledger.map(({id,workOrderId,sourceOrderId})=>({id,workOrderId,sourceOrderId}))}})),findFirst:async()=>null,create:async({data})=>{const row={id:10,...data,invoice:invoices[0],lines:[]};ledger.push(row);return row;}},
    invoiceLine:{createMany:async({data})=>{ledger[0].lines.push(...data);}},
    invoice:{findFirst:async({where,orderBy})=>orderBy?invoices.at(-1):where.clientKey?invoices.find(row=>row.clientKey===where.clientKey):invoices.find(row=>row.invoiceNumber.toLowerCase()===where.invoiceNumber.equals.toLowerCase()),create:async({data})=>{const row={id:'issued',status:'ISSUED',...data};invoices.push(row);return row;}},
-   systemSetting:{findUnique:async({where})=>settings.get(where.key)||null,upsert:async({where,update})=>settings.set(where.key,update)},$queryRawUnsafe:async()=>[]};
+   systemSetting:{findUnique:async({where})=>settings.get(where.key)||null,upsert:async({where,update})=>settings.set(where.key,update)},$queryRawUnsafe:async(sql)=>sql.includes('baro_allocate_document_number')?[{number:'TEST-INV-2610001'}]:[]};
   db.$transaction=async fn=>fn(db);
   const invoice=await issueInvoiceDraft(db,1,'test','draft',1);assert.equal(invoice.transactionCodeId,91);assert.equal(invoice.snapshot.accounting.code,'CMTE');assert.equal(invoice.total,percentage==='30'?'300.00':'1000.00');assert.equal(finished,false);
   const preview=applyOrderBillingPercentages({orders:[{orderId:'advance'}]},{total:'1000.00',issues:['PRODUCTION'],lines:[{orderId:'advance',quantity:100,amount:'1000.00'}]},{advance:percentage},{},'USD');

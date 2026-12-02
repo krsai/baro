@@ -57,3 +57,14 @@ export async function seedChangeApproval(db){
  const ledgerEvidence=await readyEvidence(db,company.id,people.admin.id,'BANK_LEDGER');
  return {company,other,people,currency,vendor,own,payee,account,code,config,expenseEvidence,ledgerEvidence};
 }
+
+// Tests of pending/final approval must not submit as the highest administrator:
+// that actor legitimately uses FINAL_DRAFTER automatic approval.
+export async function seedStagedLedgerApproval(db){
+ const s=await seedChangeApproval(db),orgId=s.company.id;
+ const grade=await db.employeeGrade.create({data:{orgId,setId:(await db.employeeGrade.findUnique({where:{id:s.people.junior.gradeId}})).setId,code:'DRAFTER',name:'Drafter',nameKo:'Drafter',nameEn:'Drafter',nameVi:'Drafter',sortOrder:-1}});
+ s.people.drafter=await db.employee.create({data:{orgId,name:'Independent drafter',email:'drafter@example.test',orgRole:'ADMIN',status:'ACTIVE',gradeId:grade.id}});
+ const {saveApprovalActionBatch}=require('../../backend/dist/services/approvalActions');
+ await saveApprovalActionBatch(db,orgId,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[{role:'ACCOUNTANT',gradeMatch:'EXACT',gradeId:s.people.junior.gradeId},{role:'ACCOUNTANT',gradeMatch:'EXACT',gradeId:s.people.lead.gradeId}]}}]);
+ return s;
+}

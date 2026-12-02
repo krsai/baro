@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
+import {shippingNames} from '../frontend/src/constants/shippingNames.js';
 import { organizeCompanyMenu,resolveMergedMenuAccess } from '../frontend/src/utils/companyMenuLayout.mjs';
 import { applyPageMenuNames,resolvePageNaming } from '../frontend/src/utils/pageNaming.mjs';
 import { organizeSystemMenu, findMenuGroupForPath } from '../frontend/src/utils/systemMenuLayout.mjs';
@@ -32,7 +33,7 @@ const flatten = items => items.flatMap(item => item.isParent ? flatten(item.chil
 
 test('shared partner menu keeps the page identity across industries and languages',()=>{
  const messages=readFileSync('frontend/src/constants/uiMessages.js','utf8');
- const dictionary=vm.runInNewContext(messages.slice(messages.indexOf('export const UI_MESSAGES =')).replace('export const UI_MESSAGES =','const UI_MESSAGES =').split('\nexport ')[0]+'\nUI_MESSAGES.menu;', {rowActionsText:{}});
+ const dictionary=vm.runInNewContext(messages.slice(messages.indexOf('export const UI_MESSAGES =')).replace('export const UI_MESSAGES =','const UI_MESSAGES =').split('\nexport ')[0]+'\nUI_MESSAGES.menu;', {rowActionsText:{},shippingNames});
  for(const language of ['ko','en','vi']){
   const translate=key=>dictionary[key.replace('menu.','')]?.[language]||key;
   const menus=['MANUFACTURER','SERVICE'].map(type=>organizeCompanyMenu(applyPageMenuNames(source(false),language,translate),translate,type));

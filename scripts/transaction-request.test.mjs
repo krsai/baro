@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import service from '../backend/dist/services/transactionRequest.js';
-const { calculateRequestAmounts: amounts, registerTransactionRequest: register, validateVatRate, loadAppSettings } = service;
-const input = () => ({ partnerOrgId: 11, transactionCodeId: 7, transactionDate: '2026-10-11', description: 'Trucking', unitPrice: '100000', quantity: '2', currency: 'VND', vatRate: '10', workOrderId: 30, styleId: null, styleProcessId: null, assignmentPlanId: null, details: {reference:'REF-001',evidenceFile:'server/MJ/INV-001.pdf'}, clientKey: 'request-001' });
+const { calculateRequestAmounts: amounts, registerTransactionRequest, validateVatRate, loadAppSettings } = service;
+// Line-level tests run under the document writer's already-validated evidence context.
+const evidenceFiles=[{path:'/nas-evidence/550e8400-e29b-41d4-a716-446655440000/invoice.pdf',reference:''}];
+const register=(db,orgId,actorId,body,append,useSystemMaster=false,edit={},orgType)=>registerTransactionRequest(db,orgId,actorId,body,append,useSystemMaster,{...edit,request:{id:1,line:1,evidenceFiles,...edit.request}},orgType);
+const input = () => ({ partnerOrgId: 11, transactionCodeId: 7, transactionDate: '2026-10-11', description: 'Trucking', unitPrice: '100000', quantity: '2', currency: 'VND', vatRate: '10', workOrderId: 30, styleId: null, styleProcessId: null, assignmentPlanId: null, details: {reference:'REF-001'}, clientKey: 'request-001' });
 function store(process = false) {
   const writes = [];
   const code = { id: 7, baseId: 1, taxTreatmentId: process ? 3 : 1, vatEnabled: !process, serviceType: { id: 4, entryMode: process ? 'PROCESS' : 'GENERAL', orderInput: 'OPTIONAL', styleInput: 'HIDDEN', processInput: 'HIDDEN', requiredFields: [] } };
@@ -30,7 +33,7 @@ function store(process = false) {
 }
 test('evidence reference is optional',async()=>{
  for(const reference of [undefined,'','   ']){
-  const db=store();await register(db,1,20,{...input(),details:{evidenceFile:input().details.evidenceFile,...(reference===undefined?{}:{reference})}});assert.equal(db.writes.length,1);
+  const db=store();await register(db,1,20,{...input(),details:{...(reference===undefined?{}:{reference})}});assert.equal(db.writes.length,1);
  }
 });
 
@@ -199,8 +202,8 @@ test('retry preserves recorded production and VAT even after code defaults chang
   const db = store(); const data = await register(db,1,20,input());
   db.partnerTransactionCost.findUnique = async () => data;
   db.transactionCode.findFirst = async () => { throw Error('must not re-read a disabled code on retry'); };
-  assert.equal(await register(db,1,20,input()),data);
-  await assert.rejects(register(db,1,20,{ ...input(),unitPrice:'200000' }),/TRANSACTION_RETRY_MISMATCH/);
+  assert.equal(await registerTransactionRequest(db,1,20,input()),data);
+  await assert.rejects(registerTransactionRequest(db,1,20,{ ...input(),unitPrice:'200000' }),/TRANSACTION_RETRY_MISMATCH/);
   assert.equal(db.writes.length,1);
 });
 test('repeatable SQL preserves old records and enforces production linkage, totals and rollback', async () => {
@@ -258,10 +261,9 @@ test('repeatable SQL preserves old records and enforces production linkage, tota
 });
 
 
-test('manual expense requires supplier evidence filename/path and keeps it separate from invoice number',async()=>{
- for(const evidenceFile of [undefined,'','   ']){
-  const db=store();await assert.rejects(register(db,1,20,{...input(),details:{reference:'MJ-001',...(evidenceFile===undefined?{}:{evidenceFile})}}),/REQUIRED_TRANSACTION_FIELD:evidenceFile/);assert.equal(db.writes.length,0);
- }
- const db=store(),saved=await register(db,1,20,input());assert.deepEqual(saved.details,{reference:'REF-001',evidenceFile:'server/MJ/INV-001.pdf'});
- for(const evidenceFile of ['bad\npath','bad\u0000path','x'.repeat(501)])await assert.rejects(register(store(),1,20,{...input(),details:{reference:'MJ-001',evidenceFile}}),/INVALID_TRANSACTION_DETAILS/);
+test('new expense lines require document evidence and cannot inject a legacy filename/path',async()=>{
+ const bare=store();await assert.rejects(registerTransactionRequest(bare,1,20,input()),/REQUIRED_TRANSACTION_FIELD:evidenceFile/);assert.equal(bare.writes.length,0);
+ const db=store(),saved=await register(db,1,20,input());assert.deepEqual(saved.details,{reference:'REF-001'});
+ for(const evidenceFile of ['server/MJ/INV-001.pdf','/receipts/new.pdf','bad\npath','bad\u0000path']){const rejected=store();await assert.rejects(register(rejected,1,20,{...input(),details:{reference:'MJ-001',evidenceFile}}),/LEGACY_EVIDENCE_READ_ONLY/);assert.equal(rejected.writes.length,0);}
+ for(const evidenceFile of ['x'.repeat(501)])await assert.rejects(register(store(),1,20,{...input(),details:{reference:'MJ-001',evidenceFile}}),/INVALID_TRANSACTION_DETAILS/);
 });

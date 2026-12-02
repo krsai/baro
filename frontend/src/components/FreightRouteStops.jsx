@@ -117,7 +117,7 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
           <Typography id={titleId} variant="subtitle2" fontWeight={650}>{draft.id?t.edit:t.add}</Typography>
           <Typography data-stop-position variant="caption" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{insertionBetween}</Typography>
         </Box>
-        <ToggleButtonGroup fullWidth size="small" exclusive aria-label={t.kind} value={draft.kind}
+        <ToggleButtonGroup data-focus-next="group" fullWidth size="small" exclusive aria-label={t.kind} value={draft.kind}
           onChange={(_event,kind)=>{if(kind)setDraft({...draft,kind});}}>
           {['PACKING_CENTER','CFS','OTHER'].map(kind=><ToggleButton key={kind} data-stop-kind={kind} value={kind} disabled={disabled}
             sx={{textTransform:'none',lineHeight:1.25}}>{t[kind]}</ToggleButton>)}
@@ -129,7 +129,7 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
         <Stack spacing={.5}>
           {draft.showArranger || draft.arrangedBy || (draft.pickup && !pickupLocked)
             ? <><Typography variant="caption" color="text.secondary">{t.arranger}</Typography>
-                <ToggleButtonGroup size="small" exclusive fullWidth aria-label={t.arranger} value={draft.arrangedBy||null}
+                <ToggleButtonGroup data-focus-next="group" size="small" exclusive fullWidth aria-label={t.arranger} value={draft.arrangedBy||null}
                   onChange={(_,arrangedBy)=>setDraft({...draft,arrangedBy,showArranger:true})}>
                   {['CUSTOMER','FORWARDER'].map(party=><ToggleButton key={party} data-stop-arranger={party} disabled={disabled} value={party} sx={{textTransform:'none'}}>{t[party]}</ToggleButton>)}
                 </ToggleButtonGroup></>

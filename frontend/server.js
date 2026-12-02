@@ -3,7 +3,8 @@ const fs = require("fs");
 const path = require("path");
 
 const host = String(process.env.HOST || "0.0.0.0").trim() || "0.0.0.0";
-const port = Number(process.env.PORT) || 4173;
+const configuredPort = Number(process.env.PORT);
+const port = String(process.env.PORT ?? '').trim() !== '' && Number.isInteger(configuredPort) && configuredPort >= 0 && configuredPort <= 65535 ? configuredPort : 4173;
 const distDir = path.join(__dirname, "dist");
 const indexFile = path.join(distDir, "index.html");
 
@@ -55,34 +56,47 @@ const resolveCacheControl = (filePath) => {
   return STATIC_CACHE_CONTROL;
 };
 
-const sendFile = (res, filePath, statusCode = 200) => {
-  fs.readFile(filePath, (error, buffer) => {
-    if (error) {
-      sendJson(res, error.code === "ENOENT" ? 404 : 500, {
-        ok: false,
-        error: error.code === "ENOENT" ? "not found" : "failed to read file",
-      });
+const sendFile = async (res, filePath, statusCode = 200) => {
+  try {
+    // Apply the same boundary to direct assets and the SPA fallback.
+    const [realRoot, realFile] = await Promise.all([
+      fs.promises.realpath(distDir), fs.promises.realpath(filePath),
+    ]);
+    if (!isInsideDist(realFile, realRoot)) {
+      sendJson(res, 404, { ok: false, error: 'not found' });
       return;
     }
-
+    const buffer = await fs.promises.readFile(realFile);
     const ext = path.extname(filePath).toLowerCase();
     res.writeHead(statusCode, {
       "Content-Type": CONTENT_TYPES[ext] || "application/octet-stream",
       "Cache-Control": resolveCacheControl(filePath),
     });
     res.end(buffer);
-  });
+  } catch (error) {
+    const missing = ['ENOENT', 'ENOTDIR'].includes(error.code);
+    sendJson(res, missing ? 404 : 500, { ok: false, error: missing ? 'not found' : 'failed to read file' });
+  }
 };
 
 const resolveStaticPath = (requestPath) => {
-  const normalizedPath = decodeURIComponent(String(requestPath || "/")).replace(/^\/+/, "");
+  const decodedPath = decodeURIComponent(String(requestPath || "/"));
+  if (decodedPath.includes('\0')) throw new URIError('Invalid path');
+  const normalizedPath = decodedPath.replace(/^\/+/, "");
   const absolutePath = path.resolve(distDir, normalizedPath);
-  if (!absolutePath.startsWith(distDir)) return null;
+  if (!isInsideDist(absolutePath)) return null;
   return absolutePath;
 };
 
-const server = http.createServer((req, res) => {
-  const requestUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+const isInsideDist = (filePath, root = distDir) => {
+  const relative = path.relative(root, filePath);
+  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+};
+
+const server = http.createServer(async (req, res) => {
+ try {
+  // Request Host is not needed to resolve a local resource.
+  const requestUrl = new URL(req.url || "/", 'http://localhost');
 
   if (requestUrl.pathname === "/health") {
     sendJson(res, 200, { ok: true });
@@ -90,12 +104,15 @@ const server = http.createServer((req, res) => {
   }
 
   const requestedPath = resolveStaticPath(requestUrl.pathname);
-  if (
-    requestedPath &&
-    fs.existsSync(requestedPath) &&
-    fs.statSync(requestedPath).isFile()
-  ) {
-    sendFile(res, requestedPath);
+  if (!requestedPath) {
+    sendJson(res, 404, { ok: false, error: 'not found' });
+    return;
+  }
+  let stat;
+  try { stat = await fs.promises.stat(requestedPath); }
+  catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+  if (stat?.isFile()) {
+    await sendFile(res, requestedPath);
     return;
   }
 
@@ -105,9 +122,13 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  sendFile(res, indexFile);
+  await sendFile(res, indexFile);
+ } catch (error) {
+   const malformed = error instanceof URIError || error.code === 'ERR_INVALID_URL';
+   sendJson(res, malformed ? 400 : 500, { ok: false, error: malformed ? 'invalid URL' : 'failed to read file' });
+ }
 });
 
 server.listen(port, host, () => {
-  console.log(`Frontend running on http://${host}:${port}`);
+  console.log(`Frontend running on http://${host}:${server.address().port}`);
 });

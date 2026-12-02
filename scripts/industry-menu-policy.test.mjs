@@ -75,3 +75,16 @@ test('retired configuration endpoint is SYSTEM-only, read-only and rejects old c
  assert.deepEqual(body.subscribers.SERVICE,await companyIndustryMenuFeatures(db,0,'SERVICE'));
  await assert.rejects(routes.get('PUT/system/industry-menu-policy')({body:{}},response),/INDUSTRY_MENU_POLICY_RETIRED/);
 });
+
+test('standalone cost reads and old writes require the current company expense grant before reaching the route',async()=>{
+ for(const path of ['/partner-transaction-costs','/outsourcing-requests','/transaction-request-options'])for(const type of ['MANUFACTURER','SERVICE'])for(const method of ['GET','POST'])for(const permitted of [false,true]){
+  let next=0,status,checks=0;
+  const response={status(code){status=code;return this;},json(body){return body;}};
+  const middleware=industryMenuMiddleware({},async(_req,_res,options)=>{
+   assert.equal(options.allowSystemAdmin,false);
+   return {organization:{id:7,type},employee:{orgRole:'ACCOUNTANT'}};
+  },async scope=>{checks++;assert.deepEqual(scope,{orgType:type,orgRole:'ACCOUNTANT',feature:'OUTSOURCING_RECORD'});return permitted;});
+  await middleware({path,method,query:{orgId:999}},response,()=>next++);
+  assert.equal(checks,1);assert.equal(next,permitted?1:0);if(!permitted)assert.equal(status,403);
+ }
+});

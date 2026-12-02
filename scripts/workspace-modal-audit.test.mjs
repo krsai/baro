@@ -13,9 +13,11 @@ test('all business dialogs and drawers use the shared workspace scope without na
     assert.doesNotMatch(source,/window\.(confirm|prompt|alert)\(/,file);
     // Header actions, inline panels, drag previews and a shared picker owner
     // may portal, while modal shells must retain the shared root.
-    const nonModalPortals={'CompanyConnections.jsx':2,'PartnerClassificationFields.jsx':1,'VersionAssignmentBoard.jsx':1,'OrganizationDetail.jsx':1,'MaterialMasterList.jsx':1,'PartnerHandledItemsFields.jsx':1,'MaterialSelectionDialog.jsx':1};
+    const nonModalPortals={'TaskReportPanel.jsx':1,'ShippingBills.jsx':1,'CompanyConnections.jsx':2,'PartnerClassificationFields.jsx':1,'VersionAssignmentBoard.jsx':1,'OrganizationDetail.jsx':1,'MaterialMasterList.jsx':1,'PartnerHandledItemsFields.jsx':1,'MaterialSelectionDialog.jsx':1};
     const basename=file.split('/').pop(),portals=(source.match(/createPortal\(/g)||[]).length;
     assert.equal(portals,nonModalPortals[basename]||0,file);
+    if(basename==='TaskReportPanel.jsx')assert.match(source,/actionsTarget\?createPortal\(<Button[\s\S]*?,actionsTarget\)/);
+    if(basename==='ShippingBills.jsx')assert.match(source,/saveActionsTarget&&createPortal\(<PageActions[\s\S]*?,saveActionsTarget\)/);
     if(basename==='MaterialMasterList.jsx')assert.match(source,/createPortal\(registrationAction,actionContainer\)/);
     if(basename==='MaterialSelectionDialog.jsx')assert.match(source,/createPortal\(<MaterialItemPicker/);
     if(basename==='PartnerHandledItemsFields.jsx')assert.match(source,/createPortal\(<Box component="aside"/);
@@ -26,7 +28,7 @@ test('all business dialogs and drawers use the shared workspace scope without na
     assert.doesNotMatch(source,/slots=\{\{\s*root:/,file);
     dialogs+=(source.match(/<Dialog\b/g)||[]).length;drawers+=(source.match(/<Drawer\b/g)||[]).length;
   }
-  assert.ok(dialogs>30);assert.equal(drawers,7);
+  assert.ok(dialogs>30);assert.equal(drawers,6);
   console.log(`Audited ${dialogs} business Dialog instances and ${drawers} Drawer instances.`);
 });
 

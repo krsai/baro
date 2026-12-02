@@ -20,7 +20,7 @@ const fields=()=>({number:'',date:'2026-11-10',seller:{name:'Seller'},buyer:{nam
 
 test('general billing retains saved invoice permission and requires a real company role instead of SYSTEM alone',async()=>{
  for(const orgType of ['MANUFACTURER','SERVICE'])for(const role of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER'])for(const grant of [true,false]){
-  const context={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole:role,accessPolicy:{__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[orgType]:{[role]:grant?['INVOICE']:[]}}}};
+  const context={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole:role,accessPolicy:{__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[orgType]:{ADMIN:[],ACCOUNTANT:[],OPERATOR:[],WORKER:[],[role]:grant?['INVOICE']:[]}}}};
   assert.equal(canAccessPath('/invoices/new',context),role!=='WORKER'&&grant);
  }
  let permitted=false,checks=0;

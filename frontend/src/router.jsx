@@ -1,7 +1,3 @@
-import SystemLocalAi from './pages/App/system/SystemLocalAi';
-import SystemShippingLocations from './pages/App/system/SystemShippingLocations';
-import ShippingRequests from './pages/App/ShippingRequests';
-import FreightJobs from './pages/App/FreightJobs';
 import React from 'react';
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
@@ -13,6 +9,11 @@ import SubscriptionRequired from './pages/Auth/SubscriptionRequired';
 
 // A failed chunk reaches the existing error boundary; never discard open drafts by reloading.
 const lazyImportWithRetry = (importer) => React.lazy(importer);
+
+const SystemLocalAi = lazyImportWithRetry(() => import('./pages/App/system/SystemLocalAi'));
+const SystemShippingLocations = lazyImportWithRetry(() => import('./pages/App/system/SystemShippingLocations'));
+const ShippingRequests = lazyImportWithRetry(() => import('./pages/App/ShippingRequests'));
+const FreightJobs = lazyImportWithRetry(() => import('./pages/App/FreightJobs'));
 
 const MainLayout = lazyImportWithRetry(() => import('./layouts/MainLayout'));
 const BrandSewingWorkspace = lazyImportWithRetry(() => import('./pages/App/BrandSewingWorkspace'));

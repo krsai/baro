@@ -26,7 +26,7 @@ try{
   const logisticsGroup=drawer.locator('li').filter({has:page.getByText(logistics,{exact:true})}).first();await drawer.getByText(logistics,{exact:true}).waitFor();assert.equal(await logisticsGroup.getByText(name,{exact:true}).count(),1);
   if(process.argv.includes('--shipping-names-only')){await page.setViewportSize({width:390,height:900});await page.locator('.MuiDrawer-paper:visible').getByText(name,{exact:true}).waitFor();assert.deepEqual(errors,[]);await page.close();console.log('PASS shipping request menu naming',lang,type);continue;}
   const labels=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return ['orderShipments','inventoryHistory','inventoryStock','materials','materialSettings'].map(key=>getUiMessage('menu.'+key,key,lang));},lang);
-  assert.equal(await logisticsGroup.getByText(labels[0],{exact:true}).count(),type==='MANUFACTURER'?1:0,'shipments belong to logistics');
+  assert.equal(await logisticsGroup.getByText(labels[0],{exact:true}).count(),0,'shipment registration belongs to the selected order, not a sidebar entry');
   if(type==='MANUFACTURER'){
    await drawer.getByText(inventory,{exact:true}).click();const group=drawer.locator('li').filter({has:page.getByText(inventory,{exact:true})}).first();
    for(const label of labels.slice(1,4))await group.getByText(label,{exact:true}).waitFor();

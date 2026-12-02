@@ -14,6 +14,10 @@
 
 ## 현재 구현 구조와 유지할 기준
 
+- 프런트 정적 서버는 잘못된 URL/인코딩을 400으로 격리하고 정상 요청 처리를 계속한다. 경로는 구분자 경계와 실제 경로로 확인하여 인접 폴더·심볼릭 링크를 통한 외부 파일 조회를 차단한다. SPA fallback과 HTML/해시 자산 캐시 계약은 유지한다. 검증은 `test:frontend-server`다.
+- `/partner-transaction-costs`·`/outsourcing-requests`·`/transaction-request-options`는 실제 회사 ACTIVE 직원과 저장된 OUTSOURCING_RECORD 권한을 검사한다. 구형 직접 비용 원본 등록 POST `/partner-transaction-costs`는 410으로 거부하며 신규 비용은 기존 문서·READY 증빙·결재 경로로 등록한다. 과거 비용·증빙·생산/FK와 기존 안전한 문서 작성 호환 경로는 보존한다. 검증은 `test:legacy-cost-access`다.
+- 운송 의뢰·운송 상세·SYSTEM 로컬 AI/항만 화면은 기존 lazy/Suspense 경로를 사용한다. 작업/근태 XLSX는 별도 지연 자산으로 분리하며 로그인에서 운송·Excel·PDF 의존성을 미리 받지 않는다. 기존 열린 탭/초안·청크 오류 복구·배포 자산 보존은 유지한다. 실제 빌드의 로그인과 지연 화면은 `test:frontend-bundle`로 검증한다.
+
 - 운송 목록의 화물 요약은 `shippingListCargo`가 실제 업무 값(`workDetails` 우선)으로 계산한다. FCL은 같은 규격을 합산해 대수가 가장 많은 컨테이너를 `5x20'DC 외 2대`로 표시하고 LCL은 CBM, 항공·특송은 저장된 CWT, 트럭은 실제 톤수별 대수를 `5x10ton 외 2대`로 표시한다. 미입력값을 중량·포장 수량으로 추정하지 않는다. 트럭 규격/대수는 운송상세의 `ShippingTruckRows`로 입력하고 기존 회사·접수 상태·revision·재시도·감사를 사용하는 업무 저장 경로에서 검증한다. SR·BL 원문과 snapshot에 자동 전파하지 않는다. 목록의 출발/도착 열은 같은 비율을 쓰며 기존 공통 행 선택/열기 계약을 유지한다. 검증은 `test:shipping-list-cargo`다.
 
 - 운송 명칭은 `shippingNames`를 공통 원본으로 쓴다. SR은 운송의뢰 / Shipping Request / Yêu cầu vận chuyển, 한 운송건의 정보·진행·서류·비용을 모은 종합 화면은 운송상세 / Shipment Details / Chi tiết vận chuyển다. 메뉴·제목·탭·진입 버튼에 동일하게 적용하고 목록 접미사는 공통 제목 규칙을 따른다. 기존 기준에서 JOB 업무 화면을 뜻하는 ‘운송장’은 운송상세로 읽으며 실제 BL·AWB·Sea Waybill 등의 서류 종류·원문·번호·snapshot은 개명하거나 재작성하지 않는다.

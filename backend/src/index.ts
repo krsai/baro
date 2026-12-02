@@ -77,7 +77,7 @@ import { EXPENSE_REQUEST_INCLUDE, registerExpenseRequest, expenseRequestTotals }
 import {attachExpenseApprovalStates} from './services/bankEvidence';
 import {registerExpenseDeletionRoutes,attachExpenseDeletionAvailability} from './services/expenseDeletion';
 import { registerExpenseEditorRoutes } from './services/expenseRequestEditor';
-import { costInclude, historicalOutsourcingRows, registerPartnerCost } from './services/partnerTransactionCost';
+import { costInclude, historicalOutsourcingRows } from './services/partnerTransactionCost';
 import { resolveStyleCategory, syncCategoryCopies } from './services/styleIdentity';
 import { priorCompletionInclude, registerPriorCompletion, cancelPriorCompletion } from './services/priorProductionCompletion';
 import { planOrderItemWrites } from "./utils/orderItemIdentity";
@@ -27762,12 +27762,11 @@ app.get("/outsourcing-requests", async (req, res) => {
   return res.json([...paidCosts.map(row => ({ ...row,partner:row.partner||employeePayee(row.payeeEmployee), sourceKind: 'COST_REQUEST' })), ...historicalOutsourcingRows(records)].sort((a, b) => b.transactionDate.localeCompare(a.transactionDate)));
 });
 app.post("/partner-transaction-costs", async (req, res) => {
-  const access = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES });
+  const access = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES, allowSystemAdmin: false });
   if (!access) return;
-  const actorId = getCurrentRequestActorEmployeeId();
-  if (!actorId) return res.status(403).json({ error: 'ACTIVE_EMPLOYEE_REQUIRED' });
-  const row = await prisma.$transaction(tx => registerPartnerCost(tx, access.organization.id, actorId, req.body), { isolationLevel: 'Serializable' });
-  return res.status(201).json(row);
+  // New costs use the document writer, READY evidence FKs and approval workflow.
+  // Keep historical costs readable; an old client must never create a raw cost.
+  return res.status(410).json({ error: 'LEGACY_COST_REGISTRATION_RETIRED' });
 });
 app.get('/transaction-request-options', async (req, res) => {
   const access = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES });

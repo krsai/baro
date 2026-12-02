@@ -71,21 +71,21 @@ try{
   const freight=routePanel.locator('[data-main-carriage="SEA"]');
   const oceanLabel={ko:'해상 운송',en:'Ocean freight',vi:'Vận tải biển'}[lang];
   assert.ok(await freight.getByText(oceanLabel,{exact:true}).isVisible());
-  assert.ok(await routePanel.locator('[data-main-carriage-marker="SEA"]').isVisible());
+  assert.ok(await routePanel.locator('[data-main-carriage-card]').isVisible());
   const directions=routePanel.locator('[data-route-direction]');
-  assert.equal(await directions.count(),2);
+  assert.equal(await directions.count(),4);
   const doorToDoor=async()=>{await start.press('Home');await end.press('End');};
   const portToPort=async()=>{await doorToDoor();await start.press('ArrowRight');await end.press('ArrowLeft');};
   await portToPort();
-  assert.equal(await start.inputValue(),'1');assert.equal(await end.inputValue(),'2');
+  assert.equal(await start.inputValue(),'1');assert.equal(await end.inputValue(),'3');
   assert.equal(await freight.locator('[data-settlement-scope]').getAttribute('data-settlement-scope'),'INCLUDED');
   const mutedColors=await directions.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).color));
   await doorToDoor();
   const fullColors=await directions.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).color));
-  assert.ok(fullColors.every((color,index)=>color!==mutedColors[index]));
+  assert.notEqual(fullColors[0],mutedColors[0]);assert.notEqual(fullColors.at(-1),mutedColors.at(-1));assert.deepEqual(fullColors.slice(1,-1),mutedColors.slice(1,-1));
   await slider.scrollIntoViewIfNeeded();
   const track=await slider.locator('.MuiSlider-rail').boundingBox(),thumb=await slider.locator('.MuiSlider-thumb').first().boundingBox();
-  await page.mouse.move(thumb.x+thumb.width/2,thumb.y+thumb.height/2);await page.mouse.down();await page.mouse.move(track.x+track.width/3,track.y+track.height/2,{steps:8});await page.mouse.up();
+  await page.mouse.move(thumb.x+thumb.width/2,thumb.y+thumb.height/2);await page.mouse.down();await page.mouse.move(track.x+track.width/4,track.y+track.height/2,{steps:8});await page.mouse.up();
   assert.equal(await start.inputValue(),'1');await doorToDoor();
   if(process.argv.includes('--main-carriage-only')){assert.deepEqual(errors,[]);await page.close();console.log('PASS sea leg and route handles',lang);continue;}
   const firstMode=dialog.getByRole('button',{name:shippingEditorText[lang].seaFcl,exact:true}),nextMode=dialog.getByRole('button',{name:shippingEditorText[lang].seaLcl,exact:true});await firstMode.focus();await firstMode.press('ArrowRight');await nextMode.and(page.locator(':focus')).waitFor();assert.equal(await firstMode.getAttribute('aria-pressed'),'true');assert.equal(await nextMode.getAttribute('aria-pressed'),'false');await nextMode.press('Enter');await dialog.getByRole('textbox',{name:textName(t.customer)}).and(page.locator(':focus')).waitFor();assert.equal(await nextMode.getAttribute('aria-pressed'),'true');await firstMode.click();await dialog.getByRole('textbox',{name:textName(t.customer)}).and(page.locator(':focus')).waitFor();

@@ -11,6 +11,8 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('commonjsHelpers')) return 'vendor-core'
           if (!id.includes('node_modules')) return undefined
+          // Work/attendance spreadsheets are used only from their lazy pages.
+          if (/node_modules\/xlsx\//.test(id.replaceAll('\\','/'))) return 'vendor-work-excel'
           // Keep Excel generation out of the initial application bundle.
           if (/node_modules\/exceljs\//.test(id.replaceAll('\\','/'))) return 'vendor-invoice-excel'
           // Load PDF generation only when the user opens a PDF.

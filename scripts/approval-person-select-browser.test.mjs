@@ -25,7 +25,7 @@ try{
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`http://127.0.0.1:${port}/approval-person-select-test.html?lang=${lang}`);
-  const first=page.getByRole('combobox').nth(0),second=page.getByRole('combobox').nth(1);
+  const first=page.locator('[data-work-time-stage="0"]').getByRole('combobox'),second=page.locator('[data-work-time-stage="1"]').getByRole('combobox');
   await second.fill(getOrgRoleLabel('ACCOUNTANT','',lang));await page.getByRole('option').first().waitFor();
   assert.equal(await page.getByRole('option').count(),2);assert.ok((await page.getByRole('option').first().innerText()).includes(getOrgRoleLabel('ACCOUNTANT','',lang)));
   await second.fill('truong');await page.getByRole('option').first().waitFor();

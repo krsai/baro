@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedStagedLedgerApproval as seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 import {readyEvidence} from './helpers/ready-evidence.mjs';
 import {ledgerExpenseRows,changeLedgerExpenseItem} from '../frontend/src/utils/ledgerExpenseRows.mjs';
 import {accountingSummary} from '../frontend/src/utils/accountingSummary.mjs';
@@ -71,7 +71,7 @@ test('editing one transaction can add a fee and independent bank row; approvals,
   const row=(amount)=>({entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount,remark:'Payment',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'Receipt',counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]});
   const payload=rows=>({documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows});
   const approve=async request=>{await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});return decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});};
-  const create=payload([row('40')]);const request=await requestChangeApproval(db,org,s.people.admin.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:create.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:create});
+  const create=payload([row('40')]);const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:create.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:create});
   const made=await approve(request),oldId=made.result.entryIds[0],source=await readLedgerEdit(db,org,oldId);
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'BNF'}});
   const update=payload([row('35'),{...row('2'),evidenceType:'BANK_FEE',counterparty:null,evidenceNumber:''},row('3')]);

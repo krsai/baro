@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {reconcileLedgerBalances}=require('../backend/dist/services/ledgerBalance');
 const {readAccountingOpening,voidAccountingOpening}=require('../backend/dist/services/accountingOpening');
@@ -154,7 +154,7 @@ test('prior invoice settlement clears only remaining debt, preserves source, blo
 
 test('expense exclusions preserve cost evidence and opening payments wait for final approval',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email};
+  const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id,scope={orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email};
   const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.admin.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,requestDate:'2026-10-30',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'70',vatRate:'0',details:{reference:'PRIOR'}}]}));
   const cost=expense.items[0];
   const input={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Prior payment',accounts:[],openingRows:[{kind:'EXCLUDED',side:'AP',sourceId:cost.id,sourceVersion:expense.version,expectedRemaining:String(cost.amount)}]};
@@ -164,7 +164,7 @@ test('expense exclusions preserve cost evidence and opening payments wait for fi
   const opening={clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Unrecorded liability',accounts:[],openingRows:[{kind:'OPENING',side:'AP',currencyCode:'USD',amount:'20',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
   await reconcileLedgerBalances(db,scope,opening);const item=await db.accountingOpeningItem.findFirst({where:{kind:'OPENING'}}),batchKey=randomUUID();
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[{entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'8',remark:'Prior liability payment',accountingCodeId:s.code.id,evidenceType:'OPENING',openingItemId:item.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
-  const pending=await requestChangeApproval(db,org,scope.actorId,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
+  const pending=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
   assert.equal(await db.bankLedgerEntry.count(),0);await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),0);
   await decideChangeApproval(db,org,s.people.lead.id,pending.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),1);
   assert.equal((await searchLedgerEvidence(db,org,{type:'OPENING',currencyCode:'USD',direction:'OUT',search:'Unrecorded'})).documents[0].remaining,'12.00');

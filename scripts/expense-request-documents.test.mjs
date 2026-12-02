@@ -15,9 +15,10 @@ const {retryEditTransaction}=require('../backend/dist/utils/editRevision.js');
 const { calculateRequestAmounts } = require('../backend/dist/services/transactionRequest.js');
 const ts = require('../backend/node_modules/typescript');
 const applicationDate=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
-const input = () => ({ remark: 'Factory expenses', requestDate: applicationDate(), partnerOrgId: 11, currency: 'VND', clientKey: 'document-001', items: [
-  { transactionCodeId: 7, transactionDate: applicationDate(), description: 'Transport', quantity: '2', unitPrice: '100000', vatRate: '10', details: {reference:'REF-001',evidenceFile:'invoice.pdf'} },
-  { transactionCodeId: 7, transactionDate: applicationDate(), description: 'Materials', quantity: '1', unitPrice: '50000', vatRate: '10', details: {reference:'REF-001',evidenceFile:'invoice.pdf'} },
+const evidenceId='550e8400-e29b-41d4-a716-446655440000';
+const input = () => ({ evidenceFiles:[{path:'/nas-evidence/'+evidenceId+'/invoice.pdf',reference:'REF-001'}], remark: 'Factory expenses', requestDate: applicationDate(), partnerOrgId: 11, currency: 'VND', clientKey: 'document-001', items: [
+  { transactionCodeId: 7, transactionDate: applicationDate(), description: 'Transport', quantity: '2', unitPrice: '100000', vatRate: '10', details: {reference:'REF-001'} },
+  { transactionCodeId: 7, transactionDate: applicationDate(), description: 'Materials', quantity: '1', unitPrice: '50000', vatRate: '10', details: {reference:'REF-001'} },
 ] });
 function harness({sourceEnabled=true}={}) {
   let state = { documents: [], costs: [], logs: [], production: [], audits: [] };
@@ -27,6 +28,7 @@ function harness({sourceEnabled=true}={}) {
       return document ? { ...document,...(data.schedules?{paymentSchedule:data.schedules.filter(row=>row.requestId===document.id&&row.active)}:{}), items: data.costs.filter(row => row.expenseRequestId === document.id).map(row => ({ ...row, outsourcedWorkRecord: data.production.find(record => record.id === row.outsourcedWorkRecordId) || null })) } : null;
     };
     return withDocumentNumbers({
+      evidenceAttachment:{findFirst:async({where})=>where.id===evidenceId&&where.orgId===1&&where.status==='READY'&&where.purpose==='EXPENSE'?{id:evidenceId,originalFileName:'invoice.pdf'}:null},
       expensePaymentSchedule:{findUnique:async({where})=>(data.schedules||[]).find(row=>row.id===where.id)||null,updateMany:async({where,data:patch})=>{for(const row of data.schedules||[])if(row.orgId===where.orgId&&row.requestId===where.requestId&&row.active)Object.assign(row,patch);},create:async({data:row})=>{(data.schedules||=[]).push(row);return row;}},
       expenseCodeLinkPolicy:{findUnique:async({where})=>({target:where.orgId_baseId.baseId===2?'PROCESS':'NONE',auditId:null})},
       organizationBankAccount: {findFirst:async()=>({id:"test-bank"})},

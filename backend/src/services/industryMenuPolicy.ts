@@ -26,9 +26,10 @@ export function industryMenuMiddleware(db:any,requireOrgRole:any,canAccess?:any)
  return async(req:any,res:any,next:any)=>{
   const settingsRequest=(req.path.startsWith('/approval-action-settings')||req.path==='/expense-approval-settings')&&(req.method==='PUT'||req.query?.accessSettings==='1');
   const feature=settingsRequest?'APPROVAL_SETTINGS':industryMenuApiFeature(req.path);if(!feature)return next();
+  const standaloneCosts=/^\/(?:partner-transaction-costs|outsourcing-requests|transaction-request-options)(?:\/|$)/i.test(req.path);
   try{
    const context=await requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],allowSystemAdmin:false});if(!context)return;
-   if((settingsRequest||['ORDER','INVENTORY_MATERIALS','INVENTORY_STOCK','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','PRODUCTION_STATUS','ORDER_SHIPMENTS','SHIPPING_REQUEST','REVENUE_FORECAST'].includes(feature))&&canAccess&&!await canAccess({orgType:context.organization.type,orgRole:context.employee?.orgRole,feature}))return res.status(403).json({error:'FEATURE_ACCESS_DENIED'});
+   if((settingsRequest||standaloneCosts||['ORDER','INVENTORY_MATERIALS','INVENTORY_STOCK','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','PRODUCTION_STATUS','ORDER_SHIPMENTS','SHIPPING_REQUEST','REVENUE_FORECAST'].includes(feature))&&canAccess&&!await canAccess({orgType:context.organization.type,orgRole:context.employee?.orgRole,feature}))return res.status(403).json({error:'FEATURE_ACCESS_DENIED'});
    const allowed=await companyIndustryMenuFeatures(db,context.organization.id,context.organization.type);
    if(!allowed.includes(feature))return res.status(403).json({error:'INDUSTRY_MENU_UNAVAILABLE'});
    return next();
@@ -60,7 +61,7 @@ export function industryMenuApiFeature(path:string){
   [/^\/(?:assignment-board(?:-state|-view|-versions|-revision)?|assignment-plan-progress|assignment-plans|assignment-cards|factory-month-capacity)(?:\/|$)/,'ASSIGNMENT'],
   [/^\/inventory(?:\/|$)/,'INVENTORY'],[/^\/attendance-entries(?:\/|$)/,'ATTENDANCE'],
   [/^\/work-logs(?:\/|$)/,'WORK_HISTORY'],
-  [/^\/(?:transaction-requests|expense-requests|outsourcing-records|expense-request-editor|partner-transaction-costs|expense-approval-settings|expense-approval-preview)(?:\/|$)/,'OUTSOURCING_RECORD'],
+  [/^\/(?:transaction-requests|expense-requests|outsourcing-records|expense-request-editor|partner-transaction-costs|outsourcing-requests|transaction-request-options|expense-approval-settings|expense-approval-preview)(?:\/|$)/,'OUTSOURCING_RECORD'],
   [/^\/payroll(?:\/|$)/,'PAYROLL'],[/^\/revenue-analysis(?:\/|$)/,'REVENUE_ANALYSIS'],
   [/^\/revenue-forecast(?:\/|$)/,'REVENUE_FORECAST'],
  ];

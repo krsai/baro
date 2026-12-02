@@ -21,7 +21,8 @@ export function auditUi(root='frontend/src'){
     if(name==='TableStatusRow')result.sharedStatusRows++;
     if(name==='ListPagination')result.sharedPagination++;
     if(name==='select')add('nativeSelects',n);
-    if(rawAutocomplete.has(name)&&!file.endsWith('/SearchableSelect.jsx'))add('muiAutocomplete',n);
+    // ApprovalPersonSelect owns the explicitly required inline employee picker.
+    if(rawAutocomplete.has(name)&&!['/SearchableSelect.jsx','/ApprovalPersonSelect.jsx'].some(owner=>file.endsWith(owner)))add('muiAutocomplete',n);
     // Month navigation and version application are domain controls, not result paging.
     if(name==='Stack'&&!/\/(ListPagination|MonthSelector|MonthRangeSelector|VersionApplicationStart)\.jsx$/.test(file)){
      const buttons=n.children.filter(child=>child.type==='JSXElement'&&child.openingElement.name.name==='Button');

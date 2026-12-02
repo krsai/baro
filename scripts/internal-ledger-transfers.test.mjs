@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedStagedLedgerApproval as seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 import {ledgerFlowEndpoints,selectLedgerEndpoint,ledgerTransferRate,ledgerTransferCurrency} from '../frontend/src/utils/ledgerFlow.mjs';
 import {ledgerEntryTotals} from '../frontend/src/utils/ledgerEntryTotals.mjs';
 const require=createRequire(import.meta.url);
@@ -19,7 +19,7 @@ function input(rows,extra={}){const clientKey=randomUUID();return {menu:'BANK_LE
 async function approvedCreate(db,s,rows){
  const value=input(rows,{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
  if(rows.some(row=>row.evidenceType==='FILE'&&row.counterparty?.kind!=='ACCOUNT'))Object.assign(value.payload,{documentVersion:1,evidenceFiles:[s.ledgerEvidence]});
- const request=await requestChangeApproval(db,s.company.id,s.people.admin.id,value);
+ const request=await requestChangeApproval(db,s.company.id,s.people.drafter.id,value);
  await decideChangeApproval(db,s.company.id,s.people.junior.id,request.id,{decision:'APPROVED'});
  const done=await decideChangeApproval(db,s.company.id,s.people.lead.id,request.id,{decision:'APPROVED'});
  return {request,done,value};
@@ -36,8 +36,8 @@ test('FX and a separate VND fee share approval and post three cash legs exactly 
   assert.deepEqual(Object.fromEntries(request.policy.totals.map(t=>[t.currency,t.amount])),{USD:'40',VND:'1001000'});
   assert.equal(done.result.entryIds.length,2);assert.equal(await db.bankLedgerEntry.count(),3);assert.equal(await db.bankLedgerSettlementLine.count(),0);
   const balances=await readLedgerAccounts(db,org);assert.equal(balances.find(a=>a.id===s.account.id).currentBalance,'-40.00');assert.equal(balances.find(a=>a.entityAccountId===b.id).currentBalance,'999000');
-  await requestChangeApproval(db,org,s.people.admin.id,value);assert.equal(await db.bankLedgerEntry.count(),3);
-  const bad=input([fx,{...fee,accountId:'missing'}]);Object.assign(bad.payload,{documentVersion:1,evidenceFiles:[s.ledgerEvidence]});await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,bad),/LEDGER_ACCOUNT_NOT_FOUND/);assert.equal(await db.bankLedgerEntry.count(),3);
+  await requestChangeApproval(db,org,s.people.drafter.id,value);assert.equal(await db.bankLedgerEntry.count(),3);
+  const bad=input([fx,{...fee,accountId:'missing'}]);Object.assign(bad.payload,{documentVersion:1,evidenceFiles:[s.ledgerEvidence]});await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,bad),/LEDGER_ACCOUNT_NOT_FOUND/);assert.equal(await db.bankLedgerEntry.count(),3);
  }finally{await f.close();}
 });
 test('From/To identifies an external party or our account and derives direction without external bank details',()=>{
@@ -62,14 +62,14 @@ test('one approved line atomically posts both accounts, retries once, edits eith
   const partner=partyOptions.find(p=>p.kind==='PARTNER'&&p.id===s.vendor.id);assert.deepEqual(partner.classification.industryIds,[base.serviceTypeId]);assert.equal(partner.classification.industries[0].partnerRole.id,base.serviceType.partnerRoleId);
   await assert.rejects(postLedgerEntry(db,org,s.people.admin.email,s.account.id,row),/CHANGE_APPROVAL_REQUIRED/);
   const value=input([row],{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
-  const request=await requestChangeApproval(db,org,s.people.admin.id,value);assert.equal(await db.bankLedgerEntry.count(),0);
+  const request=await requestChangeApproval(db,org,s.people.drafter.id,value);assert.equal(await db.bankLedgerEntry.count(),0);
   await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),0);
   const done=await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});
   assert.equal(done.result.entryIds.length,1,'batch receipt describes the single submitted line, not both generated legs');
   const root=await db.bankLedgerEntry.findUnique({where:{id:done.result.entryIds[0]}}),mirror=await db.bankLedgerEntry.findFirst({where:{internalTransferSourceId:root.id}});
   assert.equal(root.direction,'OUT');assert.equal(mirror.direction,'IN');assert.equal(root.amount.toString(),mirror.amount.toString());assert.equal(mirror.counterpartyAccountId,s.own.id);
   const balances=await readLedgerAccounts(db,org);assert.equal(balances.find(a=>a.id===s.account.id).currentBalance,'-40.25');assert.equal(balances.find(a=>a.entityAccountId===b.id).currentBalance,'40.25');
-  await requestChangeApproval(db,org,s.people.admin.id,value);await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),2);
+  await requestChangeApproval(db,org,s.people.drafter.id,value);await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),2);
   const editSource=await readLedgerEdit(db,org,mirror.id);assert.equal(editSource.counterparty.id,s.own.id);
   const correction=input([transfer(s,s.own,{accountId:mirror.accountId,direction:'IN',amount:'55.10',remark:'Corrected'})],{operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:mirror.id,revision:editSource.revision});
   const edit=await requestChangeApproval(db,org,s.people.junior.id,correction);
@@ -90,14 +90,14 @@ test('self, foreign, inactive accounts and incomplete or mismatched transfer amo
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,b=await ownAccount(db,s);
   const vnd=await db.currency.upsert({where:{code:'VND'},create:{code:'VND',name:'Dong'},update:{}}),v=await ownAccount(db,s,{currencyId:vnd.id});
   const bad=[s.own,s.payee,await ownAccount(db,s,{isActive:false})];
-  for(const target of bad)await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,target)])),/LEDGER_COUNTERPARTY_INVALID/);
-  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,v,{transferAmount:'1000000'})])),/LEDGER_EXCHANGE_CODE_REQUIRED/);
-  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,b,{transferAmount:'40'})])),/LEDGER_TRANSFER_AMOUNT_MISMATCH/);
+  for(const target of bad)await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,target)])),/LEDGER_COUNTERPARTY_INVALID/);
+  await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,v,{transferAmount:'1000000'})])),/LEDGER_EXCHANGE_CODE_REQUIRED/);
+  await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,b,{transferAmount:'40'})])),/LEDGER_TRANSFER_AMOUNT_MISMATCH/);
   assert.equal(await db.bankLedgerEntry.count(),0);
   const ordinary=transfer(s,b,{counterparty:{kind:'PARTNER',id:s.vendor.id},direction:'IN',evidenceNumber:'Receipt'});
   await approvedCreate(db,s,[ordinary]);assert.equal(await db.bankLedgerEntry.count(),1,'external receipt remains a single entry');
   // Deactivate the receiving account after approval begins: final approval must roll back the source leg too.
-  const value=input([transfer(s,b)],{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}}),pending=await requestChangeApproval(db,org,s.people.admin.id,value);
+  const value=input([transfer(s,b)],{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}}),pending=await requestChangeApproval(db,org,s.people.drafter.id,value);
   await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});
   await db.organizationBankAccount.update({where:{id:b.id},data:{isActive:false}});
   await assert.rejects(decideChangeApproval(db,org,s.people.lead.id,pending.id,{decision:'APPROVED'}),/LEDGER_COUNTERPARTY_INVALID/);
@@ -122,11 +122,11 @@ test('FXC records two actual currencies, preserves effective rate and approvals,
   const deletion=await requestChangeApproval(db,org,s.people.junior.id,input([],{operation:'DELETE',sourceKind:'ledger',sourceId:updated.result.entryIds[0],reason:'Cancel exchange'}));for(const stage of deletion.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,deletion.id,{decision:'APPROVED'});
   assert.equal(await db.bankLedgerEntry.count({where:{voidedAt:null}}),0);assert.ok((await readLedgerAccounts(db,org)).every(a=>Number(a.currentBalance)===0));
   const fresh=await ownAccount(db,s,{currencyId:vnd.id});
-  const pending=await requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,fresh,{amount:'40',transferAmount:'40'})],{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}}));
+  const pending=await requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,fresh,{amount:'40',transferAmount:'40'})],{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}}));
   await db.organizationBankAccount.update({where:{id:fresh.id},data:{currencyId:s.currency.id}});
   await assert.rejects(decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'}),/CHANGE_SOURCE_CHANGED/);
-  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,b,{amount:'40',transferAmount:'1.5'})])),/LEDGER_INVALID_AMOUNT/);
-  await assert.rejects(requestChangeApproval(db,org,s.people.admin.id,input([transfer(s,b,{amount:'40',transferAmount:'1000000',transferCurrencyCode:'USD'})])),/LEDGER_TRANSFER_CURRENCY_CHANGED/);
+  await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,b,{amount:'40',transferAmount:'1.5'})])),/LEDGER_INVALID_AMOUNT/);
+  await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,b,{amount:'40',transferAmount:'1000000',transferCurrencyCode:'USD'})])),/LEDGER_TRANSFER_CURRENCY_CHANGED/);
  }finally{await f.close();}
 });
 test('migration preserves historical unpaired entries and SQL rejects new orphan transfers or relinking history',async()=>{
