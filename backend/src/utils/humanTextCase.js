@@ -3,8 +3,14 @@ import {defaultTextAcronyms} from './textAcronyms.js';
 let acronyms=new Map(defaultTextAcronyms.map(row=>[row.acronym.toUpperCase(),row.acronym]));
 const acronymListeners=new Set();
 let acronymVersion=0;
+let protectedTextCodes=new Set();
 export const subscribeTextAcronyms=listener=>{acronymListeners.add(listener);return()=>acronymListeners.delete(listener);};
 export const textAcronymVersion=()=>acronymVersion;
+export function setProtectedTextCodes(codes){
+ const next=new Set(codes);
+ if(JSON.stringify([...next].sort())===JSON.stringify([...protectedTextCodes].sort()))return;
+ protectedTextCodes=next;acronymVersion++;for(const listener of acronymListeners)listener();
+}
 export function setTextAcronyms(entries){
  const next=new Map(entries.map(row=>[row.acronym.toUpperCase(),row.acronym]));
  if(JSON.stringify([...next])===JSON.stringify([...acronyms]))return;
@@ -24,6 +30,9 @@ export function titleCaseWords(value){
  // Match complete protected tokens first; never rewrite references embedded in prose.
  return value.replace(/https?:\/\/[^\s<>]+|[\w.!#$%&'*+/=?^`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}|\{[^{}]+\}|[\p{L}\p{M}\d]+(?:[/'’][\p{L}\p{M}\d]+)*/giu,token=>{
   if(token.includes('@')||/^https?:\/\//i.test(token)||token.startsWith('{'))return token;
+  // Only exact, registered uppercase codes are identifiers here. Do not turn
+  // ordinary lowercase words (or historical mixed-case prose) into guessed codes.
+  if(protectedTextCodes.has(token))return token;
   if(/^x$/i.test(token))return 'x';
   if(acronyms.has(token.toUpperCase()))return acronyms.get(token.toUpperCase());
   if(/\d/.test(token)||!/^[\p{Script=Latin}\p{M}/'’]+$/u.test(token))return token;

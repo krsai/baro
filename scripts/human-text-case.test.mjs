@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {titleCaseWords,textFieldCase,normalizeHumanPayload,setTextAcronyms} from '../frontend/src/utils/humanTextCase.mjs';
+import {titleCaseWords,textFieldCase,normalizeHumanPayload,setTextAcronyms,setProtectedTextCodes} from '../frontend/src/utils/humanTextCase.mjs';
 import {defaultTextAcronyms} from '../frontend/src/utils/textAcronyms.js';
 const require=createRequire(import.meta.url);
 const backend=require('../backend/dist/utils/humanTextCase');
@@ -165,4 +165,22 @@ test('actual onboarding create/update routes persist the common address and cont
   assert.equal(saved.companyAddress,'12 Nguyễn Van Linh');assert.equal(saved.contactName,'Nguyen Van An');assert.equal(saved.organizationNameEn,'BARO GARMENT');
   assert.equal(saved.contactEmail,'Exact@example.test');
  }
+});
+
+
+test('registered accounting identifiers survive prose normalization without guessing ordinary words or rewriting source snapshots',()=>{
+ const codes=['RMT','RMTE','RMTV','RMTZ','SUPE','SALE'];
+ setProtectedTextCodes(codes);backend.setProtectedTextCodes(codes);
+ try{
+  for(const format of [titleCaseWords,backend.titleCaseWords]){
+   assert.equal(format('UPDATING ACC CODE SUPE > RMTE'),'Updating Acc Code SUPE > RMTE');
+   assert.equal(format('USE RMTE/RMTV/RMTZ (RMT)'),'Use RMTE/RMTV/RMTZ (RMT)');
+   assert.equal(format('SAVE LOVE HAVE ABCE sale rmte Rmte'),'Save Love Have Abce Sale Rmte Rmte');
+  }
+  for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload]){
+   const original={reason:'UPDATING ACC CODE SUPE > RMTE',remark:'USE RMTV',code:'EXACT_code',snapshot:{reason:'Saved Supe > Rmte'}};
+   const value=format(original,{path:'/change-approval-requests'});
+   assert.equal(value.reason,'Updating Acc Code SUPE > RMTE');assert.equal(value.remark,'Use RMTV');assert.equal(value.code,'EXACT_code');assert.deepEqual(value.snapshot,original.snapshot);assert.deepEqual(format(value,{path:'/change-approval-requests'}),value);assert.equal(original.reason,'UPDATING ACC CODE SUPE > RMTE');
+  }
+ }finally{setProtectedTextCodes([]);backend.setProtectedTextCodes([]);}
 });

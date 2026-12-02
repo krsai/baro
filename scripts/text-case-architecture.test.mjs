@@ -31,7 +31,7 @@ function displayTransforms(source,filename){
     while(current&&!ts.isSourceFile(current)){
      if(ts.isBinaryExpression(current)&&comparisons.has(current.operatorToken.kind))comparison=true;
      if(ts.isElementAccessExpression(current)&&current.argumentExpression.pos<=node.pos&&current.argumentExpression.end>=node.end)comparison=true;
-     if(ts.isVariableDeclaration(current)&&/(?:status|payType|role|currency|mode|kind|gender|type|code|key)/i.test(current.name.getText(tree)))comparison=true;
+     if(ts.isVariableDeclaration(current)&&/(?:status|payType|role|currency|mode|kind|gender|type|code|key|direction)/i.test(current.name.getText(tree)))comparison=true;
      if(ts.isCallExpression(current)&&ts.isPropertyAccessExpression(current.expression)&&['includes','test','some','every','find','findIndex','filter','indexOf'].includes(current.expression.name.text))comparison=true;
      if(ts.isCallExpression(current)&&ts.isIdentifier(current.expression)&&['text','t','translate','getUiMessage','getStaticOptionLabel'].includes(current.expression.text))comparison=true;
      if(ts.isJsxExpression(current)){
@@ -60,6 +60,7 @@ test('the display audit detects case rewriting while allowing input handlers and
  assert.deepEqual(displayTransforms("const x=['ko','en','vi'].map(lang=><strong>{lang.toUpperCase()}</strong>);",'sample.jsx'),[]);
  assert.equal(displayTransforms('const x=rows.map(lang=><strong>{lang.toUpperCase()}</strong>);','sample.jsx').length,1);
  assert.equal(displayTransforms("const x=['ko'].map(lang=><strong>{row.name.toUpperCase()}</strong>);",'sample.jsx').length,1);
+ assert.deepEqual(displayTransforms('const x=<Box>{items.map(()=>{const previewDirection=previewKind.toLowerCase();return <Chart direction={previewDirection}/>;})}</Box>;','sample.jsx'),[]);
 });
 
 test('all app sources keep case transformations out of stored-value presentation',context=>{

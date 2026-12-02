@@ -18,7 +18,7 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:(message,severity)=>window.notices.push({message,severity}),removeNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
   await page.route('**/src/lib/supabaseClient.js*',r=>r.fulfill({contentType:'application/javascript',body:'export const supabase={auth:{getSession:async()=>({data:{session:null}})}};'}));
-  let value={revision:0,entries:[{acronym:'BOM',expansion:'Bill Of Materials',meaning:'자재 명세서'},{acronym:'iOS',expansion:'',meaning:''}]},writes=0,publicReads=0,failLoad=lang==='en'&&width===1440;
+  let value={revision:0,protectedCodes:['RMT','RMTE','RMTV','RMTZ','SUPE'],entries:[{acronym:'BOM',expansion:'Bill Of Materials',meaning:'자재 명세서'},{acronym:'iOS',expansion:'',meaning:''}]},writes=0,publicReads=0,failLoad=lang==='en'&&width===1440;
   await page.route('**/*text-acronyms',async r=>{
    const req=r.request(),url=new URL(req.url()),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
    if(req.method()==='OPTIONS')return r.fulfill({status:204,headers});
@@ -44,10 +44,11 @@ try{
   assert.equal(await page.getByLabel(t.meaningEn,{exact:true}).inputValue(),'Custom Meaning');assert.equal(await page.getByLabel(t.meaningVi,{exact:true}).inputValue(),'Ý Nghĩa Riêng');
   await save.click();await page.waitForFunction(()=>window.notices.some(n=>n.severity==='success'));assert.equal(writes,2);assert.equal(await save.isDisabled(),true);
   const search=page.getByRole('textbox',{name:t.search,exact:true});await search.fill('Ý Nghĩa Riêng');await page.getByRole('cell',{name:'eSIM',exact:true}).waitFor();assert.equal(await page.getByRole('cell',{name:'BOM',exact:true}).count(),0);await search.fill('');
-  const live=page.getByLabel('Live Text',{exact:true});await live.fill('eSIM ESIM esim Esim BOM bom COTTON');await live.press('Tab');assert.equal(await live.inputValue(),'eSIM eSIM Esim Esim BOM Bom Cotton');
+  const live=page.getByLabel('Live Text',{exact:true});await live.fill('eSIM ESIM esim Esim BOM bom COTTON');await live.press('Tab');assert.equal(await live.inputValue(),'eSIM eSIM eSIM eSIM BOM BOM Cotton');
   await expansion.fill('embedded SIM');await expansion.press('Tab');assert.equal(await expansion.inputValue(),'embedded SIM');
   const before=publicReads;value={...value,revision:2,entries:[...value.entries,{acronym:'eGPU',expansion:'',meaning:''}]};await page.evaluate(()=>window.remoteDictionary());await page.waitForFunction(()=>true);await page.waitForTimeout(100);assert.ok(publicReads>before);assert.equal(await expansion.inputValue(),'embedded SIM');
-  await live.fill('eGPU egpu');await live.press('Tab');assert.equal(await live.inputValue(),'eGPU Egpu');
+  await live.fill('eGPU egpu');await live.press('Tab');assert.equal(await live.inputValue(),'eGPU eGPU');
+  await live.fill('UPDATING ACC CODE SUPE > RMTE');await live.press('Tab');assert.equal(await live.inputValue(),'Updating Acc Code SUPE > RMTE');
   assert.deepEqual(errors,[]);console.log(`PASS acronym dictionary ${lang} ${width}: blank expansion, conflict draft, save, mixed case, remote refresh without draft overwrite`);await page.close();
  }
 }finally{await browser?.close();server.kill();unlinkSync(fixture);}

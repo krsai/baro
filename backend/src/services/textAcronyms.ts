@@ -2,13 +2,23 @@ import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 import {defaultTextAcronyms,normalizeTextAcronymEntry} from '../utils/textAcronyms';
-import {setTextAcronyms} from '../utils/humanTextCase';
+import {setTextAcronyms,setProtectedTextCodes} from '../utils/humanTextCase';
 
 export const TEXT_ACRONYMS_KEY='TEXT_ACRONYMS:1';
 export type TextAcronym={acronym:string;expansion:string;meaning:string;meaningKo:string;meaningEn:string;meaningVi:string};
 export async function readTextAcronyms(db:any){
  const row=await db.systemSetting.findUnique({where:{key:TEXT_ACRONYMS_KEY}});
  return {revision:row?.value?.revision??0,meaningLanguagesVersion:1,entries:(row?.value?.entries??defaultTextAcronyms).map((entry:any)=>normalizeTextAcronymEntry(entry,row?.value?.meaningLanguagesVersion!==1))};
+}
+export async function readTextNormalizationSettings(db:any){
+ const [dictionary,bases]=await Promise.all([
+  readTextAcronyms(db),
+  db.transactionCodeBase.findMany({select:{code:true,variants:{select:{taxTreatment:{select:{suffix:true}}}}}}),
+ ]);
+ // Public SYSTEM code spellings only. Never load company codes, parties or
+ // financial records into the global input dictionary, and never persist it.
+ const protectedCodes=[...new Set<string>(bases.flatMap((base:any)=>/^[A-Z]{3}$/.test(base.code)?[base.code,...base.variants.filter((variant:any)=>/^[EVZ]$/.test(variant.taxTreatment?.suffix||'')).map((variant:any)=>base.code+variant.taxTreatment.suffix)]:[]))].sort();
+ return {...dictionary,protectedCodes};
 }
 export function validateTextAcronyms(input:any):TextAcronym[]{
  const fail=():never=>{throw createHttpError(400,'INVALID_TEXT_ACRONYMS');};
@@ -50,13 +60,13 @@ export function createTextAcronymLoader(db:any){
  let loadedAt=0,pending:Promise<any>|null=null;
  return async(force=false)=>{
   if(!force&&Date.now()-loadedAt<30_000)return;
-  if(!pending)pending=readTextAcronyms(db).then(value=>{setTextAcronyms(value.entries);loadedAt=Date.now();}).finally(()=>{pending=null;});
+  if(!pending)pending=readTextNormalizationSettings(db).then(value=>{setTextAcronyms(value.entries);setProtectedTextCodes(value.protectedCodes);loadedAt=Date.now();}).finally(()=>{pending=null;});
   await pending;
  };
 }
 export function registerTextAcronymRoutes(app:any,db:any,gates:any){
  // The dictionary contains global spelling and meanings only, no company data.
- app.get('/text-acronyms',async(_req:any,res:any)=>{res.set('Cache-Control','no-store');res.json(await readTextAcronyms(db));});
+ app.get('/text-acronyms',async(_req:any,res:any)=>{res.set('Cache-Control','no-store');res.json(await readTextNormalizationSettings(db));});
  app.get('/system/text-acronyms',async(req:any,res:any)=>{
   if(!await gates.requireSystemAdmin(req,res))return;
   res.set('Cache-Control','no-store');res.json(await readTextAcronyms(db));

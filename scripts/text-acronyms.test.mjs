@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {changeApprovalFixture} from './helpers/change-approval-fixture.mjs';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {readTextAcronyms,saveTextAcronyms,validateTextAcronyms,registerTextAcronymRoutes}=require('../backend/dist/services/textAcronyms');
+const {readTextAcronyms,readTextNormalizationSettings,saveTextAcronyms,validateTextAcronyms,registerTextAcronymRoutes}=require('../backend/dist/services/textAcronyms');
 const {createHumanTextCaseInput}=require('../backend/dist/middleware/humanTextCase');
 const {defaultTextAcronyms}=require('../backend/dist/utils/textAcronyms');
-const {setTextAcronyms,titleCaseWords}=require('../backend/dist/utils/humanTextCase');
+const {setTextAcronyms,setProtectedTextCodes,titleCaseWords}=require('../backend/dist/utils/humanTextCase');
 
 test('dictionary revisions, exact mixed spelling, empty expansions, audit, retry and rollback use Railway-compatible transactions',async()=>{
  const f=await changeApprovalFixture(),db=f.db;
@@ -36,11 +36,11 @@ test('dictionary revisions, exact mixed spelling, empty expansions, audit, retry
 test('only SYSTEM_ADMIN may manage dictionary; public spelling response exposes no audit or actor data',async()=>{
  const routes=new Map(),app={get:(path,handler)=>routes.set('GET '+path,handler),put:(path,handler)=>routes.set('PUT '+path,handler)};
  let authorized=false,reads=0,saves=0;
- const db={systemSetting:{findUnique:async()=>{reads++;return {value:{revision:1,entries:[],actor:'private@test'}};}}};
+ const db={transactionCodeBase:{findMany:async()=>[{code:'RMT',variants:[{taxTreatment:{suffix:'E'}}]}]},systemSetting:{findUnique:async()=>{reads++;return {value:{revision:1,entries:[],actor:'private@test'}};}}};
  registerTextAcronymRoutes(app,db,{requireSystemAdmin:async()=>authorized?{requesterEmail:'system@test'}:null});
  const res={set(){return this;},json(value){saves++;this.value=value;}};
  await routes.get('PUT /system/text-acronyms')({body:{}},res);await routes.get('GET /system/text-acronyms')({},res);assert.equal(reads,0);assert.equal(saves,0);
- await routes.get('GET /text-acronyms')({},res);assert.deepEqual(res.value,{revision:1,meaningLanguagesVersion:1,entries:[]});assert.equal(reads,1);
+ await routes.get('GET /text-acronyms')({},res);assert.deepEqual(res.value,{revision:1,meaningLanguagesVersion:1,entries:[],protectedCodes:['RMT','RMTE']});assert.equal(reads,1);
  authorized=true;await routes.get('GET /system/text-acronyms')({},res);assert.equal(reads,2);
 });
 
@@ -59,4 +59,26 @@ test('existing meanings gain three languages once while custom entries, original
   const oldClient=await saveTextAcronyms(db,legacy,'system@test');assert.equal(oldClient.entries.find(row=>row.acronym==='CI').meaningEn,'Custom English');assert.equal(oldClient.entries.find(row=>row.acronym==='CI').meaningVi,'');
   assert.throws(()=>validateTextAcronyms({...input,entries:[{acronym:'CI',expansion:'',meaningKo:'',meaningEn:'x'.repeat(501),meaningVi:''}]}),/INVALID_TEXT_ACRONYMS/);
  }finally{setTextAcronyms(defaultTextAcronyms);await f.close();}
+});
+
+
+test('real management-code and tax FKs protect prose identifiers without exposing company records or rewriting old reasons',async()=>{
+ const f=await changeApprovalFixture(),db=f.db;
+ try{
+  const seed=await seedChangeApproval(db),original=await db.transactionCodeBase.findUnique({where:{id:seed.code.baseId}}),names={nameKo:'Repair',nameEn:'Repair',nameVi:'Repair'};
+  for(const code of ['RMT','SUP']){
+   const base=await db.transactionCodeBase.create({data:{code,...names,entryMode:'GENERAL',serviceTypeId:original.serviceTypeId,expenseTypeId:original.expenseTypeId}});
+   for(const [index,suffix] of (code==='RMT'?['E','V','Z']:['E']).entries()){
+    const tax=await db.taxTreatment.findFirst({where:{suffix}})||await db.taxTreatment.create({data:{id:100+index,code:'TEST_'+suffix,suffix,...names}});
+    await db.settingTransactionCodeDefault.create({data:{code:code+suffix,...names,serviceTypeId:original.serviceTypeId,baseId:base.id,taxTreatmentId:tax.id}});
+   }
+  }
+  const count=await db.systemSetting.count(),value=await readTextNormalizationSettings(db);
+  for(const code of ['RMT','RMTE','RMTV','RMTZ','SUP','SUPE'])assert.ok(value.protectedCodes.includes(code),code);
+  assert.ok(!value.protectedCodes.includes('SUPZ'),'an undefined tax variant is not guessed');
+  const req={method:'POST',path:'/change-approval-requests',is:()=>true,body:{reason:'UPDATING ACC CODE SUPE > RMTE',snapshot:{reason:'Original Supe > Rmte'}}};
+  await createHumanTextCaseInput(db)(req,{},error=>assert.equal(error,undefined));
+  assert.equal(req.body.reason,'Updating Acc Code SUPE > RMTE');assert.equal(req.body.snapshot.reason,'Original Supe > Rmte');
+  assert.equal(await db.systemSetting.count(),count,'reading spellings never edits the dictionary');
+ }finally{setProtectedTextCodes([]);await f.close();}
 });

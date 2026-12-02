@@ -14,7 +14,7 @@ export default function TextAcronymGate({children}){
  useEffect(()=>{
   if(!ready)return;
   const refresh=()=>{if(document.visibilityState==='visible')void loadTextAcronyms(API_BASE,{force:true}).catch(()=>{});};
-  const unsubscribe=subscribeWorkspaceDataChanged(event=>{if(event?.topics?.includes('text-acronyms'))refresh();});
+  const unsubscribe=subscribeWorkspaceDataChanged(event=>{if(event?.topics?.some(topic=>['text-acronyms','accounting-codes'].includes(topic)))refresh();});
   window.addEventListener('focus',refresh);return()=>{window.removeEventListener('focus',refresh);unsubscribe();};
  },[ready]);
  if(ready)return children;
