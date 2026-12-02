@@ -1,6 +1,7 @@
 export const orderShipmentText={
  "ko": {
-  "balanceDetail": "잔량 상세",
+  "remainingShort": "남음",
+  "balanceDetail": "품목별 출고 현황",
   "pendingItems": "잔량 품목",
   "totalRemaining": "잔량 합계",
   "entryHint": "입력칸의 연한 숫자는 남은 수량입니다. 어두운 칸도 실제 출고 수량을 입력할 수 있습니다.",
@@ -8,7 +9,7 @@ export const orderShipmentText={
   "complete": "남은 수량 없음",
   "remainingOnly": "잔량 있는 항목",
   "all": "전체",
-  "balanceHint": "숫자는 남은 수량 · —는 잔량 없음 · +는 초과 출고",
+  "balanceHint": "큰 숫자는 실제 누적 출고량이며, 남은 수량은 각 칸 아래에 표시합니다. 취소된 출고는 제외합니다.",
   "W": "여성",
   "title": "출고 등록",
   "summary": "출고 현황",
@@ -49,7 +50,8 @@ export const orderShipmentText={
   "U": "공용"
  },
  "en": {
-  "balanceDetail": "Remaining quantities",
+  "remainingShort": "Left",
+  "balanceDetail": "Shipments by item",
   "pendingItems": "Items remaining",
   "totalRemaining": "Remaining total",
   "entryHint": "Faint numbers show the remaining quantity. Shaded cells also accept actual shipment quantities.",
@@ -57,7 +59,7 @@ export const orderShipmentText={
   "complete": "No remaining quantity",
   "remainingOnly": "Remaining only",
   "all": "All",
-  "balanceHint": "Numbers: remaining · —: none remaining · +: excess shipped",
+  "balanceHint": "Main numbers show actual shipped quantities; remaining quantities appear below. Cancelled shipments are excluded.",
   "W": "Women",
   "title": "Register Shipment",
   "summary": "Shipment Status",
@@ -98,7 +100,8 @@ export const orderShipmentText={
   "U": "Unisex"
  },
  "vi": {
-  "balanceDetail": "Chi tiết còn lại",
+  "remainingShort": "Còn",
+  "balanceDetail": "Xuất hàng theo mặt hàng",
   "pendingItems": "Mặt hàng còn lại",
   "totalRemaining": "Tổng còn lại",
   "entryHint": "Số mờ là số lượng còn lại. Ô có nền tối vẫn nhập được số lượng xuất thực tế.",
@@ -106,7 +109,7 @@ export const orderShipmentText={
   "complete": "Không còn hàng chưa xuất",
   "remainingOnly": "Còn lại",
   "all": "Tất cả",
-  "balanceHint": "Số: còn lại · —: hết · +: xuất vượt",
+  "balanceHint": "Số chính là lượng đã xuất thực tế; lượng còn lại ở bên dưới. Không tính lần xuất đã hủy.",
   "W": "Nu",
   "title": "Đăng Ký Xuất Hàng",
   "summary": "Tình Hình Xuất Hàng",
