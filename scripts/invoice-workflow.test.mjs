@@ -12,6 +12,19 @@ const plans=[{externalId:'a',workOrderId:1,styleId:7,assignmentQuantity:40,orgId
 const progress=plans.map(plan=>({id:plan.externalId,workOrderId:1,styleId:7,plannedQuantity:plan.assignmentQuantity,producedQuantity:plan.assignmentQuantity,isCompleted:true}));
 function fixture(statements=[statement],rows=progress){return {orderInvoicePolicy:{findMany:async()=>[]},invoiceOrder:{findMany:async()=>statements},workOrder:{findMany:async()=>[order]},assignmentPlan:{findMany:async()=>plans},progress:async(_org,ids)=>rows.filter(row=>ids.includes(row.id))};}
 
+test('only an explicit current final declaration enters collection, regardless of production or percentage',async()=>{
+ const final={...statement,billingPercentage:'70',billingComplete:true,lines:[]};
+ const unfinished=progress.map(row=>({...row,isCompleted:false,producedQuantity:0}));
+ const db=fixture([final],unfinished);
+ assert.equal(invoiceBillingCoverage(order,[final]).complete,true);
+ assert.equal((await loadOrderWorkflowStatuses(db,[order],db.progress)).get(1),'COLLECTION');
+ for(const invalid of [{...final,billingComplete:false},{...final,sourceOrderId:'other'},
+  ...['CANCELLED','SUPERSEDED'].map(status=>({...final,invoice:{...final.invoice,status}})),
+  {...final,invoice:{...final.invoice,buyerOrgId:999}},{...final,invoice:{...final.invoice,sellerOrgId:999}}]){
+  assert.equal(invoiceBillingCoverage(order,[invalid]).complete,false);
+ }
+});
+
 test('invoice exclusions close only display management, including unknown progress, and reverse on inclusion',async()=>{
  const db=fixture([]),rows=[{id:'excluded',workOrderId:1,styleId:7,isCompleted:false,isProgressUnknown:true},{id:'other',workOrderId:2,styleId:7,isCompleted:false}];
  let excluded=true;
@@ -27,8 +40,8 @@ test('excluded assignments leave the forecast queue without fabricating producti
  const row=buildFactoryMonthCapacityBoardRows({factoryScopes:[{id:'1',name:'Factory'}],assignments:[{id:'excluded',factoryId:'1',quantity:100,isManagementClosed:true,isCompleted:false,isProgressUnknown:true,remainingStTotalSeconds:500}],planningMonthKeys:['2026-11'],visibleMonthKeys:['2026-11'],holidaySet:new Set(),todayDateKey:'2026-11-01',backendRows:[]})[0];
  assert.equal(row.progressUnknownAssignmentCount,0);assert.equal(row.queuedAssignments.length,0);assert.equal(row.reviewRequiredAssignments.length,0);assert.equal(row.completedAssignments[0].isCompleted,false);assert.equal(row.completedAssignments[0].isManagementClosed,true);assert.equal(row.completedAssignments[0].remainingStTotalSeconds,0);
 });
-test('100% of all original item/size FKs moves production-complete orders to collection without requiring payment',async()=>{
- const db=fixture();const statuses=await loadOrderWorkflowStatuses(db,[order],db.progress);assert.equal(statuses.get(1),'COLLECTION');
+test('100% without a final billing declaration stays in billing',async()=>{
+ const db=fixture();const statuses=await loadOrderWorkflowStatuses(db,[order],db.progress);assert.equal(statuses.get(1),'BILLING');
  const result=await annotateAssignmentInvoiceWorkflow(db,1,progress,db.progress);assert.ok(result.every(row=>row.isManagementClosed));assert.equal(progress.some(row=>'isManagementClosed' in row),false);
 });
 test('cumulative partial statements, wrong organizations, cancelled revisions and missing sizes cannot complete billing',()=>{
@@ -72,7 +85,7 @@ test('30% and 100% advances can be issued before production finishes without clo
  for(const percentage of ['30','100']){
   const date=new Date('2026-10-28T00:00:00Z'),invoices=[],ledger=[],settings=new Map();let finished=false,started=false;
   const advanceOrder={id:1,orderId:'advance',sellerOrgId:1,buyerOrgId:2,orderNumber:'ADV',updatedAt:date,priorCompletions:[],workOrderItems:[{id:5,styleId:7,totalQuantity:100,sizeQuantities:{S:100},style:{name:'Shirt',code:'S7'}}]};
-  const content={fields:{number:'',date:'2026-10-28'},basis:'MANUFACTURING_SERVICE_PRICE',currency:'USD',orders:[{orderId:'advance',sourceUpdatedAt:date.toISOString()}],percentages:{advance:percentage},lines:[{key:JSON.stringify(['advance','5:S']),quantity:'100',unitPriceOverride:'10'}]};
+  const content={fields:{number:'',date:'2026-10-28',expectedCollectionDate:'2026-11-28'},basis:'MANUFACTURING_SERVICE_PRICE',currency:'USD',orders:[{orderId:'advance',sourceUpdatedAt:date.toISOString()}],percentages:{advance:percentage},lines:[{key:JSON.stringify(['advance','5:S']),quantity:'100',unitPriceOverride:'10'}]};
   const plan={externalId:'a',workOrderId:1,styleId:7,orgId:1,assignmentQuantity:100,_count:{workRecords:1}};
   const rows=()=>[{id:'a',workOrderId:1,styleId:7,plannedQuantity:100,producedQuantity:finished?100:started?50:0,isCompleted:finished}];
   const db={invoiceDraft:{findFirst:async()=>({id:'draft',revision:1,buyerOrgId:2,content})},workOrder:{findMany:async()=>[advanceOrder]},orgRelationship:{findFirst:async()=>null},
@@ -94,7 +107,7 @@ test('30% and 100% advances can be issued before production finishes without clo
   assert.equal((await loadOrderWorkflowStatuses(db,[advanceOrder],async()=>rows())).get(1),'PRODUCTION');
   assert.equal((await annotateAssignmentInvoiceWorkflow(db,1,rows(),async()=>rows()))[0].isManagementClosed,false);
   finished=true;
-  assert.equal((await loadOrderWorkflowStatuses(db,[advanceOrder],async()=>rows())).get(1),percentage==='100'?'COLLECTION':'BILLING');
+  assert.equal((await loadOrderWorkflowStatuses(db,[advanceOrder],async()=>rows())).get(1),'BILLING');
   assert.equal((await annotateAssignmentInvoiceWorkflow(db,1,rows(),async()=>rows()))[0].isManagementClosed,percentage==='100');
  }
 });

@@ -33,7 +33,8 @@ export const normalizeInvoiceDraftContent = (body: any) => {
     object(row);
     const orderId = text(row.orderId, 200), sourceUpdatedAt = text(row.sourceUpdatedAt, 40);
     if (!orderId || !Number.isFinite(Date.parse(sourceUpdatedAt))) return bad();
-    return { orderId, sourceUpdatedAt: new Date(sourceUpdatedAt).toISOString() };
+    if(row.billingComplete!==undefined&&typeof row.billingComplete!=='boolean')return bad();
+    return { orderId, sourceUpdatedAt: new Date(sourceUpdatedAt).toISOString(), billingComplete:row.billingComplete===true };
   });
   if (new Set(orders.map((row: any) => row.orderId)).size !== orders.length) return bad();
   if (!general&&!["MANUFACTURING_SERVICE_PRICE", "FINISHED_GOODS_PRICE"].includes(body.basis)) return bad();

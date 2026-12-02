@@ -134,7 +134,7 @@ export const calculateInvoiceIssueSnapshot = (content: any, sources: any[], sett
     totalMinor += netMinor;
     receivableAddedMinor += newReceivableMinor;
     return { workOrderId: source.workOrderId, sourceOrderId: source.orderId, sourceOrderNumber: source.orderNumber,
-      sourceUpdatedAt: source.sourceUpdatedAt, billingPercentage: percent.raw,
+      sourceUpdatedAt: source.sourceUpdatedAt, billingPercentage: percent.raw, billingComplete:input.billingComplete===true,
       vatRate:rateText,vatAmount:decimal(vatMinor,digits),supplyAmount:decimal(supplyMinor,digits),
       adjustmentAmount: decimal(adjustmentMinor, digits),
       basisAmount: decimal(basisMinor, digits), billedAmount: decimal(billedMinor, digits),
@@ -194,10 +194,10 @@ export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: str
       }
       if(await tx.orderInvoicePolicy.findFirst({where:{orgId:sellerOrgId,workOrderId:{in:orders.map((order:any)=>order.id)},excluded:true}})) fail("INVOICE_ORDER_MANAGEMENT_EXCLUDED");
       const fullyBilled = await tx.invoiceOrder.findFirst({ where: {
-        workOrderId: { in: orders.map((order: any) => order.id) }, billingPercentage: { gte: 100 },
+        workOrderId: { in: orders.map((order: any) => order.id) }, billingComplete: true,
         invoice: { sellerOrgId, buyerOrgId: draft.buyerOrgId, status: "ISSUED" },
       } });
-      if (fullyBilled) fail("INVOICE_ORDER_FULLY_BILLED");
+      if (fullyBilled) fail("INVOICE_ORDER_BILLING_COMPLETE");
     }
     for (const requested of content.orders) {
       const row = orders.find((order: any) => order.orderId === requested.orderId);
@@ -447,7 +447,7 @@ export async function createInvoiceRevisionDraft(db: any, sellerOrgId: number, a
       basis: invoice.pricingBasis, currency: invoice.currencyCode, fields: {
         ...(snapshot.fields || {}), number: `${invoice.invoiceNumber}-R${Number(invoice.revisionNumber || 1) + 1}`,
       },
-      orders: invoice.orders.map((row: any) => ({ orderId: row.sourceOrderId, sourceUpdatedAt: row.sourceUpdatedAt.toISOString() })),
+      orders: invoice.orders.map((row: any) => ({ orderId: row.sourceOrderId, sourceUpdatedAt: row.sourceUpdatedAt.toISOString(), billingComplete:row.billingComplete===true })),
       percentages: Object.fromEntries(invoice.orders.map((row: any) => [row.sourceOrderId, String(row.billingPercentage)])),
       settlements: Object.fromEntries(invoice.orders.map((row: any) => [row.sourceOrderId, {
         deduction: String(row.appliedDeductionAmount), reason: snapshot.fields?.notes || row.deductionReason || "",

@@ -7,6 +7,7 @@ export const STARTUP_REQUIRED_MIGRATION_STATE_KEYS = [
 ] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_COLUMNS = [
+ {tableName:"InvoiceOrder",columnName:"billingComplete"},
  {tableName:"OpeningCashScheduleEvent",columnName:"scheduledDate"},
  {tableName:"OpeningCashScheduleEvent",columnName:"revision"},
  ...['id','orgId','version','status','title','data','snapshot','jobId','lastKey','lastHash'].map(columnName=>({tableName:'FreightQuotation',columnName})),{tableName:'FreightQuotationParty',columnName:'partyId'},{tableName:'FreightQuotationEvent',columnName:'after'},
@@ -398,6 +399,7 @@ export const STARTUP_FORBIDDEN_RUNTIME_COLUMNS = [
 export const STARTUP_FORBIDDEN_RUNTIME_TABLES = ["OrgMembership"] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = [
+ "InvoiceOrder_billing_completion_guard",
  "OpeningCashScheduleEvent_record_usage_track","OpeningCashScheduleEvent_guard","baro_opening_cash_schedule_guard","OpeningCashScheduleEvent_opening_fkey","OpeningCashScheduleEvent_actor_fkey",
  'FreightQuotation_record_usage_track','FreightQuotationParty_record_usage_track','FreightQuotationEvent_record_usage_track','FreightQuotation_actor_scope_fkey','FreightQuotation_editor_scope_fkey','FreightQuotation_job_scope_fkey','FreightQuotation_preserve','FreightQuotationParty_preserve','FreightQuotationEvent_preserve','baro_quotation_guard',
  'baro_delete_owned_before_inventory_variant_audit','baro_delete_owned_before_shipping_port_audit','baro_delete_policy_ready','FreightAudit_retain_unused_delete_guard','baro_assert_unused_record','baro_record_delete_usage','baro_record_usage_track','RecordUsage_immutable','baro_shipping_unused',...["Organization","OrgRelationship","Employee","EmployeeGrade","AttrRole","AttrColor","AttrCategory","AttrProcess","ProcessMasterOption","PartnerRole","SettingServiceDefault","OutsourcingServiceType","SettingTransactionCodeDefault","TransactionCodeBase","TransactionCode","ExpenseUnit","CodeItemType","Style","StyleProcess","StyleProcessStandard","WorkOrder","WorkOrderItem","AssignmentCard","AssignmentPlan","WorkLog","WorkRecord","OutsourcedWorkRecord","PayrollSnapshot","InventoryVariant","MaterialItem","Warehouse","InvoiceDraft","ShippingPort","ShippingPreset","FreightBill","ExpenseRequest","PartnerTransactionCost","AttendanceEntry","SalaryItemRate","OrganizationHoliday","CustomerSalesPrice","CustomerSalesPriceList"].map(table=>table+'_unused_delete_guard'),

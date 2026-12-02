@@ -1,3 +1,4 @@
+import {invoiceBillingCompletionText} from '../../../constants/invoiceBillingCompletion';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
 import {paymentAccountError} from '../../../utils/invoicePaymentAccount.mjs';
@@ -13,7 +14,7 @@ import {invoiceDocumentText} from '../../../constants/invoiceDocument';
 import {documentNumberText,documentNumberError} from '../../../constants/documentNumber';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {Box,Button,CircularProgress,Stack,MenuItem,Table,TableBody,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Box,Button,Checkbox,FormControlLabel,CircularProgress,Stack,MenuItem,Table,TableBody,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import AppPageContainer from '../../../components/AppPageContainer';
 import InvoiceSheet from '../../../components/InvoiceSheet';
@@ -137,6 +138,8 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   const [reload, setReload] = useState(0);
   const [percentages, setPercentages] = useState({});
   const [settlements, setSettlements] = useState({});
+  const [billingComplete,setBillingComplete]=useState({});
+  const completionText=invoiceBillingCompletionText[languageCode]||invoiceBillingCompletionText.en;
   const [allPercentage, setAllPercentage] = useState('');
   const [dirty, setDirty] = useState(false);
   useUnsavedChanges(open && (dirty || saving || uncertain || Boolean(savedDraft)));
@@ -155,14 +158,14 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     let cancelled = false;
     setLoading(true); setSource(null); setFields(null); setError(''); 
     setDirty(false);
-    setPercentages({}); setSettlements({}); setAllPercentage(''); setUncertain(false);
+    setPercentages({}); setSettlements({}); setBillingComplete({}); setAllPercentage(''); setUncertain(false);
     const load = async () => {
       const resumeId = draftId || draftRef.current?.id;
       const stored = resumeId ? await requestJSON(`/invoices/drafts/${encodeURIComponent(resumeId)}${buildQueryString({ orgId })}`, { skipCache: true }) : null;
       const restored = stored || (revisionInvoice ? {buyerOrgId:revisionInvoice.buyerOrgId,revisionOfInvoiceId:revisionInvoice.id,content:{
         version:2,buyerOrgId:revisionInvoice.buyerOrgId,basis:revisionInvoice.pricingBasis,currency:revisionInvoice.currencyCode,
         fields:{...revisionInvoice.snapshot.fields,number:editInvoice?revisionInvoice.invoiceNumber:revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1)},
-        orders:revisionInvoice.orders.map(row=>({orderId:row.sourceOrderId,sourceUpdatedAt:row.sourceUpdatedAt})),
+        orders:revisionInvoice.orders.map(row=>({orderId:row.sourceOrderId,sourceUpdatedAt:row.sourceUpdatedAt,billingComplete:row.billingComplete===true})),
         percentages:Object.fromEntries(revisionInvoice.orders.map(row=>[row.sourceOrderId,String(row.billingPercentage)])),
         settlements:Object.fromEntries(revisionInvoice.orders.map(row=>[row.sourceOrderId,{deduction:String(row.appliedDeductionAmount),reason:revisionInvoice.snapshot.fields.notes||row.deductionReason||'',adjustment:String(revisionInvoice.snapshot.orders?.find(order=>order.sourceOrderId===row.sourceOrderId)?.adjustmentAmount||'')}])),
         lines:revisionInvoice.snapshot.lines.map(row=>({key:row.lineKey,quantity:String(row.quantity),unitPriceOverride:String(row.unitPrice),remark:row.remark||'',adjustmentReason:row.adjustmentReason||'',hsCode:row.hsCode||'',origin:row.origin||''})),
@@ -178,6 +181,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
         setSource(data); setLines(data.lines);
         if (restored) {
           setLines(restoredLines);
+          setBillingComplete(Object.fromEntries(restored.content.orders.map(row=>[row.orderId,row.billingComplete===true])));
           setBasis(restored.content.basis); setCurrency(restored.content.currency);
           setFields(restored.content.fields); setPercentages(restored.content.percentages); setSettlements(restored.content.settlements || {});
           return;
@@ -217,13 +221,14 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   const revisionRequest = useRef(null);
   const revisionNeedsSave = useRef(false);
 
+    const billingOrders=source?.orders.map(order=>({...order,billingComplete:billingComplete[order.orderId]===true}));
     const issue = async (options={}) => {
     if (!source || saving || calculation?.issues.length || !fields?.date) return;
     if(!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
     if(editInvoice){
       setSaving(true);setError('');
-      try{await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({clientKey:clientKey.current,editRevision:revisionInvoice.editRevision,buyerOrgId:source.buyerOrgId,orders:source.orders,lines,basis,currency,fields:issueFields,percentages,settlements})});setDirty(false);setUncertain(false);showNotification(editText.saved,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();}catch(e){setUncertain(!isDefinitiveRequestError(e));setError(e.message?.startsWith('INVOICE_DELETE_')?editText.locked:ui.failed);}finally{setSaving(false);}return;
+      try{await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({clientKey:clientKey.current,editRevision:revisionInvoice.editRevision,buyerOrgId:source.buyerOrgId,orders:billingOrders,lines,basis,currency,fields:issueFields,percentages,settlements})});setDirty(false);setUncertain(false);showNotification(editText.saved,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();}catch(e){setUncertain(!isDefinitiveRequestError(e));setError(e.message?.startsWith('INVOICE_DELETE_')?editText.locked:ui.failed);}finally{setSaving(false);}return;
     }
     if (!uncertain && !await pageDialogs.confirm(storageText.confirmIssue)) return;
     if (revisionInvoice && !draftRef.current && !revisionRequest.current) {
@@ -242,7 +247,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
       if (!current || revisionNeedsSave.current || (!uncertain && (dirty||issueFields.bank!==fields.bank))) {
         current = await requestJSON(`/invoices/drafts${current ? `/${encodeURIComponent(current.id)}` : ''}${buildQueryString({ orgId })}`, {
           method: current ? 'PUT' : 'POST', body: JSON.stringify({ clientKey: clientKey.current, revision: current?.revision,
-            buyerOrgId: source.buyerOrgId, orders: source.orders, lines, basis, currency, fields:issueFields, percentages, settlements }),
+            buyerOrgId: source.buyerOrgId, orders: billingOrders, lines, basis, currency, fields:issueFields, percentages, settlements }),
         });
         draftRef.current = current; setSavedDraft(current); revisionNeedsSave.current=false; setDirty(false);
       }
@@ -255,7 +260,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     } catch (e) {
       const unknown = !isDefinitiveRequestError(e);
       setUncertain(unknown);
-      setError(paymentAccountError(e.details?.error||e.message,languageCode)||(managementTargetText[languageCode]||managementTargetText.en)[e.message] || (e.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'') || documentNumberError(e.details?.error||e.message,languageCode) || (e.message==='INVOICE_CMT_CODE_UNAVAILABLE'?(invoiceAccountingText[languageCode]||invoiceAccountingText.en).unavailable:'') || (String(e.message).includes('INVOICE_ORDER_FULLY_BILLED') ? (languageCode==='ko'?'이미 100% 이상 청구된 주문이 있습니다. 청구 대상을 다시 선택하세요.':languageCode==='vi'?'Có đơn hàng đã được lập hóa đơn đủ 100%. Vui lòng chọn lại đơn hàng.':'An order is already fully billed. Please select the orders again.') : unknown ? ui.uncertain : String(e.message).includes('INVOICE_CREDIT_') ? ui.credit : String(e.message).includes('SOURCE_CHANGED') ? ui.sourceChanged : ui.failed));
+      setError(paymentAccountError(e.details?.error||e.message,languageCode)||(managementTargetText[languageCode]||managementTargetText.en)[e.message] || (e.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'') || documentNumberError(e.details?.error||e.message,languageCode) || (e.message==='INVOICE_CMT_CODE_UNAVAILABLE'?(invoiceAccountingText[languageCode]||invoiceAccountingText.en).unavailable:'') || (String(e.message).includes('INVOICE_ORDER_BILLING_COMPLETE') ? completionText.closed : String(e.message).includes('INVOICE_ORDER_FULLY_BILLED') ? (languageCode==='ko'?'이미 100% 이상 청구된 주문이 있습니다. 청구 대상을 다시 선택하세요.':languageCode==='vi'?'Có đơn hàng đã được lập hóa đơn đủ 100%. Vui lòng chọn lại đơn hàng.':'An order is already fully billed. Please select the orders again.') : unknown ? ui.uncertain : String(e.message).includes('INVOICE_CREDIT_') ? ui.credit : String(e.message).includes('SOURCE_CHANGED') ? ui.sourceChanged : ui.failed));
     } finally { setSaving(false); }
   };
   return <AppPageContainer keyboardEntry title={revisionInvoice ? (languageCode==='ko'?'청구서 상세':languageCode==='vi'?'Chi tiết hóa đơn':'Invoice detail') : draftId ? ui.edit : ui.create} titleActions={<Stack direction="row" spacing={1}>{documentActions}
@@ -283,7 +288,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
             <TableCell align="right" sx={{whiteSpace:'nowrap'}}>{formatInvoiceMoney(group.amount,currency)}</TableCell>
 
           </TableRow></React.Fragment>;})}</TableBody></Table></Box>
-          <InvoiceFormSummary orderControls={<Stack spacing={2}>{source.orders.map(order=><Stack key={order.orderId} data-invoice-order-controls={order.orderId} spacing={1.5}>{source.orders.length>1&&<Typography fontWeight={700}>{order.orderNumber}</Typography>}<DecimalAmountField size="small" currencyCode={currency} allowNegative allowPositiveSign label={languageCode==='ko'?'\uAE08\uC561 \uC870\uC815 (+/-)':languageCode==='vi'?'Điều chỉnh (+/-)':'Amount adjustment (+/-)'} value={settlements[order.orderId]?.adjustment??''} onValueChange={value=>changeBilling(setSettlements,{...settlements,[order.orderId]:{...settlements[order.orderId],adjustment:value,reason:fields.notes||''}})} placeholder="0" fullWidth/><TextField fullWidth size="small" label={billingText.percentage} inputProps={{inputMode:'decimal',maxLength:6,'aria-label':billingText.percentage+' '+order.orderNumber}} placeholder="100" value={percentages[order.orderId]??''} onChange={event=>changeBilling(setPercentages,{...percentages,[order.orderId]:event.target.value})}/></Stack>)}</Stack>} orgId={orgId} fields={fields} total={calculation.total} orders={calculation.orders} currencyCode={currency} languageCode={languageCode} onRemark={changeRemark} bankAccounts={source.sellerBankAccounts} disabled={saving||uncertain} onBankChange={patch=>{if(!saving&&!uncertain)changeBilling(setFields,{...fields,...patch});}}/>
+          <InvoiceFormSummary orderControls={<Stack spacing={2}>{source.orders.map(order=><Stack key={order.orderId} data-invoice-order-controls={order.orderId} spacing={1.5}>{source.orders.length>1&&<Typography fontWeight={700}>{order.orderNumber}</Typography>}<DecimalAmountField size="small" currencyCode={currency} allowNegative allowPositiveSign label={languageCode==='ko'?'\uAE08\uC561 \uC870\uC815 (+/-)':languageCode==='vi'?'Điều chỉnh (+/-)':'Amount adjustment (+/-)'} value={settlements[order.orderId]?.adjustment??''} onValueChange={value=>changeBilling(setSettlements,{...settlements,[order.orderId]:{...settlements[order.orderId],adjustment:value,reason:fields.notes||''}})} placeholder="0" fullWidth/><TextField fullWidth size="small" label={billingText.percentage} inputProps={{inputMode:'decimal',maxLength:6,'aria-label':billingText.percentage+' '+order.orderNumber}} placeholder="100" value={percentages[order.orderId]??''} onChange={event=>changeBilling(setPercentages,{...percentages,[order.orderId]:event.target.value})}/><FormControlLabel control={<Checkbox checked={billingComplete[order.orderId]===true} disabled={saving||uncertain} onChange={event=>changeBilling(setBillingComplete,{...billingComplete,[order.orderId]:event.target.checked})} inputProps={{'aria-label':completionText.label+' '+order.orderNumber}}/>} label={completionText.label}/><Typography variant="caption" color="text.secondary">{completionText.hint}</Typography></Stack>)}</Stack>} orgId={orgId} fields={fields} total={calculation.total} orders={calculation.orders} currencyCode={currency} languageCode={languageCode} onRemark={changeRemark} bankAccounts={source.sellerBankAccounts} disabled={saving||uncertain} onBankChange={patch=>{if(!saving&&!uncertain)changeBilling(setFields,{...fields,...patch});}}/>
           {calculation.issues.map((issue) => <Alert severity="warning" key={issue}>{billingText.errors[issue] || t.issues[issue] || adjustmentErrors[issue] || (issue==='VAT'?(invoiceAccountingText[languageCode]||invoiceAccountingText.en).invalid:'')}</Alert>)}
           {calculation.warnings.filter(issue=>issue!=='PRODUCTION').map((issue) => <Alert severity="warning" key={issue}>{t.issues[issue]}</Alert>)}
         </Box>}

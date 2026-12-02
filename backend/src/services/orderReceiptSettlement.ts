@@ -48,22 +48,14 @@ export async function loadOrderReceiptSettlement(db:any,orders:any[],coverage:Ma
  for(const order of eligible){
   const families=familiesByOrder.get(order.id)||new Set<string>();
   let hasReceipt=false,settled=families.size>0;
-  const balances=new Map<string,{debt:bigint;paid:bigint}>();
   for(const family of families){
    const invoice=currentByFamily.get(family),paid=received.get(family)||0n;
    const debt=money4(invoice.receivableAdded)-(invoice.credits||[]).reduce((sum:bigint,credit:any)=>sum+money4(credit.amount),0n);
    if(paid>0n)hasReceipt=true;
-   // A partly paid multi-order invoice has no order-level allocation FK. Do not
-   // divide it by quantities, amounts or names; wait for the whole document.
-   if(invoice.orders.length>1){if(paid<(debt>0n?debt:0n))settled=false;}
-   else{
-    // Cumulative statements may collect an older unpaid balance together with
-    // newly incurred debt. All these receipts have the same actual order FK.
-    const balance=balances.get(invoice.currencyCode)||{debt:0n,paid:0n};
-    balance.debt+=debt>0n?debt:0n;balance.paid+=paid;balances.set(invoice.currencyCode,balance);
-   }
+   // Every invoice family must settle through its own actual evidence FK.
+   // An overpayment on another invoice cannot silently settle this document.
+   if(paid<(debt>0n?debt:0n))settled=false;
   }
-  if([...balances.values()].some(balance=>balance.paid<balance.debt))settled=false;
   result.set(order.id,settled&&hasReceipt);
  }
  return result;

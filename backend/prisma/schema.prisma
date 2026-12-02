@@ -3342,6 +3342,7 @@ model InvoiceOrder {
   sourceOrderNumber String
   sourceUpdatedAt DateTime
   billingPercentage Decimal @db.Decimal(7, 2)
+  billingComplete Boolean @default(false)
   basisAmount Decimal @db.Decimal(24, 4)
   billedAmount Decimal @db.Decimal(24, 4)
   installmentNumber Int
@@ -3363,6 +3364,7 @@ model InvoiceOrder {
   @@index([workOrderId])
   @@index([sourceOrderId])
   @@index([sourceOrderId, installmentNumber])
+  @@index([workOrderId, billingComplete])
 }
 
 model OrderQuantityChange {

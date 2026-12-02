@@ -12,7 +12,7 @@ const key = JSON.stringify(['o1', '11:']);
 const body = () => ({ clientKey: 'client-request-123456', buyerOrgId: 8,
   orders: [{ orderId: 'o1', sourceUpdatedAt: date.toISOString() }],
   basis: 'MANUFACTURING_SERVICE_PRICE', currency: 'USD', percentages: { o1: '30' },
-  fields: { number: 'DRAFT-ONE', notes: 'keep me', seller: { name: 'Seller' }, buyer: { name: 'Buyer' } },
+  fields: { number: 'DRAFT-ONE', expectedCollectionDate:'2026-12-20', notes: 'keep me', seller: { name: 'Seller' }, buyer: { name: 'Buyer' } },
   lines: [{ key, quantity: '80', remark: 'partial', adjustmentReason: 'shipping', hsCode: '', origin: 'VN' }],
 });
 const order = { id: 1, orderId: 'o1', orderNumber: 'PO-ONE', sellerOrgId: 7, buyerOrgId: 8, updatedAt: date,

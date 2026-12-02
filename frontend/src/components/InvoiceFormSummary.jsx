@@ -1,3 +1,4 @@
+import {invoiceBillingCompletionText} from '../constants/invoiceBillingCompletion';
 import React from 'react';
 import {invoiceEditText} from '../constants/invoiceEdit';
 import {Box,Stack,Typography,TextField} from '@mui/material';
@@ -20,6 +21,7 @@ export default function InvoiceFormSummary({orgId,fields,total,currencyTotals,or
       {orders.some(order=>order.vatRate!==undefined)&&<Typography variant="body2">VAT: {orders.map(order=>formatInvoiceMoney(order.vatAmount,currencyCode)+' ('+order.vatRate+'%)').join(' / ')}</Typography>}
       {(currencyTotals||[{currencyCode,amount:total}]).map(row=><Box key={row.currencyCode} className="invoice-total"><span>{ui.summary}{currencyTotals?.length>1?' / '+row.currencyCode:''}</span><span>{formatInvoiceMoney(row.amount??row.total,row.currencyCode)}</span></Box>)}
 
+      {readOnly&&orders.filter(order=>order.billingComplete===true).map(order=><Typography key={order.sourceOrderId} variant="body2" color="primary.main">{order.sourceOrderNumber}: {(invoiceBillingCompletionText[languageCode]||invoiceBillingCompletionText.en).complete}</Typography>)}
       {orderControls}
     </Stack></Stack>
       <Box className="invoice-bank-section"><InvoicePaymentAccount orgId={orgId} fields={fields} accounts={bankAccounts} languageCode={languageCode} onChange={onBankChange} readOnly={readOnly} disabled={disabled}/></Box>

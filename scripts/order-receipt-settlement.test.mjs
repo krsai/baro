@@ -23,7 +23,7 @@ test('only fully billed orders with linked posted evidence settle; partials, unl
 });
 test('refunds reopen settlement; cumulative statements settle only their actual order in each currency',async()=>{
  assert.equal((await settled({allocations:[cash('100'),cash('1','invoice-1',{entry:{orgId:7,direction:'OUT',voidedAt:null,account:{orgId:7,currencyCode:'USD'}}})]})).result.get(1),false);
- assert.equal((await settled({invoices:[bill('first','50'),bill('last','50')],allocations:[cash('30','first'),cash('70','last')]})).result.get(1),true);
+ assert.equal((await settled({invoices:[bill('first','50'),bill('last','50')],allocations:[cash('30','first'),cash('70','last')]})).result.get(1),false);
  assert.equal((await settled({invoices:[bill('first','30'),bill('last','70')],allocations:[cash('30','first'),cash('70','last')]})).result.get(1),true);
  assert.equal((await settled({invoices:[bill('zero','0')]})).result.get(1),false);
 });

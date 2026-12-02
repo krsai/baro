@@ -26,7 +26,9 @@ export function invoiceBillingCoverage(order: any, statements: any[]) {
       quantities.set(styleId, Math.max(...fullStatements.map(statement => (statement.lines || []).filter((line: any) => line.styleId === styleId && styleItems.some((item: any) => item.id === line.workOrderItemId && item.id === line.sourceItemId)).reduce((sum: number, line: any) => sum + Number(line.quantity), 0))));
     }
   }
-  return { complete: items.length > 0 && styles.size === styleIds.length, styles, quantities };
+  const complete=statements.some(statement=>statement.billingComplete===true&&statement.workOrderId===order.id&&statement.sourceOrderId===order.orderId
+    &&statement.invoice?.sellerOrgId===order.sellerOrgId&&statement.invoice?.buyerOrgId===order.buyerOrgId&&statement.invoice?.status==='ISSUED');
+  return { complete, styles, quantities };
 }
 
 export function billingCoversProduction(coverage: ReturnType<typeof invoiceBillingCoverage> | undefined, production: any) {
@@ -35,7 +37,7 @@ export function billingCoversProduction(coverage: ReturnType<typeof invoiceBilli
 
 export async function loadInvoiceBillingCoverage(db: any, orders: any[]) {
   if (!orders.length) return new Map<number, ReturnType<typeof invoiceBillingCoverage>>();
-  const statements = await db.invoiceOrder.findMany({ where: { workOrderId: { in: orders.map(order => order.id) }, billingPercentage: 100, invoice: { status: 'ISSUED' } },
+  const statements = await db.invoiceOrder.findMany({ where: { workOrderId: { in: orders.map(order => order.id) }, OR:[{billingPercentage:100},{billingComplete:true}], invoice: { status: 'ISSUED' } },
     include: { invoice: { select: { sellerOrgId: true, buyerOrgId: true, status: true } },
       lines: { select: { workOrderItemId: true, sourceItemId: true, styleId: true, size: true, quantity: true } } } });
   const statementsByOrder = new Map<number, any[]>();

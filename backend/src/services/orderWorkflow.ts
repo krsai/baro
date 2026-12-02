@@ -18,6 +18,7 @@ export function orderWorkflowStatus(
     return 'COMPLETED';
   }
   if(order.isBillingComplete===true&&order.isReceiptSettled===true&&(!viewerOrgId||viewerOrgId===order.sellerOrgId))return 'COMPLETED';
+  if(order.isBillingComplete===true)return 'COLLECTION';
   const related = orderAssignmentPlans(order.id, plans);
   const prior = (order.priorCompletions || []).filter((entry: any) => !entry.canceledAt);
   const history = prior.length > 0 || related.some(plan => plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0 || plan.isCompleted);
@@ -35,10 +36,10 @@ export function orderWorkflowStatus(
   // allocation-coverage and reopened-plan guards even with historical credit.
   if (production !== undefined) {
     if (covered && hasCompletionEvidence && production.isCompleted &&
-      production.assignments?.length === related.length && production.assignments.every(row => row.completed)) return order.isFullyInvoiced === true ? 'COLLECTION' : 'BILLING';
+      production.assignments?.length === related.length && production.assignments.every(row => row.completed)) return 'BILLING';
     return history ? 'PRODUCTION' : 'RECEIVED';
   }
-  if (covered && hasCompletionEvidence && related.every(plan => plan.isCompleted === true)) return order.isFullyInvoiced === true ? 'COLLECTION' : 'BILLING';
+  if (covered && hasCompletionEvidence && related.every(plan => plan.isCompleted === true)) return 'BILLING';
   return history ? 'PRODUCTION' : 'RECEIVED';
 }
 

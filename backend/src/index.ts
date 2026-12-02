@@ -21707,7 +21707,7 @@ app.get("/invoices/orders", async (req, res) => {
   const orders = await prisma.workOrder.findMany({
     where: { sellerOrgId: access.organization.id, buyerOrgId,
       NOT: {invoiceTargetPolicy:{is:{excluded:true}}},
-      AND: [{ invoiceOrders: { none: { billingPercentage: { gte: 100 }, invoice: { sellerOrgId: access.organization.id, buyerOrgId, status: "ISSUED" } } } }],
+      AND: [{ invoiceOrders: { none: { billingComplete: true, invoice: { sellerOrgId: access.organization.id, buyerOrgId, status: "ISSUED" } } } }],
       ...(search ? { orderNumber: { contains: search, mode: "insensitive" as const } } : {}),
       ...(billingHistory === "NONE" ? { invoiceOrders: { none: { invoice: { sellerOrgId: access.organization.id, status: "ISSUED" } } } }
         : billingHistory === "EXISTS" ? { invoiceOrders: { some: { invoice: { sellerOrgId: access.organization.id, status: "ISSUED" } } } } : {}) },
