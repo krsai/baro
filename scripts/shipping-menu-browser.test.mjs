@@ -20,7 +20,7 @@ try{
   await page.route('**/system/onboarding-requests',r=>r.fulfill({headers,json:{pendingCompanyRequests:[]}}));
   await page.goto(`http://127.0.0.1:${port}/shipping-menu-acceptance.html`,{timeout:90000});
   const [name,old]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.transportList','Transport',lang),getUiMessage('menu.transportExchange','Transport exchange',lang)];},lang);
-  assert.equal(name.toLowerCase(),{ko:'운송의뢰',en:'Shipping Request',vi:'Yêu cầu vận chuyển'}[lang].toLowerCase());
+  assert.equal(name.toLowerCase(),{ko:'운송',en:'Transport',vi:'Vận chuyển'}[lang].toLowerCase());
   const drawer=page.locator('.MuiDrawer-paper:visible');await drawer.getByText(name,{exact:true}).waitFor();assert.equal(await drawer.getByText(name,{exact:true}).count(),1);assert.equal(await drawer.getByText(old,{exact:true}).count(),0);
   const [logistics,inventory]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.logistics','Logistics',lang),getUiMessage('menu.inventoryMaterials','Inventory & materials',lang)];},lang);
   const logisticsGroup=drawer.locator('li').filter({has:page.getByText(logistics,{exact:true})}).first();await drawer.getByText(logistics,{exact:true}).waitFor();assert.equal(await logisticsGroup.getByText(name,{exact:true}).count(),1);

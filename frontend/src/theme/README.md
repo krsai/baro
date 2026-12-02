@@ -1,6 +1,6 @@
 # 공통 UI 사용 기준
 
-- 운송 명칭의 공통 원본은 `shippingNames`다. SR 메뉴·등록·의뢰 화면은 운송의뢰 / Shipping Request / Yêu cầu vận chuyển, 종합 업무 화면·탭·문서 아이콘 진입은 운송상세 / Shipment Details / Chi tiết vận chuyển로 표시한다. 목록 접미사는 공통 제목 규칙을 사용한다. 이 문서에서 종합 업무 화면을 뜻하던 ‘운송장’은 운송상세를 뜻하며 실제 BL·AWB·Sea Waybill 등 서류 종류와 기존 발행 원문은 유지한다.
+- 운송 명칭의 공통 원본은 `shippingNames`다. 상위 메뉴는 운송 / Transport / Vận chuyển이며 목록 제목·탭은 공통 목록 접미사를 사용한다. 개별 SR 등록·의뢰 화면은 운송의뢰 / Shipping Request / Yêu cầu vận chuyển, 종합 업무 화면·탭·문서 아이콘 진입은 운송상세 / Shipment Details / Chi tiết vận chuyển로 표시한다. 이 문서에서 종합 업무 화면을 뜻하던 ‘운송장’은 운송상세를 뜻하며 실제 BL·AWB·Sea Waybill 등 서류 종류와 기존 발행 원문은 유지한다.
 
 - 일반 업무 표는 상태 → 날짜/식별 정보 → 대상 → 설명 → 수량/금액 → 입력자 → 작업을 기본 순서로 한다. 없는 항목은 추가하지 않는다. 모든 표는 `data-table-kind="records|review|summary|lookup|entry|matrix|document"`로 역할을 선언하며 검색 선택·입력·생산 매트릭스·출력 문서의 고유 구성을 일괄 재배열하지 않는다.
 - 일반 행과 같은 상세를 여는 본문 링크는 `RecordText` 등 평문으로 표시한다. `RecordRow`의 원클릭 선택/더블클릭·Enter 열기는 유지하고 `TableActionsCell`이 같은 행의 콜백·권한으로 보기 아이콘을 제공한다. 별도 기록으로 이동하는 실제 참조와 검색/펼치기 등 다른 동작은 보존한다. `TableActionsHeader` 또는 `getRowActionsLabel`로 제목을 작업 / Actions / Thao Tác으로 통일한다. 삭제는 `RowActions`가 기존 콜백·확인·disabled·메뉴를 유지하며 다른 작업보다 앞인 맨 왼쪽으로 배치하고 DOM/키보드 순서도 동일하게 한다. CSS의 order만 바꾸지 않는다. 일반 행의 작업 셀은 맨 마지막이며 우측 고정을 유지한다. 수수료 등 하위 입력 행의 삭제도 해당 행에 대응하는 맨 오른쪽 작업 영역에 둔다. `check:ui-consistency`에 연결한 표 구조 검사로 새 역할 누락·본문 중복 열기·상태 후순위·삭제 셀 이탈을 차단한다.

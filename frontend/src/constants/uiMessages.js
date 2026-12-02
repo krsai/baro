@@ -52,7 +52,7 @@ export const UI_MESSAGES = {
     transportExchange:{ko:'운송 의뢰·공유',en:'Transport exchange',vi:'Trao đổi vận chuyển'},
     freight:{ko:'운송',en:'Transport',vi:'Vận chuyển'},
     transportWorkflow:{ko:'운송·영업',en:'Transport & sales',vi:'Vận chuyển & kinh doanh'},
-    transportList:{"ko":shippingNames.ko.request,"en":shippingNames.en.request,"vi":shippingNames.vi.request},
+    transportList:{"ko":shippingNames.ko.transport,"en":shippingNames.en.transport,"vi":shippingNames.vi.transport},
     shippingOperations:{ko:shippingNames.ko.details,en:shippingNames.en.details,vi:shippingNames.vi.details},
     shippingRequest:{ko:shippingNames.ko.request,en:shippingNames.en.request,vi:shippingNames.vi.request},
     accountOverview:{ko:'자금 분석',en:'Cash analysis',vi:'Phân tích dòng tiền'},
