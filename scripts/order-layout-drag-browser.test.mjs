@@ -50,14 +50,15 @@ try{
  assert.ok(Math.abs((await header.locator('tr').first().locator('th').first().boundingBox()).y-before.y)<2);
  assert.equal((await page.locator('input[name="orderNumber"]').boundingBox()).y,fields.y);
  await scroll.evaluate(node=>node.scrollTop=0);
- const drag=async(from,to)=>{const a=await from.boundingBox(),b=await to.boundingBox();await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(a.x+a.width/2,a.y+a.height/2+8,{steps:3});await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:15});await page.mouse.up();};
+ const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const drag=async(from,to)=>{const a=await from.boundingBox(),b=await to.boundingBox();await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(a.x+a.width/2,a.y+a.height/2+8,{steps:3});await settle();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:15});await settle();await page.mouse.up();};
  await drag(page.getByRole('button',{name:'Reorder color',exact:true}).nth(0),page.getByRole('button',{name:'Reorder color',exact:true}).nth(1));
  await page.waitForFunction(()=>document.querySelectorAll('[data-order-style-item-row]')[0].querySelectorAll('input')[1]?.value==='Color 2',{},{timeout:3000});
  // Move the last style above the first using keyboard dragging (Space / arrows / Space).
  await scroll.evaluate(node=>node.scrollTop=node.scrollHeight);
  const styleHandle=page.getByRole('button',{name:'Reorder style',exact:true}).last();
- await styleHandle.focus();await page.keyboard.press('Space');
- for(let i=0;i<12;i++)await page.keyboard.press('ArrowUp');
+ await styleHandle.focus();await page.keyboard.press('Space');await settle();
+ for(let i=0;i<12;i++){await page.keyboard.press('ArrowUp');await settle();}
  await page.keyboard.press('Space');
  await scroll.evaluate(node=>node.scrollTop=0);
  await page.getByRole('button',{name:/^(Save|\uC800\uC7A5)$/}).first().click({timeout:5000});
