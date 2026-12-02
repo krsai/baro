@@ -57,7 +57,7 @@ test('process composition and sorting fall back to English when optional transla
  for(const language of ['ko','en','vi']){
   assert.equal(source.resolveProcessMasterSortLabel(entry,language),'Sew');assert.equal(source.resolveProcessCompositionText(entry,language),'Sew');
  }
- const backendSource=loadSourceBindings('backend/src/index.ts',['resolveStyleProcessCompositionText'],{resolveOptionalString:(value,fallback)=>typeof value==='string'&&value.trim()?value.trim():fallback});
+ const backendSource=loadSourceBindings('backend/src/style/processValues.ts',['resolveStyleProcessCompositionText'],{resolveOptionalString:(value,fallback)=>typeof value==='string'&&value.trim()?value.trim():fallback});
  for(const language of ['ko','en','vi'])assert.equal(backendSource.resolveStyleProcessCompositionText(entry,language),'Sew');
 });
 test('attribute and process master API name aliases track English without filling missing translations',()=>{

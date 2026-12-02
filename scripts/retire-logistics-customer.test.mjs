@@ -1,3 +1,4 @@
+import {readServerSource} from './helpers/server-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -65,5 +66,5 @@ test('unexpected business links stop retirement atomically rather than deleting 
 test('the new immutable step and startup verification are registered',()=>{
  const migrations=require('../backend/scripts/migrate-entity-profiles.js').migrations();assert.equal(migrations.filter(step=>step.version===version).length,1);
  assert.ok(require('../backend/scripts/railway-schema-preflight.js').constraints.includes('SettingServiceDefault_legacy_logistics_retired'));
- assert.ok(readFileSync('backend/src/index.ts','utf8').includes('SettingServiceDefault_legacy_logistics_retired'));
+ assert.ok(readServerSource().includes('SettingServiceDefault_legacy_logistics_retired'));
 });

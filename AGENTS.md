@@ -14,6 +14,8 @@
 
 ## 현재 구현 구조와 유지할 기준
 
+- 공통 API는 취소 신호의 문자열·사용자 지정 Error·AbortError를 같은 499 취소 응답으로 처리하고 원래 reason을 보존한다. 이미 취소된 요청은 세션 조회·통신·캐시 반환을 시작하지 않으며 실제 네트워크 실패는 취소로 바꾸지 않는다. 저장 오류는 `requestFailure.isDefinitiveRequestError`로 판정한다. 408·499·통신 오류·5xx는 저장 결과 미확인으로 남기고 원래 nonce·본문·첨부·revision과 편집 잠금을 보존하며 동일 요청으로 재시도한다. 기존 회사/사용자 세대·인증 갱신 보호를 유지한다. 검증은 `test:api-cache-races`·`test:mutation-recovery`다.
+- SYSTEM 항만의 `ShippingPortChange`는 해당 항만 자체의 불변 관리 감사이며 다른 운송 업무 사용과 구분한다. 자체 감사 연결만 `baro_delete_owned`에서 분류하고 실제 FreightJob FK와 기존 `RecordUsage`는 그대로 삭제를 막는다. 감사 원문·기존 사용 이력을 지우거나 재분류하지 않는다. 목록·명시적 정리 도구의 사용 표시는 현재 운송 FK와 영속 사용 이력을 함께 읽으며 조회/정리 미리보기는 읽기 전용이다. `20261202020000_shipping_port_audit_ownership`은 공통 실행기·Railway preflight·시작 검사에 등록하고 미사용 항만의 삭제/복원 감사·재시도·멱등 migration·롤백을 검증한다. 검증은 `system-shipping-ports.test.mjs`다.
 - 프런트 정적 서버는 잘못된 URL/인코딩을 400으로 격리하고 정상 요청 처리를 계속한다. 경로는 구분자 경계와 실제 경로로 확인하여 인접 폴더·심볼릭 링크를 통한 외부 파일 조회를 차단한다. 빌드 시 현재 자산의 Brotli/gzip을 `.compressed`에 준비하고 Accept-Encoding 품질·제외 조건에 따라 전송한다. 원본보다 오래된 압축본은 사용하지 않으며 압축본 직접 접근을 차단한다. 이전 배포 보존 자산의 원본 fallback·무결성 검사와 SPA/HTML/해시 자산 캐시 계약은 유지한다. 검증은 `test:frontend-server`다.
 - `/partner-transaction-costs`·`/outsourcing-requests`·`/transaction-request-options`는 실제 회사 ACTIVE 직원과 저장된 OUTSOURCING_RECORD 권한을 검사한다. 구형 직접 비용 원본 등록 POST `/partner-transaction-costs`는 410으로 거부하며 신규 비용은 기존 문서·READY 증빙·결재 경로로 등록한다. 과거 비용·증빙·생산/FK와 기존 안전한 문서 작성 호환 경로는 보존한다. 검증은 `test:legacy-cost-access`다.
 - 운송 의뢰·운송 상세·SYSTEM 로컬 AI/항만 화면은 기존 lazy/Suspense 경로를 사용한다. 작업/근태 XLSX·전화번호 검증·드래그 상태 의존성은 별도 지연 자산으로 분리하며 로그인에서 운송·Excel·PDF·연락처 편집·배정 의존성을 미리 받지 않는다. 기존 열린 탭/초안·청크 오류 복구·배포 자산 보존은 유지한다. 실제 빌드의 로그인과 지연 화면은 `test:frontend-bundle`로 검증한다.

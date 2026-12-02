@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {validEvidencePath} from '../utils/evidenceReference.mjs';
 import {evidenceInputText} from '../constants/evidenceInput';
 import AppDialog from './AppDialog';
@@ -37,7 +38,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
    if(live.current!==started)return;
    const saved=await requestJSON('/evidence-attachments'+buildQueryString({orgId,purpose}),{method:'POST',body:JSON.stringify(payload)});
    if(live.current===started){if(!values.current.some(item=>item.path===saved.path))onChange([...values.current,saved]);setPending(null);}
-  }catch(e){if(live.current===started){const uncertain=!e.status||e.status>=500;setPending(uncertain?submission:null);setError(e.message==='limit'?a.tooMany:uncertain?a.unknown:['EVIDENCE_FILE_TYPE','EVIDENCE_FILE_SIZE','EVIDENCE_FILE_INVALID'].includes(e.message)?a.invalid:a.failed);}}
+  }catch(e){if(live.current===started){const uncertain=!isDefinitiveRequestError(e);setPending(uncertain?submission:null);setError(e.message==='limit'?a.tooMany:uncertain?a.unknown:['EVIDENCE_FILE_TYPE','EVIDENCE_FILE_SIZE','EVIDENCE_FILE_INVALID'].includes(e.message)?a.invalid:a.failed);}}
   finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}
  };
  useEffect(()=>{onBusyChange?.(busy||Boolean(pending)||splitBusy);return()=>onBusyChange?.(false);},[busy,pending,splitBusy,onBusyChange]);

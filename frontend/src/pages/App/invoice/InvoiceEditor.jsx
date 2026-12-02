@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
 import {paymentAccountError} from '../../../utils/invoicePaymentAccount.mjs';
 import {invoiceAccountingText} from '../../../constants/invoiceAccounting';
@@ -221,7 +222,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     const issueFields={...fields};
     if(editInvoice){
       setSaving(true);setError('');
-      try{await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({clientKey:clientKey.current,editRevision:revisionInvoice.editRevision,buyerOrgId:source.buyerOrgId,orders:source.orders,lines,basis,currency,fields:issueFields,percentages,settlements})});setDirty(false);setUncertain(false);showNotification(editText.saved,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();}catch(e){setUncertain(!e.status||e.status>=500);setError(e.message?.startsWith('INVOICE_DELETE_')?editText.locked:ui.failed);}finally{setSaving(false);}return;
+      try{await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({clientKey:clientKey.current,editRevision:revisionInvoice.editRevision,buyerOrgId:source.buyerOrgId,orders:source.orders,lines,basis,currency,fields:issueFields,percentages,settlements})});setDirty(false);setUncertain(false);showNotification(editText.saved,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();}catch(e){setUncertain(!isDefinitiveRequestError(e));setError(e.message?.startsWith('INVOICE_DELETE_')?editText.locked:ui.failed);}finally{setSaving(false);}return;
     }
     if (!uncertain && !await pageDialogs.confirm(storageText.confirmIssue)) return;
     if (revisionInvoice && !draftRef.current && !revisionRequest.current) {
@@ -251,7 +252,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
       setDirty(false); setUncertain(false); setSavedDraft(null);
       showNotification(storageText.issued,'success'); (onIssued || onClose)();
     } catch (e) {
-      const unknown = !e.status || e.status >= 500;
+      const unknown = !isDefinitiveRequestError(e);
       setUncertain(unknown);
       setError(paymentAccountError(e.details?.error||e.message,languageCode)||(managementTargetText[languageCode]||managementTargetText.en)[e.message] || (e.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'') || documentNumberError(e.details?.error||e.message,languageCode) || (e.message==='INVOICE_CMT_CODE_UNAVAILABLE'?(invoiceAccountingText[languageCode]||invoiceAccountingText.en).unavailable:'') || (String(e.message).includes('INVOICE_ORDER_FULLY_BILLED') ? (languageCode==='ko'?'이미 100% 이상 청구된 주문이 있습니다. 청구 대상을 다시 선택하세요.':languageCode==='vi'?'Có đơn hàng đã được lập hóa đơn đủ 100%. Vui lòng chọn lại đơn hàng.':'An order is already fully billed. Please select the orders again.') : unknown ? ui.uncertain : String(e.message).includes('INVOICE_CREDIT_') ? ui.credit : String(e.message).includes('SOURCE_CHANGED') ? ui.sourceChanged : ui.failed));
     } finally { setSaving(false); }

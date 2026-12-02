@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import ConfirmedRouteStops from './ConfirmedRouteStops';
 import ConfirmedHandover from './ConfirmedHandover';
 import {servicePlanText} from '../constants/shippingServicePlan';
@@ -46,7 +47,7 @@ export default function ShippingOperations({job,employees,customers=[],languageC
   event.preventDefault();if(parseVolumeInput(value.cbmFormula||value.cbm||'')===null){setError(x.volumeInvalid);return;}if(lock.current||readOnly||busy||reloading||!dirty&&!uncertain)return;lock.current=true;setSaving(true);setError('');setConflict(false);
   pending.current=pending.current||{version:version.current,requestId:crypto.randomUUID(),fields:Object.fromEntries(Object.entries(value).filter(([key,next])=>JSON.stringify(next)!==JSON.stringify(baseline.current[key])).map(([key,next])=>[key,(['etd','eta','plannedDate'].includes(key)||key.startsWith('routeDate'))?next||null:next]))};
   try{const saved=await onSave(pending.current);if(live.current){const next=values(saved);baseline.current=next;version.current=saved.version;setValue(next);pending.current=null;setUncertain(false);}}
-  catch(e){if(live.current){const unknown=!e.status||e.status>=500;setUncertain(unknown);if(!unknown)pending.current=null;setConflict(e.status===409);setError(e.status===409?t.conflict:t.failed);}}
+  catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setConflict(e.status===409);setError(e.status===409?t.conflict:t.failed);}}
   finally{lock.current=false;if(live.current)setSaving(false);}
  };
  const reload=async()=>{

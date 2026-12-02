@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import SaveButton from '../../../components/SaveButton';
 import EvidenceInputAction from '../../../components/EvidenceInputAction';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
@@ -120,7 +121,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    setDirty(false);setUncertain(false);showNotification(storage.issued,'success');(onIssued||onClose)?.();
   }catch(failure){
    if(!mounted.current||scope.current!==orgId)return;
-   const unknown=!failure.status||failure.status>=500;setUncertain(unknown);
+   const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);
    if(!unknown)submission.current=null;
    setError((failure.message?.startsWith('INVOICE_DELETE_')?editText.locked:'')||paymentAccountError(failure.details?.error||failure.message,languageCode)||documentNumberError(failure.details?.error||failure.message,languageCode)|| (unknown?t.uncertain:failure.message==='COMPANY_BILLING_CODE_INVALID'?t.codeInvalid:failure.message==='GENERAL_INVOICE_BUYER_INVALID'?t.buyerInvalid:t.failed));
   }finally{busy.current=false;if(mounted.current&&scope.current===orgId)setSaving(false);}

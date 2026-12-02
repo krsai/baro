@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import PageActions from '../../components/PageActions';
 import RemarkTranslations from '../../components/RemarkTranslations';
 import ReadOnlyField from '../../components/ReadOnlyField';
@@ -135,7 +136,7 @@ function Entry({orgId,entryId}){
    const body={documentVersion:1,evidenceFiles,schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey.current,rows:payload()};
    if(entryId){const result=await changeRef.current.prepare({menu:'BANK_LEDGER',operation:'UPDATE',sourceKind:'ledger',sourceId:canonicalSourceId.current||entryId,revision:sourceRevision.current,payload:body});if(!result)return;}else {const result=await changeRef.current.prepare({menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:body.clientKey,payload:body,selection:approvalSelection});if(!result)return;}
    const next=[newRow()];initial.current=snapshot(next);setRows(next);setEvidenceFiles([]);setOriginalEvidenceFiles([]);setRemark('');batchKey.current=crypto.randomUUID();setUncertain(false);setExpanded({});emitWorkspaceDataChanged({orgId,source:'bank-ledger',topics:['bank-ledger']});if(activeRef.current)navigateToPath('/bank-ledger',{closeTabId:path.current,skipUnsavedChangesCheck:true});
-  }catch(err){const unknown=!err.status||err.status>=500;setUncertain(unknown);const match=/^LEDGER_ROW:(\d+):(.+)$/.exec(err.message||'');if(match){const index=Number(match[1])-1;const failed=rows[index];if(failed){setErrorRow(failed.clientKey);document.querySelector('[data-ledger-entry-row="'+index+'"]')?.scrollIntoView({block:'center',behavior:'smooth'});}}setError(unknown?t.uncertain:match?`${w.row} ${match[1]}: ${t.errors[match[2]]||(ledgerFlowText[languageCode]||ledgerFlowText.en)[match[2]]||w.rowError}`:t.errors[err.message]||(ledgerFlowText[languageCode]||ledgerFlowText.en)[err.message]||w.batchError);}finally{busy.current=false;setSaving(false);}
+  }catch(err){const unknown=!isDefinitiveRequestError(err);setUncertain(unknown);const match=/^LEDGER_ROW:(\d+):(.+)$/.exec(err.message||'');if(match){const index=Number(match[1])-1;const failed=rows[index];if(failed){setErrorRow(failed.clientKey);document.querySelector('[data-ledger-entry-row="'+index+'"]')?.scrollIntoView({block:'center',behavior:'smooth'});}}setError(unknown?t.uncertain:match?`${w.row} ${match[1]}: ${t.errors[match[2]]||(ledgerFlowText[languageCode]||ledgerFlowText.en)[match[2]]||w.rowError}`:t.errors[err.message]||(ledgerFlowText[languageCode]||ledgerFlowText.en)[err.message]||w.batchError);}finally{busy.current=false;setSaving(false);}
  };
  const checks=expensePaymentChecks(rows),checkText=expensePaymentChecksText[languageCode]||expensePaymentChecksText.en;
  const applyEvidenceDocuments=(type,documents)=>{

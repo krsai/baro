@@ -18,7 +18,7 @@ const grades=[
  {id:6,orgId:7,setId:10,sortOrder:6,isActive:false,set:{isActive:true}},
  {id:7,orgId:7,setId:10,sortOrder:7,isActive:true,set:{isActive:false}},
 ];
-const db={employeeGrade:{findFirst:async({where})=>grades.find(row=>row.id===where.id&&row.orgId===where.orgId&&row.isActive&&row.set.isActive)}};
+const db={employee:{findMany:async()=>[]},employeeGrade:{findFirst:async({where})=>grades.find(row=>row.id===where.id&&row.orgId===where.orgId&&row.isActive&&row.set.isActive)}};
 const admin=gradeId=>({id:100,orgId:7,status:'ACTIVE',orgRole:'ADMIN',gradeId});
 
 test('administrator drafter migration is idempotent and rolls back without weakening other inventory guards',async()=>{

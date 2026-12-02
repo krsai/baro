@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Stack,TextField,Typography} from '@mui/material';
 import AppPageContainer from '../../../components/AppPageContainer';
@@ -41,7 +42,7 @@ export default function SystemTextAcronyms(){
    const value=await requestJSON('/system/text-acronyms',{method:'PUT',body:JSON.stringify(pending.current)});
    const currentAcronym=rows.find(row=>row._key===selected)?.acronym.trim(),next=value.entries.map(row=>({...normalizeTextAcronymEntry(row),_key:crypto.randomUUID()}));
    setRows(next);setSelected(next.find(row=>row.acronym===currentAcronym)?._key??next[0]?._key??null);setRevision(value.revision);baseline.current=JSON.stringify(payloadRows(next));applyTextAcronyms(value);pending.current=null;setUncertain(false);setSuccess(true);
-  }catch(e){const unknown=!e.status||e.status>=500;setUncertain(unknown);if(!unknown)pending.current=null;setError(e.message==='TEXT_ACRONYMS_CHANGED'?t.changed:e.message==='INVALID_TEXT_ACRONYMS'?t.invalid:t.saveFailed);}
+  }catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(e.message==='TEXT_ACRONYMS_CHANGED'?t.changed:e.message==='INVALID_TEXT_ACRONYMS'?t.invalid:t.saveFailed);}
   finally{locked.current=false;setBusy(false);}
  };
  const disabled=busy||uncertain||loading||loadError,row=rows.find(item=>item._key===selected),q=query.trim().toLocaleLowerCase();

@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Stack,Tab,Tabs,TextField,MenuItem,Typography} from '@mui/material';
 import ListDetailDialog from './ListDetailDialog';
@@ -60,7 +61,7 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode}
   if(locked.current||attachmentBusy||readOnly||edit?.billId||!edit||!uncertain&&!valid)return;locked.current=true;setBusy(true);setSaveError(false);
   pending.current=pending.current||Object.fromEntries(['id','version','direction','billId','partyId','sourceKind','description','currencyCode','quantity','unitPrice','amount','chargeDate','quantityUnit','evidenceFiles','entryLines'].filter(key=>edit[key]!==undefined).map(key=>[key,edit[key]]));
   try{const result=await requestJSON(url,{method:'POST',body:JSON.stringify(pending.current)}),saved={...pending.current,...result};pending.current=null;if(alive.current){setData(old=>({...old,rows:old.rows.some(row=>row.id===saved.id)?old.rows.map(row=>row.id===saved.id?saved:row):[...old.rows,saved]}));baseline.current=JSON.stringify(saved);setEdit(saved);setUncertain(false);showNotification(t.saved,'success');}}
-  catch(error){if(alive.current){const unknown=!error.status||error.status>=500;if(!unknown)pending.current=null;setUncertain(unknown);setSaveError(true);}}
+  catch(error){if(alive.current){const unknown=!isDefinitiveRequestError(error);if(!unknown)pending.current=null;setUncertain(unknown);setSaveError(true);}}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  };
  const continueDocument=async()=>{if(blocked||dirty||!edit?.version||edit.billId)return;setOpening(true);setSaveError(false);try{const source=await requestJSON('/shipping-requests/charge-sources/'+encodeURIComponent(edit.id)+buildQueryString({orgId}),{skipCache:true});const path=source.direction==='SALES'?source.invoiceId?'/invoices/'+encodeURIComponent(source.invoiceId):source.invoiceDraftId?'/invoices/new?revision='+encodeURIComponent(source.invoiceDraftId):'/invoices/new?shippingChargeId='+encodeURIComponent(source.id):source.expenseRequestId?'/outsourcing-record/edit/request/'+source.expenseRequestId:'/outsourcing-record/new?shippingChargeId='+encodeURIComponent(source.id);onClose();navigateToPath(path);}catch{setSaveError(true);}finally{setOpening(false);}};

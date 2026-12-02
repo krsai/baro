@@ -483,6 +483,9 @@ const purgeExpiredGetCache = () => {
 };
 
 export const requestJSON = async (path, options = {}) => {
+  if (options?.signal?.aborted) {
+    throw createHttpError('request cancelled', 499, {reason: options.signal.reason ?? null});
+  }
   const startingContext = {...requestContext};
   const startingRevision = requestContextRevision;
   const requireStartingContext = () => {
@@ -617,6 +620,7 @@ export const requestJSON = async (path, options = {}) => {
     }
 
     try {
+      if (mergedAbortController.signal.aborted) throw mergedAbortController.signal.reason;
       requireStartingContext();
       const headers = new Headers(requestOptions.headers || {});
       if(workspaceClientId)headers.set('x-workspace-client',workspaceClientId);
@@ -698,9 +702,11 @@ export const requestJSON = async (path, options = {}) => {
 
       return data;
     } catch (error) {
-      if (error?.name === 'AbortError') {
+      // Native fetch rejects with signal.reason, which may be a string or a
+      // custom Error rather than an AbortError (navigation and timeout use it).
+      if (mergedAbortController.signal.aborted || error?.name === 'AbortError') {
         throw createHttpError('request cancelled', 499, {
-          reason: mergedAbortController.signal?.reason || null,
+          reason: mergedAbortController.signal.reason ?? null,
         });
       }
       throw error;

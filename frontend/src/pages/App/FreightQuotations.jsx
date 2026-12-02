@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import React from 'react';
 import {Box,Button,Chip,DialogActions,DialogContent,DialogTitle,MenuItem,Paper,Stack,Table,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import AppDialog from '../../components/AppDialog';
@@ -45,7 +46,7 @@ export default function FreightQuotations(){
   if(!pending&&action==='CONFIRM'&&!await dialogs.confirm(t.confirmQuestion))return;
   if(!pending&&action==='LINK'&&(!job||!await dialogs.confirm(t.linkQuestion)))return;
   const payload=pending||{id:current.id,version:current.version,clientKey:crypto.randomUUID(),action,...(['SAVE','CONFIRM'].includes(action)?{title:current.title,data:current.data}:action==='LINK'?{jobId:job.id}:{reason})};
-  const org=activeOrgId;setBusy(true);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(scope.current!==org)return;setCurrent(saved);setOriginal(JSON.stringify(saved));setPending(null);setCancelOpen(false);showNotification(t.saved,'success');void load();}catch(e){if(scope.current!==org)return;if(e?.status>=400&&e.status<500){setPending(null);showNotification(e.status===409?t.locked:t.required,'error');}else{setPending(payload);showNotification(t.uncertain,'error');}}finally{if(scope.current===org)setBusy(false);}
+  const org=activeOrgId;setBusy(true);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(scope.current!==org)return;setCurrent(saved);setOriginal(JSON.stringify(saved));setPending(null);setCancelOpen(false);showNotification(t.saved,'success');void load();}catch(e){if(scope.current!==org)return;if(isDefinitiveRequestError(e)){setPending(null);showNotification(e.status===409?t.locked:t.required,'error');}else{setPending(payload);showNotification(t.uncertain,'error');}}finally{if(scope.current===org)setBusy(false);}
  };
  const partyName=p=>resolveCustomerDisplayName(p,languageCode)||p?.name||'';
  const partySelect=(label,value,onChange,disabled=false,items=options?.parties||[])=> <SearchableSelect label={label} options={items} value={items.find(p=>p.id===value)||null} onChange={(_,p)=>onChange(p?.id??null)} getOptionLabel={partyName} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={disabled} languageCode={languageCode}/>;

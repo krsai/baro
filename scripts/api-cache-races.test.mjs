@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {referenceSettingsTopics} from '../frontend/src/utils/referenceSettingsEvents.mjs';
 import {isSourceTextPayload} from '../frontend/src/utils/humanTextCase.mjs';
 
-function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[]}={}) {
+function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[],fetcher=null}={}) {
   const source = readFileSync(new URL('../frontend/src/utils/apiClient.js', import.meta.url), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/export /g, '')
@@ -13,7 +13,7 @@ function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[]}
   const calls = [], events = [];
   const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS','isSourceTextPayload','unusedDeletionText','getCurrentLanguageCode',
     `${source}; return {requestJSON, setRequestContext, getRequestContext, clearGetResponseCache};`)(
-    (url, options) => new Promise(resolve => calls.push({url, options, resolve})),
+    fetcher || ((url, options) => new Promise(resolve => calls.push({url, options, resolve}))),
     referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'},isSourceTextPayload,unusedDeletionText,()=> 'ko');
   const context = {accessToken: 'test-session', userEmail: 'test@example.test', orgId: 1};
   api.setRequestContext(context);
@@ -30,6 +30,38 @@ test('source imports preserve exact payloads and do not depend on the acronym di
   assert.equal(h.calls.length,1);assert.equal(h.calls[0].options.body,body);
   h.reply(0,{ok:true});assert.deepEqual(await pending,{ok:true});assert.equal(loads,0);
  }
+});
+
+test('native fetch cancellation reasons retain the API cancellation contract',async()=>{
+ for(const reason of ['tab_changed',Error('user_cancelled'),new DOMException('cancelled','AbortError'),'',0,false]){
+  const controller=new AbortController();
+  const h=harness({fetcher:(_url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>fetch('data:text/plain,unused',{signal}).then(resolve,reject),{once:true}))});
+  const pending=h.requestJSON('/orders',{signal:controller.signal});
+  controller.abort(reason);
+  await assert.rejects(pending,error=>error.status===499&&error.details.reason===reason);
+ }
+});
+
+test('a native timeout rejection is normalized while ordinary fetch errors remain errors',async()=>{
+ const h=harness({fetcher:(_url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))});
+ await assert.rejects(h.requestJSON('/orders',{requestTimeoutMs:10}),error=>error.status===499&&error.details.reason==='request_timeout');
+ const original=TypeError('network unavailable');
+ const offline=harness({fetcher:async()=>{throw original;}});
+ await assert.rejects(offline.requestJSON('/orders'),error=>error===original);
+});
+
+test('an already cancelled request does not read auth or start a network request',async()=>{
+ let authReads=0,fetches=0;
+ const h=harness({supabase:{auth:{getSession:async()=>{authReads++;return {data:{session:null}};}}},fetcher:async()=>{fetches++;return new Response('{}');}});
+ h.setRequestContext({...h.context,accessToken:''});
+ await assert.rejects(h.requestJSON('/orders',{signal:AbortSignal.abort('tab_closed')}),error=>error.status===499);
+ assert.equal(authReads,0);assert.equal(fetches,0);
+});
+
+test('an already cancelled read cannot return a cached value',async()=>{
+ const h=harness();const first=h.requestJSON('/orders');h.reply(0,{id:'saved'});await first;
+ await assert.rejects(h.requestJSON('/orders',{signal:AbortSignal.abort('closed')}),error=>error.status===499&&error.details.reason==='closed');
+ assert.equal(h.calls.length,1);
 });
 
 test('successful mutation prevents a pending old read from refilling cache or being shared', async () => {

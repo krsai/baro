@@ -98,5 +98,10 @@
       "OutsourcingServiceType",
       "TransactionCode"
     ]
+  },
+  "ownedAuditRelationships": {
+    "ShippingPort": [
+      "ShippingPortChange"
+    ]
   }
 }

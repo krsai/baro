@@ -52,7 +52,7 @@ test('work request routes require company membership and the saved dashboard fea
  const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261111010000_dashboard_work_requests');assert.ok(migration);
  assert.match(migration.sql,/FOREIGN KEY \("recipientId","orgId"\)/);
  assert.match(readFileSync('backend/scripts/railway-schema-preflight.js','utf8'),/DashboardWorkRequest_values_check/);
- assert.match(readFileSync('backend/src/index.ts','utf8'),/DashboardWorkRequest:\['id','orgId'/);
+ assert.match(readFileSync('backend/src/runtime/schemaCatalog.ts','utf8'),/DashboardWorkRequest:\['id','orgId'/);
 });
 
 

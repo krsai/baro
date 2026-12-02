@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,DialogActions,DialogContent,DialogTitle,Stack,TextField,Typography,Table,TableHead,TableBody,TableRow,TableCell,TableContainer} from '@mui/material';
 import AppDialog from './AppDialog';
@@ -25,7 +26,7 @@ export default function StockColorDialog({row,orgId,languageCode,onClose,onSaved
   if(lock.current)return;lock.current=true;setBusy(true);setError(false);
   pending.current??={clientKey:crypto.randomUUID(),sourceId:row.id,revision:row.revision,colorId:color.id,quantity};
   try{await requestJSON('/inventory-entry/color-transfers'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});pending.current=null;if(live.current){emitWorkspaceDataChanged({orgId,topics:['inventory-stock','inventory-movements']});showNotification(c.saved,'success');onSaved();}}
-  catch(e){if(live.current){const unknown=!e.status||e.status>=500;setUncertain(unknown);if(!unknown)pending.current=null;setError(true);}}
+  catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(true);}}
   finally{lock.current=false;if(live.current)setBusy(false);}
  };
  return <AppDialog open fullWidth maxWidth="sm" onClose={close}><DialogTitle>{c.classify}</DialogTitle><DialogContent><Stack spacing={2}>

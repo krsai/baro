@@ -1,3 +1,4 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ const {
 } = require('../backend/dist/services/relationshipBucketStyles.js');
 
 const schema = fs.readFileSync('backend/prisma/schema.prisma', 'utf8');
-const backend = fs.readFileSync('backend/src/index.ts', 'utf8');
+const backend = readServerSource();
 const relationshipTimeBucketService = fs.readFileSync(
   'backend/src/services/relationshipTimeBuckets.ts',
   'utf8'
@@ -183,10 +184,7 @@ test('ST bucket FK verifier fails closed on relational violations', () => {
 });
 
 test('assignment ST snapshots reject a bucket label that disagrees with its entry FK', () => {
-  const snapshotBuilder = backend.slice(
-    backend.indexOf('const buildAssignmentStSnapshot ='),
-    backend.indexOf('const resolveWorklogRatioConfidence')
-  );
+  const snapshotBuilder = serverDeclaration('buildAssignmentStSnapshot');
   assert.match(snapshotBuilder, /canonicalBucketQuantity/);
   assert.match(snapshotBuilder, /canonicalBucketQuantity !== bucketQuantity/);
   assert.match(snapshotBuilder, /ST snapshot bucket identity mismatch/);

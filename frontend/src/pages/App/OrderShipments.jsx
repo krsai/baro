@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../components/TableActions';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import React,{useEffect,useRef,useState} from 'react';
@@ -36,7 +37,7 @@ function ShipmentWorkspace({orgId,orderId,statusView}){
  useWorkspaceRefreshOnEvent({orgId,topics:['orders','order-shipments'],isActive,isBlocked:dirty||busy||uncertain||!!dialog,onRefresh:()=>setReload(n=>n+1)});
  const edit=action=>{if(!busy&&!uncertain){pending.current=null;action();}};
  const changed=()=>{setReload(n=>n+1);emitWorkspaceDataChanged({orgId,source:'order-shipments',topics:['orders','order-shipments']});showNotification(t.saved,'success');};
- const failure=e=>{const unknown=!e.status||e.status>=500;setUncertain(unknown);setError(unknown?t.uncertain:String(e.message).includes('SHIPPING_MANAGEMENT_EXCLUDED')?t.excluded:String(e.message).includes('SHIPPING_CHANGED')?t.changed:t.failed);return unknown;};
+ const failure=e=>{const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?t.uncertain:String(e.message).includes('SHIPPING_MANAGEMENT_EXCLUDED')?t.excluded:String(e.message).includes('SHIPPING_CHANGED')?t.changed:t.failed);return unknown;};
  const submit=async()=>{
   if(lock.current||!data)return;
   if(data.policy?.excluded&&!pending.current){showNotification(t.excluded,'warning');return;}

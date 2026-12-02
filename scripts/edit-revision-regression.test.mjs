@@ -1,3 +1,4 @@
+import {serverDeclaration} from './helpers/server-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -67,8 +68,7 @@ test('rebuild captures revision before source reads and retries the whole comput
 });
 
 test('transactional card rebuild routes all source and storage work through the supplied client', async () => {
-  const source = readFileSync(new URL('../backend/dist/index.js', import.meta.url), 'utf8');
-  const block = source.slice(source.indexOf('const rebuildAssignmentCardsForOrgTx ='), source.indexOf('const rebuildAssignmentCardsForOrg ='));
+  const block = require('typescript').transpileModule(serverDeclaration('rebuildAssignmentCardsForOrgTx'), {compilerOptions:{target:99}}).outputText;
   assert.ok(block.length > 0);
   assert.doesNotMatch(block, /prisma\.|\$transaction|refreshUnlinkedAssignmentPlanSnapshotsForOrg/);
   const calls = [];
@@ -82,6 +82,8 @@ test('transactional card rebuild routes all source and storage work through the 
   const check = (name, client) => { assert.equal(client, db, name); calls.push(name); };
   const context = {
     console,
+    ...require('../backend/dist/utils/styleOwnership.js'),
+    ...require('../backend/dist/utils/reconcileAssignmentCards.js'),
     common_1: { ensureArray: value => value ?? [] },
     styleOwnership_1: require('../backend/dist/utils/styleOwnership.js'),
     getOrderAccessWhere: () => [], WORK_ORDER_ITEM_WITH_COLOR_INCLUDE: {},
@@ -151,10 +153,11 @@ function salaryHarness() {
     '../middleware/access': { getOrganizationByQuery: async () => ({ id: 1 }), getRequesterEmail: () => 'tester' },
     '../utils/editRevision': revision,
     '../utils/http': require('../backend/dist/utils/http.js'),
+    '../utils/localizedName': require('../backend/dist/utils/localizedName.js'),
     './salaryFormula': require('../backend/dist/employees/salaryFormula.js'),
     '../currency': { normalizeCurrencyCode: code => code === 'VND' ? code : null },
   };
-  vm.runInNewContext(readFileSync(new URL('../backend/dist/employees/salarySystem.routes.js', import.meta.url), 'utf8'), { exports, require: name => { assert.ok(dependencies[name], name); return dependencies[name]; } });
+  vm.runInNewContext(readFileSync(new URL('../backend/dist/employees/salarySystem.routes.js', import.meta.url), 'utf8'), { exports, require: name => { if(name.startsWith('./'))return require('../backend/dist/employees/'+name.slice(2));assert.ok(dependencies[name], name); return dependencies[name]; } });
   exports.createSalarySystemRouter({ requireSalarySystemManager: async () => true });
   return {
     data: () => data,

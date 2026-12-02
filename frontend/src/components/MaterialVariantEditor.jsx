@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {inventoryColorText} from '../constants/inventoryColors';
 import ListDetailDialog from './ListDetailDialog';
 import DialogRecordList from './DialogRecordList';
@@ -57,7 +58,7 @@ function VariantForm({orgId,baseId,row,languageCode,onClose,onSaved,selector,dir
    }
    const saved=await requestJSON('/material-items/variants'+(row?'/'+row.id:'')+buildQueryString({orgId}),{method:row?'PUT':'POST',body:JSON.stringify(pending.current)});
    if(live.current){pending.current=null;onSaved(saved);}
-  }catch(e){if(live.current){if(e.status>=400&&e.status<500)pending.current=null;setError(variantManagementError(e,m));}}
+  }catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(variantManagementError(e,m));}}
   finally{lock.current=false;if(live.current){locked.current=Boolean(pending.current);setBusy(false);}}
  };
  const isLocked=busy||Boolean(pending.current)||readOnly,invalid=!options||!attributes||!row&&registered===null||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim();

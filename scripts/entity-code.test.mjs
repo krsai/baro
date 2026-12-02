@@ -13,6 +13,7 @@ function organizationRoutes(db){
   if(name==='../utils/localizedName')return {normalizeEntityNameInput(){}};
   if(name==='@prisma/client')return {};
   if(name==='express')return {Router:()=>router};
+  if(['../services/companyProfileDefaults','../services/companyBranding'].includes(name))return require('../backend/dist/'+name.slice(3));
   if(name==='../services/companyIndustries')return require('../backend/dist/services/companyIndustries');
   if(name==='../services/companyDocumentContact')return require('../backend/dist/services/companyDocumentContact');
   if(name==='../services/businessLegalForm')return require('../backend/dist/services/businessLegalForm');
@@ -25,10 +26,11 @@ function organizationRoutes(db){
 }
 function organizationFixture(){
  const state={entity:{id:1,name:'BARO GARMENT',code:'BRVN'},allowed:true,system:false,conflict:false,writes:0};
- const db={systemUser:{findUnique:async()=>state.system?{systemRole:'SYSTEM_ADMIN'}:null},employee:{findUnique:async({where})=>state.allowed&&where.orgId_email.orgId===1?{status:'ACTIVE',orgRole:'ADMIN'}:null},organization:{
+ const db={systemSetting:{findUnique:async()=>null},$executeRawUnsafe:async()=>1,systemUser:{findUnique:async()=>state.system?{systemRole:'SYSTEM_ADMIN'}:null},employee:{findFirst:async()=>state.allowed?{id:1}:null,findUnique:async({where})=>state.allowed&&where.orgId_email.orgId===1?{id:1,status:'ACTIVE',orgRole:'ADMIN'}:null},organization:{
   findUnique:async()=>state.entity,findFirst:async({where})=>{assert.equal(where.code.mode,'insensitive');assert.equal(where.NOT?.id,1);return state.conflict?{id:2}:null;},
   update:async({where,data})=>{state.writes++;assert.equal(where.id,1);Object.assign(state.entity,data);return state.entity;},
  }};
+ db.$transaction=async run=>run(db);
  return {state,put:organizationRoutes(db).get('put /organizations/:id')};
 }
 test('explicit codes normalize; empty codes use at most six English name characters without silent suffixes',()=>{
@@ -54,10 +56,7 @@ test('duplicate and generation errors tell users how to choose a unique code in 
  for(const lang of ['ko','en','vi']){assert.equal(entityCodeError({message:'code already exists'},lang),ENTITY_CODE_TEXT[lang].conflict);assert.equal(entityCodeError({message:'PARTNER_CODE_CONFLICT'},lang),ENTITY_CODE_TEXT[lang].conflict);assert.equal(entityCodeError({message:'PARTNER_CODE_REQUIRED'},lang),ENTITY_CODE_TEXT[lang].required);}
 });
 test('a DB uniqueness race returns the partner code warning rather than a 500 or a color-code error',()=>{
- const source=readFileSync('backend/src/index.ts','utf8'),tree=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true);
- const node=tree.statements.find(n=>ts.isExpressionStatement(n)&&ts.isCallExpression(n.expression)&&n.expression.expression.getText(tree)==='app.use'&&n.expression.arguments[0]?.parameters?.length===4);
- assert.ok(node);let handler;
- new Function('app','toErrorRecord','getErrorCode',transpile(node.getText(tree)))({use:fn=>handler=fn},e=>e,e=>e.code);
+ const {apiErrorHandler:handler}=require('../backend/dist/middleware/apiErrorHandler');
  for(const originalUrl of ['/customers/7?orgId=1','/organizations/1','/business-partners/44','/auth/workspaces']){
   const res=response();handler({code:'P2002',meta:{target:['code']}},{originalUrl},res,()=>{});assert.equal(res.statusCode,409);assert.equal(res.body.error,'PARTNER_CODE_CONFLICT');
  }

@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {shippingEnglishValid,shippingEnglishText} from '../utils/shippingEnglish.mjs';
 import EntityCountryPhoneFields from './EntityCountryPhoneFields';
 import {splitEntityPhone} from '../utils/entityPhone.mjs';
@@ -46,7 +47,7 @@ export default function ShippingRequesterBook({orgId,customerId,resolveCustomer,
    pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId:id,version:edit.version}:{id:edit.id,version:edit.version,customerId:id,kind:'REQUESTER',label:edit.name.trim(),data:{name:edit.name.trim(),phone:edit.phone,address:edit.address.trim(),...(edit.country?{country:edit.country}:{})}})};
    const work=pending.current,saved=await requestJSON('/shipping-requests/presets'+work.path+buildQueryString({orgId}),{method:work.method,body:work.body});pending.current=null;
    if(alive.current){const next=work.remove?draft():draft(saved);baseline.current=JSON.stringify(next);setEdit(next);setUncertain(false);setReload(v=>v+1);showNotification(t.saved,'success');}
-  }catch(error){const unknown=!error.status||error.status>=500;if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setSaveError(true);}}
+  }catch(error){const unknown=!isDefinitiveRequestError(error);if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setSaveError(true);}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  return <ListDetailDialog open onClose={async()=>{if(await leave())onClose();}} aria-label={t.requesterBook} data-testid="shipping-requester-book" title={t.requesterBook}

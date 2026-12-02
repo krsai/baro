@@ -4,7 +4,7 @@ import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 async function actor(db:any,email:string){const row=await db.systemUser.findUnique({where:{email},select:{id:true,systemRole:true}});if(row?.systemRole!=='SYSTEM_ADMIN')fail('SYSTEM_ADMIN_REQUIRED',403);return row;}
-const usage=`EXISTS(SELECT 1 FROM "FreightJob" j WHERE j."originPortCode"=p.code OR j."destinationPortCode"=p.code)`;
+const usage=`EXISTS(SELECT 1 FROM "RecordUsage" u WHERE u."tableName"='ShippingPort' AND u."recordKey"=jsonb_build_object('code',p.code)) OR EXISTS(SELECT 1 FROM "FreightJob" j WHERE j."originPortCode"=p.code OR j."destinationPortCode"=p.code)`;
 export async function listSystemShippingPorts(db:any,email:string,input:any){
  await actor(db,email);const q=String(input.q||'').trim(),page=Number(input.page||0),state=input.state||'ALL';
  if(q.length>160||!Number.isSafeInteger(page)||page<0||page>100000||!['ALL','ACTIVE','INACTIVE','DELETED'].includes(state))fail('SHIPPING_INVALID');

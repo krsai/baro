@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {createPortal} from 'react-dom';
 import MaterialVariantRows,{materialVariantSearch} from './MaterialVariantRows';
 import MaterialVariantEditor from './MaterialVariantEditor';
@@ -26,7 +27,7 @@ export default function MaterialMasterList({keyword='',actionContainer}){
  const search=keyword.trim().toLocaleLowerCase();
  const rows=variants.map(row=>{const code=catalogue?.codes.find(code=>code.baseId===row.baseId);return {...row,base:code?.base||row.baseSnapshot||{},editable:Boolean(code)};}).filter(row=>[row.base.code,row.base.nameEn,row.base.nameKo,row.base.nameVi,materialVariantSearch(row)].join(' ').toLocaleLowerCase().includes(search));
  const changed=()=>emitWorkspaceDataChanged({orgId,topics:['inventory-movements','inventory-stock']});
- const remove=async row=>{if(deleting)return;if(!deletion.current&&!await dialogs.confirm(m.confirm,{title:m.remove}))return;deletion.current??=row;setDeleting(true);setVariantError('');try{await requestJSON('/material-items/variants/'+row.id+buildQueryString({orgId}),{method:'DELETE',body:JSON.stringify({revision:row.revision})});if(scope.current!==orgId)return;deletion.current=null;showNotification(m.deleted,'success');changed();await load();}catch(e){if(scope.current!==orgId)return;if(e.status>=400&&e.status<500)deletion.current=null;setVariantError(variantManagementError(e,m));}finally{if(scope.current===orgId)setDeleting(false);}};
+ const remove=async row=>{if(deleting)return;if(!deletion.current&&!await dialogs.confirm(m.confirm,{title:m.remove}))return;deletion.current??=row;setDeleting(true);setVariantError('');try{await requestJSON('/material-items/variants/'+row.id+buildQueryString({orgId}),{method:'DELETE',body:JSON.stringify({revision:row.revision})});if(scope.current!==orgId)return;deletion.current=null;showNotification(m.deleted,'success');changed();await load();}catch(e){if(scope.current!==orgId)return;if(isDefinitiveRequestError(e))deletion.current=null;setVariantError(variantManagementError(e,m));}finally{if(scope.current===orgId)setDeleting(false);}};
  const registrationAction=<Box sx={{display:'flex',justifyContent:'flex-end',gap:1}}><Button variant="contained" startIcon={<AddIcon/>} disabled={loading||!catalogue?.codes?.length||Boolean(error)} onClick={()=>setRegisterOpen(true)}>{m.add}</Button></Box>;
  return <Stack spacing={2}>
  {error&&<AppNotice severity="error" action={<Button onClick={load} disabled={loading}>{t.retry}</Button>}>{error}</AppNotice>}

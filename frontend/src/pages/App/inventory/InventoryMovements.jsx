@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {inventoryColorText} from '../../../constants/inventoryColors';
 import StockColorDialog,{StockColorHistory} from '../../../components/StockColorDialog';
@@ -101,7 +102,7 @@ function MovementForm({orgId,onClose,onSaved}){
    if(navigateToPath)navigateToPath('/inventory/movements',{closeTabId:'/inventory/movements/new',skipUnsavedChangesCheck:true});
    else navigate('/inventory/movements');
   }catch(error){
-   if(live.current){if(error.status>=400&&error.status<500)pending.current=null;setError(error.message==='INVALID_INVENTORY_USER'?e.invalidUser:error.message==='VARIANT_CHANGED'?e.changedItem:inventoryApprovalError(error,a,t.failed));}
+   if(live.current){if(isDefinitiveRequestError(error))pending.current=null;setError(error.message==='INVALID_INVENTORY_USER'?e.invalidUser:error.message==='VARIANT_CHANGED'?e.changedItem:inventoryApprovalError(error,a,t.failed));}
   }finally{locked.current=false;if(live.current)setBusy(false);}
  };
  const b=approvalBandText[languageCode]||approvalBandText.en;

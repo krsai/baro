@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {shippingEnglishValid,shippingEnglishText} from '../utils/shippingEnglish.mjs';
 import ListDetailDialog from './ListDetailDialog';
 import DialogRecordList from './DialogRecordList';
@@ -51,7 +52,7 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
     const next=work.remove?{id:crypto.randomUUID(),...addressValue(edit)}:record(saved);
     baseline.current=JSON.stringify(next);setEdit(next);setUncertain(false);setReload(v=>v+1);showNotification(t.saved,'success');
    }
-  }catch(e){const unknown=!e.status||e.status>=500;if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setSaveError(true);}}
+  }catch(e){const unknown=!isDefinitiveRequestError(e);if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setSaveError(true);}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  const registered=registeredParty?.address?.trim()?{id:'registered-party',label:registeredParty.name,data:addressValue({...registeredParty,label:registeredParty.name}),registered:true}:null;

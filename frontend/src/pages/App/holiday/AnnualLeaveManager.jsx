@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,DialogActions,DialogContent,DialogTitle,Stack,TextField,Typography} from '@mui/material';
 import Dialog from '../../../components/AppDialog';
@@ -25,7 +26,7 @@ export default function AnnualLeaveManager({open,onClose,orgId,employees,languag
   const payload={employeeId,year,days:Number(days)-balance.granted,expectedGranted:balance.granted,reason};
   const signature=JSON.stringify(payload);if(retry.current.signature!==signature)retry.current={signature,clientKey:crypto.randomUUID()};
   try{const result=await requestJSON('/work-time/leave-grants'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({...payload,clientKey:retry.current.clientKey})});setBalance(result);setDays(String(result.granted));setReason('');setUncertain(false);showNotification(t.saved,'success');onSaved();emitWorkspaceDataChanged({orgId,topics:['employee-leaves','work-time'],source:'annual-leave-grant'});}
-  catch(e){setError(true);setUncertain(!e.status||e.status>=500);}finally{lock.current=false;setSaving(false);}
+  catch(e){setError(true);setUncertain(!isDefinitiveRequestError(e));}finally{lock.current=false;setSaving(false);}
  };
  return <Dialog open={open} onClose={close} fullWidth maxWidth="sm"><DialogTitle>{t.annualManage}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
   <SearchableSelect label={t.employee} options={employees} value={employees.find(row=>row.id===employeeId)||null} getOptionLabel={row=>row.name} getLookupCode={row=>row.employeeNo} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={async(_,row)=>{if(dirty&&!await dialogs.confirm(t.discard,{purpose:'discard'}))return;setEmployeeId(row?.id||null);setBalance(null);}} disabled={saving||uncertain}/>

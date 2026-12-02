@@ -35,6 +35,7 @@ function harness({ existing = null, failOrg = null, conflict = null, alwaysConfl
   } };
   const positive = value => Number.isSafeInteger(value) && value > 0 ? value : null;
   const context = {
+    processStorage_1:{toNonNegativeInt:value=>value},
     isManufacturerOrg: org => org.type === 'MANUFACTURER',
     db_1: { prisma: db }, common_1: { toPositiveIntOrNull: positive },
     http_1: { createHttpError: (status, message) => Object.assign(new Error(message), { status }), getErrorCode: error => error.code },

@@ -1,3 +1,4 @@
+import {readServerSource,serverDeclaration} from './helpers/server-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { retiredLineReferences } from './helpers/retired-line-references.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
 
-const backend = read('backend/src/index.ts');
+const backend = readServerSource();
 const assignBoard = read('frontend/src/pages/App/assign/AssignBoard.jsx');
 
 test('assignment schema and responses contain only canonical factory scope', () => {
@@ -76,9 +77,7 @@ test('payroll exposes no line UI or line recalculation route', () => {
 });
 
 test('assignment capacity derives factory staffing from employee employment dates', () => {
-  const start = backend.indexOf('const buildFactoryMonthCapacityRows = async');
-  const end = backend.indexOf('app.get("/factory-month-capacity"', start);
-  const capacitySource = backend.slice(start, end);
+  const capacitySource = serverDeclaration('buildFactoryMonthCapacityRows');
   assert.match(capacitySource, /const capacityEmployees = await prisma\.employee\.findMany/);
   assert.match(capacitySource, /factoryId: \{ in: requestedFactoryIds \}/);
   assert.match(capacitySource, /joinedAt[\s\S]*leftAt/);

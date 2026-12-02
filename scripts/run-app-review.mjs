@@ -12,6 +12,7 @@ const suites = [
   'employee-salary-preview','tenure-recognition','payroll-management-versions','calendar-payroll',
   'attendance-import-regression','attendance-employment-regression','attendance-management-regression','attendance-day-summary-import-regression',
   'currency-format-regression','dashboard-widgets',
+  'request-failure','accounting-code-industries','approval-drafter-scope','assignment-review-process-quantity-regression','at-input-quality','business-accounts','catalogue-order-access','dashboard-work-requests','edit-revision-regression','entity-code','line-removal-transition-regression','localized-names','order-card-transaction','retire-logistics-customer','sales-price-regression','system-shipping-ports','text-case-architecture','version-lifecycle','volume-formula',
 ];
 const child=spawn(process.execPath,['--test','--test-concurrency=2',...suites.map(name=>`scripts/${name}.test.mjs`)],{stdio:'inherit',windowsHide:true});
 child.once('error',error=>{console.error(error.message);process.exitCode=1;});

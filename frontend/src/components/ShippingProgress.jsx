@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import LocalizedDateField from './LocalizedDateField';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Chip,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
@@ -22,7 +23,7 @@ export default function ShippingProgress({job,employees,languageCode,busy,onSave
  const fresh=title=>({id:crypto.randomUUID(),title,state:'TODO',dueAt:'',completedAt:'',assigneeId:null,delayReason:''});
  const save=async()=>{if(lock.current)return;
   if(value.tasks.some(task=>!task.title.trim()||task.state==='DONE'&&!iso(task.completedAt)||['BLOCKED','SKIPPED'].includes(task.state)&&!task.delayReason.trim())){setError(t.invalid);return;}
-  lock.current=true;setError('');try{pending.current=pending.current||{...value,version:job.version,requestId:crypto.randomUUID(),tasks:value.tasks.map(task=>{const original=job.data.operations?.tasks?.find(row=>row.id===task.id);return {...task,dueAt:original&&task.dueAt===localStamp(original.dueAt)?original.dueAt:iso(task.dueAt),completedAt:original&&task.completedAt===localStamp(original.completedAt)?original.completedAt:iso(task.completedAt)};})};await onSave(pending.current);pending.current=null;baseline.current=JSON.stringify(value);setUncertain(false);}catch(e){const unknown=!e.status||e.status>=500;if(!unknown)pending.current=null;setUncertain(unknown);setError(t.failed);}finally{lock.current=false;}
+  lock.current=true;setError('');try{pending.current=pending.current||{...value,version:job.version,requestId:crypto.randomUUID(),tasks:value.tasks.map(task=>{const original=job.data.operations?.tasks?.find(row=>row.id===task.id);return {...task,dueAt:original&&task.dueAt===localStamp(original.dueAt)?original.dueAt:iso(task.dueAt),completedAt:original&&task.completedAt===localStamp(original.completedAt)?original.completedAt:iso(task.completedAt)};})};await onSave(pending.current);pending.current=null;baseline.current=JSON.stringify(value);setUncertain(false);}catch(e){const unknown=!isDefinitiveRequestError(e);if(!unknown)pending.current=null;setUncertain(unknown);setError(t.failed);}finally{lock.current=false;}
  };
  const overdue=value.tasks.filter(task=>!['DONE','SKIPPED'].includes(task.state)&&task.dueAt&&Date.parse(task.dueAt)<Date.now()).length;
  return <Paper data-shipping-progress variant="outlined" sx={embedded?{p:0,border:0,boxShadow:'none'}:{p:1.5}}><Stack spacing={1.5}>

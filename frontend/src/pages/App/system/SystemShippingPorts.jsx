@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../../components/TableActions';
 import ListPagination from '../../../components/ListPagination';
 import TableStatusRow from '../../../components/TableStatusRow';
@@ -33,7 +34,7 @@ export default function SystemShippingPorts({embedded=false,onLockChange}){
  const change=async request=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
   await requestJSON(api+'/'+request.code,{method:'PUT',body:JSON.stringify(request.body)});
   if(alive.current){setPending(null);setReload(v=>v+1);showNotification(t.saved,'success');emitWorkspaceDataChanged({topics:[WORKSPACE_DATA_TOPICS.SHIPPING_PORTS],source:'system-shipping-ports'});}
- }catch(e){if(alive.current){setPending(!e.status||e.status>=500?request:null);setError(e.message||'FAILED');}}finally{lock.current=false;if(alive.current)setBusy(false);}};
+ }catch(e){if(alive.current){setPending(!isDefinitiveRequestError(e)?request:null);setError(e.message||'FAILED');}}finally{lock.current=false;if(alive.current)setBusy(false);}};
  const mutate=async(row,action)=>{if(locked)return;if(action==='DELETE'&&!await dialogs.confirm(t.confirmDelete))return;await change({code:row.code,body:{action,version:row.version,clientKey:crypto.randomUUID()}});};
  const Container=embedded?React.Fragment:AppPageContainer;
  return <Container {...(embedded?{}:{title:t.title})}><Stack spacing={2}>

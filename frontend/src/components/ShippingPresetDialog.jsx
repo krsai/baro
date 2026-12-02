@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {shippingEnglishValid,shippingEnglishText} from '../utils/shippingEnglish.mjs';
 import {shippingPartyChoices,shippingPartySourceText} from '../utils/shippingParties.mjs';
 import EntityCountryPhoneFields from './EntityCountryPhoneFields';
@@ -45,7 +46,7 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
   pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId,version:edit.version}:{id:edit.id,version:edit.version,customerId,kind:'PARTY',label:edit.name,partyId:edit.partyId,data:{...Object.fromEntries(fields.map(key=>[key,edit[key]])),...(edit.country?{country:edit.country}:{})}})};
   const work=pending.current;const saved=await requestJSON('/shipping-requests/presets'+pending.current.path+buildQueryString({orgId}),{method:pending.current.method,body:pending.current.body});
   const next=work.remove?{...edit,id:crypto.randomUUID(),version:undefined,selectionKey:undefined,registered:false}:toEdit(saved);pending.current=null;if(live.current){baseline.current=JSON.stringify(next);setEdit(next);setUncertain(false);setReload(v=>v+1);showNotification(t.saved,'success');}
- }catch(error){const unknown=!error.status||error.status>=500;if(!unknown)pending.current=null;if(live.current){setUncertain(unknown);setSaveError(true);}}finally{lock.current=false;if(live.current)setBusy(false);}};
+ }catch(error){const unknown=!isDefinitiveRequestError(error);if(!unknown)pending.current=null;if(live.current){setUncertain(unknown);setSaveError(true);}}finally{lock.current=false;if(live.current)setBusy(false);}};
  const source=shippingPartySourceText[languageCode]||shippingPartySourceText.en;
  const visible=shippingPartyChoices(choices,rows,{fixedPartyId,excludedParty}).filter(row=>[row.label,row.businessNumber,row.country,...(row.searchNames||[]),...Object.values(row.data)].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||!!query.trim().replace(/[^a-z0-9]/gi,'')&&row.businessNumber?.replace(/[^a-z0-9]/gi,'').toLowerCase().includes(query.trim().replace(/[^a-z0-9]/gi,'').toLowerCase()));
  const labels={name:t.partyName,address:t.savedAddress,contactName:t.addressContact,phone:t.addressPhone,email:'Email'};

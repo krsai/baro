@@ -22,7 +22,7 @@ try{
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const kind of ['ADDRESS','PARTY','PORT']){
   if(process.argv.some(arg=>arg.startsWith('--kind='))&&!process.argv.includes('--kind='+kind))continue;
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],requests=[],writes=[],t=shippingEditorText[lang],q=queryText[lang];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:0,entries:[]}}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   let reads=0,saved=null;
@@ -37,7 +37,7 @@ try{
     return route.fulfill({headers,json:kind==='PORT'?{rows:[{code:'VNHPH',name:'Haiphong',country:'VN'}],hasMore:false}:saved?[saved]:[]});
    }
    const body=req.postDataJSON();writes.push(body);saved={...body,version:1};
-   if(writes.length===1)return route.fulfill({headers,status:500,json:{error:'TEST_FAILED_AFTER_COMMIT'}});
+   if(writes.length===1)return route.fulfill({headers,status:lang==='ko'?499:lang==='en'?408:500,json:{error:'TEST_FAILED_AFTER_COMMIT'}});
    return route.fulfill({headers,json:saved});
   });
   await page.goto(`http://127.0.0.1:${port}/${path.basename(fixture)}?lang=${lang}&kind=${kind}`);

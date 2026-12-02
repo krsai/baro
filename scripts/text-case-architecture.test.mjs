@@ -7,6 +7,15 @@ import ts from '../backend/node_modules/typescript/lib/typescript.js';
 const transforms=new Set(['toUpperCase','toLowerCase','toLocaleUpperCase','toLocaleLowerCase','titleCaseWords','titleCasePartyBlock','personMasterName','normalizeTextValue','normalizeTextField','billPortLabel']);
 const displayAttributes=new Set(['value','defaultValue','title','children','label','aria-label','getOptionLabel','getLabel','renderOption','renderValue','renderCell']);
 const comparisons=new Set([ts.SyntaxKind.EqualsEqualsToken,ts.SyntaxKind.EqualsEqualsEqualsToken,ts.SyntaxKind.ExclamationEqualsToken,ts.SyntaxKind.ExclamationEqualsEqualsToken,ts.SyntaxKind.LessThanToken,ts.SyntaxKind.LessThanEqualsToken,ts.SyntaxKind.GreaterThanToken,ts.SyntaxKind.GreaterThanEqualsToken]);
+function staticLanguageCaption(node){
+ if(!ts.isPropertyAccessExpression(node.expression)||node.expression.name.text!=='toUpperCase'||!ts.isIdentifier(node.expression.expression)||node.arguments.length)return false;
+ const name=node.expression.expression.text;
+ let owner=node.parent;
+ while(owner&&!ts.isFunctionLike(owner))owner=owner.parent;
+ if(!owner||!ts.isArrowFunction(owner)||owner.parameters.length!==1||owner.parameters[0].name.getText()!==name)return false;
+ const call=owner.parent;
+ return ts.isCallExpression(call)&&ts.isPropertyAccessExpression(call.expression)&&call.expression.name.text==='map'&&ts.isArrayLiteralExpression(call.expression.expression)&&call.expression.expression.elements.length>0&&call.expression.expression.elements.every(item=>ts.isStringLiteral(item)&&['ko','en','vi'].includes(item.text));
+}
 function displayTransforms(source,filename){
  const tree=ts.createSourceFile(filename,source,ts.ScriptTarget.Latest,true),found=[];
  function visit(node){
@@ -17,7 +26,7 @@ function displayTransforms(source,filename){
   }
   if(ts.isCallExpression(node)){
    const method=ts.isPropertyAccessExpression(node.expression)?node.expression.name.text:ts.isIdentifier(node.expression)?node.expression.text:'';
-   if(transforms.has(method)){
+   if(transforms.has(method)&&!staticLanguageCaption(node)){
     let current=node.parent,comparison=false;
     while(current&&!ts.isSourceFile(current)){
      if(ts.isBinaryExpression(current)&&comparisons.has(current.operatorToken.kind))comparison=true;
@@ -48,6 +57,9 @@ test('the display audit detects case rewriting while allowing input handlers and
  assert.equal(displayTransforms('const x=<Input getOptionLabel={row=>titleCaseWords(row.name)}/>;','sample.jsx').length,1);
  assert.equal(displayTransforms('const x=<TextField value={row.name} inputProps={{style:{textTransform:"uppercase"}}}/>;','sample.jsx').length,1);
  assert.deepEqual(displayTransforms('const x=<Input onChange={e=>save(e.target.value.toUpperCase())} disabled={row.status.toUpperCase()==="DONE"}/>;','sample.jsx'),[]);
+ assert.deepEqual(displayTransforms("const x=['ko','en','vi'].map(lang=><strong>{lang.toUpperCase()}</strong>);",'sample.jsx'),[]);
+ assert.equal(displayTransforms('const x=rows.map(lang=><strong>{lang.toUpperCase()}</strong>);','sample.jsx').length,1);
+ assert.equal(displayTransforms("const x=['ko'].map(lang=><strong>{row.name.toUpperCase()}</strong>);",'sample.jsx').length,1);
 });
 
 test('all app sources keep case transformations out of stored-value presentation',context=>{

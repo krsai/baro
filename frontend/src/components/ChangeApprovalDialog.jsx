@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
 import {approvalVacancyText} from '../constants/approvalVacancy';
 import ApprovalStageFlow from './ApprovalStageFlow';
@@ -25,11 +26,11 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   if(input.selectionOnly){locked.current=false;setBusy(false);finish({selection:chosen,preview});return;}
   submitted.current=submitted.current||{...input,reason:reason.trim(),selection:chosen,clientKey:key.current};
   try{const result=await requestJSON('/change-approval-requests'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(submitted.current)});emitWorkspaceDataChanged({orgId,source:'change-approval',topics:['change-approvals','bank-ledger','expense-requests','issued-invoices']});if(scope.current===company)finish(result);}
-  catch(e){if(scope.current===company){const unknown=!e.status||e.status>=500;setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
+  catch(e){if(scope.current===company){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
   finally{locked.current=false;if(scope.current===company)setBusy(false);}
  };
  const errorText=changeApprovalError(error?.cause||error,t);
- const policyError=error?.phase==='preview'&&error?.cause?.status>=400&&error?.cause?.status<500&&errorText!==t.error;
+ const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&errorText!==t.error;
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError;
  return <Dialog open={!!input} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="md"><DialogTitle>{t[input?.menu]} · {input?.menu==='INVOICE'?t.requestDelete:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</DialogTitle><DialogContent dividers><Stack spacing={2}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}

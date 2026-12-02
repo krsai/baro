@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Button,Chip,Paper,Stack,TextField,Typography} from '@mui/material';
@@ -31,7 +32,7 @@ export default function TaskReportPanel({task,actorId,orgId,languageCode,disable
    if(!live.current)return;
    if(!report?.id)throw Object.assign(new Error('unconfirmed'),{status:503});
    attempt.current=null;setUncertain(false);setBody('');setFiles([]);onDirtyChange?.(false);showNotification(t.submitted,'success');onSubmitted?.(report);
-  }catch(e){if(live.current){const unknown=!e.status||e.status>=500;setUncertain(unknown);if(!unknown)attempt.current=null;setError(unknown?t.uncertain:e.message==='TASK_REPORT_FILE_REQUIRED'?t.fileRequiredError:e.status===409?t.changed:t.reportFailed);}}
+  }catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)attempt.current=null;setError(unknown?t.uncertain:e.message==='TASK_REPORT_FILE_REQUIRED'?t.fileRequiredError:e.status===409?t.changed:t.reportFailed);}}
   finally{lock.current=false;if(live.current)setSaving(false);}
  };
  const format=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:current?.timeZone||task.timeZone||'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value));

@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
 import ListPagination from './ListPagination';
 import React, {useEffect,useRef,useState} from 'react';
@@ -64,7 +65,7 @@ export default function ManagementTargetSettings({orgId,languageCode='en',kind,o
    setChanges({});setUncertain(false);request.current=null;if(embedded)setReload(n=>n+1);else setOpen(false);
    emitWorkspaceDataChanged({orgId,source:payroll?'bank-ledger':'orders',topics:payroll?['bank-ledger','payroll-sources']:['orders','order-shipments','invoice-drafts']});
    onSaved?.();showNotification(t.saved,'success');
-  }catch(e){setError(e?.message||'');setUncertain(!e?.status||e.status>=500);}finally{setBusy(false);}
+  }catch(e){setError(e?.message||'');setUncertain(!isDefinitiveRequestError(e));}finally{setBusy(false);}
  };
  const errorCode=({SHIPPING_CHANGED:'TARGET_CHANGED',SHIPPING_REASON_REQUIRED:'TARGET_REASON_REQUIRED',SHIPPING_ACCESS_DENIED:'TARGET_ACCESS_DENIED'})[error]||error;
  const errorMessage=t[errorCode]||(payrollManagementText[languageCode]||payrollManagementText.en)[errorCode]||t.saveFailed;

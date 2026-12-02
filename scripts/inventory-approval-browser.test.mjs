@@ -7,15 +7,17 @@ import {approvalSettingsText} from '../frontend/src/constants/approvalSettings.j
 import {workTimeText} from '../frontend/src/constants/workTime.js';
 import {approvalBandText} from '../frontend/src/constants/approvalBands.js';
 import {approvalDefaultsText} from '../frontend/src/constants/approvalDefaults.js';
+import {materialItemText} from '../frontend/src/constants/materialItems.js';
 
 const fixture='frontend/inventory-approval-acceptance.html',port=43294;
 assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><div id="root"></div><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter,Routes,Route} from 'react-router-dom';
 import {InventoryEntry} from '/src/pages/App/inventory/InventoryMovements.jsx';import Workspace from '/src/pages/App/inventory/InventoryWorkspace.jsx';import ApprovalSettings from '/src/pages/App/ApprovalSettings.jsx';
-import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';
+import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';import NotificationToast from '/src/components/NotificationToast.jsx';
+function Notices(){const [value,setValue]=React.useState(null);window.fixtureNotify=(message,type,options)=>setValue(window.enableRetryNotice&&options?.action?{id:Date.now(),message,type,...options}:null);window.fixtureRemove=source=>setValue(current=>current?.source===source?null:current);return React.createElement(NotificationToast,{notification:value,onClose:()=>setValue(null)});}
 const settings=new URLSearchParams(location.search).has('settings');
-createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,{initialEntries:[settings?'/approval-settings?menu=INVENTORY':'/inventory/movements']},settings?React.createElement(ApprovalSettings,{systemDefaults:new URLSearchParams(location.search).has('system')}):React.createElement(Routes,null,React.createElement(Route,{path:'/inventory/movements',element:React.createElement(Workspace,{view:'history'})}),React.createElement(Route,{path:'/inventory/movements/new',element:React.createElement(InventoryEntry)})))));
+createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Notices),React.createElement(MemoryRouter,{initialEntries:[settings?'/approval-settings?menu=INVENTORY':'/inventory/movements']},settings?React.createElement(ApprovalSettings,{systemDefaults:new URLSearchParams(location.search).has('system')}):React.createElement(Routes,null,React.createElement(Route,{path:'/inventory/movements',element:React.createElement(Workspace,{view:'history'})}),React.createElement(Route,{path:'/inventory/movements/new',element:React.createElement(InventoryEntry)})))));
 </script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore'});
 let browser;
@@ -26,10 +28,12 @@ try{
  for(const language of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];
   page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
+  await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:"ORG",orgType:"MANUFACTURER",orgRole:"ADMIN"}});'}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:(message,type,options)=>window.fixtureNotify?.(message,type,options),removeNotification:source=>window.fixtureRemove?.(source),setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   let deleted=false,pending=false;
+  const timeoutRetry=language==='ko'&&width===1440,acceptedKeys=new Set();let failSave=timeoutRetry;
   const master={nameEn:'Fixture movement',nameKo:'Fixture movement',nameVi:'Fixture movement',baseSnapshot:{code:'CTN'},unit:{nameEn:'Each'}};
   const row={id:'movement',revision:2,status:'APPROVED',date:'2026-11-20',quantity:'10',remark:'',master,attributes:{owner:{name:'BARO'}}};
   await page.route('**/inventory-entry**',r=>{
@@ -41,7 +45,10 @@ try{
    if(path.endsWith('/items'))return r.fulfill({headers,json:[]});
    if(path.endsWith('/employees'))return r.fulfill({headers,json:{currentEmployeeId:3,employees:[{id:3,name:'Drafter'}]}});
    writes.push({path,body:req.postDataJSON()});
-   if(path.endsWith('/delete-request'))pending=true;
+   if(path.endsWith('/delete-request')){
+    pending=true;acceptedKeys.add(req.postDataJSON().clientKey);
+    if(failSave){failSave=false;return r.fulfill({headers,status:499,json:{error:'request cancelled'}});}
+   }
    if(path.endsWith('/decision'))deleted=true;
    return r.fulfill({headers,status:201,json:{id:'approval',status:'APPROVED'}});
   });
@@ -54,17 +61,25 @@ try{
   await page.getByRole('button',{name:t.delete,exact:true}).click();
   await page.getByRole('dialog').getByText(t.deleteConfirm).waitFor();
   if(language==='en'){assert.equal(await page.getByRole('dialog').getByRole('button',{name:t.submit,exact:true}).isDisabled(),true);await page.getByRole('dialog').getByRole('combobox',{name:/Name/}).click().catch(async e=>{throw Error(JSON.stringify({errors,body:await page.locator('body').innerText(),cause:e.message}));});await page.getByRole('option',{name:'Manager',exact:true}).click();}
+  if(timeoutRetry)await page.evaluate(()=>{window.enableRetryNotice=true;});
   await page.getByRole('dialog').getByRole('button',{name:t.submit,exact:true}).click();
+  if(timeoutRetry){
+   const dialog=page.getByRole('dialog'),retry=page.getByRole('button',{name:materialItemText[language].retry,exact:true});
+   await retry.waitFor();assert.equal(await dialog.getByRole('button',{name:t.cancel,exact:true}).isDisabled(),true,'unknown results retain the original request');
+   await retry.click();
+  }
   await page.getByRole('dialog').waitFor({state:'hidden'});
   await page.getByRole('button',{name:t.approve,exact:true}).click();
   await page.getByRole('cell',{name:'Fixture movement',exact:true}).waitFor({state:'hidden'});
-  assert.equal(writes.length,2);assert.equal(writes[0].body.approvalRevision,1);assert.equal(writes[0].body.approvalSelection.step1EmployeeId,4);assert.equal(writes[1].body.decision,'APPROVED');
+  assert.equal(writes.length,timeoutRetry?3:2);assert.equal(writes[0].body.approvalRevision,1);assert.equal(writes[0].body.approvalSelection.step1EmployeeId,4);assert.equal(writes.at(-1).body.decision,'APPROVED');
+  if(timeoutRetry){assert.deepEqual(writes[0].body,writes[1].body);assert.equal(acceptedKeys.size,1,'retry cannot create a second approval request');}
   assert.deepEqual(errors,[]);await page.close();
  }
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),writes=[];
- await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
- await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:"en"});'}));
- await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
+ await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
+ await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:"ORG",orgType:"MANUFACTURER",orgRole:"ADMIN"}});'}));
+ await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:"en"});'}));
+ await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:(message,type,options)=>window.fixtureNotify?.(message,type,options),removeNotification:source=>window.fixtureRemove?.(source),setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
  await page.route('**/approval-action-settings**',r=>{
   if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
   if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);return r.fulfill({headers,json:{saved:body.changes.map(change=>({...change,settings:{...change.settings,revision:change.settings.revision+1}}))}});}
@@ -98,9 +113,10 @@ try{
  assert.deepEqual(writes.at(-1).changes[0].settings.stages,[],'last final card can be removed and empty line saved');
  await page.close();
  const system=await browser.newPage({viewport:{width:1440,height:1000}}),systemWrites=[];
+ await system.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
  await system.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:null});'}));
- await system.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:"en"});'}));
- await system.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};export const useAppActions=()=>({showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop});'}));
+ await system.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:"en"});'}));
+ await system.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};export const useAppActions=()=>({showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop});'}));
  await system.route('**/system-approval-action-settings**',r=>{
   if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
   if(r.request().method()==='PUT'){const body=r.request().postDataJSON();systemWrites.push(body);return r.fulfill({headers,json:{saved:body.changes.map(change=>({...change,settings:{...change.settings,revision:change.settings.revision+1}}))}});}

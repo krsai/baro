@@ -34,7 +34,7 @@ test('business registration supports VND twice, USD and KRW cash accounts withou
  const revision=editRevision(await db.organizationBankAccount.findMany({where:{orgId:1,entityId:1}}));let response;const res={json:r=>response=r};
  const request={params:{entityId:'1'},body:{revision,ids:accounts.map(a=>a.id).reverse()}};
  await routes.get('put/entities/:entityId/bank-accounts/order')(request,res);assert.deepEqual(response,{ok:true});
- assert.deepEqual((await listLedgerAccounts(db,1)).map(a=>a.displayName),['Cash 3','Cash 2','Cash 1','Cash 0']);
+ assert.deepEqual((await listLedgerAccounts(db,1)).map(a=>a.displayName),['CASH 3','CASH 2','CASH 1','CASH 0']);
  await assert.rejects(routes.get('put/entities/:entityId/bank-accounts/order')(request,res),/STALE_EDIT/);
  request.body.revision=editRevision(await db.organizationBankAccount.findMany({where:{orgId:1,entityId:1}}));request.body.ids=['foreign','a1','a2','a3'];
  await assert.rejects(routes.get('put/entities/:entityId/bank-accounts/order')(request,res),/INVALID_ACCOUNT_ORDER/);

@@ -53,9 +53,13 @@ test('accountants cannot create adjustments or bypass the rule by replacing, del
 test('all ledger write routes enforce adjustment permissions using the actual employee role',async()=>{
  const handlers=new Map();
  const db={bankLedgerEntry:{findFirst:async({where})=>{assert.equal(where.orgId,7);return {evidenceType:'ADJUSTMENT'};}}};
- registerBankLedgerRoutes(Object.fromEntries(['get','put','post','delete'].map(method=>[method,(path,fn)=>handlers.set(method+':'+path,fn)])),db,{requireOrgRole:async()=>({organization:{id:7},employee:{id:3,orgRole:'ACCOUNTANT'},systemUser:{systemRole:'SYSTEM_ADMIN'}})});
- const res={json:()=>{},status(){return this;}};
- for(const route of ['post:/bank-ledger/balance-adjustments','post:/bank-ledger/entries/batch','post:/bank-ledger/accounts/:accountId/entries','put:/bank-ledger/entries/:entryId','delete:/bank-ledger/entries/:entryId','post:/bank-ledger/accounts/:accountId/entries/:entryId/void']){
+ registerBankLedgerRoutes(Object.fromEntries(['get','put','post','delete'].map(method=>[method,(path,fn)=>handlers.set(method+':'+path,fn)])),db,{loadPolicy:async()=>({policy:{SERVICE:{ACCOUNTANT:['BANK_LEDGER','ACCOUNT_OVERVIEW']}}}),requireOrgRole:async()=>({organization:{id:7,type:'SERVICE'},employee:{id:3,orgRole:'ACCOUNTANT'},systemUser:{systemRole:'SYSTEM_ADMIN'}})});
+ const res={json(value){this.body=value;},status(code){this.statusCode=code;return this;}};
+ for(const route of ['post:/bank-ledger/balance-adjustments','put:/bank-ledger/entries/:entryId','delete:/bank-ledger/entries/:entryId']){
   await assert.rejects(handlers.get(route)({params:{accountId:'a',entryId:'existing'},body:{evidenceType:'ADJUSTMENT',role:'ADMIN',reason:'test'}},res),/LEDGER_ADJUSTMENT_ADMIN_REQUIRED/);
+ }
+ for(const route of ['post:/bank-ledger/entries/batch','post:/bank-ledger/accounts/:accountId/entries','post:/bank-ledger/accounts/:accountId/entries/:entryId/void']){
+  await handlers.get(route)({params:{accountId:'a',entryId:'existing'},body:{evidenceType:'ADJUSTMENT',role:'ADMIN'}},res);
+  assert.equal(res.statusCode,409);assert.equal(res.body.error,'CHANGE_APPROVAL_REQUIRED');
  }
 });

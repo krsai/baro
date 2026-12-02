@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
 import ListPagination from './ListPagination';
 import {dialogTitle} from '../constants/dialogTitles';
@@ -54,7 +55,7 @@ export default function WorkRequestsCard({orgId,languageCode}){
  const edit=row=>{setEditing(row);setTitle(row.title);setMessage(row.message);setTaskOptions(taskForm(row));setReportBusy(false);setReportDirty(false);setFormError('');setUncertain(false);setOpen(true);};
  const send=async()=>{if(!canEditDetail)return;if(editing){if(mutation.current)return;mutation.current=true;setBusy(true);setFormError('');try{await api('/'+encodeURIComponent(editing.id),{action:'UPDATE',version:editing.version,title,message,...taskBody(taskOptions)});if(alive.current){setOpen(false);setReload(n=>n+1);showNotification(t.saved,'success');}}catch(e){if(alive.current)setFormError(e.status===409?t.changed:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed);}finally{mutation.current=false;if(alive.current)setBusy(false);}return;}if(mutation.current)return;mutation.current=true;setBusy(true);setFormError('');const payload=attempt.current||{clientKey:clientKey.current,recipientId:recipient?.id,title,message,...taskBody(taskOptions)};attempt.current=payload;
   try{await api('',payload);if(!alive.current)return;setOpen(false);setUncertain(false);attempt.current=null;setPage(0);setReload(n=>n+1);showNotification(t.sent,'success');}
-  catch(e){if(!alive.current)return;const unknown=!e.status||e.status>=500;setUncertain(unknown);if(!unknown)attempt.current=null;setFormError(unknown?t.uncertain:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed);}finally{mutation.current=false;if(alive.current)setBusy(false);}};
+  catch(e){if(!alive.current)return;const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)attempt.current=null;setFormError(unknown?t.uncertain:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed);}finally{mutation.current=false;if(alive.current)setBusy(false);}};
  const act=async(row,action)=>{if(mutation.current)return;mutation.current=true;setBusy(true);setMutationError('');try{await api('/'+encodeURIComponent(row.id),{action,version:row.version});if(!alive.current)return;showNotification(action==='COMPLETE'?t.completed:t.hidden,'success');setReload(n=>n+1);}catch(e){if(alive.current){setMutationError(e.status===409?t.changed:t.failed);setReload(n=>n+1);}}finally{mutation.current=false;if(alive.current)setBusy(false);}};
  const cancelTask=async()=>{
   if(!editing||mutation.current||reportBusy)return;mutation.current=true;

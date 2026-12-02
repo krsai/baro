@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {TableActionsHeader,TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import VolumeInput from './VolumeInput';
@@ -40,7 +41,7 @@ export default function ShippingTradeDocuments({job,orgId,languageCode,currencie
   pending.current=pending.current||{clientKey:crypto.randomUUID(),version:job.version,kind,...payload};
   const saved=await requestJSON('/freight/transport-jobs/'+encodeURIComponent(job.id)+'/trade-documents'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});
   if(alive.current){setRows(old=>[saved,...old.filter(row=>row.id!==saved.id)]);setFields(null);setUncertain(false);showNotification(t.saved,'success');if(saved.snapshot.tradeDocument.sourceMode==='FORM')setPreview(saved);}pending.current=null;
- }catch(e){const unknown=!e.status||e.status>=500;if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setError(e.message==='SHIPPING_ENGLISH_REQUIRED'?(shippingEnglishText[languageCode]||shippingEnglishText.en):e.message==='SHIPPING_TRADE_DOCUMENT_INVALID'?t.invalid:t.failed);}}finally{lock.current=false;if(alive.current)setBusy(false);}};
+ }catch(e){const unknown=!isDefinitiveRequestError(e);if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setError(e.message==='SHIPPING_ENGLISH_REQUIRED'?(shippingEnglishText[languageCode]||shippingEnglishText.en):e.message==='SHIPPING_TRADE_DOCUMENT_INVALID'?t.invalid:t.failed);}}finally{lock.current=false;if(alive.current)setBusy(false);}};
  const readFile=async event=>{const selected=event.target.files?.[0];event.target.value='';if(!selected)return;if(selected.size>2*1024*1024||!selected.size){setError(t.fileInvalid);return;}
   setBusy(true);try{const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(selected);});await save({sourceMode:'FILE',file:{name:selected.name,mimeType:mimeFor(selected),base64}});}catch{setBusy(false);setError(t.fileInvalid);}};
  const load=async(row,copy=false)=>{if(busy)return;setBusy(true);setError('');try{

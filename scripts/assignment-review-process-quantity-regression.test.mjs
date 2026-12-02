@@ -6,13 +6,13 @@ import { createRequire } from 'node:module';
 const { displayProductionProgress } = createRequire(import.meta.url)('../backend/dist/services/productionProgress.js');
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-const backend = read('backend/src/index.ts');
+const backend = read('backend/src/production/assignmentProgress.ts');
 const board = read('frontend/src/pages/App/assign/AssignBoard.jsx');
 const drawer = read('frontend/src/components/QuantityReviewDrawer.jsx');
 const capacity = read('frontend/src/pages/App/assign/utils/factoryMonthCapacity.js');
 
 test('overproduction cannot replace unfinished work in another required process', () => {
-  const { resolveCreditedProcessQuantity } = loadSourceBindings('backend/src/index.ts', ['resolveCreditedProcessQuantity']);
+  const { resolveCreditedProcessQuantity } = loadSourceBindings('backend/src/production/assignmentProgressCore.ts', ['resolveCreditedProcessQuantity']);
   const input = { requiredProcessGroups: [['shared'], ['male'], ['female']],
     applicableQuantityByKey: new Map([['shared', 60], ['male', 30], ['female', 30]]),
     plannedQuantity: 60, fallbackTotal: 120 };
@@ -45,7 +45,7 @@ test('shared drawer loads details only for a valid open assignment and cancels s
   assert.match(drawer, /forceRefresh: true/);
   assert.match(drawer, /if \(!cancelled\) setData/);
   assert.match(drawer, /abortController\.abort\(\)/);
-  assert.match(backend, /includeQuantityReviewDetails: true/);
+  assert.match(read('backend/src/index.ts'), /includeQuantityReviewDetails: true/);
 });
 
 test('process rows expand linked records with each process own applicable quantity', () => {
@@ -64,7 +64,7 @@ test('linked records close the drawer before opening their source work log', () 
 
 test('display progress remains uncapped while scheduler progress is bounded and unknown stays unknown', () => {
   for (const [operationalProgressPercent, progressForRemainingRatio, expected] of [[196, 1.96, 100], [60, 0.4, 40], [null, null, null]]) {
-    const actual = loadSourceBindings('backend/src/index.ts', ['schedulerProgressPercent', 'displayProgressPercent'], { operationalProgressPercent, progressForRemainingRatio, displayProductionProgress, scheduleStatus: 'IN_PROGRESS', ASSIGNMENT_STATUS_PRODUCTION_COMPLETED: 'PRODUCTION_COMPLETED' });
+    const actual = loadSourceBindings('backend/src/production/assignmentProgress.ts', ['schedulerProgressPercent', 'displayProgressPercent'], { operationalProgressPercent, progressForRemainingRatio, displayProductionProgress, scheduleStatus: 'IN_PROGRESS', ASSIGNMENT_STATUS_PRODUCTION_COMPLETED: 'PRODUCTION_COMPLETED' });
     assert.equal(actual.displayProgressPercent, operationalProgressPercent);
     assert.equal(actual.schedulerProgressPercent, expected);
   }

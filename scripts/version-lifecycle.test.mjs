@@ -1,3 +1,4 @@
+import {readServerSource} from './helpers/server-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -94,7 +95,7 @@ test('future/unassigned rates cannot fall back to the editable master, while a g
 });
 
 test('interactive style create/update and import confirm within the same transaction, not in a later HTTP step',()=>{
- const source=readFileSync('backend/src/index.ts','utf8');
+ const source=readServerSource();
  for(const key of ['createdStyle.id','updatedStyle.id','upserted.id'])assert.match(source,new RegExp('await confirmSavedStyleProcessVersion\\(tx, organization.id, '+key.replace('.','\\.')));
  const confirm=source.slice(source.indexOf('app.post("/styles/:styleId/process-versions/confirm"'),source.indexOf('app.put("/styles/:styleId/process-version-boundaries"'));
  assert.match(confirm,/retryEditTransaction/);assert.doesNotMatch(confirm,/assignmentPlan|at least one|409.*last/);
@@ -111,7 +112,7 @@ test('confirmed versions protect real process FKs even before the first assignme
   await engine.exec('CREATE TABLE "LaterAssignment"(id int PRIMARY KEY,"styleProcessId" int REFERENCES "StyleProcess", "versionId" int REFERENCES "StyleProcessVersion")');
   await engine.query('INSERT INTO "LaterAssignment" VALUES(1,$1,$2)',[101,original.id]);
   assert.equal((await engine.query('SELECT * FROM "LaterAssignment"')).rows[0].styleProcessId,101);
-  const source=readFileSync('backend/src/index.ts','utf8');const storage=source.slice(source.indexOf('const syncStyleProcessStorageForStyle'),source.indexOf('const ensureStyleProcessStorageForStyles'));
+  const source=readServerSource();const storage=source.slice(source.indexOf('const syncStyleProcessStorageForStyle'),source.indexOf('const ensureStyleProcessStorageForStyles'));
   assert.match(storage,/versionReferencedProcessIds\.has\(row.id\) \|\|/);assert.match(storage,/!versionReferencedProcessIds\.has\(row.id\) &&/);assert.match(storage,/versionReferencedProcessIds\.has\(existingRow.id\)/);
  }finally{await engine.close();}
 });

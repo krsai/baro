@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import {shippingBillText} from '../constants/shippingBills';
@@ -30,7 +31,7 @@ export default function ShippingDocuments({job,orgId,languageCode,busy,onDirtyCh
   pending.current=pending.current||{clientKey:crypto.randomUUID(),version:job.version,kind,billId,fields:Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==''))};
   const saved=await requestJSON('/freight/transport-jobs/'+encodeURIComponent(job.id)+'/documents'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});
   if(alive.current){setCopies(old=>[saved,...old.filter(row=>row.id!==saved.id)]);setPreview(saved);fieldBaseline.current=JSON.stringify(fields);setUncertain(false);}pending.current=null;
- }catch(e){if(alive.current){setError(true);setUncertain(!e.status||e.status>=500);}if(e.status&&e.status<500)pending.current=null;}finally{lock.current=false;if(alive.current)setWorking(false);}};
+ }catch(e){if(alive.current){setError(true);setUncertain(!isDefinitiveRequestError(e));}if(isDefinitiveRequestError(e))pending.current=null;}finally{lock.current=false;if(alive.current)setWorking(false);}};
  const load=async id=>{if(working)return;setWorking(true);setError(false);try{const saved=await requestJSON('/freight/documents/'+encodeURIComponent(id)+buildQueryString({orgId}),{skipCache:true});if(alive.current)setPreview(saved);}catch{if(alive.current)setError(true);}finally{if(alive.current)setWorking(false);}};
  return <Stack spacing={1}>
   <Paper variant="outlined" sx={{p:1.5}}><Stack spacing={1}>

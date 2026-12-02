@@ -34,19 +34,21 @@ test('exact arithmetic preserves the entered formula without quantity inference 
  assert.throws(()=>shippingCargo({...cargo,cbm:'0.15'},'AIR'),/SHIPPING_CARGO_INVALID/);
  assert.equal(transportSnapshot({mode:'AIR',data:cargo}).data.cbmFormula,undefined);
 });
-test('SR formula persistence and work-only edits preserve revisions, originals and company boundaries',async()=>{
+test('SR formula edits synchronize current shared values and preserve original snapshots and company boundaries',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id;
   const input={clientKey:randomUUID(),mode:'AIR',customerId:s.vendor.id,data:{cargoSchemaVersion:1,cargo:'Goods',shipmentType:'AIR',quantity:'2',unit:'PKG',weightKg:'3',cbm:'0.075',cbmFormula:'=0.5*0.5*0.3',customerRole:'shipper',shipperId:s.vendor.id,consigneeParty:{name:'Buyer'}}};
   const job=await saveFreight(db,orgId,actorId,'jobs',input);assert.equal(job.data.cbm,'0.075');assert.equal(job.data.cbmFormula,input.data.cbmFormula);
   const original=job.requestSnapshot;
+  const auditBefore=await db.freightAudit.findMany({where:{orgId,sourceId:job.id}});
   const update={version:job.version,requestId:randomUUID(),fields:{cbm:'0.15',cbmFormula:'=0.5*0.5*0.3*2'}};
   const edited=await saveJobOperationDetails(db,orgId,actorId,job.id,update);
-  assert.equal(edited.data.workDetails.cbm,'0.15');assert.equal(edited.data.workDetails.cbmFormula,update.fields.cbmFormula);assert.equal(edited.data.cbm,'0.075');assert.deepEqual(edited.requestSnapshot,original);
+  assert.equal(edited.data.workDetails.cbm,'0.15');assert.equal(edited.data.workDetails.cbmFormula,update.fields.cbmFormula);assert.equal(edited.data.cbm,'0.15');assert.deepEqual(edited.requestSnapshot,{...original,data:{...original.data,cbm:'0.15',cbmFormula:update.fields.cbmFormula}});
   assert.equal((await saveJobOperationDetails(db,orgId,actorId,job.id,update)).version,edited.version);
   await assert.rejects(saveJobOperationDetails(db,orgId,actorId,job.id,{version:edited.version,requestId:randomUUID(),fields:{cbm:'99',cbmFormula:'=0.5*0.5*0.3'}}),/FREIGHT_INVALID_INPUT/);
   await assert.rejects(saveJobOperationDetails(db,s.other.id,actorId,job.id,{...update,requestId:randomUUID()}),/ACTIVE_EMPLOYEE_REQUIRED/);
   const direct=await saveJobOperationDetails(db,orgId,actorId,job.id,{version:edited.version,requestId:randomUUID(),fields:{cbm:'0.2'}});
-  assert.equal(direct.data.workDetails.cbmFormula,'');assert.deepEqual(direct.requestSnapshot,original);
+  assert.equal(direct.data.workDetails.cbmFormula,'');assert.deepEqual(direct.requestSnapshot,{...original,data:{...original.data,cbm:'0.2',cbmFormula:''}});
+  for(const row of auditBefore)assert.deepEqual(await db.freightAudit.findUnique({where:{id:row.id}}),row);
  }finally{await f.close();}
 });

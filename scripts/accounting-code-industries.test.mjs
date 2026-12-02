@@ -79,5 +79,5 @@ test('SQL permits expense/ledger writes with type-free codes regardless of payee
 test('unused legacy editors/order utility are removed, while referenced tables and immutable migrations remain',()=>{
  assert.equal(existsSync('frontend/src/pages/App/CodeBaseSettings.jsx'),false);assert.equal(existsSync('frontend/src/components/CatalogueOrderButtons.jsx'),false);assert.equal(existsSync('backend/scripts/migrate-expense-code-separation.js'),false);
  assert.equal(existsSync('backend/prisma/migrations/20261016090000_expense_code_separation/migration.sql'),true);
- for(const file of ['backend/scripts/migrate-entity-profiles.js','backend/scripts/railway-schema-preflight.js','backend/src/index.ts'])assert.match(readFileSync(file,'utf8'),/accounting_code_industries|AccountingCodeIndustry/);
+ for(const file of ['backend/scripts/migrate-entity-profiles.js','backend/scripts/railway-schema-preflight.js','backend/src/runtime/clientShape.ts'])assert.match(readFileSync(file,'utf8'),/accounting_code_industries|AccountingCodeIndustry/);
 });

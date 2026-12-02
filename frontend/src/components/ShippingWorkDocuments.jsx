@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import SplitActionTab from './SplitActionTab';
 import AddActionButton from './AddActionButton';
 import {RecordOpenButton,RecordText} from './RecordInteraction';
@@ -39,7 +40,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
   pending.current=pending.current||{masterId:row.id,remove,body:{version:job.version,requestId:crypto.randomUUID()}};
   const value=pending.current;lock.current=true;setWorking(true);setError('');
   try{await requestJSON('/freight/transport-jobs/'+job.id+'/master-links/'+encodeURIComponent(value.masterId)+buildQueryString({orgId}),{method:value.remove?'DELETE':'POST',body:JSON.stringify(value.body)});pending.current=null;setUncertain(false);setOpen(false);setSelected(null);if(!value.remove&&houseAfterLink){setLinkedHouseMaster(value.masterId);setHouseAfterLink(false);}onChanged?.();}
-  catch(e){const unknown=!e.status||e.status>=500;setUncertain(unknown);if(!unknown)pending.current=null;setError(e.message==='FREIGHT_MASTER_HAS_HOUSES'?t.unlinkHouses:e.message==='FREIGHT_BILL_HAS_CHARGES'?t.unlinkCharges:e.status===409?t.conflict:t.failed);}
+  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(e.message==='FREIGHT_MASTER_HAS_HOUSES'?t.unlinkHouses:e.message==='FREIGHT_BILL_HAS_CHARGES'?t.unlinkCharges:e.status===409?t.conflict:t.failed);}
   finally{lock.current=false;setWorking(false);}
  };
  const blocked=busy||working||uncertain;

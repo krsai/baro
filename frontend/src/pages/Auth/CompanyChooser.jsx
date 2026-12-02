@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import Dialog from '../../components/AppDialog';
 import CompanyNameField from '../../components/CompanyNameField';
 import React,{useEffect,useRef,useState} from 'react';
@@ -22,7 +23,7 @@ export default function CompanyChooser({languageCode,managementOnly=false}){
  const submit=async()=>{
   if(busy.current)return;busy.current=true;setSaving(true);setError('');
   try{await requestJSON('/auth/workspaces',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...form,clientKey:key.current})});setUncertain(false);setOpen(false);reloadWorkspaces();}
-  catch(e){const unknown=!e.status||e.status>=500;setUncertain(unknown);setError(unknown?t.uncertain:entityCodeError(e,languageCode,t.failed));}
+  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?t.uncertain:entityCodeError(e,languageCode,t.failed));}
   finally{busy.current=false;setSaving(false);}
  };
  return <Stack spacing={1.5}>

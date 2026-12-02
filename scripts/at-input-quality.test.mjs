@@ -19,7 +19,7 @@ test('reliability display uses green from 70, yellow from 50, gray for low or un
  }
 });
 test('raw AT row normalization preserves explicit production stages instead of silently training every row as sewing',()=>{
- const source=fs.readFileSync('backend/src/index.ts','utf8'),tree=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true);let declaration;
+ const source=fs.readFileSync('backend/src/services/atTrainingSource.ts','utf8'),tree=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true);let declaration;
  const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(tree)==='preliminaryRows')declaration=node;ts.forEachChild(node,visit);};visit(tree);assert.ok(declaration);
  let callback;const findCallback=node=>{if(ts.isArrowFunction(node)&&node.parameters[0]?.name.getText(tree)==='record')callback=node;ts.forEachChild(node,findCallback);};findCallback(declaration.initializer);assert.ok(callback);
  for(const productionStage of ['SEWING','IRONING','INSPECTION','PACKING']){

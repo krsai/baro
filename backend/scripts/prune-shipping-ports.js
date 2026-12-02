@@ -12,7 +12,7 @@ async function pruneShippingPorts(db,{actorId,apply=false,expectedHash,scope=man
   if(admin?.systemRole!=='SYSTEM_ADMIN')throw Error('SYSTEM_ADMIN_REQUIRED');
   const kept=await tx.$queryRawUnsafe('SELECT code,country FROM "ShippingPort" WHERE code=ANY($1::text[])',codes);
   if(kept.length!==codes.length)throw Error('PORT_SCOPE_MISSING_CODE');
-  const before=await tx.$queryRawUnsafe(`SELECT p.*,EXISTS(SELECT 1 FROM "FreightJob" j WHERE j."originPortCode"=p.code OR j."destinationPortCode"=p.code) AS "inUse" FROM "ShippingPort" p WHERE NOT(code=ANY($1::text[])) AND "deletedAt" IS NULL ORDER BY code${apply?' FOR UPDATE OF p':''}`,codes);
+  const before=await tx.$queryRawUnsafe(`SELECT p.*,(EXISTS(SELECT 1 FROM "RecordUsage" u WHERE u."tableName"='ShippingPort' AND u."recordKey"=jsonb_build_object('code',p.code)) OR EXISTS(SELECT 1 FROM "FreightJob" j WHERE j."originPortCode"=p.code OR j."destinationPortCode"=p.code)) AS "inUse" FROM "ShippingPort" p WHERE NOT(code=ANY($1::text[])) AND "deletedAt" IS NULL ORDER BY code${apply?' FOR UPDATE OF p':''}`,codes);
   const targets=before.filter(p=>!p.inUse),protectedCodes=before.filter(p=>p.inUse).map(p=>p.code);
   const result={keep:kept.length,delete:targets.length,protectedCodes,retainedByCountry:Object.fromEntries(['KR','JP','CN','VN'].map(c=>[c,kept.filter(p=>p.country===c).length]))};
   if(!apply||!targets.length)return {...result,applied:apply};

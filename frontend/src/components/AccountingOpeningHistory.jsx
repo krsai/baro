@@ -1,3 +1,4 @@
+import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import Dialog from './AppDialog';
@@ -37,7 +38,7 @@ export default function AccountingOpeningHistory({orgId,languageCode,active,relo
   if(sending.current||!reason.trim())return;sending.current=true;setBusy(true);setError('');
   request.current=request.current||{reason:reason.trim()};
   try{await requestJSON('/bank-ledger/opening/'+encodeURIComponent(selected.id)+'/void'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(request.current)});setUncertain(false);setSelected(null);onNotify?.(o.saved,'success');emitWorkspaceDataChanged({orgId,source:'bank-ledger',topics:['bank-ledger','issued-invoices','expenses','payroll-sources']});changed();}
-  catch(e){const unknown=!e.status||e.status>=500;setUncertain(unknown);setError(unknown?b.uncertain:e.message==='OPENING_ALREADY_MATCHED'?o.matched:o.failed);if(!unknown)request.current=null;}
+  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?b.uncertain:e.message==='OPENING_ALREADY_MATCHED'?o.matched:o.failed);if(!unknown)request.current=null;}
   finally{sending.current=false;setBusy(false);}
  };
  return <Stack spacing={2} data-opening-history>
