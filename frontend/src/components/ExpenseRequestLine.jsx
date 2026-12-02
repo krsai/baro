@@ -5,13 +5,13 @@ import {useAppActions} from '../context/AppContext';
 import {changeApprovalText} from '../constants/changeApprovals';
 import {materialLineSelection} from '../utils/materialLineSelection.mjs';
 import MaterialItemPicker from './MaterialItemPicker';
-import {evidenceReference} from '../utils/evidenceReference.mjs';
 import CodeItemAttributeFields from './CodeItemAttributeFields';
 import {accountingCompactText} from '../constants/accountingCompact';
 import {expensePaymentText} from '../constants/expensePaymentSchedule';
 import {DialogTitle,DialogContent,DialogActions} from '@mui/material';
 import ExpensePaymentSchedule,{ExpensePaymentMode} from './ExpensePaymentSchedule';
 import AddActionButton from './AddActionButton';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import ReadOnlyField from './ReadOnlyField';
 import {ledgerEvidenceText} from '../constants/ledgerEvidence';
 import ExpenseLookupField from './ExpenseLookupField';
@@ -130,8 +130,8 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
       <TableCell align="right" sx={{ pt: '20px !important', whiteSpace: 'nowrap' }}>{money(amount?.subtotal)}</TableCell>
       <TableCell align="right" sx={{ pt: '20px !important', whiteSpace: 'nowrap' }}>{money(amount?.vatAmount)}</TableCell>
       <TableCell align="right" sx={{ pt: '20px !important', whiteSpace: 'nowrap', fontWeight: 700 }}>{money(amount?.amount)}</TableCell>
-      <TableCell><Button fullWidth size="small" variant="outlined" title={line.paymentSchedule?.length?payment.split:payment.single} disabled={financialDisabled} onClick={()=>setPaymentOpen(true)}>{line.paymentSchedule?.length?payment.split:payment.single}</Button></TableCell>
-      <TableCell><Button fullWidth size="small" variant="outlined" color={validationAttempt&&!valid?'error':'primary'} disabled={!code} onClick={()=>setDetailsOpen(true)} title={[line.details?.reference,evidenceReference(line.details?.evidenceFile)].filter(Boolean).join(' / ')}>{compact.itemDetails}</Button></TableCell>
+      <TableCell><Button size="small" variant="text" sx={{minWidth:0,px:1,whiteSpace:'nowrap'}} title={payment.mode} disabled={financialDisabled} onClick={()=>setPaymentOpen(true)}>{line.paymentSchedule?.length?payment.split:payment.single}</Button></TableCell>
+      <TableCell><IconButton size="small" aria-label={compact.itemDetails} color={validationAttempt&&!valid?'error':'primary'} disabled={!code} onClick={()=>setDetailsOpen(true)} title={compact.itemDetails}><InfoOutlined fontSize="small"/></IconButton></TableCell>
       <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}><Stack direction="row" alignItems="center"><AddActionButton aria-label={labels.add} disabled={financialDisabled} onClick={()=>onAdd?.(line.key)}/><DeleteActionButton aria-label={labels.remove} title={labels.remove} disabled={financialDisabled||index===0||Boolean(line.sourceRecordId&&!line.itemId)} onClick={()=>onRemove(line.key)}/>{code&&optionalKeys.length>0&&<IconButton size="small" aria-label={addLabel} title={addLabel} disabled={financialDisabled} onClick={event=>setAddAnchor(event.currentTarget)}><MoreHoriz fontSize="small"/></IconButton>}</Stack><Menu anchorEl={addAnchor} open={Boolean(addAnchor)} onClose={()=>setAddAnchor(null)}>{optionalKeys.map(key=><MenuItem key={key} onClick={()=>{setDetailsOpen(true);setAdded(previous=>[...previous,key,...(key==='process'?['order','style']:key==='style'?['order']:[])]);setAddAnchor(null);}}>{labels[key]||common[key]}</MenuItem>)}</Menu></TableActionsCell>
     </TableRow>
     <Dialog open={paymentOpen} onClose={()=>setPaymentOpen(false)} fullWidth maxWidth="md"><DialogTitle>{payment.mode}</DialogTitle><DialogContent><ExpensePaymentSchedule rows={line.paymentSchedule||[]} languageCode={languageCode} disabled={disabled} currencies={[currency]} onChange={paymentSchedule=>onChange(line.key,{paymentSchedule})}/></DialogContent><DialogActions><Button onClick={()=>setPaymentOpen(false)}>{compact.close}</Button></DialogActions></Dialog>
