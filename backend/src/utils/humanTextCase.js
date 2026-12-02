@@ -4,6 +4,12 @@ let acronyms=new Map(defaultTextAcronyms.map(row=>[row.acronym.toUpperCase(),row
 const acronymListeners=new Set();
 let acronymVersion=0;
 let protectedTextCodes=new Set();
+let unitPattern=null;
+export function setTextUnits(units){
+ const values=[...new Set(units.filter(value=>typeof value==='string'&&value.trim()).map(value=>value.trim()))].sort((a,b)=>b.length-a.length);
+ const escaped=values.map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+ unitPattern=escaped.length?new RegExp('(?<![\\p{L}\\p{M}\\d_])(?:'+escaped.join('|')+')(?![\\p{L}\\p{M}\\d_])','giu'):null;
+}
 export const subscribeTextAcronyms=listener=>{acronymListeners.add(listener);return()=>acronymListeners.delete(listener);};
 export const textAcronymVersion=()=>acronymVersion;
 export function setProtectedTextCodes(codes){
@@ -27,15 +33,16 @@ const bankUpperKeys=new Set(['bankname','accountname','accountholder','swift','s
 
 export function titleCaseWords(value){
  if(typeof value!=='string'||!value)return value;
+ const unitRanges=unitPattern?[...value.matchAll(unitPattern)].map(match=>[match.index,match.index+match[0].length]):[];
  // Match complete protected tokens first; never rewrite references embedded in prose.
- return value.replace(/https?:\/\/[^\s<>]+|[\w.!#$%&'*+/=?^`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}|\{[^{}]+\}|[\p{L}\p{M}\d]+(?:[/'’][\p{L}\p{M}\d]+)*/giu,token=>{
+ return value.replace(/https?:\/\/[^\s<>]+|[\w.!#$%&'*+/=?^`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}|\{[^{}]+\}|[\p{L}\p{M}\d]+(?:[/'’][\p{L}\p{M}\d]+)*/giu,(token,offset)=>{
+  if(unitRanges.some(([start,end])=>offset>=start&&offset+token.length<=end))return token;
   if(token.includes('@')||/^https?:\/\//i.test(token)||token.startsWith('{'))return token;
   // Only exact, registered uppercase codes are identifiers here. Do not turn
   // ordinary lowercase words (or historical mixed-case prose) into guessed codes.
   if(protectedTextCodes.has(token))return token;
   if(/^x$/i.test(token))return 'x';
-  // Standalone measurement symbols take precedence over acronym spelling.
-  if(/^(?:cm|m|mm|kg|g)$/i.test(token))return token.toLowerCase();
+
   if(acronyms.has(token.toUpperCase()))return acronyms.get(token.toUpperCase());
   if(/\d/.test(token)||!/^[\p{Script=Latin}\p{M}/'’]+$/u.test(token))return token;
   if(token.includes('/'))return token.split('/').map(part=>titleCaseWords(part)).join('/');

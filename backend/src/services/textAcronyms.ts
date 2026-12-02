@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 import {defaultTextAcronyms,normalizeTextAcronymEntry} from '../utils/textAcronyms';
-import {setTextAcronyms,setProtectedTextCodes} from '../utils/humanTextCase';
+import {setTextAcronyms,setProtectedTextCodes,setTextUnits} from '../utils/humanTextCase';
 
 export const TEXT_ACRONYMS_KEY='TEXT_ACRONYMS:1';
 export type TextAcronym={acronym:string;expansion:string;meaning:string;meaningKo:string;meaningEn:string;meaningVi:string};
@@ -11,14 +11,15 @@ export async function readTextAcronyms(db:any){
  return {revision:row?.value?.revision??0,meaningLanguagesVersion:1,entries:(row?.value?.entries??defaultTextAcronyms).map((entry:any)=>normalizeTextAcronymEntry(entry,row?.value?.meaningLanguagesVersion!==1))};
 }
 export async function readTextNormalizationSettings(db:any){
- const [dictionary,bases]=await Promise.all([
+ const [dictionary,units,bases]=await Promise.all([
   readTextAcronyms(db),
+  db.expenseUnit.findMany({select:{code:true,nameKo:true,nameEn:true,nameVi:true}}),
   db.transactionCodeBase.findMany({select:{code:true,variants:{select:{taxTreatment:{select:{suffix:true}}}}}}),
  ]);
  // Public SYSTEM code spellings only. Never load company codes, parties or
  // financial records into the global input dictionary, and never persist it.
  const protectedCodes=[...new Set<string>(bases.flatMap((base:any)=>/^[A-Z]{3}$/.test(base.code)?[base.code,...base.variants.filter((variant:any)=>/^[EVZ]$/.test(variant.taxTreatment?.suffix||'')).map((variant:any)=>base.code+variant.taxTreatment.suffix)]:[]))].sort();
- return {...dictionary,protectedCodes};
+ return {...dictionary,protectedCodes,units:[...new Set<string>(units.flatMap((unit:any)=>[unit.code,unit.nameKo,unit.nameEn,unit.nameVi]).filter((value:any)=>typeof value==='string'&&value.trim()))]};
 }
 export function validateTextAcronyms(input:any):TextAcronym[]{
  const fail=():never=>{throw createHttpError(400,'INVALID_TEXT_ACRONYMS');};
@@ -60,7 +61,7 @@ export function createTextAcronymLoader(db:any){
  let loadedAt=0,pending:Promise<any>|null=null;
  return async(force=false)=>{
   if(!force&&Date.now()-loadedAt<30_000)return;
-  if(!pending)pending=readTextNormalizationSettings(db).then(value=>{setTextAcronyms(value.entries);setProtectedTextCodes(value.protectedCodes);loadedAt=Date.now();}).finally(()=>{pending=null;});
+  if(!pending)pending=readTextNormalizationSettings(db).then(value=>{setTextAcronyms(value.entries);setProtectedTextCodes(value.protectedCodes);setTextUnits(value.units);loadedAt=Date.now();}).finally(()=>{pending=null;});
   await pending;
  };
 }

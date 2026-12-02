@@ -263,4 +263,4 @@
 
 - [ ] Material list action alignment: equal small view/delete buttons now use the shared action cell without a nested unaligned Stack. Standard/compact, ko/en/vi, desktop/mobile browser alignment checks passed. Production rollout and user acceptance remain unverified.
 
-- [ ] Standalone measurement symbol casing: production rollout and user acceptance remain unverified. Confirm new title inputs retain lowercase cm/m/mm/kg/g. No migration or stored-text rewrite.
+- [ ] Standalone measurement symbol casing: production rollout and user acceptance remain unverified. Confirm all SYSTEM unit codes and localized names preserve entered casing in new title inputs. No migration or stored-text rewrite.

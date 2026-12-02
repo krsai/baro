@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {titleCaseWords,textFieldCase,normalizeHumanPayload,setTextAcronyms,setProtectedTextCodes} from '../frontend/src/utils/humanTextCase.mjs';
+import {titleCaseWords,textFieldCase,normalizeHumanPayload,setTextAcronyms,setProtectedTextCodes,setTextUnits} from '../frontend/src/utils/humanTextCase.mjs';
 import {defaultTextAcronyms} from '../frontend/src/utils/textAcronyms.js';
 const require=createRequire(import.meta.url);
 const backend=require('../backend/dist/utils/humanTextCase');
@@ -33,8 +33,6 @@ test('words preserve separators, scripts, acronyms, technical references and con
   ['nguyen VAN an','Nguyen Van An'],['12 MAIN STREET, HANOI','12 Main Street, Hanoi'],
   ['35 x 25 / 35 X 25 / x / X','35 x 25 / 35 x 25 / x / x'],
   ['extra box XML X1 35x25','Extra Box XML X1 35x25'],
-  ['cm m mm kg g / CM M MM KG G','cm m mm kg g / cm m mm kg g'],
-  ['width (cm), weight kg; gamma cmx 10mm G1','Width (cm), Weight kg; Gamma Cmx 10mm G1'],
   ["o'connor and john's shipment","O'Connor And John's Shipment"],
   ['master b/l / house b/l USD AR/AP','Master B/L / House B/L USD AR/AP'],
   ['đẶNG thị hỒng / 한국 이름','Đặng Thị Hồng / 한국 이름'],
@@ -54,7 +52,7 @@ test('registered spelling applies in title fields regardless of input casing',()
   ['iOS IOS ios Ios','iOS iOS iOS iOS'],['QC OOG ICAO PT/ST ST/AT L/W/H','QC OOG ICAO PT/ST ST/AT L/W/H'],
   ['COTTON FABRIC XYZ','Cotton Fabric Xyz'],['BOM/QC','BOM/QC'],['at AT At','AT AT AT'],
  ]){assert.equal(titleCaseWords(input),expected);assert.equal(backend.titleCaseWords(input),expected);}
- for(const entry of defaultTextAcronyms)assert.equal(titleCaseWords(entry.acronym),/^(?:cm|m|mm|kg|g)$/i.test(entry.acronym)?entry.acronym.toLowerCase():entry.acronym,entry.acronym);
+ for(const entry of defaultTextAcronyms)assert.equal(titleCaseWords(entry.acronym),entry.acronym,entry.acronym);
  assert.equal(readFileSync('frontend/src/utils/textAcronyms.js','utf8'),readFileSync('backend/src/utils/textAcronyms.js','utf8'));
  const entries=[{acronym:'eSIM',expansion:'',meaning:''},{acronym:'eSIM2',expansion:'',meaning:''}];
  try{
@@ -185,4 +183,15 @@ test('registered accounting identifiers survive prose normalization without gues
    assert.equal(value.reason,'Updating Acc Code SUPE > RMTE');assert.equal(value.remark,'Use RMTV');assert.equal(value.code,'EXACT_code');assert.deepEqual(value.snapshot,original.snapshot);assert.deepEqual(format(value,{path:'/change-approval-requests'}),value);assert.equal(original.reason,'UPDATING ACC CODE SUPE > RMTE');
   }
  }finally{setProtectedTextCodes([]);backend.setProtectedTextCodes([]);}
+});
+
+test('all SYSTEM unit codes and localized names preserve input spelling only as complete units',()=>{
+ for(const api of [{setTextUnits,titleCaseWords},backend]){
+  try{
+   api.setTextUnits(['CM','m','mm','KG','g','PCS','custom unit','m.h','m+','m3']);
+   assert.equal(api.titleCaseWords('cm m mm kg g pcs CM KG custom unit m.h m+ m3 gamma cmx 10mm'), 'cm m mm kg g pcs CM KG custom unit m.h m+ m3 Gamma Cmx 10mm');
+   api.setTextUnits(['newunit']);
+   assert.equal(api.titleCaseWords('newunit cm'), 'newunit Cm');
+  }finally{api.setTextUnits([]);}
+ }
 });

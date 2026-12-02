@@ -57,11 +57,11 @@ test('dictionary revisions, exact mixed spelling, empty expansions, audit, retry
 test('only SYSTEM_ADMIN may manage dictionary; public spelling response exposes no audit or actor data',async()=>{
  const routes=new Map(),app={get:(path,handler)=>routes.set('GET '+path,handler),put:(path,handler)=>routes.set('PUT '+path,handler)};
  let authorized=false,reads=0,saves=0;
- const db={transactionCodeBase:{findMany:async()=>[{code:'RMT',variants:[{taxTreatment:{suffix:'E'}}]}]},systemSetting:{findUnique:async()=>{reads++;return {value:{revision:1,entries:[],actor:'private@test'}};}}};
+ const db={expenseUnit:{findMany:async()=>[{code:'CM',nameEn:'cm',nameKo:'centimeter',nameVi:'cm'}]},transactionCodeBase:{findMany:async()=>[{code:'RMT',variants:[{taxTreatment:{suffix:'E'}}]}]},systemSetting:{findUnique:async()=>{reads++;return {value:{revision:1,entries:[],actor:'private@test'}};}}};
  registerTextAcronymRoutes(app,db,{requireSystemAdmin:async()=>authorized?{requesterEmail:'system@test'}:null});
  const res={set(){return this;},json(value){saves++;this.value=value;}};
  await routes.get('PUT /system/text-acronyms')({body:{}},res);await routes.get('GET /system/text-acronyms')({},res);assert.equal(reads,0);assert.equal(saves,0);
- await routes.get('GET /text-acronyms')({},res);assert.deepEqual(res.value,{revision:1,meaningLanguagesVersion:1,entries:[],protectedCodes:['RMT','RMTE']});assert.equal(reads,1);
+ await routes.get('GET /text-acronyms')({},res);assert.deepEqual(res.value,{revision:1,meaningLanguagesVersion:1,entries:[],protectedCodes:['RMT','RMTE'],units:['CM','centimeter','cm']});assert.equal(reads,1);
  authorized=true;await routes.get('GET /system/text-acronyms')({},res);assert.equal(reads,2);
 });
 
