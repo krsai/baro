@@ -70,7 +70,9 @@ export async function correctPaidExpense(tx:any,orgId:number,actor:any,change:an
   const codes=[...new Set(mapped.map((c:any)=>c.transactionCodeId))];
   const codeId=codes.length===1?codes[0]:!representatives.length&&costs.some((c:any)=>c.transactionCodeId===entry.accountingCodeId)?entry.accountingCodeId:fail('PAID_EXPENSE_CORRECTION_COMPLEX');
   const {id,createdAt,voidedAt,voidedBy,voidReason,allocations,settlementLines,bankFeeLinks,...data}=entry;
-  await tx.bankLedgerEntry.create({data:{...data,id:replacementId,clientKey:randomUUID(),revisesEntryId:id,accountingCodeId:codeId,createdBy:requester.email||String(requester.id)}});
+  // Prisma reads SQL NULL as null but writes a plain JSON-field null as JSON
+  // null. Preserve absent historical comparisons as SQL NULL on replacement.
+  await tx.bankLedgerEntry.create({data:{...data,expenseComparison:data.expenseComparison??Prisma.DbNull,id:replacementId,clientKey:randomUUID(),revisesEntryId:id,accountingCodeId:codeId,createdBy:requester.email||String(requester.id)}});
   for(const allocation of allocations){const {id:allocationId,...copy}=allocation;await tx.bankLedgerEvidenceAllocation.create({data:{...copy,entryId:replacementId,requestVersion:costs.find((c:any)=>c.id===allocation.expenseItemId)?.expenseRequest?.version}});}
  }
  return {...result,entryIds:plans.map((p:any)=>p.replacementId),entryReplacements:plans.map((p:any)=>({originalEntryId:p.entry.id,replacementEntryId:p.replacementId}))};

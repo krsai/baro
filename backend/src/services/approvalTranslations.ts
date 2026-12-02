@@ -23,6 +23,6 @@ export async function readApprovalTranslations(db:any,orgId:number,kind:string,i
  const target=approvalTranslationTargets[kind];
  if(!target||!id||id.length>128||kind==='EXPENSE_REQUEST'&&!/^[1-9]\d{0,8}$/.test(id))throw createHttpError(400,'LOCAL_AI_TARGET_REQUIRED');
  return db.$queryRawUnsafe(`SELECT r.status,r."sourceText",r.translations,r.model,r."errorCode" FROM "LocalAiRemark" r
- JOIN baro_current_approval_texts($1,$2,$3) source ON source=r."sourceText" AND md5(source)=r."sourceHash"
+ JOIN baro_current_approval_texts($1::text,$2::text,$3::integer) source ON source=r."sourceText" AND md5(source)=r."sourceHash"
  WHERE r."orgId"=$3 AND r."${target.column}"=$4 ORDER BY r."createdAt",r.id`,kind,id,orgId,kind==='EXPENSE_REQUEST'?Number(id):id);
 }

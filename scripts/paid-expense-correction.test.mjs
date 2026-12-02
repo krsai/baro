@@ -35,8 +35,17 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   // Use the real approved registration flow for the payment.
   const {requestChangeApproval:request}=require('../backend/dist/services/changeApprovals');
   const bank={documentVersion:1,evidenceFiles:[],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',remark:'Expense payment',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-16',direction:'OUT',amount:'40',accountingCodeId:s.code.id,evidenceType:'EXPENSE',paymentScheduleId:installment,expenseItems:[{itemId:doc.items[0].id,amount:'40'}],counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
-  const registration=await request(db,org,author,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:bank.clientKey,payload:bank,selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},clientKey:randomUUID()});
-  if(registration.status==='PENDING'){await decideChangeApproval(db,org,s.people.junior.id,registration.id,{decision:'APPROVED'});await decideChangeApproval(db,org,s.people.lead.id,registration.id,{decision:'APPROVED'});}
+  // Historical payments predate comparison snapshots. Seed SQL NULL while
+  // keeping every actual approval, allocation and database guard enabled.
+  const historicalDb=new Proxy(db,{get(target,key){
+   if(key!=='$transaction')return target[key];
+   return (run,options)=>target.$transaction(tx=>run(new Proxy(tx,{get(target,key){
+    if(key!=='bankLedgerEntry')return target[key];
+    return {...target.bankLedgerEntry,create:args=>target.bankLedgerEntry.create({...args,data:{...args.data,expenseComparison:require('../backend/node_modules/@prisma/client').Prisma.DbNull}})};
+   }})),options);
+  }});
+  const registration=await request(historicalDb,org,author,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:bank.clientKey,payload:bank,selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},clientKey:randomUUID()});
+  if(registration.status==='PENDING'){await decideChangeApproval(historicalDb,org,s.people.junior.id,registration.id,{decision:'APPROVED'});await decideChangeApproval(historicalDb,org,s.people.lead.id,registration.id,{decision:'APPROVED'});}
   const original=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.ok(original);
   const paid=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(paid.document.bankReconciled,true);assert.equal(expenseEditorRevision(paid),payload.revision);
   const {inspectExpenseChange}=require('../backend/scripts/audit-expense-change');
@@ -45,6 +54,8 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const reports=await require('../backend/scripts/diagnose-expense-approval').diagnose(db,org);
   assert.equal(reports.find(report=>report.requestId===change.id).correctionEligible,true);
   const done=await decideChangeApproval(db,org,approver.id,change.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');
+  assert.ok((await require('../backend/dist/services/approvalTranslations').readApprovalTranslations(db,org,'CHANGE_APPROVAL',change.id)).length);
+  assert.equal((await db.$queryRawUnsafe('SELECT "expenseComparison" IS NULL AS absent FROM "BankLedgerEntry" WHERE "revisesEntryId"=$1',original.id))[0].absent,true);
   const after=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(after.document.version,2);assert.deepEqual(after.document.evidenceFiles,[newProof]);assert.equal(String(after.costs[0].amount),'100');
   const replacement=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.ok(original.documentId);assert.equal(replacement.documentId,original.documentId);assert.equal(replacement.documentPosition,original.documentPosition);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(replacement.revisesEntryId,original.id);assert.equal(String(replacement.amount),'40');assert.equal(replacement.accountId,original.accountId);assert.equal(replacement.transactionDate,original.transactionDate);assert.equal(replacement.accountingCodeId,correctedCode.id);assert.equal(after.costs[0].transactionCodeId,correctedCode.id);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:original.id}})).accountingCodeId,s.code.id);
   assert.equal((await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:replacement.id}})).paymentScheduleId,installment);
