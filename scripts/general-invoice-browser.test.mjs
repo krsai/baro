@@ -154,7 +154,7 @@ try{
    await second.getByRole('button',{name:roleName(t.add)}).click();const third=page.getByTestId('general-invoice-line').nth(2);assert.match(await third.getByRole('combobox',{name:roleName(t.currency)}).textContent(),/VND/);await third.getByRole('button',{name:roleName(t.remove)}).click();
    const secondCode=second.getByRole('textbox',{name:roleName(ACCOUNTING_CODE_TEXT[lang].code)});await secondCode.fill('GENV');await secondCode.press('Enter');await second.getByRole('textbox',{name:roleName(t.price)}).fill('2000');await second.getByRole('combobox',{name:roleName(t.unit)}).click();await page.locator('[role="option"][data-value="9"]').click();
    assert.equal(await page.getByTestId('document-entry-header').count(),1);assert.equal(await page.locator('[data-invoice-entry-metadata]').count(),0);
-   if(lang==='ko'&&width===1440)await page.screenshot({path:'logs/invoice-currencies-preview.png',fullPage:true});
+   if(lang==='ko'&&width===1440)if(process.argv.includes('--screenshots'))await page.screenshot({path:'logs/invoice-currencies-preview.png',fullPage:true});
   }
   assert.equal(await page.evaluate(message=>(window.testNotices||[]).includes(message),accountingDirectionText[lang].mismatch),false,'Customer invoice must not warn about supplier cash direction');
   const paymentText=invoicePaymentAccountText[lang];await page.getByRole('button',{name:roleName(paymentText.select)}).click();const bankDialog=page.getByRole('dialog');await bankDialog.waitFor();await bankDialog.getByRole('row').filter({hasText:'CHOSEN-002'}).getByRole('checkbox').check();await bankDialog.getByRole('button',{name:roleName(paymentText.apply)}).click();await bankDialog.waitFor({state:'hidden'});assert.match(await page.getByTestId('invoice-payment-account').innerText(),/ASCBVNVX/);
@@ -172,7 +172,7 @@ try{
   assert.equal(saves[0].lines[0].unitId,9);if(process.argv.includes('--material-only')){assert.equal(saves[0].lines[0].materialItemId,'material-master');assert.equal(saves[0].lines[0].materialVariantId,'material-variant');assert.equal(saves[0].lines[0].materialVariantRevision,2);}
   if(failure==='save')assert.deepEqual(saves[0],saves[1]);if(failure==='issue'){assert.equal(saves.length,1);assert.deepEqual(issues[0],issues[1]);}
   if(lang==='ko'&&width===1440&&failure==='none'){
-   await page.screenshot({path:'logs/general-invoice-entry-preview.png',fullPage:true});
+   if(process.argv.includes('--screenshots'))await page.screenshot({path:'logs/general-invoice-entry-preview.png',fullPage:true});
    const content=saves[0],calculation=calculateGeneralInvoiceDraft(content.lines,content.currency);
    const invoice={status:'ISSUED',invoiceNumber:'INV-TEST',snapshot:{version:4,templateVersion:'BARO_INVOICE_V1',documentKind:'GENERAL',fields:{...content.fields,number:'INV-TEST'},orders:[],currencyCode:content.currency,currencyTotals:calculation.currencyTotals.map(total=>({...total,total:total.amount})),subtotal:calculation.subtotal,vatAmount:calculation.vatAmount,total:calculation.amount,lines:calculation.lines.map(row=>({...row,lineKey:row.key}))}};
    const pdf=await page.evaluate(async invoice=>{const {buildIssuedInvoicePdfBlob}=await import('/src/utils/issuedInvoicePdf.js');const blob=await buildIssuedInvoicePdfBlob(invoice,'ko');const bytes=new Uint8Array(await blob.arrayBuffer());return {type:blob.type,size:blob.size,header:String.fromCharCode(...bytes.slice(0,5))};},invoice);

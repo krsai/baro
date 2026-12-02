@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url),{saveInvoiceDraft}=require('../back
 test('invoice deletion requires staged approval, real invoice FK, current financial state and preserves approval snapshots while physically deleting unlinked documents',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id;
-  const make=async()=>{const draft=await saveInvoiceDraft(db,org,'actor',{clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],currency:'USD',fields:{date:'2026-11-11',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Service',unit:'pcs',quantity:'1',unitPrice:'100',vatRate:'0'}]});return issueInvoiceDraft(db,org,'actor',draft.id,draft.revision);};
+  const make=async()=>{const draft=await saveInvoiceDraft(db,org,'actor',{clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],currency:'USD',fields:{expectedCollectionDate:'2026-12-15',date:'2026-11-11',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Service',unit:'pcs',quantity:'1',unitPrice:'100',vatRate:'0'}]});return issueInvoiceDraft(db,org,'actor',draft.id,draft.revision);};
   const ownInvoice=await make(),ownInput={menu:'INVOICE',operation:'DELETE',sourceKind:'invoice',sourceId:ownInvoice.id,reason:'Highest administrator cancellation',clientKey:randomUUID()};
   const adminGrade=await db.employeeGrade.findUnique({where:{id:s.people.admin.gradeId}});
   const lowerGrade=await db.employeeGrade.create({data:{orgId:org,setId:adminGrade.setId,code:'LOW_ADMIN',name:'Lower administrator',nameKo:'Lower administrator',nameEn:'Lower administrator',nameVi:'Lower administrator',sortOrder:-1}});
@@ -43,7 +43,7 @@ test('invoice deletion requires staged approval, real invoice FK, current financ
   assert.equal(await db.invoice.findUnique({where:{id:balanced.id}}),null);assert.equal(await db.accountingOpeningItem.findUnique({where:{id:opening.id}}),null);
   assert.ok(await db.accountingOpeningItem.findUnique({where:{id:otherOpening.id}}));
   const replacementBill=await make();
-  await reconcileLedgerBalances(db,{orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email},{clientKey:randomUUID(),balanceDate:'2026-11-19',reason:'Replacement balance',accounts:[],openingRows:[{kind:'OPENING',side:'AR',currencyCode:'USD',amount:'80',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},source:{side:'AR',sourceId:replacementBill.id,expectedRemaining:'100.00'}}]});
+  await reconcileLedgerBalances(db,{orgId:org,actorId:s.people.admin.id,actor:s.people.admin.email},{clientKey:randomUUID(),balanceDate:'2026-11-19',reason:'Replacement balance',accounts:[],openingRows:[{kind:'OPENING',scheduledDate:'2026-12-15',side:'AR',currencyCode:'USD',amount:'80',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},source:{side:'AR',sourceId:replacementBill.id,expectedRemaining:'100.00'}}]});
   const replacementSource=await db.accountingOpeningItem.findFirst({where:{invoiceId:replacementBill.id}});
   await voidAccountingOpening(db,org,s.people.admin.id,replacementSource.id,'Reverse replacement');
   await assert.rejects(previewChangeApproval(db,org,actor,{...input,sourceId:replacementBill.id}),/INVOICE_DELETE_LINKED_DATA/);

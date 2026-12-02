@@ -22,23 +22,23 @@ export default function CashPlanWidget({data,code,rates,languageCode}){
   </Box>
   {plan?<>
    <Box data-testid="cash-plan-summary" sx={{mx:1.5,display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',border:1,borderColor:'divider',borderRadius:1,overflow:'hidden','@container (max-width: 460px)':{gridTemplateColumns:'repeat(2,minmax(0,1fr))'}}}>
-    {['opening','incoming','outgoing','closing'].map(key=><Box key={key} data-plan-metric={key} sx={{minWidth:0,px:1,py:.75,display:'flex',flexDirection:'column',justifyContent:'space-between',gap:.25,bgcolor:key==='closing'?'action.selected':undefined}}>
+    {['opening','incoming','outgoing','closing'].map(key=><Box key={key} data-plan-metric={key} sx={{minWidth:0,px:1,py:1.25,display:'flex',flexDirection:'column',justifyContent:'space-between',gap:.25,bgcolor:key==='closing'?'action.selected':undefined}}>
      <Typography variant="caption" color="text.secondary" sx={{display:'block',lineHeight:1.4}}>{key==='incoming'?'+ ':key==='outgoing'?'− ':key==='closing'?'= ':''}{t[key]}</Typography>
      <Typography variant="body2" sx={{...numberSx,fontWeight:700,color:key==='closing'?(plan.closing?.startsWith('-')?'error.main':'primary.main'):'text.primary'}}>{money(plan[key])}</Typography>
     </Box>)}
    </Box>
-   <Box data-testid="cash-plan-risk" sx={{px:1.5,py:1}}>
-    <Typography data-testid="cash-plan-funding-status" variant="body2" sx={{...numberSx,fontWeight:600,color:plan.firstShortfall?'error.main':'text.primary'}}>{!plan.minimum?t.unavailable:plan.firstShortfall?t.deadline.replace('{date}',plan.firstShortfall.date).replace('{amount}',money(plan.firstShortfall.balance.slice(1))):plan.schedule.length?t.safe:t.noSchedule}</Typography>
-    {plan.minimum&&(plan.firstShortfall?(plan.firstShortfall.balance!==plan.minimum.balance&&<Typography variant="caption" color="text.secondary" sx={numberSx}>{t.peak} {money(plan.funding)} · {plan.minimum.date}</Typography>):<Typography variant="caption" color="text.secondary" sx={numberSx}>{t.minimum} {money(plan.minimum.balance)} · {plan.minimum.date}</Typography>)}
-   </Box>
-   {plan.minimum&&plan.schedule.length>0&&<Box data-testid="cash-plan-chart-frame" sx={{px:1,pb:1,flex:1,minHeight:180,display:'flex',flexDirection:'column'}}>
-    <Box sx={{flex:1,minHeight:172,minWidth:0}}><AccountBalanceChart fillHeight minHeight={172} showLatestTooltip={false} step points={plan.points} currencyCode={code} label={t.title} renderPointDetails={point=><>
+   {plan.minimum&&plan.schedule.length>0&&<Box data-testid="cash-plan-chart-frame" sx={{px:1,pb:1,flex:1,minHeight:252,display:'flex',flexDirection:'column'}}>
+    <Box sx={{flex:1,minHeight:244,minWidth:0}}><AccountBalanceChart fillHeight minHeight={244} showLatestTooltip={false} step points={plan.points} currencyCode={code} label={t.title} renderPointDetails={point=><>
      <Typography variant="caption" display="block">{t.incoming}: {money(point.incoming)}</Typography>
      <Typography variant="caption" display="block">{t.outgoing}: {money(point.outgoing)}</Typography>
      <Typography variant="caption" color="text.secondary" display="block">{t.balance}</Typography>
     </>}/></Box>
    </Box>}
    {exceptions.length>0&&<Box data-testid="cash-plan-exceptions" sx={{px:1.5,pb:1}}>{exceptions.map(row=><Typography key={row.kind} variant="caption" color="text.secondary" sx={{display:'block',...numberSx}}>{t[row.kind]} ({t.excluded}){['incoming','outgoing'].filter(key=>!isZero(row[key])).map(key=><React.Fragment key={key}> · {t[key]} {money(row[key])}</React.Fragment>)}</Typography>)}</Box>}
+   <Box data-testid="cash-plan-risk" sx={{px:1.5,py:1.5,borderTop:1,borderColor:'divider',bgcolor:'action.hover',mt:'auto'}}>
+    <Typography data-testid="cash-plan-funding-status" variant="body2" sx={{...numberSx,fontWeight:600,color:plan.firstShortfall?'error.main':'text.primary'}}>{!plan.minimum?t.unavailable:plan.firstShortfall?t.deadline.replace('{date}',plan.firstShortfall.date).replace('{amount}',money(plan.firstShortfall.balance.slice(1))):plan.schedule.length?t.safe:t.noSchedule}</Typography>
+    {plan.minimum&&(plan.firstShortfall?(plan.firstShortfall.balance!==plan.minimum.balance&&<Typography variant="caption" color="text.secondary" sx={numberSx}>{t.peak} {money(plan.funding)} · {plan.minimum.date}</Typography>):<Typography variant="caption" color="text.secondary" sx={numberSx}>{t.minimum} {money(plan.minimum.balance)} · {plan.minimum.date}</Typography>)}
+   </Box>
   </>:<Typography sx={{px:1.5,pb:1.5}}>{t.unavailable}</Typography>}
  </Paper>;
 }

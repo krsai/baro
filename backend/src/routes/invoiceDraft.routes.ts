@@ -1,3 +1,4 @@
+import {invoiceCollectionDate} from '../services/invoiceCashSchedule';
 import {orderInvoiceListScope} from '../services/orderInvoiceList';
 import {invoiceListItemSummary} from '../services/invoiceListSummary';
 import {loadInvoiceBuyerNames} from '../services/invoiceBuyerNames';
@@ -120,7 +121,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       ] } : {}),
     },
       orderBy: [{ issuedAt: "desc" }, { id: "desc" }], skip: page * 30, take: 31,
-      include: { buyer: { select: { id:true,name: true,nameKo:true,nameVi:true,createdAt:true } }, orders: { select: { id: true, sourceOrderId: true, sourceOrderNumber: true, installmentNumber: true,
+      include: { cashScheduleEvents:{orderBy:{revision:'desc'},take:1},buyer: { select: { id:true,name: true,nameKo:true,nameVi:true,createdAt:true } }, orders: { select: { id: true, sourceOrderId: true, sourceOrderNumber: true, installmentNumber: true,
         workOrder: { select: { totalQuantity: true, invoiceFinalLockedAt: true, invoiceFinalLockInvoiceId: true, invoiceFinalRecognizedQuantity: true } } } },
         payments: { where: { voidedAt: null }, select: { amount: true, kind: true,
           allocations: { where: { voidedAt: null }, select: { amount: true } } } } },
@@ -136,7 +137,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
     await attachInvoiceBankReceipts(db,access.organization.id,familyInvoices);
     res.setHeader("Cache-Control", "no-store");
       return res.json({orderScope:orderScope?{orderId:orderScope.orderId,orderNumber:orderScope.orderNumber}:null, rows: visible.map((row: any) => { const familyBalance = invoiceFamilyBalance(familyInvoices, invoiceFamily(row)); return ({ id: row.id,documentKind:row.documentKind||'ORDER', invoiceNumber: row.invoiceNumber,
-      expectedCollectionDate:(row.snapshot as any)?.fields?.expectedCollectionDate||null, status: row.status,buyerOrgId:row.buyerOrgId,buyerDisplayNames:buyerNames.get(row.buyerOrgId)||null, buyerName: (row.snapshot as any)?.fields?.buyer?.name ?? row.buyer.name, currencyCode: row.currencyCode, total: row.currencyCode==='MIX'?null:String(row.total),
+      expectedCollectionDate:invoiceCollectionDate(row), status: row.status,buyerOrgId:row.buyerOrgId,buyerDisplayNames:buyerNames.get(row.buyerOrgId)||null, buyerName: (row.snapshot as any)?.fields?.buyer?.name ?? row.buyer.name, currencyCode: row.currencyCode, total: row.currencyCode==='MIX'?null:String(row.total),
       receivableAdded: row.currencyCode==='MIX'?null:String(row.receivableAdded),currencyTotals:(row.snapshot as any)?.currencyTotals,currencyBalances:familyBalance.currencyBalances,
       issuedAt: row.issuedAt, issuedBy: row.issuedBy, issuedByName:actors.find((actor:any)=>actor.id===row.id)?.createdByName||null, orders: row.orders,
       sellerName:(row.snapshot as any)?.fields?.seller?.name||access.organization.name,
@@ -159,7 +160,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
   app.get("/invoices/issued/:id", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;
     const row = await db.invoice.findFirst({ where: { id: req.params.id, sellerOrgId: access.organization.id, status: { not: "DELETED" } },
-      include: { openingAdjustments:{where:{voidedAt:null}}, orders: { include: { workOrder: { select: { invoiceFinalLockedAt: true, invoiceFinalLockedBy: true,
+      include: { cashScheduleEvents:{orderBy:{revision:'desc'},take:1},openingAdjustments:{where:{voidedAt:null}}, orders: { include: { workOrder: { select: { invoiceFinalLockedAt: true, invoiceFinalLockedBy: true,
         invoiceFinalLockInvoiceId: true, invoiceFinalLockReason: true, invoiceFinalRecognizedQuantity: true } } } }, payments: { orderBy: [{ receivedAt: "asc" }, { id: "asc" }], include: {
         allocations: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       } }, revisedFrom: { select: { id: true, invoiceNumber: true, revisionNumber: true } },
@@ -167,7 +168,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       credits: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       finalLockEvents: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
     if (!row) return res.status(404).json({ error: "INVOICE_NOT_FOUND" });
-    res.setHeader("Cache-Control", "no-store"); return res.json({ ...row, receivedTotals:await invoiceReceivedTotals(db,access.organization.id,row.id),editRevision:invoiceEditRevision(row),editLockedReason:await invoiceEditLock(db,row),currencyTotals:(row.snapshot as any)?.currencyTotals,subtotal:row.currencyCode==='MIX'?null:String(row.subtotal),total:row.currencyCode==='MIX'?null:String(row.total) });
+    res.setHeader("Cache-Control", "no-store"); return res.json({ ...row, expectedCollectionDate:invoiceCollectionDate(row),receivedTotals:await invoiceReceivedTotals(db,access.organization.id,row.id),editRevision:invoiceEditRevision(row),editLockedReason:await invoiceEditLock(db,row),currencyTotals:(row.snapshot as any)?.currencyTotals,subtotal:row.currencyCode==='MIX'?null:String(row.subtotal),total:row.currencyCode==='MIX'?null:String(row.total) });
   });
   app.put('/invoices/issued/:id',async(req:any,res:any)=>{
     const access=await requireAccess(req,res);if(!access)return;

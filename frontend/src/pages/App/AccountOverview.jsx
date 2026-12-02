@@ -78,7 +78,7 @@ function Report({orgId}){
   {error&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&(data?<LinearProgress/>:<CircularProgress size={24}/>)}
   {data&&<>
    {fxError&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.fxUnavailable}</Alert>}
-   <Box sx={{display:'grid',gap:2}}>
+   <Box sx={{display:'grid',gap:2,gridAutoRows:{xs:'auto',lg:'minmax(460px,1fr)'}}}>
    <Box data-testid="account-overview-top" sx={grid}>
     <Section testId="balance-chart-panel" bodySx={{display:'flex',flexDirection:'column',minHeight:320}} title={t.chart}><Box sx={{px:2,pb:2,flex:1,minHeight:220}}>{chartReady?<AccountBalanceChart fillHeight key={code+':'+selected+':'+months} points={points} currencyCode={code} label={t.chart}/>:<Typography color="text.secondary">{fxError?t.fxUnavailable:'...'}</Typography>}</Box></Section>
     <Section testId="account-status-panel" title={t.accountStatus} actions={<Button size="small" onClick={()=>setDetails('accounts')}>{t.details}</Button>}>
@@ -95,7 +95,7 @@ function Report({orgId}){
       const previewKind=kind==='IN'?'OUT':'IN',previewDirection=previewKind.toLowerCase(),previewOpen=active?.direction===previewKind;
       return <Box key={direction} data-cashflow-slot={kind} sx={{position:'relative',minWidth:0}}>
        <Box inert={previewOpen} aria-hidden={previewOpen||undefined} onPointerEnter={()=>showCashflow({direction:kind,source:'charts'})} onPointerLeave={()=>showCashflow(null)} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))showCashflow(null);}}>
-        <AccountCashflowChart items={items} direction={direction} title={title} total={accountCashflowTotal(items,kind,code,fx?.rates)} currencyCode={code} active={active?.direction===kind?activeItem?.itemKey:null} onActive={key=>showCashflow({itemKey:key,direction:kind,source:'charts'})} onSelect={key=>{cancelHoverClose();setActive(null);setDetails({itemKey:key,direction:kind});}} getName={name} empty={t.empty}/>
+        <AccountCashflowChart size={300} items={items} direction={direction} title={title} total={accountCashflowTotal(items,kind,code,fx?.rates)} currencyCode={code} active={active?.direction===kind?activeItem?.itemKey:null} onActive={key=>showCashflow({itemKey:key,direction:kind,source:'charts'})} onSelect={key=>{cancelHoverClose();setActive(null);setDetails({itemKey:key,direction:kind});}} getName={name} empty={t.empty}/>
        </Box>
        {previewOpen&&<Box data-cashflow-list={previewKind} role="region" aria-label={t[previewDirection]+' / '+t.byItem} onPointerEnter={cancelHoverClose} onPointerLeave={()=>showCashflow(null)} onFocus={cancelHoverClose} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))showCashflow(null);}} onKeyDown={event=>{if(event.key==='Escape'){cancelHoverClose();setActive(null);}}} sx={{position:'absolute',inset:0,zIndex:1,bgcolor:'background.paper',border:1,borderColor:'divider',borderRadius:1,overflowY:'auto',overscrollBehavior:'contain',boxShadow:1}}>
         <Typography variant="subtitle2" sx={{px:1,py:1,position:'sticky',top:0,bgcolor:'background.paper',zIndex:1}}>{t[previewDirection]} / {t.byItem}</Typography>

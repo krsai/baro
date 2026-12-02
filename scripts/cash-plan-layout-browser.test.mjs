@@ -41,6 +41,7 @@ try{
   assert.match(await panel.getByTestId('cash-plan-risk').innerText(),/14,264,351/);assert.match(await panel.getByTestId('cash-plan-risk').innerText(),/2026-12-12/);
   assert.equal(await panel.locator('[data-section-header] .MuiTypography-caption').count(),0,'no widget subtitle');
   assert.equal(await panel.getByTestId('cash-plan-exceptions').count(),0,'zero exception rows are omitted');
+  const plotBox=await panel.getByTestId('cash-plan-chart-frame').boundingBox(),conclusion=await panel.getByTestId('cash-plan-risk').boundingBox(),card=await panel.boundingBox();assert.ok(plotBox.height>=252);assert.ok(conclusion.y>=plotBox.y+plotBox.height-1,'funding assessment is the conclusion below the chart');assert.ok(conclusion.y+conclusion.height>=card.y+card.height-2);
   await page.waitForFunction(()=>{const svg=document.querySelector('[data-testid="account-balance-chart"] svg'),box=svg.getBoundingClientRect();return Math.abs(svg.viewBox.baseVal.width-box.width)<1&&Math.abs(svg.viewBox.baseVal.height-box.height)<1;});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const dateTicks=await svg.locator('[data-axis-date]').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right};}));

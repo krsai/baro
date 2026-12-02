@@ -339,7 +339,8 @@
     "test:mutation-recovery": "node --test scripts/request-failure.test.mjs scripts/api-cache-races.test.mjs && node scripts/inventory-approval-browser.test.mjs && node scripts/shipping-error-retry-browser.test.mjs && node scripts/task-reports-browser.test.mjs",
     "test:app-review-expanded": "npm --prefix backend run build && node scripts/run-app-review.mjs --expanded",
     "test:cash-schedule-required": "npm --prefix backend run build && node --test scripts/cash-schedule.test.mjs scripts/opening-cash-schedule.test.mjs scripts/accounting-opening.test.mjs scripts/cash-plan.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/opening-cash-schedule-browser.test.mjs",
-    "test:cash-plan-layout": "npm --prefix backend run build && node --test scripts/cash-plan.test.mjs && node scripts/cash-plan-layout-browser.test.mjs && node scripts/account-balance-chart-browser.test.mjs && node scripts/cash-plan-browser.test.mjs"
+    "test:cash-plan-layout": "npm --prefix backend run build && node --test scripts/cash-plan.test.mjs && node scripts/cash-plan-layout-browser.test.mjs && node scripts/account-balance-chart-browser.test.mjs && node scripts/cash-plan-browser.test.mjs",
+    "test:invoice-settlement-dates": "npm --prefix backend run build && node --test scripts/invoice-cash-schedule.test.mjs scripts/railway-schema-preflight.test.mjs scripts/invoice-bank-receivables.test.mjs scripts/invoice-cancellation-approval.test.mjs && node scripts/invoice-editor-browser.test.mjs --schedule-only"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

@@ -3251,6 +3251,7 @@ enum InvoicePaymentKind {
 
 // Immutable issuance snapshot. Corrections and settlements are appended in later phases.
 model Invoice {
+  cashScheduleEvents InvoiceCashScheduleEvent[]
   bankAccountId String?
   bankAccountId2 String?
   bankAccountId3 String?
@@ -4267,4 +4268,19 @@ model OpeningCashScheduleEvent {
  openingItem AccountingOpeningItem @relation(fields:[openingItemId,orgId],references:[id,orgId],onDelete:Restrict)
  @@unique([openingItemId,revision])
  @@unique([orgId,clientKey])
+}
+
+model InvoiceCashScheduleEvent {
+ id String @id @default(uuid())
+ orgId Int
+ invoiceId String?
+ sourceId String
+ revision Int
+ scheduledDate String
+ actorId Int?
+ origin String
+ createdAt DateTime @default(now())
+ invoice Invoice? @relation(fields:[invoiceId,orgId],references:[id,sellerOrgId],onDelete:Restrict)
+ @@unique([sourceId,revision])
+ @@index([invoiceId,orgId])
 }

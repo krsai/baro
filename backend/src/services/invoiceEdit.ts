@@ -12,7 +12,7 @@ import {orderInvoiceAccounting} from './invoiceAccounting';
 import {buildInvoiceSource} from './invoiceSource';
 import {invoiceSettlement,invoiceFamily} from './invoiceSettlement';
 
-export const invoiceEditRevision=(row:any)=>editRevision([row.id,row.status,row.snapshot]);
+export const invoiceEditRevision=(row:any)=>editRevision([row.id,row.status,row.snapshot,row.cashScheduleEvents?.[0]?.revision||0]);
 const fail=(code:string):never=>{throw createHttpError(409,code);};
 export async function invoiceReceivedTotals(db:any,orgId:number,id:string){
  return db.$queryRawUnsafe(`SELECT "currencyCode",sum(amount)::text AS amount FROM (
@@ -42,7 +42,7 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
   if(!employee)fail('ACTIVE_EMPLOYEE_REQUIRED');
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   await tx.$queryRawUnsafe('SELECT id FROM "Invoice" WHERE id=$1 AND "sellerOrgId"=$2 FOR UPDATE',id,orgId);
-  const original=await tx.invoice.findFirst({where:{id,sellerOrgId:orgId},include:{orders:true,lines:true,generalLines:true}});
+  const original=await tx.invoice.findFirst({where:{id,sellerOrgId:orgId},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1},orders:true,lines:true,generalLines:true}});
   if(!original)throw createHttpError(404,'INVOICE_NOT_FOUND');
   const receipts=await tx.$queryRawUnsafe('SELECT * FROM "InvoiceEditEvent" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,requestKey);
   if(receipts.length){if(receipts[0].invoiceId!==id||receipts[0].requestHash!==requestHash)fail('INVOICE_EDIT_RETRY_MISMATCH');return {id,editRevision:invoiceEditRevision(original)};}
@@ -101,8 +101,8 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
     }
    }
   }
-  const after=await tx.invoice.findUnique({where:{id},include:{orders:true,lines:true,generalLines:true}});
+  const after=await tx.invoice.findUnique({where:{id},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1},orders:true,lines:true,generalLines:true}});
   await tx.$executeRawUnsafe('UPDATE "InvoiceEditEvent" SET "afterSnapshot"=$2::jsonb WHERE id=$1',eventId,JSON.stringify(after));
-  return {id,editRevision:invoiceEditRevision(updated)};
+  return {id,editRevision:invoiceEditRevision(after)};
  });
 }

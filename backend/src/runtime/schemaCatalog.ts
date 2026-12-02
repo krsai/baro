@@ -7,6 +7,8 @@ export const STARTUP_REQUIRED_MIGRATION_STATE_KEYS = [
 ] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_COLUMNS = [
+ {tableName:"InvoiceCashScheduleEvent",columnName:"scheduledDate"},
+ {tableName:"InvoiceCashScheduleEvent",columnName:"invoiceId"},
  {tableName:"InvoiceOrder",columnName:"billingComplete"},
  {tableName:"OpeningCashScheduleEvent",columnName:"scheduledDate"},
  {tableName:"OpeningCashScheduleEvent",columnName:"revision"},
@@ -399,6 +401,7 @@ export const STARTUP_FORBIDDEN_RUNTIME_COLUMNS = [
 export const STARTUP_FORBIDDEN_RUNTIME_TABLES = ["OrgMembership"] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = [
+ "InvoiceCashScheduleEvent_guard","Invoice_cash_schedule_sync","Invoice_cash_schedule_detach","InvoiceCashScheduleEvent_record_usage_track","InvoiceCashScheduleEvent_invoice_fkey","InvoiceCashScheduleEvent_actor_fkey",
  "InvoiceOrder_billing_completion_guard",
  "OpeningCashScheduleEvent_record_usage_track","OpeningCashScheduleEvent_guard","baro_opening_cash_schedule_guard","OpeningCashScheduleEvent_opening_fkey","OpeningCashScheduleEvent_actor_fkey",
  'FreightQuotation_record_usage_track','FreightQuotationParty_record_usage_track','FreightQuotationEvent_record_usage_track','FreightQuotation_actor_scope_fkey','FreightQuotation_editor_scope_fkey','FreightQuotation_job_scope_fkey','FreightQuotation_preserve','FreightQuotationParty_preserve','FreightQuotationEvent_preserve','baro_quotation_guard',

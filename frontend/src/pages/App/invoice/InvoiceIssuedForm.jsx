@@ -10,9 +10,11 @@ import {formatInvoiceMoney} from '../../../utils/invoiceItemGrid.mjs';
 import {invoiceUi} from '../../../constants/invoiceUi';
 import {invoiceDocumentText} from '../../../constants/invoiceDocument';
 import {invoiceDetailText} from '../../../constants/invoiceDetail';
+import {cashScheduleText} from '../../../constants/cashSchedule';
 
 export default function InvoiceIssuedForm({invoice,languageCode}){
-  return <><InvoiceIssuedDocument invoice={invoice} languageCode={languageCode}/><RemarkTranslations kind="INVOICE" id={invoice.id} sourceText={invoice.snapshot?.fields?.notes} languageCode={languageCode}/></>;
+  const schedule=invoice.expectedCollectionDate??invoice.snapshot?.fields?.expectedCollectionDate;
+  return <>{schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode}/><RemarkTranslations kind="INVOICE" id={invoice.id} sourceText={invoice.snapshot?.fields?.notes} languageCode={languageCode}/></>;
 }
 function InvoiceIssuedDocument({invoice,languageCode}){
   if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode}/>;

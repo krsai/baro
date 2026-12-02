@@ -80,7 +80,8 @@ ALTER TABLE "SalaryItemRate" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN
 ALTER TABLE "CustomerSalesPrice" ADD COLUMN IF NOT EXISTS "salesPriceListId" integer;
 ALTER TABLE "CustomerSalesPriceList" ADD COLUMN IF NOT EXISTS "manufacturerOrgId" integer, ADD COLUMN IF NOT EXISTS "brandOrgId" integer;
 ALTER TABLE "InvoiceLine" ADD COLUMN IF NOT EXISTS "priceId" integer;
-ALTER TABLE "Invoice" ADD COLUMN IF NOT EXISTS "buyerOrgId" integer;
+ALTER TABLE "Invoice" ADD COLUMN IF NOT EXISTS "buyerOrgId" integer, ADD COLUMN IF NOT EXISTS "rootInvoiceId" text;
+ALTER TABLE "InvoiceOrder" ADD COLUMN IF NOT EXISTS "workOrderId" integer;
 CREATE TABLE IF NOT EXISTS "SalarySystemVersion"(id integer PRIMARY KEY,"orgId" integer,"factoryId" integer,snapshot jsonb);`;
       await db.exec(options.input.replace('-- Ordinary records are unused-only.',baseline+'\n-- Ordinary records are unused-only.'));
       if(options.input===entityMigration.migrationSql())assert.deepEqual(await missingSchema({$queryRawUnsafe:async sql=>(await db.query(sql)).rows}),[]);

@@ -1,3 +1,4 @@
+import {invoiceCollectionDate} from './invoiceCashSchedule';
 import {requiredCashScheduleDate} from './cashSchedule';
 import {companyBranding} from './companyBranding';
 import {invoiceCurrencyAmount} from './invoiceCurrencies';
@@ -429,7 +430,7 @@ export async function createInvoiceRevisionDraft(db: any, sellerOrgId: number, a
       if (retried.revisionOfInvoiceId !== invoiceId || retried.revisionReason !== revisionReason) fail("INVOICE_REVISION_RETRY_MISMATCH");
       return retried;
     }
-    const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, sellerOrgId }, include: { openingAdjustments:{where:{voidedAt:null},select:{id:true}}, orders: true, lines: true } });
+    const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, sellerOrgId }, include: { cashScheduleEvents:{orderBy:{revision:'desc'},take:1},openingAdjustments:{where:{voidedAt:null},select:{id:true}}, orders: true, lines: true } });
     if (!invoice) throw createHttpError(404, "INVOICE_NOT_FOUND");
     if (invoice.openingAdjustments?.length) throw createHttpError(409,"OPENING_SOURCE_LOCKED");
     if (invoice.status !== "ISSUED") fail("INVOICE_REVISION_SOURCE_INVALID");
@@ -456,6 +457,7 @@ export async function createInvoiceRevisionDraft(db: any, sellerOrgId: number, a
       lines: invoice.lines.map((line: any) => ({ key: line.lineKey, quantity: String(line.quantity), unitPriceOverride: String(line.unitPrice), remark: line.remark || "",
         adjustmentReason: line.adjustmentReason || "", hsCode: line.hsCode || "", origin: line.origin || "" })),
     };
+    content.fields.expectedCollectionDate=invoiceCollectionDate(invoice)||'';
     const draft = await tx.invoiceDraft.create({ data: { ...invoiceBankLinks(content.fields),sellerOrgId, buyerOrgId: invoice.buyerOrgId, clientKey,
       content, createdBy: actor, updatedBy: actor, revisionOfInvoiceId: invoice.id, revisionReason } });
     if (invoice.orders.length) await tx.invoiceDraftOrder.createMany({ data: invoice.orders.map((row: any) => ({ draftId: draft.id,

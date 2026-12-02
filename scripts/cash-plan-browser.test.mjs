@@ -30,7 +30,7 @@ try{
   assert.equal(await page.locator('[data-section-header]').count(),4);
   assert.equal(await page.locator('[data-section-header] .MuiTypography-caption').count(),0,'four widgets have no subtitles');
   assert.equal(await plan.locator('table').count(),0,'cash plan contains no repeated schedule list');
-  if(width>=1440){const a=await charts.boundingBox(),b=await plan.boundingBox(),top=await page.getByTestId('account-overview-top').boundingBox();assert.ok(Math.abs(a.y-b.y)<2);assert.ok(Math.abs(a.height-b.height)<2,'bottom cards share their height');assert.ok(a.height<top.height,'bottom row does not inherit the account table height');}
+  if(width>=1440){const a=await charts.boundingBox(),b=await plan.boundingBox(),top=await page.getByTestId('account-overview-top').boundingBox();assert.ok(Math.abs(a.y-b.y)<2);assert.ok(Math.abs(a.height-b.height)<2,'bottom cards share their height');assert.ok(a.height>=460,'bottom widgets retain a generous height');assert.ok(Math.abs(a.height-top.height)<2,'widget rows have matching heights');}
   assert.equal(await charts.getByRole('switch').count(),0);
   const before=await charts.boundingBox(),readsBefore=await page.evaluate(()=>window.calls);
   for(const kind of ['IN','OUT']){
