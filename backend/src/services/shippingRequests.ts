@@ -1,4 +1,5 @@
 import {confirmedHandover} from './confirmedHandover';
+import {assertShippingIncoterms} from './shippingIncoterms';
 import {hasNamedOriginPickup,inheritRouteStops,parseRouteStops} from './shippingRouteStops';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingChargeLines} from './shippingChargeLines';
@@ -99,6 +100,7 @@ export async function submitShippingRequest(db:any,orgId:number,actorId:number,i
   const key=`shipping:${orgId}:${input.clientKey}`;
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE "orgId"=$1 AND "clientKey"=$2',input.forwarderOrgId,key))[0];
   if(previous){if(previous.requestHash!==digest||previous.requesterOrgId!==orgId)fail('SHIPPING_CHANGED',409);return projection(previous);}
+  assertShippingIncoterms(value.mode,value.data.incoterms);
   assertShippingEnglishData(value.data);
   // Resolve the forwarder's own local customer by explicit company connections.
   // Never infer identity from names or copy the sender's foreign IDs.
@@ -127,6 +129,7 @@ export async function actOnShippingRequest(db:any,orgId:number,actorId:number,id
    updated=await tx.$queryRawUnsafe('UPDATE "FreightJob" SET "sharedSnapshot"=$1::jsonb,"updatedByEmployeeId"=$2,version=version+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$3 RETURNING *',JSON.stringify(snapshot),actorId,id);
   }else if(input.action==='EDIT'&&row.receiptStatus==='PENDING'){
    const value=requestFields({mode:input.mode,data:{...input.data,workScope:inheritRouteStops(input.data?.workScope,row.data.workScope)}});
+   assertShippingIncoterms(value.mode,value.data.incoterms);
    assertShippingEnglishData(value.data,row.data);
    validateOogTransition(value.data,row.data);
    await validateShippingPorts(tx,value.data,row.data);

@@ -10,6 +10,27 @@ const {createHumanTextCaseInput}=require('../backend/dist/middleware/humanTextCa
 const {defaultTextAcronyms}=require('../backend/dist/utils/textAcronyms');
 const {setTextAcronyms,setProtectedTextCodes,titleCaseWords}=require('../backend/dist/utils/humanTextCase');
 
+test('shipping party dictionary migration adds missing entries once and preserves custom entries and audits',async()=>{
+ const f=await changeApprovalFixture(),db=f.db;
+ try{
+  for(const acronym of ['SHPR','CNEE','NOTIFY'])assert.ok(defaultTextAcronyms.some(row=>row.acronym===acronym));
+  const original={revision:4,meaningLanguagesVersion:1,entries:[{acronym:'SHPR',expansion:'Custom Shipper',meaningKo:'사용자 원문'},{acronym:'ZZ',expansion:'',meaning:'Keep'}]};
+  await db.systemSetting.create({data:{key:'TEXT_ACRONYMS:1',value:original}});
+  const sql=readFileSync('backend/prisma/migrations/20261202070000_shipping_party_acronyms/migration.sql','utf8');
+  await f.pg.exec(sql);await f.pg.exec(sql);
+  const row=await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS:1'}});
+  assert.equal(row.value.revision,5);
+  assert.deepEqual(row.value.entries.slice(0,2),original.entries);
+  assert.deepEqual(row.value.entries.map(entry=>entry.acronym).sort(),['CNEE','NOTIFY','SHPR','ZZ']);
+  const audit=await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS_AUDIT:shipping-parties-v1'}});
+  assert.deepEqual(audit.value.before,original);assert.deepEqual(audit.value.after,row.value);
+  const edited={...row.value,revision:6,entries:row.value.entries.filter(entry=>entry.acronym!=='NOTIFY')};
+  await db.systemSetting.update({where:{key:'TEXT_ACRONYMS:1'},data:{value:edited}});
+  await f.pg.exec(sql);
+  assert.deepEqual((await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS:1'}})).value,edited,'A later explicit removal is not undone');
+ }finally{await f.close();}
+});
+
 test('dictionary revisions, exact mixed spelling, empty expansions, audit, retry and rollback use Railway-compatible transactions',async()=>{
  const f=await changeApprovalFixture(),db=f.db;
  try{

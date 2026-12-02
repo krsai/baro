@@ -1,4 +1,5 @@
 import {requestedRoute} from './requestedRoute';
+import {assertShippingIncoterms} from './shippingIncoterms';
 import {inheritRouteStops,stopsFitRoute} from './shippingRouteStops';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
@@ -146,7 +147,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  for(const role of ['shipper','consignee','notify'])if(data[role+'Party'])data[role]=[data[role+'Party'].name,data[role+'Party'].address,data[role+'Party'].contactName,data[role+'Party'].phone,data[role+'Party'].email].filter(Boolean).join('\n');
  return {customerId,masterId,mode,service:member(input.service||'GENERAL',['GENERAL','EXPRESS']),houseStatus,houseNumber,status:member(input.status||'DRAFT',['DRAFT','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED']),data};
 }
-export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof typeof tables,input:any,id?:string){
+export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof typeof tables,input:any,id?:string,requireIncoterms=false){
  if(!tables[type])fail('FREIGHT_NOT_FOUND',404);await freightActor(db,orgId,actorId);
  return retryEditTransaction(db,async(tx:any)=>{
   await freightActor(tx,orgId,actorId);const clientKey=key(input.clientKey),requestHash=hash({id:id||null,input});
@@ -159,6 +160,7 @@ export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof 
    if(prior[0]?.after?.requestHash===requestHash)return prior[0].after;
    fail('FREIGHT_CHANGED',409);
   }
+  if(requireIncoterms)assertShippingIncoterms(input.mode,input.data?.incoterms);
   const value=await normalize(tx,orgId,type,input,before?.data,actorId);
   // Operational task history is written only by the dedicated revisioned flow.
   if(type==='jobs'&&before?.data?.operations)value.data.operations=before.data.operations;

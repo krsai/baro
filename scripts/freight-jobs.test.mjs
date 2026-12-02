@@ -14,18 +14,19 @@ test('job registration validates scoped parties, preserves cargo details and sta
   const operator=await db.employee.create({data:{orgId:org,name:'Dispatcher',gradeId:s.people.admin.gradeId,status:'ACTIVE',orgRole:'OPERATOR'}});
   let options;await routes.get('/freight/transport-jobs/options')({},{json:value=>{options=value;}});assert.equal(options.forwarder.id,org);assert.ok(options.employees.some(row=>row.id===operator.id));assert.equal(options.employees.length,await db.employee.count({where:{orgId:org,status:'ACTIVE',orgRole:'OPERATOR'}}));
   const receiver=await db.organization.create({data:{name:'Receiver',type:'BRAND',ownerOrgId:org}});
-  const body={clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',status:'DELIVERED',data:{customerRole:'shipper',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},exportCustoms:'OUR_SCOPE',importCustoms:'NOT_OUR_SCOPE',billTo:'Destination forwarder',shipperId:s.vendor.id,consigneeId:receiver.id,shipmentType:'FCL',incoterms:'FOB Hai Phong',cargo:'Garments',quantity:'20',weightKg:'250.5',cbm:'4.25',containerType:'40HC',containerCount:'2',pickupRequired:true,pickupAddress:'Separate warehouse',dangerousGoods:true,dangerousGoodsDetails:'UN 1993'}};
+  const body={clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',status:'DELIVERED',data:{customerRole:'shipper',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},exportCustoms:'OUR_SCOPE',importCustoms:'NOT_OUR_SCOPE',billTo:'Destination forwarder',shipperId:s.vendor.id,consigneeId:receiver.id,shipmentType:'FCL',incoterms:'FOB',incotermsPlace:'Hai Phong',cargo:'Garments',quantity:'20',weightKg:'250.5',cbm:'4.25',containerType:'40HC',containerCount:'2',pickupRequired:true,pickupAddress:'Separate warehouse',dangerousGoods:true,dangerousGoodsDetails:'UN 1993'}};
   await assert.rejects(create({...body,data:{...body.data,consigneeId:s.vendor.id}}),/SHIPPING_PARTIES_OVERLAP/);
   await assert.rejects(create({...body,data:{...body.data,shipperId:null}}),/FREIGHT_PARTIES_REQUIRED/);
   await assert.rejects(create({...body,data:{...body.data,consigneeId:s.other.id}}),/FREIGHT_PARTY_SCOPE/);
-  await assert.rejects(create({...body,data:{...body.data,shipmentType:'AIR'}}),/FREIGHT_INVALID_INPUT/);
+  await assert.rejects(create({...body,data:{...body.data,incoterms:'CIP',shipmentType:'AIR'}}),/FREIGHT_INVALID_INPUT/);
   await assert.rejects(create({...body,data:{...body.data,workScope:null}}),/FREIGHT_SCOPE_REQUIRED/);
   await assert.rejects(create({...body,data:{...body.data,customerRole:'notify'}}),/FREIGHT_CUSTOMER_ROLE/);
   await assert.rejects(create({...body,data:{...body.data,workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'}}}),/FREIGHT_PICKUP_REQUIRED/);
   await assert.rejects(create({...body,data:{...body.data,pickupAddress:''}}),/FREIGHT_PICKUP_REQUIRED/);
   await assert.rejects(create({...body,data:{...body.data,pickupPartyId:s.other.id}}),/FREIGHT_PARTY_SCOPE/);
   await assert.rejects(create({...body,data:{...body.data,exportCustoms:'INVALID'}}),/FREIGHT_INVALID_INPUT/);
-  const saved=await create(body);assert.equal(saved.data.exportCustoms,'OUR_SCOPE');assert.equal(saved.data.importCustoms,'NOT_OUR_SCOPE');assert.deepEqual(saved.data.workScope,body.data.workScope);assert.equal(saved.data.billTo,'Destination forwarder');assert.equal(saved.data.incoterms,'FOB Hai Phong');assert.equal(saved.status,'DRAFT');assert.equal(saved.data.shipperParty.id,s.vendor.id);assert.equal(saved.data.pickupAddress,'Separate warehouse');assert.equal(saved.data.cbm,'4.25');assert.equal(saved.data.containerCount,'2');assert.equal(saved.data.dangerousGoods,true);assert.equal((await jobDetail(db,org,actor,saved.id)).bills.length,0);
+  for(const incoterms of ['', 'UNKNOWN'])await assert.rejects(create({...body,clientKey:randomUUID(),data:{...body.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
+  const saved=await create(body);assert.equal(saved.data.exportCustoms,'OUR_SCOPE');assert.equal(saved.data.importCustoms,'NOT_OUR_SCOPE');assert.deepEqual(saved.data.workScope,body.data.workScope);assert.equal(saved.data.billTo,'Destination forwarder');assert.equal(saved.data.incoterms,'FOB');assert.equal(saved.status,'DRAFT');assert.equal(saved.data.shipperParty.id,s.vendor.id);assert.equal(saved.data.pickupAddress,'Separate warehouse');assert.equal(saved.data.cbm,'4.25');assert.equal(saved.data.containerCount,'2');assert.equal(saved.data.dangerousGoods,true);assert.equal((await jobDetail(db,org,actor,saved.id)).bills.length,0);
   assert.equal((await create(body)).id,saved.id,'retry does not create another job');
 
   await assert.rejects(create({...body,clientKey:randomUUID(),data:{...body.data,customerRole:'consignee',consigneeId:receiver.id}}),/FREIGHT_CUSTOMER_ROLE/);
@@ -45,9 +46,9 @@ test('job registration validates scoped parties, preserves cargo details and sta
   assert.equal(document.snapshot.source.data.consignee,same.data.consignee);
   assert.equal(document.snapshot.source.data.notify,same.data.consignee);
   await assert.rejects(create({...body,clientKey:randomUUID(),data:{...body.data,notifySameAsConsignee:true,consigneeId:s.other.id}}),/FREIGHT_PARTY_SCOPE/);
-  await assert.rejects(create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,shipmentType:'ROAD',workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_DOOR'}}}),/FREIGHT_INVALID_INPUT/);
-  const express=await create({...body,clientKey:randomUUID(),mode:'AIR',service:'EXPRESS',data:{...body.data,shipmentType:'AIR'}});assert.equal(express.mode,'AIR');assert.equal(express.service,'EXPRESS');
-  const road=await create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,shipmentType:'ROAD',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});assert.equal(road.mode,'ROAD');
+  await assert.rejects(create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,incoterms:'CIP',shipmentType:'ROAD',workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_DOOR'}}}),/FREIGHT_INVALID_INPUT/);
+  const express=await create({...body,clientKey:randomUUID(),mode:'AIR',service:'EXPRESS',data:{...body.data,incoterms:'CIP',shipmentType:'AIR'}});assert.equal(express.mode,'AIR');assert.equal(express.service,'EXPRESS');
+  const road=await create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,incoterms:'CIP',shipmentType:'ROAD',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});assert.equal(road.mode,'ROAD');
  }finally{await f.close();}
 });
 test('SR jobs allow standalone House bills with optional scoped Master links and protected history',async()=>{

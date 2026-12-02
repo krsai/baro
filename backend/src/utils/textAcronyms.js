@@ -1,5 +1,6 @@
 // Shared baseline; SYSTEM settings replace this list after the first save.
 export const defaultTextAcronyms=[
+  {acronym:'NOTIFY',expansion:'Notify Party',meaning:'착하 통지처',meaningKo:'착하 통지처',meaningEn:'Notify Party',meaningVi:'Bên Nhận Thông Báo'},
   {
     "acronym": "CI",
     "expansion": "Commercial Invoice",

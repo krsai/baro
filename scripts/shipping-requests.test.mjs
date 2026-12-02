@@ -23,8 +23,10 @@ test('one owner job from submission through receipt; actual Prisma types, privac
    {id:'pack',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',after:'ORIGIN_DOOR',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'},
    {id:'cfs',kind:'CFS',place:'Incheon CFS',after:'ORIGIN_DOOR'}
   ];
-  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{shipmentType:'FCL',origin:'Sungwon Factory, Korea',destination:'Hanoi Factory, Vietnam',shipper:'SUNGWON INDUSTRY',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}};
+  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{incoterms:'CIP',shipmentType:'FCL',origin:'Sungwon Factory, Korea',destination:'Hanoi Factory, Vietnam',shipper:'SUNGWON INDUSTRY',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}};
   await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,origin:'한글 주소'}}),/SHIPPING_ENGLISH_REQUIRED/);
+  for(const incoterms of ['', 'UNKNOWN'])await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
+  await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),mode:'AIR',data:{...input.data,shipmentType:'AIR',incoterms:'FOB'}}),/SHIPPING_INCOTERMS_REQUIRED/);
   const sent=await submitShippingRequest(db,customerOrg,employee,input);
   assert.equal(sent.ownerOrgId,forwarder);assert.equal(sent.receiptStatus,'PENDING');
   assert.equal((await submitShippingRequest(db,customerOrg,employee,input)).id,sent.id);

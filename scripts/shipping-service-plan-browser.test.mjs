@@ -18,7 +18,7 @@ try{
   if(process.argv.includes('--review-only')&&(theme!=='standard'||lang!=='ko'))continue;
   const page=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1440,height:1100}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},showNotification(){}});'}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},showNotification(message){window.notices=[...(window.notices||[]),message];}});'}));
   await page.route('**/text-acronyms*',r=>r.fulfill({json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:90000});
   const panel=page.getByTestId('freight-route-scope');await panel.waitFor();
@@ -27,16 +27,17 @@ try{
   const chooseTerm=async code=>{
    await terms.click();
    await page.getByRole('option',{name:code,exact:true}).click();
+   await page.locator('.MuiMenu-root').waitFor({state:'detached'});
   };
   const leg=panel.locator('[data-main-carriage]');
   const checkFreight=async(mode,scope,payer)=>{
    assert.equal(await leg.getAttribute('data-main-carriage'),mode);
-   const settlement=leg.locator('[data-settlement-scope]'),freight=leg.locator('[data-freight-payer]');
-   assert.equal(await settlement.getAttribute('data-settlement-scope'),scope);
+   const freight=leg.locator('[data-freight-payer]');
+   assert.equal(await leg.locator('[data-settlement-scope], [data-confirmed-settlement], [data-internal-settlement]').count(),0);
    assert.equal(await freight.getAttribute('data-freight-payer'),payer);
-   assert.ok(await settlement.isVisible()&&await freight.isVisible());
+   assert.ok(await freight.isVisible());
    const partyNames={ko:{SELLER:/매도인|판매자/,BUYER:/매수인|구매자/},en:{SELLER:/seller/i,BUYER:/buyer/i},vi:{SELLER:/bán/i,BUYER:/mua/i}};
-   if(payer!=='UNCONFIRMED')assert.match(await freight.innerText(),partyNames[lang][payer]);
+   if(payer!=='REQUIRED')assert.match(await freight.innerText(),partyNames[lang][payer]);
    const carriage=panel.locator('[data-main-carriage-card]');
    assert.equal(await carriage.count(),1);
    const card=await carriage.boundingBox();
@@ -83,7 +84,19 @@ try{
    assert.ok(Math.max(...addresses)-Math.min(...addresses)<=2,'Address rows are not aligned');
   };
   await checkAlignment();
-  await checkFreight('SEA','INCLUDED','UNCONFIRMED');
+  const termsRequired=await terms.evaluate(el=>el.closest('.MuiFormControl-root').querySelector('input').required);
+  assert.equal(termsRequired,true);
+  const heading=terms.locator('xpath=ancestor::*[@data-section-heading]');
+  assert.equal(await heading.count(),1);
+  if(!touch){const h=await heading.boundingBox(),b=await terms.boundingBox();assert.ok(b.y<h.y+h.height&&b.y+b.height>h.y);}
+  for(const title of await panel.locator('[data-card-title]').all())assert.equal(await title.evaluate(el=>getComputedStyle(el).textAlign),'center');
+  for(const text of await panel.locator('[data-card-title], [data-card-address], [data-freight-payer]').all())assert.equal(await text.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
+  await checkFreight('SEA','INCLUDED','REQUIRED');
+  const saveButton=page.getByRole('button',{name:lang==='ko'?'\uC800\uC7A5':lang==='vi'?'L\u01b0u':'Save',exact:true});
+  await page.locator('[data-sr-cargo-summary] input').first().fill('Required Incoterms Check');
+  await saveButton.click();
+  assert.equal(await page.evaluate(()=>window.saved),undefined,'Missing Incoterms must block submission');
+  await page.waitForFunction(()=>window.notices?.some(message=>message.includes('Incoterms')));
   const activate=async control=>{
    await control.scrollIntoViewIfNeeded();
    await control.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
@@ -91,6 +104,7 @@ try{
   };
   if(!process.argv.includes('--cards-only')){
   await chooseTerm('FOB');
+  assert.equal(await saveButton.isEnabled(),true,'Choosing a valid Incoterm enables the valid draft');
   await checkFreight('SEA','INCLUDED','BUYER');
   await panel.getByRole('slider').first().press('ArrowLeft');
   await panel.getByRole('slider').last().press('ArrowLeft');
@@ -200,7 +214,7 @@ try{
    await changeMode('FCL');
    await checkFreight('SEA','INCLUDED','SELLER');
    await changeMode('AIR');
-   await checkFreight('AIR','INCLUDED','UNCONFIRMED');
+   await checkFreight('AIR','INCLUDED','REQUIRED');
    await checkAlignment();
    await chooseTerm('CIP');
    await checkFreight('AIR','INCLUDED','SELLER');

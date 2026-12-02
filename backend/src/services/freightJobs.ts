@@ -129,7 +129,7 @@ export function registerJobRoutes(app:any,db:any,access:any){
   if(!req.body.data.workScope)fail('FREIGHT_SCOPE_REQUIRED');
   req.body={...req.body,data:{...req.body.data,customerRole:role}};
   // Registration receives the job; progress is owned by operational workflows.
-  return saveFreight(db,orgId,actorId,'jobs',{...req.body,status:previous?.status??'DRAFT',masterId:previous?.masterId??null,houseStatus:previous?.houseStatus??'NONE',houseNumber:previous?.houseNumber??null},req.params.id);
+  return saveFreight(db,orgId,actorId,'jobs',{...req.body,status:previous?.status??'DRAFT',masterId:previous?.masterId??null,houseStatus:previous?.houseStatus??'NONE',houseNumber:previous?.houseNumber??null},req.params.id,true);
  };
  route('post','',save);route('put','/:id',save);
  // Legacy documentSetup remains readable for old records; new composition writes are retired.

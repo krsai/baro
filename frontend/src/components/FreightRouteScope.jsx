@@ -111,7 +111,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      const included=active(index),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
      const optionalOrigin=node==='ORIGIN_DOOR'&&hasNamedOriginPickup(value);
      const detail=details[node]||{},entered=optionalOrigin&&!locations[node]?false:completed[node]??Boolean(locations[node]);
-     const info=[detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n');
+     const info=[label(node),detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n');
      const secondary=locations[node]||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
      const mobileSecondary=locations[node]||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');
      return <Stack key={node} data-route-card={node} sx={{minWidth:0,border:1,borderColor:included?'primary.main':'divider',borderRadius:1.5,bgcolor:'background.paper',overflow:'hidden'}}>
@@ -119,15 +119,15 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
        <Box component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={entered}
         aria-label={onNodeClick?label(node):undefined} tabIndex={!onNodeClick&&info?0:undefined}
         disabled={onNodeClick?(!edits||!included):undefined} onClick={onNodeClick?()=>onNodeClick(node):undefined}
-        sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'18px minmax(0,1fr)'},gridTemplateRows:{xs:'16px 2.6em auto',sm:'2.6em auto',md:'1.5em auto'},fontSize:'0.75rem',columnGap:.75,rowGap:.375,alignContent:'start',alignItems:'start',justifyItems:'start',px:{xs:.625,sm:1.25},py:1,flex:1,minWidth:0,textAlign:'left',opacity:included?1:.56,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main',outlineOffset:-2}}}>
-        <Icon sx={{gridColumn:1,gridRow:1,fontSize:{xs:16,sm:18},color:included?'primary.main':'text.secondary'}}/>
-        <Typography data-card-title variant="caption" fontWeight={650} sx={{gridColumn:{xs:1,sm:2},gridRow:{xs:2,sm:1},lineHeight:1.3,wordBreak:'keep-all',overflowWrap:'break-word',display:'-webkit-box',WebkitBoxOrient:'vertical',WebkitLineClamp:{xs:2,md:1},overflow:'hidden'}}>
+        sx={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'1.5em auto',fontSize:'0.75rem',rowGap:.5,alignContent:'start',px:{xs:.625,sm:1.25},py:1,flex:1,minWidth:0,textAlign:'center',opacity:included?1:.56,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main',outlineOffset:-2}}}>
+        <Icon aria-hidden="true" sx={{position:'absolute',right:4,bottom:0,fontSize:48,opacity:.07,color:'primary.main',pointerEvents:'none'}}/>
+        <Typography data-card-title noWrap variant="caption" fontWeight={650} sx={{gridColumn:1,gridRow:1,lineHeight:1.5,minWidth:0,textAlign:'center'}}>
          <Box component="span" sx={{display:{xs:'none',sm:'inline'}}}>{label(node)}</Box><Box component="span" sx={{display:{xs:'inline',sm:'none'}}}>{compact[nodeLabelKey(node)]}</Box>
         </Typography>
-        <Typography data-card-address variant="caption" color="text.secondary" sx={{gridColumn:{xs:1,sm:2},gridRow:{xs:3,sm:2},lineHeight:1.35,wordBreak:'keep-all',overflowWrap:'anywhere',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}}>
+        <Typography data-card-address noWrap variant="caption" color="text.secondary" sx={{gridColumn:1,gridRow:2,lineHeight:1.5,minWidth:0,textAlign:'center'}}>
          <Box component="span" sx={{display:{xs:'none',sm:'inline'}}}>{secondary}</Box><Box component="span" sx={{display:{xs:'inline',sm:'none'}}}>{mobileSecondary}</Box>
         </Typography>
-        {entered&&included&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{gridColumn:1,gridRow:2,display:{xs:'none',sm:'block'},fontSize:13,justifySelf:'center'}}/>}
+        {entered&&included&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{position:'absolute',top:3,right:3,fontSize:11}}/>}
        </Box>
       </Tooltip>
      </Stack>;
