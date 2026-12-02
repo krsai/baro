@@ -69,7 +69,10 @@ async function source(db:any,orgId:number,input:any,lock=false):Promise<any>{
   if(typeof origin.entryId!=='string'||typeof origin.revision!=='string'||!current.costs.some((cost:any)=>cost.id===origin.itemId))fail('CHANGE_SOURCE_CHANGED');
   if(lock)await db.$queryRawUnsafe('SELECT id FROM "BankLedgerEntry" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',origin.entryId,orgId);
   const entry=await db.bankLedgerEntry.findFirst({where:{id:origin.entryId,orgId,voidedAt:null},include:{allocations:true,bankFeeLinks:{include:{fee:true}}}});
-  if(!entry||entry.evidenceType!=='EXPENSE'||ledgerEntryRevision(entry)!==origin.revision||!entry.allocations.some((allocation:any)=>allocation.expenseItemId===origin.itemId))fail('CHANGE_SOURCE_CHANGED');
+  if(!entry)fail('CHANGE_PAYMENT_REPLACED');
+  const documentEntries=entry.documentId?await ledgerDocumentEntries(db,orgId,entry.documentId):null;
+  const revisionMatches=ledgerEntryRevision(entry)===origin.revision||!!documentEntries&&ledgerEntryRevision({...entry,documentEntries})===origin.revision;
+  if(entry.evidenceType!=='EXPENSE'||!revisionMatches||!entry.allocations.some((allocation:any)=>allocation.expenseItemId===origin.itemId))fail('CHANGE_SOURCE_CHANGED');
  }
  if(operation==='UPDATE'&&!current.document?.bankReconciled&&(typeof input.payload?.remark!=='string'||!input.payload.remark.trim()||input.payload.remark.trim().length>500))throw createHttpError(400,'INVALID_EXPENSE_REMARK');
  if(current.document?.bankReconciled){if(operation!=='UPDATE')fail('EXPENSE_ALREADY_RECONCILED');await assertPaidExpenseCorrection(current,input.payload,db);await paidExpenseEntries(db,orgId,current);}

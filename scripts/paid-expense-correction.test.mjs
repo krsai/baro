@@ -77,14 +77,15 @@ test('highest admin code correction follows allocated expense FKs for every part
   const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor.id,currentExpenseInput(s,{remark:'Expense purpose',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'REF',evidenceFile:'receipt.pdf'}}]})));
   const originals=[];
   for(const amount of ['40','60']){
-   const bank={schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-16',direction:'OUT',amount,remark:'Partial payment: balance due later',purpose:'Partial payment',accountingCodeId:codes[0].id,evidenceType:'EXPENSE',expenseRequestId:doc.id,expenseVersion:doc.version,expenseItems:[{itemId:doc.items[0].id,amount}],counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
+   const bank={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-16',direction:'OUT',amount,remark:'Partial payment: balance due later',purpose:'Partial payment',accountingCodeId:codes[0].id,evidenceType:'EXPENSE',expenseRequestId:doc.id,expenseVersion:doc.version,expenseItems:[{itemId:doc.items[0].id,amount}],counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
    const registered=await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:bank.clientKey,payload:bank,clientKey:randomUUID()});
    assert.equal(registered.status,'APPROVED');originals.push(await db.bankLedgerEntry.findUnique({where:{orgId_clientKey:{orgId:org,clientKey:bank.rows[0].clientKey}}}));
   }
   const source=await loadExpenseEditorSource(db,org,'request',String(doc.id));
   const payload={...expenseEditorForm(source),clientKey:randomUUID(),items:expenseEditorForm(source).items.map(i=>({...i,transactionCodeId:codes[1].id}))};
   const {ledgerEntryRevision}=require('../backend/dist/services/bankLedgerEdit');
-  const input={...expenseCodeCorrectionInput(expenseEditorForm(source),doc.items[0].id,codes[1].id,randomUUID(),{entryId:originals[0].id,revision:ledgerEntryRevision(originals[0])}),reason:'Correct accounting code on linked documents',clientKey:randomUUID()};
+  const documentEntries=await require('../backend/dist/services/ledgerDocument').ledgerDocumentEntries(db,org,originals[0].documentId);
+  const input={...expenseCodeCorrectionInput(expenseEditorForm(source),doc.items[0].id,codes[1].id,randomUUID(),{entryId:originals[0].id,revision:ledgerEntryRevision({...originals[0],documentEntries})}),reason:'Correct accounting code on linked documents',clientKey:randomUUID()};
   await assert.rejects(requestChangeApproval(db,org,actor.id,{...input,clientKey:randomUUID(),payload:{...input.payload,ledgerCodeOrigin:{...input.payload.ledgerCodeOrigin,revision:'stale'}}}),/CHANGE_SOURCE_CHANGED/);
   await assert.rejects(requestChangeApproval(db,org,actor.id,{...input,clientKey:randomUUID(),payload:{...input.payload,ledgerCodeOrigin:{...input.payload.ledgerCodeOrigin,itemId:'other-item'}}}),/CHANGE_SOURCE_CHANGED/);
   await f.pg.exec(`CREATE FUNCTION reject_auto_replacement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'AUTO_REPLACEMENT_FAILURE'; END $$; CREATE TRIGGER auto_replacement BEFORE INSERT ON "BankLedgerEntry" FOR EACH ROW EXECUTE FUNCTION reject_auto_replacement();`);
@@ -109,6 +110,9 @@ test('highest admin code correction follows allocated expense FKs for every part
   }
   assert.equal((await requestChangeApproval(db,org,actor.id,input)).id,done.id);
   assert.equal(await db.bankLedgerEntry.count({where:{orgId:org}}),4);
+  const currentForm=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));
+  const replacedInput={...expenseCodeCorrectionInput(currentForm,doc.items[0].id,codes[0].id,randomUUID(),input.payload.ledgerCodeOrigin),reason:'Attempt stale payment correction',clientKey:randomUUID()};
+  await assert.rejects(requestChangeApproval(db,org,actor.id,replacedInput),/CHANGE_PAYMENT_REPLACED/);
   assert.equal((await db.$queryRawUnsafe('SELECT * FROM "PaidExpenseCorrection"')).length,2);
   // A payment spanning two newly different codes has no unique representative.
   // Reject it atomically rather than silently copying the first item's code.
