@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { loadManagementPeriod } from '../factories/factoryManagementStart';
 import { normalizeEmployeePayTypePolicy, isPolicyWorkday } from '../employees/employeePayTypePolicy';
 
-export const AT_SOURCE_POLICY_VERSION = 'completed-factory-month-actual-attendance-v3-definitions';
+export const AT_SOURCE_POLICY_VERSION = 'completed-factory-month-actual-attendance-v4-output-workers';
 export type AtFactoryMonth = { factoryId: number; monthKey: string; startDate: string; endDate: string; sourceRevision?: string };
 export const atFactoryMonthKey = (factoryId: number, monthKey: string) => `${factoryId}:${monthKey}`;
 export const atSourceSignature = (scopes: AtFactoryMonth[]) => JSON.stringify([...scopes].sort((a,b)=>atFactoryMonthKey(a.factoryId,a.monthKey).localeCompare(atFactoryMonthKey(b.factoryId,b.monthKey))));
@@ -58,7 +58,8 @@ export async function loadCompletedAtFactoryMonths(db: any, orgId: number, maxMo
             WHERE sp.id=wr."styleProcessId" AND sp."orgId"=wl."orgId"
           ) definition ON true
           LEFT JOIN LATERAL (
-            SELECT md5(jsonb_build_array(e."orgRole",e.status,e."joinedAt",e."leftAt",e."leaveStartAt",e."leaveEndAt",e."alwaysFullAttendance",e."payrollExcluded",
+            SELECT md5(jsonb_build_array(e."orgRole",e.status,e."joinedAt",e."leftAt",e."leaveStartAt",e."leaveEndAt",e."alwaysFullAttendance",e."payrollExcluded",e."payType",
+              (SELECT r."defaultPayType" FROM "AttrRole" r WHERE r.id=e."roleId" AND r."orgId"=e."orgId"),
               (SELECT jsonb_build_array(v."effectiveMonth",v."alwaysFullAttendance",v."payrollExcluded")
                FROM "EmployeePayrollManagementVersion" v WHERE v."employeeId"=e.id AND v."orgId"=e."orgId" AND v."effectiveMonth"<=LEFT(wl."workDate",7)
                ORDER BY v."effectiveMonth" DESC,v.id DESC LIMIT 1))::text) AS revision

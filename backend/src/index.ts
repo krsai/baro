@@ -4144,10 +4144,12 @@ const buildAtTrainingBucketDraftsFromRawSource = async ({
         status: true,
         alwaysFullAttendance: true,
         payrollExcluded: true,
+        payType: true,
         payrollManagementVersions: payrollManagementInclude,
         role: {
           select: {
             code: true,
+            defaultPayType: true,
           },
         },
       },
@@ -4156,6 +4158,10 @@ const buildAtTrainingBucketDraftsFromRawSource = async ({
       const workerId = toPositiveIntOrNull(worker.id);
       if (workerId === null) return;
       workerManagementById.set(workerId, worker);
+      if (resolveEmployeeEffectivePayType(worker) !== EMPLOYEE_PAY_TYPE.OUTPUT) {
+        workerEligibilityFailureReasonById.set(workerId, "WORKER_PAY_TYPE_NOT_ELIGIBLE");
+        return;
+      }
       if (worker.orgRole !== "WORKER") {
         workerEligibilityFailureReasonById.set(workerId, "WORKER_ORG_ROLE_NOT_ELIGIBLE");
         return;

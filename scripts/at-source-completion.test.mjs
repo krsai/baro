@@ -67,7 +67,8 @@ test('real SQL excludes incomplete factories, current months and foreign organiz
     await sql.exec(`CREATE TABLE "Factory"(id INT PRIMARY KEY,"orgId" INT,"managementStartDate" TEXT);
       CREATE TABLE "WorkLog"(id INT PRIMARY KEY,"orgId" INT,"factoryId" INT,"workDate" TEXT,"coverageEndDate" TEXT,"recordKind" TEXT,"updatedAt" TIMESTAMP DEFAULT NOW());
       CREATE TABLE "WorkRecord"(id INT PRIMARY KEY,"workLogId" INT,quantity INT,"assignmentPlanId" INT,"styleProcessId" INT,"workerId" INT,"updatedAt" TIMESTAMP DEFAULT NOW());
-      CREATE TABLE "Employee"(id INT PRIMARY KEY,"orgId" INT,"orgRole" TEXT,status TEXT,"joinedAt" TIMESTAMP,"leftAt" TIMESTAMP,"leaveStartAt" TIMESTAMP,"leaveEndAt" TIMESTAMP,"alwaysFullAttendance" BOOLEAN,"payrollExcluded" BOOLEAN);
+      CREATE TABLE "Employee"(id INT PRIMARY KEY,"orgId" INT,"orgRole" TEXT,status TEXT,"joinedAt" TIMESTAMP,"leftAt" TIMESTAMP,"leaveStartAt" TIMESTAMP,"leaveEndAt" TIMESTAMP,"alwaysFullAttendance" BOOLEAN,"payrollExcluded" BOOLEAN,"payType" TEXT,"roleId" INT);
+      CREATE TABLE "AttrRole"(id INT PRIMARY KEY,"orgId" INT,"defaultPayType" TEXT);
       CREATE TABLE "EmployeePayrollManagementVersion"(id INT PRIMARY KEY,"orgId" INT,"employeeId" INT,"effectiveMonth" TEXT,"alwaysFullAttendance" BOOLEAN,"payrollExcluded" BOOLEAN);
       CREATE TABLE "Style"(id INT PRIMARY KEY,"orgId" INT,"timeBucketSetVersionId" INT);
       CREATE TABLE "StyleProcess"(id INT PRIMARY KEY,"orgId" INT,"styleId" INT,"productionStage" TEXT,"genderScope" TEXT,"ptSeconds" FLOAT,"isActive" BOOLEAN);
@@ -109,6 +110,14 @@ test('real SQL excludes incomplete factories, current months and foreign organiz
     assert.equal(atSourceSignature(changedDerived),atSourceSignature(changedStage),'writing derived AT must not cause endless retraining');
     await sql.exec(`INSERT INTO "Employee"(id,"orgId","orgRole",status,"alwaysFullAttendance","payrollExcluded") VALUES(10,1,'WORKER','ACTIVE',false,false);UPDATE "WorkRecord" SET "workerId"=10 WHERE id=1;`);
     const withWorker=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
+    await sql.exec(`UPDATE "Employee" SET "payType"='OUTPUT_FIXED' WHERE id=10`);
+    const fixedWorker=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
+    assert.notEqual(atSourceSignature(fixedWorker),atSourceSignature(withWorker),'pay type changes must invalidate old training even without work record edits');
+    await sql.exec(`INSERT INTO "AttrRole" VALUES(1,1,'OUTPUT');UPDATE "Employee" SET "payType"=NULL,"roleId"=1 WHERE id=10`);
+    const roleWorker=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
+    await sql.exec(`UPDATE "AttrRole" SET "defaultPayType"='OUTPUT_FIXED' WHERE id=1`);
+    const fixedRoleWorker=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
+    assert.notEqual(atSourceSignature(fixedRoleWorker),atSourceSignature(roleWorker),'inherited pay type changes must invalidate old training');
     await sql.exec(`INSERT INTO "EmployeePayrollManagementVersion" VALUES(1,1,10,'2026-09',false,true)`);
     const excludedWorker=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
     assert.notEqual(atSourceSignature(excludedWorker),atSourceSignature(withWorker),'effective employee management changes must invalidate training');
