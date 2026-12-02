@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {accountingCodeSearchValues} from '../frontend/src/utils/accountingCode.mjs';
+import {accountingCodeSearchValues,accountingCodeGroups} from '../frontend/src/utils/accountingCode.mjs';
 import {normalizeLookupText,resolveLookupOption} from '../frontend/src/utils/expenseLookup.mjs';
 
 test('accounting search includes registered base names in all languages and keeps tax variant IDs distinct',()=>{
@@ -18,4 +18,12 @@ test('accounting search includes registered base names in all languages and keep
  assert.equal(resolveLookupOption(options,'TISV',config),vat);
  assert.equal(resolveLookupOption(options,'방습지',config),null);
  assert.deepEqual(base,{code:'TIS',nameKo:'방습지',nameEn:'Tissue Paper',nameVi:'Giấy Lót'});
+});
+
+test('accounting categories use linked industries, preserve multiple memberships and handle legacy/unclassified codes',()=>{
+ const air={id:10,nameKo:'??',nameEn:'Air',nameVi:'H?ng kh?ng'},bank={id:11,nameEn:'Bank'};
+ const row={base:{industryLinks:[{industry:air},{industry:bank}],industries:[air]}};
+ assert.deepEqual(accountingCodeGroups(row,'ko'),[{key:'10',label:'??'},{key:'11',label:'Bank'}]);
+ assert.deepEqual(accountingCodeGroups({serviceType:air},'vi'),[{key:'10',label:'H?ng kh?ng'}]);
+ assert.equal(accountingCodeGroups({},'en')[0].label,'Unclassified');
 });

@@ -13,3 +13,10 @@ export function accountingCodeDescription(code,language='ko'){
 export function accountingCodeSearchValues(code){
  return [...new Set([code?.code,...[code,code?.base].flatMap(row=>[row?.nameKo,row?.nameEn,row?.nameVi])].filter(Boolean))];
 }
+
+export function accountingCodeGroups(code,language='ko'){
+ const industries=[...(code?.base?.industryLinks||[]).map(link=>link.industry),...(code?.base?.industries||[])].filter(Boolean);
+ if(!industries.length){const service=code?.serviceType?.systemDefault||code?.serviceType||code?.base?.serviceType;if(service)industries.push(service);}
+ const groups=new Map(industries.map(industry=>[String(industry.id),{key:String(industry.id),label:localizedName(industry,language)||industry.name||industry.code}]));
+ return groups.size?[...groups.values()]:[{key:'unclassified',label:({ko:'???',en:'Unclassified',vi:'Ch?a ph?n lo?i'})[language]||'Unclassified'}];
+}
