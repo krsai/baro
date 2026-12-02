@@ -18,6 +18,7 @@ import TargetButton from '/src/components/ManagementTargetSettingsButton.jsx';
 import PayrollSettings from '/src/pages/App/payroll/PayrollTargetSettings.jsx';
 const query = new URLSearchParams(location.search);
 const props = { orgId: 1, languageCode: query.get('lang'), kind: query.get('kind') };
+if(props.kind==='BOTH')props.kinds=['INVOICE','SHIPPING'];
 const settings = React.createElement(props.kind === 'EVIDENCE' ? PayrollSettings : TargetButton, props);
 createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},
   React.createElement(CssBaseline), React.createElement(MemoryRouter,null,settings)));
@@ -35,7 +36,7 @@ try {
     executablePath: ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find(existsSync),
     headless: true,
   });
-  for (const kind of ['INVOICE', 'SHIPPING', 'EVIDENCE']) for (const lang of ['ko', 'en', 'vi']) for (const width of [1440, 390]) {
+  for (const kind of ['INVOICE', 'SHIPPING', 'EVIDENCE','BOTH']) for (const lang of ['ko', 'en', 'vi']) for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
@@ -68,18 +69,33 @@ try {
       assert.equal(await dialog.locator('[data-target-group="blocked"]').count(),0);
       assert.equal(await dialog.getByText('PARTIAL-30',{exact:true}).count(),0);
     }
-    assert.equal(await dialog.getByRole('tab').count(), 0);
+    assert.equal(await dialog.getByRole('tab').count(), kind==='BOTH'?2:0);
     assert.equal(await dialog.locator('input[required]').count(), 0);
-    const card = excluded => dialog.locator('[data-target-group="' + excluded + '"]').getByRole('button', { name: /ORDER-001/ });
+    const panel=kind==='BOTH'?dialog.getByRole('tabpanel'):dialog;
+    const card = excluded => panel.locator('[data-target-group="' + excluded + '"]').getByRole('button', { name: /ORDER-001/ });
     await card(false).waitFor();
     const handle = await card(false).locator('span[aria-hidden=true]').first().boundingBox();
-    const dest = await dialog.locator('[data-target-group=true]').boundingBox();
+    const dest = await panel.locator('[data-target-group=true]').boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(handle.x + handle.width / 2 + 10, handle.y + handle.height / 2, { steps: 5 });
     await page.mouse.move(dest.x + dest.width / 2, dest.y + 80, { steps: 20 });
     await page.mouse.up();
     await card(true).waitFor();
+
+    if(kind==='BOTH'){
+      await dialog.getByRole('tab',{name:managementTargetText[lang].SHIPPINGTab,exact:true}).click();
+      await card(false).waitFor();
+      assert.equal(await dialog.getByRole('button',{name:managementTargetText[lang].save,exact:true}).isDisabled(),true);
+      await card(false).click();
+      await dialog.getByRole('tab',{name:managementTargetText[lang].INVOICETab,exact:true}).click();
+      await card(true).waitFor();
+      await dialog.getByRole('tab',{name:managementTargetText[lang].SHIPPINGTab,exact:true}).click();
+      await card(true).waitFor();
+      await card(true).click();
+      await dialog.getByRole('tab',{name:managementTargetText[lang].INVOICETab,exact:true}).click();
+      await card(true).waitFor();
+    }
 
     const save = dialog.getByRole('button', { name: managementTargetText[lang].save, exact: true });
     assert.equal(await save.isEnabled(), true);
@@ -88,13 +104,14 @@ try {
     await card(false).click();
 
     const promptHandled = page.waitForEvent('dialog', { timeout: 5000 }).then(prompt => prompt.dismiss());
-    await dialog.getByPlaceholder(managementTargetText[lang].search).focus();
+    await panel.getByPlaceholder(managementTargetText[lang].search).focus();
     await page.keyboard.press('Escape');
     await promptHandled;
     await card(true).waitFor();
 
     await save.click();
     await page.waitForFunction(() => typeof window.finishSave === 'function');
+    if(kind==='BOTH')for(const tab of await dialog.getByRole('tab').all())assert.equal(await tab.isDisabled(),true);
     await page.mouse.click(2, 2);
     assert.equal(await dialog.isVisible(), true, 'pending save prevents closing');
     await page.evaluate(() => window.finishSave());
@@ -102,11 +119,11 @@ try {
     await page.waitForFunction(() => !document.querySelector('[role=dialog] [aria-busy=true]'));
     const writes = await page.evaluate(() => window.writes);
     assert.equal(writes.length, 1);
-    assert.ok(writes[0].url.startsWith('/management-targets/' + kind + '?'));
+    assert.ok(writes[0].url.startsWith('/management-targets/' + (kind==='BOTH'?'INVOICE':kind) + '?'));
     assert.equal(writes[0].body.rows[0].excluded, true);
     assert.equal(Object.hasOwn(writes[0].body, 'reason'), false);
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
-    await dialog.getByPlaceholder(managementTargetText[lang].search).focus();
+    await panel.getByPlaceholder(managementTargetText[lang].search).focus();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.deepEqual(errors, []);

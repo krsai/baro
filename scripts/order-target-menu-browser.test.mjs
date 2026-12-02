@@ -124,12 +124,14 @@ try {
     const { reads, writes, saved, shipmentReads, orderReads,invoiceReads,orderQueries,editorReads } = await configurePage(page, language, 'MANUFACTURER', 'ADMIN');
     const labels = managementTargetText[language];
     const button = kind => page.getByRole('button', { name: labels[kind], exact: true });
+    const settingsButton=()=>button('targets');
     const orderStatus = status => page.getByRole('row', { name: /ORDER-001/ })
       .getByText(getOrderWorkflowLabel(status, language), { exact: true });
     await page.goto(origin + '/' + filename);
     await page.getByRole('heading', { level: 1 }).waitFor();
-    assert.equal(await button('SHIPPING').count(), 1);
-    assert.equal(await button('INVOICE').count(), 1);
+    assert.equal(await button('SHIPPING').count(), 0);
+    assert.equal(await button('INVOICE').count(), 0);
+    assert.equal(await settingsButton().count(),1);
     await orderStatus('RECEIVED').waitFor();
     assert.equal(orderQueries[0].excludeClosed,'true');assert.deepEqual(editorReads,[],'list does not preload editor catalogs');
     async function filter(value){await page.getByRole('combobox').click();await page.locator('[role=option][data-value="'+value+'"]').click();}
@@ -138,7 +140,7 @@ try {
     assert.equal(await page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true}).isDisabled(),true);
     const shippingText=orderShipmentText[language];
     const excludedShipping=page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:shippingText.title,exact:true});
-    assert.equal(await excludedShipping.isDisabled(),false);
+    assert.equal(await excludedShipping.isDisabled(),true);
     assert.equal(await excludedShipping.textContent(),'📦');
     const invoiceButton=page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true});
     assert.equal(await invoiceButton.textContent(),'🧾');await invoiceButton.hover();await page.getByRole('tooltip',{name:orderInvoiceNavigationText[language].view,exact:true}).waitFor();
@@ -158,20 +160,21 @@ try {
 
     await page.keyboard.press('Escape');await explanation.waitFor({state:'hidden'});assert.equal(await information.evaluate(el=>document.activeElement===el),true);
     async function changeTarget(kind, excluded = true) {
-      const gear = button(kind);
+      const gear = settingsButton();
       assert.equal((await gear.textContent()).trim(), '', 'settings trigger displays only the gear');
       assert.equal(await gear.locator('svg').count(), 1);
       assert.equal(await gear.getAttribute('aria-haspopup'), 'dialog');
       if (width === 1440) {
         await gear.hover();
-        await page.getByRole('tooltip', { name: labels[kind], exact: true }).waitFor();
+        await page.getByRole('tooltip', { name: labels.targets, exact: true }).waitFor();
       }
       await gear.focus();
       await page.keyboard.press('Enter');
-      const dialog = page.getByRole('dialog', { name: labels[kind], exact: true });
+      const dialog = page.getByRole('dialog', { name: labels.targets, exact: true });
       await dialog.waitFor();
-      assert.equal(await dialog.getByRole('tab').count(), 0);
-      const row = group => dialog.locator('[data-target-group="' + group + '"]').getByRole('button', { name: /ORDER-001/ });
+      assert.equal(await dialog.getByRole('tab').count(), 2);
+      await dialog.getByRole('tab',{name:labels[kind+'Tab'],exact:true}).click();
+      const row = group => dialog.getByRole('tabpanel').locator('[data-target-group="' + group + '"]').getByRole('button', { name: /ORDER-001/ });
       await row(!excluded).click();
       const save = dialog.getByRole('button', { name: labels.save, exact: true });
       const savedResponse = page.waitForResponse(response => response.request().method() === 'PUT' && new URL(response.url()).pathname === '/management-targets/' + kind);
@@ -179,11 +182,11 @@ try {
       assert.equal((await savedResponse).status(), 200);
       await row(excluded).waitFor();
       await page.waitForFunction(target => {
-        const card = document.querySelector('[role=dialog] [data-target-group="' + target + '"] [data-rfd-draggable-id="17"]');
+        const card = document.querySelector('[role=dialog] [role=tabpanel]:not([hidden]) [data-target-group="' + target + '"] [data-rfd-draggable-id="17"]');
         return card && card.getAttribute('aria-disabled') !== 'true' && !card.classList.contains('Mui-disabled') &&
           !document.querySelector('[role=dialog] [aria-busy=true]');
       }, excluded);
-      await dialog.getByPlaceholder(labels.search).focus();
+      await dialog.getByRole('tabpanel').getByPlaceholder(labels.search).focus();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
     }
@@ -197,7 +200,7 @@ try {
     assert.equal(await page.getByRole('button', { name: invoiceMessages[language].newInvoice, exact: true }).count(), 1);
     assert.equal(reads.length, previousReadCount);
     await page.evaluate(() => window.testNavigate('/order'));
-    await button('INVOICE').waitFor();
+    await settingsButton().waitFor();
     await filter('ALL');
     const initialOrderReads = orderReads.length;
     await changeTarget('INVOICE');
@@ -242,6 +245,7 @@ try {
     await page.getByRole('heading', { level: 1 }).waitFor();
     assert.equal(await page.getByRole('button', { name: managementTargetText.en.SHIPPING, exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: managementTargetText.en.INVOICE, exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: managementTargetText.en.targets, exact: true }).count(), 0);
     await page.evaluate(() => window.testNavigate('/invoices'));
     await page.getByRole('button', { name: invoiceMessages.en.newInvoice, exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: managementTargetText.en.INVOICE, exact: true }).count(), 0);

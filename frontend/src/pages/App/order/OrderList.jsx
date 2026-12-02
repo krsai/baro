@@ -3073,8 +3073,7 @@ const OrderList = () => {
         title={orderPageText.listTitle}
         titleActions={(
           <Stack direction="row" spacing={1} alignItems="center">
-          {canManageInvoiceTargets && <ManagementTargetSettingsButton orgId={activeOrgId} languageCode={languageCode} kind="INVOICE" />}
-          {canManageInvoiceTargets && <ManagementTargetSettingsButton orgId={activeOrgId} languageCode={languageCode} kind="SHIPPING" />}
+          {canManageInvoiceTargets && <ManagementTargetSettingsButton key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} kinds={['INVOICE','SHIPPING']} />}
           <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
             {orderPageText.addOrder}
           </Button>
