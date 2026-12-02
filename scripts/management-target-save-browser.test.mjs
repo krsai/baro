@@ -65,11 +65,8 @@ try {
     const dialog = page.getByRole('dialog');
     await dialog.waitFor();
     if(kind==='INVOICE'){
-      const blocked=dialog.locator('[data-target-group="blocked"]');
-      await blocked.getByText('PARTIAL-30',{exact:true}).waitFor();
-      assert.equal(await blocked.locator('[data-rfd-draggable-id]').count(),0);
-      assert.equal(await blocked.getByRole('button',{name:/PARTIAL-30/}).count(),0);
-      await blocked.getByText(managementTargetText[lang].alreadyIssued,{exact:true}).waitFor();
+      assert.equal(await dialog.locator('[data-target-group="blocked"]').count(),0);
+      assert.equal(await dialog.getByText('PARTIAL-30',{exact:true}).count(),0);
     }
     assert.equal(await dialog.getByRole('tab').count(), 0);
     assert.equal(await dialog.locator('input[required]').count(), 0);
