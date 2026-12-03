@@ -67,6 +67,10 @@ test('field policy protects company, codes, search, IME lookup, email and read-o
  for(const meta of [{label:'Company name'},{label:'업체명'},{label:'Mã khách hàng'},{label:'Code'},{type:'email'},{type:'password'},{label:'Name',readOnly:true},{label:'Name',select:true},{label:'Name',inputProps:{role:'combobox'}},{label:'Name','data-text-case':'preserve'}])assert.equal(textFieldCase(meta),'preserve',JSON.stringify(meta));
  for(const meta of [{label:'담당자'},{label:'Địa chỉ'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
  assert.equal(textFieldCase({name:'contactName'}),'person');
+ for(const key of ['representative','representativeName']){
+  assert.equal(textFieldCase({name:key}),'person');
+  for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.equal(format({[key]:'AT KIM HYUK'},{path:'/partner-editor'})[key],'At Kim Hyuk');
+ }
  assert.equal(normalizeHumanPayload({contactName:'JEONG DONGWON'},{path:'/partner-editor'}).contactName,'Jeong Dongwon');
  assert.equal(textFieldCase({label:'Employee name'}),'person');
  assert.equal(textFieldCase({label:'SHPR'}),'preserve');

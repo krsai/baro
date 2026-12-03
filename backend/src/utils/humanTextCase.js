@@ -60,7 +60,7 @@ export function textFieldCase(meta={}){
  if(meta.select||meta.disabled||meta.InputProps?.readOnly||meta.readOnly||meta.inputProps?.readOnly||meta.inputProps?.role==='combobox')return 'preserve';
  if(meta.type&&!['text',''].includes(meta.type))return 'preserve';
  const key=fieldKey(meta.name||meta.inputProps?.name||meta.slotProps?.htmlInput?.name),label=typeof meta.label==='string'?meta.label:meta.inputProps?.['aria-label']||meta.slotProps?.htmlInput?.['aria-label']||meta['aria-label']||'';
- if(key==='contactname')return 'person';
+ if(['contactname','representative','representativename'].includes(key))return 'person';
  if(key==='employeename'||/employee name|직원명|tên nhân viên/i.test(label))return 'person';
  if(bankUpperKeys.has(key)||/bank\s*name|account\s*name|account\s*holder|swift(?:\s*code)?|은행|계좌명|예금주|ngân hàng|tên tài khoản|chủ tài khoản/i.test(label))return 'upper';
  if(companyKeys.has(key)||/company\s*name|organization\s*name|업체명|회사명|사업체명|tên công ty|tên doanh nghiệp/i.test(label))return 'preserve';
@@ -85,7 +85,7 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
  if(typeof value==='string'){
   if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination','placeofreceipt','placeofdelivery','finaldestination','issueplace'].includes(normalizedKey))return value;
   if(normalizedKey==='note'&&/^\/attendance-entries(?:\/|$)/.test(path.split('?')[0]))return value;
-  if(normalizedKey==='contactname')return personMasterName(value);
+  if(['contactname','representative','representativename'].includes(normalizedKey))return personMasterName(value);
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();
   if(companyKeys.has(normalizedKey))return normalizeTextValue(value,person?'person':'upper');
   const companyPath=/\/(organizations?|business-partners|customers|partner-editor|company-profile|company-identity|system-entities|entities|onboarding|auth\/workspaces)(\/|$)/i.test(path)&&!/(employees?|users?)(\/|$)/i.test(path);

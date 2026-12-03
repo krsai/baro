@@ -57,7 +57,7 @@ export default function ShippingRequesterBook({orgId,customerId,resolveCustomer,
   frameDetail detailTitle={edit.version!=null?t.updateRequester:t.newRequester} detail={<Stack spacing={2}>
    {!englishValid&&<Alert severity="error">{shippingEnglishText[languageCode]||shippingEnglishText.en}</Alert>}
    {saveError&&<Alert severity="error">{t.failed}</Alert>}
-   <TextField fullWidth required label={t.requesterName} value={edit.name} disabled={blocked} slotProps={{htmlInput:{maxLength:200}}} onChange={event=>setEdit(v=>({...v,name:event.target.value}))}/>
+   <TextField fullWidth required label={t.requesterName} value={edit.name} disabled={blocked} slotProps={{htmlInput:{maxLength:200,'data-text-case':'person'}}} onChange={event=>setEdit(v=>({...v,name:event.target.value}))}/>
    <EntityCountryPhoneFields countryField={<EntityCountryField label={t.country} languageCode={languageCode} value={edit.country} disabled={blocked} onChange={country=>setEdit(v=>({...v,country,phone:v.phone.startsWith('+')?splitEntityPhone(v.phone,v.country).local.replace(/\D/g,''):v.phone}))}/>} phoneField={
    <EntityPhoneField languageCode={languageCode} digitsOnly localValue country={edit.country} fullWidth required label={t.requesterPhone} value={edit.phone} disabled={blocked} slotProps={{htmlInput:{maxLength:80,inputMode:'numeric',pattern:'[0-9]*'}}} onChange={event=>setEdit(v=>({...v,phone:event.target.value.replace(/\D/g,'')}))}/>}/>
    <TextField fullWidth label={t.savedAddress} value={edit.address} disabled={blocked} slotProps={{htmlInput:{maxLength:1000}}} onChange={event=>setEdit(v=>({...v,address:event.target.value}))}/>

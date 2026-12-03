@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {companyDocumentContact,companyDocumentContactUpdate,companyInvoiceParty}=require('../backend/dist/services/companyDocumentContact');
+const {companyDocumentContact,companyDocumentContactUpdate,companyInvoiceParty,entityDocumentContactUpdate}=require('../backend/dist/services/companyDocumentContact');
 const {buildInvoiceSource}=require('../backend/dist/services/invoiceSource');
 const {generalInvoiceSource}=require('../backend/dist/services/generalInvoice');
 const {freightOptions}=require('../backend/dist/services/freightOperations');
@@ -31,6 +31,14 @@ test('explicit address saves canonicalize uppercase source text and consumers re
  assert.equal(companyInvoiceParty(current).address,address);
  assert.equal(companyDocumentContact({...current,...saved}).address,saved.address);
  assert.equal(companyInvoiceParty({...current,...saved}).address,saved.address);
+});
+test('explicit master contact saves normalize unchanged uppercase names and every entity alias without acronym exceptions',()=>{
+ for(const key of ['representative','contactName','manager']){
+  const saved=entityDocumentContactUpdate({[key]:'AT KIM HYUK'},{representative:'AT KIM HYUK'});
+  assert.equal(saved.representative,'At Kim Hyuk',key);
+ }
+ assert.equal(companyDocumentContactUpdate({representative:'JEONG DONGWON'},{representative:'JEONG DONGWON'}).representative,'Jeong Dongwon');
+ assert.deepEqual(companyDocumentContactUpdate({phone:'123'},{representative:'JEONG DONGWON'}),{phone:'123'});
 });
 test('shipping, order invoices and general invoices read the same independent company document contact',async()=>{
  const f=await changeApprovalFixture();try{

@@ -4,6 +4,17 @@ import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url),{shippingCargo}=require('../backend/dist/services/shippingCargo'),{listShippingPresets,saveShippingPreset}=require('../backend/dist/services/shippingPresets'),{transportSnapshot}=require('../backend/dist/services/transportExchange'),{saveFreight}=require('../backend/dist/services/freightOperations');
+test('all address-book kinds canonicalize contact names at the source while preserving company names and identifiers',()=>{
+ const {presetFields}=require('../backend/dist/services/shippingPresets');
+ const address='26-3, EONJU-RO 170-GIL, GANGNAM-GU, SEOUL, REPUBLIC OF KOREA';
+ for(const kind of ['PARTY','LOCATION']){
+  const saved=presetFields(kind,{name:'THE SAN',address,contactName:'AT KIM HYUK',email:'Exact@EXAMPLE.com',phone:'0123'});
+  assert.equal(saved.address,'26-3, Eonju-Ro 170-Gil, Gangnam-Gu, Seoul, Republic Of Korea');
+  assert.equal(saved.contactName,'At Kim Hyuk');assert.equal(saved.phone,'0123');
+  if(kind==='PARTY'){assert.equal(saved.name,'THE SAN');assert.equal(saved.email,'Exact@EXAMPLE.com');}
+ }
+ assert.equal(presetFields('REQUESTER',{name:'AT NGUYỄN VĂN AN',phone:'0123'}).name,'At Nguyễn Văn An');
+});
 test('new customer OOG requests cannot substitute a description for cargo dimensions',async()=>{
  const {submitShippingRequest}=require('../backend/dist/services/shippingRequests');
  await assert.rejects(submitShippingRequest({},1,1,{mode:'SEA',clientKey:randomUUID(),forwarderOrgId:2,data:{cargoSchemaVersion:1,cargo:'Machine',shipmentType:'FCL',containers:[{size:'40',type:'FR',count:'1'}],outOfGauge:true,oogDetails:'Description alone',origin:'Factory A',destination:'Warehouse B',shipper:'Shipper',consignee:'Consignee',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}}),/SHIPPING_CARGO_INVALID/);
@@ -59,7 +70,7 @@ test('real company/customer-scoped presets, FK guards, soft deletion, audit and 
   await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingPreset" SET "customerId"=$1,version=version+1 WHERE id=$2',other.id,id),/SHIPPING_CHANGED/);
   const location={id:randomUUID(),customerId:s.vendor.id,kind:'LOCATION',label:'BARO warehouse',data:{address:'Hanoi warehouse'}};
   await saveShippingPreset(db,scope,{...location,data:{address:'HANOI WAREHOUSE'}});assert.equal((await listShippingPresets(db,scope,s.vendor.id,'LOCATION'))[0].data.address,'Hanoi Warehouse');
-  const updatedLocation=await saveShippingPreset(db,scope,{...location,version:1,label:'Main warehouse',data:{address:'Hanoi warehouse',contactName:'Kim',phone:'+84 123',privateCost:'secret'}});
+  const updatedLocation=await saveShippingPreset(db,scope,{...location,version:1,label:'Main warehouse',data:{address:'Hanoi warehouse',contactName:'KIM',phone:'+84 123',privateCost:'secret'}});
   assert.equal(updatedLocation.version,2);assert.deepEqual(updatedLocation.data,{address:'Hanoi Warehouse',contactName:'Kim',phone:'+84 123'});
   assert.equal((await saveShippingPreset(db,scope,{...location,version:1,label:'Main warehouse',data:updatedLocation.data})).version,2,'same payload retry is idempotent');
   await assert.rejects(saveShippingPreset(db,scope,{...location,version:1,data:{address:'Stale update'}}),/SHIPPING_CHANGED/);
