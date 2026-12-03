@@ -100,6 +100,14 @@ async function retainPreviousAssets(origin, { now, fetcher, addAsset, saveAsset 
   // reaches lazy chunks even if those pages have never been opened.
   if (manifestResponse.status !== 404) throw Error(`Cannot read previous retention manifest: HTTP ${manifestResponse.status}`);
   const response = await get('/');
+  // Railway removes the active deployment at the usage cap. Its explicit edge
+  // fallback on both endpoints means there is no live asset source to retain.
+  // Ordinary 404s, network errors and corrupt manifests must still fail closed.
+  const railwayUnavailable = res => res.status === 404 && res.headers.get('x-railway-fallback') === 'true';
+  if (railwayUnavailable(manifestResponse) && railwayUnavailable(response)) {
+    console.warn('Previous Railway deployment is unavailable; publishing current assets only. Older open tabs may need a reload.');
+    return 0;
+  }
   if (!response.ok || !/text\/html/i.test(response.headers.get('content-type') || '')) throw Error('Cannot read previous frontend entry');
   const discover = text => [...text.matchAll(/["'`(](?:\/assets\/|assets\/|\.\/)?([\w.-]+-[\w-]{8}\.[a-z0-9]+)["'`)]/g)].map(match => match[1]);
   const pending = new Set(discover((await readBody(response, MAX_ASSET_BYTES, 'Previous frontend entry')).toString('utf8')));

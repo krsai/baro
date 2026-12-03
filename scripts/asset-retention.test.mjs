@@ -14,6 +14,30 @@ const json = assets => response(JSON.stringify({ version: 1, assets }), 'applica
 const readManifest = async dir => JSON.parse(await readFile(join(dir, 'asset-retention.json'), 'utf8')).assets;
 const notFound = () => response('', 'application/json', 404);
 
+test('recovery accepts only explicit Railway missing-deployment responses on both endpoints', async t => {
+  const dir = await buildOutput(t, { 'index-aaaaaaaa.js': 'current' });
+  const fallback = () => new Response('{}', { status: 404, headers: {
+    'content-type': 'application/json', 'x-railway-fallback': 'true',
+  } });
+  const requests = [];
+  assert.equal(await finalizeFrontendAssets(dir, { origin, now, fetcher: async url => {
+    requests.push(url.pathname);
+    return fallback();
+  } }), 0);
+  assert.deepEqual(requests, [manifestPath, '/']);
+  assert.deepEqual((await readManifest(dir)).map(asset => asset.name), ['index-aaaaaaaa.js']);
+  for (const fetcher of [
+    async () => notFound(),
+    async url => url.pathname === manifestPath ? fallback() : notFound(),
+    async url => url.pathname === manifestPath ? notFound() : fallback(),
+    async () => { throw Error('network failure'); },
+  ]) {
+    const failed = await buildOutput(t);
+    await assert.rejects(finalizeFrontendAssets(failed, { origin, now, fetcher }));
+    await assert.rejects(readFile(join(failed, 'asset-retention.json')), { code: 'ENOENT' });
+  }
+});
+
 async function buildOutput(t, assets = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'baro-assets-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
