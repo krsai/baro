@@ -24,6 +24,10 @@ function updatePartyAddress(data:any,role:string){
 // and saved output copies remain append-only. Foreign-owned SRs are untouched.
 export function prepareSharedJob(before:any,next:any,source:'WORK'|'SR'='WORK'){
  const data=copy(next),old=source==='WORK'?shippingWorkData(before.data||{}):before.data||{},now=source==='WORK'?shippingWorkData(data):data;
+ if(source==='SR'){
+  if(before.data?.ownStagePartners!==undefined)data.ownStagePartners=copy(before.data.ownStagePartners);
+  else delete data.ownStagePartners;
+ }
  for(const key of sharedFields)if(!Object.hasOwn(data,key)&&old[key]!==undefined)data[key]=copy(old[key]);
  if(source==='SR'&&!equal(old.cbm,data.cbm)&&!Object.hasOwn(next,'cbmFormula'))data.cbmFormula='';
  const working={...(before.data?.workDetails||{}),...(data.workDetails||{})};

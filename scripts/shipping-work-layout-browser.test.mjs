@@ -99,9 +99,10 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--route-stops-only')){
    const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
-   assert.equal(await form.locator('[data-stage-partner=pickup] input').inputValue(),'DEX LOGIS');
-   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').inputValue(),'DEX LOGIS');
-   assert.equal(await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).isDisabled(),true,'default company selection is presentation, not a draft mutation');
+   assert.equal(await form.locator('[data-stage-partner=pickup] input').inputValue(),'');
+   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').inputValue(),'');
+   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('required'),'');
+   assert.equal(await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).isDisabled(),true,'opening blank required selectors does not mutate a draft');
    assert.equal(await form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first().inputValue(),'Incheon (KRINC) - Green Port');
    await form.getByRole('combobox',{name:'Incoterms',exact:true}).click();await page.getByRole('option',{name:'FOB',exact:true}).click();
 
@@ -129,6 +130,8 @@ try{
    assert.equal(await form.locator('[data-shipping-work-side] [data-stage-partner],[data-shipping-work-side] [name=vessel]').count(),0);
    assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');assert.equal(await form.locator('[name=shipper]').evaluate(node=>getComputedStyle(node).textTransform),'none');await form.locator('[name=shipper]').focus();await carriage.locator('[name=vessel]').focus();assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');
    assert.equal(await form.locator('[data-stage-partner]').count(),5);
+   await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).click();assert.equal(writes.length,0,'missing performing companies block saving');
+   for(const input of await form.locator('[data-stage-partner] input').all()){await input.fill('DEX LOGIS');await input.press('Enter');}
    assert.equal(await form.locator('[data-stage-partner=exportCustoms],[data-stage-partner=importCustoms]').count(),0);
    const rightGaps=await form.locator('[data-shipping-route-step],[data-carriage-step]').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().right-node.querySelector('[data-stage-partner]')?.getBoundingClientRect().right));
    assert.ok(rightGaps.every(gap=>Math.abs(gap)<2),'remaining fields fill each row without unused customs columns');
@@ -143,7 +146,7 @@ try{
    await page.waitForFunction(()=>document.querySelector('.app-page-header button')?.disabled);
    assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.equal(writes[0].fields.incoterms,'FOB');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
    assert.equal(writes[0].fields.stagePartners.exportCustoms,13);assert.equal(writes[0].fields.stagePartners.importCustoms,13);
-   assert.equal(Object.hasOwn(writes[0].fields.stagePartners,'mainCarriage'),false,'own company is not registered as an external partner');
+   assert.equal(writes[0].fields.stagePartners.mainCarriage,7,'own company must be explicitly selected');
    assert.equal(Object.hasOwn(writes[0].fields,'shipper'),false);assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
    await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');assert.equal(await form.locator('[name=incoterms]').inputValue(),'FOB');
    assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

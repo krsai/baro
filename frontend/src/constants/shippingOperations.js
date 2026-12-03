@@ -7,6 +7,9 @@ export const shippingOperationText={
 Object.assign(shippingOperationText.ko,{scopeExcluded:'업무 범위 제외'});
 Object.assign(shippingOperationText.en,{scopeExcluded:'Outside service scope'});
 Object.assign(shippingOperationText.vi,{scopeExcluded:'Ngoài phạm vi công việc'});
+Object.assign(shippingOperationText.ko,{partnerRequired:'업무 범위에 포함된 모든 작업의 수행 업체를 선택해 주세요.'});
+Object.assign(shippingOperationText.en,{partnerRequired:'Select a performing company for every task in the service scope.'});
+Object.assign(shippingOperationText.vi,{partnerRequired:'Chọn đơn vị thực hiện cho tất cả công việc trong phạm vi.'});
 Object.assign(shippingOperationText.ko,{viewWaybill:shippingNames.ko.details});
 Object.assign(shippingOperationText.ko,{ownCompany:'당사 자체 진행',routeChanged:'운송상세에서 업무 범위가 변경되었습니다.'});
 Object.assign(shippingOperationText.en,{ownCompany:'Handled by our company',routeChanged:'The service scope was updated in Shipment Details.'});

@@ -44,7 +44,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  useEffect(()=>{if(saving||reloading||uncertain)return;const next=values(job);if(!dirty){baseline.current=next;version.current=job.version;setValue(next);}else if(JSON.stringify(next)===JSON.stringify(baseline.current))version.current=job.version;},[job.version]);
  const patch=(key,next)=>setValue(old=>({...old,[key]:next}));
  const save=async event=>{
-  event.preventDefault();if(parseVolumeInput(value.cbmFormula||value.cbm||'')===null){setError(x.volumeInvalid);return;}if(lock.current||readOnly||busy||reloading||!dirty&&!uncertain)return;lock.current=true;setSaving(true);setError('');setConflict(false);
+  event.preventDefault();if(parseVolumeInput(value.cbmFormula||value.cbm||'')===null){setError(x.volumeInvalid);return;}if(!pending.current&&requiredPartnerStages.some(stage=>!value.stagePartners[stage])){setError(t.partnerRequired);return;}if(lock.current||readOnly||busy||reloading||!dirty&&!uncertain)return;lock.current=true;setSaving(true);setError('');setConflict(false);
   pending.current=pending.current||{version:version.current,requestId:crypto.randomUUID(),fields:Object.fromEntries(Object.entries(value).filter(([key,next])=>JSON.stringify(next)!==JSON.stringify(baseline.current[key])).map(([key,next])=>[key,(['etd','eta','plannedDate'].includes(key)||key.startsWith('routeDate'))?next||null:next]))};
   try{const saved=await onSave(pending.current);if(live.current){const next=values(saved);baseline.current=next;version.current=saved.version;setValue(next);pending.current=null;setUncertain(false);}}
   catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setConflict(e.status===409);setError(e.status===409?t.conflict:t.failed);}}
@@ -70,19 +70,20 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  const partnerOptions=[...(ownCompany?[ownCompany]:[]),...customers.filter(row=>!row.isShippingGeneralCustomer&&row.id!==ownCompany?.id)];
  const assignPartner=(stage,row)=>{
   const updated={...value.stagePartners};
-  if(row&&row.id!==ownCompany?.id)updated[stage]=row.id;
+  if(row)updated[stage]=row.id;
   else delete updated[stage];
   patch('stagePartners',updated);
  };
  const stageIncluded=stage=>terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
  const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
-  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{placeholder:stageIncluded(stage)?forwarderName:t.scopeExcluded}}
+  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{required:stageIncluded(stage),placeholder:stageIncluded(stage)?'':t.scopeExcluded}}
    options={partnerOptions} isOptionEqualToValue={(a,b)=>a.id===b.id}
-   value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:stageIncluded(stage)?ownCompany:null)}
+   value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
    getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name||''}
    onChange={(_event,row)=>assignPartner(stage,row)}/>
  </Box>;
  const routePartnerStages=node=>({ORIGIN_DOOR:['pickup',...((job.mode==='ROAD'||job.service==='EXPRESS')?['mainCarriage']:[]),...(scope.packing?['packing']:[])],ORIGIN_TERMINAL:['exportCustoms','originHandling'],MAIN_CARRIAGE:['mainCarriage'],DESTINATION_TERMINAL:['destinationHandling','importCustoms'],DESTINATION_DOOR:['delivery']})[node]?.filter(stage=>!['exportCustoms','importCustoms'].includes(stage))||[];
+ const requiredPartnerStages=[...new Set(routeSteps.flatMap(step=>routePartnerStages(step.node)).concat(routeSteps.some(step=>step.node==='ORIGIN_TERMINAL')&&routeSteps.some(step=>step.node==='DESTINATION_TERMINAL')?['mainCarriage']:[]))].filter(stageIncluded);
  const fcl=job.mode==='SEA'&&source.shipmentType==='FCL';
 
  return <Box component="form" id={formId} onSubmit={save} data-testid="shipping-operations-form">

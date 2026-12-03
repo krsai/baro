@@ -11,6 +11,26 @@ const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {jobDetail}=require('../backend/dist/services/freightJobs');
 const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
 
+test('explicit own-company stage selection persists separately from external partner FKs',async()=>{
+ const f=await changeApprovalFixture();try{
+  const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
+  const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer'}});
+  let row=await saveJobOperationDetails(db,org,actor,original.id,{version:original.version,requestId:randomUUID(),fields:{stagePartners:{pickup:org}}});
+  assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,org);
+  assert.equal((await db.freightTransportTask.findFirst({where:{orgId:org,jobId:row.id}})).partnerId,null);
+  row=await saveFreight(db,org,actor,'jobs',{...row,clientKey:randomUUID(),data:{...row.data,cargo:'Only Cargo Changed',ownStagePartners:{delivery:true}}},row.id);
+  assert.deepEqual(row.data.ownStagePartners,{pickup:true});
+  assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,org);
+  assert.deepEqual(row.data.ownStagePartners,{pickup:true});
+  assert.equal(row.requestSnapshot.data.ownStagePartners,undefined);
+  row=await saveJobOperationDetails(db,org,actor,row.id,{version:row.version,requestId:randomUUID(),fields:{stagePartners:{pickup:s.vendor.id}}});
+  assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,s.vendor.id);assert.deepEqual(row.data.ownStagePartners,{});
+  row=await saveJobOperationDetails(db,org,actor,row.id,{version:row.version,requestId:randomUUID(),fields:{stagePartners:{pickup:org}}});
+  assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,org);
+  assert.equal((await db.freightTransportTask.findFirst({where:{orgId:org,jobId:row.id}})).partnerId,null);
+ }finally{await f.close();}
+});
+
 test('ocean work boundaries round-trip through SR and work saves without changing billing terms',async()=>{
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;

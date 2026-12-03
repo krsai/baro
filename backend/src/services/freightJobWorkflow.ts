@@ -81,6 +81,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(fields.stagePartners){
    for(const [stage,partner] of Object.entries(fields.stagePartners)){
     if(priorPartners[stage]===partner)continue;
+    if(partner===orgId)continue; // Explicit own-company work is not an external partner FK.
     const party=await scopedParty(tx,orgId,Number(partner));
     if(!party||party.isShippingGeneralCustomer)fail('FREIGHT_PARTY_SCOPE',403);
    }
@@ -91,6 +92,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   const working=Object.fromEntries(Object.entries(fields).filter(([key])=>Object.hasOwn(workFieldLimits,key)||key==='routeStops'||key==='confirmedHandover'||key==='containers'||key==='packages'||key==='trucks'));
   if(Object.hasOwn(fields,'cbm')&&!Object.hasOwn(fields,'cbmFormula')&&shippingWorkData(row.data).cbmFormula)working.cbmFormula='';
   const base=Object.fromEntries(Object.entries(fields).filter(([key])=>!Object.hasOwn(working,key)&&key!=='customerId'&&key!=='stagePartners'));
+  if(fields.stagePartners)base.ownStagePartners=Object.fromEntries(Object.entries(fields.stagePartners).filter(([,id])=>id===orgId).map(([stage])=>[stage,true]));
   const data={...row.data,...base,...(customer?{customer,generalCustomer:false,...(!row.data.billTo||row.data.billTo===row.data.customer?.name?{billTo:customer.name}:{})}:{}),...(Object.keys(working).length?{workDetails:{...row.data.workDetails,...working}}:{}),operationEdit:{id:input.requestId,hash:requestHash}};
   if(fields.workScope){data.routeScopeChangedAt=new Date().toISOString();data.workDetails={...data.workDetails,routeStops:fields.workScope.stops??[]};}
   const prepared=prepareSharedJob(row,data);
