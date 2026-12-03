@@ -16,8 +16,9 @@ export function workRouteSteps(job){
  const selected=start>=0&&end>start?nodes.slice(start,end+1):nodes.filter(node=>node.endsWith('DOOR')||values[node]);
  return selected.map((node,index)=>({node,label:labels[node],field:index===0?'origin':index===selected.length-1?'destination':null,value:locations[node]||values[node],name:data.routeLocationDetails?.[node]?.label?.trim()||''}));
 }
-export function routeStopText(name,address){
+export function routeStopText(name,address,node){
  const label=String(name||'').trim(),value=String(address||'').trim();
+ if(label&&value&&label!==value&&['ORIGIN_TERMINAL','DESTINATION_TERMINAL'].includes(node))return `${value} - ${label}`;
  return label&&value&&label!==value?`${label} (${value})`:label||value;
 }
 export function routeDateComplete(date,today){

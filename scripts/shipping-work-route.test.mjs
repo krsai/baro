@@ -30,3 +30,12 @@ test('route completion requires a valid saved date strictly before local today',
  for(const date of ['2026-11-24','2025-12-31'])assert.equal(routeDateComplete(date,'2026-11-25'),true);
  for(const date of ['',null,'2026-11-25','2026-11-26','2026-02-30','bad'])assert.equal(routeDateComplete(date,'2026-11-25'),false);
 });
+
+test('terminal display puts saved port and code before the terminal name',()=>{
+ for(const node of ['ORIGIN_TERMINAL','DESTINATION_TERMINAL']){
+  assert.equal(routeStopText('Green Port','Haiphong (VNHPH)',node),'Haiphong (VNHPH) - Green Port');
+  assert.equal(routeStopText('','Haiphong (VNHPH)',node),'Haiphong (VNHPH)');
+  assert.equal(routeStopText('Haiphong (VNHPH)','Haiphong (VNHPH)',node),'Haiphong (VNHPH)');
+ }
+ assert.equal(routeStopText('THE SAN','Seoul','ORIGIN_DOOR'),'THE SAN (Seoul)');
+});

@@ -24,9 +24,9 @@ import {shippingWorkbenchText} from '../constants/shippingWorkbench';
 import {shippingRequestDate} from '../utils/shippingPresentation';
 import {shippingEditorText} from '../constants/shippingEditor';
 
-function RouteAddress({routeName,value,onChange,...props}){
+function RouteAddress({routeName,routeNode,value,onChange,...props}){
  const [editing,setEditing]=useState(false);
- return <TextField {...props} value={editing?value:routeStopText(routeName,value)} onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onChange={onChange}/>;
+ return <TextField {...props} value={editing?value:routeStopText(routeName,value,routeNode)} onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onChange={onChange}/>;
 }
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
@@ -95,7 +95,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
       <Box data-route-complete={step.node==='MAIN_CARRIAGE'?undefined:complete}><Box sx={{width:24,height:24,border:1,borderColor:complete?'primary.main':'divider',bgcolor:complete?'primary.main':'background.paper',color:complete?'primary.contrastText':'text.secondary',borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'0.75rem'}}>{index+1}</Box></Box>
       <Box sx={{display:'contents'}}>
        {step.node==='MAIN_CARRIAGE'?<><Box sx={{display:'contents'}}>{field('vessel',job.mode==='AIR'?t.flight:t.vessel)}{field('voyage',job.mode==='AIR'?t.flightNumber:t.voyage)}</Box></>:<>
-        {step.field?<RouteAddress fullWidth size="small" routeName={value.routeLocationDetails[step.node]?.label||step.name} name={step.field} required={step.field!=='origin'||!optionalOrigin} label={t[step.label]} value={value[step.field]||''} disabled={blocked} slotProps={{htmlInput:{'aria-label':t[step.label],maxLength:1000,'data-text-case':'preserve'}}} onChange={ev=>setValue(old=>({...old,[step.field]:ev.target.value,routeLocations:{...old.routeLocations,[step.node]:ev.target.value}}))}/>:<TextField fullWidth size="small" label={t[step.label]} value={routeStopText(step.name,step.value)||t.notSpecified} slotProps={{input:{readOnly:true},htmlInput:{tabIndex:-1},inputLabel:{shrink:true}}}/>}
+        {step.field?<RouteAddress fullWidth size="small" routeNode={step.node} routeName={value.routeLocationDetails[step.node]?.label||step.name} name={step.field} required={step.field!=='origin'||!optionalOrigin} label={t[step.label]} value={value[step.field]||''} disabled={blocked} slotProps={{htmlInput:{'aria-label':t[step.label],maxLength:1000,'data-text-case':'preserve'}}} onChange={ev=>setValue(old=>({...old,[step.field]:ev.target.value,routeLocations:{...old.routeLocations,[step.node]:ev.target.value}}))}/>:<TextField fullWidth size="small" label={t[step.label]} value={routeStopText(step.name,step.value,step.node)||t.notSpecified} slotProps={{input:{readOnly:true},htmlInput:{tabIndex:-1},inputLabel:{shrink:true}}}/>}
         {date(step.node==='ORIGIN_DOOR'?'plannedDate':'routeDate'+step.node,({ORIGIN_DOOR:'CARGO READY',ORIGIN_TERMINAL:'ETD/ATD',DESTINATION_TERMINAL:'ETA/ATA',DESTINATION_DOOR:'DELIVERY'})[step.node],step.node==='ORIGIN_TERMINAL'?'etd':step.node==='DESTINATION_TERMINAL'?'eta':null)}
        </>}
        <Box sx={{display:'grid',gridAutoFlow:'column',gridAutoColumns:'160px',gap:1,minWidth:0}}>{routePartnerStages(step.node).map(stage=>partnerField(stage,stageText[stage]||stage))}</Box>

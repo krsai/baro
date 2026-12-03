@@ -45,6 +45,8 @@ try{
   const pickupPartner={id:13,code:'PICKUP-KR',name:'Korean Pickup Forwarder'};
   if(process.argv.includes('--route-stops-only')){
    job.data.origin='Origin Address';
+   job.data.routeLocationDetails={...job.data.routeLocationDetails,DESTINATION_TERMINAL:{label:'Green Port'}};
+   job.data.routeLocations={ORIGIN_DOOR:job.data.origin,ORIGIN_TERMINAL:'Haiphong (VNHPH)',DESTINATION_TERMINAL:'Incheon (KRINC)',DESTINATION_DOOR:job.data.destination};
    job.stagePartners={exportCustoms:13,importCustoms:13};
    job.data.shipperParty={name:'SENDER',address:'Sender Address',contactName:'Stored McDonald',phone:'00123'};job.partyContacts={shipper:{name:'SENDER',contactName:'Jeong Dongwon',contactPhone:'0123456789',email:''}};
    job.data.workScope.stops=structuredClone(requestedStops);
@@ -97,6 +99,7 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--route-stops-only')){
    const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
+   assert.equal(await form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first().inputValue(),'Incheon (KRINC) - Green Port');
    await form.getByRole('combobox',{name:'Incoterms',exact:true}).click();await page.getByRole('option',{name:'FOB',exact:true}).click();
 
    assert.equal(await scope.locator('xpath=ancestor::details').count(),0);
