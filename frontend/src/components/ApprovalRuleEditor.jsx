@@ -5,7 +5,10 @@ import {Box,Button,DialogActions,DialogContent,DialogTitle,IconButton,MenuItem,P
 import Alert from "./AppNotice";
 import {usePageDialogs} from './PageDialogProvider';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
-import {Add,ArrowForward,Close,DragIndicator} from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import Close from '@mui/icons-material/Close';
+import DragIndicator from '@mui/icons-material/DragIndicator';
 import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 import {approvalPolicyNodeSx,approvalPolicyConnectorSx,approvalPolicyColumns,approvalPolicySummarySx} from './approvalPolicyLayout';
 import DecimalAmountField from './DecimalAmountField';

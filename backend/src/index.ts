@@ -78,8 +78,6 @@ import {
   resolveNormalizedAssignmentCtSnapshot,
   resolvePersistedAssignmentPlanStTotalSeconds,
   resolveProducedQtyFromProcessKeyTotals,
-  resolveWorkRecordEffectiveCoverageEndDate,
-  resolveWorkRecordEffectiveCoverageStartDate,
   resolveWorkRecordProcessBucketKeyForAssignmentSchedule,
   roundToScale,
   shiftDateKeyByDaysForAssignmentSchedule,
@@ -111,10 +109,10 @@ import {
 import { buildFactoryMonthCapacityRows, buildMonthKeyRangeForFactoryMonthCapacity, toDateValueFromDateKeyForAssignmentSchedule, todayDateKey } from './production/factoryMonthCapacity';
 import { ensureRuntimeSchemaReady } from './runtime/schemaChecks';
 import { apiErrorHandler } from './middleware/apiErrorHandler';
-import {companyRoleFeatures} from './utils/companyRoleAccess';
+
 import {deleteUnusedWorkLog} from './services/workLogDeletion';
 import {deletionBlockedCode} from './services/deletionPolicy';
-import {upgradeIndependentMenuPolicy} from './services/independentMenuAccess';
+
 import {registerEvidenceAttachmentRoutes} from './services/evidenceAttachments';
 import {registerLocalAiWorkerRoutes,registerLocalAiRemarkRoutes} from './services/localAiRemarks';
 import {registerEmployeeFeedbackRoutes} from './services/employeeFeedback';
@@ -158,26 +156,26 @@ import {readStylePackaging,saveStylePackaging,validatePackedCbm} from './service
 import {registerApprovalActionRoutes} from './services/approvalActions';
 import {registerRevenueAnalysisRoutes} from './services/revenueAnalysis';
 import {registerChangeApprovalRoutes} from './services/changeApprovals';
-import {SERVICE_ROLE_DEFAULTS,SERVICE_FEATURES,supportsWorkplaces} from './services/serviceCompany';
+import {supportsWorkplaces} from './services/serviceCompany';
 import {loadIssuedOrderSalesValues} from './services/issuedOrderSalesValue';
 import {employeePayee,registerExpensePayeeRoutes} from './services/expensePayee';
 import { loadAssignmentStyleDetails } from './services/assignmentStyleLoading';
 import {registerBankLedgerRoutes} from './services/bankLedger';
 import {registerCompanyWorkspaceRoutes,resolveCompanyWorkspace} from './services/companyWorkspaces';
-import { confirmCurrentProcessVersion, confirmedStyleProcessIds, processVersionSignature } from './services/styleProcessVersionLifecycle';
+import { confirmCurrentProcessVersion, processVersionSignature } from './services/styleProcessVersionLifecycle';
 import { missingProcessRecords } from './services/missingProcessRecords';
 import { toStyleListResponse } from './services/styleListResponse';
 import { coalesceInFlightRead } from './services/inFlightRead';
 import { contentMemo } from './services/contentMemo';
 import { normalizeLocalizedName } from './utils/localizedName';
-import { entityProfile, partnerProfilePatch, subscriberProfilePatch, resolvePartnerCode, resolvePartnerIdentity } from './services/entityProfile';
+import { entityProfile, partnerProfilePatch, subscriberProfilePatch, resolvePartnerIdentity } from './services/entityProfile';
 import {registerPartnerClassificationRoutes,attachPartnerClassifications,validateClassification,saveClassification,requireClassificationActor} from './services/partnerClassification';
 import { registerEntityBankRoutes } from './services/entityBankAccount';
 import {saveNewPartnerBankAccounts} from './services/newPartnerBankAccounts';
 import {registerPartnerEditorRoutes} from './services/partnerEditor';
 import {registerCompanyConnectionRoutes,connectPartnerCompany,assertPartnerProfileEditable,linkedPartnerCompany} from './services/companyConnections';
-import { displayProductionProgress } from './services/productionProgress';
-import { loadInvoiceBillingCoverage, billingCoversProduction, annotateAssignmentInvoiceWorkflow, loadInvoiceExcludedOrderIds } from './services/invoiceWorkflow';
+
+import { loadInvoiceBillingCoverage, billingCoversProduction, annotateAssignmentInvoiceWorkflow } from './services/invoiceWorkflow';
 import { loadOrderWorkflowStatuses, orderWorkflowStatus, orderAssignmentPlans } from "./services/orderWorkflow";
 import { assignmentCardNeedsWrite } from "./utils/assignmentCardWrite";
 import { annotateProcessVersionProtection } from "./services/processVersionProtection";
@@ -196,8 +194,8 @@ import { priorCompletionInclude, registerPriorCompletion, cancelPriorCompletion 
 import { planOrderItemWrites } from "./utils/orderItemIdentity";
 import { styleAccessWhere, canManageStyle } from "./utils/styleOwnership";
 import { reconcileAssignmentCards } from "./utils/reconcileAssignmentCards";
-import { buildValidatedSharedAtPrediction, sharedAtPerPieceSeconds } from "./services/atSharedPrior";
-import { hasValidAssignmentProcessRefs, invalidAssignmentProcessRefIds, invalidProductionProcessRefIds, snapshotProcessIds, assertAssignmentProcessRefs, SNAPSHOT_REFERENCE_ERROR } from "./utils/assignmentSnapshotIntegrity";
+import { sharedAtPerPieceSeconds } from "./services/atSharedPrior";
+import { hasValidAssignmentProcessRefs, invalidAssignmentProcessRefIds, snapshotProcessIds, assertAssignmentProcessRefs, SNAPSHOT_REFERENCE_ERROR } from "./utils/assignmentSnapshotIntegrity";
 import { assignmentBoardRevision, assertEditRevision, editTransaction, retryEditTransaction, commitAssignmentCardRebuild, STALE_EDIT } from "./utils/editRevision";
 import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
@@ -251,15 +249,9 @@ import {
 } from "./requestActor";
 import {
   parseDateKeyParts,
-  resolveAtTrainingMonthKey,
   shiftMonthKey,
 } from "./utils/atTrainingMonthKey";
-import {
-  createAtTrainingOverlapState,
-  parseAtTrainingWorkerDateKey,
-  registerAtTrainingWorkerDayClaim,
-  toAtTrainingWorkerDateKey,
-} from "./services/atTrainingOverlap";
+
 import {
   ensureArray,
   isNumericId,
@@ -327,11 +319,7 @@ import {
 import { AT_SOURCE_POLICY_VERSION, loadCompletedAtFactoryMonths, completedAtBucketSql, completedAtSourceSql, atSourceSignature } from './services/atTrainingEligibility';
 import { STYLE_DELETION_COUNTS, styleDeletionState } from './services/styleDeletion';
 import { startAtSyncJob, getAtSyncJob, assertNoAtSyncJob } from './services/atSyncJob';
-import {
-  isAtAttendanceFallbackWorkday,
-  resolveAtAttendanceDay,
-  resolveAtAttendanceQueryDateRange,
-} from "./services/attendanceFallback";
+
 
 import {createHumanTextCaseInput} from './middleware/humanTextCase';
 import {registerTextAcronymRoutes} from './services/textAcronyms';

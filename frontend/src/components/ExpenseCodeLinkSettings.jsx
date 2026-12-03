@@ -7,7 +7,7 @@ import {dialogTitle} from '../constants/dialogTitles';
 import ActionNotice from './ActionNotice';
 import AccountingInputSettings from './AccountingInputSettings';
 import React,{useEffect,useRef,useState} from 'react';
-import {DialogTitle,DialogContent,DialogActions,Button,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableHead,TableRow,TableContainer,TextField,Typography} from '@mui/material';
+import {DialogTitle,DialogContent,DialogActions,Button,Paper,Stack,Table,TableBody,TableCell,TableHead,TableRow,TableContainer,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import {useAuth} from '../context/AuthContext';
 import {useLanguage} from '../context/LanguageContext';

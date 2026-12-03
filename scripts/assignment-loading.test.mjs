@@ -58,7 +58,7 @@ test('incomplete assignments cannot close even with a full advance invoice and s
 });
 test('completed but unbilled work skips sibling progress calculation',async()=>{
  const rows=[{id:'a',workOrderId:1,styleId:7,isCompleted:true}];
- const db={orderInvoicePolicy:{findMany:async()=>[]},workOrder:{findMany:async()=>[{id:1,orderId:'o',sellerOrgId:1,buyerOrgId:2,workOrderItems:[{id:5,styleId:7,totalQuantity:100}]}]},invoiceOrder:{findMany:async({where})=>{assert.equal(where.billingPercentage,100);return [];}}};
+ const db={orderInvoicePolicy:{findMany:async()=>[]},workOrder:{findMany:async()=>[{id:1,orderId:'o',sellerOrgId:1,buyerOrgId:2,workOrderItems:[{id:5,styleId:7,totalQuantity:100}]}]},invoiceOrder:{findMany:async({where})=>{assert.deepEqual(where.OR,[{billingPercentage:100},{billingComplete:true}]);assert.equal(where.invoice.status,'ISSUED');return [];}}};
  assert.equal((await annotateAssignmentInvoiceWorkflow(db,1,rows,()=>{throw Error('Unexpected sibling calculation');}))[0].isManagementClosed,false);
 });
 test('employee and outsourced work records are fetched concurrently without changing their provenance',async()=>{

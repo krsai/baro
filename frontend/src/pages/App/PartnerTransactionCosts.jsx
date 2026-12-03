@@ -13,7 +13,7 @@ import SearchPanel from '../../components/SearchPanel';
 import SearchInput from '../../components/SearchInput';
 import { expenseLineDescription, expenseRequestSummary } from '../../utils/expenseCodePresentation.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {Box,Button,CircularProgress,MenuItem,TextField} from '@mui/material';
+import {Button,CircularProgress} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import dayjs from 'dayjs';
 import { expenseRequestNumber } from '../../components/ExpenseRequestView';

@@ -5,7 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { hasLocalizedName } from '../../utils/localizedName.mjs';
 import DeleteActionButton from '../../components/DeleteActionButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {Box,Button,IconButton,MenuItem,Paper,Stack,TextField,Tooltip,Typography} from '@mui/material';
+import {Box,Button,MenuItem,Paper,Stack,TextField,Tooltip,Typography} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import AppPageContainer from "../../components/AppPageContainer";
 import { useAuth } from "../../context/AuthContext";

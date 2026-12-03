@@ -4,7 +4,7 @@ import {invoiceCurrencyTotals,totalGeneralInvoiceCurrencies} from './invoiceCurr
 import {companyInvoiceParty} from './companyDocumentContact';
 import {prepareMaterialSelection} from './materialItems';
 import {resolveInvoicePaymentAccount,invoiceBankLinks} from './invoicePaymentAccount';
-import {Prisma} from '@prisma/client';
+
 import {createHttpError} from '../utils/http';
 import {calculateRequestAmounts} from './transactionRequest';
 import {companyBillableCode} from './companyIndustries';

@@ -28,7 +28,7 @@ import { ENTITY_TEXT } from '../../constants/entityProfile';
 import PageContentStack from '../../components/PageContentStack';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams,useLocation } from 'react-router-dom';
-import {Box,Button,CircularProgress,Stack,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Button,Stack,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import AppPageContainer from '../../components/AppPageContainer';

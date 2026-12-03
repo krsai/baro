@@ -20,15 +20,7 @@ import QueryFeedback from '../../components/QueryFeedback';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import DashboardDocumentDialog from '../../components/DashboardDocumentDialog';
 
-import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Paper,
-  Stack,
-  Typography,
-} from '@mui/material';
+
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import StyleIcon from '@mui/icons-material/Style';
 import ContentCutIcon from '@mui/icons-material/ContentCut';

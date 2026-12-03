@@ -154,7 +154,7 @@ test('runtime schema drift fails closed with an operator command and never appli
 });
 
 test('runtime schema readiness recognizes enabled non-constraint audit and business triggers',async()=>{
-  const names=['baro_delete_policy_ready','ExpenseRequest_write_guard','ExpenseRequestAudit_append_only','baro_transaction_cost_guard'];
+  const names=['baro_delete_policy_ready','baro_shipping_contact_snapshots_ready','ExpenseRequest_write_guard','ExpenseRequestAudit_append_only','baro_transaction_cost_guard'];
   const {findMissingRuntimeSchemaConstraints}=loadSourceBindings('backend/src/runtime/schemaChecks.ts',['findMissingRuntimeSchemaConstraints'],{
     STARTUP_REQUIRED_RUNTIME_CONSTRAINTS:names,
     prisma:{$queryRawUnsafe:async()=>[{ready:true}],$queryRaw:async parts=>{assert.match(parts.join(''),/FROM pg_trigger/);assert.match(parts.join(''),/tgenabled <> 'D'/);return names.map(constraint_name=>({constraint_name}));}},

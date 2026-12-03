@@ -3,7 +3,10 @@ import ApprovalRoleGradeStages from './ApprovalRoleGradeStages';
 import React from 'react';
 import {Box,Button,Checkbox,IconButton,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
-import {Add,ArrowForward,Close,DragIndicator} from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import Close from '@mui/icons-material/Close';
+import DragIndicator from '@mui/icons-material/DragIndicator';
 import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 import {approvalPolicyNodeSx,approvalPolicyConnectorSx,approvalPolicyColumns} from './approvalPolicyLayout';
 import {approvalBandText} from '../constants/approvalBands';

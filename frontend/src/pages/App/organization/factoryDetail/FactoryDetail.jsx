@@ -10,7 +10,7 @@ import MonthVersionBoard from '../../../../components/MonthVersionBoard';
 import { normalizeLocalizedName, hasLocalizedName } from '../../../../utils/localizedName.mjs';
 import useUnsavedChanges from '../../../../hooks/useUnsavedChanges';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {Box,Button,Chip,DialogActions,DialogContent,DialogTitle,Drawer,Grid,IconButton,MenuItem,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,DialogActions,DialogContent,DialogTitle,Drawer,Grid,IconButton,MenuItem,Stack,TextField,Typography} from '@mui/material';
 import Alert from "../../../../components/AppNotice";
 import CloseIcon from '@mui/icons-material/Close';
 import HistoryIcon from '@mui/icons-material/History';

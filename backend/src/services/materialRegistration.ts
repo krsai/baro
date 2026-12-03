@@ -1,5 +1,5 @@
 import {hasApprovalRole,automaticApprovalCandidate} from './approvalDrafterScope';
-import {randomUUID,createHash} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
 import {materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';

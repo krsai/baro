@@ -1,5 +1,5 @@
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
-import {validEvidencePath} from '../utils/evidencePath';
+
 import {invoiceCurrencyAmount,mixedInvoiceRemaining} from './invoiceCurrencies';
 import {expensePaymentComparison} from './expensePaymentComparison';
 import {Prisma} from '@prisma/client';

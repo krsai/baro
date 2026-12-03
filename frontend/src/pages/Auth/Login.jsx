@@ -9,7 +9,9 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from '@mui/material';
-import { BusinessCenterOutlined, PeopleOutline, AccountBalanceWalletOutlined } from '@mui/icons-material';
+import BusinessCenterOutlined from '@mui/icons-material/BusinessCenterOutlined';
+import PeopleOutline from '@mui/icons-material/PeopleOutline';
+import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import { LOGIN_COPY } from './loginCopy';
 import './login.css';
 import AppVersionLabel from '../../components/AppVersionLabel';

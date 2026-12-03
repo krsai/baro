@@ -4,7 +4,7 @@ import {workTimeText} from '../../constants/workTime';
 import {useLocation} from 'react-router-dom';
 import WorkTimeApprovalSettings from '../../components/WorkTimeApprovalSettings';
 import {ledgerApprovalBands} from '../../utils/ledgerApprovalBands.mjs';
-import {Add} from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,MenuItem,Stack,TextField,Typography} from '@mui/material';
 import Alert from "../../components/AppNotice";

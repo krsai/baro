@@ -5,7 +5,7 @@ import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '.
 import DeleteActionButton from '../../../components/DeleteActionButton';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
 ﻿import React, { useEffect, useState, useRef } from 'react';
-import {Button, Chip, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Typography} from '@mui/material';
+import {Button, Chip, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import AppPageContainer from '../../../components/AppPageContainer';
 import PageToolbar from '../../../components/PageToolbar';

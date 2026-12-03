@@ -25,7 +25,7 @@ import {resolveEvidence,approvalState,approveExpense,listExpenseApprovalInbox,at
 import {legacyExpenseNumber,formerDocumentIds} from './documentNumber';
 import {loadAccountOverview} from './accountOverview';
 import {accountingCodeId,ledgerAccountingCode,bankFeeAccountingCode} from './accountingCode';
-import {readLedgerEdit,replaceLedgerEntry,deleteLedgerEntry} from './bankLedgerEdit';
+import {readLedgerEdit} from './bankLedgerEdit';
 import {listApprovalOverview} from './approvalOverview';
 import {attachLedgerActorNames} from './ledgerActors';
 import {loadReferenceExchangeRates} from './referenceExchangeRates';

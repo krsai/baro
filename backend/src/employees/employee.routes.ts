@@ -1,7 +1,7 @@
 import {personalProfileEmployee} from './personalProfile';
 import {loadEmployeeGrades,deleteUnusedEmployeeGrade} from './employeeGrades';
 import {assertCompanyLeaveBalances} from './employeeLeave';
-import { normalizeLocalizedName, validLocalizedName } from '../utils/localizedName';
+import { normalizeLocalizedName } from '../utils/localizedName';
 ﻿import { type OrgUserRole } from "@prisma/client";
 import { Router } from "express";
 import { prisma } from "../db";

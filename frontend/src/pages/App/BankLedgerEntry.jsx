@@ -41,7 +41,7 @@ import {changeApprovalText} from '../../constants/changeApprovals';
 import React,{useEffect,useRef,useState} from 'react';
 import {useLocation,useParams} from 'react-router-dom';
 import LedgerEntryGrid from '../../components/LedgerEntryGrid';
-import {Box,Button,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,Paper,Stack,TextField} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import AppPageContainer from '../../components/AppPageContainer';
 import PageContentStack from '../../components/PageContentStack';

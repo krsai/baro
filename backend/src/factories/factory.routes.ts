@@ -14,7 +14,7 @@ import {
 } from "./factoryManagementStart";
 import { getOrganizationByQuery, requireOrgRole } from "../middleware/access";
 import { ensureArray, toNumberOrNull, toPositiveIntOrNull } from "../utils/common";
-import { createHttpError } from "../utils/http";
+
 
 type FactoryRoutesDeps = {
   isManufacturerOrg: (org: { type?: string | null } | null | undefined) => boolean;

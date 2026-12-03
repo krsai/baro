@@ -7,7 +7,7 @@ import Dialog from './AppDialog';
 import {approvalVacancyText} from '../constants/approvalVacancy';
 import ApprovalStageFlow from './ApprovalStageFlow';
 import React,{forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
-import {Box,Button,DialogActions,DialogContent,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Button,DialogActions,DialogContent,LinearProgress,Stack,TextField,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import {changeApprovalText,changeApprovalError} from '../constants/changeApprovals';
 import {requestJSON,buildQueryString} from '../utils/apiClient';

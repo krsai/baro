@@ -5,7 +5,7 @@ import CompanyPublicSearchPanel from './CompanyPublicSearchPanel';
 import {classificationSummary} from '../utils/partnerClassification.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Box,Button,Chip,DialogTitle,DialogContent,DialogActions,Paper,Popper,ClickAwayListener,Stack,Typography} from '@mui/material';
+import {Box,Button,Chip,DialogTitle,DialogContent,Paper,Popper,ClickAwayListener,Stack,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import {getStaticOptionOptions} from '../constants/staticOptionRegistry';
 import {requestJSON,buildQueryString} from '../utils/apiClient';

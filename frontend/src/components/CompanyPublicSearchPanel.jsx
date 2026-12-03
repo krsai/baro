@@ -2,7 +2,7 @@ import {keyboardAction} from '../utils/keyboardPolicy.mjs';
 import React,{useEffect,useState} from 'react';
 import {Box,Button,Chip,CircularProgress,IconButton,Stack,TextField,Typography} from '@mui/material';
 import Alert from "./AppNotice";
-import {Close} from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {companyPublicSearchText} from '../constants/companyPublicSearch';
 export default function CompanyPublicSearchPanel({orgId,entityId,languageCode,initialQuery,active,onClose,onSelect,profileRows,labels,currentCompany,currentEntity,fixed}){

@@ -52,7 +52,7 @@ test('server resolves material from actual company and code, checks revision, an
  const line={key:'line-00001',transactionCodeId:1,description:'Poly Bag',unit:'Fake',unitId:9,quantity:'2',unitPrice:'5',vatRate:'0',materialItemId:'master',materialVariantId:'variant',materialVariantRevision:2};
  const codes=await validateGeneralInvoiceCodes(db,1,[line]);
  assert.equal(line.unit,'Pcs');assert.equal(line.materialItemSnapshot.variantId,'variant');
- const issued=calculateGeneralInvoice({currency:'USD',fields:{date:'2026-11-25'},lines:[line]},codes);
+ const issued=calculateGeneralInvoice({currency:'USD',fields:{date:'2026-11-25',expectedCollectionDate:'2026-12-15'},lines:[line]},codes);
  assert.equal(issued.lines[0].materialItemId,'master');assert.equal(issued.snapshot.lines[0].materialItemSnapshot.variantRevision,2);assert.equal(issued.lines[0].unitId,9);
  await assert.rejects(validateGeneralInvoiceCodes(db,1,[{...line,materialItemId:'foreign'}]),/INVALID_MATERIAL_ITEM/);
  await assert.rejects(validateGeneralInvoiceCodes(db,1,[{...line,materialVariantRevision:1}]),/ACCOUNTING_INDUSTRY_CHANGED/);
