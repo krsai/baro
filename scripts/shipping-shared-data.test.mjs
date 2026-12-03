@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveJobOperationDetails,createJobDocument}=require('../backend/dist/services/freightJobWorkflow');
 const {saveJobBill}=require('../backend/dist/services/freightJobs');
-const {sharedBillSource,syncPartnerDocuments}=require('../backend/dist/services/shippingSharedData');
+const {sharedBillSource}=require('../backend/dist/services/shippingSharedData');
 const {savePartnerContacts}=require('../backend/dist/services/partnerContacts');
 const containers=count=>[{size:'40',type:'HQ',count:String(count)}];
 const read=async(db,table,id)=>(await db.$queryRawUnsafe(`SELECT * FROM "${table}" WHERE id=$1`,id))[0];
@@ -66,19 +66,16 @@ test('SR, waybill and BL common values synchronize atomically in both directions
  }finally{await f.close();}
 });
 
-test('company FK address propagation preserves manual party text, other companies and saved source ownership',async()=>{
+test('master contact edits preserve saved shipment, SR and BL snapshots',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  await db.organization.update({where:{id:s.vendor.id},data:{address:'Old Address'}});
-  let job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Hanoi',destination:'Busan',shipperId:s.vendor.id,consignee:'BUYER',cargo:'Cargo'}});
-  let bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-ADDRESS',data:sharedBillSource(job)});
-  const before=job.data.shipperParty,next={...before,address:'New Address'};
-  await db.$transaction(tx=>savePartnerContacts(tx,org,s.vendor.id,actor,{revision:0,patch:{address:'New Address'}}));
-  job=await read(db,'FreightJob',job.id);bill=await read(db,'FreightBill',bill.id);
-  assert.equal(job.data.shipperParty.address,'New Address');assert.match(bill.data.shipper,/New Address/);assert.equal(job.requestSnapshot.data.shipperParty.address,'New Address');
-  await db.$transaction(tx=>syncPartnerDocuments(tx,s.other.id,actor,s.vendor.id,next,{...next,address:'Foreign Address'}));
-  assert.equal((await read(db,'FreightJob',job.id)).data.shipperParty.address,'New Address');
-  const original=structuredClone(job.requestSnapshot);
-  assert.deepEqual((await read(db,'FreightJob',job.id)).requestSnapshot,original);
+  await db.organization.update({where:{id:s.vendor.id},data:{address:'Old Address',representative:'Stored Person'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Hanoi',destination:'Busan',shipperId:s.vendor.id,consignee:'BUYER',cargo:'Cargo'}});
+  const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-ADDRESS',data:sharedBillSource(job)});
+  await db.$transaction(tx=>savePartnerContacts(tx,org,s.vendor.id,actor,{revision:0,patch:{address:'New Address',contactName:'New Person',contactPhone:'00123'}}));
+  assert.deepEqual(await read(db,'FreightJob',job.id),job);
+  assert.deepEqual(await read(db,'FreightBill',bill.id),bill);
+  const fresh=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Hanoi',destination:'Busan',shipperId:s.vendor.id,consignee:'BUYER',cargo:'New Cargo'}});
+  assert.equal(fresh.data.shipperParty.address,'New Address');assert.equal(fresh.data.shipperParty.contactName,'New Person');
  }finally{await f.close();}
 });

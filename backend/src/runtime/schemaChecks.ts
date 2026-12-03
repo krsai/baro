@@ -117,7 +117,8 @@ const findMissingRuntimeSchemaConstraints = async (): Promise<string[]> => {
   `;
   const available = new Set(rows.map((row) => row.constraint_name));
   const deletionReady=available.has('baro_delete_policy_ready')&&(await prisma.$queryRawUnsafe<any[]>('SELECT baro_delete_policy_ready() AS ready'))[0]?.ready===true;
-  return [...(!deletionReady?['DELETE_POLICY_GUARDS']:[]),...STARTUP_REQUIRED_RUNTIME_CONSTRAINTS
+  const contactsReady=available.has('baro_shipping_contact_snapshots_ready')&&(await prisma.$queryRawUnsafe<any[]>('SELECT baro_shipping_contact_snapshots_ready() AS ready'))[0]?.ready===true;
+  return [...(!contactsReady?['SHIPPING_CONTACT_SNAPSHOTS']:[]),...(!deletionReady?['DELETE_POLICY_GUARDS']:[]),...STARTUP_REQUIRED_RUNTIME_CONSTRAINTS
     .filter((name) => !available.has(name))
     .map((name) => `constraint ${name} missing`)];
 };

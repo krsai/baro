@@ -525,7 +525,6 @@ model PartnerContact {
 }
 
 model Organization {
- freightPartyReferences FreightJobPartyReference[] @relation("FreightPartyEntity")
   feedbackAutomation EmployeeFeedbackAutomation?
   feedbackRules EmployeeFeedbackRule[]
   feedbackDrafts EmployeeFeedbackDraft[]
@@ -4293,7 +4292,6 @@ model FreightJobPartyReference {
  role String
  entityId Int
  job FreightJob @relation(fields:[jobId,orgId],references:[id,orgId],onDelete:Cascade)
- entity Organization @relation("FreightPartyEntity",fields:[entityId],references:[id],onDelete:Restrict,map:"FreightJobPartyReference_entity_fkey")
  @@id([jobId,role])
  @@index([entityId])
 }

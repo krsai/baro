@@ -44,7 +44,7 @@ try{
   const pickupPartner={id:13,code:'PICKUP-KR',name:'Korean Pickup Forwarder'};
   if(process.argv.includes('--route-stops-only')){
    job.data.origin='Origin Address';
-   job.data.shipperParty={name:'SENDER',address:'Sender Address',contactName:'OLD UPPERCASE'};job.partyContacts={shipper:{name:'SENDER',contactName:'Jeong Dongwon',contactPhone:'0123456789',email:''}};
+   job.data.shipperParty={name:'SENDER',address:'Sender Address',contactName:'Stored McDonald',phone:'00123'};job.partyContacts={shipper:{name:'SENDER',contactName:'Jeong Dongwon',contactPhone:'0123456789',email:''}};
    job.data.workScope.stops=structuredClone(requestedStops);
    job.requestSnapshot={mode:job.mode,data:{...structuredClone(job.data),incoterms:'FOB',incotermsPlace:'Busan'}};
    job.data.incotermsPlace='Incheon';
@@ -91,7 +91,7 @@ try{
    assert.equal(await form.locator('[data-shipping-route-step],[data-carriage-step]').count(),5);
    const carriage=form.locator('[data-carriage-step]');assert.equal(await carriage.locator('[name=vessel]').count(),1);assert.equal(await carriage.locator('[name=voyageNumber]').count(),1);
    assert.equal(await form.locator('[data-shipping-work-side] [data-stage-partner],[data-shipping-work-side] [name=vessel]').count(),0);
-   assert.ok((await form.locator('[data-shipping-work-parties]').innerText()).includes('Jeong Dongwon / 0123456789'));assert.equal(await form.locator('[data-shipping-work-parties] [name=shipper]').count(),0);
+   assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');assert.equal(await form.locator('[name=shipper]').evaluate(node=>getComputedStyle(node).textTransform),'none');await form.locator('[name=shipper]').focus();await carriage.locator('[name=vessel]').focus();assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');
    assert.equal(await form.locator('[data-stage-partner]').count(),7);
    const partnerInput=form.locator('[data-shipping-route-step=ORIGIN_DOOR] [data-stage-partner=pickup] input');
    await partnerInput.fill('PICKUP-KR');await partnerInput.press('Enter');
@@ -101,10 +101,10 @@ try{
    await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
    await page.waitForFunction(()=>document.querySelector('.app-page-header button')?.disabled);
    assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
-   assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
+   assert.equal(Object.hasOwn(writes[0].fields,'shipper'),false);assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
    await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');
    assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-   console.log('PASS unified route, inline partners, vessel, live FK contact and explicit save',lang,width,theme);await page.close();continue;
+   console.log('PASS unified route, inline partners, vessel, stored contact snapshot and explicit save',lang,width,theme);await page.close();continue;
   }
   if(process.argv.includes('--multi-bl-only')){
    const flow=billWorkflowText[lang];

@@ -1,5 +1,4 @@
 import {routeLocations} from './shippingRoute.mjs';
-import {shippingPartyBlock} from './shippingPartyContacts.mjs';
 export const workFields=['billTo','shipper','consignee','notify','origin','destination','placeOfReceipt','placeOfDelivery','cargo','marks','quantity','unit','weightKg','cbm','cbmFormula','chargeableWeightKg','freightTerms','incoterms','remark','plannedDate','routeDateORIGIN_DOOR','routeDateORIGIN_TERMINAL','routeDateDESTINATION_TERMINAL','routeDateDESTINATION_DOOR'];
 export function shippingWorkData(data){return {...data,...data.workDetails};}
 // Dimensions are metres. Apply only on explicit action; never replace saved totals on read.
@@ -20,10 +19,10 @@ export function shippingPackageTotals(rows){
 export function shippingWorkValues(job){
  const d=shippingWorkData(job.data||{}),result={};
  for(const key of ['assigneeId','vessel','voyage','etd','eta',...workFields])result[key]=d[key]??(key==='assigneeId'?null:['quantity','weightKg','cbm'].includes(key)?'0':key==='unit'?'PKG':'');
- for(const role of ['shipper','consignee','notify'])if(job.partyContacts?.[role]||role==='notify'&&d.notifySameAsConsignee&&job.partyContacts?.consignee||!Object.hasOwn(job.data?.workDetails||{},role)){
+ for(const role of ['shipper','consignee','notify'])if(!Object.hasOwn(job.data?.workDetails||{},role)){
   const actual=role==='notify'&&d.notifySameAsConsignee?'consignee':role,p=d[actual+'Party'];
-  if(!job.partyContacts?.[actual]&&actual!==role&&Object.hasOwn(job.data?.workDetails||{},actual)){result[role]=d[actual]||'';continue;}
-  result[role]=job.partyContacts?.[actual]?shippingPartyBlock(job,role):p?[p.name,p.address,[p.contactName,p.phone,p.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):d[actual]||'';
+  if(actual!==role&&Object.hasOwn(job.data?.workDetails||{},actual)){result[role]=d[actual]||'';continue;}
+  result[role]=p?[p.name,p.address,[p.contactName,p.phone,p.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):d[actual]||'';
  }
  result.workScope={...job.data?.workScope,stops:job.data?.workDetails?.routeStops??job.data?.workScope?.stops??[]};
  result.routeStops=result.workScope.stops;result.routeLocations=routeLocations(job.data||{},job.mode);result.routeLocationDetails=job.data?.routeLocationDetails||{};for(const key of ['originPortCode','destinationPortCode'])result[key]=job.data?.[key]??null;

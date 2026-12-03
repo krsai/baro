@@ -1,4 +1,5 @@
 import {billPortLabel} from '../utils/billPortLabel';
+import {isDeepStrictEqual} from 'node:util';
 import {billPortLabels} from './billPortLabels';
 import {randomUUID} from 'node:crypto';
 import {shippingWorkData} from './shippingWorkData';
@@ -8,7 +9,7 @@ import {shippingWorkData} from './shippingWorkData';
 export const sharedFields=['shipper','consignee','notify','vessel','voyage','etd','eta','origin','destination','placeOfReceipt','placeOfDelivery','cargo','marks','quantity','unit','weightKg','cbm','cbmFormula','freightTerms','incoterms','billTo','containers'];
 const totals=new Set(['quantity','unit','weightKg','cbm','cbmFormula']);
 const publicFields=[...sharedFields,'plannedDate','routeLocations','routeLocationDetails','originPortCode','destinationPortCode','workScope','shipperParty','consigneeParty','notifyParty','notifySameAsConsignee'];
-const equal=(a:any,b:any)=>JSON.stringify(a??'')===JSON.stringify(b??'');
+const equal=(a:any,b:any)=>isDeepStrictEqual(a??'',b??'');
 const sameShared=(key:string,a:any,b:any)=>['origin','destination'].includes(key)&&typeof a==='string'&&typeof b==='string'?billPortLabel(a)===billPortLabel(b):equal(a,b);
 const copy=(v:any)=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 export const partyBlock=(p:any)=>p?[p.name,p.address,[p.contactName,p.phone,p.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):'';
@@ -120,31 +121,4 @@ export async function syncJobFromBill(tx:any,actorId:number,job:any,before:any,a
  data.workDetails=working;const prepared=prepareSharedJob(job,data);
  const saved=(await tx.$queryRawUnsafe('UPDATE "FreightJob" SET data=$1::jsonb,"requestSnapshot"=$2::jsonb,version=version+1,"updatedByEmployeeId"=$3,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$4 AND "orgId"=$5 RETURNING *',JSON.stringify(prepared.data),JSON.stringify(prepared.requestSnapshot),actorId,job.id,job.orgId))[0];
  await audit(tx,job.orgId,actorId,'bill-job-shared-sync',job,saved);await syncBillsFromJob(tx,actorId,job,saved,after.id);return saved;
-}
-
-// Explicit company FK only, within the editor's company. No name matching and no
-// writes to another tenant's source profile or saved document snapshots.
-export async function syncPartnerDocuments(tx:any,orgId:number,actorId:number,entityId:number,before:any,next:any){
- const jobs=await tx.$queryRawUnsafe(`SELECT * FROM "FreightJob" WHERE "orgId"=$1 AND "receiptStatus"='ACCEPTED' AND status<>'CANCELLED' AND ("customerId"=$2 OR data->>'shipperId'=$3 OR data->>'consigneeId'=$3 OR data->>'notifyId'=$3) ORDER BY id FOR UPDATE`,orgId,entityId,String(entityId));
- for(const job of jobs){
-  const data=copy(job.data),work={...data.workDetails};
-  for(const role of ['shipper','consignee','notify'])if(data[role+'Id']===entityId){
-   const old=data[role+'Party'];if(!old)continue;const party={...old};
-   for(const key of ['name','nameKo','nameVi','address','contactName','phone','email'])if(!equal(before[key],next[key])&&equal(old[key],before[key]))party[key]=next[key];
-   data[role+'Party']=party;
-   if(!data[role]||equal(data[role],partyBlock(old)))data[role]=partyBlock(party);
-   if(equal(work[role],partyBlock(old)))work[role]=partyBlock(party);
-   const node=role==='shipper'?'ORIGIN_DOOR':role==='consignee'?'DESTINATION_DOOR':null;
-   if(node&&equal(data.routeLocations?.[node],old.address)){
-    data.routeLocations={...data.routeLocations,[node]:party.address};
-    const endpoint=role==='shipper'?'origin':'destination';if(equal(data[endpoint],old.address))data[endpoint]=party.address;if(equal(work[endpoint],old.address))work[endpoint]=party.address;
-    if(data.routeLocationDetails?.[node])data.routeLocationDetails={...data.routeLocationDetails,[node]:{...data.routeLocationDetails[node],...(equal(data.routeLocationDetails[node].label,old.name)?{label:party.name}:{})}};
-   }
-  }
-  if(job.customerId===entityId){data.customer={...data.customer};for(const key of ['name','nameKo','nameVi','address','contactName','phone','email'])if(!equal(before[key],next[key])&&equal(data.customer[key],before[key]))data.customer[key]=next[key];}
-  if(Object.keys(work).length)data.workDetails=work;if(equal(data,job.data))continue;
-  const prepared=prepareSharedJob(job,data,'SR');
-  const saved=(await tx.$queryRawUnsafe('UPDATE "FreightJob" SET data=$1::jsonb,"requestSnapshot"=$2::jsonb,version=version+1,"updatedByEmployeeId"=$3,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$4 AND "orgId"=$5 RETURNING *',JSON.stringify(prepared.data),JSON.stringify(prepared.requestSnapshot),actorId,job.id,orgId))[0];
-  await audit(tx,orgId,actorId,'party-shared-sync',job,saved);await syncBillsFromJob(tx,actorId,job,saved);
- }
 }

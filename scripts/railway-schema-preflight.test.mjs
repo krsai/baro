@@ -23,8 +23,17 @@ test('missing Railway URLs and authentication database targets are refused befor
 });
 test('a complete schema skips SQL and closes the check connection', async () => {
   let closed=false;
-  await runRailwayPreflight({env,log:quiet,createClient:()=>({$queryRawUnsafe:async sql=>sql.includes('to_regclass') ? [{present:true}] : sql==='SELECT version,checksum FROM "ExpenseSchemaMigration"' ? migrations() : sql.includes('SELECT version,checksum FROM "EntitySchemaMigration"') ? entityMigration.migrations() : sql.includes('baro_delete_policy_ready()') ? [{ready:true}] : sql.includes('information_schema') ? columns.map(([table_name,column_name])=>({table_name,column_name})) : constraints.map(name=>({name,definition:name==='TransactionCost_style_scope_fkey'?'FOREIGN KEY ("styleId", "orgId") REFERENCES "Style"(id, "orgId")':name.endsWith('_payType_check')?'OUTPUT_FIXED':undefined})), $disconnect:async()=>{closed=true;}}),run:()=>{throw Error('No repeated migration');}});
+  await runRailwayPreflight({env,log:quiet,createClient:()=>({$queryRawUnsafe:async sql=>sql.includes('to_regclass') ? [{present:true}] : sql==='SELECT version,checksum FROM "ExpenseSchemaMigration"' ? migrations() : sql.includes('SELECT version,checksum FROM "EntitySchemaMigration"') ? entityMigration.migrations() : (sql.includes('baro_delete_policy_ready()')||sql.includes('baro_shipping_contact_snapshots_ready()')) ? [{ready:true}] : sql.includes('information_schema') ? columns.map(([table_name,column_name])=>({table_name,column_name})) : constraints.map(name=>({name,definition:name==='TransactionCost_style_scope_fkey'?'FOREIGN KEY ("styleId", "orgId") REFERENCES "Style"(id, "orgId")':name.endsWith('_payType_check')?'OUTPUT_FIXED':undefined})), $disconnect:async()=>{closed=true;}}),run:()=>{throw Error('No repeated migration');}});
   assert.ok(closed);
+});
+
+test('snapshot readiness refuses a reactivated live-contact linkage even when its marker exists',async()=>{
+ const missing=await missingSchema({$queryRawUnsafe:async sql=>
+  sql.includes('baro_shipping_contact_snapshots_ready()')?[{ready:false}]:
+  sql.includes('baro_delete_policy_ready()')?[{ready:true}]:
+  sql.includes('information_schema')?columns.map(([table_name,column_name])=>({table_name,column_name})):
+  constraints.map(name=>({name}))});
+ assert.ok(missing.includes('SHIPPING_CONTACT_SNAPSHOTS'));
 });
 test('preflight applies the bounded additive transaction, preserves legacy costs, verifies constraints and skips the next launch', async () => {
   const db=new PGlite();let runs=0,closed=0;

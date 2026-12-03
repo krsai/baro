@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {requestedRoute} from './requestedRoute';
 import {assertShippingIncoterms} from './shippingIncoterms';
 import {inheritRouteStops,stopsFitRoute} from './shippingRouteStops';
@@ -74,7 +75,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  if(d.generalCustomer!==undefined&&typeof d.generalCustomer!=='boolean')fail('FREIGHT_INVALID_INPUT');
  if(d.generalCustomer===true)generalCustomerFields(d);
  const generalId=await shippingGeneralCustomer(tx,orgId,actorId!,input.customerId,d.generalCustomer===true);
- const customerId=generalId??Number(input.customerId);if(!Number.isSafeInteger(customerId)||customerId<=0)fail('FREIGHT_REQUIRED');data.customer=await scopedParty(tx,orgId,customerId);
+ const customerId=generalId??Number(input.customerId);if(!Number.isSafeInteger(customerId)||customerId<=0)fail('FREIGHT_REQUIRED');data.customer=previous?.customer?.id===customerId?{...previous.customer}:await scopedParty(tx,orgId,customerId);
  if(generalId){
   if(input.service!=='EXPRESS'||mode!=='AIR')fail('SHIPPING_GENERAL_CUSTOMER_INVALID');
   Object.assign(data,generalCustomerFields(d));
@@ -92,14 +93,16 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  }
  for(const role of ['shipper','consignee','notify']){
   const id=d[role+'Id'];
-  if(id!=null&&id!==''){if(!Number.isSafeInteger(id)||id<=0)fail('FREIGHT_PARTY_SCOPE',403);data[role+'Id']=id;data[role+'Party']=await scopedParty(tx,orgId,id).catch(async(error:any)=>{if(error.message!=='FREIGHT_PARTY_SCOPE')throw error;const recent=(await recentShippingParties(tx,orgId,customerId)).find((row:any)=>row.id===id);return recent||directoryShippingParty(tx,orgId,id);});
-   if(data[role+'Party'].isShippingGeneralCustomer)fail('FREIGHT_PARTY_SCOPE',403);
+  if(id!=null&&id!==''){if(!Number.isSafeInteger(id)||id<=0)fail('FREIGHT_PARTY_SCOPE',403);data[role+'Id']=id;
+   const sameSelection=previous?.[role+'Id']===id;
+   data[role+'Party']=sameSelection?(previous[role+'Party']?{...previous[role+'Party']}:undefined):await scopedParty(tx,orgId,id).catch(async(error:any)=>{if(error.message!=='FREIGHT_PARTY_SCOPE')throw error;const recent=(await recentShippingParties(tx,orgId,customerId)).find((row:any)=>row.id===id);return recent||directoryShippingParty(tx,orgId,id);});
+   if(data[role+'Party']?.isShippingGeneralCustomer)fail('FREIGHT_PARTY_SCOPE',403);
    const document=d[role+'Party'];
    if(document!=null){if(typeof document!=='object'||Array.isArray(document))fail('FREIGHT_INVALID_INPUT');
-    for(const field of ['address'])if(document[field]!==undefined)data[role+'Party'][field]=optional(document[field],field==='address'?1000:320);
+    if(data[role+'Party'])for(const field of [...(sameSelection?['name']:[]),'address','contactName','phone','email'])if(document[field]!==undefined)data[role+'Party'][field]=sameSelection&&document[field]===previous[role+'Party']?.[field]?previous[role+'Party'][field]:optional(document[field],field==='address'?1000:field==='name'?200:320);
    }}else if(d[role+'Party']!=null){
    const document=d[role+'Party'];if(typeof document!=='object'||Array.isArray(document))fail('FREIGHT_INVALID_INPUT');
-   data[role+'Party']={};for(const field of ['name','address','contactName','phone','email'])data[role+'Party'][field]=optional(document[field],field==='address'?1000:field==='name'?200:320);
+   data[role+'Party']={};for(const field of ['name','address','contactName','phone','email'])data[role+'Party'][field]=previous?.[role+'Id']==null&&document[field]!==undefined&&document[field]===previous?.[role+'Party']?.[field]?previous[role+'Party'][field]:optional(document[field],field==='address'?1000:field==='name'?200:320);
   }
   if(d[role+'Party']?.country){
    if(!['KR','VN'].includes(d[role+'Party'].country))fail('FREIGHT_INVALID_INPUT');
@@ -144,7 +147,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  if(previous?.workDetails?.routeStops && !stopsFitRoute(previous.workDetails.routeStops,data.workScope,mode!=='ROAD'&&data.transportService!=='EXPRESS'))fail('SHIPPING_CONFIRMED_STOPS_OUTSIDE_SCOPE',409);
  Object.assign(data,shippingRouteFields({...d,workScope:data.workScope,transportService:data.transportService},mode));
  await validateShippingPorts(tx,data,previous);
- for(const role of ['shipper','consignee','notify'])if(data[role+'Party'])data[role]=[data[role+'Party'].name,data[role+'Party'].address,data[role+'Party'].contactName,data[role+'Party'].phone,data[role+'Party'].email].filter(Boolean).join('\n');
+ for(const role of ['shipper','consignee','notify'])if(data[role+'Party'])data[role]=previous&&previous[role+'Id']===data[role+'Id']&&isDeepStrictEqual(previous[role+'Party'],data[role+'Party'])&&typeof previous[role]==='string'?previous[role]:[data[role+'Party'].name,data[role+'Party'].address,data[role+'Party'].contactName,data[role+'Party'].phone,data[role+'Party'].email].filter(Boolean).join('\n');
  return {customerId,masterId,mode,service:member(input.service||'GENERAL',['GENERAL','EXPRESS']),houseStatus,houseNumber,status:member(input.status||'DRAFT',['DRAFT','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED']),data};
 }
 export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof typeof tables,input:any,id?:string,requireIncoterms=false){

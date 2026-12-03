@@ -1,6 +1,5 @@
 import {shippingRouteFields} from './shippingRoute';
 import {shippingPortFields,validateShippingPorts} from './shippingPorts';
-import {shippingPartyContacts} from './shippingPartyContacts';
 import {requestedRoute} from './requestedRoute';
 import {confirmedHandover} from './confirmedHandover';
 import {parseRouteStops,stopsFitRoute} from './shippingRouteStops';
@@ -64,7 +63,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(fields.cbmFormula){const parsed=parseVolumeInput(fields.cbmFormula),cbm=fields.cbm??shippingWorkData(row.data).cbm;if(!fields.cbmFormula.startsWith('=')||!parsed||typeof cbm!=='string'||!/^\d+(?:\.\d+)?$/.test(cbm)||!new Prisma.Decimal(cbm).equals(parsed.cbm))fail('FREIGHT_INVALID_INPUT');}
   if(fields.packages?.some((r:any)=>['lengthM','widthM','heightM'].some(k=>!r[k]))&&row.service!=='EXPRESS')fail('FREIGHT_INVALID_INPUT');
   const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'operation-details\' AND "sourceId"=$2 AND "after"->\'data\'->\'operationEdit\'->>\'id\'=$3',orgId,id,input.requestId);
-  if(prior.length){if(prior[0].after.data.operationEdit.hash!==requestHash)fail('FREIGHT_CHANGED',409);return {...row,partyContacts:await shippingPartyContacts(tx,orgId,id),stagePartners:await jobStagePartners(tx,orgId,id)};}
+  if(prior.length){if(prior[0].after.data.operationEdit.hash!==requestHash)fail('FREIGHT_CHANGED',409);return {...row,stagePartners:await jobStagePartners(tx,orgId,id)};}
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
   if(fields.workScope){
    const nodes=row.mode==='ROAD'||row.service==='EXPRESS'?['ORIGIN_DOOR','DESTINATION_DOOR']:['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR'];
@@ -99,7 +98,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   updated.stagePartners=fields.stagePartners??priorPartners;
   await syncBillsFromJob(tx,actorId,row,updated);
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify({...row,stagePartners:priorPartners}),JSON.stringify(updated));
-  return {...updated,partyContacts:await shippingPartyContacts(tx,orgId,id)};
+  return updated;
  });
 }
 

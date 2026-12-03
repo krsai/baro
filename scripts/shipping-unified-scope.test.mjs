@@ -11,26 +11,41 @@ const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {jobDetail}=require('../backend/dist/services/freightJobs');
 const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
 
-test('registered party contacts follow real FK changes while private and issued text stays verbatim',async()=>{
+test('shipment contact snapshots retain exact spelling after master edits and live-FK retirement',async()=>{
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
-  await db.organization.update({where:{id:s.vendor.id},data:{representative:'Jeong Dongwon',phone:'0123456789'}});
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{address:'Document Address',contactName:'FORGED UPPERCASE'},consigneeParty:{name:'Private Person',address:'Private Address',contactName:'Stored iOS Person'}}});
-  assert.equal(job.data.shipperParty.contactName,'Jeong Dongwon');
-  const before=structuredClone(job),ref=await db.$queryRawUnsafe('SELECT * FROM "FreightJobPartyReference" WHERE "jobId"=$1',job.id);
-  assert.equal(ref.find(row=>row.role==='shipper').entityId,s.vendor.id);
-  await db.organization.update({where:{id:s.vendor.id},data:{representative:'Nguyen Thi Mai'}});
+  const contact='Jeong Dongwon';
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{address:'Document Address',contactName:contact,phone:'0123456789'},consigneeParty:{name:'Private Person',address:'Private Address',contactName:'Stored iOS Person'}}});
+  assert.equal(job.data.shipperParty.contactName,contact);
+  const before=structuredClone(job);
+  await db.organization.update({where:{id:s.vendor.id},data:{name:'New Master Name',representative:'Nguyen Thi Mai'}});
   const current=await jobDetail(db,org,actor,job.id);
-  assert.match(shippingPartyBlock(current,'shipper'),/Nguyen Thi Mai/);
-  assert.match(shippingWorkValues(current).shipper,/Nguyen Thi Mai/);
-  assert.match(shippingPartyBlock(current,'consignee'),/Stored iOS Person/);
-  assert.deepEqual(current.data,job.data);assert.deepEqual(current.requestSnapshot,job.requestSnapshot);
-  const migration=readFileSync('backend/prisma/migrations/20261203010000_shipping_party_references/migration.sql','utf8');
+  assert.match(shippingPartyBlock(current,'shipper'),/Jeong Dongwon/);
+  assert.match(shippingWorkValues(current).shipper,/Jeong Dongwon/);
+  assert.equal(Object.hasOwn(current,'partyContacts'),false);
+  assert.deepEqual(current.data,before.data);assert.deepEqual(current.requestSnapshot,before.requestSnapshot);
+  const edited=await saveFreight(db,org,actor,'jobs',{...current,clientKey:randomUUID(),data:{...current.data,cargo:'Only Cargo Changed'}},current.id);
+  assert.deepEqual(edited.data.shipperParty,before.data.shipperParty);
+  assert.equal(edited.data.shipperParty.name,before.data.shipperParty.name);
+  assert.equal(edited.data.shipperParty.contactName,contact);assert.equal(edited.data.shipper,before.data.shipper);
+  assert.deepEqual(edited.data.customer,before.data.customer);
+  const migration=readFileSync('backend/prisma/migrations/20261203020000_shipping_contact_snapshots/migration.sql','utf8');
+  // Simulate a deployment that already installed the retired linkage.
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261203010000_shipping_party_references/migration.sql','utf8'));
+  await f.pg.exec('ALTER TABLE "FreightJobPartyReference" ADD CONSTRAINT "FreightJobPartyReference_entity_fkey" FOREIGN KEY("entityId") REFERENCES "Organization"(id) ON DELETE RESTRICT');
+  const links=await db.$queryRawUnsafe('SELECT * FROM "FreightJobPartyReference" WHERE "jobId"=$1',job.id);
+  const usage=await db.$queryRawUnsafe('SELECT * FROM "RecordUsage" WHERE "sourceTable"=\'FreightJobPartyReference\' ORDER BY "tableName","recordKey"::text');
+  assert.equal(links[0].entityId,s.vendor.id);
   await f.pg.exec(migration);await f.pg.exec(migration);
+  assert.equal((await db.$queryRawUnsafe('SELECT baro_shipping_contact_snapshots_ready() AS ready'))[0].ready,true);
   const persisted=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',job.id))[0];
-  assert.deepEqual(persisted.data,before.data);assert.deepEqual(persisted.requestSnapshot,before.requestSnapshot);assert.equal(persisted.version,before.version);
-  await assert.rejects(db.$executeRawUnsafe('UPDATE "FreightJobPartyReference" SET "entityId"=2147483647 WHERE "jobId"=$1',job.id));
-  assert.equal((await jobDetail(db,org,actor,job.id)).partyContacts.shipper.contactName,'Nguyen Thi Mai');
+  assert.deepEqual(persisted.data,edited.data);assert.deepEqual(persisted.requestSnapshot,edited.requestSnapshot);assert.equal(persisted.version,edited.version);
+  assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "FreightJobPartyReference" WHERE "jobId"=$1',job.id),links);
+  assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "RecordUsage" WHERE "sourceTable"=\'FreightJobPartyReference\' ORDER BY "tableName","recordKey"::text'),usage);
+  const upper=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{contactName:'KIM HYUK'},consigneeParty:{name:'Private Person'}}});
+  assert.equal(upper.data.shipperParty.contactName,'KIM HYUK');
+  assert.match(shippingWorkValues(upper).shipper,/KIM HYUK/);
+  assert.match(shippingPartyBlock({...current,partyContacts:{shipper:{contactName:'Wrong Current Master'}}},'shipper'),/Jeong Dongwon/);
  }finally{await f.close();}
 });
 
