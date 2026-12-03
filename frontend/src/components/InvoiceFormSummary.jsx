@@ -1,3 +1,4 @@
+import DocumentEntrySummary,{DocumentCurrencyTotal} from './DocumentEntrySummary';
 import {invoiceBillingCompletionText} from '../constants/invoiceBillingCompletion';
 import React from 'react';
 import {invoiceEditText} from '../constants/invoiceEdit';
@@ -10,7 +11,10 @@ import InvoicePaymentAccount from './InvoicePaymentAccount';
 export default function InvoiceFormSummary({orgId,fields,total,currencyTotals,orders=[],currencyCode,languageCode,onRemark,readOnly=false,bankAccounts,onBankChange,disabled=false,orderControls,subtotals,receivedTotals,entryLayout=false}){
   const ui=invoiceUi[languageCode]||invoiceUi.en;
   const edit=invoiceEditText[languageCode]||invoiceEditText.en;
-  return <Box className="invoice-summary invoice-form-summary" sx={entryLayout?{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'minmax(0,1fr) 360px'},gap:3,p:3,bgcolor:'action.hover','& .invoice-summary-section':{gridColumn:{md:2},gridRow:{md:1}},'& .invoice-total':{display:'flex',justifyContent:'space-between',gap:2,fontWeight:700,color:'primary.main',pt:1,borderTop:1,borderColor:'divider'},'& .invoice-bank-section':{gridColumn:'1 / -1'},'& .invoice-bank-grid':{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'},gap:2},'& .invoice-bank-card':{display:'grid',gridTemplateColumns:'auto minmax(0,1fr)',gap:1,m:0},'& dd':{m:0,overflowWrap:'anywhere'}}:undefined}>
+  if(entryLayout)return <DocumentEntrySummary className="invoice-summary invoice-form-summary" totals={(currencyTotals||[{currencyCode,amount:total}]).map(row=><DocumentCurrencyTotal key={row.currencyCode} currency={row.currencyCode} rows={[{key:'subtotal',label:edit.supply,value:formatInvoiceMoney(row.subtotal,row.currencyCode)},{key:'vat',label:'VAT',value:formatInvoiceMoney(row.vatAmount,row.currencyCode)}]} totalLabel={ui.summary} total={formatInvoiceMoney(row.amount??row.total,row.currencyCode)}/>)} footer={<Box sx={{'& .invoice-bank-grid':{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'},gap:2},'& .invoice-bank-card':{display:'grid',gridTemplateColumns:'auto minmax(0,1fr)',gap:1,m:0},'& dd':{m:0,overflowWrap:'anywhere'}}}><InvoicePaymentAccount orgId={orgId} fields={fields} accounts={bankAccounts} languageCode={languageCode} onChange={onBankChange} readOnly={readOnly} disabled={disabled}/></Box>}>
+    <TextField className="invoice-remark" fullWidth multiline minRows={4} label={ui.notes} disabled={disabled} value={fields.notes||''} onChange={event=>onRemark?.(event.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
+  </DocumentEntrySummary>;
+  return <Box className="invoice-summary invoice-form-summary">
     <TextField className="invoice-remark" fullWidth multiline minRows={3} label={ui.notes} disabled={entryLayout&&disabled} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
     <Stack className="invoice-summary-section" sx={{minWidth:0}}>
     <Stack direction="row" alignItems="center" sx={{mb:1.5}}><Typography variant="caption" color="text.secondary">{ui.amountSummary}</Typography></Stack>

@@ -80,6 +80,10 @@ try{
    const header=page.getByTestId('document-entry-header');if(process.argv.includes('--layout-only')){const e=evidenceInputText[lang];await header.getByRole('button',{name:e.add,exact:true}).click();const menu=page.getByRole('menu',{name:e.title,exact:true});assert.equal(await menu.getByRole('menuitem').count(),3);assert.deepEqual(await menu.getByRole('menuitem').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-disabled'))),['true','true','true']);assert.equal(await menu.getByText(e.nasPreparing,{exact:true}).count(),1);assert.equal(saves.length,0);assert.equal(issues.length,0);await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});}
    assert.deepEqual(await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(n=>n.dataset.entryField)),['date','payee','number','date']);
    assert.equal(await page.locator('.invoice-sheet').count(),0,'Entry uses the active app theme');
+   const summary=page.locator('[data-document-entry-summary]');assert.equal(await summary.count(),1);assert.equal(await summary.locator('[data-document-entry-totals] input').count(),0,'computed totals use text');
+   const remark=await summary.locator('textarea').first().boundingBox(),totalsBox=await summary.locator('[data-document-entry-totals]').boundingBox();
+   if(width===1440){assert.ok(remark.x+remark.width<=totalsBox.x);assert.ok(Math.abs(remark.y-totalsBox.y)<20);}else assert.ok(totalsBox.y>remark.y);
+
    assert.equal(await header.locator('.compact-date-picker').count(),2);
    await header.locator('[data-entry-field="date"]').last().getByRole('button').click();const calendar=page.getByRole('dialog');await calendar.getByRole('gridcell',{name:'15',exact:true}).click();if(await calendar.isVisible())await calendar.getByRole('button').last().click();await calendar.waitFor({state:'hidden'});
    const details=page.getByRole('button',{name:roleName(t.partyDetails)});await details.tap();

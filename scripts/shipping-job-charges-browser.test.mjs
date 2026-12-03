@@ -32,7 +32,7 @@ try{
   for(const [direction,tab] of [['SALES',t.ar],['PURCHASE',t.ap]]){
    await dialog.getByRole('tab',{name:tab,exact:true}).click();await dialog.getByRole('button',{name:addEntry,exact:true}).click();
    const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).inputValue(),'JOB-000002');
-   await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'25');
+   await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/25/);assert.equal(await editor.locator('[data-document-entry-summary]').count(),1);assert.equal(await editor.locator('[data-document-entry-summary] input').count(),0,'computed totals use text');
    await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
    await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');
    assert.equal(await editor.locator('[data-shipping-charge-line]').count(),2);assert.equal(await editor.locator('[data-document-evidence-actions]').count(),direction==='PURCHASE'?1:0);assert.equal(await editor.locator('[data-shipping-charge-line] [data-document-evidence]').count(),0);
@@ -40,7 +40,7 @@ try{
    const positions=await grid.locator('[data-shipping-charge-line]').evaluateAll(nodes=>nodes.map(node=>{const cells=[...node.querySelectorAll('input')].map(input=>input.getBoundingClientRect());return {y:node.getBoundingClientRect().y,centers:cells.map(r=>r.y+r.height/2)};}));
    assert.ok(positions[1].y>positions[0].y);assert.ok(positions.every(row=>row.centers.every(y=>Math.abs(y-row.centers[0])<2)),'each entry uses one horizontal table row');
    if(width===1440)assert.ok((await grid.boundingBox()).width>900,'entry grid uses the full dialog width');
-   assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'30');
+   assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/30/);
    await dialog.getByRole('button',{name:t.save,exact:true}).click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
    await page.waitForFunction(()=>document.querySelector('[data-dialog-record-actions] button')?.disabled).catch(async error=>{console.error(JSON.stringify({writes,body:await page.locator('body').innerText()}));throw error;});

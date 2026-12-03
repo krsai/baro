@@ -1,5 +1,7 @@
 # BARO 개발 기준
 
+- 비용신청을 일반 청구서·물류 AR/AP 입력의 디자인 기준으로 사용한다. 하단은 공통 `DocumentEntrySummary`·`DocumentCurrencyTotal`의 비고/통화별 텍스트 합계를 사용하고 입력 표 안에서 가로 스크롤한다. 기존 계산·발행·결재·증빙·문서 연결은 각 업무가 소유하며 발행 snapshot·출력 양식은 보존한다. 상세 UI 기준은 `frontend/src/theme/README.md`를 따른다.
+
 - 해상 운송 카드 아래는 업무 범위 손잡이의 실제 정지 포인트다. 물리적 항만 위치 `workScope.start/end`는 보존하고 `startPoint/endPoint: MAIN_CARRIAGE`로 해당 쪽 항만 작업을 제외하는 실행 경계를 별도 저장한다. 시작·종료를 모두 해상에 둘 수 있으며 겹친 손잡이도 각각 조작할 수 있어야 한다. 제외된 터미널 작업 파트너는 편집을 막되 기존 배정을 지우지 않고 항만 위치 입력은 유지한다. Incoterms 변경은 업무 경계를 바꾸지 않으며 업무 경계 변경도 비용 부담·AR 청구처·금액·서류 원문을 자동 변경하지 않는다. 기존 경계가 없는 건은 원래 항만 포함 범위를 유지한다. 회귀는 `shipping-work-route.test.mjs`, `shipping-unified-scope.test.mjs`, `shipping-service-plan-browser.test.mjs --sea-drop-only`다.
 
 - 운송상세의 항만/공항 구간에서 별도 터미널명이 있으면 `항만명 (코드) - 터미널명` 순서로 표시한다. 공장·창고의 `업체명 (주소)` 표기는 유지하고, 조회·포커스 이동으로 저장 원문이나 문서 snapshot을 재작성하지 않는다.
