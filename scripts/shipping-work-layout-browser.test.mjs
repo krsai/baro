@@ -109,9 +109,16 @@ try{
     assert.ok(inputs.every((box,index)=>Math.abs(box.y-inputs[0].y)<12&&(!index||box.x>inputs[index-1].x)),'location, schedule and partners stay on the same line');
    }
    const strip=form.locator('[data-shipping-route-steps]');
+   const stripTop=await strip.evaluate(node=>node.getBoundingClientRect().top);
+   const routeLabels=await strip.locator('label').evaluateAll(nodes=>nodes.filter(node=>node.getBoundingClientRect().width>0).map(node=>node.getBoundingClientRect().top));
+   assert.ok(routeLabels.every(top=>top>=stripTop),'floating labels remain inside the scroll viewport');
+   const partnerWidths=await strip.locator('[data-stage-partner]').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().width));
+   assert.ok(partnerWidths.every(value=>value<=161),'partner fields use compact company-name widths');
    assert.equal(await strip.evaluate(node=>getComputedStyle(node).overflowX),'auto');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'route scrolling stays inside its own strip');
    const carriage=form.locator('[data-carriage-step]');assert.equal(await carriage.locator('[name=vessel]').count(),1);assert.equal(await carriage.locator('[name=voyageNumber]').count(),1);
+   const origins=await form.locator('[data-shipping-route-step=ORIGIN_DOOR] input,[data-carriage-step] input').evaluateAll(nodes=>nodes.filter(node=>node.name==='origin'||node.name==='vessel').map(node=>node.getBoundingClientRect().x));
+   assert.equal(origins.length,2);assert.ok(Math.abs(origins[0]-origins[1])<1,'vessel uses the same main field column as route locations');
    assert.equal(await form.locator('[data-shipping-work-side] [data-stage-partner],[data-shipping-work-side] [name=vessel]').count(),0);
    assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');assert.equal(await form.locator('[name=shipper]').evaluate(node=>getComputedStyle(node).textTransform),'none');await form.locator('[name=shipper]').focus();await carriage.locator('[name=vessel]').focus();assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');
    assert.equal(await form.locator('[data-stage-partner]').count(),7);
