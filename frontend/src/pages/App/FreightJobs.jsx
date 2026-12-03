@@ -48,7 +48,7 @@ import TableStatusRow from '../../components/TableStatusRow';
 import StatusLabel from '../../components/StatusLabel';
 const grid={display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))'},gap:2};
 const statuses=['PENDING','ACCEPTED','REJECTED','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED'];
-export default function FreightJobs(){const {activeOrgId,activeOrgType}=useAuth();if(activeOrgType!=='SERVICE')return <Navigate to="/shipping" replace/>;return <Jobs key={activeOrgId} orgId={activeOrgId}/>;}
+export default function FreightJobs(){const {activeOrgId,activeOrgType}=useAuth(),{jobId}=useParams(),{active}=useRequestScopeContext();if(activeOrgType!=='SERVICE')return active?<Navigate to={jobId?'/shipping'+buildQueryString({id:jobId}):'/shipping'} replace/>:null;return <Jobs key={activeOrgId} orgId={activeOrgId}/>;}
 function Jobs({orgId}){
  const dialogs=usePageDialogs();
  const {languageCode}=useLanguage(),t={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en),assignee:(freightJobEditorText[languageCode]||freightJobEditorText.en).forwarderAssignee,plannedDate:(freightJobEditorText[languageCode]||freightJobEditorText.en).plannedDate},{showNotification,navigateToPath,openTab,closeTab}=useAppActions(),[routeParams,setParams]=useSearchParams(),{jobId}=useParams(),{active}=useRequestScopeContext();

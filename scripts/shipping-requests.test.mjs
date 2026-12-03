@@ -6,7 +6,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 const require=createRequire(import.meta.url);
 const {submitShippingRequest,actOnShippingRequest,listShippingRequests,readShippingRequest,saveShippingCharge,shippingCharges,shareShippingDocument,registerShippingRequestRoutes}=require('../backend/dist/services/shippingRequests');
 const {saveFreight,issueFreightDocument,freightDetail}=require('../backend/dist/services/freightOperations');
-const {saveJobBill}=require('../backend/dist/services/freightJobs');
+const {saveJobBill,jobDetail}=require('../backend/dist/services/freightJobs');
 test('one owner job from submission through receipt; actual Prisma types, privacy, revisions, retry and financial isolation',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),customerOrg=s.company.id,employee=s.people.admin.id,forwarder=s.other.id;
@@ -47,6 +47,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
   const current=await readShippingRequest(db,forwarder,admin.id,job.id);
   const requested=await readShippingRequest(db,customerOrg,employee,job.id);
+  await assert.rejects(jobDetail(db,customerOrg,employee,job.id),/FREIGHT_NOT_FOUND/);
   assert.deepEqual(requested.request.data.workScope.stops,stops);
   assert.equal(Object.hasOwn(requested,'routeStops'),false);
   assert.equal(requested.current.data.eta,'2026-12-01');

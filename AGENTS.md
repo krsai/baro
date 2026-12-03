@@ -1,5 +1,7 @@
 # BARO 개발 기준
 
+- 운송의뢰는 권한과 실제 연결이 있는 고객(MANUFACTURER/BRAND)과 포워더(SERVICE) 모두 작성할 수 있다. 고객 목록의 열기는 공통 modal 역할·눈 아이콘으로 운송의뢰를 조회하며, 고객에게 포워더 내부 운송상세 화면을 제공하지 않는다. 기존 고객 상세 URL도 해당 의뢰 조회로 연결한다. 고객 원본·공개 변경 whitelist·명시 공유 서류만 사용하고 내부 비용·파트너·감사 조회 권한을 넓히지 않는다. 접수 전 작성 회사의 수정과 저장 결과 미확인·초안 보호를 유지한다. 회귀는 `shipping-requests-browser.test.mjs --audience-only`와 `shipping-requests.test.mjs`다.
+
 - 모든 페이지의 설정 버튼은 현재 회사 ADMIN 전용이다. 공통 `PageSettingsButton`과 별도 설정 아이콘·설정 이동 버튼은 `canManagePageSettings`로 표시를 제한하고 SYSTEM 화면은 SYSTEM_ADMIN만 허용한다. 급여 관리 대상·출퇴근 제외 설정의 직접 API와 서비스도 ADMIN을 검사하며 일반 업무 조회·입력 권한과 구분한다. 개인 위젯 선택·배치와 회사 위젯 사용 역할/revision은 유지한다. 회귀는 `scripts/page-settings-access.test.mjs`다.
 
 - 대시보드의 원본·알림·업무 요청·결재·설정 모달은 `DashboardDialog`의 간결한 여백과 상단 우측 닫기를 사용한다. 하단은 저장·승인·이력 이동 등 실제 작업만 표시한다. 원본 페이지는 `DashboardDocumentContext`를 통해 실제 업무 제목 행에 전체 화면 이동/닫기 아이콘을 합치며 별도 원본 확인 제목·하단 이동 행을 만들지 않는다. 오류/로딩에서도 닫기·이동을 제공하고 회사·권한·초안·저장 중/결과 미확인 보호·중첩 포커스 복귀를 유지한다. `DashboardFacts`는 읽기 정보, `DashboardMetrics`는 핵심 수치 요약을 담당하며 단순 조회를 비활성 입력칸으로 표시하지 않는다. 재고/초과 생산/수량 확인의 원본 집계·조회 권한과 위젯/알림 설정의 역할 제한·revision은 변경하지 않는다. 회귀는 `dashboard-dialog-layout-browser.test.mjs`와 기존 대시보드 원본·회계 알림·재고·생산·업무 요청·결재·위젯 브라우저 검사다.
