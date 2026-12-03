@@ -108,6 +108,7 @@ import {
 } from './production/assignmentProgress';
 import { buildFactoryMonthCapacityRows, buildMonthKeyRangeForFactoryMonthCapacity, toDateValueFromDateKeyForAssignmentSchedule, todayDateKey } from './production/factoryMonthCapacity';
 import { ensureRuntimeSchemaReady } from './runtime/schemaChecks';
+import { scheduledDepartures, scheduleDepartureRollover } from './employees/scheduledDeparture';
 import { apiErrorHandler } from './middleware/apiErrorHandler';
 
 import {deleteUnusedWorkLog} from './services/workLogDeletion';
@@ -347,6 +348,11 @@ app.use(async (req, res, next) => {
   }
 });
 
+const refreshScheduledDepartures = scheduledDepartures(prisma);
+// At the date boundary the first request waits for the same update as the timer.
+app.use(async (_req, _res, next) => {
+  try { await refreshScheduledDepartures(); next(); } catch (error) { next(error); }
+});
 app.use(createHumanTextCaseInput(prisma));
 const workspaceEvents=createWorkspaceEvents(prisma,{requireSystemAdmin,requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:(scope:any)=>hasRoleAccessPolicyFeature(scope)});
 app.use(workspaceEvents.middleware);
@@ -24115,6 +24121,8 @@ export const runDatabaseMaintenance = async (mode: "verify" | "prepare" | "legac
 const startServer = async () => {
   await ensureDatabaseReady();
   await ensureRuntimeSchemaReady();
+  await refreshScheduledDepartures();
+  scheduleDepartureRollover(refreshScheduledDepartures);
   startAssignmentProgressRetry(prisma, (orgId, assignmentPlanIds) => persistAssignmentPlanProgressSnapshot({orgId,assignmentPlanIds}));
   startFeedbackAutomation(prisma,{canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
   startupLifecycleState = "ready";

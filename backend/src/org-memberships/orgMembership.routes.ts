@@ -1,3 +1,4 @@
+import {departureFields} from '../employees/scheduledDeparture';
 import {createHttpError} from '../utils/http';
 import {assertUnusedRecord} from '../services/deletionPolicy';
 import {editTransaction} from '../utils/editRevision';
@@ -482,14 +483,23 @@ export const createOrgMembershipRouter = ({
     }
 
     const now = new Date();
-    const shouldMarkTerminated =
-      accountPatch.value.leftAtParseResult.hasInput &&
-      accountPatch.value.leftAtParseResult.value !== null;
+    const lastDay = accountPatch.value.leftAtParseResult.hasInput
+      ? accountPatch.value.leftAtParseResult.value
+      : existingEmployee?.departureScheduled ? existingEmployee.leftAt : null;
+    const firstDay = accountPatch.value.joinedAtParseResult.hasInput ? accountPatch.value.joinedAtParseResult.value : existingEmployee?.joinedAt ?? now;
+    if (lastDay && firstDay && lastDay.toISOString().slice(0,10) < firstDay.toISOString().slice(0,10)) {
+      return res.status(400).json({ok:false,error:"leftAt precedes joinedAt"});
+    }
+    // Older clients derived TERMINATED from any supplied departure date.
+    const initialStatus = lastDay && requestedStatus === 'TERMINATED' && existingEmployee?.status !== 'TERMINATED'
+      ? existingEmployee?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE'
+      : requestedStatus;
     const data: any = {
       orgId: orgIdNum,
       email: normalizedEmailInput || null,
       orgRole: safeRole,
-      status: shouldMarkTerminated ? "TERMINATED" : requestedStatus,
+      status: initialStatus,
+      ...departureFields(lastDay, initialStatus, now.getTime()),
       requestedAt: existingEmployee?.requestedAt ?? now,
       requestedName: requestedName || existingEmployee?.requestedName || null,
       approvedAt: existingEmployee?.approvedAt ?? now,
@@ -511,9 +521,7 @@ export const createOrgMembershipRouter = ({
       joinedAt: accountPatch.value.joinedAtParseResult.hasInput
         ? accountPatch.value.joinedAtParseResult.value
         : existingEmployee?.joinedAt ?? now,
-      leftAt: accountPatch.value.leftAtParseResult.hasInput
-        ? accountPatch.value.leftAtParseResult.value
-        : null,
+      leftAt: lastDay,
       leaveStartAt: null,
       leaveEndAt: null,
       alwaysFullAttendance: alwaysFullAttendance !== undefined
@@ -750,6 +758,7 @@ export const createOrgMembershipRouter = ({
           ...(employeeNo ? { employeeNo } : {}),
           joinedAt: employee.joinedAt ?? now,
           leftAt: null,
+          departureScheduled: false,
           leaveStartAt: null,
           leaveEndAt: null,
         },
@@ -868,7 +877,7 @@ export const createOrgMembershipRouter = ({
     const data: any = {
       email: nextEmail,
       orgRole: nextRole,
-      status: effectiveStatus,
+      ...(nextStatus ? {status:nextStatus} : {}),
     };
     if (nextStatus && nextStatus !== employee.status) {
       data.approvedBy =
@@ -876,7 +885,7 @@ export const createOrgMembershipRouter = ({
       if (nextStatus === "ACTIVE") {
         data.approvedAt = employee.approvedAt || now;
         data.joinedAt = employee.joinedAt ?? now;
-        data.leftAt = null;
+        if (!employee.departureScheduled || employee.status === "TERMINATED") data.leftAt = null;
         if (employee.status === "SUSPENDED") {
           data.leaveEndAt = now;
         } else if (employee.status === "TERMINATED") {
@@ -886,10 +895,12 @@ export const createOrgMembershipRouter = ({
       } else if (nextStatus === "SUSPENDED") {
         data.leaveStartAt = employee.leaveStartAt ?? now;
         data.leaveEndAt = null;
-        data.leftAt = null;
+        if (!employee.departureScheduled) data.leftAt = null;
       } else if (nextStatus === "TERMINATED") {
-        data.leftAt = employee.leftAt ?? now;
+        data.leftAt = employee.departureScheduled ? now : employee.leftAt ?? now;
+        data.departureScheduled = false;
       } else if (nextStatus === "REJECTED") {
+        data.departureScheduled = false;
         data.leftAt = employee.leftAt ?? now;
         data.leaveStartAt = employee.leaveStartAt ?? now;
         data.leaveEndAt = employee.leaveEndAt ?? now;
@@ -963,7 +974,7 @@ export const createOrgMembershipRouter = ({
             status: "ACTIVE",
             approvedAt: existing.approvedAt ?? now,
             joinedAt: existing.joinedAt ?? now,
-            leftAt: null,
+            ...(existing.departureScheduled && existing.status !== "TERMINATED" ? {} : {leftAt:null,departureScheduled:false}),
           },
         })
       : await prisma.employee.create({

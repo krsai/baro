@@ -1,3 +1,4 @@
+import {departureFields} from './scheduledDeparture';
 import {personalProfileEmployee} from './personalProfile';
 import {loadEmployeeGrades,deleteUnusedEmployeeGrade} from './employeeGrades';
 import {assertCompanyLeaveBalances} from './employeeLeave';
@@ -606,8 +607,12 @@ export const createEmployeeRouter = ({
     if (!leftAtParseResult.ok) {
       return res.status(400).json({ ok: false, error: "invalid leftAt" });
     }
-    const shouldMarkMembershipTerminated =
-      leftAtParseResult.hasInput && leftAtParseResult.value !== null;
+    const effectiveJoined = joinedAtParseResult.hasInput ? joinedAtParseResult.value : existingEmployee.joinedAt;
+    const effectiveLeft = leftAtParseResult.hasInput ? leftAtParseResult.value : existingEmployee.leftAt;
+    if ((joinedAtParseResult.hasInput || leftAtParseResult.hasInput) && effectiveJoined && effectiveLeft &&
+        effectiveJoined.toISOString().slice(0,10) > effectiveLeft.toISOString().slice(0,10)) {
+      return res.status(400).json({ok:false,error:"leftAt precedes joinedAt"});
+    }
 
     const resolvedFactoryId = isManufacturerOrg(existingEmployee.organization)
       ? hasFactoryIdInput
@@ -675,7 +680,7 @@ export const createEmployeeRouter = ({
       !normalizeEmployeeNo(existingEmployee?.employeeNo);
 
     const data: any = {
-      status: shouldMarkMembershipTerminated ? "TERMINATED" : existingEmployee.status,
+
       factoryId: resolvedFactoryId,
       roleId: resolvedRoleId,
       ...(gradeIdNum !== undefined ? { gradeId: gradeIdNum } : {}),
@@ -701,6 +706,7 @@ export const createEmployeeRouter = ({
     try {
       employee = await prisma.$transaction(async (tx) => {
         const transactionData = { ...data };
+        if (leftAtParseResult.hasInput) Object.assign(transactionData, departureFields(leftAtParseResult.value, existingEmployee.status));
         if (shouldGenerateEmployeeNo) {
           transactionData.employeeNo = await generateNextEmployeeNo(
             tx,
@@ -709,7 +715,7 @@ export const createEmployeeRouter = ({
         }
 
         const upsertedEmployee = await tx.employee.update({
-          where: { id: existingEmployee.id },
+          where: { id: existingEmployee.id, updatedAt: existingEmployee.updatedAt },
           data: transactionData,
         });
 
@@ -727,6 +733,7 @@ export const createEmployeeRouter = ({
         return upsertedEmployee;
       });
     } catch (error) {
+      if ((error as { code?: string })?.code === "P2025") return res.status(412).json({ok:false,error:"Employee changed; reload before saving."});
       if ((error as { code?: string })?.code === "P2002") {
         return res.status(409).json({ ok: false, error: "employeeNo already in use" });
       }

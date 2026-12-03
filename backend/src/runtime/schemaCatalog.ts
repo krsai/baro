@@ -204,6 +204,7 @@ export const STARTUP_REQUIRED_RUNTIME_COLUMNS = [
   { tableName: "Employee", columnName: "approvedAt" },
   { tableName: "Employee", columnName: "alwaysFullAttendance" },
   { tableName: "Employee", columnName: "payrollExcluded" },
+  { tableName: "Employee", columnName: "departureScheduled" },
   { tableName: "Employee", columnName: "approvalExcluded" },
   { tableName: "Employee", columnName: "approvalParticipationRevision" },
   ...["orgId","employeeId","actorId","revision","beforeExcluded","excluded","createdAt"].map(columnName => ({tableName:"ApprovalParticipationEvent",columnName})),

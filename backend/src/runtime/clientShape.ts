@@ -18,6 +18,7 @@ export function assertGeneratedPrismaClientShape() {
     ShippingChargeDraft:["chargeDate","quantityUnit","evidenceFiles","entryLines"],EvidenceSource:["id","orgId","path","currency","total","used"],EvidenceSourceUse:["sourceId","orgId","requestId","amount"],
     EvidenceAttachment:["id","orgId","storageKey","status"],EvidenceAttachmentLink:["attachmentId","expenseRequestId","ledgerDocumentId","changeRequestId"],
     ShippingRequestEvent:['sourceJobId'],Factory:['isActive','hasBeenUsed'],
+    Employee:['departureScheduled'],
     AccountingCodeIndustry:['baseId','systemIndustryId'],
     ExpenseDeletionRequest:['id','requestId','version','requestedByEmployeeId','status'],
     ChangeApprovalRequest:['id','orgId','menu','operation','policy','status'],ChangeApprovalDecision:['id','requestId','orgId','position','employeeId'],

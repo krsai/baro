@@ -1,5 +1,6 @@
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
+import {todayDateKey} from '../../../utils/dateKey.mjs';
 import LocalizedDateField from '../../../components/LocalizedDateField';
 import PersonalPhoneField from '../../../components/PersonalPhoneField';
 import Dialog from '../../../components/AppDialog';
@@ -34,6 +35,7 @@ import {
   WORKSPACE_DATA_TOPICS,
 } from '../../../utils/workspaceDataEvents';
 
+const lastWorkingDayPassed = date => Boolean(date && date < todayDateKey('Asia/Ho_Chi_Minh'));
 const EMPLOYEE_STATUS_VALUES = ['ACTIVE', 'SUSPENDED', 'TERMINATED'];
 const EMPLOYEE_STATUS_FILTER_VALUES = ['ALL', ...EMPLOYEE_STATUS_VALUES];
 const ORG_ROLE_VALUES = ['ADMIN', 'OPERATOR', 'ACCOUNTANT', 'WORKER'];
@@ -347,8 +349,7 @@ const formatDateInput = (value) => {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const localMs = date.getTime() - date.getTimezoneOffset() * 60000;
-  return new Date(localMs).toISOString().slice(0, 10);
+  return date.toISOString().slice(0, 10);
 };
 const isValidDateInput = (value) => {
   const text = String(value || '').trim();
@@ -992,11 +993,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
       setStatusMessage(null);
 
       try {
-        const normalizedDraftStatus = String(draft?.status || 'ACTIVE').toUpperCase();
-        const shouldTerminateFromLeftAt = Boolean(String(draft?.leftAt || '').trim());
-        const resolvedMemberStatus = shouldTerminateFromLeftAt
-          ? 'TERMINATED'
-          : normalizedDraftStatus;
+        const resolvedMemberStatus = String(draft?.status || 'ACTIVE').toUpperCase();
         const saveMembership = async () => {
           const hasEmailPatch = typeof draft.email === 'string';
           const normalizedMemberEmail = normalizeEmail(member?.email);
@@ -1013,7 +1010,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              status: resolvedMemberStatus,
+              ...(resolvedMemberStatus !== member.status ? {status: resolvedMemberStatus} : {}),
               role: draft.orgRole,
               approvedBy: myEmail,
               ...(hasEmailPatch ? { email: draft.email } : {}),
@@ -1054,7 +1051,9 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
         if (draft.joinedAt) employeePayload.joinedAt = draft.joinedAt;
         if (Object.prototype.hasOwnProperty.call(draft, 'leftAt')) {
           const normalizedLeftAt = String(draft.leftAt || '').trim();
-          employeePayload.leftAt = normalizedLeftAt ? normalizedLeftAt : null;
+          if (normalizedLeftAt !== formatDateInput(employeeByMembership.get(member.id)?.leftAt)) {
+            employeePayload.leftAt = normalizedLeftAt || null;
+          }
         }
 
         const savedEmployee = await requestJSON('/employees', {
@@ -1067,7 +1066,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
           savedMember = await saveMembership();
         }
 
-        upsertActiveMember(savedMember);
+        upsertActiveMember({...savedMember,status: savedEmployee.status});
         upsertEmployeeForCurrentFilter(savedEmployee);
         emitMembershipUpdated({ orgId: activeOrgId });
         emitWorkspaceDataChanged({
@@ -1132,7 +1131,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
         : PAY_TYPE_KEYS.GENERAL,
       factoryId: defaultFactoryId,
       employeeNo: '',
-      joinedAt: formatDateInput(new Date()),
+      joinedAt: todayDateKey('Asia/Ho_Chi_Minh'),
       leftAt: '',
       status: 'ACTIVE',
     });
@@ -1180,11 +1179,11 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
       const next = { ...prev, ...patch };
       const normalizedRole = String(next.orgRole || '').toUpperCase();
       const normalizedPayType = String(next.payType || '').toUpperCase();
-      const patchKeys = patch ? Object.keys(patch) : [];
-      const hasLeftAtPatch = patchKeys.includes('leftAt');
-      const hasStatusPatch = patchKeys.includes('status');
-      const normalizedLeftAt = String(next.leftAt || '').trim();
 
+      if (patch.leftAt && next.status === 'TERMINATED' && !lastWorkingDayPassed(patch.leftAt) &&
+          (drawerMode === 'create' || activeMembers.find(member => member.id === selectedMemberId)?.status !== 'TERMINATED')) {
+        next.status = activeMembers.find(member => member.id === selectedMemberId)?.status || 'ACTIVE';
+      }
       if (!isWorkerOrgRole(normalizedRole)) {
         next.jobRoleId = '';
         if (!normalizedPayType || normalizedPayType === PAY_TYPE_KEYS.OUTPUT) {
@@ -1194,12 +1193,9 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
         next.payType = PAY_TYPE_KEYS.OUTPUT;
       }
 
-      if (hasLeftAtPatch && !hasStatusPatch && normalizedLeftAt) {
-        next.status = 'TERMINATED';
-      }
       return next;
     });
-  }, [languageCode]);
+  }, [drawerMode,activeMembers,selectedMemberId]);
 
   const handleDrawerSave = useCallback(async () => {
     if (isDrawerSaving || !activeOrgId) return;
@@ -1223,7 +1219,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
     const normalizedStatus = String(drawerDraft.status || 'ACTIVE').toUpperCase();
     const normalizedJoinedAt = String(drawerDraft.joinedAt || '').trim();
     const normalizedLeftAt = String(drawerDraft.leftAt || '').trim();
-    const resolvedStatus = normalizedLeftAt ? 'TERMINATED' : normalizedStatus;
+    const resolvedStatus = lastWorkingDayPassed(normalizedLeftAt) ? 'TERMINATED' : normalizedStatus;
     const normalizedDrawerEmail = normalizeEmail(drawerEmail);
     const roleNeedsLoginEmail = isLoginRequiredRole(normalizedOrgRole);
     const selectedFactoryId = drawerDraft.factoryId;
@@ -1325,7 +1321,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
         orgRole: normalizedOrgRole || resolveDefaultInviteRole(roleOptions),
         jobRoleId: effectiveJobRoleId,
         payType: normalizedPayType,
-        status: resolvedStatus,
+        status: normalizedLeftAt && normalizedStatus === 'TERMINATED' ? targetMember.status : normalizedStatus,
         factoryId:
           activeOrgType === 'BRAND'
             ? ''
@@ -1725,9 +1721,9 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                 select
                 size="small"
                 label={tenantText('statusLabel', languageCode)}
-                value={drawerDraft.status}
+                value={lastWorkingDayPassed(drawerDraft.leftAt) ? 'TERMINATED' : drawerDraft.status}
                 onChange={(e) => handleDrawerDraftChange({ status: e.target.value })}
-                disabled={isDrawerSaving}
+                disabled={isDrawerSaving || Boolean(drawerDraft.leftAt)}
               >
                 {employeeStatusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
