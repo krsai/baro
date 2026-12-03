@@ -17,8 +17,8 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import{getDefaultRoleAccessPolicy}from'/src/utils/roleAccessPolicyCore.mjs';const user={email:'admin@example.test',id:'admin'},profile={entryType:'ORG',orgType:'MANUFACTURER',orgRole:'ADMIN',orgId:2,accessPolicy:getDefaultRoleAccessPolicy()};export const useAuth=()=>({user,isAuthenticated:true,activeProfile:profile,accessProfile:profile,activeOrgId:2,activeOrgType:'MANUFACTURER',activeOrgRole:'ADMIN',activeFactoryId:20,updateActiveProfile:()=>{}});` }));
   await page.route('**/src/context/RequestScopeContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useRequestScopeContext=()=>({active:true,scopeId:'/employees'});export const RequestScopeBoundary=({children})=>children;`}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
-  const endpoints={factories:[{id:20,name:'Hanoi'},{id:21,name:'Other'}],employees:[{id:1,orgMembershipId:1,name:'Existing operator',factoryId:20,orgRole:'OPERATOR',gradeId:10,status:'ACTIVE'}],'org-memberships':[{id:1,email:'operator@example.test',role:'OPERATOR',status:'ACTIVE'}],attributes:{roles:[],colors:[],categories:[],processes:[]},'employee-grades':[{id:1,name:'Grades',grades:[{id:10,code:'STAFF',name:'Staff',isActive:true,isDefault:true}]}]};
-  for(const [endpoint,json]of Object.entries(endpoints))await page.route(`**/${endpoint}{,?*}`,r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()!=='GET')writes.push(r.request().postDataJSON());return r.fulfill({headers,json});});
+  const endpoints={'text-acronyms':{revision:1,entries:[]},factories:[{id:20,name:'Hanoi'},{id:21,name:'Other'}],employees:[{id:1,orgMembershipId:1,name:'Existing operator',factoryId:20,orgRole:'OPERATOR',gradeId:10,status:'ACTIVE'}],'org-memberships':[{id:1,email:'operator@example.test',role:'OPERATOR',status:'ACTIVE'}],attributes:{roles:[],colors:[],categories:[],processes:[]},'employee-grades':[{id:1,name:'Grades',grades:[{id:10,code:'STAFF',name:'Staff',isActive:true,isDefault:true}]}]};
+  for(const [endpoint,json]of Object.entries(endpoints))await page.route(url=>url.pathname.endsWith('/'+endpoint),r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()!=='GET'){const body=r.request().postDataJSON();writes.push({endpoint,method:r.request().method(),body});return r.fulfill({headers,status:201,json:{id:2,orgId:2,role:body.role,status:body.status,requestedName:body.name}});}return r.fulfill({headers,json});});
   await page.goto(`http://127.0.0.1:${port}/employee-validation-acceptance.html`);
   await page.getByText('Existing operator',{exact:true}).first().waitFor();await page.getByText('Existing operator',{exact:true}).first().dblclick();
   const drawer=page.locator('.MuiDrawer-paper');await drawer.waitFor();
@@ -42,10 +42,22 @@ try{
   await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});await page.getByRole('alert').waitFor({state:'hidden',timeout:1200});
   await page.getByRole('button',{name:({ko:'직원 추가',en:'Add Employee',vi:'Them nhan vien'})[lang],exact:true}).click();await drawer.waitFor();assert.equal(await drawer.locator('.Mui-error').count(),0);assert.equal(await page.getByRole('alert').count(),0);
   await drawer.getByRole('combobox').first().click();await page.locator('[role="option"][data-value="WORKER"]').click();
-  await input('leftAt').fill('2000-01-01');await save.click();
+  await input('name').fill('New worker');
+  await field('factoryId').getByRole('combobox').click();await page.getByRole('option',{name:'Hanoi',exact:true}).click();
+  const chooseDay=async(key,day)=>{
+   const parts=field(key).getByRole('spinbutton');
+   for(const [index,value] of ['2025','06',String(day)].entries()){
+    await parts.nth(index).click();await page.keyboard.type(value);
+   }
+   await page.keyboard.press('Tab');
+   await page.waitForFunction(({key,day})=>document.querySelector('[data-employee-field="'+key+'"] input')?.value==='2025-06-'+day,{key,day});
+  };
+  await chooseDay('joinedAt',20);await chooseDay('leftAt',10);await save.click();
   assert.equal(await field('email').locator('.Mui-error').count(),0,'worker email remains optional');
   assert.ok(await field('leftAt').locator('.Mui-error').count()>0,'date errors identify the actual date field');
-  await input('leftAt').fill('');assert.equal(await field('leftAt').locator('.Mui-error').count(),0);await page.getByRole('alert').waitFor({state:'hidden',timeout:1200});
-  assert.deepEqual(errors,[]);assert.equal(writes.length,0);await page.close();console.log('PASS employee validation',lang,width);
+  assert.equal(await field('leftAt').evaluate(el=>el.contains(document.activeElement)&&document.activeElement.getAttribute('aria-hidden')!=='true'),true,'focus reaches the visible invalid date control');
+  assert.equal(writes.length,0);assert.equal(await field('joinedAt').locator('.Mui-error').count(),0);
+  await chooseDay('leftAt',20);assert.equal(await field('leftAt').locator('.Mui-error').count(),0);await page.getByRole('alert').waitFor({state:'hidden',timeout:1200});
+  await save.click();await drawer.waitFor({state:'hidden'});assert.equal(writes.length,1);assert.equal(writes[0].endpoint,'org-memberships');assert.equal(writes[0].method,'POST');assert.match(writes[0].body.joinedAt,/^\d{4}-\d{2}-20$/);assert.equal(writes[0].body.leftAt,writes[0].body.joinedAt);assert.equal(writes[0].body.status,'TERMINATED');assert.deepEqual(errors,[]);await page.close();console.log('PASS employee validation',lang,width);
  }
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}

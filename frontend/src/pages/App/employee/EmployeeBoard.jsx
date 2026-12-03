@@ -1235,7 +1235,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
       setStatusMessage({ type: 'error', source: 'drawer-validation', text: tenantText(errors[firstInvalid], languageCode) });
       const field = drawerFieldsRef.current?.querySelector(`[data-employee-field="${firstInvalid}"]`);
       field?.scrollIntoView({ block: 'nearest' });
-      field?.querySelector('input:not([aria-hidden="true"]), [role="combobox"]')?.focus({ preventScroll: true });
+      field?.querySelector('[role="spinbutton"], input:not([aria-hidden="true"]), [role="combobox"]')?.focus({ preventScroll: true });
       return;
     }
 
