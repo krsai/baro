@@ -1,3 +1,4 @@
+import ShippingIncotermsField from './ShippingIncotermsField';
 import ShippingLocationField from './ShippingLocationField';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {servicePlanText} from '../constants/shippingServicePlan';
@@ -86,7 +87,7 @@ export default function ShippingOperations({job,employees,customers=[],languageC
   <Box data-shipping-work-columns sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'minmax(0,2fr) minmax(300px,1fr)'},gap:2,alignItems:'start'}}>
    <Stack spacing={2} data-shipping-work-main sx={{minWidth:0}}>
     <EntityDetailSection title={t.parties}><Stack spacing={2} data-shipping-work-parties>{field('shipper',t.shipper,true)}{field('consignee',t.consignee,true)}{field('notify',t.notify,true)}</Stack></EntityDetailSection>
-    <EntityDetailSection title={t.route}><Stack spacing={2} data-shipping-work-route>
+    <EntityDetailSection title={t.route} actions={<ShippingIncotermsField mode={job.mode} value={value.incoterms} disabled={blocked} onChange={event=>patch('incoterms',event.target.value)}/>}><Stack spacing={2} data-shipping-work-route>
      <FreightRouteScope incoterms={value.incoterms} namedPlace={source.incotermsPlace} mode={job.mode} service={job.service} languageCode={languageCode} value={scope} locations={value.routeLocations} details={value.routeLocationDetails} disabled={blocked} onNodeClick={setLocationNode} onChange={next=>setValue(old=>({...old,...routePatch(old,job.mode,next,old.routeLocations)}))}/>
      {locationNode&&<ShippingLocationField key={locationNode} label={t[({ORIGIN_DOOR:'pickup',ORIGIN_TERMINAL:job.mode==='AIR'?'originAirport':'loadingPort',DESTINATION_TERMINAL:job.mode==='AIR'?'destinationAirport':'dischargePort',DESTINATION_DOOR:'delivery'})[locationNode]]} value={value.routeLocations[locationNode]} details={value.routeLocationDetails[locationNode]} disabled={blocked} orgId={job.orgId} customerId={value.customerId} languageCode={languageCode} allowTerminals={job.mode==='ROAD'} allowPorts={job.mode==='SEA'&&locationNode.endsWith('TERMINAL')} onClose={()=>setLocationNode(null)} onChange={(address,portCode,contact)=>setValue(old=>({...old,...routePatch(old,job.mode,old.workScope,{...old.routeLocations,[locationNode]:address}),...(contact?{routeLocationDetails:{...old.routeLocationDetails,[locationNode]:contact}}:{}),...(locationNode.endsWith('TERMINAL')?{[locationNode==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']:portCode}:{})}))}/>}
      <Box data-shipping-route-steps sx={{minWidth:0,overflowX:'auto',pb:.5}}><Box data-shipping-route-step-grid sx={{display:'grid',gridAutoFlow:'column',gridAutoColumns:'minmax(200px,1fr)',gap:1.5,alignItems:'start'}}>

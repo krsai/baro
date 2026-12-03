@@ -28,7 +28,7 @@ const handoffText={
  vi:{customer:'Khách tự giao',forwarder:'Chặng chúng tôi quyết toán',optionalOrigin:'Địa chỉ (tùy chọn)'}
 };
 
-export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},completed={},onNodeClick,details={},confirmedCoverage}){
+export default function FreightRouteScope({mode,service,incoterms,namedPlace,value:scope,onChange,languageCode,disabled,readOnly,locations={},completed={},onNodeClick,details={},confirmedCoverage,hideIncotermsSummary=false}){
  const hiddenStops=React.useRef([]);
  const value=scope||{};
  const t=copy[languageCode]||copy.en,r=routeScopeText[languageCode]||routeScopeText.en;
@@ -73,7 +73,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
  const marks=nodes.map((node,index)=>({value:slot(index)}));
  const firstCaption=pickupStop?.id?t.departure:t.pickup;
  return <Stack spacing={1.5} data-testid="freight-route-scope">
-  {readOnly&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
+  {readOnly&&!hideIncotermsSummary&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
   <Box sx={{overflowX:'auto'}}><Box sx={{px:{xs:0,sm:2},minWidth:{xs:mainScope?580:0,sm:0}}}>
    <FreightRouteStops mode={mode} service={service} scope={value} stops={value.stops||[]} maxStops={50-hiddenStops.current.length} languageCode={languageCode}
     carriage={mainScope&&<FreightMainCarriage inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}

@@ -11,18 +11,18 @@ const html='frontend/shipping-work-layout-test.html',port=43563;
 assert.ok(!existsSync(html));
 writeFileSync(html,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/pages/App/FreightJobs';import'/src/styles/form.css';
-const theme=new URLSearchParams(location.search).get('theme');createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['${process.argv.includes('--shared-sr-only')?'/shipping':'/shipping/job1'}']},React.createElement(ThemeProvider,{theme:appThemes[theme]},React.createElement(CssBaseline),React.createElement(Routes,null,React.createElement(Route,{path:'/shipping/:jobId?',element:React.createElement(Page)})))));
+const theme=new URLSearchParams(location.search).get('theme');createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['${(process.argv.includes('--shared-sr-only')||process.argv.includes('--incoterms-only'))?'/shipping':'/shipping/job1'}']},React.createElement(ThemeProvider,{theme:appThemes[theme]},React.createElement(CssBaseline),React.createElement(Routes,null,React.createElement(Route,{path:'/shipping/:jobId?',element:React.createElement(Page)})))));
 </script></html>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-work-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS'])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only'))?['standard','compact']:[null]){
+ for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS'])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only')||process.argv.includes('--incoterms-only'))?['standard','compact']:[null]){
   if(process.argv.includes('--inline-smoke')&&(lang!=='ko'||width!==1440))continue;
   if((process.argv.includes('--info-layout-only')||process.argv.includes('--numeric-only')||process.argv.includes('--close-ui-only')||process.argv.includes('--empty-bl-only')||process.argv.includes('--inline-bl-only')||process.argv.includes('--multi-bl-only'))&&mode!=='FCL')continue;
   if(process.argv.includes('--shared-sr-only')&&mode!=='FCL')continue;
   if(process.argv.includes('--customer-only')&&mode!=='FCL')continue;
-  if(process.argv.includes('--route-stops-only')&&mode!=='FCL')continue;
+  if((process.argv.includes('--route-stops-only')||process.argv.includes('--incoterms-only'))&&mode!=='FCL')continue;
   if(process.argv.includes('--volume-formula-only')&&mode!=='EXPRESS')continue;
   if(process.argv.includes('--return-locks-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
   if(process.argv.includes('--preview-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
@@ -37,7 +37,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification(message,severity){window.notices=[...(window.notices||[]),{message,severity}];},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},markTabChanged(){},clearTabChanged(){},navigateToPath(){}};export const useAppActions=()=>a;'}));
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:0,entries:[{acronym:'MBL'},{acronym:'HBL'},{acronym:'AR'},{acronym:'AP'}]}}));
   const customer={id:11,name:'CUSTOMER'},job={id:'job1',number:'JOB-000001',createdAt:'2026-11-25T04:00:00Z',orgId:7,mode:['FCL','LCL'].includes(mode)?'SEA':'AIR',service:mode==='EXPRESS'?'EXPRESS':'GENERAL',receiptStatus:'ACCEPTED',status:'DRAFT',version:1,bills:[],documents:[],data:{customer,shipmentType:mode,shipper:'SENDER\nSender Address',consignee:'BUYER\nBuyer Address',notify:'NOTIFY',origin:'Origin Address',destination:'Destination Address',originPortCode:'VNHPH',destinationPortCode:'KRINC',cargo:'Garment',marks:'PRESERVE MARKS',placeOfReceipt:'PRESERVE RECEIPT',placeOfDelivery:'PRESERVE DELIVERY',incoterms:'CIF',freightTerms:'Prepaid',quantity:'99',cbm:'88',weightKg:'120',unit:'PKG',containers:mode==='FCL'?[{size:'20',type:'DC',count:'1'}]:[],packages:mode==='FCL'?[]:[{quantity:'3',lengthM:'0.1',widthM:'0.2',heightM:'0.3'}]}},original=structuredClone(job.data);
-  if(process.argv.includes('--shared-sr-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
+  if(process.argv.includes('--shared-sr-only')||process.argv.includes('--incoterms-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
   if(process.argv.includes('--multi-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
   const requestedStops=[{id:'stop-packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'},{id:'stop-cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Incheon CFS'}];
@@ -50,6 +50,7 @@ try{
    job.data.incotermsPlace='Incheon';
    job.data.servicePlan={version:1,services:{mainCarriage:{settlement:'EXCLUDED'}}};
   }
+  if(process.argv.includes('--incoterms-only')){job.data.incoterms='';job.requestSnapshot={mode:job.mode,data:structuredClone(job.data)};}
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
@@ -71,6 +72,14 @@ try{
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
    else if(key==='job1/charges')json={rows:charges,currencies:[{code:'USD'}],parties:[customer]};else json=[];return route.fulfill({headers,json});});
   await page.goto(`http://127.0.0.1:${port}/shipping-work-layout-test.html?theme=${theme||(width===390?'standard':'compact')}`,{waitUntil:'domcontentloaded',timeout:60000});
+  if(process.argv.includes('--incoterms-only')){
+   const row=page.locator('[data-shipping-row="job1"]');await row.waitFor();await row.getByRole('button',{name:new RegExp(t.viewSr)}).click();
+   const dialog=page.getByRole('dialog');await dialog.locator('[data-incoterms-edit]').waitFor();assert.ok((await dialog.locator('[data-incoterms-edit]').textContent()).includes('Incoterms'));
+   await dialog.locator('[data-incoterms-edit]').click();const selector=dialog.getByRole('combobox',{name:'Incoterms',exact:true});await selector.click();await page.getByRole('option',{name:'FOB',exact:true}).click();assert.equal(await dialog.locator('[name=incoterms]').inputValue(),'FOB');assert.equal(writes.length,0);
+   await selector.click();await page.getByRole('option',{name:'—',exact:true}).click();assert.equal(await dialog.locator('[name=incoterms]').inputValue(),'');
+   job.requestCreatedByOrgId=999;await page.reload({waitUntil:'domcontentloaded'});await row.waitFor();await row.getByRole('button',{name:new RegExp(t.viewSr)}).click();await dialog.locator('[data-incoterms-summary]').waitFor();assert.equal(await dialog.locator('[data-incoterms-edit]').count(),0);assert.equal(await dialog.getByRole('combobox',{name:'Incoterms',exact:true}).count(),0);assert.deepEqual(errors,[]);
+   console.log('PASS missing Incoterms stays visible, permitted view opens shared selector, foreign request stays read-only',lang,width,theme);await page.close();continue;
+  }
   if(process.argv.includes('--shared-sr-only')){
    await page.getByRole('button',{name:opView(),exact:true}).click();
    function opView(){return t.viewSr+' \u00b7 '+job.number;}
@@ -86,6 +95,8 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--route-stops-only')){
    const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
+   await form.getByRole('combobox',{name:'Incoterms',exact:true}).click();await page.getByRole('option',{name:'FOB',exact:true}).click();
+
    assert.equal(await scope.locator('xpath=ancestor::details').count(),0);
    assert.equal(await form.locator('[data-confirmed-route-stops],[data-confirmed-handover]').count(),0);
    assert.equal(await form.locator('[data-shipping-route-step],[data-carriage-step]').count(),5);
@@ -105,9 +116,9 @@ try{
    const button=page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true});
    await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
    await page.waitForFunction(()=>document.querySelector('.app-page-header button')?.disabled);
-   assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
+   assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.equal(writes[0].fields.incoterms,'FOB');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
    assert.equal(Object.hasOwn(writes[0].fields,'shipper'),false);assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
-   await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');
+   await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');assert.equal(await form.locator('[name=incoterms]').inputValue(),'FOB');
    assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    console.log('PASS unified route, inline partners, vessel, stored contact snapshot and explicit save',lang,width,theme);await page.close();continue;
   }
@@ -215,7 +226,7 @@ const main=page.locator('[data-shipping-work-main]'),side=page.locator('[data-sh
   const summaryY=(await summary.boundingBox()).y;if(mode==='FCL'){assert.equal(await main.locator('[data-container-row]').count(),0);assert.equal(await side.locator('[data-container-row]').count(),1);}else assert.equal(await form.locator('[data-package-row]').count(),0);
   const partyBoxes=await form.locator('[data-shipping-work-parties] .MuiOutlinedInput-root').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width};}));assert.equal(partyBoxes.length,3);assert.ok(partyBoxes.every((r,i)=>!i||r.y>partyBoxes[i-1].y&&Math.abs(r.x-partyBoxes[0].x)<1&&Math.abs(r.width-partyBoxes[0].width)<1));
   const steps=form.locator('[data-shipping-route-step]');assert.equal(await steps.count(),mode==='FCL'?4:mode==='AIR'?3:2);const stepBoxes=await steps.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y};}));assert.ok(stepBoxes.every((r,i)=>!i||r.x>stepBoxes[i-1].x&&Math.abs(r.y-stepBoxes[0].y)<1));if(width>1000){const heights=await steps.locator('.MuiOutlinedInput-root').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));assert.ok(heights.every(height=>height<48));assert.ok(heights.every(height=>height>24));}
-  assert.equal(await form.locator('[name=marks],[name=placeOfReceipt],[name=placeOfDelivery]').count(),0);assert.equal(await main.locator('[name=incoterms]').count(),0);assert.equal(await form.locator('[name=incoterms],[name=freightTerms],[name=remark]').count(),0);assert.equal(await form.locator('input[name=quantity]').inputValue(),'99');assert.equal(writes.length,0);
+  assert.equal(await form.locator('[name=marks],[name=placeOfReceipt],[name=placeOfDelivery]').count(),0);assert.equal(await main.locator('[name=incoterms]').count(),1);assert.equal(await form.locator('[name=freightTerms],[name=remark]').count(),0);assert.equal(await form.locator('input[name=quantity]').inputValue(),'99');assert.equal(writes.length,0);
   if(mode==='FCL'){await page.getByRole('button',{name:'mBL (0)',exact:true}).click();await page.getByRole('button',{name:t.oneMaster,exact:true}).waitFor();await page.getByRole('button',{name:t.masterHouse,exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:t.close,exact:true}).click();await page.getByRole('button',{name:'hBL (0)',exact:true}).click();await page.getByRole('button',{name:t.existingMaster,exact:true}).waitFor();await page.getByRole('button',{name:t.createMaster,exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:t.close,exact:true}).click();assert.equal(await form.locator('[data-container-row]').count(),1);}
   else{assert.equal(await form.locator('[data-package-row]').count(),0);await form.locator('input[name=cbm]').fill('=0.1*0.2*0.3');await form.locator('[name=cargo]').click();}
   await form.locator('[name=cargo]').first().fill('Working Garment');
