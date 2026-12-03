@@ -523,6 +523,7 @@ const EmployeeRow = React.memo(
           <TextField
             size="small"
             value={draft.name}
+            name="employeeName"
             onChange={(e) => handleDraftChange({ name: e.target.value })}
             disabled={isUpdating || isBulkSaving}
           />
@@ -1593,6 +1594,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                 size="small"
                 label={tenantText('nameLabel', languageCode)}
                 data-employee-field="name"
+                name="employeeName"
                 error={!!drawerErrors.name}
                 required
                 value={drawerDraft.name}

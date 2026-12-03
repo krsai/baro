@@ -3,10 +3,35 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from '../backend/node_modules/typescript/lib/typescript.js';
+import {textFieldCase} from '../frontend/src/utils/humanTextCase.mjs';
 
 const transforms=new Set(['toUpperCase','toLowerCase','toLocaleUpperCase','toLocaleLowerCase','titleCaseWords','titleCasePartyBlock','personMasterName','normalizeTextValue','normalizeTextField','billPortLabel']);
 const displayAttributes=new Set(['value','defaultValue','title','children','label','aria-label','getOptionLabel','getLabel','renderOption','renderValue','renderCell']);
 const comparisons=new Set([ts.SyntaxKind.EqualsEqualsToken,ts.SyntaxKind.EqualsEqualsEqualsToken,ts.SyntaxKind.ExclamationEqualsToken,ts.SyntaxKind.ExclamationEqualsEqualsToken,ts.SyntaxKind.LessThanToken,ts.SyntaxKind.LessThanEqualsToken,ts.SyntaxKind.GreaterThanToken,ts.SyntaxKind.GreaterThanEqualsToken]);
+function undeclaredPersonInputs(source,filename){
+ const tree=ts.createSourceFile(filename,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),found=[];
+ function visit(node){
+  if(ts.isJsxSelfClosingElement(node)||ts.isJsxOpeningElement(node)){
+   const tag=node.tagName.getText(tree),attrs=node.attributes.properties;
+   const attr=key=>attrs.find(item=>item.name?.getText(tree)===key)?.initializer;
+   const value=attr('value')?.getText(tree)||'';
+   const person=/\.(?:contactName|representative|employeeName|recipientName|recipient|managerName|driverName)\b/.test(value)||/\bjoinName\b/.test(value)||filename.replaceAll('\\','/').endsWith('/employee/EmployeeBoard.jsx')&&/\.name\b/.test(value);
+   if(person&&['TextField','InvoiceDocumentField','input','textarea'].includes(tag)&&attr('onChange')&&!/readOnly\s*:\s*true/.test(node.getText(tree))){
+    const name=attr('name'),meta=name&&ts.isStringLiteral(name)?{name:name.text}:{};
+    const explicit=attr('data-text-case');if(explicit&&ts.isStringLiteral(explicit))meta['data-text-case']=explicit.text;
+    if(['input','textarea'].includes(tag)||textFieldCase(meta)!=='person')found.push(`${filename}:${tree.getLineAndCharacterOfPosition(node.getStart()).line+1} person input must declare its common person policy`);
+   }
+  }
+  ts.forEachChild(node,visit);
+ }
+ visit(tree);return found;
+}
+test('person input audit rejects label-dependent policies and native text bypasses',()=>{
+ assert.equal(undeclaredPersonInputs('<TextField label={t.name} value={draft.contactName} onChange={save}/>','sample.jsx').length,1);
+ assert.equal(undeclaredPersonInputs('<TextField value={draft.name} onChange={save}/>','frontend/src/pages/App/employee/EmployeeBoard.jsx').length,1);
+ assert.equal(undeclaredPersonInputs('<input name="contactName" value={draft.contactName} onChange={save}/>','sample.jsx').length,1);
+ assert.deepEqual(undeclaredPersonInputs('<TextField name="contactName" value={draft.contactName} onChange={save}/>','sample.jsx'),[]);
+});
 function staticLanguageCaption(node){
  if(!ts.isPropertyAccessExpression(node.expression)||node.expression.name.text!=='toUpperCase'||!ts.isIdentifier(node.expression.expression)||node.arguments.length)return false;
  const name=node.expression.expression.text;
@@ -69,7 +94,7 @@ test('all app sources keep case transformations out of stored-value presentation
   const filename=path.join(dir,entry.name);
   if(entry.isDirectory())walk(filename);
   else if(/\.(?:[cm]?js|jsx|ts|tsx)$/.test(filename)){
-   files++;failures.push(...displayTransforms(fs.readFileSync(filename,'utf8'),filename));
+   const source=fs.readFileSync(filename,'utf8');files++;failures.push(...displayTransforms(source,filename),...undeclaredPersonInputs(source,filename));
   }
  }};
  walk('frontend/src');walk('backend/src');

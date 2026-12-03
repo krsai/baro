@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { restoreInvoiceDraftLines } from '../frontend/src/utils/invoiceDraftRestore.mjs';
+import {normalizeHumanPayload} from '../frontend/src/utils/humanTextCase.mjs';
 const require = createRequire(import.meta.url);
 const { saveInvoiceDraft, deleteInvoiceDraft, normalizeInvoiceDraftContent } = require('../backend/dist/services/invoiceDraftStore.js');
 const { registerInvoiceDraftRoutes } = require('../backend/dist/routes/invoiceDraft.routes.js');
@@ -17,6 +18,14 @@ const body = () => ({ clientKey: 'client-request-123456', buyerOrgId: 8,
 });
 const order = { id: 1, orderId: 'o1', orderNumber: 'PO-ONE', sellerOrgId: 7, buyerOrgId: 8, updatedAt: date,
   workOrderItems: [{ id: 11, styleId: 10, totalQuantity: 100, style: { name: 'Shirt' } }] };
+test('invoice JSON and draft storage preserve canonical personal/sole-proprietor names without guessing company casing',()=>{
+ for(const path of ['/invoices/drafts','/invoices/drafts/draft-1','/invoices/issued/invoice-1','/freight/transport-jobs/job-1/trade-documents']){
+  const input=body();input.fields.seller={name:'DEX LOGIS',contactName:'At Mai'};input.fields.buyer={name:'At Nguyễn Văn An',contactName:'At Mai'};
+  const client=normalizeHumanPayload(input,{path}),server=require('../backend/dist/utils/humanTextCase').normalizeHumanPayload(client,{path}),saved=normalizeInvoiceDraftContent(server);
+  assert.equal(saved.fields.seller.name,input.fields.seller.name);assert.equal(saved.fields.buyer.name,input.fields.buyer.name);
+  assert.equal(saved.fields.buyer.contactName,'At Mai');
+ }
+});
 
 function database({ source = [order], conflict = false, failLines = false } = {}) {
   let state = { rows: [], orders: [], lines: [] };

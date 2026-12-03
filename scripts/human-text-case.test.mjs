@@ -67,6 +67,11 @@ test('field policy protects company, codes, search, IME lookup, email and read-o
  for(const meta of [{label:'Company name'},{label:'업체명'},{label:'Mã khách hàng'},{label:'Code'},{type:'email'},{type:'password'},{label:'Name',readOnly:true},{label:'Name',select:true},{label:'Name',inputProps:{role:'combobox'}},{label:'Name','data-text-case':'preserve'}])assert.equal(textFieldCase(meta),'preserve',JSON.stringify(meta));
  for(const meta of [{label:'담당자'},{label:'Địa chỉ'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
  assert.equal(textFieldCase({name:'contactName'}),'person');
+ for(const key of ['employeeName','manager','managerName','driver','driverName','recipient','recipientName','requestedName','applicantName']){
+  assert.equal(textFieldCase({name:key}),'person',key);
+  for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.equal(format({[key]:'AT MAI'},{path:'/new-record'})[key],'At Mai');
+ }
+ for(const path of ['/employees','/employees/me','/employees/123','/org-memberships/apply','/org-memberships/123'])for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.equal(format({name:'AT MAI'},{path}).name,'At Mai',path);
  for(const key of ['representative','representativeName']){
   assert.equal(textFieldCase({name:key}),'person');
   for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.equal(format({[key]:'AT KIM HYUK'},{path:'/partner-editor'})[key],'At Kim Hyuk');
@@ -114,6 +119,8 @@ test('transport parties retain canonical personal names from SR composition thro
  const {initialBillData}=await import('../frontend/src/utils/shippingBillData.mjs');
  const {billData}=require('../backend/dist/services/freightBillData');
  const party={name:'Nguyễn Thị Mai',address:'12 iOS Street',contactName:'At Mai',phone:'0123456789'};
+ const selected={actualRequesterName:'At Mai',actualRequesterAddress:'12 iOS STREET',shipperParty:{name:'At Mai',address:'12 iOS STREET'}};
+ for(const path of ['/shipping-requests','/freight/jobs','/freight/transport-jobs/job-1'])for(const format of [normalizeHumanPayload,backend.normalizeHumanPayload])assert.deepEqual(format({data:selected},{path}).data,selected);
  const job={mode:'ROAD',service:'GENERAL',bills:[],data:{shipperParty:party,consigneeParty:party,notifySameAsConsignee:true}};
  const initial=initialBillData(job,{kind:'HOUSE',data:{}},null,null);
  const blocks=Object.fromEntries(['shipper','consignee','notify'].map(key=>[key,initial[key]]));

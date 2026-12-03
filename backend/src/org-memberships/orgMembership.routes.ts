@@ -4,6 +4,7 @@ import {editTransaction} from '../utils/editRevision';
 import { Prisma, type OrgUserRole } from "@prisma/client";
 import { type Request, type Response, Router } from "express";
 import { prisma } from "../db";
+import {normalizeTextField} from '../utils/humanTextCase';
 import {
   generateNextEmployeeNo,
   normalizeEmployeeNo,
@@ -55,7 +56,7 @@ export const createOrgMembershipRouter = ({
   const isValidEmail = (value: string | null | undefined) =>
     Boolean(value && value.includes("@"));
   const normalizeRequestedName = (value: unknown) =>
-    typeof value === "string" ? value.trim() : "";
+    typeof value === "string" ? normalizeTextField(value.trim(),'requestedName') : "";
   const resolveMemberName = (employee: any) =>
     resolveOptionalString(employee?.requestedName ?? employee?.name, null);
 

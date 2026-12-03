@@ -770,6 +770,7 @@ const Onboarding = () => {
                   fullWidth
                   required
                   label={t('applicantName')}
+                  name="employeeName"
                   value={joinName}
                   onChange={(event) => setJoinName(event.target.value)}
                 />

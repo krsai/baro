@@ -5,6 +5,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 import {shippingTradeHtml} from '../frontend/src/utils/shippingTradePrint.mjs';
 import {tradeInvoiceAmounts} from '../frontend/src/utils/shippingTradeMath.mjs';
+import {normalizeHumanPayload} from '../frontend/src/utils/humanTextCase.mjs';
 const require=createRequire(import.meta.url);
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveShippingTradeDocument}=require('../backend/dist/services/shippingTradeDocuments');
@@ -43,7 +44,11 @@ test('commercial invoice/packing form snapshots, original files, migration retry
   await assert.rejects(db.$executeRawUnsafe('UPDATE "FreightDocument" SET number=\'MUTATED\' WHERE id=$1',original.id),/FREIGHT_HISTORY_IMMUTABLE/);
   const detail=await jobDetail(db,org,actor,job.id);assert.equal(detail.documents.length,3);assert.equal(detail.documents.find(row=>row.id===original.id).sourceMode,'FILE');assert.ok(!JSON.stringify(detail.documents).includes(file.base64),'list never returns original bytes');assert.deepEqual(detail.data,job.data);
   assert.deepEqual({invoice:await db.invoice.count(),ledger:await db.bankLedgerEntry.count(),cost:await db.partnerTransactionCost.count()},financialBefore);
-  const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(row=>row.version==='20261123010000_shipping_trade_documents');assert.ok(migration);await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);assert.equal((await db.$queryRawUnsafe('SELECT baro_shipping_trade_documents_ready() AS ready'))[0].ready,true);assert.equal((await jobDetail(db,org,actor,job.id)).documents.length,3);
+  const raw={...input,clientKey:randomUUID(),fields:{...ci(),seller:{...party,name:'At Mai'},buyer:{...party,name:'Nguyễn Văn An'}}},path='/freight/transport-jobs/'+job.id+'/trade-documents';
+  const request=require('../backend/dist/utils/humanTextCase').normalizeHumanPayload(normalizeHumanPayload(raw,{path}),{path});
+  const personal=await saveShippingTradeDocument(db,org,actor,job.id,request);
+  assert.equal(personal.snapshot.tradeDocument.fields.seller.name,'At Mai');assert.equal(personal.snapshot.tradeDocument.fields.buyer.name,'Nguyễn Văn An');
+  const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(row=>row.version==='20261123010000_shipping_trade_documents');assert.ok(migration);await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);assert.equal((await db.$queryRawUnsafe('SELECT baro_shipping_trade_documents_ready() AS ready'))[0].ready,true);assert.equal((await jobDetail(db,org,actor,job.id)).documents.length,4);
   assert.match(shippingTradeHtml(saved),/COMMERCIAL INVOICE/);assert.match(shippingTradeHtml(saved),/1\.01/);assert.match(shippingTradeHtml(pl),/PACKING LIST/);assert.doesNotMatch(shippingTradeHtml(pl),/Unit price/);assert.throws(()=>shippingTradeHtml(original),/CUSTOMER_ORIGINAL_DOWNLOAD_REQUIRED/);
  }finally{await f.close();}
 });

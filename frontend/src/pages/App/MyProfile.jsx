@@ -82,7 +82,7 @@ const InfoRow = ({ label, value, name, disabled, onChange, readOnlyText }) => (
       fullWidth
       id={`personal-profile-${name || 'email'}`}
       name={name}
-      inputProps={{ 'aria-label': label }}
+      inputProps={{ 'aria-label': label, ...(name==='name'?{'data-text-case':'person'}:{}) }}
       value={value}
       onChange={disabled ? undefined : onChange}
       InputProps={{ readOnly: disabled }}

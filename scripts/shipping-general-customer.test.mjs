@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
+import {normalizeHumanPayload} from '../frontend/src/utils/humanTextCase.mjs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {saveFreight,listFreight,freightOptions}=require('../backend/dist/services/freightOperations');
@@ -82,5 +83,15 @@ test('express general customer is created once per company with independent SR r
   const edit=await saveFreight(db,orgId,actorId,'jobs',{...input,customerId:pool.id,version:job.version,data:{...data,actualRequesterPhone:'+84 777'}},job.id);assert.equal(edit.data.actualRequesterPhone,'+84 777');assert.equal(edit.requestCreatedByOrgId,orgId);assert.equal(edit.customerId,pool.id);
   assert.equal((await listShippingRequesters(db,orgId,actorId)).filter(row=>row.name==='Kim Min Su').length,2,'same name with different phones remains separate');
   assert.equal((await db.freightJob.findUnique({where:{id:second.id}})).data.actualRequesterPhone,'0909999');assert.equal(await db.freightAudit.count({where:{orgId,entity:'jobs',sourceId:job.id}}),2);
+  // The actual client/server JSON pipeline must not re-case a selected
+  // requester differently from its copied PARTY (At is also a business acronym).
+  const source=await saveShippingPreset(db,scope,{id:randomUUID(),customerId:pool.id,kind:'REQUESTER',label:'AT MAI',data:{name:'AT MAI',phone:'0901234',address:'12 MAIN STREET',country:'VN'}});
+  const selected=source.data,party={name:selected.name,phone:selected.phone,address:selected.address,country:selected.country};
+  for(const path of ['/freight/jobs','/shipping-requests']){
+   const raw={clientKey:randomUUID(),customerId:pool.id,mode:'AIR',service:'EXPRESS',data:{...data,actualRequesterRole:'shipper',actualRequesterName:selected.name,actualRequesterPhone:selected.phone,actualRequesterAddress:selected.address,actualRequesterCountry:selected.country,shipperParty:party}};
+   const client=normalizeHumanPayload(raw,{path}),request=require('../backend/dist/utils/humanTextCase').normalizeHumanPayload(client,{path});
+   assert.equal(request.data.actualRequesterName,'At Mai');assert.equal(request.data.shipperParty.name,'At Mai');assert.equal(request.data.actualRequesterAddress,selected.address);
+   const saved=await saveFreight(db,orgId,actorId,'jobs',request);assert.equal(saved.data.actualRequesterName,'At Mai');assert.equal((await saveFreight(db,orgId,actorId,'jobs',request)).id,saved.id);
+  }
  }finally{await f.close();}
 });

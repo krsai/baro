@@ -30,6 +30,7 @@ const hasSourceId=value=>typeof value==='number'?Number.isSafeInteger(value)&&va
 const companyContainers=new Set(['company','organization','entity','customer','supplier','seller','buyer','issuer','forwarder','shipperparty','consigneeparty','notifyparty','shipper','consignee','notify','linkedcompany','officialcompany','companyconnection']);
 const fieldKey=value=>String(value||'').replace(/[_-]/g,'').toLowerCase();
 const bankUpperKeys=new Set(['bankname','accountname','accountholder','swift','swiftcode']);
+const personKeys=new Set(['contactname','representative','representativename','employeename','manager','managername','driver','drivername','recipient','recipientname','actualrequestername','requestedname','applicantname']);
 
 export function titleCaseWords(value){
  if(typeof value!=='string'||!value)return value;
@@ -60,7 +61,7 @@ export function textFieldCase(meta={}){
  if(meta.select||meta.disabled||meta.InputProps?.readOnly||meta.readOnly||meta.inputProps?.readOnly||meta.inputProps?.role==='combobox')return 'preserve';
  if(meta.type&&!['text',''].includes(meta.type))return 'preserve';
  const key=fieldKey(meta.name||meta.inputProps?.name||meta.slotProps?.htmlInput?.name),label=typeof meta.label==='string'?meta.label:meta.inputProps?.['aria-label']||meta.slotProps?.htmlInput?.['aria-label']||meta['aria-label']||'';
- if(['contactname','representative','representativename'].includes(key))return 'person';
+ if(personKeys.has(key))return 'person';
  if(key==='employeename'||/employee name|직원명|tên nhân viên/i.test(label))return 'person';
  if(bankUpperKeys.has(key)||/bank\s*name|account\s*name|account\s*holder|swift(?:\s*code)?|은행|계좌명|예금주|ngân hàng|tên tài khoản|chủ tài khoản/i.test(label))return 'upper';
  if(companyKeys.has(key)||/company\s*name|organization\s*name|업체명|회사명|사업체명|tên công ty|tên doanh nghiệp/i.test(label))return 'preserve';
@@ -83,9 +84,15 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
  if(['shipperparty','consigneeparty','notifyparty'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0])&&value&&typeof value==='object'&&!Array.isArray(value))return value;
  if(referenceContainers.has(normalizedKey)&&value&&typeof value==='object'&&!Array.isArray(value)&&hasSourceId(value.id))return value;
  if(typeof value==='string'){
+  // Invoice parties are copied from their actual company/person masters.
+  // Their document fields have no legal-form metadata: never guess CORPORATE.
+  if(normalizedKey==='name'&&['seller','buyer'].includes(fieldKey(ancestors.at(-1)))&&ancestors.includes('fields')&&/^(?:\/invoices\/(?:drafts|issued)(?:\/|$)|\/freight\/transport-jobs\/[^/]+\/trade-documents(?:\/|$))/.test(path.split('?')[0]))return value;
+  // REQUESTER is authored in its address book; selecting it must preserve the
+  // exact same name/address as the copied shipping party and role checks.
+  if(['actualrequestername','actualrequesteraddress'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0]))return value;
   if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination','placeofreceipt','placeofdelivery','finaldestination','issueplace'].includes(normalizedKey))return value;
   if(normalizedKey==='note'&&/^\/attendance-entries(?:\/|$)/.test(path.split('?')[0]))return value;
-  if(['contactname','representative','representativename'].includes(normalizedKey))return personMasterName(value);
+  if(personKeys.has(normalizedKey))return personMasterName(value);
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();
   if(companyKeys.has(normalizedKey))return normalizeTextValue(value,person?'person':'upper');
   const companyPath=/\/(organizations?|business-partners|customers|partner-editor|company-profile|company-identity|system-entities|entities|onboarding|auth\/workspaces)(\/|$)/i.test(path)&&!/(employees?|users?)(\/|$)/i.test(path);
@@ -96,7 +103,7 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
    // Preserve it; names are normalized only at their owning master.
    return value;
   }
-  if(normalizedKey==='employeename'||normalizedKey==='name'&&/^\/employees(?:\/[^/]+)?$/.test(path.split('?')[0])&&ancestors.length===0)return normalizeTextValue(value,'person');
+  if(normalizedKey==='name'&&(/^(?:\/employees(?:\/[^/]+)?|\/org-memberships(?:\/[^/]+)?)$/.test(path.split('?')[0]))&&ancestors.length===0)return normalizeTextValue(value,'person');
   return humanKeys.has(normalizedKey)?normalizeTextValue(value,'title'):value;
  }
  if(Array.isArray(value))return value.map(item=>normalizeHumanPayload(item,{path,key,ancestors,depth:depth+1,service,person}));
