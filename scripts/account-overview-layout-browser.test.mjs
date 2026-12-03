@@ -53,6 +53,23 @@ try{
     const svg=source.locator('svg');const box=await svg.boundingBox();await svg.hover({position:{x:Math.min(position.x,box.width-2),y:Math.min(position.y,box.height-2)}});
     assert.equal(await list.locator('tbody tr').count(),expectedCount);
    }
+   const hoveredSegment=source.locator('[data-cashflow-item]').first();
+   const itemKey=await hoveredSegment.getAttribute('data-cashflow-item');
+   await hoveredSegment.dispatchEvent('pointerover',{pointerType:'mouse'});
+   const assertEmphasis=async()=>{
+    await page.waitForFunction(({kind,itemKey})=>{
+     const rows=[...document.querySelectorAll('[data-cashflow-list="'+kind+'"] [data-cashflow-row]')];
+     return rows.length>1&&rows.every(row=>Number(getComputedStyle(row).opacity)===(row.dataset.cashflowRow===itemKey?1:.3));
+    },{kind,itemKey});
+    assert.equal(await hoveredSegment.getAttribute('opacity'),'1');
+    assert.equal(await source.locator('[data-cashflow-item]').nth(1).getAttribute('opacity'),'0.3');
+   };
+   await assertEmphasis();
+   await hoveredSegment.focus();await assertEmphasis();
+   await hoveredSegment.evaluate(el=>el.blur());
+   await hoveredSegment.dispatchEvent('pointerout',{pointerType:'mouse'});
+   await source.locator('svg').hover({position:{x:2,y:2}});
+   await page.waitForFunction(kind=>[...document.querySelectorAll('[data-cashflow-list="'+kind+'"] [data-cashflow-row]')].every(row=>Number(getComputedStyle(row).opacity)===1),kind);
    const other=charts.locator('[data-cashflow-slot="'+(kind==='IN'?'OUT':'IN')+'"]');
    const bounds=await list.boundingBox(),target=await other.boundingBox();assert.ok(Math.abs(bounds.x-target.x)<2&&Math.abs(bounds.width-target.width)<2);assert.equal(await other.locator('[inert]').count(),1);
    await list.hover();await page.waitForTimeout(750);assert.ok(await list.isVisible());
