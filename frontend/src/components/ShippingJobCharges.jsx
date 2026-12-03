@@ -1,3 +1,5 @@
+import {invoicePartyText} from '../constants/invoiceParty';
+import DocumentPartyFields from './DocumentPartyFields';
 import DocumentEntrySummary,{DocumentCurrencyTotal} from './DocumentEntrySummary';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
@@ -77,7 +79,7 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode}
    <Stack spacing={0} data-shipping-job-charge-editor>
     <DocumentEvidenceFiles orgId={orgId} purpose={direction==='PURCHASE'?'EXPENSE':undefined} languageCode={languageCode} value={edit.evidenceFiles||[]} previous={JSON.parse(baseline.current||'{}').evidenceFiles||[]} disabled={disabled} onBusyChange={setAttachmentBusy} onChange={files=>patch('evidenceFiles',files)} renderHeader={actions=><DocumentEntryHeader actions={actions}><Stack><LocalizedDateField data-entry-field="date" fullWidth size="small" type="date" label={common.date} value={edit.chargeDate||''} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={event=>patch('chargeDate',event.target.value)}/>
     <ReadOnlyField data-entry-field="number" label={t.target} value={job.number}/>{legacy&&<Typography variant="body2">{t.legacy}</Typography>}
-    <SearchableSelect data-entry-field="payee" label={t.party} languageCode={languageCode} options={data.parties||[]} value={data.parties?.find(row=>row.id===edit.partyId)||null} disabled={disabled} getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name} getLookupCode={row=>row.code} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={(_,row)=>patch('partyId',row?.id||null)}/>
+    <DocumentPartyFields data-entry-field="payee" name={data.parties?.find(row=>row.id===edit.partyId)?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||data.parties?.find(row=>row.id===edit.partyId)?.name} nameLabel={(invoicePartyText[languageCode]||invoicePartyText.en).name}><SearchableSelect label={t.party} languageCode={languageCode} options={data.parties||[]} value={data.parties?.find(row=>row.id===edit.partyId)||null} disabled={disabled} getOptionLabel={row=>row.code||''} lookupColumns={[{key:'code',label:(invoicePartyText[languageCode]||invoicePartyText.en).code,value:row=>row.code||''},{key:'name',label:(invoicePartyText[languageCode]||invoicePartyText.en).name,value:row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name}]} getLookupCode={row=>row.code} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={(_,row)=>patch('partyId',row?.id||null)}/></DocumentPartyFields>
     <TextField fullWidth select size="small" label={t.currency} value={edit.currencyCode} disabled={disabled} onChange={event=>patch('currencyCode',event.target.value)}>{data.currencies.map(row=><MenuItem key={row.code} value={row.code}>{row.code}</MenuItem>)}</TextField>
     </Stack></DocumentEntryHeader>}/>
     <DocumentItemsSection>

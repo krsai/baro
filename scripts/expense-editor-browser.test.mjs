@@ -146,6 +146,8 @@ try {
     assert.equal(await page.getByLabel(l.date,{exact:true}).count(),0);
     assert.equal(await page.getByTestId('expense-line').getByLabel(l.description,{exact:false}).evaluate(el=>el.readOnly),true);
     const entryHeader=page.getByTestId('document-entry-header'),approvalBox=await page.getByTestId('document-entry-approval').boundingBox(),payeeBox=await page.getByTestId('expense-payee-button').boundingBox();
+    assert.deepEqual(await entryHeader.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(node=>node.dataset.entryField)),['date','number','payee','schedule']);
+    assert.ok((await entryHeader.locator('[data-document-party-name]').boundingBox()).width<=216);
     assert.equal(await page.getByTestId('expense-payee-button').getByRole('combobox').getAttribute('required'),'');
     assert.equal(await page.getByTestId('expense-payee-button').locator('label').getAttribute('data-shrink'),'true','Payee label stays visible even when empty');
     assert.ok(approvalBox.x>payeeBox.x+payeeBox.width);assert.equal(await page.getByTestId('expense-approval-stages').count(),1);const hb=await entryHeader.boundingBox(),ab=await page.getByTestId('expense-approval-button').boundingBox();assert.ok(Math.abs(ab.x+ab.width-(hb.x+hb.width-await entryHeader.evaluate(n=>parseFloat(getComputedStyle(n).paddingRight))))<2,'Approval is right-aligned');assert.equal(await entryHeader.locator('[data-entry-field="number"]').evaluate(n=>Math.round(n.getBoundingClientRect().width)),180);
