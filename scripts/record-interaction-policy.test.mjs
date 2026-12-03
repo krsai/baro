@@ -16,6 +16,20 @@ function propagationOnly(attribute) {
     expression.callee.object.name === handler.params[0]?.name && expression.arguments.length === 0);
 }
 
+function declaredPresentation(value){
+  if(value?.type==='StringLiteral')return ['modal','page','inline'].includes(value.value);
+  if(value?.type==='JSXExpressionContainer')return declaredPresentation(value.expression);
+  if(value?.type==='ConditionalExpression')return declaredPresentation(value.consequent)&&declaredPresentation(value.alternate);
+  return false;
+}
+
+test('conditional row destinations must explicitly declare every presentation',()=>{
+  const attr=source=>parse(`const row=<RecordRow openPresentation={${source}}/>`,{sourceType:'module',plugins:['jsx']}).program.body[0].declarations[0].init.openingElement.attributes[0].value;
+  assert.equal(declaredPresentation(attr("allowed?'page':'modal'")),true);
+  assert.equal(declaredPresentation(attr("allowed?'page':'unknown'")),false);
+  assert.equal(declaredPresentation(attr("destination")),false);
+});
+
 test('record opening uses the shared policy; preview/selection/expansion are explicit', () => {
   const failures = [];
   function scan(directory) {
@@ -41,7 +55,7 @@ test('record opening uses the shared policy; preview/selection/expansion are exp
           }
         }
         if (name === 'RecordRow') {
-          if (!['modal','page','inline'].includes(attr('openPresentation')?.value?.value)) report('Declare modal/page/inline to match the actual open destination.');
+          if (!declaredPresentation(attr('openPresentation')?.value)) report('Declare modal/page/inline to match the actual open destination.');
           if (!attr('recordKey') || !attr('onOpen')) report('RecordRow requires an actual record key and open action.');
           if (attr('onClick') || attr('onDoubleClick') || attr('onKeyDown')) report('Do not override common row gestures.');
           if (!p.findParent(parent => parent.isJSXElement() && parent.node.openingElement.name.name === 'RecordInteractionScope')) {

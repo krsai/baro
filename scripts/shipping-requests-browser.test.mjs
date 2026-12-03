@@ -59,7 +59,12 @@ try{
    await customer.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);
    const row=customer.locator('[data-shipping-row="sr-1"]'),op=shippingOperationText[lang];await row.waitFor();
    await row.click();await row.press('Space');assert.equal(await customer.getByTestId('customer-shipping-request-dialog').count(),0);
-   const eye=row.getByRole('button',{name:op.viewSr,exact:true});await eye.waitFor();assert.equal(await row.locator('[data-testid="DescriptionOutlinedIcon"]').count(),0);
+   const eye=row.getByRole('button',{name:op.viewSr+' \u00b7 SR-001',exact:true});await eye.waitFor();assert.equal(await row.locator('[data-testid="DescriptionOutlinedIcon"]').count(),0);
+   const actionIcons=await row.locator('[data-table-actions] svg').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
+   assert.deepEqual(actionIcons,['VisibilityOutlinedIcon','DeleteOutlineIcon']);
+   assert.equal(await eye.evaluate(node=>node.classList.contains('MuiIconButton-colorPrimary')),true);
+   assert.equal(await customer.getByRole('columnheader').count(),9);
+   const searchInput=customer.getByRole('textbox',{name:textName(ownerText.search)});await searchInput.fill('no-match');await row.waitFor({state:'hidden'});await searchInput.fill('SR-001');await row.waitFor();await searchInput.fill('');
    await row.press('Enter');let sr=customer.getByTestId('customer-shipping-request-dialog');await sr.waitFor();
    assert.equal(await sr.getByRole('textbox',{name:freightJobEditorText[lang].cargo,exact:true}).inputValue(),'Saved Cargo');
    assert.equal(await sr.getByText('Internal Progress',{exact:true}).count(),0);assert.equal(await sr.getByRole('button',{name:op.editSr,exact:true}).count(),0);
@@ -67,7 +72,14 @@ try{
    if(width<600)await eye.tap();else await eye.click();await sr.waitFor();await customer.keyboard.press('Escape');await sr.waitFor({state:'hidden'});
    await row.dblclick();await sr.waitFor();await sr.getByRole('button',{name:t.close,exact:true}).click();await sr.waitFor({state:'hidden'});
    await customer.getByRole('button',{name:textName(t.new)}).click();await customer.getByTestId('shipping-editor').waitFor();await customer.keyboard.press('Escape');await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});
-   await customer.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html?theme=compact&entry=${encodeURIComponent('/shipping/sr-1')}`);await customer.getByTestId('customer-shipping-request-dialog').waitFor();assert.equal(await customer.getByTestId('shipping-detail-form').count(),0);assert.equal(operationalCalls,0);assert.deepEqual(errors,[]);await customer.close();job={...job,data:job.requestSnapshot.data,customerId:11,bills:[]};const owner=await makePage(true);await owner.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);await owner.getByRole('button',{name:textName(ownerText.new)}).click();await owner.getByTestId('shipping-editor').waitFor();assert.deepEqual(errors,[]);await owner.close();console.log('PASS customer SR audience, direct link, compact theme and forwarder creation',lang,width);continue;
+   await customer.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html?theme=compact&entry=${encodeURIComponent('/shipping/sr-1')}`);await customer.getByTestId('customer-shipping-request-dialog').waitFor();assert.equal(await customer.getByTestId('shipping-detail-form').count(),0);assert.equal(operationalCalls,0);assert.deepEqual(errors,[]);await customer.close();
+   job={...job,data:job.requestSnapshot.data,customerId:11,bills:[]};const owner=await makePage(true);await owner.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);
+   const ownerRow=owner.locator('[data-shipping-row="sr-1"]');await ownerRow.waitFor();
+   const ownerIcons=await ownerRow.locator('[data-table-actions] svg').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
+   assert.deepEqual(ownerIcons,['VisibilityOutlinedIcon','DescriptionOutlinedIcon','DeleteOutlineIcon']);
+   assert.deepEqual(ownerIcons.filter(icon=>icon!=='DescriptionOutlinedIcon'),actionIcons);
+   assert.equal(await owner.getByRole('columnheader').count(),9);
+   await owner.getByRole('button',{name:textName(ownerText.new)}).click();await owner.getByTestId('shipping-editor').waitFor();assert.deepEqual(errors,[]);await owner.close();console.log('PASS shared shipping list, actions, direct link, compact theme and creation',lang,width);continue;
   }
   if(process.argv.includes('--pickup-read-only')){
    const packing={id:'packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'};
@@ -97,7 +109,7 @@ try{
    console.log('PASS customer reads original request and updated pickup',lang,width);await customer.close();continue;
   }
   const customer=await makePage(false);try{await customer.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);}catch(error){console.error("PENDING_REQUESTS",[...customer.pending]);throw error;}
-  const emptyNotice=customer.locator('[data-table-status=empty]').getByRole('status');await emptyNotice.waitFor();assert.ok((await emptyNotice.locator('xpath=ancestor::td').boundingBox()).height>=80);assert.equal(await customer.getByRole('columnheader').count(),6);
+  const emptyNotice=customer.locator('[data-table-status=empty]').getByRole('status');await emptyNotice.waitFor();assert.ok((await emptyNotice.locator('xpath=ancestor::td').boundingBox()).height>=80);assert.equal(await customer.getByRole('columnheader').count(),9);
   await customer.getByRole('button',{name:textName(t.new)}).click();const dialog=customer.getByRole('dialog');
   const e=freightJobEditorText[lang],x=shippingEditorText[lang];
   const partner=dialog.getByRole('textbox',{name:textName(e.forwarderCompany)});await partner.fill('DEXL');await partner.press('Enter');assert.equal(await partner.inputValue(),'DEX');

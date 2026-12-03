@@ -1,5 +1,7 @@
 # BARO 개발 기준
 
+- 같은 업무의 페이지·검색·표·작업 버튼은 하나의 구현에서 업종별 기능과 권한을 적용한다. 운송 목록은 `ShippingListPage` 하나가 검색·9열·페이지 이동·눈/문서/삭제 아이콘을 소유하고 고객/포워더 컨트롤러는 허용된 조회 projection과 콜백만 전달한다. 고객은 포워더 내부 운송상세/API에 접근하지 않는다. 기존 분리 화면의 전체 목록과 차이는 개발 참고 자료의 ‘업종별 페이지 구현 점검’에 두며, `industry-page-structure.test.mjs`로 새 페이지 교체와 운송 목록 재복제를 검사한다. 공통화를 이유로 실제 회사/FK·권한·문서 snapshot·저장 보호를 합치거나 완화하지 않는다.
+
 - 운송의뢰는 권한과 실제 연결이 있는 고객(MANUFACTURER/BRAND)과 포워더(SERVICE) 모두 작성할 수 있다. 고객 목록의 열기는 공통 modal 역할·눈 아이콘으로 운송의뢰를 조회하며, 고객에게 포워더 내부 운송상세 화면을 제공하지 않는다. 기존 고객 상세 URL도 해당 의뢰 조회로 연결한다. 고객 원본·공개 변경 whitelist·명시 공유 서류만 사용하고 내부 비용·파트너·감사 조회 권한을 넓히지 않는다. 접수 전 작성 회사의 수정과 저장 결과 미확인·초안 보호를 유지한다. 회귀는 `shipping-requests-browser.test.mjs --audience-only`와 `shipping-requests.test.mjs`다.
 
 - 모든 페이지의 설정 버튼은 현재 회사 ADMIN 전용이다. 공통 `PageSettingsButton`과 별도 설정 아이콘·설정 이동 버튼은 `canManagePageSettings`로 표시를 제한하고 SYSTEM 화면은 SYSTEM_ADMIN만 허용한다. 급여 관리 대상·출퇴근 제외 설정의 직접 API와 서비스도 ADMIN을 검사하며 일반 업무 조회·입력 권한과 구분한다. 개인 위젯 선택·배치와 회사 위젯 사용 역할/revision은 유지한다. 회귀는 `scripts/page-settings-access.test.mjs`다.

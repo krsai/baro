@@ -1,5 +1,7 @@
 # 작업 상태
 
+- [ ] 업종별 분리 화면 공통화 후속: 전체 프런트엔드 소스·라우트 검사에서 대시보드(`ServiceDashboard`/`WorkspaceDashboard`), 주문(`BrandSewingWorkspace`/`OrderList`), 현황판(브랜드/제조사/물류사), 회사 정보의 공장/사업장(`FactoryBoard`/`WorkplaceBoard`) 분리를 확인했다. 다음은 대시보드의 공통 위젯·설정 흐름부터 하나의 페이지 안으로 정리한다. 제조사 생산·브랜드 수신 주문·물류 운송의 실제 데이터/FK·조회 권한·문서 snapshot은 보존한다. 운송 목록은 공통 `ShippingListPage`로 통합했으며 운영 배포·실제 계정 인수는 별도로 확인한다.
+
 - [ ] 주소·사람 이름 저장 규칙의 운영 반영·기존 데이터 정정 범위 확인: 운송 주소록 담당자/개인 의뢰인과 업체 대표자·contactName/manager 별칭 저장에 공통 person 규칙을 적용했다. `DEXL-JOB-2612001` 읽기 전용 진단에서 SHPR 주소·담당자와 CNEE/NOTIFY 담당자의 기존 비정규 저장값을 확인했다. 배포 후 신규/명시 저장을 확인하며, 기존 SR·BL·발행/공유 snapshot은 자동 변경하지 않는다. 실제 기존 문구 정정은 보존 범위를 먼저 구분한다. 재확인은 `node backend/scripts/audit-shipping-contact-case.js DEXL-JOB-2612001`을 사용한다.
 
 - [ ] 고객 운송의뢰 조회의 운영 배포·실제 계정 인수: 고객은 눈 아이콘·더블클릭·Enter로 의뢰를 조회하고 기존 운송상세 URL도 의뢰로 전환되는지 확인한다. 고객·포워더의 의뢰 작성, 고객에게 내부 운송상세가 노출되지 않는지 확인한다. 신규 migration은 없다.

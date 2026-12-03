@@ -183,7 +183,7 @@
     "check:i18n": "node scripts/check-ui-message-keys.mjs",
     "test:approval-translations": "npm --prefix backend run build && node --test scripts/local-ai-remarks.test.mjs scripts/all-approval-translations.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/all-approval-translations-browser.test.mjs && node scripts/local-ai-remarks-browser.test.mjs",
     "check:ui-notices": "node scripts/check-ui-notices.mjs",
-    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs",
+    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs",
     "test:ui-consistency": "node scripts/ui-consistency.test.mjs && node scripts/ui-status-browser.test.mjs",
     "test:access-policy": "node --test scripts/access-policy-regression.test.mjs",
     "test:security-boundaries": "node --test scripts/security-boundaries-regression.test.mjs",
@@ -343,7 +343,7 @@
     "test:cash-schedule-required": "npm --prefix backend run build && node --test scripts/cash-schedule.test.mjs scripts/opening-cash-schedule.test.mjs scripts/accounting-opening.test.mjs scripts/cash-plan.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/opening-cash-schedule-browser.test.mjs",
     "test:cash-plan-layout": "npm --prefix backend run build && node --test scripts/cash-plan.test.mjs && node scripts/cash-plan-layout-browser.test.mjs && node scripts/account-balance-chart-browser.test.mjs && node scripts/cash-plan-browser.test.mjs",
     "test:invoice-settlement-dates": "npm --prefix backend run build && node --test scripts/invoice-cash-schedule.test.mjs scripts/railway-schema-preflight.test.mjs scripts/invoice-bank-receivables.test.mjs scripts/invoice-cancellation-approval.test.mjs && node scripts/invoice-editor-browser.test.mjs --schedule-only",
-    "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only"
+    "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/industry-page-structure.test.mjs scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

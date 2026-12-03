@@ -1,5 +1,21 @@
 # 개발 세부 기준·과거 변경 기록
 
+## 업종별 페이지 구현 점검
+
+현재 라우트와 프런트엔드 JS/JSX/MJS 전체를 구문 분석하고 업종·회사 유형 조건과 메뉴 연결을 대조한 구현 목록이다. 메뉴 제공 차이와 동일 업무 화면의 복제는 구분한다. 회사별 원본·조회 범위·실제 FK·결재/발행 snapshot을 화면 공통화와 함께 합치지 않는다.
+
+| 메뉴/경로 | 현재 구현 | 남은 구조 문제 |
+| --- | --- | --- |
+| 운송 `/shipping` | 고객/포워더 모두 `ShippingListPage`의 검색·9열 표·페이지 이동·작업 버튼을 사용한다. `ShippingRequests`와 `FreightJobs`는 고객 공개 projection/포워더 내부 API와 문서 작업을 담당한다. | 목록 UI 분리를 제거했다. 상대방 열은 고객에게 포워더, 포워더에게 고객이며, 내부 운송상세 버튼은 포워더만 제공한다. 운영 배포/실제 계정 인수는 todo를 따른다. |
+| 대시보드 `/dashboard` | `WorkspaceDashboard`의 진입부가 SERVICE를 `ServiceDashboard`로 교체한다. `DashboardWidgets`와 결재·알림·업무 요청 카드는 공통이지만 위젯 구성·설정·오류 흐름이 별도다. | 하나의 페이지에서 업종별 위젯 제공 정책을 적용하도록 정리할 대상이다. |
+| 주문 `/order`, `/order/:orderId` | `router.jsx`의 `SewingBrandPage`가 BRAND를 `BrandSewingWorkspace(mode=orders)`로 교체하고 제조사는 `Order`→`OrderList`를 사용한다. | 브랜드의 수신 주문/검증된 연결과 제조사의 주문 원본·편집을 보존하며 목록·조회 UI 공통화가 필요하다. |
+| 현황판 `/customer-production-report` | 제조사 `CustomerProductionReport`, 브랜드 `BrandSewingWorkspace(mode=progress)`, SERVICE `LogisticsStatusBoard`로 세 갈래다. | 페이지/검색/표 구조가 별도다. 실제 생산 현황과 운송 현황의 열·집계·권한은 서로 다르므로 공통 틀과 업무별 열 제공 정책으로 정리할 대상이다. |
+| 회사 정보 `/business`의 공장/사업장 탭 | `OrganizationBoard`가 SERVICE의 `WorkplaceBoard`와 제조사의 `FactoryBoard`를 교체한다. 두 목록 모두 실제 `/factories` 원본을 사용하지만 편집·작업·로딩/오류 UI가 별도다. | 공통 사업장 목록/편집에 공장 생산·창고·공임 기능을 조건부 제공하도록 정리할 대상이다. 기존 공장 사용 중지/삭제 보호를 유지한다. |
+
+그 밖의 직원·근태·급여·급여 체계·거래처·스타일·비용 입력은 동일 페이지 내부에서 역할·급여 방식·생산 기능·고객 고정 여부를 분기한다. 스타일의 BRAND 분기는 `StyleBoard`/`StyleDetail` 안의 데이터 어댑터이며 `SewingBrandPage(mode=styles)`는 현재 화면을 교체하지 않는다. `TradePartners`의 거래처 유형 차이도 같은 `BusinessPartners`를 사용한다. 입출금·청구서·자금 분석·수익 분석·결재는 라우트에서 업종별 별도 페이지로 교체하지 않는다. SYSTEM 관리와 인증/가입의 회사 유형 선택, 접근 거부/리다이렉트는 업무 페이지 복제에 포함하지 않는다.
+
+`scripts/industry-page-structure.test.mjs`는 실제 페이지 import/lazy import와 업종 조건의 페이지 교체를 대조한다. 운송 목록 UI가 다시 컨트롤러 안에 복제되면 차단한다. `shipping-requests-browser.test.mjs --audience-only`는 양쪽 검색·열·눈/문서/삭제 아이콘·작성 진입과 고객 내부 API 격리를 비교하고 공통 목록 정책 검사는 마우스·키보드·터치 계약을 유지한다.
+
 ## 공통 결재선 설정
 
 - 결재 참여 제외는 업무 조회 권한/기안 역할이나 급여 대상 여부와 별개다. 외주 업무 지원 직원도 실제 회사 직원 FK를 유지하고 해당 회사 ADMIN이 별도로 제외/복원한다. 제외 시 후보 조회와 전결·공석 판단·실제 서명/대결을 서버/DB에서 함께 검사한다. 원래 결재 담당자 FK와 결정은 남기고 제외된 담당자의 대결은 기존 적격 기준으로 처리하며 결재를 자동 생략하지 않는다. Employee의 approvalExcluded/approvalParticipationRevision과 ApprovalParticipationEvent의 회사·직원·실제 변경자 FK/이전·새 상태·revision은 조직 잠금·Serializable·불변 감사로 보호한다. 다른 회사·비활성 관리자·APPROVAL_SETTINGS 미허용·오래된 화면을 차단하고 같은 변경자의 동일 revision 재시도는 중복 기록하지 않는다. 출퇴근·급여 제외는 기존 직원 관리 설정의 적용월 버전을 별도 저장하며 이 설정의 변경으로 확정 급여나 과거 급여 snapshot을 수정하지 않는다. `20261201070000_approval_participation`은 공통 실행기·Railway preflight·읽기 전용 시작 검사와 공통 FK 사용 추적에 등록한다.

@@ -1,0 +1,59 @@
+import React from 'react';
+import {Button,IconButton,MenuItem,Paper,Stack,Table,TableCell,TableContainer,TableHead,TableRow,TableSortLabel,TextField,Tooltip,Typography} from '@mui/material';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import AppPageContainer from './AppPageContainer';
+import SearchPanel from './SearchPanel';
+import SearchInput from './SearchInput';
+import ListPagination from './ListPagination';
+import TableStatusRow from './TableStatusRow';
+import StatusLabel from './StatusLabel';
+import {TableActionsCell,TableActionsHeader} from './TableActions';
+import {RecordInteractionScope,RecordRow,RecordOpenButton,RecordText} from './RecordInteraction';
+import {shippingListCargo,shippingListCargoText} from '../utils/shippingListCargo.mjs';
+import {shippingModeLabel,shippingRequestDate,shippingEndpointLabel} from '../utils/shippingPresentation';
+import {shippingState} from '../utils/shippingState.mjs';
+import {shippingText,shippingStatusTone} from '../constants/shippingRequests';
+import {shippingOperationText} from '../constants/shippingOperations';
+import {freightWorkflowText} from '../constants/freightWorkflow';
+import {jobText} from '../constants/freightJobs';
+import {formatPageTitle} from '../utils/pageNaming.mjs';
+
+const statuses=['PENDING','ACCEPTED','REJECTED','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED'];
+const widths={status:'8%',srDate:'8%',number:'12%',mode:'7%',cargoSummary:'13%',counterparty:'13%',origin:'15%',destination:'15%',actions:'9%'};
+
+// One page and action contract for both audiences. Controllers supply only the
+// authorized projection and callbacks; customer access never fetches owner data.
+export default function ShippingListPage({languageCode,list,title,titleActions,children,...props}){
+ const t={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en)};
+ return <AppPageContainer {...props} title={title??formatPageTitle(t.title,'list',languageCode)} titleActions={titleActions}>
+  <Stack spacing={2}>{list&&<ShippingList languageCode={languageCode} {...list}/>}{children}</Stack>
+ </AppPageContainer>;
+}
+
+function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirection,onSortMode,search,source,status,onQuery,onReset,loading,busy,error,onRetry,onOpen,onPreview,onRemove,canDelete,name,customerView=false}){
+ const t={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en)},w=freightWorkflowText[languageCode]||freightWorkflowText.en,op=shippingOperationText[languageCode]||shippingOperationText.en;
+ const columns=Object.keys(widths),hasDetails=typeof onPreview==='function';
+ return <>
+  <SearchPanel onReset={onReset} controls={<>
+   <TextField select size="small" label={w.source} value={source} onChange={event=>onQuery('source',event.target.value)}>{['','CUSTOMER','FORWARDER'].map(key=><MenuItem key={key} value={key}>{key?w[key]:w.all}</MenuItem>)}</TextField>
+   <TextField select size="small" label={t.status} value={status} onChange={event=>onQuery('status',event.target.value)}>{['',...statuses].map(key=><MenuItem key={key} value={key}>{key?t[key]:w.all}</MenuItem>)}</TextField>
+  </>} search={<SearchInput placeholder={t.search} inputProps={{'aria-label':t.search}} value={search} onChange={event=>onQuery('search',event.target.value)}/>}/>
+  <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}><TableContainer>
+   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:960}}>
+    <TableHead><TableRow>{columns.map(key=><TableActionsHeader key={key} languageCode={languageCode} when={key==='actions'} sx={{width:widths[key]}} sortDirection={key==='mode'&&sort==='mode'?sortDirection:false}>
+     {key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<TableSortLabel active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel>:t[key]}
+    </TableActionsHeader>)}</TableRow></TableHead>
+    <RecordInteractionScope>{rows.map(row=><RecordRow key={row.id} recordKey={row.id} hover openPresentation={hasDetails?'page':'modal'} openLabel={hasDetails?op.viewWaybill:op.viewSr} data-shipping-row={row.id} data-cancelled={row.status==='CANCELLED'||row.receiptStatus==='CANCELLED'} disabled={loading||busy} onOpen={()=>onOpen(row.id)}>
+     <TableCell><Stack spacing={.5} alignItems="flex-start"><StatusLabel label={t[shippingState(row)]} tone={shippingStatusTone(shippingState(row))}/>{row.scopeChanged&&<Typography variant="caption" color="primary.main">{op.scopeUpdated}</Typography>}</Stack></TableCell>
+     <TableCell sx={{whiteSpace:'nowrap'}}>{shippingRequestDate(row)}</TableCell><TableCell><RecordText>{row.number}</RecordText></TableCell><TableCell sx={{whiteSpace:'nowrap'}}>{shippingModeLabel(row,languageCode)}</TableCell>
+     <TableCell><span data-truncate-text title={shippingListCargo(row,languageCode)}>{shippingListCargo(row,languageCode)}</span></TableCell>
+     <TableCell><span data-truncate-text title={customerView?row.company:name(row.data?.customer)}>{customerView?row.company:name(row.data?.customer)}</span>{row.data?.generalCustomer&&<Typography variant="caption" component="span" data-truncate-text title={[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}>{[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}</Typography>}</TableCell>
+     {['origin','destination'].map(key=><TableCell key={key}><span data-truncate-text title={row.data?.[key]||''}>{shippingEndpointLabel(row,key)}</span></TableCell>)}
+     <TableActionsCell languageCode={languageCode} showOpen={hasDetails} previewAction={<RecordOpenButton iconOnly openPresentation="modal" color="primary" disabled={loading||busy} aria-label={op.viewSr+' · '+row.number} onOpen={()=>hasDetails?onPreview(row.id):onOpen(row.id)}/>}>
+      <Tooltip title={t.deleteUnused}><span><IconButton color="error" size="small" disabled={busy||loading||!canDelete(row)} aria-label={t.deleteUnused+' '+row.number} onClick={()=>onRemove(row)}><DeleteOutlineIcon fontSize="small"/></IconButton></span></Tooltip>
+     </TableActionsCell>
+    </RecordRow>)}{(loading||error||!rows.length)&&<TableStatusRow colSpan={columns.length} languageCode={languageCode} loading={loading} error={Boolean(error)} onRetry={onRetry}/>}</RecordInteractionScope>
+   </Table>
+  </TableContainer><ListPagination languageCode={languageCode} onPrevious={()=>onOffset(offset-50)} onNext={()=>onOffset(offset+50)} previousDisabled={!offset||loading} nextDisabled={offset+50>=total||loading} previousLabel={t.previous} nextLabel={t.next}/></Paper>
+ </>;
+}
