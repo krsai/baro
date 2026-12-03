@@ -102,7 +102,12 @@ try{
    assert.equal(await form.locator('[data-confirmed-route-stops],[data-confirmed-handover]').count(),0);
    assert.equal(await form.locator('[data-shipping-route-step],[data-carriage-step]').count(),5);
    const stageBoxes=await form.locator('[data-shipping-route-step],[data-carriage-step]').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y};}));
-   assert.ok(stageBoxes.every((box,index)=>Math.abs(box.y-stageBoxes[0].y)<1&&(!index||box.x>stageBoxes[index-1].x)),'numbered stages 1–5 stay on one horizontal row');
+   assert.ok(stageBoxes.every((box,index)=>Math.abs(box.x-stageBoxes[0].x)<1&&(!index||box.y>stageBoxes[index-1].y)),'each numbered stage has its own row');
+   for(const step of await form.locator('[data-shipping-route-step]').all()){
+    const inputs=await step.locator('input:not([type=hidden])').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y+r.height/2};}));
+    assert.ok(inputs.length>=3);
+    assert.ok(inputs.every((box,index)=>Math.abs(box.y-inputs[0].y)<12&&(!index||box.x>inputs[index-1].x)),'location, schedule and partners stay on the same line');
+   }
    const strip=form.locator('[data-shipping-route-steps]');
    assert.equal(await strip.evaluate(node=>getComputedStyle(node).overflowX),'auto');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'route scrolling stays inside its own strip');
