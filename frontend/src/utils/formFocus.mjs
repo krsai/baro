@@ -72,8 +72,10 @@ export function installKeyboardNavigation(doc=document){
   // of treating the editable detail pane as the first field of a new record.
   const search=[...scope.querySelectorAll('[data-initial-focus-search] input')].find(node=>node.closest(dialogSelector)===scope);
   if(search)return canFocus(search)?search:null;
-  const stops=navigationStops(scope),explicit=stops.find(node=>node.matches('[data-initial-focus],[autofocus]'));
-  return explicit||stops.find(node=>node.matches('input,textarea,select,[role="combobox"],[contenteditable="true"]'))||stops[0];
+  const stops=navigationStops(scope);
+  const target=stops.find(node=>node.matches('input,textarea,select,[role="combobox"],[contenteditable="true"]')||node.closest('[data-focus-next="group"]'))||stops[0];
+  const group=target?.closest('[data-focus-next="group"]');
+  return group?[...group.querySelectorAll('button')].find(canFocus)||target:target;
  };
  const scan=()=>{
   state.frame=null;
@@ -93,12 +95,12 @@ export function installKeyboardNavigation(doc=document){
    entry.wasVisible=true;
    if(entry.done){
     if(doc.activeElement===doc.body&&entry.lastFocused&&!entry.lastFocused.isConnected&&state.interactionScope&&scope.contains(state.interactionScope))focus(initialTarget(scope));
-    if(entry.fallback&&doc.activeElement===entry.fallback&&!entry.fallback.matches('[data-initial-focus]')){const target=initialTarget(scope);if(target!==entry.fallback&&target?.matches('input,textarea,select,[role="combobox"]')){focus(target);entry.fallback=null;}}
+    if(entry.fallback&&doc.activeElement===entry.fallback){const target=initialTarget(scope);if(target!==entry.fallback&&target?.matches('input,textarea,select,[role="combobox"]')){focus(target);entry.fallback=null;}}
     continue;
    }
    const active=doc.activeElement,target=initialTarget(scope);
    if(!target)continue;
-   if(canFocus(active)&&scope.contains(active)&&active.matches('input,textarea,select,[role="combobox"],[contenteditable="true"],[data-initial-focus]')&&!(target.closest('[data-initial-focus-search]')&&active!==target)){entry.done=true;continue;}
+   if(canFocus(active)&&scope.contains(active)&&active.matches('input,textarea,select,[role="combobox"],[contenteditable="true"]')&&!(target.closest('[data-initial-focus-search]')&&active!==target)){entry.done=true;continue;}
    if(entry.interaction!==state.interaction){entry.done=true;continue;}
    if(focus(target)){entry.done=true;if(!target.matches('input,textarea,select,[role="combobox"],[contenteditable="true"]'))entry.fallback=target;}
   }
@@ -107,14 +109,14 @@ export function installKeyboardNavigation(doc=document){
  const interacted=event=>{state.interaction++;state.interactionScope=navigationScope(event.target);};
  const focused=event=>{
   const dialog=event.target.closest?.(dialogSelector);
-  if(dialog&&!origins.has(dialog)){const previous=event.relatedTarget||state.lastFocused;if(previous&&!dialog.contains(previous))origins.set(dialog,previous);}
+  if(dialog&&!origins.has(dialog)){const previous=event.relatedTarget?.tabIndex>=0?event.relatedTarget:state.lastFocused;if(previous&&!dialog.contains(previous))origins.set(dialog,previous);}
   const list=event.target.closest?.('[role="listbox"]');
   if(list&&!state.popupOwners.has(list)){
    const controls=[...doc.querySelectorAll('[role="combobox"][aria-controls]')];
    const owner=controls.find(node=>node.getAttribute('aria-controls')===list.id);
    if(owner)state.popupOwners.set(list,owner);
   }
-  state.lastFocused=event.target;
+  if(event.target.tabIndex>=0)state.lastFocused=event.target;
   for(const [scope,entry]of state.boundaries)if(scope.contains(event.target))entry.lastFocused=event.target;
  };
  const optionChosen=event=>{

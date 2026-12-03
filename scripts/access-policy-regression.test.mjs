@@ -9,10 +9,17 @@ import {
   ROLE_ACCESS_POLICY_SCHEMA_VERSION,
   sanitizeRoleAccessPolicy,
 } from '../frontend/src/utils/roleAccessPolicyCore.mjs';
-import { canAccessPath,resolveFeatureByPath } from '../frontend/src/utils/accessControl.js';
+import { canAccessPath,resolveFeatureByPath,resolveFirstAccessiblePath } from '../frontend/src/utils/accessControl.js';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
 import {normalizeOrganizationType} from '../frontend/src/constants/organizationType.js';
 import {readFileSync} from 'node:fs';
+
+test('company login defaults to an empty workspace without industry-specific menu shortcuts',()=>{
+ for(const orgType of ['MANUFACTURER','SERVICE','BRAND'])for(const orgRole of Object.values(ORG_ROLE_KEYS)){
+  const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:getDefaultRoleAccessPolicy()}};
+  assert.equal(resolveFirstAccessiblePath(state),'/workspace',`${orgType}/${orgRole}`);
+ }
+});
 
 test('every visible company menu has disjoint permission keys and split policies retain explicit denials',()=>{
  const paths=[...new Set([...readFileSync('frontend/src/utils/companyMenuLayout.mjs','utf8').split('export function')[0].matchAll(/'(\/[^']+)'/g)].map(match=>match[1]))].filter(path=>!path.startsWith('/system-'));

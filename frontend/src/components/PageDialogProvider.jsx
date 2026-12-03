@@ -58,9 +58,9 @@ export default function PageDialogProvider({ children }) {
     <Dialog data-page-confirmation open={Boolean(current)} onClose={() => finish(false, undefined, current?.id)} fullWidth maxWidth="sm" aria-labelledby={titleId}>
       <DialogTitle id={titleId}>{text.title}</DialogTitle>
       <DialogContent><Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{displayed?.message||text.message||''}</Typography>
-        {displayed?.kind === 'prompt' && <TextField autoFocus fullWidth size="small" value={value} onChange={event => setValue(event.target.value)} inputProps={{ 'aria-label': displayed.message }} sx={{ mt: 2 }} onKeyDown={event => { if (keyboardAction(event,'lookup') === 'confirm') { event.preventDefault(); finish(true, value, current?.id); } }} />}
+        {displayed?.kind === 'prompt' && <TextField fullWidth size="small" value={value} onChange={event => setValue(event.target.value)} inputProps={{ 'aria-label': displayed.message }} sx={{ mt: 2 }} onKeyDown={event => { if (keyboardAction(event,'lookup') === 'confirm') { event.preventDefault(); finish(true, value, current?.id); } }} />}
       </DialogContent>
-      <DialogActions><Button autoFocus={current?.kind==='confirm'} onClick={()=>finish(false,undefined,current?.id)}>{text.cancel}</Button><Button variant="contained" onClick={() => finish(true, value, current?.id)}>{text.ok}</Button></DialogActions>
+      <DialogActions><Button onClick={()=>finish(false,undefined,current?.id)}>{text.cancel}</Button><Button variant="contained" onClick={() => finish(true, value, current?.id)}>{text.ok}</Button></DialogActions>
     </Dialog>
   </PageDialogs.Provider>;
 }

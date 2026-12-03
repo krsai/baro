@@ -1575,7 +1575,6 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                 onChange={(e) => { setDrawerEmail(e.target.value); setStatusMessage(current => current?.source === 'drawer-validation' ? null : current); }}
                 placeholder="admin@company.com"
                 disabled={isDrawerSaving}
-                autoFocus
                 inputProps={{'aria-description':drawerErrors.email ? tenantText(drawerErrors.email, languageCode) : undefined}}
               />
               <TextField

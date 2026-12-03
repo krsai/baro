@@ -11,7 +11,7 @@ import { applyPageMenuNames, resolvePageNaming } from '../utils/pageNaming.mjs';
 import { ManagementPeriodProvider } from '../context/ManagementPeriodContext';
 import { MenuBlueprintContext, NavigationMenuContext } from '../context/MenuBlueprintContext';
 import {companyMenuBlueprint,filterVisibleCompanyMenu} from '../utils/companyMenuContract.mjs';
-import { organizeSystemMenu, findMenuGroupForPath } from '../utils/systemMenuLayout.mjs';
+import { organizeSystemMenu } from '../utils/systemMenuLayout.mjs';
 import WorkspaceDialogScope from '../components/WorkspaceDialogScope';
 import TabStateIndicators from '../components/TabStateIndicators';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -970,10 +970,6 @@ const MainLayout = () => {
     return filterVisibleCompanyMenu(navigationBlueprint,hasPathAccess);
   }, [hasPathAccess, baseMenuBlueprint, menuStructureBlueprint, isSystemProfile, languageCode]);
 
-  const currentMenuGroup = findMenuGroupForPath(menuItems, currentPath.startsWith('/customer-pricing') ? '/labor-quotation' : currentPath);
-  useEffect(() => {
-    setExpandedMenuGroup(currentMenuGroup);
-  }, [currentPath, currentMenuGroup, setExpandedMenuGroup]);
   const flattenedMenuItems = useMemo(
     () => flattenNestedMenuItems(menuItems),
     [menuItems]

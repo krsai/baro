@@ -623,7 +623,7 @@ const SalarySystem = () => {
     </DialogContent><DialogActions><Button onClick={() => setVersionDialogOpen(false)} disabled={versionBusy}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button><Button variant="contained" onClick={saveVersionBoundaries} disabled={versionBusy || saving || edit.stale || !edit.revision || !hasVersionBoundaryChanges}>{t('저장')}</Button></DialogActions></Dialog>
 
     <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{t('급여 항목 추가')}</DialogTitle><DialogContent><Stack spacing={2}>
-      <LocalizedNameFields value={draft} languageCode={languageCode} autoFocus onChange={(field, value) => setDraft(prev => ({ ...prev, [field]: value }))} />
+      <LocalizedNameFields value={draft} languageCode={languageCode} onChange={(field, value) => setDraft(prev => ({ ...prev, [field]: value }))} />
       <FormControl fullWidth size="small"><InputLabel>{t('급여 구분')}</InputLabel><Select label={t('급여 구분')} value={draft.category} onChange={(e) => setDraft((prev) => ({ ...prev, category: e.target.value }))}>{Object.entries(CATEGORIES).filter(([key])=>!isService||key!=='INCENTIVE').map(([key, label]) => <MenuItem key={key} value={key}>{t(label)}</MenuItem>)}</Select></FormControl>
       {calculationFields(draft, (field, value) => setDraft((prev) => ({ ...prev, [field]: value })))}
     </Stack></DialogContent><DialogActions><Button variant="contained" onClick={addItem} disabled={!hasValidPaymentMonths(draft) || !hasLocalizedName(draft)}>{t('추가')}</Button></DialogActions></Dialog>

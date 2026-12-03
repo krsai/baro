@@ -292,7 +292,6 @@ const ACCESS_PATH_PRIORITY = [
 ];
 
 export const resolveFirstAccessiblePath = (authState, options = {}) => {
-  if (authState?.accessProfile?.orgType === 'SERVICE' && !(options.excludePaths || []).includes('/bank-ledger') && canAccessPath('/bank-ledger',authState)) return '/bank-ledger';
   const excludedPaths = new Set(
     (Array.isArray(options.excludePaths) ? options.excludePaths : [])
       .map((path) => normalizePathname(path))

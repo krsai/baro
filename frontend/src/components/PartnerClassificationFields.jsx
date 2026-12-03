@@ -41,7 +41,7 @@ export default function PartnerClassificationFields({value,onChange,orgId,enable
    </SelectionSummaryRow>
    {sidePanelTarget&&createPortal(<Box component="aside" aria-label={panelText.select} onKeyDown={event=>{if(keyboardAction(event,'lookup')==='dismiss'){event.stopPropagation();onPanelOpenChange(false);}}} sx={{border:1,borderColor:'divider',borderRadius:2,minWidth:0,display:'flex',flexDirection:'column',maxHeight:{xs:'60dvh',md:'70dvh'},position:{md:'sticky'},top:0}}>
     <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1,borderBottom:1,borderColor:'divider'}}><Typography variant="subtitle2">{panelText.select}</Typography><IconButton aria-label={panelText.close} onClick={()=>onPanelOpenChange(false)}><Close fontSize="small"/></IconButton></Stack>
-    <Box sx={{p:1}}><TextField autoFocus fullWidth size="small" label={panelText.search} value={search} onChange={event=>setSearch(event.target.value)}/></Box>
+    <Box sx={{p:1}}><TextField fullWidth size="small" label={panelText.search} value={search} onChange={event=>setSearch(event.target.value)}/></Box>
     <Box sx={{overflowY:'auto',minHeight:0}}>{visible.map(role=><Box key={role.id} sx={{borderTop:1,borderColor:'divider'}}>
      <Typography variant="subtitle2" sx={{px:2,py:1.25,bgcolor:'grey.50'}}>{name(role)}</Typography>
      {industries.filter(row=>row.partnerRoleId===role.id&&(!search||matches.some(item=>item.id===row.id))).map(row=><FormControlLabel key={row.id} sx={{display:'flex',m:0,pl:3,pr:1,'& .MuiFormControlLabel-label':{overflowWrap:'anywhere'}}} control={<Checkbox checked={value.industryIds.includes(row.id)} disabled={disabled} onChange={()=>toggleIndustry(row)}/>} label={name(row)}/>)}

@@ -17,6 +17,8 @@ test('every page/component follows shared focus and single-choice declarations',
   if(node.type!=='JSXOpeningElement')return;
   const attrs=node.attributes.filter(row=>row.type==='JSXAttribute'),has=key=>attrs.some(row=>row.name.name===key),value=key=>attrs.find(row=>row.name.name===key)?.value;
   const name=node.name.name,where=file+':'+node.loc.start.line;
+  if(has('data-initial-focus'))violations.push(where+' screen-specific initial focus bypasses DOM order');
+  if(has('autoFocus')&&!file.endsWith('WorkDetail.jsx'))violations.push(where+' screen-specific autofocus bypasses common initial focus');
   if(['Button','IconButton'].includes(name)&&value('component')?.value==='span'&&!has('onClick')&&!has('onKeyDown'))violations.push(where+' span button has no native action callback');
   if(name==='ToggleButtonGroup'&&has('exclusive')){groups++;if(!has('data-focus-next'))violations.push(where+' single-choice group lacks common keyboard marker');}
   // These retain keyboard actions on their child radio/button or DnD listener;

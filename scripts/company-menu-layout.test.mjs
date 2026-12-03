@@ -147,7 +147,7 @@ test('company groups, direct entry, partner scopes and notifications follow the 
   assert.equal(partner.notificationActive, undefined);
   assert.equal(menu.find(item => item.menuGroupKey === 'ORDER').children.find(item=>item.path==='/labor-quotation').notificationActive,true);
   assert.equal(partner.accessChildren.length, 4);
-  assert.match(layout, /const currentMenuGroup = findMenuGroupForPath\(menuItems, currentPath/);
+  assert.doesNotMatch(layout, /setExpandedMenuGroup\(currentMenuGroup\)/);
 });
 
 test('merged material navigation preserves independent list/reference grants',()=>{

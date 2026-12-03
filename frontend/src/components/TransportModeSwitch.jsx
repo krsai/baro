@@ -9,6 +9,6 @@ export default function TransportModeSwitch({label,options,value,onChange,disabl
    '& .MuiToggleButtonGroup-grouped:not(:first-of-type)':{ml:0},
    '& .MuiToggleButtonGroup-grouped:last-of-type':{gridColumn:'1 / -1'},
    '@container (min-width: 640px)':{gridTemplateColumns:'repeat(5,minmax(0,1fr))','& .MuiToggleButtonGroup-grouped:last-of-type':{gridColumn:'auto'}}}}>
-  {options.map(([key,text])=><ToggleButton key={key} value={key} data-initial-focus={value===key?'true':undefined}>{text}</ToggleButton>)}
+  {options.map(([key,text])=><ToggleButton key={key} value={key}>{text}</ToggleButton>)}
  </ToggleButtonGroup>;
 }

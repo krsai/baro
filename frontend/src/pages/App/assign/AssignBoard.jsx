@@ -7082,7 +7082,6 @@ const AssignBoard = () => {
                     : 'Use only when production is actually complete but work records cannot show completion. Existing records and AT training data are preserved.'}
               </Alert>
               <TextField
-                autoFocus
                 required
                 multiline
                 minRows={3}

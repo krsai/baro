@@ -19,7 +19,7 @@ export const PARTNER_PROFILE_TEXT={
 };
 
 // Canonical profile fields shared by customer relationships and supplier entities.
-export default function PartnerProfileFields({value,onChange,disabled=false,languageCode='ko',autoFocus=false,hideGuidance=false,fieldLocks=[],onUseDefaults,onUseLocal,defaultSourceKind='SELF',documentDefaults=false}){
+export default function PartnerProfileFields({value,onChange,disabled=false,languageCode='ko',hideGuidance=false,fieldLocks=[],onUseDefaults,onUseLocal,defaultSourceKind='SELF',documentDefaults=false}){
  const text=PARTNER_PROFILE_TEXT[languageCode]||PARTNER_PROFILE_TEXT.en,common=ENTITY_TEXT[languageCode]||ENTITY_TEXT.en;
  const party=PARTY_KIND_TEXT[languageCode]||PARTY_KIND_TEXT.en;
  const officialContact=companyDocumentContactText[languageCode]||companyDocumentContactText.en;
@@ -36,7 +36,7 @@ export default function PartnerProfileFields({value,onChange,disabled=false,lang
     {field('partyKind',party.label,{select:true,InputLabelProps:{shrink:true},SelectProps:{displayEmpty:true,renderValue:kind=>party[kind]||party.legacy},children:['INDIVIDUAL','CORPORATE'].map(kind=><MenuItem key={kind} value={kind}>{party[kind]}</MenuItem>)})}
     {field('businessNumber',common.businessNumber,{required:value.partyKind==='CORPORATE'})}
     {value.linkedCompany?<TextField fullWidth size="small" label={party.codeLabel} value={value.linkedCompany.code||''} InputProps={{readOnly:true}}/>:field('code',value.partyKind==='CORPORATE'?party.codeLabel:text.code,{required:value.partyKind==='CORPORATE',helperText:hideGuidance?undefined:value.partyKind==='INDIVIDUAL'?party.codeHelp:value.partyKind==='CORPORATE'?party.corporateCodeHelp:(ENTITY_CODE_TEXT[languageCode]||ENTITY_CODE_TEXT.en).help,inputProps:{maxLength:value.partyKind==='CORPORATE'?4:40}})}
-    <Box sx={{gridColumn:'1 / -1',display:'grid',gap:2,gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'}}}>{field('name',text.name,{autoFocus})}{field('nameKo',text.nameKo)}{field('nameVi',text.nameVi)}</Box>
+    <Box sx={{gridColumn:'1 / -1',display:'grid',gap:2,gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'}}}>{field('name',text.name)}{field('nameKo',text.nameKo)}{field('nameVi',text.nameVi)}</Box>
    </Box>
   </EntityDetailSection>
   <EntityDetailSection title={contact.title}><Box sx={{...grid,gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))',md:'repeat(3,minmax(0,1fr))'}}}>

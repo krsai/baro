@@ -1264,7 +1264,7 @@ const CustomerPricingBoard = () => {
         </DialogContent>
         <DialogActions>
 
-          <Button variant="contained" onClick={() => closeBucketConfirmation(true)} autoFocus>
+          <Button variant="contained" onClick={() => closeBucketConfirmation(true)}>
             {text.confirmBucketChange || 'Change buckets'}
           </Button>
         </DialogActions>
