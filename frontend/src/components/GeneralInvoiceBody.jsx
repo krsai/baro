@@ -1,11 +1,10 @@
 import React from 'react';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import {Accordion,AccordionSummary,AccordionDetails,Box,Stack,Typography} from '@mui/material';
+import {Accordion,AccordionSummary,AccordionDetails,Typography} from '@mui/material';
 import InvoiceFormHeader from './InvoiceFormHeader';
 import InvoiceFormSummary from './InvoiceFormSummary';
 import DocumentItemsSection from './DocumentItemsSection';
 import {generalInvoiceText} from '../constants/generalInvoice';
-import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 
 export default function GeneralInvoiceBody({fields,languageCode,readOnly=false,onChange,currencyCode,currencyTotals,children,summaryProps,numberReadOnly=false,entryLayout=false}){
  const t=generalInvoiceText[languageCode]||generalInvoiceText.en;

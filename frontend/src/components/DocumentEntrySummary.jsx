@@ -2,11 +2,10 @@ import React from 'react';
 import {Box,Stack,Typography} from '@mui/material';
 
 // Presentation only: callers own currency arithmetic, validation and persistence.
-export default function DocumentEntrySummary({children,totals,totalsProps,footer,...props}){
+export default function DocumentEntrySummary({children,totals,totalsProps,...props}){
  return <Box {...props} data-document-entry-summary sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:children?'minmax(0,1fr) 360px':'minmax(0,1fr)'},gap:3,p:3,bgcolor:'action.hover',minWidth:0,'& > .MuiTextField-root':{height:'100%','& .MuiInputBase-root':{height:'100%',alignItems:'flex-start'}}}}>
   {children}
   <Stack {...totalsProps} spacing={2} data-document-entry-totals sx={{minWidth:0,...(!children?{width:360,maxWidth:'100%',ml:'auto'}:{})}}>{totals}</Stack>
-  {footer&&<Box sx={{gridColumn:'1 / -1',minWidth:0}}>{footer}</Box>}
  </Box>;
 }
 

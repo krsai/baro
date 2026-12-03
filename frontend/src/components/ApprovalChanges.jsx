@@ -1,4 +1,4 @@
-import {approvalEvidenceText,approvalLineEvidenceText,approvalExpenseDescription,isAccountingName,approvalPresentationText} from '../utils/approvalPresentation.mjs';
+import {approvalEvidenceText,approvalLineEvidenceText,approvalExpenseDescription,approvalExpenseHeading,isAccountingName,approvalPresentationText} from '../utils/approvalPresentation.mjs';
 import {ApprovalSection} from './ApprovalDialogLayout';
 import {evidenceFileName} from '../utils/evidenceAttachments.mjs';
 import {documentEvidence,documentEvidenceText} from '../utils/documentEvidence.mjs';
@@ -28,9 +28,9 @@ const codeText=(code,language)=>[code?.code,accountingCodeDescription(code,langu
 export default function ApprovalChanges({detail,languageCode}){
  const t=approvalReviewText[languageCode]||approvalReviewText.en,x=TEXT[languageCode]||TEXT.en,flow=ledgerFlowText[languageCode]||ledgerFlowText.en;
  const ledgerLabels=ledgerEntryText[languageCode]||ledgerEntryText.en;
- const rows=[];let group='';
+ const rows=[];let group='',groupLabel='';
  const v=approvalPresentationText[languageCode]||approvalPresentationText.en;
- const add=(key,label,before,after,beforeKey=before,afterKey=after,help)=>{if((before==null||before==='')&&(after==null||after===''))return;rows.push({key,label,group,before:before??'—',after:after??'—',changed:String(beforeKey??'')!==String(afterKey??''),help});};
+ const add=(key,label,before,after,beforeKey=before,afterKey=after,help)=>{if((before==null||before==='')&&(after==null||after===''))return;rows.push({key,label,group,groupLabel:groupLabel||group,before:before??'—',after:after??'—',changed:String(beforeKey??'')!==String(afterKey??''),help});};
  if(detail.menu==='BANK_LEDGER'){
   const before=detail.before?.entry||{},after=detail.after?.rows?.find(row=>row.entryKind==='BANK')||{},account=detail.before?.account||{},proposed=detail.before?.proposedAccount||account;
   const evidenceLabel=(documentEvidenceText[languageCode]||documentEvidenceText.en).title;
@@ -79,7 +79,7 @@ export default function ApprovalChanges({detail,languageCode}){
   const oldTax=detail.before?.taxAllocations||[],newTax=after.expenseItems||[];
   const taxIds=[...new Set([...oldTax.map(item=>item.expenseItemId),...newTax.map(item=>item.itemId)])];
   taxIds.forEach((id,index)=>{const old=oldTax.find(item=>item.expenseItemId===id),next=newTax.find(item=>item.itemId===id);if(old?.subtotal==null&&next?.subtotal==null)return;
-   const prefix=`${x.item} ${old?.line||index+1} · `;
+   const prefix=(old?.label||next?.label||`${x.item} ${old?.line||index+1}`)+' · ';
    for(const [key,label] of [['subtotal',ledgerLabels.subtotal],['vatRate',ledgerLabels.vatRate],['vatAmount',ledgerLabels.vatAmount]])add('allocation-'+id+key,prefix+label,old?.[key]==null?null:key==='vatRate'?old[key]+'%':formatInvoiceMoney(String(old[key]),currency),next?.[key]==null?null:key==='vatRate'?next[key]+'%':formatInvoiceMoney(String(next[key]),afterCurrency),old?.[key]==null?'':canonical(old[key]),next?.[key]==null?'':canonical(next[key]));
   });
   const children=(detail.after?.rows||[]).filter(row=>row.entryKind!=='BANK'&&(!row.parentClientKey||row.parentClientKey===after.clientKey));
@@ -107,7 +107,7 @@ export default function ApprovalChanges({detail,languageCode}){
   add('expense-total',summary.total,displayTotals(beforeTotals),displayTotals(afterTotals));
   add('expense-count',summary.count,String(oldItems.length),String(newItems.length));
   const used=new Set();
-  const itemRows=(old,next,index)=>{const heading=`${x.item} ${index+1}`,label='';group=heading;
+  const itemRows=(old,next,index)=>{const label='';group='expense-item-'+index;groupLabel=approvalExpenseHeading(old,next,languageCode);
    const firstField=rows.length;
    const description=approvalExpenseDescription(old,next);
    if((old?.description||description)&&!((!old||isAccountingName(old.description,old.transactionCode))&&(!next||isAccountingName(description,next.transactionCode))))add('description-'+index,v.description,old?.description,description);
@@ -130,7 +130,7 @@ export default function ApprovalChanges({detail,languageCode}){
   </Box>;
  };
  const renderGroups=items=>[...items.reduce((groups,row)=>{const key=row.group||'';groups.set(key,[...(groups.get(key)||[]),row]);return groups;},new Map())].map(([name,fields])=><Box key={name} data-approval-group={name||'document'} data-testid={fields.every(row=>row.added)?'approval-added-fields':undefined} sx={{minWidth:0}}>
-  {name&&<Typography variant="subtitle2" sx={{pt:1,pb:.25}}>{name}{fields.every(row=>row.added)?' \u00b7 '+(expenseSummary[languageCode]||expenseSummary.en).added:fields.every(row=>row.removed)?' \u00b7 '+(expenseSummary[languageCode]||expenseSummary.en).removed:''}</Typography>}{fields.map(renderRow)}
+  {name&&<Typography variant="subtitle2" sx={{pt:1,pb:.25,overflowWrap:'anywhere'}}>{fields[0].groupLabel}{fields.every(row=>row.added)?' \u00b7 '+(expenseSummary[languageCode]||expenseSummary.en).added:fields.every(row=>row.removed)?' \u00b7 '+(expenseSummary[languageCode]||expenseSummary.en).removed:''}</Typography>}{fields.map(renderRow)}
  </Box>);
  return <Box data-testid="approval-changes"><ApprovalSection title={v.changes}>
   {changed.length?renderGroups(changed):<Typography variant="body2" color="text.secondary">{x.none}</Typography>}

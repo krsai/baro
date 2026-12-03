@@ -1,5 +1,6 @@
 import {evidenceFileName} from './evidenceAttachments.mjs';
 import {isLegacyNoEvidence} from './evidenceReference.mjs';
+import {accountingCodeDescription} from './accountingCode.mjs';
 
 // Keep the raw snapshots intact. A verified historical absence marker is not a file.
 export function approvalEvidenceText(items=[]){
@@ -24,6 +25,12 @@ export function approvalExpenseDescription(previous,next){
 
 export function isAccountingName(value,code){
  return !!value&&[code?.code,code?.nameKo,code?.nameEn,code?.nameVi,code?.base?.nameKo,code?.base?.nameEn,code?.base?.nameVi].includes(value);
+}
+
+// Headings identify the saved item; grouping still uses its distinct row key.
+export function approvalExpenseHeading(previous,next,languageCode='en'){
+ const item=previous||next,code=item?.transactionCode;
+ return [code?.code,accountingCodeDescription(code,languageCode)].filter(Boolean).join(' · ')||item?.description||'—';
 }
 
 export const approvalPresentationText={

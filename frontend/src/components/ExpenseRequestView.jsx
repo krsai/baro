@@ -1,7 +1,7 @@
 import {approvalReviewText} from '../constants/approvalReview';
 import DocumentEvidenceFiles from './DocumentEvidenceFiles';
 import {documentEvidence} from '../utils/documentEvidence.mjs';
-import Dialog from './AppDialog';
+import DocumentEntrySummary,{DocumentCurrencyTotal} from './DocumentEntrySummary';
 import {evidenceReference} from '../utils/evidenceReference.mjs';
 import GlobalNotice from "./AppNotice";
 import {expensePaymentText} from '../constants/expensePaymentSchedule';
@@ -12,7 +12,7 @@ import {cashScheduleText} from '../constants/cashSchedule';
 import { expenseLineDescription, expenseRequestSummary } from '../utils/expenseCodePresentation.mjs';
 import React from 'react';
 import RemarkTranslations from './RemarkTranslations';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,Divider,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
+import {Box,Divider,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import { EXPENSE_REQUEST_TEXT } from '../constants/expenseRequest';
 import { TRANSACTION_TEXT, serviceName } from './OutsourcingServiceDialog';
 import { formatCurrency } from '../utils/currencyFormat';
@@ -42,7 +42,6 @@ export function ExpenseRequestContent({approvalReview=false,hideRemark=false, do
             <ExpensePaymentScheduleView rows={(document.paymentSchedule||[]).filter(row=>row.expenseItemId===item.id)} languageCode={languageCode}/>
           </TableCell><TableCell>{item.currency || document.currency}</TableCell><TableCell align="right">{String(item.quantity)}{item.unit?' '+serviceName(item.unit,languageCode):''}</TableCell><TableCell align="right">{unitPrice(item.unitPrice)}</TableCell><TableCell align="right">{money(item.subtotal,item.currency || document.currency)}</TableCell><TableCell align="right">{money(item.vatAmount,item.currency || document.currency)} ({String(item.vatRate)}%)</TableCell><TableCell align="right" sx={{ fontWeight: 700 }}>{money(item.amount,item.currency || document.currency)}</TableCell>
         </TableRow>)}</TableBody></Table></TableContainer>
-      <Stack alignItems="flex-end" spacing={1} sx={{ p: 2, bgcolor: 'grey.50' }}>{totals.map(total=><Stack key={total.currency} alignItems="flex-end" spacing={1}><Typography>{labels.subtotal}: {money(total.subtotal,total.currency)}</Typography><Typography>{labels.tax}: {money(total.vatAmount,total.currency)}</Typography><Typography variant="h6" fontWeight={700}>{labels.total}: {money(total.amount,total.currency)}</Typography></Stack>)}</Stack>
+      <DocumentEntrySummary totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'subtotal',label:labels.subtotal,value:money(total.subtotal,total.currency)},{key:'vat',label:labels.tax,value:money(total.vatAmount,total.currency)}]} totalLabel={labels.total} total={money(total.amount,total.currency)}/>)}/>
     </Stack>;
 }
-export default function ExpenseRequestView({document,languageCode,onClose}){const labels=EXPENSE_REQUEST_TEXT[languageCode]||EXPENSE_REQUEST_TEXT.ko;return <Dialog open={Boolean(document)} onClose={onClose} fullWidth maxWidth="xl"><DialogTitle>{labels.document}</DialogTitle><DialogContent><ExpenseRequestContent document={document} languageCode={languageCode}/></DialogContent><DialogActions><Button onClick={onClose}>{labels.close}</Button></DialogActions></Dialog>;}

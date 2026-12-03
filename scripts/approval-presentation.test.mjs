@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {approvalEvidenceText,approvalLineEvidenceText,approvalExpenseDescription,isAccountingName} from '../frontend/src/utils/approvalPresentation.mjs';
+import {approvalEvidenceText,approvalLineEvidenceText,approvalExpenseDescription,approvalExpenseHeading,isAccountingName} from '../frontend/src/utils/approvalPresentation.mjs';
 
 test('code-only expense proposals show the persisted naming behavior instead of a false cleared description',()=>{
  const previous=Object.freeze({transactionCodeId:1,description:'Original accounting name'});
@@ -20,4 +20,14 @@ test('evidence presentation removes repeated identical text and question separat
  assert.equal(approvalLineEvidenceText({details:{reference:'KHÔNG CÓ',evidenceFile:'KHÔNG CÓ'}},evidence),'');
  assert.equal(approvalLineEvidenceText({details:{reference:'Separate receipt'}},evidence),'Separate receipt');
  assert.equal(approvalEvidenceText([{reference:'Receipt',path:'/nas-evidence/12345678-1234-1234-1234-123456789abc/My%20File.pdf'}]),'Receipt · My File.pdf');
+});
+
+test('expense comparison headings identify saved code and description without manufacturing row names',()=>{
+ const previous=Object.freeze({description:'Saved description',transactionCode:{code:'FRTV',base:{nameKo:'운송료',nameEn:'Freight',nameVi:'Cước vận chuyển'}}});
+ const next={description:'Proposed description',transactionCode:{code:'NEWV',base:{nameEn:'New code'}}};
+ for(const [language,name] of [['ko','운송료'],['en','Freight'],['vi','Cước vận chuyển']])assert.equal(approvalExpenseHeading(previous,next,language),'FRTV · '+name);
+ assert.equal(approvalExpenseHeading(null,next,'en'),'NEWV · New code');
+ assert.equal(approvalExpenseHeading({description:'Historical free text'},next),'Historical free text');
+ assert.equal(approvalExpenseHeading(null,null),'—');
+ assert.equal(previous.description,'Saved description');
 });
