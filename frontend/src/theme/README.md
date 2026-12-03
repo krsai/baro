@@ -131,6 +131,8 @@
 
 - 공통 `DocumentItemsSection`은 입력 표의 구조만 감싼다. 금융 입력에서 ‘항목 · 1’ 같은 별도 제목·개수 줄은 표시하지 않으며 헤더 다음에 실제 표를 바로 배치한다.
 
+- 일반 청구서 신규 화면은 대상 선택 전에도 전체 입력 표와 비고·합계·계좌 안내를 표시하며 대상이 준비될 때까지 해당 입력과 발행을 잠근다. 입력용 당사자 상세는 요약 아래에 접어둬 헤더와 표를 끊지 않는다. AR/AP도 처음부터 로컬 빈 입력표를 보여주고 저장 작업은 창 제목 행에 둔다. 빈 최초 표는 변경으로 간주하거나 자동 저장하지 않으며 AR/AP 전환·원본 선택 때의 기존 버리기/저장 결과 미확인 보호는 유지한다. 첫 진입 상태 검증은 대상 선택·등록 건 추가 전에 수행한다.
+
 - 대시보드 원문은 `DashboardDocumentDialog`에서 실제 `TransactionRequestEntry`·`BankLedgerEntry`·`InvoiceWorkspace` 경로를 재사용한다. 알림·거래처 이력·연결 증빙의 원문 이동에도 같은 업무 소유자와 회사/권한 검사를 사용하며 별도 금융 입력 복사본을 만들지 않는다. 입출금의 입금/출금/순변동과 결재의 읽기 전용 비용 합계도 `DocumentEntrySummary`·`DocumentCurrencyTotal`을 사용한다. 결재 비용 변경의 행 제목은 저장된 코드/내역으로 표시하고 내부 행 키로 구분해 같은 이름의 항목을 합치지 않는다. 실제 변경 전후 항목 수·표 행 번호·발행본/출력 서식은 보존한다. 사용하지 않는 별도 비용 조회 모달은 두지 않는다. `npm run check:financial-presentation`, `dashboard-document-load-browser.test.mjs --financial-layout-only`, `approval-review-browser.test.mjs`로 구조와 대시보드의 실제 원문·초안·닫기·전체 화면 이동을 검사한다.
 
 - 청구서 목록의 청구처는 실제 buyerOrgId FK로 연결된 거래처의 현재 회사별 DEFAULT/LOCAL 표시명에서 앱 언어에 맞는 name/nameKo/nameVi를 선택한다. 발행 snapshot의 단일 회사명을 목록 다국어 이름으로 사용하지 않는다. 상세 문서·PDF에는 기존 발행 회사명 원문을 보존하고 목록용 응답에는 현재 표시명 세 필드만 추가한다.
