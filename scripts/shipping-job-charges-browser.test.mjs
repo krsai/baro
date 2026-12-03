@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {existsSync,writeFileSync,unlinkSync,mkdirSync} from 'node:fs';
+import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 const html='frontend/shipping-job-charges-test.html',port=43567;
 assert.ok(!existsSync(html));
@@ -36,6 +36,10 @@ try{
    await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
    await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');
    assert.equal(await editor.locator('[data-shipping-charge-line]').count(),2);assert.equal(await editor.locator('[data-document-evidence-actions]').count(),direction==='PURCHASE'?1:0);assert.equal(await editor.locator('[data-shipping-charge-line] [data-document-evidence]').count(),0);
+   const grid=editor.locator('[data-shipping-charge-grid]');await grid.waitFor();
+   const positions=await grid.locator('[data-shipping-charge-line]').evaluateAll(nodes=>nodes.map(node=>{const cells=[...node.querySelectorAll('input')].map(input=>input.getBoundingClientRect());return {y:node.getBoundingClientRect().y,centers:cells.map(r=>r.y+r.height/2)};}));
+   assert.ok(positions[1].y>positions[0].y);assert.ok(positions.every(row=>row.centers.every(y=>Math.abs(y-row.centers[0])<2)),'each entry uses one horizontal table row');
+   if(width===1440)assert.ok((await grid.boundingBox()).width>900,'entry grid uses the full dialog width');
    assert.equal(await editor.locator('[data-shipping-charge-total] input').inputValue(),'30');
    await dialog.getByRole('button',{name:t.save,exact:true}).click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
@@ -44,7 +48,6 @@ try{
    await dialog.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(prefix=>window.openedPath?.startsWith(prefix),direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId=');assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
   }
   assert.deepEqual(writes[0],writes[1]);assert.equal(writes[2].direction,'PURCHASE');assert.equal(writes[2].entryLines.length,2);assert.equal(writes[2].amount,'30.0000');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  if(lang==='ko'&&width===1440&&theme==='standard'){mkdirSync('logs',{recursive:true});await page.screenshot({path:'logs/shipping-job-charges-preview.png',fullPage:true});}
   console.log('PASS job AR/AP split, list/detail entry, exact retry and native financial navigation',lang,width,theme);await page.close();
  }
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}
