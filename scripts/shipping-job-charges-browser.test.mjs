@@ -32,6 +32,7 @@ try{
   for(const [direction,tab] of [['SALES',t.ar],['PURCHASE',t.ap]]){
    await dialog.getByRole('tab',{name:tab,exact:true}).click();await dialog.getByRole('button',{name:addEntry,exact:true}).click();
    const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).inputValue(),'JOB-000002');
+   assert.equal(await editor.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]\s*\d+$/).count(),0,'item tables have no count banner');
    await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/25/);assert.equal(await editor.locator('[data-document-entry-summary]').count(),1);assert.equal(await editor.locator('[data-document-entry-summary] input').count(),0,'computed totals use text');
    await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
    await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');

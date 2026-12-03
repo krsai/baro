@@ -107,6 +107,7 @@ try {
     }
     if(layoutOnly){
       const text=EXPENSE_REQUEST_TEXT[lang],payment=expensePaymentText[lang],row=page.getByTestId('expense-line').first();await row.waitFor();await page.waitForFunction(()=>{const b=document.querySelector('[data-testid="expense-line"] [data-table-action="add"]');return b&&!b.disabled;});
+      assert.equal(await page.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]\s*\d+$/).count(),0,'item tables have no count banner');
       assert.equal(await row.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).count(),1);
       const modeButton=row.getByRole('button',{name:payment.single,exact:true});await modeButton.waitFor();assert.equal(await page.getByTestId('expense-line-payment-details').count(),0);assert.equal(await page.locator('tr[data-testid="expense-line-links"]').count(),0);
       await row.getByLabel(text.quantity,{exact:false}).focus();await row.getByLabel(text.quantity,{exact:false}).press('Enter');assert.equal(await row.getByRole('combobox',{name:text.unit,exact:false}).evaluate(el=>document.activeElement===el),true);

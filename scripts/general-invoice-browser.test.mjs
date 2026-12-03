@@ -81,8 +81,11 @@ try{
    assert.deepEqual(await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(n=>n.dataset.entryField)),['date','payee','number','date']);
    assert.equal(await page.locator('.invoice-sheet').count(),0,'Entry uses the active app theme');
    const summary=page.locator('[data-document-entry-summary]');assert.equal(await summary.count(),1);assert.equal(await summary.locator('[data-document-entry-totals] input').count(),0,'computed totals use text');
-   const remark=await summary.locator('textarea').first().boundingBox(),totalsBox=await summary.locator('[data-document-entry-totals]').boundingBox();
-   if(width===1440){assert.ok(remark.x+remark.width<=totalsBox.x);assert.ok(Math.abs(remark.y-totalsBox.y)<20);}else assert.ok(totalsBox.y>remark.y);
+   assert.equal(await page.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]\s*\d+$/).count(),0,'item tables have no count banner');
+   const remark=await summary.locator('textarea').first().boundingBox(),totalsBox=await summary.locator('[data-document-entry-totals]').boundingBox(),account=summary.locator('[data-invoice-bank-compact]'),accountBox=await account.boundingBox();
+   assert.equal(await account.count(),1);assert.equal(await account.locator('[data-invoice-bank-card]').count(),0,'empty account guide does not render placeholder rows');
+   assert.ok(accountBox.y>=remark.y+remark.height,'account guide follows REMARK');
+   if(width===1440){assert.ok(remark.x+remark.width<=totalsBox.x);assert.ok(accountBox.x+accountBox.width<=totalsBox.x);assert.ok(Math.abs(remark.y-totalsBox.y)<20);}else {assert.ok(totalsBox.y>=accountBox.y+accountBox.height);assert.ok(accountBox.x>=0&&accountBox.x+accountBox.width<=width);}
 
    assert.equal(await header.locator('.compact-date-picker').count(),2);
    await header.locator('[data-entry-field="date"]').last().getByRole('button').click();const calendar=page.getByRole('dialog');await calendar.getByRole('gridcell',{name:'15',exact:true}).click();if(await calendar.isVisible())await calendar.getByRole('button').last().click();await calendar.waitFor({state:'hidden'});
@@ -161,7 +164,11 @@ try{
    if(lang==='ko'&&width===1440)if(process.argv.includes('--screenshots'))await page.screenshot({path:'logs/invoice-currencies-preview.png',fullPage:true});
   }
   assert.equal(await page.evaluate(message=>(window.testNotices||[]).includes(message),accountingDirectionText[lang].mismatch),false,'Customer invoice must not warn about supplier cash direction');
-  const paymentText=invoicePaymentAccountText[lang];await page.getByRole('button',{name:roleName(paymentText.select)}).click();const bankDialog=page.getByRole('dialog');await bankDialog.waitFor();await bankDialog.getByRole('row').filter({hasText:'CHOSEN-002'}).getByRole('checkbox').check();await bankDialog.getByRole('button',{name:roleName(paymentText.apply)}).click();await bankDialog.waitFor({state:'hidden'});assert.match(await page.getByTestId('invoice-payment-account').innerText(),/ASCBVNVX/);
+  const paymentText=invoicePaymentAccountText[lang],accountGuide=page.getByTestId('invoice-payment-account');await page.getByRole('button',{name:roleName(paymentText.select)}).click();const bankDialog=page.getByRole('dialog');await bankDialog.waitFor();await bankDialog.getByRole('row').filter({hasText:'CHOSEN-002'}).getByRole('checkbox').check();await bankDialog.getByRole('button',{name:roleName(paymentText.apply)}).click();await bankDialog.waitFor({state:'hidden'});
+  assert.equal(await accountGuide.getAttribute('data-invoice-bank-compact'),'true');assert.equal(await accountGuide.locator('[data-invoice-bank-card]').count(),1);
+  for(const value of ['Selected Bank','CHOSEN-002','BARO','USD','ASCBVNVX'])assert.ok((await accountGuide.innerText()).includes(value));
+  const changeAccount=accountGuide.getByRole('button',{name:roleName(paymentText.change)});assert.ok((await changeAccount.getAttribute('class')).includes('MuiButton-text'));
+  if(process.argv.includes('--layout-only')){const before=await accountGuide.innerText();await changeAccount.focus();await changeAccount.press('Enter');await bankDialog.waitFor();await bankDialog.getByRole('row').filter({hasText:'CHOSEN-002'}).getByRole('checkbox').uncheck();await page.keyboard.press('Escape');await bankDialog.waitFor({state:'hidden'});assert.equal(await accountGuide.innerText(),before,'cancel keeps selected account guide');assert.equal(saves.length,0);assert.equal(issues.length,0);}
   await page.getByRole('checkbox',{name:roleName(t.review)}).check();const issue=page.getByRole('button',{name:roleName(u.issue)});await issue.click();
 
   if(failure!=='none'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}

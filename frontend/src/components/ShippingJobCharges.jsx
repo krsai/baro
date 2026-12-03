@@ -80,7 +80,7 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode}
     <SearchableSelect data-entry-field="payee" label={t.party} languageCode={languageCode} options={data.parties||[]} value={data.parties?.find(row=>row.id===edit.partyId)||null} disabled={disabled} getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name} getLookupCode={row=>row.code} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={(_,row)=>patch('partyId',row?.id||null)}/>
     <TextField fullWidth select size="small" label={t.currency} value={edit.currencyCode} disabled={disabled} onChange={event=>patch('currencyCode',event.target.value)}>{data.currencies.map(row=><MenuItem key={row.code} value={row.code}>{row.code}</MenuItem>)}</TextField>
     </Stack></DocumentEntryHeader>}/>
-    <DocumentItemsSection languageCode={languageCode} count={edit.entryLines.length}>
+    <DocumentItemsSection>
      <TableContainer data-shipping-charge-grid sx={{overflowX:'auto'}}><Table data-table-kind="entry" size="small" sx={{minWidth:1024,tableLayout:'fixed','& th':{px:.75,whiteSpace:'nowrap'},'& td':{verticalAlign:'middle',px:.75,py:1},'& .MuiInputBase-input':{fontSize:'0.8125rem'}}}>
       <TableHead><TableRow><TableCell sx={{width:56}}>#</TableCell><TableCell>{t.description}</TableCell><TableCell sx={{width:100}}>{t.quantity}</TableCell><TableCell sx={{width:90}}>{common.unit}</TableCell><TableCell sx={{width:140}}>{t.unitPrice}</TableCell><TableCell sx={{width:140}} align="right">{t.amount}</TableCell><TableActionsHeader languageCode={languageCode} sx={{width:88}}/></TableRow></TableHead>
       <TableBody>{edit.entryLines.map((row,index)=><TableRow key={row.id} data-shipping-charge-line>
