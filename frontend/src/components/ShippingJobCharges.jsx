@@ -4,11 +4,11 @@ import DocumentEntrySummary,{DocumentCurrencyTotal} from './DocumentEntrySummary
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,Stack,Tab,Tabs,TextField,MenuItem,Typography,Table,TableHead,TableBody,TableRow,TableCell,TableContainer} from '@mui/material';
+import {Box,Button,Stack,Tab,Tabs,TextField,MenuItem,Typography,TableHead,TableBody,TableRow,TableCell,TableContainer} from '@mui/material';
 import ListDetailDialog from './ListDetailDialog';
 import DialogRecordList from './DialogRecordList';
-import DialogDetailPanel from './DialogDetailPanel';
-import DialogRecordActions from './DialogRecordActions';
+import DocumentEntryCard,{DocumentEntryTable} from './DocumentEntryCard';
+import SaveButton from './SaveButton';
 import PageActions from './PageActions';
 import AppNotice from './AppNotice';
 import SearchableSelect from './SearchableSelect';
@@ -75,11 +75,11 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode}
  };
  const continueDocument=async()=>{if(blocked||dirty||!edit?.version||edit.billId)return;setOpening(true);setSaveError(false);try{const source=await requestJSON('/shipping-requests/charge-sources/'+encodeURIComponent(edit.id)+buildQueryString({orgId}),{skipCache:true});const path=source.direction==='SALES'?source.invoiceId?'/invoices/'+encodeURIComponent(source.invoiceId):source.invoiceDraftId?'/invoices/new?revision='+encodeURIComponent(source.invoiceDraftId):'/invoices/new?shippingChargeId='+encodeURIComponent(source.id):source.expenseRequestId?'/outsourcing-record/edit/request/'+source.expenseRequestId:'/outsourcing-record/new?shippingChargeId='+encodeURIComponent(source.id);onClose();navigateToPath(path);}catch{setSaveError(true);}finally{setOpening(false);}};
  const rows=data.rows.filter(row=>row.direction===direction),legacy=!!edit?.billId,linked=!!(edit?.invoiceDraftId||edit?.invoiceId||edit?.expenseRequestId),disabled=blocked||readOnly||legacy||linked;
- const numeric=(key,label,row,index)=><DecimalAmountField fullWidth size="small" name={index?key+'-'+index:key} inputProps={{'aria-label':label}} value={row[key]??''} disabled={disabled} decimalScale={4} maxIntegerDigits={key==='quantity'?16:20} onValueChange={value=>patchLine(index,key,value)}/>;
- return <ListDetailDialog fitContent layoutProps={{sx:{gridTemplateColumns:'minmax(0,1fr)',gridAutoRows:'auto'},listSx:edit?{maxHeight:160,overflowY:'auto',...(!rows.length?{display:'none'}:{})}:undefined}} open={open} onClose={close} maxWidth="xl" title={'AR/AP · '+job.number} titleActions={edit?<DialogRecordActions onSave={legacy||readOnly||linked?undefined:save} saveLabel={uncertain?t.retry:t.save} saveDisabled={!uncertain&&(!valid||!dirty&&!pending.current)} busy={busy}/>:null}
+ const numeric=(key,label,row,index)=><DecimalAmountField label={label} required fullWidth size="small" name={index?key+'-'+index:key} inputProps={{'aria-label':label}} value={row[key]??''} disabled={disabled} decimalScale={4} maxIntegerDigits={key==='quantity'?16:20} onValueChange={value=>patchLine(index,key,value)}/>;
+ return <ListDetailDialog fitContent layoutProps={{sx:{gridTemplateColumns:'minmax(0,1fr)',gridAutoRows:'auto'},listSx:edit?{maxHeight:160,overflowY:'auto',...(!rows.length?{display:'none'}:{})}:undefined}} open={open} onClose={close} maxWidth="xl" title={'AR/AP · '+job.number} titleActions={<PageActions secondary={<Button disabled={blocked} onClick={close}>{t.close}</Button>} primary={edit&&!legacy&&!readOnly&&!linked&&<SaveButton loading={busy} disabled={!uncertain&&(!valid||!dirty&&!pending.current)} onClick={save}>{uncertain?t.retry:t.save}</SaveButton>}/>}
   tools={<Stack spacing={2}><Tabs value={direction} onChange={(_,value)=>changeDirection(value)} aria-label="AR/AP"><Tab value="SALES" label={t.ar} disabled={blocked}/><Tab value="PURCHASE" label={t.ap} disabled={blocked}/></Tabs>{saveError&&<AppNotice severity="error">{t.failed}</AppNotice>}</Stack>}
   list={<Stack spacing={2}><DialogRecordList data-shipping-charges="shipment" rows={rows} selectedKey={edit?.id} onSelect={choose} previewDisabled disabled={blocked} loading={loading} error={loadError} onRetry={()=>setReload(value=>value+1)} languageCode={languageCode} columns={[{key:'chargeDate',label:common.date,width:96,value:row=>row.chargeDate||'—'},{key:'description',label:t.description,value:row=>row.description},{key:'amount',label:t.amount,value:row=>formatShippingCharge(row.amount,row.currencyCode)+' '+row.currencyCode}]}/>{!loading&&!loadError&&shippingChargeTotals(rows).map(total=><Typography key={total.currencyCode} align="right" fontWeight={600}>{total.currencyCode} · {formatShippingCharge(direction==='SALES'?total.sales:total.purchase)}</Typography>)}</Stack>}
-  detail={edit?<DialogDetailPanel documentLayout contentProps={{sx:{p:0}}} sx={{borderRadius:2.5}} footer={!!edit.version&&!legacy&&!readOnly&&<Button variant="contained" disabled={blocked||dirty||!canAccessPath(direction==='SALES'?'/invoices/new':'/outsourcing-record/new',auth)} onClick={continueDocument}>{continueLabel}</Button>}>
+  detail={edit?<DocumentEntryCard>
    <Stack spacing={0} data-shipping-job-charge-editor>
     <DocumentEvidenceFiles orgId={orgId} purpose={direction==='PURCHASE'?'EXPENSE':undefined} languageCode={languageCode} value={edit.evidenceFiles||[]} previous={JSON.parse(baseline.current||'{}').evidenceFiles||[]} disabled={disabled} onBusyChange={setAttachmentBusy} onChange={files=>patch('evidenceFiles',files)} renderHeader={actions=><DocumentEntryHeader actions={actions}><Stack><LocalizedDateField data-entry-field="date" fullWidth size="small" type="date" label={common.date} value={edit.chargeDate||''} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={event=>patch('chargeDate',event.target.value)}/>
     <ReadOnlyField data-entry-field="number" label={t.target} value={job.number}/>{legacy&&<Typography variant="body2">{t.legacy}</Typography>}
@@ -87,20 +87,20 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode}
     <TextField data-entry-field="currency" fullWidth select size="small" label={t.currency} value={edit.currencyCode} disabled={disabled} onChange={event=>patch('currencyCode',event.target.value)}>{data.currencies.map(row=><MenuItem key={row.code} value={row.code}>{row.code}</MenuItem>)}</TextField>
     </Stack></DocumentEntryHeader>}/>
     <DocumentItemsSection>
-     <TableContainer data-shipping-charge-grid sx={{overflowX:'auto'}}><Table data-table-kind="entry" size="small" sx={{minWidth:1024,tableLayout:'fixed','& th':{px:.75,whiteSpace:'nowrap'},'& td':{verticalAlign:'middle',px:.75,py:1},'& .MuiInputBase-input':{fontSize:'0.8125rem'}}}>
+     <TableContainer data-shipping-charge-grid sx={{overflowX:'auto'}}><DocumentEntryTable size="small" sx={{minWidth:1024,'& .MuiInputBase-input':{fontSize:'0.8125rem'}}}>
       <TableHead><TableRow><TableCell sx={{width:56}}>#</TableCell><TableCell>{t.description}</TableCell><TableCell sx={{width:100}}>{t.quantity}</TableCell><TableCell sx={{width:90}}>{common.unit}</TableCell><TableCell sx={{width:140}}>{t.unitPrice}</TableCell><TableCell sx={{width:140}} align="right">{t.amount}</TableCell><TableActionsHeader languageCode={languageCode} sx={{width:88}}/></TableRow></TableHead>
       <TableBody>{edit.entryLines.map((row,index)=><TableRow key={row.id} data-shipping-charge-line>
-       <TableCell>{index+1}</TableCell><TableCell><TextField fullWidth size="small" name={index?'description-'+index:'description'} value={row.description} disabled={disabled} slotProps={{htmlInput:{maxLength:500,'aria-label':t.description}}} onChange={event=>patchLine(index,'description',event.target.value)}/></TableCell>
-       <TableCell>{numeric('quantity',t.quantity,row,index)}</TableCell><TableCell><TextField fullWidth size="small" value={row.quantityUnit||''} disabled={disabled} inputProps={{maxLength:80,'aria-label':common.unit}} onChange={event=>patchLine(index,'quantityUnit',event.target.value)}/></TableCell><TableCell>{numeric('unitPrice',t.unitPrice,row,index)}</TableCell>
+       <TableCell>{index+1}</TableCell><TableCell><TextField label={t.description} fullWidth size="small" name={index?'description-'+index:'description'} value={row.description} disabled={disabled} slotProps={{htmlInput:{maxLength:500,'aria-label':t.description}}} onChange={event=>patchLine(index,'description',event.target.value)}/></TableCell>
+       <TableCell>{numeric('quantity',t.quantity,row,index)}</TableCell><TableCell><TextField label={common.unit} fullWidth size="small" value={row.quantityUnit||''} disabled={disabled} inputProps={{maxLength:80,'aria-label':common.unit}} onChange={event=>patchLine(index,'quantityUnit',event.target.value)}/></TableCell><TableCell>{numeric('unitPrice',t.unitPrice,row,index)}</TableCell>
        <TableCell align="right"><Typography variant="body2" sx={{whiteSpace:'nowrap'}}>{row.amount===''?'\u2014':formatShippingCharge(row.amount,edit.currencyCode)}</Typography></TableCell>
        <TableActionsCell showOpen={false} languageCode={languageCode}><AddActionButton aria-label={t.add} disabled={disabled||edit.entryLines.length>=50} onClick={()=>setEdit(old=>summarize(old,[...old.entryLines.slice(0,index+1),line(),...old.entryLines.slice(index+1)]))}/><DeleteActionButton disabled={disabled||edit.entryLines.length===1} onClick={()=>setEdit(old=>summarize(old,old.entryLines.filter((_,i)=>i!==index)))}/></TableActionsCell>
       </TableRow>)}</TableBody>
-     </Table></TableContainer>
+     </DocumentEntryTable></TableContainer>
 
     </DocumentItemsSection>
     <DocumentEntrySummary totals={<Box data-shipping-charge-total><DocumentCurrencyTotal currency={edit.currencyCode} totalLabel={t.amount} total={edit.amount===''?'\u2014':formatShippingCharge(edit.amount,edit.currencyCode)}/></Box>}/>
    </Stack>
-  </DialogDetailPanel>:null}
-  actions={<PageActions secondary={<Button disabled={blocked} onClick={close}>{t.close}</Button>}/>}
+   {!!edit.version&&!legacy&&!readOnly&&<Box sx={{p:1,textAlign:'right'}}><Button variant="contained" disabled={blocked||dirty||!canAccessPath(direction==='SALES'?'/invoices/new':'/outsourcing-record/new',auth)} onClick={continueDocument}>{continueLabel}</Button></Box>}
+  </DocumentEntryCard>:null}
  />;
 }

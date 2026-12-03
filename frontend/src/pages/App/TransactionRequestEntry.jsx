@@ -1,3 +1,4 @@
+import DocumentEntryCard,{DocumentEntryTable} from '../../components/DocumentEntryCard';
 import DocumentEntrySummary,{DocumentCurrencyTotal} from '../../components/DocumentEntrySummary';
 import PageActions from '../../components/PageActions';
 import DocumentItemsSection from '../../components/DocumentItemsSection';
@@ -27,7 +28,7 @@ import { ENTITY_TEXT } from '../../constants/entityProfile';
 import PageContentStack from '../../components/PageContentStack';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams,useLocation } from 'react-router-dom';
-import {Box,Button,CircularProgress,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Box,Button,CircularProgress,Stack,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import AppPageContainer from '../../components/AppPageContainer';
@@ -267,7 +268,7 @@ export default function TransactionRequestEntry() {
       {validation && <Alert severity="warning" data-testid="expense-validation">{validation}</Alert>}
       {period.error && <Alert severity="error">{labels.loadError}</Alert>}
       {form.readOnly && <Alert severity="info">{form.bankReconciled?(ledgerEvidenceErrors[languageCode]||ledgerEvidenceErrors.en).EXPENSE_ALREADY_RECONCILED:LOCKED_TEXT[languageCode] || LOCKED_TEXT.en}</Alert>}
-      <Paper variant="outlined" sx={{ overflow: 'hidden', borderRadius: 2.5 }}>
+      <DocumentEntryCard>
         <DocumentEvidenceFiles orgId={activeOrgId} purpose="EXPENSE" onBusyChange={setAttachmentBusy} value={form.evidenceFiles||[]} previous={form.originalEvidenceFiles||[]} onChange={evidenceFiles=>update({evidenceFiles})} disabled={disabled} languageCode={languageCode} managementNumber={form.managementNumber} renderHeader={actions=><DocumentEntryHeader actions={actions} approval={<Stack spacing={1}>
           <ExpenseApprovalSettings horizontalStages draftDirty={dirty} existingDocument={editing && (documentLoading || Boolean(form.version))} documentLoading={documentLoading} ref={approvalRef} orgId={activeOrgId} languageCode={languageCode} steps={form.approvalSteps} approvalStatus={approvalStatus} drafter={form.version?form.createdByEmployee:null} items={form.items.map(expenseLinePayload)} sourceKind={sourceKind} sourceId={sourceId} value={form.approvalSelection} onChange={approvalSelection=>update({approvalSelection})} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)}/>
           <ExpenseApprovalActions compact requestId={!documentLoading&&form.canonicalSource?.kind==='request'?form.canonicalSource.id:null} version={form.version} orgId={activeOrgId} languageCode={languageCode} drafter={form.createdByEmployee} onState={setApprovalStatus} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)||dirty} dirty={dirty} onRefresh={()=>setReload(value=>value+1)}/>
@@ -285,7 +286,7 @@ export default function TransactionRequestEntry() {
           dragColumnWidths.current = Array.from(tableContainerRef.current?.querySelector('[data-testid="expense-line"]')?.cells || []).map(cell => cell.getBoundingClientRect().width);
         }} onDragEnd={reorderLines}>
           <Droppable droppableId="expense-items" isDropDisabled={disabled}>{provided => (
-            <TableContainer ref={tableContainerRef}><Table data-table-kind="entry" data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps} size="small" sx={{ minWidth: 1784, tableLayout: 'fixed', '& th':{px:.75,whiteSpace:'nowrap'} }}>
+            <TableContainer ref={tableContainerRef}><DocumentEntryTable data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps} sx={{minWidth:1784}}>
               <colgroup>{[56,128,220,104,84,116,152,88,136,128,144,132,88,100].map((width,index)=><col key={index} style={width ? {width} : undefined} />)}</colgroup>
               <TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.unit,labels.price,labels.vat,labels.subtotal,labels.tax,labels.total,(accountingCompactText[languageCode]||accountingCompactText.en).payment,(accountingCompactText[languageCode]||accountingCompactText.en).itemDetails,getRowActionsLabel(languageCode)].map((label,index) => <TableCell key={index} align={index >= 8 && index <= 10 ? 'right' : 'left'}>{label}</TableCell>)}</TableRow></TableHead>
               {form.items.map((line,index) => <Draggable key={line.key} draggableId={line.key} index={index} disableInteractiveElementBlocking isDragDisabled={disabled||form.paidCorrectionOnly}>{(drag,state) => (
@@ -294,14 +295,14 @@ export default function TransactionRequestEntry() {
                 </TableBody>
               )}</Draggable>)}
               {provided.placeholder}
-            </Table></TableContainer>
+            </DocumentEntryTable></TableContainer>
           )}</Droppable>
         </DragDropContext></DocumentItemsSection>
         <DocumentEntrySummary data-testid="expense-summary" totalsProps={{'data-testid':'expense-totals'}} totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'subtotal',label:labels.subtotal,value:money(total.subtotal,total.currency)},{key:'vat',label:labels.tax,value:money(total.vatAmount,total.currency)}]} totalLabel={labels.total} total={money(total.amount,total.currency)}/>)}>
           <TextField fullWidth multiline minRows={4} required={!form.paidCorrectionOnly} error={validationAttempt>0&&!form.paidCorrectionOnly&&!remarkValid} placeholder={(accountingRemarkText[languageCode]||accountingRemarkText.en).hint} label={header.remark} value={form.remark || ''} disabled={disabled||form.paidCorrectionOnly} inputProps={{maxLength:500}} onChange={event=>update({remark:event.target.value})} sx={{height:'100%','& .MuiInputBase-root':{height:'100%',alignItems:'flex-start'},'& textarea':{height:'100% !important',overflow:'auto !important'}}}/>
         </DocumentEntrySummary>
 
-      </Paper>
+      </DocumentEntryCard>
     </PageContentStack>
   <ChangeApprovalDialog ref={changeRef} orgId={activeOrgId} languageCode={languageCode}/></AppPageContainer>;
 }

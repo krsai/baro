@@ -91,10 +91,7 @@ try{
 
    assert.equal(await header.locator('.compact-date-picker').count(),2);
    await header.locator('[data-entry-field="schedule"]').getByRole('button').click();const calendar=page.getByRole('dialog');await calendar.getByRole('gridcell',{name:'15',exact:true}).click();if(await calendar.isVisible())await calendar.getByRole('button').last().click();await calendar.waitFor({state:'hidden'});
-   const details=page.getByRole('button',{name:roleName(t.partyDetails)});await details.tap();
-   const parties=page.locator('[data-invoice-form-header="editing"]');await parties.getByRole('textbox').first().waitFor();
-   assert.equal(await parties.locator('input[value="INTERNAL-BUYER"],input[value="INTERNAL-SELLER"]').count(),0);
-   await details.press('Enter');
+   assert.equal(await page.getByRole('button',{name:roleName(t.partyDetails)}).count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Only the item table scrolls horizontally');
   }
   const code=row.getByRole('textbox',{name:roleName(ACCOUNTING_CODE_TEXT[lang].code)});
@@ -171,10 +168,10 @@ try{
   for(const value of ['Selected Bank','CHOSEN-002','BARO','USD','ASCBVNVX'])assert.ok((await accountGuide.innerText()).includes(value));
   const changeAccount=accountGuide.getByRole('button',{name:roleName(paymentText.change)});assert.ok((await changeAccount.getAttribute('class')).includes('MuiButton-text'));
   if(process.argv.includes('--layout-only')){const before=await accountGuide.innerText();await changeAccount.focus();await changeAccount.press('Enter');await bankDialog.waitFor();await bankDialog.getByRole('row').filter({hasText:'CHOSEN-002'}).getByRole('checkbox').uncheck();await page.keyboard.press('Escape');await bankDialog.waitFor({state:'hidden'});assert.equal(await accountGuide.innerText(),before,'cancel keeps selected account guide');assert.equal(saves.length,0);assert.equal(issues.length,0);}
-  await page.getByRole('checkbox',{name:roleName(t.review)}).check();const issue=page.getByRole('button',{name:roleName(u.issue)});await issue.click();
+  assert.equal(await page.getByRole('checkbox',{name:roleName(t.review)}).count(),0);const issue=page.getByRole('button',{name:roleName(u.issue)});await issue.click();
 
   if(failure!=='none'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}
-  await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),reviewed:await page.getByRole('checkbox',{name:t.review}).isChecked(),issueDisabled:await issue.isDisabled()});throw error;});
+  await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),issueDisabled:await issue.isDisabled()});throw error;});
   if(process.argv.includes('--layout-only'))assert.match(saves[0].fields.expectedCollectionDate,/^\d{4}-\d{2}-15$/);
   assert.equal(sourceReads.length,1);assert.equal(saves[0].fields.bankAccountId,'selected-bank');assert.match(saves[0].fields.bank,/CHOSEN-002/);assert.doesNotMatch(saves[0].fields.bank,/DEFAULT-001/);assert.equal(saves[0].fields.bankAccountSnapshot.swiftCode,'ASCBVNVX');assert.deepEqual(errors,[]);
   if(process.argv.includes('--tabs-only')){

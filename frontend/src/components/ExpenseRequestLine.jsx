@@ -118,7 +118,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
   const financialDisabled=disabled||paidCorrectionOnly;
   const field = { size: 'small', fullWidth: true, disabled };
   return <><MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
-    <TableRow data-testid="expense-line" sx={{ '& td': { verticalAlign: 'top', px: .75, py: 1.25 } }}>
+    <TableRow data-testid="expense-line">
       <TableCell sx={{ color: 'text.secondary' }}><Stack direction="row" alignItems="center"><IconButton {...dragHandleProps} size="small" disabled={disabled} aria-label={labels.reorder + ' ' + (index + 1)} sx={{ cursor: disabled ? 'default' : 'grab', touchAction: 'none' }}><DragIndicator fontSize="small" /></IconButton>{index + 1}</Stack></TableCell>
       <TableCell><AccountingCodeField resetKey={codeSelectionRevision} hideLabel codes={codes.filter(row=>row.isActive!==false&&row.base?.isActive!==false)} value={line.transactionCodeId} valueObject={code} disabled={disabled||selectingMaterial} requireMaterialSelection={materialEnabled&&!line.materialItemSnapshot?.variantId} languageCode={languageCode} onSelect={chooseCode}/></TableCell>
       <TableCell><ReadOnlyField hideLabel multiline label={labels.description} value={expenseLineDescription(line,languageCode,codes)}/></TableCell>

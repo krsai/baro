@@ -38,10 +38,10 @@ test('financial item sections cannot restore a heading/count API or a duplicated
 
 test('financial entry and review owners reuse shared sections and monetary summaries',()=>{
  const contracts=[
-  [page('TransactionRequestEntry'),['DocumentEntryHeader','DocumentItemsSection','DocumentEntrySummary','DocumentCurrencyTotal']],
+  [page('TransactionRequestEntry'),['DocumentEntryCard','DocumentEntryHeader','DocumentItemsSection','DocumentEntrySummary','DocumentCurrencyTotal']],
   [page('BankLedgerEntry'),['DocumentEntryHeader','DocumentItemsSection','DocumentEntrySummary','DocumentCurrencyTotal','LedgerEntryGrid']],
-  [component('ShippingJobCharges'),['DocumentEntryHeader','DocumentItemsSection','DocumentEntrySummary','DocumentCurrencyTotal']],
-  [page('invoice/GeneralInvoiceEditor'),['GeneralInvoiceEntryHeader','GeneralInvoiceBody','GeneralInvoiceLineTable']],
+  [component('ShippingJobCharges'),['DocumentEntryCard','DocumentEntryHeader','DocumentItemsSection','DocumentEntrySummary','DocumentCurrencyTotal']],
+  [page('invoice/GeneralInvoiceEditor'),['DocumentEntryCard','GeneralInvoiceEntryHeader','GeneralInvoiceBody','GeneralInvoiceLineTable']],
   [component('ExpensePayeePicker'),['DocumentPartyFields']],
   [component('InvoicePartyPicker'),['DocumentPartyFields']],
   [component('ShippingJobCharges'),['DocumentPartyFields']],

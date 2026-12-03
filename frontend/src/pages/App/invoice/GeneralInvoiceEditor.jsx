@@ -12,11 +12,11 @@ import {keyboardAction} from '../../../utils/keyboardPolicy.mjs';
 import {paymentAccountError} from '../../../utils/invoicePaymentAccount.mjs';
 import AddActionButton from '../../../components/AddActionButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Box,Button,Checkbox,CircularProgress,FormControlLabel,IconButton,InputAdornment,MenuItem,Stack,TextField} from '@mui/material';
+import {Box,Button,CircularProgress,IconButton,InputAdornment,MenuItem,Stack,TextField} from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import Alert from "../../../components/AppNotice";
 import AppPageContainer from '../../../components/AppPageContainer';
-import {Paper} from '@mui/material';
+import DocumentEntryCard from '../../../components/DocumentEntryCard';
 import PageActions from '../../../components/PageActions';
 import GeneralInvoiceEntryHeader from '../../../components/GeneralInvoiceEntryHeader';
 
@@ -45,7 +45,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  const [entryDate,setEntryDate]=useState(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}));
  const [source,setSource]=useState(null),[fields,setFields]=useState(null),[currency,setCurrency]=useState('VND'),[lines,setLines]=useState([newGeneralInvoiceLine()]);
  const [selectingMaterial,setSelectingMaterial]=useState(false),[codeRevision,setCodeRevision]=useState(0);
- const [loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[dirty,setDirty]=useState(false),[reviewed,setReviewed]=useState(false),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
+ const [loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
  const gridRef=useRef(null),materialRef=useRef(null),selectionBusy=useRef(false);
  const shippingSource=useRef(null),draft=useRef(null),clientKey=useRef(crypto.randomUUID()),revisionRequest=useRef(null),submission=useRef(null),busy=useRef(false),scope=useRef(orgId),mounted=useRef(true);
  scope.current=orgId;useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -59,7 +59,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    if(charge&&charge.direction!=='SALES')throw new Error('SHIPPING_CHARGE_DOCUMENT_SCOPE');
    if(!shippingSource.current)shippingSource.current=charge||stored?.content;
    const buyer=charge?.partyId||stored?.buyerOrgId||revisionInvoice?.buyerOrgId||buyerOrgId;
-   if(!buyer){if(alive){setSource(null);setFields(null);setDirty(false);setReviewed(false);draft.current=null;submission.current=null;clientKey.current=crypto.randomUUID();}return;}
+   if(!buyer){if(alive){setSource(null);setFields(null);setDirty(false);draft.current=null;submission.current=null;clientKey.current=crypto.randomUUID();}return;}
    const data=await requestJSON('/invoices/general-source'+buildQueryString({orgId,buyerOrgId:buyer}),{skipCache:true});
    if(!alive)return;
    setSource(data);
@@ -80,7 +80,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   return {...calculated,amount:snapshot.total,lines:snapshot.lines,currencyTotals:snapshot.currencyTotals||[{currencyCode:snapshot.currencyCode,subtotal:snapshot.subtotal,vatAmount:snapshot.vatAmount,total:snapshot.total}]};
  },[lines,currency,inlineRevision,dirty,revisionInvoice?.snapshot]);
  const locked=saving||uncertain||selectingMaterial;
- const change=(fn)=>{if(locked)return;if(inlineRevision&&!editInvoice&&!dirty)setFields(current=>({...current,number:current.number===revisionInvoice.invoiceNumber?revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1):current.number}));fn();setDirty(true);setReviewed(false);};
+ const change=(fn)=>{if(locked)return;if(inlineRevision&&!editInvoice&&!dirty)setFields(current=>({...current,number:current.number===revisionInvoice.invoiceNumber?revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1):current.number}));fn();setDirty(true);};
  const changeLine=(key,patch)=>change(()=>setLines(current=>current.map(row=>row.key===key?{...row,...patch}:row)));
  const lineElement=key=>gridRef.current?.querySelector('[data-invoice-line-key="'+CSS.escape(key)+'"]');
  const addLine=(line,origin)=>{if(locked||lines.length>=50)return;const next=newGeneralInvoiceLine(line.currencyCode||currency);change(()=>setLines(current=>{const index=current.findIndex(row=>row.key===line.key);return [...current.slice(0,index+1),next,...current.slice(index+1)];}));advanceAfterSelection(origin,{targetSelector:'[data-invoice-line-key="'+next.key+'"] [data-invoice-code] input',afterContainer:gridRef.current});};
@@ -102,10 +102,10 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  const changeField=(key,value)=>change(()=>setFields(current=>({...current,[key]:value})));
  const requestChange=async action=>{
   if(locked)return;if((dirty||draft.current)&&!await dialogs.confirm(ui.discard,{purpose:'discard'}))return;
-  draft.current=null;submission.current=null;clientKey.current=crypto.randomUUID();setSource(null);setFields(null);setDirty(false);setReviewed(false);action();
+  draft.current=null;submission.current=null;clientKey.current=crypto.randomUUID();setSource(null);setFields(null);setDirty(false);action();
  };
  const issue=async(options={})=>{
-  if(busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!reviewed||!calculation.valid)return;
+  if(busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!calculation.valid)return;
   if(!editInvoice&&!uncertain&&!await dialogs.confirm(storage.confirmIssue))return;
   if(!submission.current&&!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
@@ -130,26 +130,25 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  };
  const entrySource=source||{codes:[],units:[],sellerBankAccounts:[]},entryFields=fields||{date:entryDate,number:'',seller:{},buyer:{},notes:''},entryLocked=locked||!source||!fields||loading||loadError;
  if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
- return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!reviewed||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
+ return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
   <MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
-  <Paper variant="outlined" sx={{overflow:'hidden',minWidth:0,borderRadius:2.5}}><Stack spacing={0} sx={{minWidth:0}}>
+  <DocumentEntryCard><Stack spacing={0} sx={{minWidth:0}}>
    <GeneralInvoiceEntryHeader actions={<EvidenceInputAction scope={String(orgId)+':INVOICE'} languageCode={languageCode} disabled={locked||loading} preparationOnly/>} fields={fields} date={entryDate} selection={renderSelection?.({requestChange,disabled:locked})} languageCode={languageCode} disabled={locked||loading} loaded={Boolean(source)} onChange={(key,value)=>fields?changeField(key,value):setEntryDate(value)}/>
    {loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button disabled={locked} onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}
    <Box component="fieldset" disabled={entryLocked} sx={{border:0,p:0,m:0,minWidth:0}}>
     <GeneralInvoiceBody entryLayout numberReadOnly={editInvoice} fields={entryFields} languageCode={languageCode} onChange={changeField} currencyCode={currency} currencyTotals={calculation.currencyTotals} summaryProps={{orgId,total:calculation.amount,onRemark:value=>changeField('notes',value),bankAccounts:entrySource.sellerBankAccounts,disabled:entryLocked,onBankChange:patch=>change(()=>setFields(current=>({...current,...patch})))}}>
      <GeneralInvoiceLineTable lines={lines} currencyCode={currency} languageCode={languageCode} gridRef={gridRef} renderers={{code:(line,index)=>(<Box data-invoice-code><AccountingCodeField transactionRole="CUSTOMER" resetKey={codeRevision} hideLabel direction="IN" codes={entrySource.codes} value={line.transactionCodeId} valueObject={entrySource.codes.find(code=>code.id===line.transactionCodeId)|| (line.code?{id:line.transactionCodeId,code:line.code,nameEn:line.codeDescription,cashDirection:'IN'}:null)} languageCode={languageCode} disabled={entryLocked} requireMaterialSelection={!line.materialItemId} onSelect={code=>chooseCode(line,code)}/></Box>),description:(line,index)=>(<TextField onKeyDown={event=>{if(keyboardAction(event,'lookup')==='search'&&entrySource.codes.find(code=>code.id===line.transactionCodeId)?.base?.materialSettings?.enabled){event.preventDefault();event.stopPropagation();chooseCode(line,entrySource.codes.find(code=>code.id===line.transactionCodeId),event.target);}}} size="small" inputProps={{maxLength:1000,'aria-label':t.description}} value={line.description} disabled={entryLocked} onChange={event=>changeLine(line.key,{description:event.target.value})} InputProps={{endAdornment:(line.materialItemId||entrySource.codes.find(code=>code.id===line.transactionCodeId)?.base?.materialSettings?.enabled)?<InputAdornment position="end"><IconButton tabIndex={-1} size="small" aria-label={(materialItemText[languageCode]||materialItemText.en).select} disabled={entryLocked} onMouseDown={event=>event.preventDefault()} onClick={event=>{const origin=event.currentTarget.closest('.MuiInputBase-root')?.querySelector('input');origin?.focus();chooseCode(line,entrySource.codes.find(code=>code.id===line.transactionCodeId),origin);}}><SearchIcon fontSize="small"/></IconButton></InputAdornment>:null}}/>),
-quantity:(line,index)=>(<><DecimalAmountField size="small" inputProps={{'aria-label':t.quantity,style:{textAlign:'right'},onFocus:event=>{const input=event.target;if(line.quantity==='1')requestAnimationFrame(()=>{if(document.activeElement===input)input.select();});},onMouseUp:event=>{if(line.quantity==='1')event.preventDefault();}}} value={line.quantity} disabled={entryLocked} onValueChange={quantity=>changeLine(line.key,{quantity})}/></>),
-unit:(line,index)=>(<>{line.materialItemId?<ReadOnlyField hideLabel label={t.unit} value={line.unit}/>:<TextField select size="small" value={line.unitId||line.unit||''} disabled={entryLocked} slotProps={{select:{inputProps:{'aria-label':t.unit}}}} onChange={event=>{const unit=entrySource.units?.find(unit=>unit.id===event.target.value);changeLine(line.key,{unitId:unit?.id||null,unit:unit?.nameEn||unit?.nameKo||unit?.nameVi||''});}}><MenuItem value="">—</MenuItem>{line.unit&&!line.unitId&&<MenuItem value={line.unit}>{line.unit}</MenuItem>}{(entrySource.units||[]).map(unit=><MenuItem key={unit.id} value={unit.id}>{materialItemName(unit,languageCode)}</MenuItem>)}</TextField>}</>),
-currency:(line,index)=>(<><TextField size="small" select value={line.currencyCode||currency} disabled={entryLocked} slotProps={{select:{inputProps:{'aria-label':t.currency}}}} onChange={event=>changeLine(line.key,{currencyCode:event.target.value})}>{['VND','USD','KRW'].map(value=><MenuItem key={value} value={value}>{value}</MenuItem>)}</TextField></>),
-price:(line,index)=>(<><DecimalAmountField size="small" currencyCode={line.currencyCode||currency} inputProps={{'aria-label':t.price,style:{textAlign:'right'}}} value={line.unitPrice} disabled={entryLocked} onValueChange={unitPrice=>changeLine(line.key,{unitPrice})}/></>),
-vat:(line,index)=>(<><TextField size="small"  value={line.vatRate} disabled={entryLocked||!entrySource.codes.find(code=>code.id===line.transactionCodeId)?.vatEnabled} inputProps={{inputMode:'decimal','aria-label':t.vat,style:{textAlign:'right'}}} onChange={event=>changeLine(line.key,{vatRate:event.target.value})}/></>),
+quantity:(line,index)=>(<><DecimalAmountField required label={t.quantity} size="small" inputProps={{'aria-label':t.quantity,style:{textAlign:'right'},onFocus:event=>{const input=event.target;if(line.quantity==='1')requestAnimationFrame(()=>{if(document.activeElement===input)input.select();});},onMouseUp:event=>{if(line.quantity==='1')event.preventDefault();}}} value={line.quantity} disabled={entryLocked} onValueChange={quantity=>changeLine(line.key,{quantity})}/></>),
+unit:(line,index)=>(<>{line.materialItemId?<ReadOnlyField hideLabel label={t.unit} value={line.unit}/>:<TextField label={t.unit} select size="small" value={line.unitId||line.unit||''} disabled={entryLocked} slotProps={{select:{SelectDisplayProps:{'aria-labelledby':undefined,'aria-label':t.unit}}}} onChange={event=>{const unit=entrySource.units?.find(unit=>unit.id===event.target.value);changeLine(line.key,{unitId:unit?.id||null,unit:unit?.nameEn||unit?.nameKo||unit?.nameVi||''});}}><MenuItem value="">—</MenuItem>{line.unit&&!line.unitId&&<MenuItem value={line.unit}>{line.unit}</MenuItem>}{(entrySource.units||[]).map(unit=><MenuItem key={unit.id} value={unit.id}>{materialItemName(unit,languageCode)}</MenuItem>)}</TextField>}</>),
+currency:(line,index)=>(<><TextField label={t.currency} size="small" select value={line.currencyCode||currency} disabled={entryLocked} slotProps={{select:{SelectDisplayProps:{'aria-labelledby':undefined,'aria-label':t.currency}}}} onChange={event=>changeLine(line.key,{currencyCode:event.target.value})}>{['VND','USD','KRW'].map(value=><MenuItem key={value} value={value}>{value}</MenuItem>)}</TextField></>),
+price:(line,index)=>(<><DecimalAmountField required label={t.price} size="small" currencyCode={line.currencyCode||currency} inputProps={{'aria-label':t.price,style:{textAlign:'right'}}} value={line.unitPrice} disabled={entryLocked} onValueChange={unitPrice=>changeLine(line.key,{unitPrice})}/></>),
+vat:(line,index)=>(<><TextField label={t.vat} size="small" value={line.vatRate} disabled={entryLocked||!entrySource.codes.find(code=>code.id===line.transactionCodeId)?.vatEnabled} inputProps={{inputMode:'decimal','aria-label':t.vat,style:{textAlign:'right'}}} onChange={event=>changeLine(line.key,{vatRate:event.target.value})}/></>),
 subtotal:(line,index)=>(<>{formatInvoiceMoney(calculation.lines[index]?.subtotal,line.currencyCode||currency)}</>),
 tax:(line,index)=>(<>{formatInvoiceMoney(calculation.lines[index]?.vatAmount,line.currencyCode||currency)}</>),
 total:(line,index)=>(<>{formatInvoiceMoney(calculation.lines[index]?.amount,line.currencyCode||currency)}</>),
 actions:(line,index)=>(<><Stack direction="row"><AddActionButton aria-label={t.add} disabled={entryLocked||lines.length>=50} onClick={event=>addLine(line,event.currentTarget)}/><DeleteActionButton aria-label={t.remove} disabled={entryLocked||lines.length===1} onClick={event=>removeLine(line,event.currentTarget)}/></Stack></>)}}/>
     </GeneralInvoiceBody>
-    <FormControlLabel sx={{m:2}} control={<Checkbox checked={reviewed} disabled={entryLocked} onChange={event=>setReviewed(event.target.checked)}/>} label={t.review}/>
    </Box>
-  </Stack></Paper>
+  </Stack></DocumentEntryCard>
  </AppPageContainer>;
 }
