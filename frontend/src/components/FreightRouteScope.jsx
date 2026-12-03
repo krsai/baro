@@ -91,7 +91,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
        '& .MuiSlider-thumb':{
         width:28,height:28,border:'2px solid',borderColor:'background.paper',boxShadow:2,cursor:edits?'grab':'default',
         '&:active':{cursor:'grabbing'},
-        '&::before':{width:7,height:10,borderInline:'2px solid',borderColor:'primary.contrastText',borderRadius:0,boxShadow:'none'},
+        '&::before':{display:'none'},
         '&::after':{width:44,height:44}
        },
        '&.Mui-disabled':{color:'primary.main'}
