@@ -2,7 +2,7 @@
 // Keep page-specific business/status colors in labelPalette.js.
 const BODY_FONT_SIZE = '0.8125rem';
 export const standardUi = {
-  color: { primary: '#2878f0', text: '#101828', heading: '#344054', muted: '#667085', border: '#e7ecf2', canvas: '#f7f9fc', surface: '#ffffff', header: '#f8fafc', hover: '#f3f7ff' },
+  color: { primary: '#2878f0', text: '#101828', heading: '#344054', muted: '#667085', inputBorder: '#dfe5ed', border: '#e7ecf2', canvas: '#f7f9fc', surface: '#ffffff', header: '#f8fafc', hover: '#f3f7ff' },
   typography: { bodyFontSize: BODY_FONT_SIZE, captionFontSize: '0.75rem', titleFontSize: '1.25rem', titleFontWeight: 600, titleLetterSpacing: '-0.02em', totalFontSize: '1.25rem' },
   control: { height: 36, iconSmallHeight: 28, iconLargeHeight: 40, fontSize: BODY_FONT_SIZE, lineHeight: '20px', inputPadding: '8px 12px', shiftHeight: 17, shiftGap: 2, dateNavigationWidth: 20, dateNavigationIconSize: 16 },
   radius: { control: 8, panel: 12 },
@@ -14,7 +14,7 @@ export const standardUi = {
 };
 
 export const compactUi = {...standardUi,
- color:{...standardUi.color,primary:'#1769aa',text:'#243447',heading:'#243447',muted:'#526579',border:'#cbd5df',canvas:'#eaf0f5',header:'#e2eaf1',hover:'#edf4fb'},
+ color:{...standardUi.color,primary:'#1769aa',text:'#243447',heading:'#243447',muted:'#526579',inputBorder:'#b8c6d3',border:'#cbd5df',canvas:'#eaf0f5',header:'#e2eaf1',hover:'#edf4fb'},
  shadow:'none',
  typography:{...standardUi.typography,titleFontSize:'1.0625rem',titleLetterSpacing:'0'},
  radius:{control:2,panel:2},

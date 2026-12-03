@@ -219,38 +219,6 @@ const baseTheme = createTheme({
         size: 'small',
       },
     },
-    MuiPickersOutlinedInput: {
-      styleOverrides: {
-        root: {
-          backgroundColor: '#F5F6F8',
-          '& .MuiPickersOutlinedInput-notchedOutline': {
-            border: 'none',
-          },
-          '&:hover': {
-            backgroundColor: '#EBEDF0',
-          },
-          '&.Mui-focused': {
-            backgroundColor: '#E0E2E5',
-          },
-        },
-      },
-    },
-    MuiOutlinedInput: {
-      styleOverrides: {
-        root: {
-          backgroundColor: '#F5F6F8',
-          '& .MuiOutlinedInput-notchedOutline': {
-            border: 'none',
-          },
-          '&:hover': {
-            backgroundColor: '#EBEDF0',
-          },
-          '&.Mui-focused': {
-            backgroundColor: '#E0E2E5',
-          },
-        },
-      },
-    },
     MuiInput: {
       styleOverrides: {
         root: {
@@ -371,6 +339,16 @@ const inputSurface = {
   '&:hover': { backgroundColor: ui.color.surface },
   '&.Mui-focused': { backgroundColor: ui.color.surface },
 };
+// Text, select, lookup and picker fields share the same outline in every state.
+const outlinedSurface = outline => ({
+  ...inputSurface,
+  ['& ' + outline]: { border: '1px solid ' + ui.color.inputBorder },
+  ['&:hover ' + outline]: { borderColor: ui.color.inputBorder },
+  ['&.Mui-focused ' + outline]: { border: '2px solid ' + ui.color.primary },
+  ['&.Mui-disabled ' + outline]: { border: '1px solid ' + ui.color.inputBorder },
+  ['&.Mui-error ' + outline]: { borderColor: baseTheme.palette.error.main },
+  '&.Mui-disabled': { backgroundColor: ui.color.header },
+});
 // Tone only: retain the pickers' dimensions, circular days and navigation layout.
 const calendarChoice = {
   color: ui.color.text,
@@ -483,7 +461,7 @@ const theme = createTheme(baseTheme, {
     MuiCard: { styleOverrides: { root: { border: '1px solid ' + ui.color.border, borderRadius: ui.radius.panel, boxShadow: ui.shadow } } },
     MuiButton: { styleOverrides: {
       root: { borderRadius: ui.radius.control, height: ui.control.height, minHeight: ui.control.height, padding: '0 15px', fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight },
-      outlined: { borderColor: '#dfe5ed' },
+      outlined: { borderColor: ui.color.inputBorder },
     } },
     MuiIconButton: { styleOverrides: {
       sizeSmall: { width: ui.control.iconSmallHeight, height: ui.control.iconSmallHeight, padding: 4 },
@@ -504,13 +482,9 @@ const theme = createTheme(baseTheme, {
     } } },
     MuiTablePagination: { styleOverrides: { root: { color: ui.color.muted }, toolbar: { minHeight: 52 } } },
     MuiOutlinedInput: { styleOverrides: { root: {
-      ...inputSurface,
+      ...outlinedSurface('.MuiOutlinedInput-notchedOutline'),
       minHeight: ui.control.height,
       '&:not(.MuiInputBase-multiline):not(.MuiAutocomplete-inputRoot)': { height: ui.control.height },
-      '& .MuiOutlinedInput-notchedOutline': { border: '1px solid #dfe5ed' },
-      '&.Mui-focused .MuiOutlinedInput-notchedOutline': { border: '2px solid ' + ui.color.primary },
-      '&.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: baseTheme.palette.error.main },
-      '&.Mui-disabled': { backgroundColor: ui.color.header },
     }, input: { fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight, height: ui.control.lineHeight, padding: ui.control.inputPadding, '&.MuiInputBase-inputMultiline': { height: 'auto', padding: 0 } },
     } },
     MuiInputLabel: { styleOverrides: { root: {
@@ -541,14 +515,10 @@ const theme = createTheme(baseTheme, {
       },
     } },
     MuiPickersOutlinedInput: { styleOverrides: { root: {
-      ...inputSurface,
+      ...outlinedSurface('.MuiPickersOutlinedInput-notchedOutline'),
       height: ui.control.height,
       color: ui.color.text,
       '& .MuiIconButton-root': { color: ui.color.muted, '&:hover': { backgroundColor: getLabelPalette('blue').background } },
-      '& .MuiPickersOutlinedInput-notchedOutline': { border: '1px solid #dfe5ed' },
-      '&.Mui-focused .MuiPickersOutlinedInput-notchedOutline': { border: '2px solid ' + ui.color.primary },
-      '&.Mui-error .MuiPickersOutlinedInput-notchedOutline': { borderColor: baseTheme.palette.error.main },
-      '&.Mui-disabled': { backgroundColor: ui.color.header },
     } } },
     MuiPickersInputBase: { styleOverrides: { root: { fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight } } },
     MuiPickersSectionList: { styleOverrides: { root: { padding: '8px 0', fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight } } },
@@ -593,7 +563,7 @@ return createTheme(theme,{shape:{borderRadius:2},palette:{primary:{main:ui.color
  MuiDialogActions:{styleOverrides:{root:{borderTop:'1px solid '+ui.color.border,backgroundColor:'#f6f8fa'}}},
 
  MuiCssBaseline:{styleOverrides:{'@media (pointer:coarse)':{':root':{'--ui-control-height':'36px','--ui-navigation-height':'42px','--ui-tab-height':'40px'}}}},
- MuiOutlinedInput:{styleOverrides:{notchedOutline:{borderColor:'#b8c6d3'},root:{'@media (pointer:coarse)':{minHeight:36,'&:not(.MuiInputBase-multiline):not(.MuiAutocomplete-inputRoot)':{height:36}}}}},
+ MuiOutlinedInput:{styleOverrides:{root:{'@media (pointer:coarse)':{minHeight:36,'&:not(.MuiInputBase-multiline):not(.MuiAutocomplete-inputRoot)':{height:36}}}}},
  MuiPickersOutlinedInput:{styleOverrides:{root:{'@media (pointer:coarse)':{height:36}}}},
  MuiPickersSectionList:{styleOverrides:{root:{padding:'6px 0'}}},
  MuiTab:{styleOverrides:{root:{borderRadius:'3px 3px 0 0',minHeight:32,padding:'3px 10px 5px'}}},

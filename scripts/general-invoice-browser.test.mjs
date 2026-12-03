@@ -66,6 +66,17 @@ try{
   const t=generalInvoiceText[lang],u=invoiceUi[lang];
   assert.equal(await page.getByRole('combobox',{name:roleName(t.type)}).count(),0,'List entry has no order/general type selector');
   const customer=page.getByRole('textbox',{name:roleName(invoicePartyText[lang].target)});
+  if(process.argv.includes('--layout-only')){
+   const expected=appearance==='compact'?'rgb(184, 198, 211)':'rgb(223, 229, 237)';
+   const header=page.getByTestId('document-entry-header');
+   await header.waitFor();
+   for(const field of ['date','schedule']){
+    const outline=header.locator('[data-entry-field="'+field+'"] fieldset').first();
+    assert.equal(await outline.evaluate(el=>getComputedStyle(el).borderTopColor),expected,field+' outline follows the active theme');
+   }
+   const disabledOutline=page.getByTestId('general-invoice-line').first().locator('.MuiOutlinedInput-root.Mui-disabled fieldset').first();
+   assert.equal(await disabledOutline.evaluate(el=>getComputedStyle(el).borderTopColor),expected,'disabled text and picker borders match');
+  }
   const initialRow=page.getByTestId('general-invoice-line').first();await initialRow.waitFor();assert.equal(await page.locator('[data-document-entry-summary]').count(),1,'a new invoice shows its complete form before recipient selection');assert.equal(await initialRow.getByRole('textbox',{name:roleName(t.price)}).isDisabled(),true);assert.equal(sourceReads.length,0);assert.equal(saves.length,0);assert.equal(issues.length,0);
   if(process.argv.includes('--customer-only')){
    await customer.fill('THE');await customer.press('Enter');const partial=page.getByRole('dialog');await partial.waitFor();assert.equal(await partial.getByText('THE SAN',{exact:true}).count(),1);assert.equal(await page.getByTestId('general-invoice-line').count(),1);await page.keyboard.press('Escape');await partial.waitFor({state:'hidden'});await customer.fill('');

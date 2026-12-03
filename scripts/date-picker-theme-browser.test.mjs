@@ -52,7 +52,9 @@ try{
     const selected=page.locator('.MuiPickersDay-root.Mui-selected');
     await selected.waitFor();
     await page.waitForFunction(()=>['rgb(234, 242, 255)','rgb(201, 220, 255)'].includes(getComputedStyle(document.querySelector('.MuiPickersDay-root.Mui-selected')).backgroundColor));
-    assert.ok(['rgb(234, 242, 255)','rgb(201, 220, 255)'].includes(await selected.evaluate(el=>getComputedStyle(el).backgroundColor)));
+    await selected.evaluate(async el=>{await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));});
+    const selectedColor=await selected.evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.ok(['rgb(234, 242, 255)','rgb(201, 220, 255)'].includes(selectedColor),selectedColor);
     assert.equal(await selected.evaluate(el=>getComputedStyle(el).color),'rgb(37, 99, 235)');
     const paper=page.locator('.MuiPickerPopper-paper');
     assert.equal(await paper.evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(231, 236, 242)');

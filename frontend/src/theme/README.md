@@ -1,5 +1,7 @@
 # 공통 UI 사용 기준
 
+- 입력 테두리의 기본값은 테마의 `color.inputBorder`에서 관리한다. 문자·금액·선택·검색·날짜 입력은 동일한 상태별 테두리를 상속하고, 페이지는 업무상 필요한 예외만 덮어쓴다. 비활성은 배경과 글자로 구분하며 포커스와 오류는 테마 강조색을 사용한다.
+
 - 운송 명칭의 공통 원본은 `shippingNames`다. 상위 메뉴는 운송 / Transport / Vận chuyển이며 목록 제목·탭은 공통 목록 접미사를 사용한다. 개별 SR 등록·의뢰 화면은 운송의뢰 / Shipping Request / Yêu cầu vận chuyển, 종합 업무 화면·탭·문서 아이콘 진입은 운송상세 / Shipment Details / Chi tiết vận chuyển로 표시한다. 이 문서에서 종합 업무 화면을 뜻하던 ‘운송장’은 운송상세를 뜻하며 실제 BL·AWB·Sea Waybill 등 서류 종류와 기존 발행 원문은 유지한다.
 
 - 일반 업무 표는 상태 → 날짜/식별 정보 → 대상 → 설명 → 수량/금액 → 입력자 → 작업을 기본 순서로 한다. 없는 항목은 추가하지 않는다. 모든 표는 `data-table-kind="records|review|summary|lookup|entry|matrix|document"`로 역할을 선언하며 검색 선택·입력·생산 매트릭스·출력 문서의 고유 구성을 일괄 재배열하지 않는다.
