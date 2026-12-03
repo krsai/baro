@@ -2,7 +2,7 @@
 
 - [ ] 업종별 분리 화면 공통화 후속: 전체 프런트엔드 소스·라우트 검사에서 대시보드(`ServiceDashboard`/`WorkspaceDashboard`), 주문(`BrandSewingWorkspace`/`OrderList`), 현황판(브랜드/제조사/물류사), 회사 정보의 공장/사업장(`FactoryBoard`/`WorkplaceBoard`) 분리를 확인했다. 다음은 대시보드의 공통 위젯·설정 흐름부터 하나의 페이지 안으로 정리한다. 제조사 생산·브랜드 수신 주문·물류 운송의 실제 데이터/FK·조회 권한·문서 snapshot은 보존한다. 운송 목록은 공통 `ShippingListPage`로 통합했으며 운영 배포·실제 계정 인수는 별도로 확인한다.
 
-- [ ] 주소·사람 이름 규칙의 운영 배포·기존 원본 정정·실사용 인수: 직원 등록/편집·개인 정보·가입 신청·수령인 입력과 특송 의뢰인 복사, 청구서·CI/PL의 개인/개인사업자 이름 저장을 확인한다. `node backend/scripts/audit-human-text-case.js`의 읽기 전용 집계에서 회사 주소/대표자·가입 신청 이름·거래처 별칭·주소록 등에 기존 비정규 값이 확인됐으므로 원본 정정과 보존할 등록 기준/발행/공유 snapshot 범위를 먼저 구분한다. `DEXL-JOB-2612001`의 SHPR 주소·담당자와 CNEE/NOTIFY 담당자도 기존 대문자 상태이며 문서 원문을 자동 변경하지 않는다. 신규 migration은 없다.
+- [ ] 주소·사람 이름 입력 규칙 코드의 운영 반영·실사용 인수: 실제 계정에서 새로고침한 운송상세·구간·주소록·청구서/초안의 정정된 이름·주소·은행 표기를 확인한다. 정정 전에 열어 둔 문서는 최신 revision으로 다시 불러오며 직원 등록/편집·개인 정보·가입 신청·수령인 입력, 특송 의뢰인 복사와 청구서·CI/PL의 개인/개인사업자 이름을 새로 저장해 규칙이 유지되는지 확인한다. 기존 원본 정정의 복원 근거는 DB `HumanTextCaseCorrection`에 보존하며 조회/일반 저장에서 자동 일괄 변환하지 않는다.
 
 - [ ] 직원 날짜 오류 회귀 확인: `employee-validation-browser.test.mjs`의 `date errors identify the actual date field` 검사가 이번 이름 입력 수정 전 EmployeeBoard 복사본에서도 동일하게 실패한다. joinedAt/leftAt 입력과 현재 날짜 검증 기준을 대조해 실제 화면 오류 또는 fixture 불일치를 구분하고 정비한다.
 
