@@ -65,7 +65,9 @@ test('registered spelling applies in title fields regardless of input casing',()
 });
 test('field policy protects company, codes, search, IME lookup, email and read-only controls',()=>{
  for(const meta of [{label:'Company name'},{label:'업체명'},{label:'Mã khách hàng'},{label:'Code'},{type:'email'},{type:'password'},{label:'Name',readOnly:true},{label:'Name',select:true},{label:'Name',inputProps:{role:'combobox'}},{label:'Name','data-text-case':'preserve'}])assert.equal(textFieldCase(meta),'preserve',JSON.stringify(meta));
- for(const meta of [{name:'contactName'},{label:'담당자'},{label:'Địa chỉ'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
+ for(const meta of [{label:'담당자'},{label:'Địa chỉ'},{label:'Description'}])assert.equal(textFieldCase(meta),'title');
+ assert.equal(textFieldCase({name:'contactName'}),'person');
+ assert.equal(normalizeHumanPayload({contactName:'JEONG DONGWON'},{path:'/partner-editor'}).contactName,'Jeong Dongwon');
  assert.equal(textFieldCase({label:'Employee name'}),'person');
  assert.equal(textFieldCase({label:'SHPR'}),'preserve');
  for(const label of ['Currency','Country','Size','Master B/L','HBL No.'])assert.equal(textFieldCase({label}),'preserve',label);

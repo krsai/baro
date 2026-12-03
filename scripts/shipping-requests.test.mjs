@@ -49,6 +49,8 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   const requested=await readShippingRequest(db,customerOrg,employee,job.id);
   assert.deepEqual(requested.request.data.workScope.stops,stops);
   assert.equal(Object.hasOwn(requested,'routeStops'),false);
+  assert.equal(requested.current.data.eta,'2026-12-01');
+  for(const key of ['remark','margin','customer','stagePartners','operationEdit'])assert.equal(requested.current.data[key],undefined);
   const pickupPartner=await db.organization.create({data:{name:'Korean Pickup Forwarder',type:'LOGISTICS_PROVIDER',ownerOrgId:forwarder}});
   const assigned=await saveJobOperationDetails(db,forwarder,admin.id,job.id,{
    requestId:randomUUID(),version:current.version,fields:{stagePartners:{pickup:pickupPartner.id}}
@@ -77,6 +79,12 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   assert.deepEqual((await readShippingRequest(db,customerOrg,employee,job.id)).routeStops,[]);
   assert.deepEqual(customerView.confirmedHandover,handover);assert.deepEqual(customerView.request.data.workScope,input.data.workScope);
   assert.equal(customerView.data,undefined);assert.equal(customerView.events,undefined);assert.equal(customerView.shared,null);assert.equal(customerView.request.data.cargo,'Updated garments');
+  const latest=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',sent.id))[0];
+  await saveJobOperationDetails(db,forwarder,admin.id,job.id,{requestId:randomUUID(),version:latest.version,fields:{workScope:{...latest.data.workScope,stops:[]}}});
+  const unified=await readShippingRequest(db,customerOrg,employee,job.id);
+  assert.equal(unified.scopeChanged,true);assert.deepEqual(unified.current.data.workScope.stops,[]);
+  assert.deepEqual(unified.request,requested.request);assert.equal(unified.shared,null);
+  assert.equal((await listShippingRequests(db,customerOrg,employee)).find(row=>row.id===job.id).scopeChanged,true);
   job=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',sent.id))[0];
   await actOnShippingRequest(db,forwarder,admin.id,job.id,{action:'PUBLISH',version:job.version});
   const shared=await readShippingRequest(db,customerOrg,employee,job.id);

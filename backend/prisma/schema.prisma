@@ -105,6 +105,7 @@ model FreightTransportTask {
  status String @default("PLANNED")
 }
 model FreightJob {
+ partyReferences FreightJobPartyReference[]
  originPortCode String?
  destinationPortCode String?
  originPort ShippingPort? @relation("FreightOriginPort",fields:[originPortCode],references:[code],onDelete:Restrict,map:"FreightJob_origin_port_fkey")
@@ -524,6 +525,7 @@ model PartnerContact {
 }
 
 model Organization {
+ freightPartyReferences FreightJobPartyReference[] @relation("FreightPartyEntity")
   feedbackAutomation EmployeeFeedbackAutomation?
   feedbackRules EmployeeFeedbackRule[]
   feedbackDrafts EmployeeFeedbackDraft[]
@@ -4283,4 +4285,15 @@ model InvoiceCashScheduleEvent {
  invoice Invoice? @relation(fields:[invoiceId,orgId],references:[id,sellerOrgId],onDelete:Restrict)
  @@unique([sourceId,revision])
  @@index([invoiceId,orgId])
+}
+
+model FreightJobPartyReference {
+ jobId String
+ orgId Int
+ role String
+ entityId Int
+ job FreightJob @relation(fields:[jobId,orgId],references:[id,orgId],onDelete:Cascade)
+ entity Organization @relation("FreightPartyEntity",fields:[entityId],references:[id],onDelete:Restrict,map:"FreightJobPartyReference_entity_fkey")
+ @@id([jobId,role])
+ @@index([entityId])
 }

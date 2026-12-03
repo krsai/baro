@@ -37,6 +37,7 @@ export function prepareSharedJob(before:any,next:any,source:'WORK'|'SR'='WORK'){
   }
   if(source==='WORK'&&!equal(old[role],now[role]))updatePartyAddress(data,role);
  }
+ if(source==='SR'&&Object.hasOwn(working,'routeStops')&&!equal(before.data?.workScope,data.workScope)&&data.workScope)working.routeStops=copy(data.workScope.stops??[]);
  if(Object.keys(working).length)data.workDetails=working;
  const request=copy(before.requestSnapshot);
  if(request&&(before.requestCreatedByOrgId??before.orgId)===before.orgId){

@@ -96,7 +96,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
    if(data[role+'Party'].isShippingGeneralCustomer)fail('FREIGHT_PARTY_SCOPE',403);
    const document=d[role+'Party'];
    if(document!=null){if(typeof document!=='object'||Array.isArray(document))fail('FREIGHT_INVALID_INPUT');
-    for(const field of ['address','contactName','phone','email'])if(document[field]!==undefined)data[role+'Party'][field]=optional(document[field],field==='address'?1000:320);
+    for(const field of ['address'])if(document[field]!==undefined)data[role+'Party'][field]=optional(document[field],field==='address'?1000:320);
    }}else if(d[role+'Party']!=null){
    const document=d[role+'Party'];if(typeof document!=='object'||Array.isArray(document))fail('FREIGHT_INVALID_INPUT');
    data[role+'Party']={};for(const field of ['name','address','contactName','phone','email'])data[role+'Party'][field]=optional(document[field],field==='address'?1000:field==='name'?200:320);

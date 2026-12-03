@@ -17,7 +17,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-work-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS'])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only'))?['standard','compact']:[null]){
+ for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS'])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only'))?['standard','compact']:[null]){
   if(process.argv.includes('--inline-smoke')&&(lang!=='ko'||width!==1440))continue;
   if((process.argv.includes('--info-layout-only')||process.argv.includes('--numeric-only')||process.argv.includes('--close-ui-only')||process.argv.includes('--empty-bl-only')||process.argv.includes('--inline-bl-only')||process.argv.includes('--multi-bl-only'))&&mode!=='FCL')continue;
   if(process.argv.includes('--shared-sr-only')&&mode!=='FCL')continue;
@@ -43,7 +43,8 @@ try{
   const requestedStops=[{id:'stop-packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'},{id:'stop-cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Incheon CFS'}];
   const pickupPartner={id:13,code:'PICKUP-KR',name:'Korean Pickup Forwarder'};
   if(process.argv.includes('--route-stops-only')){
-   job.data.origin='';
+   job.data.origin='Origin Address';
+   job.data.shipperParty={name:'SENDER',address:'Sender Address',contactName:'OLD UPPERCASE'};job.partyContacts={shipper:{name:'SENDER',contactName:'Jeong Dongwon',contactPhone:'0123456789',email:''}};
    job.data.workScope.stops=structuredClone(requestedStops);
    job.requestSnapshot={mode:job.mode,data:{...structuredClone(job.data),incoterms:'FOB',incotermsPlace:'Busan'}};
    job.data.incotermsPlace='Incheon';
@@ -64,7 +65,7 @@ try{
     const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,number:body.kind==='HOUSE'&&!body.number?'DEXL2611001':body.number,houseNumberManaged:body.kind==='HOUSE',orgId:7,jobId:job.id,version:(body.version||0)+1};job.bills=job.bills.filter(row=>row.id!==body.id).concat(json);
    }
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[json];}
-   else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,...details}=body.fields;if(stagePartners)job.stagePartners=stagePartners;job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
+   else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,...details}=body.fields;if(details.workScope){job.data.workScope=details.workScope;job.data.workDetails={...job.data.workDetails,routeStops:details.workScope.stops||[]};}if(stagePartners)job.stagePartners=stagePartners;job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
    else throw Error('Unexpected freight API '+key);return route.fulfill({headers,json});});
   await page.route('**/shipping-requests/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/shipping-requests/')[1];let json;
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
@@ -84,59 +85,26 @@ try{
   }
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--route-stops-only')){
-   const editor=form.locator('[data-confirmed-route-stops]');
-   const carriage=form.locator('[data-shipping-work-route] > [data-main-carriage=SEA]');
-   await carriage.waitFor();
-   assert.equal(await carriage.locator('[data-settlement-scope=INCLUDED]').count(),1);
-   assert.equal(await carriage.locator('[data-freight-payer=SELLER]').count(),1);
-   assert.match(await carriage.locator('[data-freight-payer]').innerText(),/CIF Incheon/);
-   assert.equal(await carriage.locator('[data-internal-settlement=EXCLUDED]').count(),1);
-   const originalDiagram=form.getByTestId('freight-route-scope');
-   const requestDisclosure=originalDiagram.locator('xpath=ancestor::details[1]/summary');
-   assert.equal(await originalDiagram.isVisible(),false);
-   await requestDisclosure.click();
-   assert.equal(await originalDiagram.locator('[data-freight-payer=BUYER]').count(),1);
-   assert.match(await originalDiagram.locator('[data-freight-payer]').innerText(),/FOB Busan/);
-   assert.equal(await originalDiagram.locator('[data-internal-settlement]').count(),0);
-   await requestDisclosure.click();
-   const save=async()=>{
-    const button=page.locator('button[form=shipping-operation-job1]');
-    await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
-    await page.waitForFunction(()=>document.querySelector('button[form=shipping-operation-job1]')?.disabled);
-   };
-   assert.equal(await editor.locator('[data-stop-id]').count(),2);
-   const actualPickup=form.locator('[data-actual-pickup]');
-   const customerArranged={ko:'고객 수배',en:'Customer-arranged',vi:'Khách thu xếp'}[lang];
-   assert.ok((await actualPickup.innerText()).includes(requestedStops[0].place));
-   assert.ok((await actualPickup.innerText()).includes(customerArranged));
-   const partnerInput=form.locator('[data-stage-partner="pickup"] input');
-   await partnerInput.fill(pickupPartner.code);
-   await partnerInput.press('Enter');
-   await save();
-   assert.deepEqual(writes.at(-1).fields,{stagePartners:{pickup:pickupPartner.id}});
-   await page.reload({waitUntil:'domcontentloaded'});
-   await actualPickup.waitFor();
-   assert.ok((await partnerInput.inputValue()).includes(pickupPartner.name));
-   assert.deepEqual(job.data.workScope.stops,requestedStops);
-   assert.equal(job.data.origin,'');
-   await editor.locator('[data-stop-id="stop-packing"] [data-remove-stop]').click();
-   assert.equal(writes.length,1);
-   await save();assert.deepEqual(writes.at(-1).fields,{routeStops:[requestedStops[1]]});
-   await page.reload({waitUntil:'domcontentloaded'});await editor.locator('[data-stop-id="stop-cfs"]').waitFor();
-   assert.equal(await editor.locator('[data-stop-id]').count(),1);
-   await editor.locator('[data-stop-id="stop-cfs"] [data-remove-stop]').click();await save();
-   assert.deepEqual(writes.at(-1).fields,{routeStops:[]});assert.deepEqual(job.data.workScope.stops,requestedStops);
-   await page.reload({waitUntil:'domcontentloaded'});await editor.waitFor();
-   assert.equal(await editor.locator('[data-stop-id]').count(),0);
-   assert.equal(await actualPickup.count(),0);
-   job.data.workDetails={confirmedHandover:{origin:{kind:'CFS',place:'Incheon confirmed depot'}}};
-   await page.reload({waitUntil:'domcontentloaded'});
-   assert.ok((await actualPickup.innerText()).includes('Incheon confirmed depot'));
-   assert.equal(await carriage.locator('[data-settlement-scope=UNCONFIRMED]').count(),1);
-   assert.equal((await actualPickup.innerText()).includes(requestedStops[0].place),false);
-   assert.equal((await actualPickup.innerText()).includes(customerArranged),false);
-   assert.equal(writes.length,3);assert.equal(chargeWrites.length,0);assert.deepEqual(errors,[]);
-   console.log('PASS customer delivery to packing center, pickup partner, confirmed override and explicit removal',lang,width);await page.close();continue;
+   const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
+   assert.equal(await scope.locator('xpath=ancestor::details').count(),0);
+   assert.equal(await form.locator('[data-confirmed-route-stops],[data-confirmed-handover]').count(),0);
+   assert.equal(await form.locator('[data-shipping-route-step],[data-carriage-step]').count(),5);
+   const carriage=form.locator('[data-carriage-step]');assert.equal(await carriage.locator('[name=vessel]').count(),1);assert.equal(await carriage.locator('[name=voyageNumber]').count(),1);
+   assert.equal(await form.locator('[data-shipping-work-side] [data-stage-partner],[data-shipping-work-side] [name=vessel]').count(),0);
+   assert.ok((await form.locator('[data-shipping-work-parties]').innerText()).includes('Jeong Dongwon / 0123456789'));assert.equal(await form.locator('[data-shipping-work-parties] [name=shipper]').count(),0);
+   assert.equal(await form.locator('[data-stage-partner]').count(),7);
+   const partnerInput=form.locator('[data-shipping-route-step=ORIGIN_DOOR] [data-stage-partner=pickup] input');
+   await partnerInput.fill('PICKUP-KR');await partnerInput.press('Enter');
+   await carriage.locator('[name=vessel]').fill('New Vessel');await carriage.locator('[name=voyageNumber]').fill('V2');
+   if(width===390)await scope.locator('[data-stop-id="stop-packing"] [data-remove-stop]').tap();else await scope.locator('[data-stop-id="stop-packing"] [data-remove-stop]').click();
+   const button=page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true});
+   await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
+   await page.waitForFunction(()=>document.querySelector('.app-page-header button')?.disabled);
+   assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
+   assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
+   await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');
+   assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   console.log('PASS unified route, inline partners, vessel, live FK contact and explicit save',lang,width,theme);await page.close();continue;
   }
   if(process.argv.includes('--multi-bl-only')){
    const flow=billWorkflowText[lang];

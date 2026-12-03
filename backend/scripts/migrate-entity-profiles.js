@@ -26,6 +26,7 @@ versions.push('20261130050000_unused_record_deletion');
 versions.push('20261130060000_order_shipment_dimensions');
 versions.push('20261202010000_order_shipping_targets');
 versions.push('20261202020000_shipping_port_audit_ownership');
+versions.push('20261203010000_shipping_party_references');
 versions.push('20261202030000_inventory_variant_audit_ownership');
 versions.push('20261202040000_opening_cash_schedule');
 versions.push('20261202050000_invoice_cash_schedule');

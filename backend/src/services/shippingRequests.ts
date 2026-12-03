@@ -1,3 +1,4 @@
+import {shippingPartyContacts} from './shippingPartyContacts';
 import {confirmedHandover} from './confirmedHandover';
 import {assertShippingIncoterms} from './shippingIncoterms';
 import {hasNamedOriginPickup,inheritRouteStops,parseRouteStops} from './shippingRouteStops';
@@ -37,7 +38,7 @@ const requestFields=(input:any)=>{
  if(!value.data.workScope)fail('TRANSPORT_REQUIRED');
  return value;
 };
-const projection=(row:any)=>({id:row.id,number:row.number,ownerOrgId:row.orgId,requestCreatedByOrgId:row.requestCreatedByOrgId,company:row.company,receiptStatus:row.receiptStatus,version:row.version,updatedAt:row.updatedAt,createdAt:row.createdAt,request:row.requestSnapshot?transportSnapshot(row.requestSnapshot):null,shared:row.sharedSnapshot?transportSnapshot(row.sharedSnapshot):null});
+const projection=(row:any)=>({id:row.id,number:row.number,ownerOrgId:row.orgId,requestCreatedByOrgId:row.requestCreatedByOrgId,company:row.company,receiptStatus:row.receiptStatus,version:row.version,updatedAt:row.updatedAt,createdAt:row.createdAt,request:row.requestSnapshot?transportSnapshot(row.requestSnapshot):null,scopeChanged:Boolean(row.scopeChangedAt||row.data?.routeScopeChangedAt),shared:row.sharedSnapshot?transportSnapshot(row.sharedSnapshot):null});
 async function memberJob(tx:any,orgId:number,id:string,lock=false){
  const row=(await tx.$queryRawUnsafe(`SELECT j.*,o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE j.id=$1 AND (j."orgId"=$2 OR j."requesterOrgId"=$2)${lock?' FOR UPDATE OF j':''}`,id,orgId))[0];
  if(!row)fail('SHIPPING_NOT_FOUND',404);return row;
@@ -45,7 +46,7 @@ async function memberJob(tx:any,orgId:number,id:string,lock=false){
 export async function listShippingRequests(db:any,orgId:number,actorId:number){
  const org=await actor(db,orgId,actorId);
  if(org.type==='SERVICE')return db.$queryRawUnsafe('SELECT j.* FROM "FreightJob" j WHERE j."orgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
- const rows=await db.$queryRawUnsafe('SELECT j.id,j.number,j."orgId",j."requestCreatedByOrgId",j."receiptStatus",j.version,j."updatedAt",j."createdAt",j."requestSnapshot",j."sharedSnapshot",o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE j."requesterOrgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
+ const rows=await db.$queryRawUnsafe('SELECT j.id,j.number,j."orgId",j."requestCreatedByOrgId",j."receiptStatus",j.version,j."updatedAt",j."createdAt",j."requestSnapshot",j."sharedSnapshot",j.data->>\'routeScopeChangedAt\' AS "scopeChangedAt",o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE j."requesterOrgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
  return rows.map(projection);
 }
 export async function lookupShippingParties(db:any,orgId:number,actorId:number,input:any){
@@ -66,10 +67,11 @@ export async function listShippingRequesters(db:any,orgId:number,actorId:number)
 }
 export async function readShippingRequest(db:any,orgId:number,actorId:number,id:string){
  await actor(db,orgId,actorId);const row=await memberJob(db,orgId,id);
- if(row.orgId===orgId)return {...row,events:await db.$queryRawUnsafe('SELECT version,action,"actorOrgId","actorId","createdAt" FROM "ShippingRequestEvent" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY version',id,orgId)};
+ if(row.orgId===orgId)return {...row,partyContacts:await shippingPartyContacts(db,row.orgId,id),events:await db.$queryRawUnsafe('SELECT version,action,"actorOrgId","actorId","createdAt" FROM "ShippingRequestEvent" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY version',id,orgId)};
  const routeStops=row.data?.workDetails?.routeStops;
  const confirmedRoute=routeStops===undefined?{}:{routeStops:parseRouteStops(routeStops),routeStopsMode:row.mode,routeStopsService:row.service};
- return {...projection(row),...confirmedRoute,confirmedHandover:confirmedHandover(row.data?.workDetails?.confirmedHandover||{}),documents:await db.$queryRawUnsafe('SELECT id,snapshot,"createdAt" FROM "ShippingDocumentShare" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY "createdAt",id',id,row.orgId)};
+ const current=transportSnapshot({mode:row.mode,status:row.status,data:{...row.data,...row.data?.workDetails,workScope:row.data.workScope?{...row.data.workScope,stops:row.data.workDetails?.routeStops??row.data.workScope.stops}:undefined}});
+ return {...projection(row),current,scopeChanged:Boolean(row.data?.routeScopeChangedAt)||!isDeepStrictEqual(current.data.workScope,row.requestSnapshot?.data?.workScope),partyContacts:await shippingPartyContacts(db,row.orgId,id),...confirmedRoute,confirmedHandover:confirmedHandover(row.data?.workDetails?.confirmedHandover||{}),documents:await db.$queryRawUnsafe('SELECT id,snapshot,"createdAt" FROM "ShippingDocumentShare" WHERE "jobId"=$1 AND "orgId"=$2 ORDER BY "createdAt",id',id,row.orgId)};
 }
 export async function shareShippingDocument(db:any,orgId:number,actorId:number,id:string,input:any){
  if(typeof input.documentId!=='string'||Object.keys(input).some(key=>key!=='documentId'))fail('SHIPPING_INVALID');

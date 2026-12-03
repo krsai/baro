@@ -21,10 +21,10 @@ export async function searchShippingCompanies(db:any,orgId:number,query:string){
  return rows.map(dto);
 }
 export async function recentShippingParties(db:any,orgId:number,customerId:number){
- const rows=await db.$queryRawUnsafe(`SELECT DISTINCT ON (p.id) p.id,p.name,p."nameKo",p."nameVi",p.country,p."businessNumber",j.data->(r.role||'Party') AS snapshot
- FROM "FreightJob" j CROSS JOIN (VALUES ('shipper'),('consignee'),('notify')) r(role)
- JOIN "Organization" p ON p.id::text=j.data->>(r.role||'Id')
+ const rows=await db.$queryRawUnsafe(`SELECT DISTINCT ON (p.id) p.id,p.name,p."nameKo",p."nameVi",p.country,p."businessNumber",p.address,p.representative AS "contactName",p.phone,p.email,j.data->(r.role||'Party') AS snapshot
+ FROM "FreightJob" j JOIN "FreightJobPartyReference" r ON r."jobId"=j.id AND r."orgId"=j."orgId"
+ JOIN "Organization" p ON p.id=r."entityId"
  WHERE j."orgId"=$1 AND j."customerId"=$2 AND p."isActive" AND p.id<>$1 AND p.id<>$2
  ORDER BY p.id,j."updatedAt" DESC,j.id DESC LIMIT 100`,orgId,customerId);
- return rows.map((row:any)=>({...dto({...row,...Object.fromEntries(['name','country','address','contactName','phone','email'].filter(key=>typeof row.snapshot?.[key]==='string').map(key=>[key,row.snapshot[key]]))}),recentShippingParty:true}));
+ return rows.map((row:any)=>({...dto({...row,...Object.fromEntries(['address'].filter(key=>typeof row.snapshot?.[key]==='string').map(key=>[key,row.snapshot[key]]))}),recentShippingParty:true}));
 }

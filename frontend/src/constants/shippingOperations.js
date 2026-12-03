@@ -5,6 +5,12 @@ export const shippingOperationText={
  vi:{title:shippingNames.vi.details,overview:"Thông tin vận chuyển",schedule:'Phụ Trách & Lịch Trình',assignee:"Người phụ trách vận chuyển",vessel:'Tên Tàu',voyage:'Chuyến Tàu',flight:'Chuyến Bay',flightNumber:'Số Hiệu Chuyến Bay',etd:'Ngày Đi Dự Kiến',eta:'Ngày Đến Dự Kiến',customer:'Khách Hàng',route:'Tuyến Vận Chuyển',cargo:'Hàng Hóa',parties:'Các Bên Vận Chuyển',shipper:'SHPR',consignee:'CNEE',notify:'NOTIFY',request:'Xem Yêu Cầu',received:'Thông Tin Tiếp Nhận',documents:'Chứng Từ Liên Kết',progress:'Tiến Độ',charges:'Nháp Chi Phí',save:'Lưu',retry:'Thử Lại Cùng Yêu Cầu',failed:'Không Thể Lưu. Kiểm Tra Dữ Liệu Và Phiên Bản.',conflict:'Dữ Liệu Đã Thay Đổi. Nội Dung Nhập Được Giữ Lại. Kiểm Tra Bản Mới Nhất.',saved:'Đã Lưu.',close:'Đóng'}
 };
 Object.assign(shippingOperationText.ko,{viewWaybill:shippingNames.ko.details});
+Object.assign(shippingOperationText.ko,{ownCompany:'당사 자체 진행',routeChanged:'운송상세에서 업무 범위가 변경되었습니다.'});
+Object.assign(shippingOperationText.en,{ownCompany:'Handled by our company',routeChanged:'The service scope was updated in Shipment Details.'});
+Object.assign(shippingOperationText.vi,{ownCompany:'Công ty chúng tôi thực hiện',routeChanged:'Phạm vi công việc đã được cập nhật trong chi tiết vận chuyển.'});
+Object.assign(shippingOperationText.ko,{scopeUpdated:'업무 범위 변경'});
+Object.assign(shippingOperationText.en,{scopeUpdated:'Service scope updated'});
+Object.assign(shippingOperationText.vi,{scopeUpdated:'Đã cập nhật phạm vi công việc'});
 Object.assign(shippingOperationText.en,{viewWaybill:shippingNames.en.details});
 Object.assign(shippingOperationText.vi,{viewWaybill:shippingNames.vi.details});
 

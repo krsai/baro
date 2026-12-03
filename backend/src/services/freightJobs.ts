@@ -1,3 +1,4 @@
+import {shippingPartyContacts} from './shippingPartyContacts';
 import {jobStagePartners} from './jobStagePartners';
 import {syncJobFromBill} from './shippingSharedData';
 import {billPortLabels} from './billPortLabels';
@@ -21,7 +22,7 @@ export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
  const bills=await linkedJobBills(db,orgId,id);
  const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY "createdAt" DESC,id',orgId,id);
  const assignee=Number.isSafeInteger(row.data?.assigneeId)?await db.employee.findFirst({where:{id:row.data.assigneeId,orgId},select:{id:true,name:true,employeeNo:true}}):null;
- return {...row,stagePartners:await jobStagePartners(db,orgId,id),bills,documents,assignee,billPorts:await billPortLabels(db,row)};
+ return {...row,scopeChanged:Boolean(row.data?.routeScopeChangedAt),partyContacts:await shippingPartyContacts(db,orgId,id),stagePartners:await jobStagePartners(db,orgId,id),bills,documents,assignee,billPorts:await billPortLabels(db,row)};
 }
 export async function jobOptions(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
