@@ -16,9 +16,12 @@ try{
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const screen of (process.env.SERVICE_SCREENS?.split(',')||['dashboard','workplace','attendance','expense','registration','employees','salary'])){
   console.log('Checking SERVICE',lang,width,screen);
   const page=await browser.newPage({viewport:{width,height:950}}),errors=[],requests=[],writes=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});const t=COPY[lang];
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import{getDefaultRoleAccessPolicy}from'/src/utils/roleAccessPolicyCore.mjs';const user={email:'krsailer82@gmail.com',id:'private-admin'},p={entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN',orgId:2,employeeName:'정동원',email:user.email,accessPolicy:getDefaultRoleAccessPolicy()};export const useAuth=()=>({user,isAuthenticated:true,activeProfile:p,accessProfile:p,activeOrgId:2,activeOrgType:'SERVICE',activeOrgRole:'ADMIN',activeFactoryId:20,updateActiveProfile:()=>{},workspaces:[],canCreateCompany:true,selectWorkspace:()=>{},reloadWorkspaces:()=>{},loading:false});`}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}',setLanguageCode:()=>{}});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:()=>{},showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},clearTabChanged:()=>{},markTabChanged:()=>{}};export const useAppActions=()=>actions;'}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from'/node_modules/.vite/deps/react.js';const {useSyncExternalStore}=React;import{getDefaultRoleAccessPolicy}from'/src/utils/roleAccessPolicyCore.mjs';const user={email:'krsailer82@gmail.com',id:'private-admin'},p={entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN',orgId:2,employeeName:'정동원',email:user.email,accessPolicy:getDefaultRoleAccessPolicy()};let profile={...p,employeeId:20};
+    const subscribe=notify=>{window.addEventListener('dashboard-profile',notify);return()=>window.removeEventListener('dashboard-profile',notify);};
+    window.switchCompany=next=>{profile={...p,...next};window.dispatchEvent(new Event('dashboard-profile'));};
+    export const useAuth=()=>{const current=useSyncExternalStore(subscribe,()=>profile);return {user,isAuthenticated:true,activeProfile:current,accessProfile:current,activeOrgId:current.orgId,activeOrgType:current.orgType,activeOrgRole:current.orgRole,activeFactoryId:20,updateActiveProfile:()=>{},workspaces:[],canCreateCompany:true,selectWorkspace:()=>{},reloadWorkspaces:()=>{},loading:false};};`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'${lang}',setLanguageCode:()=>{}});`}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:()=>{},showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},clearTabChanged:()=>{},markTabChanged:()=>{}};export const AppActionsScope=({children})=>children;export const useOptionalAppActions=()=>actions;export const useAppState=()=>({});export const useAppActions=()=>actions;'}));
   await page.route('**/src/context/ManagementPeriodContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useManagementPeriod=()=>({startDate:'2026-11-01',loading:false,factories:[{id:20,startDate:'2026-11-01'}]});"}));
   await page.route('**/src/context/RequestScopeContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useRequestScopeContext=()=>({active:true,scopeId:'/test'});export const RequestScopeBoundary=({children})=>children;"}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},workplace={id:20,orgId:2,name:'DEX LOGIS',factoryCode:'HQ',managementStartDate:'2026-11-01'};
@@ -28,10 +31,36 @@ try{
   for(const [endpoint,json] of Object.entries(endpoints))await page.route(`**/${endpoint}{,?*}`,r=>{requests.push(endpoint);return r.fulfill({headers,json});});
   await page.route('**/factories?*',r=>{requests.push('factories');if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='POST')writes.push(r.request().postDataJSON());return r.fulfill({headers,json:r.request().method()==='POST'?workplace:[workplace]});});
   await page.route('**/auth/workspaces',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});writes.push(r.request().postDataJSON());return r.fulfill({headers,json:{id:2}});});
-  page.on('request',r=>{if(/\/(orders|assignment-plans|work-logs|production-summary)(\?|$)/.test(r.url()))requests.push('PRODUCTION');});
+  page.on('request',r=>{if(/\/(orders|assignment-plans|work-logs|production-summary)(\?|$)/.test(r.url()))requests.push('PRODUCTION:'+new URL(r.url()).searchParams.get('orgId'));});
+  let releasePolicy;
+  const delayedRead=Promise.withResolvers();
+  if(screen==='dashboard'){
+    await page.route(/\/dashboard\/widget-policy\?/,async route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+      assert.equal(route.request().method(),'GET');
+      const org=new URL(route.request().url()).searchParams.get('orgId');
+      const allowed=org==='2'?['notifications','approvals']:['work-requests'];
+      if(org==='3'){
+        const wait=new Promise(resolve=>{releasePolicy=resolve;});
+        delayedRead.resolve();
+        await wait;
+      }
+      await route.fulfill({headers,json:{revision:1,allowed,roles:Object.fromEntries(allowed.map(id=>[id,['ADMIN']]))}}).catch(()=>{});
+    });
+  }
   await page.clock.install({time:new Date('2026-11-01T12:00:00+07:00')});
   await page.goto(`http://127.0.0.1:${port}/service-company-acceptance.html?`+new URLSearchParams({screen,lang}));
-  if(screen==='dashboard'){await page.getByTestId('approval-dashboard').waitFor();assert.equal(await page.getByTestId('ledger-changes-dashboard').count(),0);assert.ok(!requests.includes('bank-ledger/changes'));}
+  if(screen==='dashboard'){await page.getByTestId('approval-dashboard').waitFor();assert.equal(await page.getByTestId('ledger-changes-dashboard').count(),0);assert.ok(!requests.includes('bank-ledger/changes'));
+    assert.ok(!requests.some(item=>item.startsWith('PRODUCTION:')&&item!=='PRODUCTION:3'));
+    await page.getByRole('button',{name:({ko:'위젯 선택',en:'Select widgets',vi:'Chọn tiện ích'})[lang],exact:true}).click();
+    await page.evaluate(()=>window.switchCompany({orgId:3,employeeId:30,orgType:'MANUFACTURER'}));
+    await Promise.race([delayedRead.promise,page.waitForTimeout(5000).then(()=>{throw Error('Missing manufacturer policy read');})]);
+    await page.evaluate(()=>window.switchCompany({orgId:2,employeeId:20}));
+    releasePolicy();
+    await page.getByTestId('approval-dashboard').waitFor();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    assert.equal(await page.locator('[data-dashboard-widget="work-requests"]').count(),0);
+  }
   if(screen==='workplace'){
    await page.getByText('DEX LOGIS',{exact:true}).waitFor();await page.getByRole('button',{name:t.add,exact:true}).click();const dialog=page.getByRole('dialog');
    await dialog.getByLabel(t.name,{exact:false}).fill('DEX Office');await dialog.getByLabel(t.code,{exact:false}).fill('DN');await dialog.getByLabel(t.start,{exact:false}).fill('2026-11-01');await dialog.getByRole('button',{name:t.save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes[0].managementStartDate,'2026-11-01');assert.ok(!('wagePerSecond' in writes[0]));
@@ -53,7 +82,7 @@ try{
    await dialog.getByRole('combobox',{name:t.template,exact:true}).click();await page.getByRole('option',{name:'BARO GARMENT',exact:true}).click();await dialog.getByRole('button',{name:t.create,exact:true}).click();await dialog.waitFor({state:'hidden'});
    assert.equal(writes[0].name,'DEX LOGIS');assert.equal(writes[0].adminName,'정동원');assert.equal(writes[0].managementStartDate,'2026-11-01');assert.equal(writes[0].templateOrgId,1);assert.equal(writes[0].country,'VN');assert.equal(writes[0].currencyCode,'VND');
   }
-  assert.ok(!requests.includes('PRODUCTION'),screen+' must not fetch manufacturing data');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,screen+' overflow');assert.deepEqual(errors,[]);await page.close();
+  assert.ok(!requests.some(item=>item.startsWith('PRODUCTION:')&&item!=='PRODUCTION:3'),screen+' must not fetch manufacturing data');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,screen+' overflow');assert.deepEqual(errors,[]);await page.close();
  }
  console.log('SERVICE company ko/en/vi desktop/mobile: dashboard, workplace registration, attendance exclusion, expense loading without production reads, and DEX first-admin registration passed.');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

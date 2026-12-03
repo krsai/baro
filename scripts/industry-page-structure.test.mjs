@@ -30,7 +30,6 @@ test('industry page replacements stay in the reviewed inventory; shipping uses o
  scan('frontend/src');
  assert.deepEqual(replacements.sort(),[
   'frontend/src/pages/App/ShippingRequests.jsx: FreightJobs / CustomerRequests',
-  'frontend/src/pages/App/WorkspaceDashboard.jsx: ServiceDashboard / WorkspaceDashboard',
   'frontend/src/pages/App/organization/OrganizationBoard.jsx: WorkplaceBoard / FactoryBoard',
   'frontend/src/router.jsx: BrandSewingWorkspace',
   'frontend/src/router.jsx: LogisticsStatusBoard',

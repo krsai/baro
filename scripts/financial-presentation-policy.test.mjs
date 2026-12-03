@@ -81,5 +81,5 @@ test('dashboard originals and full pages resolve to the same financial route own
   assertUses(hub,dashboard);
   for(const owner of [page('TransactionRequestEntry'),page('BankLedgerEntry'),page('invoice/GeneralInvoiceEditor'),page('invoice/InvoiceEditor')])assert.ok(![...load(hub).imports.values()].includes(owner),`${path.relative(root,hub)} opens originals through DashboardDocumentDialog instead of a local editor`);
  }
- assertUses(page('ServiceDashboard'),component('AccountingAlerts'));
+ assertUses(page('WorkspaceDashboard'),component('AccountingAlerts'));
 });

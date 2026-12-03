@@ -1,8 +1,7 @@
 import InventoryBalanceAlerts from '../../components/InventoryBalanceAlerts';
 import {inventoryBalanceText} from '../../constants/inventoryBalanceAlerts';
-import {canShowAccountingAlerts,canShowApprovals,canShowInventoryAlerts} from '../../utils/dashboardAccess.mjs';
+import {canShowApprovals,canShowInventoryAlerts} from '../../utils/dashboardAccess.mjs';
 import AccountingAlerts from '../../components/AccountingAlerts';
-import {accountingAlertOptions} from '../../constants/accountingAlerts';
 import WorkRequestsCard from '../../components/WorkRequestsCard';
 import DashboardAlertsCard from '../../components/DashboardAlertsCard';
 import {dashboardAlertText} from '../../constants/dashboardAlerts';
@@ -11,7 +10,7 @@ import DashboardRecipientSettings from '../../components/DashboardRecipientSetti
 import useAccountingAlertVisibility from '../../hooks/useAccountingAlertVisibility';
 import {dashboardRole} from '../../utils/dashboardAccess.mjs';
 import ProductionExcessCard from '../../components/ProductionExcessCard';
-import ServiceDashboard from './ServiceDashboard';
+import {workRequestText} from '../../constants/dashboardWorkRequests';
 import ApprovalDashboardCard from '../../components/ApprovalDashboardCard';
 import QuantityReviewDrawer from '../../components/QuantityReviewDrawer';
 import { ORDER_WORKFLOW_KEYS, getOrderWorkflowLabel } from '../../constants/orderWorkflow.mjs';
@@ -567,6 +566,7 @@ const WorkspaceDashboard = () => {
     devProfile,
     accessProfile,
     activeOrgId,
+    activeOrgRole,
     activeProfile,
   } = useAuth();
   const [queryError, setQueryError] = useState(false);
@@ -578,8 +578,8 @@ const WorkspaceDashboard = () => {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [recordAlert, setRecordAlert] = useState(null);
   const [notificationDocument,setNotificationDocument]=useState(null);
-  useEffect(()=>setNotificationDocument(null),[activeOrgId]);
-  useEffect(() => { setRecordAlert(null); }, [activeOrgId]);
+  const summaryScope = React.useRef(null);
+  const isService = activeProfile?.orgType === 'SERVICE';
   const isSystemProfile = activeProfile?.entryType === 'SYSTEM';
 
   const authState = useMemo(
@@ -588,9 +588,11 @@ const WorkspaceDashboard = () => {
       devBypass,
       devProfile,
       accessProfile,
+      activeOrgId,
+      activeOrgRole,
       activeProfile,
     }),
-    [accessProfile, activeProfile, devBypass, devProfile, isAuthenticated]
+    [accessProfile, activeOrgId, activeOrgRole, activeProfile, devBypass, devProfile, isAuthenticated]
   );
   const canViewEmployee = canAccessPath('/employee', authState);
   const canViewCustomer = canAccessPath('/customer', authState);
@@ -695,21 +697,22 @@ const WorkspaceDashboard = () => {
 
   useEffect(() => {
     const cancelledRef = { current: false };
-    void loadSummaryData({ cancelledRef });
+    summaryScope.current = cancelledRef;
+    if (!isService) void loadSummaryData({ cancelledRef });
     return () => {
       cancelledRef.current = true;
     };
-  }, [loadSummaryData]);
+  }, [loadSummaryData,isService]);
 
   useWorkspaceRefreshOnEvent({
-    orgId: activeOrgId,
+    orgId: isService ? null : activeOrgId,
     topics: [WORKSPACE_DATA_TOPICS.ORDERS, WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD, WORKSPACE_DATA_TOPICS.PAYROLL_SOURCES],
     isActive: !isSystemProfile,
-    onRefresh: () => loadSummaryData({ forceRefresh: true }),
+    onRefresh: () => loadSummaryData({ forceRefresh: true, cancelledRef: summaryScope.current }),
   });
 
   useEffect(() => {
-    if (!activeOrgId || isSystemProfile) return undefined;
+    if (!activeOrgId || isSystemProfile || isService) return undefined;
     return subscribeOrderModificationLockChanged((detail) => {
       const eventOrgId = Number(detail?.orgId);
       const currentOrgId = Number(activeOrgId);
@@ -722,26 +725,26 @@ const WorkspaceDashboard = () => {
       ) {
         return;
       }
-      void loadSummaryData({ forceRefresh: true });
+      void loadSummaryData({ forceRefresh: true, cancelledRef: summaryScope.current });
     });
-  }, [activeOrgId, isSystemProfile, loadSummaryData]);
+  }, [activeOrgId, isSystemProfile, isService, loadSummaryData]);
 
   const notificationItems = useMemo(
-    () => buildNotificationItems({ languageCode, isSystemProfile, summaryData, systemSummaryData }).filter((item) => canAccessPath(item.path, authState)),
-    [authState, isSystemProfile, languageCode, summaryData, systemSummaryData]
+    () => isService ? [] : buildNotificationItems({ languageCode, isSystemProfile, summaryData, systemSummaryData }).filter((item) => canAccessPath(item.path, authState)),
+    [authState, isService, isSystemProfile, languageCode, summaryData, systemSummaryData]
   );
 
   const a=dashboardAlertText[languageCode]||dashboardAlertText.en;
   const showInventoryAlerts=!isSystemProfile&&canShowInventoryAlerts(authState);
-  const showProduction=canAccessPath('/work-history',authState);
+  const showProduction=!isService&&canAccessPath('/work-history',authState);
   const alertVisibility=useAccountingAlertVisibility({...authState,activeOrgId});
   const [companyWidget,setCompanyWidget]=useState(null);
   const canManageRecipients=!isSystemProfile&&dashboardRole(authState)==='ADMIN';
   const financeAlerts=!isSystemProfile&&alertVisibility.show;
   const widgets=[
     {id:'notifications',label:a.notifications,content:<DashboardAlertsCard languageCode={languageCode} title={a.notifications} text={a} items={isSystemProfile?notificationItems.map(item=>({...item,text:resolveText(item.label,languageCode)})):[]} onSelect={item=>navigateToPath(item.path)}/>},
-    ...(canManageRecipients?[{id:'suspected-errors',newDefault:true,defaultTag:alertVisibility.showUncoded?'uncoded-ledger-v1':undefined,label:a.suspected,options:[...(showInventoryAlerts?[{id:'negative-stock',label:(inventoryBalanceText[languageCode]||inventoryBalanceText.en).title}]:[]),...(canAccessPath('/assignment',authState)?[{id:'missing-records',label:a.missing}]:[]),...(showProduction?[{id:'production-excess',label:a.excess}]:[])],content:({settings})=><DashboardAlertsCard languageCode={languageCode} title={a.suspected} text={a} loading={summaryLoading} error={queryError} onRetry={()=>setQueryRetry(v=>v+1)} items={notificationItems.filter(item=>!item.recordAlert||settings?.['missing-records']!==false).map(item=>({...item,text:resolveText(item.label,languageCode)}))} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}>{financeAlerts&&<AccountingAlerts key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} settings={settings}/>}{showInventoryAlerts&&settings?.['negative-stock']!==false&&<InventoryBalanceAlerts key={'inventory:'+activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenHistory={canAccessPath('/inventory/movements',authState)}/>}{showProduction&&settings?.['production-excess']!==false?<ProductionExcessCard embedded key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenExpense={canAccessPath('/outsourcing-record',authState)}/>:null}{alertVisibility.showUncoded&&<AccountingAlerts key={'uncoded:'+activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} alertKinds="UNCODED_LEDGER,EXPENSE_PAYMENT_DIFFERENCE" showEmpty={activeProfile?.orgType!=='MANUFACTURER'&&!showInventoryAlerts}/>}</DashboardAlertsCard>}]:[]),
-    ...(!isSystemProfile?[{id:'work-requests',label:a.tasks,newDefault:true,content:<WorkRequestsCard key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode}/>}]:[]),
+    ...(canManageRecipients?[{id:'suspected-errors',newDefault:!isService,defaultTag:alertVisibility.showUncoded?'uncoded-ledger-v1':undefined,label:a.suspected,options:[...(showInventoryAlerts?[{id:'negative-stock',label:(inventoryBalanceText[languageCode]||inventoryBalanceText.en).title}]:[]),...(!isService&&canAccessPath('/assignment',authState)?[{id:'missing-records',label:a.missing}]:[]),...(showProduction?[{id:'production-excess',label:a.excess}]:[])],content:({settings})=><DashboardAlertsCard languageCode={languageCode} title={a.suspected} text={a} loading={summaryLoading} error={queryError} onRetry={()=>setQueryRetry(v=>v+1)} items={notificationItems.filter(item=>!item.recordAlert||settings?.['missing-records']!==false).map(item=>({...item,text:resolveText(item.label,languageCode)}))} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}>{financeAlerts&&<AccountingAlerts key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} settings={settings}/>}{showInventoryAlerts&&settings?.['negative-stock']!==false&&<InventoryBalanceAlerts key={'inventory:'+activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenHistory={canAccessPath('/inventory/movements',authState)}/>}{showProduction&&settings?.['production-excess']!==false?<ProductionExcessCard embedded key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenExpense={canAccessPath('/outsourcing-record',authState)}/>:null}{alertVisibility.showUncoded&&<AccountingAlerts key={'uncoded:'+activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} alertKinds="UNCODED_LEDGER,EXPENSE_PAYMENT_DIFFERENCE" showEmpty={activeProfile?.orgType!=='MANUFACTURER'&&!showInventoryAlerts}/>}</DashboardAlertsCard>}]:[]),
+    ...(!isSystemProfile?[{id:'work-requests',label:isService?(workRequestText[languageCode]||workRequestText.en).title:a.tasks,newDefault:true,content:<WorkRequestsCard key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode}/>}]:[]),
     ...(!isSystemProfile&&canShowApprovals(authState)?[{id:'approvals',label:({ko:'결재 현황',en:'Approvals',vi:'Phê duyệt'})[languageCode]||'Approvals',content:<ApprovalDashboardCard orgId={activeOrgId} role={activeProfile?.orgRole} languageCode={languageCode} onNavigate={navigateToPath}/>}]:[]),
   ];
   return (
@@ -757,4 +760,8 @@ const WorkspaceDashboard = () => {
   );
 };
 
-export default function CompanyDashboard(){const {activeProfile}=useAuth();return activeProfile?.orgType==='SERVICE'?<ServiceDashboard/>:<WorkspaceDashboard/>;}
+export default function CompanyDashboard(){
+  const auth=useAuth(), profile=auth.activeProfile;
+  const scope=JSON.stringify([auth.activeOrgId, auth.user?.id, profile?.employeeId, profile?.entryType, profile?.orgType, dashboardRole(auth)]);
+  return <WorkspaceDashboard key={scope}/>;
+}

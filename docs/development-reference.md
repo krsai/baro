@@ -7,7 +7,7 @@
 | 메뉴/경로 | 현재 구현 | 남은 구조 문제 |
 | --- | --- | --- |
 | 운송 `/shipping` | 고객/포워더 모두 `ShippingListPage`의 검색·9열 표·페이지 이동·작업 버튼을 사용한다. `ShippingRequests`와 `FreightJobs`는 고객 공개 projection/포워더 내부 API와 문서 작업을 담당한다. | 목록 UI 분리를 제거했다. 상대방 열은 고객에게 포워더, 포워더에게 고객이며, 내부 운송상세 버튼은 포워더만 제공한다. 운영 배포/실제 계정 인수는 todo를 따른다. |
-| 대시보드 `/dashboard` | `WorkspaceDashboard`의 진입부가 SERVICE를 `ServiceDashboard`로 교체한다. `DashboardWidgets`와 결재·알림·업무 요청 카드는 공통이지만 위젯 구성·설정·오류 흐름이 별도다. | 하나의 페이지에서 업종별 위젯 제공 정책을 적용하도록 정리할 대상이다. |
+| 대시보드 `/dashboard` | `WorkspaceDashboard`에서 위젯 구성·설정·오류를 관리한다. | 회사·직원·역할이 바뀌면 열린 설정과 원본 화면을 닫는다. 물류에서는 제조 집계와 주문 변경 구독을 시작하지 않는다. |
 | 주문 `/order`, `/order/:orderId` | `router.jsx`의 `SewingBrandPage`가 BRAND를 `BrandSewingWorkspace(mode=orders)`로 교체하고 제조사는 `Order`→`OrderList`를 사용한다. | 브랜드의 수신 주문/검증된 연결과 제조사의 주문 원본·편집을 보존하며 목록·조회 UI 공통화가 필요하다. |
 | 현황판 `/customer-production-report` | 제조사 `CustomerProductionReport`, 브랜드 `BrandSewingWorkspace(mode=progress)`, SERVICE `LogisticsStatusBoard`로 세 갈래다. | 페이지/검색/표 구조가 별도다. 실제 생산 현황과 운송 현황의 열·집계·권한은 서로 다르므로 공통 틀과 업무별 열 제공 정책으로 정리할 대상이다. |
 | 회사 정보 `/business`의 공장/사업장 탭 | `OrganizationBoard`가 SERVICE의 `WorkplaceBoard`와 제조사의 `FactoryBoard`를 교체한다. 두 목록 모두 실제 `/factories` 원본을 사용하지만 편집·작업·로딩/오류 UI가 별도다. | 공통 사업장 목록/편집에 공장 생산·창고·공임 기능을 조건부 제공하도록 정리할 대상이다. 기존 공장 사용 중지/삭제 보호를 유지한다. |
