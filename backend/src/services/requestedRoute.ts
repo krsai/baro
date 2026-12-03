@@ -4,6 +4,10 @@ import {parseRouteStops,stopsFitRoute} from './shippingRouteStops';
 // The request snapshot carries only choices made by the requester.
 export function requestedRoute(scope:any, mode:string, terminalRoute:boolean) {
  const result:any={start:scope.start,end:scope.end};
+ for(const [key,anchor] of [['startPoint','ORIGIN_TERMINAL'],['endPoint','DESTINATION_TERMINAL']] as const)if(scope[key]!=null){
+  if(mode!=='SEA'||!terminalRoute||scope[key]!=='MAIN_CARRIAGE'||scope[key==='startPoint'?'start':'end']!==anchor)throw createHttpError(400,'TRANSPORT_INVALID');
+  result[key]=scope[key];
+ }
  if(scope.stops!==undefined){
   result.stops=parseRouteStops(scope.stops);
   if(!stopsFitRoute(result.stops,scope,terminalRoute))throw createHttpError(400,'TRANSPORT_INVALID');

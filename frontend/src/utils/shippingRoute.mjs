@@ -1,4 +1,20 @@
 import {routeNodes} from '../constants/freightRouteScope.js';
+
+// Physical terminal locations remain the route anchors. A separate work boundary
+// can stop at ocean carriage without including that terminal's handling work.
+export function seaScopeRange(scope){
+ const slots={ORIGIN_DOOR:0,ORIGIN_TERMINAL:1,DESTINATION_TERMINAL:3,DESTINATION_DOOR:4};
+ return [scope?.startPoint==='MAIN_CARRIAGE'?2:slots[scope?.start],scope?.endPoint==='MAIN_CARRIAGE'?2:slots[scope?.end]];
+}
+export function seaScopeFromRange(range){
+ if(!Array.isArray(range)||range.length!==2)return null;
+ const [start,end]=range,nodes=['ORIGIN_DOOR','ORIGIN_TERMINAL',null,'DESTINATION_TERMINAL','DESTINATION_DOOR'];
+ if(!range.every(n=>Number.isInteger(n)&&n>=0&&n<=4)||start>end||start===end&&start!==2)return null;
+ return {start:start===2?'ORIGIN_TERMINAL':nodes[start],end:end===2?'DESTINATION_TERMINAL':nodes[end],startPoint:start===2?'MAIN_CARRIAGE':undefined,endPoint:end===2?'MAIN_CARRIAGE':undefined};
+}
+export function terminalWorkIncluded(scope,node){
+ return !(node==='ORIGIN_TERMINAL'&&scope?.startPoint==='MAIN_CARRIAGE'||node==='DESTINATION_TERMINAL'&&scope?.endPoint==='MAIN_CARRIAGE');
+}
 export function effectivePickup(stops, confirmedOrigin) {
  return confirmedOrigin??stops?.find(stop=>stop.pickup==='CUSTOMER_DELIVERS');
 }

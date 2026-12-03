@@ -3,7 +3,7 @@ import ShippingLocationField from './ShippingLocationField';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {servicePlanText} from '../constants/shippingServicePlan';
 import FreightRouteScope from './FreightRouteScope';
-import {hasNamedOriginPickup,routePatch} from '../utils/shippingRoute.mjs';
+import {hasNamedOriginPickup,routePatch,terminalWorkIncluded} from '../utils/shippingRoute.mjs';
 import ShippingTruckRows,{truckText} from './ShippingTruckRows';
 import DecimalAmountField from './DecimalAmountField';
 import LocalizedDateField from './LocalizedDateField';
@@ -72,8 +72,9 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
   else delete updated[stage];
   patch('stagePartners',updated);
  };
- const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage}>
-  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked} textFieldProps={{placeholder:t.ownCompany}}
+ const stageIncluded=stage=>terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
+ const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
+  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{placeholder:stageIncluded(stage)?t.ownCompany:t.scopeExcluded}}
    options={customers.filter(row=>!row.isShippingGeneralCustomer)}
    value={customers.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
    getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name||''}

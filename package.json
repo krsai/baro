@@ -346,7 +346,8 @@
     "test:cash-schedule-required": "npm --prefix backend run build && node --test scripts/cash-schedule.test.mjs scripts/opening-cash-schedule.test.mjs scripts/accounting-opening.test.mjs scripts/cash-plan.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/opening-cash-schedule-browser.test.mjs",
     "test:cash-plan-layout": "npm --prefix backend run build && node --test scripts/cash-plan.test.mjs && node scripts/cash-plan-layout-browser.test.mjs && node scripts/account-balance-chart-browser.test.mjs && node scripts/cash-plan-browser.test.mjs",
     "test:invoice-settlement-dates": "npm --prefix backend run build && node --test scripts/invoice-cash-schedule.test.mjs scripts/railway-schema-preflight.test.mjs scripts/invoice-bank-receivables.test.mjs scripts/invoice-cancellation-approval.test.mjs && node scripts/invoice-editor-browser.test.mjs --schedule-only",
-    "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/industry-page-structure.test.mjs scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only"
+    "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/industry-page-structure.test.mjs scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only",
+    "test:shipping-sea-work-boundary": "npm --prefix backend run build && node --test scripts/shipping-work-route.test.mjs scripts/shipping-unified-scope.test.mjs scripts/shipping-service-plan.test.mjs scripts/shipping-requests.test.mjs && node scripts/shipping-service-plan-browser.test.mjs --sea-drop-only"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

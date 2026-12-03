@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workRouteSteps,routeStopText,routeDateComplete} from '../frontend/src/utils/shippingWorkPresentation.mjs';
+import {seaScopeRange,seaScopeFromRange,terminalWorkIncluded} from '../frontend/src/utils/shippingRoute.mjs';
+
+test('ocean drop point selects work boundaries independently of ports and Incoterms',()=>{
+ const oceanOnly=seaScopeFromRange([2,2]);
+ assert.deepEqual(seaScopeRange(oceanOnly),[2,2]);
+ assert.equal(oceanOnly.start,'ORIGIN_TERMINAL');assert.equal(oceanOnly.end,'DESTINATION_TERMINAL');
+ assert.equal(terminalWorkIncluded(oceanOnly,'ORIGIN_TERMINAL'),false);assert.equal(terminalWorkIncluded(oceanOnly,'DESTINATION_TERMINAL'),false);
+ const endAtSea=seaScopeFromRange([1,2]);assert.equal(terminalWorkIncluded(endAtSea,'ORIGIN_TERMINAL'),true);assert.equal(terminalWorkIncluded(endAtSea,'DESTINATION_TERMINAL'),false);
+ assert.equal(Object.hasOwn(endAtSea,'incoterms'),false);
+ for(const range of [[0,4],[1,3],[2,3],[2,4],[0,2]])assert.deepEqual(seaScopeRange(seaScopeFromRange(range)),range);
+ for(const range of [[1,1],[3,2],[-1,4],[0,5]])assert.equal(seaScopeFromRange(range),null);
+ assert.equal(terminalWorkIncluded({start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'},'DESTINATION_TERMINAL'),true);
+});
 
 test('work route follows the saved 2/3/4-node scope and keeps actual terminal and door identities',()=>{
  const data={origin:'Factory',destination:'Buyer',originPortCode:'VNHPH',destinationPortCode:'KRINC',routeLocations:{ORIGIN_DOOR:'Factory',ORIGIN_TERMINAL:'Haiphong (VNHPH)',DESTINATION_TERMINAL:'Incheon (KRINC)',DESTINATION_DOOR:'Buyer'}};

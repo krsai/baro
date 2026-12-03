@@ -11,6 +11,25 @@ const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {jobDetail}=require('../backend/dist/services/freightJobs');
 const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
 
+test('ocean work boundaries round-trip through SR and work saves without changing billing terms',async()=>{
+ const f=await changeApprovalFixture();try{
+  const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
+  const scope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',startPoint:'MAIN_CARRIAGE',endPoint:'MAIN_CARRIAGE'};
+  const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Origin Port',destination:'Destination Port',shipper:'Seller',consignee:'Buyer',incoterms:'CIF',workScope:scope}});
+  assert.deepEqual(original.data.workScope,scope);assert.equal(original.data.incoterms,'CIF');
+  const nextScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',endPoint:'MAIN_CARRIAGE'};
+  const input={version:original.version,requestId:randomUUID(),fields:{workScope:nextScope}};
+  const saved=await saveJobOperationDetails(db,org,actor,original.id,input);
+  assert.deepEqual(saved.data.workScope,nextScope);assert.deepEqual(saved.requestSnapshot.data.workScope,nextScope);
+  assert.equal(saved.data.incoterms,'CIF');assert.equal(saved.data.billTo,original.data.billTo);
+  assert.equal((await saveJobOperationDetails(db,org,actor,original.id,input)).version,saved.version);
+  await assert.rejects(saveJobOperationDetails(db,org,actor,original.id,{version:saved.version,requestId:randomUUID(),fields:{workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',endPoint:'MAIN_CARRIAGE'}}}),/TRANSPORT_INVALID/);
+  const {requestedRoute}=require('../backend/dist/services/requestedRoute');
+  assert.throws(()=>requestedRoute(scope,'AIR',true),/TRANSPORT_INVALID/);
+  assert.throws(()=>requestedRoute({...scope,endPoint:'BUYER'},'SEA',true),/TRANSPORT_INVALID/);
+ }finally{await f.close();}
+});
+
 test('shipment contact snapshots retain exact spelling after master edits and live-FK retirement',async()=>{
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;

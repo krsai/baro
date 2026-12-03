@@ -29,6 +29,31 @@ try{
    await page.getByRole('option',{name:code,exact:true}).click();
    await page.locator('.MuiMenu-root').waitFor({state:'detached'});
   };
+  if(process.argv.includes('--sea-drop-only')){
+   await chooseTerm('CIF');
+   const left=panel.getByRole('slider').first(),right=panel.getByRole('slider').last();
+   await panel.locator('[data-main-carriage-drop-point]').waitFor();
+   await right.press('ArrowLeft');assert.equal(await right.inputValue(),'2');
+   assert.equal(await panel.locator('[data-route-card=DESTINATION_TERMINAL]').getAttribute('data-work-included'),'false');
+   assert.equal(await panel.locator('[data-route-card=ORIGIN_TERMINAL]').getAttribute('data-work-included'),'true');
+   await left.press('ArrowRight');assert.ok(Number(await left.inputValue())<2);assert.ok(Number(await right.inputValue())>2);
+   assert.equal(await panel.locator('[data-route-caption]').count(),1);
+   const dragMark=async(fromMark,toMark)=>{
+    await panel.evaluate(root=>{for(const node of root.querySelectorAll('div'))if(getComputedStyle(node).overflowX==='auto'&&node.scrollWidth>node.clientWidth)node.scrollLeft=(node.scrollWidth-node.clientWidth)/2;});
+    const rail=await slider.locator('.MuiSlider-rail').boundingBox(),y=rail.y+rail.height/2,from=rail.x+rail.width*fromMark/4,to=rail.x+rail.width*toMark/4;
+    if(touch){const client=await page.context().newCDPSession(page);await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:from,y}]});for(let i=1;i<=8;i++)await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:from+(to-from)*i/8,y}]});await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await client.detach();}
+    else{await page.mouse.move(from,y);await page.mouse.down();await page.mouse.move(to,y,{steps:8});await page.mouse.up();}
+   };
+   await dragMark(2.125,3);assert.equal(await right.inputValue(),'3','end handle can leave the shared ocean point');
+   await right.press('ArrowLeft');await dragMark(1.875,1);assert.equal(await left.inputValue(),'1','start handle can leave the shared ocean point');
+   await right.press('ArrowRight');await dragMark(3,2);
+   assert.equal(await right.inputValue(),'2','drag stops at the ocean card');
+   await chooseTerm('FOB');assert.equal(await right.inputValue(),'2');assert.equal(await left.inputValue(),'1');await chooseTerm('CIF');
+   await page.getByRole('button',{name:({ko:'저장',en:'Save',vi:'Lưu'})[lang],exact:true}).click();await page.waitForFunction(()=>window.saved);
+   const saved=await page.evaluate(()=>window.saved);assert.equal(saved.data.incoterms,'CIF');assert.equal(saved.data.workScope.endPoint,'MAIN_CARRIAGE');assert.equal(saved.data.workScope.startPoint,undefined);
+   assert.equal(saved.data.workScope.end,'DESTINATION_TERMINAL');assert.equal(await right.inputValue(),'2');
+   assert.deepEqual(errors,[]);console.log('PASS sea snap point, mouse/touch, keyboard, independent terms and saved scope',theme,lang,touch);await page.close();continue;
+  }
   const leg=panel.locator('[data-main-carriage]');
   const checkFreight=async(mode,scope,payer)=>{
    assert.equal(await leg.getAttribute('data-main-carriage'),mode);
@@ -230,7 +255,7 @@ try{
   }else{
    await panel.getByRole('slider').last().press('ArrowRight');
    await panel.getByRole('slider').first().press('ArrowRight');
-   assert.equal(await panel.getByRole('slider').first().inputValue(),'3','Keyboard must skip the transport card');
+   assert.equal(await panel.getByRole('slider').first().inputValue(),'2','Keyboard can stop at ocean carriage');
    await panel.getByRole('slider').first().press('ArrowLeft');
    assert.equal(await panel.getByRole('slider').first().inputValue(),'1');
   }
