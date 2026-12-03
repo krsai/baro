@@ -66,17 +66,19 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  const stageText=servicePlanText[languageCode]||servicePlanText.en;
  const scope=value.workScope||{};
  const optionalOrigin=!baseline.current.origin&&(hasNamedOriginPickup(scope)||hasNamedOriginPickup({...scope,stops:value.routeStops}));
+ const ownCompany=forwarderName?{...forwarder,id:job.orgId??forwarder?.id}:null;
+ const partnerOptions=[...(ownCompany?[ownCompany]:[]),...customers.filter(row=>!row.isShippingGeneralCustomer&&row.id!==ownCompany?.id)];
  const assignPartner=(stage,row)=>{
   const updated={...value.stagePartners};
-  if(row)updated[stage]=row.id;
+  if(row&&row.id!==ownCompany?.id)updated[stage]=row.id;
   else delete updated[stage];
   patch('stagePartners',updated);
  };
  const stageIncluded=stage=>terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
  const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
-  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{placeholder:stageIncluded(stage)?t.ownCompany:t.scopeExcluded}}
-   options={customers.filter(row=>!row.isShippingGeneralCustomer)}
-   value={customers.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
+  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{placeholder:stageIncluded(stage)?forwarderName:t.scopeExcluded}}
+   options={partnerOptions} isOptionEqualToValue={(a,b)=>a.id===b.id}
+   value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:stageIncluded(stage)?ownCompany:null)}
    getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name||''}
    onChange={(_event,row)=>assignPartner(stage,row)}/>
  </Box>;

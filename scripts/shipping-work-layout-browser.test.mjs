@@ -99,6 +99,9 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--route-stops-only')){
    const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
+   assert.equal(await form.locator('[data-stage-partner=pickup] input').inputValue(),'DEX LOGIS');
+   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').inputValue(),'DEX LOGIS');
+   assert.equal(await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).isDisabled(),true,'default company selection is presentation, not a draft mutation');
    assert.equal(await form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first().inputValue(),'Incheon (KRINC) - Green Port');
    await form.getByRole('combobox',{name:'Incoterms',exact:true}).click();await page.getByRole('option',{name:'FOB',exact:true}).click();
 
@@ -131,6 +134,8 @@ try{
    assert.ok(rightGaps.every(gap=>Math.abs(gap)<2),'remaining fields fill each row without unused customs columns');
    const partnerInput=form.locator('[data-shipping-route-step=ORIGIN_DOOR] [data-stage-partner=pickup] input');
    await partnerInput.fill('PICKUP-KR');await partnerInput.press('Enter');
+   await partnerInput.fill('DEX LOGIS');await partnerInput.press('Enter');assert.equal(await partnerInput.inputValue(),'DEX LOGIS');
+   await partnerInput.fill('PICKUP-KR');await partnerInput.press('Enter');
    await carriage.locator('[name=vessel]').fill('New Vessel');await carriage.locator('[name=voyageNumber]').fill('V2');
    if(width===390)await scope.locator('[data-stop-id="stop-packing"] [data-remove-stop]').tap();else await scope.locator('[data-stop-id="stop-packing"] [data-remove-stop]').click();
    const button=page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true});
@@ -138,6 +143,7 @@ try{
    await page.waitForFunction(()=>document.querySelector('.app-page-header button')?.disabled);
    assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.equal(writes[0].fields.incoterms,'FOB');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
    assert.equal(writes[0].fields.stagePartners.exportCustoms,13);assert.equal(writes[0].fields.stagePartners.importCustoms,13);
+   assert.equal(Object.hasOwn(writes[0].fields.stagePartners,'mainCarriage'),false,'own company is not registered as an external partner');
    assert.equal(Object.hasOwn(writes[0].fields,'shipper'),false);assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
    await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');assert.equal(await form.locator('[name=incoterms]').inputValue(),'FOB');
    assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
