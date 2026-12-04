@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
+import {evidenceInputText} from '../frontend/src/constants/evidenceInput.js';
+import {documentEvidenceText} from '../frontend/src/utils/documentEvidence.mjs';
 import {linkedEvidenceText} from '../frontend/src/utils/linkedLedgerEvidence.mjs';
 
 const fixture='frontend/linked-ledger-evidence-acceptance.html',port=43469;
@@ -10,7 +12,7 @@ const path='/nas-evidence/550e8400-e29b-41d4-a716-446655440000/receipt.pdf';
 writeFileSync(fixture,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,Button} from '@mui/material';import theme from '/src/theme';import Review from '/src/components/LedgerEvidenceReview';import DocumentEvidenceFiles from '/src/components/DocumentEvidenceFiles';
 const lang=new URLSearchParams(location.search).get('lang'),file={path:${JSON.stringify(path)},reference:'REF'};
-function App(){const [mode,setMode]=React.useState('expense');const rows=mode==='expense'?[{entryKind:'BANK',evidenceType:'EXPENSE',expenseItems:[{itemId:'cost-a'}]}]:mode==='invoice'?[{entryKind:'BANK',evidenceType:'INVOICE',document:{id:'invoice-a'}}]:[];return React.createElement(ThemeProvider,{theme},React.createElement(Button,{onClick:()=>setMode('invoice')},'Invoice mode'),React.createElement(Button,{onClick:()=>setMode('empty')},'Unlink'),React.createElement(Button,{onClick:()=>setMode('expense')},'Expense mode'),React.createElement(DocumentEvidenceFiles,{orgId:1,purpose:'BANK_LEDGER',value:mode==='expense'?[file]:[],onChange:()=>{},languageCode:lang,renderHeader:actions=>React.createElement('header',null,actions),reviewAction:React.createElement(Review,{orgId:1,rows,directFiles:mode==='expense'?[file]:[],languageCode:lang})}));}createRoot(document.getElementById('root')).render(React.createElement(App));</script>`);
+function App(){const [mode,setMode]=React.useState('expense');const rows=mode==='expense'?[{entryKind:'BANK',evidenceType:'EXPENSE',expenseItems:[{itemId:'cost-a'}]}]:mode==='invoice'?[{entryKind:'BANK',evidenceType:'INVOICE',document:{id:'invoice-a'}}]:[];return React.createElement(ThemeProvider,{theme},React.createElement(Button,{onClick:()=>setMode('invoice')},'Invoice mode'),React.createElement(Button,{onClick:()=>setMode('empty')},'Unlink'),React.createElement(Button,{onClick:()=>setMode('expense')},'Expense mode'),React.createElement(DocumentEvidenceFiles,{orgId:1,purpose:'EXPENSE',value:mode==='expense'?[file,{path:'C:/Evidence/old.pdf',reference:'OLD'},{path:'D:/Other/second.pdf',reference:'SECOND'}]:[],onChange:()=>{},languageCode:lang,renderHeader:actions=>React.createElement('header',null,actions),reviewAction:React.createElement(Review,{orgId:1,rows,directFiles:mode==='expense'?[file]:[],languageCode:lang})}));}createRoot(document.getElementById('root')).render(React.createElement(App));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
@@ -32,6 +34,7 @@ try{
   await page.route('**/evidence-attachments/status*',route=>json(route,{configured:false}));
   await page.route('**/evidence-attachments/*/content*',route=>{downloads++;return json(route,{fileName:'receipt.pdf',contentType:'application/pdf',contentBase64:'JVBERi0xLjcK'});});
   await page.goto(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html?lang=${lang}`);
+  const u=evidenceInputText[lang],d=documentEvidenceText[lang];await page.getByRole('button',{name:u.add,exact:true}).click();await page.getByRole('menuitem',{name:u.localAction,exact:true}).click();const localDialog=page.getByRole('dialog');const saved=localDialog.locator('[data-saved-local-evidence]');assert.equal(await saved.count(),2);assert.equal(await saved.first().getByRole('textbox',{name:d.path,exact:true}).inputValue(),'C:/Evidence/old.pdf');assert.equal(await saved.first().getByRole('textbox',{name:d.path,exact:true}).evaluate(n=>n.readOnly),true);assert.equal(await saved.nth(1).getByRole('textbox',{name:d.reference,exact:true}).inputValue(),'SECOND');await localDialog.getByRole('button',{name:u.cancel,exact:true}).click();
   await page.getByRole('button',{name:t.view+' (1)',exact:true}).click();let dialog=page.getByRole('dialog');
   assert.equal(await dialog.getByText('receipt.pdf',{exact:true}).count(),1,'same direct/inherited file appears once');
   assert.equal(await dialog.getByText(t.direct,{exact:true}).count(),1);await dialog.getByText(t.EXPENSE+' · EXP-A',{exact:false}).waitFor();
