@@ -14,6 +14,7 @@ import DeleteActionButton from './DeleteActionButton';
 import {documentEvidenceText,normalizeEvidencePath} from '../utils/documentEvidence.mjs';
 
 export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader,onOpenAppEvidence,registered=false,reviewAction}){
+ const directInput=purpose!=='BANK_LEDGER';
  const inputText=evidenceInputText[languageCode]||evidenceInputText.en;
  const t=documentEvidenceText[languageCode]||documentEvidenceText.en;
  const a=evidenceAttachmentText[languageCode]||evidenceAttachmentText.en;
@@ -26,7 +27,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const scope=String(orgId||'')+':'+String(purpose||''),generation=useRef({scope,revision:0});if(generation.current.scope!==scope)generation.current={scope,revision:generation.current.revision+1};live.current=scope+'#'+generation.current.revision;
  useEffect(()=>()=>{live.current='';},[]);
  useEffect(()=>{setPicker(false);setLocal(false);setLocalPath('');setLocalReference('');},[scope]);
- useEffect(()=>{setStorage(null);setPending(null);setError('');setBusy(false);lock.current=false;if(!orgId||!purpose||!onChange)return;let active=true;
+ useEffect(()=>{setStorage(null);setPending(null);setError('');setBusy(false);lock.current=false;if(!directInput||!orgId||!purpose||!onChange)return;let active=true;
   requestJSON('/evidence-attachments/status'+buildQueryString({orgId,purpose}),{skipCache:true}).then(result=>{if(active)setStorage(result);}).catch(()=>{if(active)setStorage({failed:true});});return()=>{active=false;};
  },[scope,retry,Boolean(onChange)]);
  const upload=async submission=>{
@@ -47,7 +48,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const historical=item=>previous.some(old=>old.path===item.path);
  const change=(index,patch)=>onChange(value.map((item,i)=>i===index?{...item,...patch}:item));
  const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{onChange&&<>
-   {orgId&&purpose&&<><input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction scope={scope} languageCode={languageCode} registered={registered||value.length>0} onLocal={()=>{setLocalPath('');setLocalReference('');setLocal(true);}} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={onOpenAppEvidence||(purpose==='EXPENSE'?()=>setPicker(true):undefined)} onFile={()=>input.current.click()} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
+   {orgId&&purpose&&<><input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction scope={scope} languageCode={languageCode} registered={registered||value.length>0} onLocal={directInput?()=>{setLocalPath('');setLocalReference('');setLocal(true);}:undefined} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={onOpenAppEvidence||(purpose==='EXPENSE'?()=>setPicker(true):undefined)} onFile={directInput?()=>input.current.click():undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
     {storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
   </>}</Stack>;
  return <><AppDialog open={local} onClose={()=>setLocal(false)} fullWidth maxWidth="sm" aria-label={t.path}><DialogTitle>{t.title} / {inputText.local}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}><TextField fullWidth size="small" label={t.path} value={localPath} inputProps={{maxLength:500,'data-text-case':'preserve'}} onChange={event=>setLocalPath(event.target.value)}/><TextField fullWidth size="small" label={t.reference} value={localReference} inputProps={{maxLength:500,'data-text-case':'preserve'}} onChange={event=>setLocalReference(event.target.value)}/></Stack></DialogContent><DialogActions><Button onClick={()=>setLocal(false)}>{inputText.cancel}</Button><Button variant="contained" disabled={disabled||busy||splitBusy||Boolean(pending)||!validEvidencePath(localPath)||value.length>=50||value.some(item=>item.path===normalizeEvidencePath(localPath).trim())} onClick={()=>{onChange([...values.current,{path:normalizeEvidencePath(localPath).trim(),reference:localReference.trim()}]);setLocal(false);}}>{inputText.apply}</Button></DialogActions></AppDialog>{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{(!renderHeader||value.some(item=>nasEvidence(item)||item.sourceId)||error||picker)&&<Stack spacing={1.5} sx={{p:2,borderBottom:1,borderColor:'divider'}} data-document-evidence>
