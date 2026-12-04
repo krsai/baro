@@ -9,6 +9,9 @@ export const evidenceAttachmentText={
  vi:{attach:'Đính Kèm Tệp',download:'Tải Xuống',notConfigured:'NAS Chưa Kết Nối',loading:'Đang Kiểm Tra Cấu Hình NAS',retry:'Thử Lại',uploading:'Đang Tải Tệp Lên',failed:'Thao Tác Tệp Đính Kèm Thất Bại. Dữ Liệu Được Giữ Lại. Vui Lòng Thử Lại.',invalid:'Đính Kèm Tệp PDF, JPG, PNG Hoặc WebP Tối Đa 5 MB.',unknown:'Chưa Xác Định Kết Quả Tải Lên. Thử Lại Với Cùng Tệp.',tooMany:'Có Thể Đăng Ký Tối Đa 50 Tệp Chứng Từ.'},
 };
 export function readEvidenceFile(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});}
+Object.assign(evidenceAttachmentText.ko,{pendingSave:'저장 시 업로드'});
+Object.assign(evidenceAttachmentText.en,{pendingSave:'Uploads when saved'});
+Object.assign(evidenceAttachmentText.vi,{pendingSave:'Tải lên khi lưu'});
 export function downloadEvidenceFile(file){
  const binary=atob(file.contentBase64),bytes=Uint8Array.from(binary,char=>char.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:file.contentType}));
  const link=document.createElement('a');link.href=url;link.download=file.fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);

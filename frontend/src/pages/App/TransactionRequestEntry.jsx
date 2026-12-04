@@ -1,3 +1,4 @@
+import {uploadDeferredEvidence} from '../../utils/deferredEvidence.mjs';
 import DocumentEntryCard,{DocumentEntryTable} from '../../components/DocumentEntryCard';
 import DocumentEntrySummary,{DocumentCurrencyTotal} from '../../components/DocumentEntrySummary';
 import PageActions from '../../components/PageActions';
@@ -159,8 +160,7 @@ export default function TransactionRequestEntry() {
   const hasPayeeBank = bankAccounts.length>0;
   const disabled = loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
   const remarkValid=Boolean(form.remark?.trim())&&(form.remark||'').length<=500;
-  const evidenceRequired=form.items.some(line=>!line.productionLinked&&data.codes.find(code=>code.id===line.transactionCodeId)?.base?.entryMode!=='PROCESS');
-  const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[])&&(!evidenceRequired||form.evidenceFiles?.length>0);
+  const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[])&&form.evidenceFiles?.length>0;
   const valid = evidenceValid && hasPayeeBank && !period.loading && !period.error && (form.paidCorrectionOnly||remarkValid) && partner?.isActive &&
     form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key]);
   const money = (value, currency) => formatCurrency(value, { currencyCode: currency, languageCode });
@@ -220,13 +220,18 @@ export default function TransactionRequestEntry() {
     try {
     const selection=submission?submission.approvalSelection:editing?(form.approvalSelection||{}):await approvalRef.current?.prepare();
     if(selection==null||organizationRef.current!==activeOrgId||!mountedRef.current)return;
-    const body = submission || { ...(!editing&&shippingSource.current?{shippingChargeId:shippingSource.current.id,shippingChargeVersion:shippingSource.current.version}:{}),evidenceFiles:form.evidenceFiles||[], scheduledPaymentDate:form.scheduledPaymentDate||null, remark: form.remark, approverEmployeeIds: form.approverEmployeeIds, approvalSelection:selection, automaticRequestDate:true, partnerOrgId:form.partnerOrgId||null,...(form.payeeEmployeeId?{payeeEmployeeId:form.payeeEmployeeId}:{}), clientKey: form.clientKey, ...(editing ? {revision:form.revision,version:form.version} : {}), items: form.items.map(expenseLinePayload) };
+    let body = submission || { ...(!editing&&shippingSource.current?{shippingChargeId:shippingSource.current.id,shippingChargeVersion:shippingSource.current.version}:{}),evidenceFiles:form.evidenceFiles||[], scheduledPaymentDate:form.scheduledPaymentDate||null, remark: form.remark, approverEmployeeIds: form.approverEmployeeIds, approvalSelection:selection, automaticRequestDate:true, partnerOrgId:form.partnerOrgId||null,...(form.payeeEmployeeId?{payeeEmployeeId:form.payeeEmployeeId}:{}), clientKey: form.clientKey, ...(editing ? {revision:form.revision,version:form.version} : {}), items: form.items.map(expenseLinePayload) };
     setSubmission(body); setSaving(true); setError('');
     try {
+      const evidenceFiles=await uploadDeferredEvidence(body.evidenceFiles||[],payload=>{if(organizationRef.current!==activeOrgId||!mountedRef.current)throw Object.assign(Error('AbortError'),{name:'AbortError'});return requestJSON('/evidence-attachments'+buildQueryString({orgId:activeOrgId,purpose:'EXPENSE'}),{method:'POST',body:JSON.stringify(payload)});},(pending,ready)=>{
+        if(organizationRef.current===activeOrgId&&mountedRef.current)setForm(current=>({...current,evidenceFiles:current.evidenceFiles.map(item=>item.path===pending.path?ready:item)}));
+      });
+      if(organizationRef.current!==activeOrgId||!mountedRef.current)return;
+      body={...body,evidenceFiles};setSubmission(body);
       if(editing){const request=await changeRef.current.prepare({menu:'EXPENSE',operation:'UPDATE',sourceKind,sourceId,revision:form.revision,version:form.version,payload:body});if(!request){setSubmission(null);return;}}else await requestJSON(`${editorPath}${buildQueryString({orgId:activeOrgId})}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       emitWorkspaceDataChanged({ orgId: activeOrgId, topics: ['expense-approvals',WORKSPACE_DATA_TOPICS.ORDERS, WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD], source: 'transaction-request' });
       if (organizationRef.current !== activeOrgId || !mountedRef.current) return;
-      setInitialSnapshot(documentSnapshot({...form,approvalSelection:selection})); showNotification(editing?(changeApprovalText[languageCode]||changeApprovalText.en).submitted:labels.saved, 'success');
+      setInitialSnapshot(documentSnapshot({...form,evidenceFiles:body.evidenceFiles,approvalSelection:selection})); showNotification(editing?(changeApprovalText[languageCode]||changeApprovalText.en).submitted:labels.saved, 'success');
       if (isTabActiveRef.current) navigateToPath('/outsourcing-record', {label:labels.document,closeTabId:formPath,skipUnsavedChangesCheck:true});
     } catch (failure) {
       if (organizationRef.current !== activeOrgId || !mountedRef.current) return;
@@ -258,7 +263,7 @@ export default function TransactionRequestEntry() {
   return <AppPageContainer keyboardEntry
     title={(editing ? EDIT_TITLES : ENTRY_TITLES)[languageCode] || ENTRY_TITLES.en}
     titleActions={<PageActions secondary={<Button disabled={saving} onClick={close}>{labels.cancel}</Button>}
-      primary={<SaveButton loading={saving} disabled={attachmentBusy || loading || loadError || form.readOnly || !submission && valid && editing && !dirty} onClick={save}>
+      primary={<SaveButton loading={saving} disabled={attachmentBusy || loading || loadError || form.readOnly || !form.evidenceFiles?.length || !submission && valid && editing && !dirty} onClick={save}>
         {submission ? labels.retry : getUiMessage('common.save', 'Save', languageCode)}
       </SaveButton>}/>}
   >
@@ -269,7 +274,7 @@ export default function TransactionRequestEntry() {
       {period.error && <Alert severity="error">{labels.loadError}</Alert>}
       {form.readOnly && <Alert severity="info">{form.bankReconciled?(ledgerEvidenceErrors[languageCode]||ledgerEvidenceErrors.en).EXPENSE_ALREADY_RECONCILED:LOCKED_TEXT[languageCode] || LOCKED_TEXT.en}</Alert>}
       <DocumentEntryCard>
-        <DocumentEvidenceFiles orgId={activeOrgId} purpose="EXPENSE" onBusyChange={setAttachmentBusy} value={form.evidenceFiles||[]} previous={form.originalEvidenceFiles||[]} onChange={evidenceFiles=>update({evidenceFiles})} disabled={disabled} languageCode={languageCode} managementNumber={form.managementNumber} renderHeader={actions=><DocumentEntryHeader actions={actions} approval={<Stack spacing={1}>
+        <DocumentEvidenceFiles deferUpload orgId={activeOrgId} purpose="EXPENSE" onBusyChange={setAttachmentBusy} value={form.evidenceFiles||[]} previous={form.originalEvidenceFiles||[]} onChange={evidenceFiles=>update({evidenceFiles})} disabled={disabled} languageCode={languageCode} managementNumber={form.managementNumber} renderHeader={actions=><DocumentEntryHeader actions={actions} approval={<Stack spacing={1}>
           <ExpenseApprovalSettings horizontalStages draftDirty={dirty} existingDocument={editing && (documentLoading || Boolean(form.version))} documentLoading={documentLoading} ref={approvalRef} orgId={activeOrgId} languageCode={languageCode} steps={form.approvalSteps} approvalStatus={approvalStatus} drafter={form.version?form.createdByEmployee:null} items={form.items.map(expenseLinePayload)} sourceKind={sourceKind} sourceId={sourceId} value={form.approvalSelection} onChange={approvalSelection=>update({approvalSelection})} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)}/>
           <ExpenseApprovalActions compact requestId={!documentLoading&&form.canonicalSource?.kind==='request'?form.canonicalSource.id:null} version={form.version} orgId={activeOrgId} languageCode={languageCode} drafter={form.createdByEmployee} onState={setApprovalStatus} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)||dirty} dirty={dirty} onRefresh={()=>setReload(value=>value+1)}/>
         </Stack>}>

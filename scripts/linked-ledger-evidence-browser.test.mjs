@@ -10,9 +10,9 @@ const fixture='frontend/linked-ledger-evidence-acceptance.html',port=43469;
 assert.ok(!existsSync(fixture));
 const path='/nas-evidence/550e8400-e29b-41d4-a716-446655440000/receipt.pdf';
 writeFileSync(fixture,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
-import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,Button} from '@mui/material';import theme from '/src/theme';import Review from '/src/components/LedgerEvidenceReview';import DocumentEvidenceFiles from '/src/components/DocumentEvidenceFiles';
+import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,Button} from '@mui/material';import theme from '/src/theme';import Review from '/src/components/LedgerEvidenceReview';import DocumentEvidenceFiles from '/src/components/DocumentEvidenceFiles';import {uploadDeferredEvidence} from '/src/utils/deferredEvidence.mjs';import {requestJSON,setRequestContext} from '/src/utils/apiClient';setRequestContext({accessToken:'test',userEmail:'test@example.test',orgId:1});
 const lang=new URLSearchParams(location.search).get('lang'),file={path:${JSON.stringify(path)},reference:'REF'};
-function App(){const [mode,setMode]=React.useState('expense');const rows=mode==='expense'?[{entryKind:'BANK',evidenceType:'EXPENSE',expenseItems:[{itemId:'cost-a'}]}]:mode==='invoice'?[{entryKind:'BANK',evidenceType:'INVOICE',document:{id:'invoice-a'}}]:[];return React.createElement(ThemeProvider,{theme},React.createElement(Button,{onClick:()=>setMode('invoice')},'Invoice mode'),React.createElement(Button,{onClick:()=>setMode('empty')},'Unlink'),React.createElement(Button,{onClick:()=>setMode('expense')},'Expense mode'),React.createElement(DocumentEvidenceFiles,{orgId:1,purpose:new URLSearchParams(location.search).has('modal')?'EXPENSE':'BANK_LEDGER',value:mode==='expense'?[file,{path:'C:/Evidence/old.pdf',reference:'OLD'},{path:'D:/Other/second.pdf',reference:'SECOND'}]:[],onChange:()=>{},languageCode:lang,renderHeader:actions=>React.createElement('header',null,actions),reviewAction:React.createElement(Review,{orgId:1,rows,directFiles:mode==='expense'?[file]:[],languageCode:lang})}));}createRoot(document.getElementById('root')).render(React.createElement(App));</script>`);
+function App(){const [mode,setMode]=React.useState('expense'),[files,setFiles]=React.useState(null);const modal=new URLSearchParams(location.search).has('modal');const rows=mode==='expense'?[{entryKind:'BANK',evidenceType:'EXPENSE',expenseItems:[{itemId:'cost-a'}]}]:mode==='invoice'?[{entryKind:'BANK',evidenceType:'INVOICE',document:{id:'invoice-a'}}]:[];return React.createElement(ThemeProvider,{theme},React.createElement(Button,{onClick:()=>setMode('invoice')},'Invoice mode'),React.createElement(Button,{onClick:()=>setMode('empty')},'Unlink'),React.createElement(Button,{onClick:()=>setMode('expense')},'Expense mode'),React.createElement(Button,{onClick:async()=>{setFiles(await uploadDeferredEvidence(files||[],body=>requestJSON('/evidence-attachments?orgId=1&purpose=EXPENSE',{method:'POST',body:JSON.stringify(body)})));}},'Save files'),React.createElement(DocumentEvidenceFiles,{deferUpload:modal,orgId:1,purpose:new URLSearchParams(location.search).has('modal')?'EXPENSE':'BANK_LEDGER',value:modal&&files!==null?files:mode==='expense'?[file,{path:'C:/Evidence/old.pdf',reference:'OLD'},{path:'D:/Other/second.pdf',reference:'SECOND'}]:[],onChange:setFiles,languageCode:lang,renderHeader:actions=>React.createElement('header',null,actions),reviewAction:React.createElement(Review,{orgId:1,rows,directFiles:mode==='expense'?[file]:[],languageCode:lang})}));}createRoot(document.getElementById('root')).render(React.createElement(App));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
@@ -21,7 +21,8 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000}}),t=linkedEvidenceText[lang],errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
   await page.route('**/src/components/AppNotice.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"import React from '/node_modules/.vite/deps/react.js';export default function Notice({children,action}){return React.createElement('div',{role:'alert'},React.createElement('span',null,children),action);}"}));
   await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:path=>{window.destination=path;}});'}));
-  const json=(route,value,status=200)=>route.fulfill({status,headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'},body:JSON.stringify(value)});
+  const json=(route,value,status=200)=>route.fulfill({status,headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS'},body:JSON.stringify(value)});
+  await page.route('**/text-acronyms*',route=>json(route,{revision:0,entries:[]}));
   let fail=false,downloads=0;
   await page.route('**/bank-ledger/evidence/linked*',route=>{
    if(fail)return json(route,{error:'FAILED'},500);
@@ -31,7 +32,7 @@ try{
    assert.deepEqual(JSON.parse(url.searchParams.get('expenseItemIds')),['cost-a']);
    return json(route,{documents:[{kind:'EXPENSE',id:1,number:'EXP-A',status:'APPROVED',sourcePath:'/outsourcing-record/edit/request/1',files:[{path,reference:'REF'}]}]});
   });
-  await page.route('**/evidence-attachments/status*',route=>json(route,{configured:false}));
+  await page.route('**/evidence-attachments/status*',route=>json(route,{configured:true}));
   await page.route('**/evidence-attachments/*/content*',route=>{downloads++;return json(route,{fileName:'receipt.pdf',contentType:'application/pdf',contentBase64:'JVBERi0xLjcK'});});
   await page.goto(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html?lang=${lang}`);
   await page.getByRole('button',{name:t.view+' (1)',exact:true}).click();let dialog=page.getByRole('dialog');
@@ -53,7 +54,11 @@ try{
   const paths=evidenceDialog.locator('[data-legacy-evidence] input');assert.equal(await paths.count(),2);assert.equal(await paths.first().inputValue(),'C:/Evidence/old.pdf');assert.equal(await paths.first().evaluate(n=>n.readOnly),true);
   await evidenceDialog.getByRole('button',{name:d.add,exact:true}).click();await page.getByRole('menuitem',{name:u.localAction,exact:true}).click();
   const addDialog=page.getByRole('dialog',{name:d.title+' / '+u.local,exact:true});await addDialog.getByRole('button',{name:u.cancel,exact:true}).click();await addDialog.waitFor({state:'hidden'});await evidenceDialog.waitFor();
+  let uploads=0;await page.route('**/evidence-attachments?**',route=>{if(route.request().method()==='OPTIONS')return json(route,{});uploads++;const body=route.request().postDataJSON();return json(route,{path:'/nas-evidence/'+body.clientKey+'/'+encodeURIComponent(body.fileName),reference:''});});
+  await evidenceDialog.getByRole('button',{name:d.add,exact:true}).click();const uploadChoice=page.waitForEvent('filechooser');await page.getByRole('menuitem',{name:u.nasAction,exact:true}).click();await (await uploadChoice).setFiles({name:'staged.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
+  await evidenceDialog.getByText('staged.pdf',{exact:true}).waitFor();assert.equal(uploads,0);
   await page.keyboard.press('Escape');await evidenceDialog.waitFor({state:'hidden'});assert.equal(await page.locator('[data-document-evidence]').count(),0);
+  const savedUpload=page.waitForResponse(response=>response.url().includes('/evidence-attachments?')&&response.request().method()==='POST');await page.getByRole('button',{name:'Save files',exact:true}).click();await savedUpload;await page.waitForFunction(()=>document.querySelector('[data-evidence-review-action]')?.textContent.includes('(4)'));assert.equal(uploads,1);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS merged evidence, NAS download, app invoice, unlink, error/retry ko/en/vi desktop/mobile');

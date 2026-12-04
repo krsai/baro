@@ -61,6 +61,8 @@ test('company storage config is absent by default and cannot overlap companies o
  for(const config of [[],{1:{baseUrl:'http://nas.test/share/',username:'a',password:'x'}},{1:{baseUrl:'https://nas.test/',username:'a',password:'x'}},{1:{baseUrl:'https://nas.test/share/',username:'a',password:'x'},2:{baseUrl:'https://nas.test/share/sub/',username:'b',password:'x'}},{1:{baseUrl:'https://nas.test/a/',username:'same',password:'x'},2:{baseUrl:'https://nas.test/b/',username:'same',password:'x'}}])assert.throws(()=>evidenceStorageConfig(1,{EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify(config)}),/EVIDENCE_STORAGE_CONFIG/);
  assert.throws(()=>evidenceStorageConfig(1,{EVIDENCE_NAS_COMPANIES_JSON:'broken'}),/EVIDENCE_STORAGE_CONFIG/);
 });
+test('expense evidence cannot be saved as an explicitly empty replacement',async()=>{await assert.rejects(validateAttachmentEvidence({},1,[],'EXPENSE'),/LEDGER_FILE_REQUIRED/);});
+
 test('upload validates original filenames, actual signatures and bounded payloads',()=>{
  const file=evidenceUploadInput(input());assert.equal(file.contentType,'application/pdf');assert.equal(file.byteSize,bytes.length);
  assert.equal(validEvidencePath(attachmentPath(file.id,file.fileName)),false,'legacy path APIs cannot accept managed attachments');
