@@ -64,7 +64,7 @@ try{
   assert.equal(await evidencePanel.getByRole('button',{name:d.add,exact:true}).count(),0);
   await evidencePanel.getByText('receipt.pdf',{exact:true}).waitFor();
   assert.equal(await evidencePanel.getByText('C:/Evidence/old.pdf',{exact:true}).count(),1);
-  assert.equal(await evidencePanel.getByRole('menuitem',{name:u.localAction,exact:true}).count(),0);assert.equal(await evidencePanel.getByRole('menuitem').count(),2);
+  assert.equal(await evidencePanel.getByRole('menuitem',{name:u.localAction,exact:true}).count(),0);assert.equal(await evidencePanel.getByRole('menuitem',{name:u.appAction,exact:true}).count(),0);assert.equal(await evidencePanel.getByRole('menuitem').count(),1);
   await evidencePanel.locator('[data-evidence-file-row]').filter({hasText:'receipt.pdf'}).getByRole('button',{name:d.remove,exact:true}).click();
   assert.equal(await evidencePanel.locator('[data-evidence-removed]').count(),1);await evidencePanel.getByRole('button',{name:a.restore,exact:true}).click();assert.equal(await evidencePanel.locator('[data-evidence-removed]').count(),0);assert.ok((await evidencePanel.locator('[data-evidence-file-row]').first().innerText()).includes('receipt.pdf'),'undo restores the saved order and avoids a false evidence change');
   let uploads=0;await page.route('**/evidence-attachments?**',route=>{if(route.request().method()==='OPTIONS')return json(route,{});uploads++;const body=route.request().postDataJSON();return json(route,{path:'/nas-evidence/'+body.clientKey+'/'+encodeURIComponent(body.fileName),reference:''});});

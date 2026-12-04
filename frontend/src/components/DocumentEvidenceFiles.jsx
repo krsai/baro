@@ -5,7 +5,6 @@ import DownloadOutlined from '@mui/icons-material/DownloadOutlined';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import EvidenceSplitUsage from './EvidenceSplitUsage';
-import EvidenceSourcePicker from './EvidenceSourcePicker';
 import EvidenceInputAction from './EvidenceInputAction';
 import {Box,Button,IconButton,Stack,TextField,Typography,Tooltip,Collapse} from '@mui/material';
 import AppNotice from './AppNotice';
@@ -21,14 +20,14 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const t=documentEvidenceText[languageCode]||documentEvidenceText.en;
  const a=evidenceAttachmentText[languageCode]||evidenceAttachmentText.en;
  const [storage,setStorage]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0),[pending,setPending]=useState(null);
- const [picker,setPicker]=useState(false),[splitBusy,setSplitBusy]=useState(false);
+ const [splitBusy,setSplitBusy]=useState(false);
  const splitLocks=useRef(new Map());
  const sourceBusy=useCallback((key,working)=>{splitLocks.current.set(key,working);setSplitBusy([...splitLocks.current.values()].some(Boolean));},[]);
  const fileSelectionScope=useRef(null);
  const input=useRef(),live=useRef(''),lock=useRef(false),values=useRef(value);values.current=value;
  const scope=String(orgId||'')+':'+String(purpose||'')+':'+String(documentKey||managementNumber||''),generation=useRef({scope,revision:0});if(generation.current.scope!==scope)generation.current={scope,revision:generation.current.revision+1};live.current=scope+'#'+generation.current.revision;
  useEffect(()=>()=>{live.current='';},[]);
- useEffect(()=>{setDetailsFile(null);setPicker(false);},[scope]);
+ useEffect(()=>{setDetailsFile(null);},[scope]);
  useEffect(()=>{setStorage(null);setPending(null);setError('');setBusy(false);lock.current=false;if(!directInput||!orgId||!purpose||!onChange)return;let active=true;
   requestJSON('/evidence-attachments/status'+buildQueryString({orgId,purpose}),{skipCache:true}).then(result=>{if(active)setStorage(result);}).catch(()=>{if(active)setStorage({failed:true});});return()=>{active=false;};
  },[scope,retry,Boolean(onChange)]);
@@ -88,7 +87,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
   {removed.map(item=><Stack key={item.path} direction="row" spacing={1} alignItems="center" sx={{py:1,opacity:.7}} data-evidence-removed><Box sx={{minWidth:0,flex:1}}><Typography variant="body2" noWrap title={evidenceFileName(item)} sx={{textDecoration:'line-through'}}>{evidenceFileName(item)}</Typography><Typography variant="caption" color="text.secondary">{a.removeOnSave}</Typography></Box><Button size="small" disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={event=>restoreFile(event,item)}>{a.restore}</Button></Stack>)}
  </Stack>;
  const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{onChange&&<>
-   {orgId&&purpose&&<><input ref={input} type="file" multiple={deferUpload} accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction closeDisabled={splitBusy||Boolean(pending)} content={expensePopover?expenseList:undefined} buttonLabel={expensePopover&&value.length?`${t.title} (${value.length})`:undefined} scope={scope} languageCode={languageCode} registered={registered||value.length>0} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={onOpenAppEvidence||(purpose==='EXPENSE'?()=>setPicker(true):undefined)} onFile={directInput?()=>{fileSelectionScope.current=live.current;input.current.click();}:undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
+   {orgId&&purpose&&<><input ref={input} type="file" multiple={deferUpload} accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction closeDisabled={splitBusy||Boolean(pending)} content={expensePopover?expenseList:undefined} buttonLabel={expensePopover&&value.length?`${t.title} (${value.length})`:undefined} scope={scope} languageCode={languageCode} registered={registered||value.length>0} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={purpose==='BANK_LEDGER'?onOpenAppEvidence:undefined} onFile={directInput?()=>{fileSelectionScope.current=live.current;input.current.click();}:undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
     {!expensePopover&&storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
   </>}</Stack>;
  const evidenceContent=<Stack spacing={1.5} sx={{p:2,borderBottom:1,borderColor:'divider'}} data-document-evidence>
@@ -103,5 +102,5 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
   </Box>)}
 
  </Stack>;
- return <>{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{!expensePopover&&(!renderHeader||value.some(item=>nasEvidence(item)||item.sourceId)||error)&&evidenceContent}{picker&&<EvidenceSourcePicker orgId={orgId} languageCode={languageCode} disabled={disabled||busy||splitBusy} maxSelected={50-value.length} excluded={value.map(item=>item.sourceId).filter(Boolean)} onClose={()=>setPicker(false)} onSelect={files=>{if(disabled||busy||splitBusy||pending||values.current.length+files.length>50)return;onChange([...values.current,...files]);setPicker(false);}}/>}</>;
+ return <>{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{!expensePopover&&(!renderHeader||value.some(item=>nasEvidence(item)||item.sourceId)||error)&&evidenceContent}</>;
 }
