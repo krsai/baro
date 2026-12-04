@@ -9,7 +9,7 @@ import {expenseEvidenceOnlyChange} from '../frontend/src/utils/expenseRequest.mj
 const require=createRequire(import.meta.url);
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {loadExpenseEditorSource,expenseEditorRevision}=require('../backend/dist/services/expenseRequestEditor');
-const {requestChangeApproval,decideChangeApproval,listChangeApprovals}=require('../backend/dist/services/changeApprovals');
+const {requestChangeApproval,decideChangeApproval,listChangeApprovals,previewChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {linkedLedgerEvidence}=require('../backend/dist/services/linkedLedgerEvidence');
 const {approvalState}=require('../backend/dist/services/bankEvidence');
 const plain=value=>JSON.parse(JSON.stringify(value));
@@ -105,6 +105,13 @@ test('temporary highest-admin evidence maintenance automatically approves once w
   await postDocumentLedgerEntry(db,s,org,author.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-16',direction:'OUT',amount:'10',purpose:'Payment',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseRequestId:doc.id,expenseVersion:1,expenseItems:[{itemId:doc.items[0].id,amount:'10'}],counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const before=plain(await db.bankLedgerEntry.findMany({where:{orgId:org}})),source=await loadExpenseEditorSource(db,org,'request',String(doc.id)),proof=await readyEvidence(db,org,author.id);
   const input={menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Temporary evidence maintenance',clientKey:randomUUID(),payload:{evidenceOnly:true,evidenceFiles:[proof],clientKey:randomUUID(),revision:expenseEditorRevision(source),version:1}};
+  // A configured final-admin stage has no other eligible signer: the highest
+  // drafter must resolve automatically rather than search for their own name.
+  const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
+  await saveApprovalActionBatch(db,org,author.id,[{menu:'EXPENSE',operation:'UPDATE',settings:{...s.config,revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[{role:'ADMIN',gradeMatch:'MINIMUM',gradeId:author.gradeId}]}}]);
+  const review=await previewChangeApproval(db,org,author.id,input);
+  assert.equal(review.preview.complete,true);assert.equal(review.policy.autoApproved,true);
+  assert.deepEqual(review.preview.ids,[author.id]);
   const result=await requestChangeApproval(db,org,author.id,input);
   assert.equal(result.status,'APPROVED');assert.equal(result.policy.autoApproved,true);assert.equal(result.policy.evidenceMaintenance,true);
   assert.deepEqual((await db.expenseRequest.findUnique({where:{id:doc.id}})).evidenceFiles,[proof]);
