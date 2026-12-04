@@ -64,6 +64,11 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
   const panel=event.currentTarget.closest('[data-evidence-popover]'),started=live.current;onChange(next);
   requestAnimationFrame(()=>{if(!panel?.isConnected||live.current!==started)return;const rows=panel.querySelectorAll('[data-evidence-file-row]'),row=rows[Math.min(index,rows.length-1)];(row?.querySelector('button:not([disabled])')||panel.querySelector('[role="menuitem"]:not([aria-disabled="true"])'))?.focus();});
  };
+ const restoreFile=(event,item)=>{
+  const originalIndex=previous.findIndex(file=>file.path===item.path);
+  const nextIndex=value.findIndex(file=>{const index=previous.findIndex(saved=>saved.path===file.path);return index<0||index>originalIndex;});
+  const index=nextIndex<0?value.length:nextIndex;changeFiles(event,[...value.slice(0,index),item,...value.slice(index)],index);
+ };
  const removed=previous.filter(item=>!value.some(file=>file.path===item.path));
  const expenseList=<Stack spacing={0} sx={{maxHeight:'min(56vh,440px)',overflowY:'auto',px:1.5,py:.5}} data-document-evidence>
   {error&&<AppNotice severity="error" action={pending?<Button disabled={disabled||busy} onClick={()=>upload(pending)}>{a.retry}</Button>:undefined}>{error}</AppNotice>}
@@ -80,7 +85,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
     {!item.pendingFile&&(item.sourceId||nasEvidence(item))&&<EvidenceSplitUsage orgId={orgId} languageCode={languageCode} file={item} disabled={disabled||busy||splitBusy||Boolean(pending)} onChange={onChange&&nasEvidence(item)?next=>change(index,next):undefined} onBusyChange={working=>sourceBusy(item.path,working)}/>}
    </Stack></Collapse>
   </Stack>)}
-  {removed.map(item=><Stack key={item.path} direction="row" spacing={1} alignItems="center" sx={{py:1,opacity:.7}} data-evidence-removed><Box sx={{minWidth:0,flex:1}}><Typography variant="body2" noWrap title={evidenceFileName(item)} sx={{textDecoration:'line-through'}}>{evidenceFileName(item)}</Typography><Typography variant="caption" color="text.secondary">{a.removeOnSave}</Typography></Box><Button size="small" disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={event=>changeFiles(event,[...value,item],value.length)}>{a.restore}</Button></Stack>)}
+  {removed.map(item=><Stack key={item.path} direction="row" spacing={1} alignItems="center" sx={{py:1,opacity:.7}} data-evidence-removed><Box sx={{minWidth:0,flex:1}}><Typography variant="body2" noWrap title={evidenceFileName(item)} sx={{textDecoration:'line-through'}}>{evidenceFileName(item)}</Typography><Typography variant="caption" color="text.secondary">{a.removeOnSave}</Typography></Box><Button size="small" disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={event=>restoreFile(event,item)}>{a.restore}</Button></Stack>)}
  </Stack>;
  const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{onChange&&<>
    {orgId&&purpose&&<><input ref={input} type="file" multiple={deferUpload} accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction closeDisabled={splitBusy||Boolean(pending)} content={expensePopover?expenseList:undefined} buttonLabel={expensePopover&&value.length?`${t.title} (${value.length})`:undefined} scope={scope} languageCode={languageCode} registered={registered||value.length>0} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={onOpenAppEvidence||(purpose==='EXPENSE'?()=>setPicker(true):undefined)} onFile={directInput?()=>{fileSelectionScope.current=live.current;input.current.click();}:undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>

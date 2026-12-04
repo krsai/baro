@@ -3,6 +3,11 @@ import { parseDecimalUnits, formatDecimalUnits } from './invoiceBilling.mjs';
 export const newExpenseLine = () => ({ key: crypto.randomUUID(), transactionCodeId: '',
   itemOwnerOrgId:null,itemOwnerSnapshot:null,itemCustomerId:null,itemTypeId:null,itemAttributeSnapshot:null,paymentSchedule:[],unitId:'',linkedOrderIds:null,linkedStyles:null,currency: 'VND', description: '', quantity: '', unitPrice: '', vatRate: '0', workOrderId: '', styleId: '', styleProcessId: '', styleProcessIds: [],
   assignmentPlanId: '', details: {}, enabled: { order: false, style: false, process: false } });
+export function expenseEvidenceOnlyChange(currentSnapshot,originalSnapshot){
+ const current=JSON.parse(currentSnapshot),original=JSON.parse(originalSnapshot);
+ const {evidenceFiles:files,...fields}=current,{evidenceFiles:oldFiles,...oldFields}=original;
+ return JSON.stringify(files)!==JSON.stringify(oldFiles)&&JSON.stringify(fields)===JSON.stringify(oldFields);
+}
 export const expenseCodeForLine = (line,code) => {
   if (!code) return code;
   if (line.productionLinked) return {...code,linkTarget:'PROCESS',base:{...code.base,entryMode:'PROCESS',orderInput:'REQUIRED',styleInput:'REQUIRED',processInput:'REQUIRED'}};

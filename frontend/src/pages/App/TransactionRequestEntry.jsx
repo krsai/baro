@@ -49,7 +49,7 @@ import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import { EXPENSE_REQUEST_TEXT, EXPENSE_HEADER_TEXT } from '../../constants/expenseRequest';
 import { requestJSON, buildQueryString } from '../../utils/apiClient';
 import { formatCurrency } from '../../utils/currencyFormat';
-import { expenseTotalsByCurrency, expenseLinePayload, newExpenseLine, expenseCodeForLine, inputMode } from '../../utils/expenseRequest.mjs';
+import { expenseTotalsByCurrency, expenseLinePayload, expenseEvidenceOnlyChange, newExpenseLine, expenseCodeForLine, inputMode } from '../../utils/expenseRequest.mjs';
 import {TRANSACTION_TEXT} from '../../components/OutsourcingServiceDialog';
 import { emitWorkspaceDataChanged, subscribeWorkspaceDataChanged, WORKSPACE_DATA_TOPICS } from '../../utils/workspaceDataEvents';
 
@@ -160,9 +160,10 @@ export default function TransactionRequestEntry() {
   const hasPayeeBank = bankAccounts.length>0;
   const disabled = loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
   const remarkValid=Boolean(form.remark?.trim())&&(form.remark||'').length<=500;
+  const evidenceOnly=editing&&expenseEvidenceOnlyChange(documentSnapshot(form),initialSnapshot);
   const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[],true)&&form.evidenceFiles?.length>0;
-  const valid = evidenceValid && hasPayeeBank && !period.loading && !period.error && (form.paidCorrectionOnly||remarkValid) && partner?.isActive &&
-    form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key]);
+  const valid = evidenceValid && (evidenceOnly || hasPayeeBank && !period.loading && !period.error && (form.paidCorrectionOnly||remarkValid) && partner?.isActive &&
+    form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key]));
   const money = (value, currency) => formatCurrency(value, { currencyCode: currency, languageCode });
   const close = () => navigateToPath('/outsourcing-record', { label: labels.document, closeTabId: formPath });
   const addLine = sourceKey => {
@@ -183,7 +184,7 @@ export default function TransactionRequestEntry() {
   };
   const save = async () => {
     if(attachmentBusy)return;
-    if(!submission&&!form.scheduledPaymentDate&&!form.paidCorrectionOnly){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
+    if(!submission&&!evidenceOnly&&!form.scheduledPaymentDate&&!form.paidCorrectionOnly){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     if (saveLock.current || disabled && !submission || saving || !submission && valid && editing && !dirty) return;
     if(!submission&&!valid){
       setValidationAttempt(value=>value+1);
@@ -212,7 +213,7 @@ export default function TransactionRequestEntry() {
       setTimeout(()=>tableContainerRef.current?.querySelector('input[required]:invalid')?.focus(),0);
       return;
     }
-    const scheduleLine=form.items.find(line=>paymentScheduleError(line.paymentSchedule,expenseTotalsByCurrency([line])));
+    const scheduleLine=!evidenceOnly&&form.items.find(line=>paymentScheduleError(line.paymentSchedule,expenseTotalsByCurrency([line])));
     const scheduleError=scheduleLine?paymentScheduleError(scheduleLine.paymentSchedule,expenseTotalsByCurrency([scheduleLine])):null;
     if(scheduleError){setValidation((expensePaymentText[languageCode]||expensePaymentText.en)[scheduleError]);return;}
     setValidation('');
@@ -221,6 +222,7 @@ export default function TransactionRequestEntry() {
     const selection=submission?submission.approvalSelection:editing?(form.approvalSelection||{}):await approvalRef.current?.prepare();
     if(selection==null||organizationRef.current!==activeOrgId||!mountedRef.current)return;
     let body = submission || { ...(!editing&&shippingSource.current?{shippingChargeId:shippingSource.current.id,shippingChargeVersion:shippingSource.current.version}:{}),evidenceFiles:form.evidenceFiles||[], scheduledPaymentDate:form.scheduledPaymentDate||null, remark: form.remark, approverEmployeeIds: form.approverEmployeeIds, approvalSelection:selection, automaticRequestDate:true, partnerOrgId:form.partnerOrgId||null,...(form.payeeEmployeeId?{payeeEmployeeId:form.payeeEmployeeId}:{}), clientKey: form.clientKey, ...(editing ? {revision:form.revision,version:form.version} : {}), items: form.items.map(expenseLinePayload) };
+    if(!submission&&evidenceOnly)body={evidenceOnly:true,evidenceFiles:body.evidenceFiles,clientKey:body.clientKey,revision:body.revision,version:body.version};
     setSubmission(body); setSaving(true); setError('');
     try {
       const evidenceFiles=await uploadDeferredEvidence(body.evidenceFiles||[],payload=>{if(organizationRef.current!==activeOrgId||!mountedRef.current)throw Object.assign(Error('AbortError'),{name:'AbortError'});return requestJSON('/evidence-attachments'+buildQueryString({orgId:activeOrgId,purpose:'EXPENSE'}),{method:'POST',body:JSON.stringify({...payload,expenseDocument:{documentKey:body.clientKey,...(editing?{sourceKind,sourceId,revision:body.revision,version:body.version}:{})}})});},(pending,ready)=>{
@@ -290,13 +292,13 @@ export default function TransactionRequestEntry() {
         <DocumentItemsSection><DragDropContext onBeforeCapture={() => {
           dragColumnWidths.current = Array.from(tableContainerRef.current?.querySelector('[data-testid="expense-line"]')?.cells || []).map(cell => cell.getBoundingClientRect().width);
         }} onDragEnd={reorderLines}>
-          <Droppable droppableId="expense-items" isDropDisabled={disabled}>{provided => (
+          <Droppable droppableId="expense-items" isDropDisabled={disabled||form.paidCorrectionOnly}>{provided => (
             <TableContainer ref={tableContainerRef}><DocumentEntryTable data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps} sx={{minWidth:1784}}>
               <colgroup>{[56,128,220,104,84,116,152,88,136,128,144,132,88,100].map((width,index)=><col key={index} style={width ? {width} : undefined} />)}</colgroup>
               <TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.unit,labels.price,labels.vat,labels.subtotal,labels.tax,labels.total,(accountingCompactText[languageCode]||accountingCompactText.en).payment,(accountingCompactText[languageCode]||accountingCompactText.en).itemDetails,getRowActionsLabel(languageCode)].map((label,index) => <TableCell key={index} align={index >= 8 && index <= 10 ? 'right' : 'left'}>{label}</TableCell>)}</TableRow></TableHead>
               {form.items.map((line,index) => <Draggable key={line.key} draggableId={line.key} index={index} disableInteractiveElementBlocking isDragDisabled={disabled||form.paidCorrectionOnly}>{(drag,state) => (
                 <TableBody ref={drag.innerRef} {...drag.draggableProps} style={{...drag.draggableProps.style,...(state.isDragging ? {display:'table',tableLayout:'fixed'} : {})}} sx={{ bgcolor:'background.paper', boxShadow:state.isDragging ? 3 : 'none', ...(state.isDragging ? Object.fromEntries(dragColumnWidths.current.map((width,column)=>['& tr:first-of-type > td:nth-of-type('+(column+1)+')',{width}])) : {}) }}>
-                  <ExpenseRequestLine line={line} index={index} {...data} validationAttempt={validationAttempt} dragHandleProps={drag.dragHandleProps} partner={partner} orgId={activeOrgId} labels={labels} languageCode={languageCode} paidCorrectionOnly={form.paidCorrectionOnly} disabled={disabled} onChange={changeLine} onRemove={removeLine} onStatus={lineStatus} onAdd={addLine} onAddProcess={addProcess} canAddProcess={!disabled} />
+                  <ExpenseRequestLine line={line} index={index} {...data} validationAttempt={validationAttempt} dragHandleProps={drag.dragHandleProps} partner={partner} orgId={activeOrgId} labels={labels} languageCode={languageCode} paidCorrectionOnly={form.paidCorrectionOnly} disabled={disabled||form.evidenceCorrectionOnly} onChange={changeLine} onRemove={removeLine} onStatus={lineStatus} onAdd={addLine} onAddProcess={addProcess} canAddProcess={!disabled} />
                 </TableBody>
               )}</Draggable>)}
               {provided.placeholder}

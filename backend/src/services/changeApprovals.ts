@@ -1,3 +1,4 @@
+import {expenseEvidencePayload,saveExpenseEvidenceApproved} from './expenseEvidenceChange';
 import {approvalParticipant} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {validateAttachmentEvidence} from './evidenceAttachments';
@@ -74,11 +75,13 @@ async function source(db:any,orgId:number,input:any,lock=false):Promise<any>{
   const revisionMatches=ledgerEntryRevision(entry)===origin.revision||!!documentEntries&&ledgerEntryRevision({...entry,documentEntries})===origin.revision;
   if(entry.evidenceType!=='EXPENSE'||!revisionMatches||!entry.allocations.some((allocation:any)=>allocation.expenseItemId===origin.itemId))fail('CHANGE_SOURCE_CHANGED');
  }
- if(operation==='UPDATE'&&!current.document?.bankReconciled&&(typeof input.payload?.remark!=='string'||!input.payload.remark.trim()||input.payload.remark.trim().length>500))throw createHttpError(400,'INVALID_EXPENSE_REMARK');
- if(current.document?.bankReconciled){if(operation!=='UPDATE')fail('EXPENSE_ALREADY_RECONCILED');await assertPaidExpenseCorrection(current,input.payload,db);await paidExpenseEntries(db,orgId,current);}
- if(await db.accountingOpeningItem.findFirst({where:{orgId,voidedAt:null,expenseItemId:{in:current.costs.map((c:any)=>c.id)}},select:{id:true}}))fail('OPENING_SOURCE_LOCKED');
+ if(input.payload?.evidenceOnly===true&&operation!=='UPDATE')fail('CHANGE_INVALID_PAYLOAD');
+ const evidencePayload=input.payload?.evidenceOnly===true?expenseEvidencePayload(current,input.payload):null;
+ if(!evidencePayload&&operation==='UPDATE'&&!current.document?.bankReconciled&&(typeof input.payload?.remark!=='string'||!input.payload.remark.trim()||input.payload.remark.trim().length>500))throw createHttpError(400,'INVALID_EXPENSE_REMARK');
+ if(current.document?.bankReconciled&&!evidencePayload){if(operation!=='UPDATE')fail('EXPENSE_ALREADY_RECONCILED');await assertPaidExpenseCorrection(current,input.payload,db);await paidExpenseEntries(db,orgId,current);}
+ if(!evidencePayload&&await db.accountingOpeningItem.findFirst({where:{orgId,voidedAt:null,expenseItemId:{in:current.costs.map((c:any)=>c.id)}},select:{id:true}}))fail('OPENING_SOURCE_LOCKED');
  if(operation==='DELETE'&&!current.document)fail('CHANGE_INVALID_SOURCE',400);
- return {menu,operation,kind:current.kind,id:current.id,revision:expenseEditorRevision(current),version:current.document?.version??null,snapshot:json(current),expense:current,items:current.costs.map((c:any)=>({currency:c.currency,unitPrice:String(c.amount),quantity:'1',vatRate:'0'}))};
+ return {menu,operation,kind:current.kind,id:current.id,revision:expenseEditorRevision(current),version:current.document?.version??null,snapshot:json(current),expense:current,evidencePayload,items:current.costs.map((c:any)=>({currency:c.currency,unitPrice:String(c.amount),quantity:'1',vatRate:'0'}))};
 }
 function assertParticipant(actor:any,s:any){
  if(s.menu==='INVOICE'){if(!['ADMIN','ACCOUNTANT','OPERATOR'].includes(actor.orgRole))fail('INVOICE_ACCESS_DENIED',403);return;}
@@ -87,6 +90,7 @@ function assertParticipant(actor:any,s:any){
 }
 function amounts(s:any,payload:any){
  if(s.operation==='DELETE')return s.items;
+ if(s.evidencePayload)return s.items;
  const next=s.proposedItems|| (s.menu==='EXPENSE'?payload?.items:payload?.rows?.filter((row:any)=>row.entryKind==='BANK').map((row:any)=>({currency:s.proposedCurrency||s.entry.account.currencyCode,unitPrice:row.amount,quantity:'1',vatRate:'0'})));
  if(!Array.isArray(next)||!next.length)fail('CHANGE_INVALID_PAYLOAD',400);
 
@@ -97,7 +101,8 @@ function amounts(s:any,payload:any){
 }
 export async function previewChangeApproval(db:any,orgId:number,actorId:number,input:any,lock=false){
  const actor=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}},select:person});if(!actor)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
- const s=await source(db,orgId,input,lock);assertParticipant(actor,s);
+ const s=await source(db,orgId,input,lock);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
+ const evidenceChanged=s.menu==='EXPENSE'&&s.operation==='UPDATE'&&input.payload?.evidenceFiles!==undefined&&digest(normalizeDocumentEvidence(input.payload.evidenceFiles,storedDocumentEvidence(s.expense.document,s.expense.costs),true))!==digest(storedDocumentEvidence(s.expense.document,s.expense.costs));
  if(s.menu==='BANK_LEDGER'&&s.operation==='UPDATE'){
   const proposed=input.payload?.rows?.find((r:any)=>r.entryKind==='BANK');if(!proposed)fail('CHANGE_INVALID_PAYLOAD',400);
   const target=await db.bankLedgerAccount.findFirst({where:{id:proposed.accountId,orgId}});
@@ -122,14 +127,15 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
  const excluded=[actorId,...(s.menu==='EXPENSE'&&s.operation==='UPDATE'&&s.expense.document?[s.expense.document.createdByEmployeeId]:[])];
  const resolver={allowIntermediateVacancySkip:s.menu==='BANK_LEDGER',authorityEmployee:db.employee,excludedApprovalIds:excluded,systemSetting:db.systemSetting,employeeGrade:db.employeeGrade,employee:{findFirst:db.employee.findFirst.bind(db.employee),findMany:(args:any)=>db.employee.findMany({...args,where:{...args.where,id:{notIn:[...new Set([...(args.where.id?.notIn||[]),...excluded])]}}})}};
  const preview=s.menu==='BANK_LEDGER'&&s.operation==='CREATE'?await previewLedgerRegistration(db,orgId,actor,s,config,input.selection):await resolveExpenseApproval(resolver,orgId,actorId,amounts(s,input.payload),input.selection||{},true,config);
+ if(evidenceChanged&&((preview.policy as any).noApprovalRequired||preview.policy.exempt)){(preview.policy as any).noApprovalRequired=false;preview.policy.exempt=true;}
  let highestSelfDeletion=false;
  // Legacy administrator exemption still requires verified highest-company authority.
- if((s.menu==='INVOICE'||s.menu==='EXPENSE'&&s.operation==='UPDATE')&&preview.policy.exempt&&preview.policy.exemptionReason==='ADMIN_DRAFTER'&&await isHighestCompanyApprover(db,orgId,actor)){
+ if(!evidenceChanged&&(s.menu==='INVOICE'||s.menu==='EXPENSE'&&s.operation==='UPDATE')&&preview.policy.exempt&&preview.policy.exemptionReason==='ADMIN_DRAFTER'&&await isHighestCompanyApprover(db,orgId,actor)){
   const finalDrafterStage={role:'ADMIN',gradeId:actor.gradeId};
   Object.assign(preview.policy,{exemptionReason:'FINAL_DRAFTER',finalDrafterStage,config:{...preview.policy.config,registrationStages:[finalDrafterStage]}});
  }
  const noApproval=(preview.policy as any).noApprovalRequired===true;
- const automatic=preview.policy.exempt&&preview.policy.exemptionReason==='FINAL_DRAFTER';
+ const automatic=!evidenceChanged&&preview.policy.exempt&&preview.policy.exemptionReason==='FINAL_DRAFTER';
  if(automatic){preview.stages=[{key:'final-self',role:actor.orgRole,gradeId:actor.gradeId,employeeId:actor.id,name:actor.name,candidates:[actor]}];preview.ids=[actor.id];preview.complete=true;}else if(!noApproval&&preview.policy.exempt&&s.menu==='EXPENSE'&&s.operation==='DELETE'&&s.expense.document&&await isHighestCompanyApprover(db,orgId,actor)){
   highestSelfDeletion=true;preview.stages=[{key:'changeAdmin',role:'ADMIN',gradeId:actor.gradeId,employeeId:actor.id,candidates:[{id:actor.id,name:actor.name,gradeId:actor.gradeId}]}];preview.ids=[actor.id];preview.complete=true;
  }else if(!noApproval&&preview.policy.exempt){
@@ -141,7 +147,7 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   preview.stages=[{key:'changeAdmin',role:'ADMIN',gradeId:null,minimumGradeId:minimum?.id||null,gradeMatch:'MINIMUM',requiredGrade:minimum,employeeId:chosen?.id||null,candidates}];preview.ids=chosen?[chosen.id]:[];preview.complete=!!chosen;
  }
  const stages=preview.stages.filter((stage:any)=>!stage.vacant);
- const policy={...preview.policy,highestSelfDeletion,autoApproved:automatic,exempt:false,requestedByRole:actor.orgRole,requestedByGradeId:actor.gradeId??null,menu:s.menu,operation:s.operation,resolvedStages:stages.filter((stage:any)=>stage.employeeId).map((stage:any)=>({employeeId:stage.employeeId,role:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.role||stage.role,gradeId:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.gradeId??stage.gradeId??null}))};
+ const policy={...preview.policy,...(evidenceChanged?{evidenceChanged:true,evidenceOnly:Boolean(s.evidencePayload)}:{}),highestSelfDeletion,autoApproved:automatic,exempt:false,requestedByRole:actor.orgRole,requestedByGradeId:actor.gradeId??null,menu:s.menu,operation:s.operation,resolvedStages:stages.filter((stage:any)=>stage.employeeId).map((stage:any)=>({employeeId:stage.employeeId,role:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.role||stage.role,gradeId:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.gradeId??stage.gradeId??null}))};
  return {source:s,preview:{...preview,policy},policy};
 }
 export async function requestChangeApproval(db:any,orgId:number,actorId:number,input:any,gates:any={}){
@@ -153,9 +159,9 @@ export async function requestChangeApproval(db:any,orgId:number,actorId:number,i
   if(['UPDATE','DELETE'].includes(input.operation)&&!reason)fail('CHANGE_REASON_REQUIRED',400);
   const {source:s,preview,policy}=await previewChangeApproval(tx,orgId,actorId,input,true);if(!preview.complete||!policy.resolvedStages.length&&!(policy as any).noApprovalRequired)fail('EXPENSE_APPROVER_REQUIRED',400);
   const pending=await tx.changeApprovalRequest.findFirst({where:{orgId,menu:s.menu,sourceKind:s.kind,sourceId:s.transferPeerId?{in:[s.id,s.transferPeerId]}:s.id,status:'PENDING'}});if(pending)fail('CHANGE_ALREADY_PENDING');
-  const payload=input.operation!=='DELETE'?json(input.payload):{};
+  const payload=input.operation!=='DELETE'?json(s.evidencePayload||input.payload):{};
   if(payload.evidenceFiles!==undefined){const previous=s.menu==='EXPENSE'?storedDocumentEvidence(s.expense?.document,s.expense?.costs||[]):storedDocumentEvidence(s.entry?.ledgerDocument,s.entry?.evidenceType==='FILE'?[s.entry]:[]);payload.evidenceFiles=normalizeDocumentEvidence(payload.evidenceFiles,previous,s.menu==='EXPENSE');await validateAttachmentEvidence(tx,orgId,payload.evidenceFiles,s.menu);}
-  if(s.menu==='EXPENSE'&&s.operation==='UPDATE'){(s.expense?.document?.bankReconciled?cashScheduleDate:requiredCashScheduleDate)(payload?.scheduledPaymentDate===undefined?s.expense?.document?.scheduledPaymentDate:payload.scheduledPaymentDate);for(const [index,item] of (payload?.items||[]).entries()){const rows=normalizeExpensePaymentSchedule(item?.paymentSchedule);if(rows.length){const expenseItemId=String(index);validateExpensePaymentScheduleTotals(rows.map(row=>({...row,expenseItemId})),[{id:expenseItemId,currency:item.currency,amount:calculateRequestAmounts(item.unitPrice,item.quantity,item.currency,item.vatRate).amount}]);}}}
+  if(s.menu==='EXPENSE'&&s.operation==='UPDATE'&&!payload.evidenceOnly){(s.expense?.document?.bankReconciled?cashScheduleDate:requiredCashScheduleDate)(payload?.scheduledPaymentDate===undefined?s.expense?.document?.scheduledPaymentDate:payload.scheduledPaymentDate);for(const [index,item] of (payload?.items||[]).entries()){const rows=normalizeExpensePaymentSchedule(item?.paymentSchedule);if(rows.length){const expenseItemId=String(index);validateExpensePaymentScheduleTotals(rows.map(row=>({...row,expenseItemId})),[{id:expenseItemId,currency:item.currency,amount:calculateRequestAmounts(item.unitPrice,item.quantity,item.currency,item.vatRate).amount}]);}}}
   if(s.menu==='EXPENSE'&&input.operation==='UPDATE'&&(payload.revision!==s.revision||payload.version!==s.version))fail('CHANGE_SOURCE_CHANGED');
   const created=await tx.changeApprovalRequest.create({data:{orgId,clientKey:input.clientKey,requestHash,menu:s.menu,operation:s.operation,sourceKind:s.kind,sourceId:s.id,expenseRequestId:s.expense?.document?.id??null,ledgerEntryId:s.menu==='BANK_LEDGER'&&s.operation!=='CREATE'?s.id:null,invoiceId:s.menu==='INVOICE'?s.id:null,legacyCostId:s.kind==='cost'?s.id:null,legacyRecordId:s.kind==='legacy'?Number(s.id):null,sourceVersion:s.version,revision:s.revision,requestedByEmployeeId:actorId,reason,beforeSnapshot:s.snapshot,payload,policy}});
   return automaticResult(tx,db,orgId,actorId,created,gates);
@@ -180,6 +186,7 @@ async function applyChange(tx:any,db:any,orgId:number,actor:any,row:any,s:any,ga
  }
  if(row.operation==='UPDATE'){
   const decisions=await tx.changeApprovalDecision.findMany({where:{orgId,requestId:row.id},orderBy:{position:'asc'}});const actual=[] as any[];for(const [index,stage] of row.policy.resolvedStages.entries()){const id=decisions[index]?.actingEmployeeId||stage.employeeId;if(!actual.some((p:any)=>p.employeeId===id)){const person=await tx.employee.findFirst({where:{id,orgId,status:'ACTIVE'}});actual.push({...stage,employeeId:id,gradeId:person?.gradeId??stage.gradeId});}}
+ if(row.payload.evidenceOnly)return saveExpenseEvidenceApproved(tx,orgId,row,s.expense,{ids:actual.map((p:any)=>p.employeeId),policy:{...row.policy,exempt:false,originalResolvedStages:row.policy.resolvedStages,resolvedStages:actual,delegationDecisions:decisions.filter((d:any)=>d.actingEmployeeId),changeRequestId:row.id}});
  const save=()=>saveExpenseEditor(tx,orgId,row.requestedByEmployeeId,row.sourceKind,row.sourceId,row.payload,gates.appendQuantityRemark,{paidCorrection:s.expense.document?.bankReconciled===true,ids:row.policy.autoApproved?[]:actual.map((p:any)=>p.employeeId),policy:{...row.policy,exempt:row.policy.autoApproved===true||row.policy.noApprovalRequired===true,originalResolvedStages:row.policy.resolvedStages,resolvedStages:actual,delegationDecisions:decisions.filter((d:any)=>d.actingEmployeeId),changeRequestId:row.id,drafterId:s.expense.document?.createdByEmployeeId||row.requestedByEmployeeId}});return s.expense.document?.bankReconciled?correctPaidExpense(tx,orgId,actor,row,s.expense,save):save();
  }
  const original=s.expense,doc=original.document,key=`EXPENSE_REQUEST_EDIT:${orgId}:CHANGE_${row.id}`,company=await tx.organization.findUnique({where:{id:orgId},select:{type:true,country:true}});

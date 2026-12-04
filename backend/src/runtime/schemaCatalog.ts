@@ -402,7 +402,7 @@ export const STARTUP_FORBIDDEN_RUNTIME_COLUMNS = [
 
 export const STARTUP_FORBIDDEN_RUNTIME_TABLES = ["OrgMembership"] as const;
 
-export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = [
+export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = ["ExpenseRequest_evidence_change_guard",
  "ExpenseEvidenceName_attachment_fkey","ExpenseEvidenceName_actor_fkey","ExpenseEvidenceName_ordinal_key","ExpenseEvidenceName_values_check","ExpenseEvidenceName_immutable","ExpenseEvidenceName_record_usage_track",
  "InvoiceOrder_billing_completion_guard",
  "InvoiceCashScheduleEvent_guard","Invoice_cash_schedule_sync","Invoice_cash_schedule_detach","InvoiceCashScheduleEvent_record_usage_track","InvoiceCashScheduleEvent_invoice_fkey","InvoiceCashScheduleEvent_actor_fkey",
