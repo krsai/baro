@@ -7,6 +7,7 @@ export const STARTUP_REQUIRED_MIGRATION_STATE_KEYS = [
 ] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_COLUMNS = [
+ {tableName:"ExpenseEvidenceName",columnName:"attachmentId"},{tableName:"ExpenseEvidenceName",columnName:"orgId"},{tableName:"ExpenseEvidenceName",columnName:"actorId"},{tableName:"ExpenseEvidenceName",columnName:"documentKey"},{tableName:"ExpenseEvidenceName",columnName:"sourceKind"},{tableName:"ExpenseEvidenceName",columnName:"sourceId"},{tableName:"ExpenseEvidenceName",columnName:"managementNumber"},{tableName:"ExpenseEvidenceName",columnName:"ordinal"},
  {tableName:"InvoiceOrder",columnName:"billingComplete"},
  {tableName:"InvoiceCashScheduleEvent",columnName:"scheduledDate"},
  {tableName:"InvoiceCashScheduleEvent",columnName:"invoiceId"},
@@ -402,6 +403,7 @@ export const STARTUP_FORBIDDEN_RUNTIME_COLUMNS = [
 export const STARTUP_FORBIDDEN_RUNTIME_TABLES = ["OrgMembership"] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = [
+ "ExpenseEvidenceName_attachment_fkey","ExpenseEvidenceName_actor_fkey","ExpenseEvidenceName_ordinal_key","ExpenseEvidenceName_values_check","ExpenseEvidenceName_immutable","ExpenseEvidenceName_record_usage_track",
  "InvoiceOrder_billing_completion_guard",
  "InvoiceCashScheduleEvent_guard","Invoice_cash_schedule_sync","Invoice_cash_schedule_detach","InvoiceCashScheduleEvent_record_usage_track","InvoiceCashScheduleEvent_invoice_fkey","InvoiceCashScheduleEvent_actor_fkey",
  "OpeningCashScheduleEvent_record_usage_track","OpeningCashScheduleEvent_guard","baro_opening_cash_schedule_guard","OpeningCashScheduleEvent_opening_fkey","OpeningCashScheduleEvent_actor_fkey",

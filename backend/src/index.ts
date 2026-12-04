@@ -1,3 +1,4 @@
+import {expenseEvidenceSource} from './services/expenseEvidenceSource';
 import {
   StyleAtParams,
   StyleStBucket,
@@ -14259,7 +14260,7 @@ registerManagementTargetRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequ
 registerOrderShipmentRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature});
 registerCompanyWorkspaceRoutes(app,prisma,{getEmail:getRequesterEmail,requireOrgRole});
 registerBrandSewingRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting,loadProgress:(orgId:number,ids:any[])=>buildAssignmentPlanProgressRows(orgId,ids)});
-registerEvidenceAttachmentRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
+registerEvidenceAttachmentRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId,expenseEvidenceSource:(orgId:number,context:any,input:any)=>expenseEvidenceSource(prisma,orgId,context,input)});
 registerLocalAiRemarkRoutes(app,prisma,{requireSystemAdmin,requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
 registerBankLedgerRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting});
 app.get("/auth/context", async (req, res) => {

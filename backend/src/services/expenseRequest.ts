@@ -1,3 +1,4 @@
+import {reservedExpenseNumber} from './expenseEvidenceNaming';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {shippingChargeReference,linkShippingCharge} from './shippingChargeDocuments';
 import {normalizeDocumentEvidence,storedDocumentEvidence} from './documentEvidence';
@@ -96,7 +97,7 @@ export async function registerExpenseRequest(tx: any, orgId: number, actorId: nu
   await requirePayeeBankAccount(tx,orgId,payeeIds.partnerOrgId,payeeIds.payeeEmployeeId);
   const auditKey = `EXPENSE_REQUEST_CREATE:${orgId}:${body.clientKey}`;
   await tx.$queryRaw`SELECT set_config('baro.expense_editor_org',${String(orgId)},true),set_config('baro.expense_editor_actor',${String(actorId)},true),set_config('baro.expense_editor_key',${auditKey},true),set_config('baro.expense_editor_timezone',${timeZone},true)`;
-  const managementNumber=await allocateDocumentNumber(tx,orgId,'EXP',requestDate,requestedNumber);
+  const managementNumber=await reservedExpenseNumber(tx,orgId,actorId,body.clientKey)||await allocateDocumentNumber(tx,orgId,'EXP',requestDate,requestedNumber);
   const document = await tx.expenseRequest.create({ data: { orgId, managementNumber, ...payeeIds, createdByEmployeeId: actorId, updatedByEmployeeId: actorId, updatedAt: new Date(),
     requestDate, remark,...(evidenceFiles===undefined?{}:{evidenceFiles}), scheduledPaymentDate, currency: items.every((item: any) => item.currency === items[0].currency) ? items[0].currency : null, clientKey: body.clientKey, submissionHash } });
   await linkShippingCharge(tx,orgId,shippingReference,'PURCHASE',{expenseRequestId:document.id});

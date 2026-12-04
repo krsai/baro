@@ -1,3 +1,4 @@
+import {reservedExpenseNumber} from './expenseEvidenceNaming';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {normalizeDocumentEvidence,storedDocumentEvidence} from './documentEvidence';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
@@ -157,7 +158,7 @@ export async function saveExpenseEditor(tx: any, orgId: number, actorId: number,
   const approvers = approval.ids;
   if(source.document&&body.managementNumber!==undefined&&normalizeDocumentNumber(body.managementNumber)!==(source.document.managementNumber||legacyExpenseNumber(source.document.id))&&!await isFormerDocumentNumber(tx,orgId,'ExpenseRequest',source.document.id,normalizeDocumentNumber(body.managementNumber)))return fail(409,'DOCUMENT_NUMBER_LOCKED');
   if(!source.document&&normalizeDocumentNumber(body.managementNumber))return fail(400,'DOCUMENT_NUMBER_AUTOMATIC');
-  const managementNumber=source.document?.managementNumber||(!source.document?await allocateDocumentNumber(tx,orgId,'EXP',requestDate,body.managementNumber):null);
+  const managementNumber=source.document?.managementNumber||(!source.document?await reservedExpenseNumber(tx,orgId,actorId,body.clientKey,kind,id)||await allocateDocumentNumber(tx,orgId,'EXP',requestDate,body.managementNumber):null);
   const paymentSchedule:any[]=[];
   const lineSchedules=body.items.map((item:any)=>normalizeExpensePaymentSchedule(item.paymentSchedule===undefined?(source.document?.paymentSchedule||[]).filter((row:any)=>row.expenseItemId===item.itemId).map((row:any)=>({...row,amount:String(row.amount)})):item.paymentSchedule));
   const scheduledPaymentDate=(approvedChange?.paidCorrection?cashScheduleDate:requiredCashScheduleDate)(body.scheduledPaymentDate===undefined?source.document?.scheduledPaymentDate:body.scheduledPaymentDate);

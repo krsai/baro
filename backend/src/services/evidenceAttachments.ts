@@ -1,3 +1,4 @@
+import {expenseEvidenceContext} from './expenseEvidenceNaming';
 import {createHash} from 'node:crypto';
 import {createEvidenceSource,listEvidenceSources,validateEvidenceSources} from './evidenceSources';
 import {createHttpError} from '../utils/http';
@@ -36,7 +37,15 @@ export function registerEvidenceAttachmentRoutes(app:any,db:any,gates:any){
  });
  app.post('/evidence-attachments',async(req:any,res:any)=>{
   const scope=await access(req,res,String(req.query.purpose));if(!scope)return;
-  res.setHeader('Cache-Control','no-store');res.json(await uploadEvidence(db,scope,req.body));
+  let naming;
+  if(scope.purpose==='EXPENSE'&&req.body.expenseDocument!==undefined){
+   naming=expenseEvidenceContext(req.body.expenseDocument);
+   if(naming.sourceKind){
+    if(!gates.expenseEvidenceSource)throw createHttpError(503,'EVIDENCE_STORAGE_CONFIG');
+    naming.managementNumber=await gates.expenseEvidenceSource(scope.orgId,naming,req.body.expenseDocument);
+   }
+  }
+  res.setHeader('Cache-Control','no-store');res.json(await uploadEvidence(db,scope,req.body,webdavEvidenceStore,process.env,naming));
  });
  app.get('/evidence-attachments/:id/content',async(req:any,res:any)=>{
   // Resolve company membership before touching an attachment or its storage configuration.

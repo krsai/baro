@@ -1,3 +1,4 @@
+import {nextExpenseEvidenceName,ExpenseEvidenceContext} from './expenseEvidenceNaming';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 
@@ -68,7 +69,7 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
   headers['CF-Access-Client-Secret']=config.cloudflareAccess.clientSecret;
  }
  const request=async(key:string,method:string,bytes?:Buffer)=>{
-  if(!/^\d{4}\/\d{2}\/[a-f0-9-]+\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
+  if(!/^\d{4}\/\d{2}\/[A-Za-z0-9_-]{1,220}\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
   try{return await fetcher(new URL(key,config.baseUrl),{method,headers:{...headers,...(method==='PUT'?{'If-None-Match':'*','Content-Type':'application/octet-stream'}:{})},body:bytes as any,redirect:'error',signal:AbortSignal.timeout(25000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
  };
  const read=async(key:string)=>{
@@ -80,7 +81,7 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
   return Buffer.concat(chunks);
  };
  return {read,async write(key:string,bytes:Buffer){
-  if(!/^\d{4}\/\d{2}\/[a-f0-9-]+\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
+  if(!/^\d{4}\/\d{2}\/[A-Za-z0-9_-]{1,220}\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
   if(config.sharedBaseUrl){
    let r:Response;try{r=await fetcher(config.baseUrl,{method:'MKCOL',headers:{...headers},redirect:'error',signal:AbortSignal.timeout(10000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
    if(!r.ok&&r.status!==405)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);
@@ -95,15 +96,30 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
   const saved=await read(key);if(!saved.equals(bytes))fail('EVIDENCE_STORAGE_MISMATCH',409);
  }};
 }
-export async function uploadEvidence(db:any,scope:{orgId:number,actorId:number,purpose:string},input:any,storeFactory=webdavEvidenceStore,env:NodeJS.ProcessEnv=process.env){
+export async function uploadEvidence(db:any,scope:{orgId:number,actorId:number,purpose:string},input:any,storeFactory=webdavEvidenceStore,env:NodeJS.ProcessEnv=process.env,naming?:ExpenseEvidenceContext){
  const config=await companyEvidenceStorageConfig(db,scope.orgId,env);if(!config)fail('EVIDENCE_STORAGE_NOT_CONFIGURED',503);
  const file=evidenceUploadInput(input);
  const {orgId,actorId,purpose}=scope;
  if(!['EXPENSE','BANK_LEDGER','WORK_REPORT','SICK_LEAVE'].includes(purpose))fail('EVIDENCE_FILE_INVALID');
  const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});if(!employee)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
  const createdAt=new Date(),year=createdAt.getUTCFullYear(),month=String(createdAt.getUTCMonth()+1).padStart(2,'0');
- await db.evidenceAttachment.upsert({where:{id:file.id},create:{id:file.id,orgId,createdByEmployeeId:actorId,purpose,originalFileName:file.fileName,contentType:file.contentType,byteSize:file.byteSize,sha256:file.sha256,storageRoot:config!.baseUrl,storageKey:`${year}/${month}/${file.id}.${file.extension}`,createdAt},update:{}});
- let row=await db.evidenceAttachment.findUnique({where:{id:file.id}});
+ const create=async(tx:any)=>{
+  if(naming)await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock($1::integer,hashtext($2::text))::text',orgId,'expense-evidence-key:'+naming.documentKey);
+  const existing=await tx.evidenceAttachment.findUnique({where:{id:file.id}});
+  if(existing)return existing;
+  const name=naming&&purpose==='EXPENSE'?await nextExpenseEvidenceName(tx,orgId,actorId,naming):null;
+  const storageKey=`${year}/${month}/${name?`${name.managementNumber}-${name.ordinal}`:file.id}.${file.extension}`;
+  const row=await tx.evidenceAttachment.upsert({where:{id:file.id},create:{id:file.id,orgId,createdByEmployeeId:actorId,purpose,originalFileName:file.fileName,contentType:file.contentType,byteSize:file.byteSize,sha256:file.sha256,storageRoot:config!.baseUrl,storageKey,createdAt},update:{}});
+  if(name&&(row.orgId!==orgId||row.createdByEmployeeId!==actorId||row.sha256!==file.sha256||row.storageRoot!==config!.baseUrl||row.storageKey!==storageKey))fail('EVIDENCE_UPLOAD_RETRY_MISMATCH',409);
+  if(name)await tx.$executeRawUnsafe('INSERT INTO "ExpenseEvidenceName"("attachmentId","orgId","actorId","documentKey","sourceKind","sourceId","managementNumber",ordinal) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',file.id,orgId,actorId,naming!.documentKey,naming!.sourceKind,naming!.sourceId,name.managementNumber,name.ordinal);
+  return row;
+ };
+ // Locks serialize each document and number; READ COMMITTED sees the preceding writer after waiting.
+ let row=naming?await db.$transaction(create,{isolationLevel:'ReadCommitted',timeout:30000}):await create(db);
+ if(naming){
+  const [receipt]=await db.$queryRawUnsafe('SELECT * FROM "ExpenseEvidenceName" WHERE "attachmentId"=$1',file.id);
+  if(receipt&&(receipt.documentKey!==naming.documentKey||receipt.sourceKind!==naming.sourceKind||receipt.sourceId!==naming.sourceId||naming.managementNumber&&receipt.managementNumber!==naming.managementNumber))fail('EVIDENCE_UPLOAD_RETRY_MISMATCH',409);
+ }
  if(row.orgId!==orgId||row.createdByEmployeeId!==actorId||row.purpose!==purpose||row.originalFileName!==file.fileName||row.sha256!==file.sha256)fail('EVIDENCE_UPLOAD_RETRY_MISMATCH',409);
  const storedConfig=evidenceStorageForRoot(config!,row.storageRoot);
  if(row.status!=='READY'){
