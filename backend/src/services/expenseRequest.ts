@@ -53,7 +53,7 @@ export async function registerExpenseRequest(tx: any, orgId: number, actorId: nu
   const requestDate = validateCostDate(body?.automaticRequestDate ? previous?.requestDate||expenseApplicationDate() : body?.requestDate??previous?.requestDate??expenseApplicationDate());
   const period = await loadManagementPeriod(tx, orgId);
   assertManagedDate(requestDate, period.startDate);
-  const evidenceFiles=body.evidenceFiles===undefined?undefined:normalizeDocumentEvidence(body.evidenceFiles,previous?storedDocumentEvidence(previous,previous.items):[]);
+  const evidenceFiles=body.evidenceFiles===undefined?undefined:normalizeDocumentEvidence(body.evidenceFiles,previous?storedDocumentEvidence(previous,previous.items):[],true);
   await validateAttachmentEvidence(tx,orgId,evidenceFiles,'EXPENSE');
   const paymentSchedule:any[]=[];
   const scheduledPaymentDate=requiredCashScheduleDate(body?.scheduledPaymentDate);

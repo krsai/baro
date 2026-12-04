@@ -23,10 +23,10 @@ export function preserveLegacyLineEvidence(details:any,supplied:any,previous:any
   details.evidenceFile=savedFile;details.reference=previous.reference||'';
  }
 }
-export function normalizeDocumentEvidence(value:any,previous:any[]=[]):any[]{
+export function normalizeDocumentEvidence(value:any,previous:any[]=[],allowLegacyReplacement=false):any[]{
  if(!Array.isArray(value)||value.length>50)throw createHttpError(400,'LEDGER_FILE_REQUIRED');
  const retained=new Set(previous.map(item=>JSON.stringify({path:item.path,reference:item.reference||'',...(item.sourceId?{sourceId:item.sourceId,allocationAmount:item.allocationAmount}:{})})));
- for(const old of previous.filter(item=>!managedEvidencePath(item.path)))if(!value.some(item=>JSON.stringify({path:item?.path,reference:item?.reference||'',...(item?.sourceId?{sourceId:item.sourceId,allocationAmount:item.allocationAmount}:{})})===JSON.stringify({path:old.path,reference:old.reference||'',...(old.sourceId?{sourceId:old.sourceId,allocationAmount:old.allocationAmount}:{})})))throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
+ for(const old of previous.filter(item=>!managedEvidencePath(item.path)))if(!(allowLegacyReplacement&&value.some((item:any)=>managedEvidencePath(item?.path)))&&!value.some(item=>JSON.stringify({path:item?.path,reference:item?.reference||'',...(item?.sourceId?{sourceId:item.sourceId,allocationAmount:item.allocationAmount}:{})})===JSON.stringify({path:old.path,reference:old.reference||'',...(old.sourceId?{sourceId:old.sourceId,allocationAmount:old.allocationAmount}:{})})))throw createHttpError(400,'LEGACY_EVIDENCE_READ_ONLY');
  const result=value.map(item=>{
   if(!item||typeof item.path!=='string'||typeof (item.reference??'')!=='string'||Object.keys(item).some(key=>!['path','reference','sourceId','allocationAmount'].includes(key)))throw createHttpError(400,'LEDGER_FILE_REQUIRED');
   if(item.sourceId!==undefined||item.allocationAmount!==undefined){if(typeof item.sourceId!=='string'||!/^[-\w]{8,80}$/.test(item.sourceId)||typeof item.allocationAmount!=='string'||!/^\d{1,20}(\.\d{1,4})?$/.test(item.allocationAmount)||!/[1-9]/.test(item.allocationAmount))throw createHttpError(400,'EVIDENCE_SOURCE_INVALID');}

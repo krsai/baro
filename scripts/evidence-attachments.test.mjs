@@ -63,6 +63,16 @@ test('company storage config is absent by default and cannot overlap companies o
 });
 test('expense evidence cannot be saved as an explicitly empty replacement',async()=>{await assert.rejects(validateAttachmentEvidence({},1,[],'EXPENSE'),/LEDGER_FILE_REQUIRED/);});
 
+test('expense local paths require a real ready attachment for replacement',async()=>{
+ const previous=[{path:'C:/old.pdf',reference:'OLD'}],replacement={path:attachmentPath(randomUUID(),'new.pdf'),reference:''};
+ assert.deepEqual(normalizeDocumentEvidence([replacement],previous,true),[replacement]);
+ assert.throws(()=>normalizeDocumentEvidence([],previous,true),/LEGACY_EVIDENCE_READ_ONLY/);
+ assert.throws(()=>normalizeDocumentEvidence([{path:'C:/other.pdf',reference:''}],previous,true),/LEGACY_EVIDENCE_READ_ONLY/);
+ assert.throws(()=>normalizeDocumentEvidence([replacement],previous),/LEGACY_EVIDENCE_READ_ONLY/);
+ await assert.rejects(validateAttachmentEvidence({evidenceAttachment:{findFirst:async()=>null}},1,[replacement],'EXPENSE'),/EVIDENCE_FILE_NOT_FOUND/);
+ assert.deepEqual(previous,[{path:'C:/old.pdf',reference:'OLD'}]);
+});
+
 test('upload validates original filenames, actual signatures and bounded payloads',()=>{
  const file=evidenceUploadInput(input());assert.equal(file.contentType,'application/pdf');assert.equal(file.byteSize,bytes.length);
  assert.equal(validEvidencePath(attachmentPath(file.id,file.fileName)),false,'legacy path APIs cannot accept managed attachments');

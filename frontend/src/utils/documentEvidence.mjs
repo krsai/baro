@@ -15,10 +15,10 @@ export function documentEvidence(document,legacy=[]){
  if(Array.isArray(document?.evidenceFiles))return document.evidenceFiles;
  return [...new Map(legacy.map(item=>({path:item.details?.evidenceFile||item.evidenceNumber||'',reference:item.details?.reference||''})).filter(item=>item.path&&!item.path.startsWith('IBT:')&&!isLegacyNoEvidence(item)).map(item=>[JSON.stringify(item),item])).values()];
 }
-export function validDocumentEvidence(items,previous=[]){
+export function validDocumentEvidence(items,previous=[],allowLegacyReplacement=false){
  const saved=new Set(previous.map(item=>JSON.stringify(item)));
  if(!Array.isArray(items))return false;
- if(previous.filter(item=>!nasEvidence(item)).some(item=>!items.some(next=>JSON.stringify(next)===JSON.stringify(item))))return false;
+ if(!(allowLegacyReplacement&&Array.isArray(items)&&items.some(nasEvidence))&&previous.filter(item=>!nasEvidence(item)).some(item=>!items.some(next=>JSON.stringify(next)===JSON.stringify(item))))return false;
  const ids=items.filter(item=>item.sourceId).map(item=>item.sourceId);
  if(new Set(ids).size!==ids.length||items.some(item=>(item.sourceId!==undefined||item.allocationAmount!==undefined)&&(!/^[-\w]{8,80}$/.test(item.sourceId||'')||typeof item.allocationAmount!=='string'||!/^\d{1,20}(\.\d{1,4})?$/.test(item.allocationAmount)||!/[1-9]/.test(item.allocationAmount))))return false;
  return Array.isArray(items)&&items.length<=50&&new Set(items.map(item=>JSON.stringify(item))).size===items.length&&items.every(item=>(validEvidencePath(item.path)&&!item.sourceId||nasEvidence(item)&&item.path.length<=500||saved.has(JSON.stringify(item)))&&typeof item.reference==='string'&&item.reference.length<=500&&!/[\u0000-\u001f\u007f]/.test(item.reference));

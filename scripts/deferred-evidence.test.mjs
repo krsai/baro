@@ -31,3 +31,12 @@ test('partial and uncertain upload retries preserve identities and exact bytes',
  assert.equal(retried.length,2);assert.ok(retried.every(item=>!item.pendingFile));
  const count=calls.length;await uploadDeferredEvidence(retried,upload);assert.equal(calls.length,count);
 });
+
+test('expense legacy paths can be replaced by an attachment but cannot be cleared alone',()=>{
+ const previous=[{path:'C:/old.pdf',reference:'OLD'}];
+ const pending=stageEvidenceFile(new File(['%PDF-new'],'new.pdf'));
+ assert.equal(validDocumentEvidence([pending],previous,true),true);
+ assert.equal(validDocumentEvidence([],previous,true),false);
+ assert.equal(validDocumentEvidence([{path:'C:/other.pdf',reference:''}],previous,true),false);
+ assert.equal(validDocumentEvidence([pending],previous),false,'other document owners retain the original policy');
+});

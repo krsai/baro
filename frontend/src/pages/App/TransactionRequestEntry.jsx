@@ -160,7 +160,7 @@ export default function TransactionRequestEntry() {
   const hasPayeeBank = bankAccounts.length>0;
   const disabled = loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
   const remarkValid=Boolean(form.remark?.trim())&&(form.remark||'').length<=500;
-  const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[])&&form.evidenceFiles?.length>0;
+  const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[],true)&&form.evidenceFiles?.length>0;
   const valid = evidenceValid && hasPayeeBank && !period.loading && !period.error && (form.paidCorrectionOnly||remarkValid) && partner?.isActive &&
     form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key]);
   const money = (value, currency) => formatCurrency(value, { currencyCode: currency, languageCode });

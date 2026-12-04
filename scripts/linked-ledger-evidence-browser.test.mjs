@@ -52,8 +52,7 @@ try{
   const evidenceDialog=page.getByRole('dialog');
   await evidenceDialog.waitFor();await evidenceDialog.getByText('receipt.pdf',{exact:true}).waitFor();
   const paths=evidenceDialog.locator('[data-legacy-evidence] input');assert.equal(await paths.count(),2);assert.equal(await paths.first().inputValue(),'C:/Evidence/old.pdf');assert.equal(await paths.first().evaluate(n=>n.readOnly),true);
-  await evidenceDialog.getByRole('button',{name:d.add,exact:true}).click();await page.getByRole('menuitem',{name:u.localAction,exact:true}).click();
-  const addDialog=page.getByRole('dialog',{name:d.title+' / '+u.local,exact:true});await addDialog.getByRole('button',{name:u.cancel,exact:true}).click();await addDialog.waitFor({state:'hidden'});await evidenceDialog.waitFor();
+  await evidenceDialog.getByRole('button',{name:d.add,exact:true}).click();assert.equal(await page.getByRole('menuitem',{name:u.localAction,exact:true}).count(),0);assert.equal(await page.getByRole('menuitem').count(),2);await page.keyboard.press('Escape');
   let uploads=0;await page.route('**/evidence-attachments?**',route=>{if(route.request().method()==='OPTIONS')return json(route,{});uploads++;const body=route.request().postDataJSON();return json(route,{path:'/nas-evidence/'+body.clientKey+'/'+encodeURIComponent(body.fileName),reference:''});});
   await evidenceDialog.getByRole('button',{name:d.add,exact:true}).click();const uploadChoice=page.waitForEvent('filechooser');await page.getByRole('menuitem',{name:u.nasAction,exact:true}).click();await (await uploadChoice).setFiles({name:'staged.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
   await evidenceDialog.getByText('staged.pdf',{exact:true}).waitFor();assert.equal(uploads,0);
