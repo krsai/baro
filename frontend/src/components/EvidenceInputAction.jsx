@@ -10,7 +10,7 @@ import RadioButtonUnchecked from '@mui/icons-material/RadioButtonUnchecked';
 import {evidenceInputText} from '../constants/evidenceInput';
 
 // Selection only opens the existing owner-controlled picker; it never mutates a document.
-export default function EvidenceInputAction({scope,languageCode,onApp,onLocal,onFile,registered=false,fileDisabled,fileStatus,disabled,preparationOnly=false}){
+export default function EvidenceInputAction({scope,languageCode,onApp,onLocal,onFile,registered=false,fileDisabled,fileStatus,disabled,preparationOnly=false,buttonLabel}){
  const t=evidenceInputText[languageCode]||evidenceInputText.en;
  const menuId=useId(),statusId=useId();
  const [anchor,setAnchor]=useState(null);
@@ -23,7 +23,7 @@ export default function EvidenceInputAction({scope,languageCode,onApp,onLocal,on
  };
  if(!preparationOnly&&!onApp&&!onLocal&&!onFile)return null;
  return <>
-  <Button variant="outlined" disabled={disabled} onClick={event=>{event.stopPropagation();if(event.detail<=1)setAnchor(event.currentTarget);}} onDoubleClick={event=>event.stopPropagation()} onKeyDown={event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();setAnchor(event.currentTarget);}}} data-evidence-input-action data-evidence-registered={registered} aria-label={t.add} aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-controls={anchor?menuId:undefined} title={registered?t.registered:t.empty} startIcon={registered?<CheckCircleOutline fontSize="small" color="success"/>:<RadioButtonUnchecked fontSize="small" color="disabled"/>} endIcon={<ArrowDropDown/>}>{t.add}</Button>
+  <Button variant="outlined" disabled={disabled} onClick={event=>{event.stopPropagation();if(event.detail<=1)setAnchor(event.currentTarget);}} onDoubleClick={event=>event.stopPropagation()} onKeyDown={event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();setAnchor(event.currentTarget);}}} data-evidence-input-action data-evidence-registered={registered} aria-label={buttonLabel||t.add} aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-controls={anchor?menuId:undefined} title={registered?t.registered:t.empty} startIcon={registered?<CheckCircleOutline fontSize="small" color="success"/>:<RadioButtonUnchecked fontSize="small" color="disabled"/>} endIcon={<ArrowDropDown/>}>{buttonLabel||t.add}</Button>
   <Menu id={menuId} anchorEl={anchor} open={Boolean(anchor)&&!disabled} onClose={close} slotProps={{list:{'aria-label':t.title}}}>
    {(onApp||preparationOnly)&&<MenuItem disabled={disabled||preparationOnly} aria-label={t.appAction} onClick={event=>run(event,onApp)}><ListItemIcon><DescriptionOutlined fontSize="small"/></ListItemIcon><ListItemText primary={t.appAction} secondary={preparationOnly?t.preparing:undefined}/></MenuItem>}
    {(onLocal||preparationOnly)&&<MenuItem disabled={disabled||preparationOnly} aria-label={t.localAction} onClick={event=>run(event,onLocal)}><ListItemIcon><FolderOutlined fontSize="small"/></ListItemIcon><ListItemText primary={t.localAction} secondary={preparationOnly?t.preparing:undefined}/></MenuItem>}
