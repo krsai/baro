@@ -134,8 +134,11 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   const finalDrafterStage={role:'ADMIN',gradeId:actor.gradeId};
   Object.assign(preview.policy,{exemptionReason:'FINAL_DRAFTER',finalDrafterStage,config:{...preview.policy.config,registrationStages:[finalDrafterStage]}});
  }
+ // Temporary evidence maintenance exception: reuse verified highest-admin authority.
+ const evidenceMaintenance=Boolean(s.evidencePayload)&&await isHighestCompanyApprover(db,orgId,actor);
+ if(evidenceMaintenance){const finalDrafterStage={role:'ADMIN',gradeId:actor.gradeId};Object.assign(preview.policy,{noApprovalRequired:false,exempt:true,exemptionReason:'FINAL_DRAFTER',evidenceMaintenance:true,finalDrafterStage,config:{...preview.policy.config,registrationStages:[finalDrafterStage]}});}
  const noApproval=(preview.policy as any).noApprovalRequired===true;
- const automatic=!evidenceChanged&&preview.policy.exempt&&preview.policy.exemptionReason==='FINAL_DRAFTER';
+ const automatic=(!evidenceChanged||evidenceMaintenance)&&preview.policy.exempt&&preview.policy.exemptionReason==='FINAL_DRAFTER';
  if(automatic){preview.stages=[{key:'final-self',role:actor.orgRole,gradeId:actor.gradeId,employeeId:actor.id,name:actor.name,candidates:[actor]}];preview.ids=[actor.id];preview.complete=true;}else if(!noApproval&&preview.policy.exempt&&s.menu==='EXPENSE'&&s.operation==='DELETE'&&s.expense.document&&await isHighestCompanyApprover(db,orgId,actor)){
   highestSelfDeletion=true;preview.stages=[{key:'changeAdmin',role:'ADMIN',gradeId:actor.gradeId,employeeId:actor.id,candidates:[{id:actor.id,name:actor.name,gradeId:actor.gradeId}]}];preview.ids=[actor.id];preview.complete=true;
  }else if(!noApproval&&preview.policy.exempt){

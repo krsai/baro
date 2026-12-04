@@ -18,6 +18,7 @@ test('paid evidence changes reach the approval inbox and only approval changes f
  const f=await changeApprovalFixture({registration:true}),db=f.db;
  try{
   const s=await seedChangeApproval(db),org=s.company.id,author=s.people.admin;
+  await db.employeeGrade.create({data:{orgId:org,setId:(await db.employeeGrade.findUnique({where:{id:author.gradeId}})).setId,code:'HIGHER',name:'Higher',nameKo:'Higher',nameEn:'Higher',nameVi:'Higher',sortOrder:99}});
   const reviewer=await db.employee.create({data:{orgId:org,name:'Evidence reviewer',email:'reviewer@test',orgRole:'ADMIN',gradeId:author.gradeId,status:'ACTIVE'}});
   const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,author.id,currentExpenseInput(s,{clientKey:randomUUID(),partnerOrgId:s.vendor.id,remark:'old lower-case remark',automaticRequestDate:true,items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'2.2',unitPrice:'10',vatRate:'0',details:{}}]})));
   const item=doc.items[0];
@@ -32,7 +33,7 @@ test('paid evidence changes reach the approval inbox and only approval changes f
   await assert.rejects(requestChangeApproval(db,org,author.id,{...input,clientKey:randomUUID(),payload:{...payload,remark:'Changed purpose'}}),/CHANGE_INVALID_PAYLOAD/);
   await assert.rejects(requestChangeApproval(db,s.other.id,author.id,input),/ACTIVE_EMPLOYEE_REQUIRED/);
   const request=await requestChangeApproval(db,org,author.id,input);
-  assert.equal(request.status,'PENDING','even the highest administrator must submit an evidence change');assert.equal(request.policy.autoApproved,false);
+  assert.equal(request.status,'PENDING','an administrator below the highest grade must submit an evidence change');assert.equal(request.policy.autoApproved,false);
   assert.ok((await listChangeApprovals(db,org,reviewer.id)).some(row=>row.id===request.id));
   assert.deepEqual((await db.expenseRequest.findUnique({where:{id:doc.id}})).evidenceFiles,doc.evidenceFiles);
   assert.deepEqual((await linkedLedgerEvidence(db,org,author.id,{entryId:payment.id,expenseItemIds:JSON.stringify([item.id])})).documents[0].files,doc.evidenceFiles);
@@ -86,10 +87,32 @@ test('a paid expense with completed original approval steps keeps its old signat
   for(const step of doc.approvalSteps)await require('../backend/dist/services/bankEvidence').approveExpense(db,org,step.employeeId,doc.id,1);
   await postDocumentLedgerEntry(db,s,org,editor.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-16',direction:'OUT',amount:'100',purpose:'Paid expense',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseItems:[{itemId:doc.items[0].id,amount:'100'}],counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const history=plain(await db.expenseApprovalDecision.findMany({where:{orgId:org,requestId:doc.id,version:1},orderBy:{position:'asc'}}));
+  await db.employeeGrade.create({data:{orgId:org,setId:(await db.employeeGrade.findUnique({where:{id:editor.gradeId}})).setId,code:'HIGHER',name:'Higher',nameKo:'Higher',nameEn:'Higher',nameVi:'Higher',sortOrder:99}});
   const source=await loadExpenseEditorSource(db,org,'request',String(doc.id));
   const request=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),clientKey:randomUUID(),reason:'Correct original supporting file',selection:{changeAdminEmployeeId:reviewer.id},payload:{evidenceOnly:true,evidenceFiles:[await readyEvidence(db,org,editor.id)],clientKey:randomUUID(),revision:expenseEditorRevision(source),version:1}});
   assert.equal(request.status,'PENDING');await decideChangeApproval(db,org,reviewer.id,request.id,{decision:'APPROVED'});
   assert.deepEqual(plain(await db.expenseApprovalDecision.findMany({where:{orgId:org,requestId:doc.id,version:1},orderBy:{position:'asc'}})),history);
   assert.equal((await approvalState(db,org,doc.id)).approved,true);assert.equal(await db.bankLedgerEntry.count({where:{orgId:org}}),1);
+ }finally{await f.close();}
+});
+
+
+test('temporary highest-admin evidence maintenance automatically approves once without changing the paid ledger',async()=>{
+ const f=await changeApprovalFixture({registration:true}),db=f.db;
+ try{
+  const s=await seedChangeApproval(db),org=s.company.id,author=s.people.admin;
+  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,author.id,currentExpenseInput(s,{clientKey:randomUUID(),partnerOrgId:s.vendor.id,remark:'Evidence maintenance',automaticRequestDate:true,items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]})));
+  await postDocumentLedgerEntry(db,s,org,author.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-16',direction:'OUT',amount:'10',purpose:'Payment',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseRequestId:doc.id,expenseVersion:1,expenseItems:[{itemId:doc.items[0].id,amount:'10'}],counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const before=plain(await db.bankLedgerEntry.findMany({where:{orgId:org}})),source=await loadExpenseEditorSource(db,org,'request',String(doc.id)),proof=await readyEvidence(db,org,author.id);
+  const input={menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Temporary evidence maintenance',clientKey:randomUUID(),payload:{evidenceOnly:true,evidenceFiles:[proof],clientKey:randomUUID(),revision:expenseEditorRevision(source),version:1}};
+  const result=await requestChangeApproval(db,org,author.id,input);
+  assert.equal(result.status,'APPROVED');assert.equal(result.policy.autoApproved,true);assert.equal(result.policy.evidenceMaintenance,true);
+  assert.deepEqual((await db.expenseRequest.findUnique({where:{id:doc.id}})).evidenceFiles,[proof]);
+  assert.deepEqual(plain(await db.bankLedgerEntry.findMany({where:{orgId:org}})),before);
+  assert.equal((await requestChangeApproval(db,org,author.id,input)).id,result.id);
+  assert.equal((await db.expenseRequest.findUnique({where:{id:doc.id}})).version,2);
+  assert.equal(await db.changeApprovalDecision.count({where:{requestId:result.id}}),1);
+  const migration=readFileSync('backend/prisma/migrations/20261204040000_expense_evidence_maintenance/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
+  assert.equal((await approvalState(db,org,doc.id)).approved,true);
  }finally{await f.close();}
 });
