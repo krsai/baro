@@ -12,6 +12,9 @@ export function readEvidenceFile(file){return new Promise((resolve,reject)=>{con
 Object.assign(evidenceAttachmentText.ko,{pendingSave:'저장 시 업로드'});
 Object.assign(evidenceAttachmentText.en,{pendingSave:'Uploads when saved'});
 Object.assign(evidenceAttachmentText.vi,{pendingSave:'Tải lên khi lưu'});
+Object.assign(evidenceAttachmentText.ko,{openFile:'파일 열어보기',saved:'저장된 파일',removeOnSave:'저장 시 목록에서 제거',restore:'되돌리기',details:'상세 정보'});
+Object.assign(evidenceAttachmentText.en,{openFile:'Open file',saved:'Saved file',removeOnSave:'Removed from this document when saved',restore:'Undo',details:'Details'});
+Object.assign(evidenceAttachmentText.vi,{openFile:'Mở tệp',saved:'Tệp đã lưu',removeOnSave:'Xóa khỏi danh sách khi lưu',restore:'Hoàn tác',details:'Chi tiết'});
 export function downloadEvidenceFile(file){
  const binary=atob(file.contentBase64),bytes=Uint8Array.from(binary,char=>char.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:file.contentType}));
  const link=document.createElement('a');link.href=url;link.download=file.fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
