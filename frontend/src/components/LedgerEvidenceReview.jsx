@@ -5,9 +5,9 @@ import AppNotice from './AppNotice';
 import {useAppActions} from '../context/AppContext';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {ledgerEvidenceSelection,mergedLedgerEvidence,linkedEvidenceText} from '../utils/linkedLedgerEvidence.mjs';
-import {nasEvidence,evidenceFileName,downloadEvidenceFile} from '../utils/evidenceAttachments.mjs';
+import {nasEvidence,evidenceFileName,downloadEvidenceFile,openEvidenceFile} from '../utils/evidenceAttachments.mjs';
 
-export default function LedgerEvidenceReview({orgId,entryId,rows,directFiles=[],languageCode}){
+export default function LedgerEvidenceReview({orgId,entryId,rows,directFiles=[],languageCode,inline=false,onSourceOpen}){
  const t=linkedEvidenceText[languageCode]||linkedEvidenceText.en,{navigateToPath}=useAppActions();
  const [open,setOpen]=useState(false),[retry,setRetry]=useState(0),[loaded,setLoaded]=useState(null),[error,setError]=useState(false),[downloadError,setDownloadError]=useState(false),[busy,setBusy]=useState(false);
  const signature=JSON.stringify(ledgerEvidenceSelection(rows)),scope=String(orgId)+':'+String(entryId||'')+':'+signature,live=useRef(scope);live.current=scope;
@@ -21,19 +21,24 @@ export default function LedgerEvidenceReview({orgId,entryId,rows,directFiles=[],
  },[scope,retry]);
  const current=loaded?.scope===scope,documents=current?loaded.documents:[],evidence=mergedLedgerEvidence(directFiles,documents),count=evidence.files.length+evidence.appDocuments.length;
  const download=async file=>{if(busy)return;const started=scope;setBusy(true);setDownloadError(false);try{const value=await requestJSON('/evidence-attachments/'+file.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)downloadEvidenceFile(value);}catch{if(live.current===started)setDownloadError(true);}finally{if(live.current===started)setBusy(false);}};
- const sourceButton=document=><Button size="small" onClick={()=>{setOpen(false);navigateToPath(document.sourcePath);}}>{t.open}</Button>;
+ const preview=async file=>{
+  if(busy)return;const started=scope,popup=window.open('about:blank','_blank');if(!popup){setDownloadError(true);return;}popup.opener=null;setBusy(true);setDownloadError(false);
+  try{const value=await requestJSON('/evidence-attachments/'+file.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)openEvidenceFile(value,popup);else popup.close();}
+  catch{popup.close();if(live.current===started)setDownloadError(true);}finally{if(live.current===started)setBusy(false);}
+ };
+ const sourceButton=document=><Button size="small" onClick={()=>{setOpen(false);onSourceOpen?.();navigateToPath(document.sourcePath);}}>{t.open}</Button>;
  const originLabel=origin=>origin.kind==='DIRECT'?t.direct:t[origin.kind]+' · '+origin.number;
- return <><Button size="small" variant="outlined" onClick={()=>setOpen(true)}>{t.view}{current?' ('+count+')':''}</Button>
- <DashboardDialog open={open} onClose={()=>setOpen(false)} languageCode={languageCode} fullWidth maxWidth="sm"><DialogTitle>{t.title}</DialogTitle><DialogContent><Stack spacing={2} data-ledger-evidence-review>
+ const content=<Stack spacing={2} data-ledger-evidence-review>
   {!current&&!error&&<Typography role="status">{t.loading}</Typography>}
   {error&&<AppNotice severity="error" action={<Button onClick={()=>setRetry(value=>value+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}
   {downloadError&&<AppNotice severity="error">{t.failed}</AppNotice>}
   {current&&!count&&<Typography>{t.empty}</Typography>}
   {evidence.appDocuments.map(document=><Box key={document.kind+document.id} sx={{borderBottom:1,borderColor:'divider',pb:1}}><Typography fontWeight={600}>{t.INVOICE} · {document.number}</Typography><Typography variant="body2">{t.status}: {t[document.status]||document.status}</Typography><Typography variant="body2" color="text.secondary">{t.original}</Typography>{sourceButton(document)}</Box>)}
   {evidence.files.map(file=><Stack key={file.path} spacing={.5} sx={{borderBottom:1,borderColor:'divider',pb:1}}>
-   <Typography sx={{overflowWrap:'anywhere'}}>{evidenceFileName(file)}</Typography>{file.reference&&<Typography variant="body2">{file.reference}</Typography>}
+   <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap"><Typography sx={{overflowWrap:'anywhere',flex:1,minWidth:120,userSelect:'text'}}>{evidenceFileName(file)}</Typography>{nasEvidence(file)&&<><Button size="small" disabled={busy} onClick={()=>preview(file)}>{t.openFile}</Button><Button size="small" disabled={busy} onClick={()=>download(file)}>{t.download}</Button></>}</Stack>{file.reference&&<Typography variant="body2">{file.reference}</Typography>}
    {file.origins.map(origin=><Stack key={origin.key} direction="row" alignItems="center" useFlexGap flexWrap="wrap"><Typography variant="caption" color="text.secondary">{originLabel(origin)}{origin.status?' · '+(t[origin.status]||origin.status):''}</Typography>{origin.sourcePath&&sourceButton(origin)}</Stack>)}
-   {nasEvidence(file)&&<Button disabled={busy} onClick={()=>download(file)} sx={{alignSelf:'flex-start'}}>{t.download}</Button>}
   </Stack>)}
- </Stack></DialogContent></DashboardDialog></>;
+ </Stack>;
+ if(inline)return content;
+ return <><Button size="small" variant="outlined" onClick={()=>setOpen(true)}>{t.view}{current?' ('+count+')':''}</Button><DashboardDialog open={open} onClose={()=>setOpen(false)} languageCode={languageCode} fullWidth maxWidth="sm"><DialogTitle>{t.title}</DialogTitle><DialogContent>{content}</DialogContent></DashboardDialog></>;
 }

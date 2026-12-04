@@ -30,3 +30,6 @@ export const linkedEvidenceText={
  en:{view:'View evidence',title:'Transaction evidence',direct:'Direct attachment',EXPENSE:'Expense request',INVOICE:'App invoice',open:'Open original / print',download:'Download',loading:'Loading linked evidence',failed:'Unable to load linked evidence.',retry:'Retry',empty:'No evidence registered',original:'Print or download PDF from the issued original.',status:'Current status',ISSUED:'Issued',APPROVED:'Approved',CANCELLED:'Cancelled',DELETED:'Deleted',UNAPPROVED:'Unapproved'},
  vi:{view:'Xem chứng từ',title:'Chứng từ thu chi',direct:'Đính kèm trực tiếp',EXPENSE:'Đề nghị chi phí',INVOICE:'Hóa đơn ứng dụng',open:'Mở bản gốc / in',download:'Tải xuống',loading:'Đang tải chứng từ liên kết',failed:'Không thể tải chứng từ liên kết.',retry:'Thử lại',empty:'Chưa có chứng từ',original:'In hoặc tải PDF từ bản gốc đã phát hành.',status:'Trạng thái hiện tại',ISSUED:'Đã phát hành',APPROVED:'Đã duyệt',CANCELLED:'Đã hủy phát hành',DELETED:'Đã xóa',UNAPPROVED:'Chưa duyệt'},
 };
+Object.assign(linkedEvidenceText.ko,{openFile:'파일 열어보기'});
+Object.assign(linkedEvidenceText.en,{openFile:'Open file'});
+Object.assign(linkedEvidenceText.vi,{openFile:'Mở tệp'});

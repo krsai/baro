@@ -16,3 +16,9 @@ export function downloadEvidenceFile(file){
  const binary=atob(file.contentBase64),bytes=Uint8Array.from(binary,char=>char.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:file.contentType}));
  const link=document.createElement('a');link.href=url;link.download=file.fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
+export function openEvidenceFile(file,popup){
+ const binary=atob(file.contentBase64),bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
+ const url=URL.createObjectURL(new Blob([bytes],{type:file.contentType}));
+ popup.location.replace(url);
+ setTimeout(()=>URL.revokeObjectURL(url),300000);
+}
