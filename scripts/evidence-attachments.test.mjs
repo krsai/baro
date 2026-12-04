@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {ledgerReferenceRows} from '../frontend/src/utils/ledgerReferences.mjs';
 import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {evidenceStorageConfig,evidenceUploadInput,uploadEvidence,webdavEvidenceStore,attachmentPath}=require('../backend/dist/services/evidenceStorage');
+const {evidenceStorageConfig,companyEvidenceStorageConfig,evidenceStorageForRoot,evidenceUploadInput,uploadEvidence,webdavEvidenceStore,attachmentPath}=require('../backend/dist/services/evidenceStorage');
 const {validateAttachmentEvidence,evidenceAttachmentActor,registerEvidenceAttachmentRoutes}=require('../backend/dist/services/evidenceAttachments');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
@@ -41,6 +41,18 @@ test('shared SaaS storage automatically isolates new tenants and preserves expli
  await assert.rejects(webdavEvidenceStore(a,fake).write('../1845/receipt.pdf',bytes),/EVIDENCE_FILE_INVALID/);
  assert.equal(calls.length,0);
  await assert.rejects(webdavEvidenceStore(a,async()=>new Response(null,{status:403})).write(key,bytes),/EVIDENCE_STORAGE_UNAVAILABLE/);
+});
+
+test('company code folders preserve numeric roots and reject cross-company roots',async()=>{
+ const config=evidenceStorageConfig(1,sharedEnv,'BARO');
+ assert.equal(config.baseUrl,'https://nas.example.test/lineos/BARO/');
+ assert.equal(evidenceStorageForRoot(config,'https://nas.example.test/lineos/1/').baseUrl,'https://nas.example.test/lineos/1/');
+ for(const root of ['https://nas.example.test/lineos/2/','https://nas.example.test/lineos/DEXL/','https://other.test/lineos/1/'])assert.throws(()=>evidenceStorageForRoot(config,root),/EVIDENCE_STORAGE_CONFIG/);
+ for(const code of ['../BARO','BARO/DEX','1','BARO%2fDEX'])assert.throws(()=>evidenceStorageConfig(1,sharedEnv,code),/EVIDENCE_STORAGE_CONFIG/);
+ const db={organization:{findUnique:async()=>({code:'BARO'}),findFirst:async()=>null}};
+ assert.equal((await companyEvidenceStorageConfig(db,1,sharedEnv)).baseUrl,config.baseUrl);
+ db.organization.findFirst=async()=>({id:2});await assert.rejects(companyEvidenceStorageConfig(db,1,sharedEnv),/EVIDENCE_STORAGE_CONFIG/);
+ const explicit=evidenceStorageConfig(1,{...sharedEnv,...envFor(1)},'BARO');assert.equal(explicit.baseUrl,'https://nas.example.test/DEX_EVIDENCE/');
 });
 
 test('company storage config is absent by default and cannot overlap companies or use plaintext transport',()=>{
@@ -143,11 +155,33 @@ test('company attachments retain original names, retry safely, link actual docum
  const sql=readFileSync('backend/prisma/migrations/20261128010000_nas_evidence_attachments/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
  assert.equal(await db.evidenceAttachmentLink.count(),3);
  // Shared storage needs no company mapping, and does not change the original attachment roots.
+ await db.organization.update({where:{id:org},data:{code:null}});
+ const oldReady=input(),oldPending=input();
+ await uploadEvidence(db,scope,oldReady,store,sharedEnv);
+ await assert.rejects(uploadEvidence(db,scope,oldPending,()=>({write:async()=>{throw Error('network');}}),sharedEnv),/network/);
+ const oldRoot=(await db.evidenceAttachment.findUnique({where:{id:oldReady.clientKey}})).storageRoot;
+ await db.organization.update({where:{id:org},data:{code:'TEST'}});
+ await uploadEvidence(db,scope,oldReady,store,sharedEnv);
+ const retryRoots=[];await uploadEvidence(db,scope,oldPending,config=>({write:async()=>{retryRoots.push(config.baseUrl);}}),sharedEnv);
+ assert.deepEqual(retryRoots,[oldRoot]);assert.equal((await db.evidenceAttachment.findUnique({where:{id:oldReady.clientKey}})).storageRoot,oldRoot);
+ const savedShared=process.env.EVIDENCE_NAS_SHARED_JSON,savedCompanies=process.env.EVIDENCE_NAS_COMPANIES_JSON,savedFetch=globalThis.fetch,downloadUrls=[];
+ try{
+  process.env.EVIDENCE_NAS_SHARED_JSON=sharedEnv.EVIDENCE_NAS_SHARED_JSON;delete process.env.EVIDENCE_NAS_COMPANIES_JSON;
+  globalThis.fetch=async url=>{downloadUrls.push(String(url));return new Response(bytes);};
+  const response={setHeader(){},json(value){this.value=value;}};
+  await routes.get('GET /evidence-attachments/:id/content')({params:{id:oldReady.clientKey}},response);
+  assert.equal(response.value.contentBase64,bytes.toString('base64'));assert.equal(downloadUrls.length,1);assert.ok(downloadUrls[0].startsWith(oldRoot));
+ }finally{
+  globalThis.fetch=savedFetch;
+  if(savedShared===undefined)delete process.env.EVIDENCE_NAS_SHARED_JSON;else process.env.EVIDENCE_NAS_SHARED_JSON=savedShared;
+  if(savedCompanies===undefined)delete process.env.EVIDENCE_NAS_COMPANIES_JSON;else process.env.EVIDENCE_NAS_COMPANIES_JSON=savedCompanies;
+ }
+
  const sharedInput=input(),sharedObjects=new Map();let sharedWrites=0;
  const sharedStore=config=>({write:async(key,data)=>{sharedWrites++;sharedObjects.set(config.baseUrl+key,data);}});
  const sharedEvidence=await uploadEvidence(db,scope,sharedInput,sharedStore,sharedEnv);
  const sharedRow=await db.evidenceAttachment.findUnique({where:{id:sharedInput.clientKey}});
- assert.equal(sharedRow.storageRoot,`https://nas.example.test/lineos/${org}/`);
+ assert.equal(sharedRow.storageRoot,`https://nas.example.test/lineos/TEST/`);
  assert.deepEqual(sharedObjects.get(sharedRow.storageRoot+sharedRow.storageKey),bytes);
  assert.deepEqual(await uploadEvidence(db,scope,sharedInput,sharedStore,sharedEnv),sharedEvidence);assert.equal(sharedWrites,1);
  await assert.rejects(validateAttachmentEvidence(db,s.other.id,[sharedEvidence],'EXPENSE'),/EVIDENCE_FILE_NOT_FOUND/);

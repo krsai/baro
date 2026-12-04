@@ -5,7 +5,7 @@ export const EVIDENCE_MAX_BYTES=5*1024*1024;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 export const attachmentPath=(id:string,fileName:string)=>`/nas-evidence/${id}/${encodeURIComponent(fileName)}`;
-export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process.env){
+export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process.env,companyCode?:string|null){
  if(!Number.isSafeInteger(orgId)||orgId<1)return fail('EVIDENCE_STORAGE_CONFIG',503);
  let all:any;try{all=JSON.parse(env.EVIDENCE_NAS_COMPANIES_JSON||'{}');}catch{return fail('EVIDENCE_STORAGE_CONFIG',503);}
  if(!all||typeof all!=='object'||Array.isArray(all))return fail('EVIDENCE_STORAGE_CONFIG',503);
@@ -17,7 +17,7 @@ export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process
    typeof access.clientId!=='string'||typeof access.clientSecret!=='string'||
    !/^[\x21-\x7e]{1,512}$/.test(access.clientId)||!/^[\x21-\x7e]{1,512}$/.test(access.clientSecret)))return fail('EVIDENCE_STORAGE_CONFIG',503);
   return {orgId:Number(key),baseUrl:url.href,username:String(value.username),password:String(value.password),
-   sharedBaseUrl:undefined as string|undefined,
+   sharedBaseUrl:undefined as string|undefined,legacyBaseUrl:undefined as string|undefined,
    ...(access===undefined?{}:{cloudflareAccess:{clientId:access.clientId as string,clientSecret:access.clientSecret as string}})};
  };
  const validated=Object.entries(all).map(([key,value])=>validate(key,value));
@@ -26,10 +26,26 @@ export function evidenceStorageConfig(orgId:number,env:NodeJS.ProcessEnv=process
  if(!env.EVIDENCE_NAS_SHARED_JSON)return null;
  let shared:any;try{shared=JSON.parse(env.EVIDENCE_NAS_SHARED_JSON);}catch{return fail('EVIDENCE_STORAGE_CONFIG',503);}
  const config=validate(String(orgId),shared);
- const baseUrl=new URL(`${orgId}/`,config.baseUrl).href;
+ const folder=companyCode?.trim();
+ if(folder&&!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(folder))return fail('EVIDENCE_STORAGE_CONFIG',503);
+ const legacyBaseUrl=new URL(`${orgId}/`,config.baseUrl).href;
+ const baseUrl=new URL(`${folder||orgId}/`,config.baseUrl).href;
  // Never mix a legacy company's root with another tenant's generated namespace.
- if(validated.some(row=>row.baseUrl.startsWith(baseUrl)||baseUrl.startsWith(row.baseUrl)))return fail('EVIDENCE_STORAGE_CONFIG',503);
- return {...config,sharedBaseUrl:config.baseUrl,baseUrl};
+ if(validated.some(row=>[baseUrl,legacyBaseUrl].some(root=>row.baseUrl.startsWith(root)||root.startsWith(row.baseUrl))))return fail('EVIDENCE_STORAGE_CONFIG',503);
+ return {...config,sharedBaseUrl:config.baseUrl,baseUrl,legacyBaseUrl};
+}
+// Resolve the actual company code on the server; request input never controls folders.
+export async function companyEvidenceStorageConfig(db:any,orgId:number,env:NodeJS.ProcessEnv=process.env){
+ const company=await db.organization.findUnique({where:{id:orgId},select:{code:true}});
+ const code=company?.code?.trim();
+ const config=evidenceStorageConfig(orgId,env,code);
+ if(config?.sharedBaseUrl&&code&&await db.organization.findFirst({where:{id:{not:orgId},code:{equals:code,mode:'insensitive'}},select:{id:true}}))fail('EVIDENCE_STORAGE_CONFIG',503);
+ return config;
+}
+export function evidenceStorageForRoot(config:NonNullable<ReturnType<typeof evidenceStorageConfig>>,storageRoot:string){
+ if(storageRoot===config.baseUrl)return config;
+ if(config.sharedBaseUrl&&storageRoot===config.legacyBaseUrl)return {...config,baseUrl:storageRoot};
+ return fail('EVIDENCE_STORAGE_CONFIG',503);
 }
 export function evidenceUploadInput(input:any){
  if(!uuid.test(input?.clientKey||'')||typeof input.fileName!=='string'||!input.fileName.trim()||input.fileName.length>180||/[\\/\u0000-\u001f\u007f]/.test(input.fileName)||['.','..'].includes(input.fileName)||attachmentPath(input.clientKey,input.fileName).length>500)fail('EVIDENCE_FILE_INVALID');
@@ -80,7 +96,7 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
  }};
 }
 export async function uploadEvidence(db:any,scope:{orgId:number,actorId:number,purpose:string},input:any,storeFactory=webdavEvidenceStore,env:NodeJS.ProcessEnv=process.env){
- const config=evidenceStorageConfig(scope.orgId,env);if(!config)fail('EVIDENCE_STORAGE_NOT_CONFIGURED',503);
+ const config=await companyEvidenceStorageConfig(db,scope.orgId,env);if(!config)fail('EVIDENCE_STORAGE_NOT_CONFIGURED',503);
  const file=evidenceUploadInput(input);
  const {orgId,actorId,purpose}=scope;
  if(!['EXPENSE','BANK_LEDGER','WORK_REPORT','SICK_LEAVE'].includes(purpose))fail('EVIDENCE_FILE_INVALID');
@@ -88,9 +104,10 @@ export async function uploadEvidence(db:any,scope:{orgId:number,actorId:number,p
  const createdAt=new Date(),year=createdAt.getUTCFullYear(),month=String(createdAt.getUTCMonth()+1).padStart(2,'0');
  await db.evidenceAttachment.upsert({where:{id:file.id},create:{id:file.id,orgId,createdByEmployeeId:actorId,purpose,originalFileName:file.fileName,contentType:file.contentType,byteSize:file.byteSize,sha256:file.sha256,storageRoot:config!.baseUrl,storageKey:`${year}/${month}/${file.id}.${file.extension}`,createdAt},update:{}});
  let row=await db.evidenceAttachment.findUnique({where:{id:file.id}});
- if(row.orgId!==orgId||row.createdByEmployeeId!==actorId||row.purpose!==purpose||row.originalFileName!==file.fileName||row.sha256!==file.sha256||row.storageRoot!==config!.baseUrl)fail('EVIDENCE_UPLOAD_RETRY_MISMATCH',409);
+ if(row.orgId!==orgId||row.createdByEmployeeId!==actorId||row.purpose!==purpose||row.originalFileName!==file.fileName||row.sha256!==file.sha256)fail('EVIDENCE_UPLOAD_RETRY_MISMATCH',409);
+ const storedConfig=evidenceStorageForRoot(config!,row.storageRoot);
  if(row.status!=='READY'){
-  await storeFactory(config!).write(row.storageKey,file.bytes);
+  await storeFactory(storedConfig).write(row.storageKey,file.bytes);
   // Recheck employment after the network request; incomplete uploads never become evidence.
   if(!await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}}))fail('ACTIVE_EMPLOYEE_REQUIRED',403);
   await db.evidenceAttachment.updateMany({where:{id:row.id,orgId,status:'PENDING'},data:{status:'READY',readyAt:new Date()}});
