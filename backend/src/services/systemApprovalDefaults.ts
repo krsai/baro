@@ -5,6 +5,7 @@ import {validateApprovalSettings} from './expenseApproval';
 import {validateLedgerRegistration} from './ledgerRegistration';
 import {validateApprovalRules} from './approvalRules';
 import {isSharedApprovalCompany,notifySharedApprovalSettings} from './sharedApprovalSettings';
+import {approvalPolicyDrafterFields} from './approvalDrafterScope';
 
 const valid=(menu:string,operation:string)=>approvalMenus.includes(menu)&&approvalOperations(menu).includes(operation);
 export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
@@ -25,15 +26,16 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
    const result=[];
    for(const change of changes){
     const key=approvalDefaultKey(change.menu,change.operation),row=await tx.systemSetting.findUnique({where:{key}});if(!row||row.value.revision!==change.settings?.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
-    const orgId=row.value.sourceOrgId,input=change.settings;let value:any;
+    const orgId=row.value.sourceOrgId;let input=change.settings,value:any;
+    const [previous]=await tx.$queryRaw`SELECT baro_approval_effective(${orgId}::integer,${change.menu}::text,${change.operation}::text,true) AS value`;
     if(['INVENTORY','WORK_TIME','MATERIAL'].includes(change.menu)){
      const roles=change.menu==='WORK_TIME'?['ADMIN','OPERATOR','ACCOUNTANT','WORKER']:['ADMIN','OPERATOR','ACCOUNTANT'];
+     const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,previous?.value||{},roles);input={...input,...drafterFields};
      if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||change.menu==='WORK_TIME'&&(!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r))))throw createHttpError(400,'INVALID_APPROVAL_RULE');
      if(change.menu==='MATERIAL'&&(!input.stages?.length||input.stages.at(-1)?.role!=='ADMIN'))throw createHttpError(400,'MATERIAL_ADMIN_APPROVAL_REQUIRED');
      const rules=await validateApprovalRules(tx,orgId,[{id:'default',name:'Default',drafterRole:'ALL',stages:input.stages}],{key:change.menu,menuPath:null,hasAmount:false,enabled:true});
-     value={version:2,drafterRoles:input.drafterRoles,...(change.menu==='WORK_TIME'?{proxyRoles:input.proxyRoles}:{}),stages:rules[0]!.stages};
+     value={version:2,...drafterFields,...(change.menu==='WORK_TIME'?{proxyRoles:input.proxyRoles}:{}),stages:rules[0]!.stages};
     }else value=change.menu==='BANK_LEDGER'&&change.operation==='CREATE'?await validateLedgerRegistration(tx,orgId,input):await validateApprovalSettings(tx,orgId,input);
-    const [previous]=await tx.$queryRaw`SELECT baro_approval_effective(${orgId}::integer,${change.menu}::text,${change.operation}::text,true) AS value`;
     for(const field of ['seniorGradeId','leadGradeId'])if(previous?.value?.[field]!=null)value[field]=previous.value[field];
     const [portable]=await tx.$queryRaw`SELECT baro_approval_portable(${JSON.stringify(value)}::jsonb,${orgId}::integer) AS policy`;
     const next={revision:row.value.revision+1,sourceOrgId:orgId,policy:portable.policy};

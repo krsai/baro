@@ -32,11 +32,12 @@ const keyFor=(menu,operation)=>menu+':'+operation;
 const registrationFor=(menu,operation)=>menu==='BANK_LEDGER'&&operation==='CREATE';
 const formFrom=(settings,registration)=>{
  if(!settings)throw new Error('INVALID_APPROVAL_SETTINGS');
- if(Array.isArray(settings.stages))return {revision:settings.revision||0,drafterRoles:settings.drafterRoles,...(settings.proxyRoles?{proxyRoles:settings.proxyRoles}:{}),stages:settings.stages};
- if(Array.isArray(settings.approverIds))return {revision:settings.revision||0,drafterRoles:settings.drafterRoles,proxyRoles:settings.proxyRoles,approverIds:settings.approverIds,...(settings.legacyStages?{legacyStages:settings.legacyStages}:{})};
+ const scope=settings.drafterScope?{drafterScope:settings.drafterScope}:{};
+ if(Array.isArray(settings.stages))return {revision:settings.revision||0,drafterRoles:settings.drafterRoles,...scope,...(settings.proxyRoles?{proxyRoles:settings.proxyRoles}:{}),stages:settings.stages};
+ if(Array.isArray(settings.approverIds))return {revision:settings.revision||0,drafterRoles:settings.drafterRoles,...scope,proxyRoles:settings.proxyRoles,approverIds:settings.approverIds,...(settings.legacyStages?{legacyStages:settings.legacyStages}:{})};
  return {...(registration?{version:2}:{}),kind:registration?'BANK_LEDGER':'EXPENSE',drafterScope:settings.drafterScope||{role:'ALL',gradeId:null},limits:settings.limits,rules:registration?ledgerApprovalBands(settings):settings.rules||[],revision:settings.revision||0};
 };
-const invalidInventory=entry=>!entry.form.drafterRoles?.length||(entry.form.stages?entry.form.stages.some(stage=>!['ADMIN','ACCOUNTANT','OPERATOR'].includes(stage.role)||stage.gradeMatch!=='ANY'&&!stage.gradeId):!Array.isArray(entry.form.approverIds)||entry.form.approverIds.some(id=>!id)||new Set(entry.form.approverIds).size!==entry.form.approverIds.length);
+const invalidInventory=entry=>!entry.form.drafterRoles?.length||Boolean(entry.form.drafterScope?.gradeId&&!entry.data?.grades?.some(row=>row.id===entry.form.drafterScope.gradeId))||(entry.form.stages?entry.form.stages.some(stage=>!['ADMIN','ACCOUNTANT','OPERATOR'].includes(stage.role)||stage.gradeMatch!=='ANY'&&!stage.gradeId):!Array.isArray(entry.form.approverIds)||entry.form.approverIds.some(id=>!id)||new Set(entry.form.approverIds).size!==entry.form.approverIds.length);
 const invalidEntry=entry=>{return ['WORK_TIME','INVENTORY','MATERIAL'].includes(entry.menu)?invalidInventory(entry):invalidApprovalBands(entry.form.rules);};
 const dirtyEntry=entry=>Boolean(entry?.form&&JSON.stringify(entry.form)!==entry.initial);
 

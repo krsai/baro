@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:approval-policy-drafter": "npm --prefix backend run build && node --test scripts/approval-policy-drafter.test.mjs scripts/shared-approval-settings.test.mjs scripts/approval-drafter-scope.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/approval-policy-drafter-browser.test.mjs",
     "test:initial-choice": "node --test scripts/initial-choice-policy.test.mjs && node scripts/initial-choice-browser.test.mjs",
     "test:expense-evidence-deletion": "node scripts/expense-evidence-deletion-browser.test.mjs",
     "check:financial-presentation": "node --test scripts/financial-presentation-policy.test.mjs",

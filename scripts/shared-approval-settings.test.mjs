@@ -34,7 +34,7 @@ test('BARO, DEX and SYSTEM share all eleven policies with scoped grade FKs, stal
   registerSystemApprovalDefaults({get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)},db,{requireSystemAdmin:async()=>({requesterEmail:'system@example.test'}),requireOrgRole:async()=>({organization:{id:1}}),actorId:()=>s.people.admin.id});
   const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,11);
   const input=(menu,revision,gradeId)=>['WORK_TIME','INVENTORY','MATERIAL'].includes(menu)?{
-   revision,drafterRoles:['ADMIN','ACCOUNTANT'],...(menu==='WORK_TIME'?{proxyRoles:['ADMIN']}:{}),stages:[{role:menu==='MATERIAL'?'ADMIN':'ACCOUNTANT',gradeMatch:menu==='MATERIAL'?'ANY':'MINIMUM',gradeId:menu==='MATERIAL'?null:gradeId}]
+   revision,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},...(menu==='WORK_TIME'?{proxyRoles:['ADMIN']}:{}),stages:[{role:menu==='MATERIAL'?'ADMIN':'ACCOUNTANT',gradeMatch:menu==='MATERIAL'?'ANY':'MINIMUM',gradeId:menu==='MATERIAL'?null:gradeId}]
   }:{revision,version:2,kind:menu==='BANK_LEDGER'?'BANK_LEDGER':'EXPENSE',limits:s.config.limits,drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},rules:[{id:'shared',name:'Shared',drafterRole:'ACCOUNTANT',drafterGradeId:gradeId,drafterGradeMatch:'MINIMUM',currency:'USD',min:'0',max:null,stages:[{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'}]}]};
   for(const {menu,operation} of subjects){
    const before=(await approvalActionSettings(db,1,menu,operation)).value;
@@ -44,6 +44,7 @@ test('BARO, DEX and SYSTEM share all eleven policies with scoped grade FKs, stal
    const saved=await saveApprovalActionBatch(db,1,s.people.admin.id,[{menu,operation,settings:companyInput}]);
    const dex=(await approvalActionSettings(db,1845,menu,operation)).value;
    assert.equal(dex.revision,saved[0].settings.revision);assert.equal(dex.synchronized,true);
+   assert.deepEqual(dex.drafterScope,{role:'ACCOUNTANT',gradeId:dexGrades.CL2.id,gradeMatch:'MINIMUM'},'every shared subject resolves drafter grades using the actual destination company FK');
    const line=menu==='WORK_TIME'?dex.approvalTemplateStages:dex.stages||dex.rules[0].stages;
    if(menu!=='MATERIAL')assert.equal(line[0].gradeId,dexGrades.CL2.id);
    if(dex.rules){assert.deepEqual(dex.drafterScope,{role:'ACCOUNTANT',gradeId:dexGrades.CL2.id,gradeMatch:'MINIMUM'});assert.equal(dex.rules[0].drafterGradeId,dexGrades.CL2.id);assert.equal(dex.rules[0].drafterGradeMatch,'MINIMUM');}

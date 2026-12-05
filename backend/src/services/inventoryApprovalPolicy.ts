@@ -1,5 +1,5 @@
 import {approvalCandidateDb} from './approvalParticipation';
-import {hasApprovalRole,automaticApprovalCandidate} from './approvalDrafterScope';
+import {canDraftApprovalPolicy,approvalPolicyDrafterFields,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
@@ -14,6 +14,7 @@ export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:nu
  const current=await inventoryApprovalPolicy(tx,orgId,operation);
  if(input?.revision!==current.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
  if(current.version===2&&input.stages===undefined)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
+ const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,current,['ADMIN','OPERATOR','ACCOUNTANT']);input={...input,...drafterFields};
  if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((role:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(role))||new Set(input.drafterRoles).size!==input.drafterRoles.length)throw createHttpError(400,'INVENTORY_INVALID_POLICY');
  let line:any;
  if(input.stages!==undefined){
@@ -25,7 +26,7 @@ export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:nu
   if(count!==input.approverIds.length)throw createHttpError(400,'INVENTORY_INVALID_POLICY');
   line={approverIds:input.approverIds};
  }
- const value={revision:current.revision+1,drafterRoles:input.drafterRoles,...line};
+ const value={revision:current.revision+1,...drafterFields,...line};
  const key=inventoryPolicyKey(orgId,operation);
  await tx.systemSetting.create({data:{key:key+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
  await tx.systemSetting.upsert({where:{key},create:{key,value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});
@@ -36,7 +37,7 @@ export async function resolveInventoryApproval(tx:any,orgId:number,actorId:numbe
  tx=approvalCandidateDb(tx);
  const policy=await inventoryApprovalPolicy(tx,orgId,operation);
  const drafter=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},select:{id:true,name:true,orgRole:true,gradeId:true,grade:{include:{set:true}}}});
- if(!drafter||!hasApprovalRole(policy.drafterRoles,drafter.orgRole))throw createHttpError(403,'INVENTORY_DRAFTER_NOT_ALLOWED');
+ if(!await canDraftApprovalPolicy(tx,orgId,drafter,policy))throw createHttpError(403,'INVENTORY_DRAFTER_NOT_ALLOWED');
  if(policy.version===2){
   if(!Array.isArray(policy.stages))throw createHttpError(400,'INVENTORY_APPROVAL_NOT_CONFIGURED');
   if(revision!==undefined&&revision!==policy.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');

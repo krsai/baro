@@ -72,7 +72,7 @@ export function registerApprovalActionRoutes(app:any,db:any,gates:any){
   if(menu==='WORK_TIME'){
    await workTimeActor(db,orgId,actor.id);
    const managers=await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}});
-   const grades=config.synchronized?await db.employeeGrade.findMany({where:{orgId,isActive:true,set:{isActive:true}},orderBy:{sortOrder:'asc'}}):[];
+   const grades=await db.employeeGrade.findMany({where:{orgId,isActive:true,set:{isActive:true}},orderBy:{sortOrder:'asc'}});
    return res.json({menu,operation,canEdit:actor.orgRole==='ADMIN',settings:{...config,...(config.synchronized?{stages:config.approvalTemplateStages||[]}: {})},managers,grades});
   }
   const grades=await db.employeeGrade.findMany({where:{orgId,isActive:true,set:{isActive:true}},select:{id:true,code:true,name:true,nameKo:true,nameEn:true,nameVi:true},orderBy:{sortOrder:'asc'}});

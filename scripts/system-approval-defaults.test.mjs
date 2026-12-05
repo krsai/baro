@@ -63,7 +63,7 @@ test('empty financial approval lines immediately create and delete ledger entrie
   const {db}=f,s=await seedChangeApproval(db),org=s.company.id;
   const expensePolicy={...s.config,version:2,kind:'EXPENSE',revision:1,rules:[{id:'none',name:'No approval',drafterRole:'ALL',currency:'USD',min:'0',max:null,stages:[]}]};
   await db.systemSetting.update({where:{key:`EXPENSE_APPROVAL_POLICY:${org}`},data:{value:expensePolicy}});
-  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,requestDate:'2026-11-05',clientKey:randomUUID(),remark:'Approval test',evidenceFiles:[s.expenseEvidence],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP-1'}}]}));
+  const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,requestDate:'2026-11-05',scheduledPaymentDate:'2026-11-05',clientKey:randomUUID(),remark:'Approval test',evidenceFiles:[s.expenseEvidence],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP-1'}}]}));
   assert.equal((await approvalState(db,org,expense.id)).approved,true);assert.equal(await db.expenseApprovalDecision.count(),0);
   await db.systemSetting.create({data:{key:`APPROVAL_POLICY:BANK_LEDGER:CREATE:${org}`,value:{revision:0,version:2,drafterScope:{role:'ALL',gradeId:null},registrationStages:[],rules:[]}}});
   const key=randomUUID();

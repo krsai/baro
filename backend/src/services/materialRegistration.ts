@@ -1,4 +1,4 @@
-import {hasApprovalRole,automaticApprovalCandidate} from './approvalDrafterScope';
+import {canDraftApprovalPolicy,approvalPolicyDrafterFields,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
@@ -15,10 +15,11 @@ export async function materialRegistrationPolicy(db:any,orgId:number){
 export async function saveMaterialRegistrationPolicy(tx:any,orgId:number,actorId:number,input:any){
  const current=await materialRegistrationPolicy(tx,orgId);
  if(input?.revision!==current.revision)fail('APPROVAL_SETTINGS_CHANGED');
+ const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,current,['ADMIN','OPERATOR','ACCOUNTANT']);input={...input,...drafterFields};
  if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r)))fail('INVALID_APPROVAL_RULE',400);
  if(!Array.isArray(input.stages)||!input.stages.length||input.stages.at(-1)?.role!=='ADMIN')fail('MATERIAL_ADMIN_APPROVAL_REQUIRED',400);
  const rules=await validateApprovalRules(tx,orgId,[{id:'material',name:'Material',drafterRole:'ALL',stages:input.stages}],{key:'MATERIAL',menuPath:'/inventory/materials',hasAmount:false,enabled:true});
- const value={version:2,revision:current.revision+1,drafterRoles:input.drafterRoles,stages:rules[0]!.stages};
+ const value={version:2,revision:current.revision+1,...drafterFields,stages:rules[0]!.stages};
  await tx.systemSetting.create({data:{key:key(orgId)+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
  await tx.systemSetting.upsert({where:{key:key(orgId)},create:{key:key(orgId),value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});
  await localApprovalMode(tx,orgId,'MATERIAL','CREATE',actorId);
@@ -26,7 +27,7 @@ export async function saveMaterialRegistrationPolicy(tx:any,orgId:number,actorId
 }
 async function preview(tx:any,scope:any,selection:any={}){
  const policy=await materialRegistrationPolicy(tx,scope.orgId),drafter=await tx.employee.findFirst({where:{id:scope.actorId,orgId:scope.orgId,status:'ACTIVE'}});
- if(!drafter||!hasApprovalRole(policy.drafterRoles,drafter.orgRole))fail('INVENTORY_DRAFTER_NOT_ALLOWED',403);
+ if(!await canDraftApprovalPolicy(tx,scope.orgId,drafter,policy))fail('INVENTORY_DRAFTER_NOT_ALLOWED',403);
  const used:number[]=[],stages=[];
  for(const [index,stage] of policy.stages.entries()){
   const candidates:any[]=await tx.$queryRaw`SELECT e.id,e.name,e."orgRole",e."gradeId" FROM "Employee" e WHERE e."orgId"=${scope.orgId} AND baro_inventory_stage_eligible(${scope.orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb) ORDER BY e.name,e.id`;

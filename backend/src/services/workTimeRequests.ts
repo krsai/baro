@@ -1,6 +1,6 @@
 import {approvalCandidateDb} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
-import {hasApprovalRole} from './approvalDrafterScope';
+import {hasApprovalRole,approvalPolicyDrafterFields,canDraftApprovalPolicy} from './approvalDrafterScope';
 import {employeeLeaveBalance,grantEmployeeLeave} from '../employees/employeeLeave';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -44,20 +44,21 @@ export async function saveWorkTimePolicyInTransaction(tx:any,orgId:number,actorI
   const actor=await workTimeActor(tx,orgId,actorId);if(actor.orgRole!=='ADMIN')fail('WORK_TIME_ACCESS_DENIED',403);
   const current=await workTimePolicy(tx,orgId);if(!Number.isInteger(input?.revision)||input.revision!==current.revision){
    const receipt=await tx.systemSetting.findUnique({where:{key:key(orgId)+':REV:'+current.revision}});
-   if(input?.revision+1===current.revision&&receipt?.value?.actorId===actorId&&['drafterRoles','proxyRoles','approverIds'].every(k=>JSON.stringify(input[k])===JSON.stringify(current[k])))return current;
+   if(input?.revision+1===current.revision&&receipt?.value?.actorId===actorId&&['drafterRoles','drafterScope','proxyRoles','approverIds','stages'].every(k=>JSON.stringify(input[k])===JSON.stringify(current[k])))return current;
    fail('WORK_TIME_POLICY_CHANGED',409);
   }
+  const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,current,roles);input={...input,...drafterFields};
   if(current.synchronized&&Array.isArray(input.stages)){
    if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r)))fail('WORK_TIME_INVALID_POLICY');
    const rules=await validateApprovalRules(tx,orgId,[{id:'shared',name:'Shared',drafterRole:'ALL',stages:input.stages}],{key:'WORK_TIME',menuPath:null,hasAmount:false,enabled:true});
-   const value={version:2,revision:current.revision+1,drafterRoles:input.drafterRoles,proxyRoles:input.proxyRoles,stages:rules[0]!.stages};
+   const value={version:2,revision:current.revision+1,...drafterFields,proxyRoles:input.proxyRoles,stages:rules[0]!.stages};
    await tx.systemSetting.create({data:{key:key(orgId)+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
    await tx.systemSetting.upsert({where:{key:key(orgId)},create:{key:key(orgId),value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});
    await localApprovalMode(tx,orgId,'WORK_TIME','CREATE',actorId);return value;
   }
   if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r))||!Array.isArray(input.approverIds)||input.approverIds.length>10||new Set(input.approverIds).size!==input.approverIds.length||input.approverIds.some((id:any)=>!Number.isSafeInteger(id)))fail('WORK_TIME_INVALID_POLICY');
   const people=await tx.employee.count({where:{orgId,id:{in:input.approverIds},status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}});if(people!==input.approverIds.length)fail('WORK_TIME_INVALID_POLICY');
-  const value={revision:current.revision+1,drafterRoles:[...new Set(input.drafterRoles)],proxyRoles:[...new Set(input.proxyRoles)],approverIds:input.approverIds};
+  const value={revision:current.revision+1,...drafterFields,drafterRoles:[...new Set(input.drafterRoles)],proxyRoles:[...new Set(input.proxyRoles)],approverIds:input.approverIds};
   await tx.systemSetting.create({data:{key:key(orgId)+':REV:'+value.revision,value:{before:current,after:value,actorId,at:new Date().toISOString()},updatedByEmployeeId:actorId}});
   await tx.systemSetting.upsert({where:{key:key(orgId)},create:{key:key(orgId),value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});await localApprovalMode(tx,orgId,'WORK_TIME','CREATE',actorId);return value;
 }
@@ -116,7 +117,8 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
   await tx.$queryRawUnsafe("SELECT set_config('baro.work_time_actor',$1,true)",String(actorId));
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);const actor=await workTimeActor(tx,orgId,actorId);
   const previous=await tx.workTimeRequest.findUnique({where:{orgId_clientKey:{orgId,clientKey:input.clientKey}}});if(previous){if(previous.drafterId!==actorId||previous.requestHash!==hash)fail('WORK_TIME_RETRY_CONFLICT',409);return readWorkTimeRequest(tx,orgId,actorId,previous.id);}
-  const config=await workTimePolicy(tx,orgId);if(input.policyRevision!==config.revision)fail('WORK_TIME_POLICY_CHANGED',409);if(!hasApprovalRole(input.employeeId===actorId?config.drafterRoles:config.proxyRoles,actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);
+  const config=await workTimePolicy(tx,orgId);if(input.policyRevision!==config.revision)fail('WORK_TIME_POLICY_CHANGED',409);
+  if(input.employeeId===actorId?!await canDraftApprovalPolicy(tx,orgId,actor,config):!hasApprovalRole(config.proxyRoles,actor.orgRole)||config.drafterScope&&!await canDraftApprovalPolicy(tx,orgId,actor,config))fail('WORK_TIME_ACCESS_DENIED',403);
   const employee=await tx.employee.findFirst({where:{id:input.employeeId,orgId,status:{notIn:['PENDING','REJECTED']}},include:{role:true}});if(!employee)fail('WORK_TIME_INVALID_INPUT');
   let source:any;if(input.cancelsRequestId){
    const original=await tx.workTimeRequest.findFirst({where:{id:input.cancelsRequestId,orgId,status:'APPROVED',employeeId:employee.id,cancelsRequestId:null}});if(!original||!reason(input.reason)||await tx.workTimeRequest.findFirst({where:{orgId,cancelsRequestId:original.id,status:'PENDING'}}))fail('WORK_TIME_SOURCE_CHANGED',409);
@@ -156,7 +158,7 @@ export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:
  const actor=await workTimeActor(db,orgId,actorId);const row=await db.workTimeRequest.findFirst({where:{id,orgId},include:workTimeInclude});
  if(!row||actor.orgRole!=='ADMIN'&&row.drafterId!==actorId&&row.employeeId!==actorId&&!row.steps.some((s:any)=>s.employeeId===actorId))fail('WORK_TIME_NOT_FOUND',404);
  const config=await workTimePolicy(db,orgId);
- const canRequest=hasApprovalRole(row.employeeId===actorId?config.drafterRoles:config.proxyRoles,actor.orgRole);
+ const canRequest=row.employeeId===actorId?await canDraftApprovalPolicy(db,orgId,actor,config):hasApprovalRole(config.proxyRoles,actor.orgRole)&&(!config.drafterScope||await canDraftApprovalPolicy(db,orgId,actor,config));
  const next=row.steps.find((s:any)=>!row.decisions.some((d:any)=>d.position===s.position));
  const locked=await db.payrollSnapshot.findMany({where:{orgId,isProvisional:false,month:{gte:row.startDate.slice(0,7),lte:row.endDate.slice(0,7)}},select:{data:true}});
  const files=row.kind==='SICK'?await db.evidenceAttachmentLink.findMany({where:{orgId,workTimeRequestId:row.cancelsRequestId||row.id},include:{attachment:true}}):[];
@@ -200,12 +202,12 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:roles,allowSystemAdmin:false});if(!ctx)return;const actorId=gates.actorId();await workTimeActor(db,ctx.organization.id,actorId);res.json(await action(ctx.organization.id,actorId,req));
  });
  route('get','/catalog',async(orgId:number,actorId:number)=>{
-  const actor=await workTimeActor(db,orgId,actorId),config=await workTimePolicy(db,orgId),proxy=hasApprovalRole(config.proxyRoles,actor.orgRole);
+  const actor=await workTimeActor(db,orgId,actorId),config=await workTimePolicy(db,orgId),canDraft=await canDraftApprovalPolicy(db,orgId,actor,config),proxy=hasApprovalRole(config.proxyRoles,actor.orgRole)&&(!config.drafterScope||canDraft);
   const employees=await db.employee.findMany({where:{orgId,...(actor.orgRole==='ADMIN'||proxy?{status:{notIn:['PENDING','REJECTED']}}:{id:actorId})},select:{id:true,name:true,employeeNo:true,orgRole:true,status:true},orderBy:{name:'asc'}});
   const managers=actor.orgRole==='ADMIN'?await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}}):[];
   const approvers=await db.employee.findMany({where:{orgId,id:{in:config.approverIds},status:'ACTIVE'},select:{id:true,name:true,orgRole:true}});
   const reviewers=await approvalCandidateDb(db).employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true},orderBy:{name:'asc'}});
-  return {today:leaveToday(),reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy};
+  return {today:leaveToday(),reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canDraft,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy};
  });
  route('get','/requests',async(orgId:number,actorId:number,req:any)=>{
   if(!validDate(req.query.start)||!validDate(req.query.end)||req.query.start>req.query.end)fail('WORK_TIME_INVALID_INPUT');const actor=await workTimeActor(db,orgId,actorId);
