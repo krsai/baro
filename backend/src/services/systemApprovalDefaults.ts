@@ -16,7 +16,7 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
   const company=row.value.sourceOrgId;
   const [resolved]=await db.$queryRaw`SELECT baro_approval_effective(${company}::integer,${menu}::text,${operation}::text,true) AS value`;
   const grades=await db.employeeGrade.findMany({where:{orgId:company,isActive:true,set:{isActive:true}},select:{id:true,code:true,name:true,nameKo:true,nameEn:true,nameVi:true},orderBy:{sortOrder:'asc'}});
-  res.json({menu,operation,canEdit:true,grades,settings:{...resolved.value,...(menu==='BANK_LEDGER'&&operation==='CREATE'?{kind:'BANK_LEDGER'}:menu==='WORK_TIME'||menu==='INVENTORY'?{}:{kind:'EXPENSE'}),rules:resolved.value.rules||[]}});
+  res.json({menu,operation,canEdit:true,grades,settings:{...resolved.value,...(menu==='WORK_TIME'?{proxyRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER']}:{}),...(menu==='BANK_LEDGER'&&operation==='CREATE'?{kind:'BANK_LEDGER'}:menu==='WORK_TIME'||menu==='INVENTORY'?{}:{kind:'EXPENSE'}),rules:resolved.value.rules||[]}});
  });
  app.put('/system-approval-action-settings/batch',async(req:any,res:any)=>{
   const user=await system(req,res);if(!user)return;const changes=req.body?.changes;
@@ -26,12 +26,13 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
    const result=[];
    for(const change of changes){
     const key=approvalDefaultKey(change.menu,change.operation),row=await tx.systemSetting.findUnique({where:{key}});if(!row||row.value.revision!==change.settings?.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
-    const orgId=row.value.sourceOrgId;let input=change.settings,value:any;
+    const orgId=row.value.sourceOrgId;let input=change.menu==='WORK_TIME'?{...change.settings,proxyRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER']}:change.settings,value:any;
+    if(change.menu==='WORK_TIME'&&!input.stages?.length)throw createHttpError(400,'WORK_TIME_APPROVERS_REQUIRED');
     const [previous]=await tx.$queryRaw`SELECT baro_approval_effective(${orgId}::integer,${change.menu}::text,${change.operation}::text,true) AS value`;
     if(['INVENTORY','WORK_TIME','MATERIAL'].includes(change.menu)){
      const roles=change.menu==='WORK_TIME'?['ADMIN','OPERATOR','ACCOUNTANT','WORKER']:['ADMIN','OPERATOR','ACCOUNTANT'];
      const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,previous?.value||{},roles);input={...input,...drafterFields};
-     if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||change.menu==='WORK_TIME'&&(!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r))))throw createHttpError(400,'INVALID_APPROVAL_RULE');
+     if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||change.menu==='WORK_TIME'&&(!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!roles.includes(r))))throw createHttpError(400,'INVALID_APPROVAL_RULE');
      if(change.menu==='MATERIAL'&&(!input.stages?.length||input.stages.at(-1)?.role!=='ADMIN'))throw createHttpError(400,'MATERIAL_ADMIN_APPROVAL_REQUIRED');
      const rules=await validateApprovalRules(tx,orgId,[{id:'default',name:'Default',drafterRole:'ALL',stages:input.stages}],{key:change.menu,menuPath:null,hasAmount:false,enabled:true});
      value={version:2,...drafterFields,...(change.menu==='WORK_TIME'?{proxyRoles:input.proxyRoles}:{}),stages:rules[0]!.stages};

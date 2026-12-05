@@ -28,6 +28,29 @@ test('leave API allows annual, half days and evidenced sick leave while preservi
  }finally{await f.close();}
 });
 
+test('every active company role can proxy leave independently of self-drafter grade, and requests still await separate approval',async()=>{
+ const f=await fixture();try{
+  const {db,org,p,worker}=f;
+  await policy(db,org,p.admin.id,{revision:1,drafterRoles:['ADMIN'],drafterScope:{role:'ADMIN',gradeId:p.admin.gradeId,gradeMatch:'MINIMUM'},proxyRoles:['ADMIN'],approverIds:[p.senior.id,p.lead.id]});
+  let first;
+  for(const [index,role] of ['WORKER','OPERATOR','ACCOUNTANT','ADMIN'].entries()){
+   const proxy=await db.employee.create({data:{orgId:org,name:'Proxy '+role,employeeNo:'PROXY-'+role,orgRole:role,status:'ACTIVE',gradeId:p.junior.gradeId,payType:'GENERAL',joinedAt:new Date('2020-01-01')}});
+   const handlers={};registerWorkTimeRoutes(Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>{handlers[method+path]=handler;}])),db,{requireOrgRole:async()=>({organization:{id:org}}),actorId:()=>proxy.id});
+   let catalog;await handlers['get/work-time/catalog']({},{json(value){catalog=value;}});assert.equal(catalog.canProxy,true);assert.equal(catalog.canDraft,false);
+   assert.deepEqual(catalog.policy.proxyRoles,['ADMIN','OPERATOR','ACCOUNTANT','WORKER']);assert.ok(catalog.employees.some(row=>row.id===worker.id));
+   const input=f.request({policyRevision:2,employeeId:worker.id,kind:'ANNUAL_AM',startDate:'2030-01-'+String(7+index).padStart(2,'0'),endDate:'2030-01-'+String(7+index).padStart(2,'0')});
+   const row=await submit(db,org,proxy.id,input);assert.equal(row.status,'PENDING');assert.equal(row.drafterId,proxy.id);assert.equal(row.employeeId,worker.id);assert.deepEqual(row.steps.map(step=>step.employeeId),[p.senior.id,p.lead.id]);assert.deepEqual(row.decisions,[]);
+   assert.equal((await submit(db,org,proxy.id,input)).id,row.id);await assert.rejects(decide(db,org,proxy.id,row.id,{revision:0,decision:'APPROVED'}),/WORK_TIME_APPROVAL_ORDER|WORK_TIME_ACCESS_DENIED/);
+   if(index===0)first=row;
+  }
+  assert.equal((await approvedWorkTime(db,org,'2030-01')).length,0);
+  await decide(db,org,p.senior.id,first.id,{revision:0,decision:'APPROVED'});assert.equal((await read(db,org,p.lead.id,first.id)).status,'PENDING');
+  await decide(db,org,p.lead.id,first.id,{revision:1,decision:'APPROVED'});assert.equal((await read(db,org,worker.id,first.id)).status,'APPROVED');
+  const sql=readFileSync('backend/prisma/migrations/20261206020000_leave_approval_required/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
+  assert.equal((await read(db,org,worker.id,first.id)).status,'APPROVED');
+ }finally{await f.close();}
+});
+
 test('advance-only annual requests, proxy, admin shortage approval and retrospective medical certificates',async()=>{
  const f=await fixture();try{
   const {db,org,p,worker,request}=f,now=new Date('2026-11-03T02:00:00Z');
@@ -61,7 +84,7 @@ test('advance-only annual requests, proxy, admin shortage approval and retrospec
   finally{if(oldConfig===undefined)delete process.env.EVIDENCE_NAS_COMPANIES_JSON;else process.env.EVIDENCE_NAS_COMPANIES_JSON=oldConfig;}
   const sql=readFileSync('backend/prisma/migrations/20261129030000_leave_policy_medical/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
   assert.equal((await read(db,org,worker.id,row.id)).files.length,1);
-  await policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]});
+  await policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[p.admin.id]});
   await grantEmployeeLeave(db,org,worker.id,p.admin.id,{year:2026,days:1,reason:'Limited allowance',clientKey:randomUUID()});
   const excess=await submitAt(db,org,worker.id,request({policyRevision:2,kind:'ANNUAL',startDate:'2026-11-05',endDate:'2026-11-06'}),now);
   assert.equal(excess.status,'PENDING');assert.deepEqual(excess.steps.map(s=>s.employeeId),[p.admin.id]);assert.equal(excess.policy.shortageRequested,true);
@@ -115,19 +138,17 @@ test('a short normal workday preserves historical thresholds without using them 
  const paid=attendance({month:'2026-10',payType:'GENERAL',policy:normalizeEmployeePayTypePolicy(policy),holidayDateKeys:[],attendanceEntries:[{workDate:'2026-10-05',workedSeconds:2*3600}]});
  assert.equal(paid.ACTUAL_WORKDAYS,1);
 });
-test('empty approval line applies requested time and cancellation immediately without fabricated decisions',async()=>{
+test('empty approval lines cannot be saved or auto-approve legacy new requests',async()=>{
  const f=await fixture();try{
   const {db,p,org,worker}=f;
-  await policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]});
-  const input=f.request({policyRevision:2});
-  const row=await submit(db,org,worker.id,input);
-  assert.equal(row.status,'APPROVED');assert.equal(row.approvedMinutes,120);assert.deepEqual(row.decisions,[]);assert.deepEqual(row.steps,[]);
-  assert.equal((await approvedWorkTime(db,org,'2026-10')).length,1);
-  const cancellation=await submit(db,org,worker.id,f.request({policyRevision:2,cancelsRequestId:row.id}));
-  assert.equal(cancellation.status,'APPROVED');assert.deepEqual(cancellation.decisions,[]);
-  assert.equal((await read(db,org,worker.id,row.id)).status,'CANCELLED');assert.equal((await approvedWorkTime(db,org,'2026-10')).length,0);
+  await assert.rejects(policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]}),/WORK_TIME_APPROVERS_REQUIRED/);
+  await db.systemSetting.update({where:{key:'WORK_TIME_POLICY:'+org},data:{value:{revision:2,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]}}});
+  await assert.rejects(submit(db,org,worker.id,f.request({policyRevision:2})),/WORK_TIME_APPROVERS_REQUIRED/);
+  await assert.rejects(db.$executeRawUnsafe('INSERT INTO "WorkTimeRequest" (id,"orgId","drafterId",status,policy) VALUES ($1,$2,$3,\'APPROVED\',\'{"approverIds":[],"noApprovalRequired":true}\'::jsonb)',randomUUID(),org,worker.id),/WORK_TIME_APPROVERS_REQUIRED/);
+  assert.equal((await approvedWorkTime(db,org,'2026-10')).length,0);
  }finally{await f.close();}
 });
+
 async function fixture(){
  const f=await changeApprovalFixture({registration:true});const db=f.db,s=await seedChangeApproval(db),org=s.company.id,p=s.people;
  const worker=await db.employee.create({data:{orgId:org,name:'Worker',employeeNo:'W1',gradeId:p.junior.gradeId,orgRole:'WORKER',status:'ACTIVE',payType:'GENERAL',joinedAt:new Date('2020-01-01')}});
@@ -175,7 +196,7 @@ test('ordered approval gates payroll time, supports retrospective requests, immu
   await assert.rejects(db.$transaction(async tx=>{
    await tx.$queryRawUnsafe("SELECT set_config('baro.work_time_actor',$1,true)",String(worker.id));
    await tx.workTimeRequest.create({data:{orgId:org,employeeId:worker.id,drafterId:worker.id,kind:'ANNUAL',startDate:'2026-10-05',endDate:'2026-10-05',reason:'Incomplete source',policy:{},clientKey:randomUUID(),requestHash:'test'}});
-  }),/WORK_TIME_INCOMPLETE_APPROVAL/);
+  }),/WORK_TIME_INCOMPLETE_APPROVAL|WORK_TIME_APPROVERS_REQUIRED/);
   assert.equal(await db.workTimeRequest.count(),initialCount,'deferred validation rolls back the entire request');
   const input=request();let row=await submit(db,org,worker.id,input);assert.equal((await submit(db,org,worker.id,input)).id,row.id);
   assert.equal((await approvedWorkTime(db,org,'2026-10')).length,0);
@@ -226,7 +247,7 @@ test('company feature, subject privacy, self approval, calendar checks, rejectio
   const {db,s,p,org,worker,alien,request}=f;
   await assert.rejects(submit(db,f.otherOrg,alien.id,request()),/WORK_TIME_ACCESS_DENIED/);
   await assert.rejects(submit(db,org,p.senior.id,request({employeeId:p.senior.id})),/WORK_TIME_SELF_APPROVAL/);
-  await assert.rejects(submit(db,org,worker.id,request({employeeId:p.junior.id})),/WORK_TIME_ACCESS_DENIED/);
+  const proxyRequest=await submit(db,org,worker.id,request({employeeId:p.junior.id}));assert.equal(proxyRequest.status,'PENDING');assert.equal(proxyRequest.drafterId,worker.id);
   await assert.rejects(submit(db,org,worker.id,request({startTime:'22:00',endTime:'02:00'})),/WORK_TIME_SPLIT_DAY/);
   await assert.rejects(submit(db,org,worker.id,request({startTime:'16:00'})),/WORK_TIME_OVERLAPS_SHIFT/);
   await assert.rejects(submit(db,org,worker.id,request({startDate:'2026-10-04',endDate:'2026-10-04'})),/WORK_TIME_WRONG_DAY/);

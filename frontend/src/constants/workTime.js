@@ -26,3 +26,7 @@ for(const language of Object.keys(leaveRequestText)){
  workTimeText[language].certificateReview={ko:'병원 발급 증명서와 해당 직원 본인 명의를 확인했습니다.',en:'I Reviewed The Hospital Certificate And Verified This Employee’s Name.',vi:'Tôi Đã Kiểm Tra Giấy Bệnh Viện Và Xác Nhận Tên Nhân Viên.'}[language];
  workTimeText[language].errors.WORK_TIME_CERTIFICATE_REVIEW_REQUIRED=workTimeText[language].certificateReview;
 }
+
+Object.assign(workTimeText.ko,{proxyAll:'대리 신청은 휴가 신청 권한이 있는 같은 회사의 모든 재직 직원이 할 수 있습니다. 신청자와 휴가 대상자는 결재할 수 없습니다.'});
+Object.assign(workTimeText.en,{proxyAll:'All active employees with leave access in this company can submit for a colleague. The requester and leave subject cannot approve the request.'});
+Object.assign(workTimeText.vi,{proxyAll:'Mọi nhân viên đang làm việc có quyền nghỉ phép trong cùng công ty đều có thể nộp thay đồng nghiệp. Người nộp và người nghỉ không được duyệt yêu cầu.'});

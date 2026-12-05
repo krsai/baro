@@ -6,6 +6,7 @@ import path from 'node:path';
 import {chromium} from 'playwright-core';
 import {approvalBandText} from '../frontend/src/constants/approvalBands.js';
 import {approvalSettingsText} from '../frontend/src/constants/approvalSettings.js';
+import {workTimeText} from '../frontend/src/constants/workTime.js';
 const require=createRequire(import.meta.url),{build}=require('../frontend/node_modules/esbuild');
 const mocks={
  AuthContext:`export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:'ORG',orgId:1,orgType:'MANUFACTURER',orgRole:'ADMIN'},activeProfile:{entryType:'ORG',orgId:1,orgType:'MANUFACTURER',orgRole:'ADMIN'}});`,
@@ -24,7 +25,7 @@ const mocks={
   const operation=p.searchParams.get('operation'),selected=p.searchParams.get('menu'),key=selected+':'+operation;
   if(!window.policies[key]){
    const base={revision:1,source:mode==='LOCAL'?'LOCAL':'SYSTEM',...(mode==='SHARED'?{synchronized:true}:{})};
-   window.policies[key]=['INVENTORY','MATERIAL','WORK_TIME'].includes(selected)?{...base,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],...(selected==='WORK_TIME'?{proxyRoles:['ADMIN'],...(mode==='LOCAL'?{approverIds:[3]}:{stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]})}:{stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]})}:{...base,kind:'EXPENSE',drafterScope:{role:'ALL',gradeId:null},limits:{USD:{senior:'1000',lead:'5000'},KRW:{senior:'1000000',lead:'5000000'},VND:{senior:'20000000',lead:'100000000'}},rules:['USD','KRW','VND'].map(currency=>({id:currency,name:currency,drafterRole:'ALL',drafterGradeId:null,currency,min:'0',max:null,stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}))};
+   window.policies[key]=['INVENTORY','MATERIAL','WORK_TIME'].includes(selected)?{...base,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],...(selected==='WORK_TIME'?{proxyRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],...(mode==='LOCAL'?{approverIds:[3]}:{stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]})}:{stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]})}:{...base,kind:'EXPENSE',drafterScope:{role:'ALL',gradeId:null},limits:{USD:{senior:'1000',lead:'5000'},KRW:{senior:'1000000',lead:'5000000'},VND:{senior:'20000000',lead:'100000000'}},rules:['USD','KRW','VND'].map(currency=>({id:currency,name:currency,drafterRole:'ALL',drafterGradeId:null,currency,min:'0',max:null,stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}))};
   }
   return {canEdit:true,settings:window.policies[key],grades:[{id:10,name:'Senior',nameKo:'선임',nameEn:'Senior',nameVi:'Cấp cao'},{id:11,name:'Lead',nameKo:'수석',nameEn:'Lead',nameVi:'Trưởng nhóm'}],managers:[{id:3,name:'Manager',employeeNo:'M1',orgRole:'ADMIN'}]};
  }
@@ -68,7 +69,13 @@ try{
   if(menu==='INVOICE')assert.equal(changes[0].operation,'CREATE');
   assert.deepEqual(changes[0].settings.drafterScope,{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'});
   if(menu!=='INVOICE')assert.deepEqual(changes[0].settings.drafterRoles,['ADMIN','ACCOUNTANT']);
-  if(menu==='WORK_TIME')assert.deepEqual(changes[0].settings.proxyRoles,['ADMIN'],'drafter edits never change proxy authorization');
+  if(menu==='WORK_TIME')assert.deepEqual(changes[0].settings.proxyRoles,['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],'drafter edits never change proxy authorization');
+  if(menu==='WORK_TIME'&&mode==='LOCAL'&&lang==='ko'&&theme==='standard'&&width===1440){
+   await page.getByText(workTimeText.ko.proxyAll,{exact:true}).waitFor();
+   await page.getByRole('button',{name:workTimeText.ko.remove,exact:true}).click();
+   assert.equal(await save.isDisabled(),true,'leave cannot save an empty approval line');
+   await page.getByText(workTimeText.ko.noPolicy,{exact:true}).waitFor();
+  }
   if(menu==='INVOICE'){
    const scopes=page.locator('[data-approval-drafter-fields]');assert.equal(await scopes.count(),3,'registration, edit and deletion policies are independently editable');
    const editRole=scopes.nth(1).getByRole('combobox',{name:t.drafterRole,exact:true});await editRole.click();await page.locator('[role="option"][data-value="ADMIN"]').press('Enter');
