@@ -1,7 +1,7 @@
 import {allocateDocumentNumber} from './documentNumber';
 import {createHttpError} from '../utils/http';
 
-export type ExpenseEvidenceContext={documentKey:string,sourceKind:string,sourceId:string,managementNumber?:string};
+export type ExpenseEvidenceContext={documentKey:string,sourceKind:string,sourceId:string,managementNumber?:string,requestDate?:string};
 const mismatch=():never=>{throw createHttpError(409,'EVIDENCE_UPLOAD_RETRY_MISMATCH');};
 
 export function expenseEvidenceContext(input:any):ExpenseEvidenceContext{

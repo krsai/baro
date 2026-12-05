@@ -1,4 +1,5 @@
 import {nextExpenseEvidenceName,ExpenseEvidenceContext} from './expenseEvidenceNaming';
+import {expenseApplicationDate} from './expensePayee';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 
@@ -102,7 +103,10 @@ export async function uploadEvidence(db:any,scope:{orgId:number,actorId:number,p
  const {orgId,actorId,purpose}=scope;
  if(!['EXPENSE','BANK_LEDGER','WORK_REPORT','SICK_LEAVE'].includes(purpose))fail('EVIDENCE_FILE_INVALID');
  const employee=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});if(!employee)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
- const createdAt=new Date(),year=createdAt.getUTCFullYear(),month=String(createdAt.getUTCMonth()+1).padStart(2,'0');
+ const createdAt=new Date();
+ const folderDate=purpose==='EXPENSE'?(naming?.requestDate||expenseApplicationDate()):createdAt.toISOString().slice(0,10);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(folderDate)||Number.isNaN(Date.parse(folderDate+'T00:00:00Z'))||new Date(folderDate+'T00:00:00Z').toISOString().slice(0,10)!==folderDate)fail('EVIDENCE_FILE_INVALID');
+ const year=folderDate.slice(0,4),month=folderDate.slice(5,7);
  const create=async(tx:any)=>{
   if(naming)await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock($1::integer,hashtext($2::text))::text',orgId,'expense-evidence-key:'+naming.documentKey);
   const existing=await tx.evidenceAttachment.findUnique({where:{id:file.id}});
