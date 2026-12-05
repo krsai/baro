@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {companyEvidenceStorageConfig,evidenceStorageForRoot,evidenceHistoryKey,readStoredEvidence,webdavEvidenceStore} from './evidenceStorage';
+import {companyEvidenceStorageConfig,evidenceStorageForRoot,evidenceHistoryKey,readStoredEvidence,readOptionalStoredEvidence,webdavEvidenceStore} from './evidenceStorage';
 import {createHttpError} from '../utils/http';
 
 const mismatch=():never=>{throw createHttpError(409,'EVIDENCE_STORAGE_MISMATCH');};
@@ -21,12 +21,37 @@ export async function publishNextExpenseEvidence(db:any,storeFactory:any=webdavE
   const config=await companyEvidenceStorageConfig(tx,job.orgId,env);if(!config)throw createHttpError(503,'EVIDENCE_STORAGE_NOT_CONFIGURED');
   const stores=new Map<string,any>();
   const store=(root:string)=>{if(!stores.has(root))stores.set(root,storeFactory(evidenceStorageForRoot(config,root)));return stores.get(root);};
-  // Preserve every source before removing or replacing any active filename.
+  const currentIds=new Set(job.files.map((file:any)=>file.id)),missingSources:any[]=[];
+  // A manually deleted obsolete file is already removed. A current file must
+  // still have verified bytes before any active filename is changed.
   for(const file of job.sources){
    if(file.orgId!==job.orgId||file.purpose!=='EXPENSE')mismatch();
    const target=evidenceHistoryKey(file),storage=store(file.storageRoot);
-   const bytes=await readStoredEvidence(file,storage);
-   if(target!==file.storageKey)await storage.write(target,bytes);
+   let bytes:Buffer|null,recovered=false;
+   try{bytes=await readOptionalStoredEvidence(file,storage);}catch(error:any){
+    // After numbering restarts, a legacy -1 key may legitimately contain a
+    // later publication. If its private original was manually deleted, those
+    // replacement bytes are not the missing old file (nor unknown corruption).
+    if(error?.message!=='EVIDENCE_STORAGE_MISMATCH'||target===file.storageKey||await storage.readOptional(target)!==null)throw error;
+    const replacement=await storage.readOptional(file.storageKey);
+    if(replacement!==null&&!job.cleanup.some((candidate:any)=>candidate.root===file.storageRoot&&candidate.key===file.storageKey&&candidate.sha256===createHash('sha256').update(replacement).digest('hex')))throw error;
+    bytes=null;
+   }
+   if(bytes===null){
+    // A user may delete the private original while leaving a published copy.
+    // Recover only from a recorded key with the exact original digest/size.
+    for(const candidate of job.cleanup){
+     if(candidate.root!==file.storageRoot||candidate.sha256!==file.sha256)continue;
+     const saved=await storage.readOptional(candidate.key);
+     if(saved!==null&&saved.length===file.byteSize&&createHash('sha256').update(saved).digest('hex')===file.sha256){bytes=saved;recovered=true;break;}
+    }
+   }
+   if(bytes===null){
+    if(currentIds.has(file.id))throw createHttpError(404,'EVIDENCE_FILE_NOT_FOUND');
+    missingSources.push({attachmentId:file.id,alreadyMissing:true});continue;
+   }
+   // Also restore a missing private original from its verified published copy.
+   if(target!==file.storageKey||recovered)await storage.write(target,bytes);
   }
   const cleanup=new Map<string,{root:string,key:string,hashes:string[]}>();
   for(const item of job.cleanup){
@@ -47,7 +72,7 @@ export async function publishNextExpenseEvidence(db:any,storeFactory:any=webdavE
    const bytes=await readStoredEvidence(file,storage);
    await storage.write(key,bytes);published.push({attachmentId:file.id,root:file.storageRoot,key,sha256:file.sha256});
   }
-  await tx.$executeRawUnsafe('INSERT INTO "ExpenseEvidencePublicationEvent"("orgId","requestId",revision,files,cleanup) VALUES($1,$2,$3,$4::jsonb,$5::jsonb) ON CONFLICT("orgId","requestId",revision) DO NOTHING',job.orgId,job.requestId,job.revision,JSON.stringify(published),JSON.stringify(job.cleanup));
+  await tx.$executeRawUnsafe('INSERT INTO "ExpenseEvidencePublicationEvent"("orgId","requestId",revision,files,cleanup) VALUES($1,$2,$3,$4::jsonb,$5::jsonb) ON CONFLICT("orgId","requestId",revision) DO NOTHING',job.orgId,job.requestId,job.revision,JSON.stringify(published),JSON.stringify([...job.cleanup,...missingSources]));
   await tx.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET pending=false WHERE "orgId"=$1 AND "requestId"=$2',job.orgId,job.requestId);
   return true;
  },{timeout:600000,maxWait:5000});}catch(error){

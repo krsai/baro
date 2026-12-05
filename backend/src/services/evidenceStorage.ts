@@ -67,13 +67,19 @@ export function evidenceHistoryKey(row:any){
  if(!match||!uuid.test(row.id))return fail('EVIDENCE_FILE_INVALID');
  return `${match[1]}/.history/${row.id}.${match[2]}`;
 }
-export async function readStoredEvidence(row:any,store:any):Promise<Buffer>{
+export async function readOptionalStoredEvidence(row:any,store:any):Promise<Buffer|null>{
  // Named legacy files may have moved out of the active folder. Never return
  // the replacement bytes now occupying the same human-readable filename.
  const named=/^\d{4}\/\d{2}\/[A-Za-z0-9_-]+\.(pdf|png|jpe?g|webp)$/.test(row.storageKey);
  const archived=named&&store.readOptional?await store.readOptional(evidenceHistoryKey(row)):null;
- const bytes=archived??await store.read(row.storageKey);
+ const bytes=archived??(store.readOptional?await store.readOptional(row.storageKey):await store.read(row.storageKey));
+ if(bytes===null)return null;
  if(bytes.length!==row.byteSize||createHash('sha256').update(bytes).digest('hex')!==row.sha256)fail('EVIDENCE_STORAGE_MISMATCH',409);
+ return bytes;
+}
+export async function readStoredEvidence(row:any,store:any):Promise<Buffer>{
+ const bytes=await readOptionalStoredEvidence(row,store);
+ if(bytes===null)return fail('EVIDENCE_FILE_NOT_FOUND',404);
  return bytes;
 }
 // The endpoint and credentials are server configuration; no request may supply a NAS URL.

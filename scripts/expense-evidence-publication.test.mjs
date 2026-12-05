@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {uploadEvidence,webdavEvidenceStore,readStoredEvidence,evidenceHistoryKey}=require('../backend/dist/services/evidenceStorage');
+const {uploadEvidence,webdavEvidenceStore,readStoredEvidence,readOptionalStoredEvidence,evidenceHistoryKey}=require('../backend/dist/services/evidenceStorage');
 const {publishNextExpenseEvidence}=require('../backend/dist/services/expenseEvidencePublication');
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {loadExpenseEditorSource,expenseEditorRevision}=require('../backend/dist/services/expenseRequestEditor');
@@ -42,6 +42,10 @@ test('replacement publishes contiguous -1/-2, deletes obsolete business files on
   const context={documentKey:randomUUID(),sourceKind:'',sourceId:'',requestDate:'2026-11-03'};
   await upload(context,'abandoned-before-document-save');
   const [reservation]=await db.$queryRawUnsafe('SELECT "managementNumber" FROM "ExpenseEvidenceName" WHERE "orgId"=$1 AND "documentKey"=$2',orgId,context.documentKey);
+  const shadowId=randomUUID(),shadowBytes=Buffer.from('%PDF-1.7\npreviously-published');
+  const shadow=await db.evidenceAttachment.create({data:{id:shadowId,orgId,createdByEmployeeId:actorId,purpose:'EXPENSE',originalFileName:'previous.pdf',contentType:'application/pdf',byteSize:shadowBytes.length,sha256:require('node:crypto').createHash('sha256').update(shadowBytes).digest('hex'),storageRoot:root,storageKey:'2026/11/'+reservation.managementNumber+'-1.pdf',status:'READY',readyAt:new Date()}});
+  await db.$executeRawUnsafe('INSERT INTO "ExpenseEvidenceName"("attachmentId","orgId","actorId","documentKey","managementNumber",ordinal) VALUES($1,$2,$3,$4,$5,2)',shadowId,orgId,actorId,context.documentKey,reservation.managementNumber);
+  storage.files.set(root+shadow.storageKey,shadowBytes);
   // A pre-upgrade file numbered -3 in the upload month must disappear from that
   // folder and publish as -1 in the actual November application folder.
   const legacyId=randomUUID(),legacyBytes=Buffer.from('%PDF-1.7\noriginal');
@@ -50,7 +54,7 @@ test('replacement publishes contiguous -1/-2, deletes obsolete business files on
   const first={proof:{path:'/nas-evidence/'+legacyId+'/original.pdf',reference:''},bytes:legacyBytes,row:legacyRow};
   const doc=await db.$transaction(tx=>registerExpenseRequest(tx,orgId,actorId,{clientKey:context.documentKey,evidenceFiles:[first.proof],requestDate:'2026-11-03',scheduledPaymentDate:'2026-11-03',remark:'Publication test',partnerOrgId:s.vendor.id,items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
   const base=root+'2026/11/'+doc.managementNumber;
-  assert.equal(storage.files.has(base+'-1.pdf'),false,'uploads do not publish before the document commits');
+  assert.deepEqual(storage.files.get(base+'-1.pdf'),shadowBytes,'uploads do not replace the old publication before the document commits');
   assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),true);
   assert.deepEqual(storage.files.get(base+'-1.pdf'),first.bytes);
   assert.equal(storage.files.has(base+'-2.pdf'),false,'an abandoned upload must not consume a visible number');
@@ -94,6 +98,34 @@ test('replacement publishes contiguous -1/-2, deletes obsolete business files on
   assert.deepEqual(storage.files.get(base+'-1.pdf'),third.bytes);assert.equal(storage.files.has(base+'-2.pdf'),false);
   assert.deepEqual(await readStoredEvidence(second.row,storage.factory(config)),second.bytes,'past approvals retain their own bytes');
   assert.equal((await db.$queryRawUnsafe('SELECT * FROM "ExpenseEvidencePublicationEvent" WHERE "orgId"=$1',orgId)).length,3);
+  // A NAS administrator removes old files, including their internal originals.
+  // Replacing them must not leave the new document permanently waiting on 404s.
+  for(const file of [first,second,third])storage.files.delete(root+evidenceHistoryKey(file.row));
+  storage.files.delete(root+evidenceHistoryKey(shadow));
+  storage.files.delete(base+'-1.pdf');
+  const latest=await loadExpenseEditorSource(db,orgId,'request',String(doc.id));
+  const fourth=await upload({...edit,documentKey:randomUUID()},'after-manual-NAS-deletion');
+  const replacement=await requestChangeApproval(db,orgId,actorId,{...change,clientKey:randomUUID(),payload:{evidenceOnly:true,evidenceFiles:[fourth.proof],clientKey:randomUUID(),version:latest.document.version,revision:expenseEditorRevision(latest)}});
+  await decideChangeApproval(db,orgId,reviewer.id,replacement.id,{decision:'APPROVED'});
+  assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),true);
+  assert.deepEqual(storage.files.get(base+'-1.pdf'),fourth.bytes);
+  const [receipt]=await db.$queryRawUnsafe('SELECT * FROM "ExpenseEvidencePublicationEvent" WHERE "orgId"=$1 AND revision=$2',orgId,latest.document.version+1);
+  assert.ok(receipt.cleanup.some(item=>item.attachmentId===third.row.id&&item.alreadyMissing));
+  // If only the private original is deleted, a verified published copy restores it.
+  storage.files.delete(root+fourth.row.storageKey);
+  await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET pending=true,"retryAt"=CURRENT_TIMESTAMP WHERE "orgId"=$1',orgId);
+  await publishNextExpenseEvidence(db,storage.factory,env);
+  assert.deepEqual(storage.files.get(root+fourth.row.storageKey),fourth.bytes);
+  // Missing bytes for a file that is still current cannot be fabricated. No
+  // cleanup is started, and the job can recover after the original is supplied.
+  storage.files.delete(root+fourth.row.storageKey);storage.files.delete(base+'-1.pdf');
+  await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET pending=true,"retryAt"=CURRENT_TIMESTAMP WHERE "orgId"=$1',orgId);
+  const deletions=storage.calls.filter(([method])=>method==='DELETE').length;
+  await assert.rejects(publishNextExpenseEvidence(db,storage.factory,env),/EVIDENCE_FILE_NOT_FOUND/);
+  assert.equal(storage.calls.filter(([method])=>method==='DELETE').length,deletions);
+  storage.files.set(root+fourth.row.storageKey,fourth.bytes);
+  await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET "retryAt"=CURRENT_TIMESTAMP WHERE "orgId"=$1',orgId);
+  await publishNextExpenseEvidence(db,storage.factory,env);
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "ExpenseEvidencePublicationEvent" WHERE "orgId"=$1',orgId),/EVIDENCE_LINK_IMMUTABLE/);
   const migration=readFileSync('backend/prisma/migrations/20261205010000_expense_evidence_publication/migration.sql','utf8');
   await f.pg.exec(migration);await f.pg.exec(migration);
@@ -112,4 +144,28 @@ test('legacy named file is preserved internally before deletion; unsafe paths an
  storage.files.set(config.baseUrl+row.storageKey,Buffer.from('externally replaced'));
  await assert.rejects(store.remove(row.storageKey,[row.sha256]),/EVIDENCE_STORAGE_MISMATCH/);
  for(const key of ['../secret.pdf','2026/11/.history/../secret.pdf','2026/11/.history/%2fsecret.pdf'])await assert.rejects(store.remove(key,[row.sha256]),/EVIDENCE_FILE_INVALID/);
+});
+
+test('only actual NAS 404s mean absent; permission errors, outages and corrupt originals remain errors',async()=>{
+ const storage=nas(),config=require('../backend/dist/services/evidenceStorage').evidenceStorageConfig(1,env,'BARO');
+ const bytes=Buffer.from('proof'),row={id:randomUUID(),storageKey:'2026/11/BARO-EXP-2611001-1.pdf',byteSize:bytes.length,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+ const store=storage.factory(config);
+ assert.equal(await readOptionalStoredEvidence(row,store),null);
+ await store.remove(row.storageKey,[row.sha256]);
+ assert.equal(storage.calls.filter(([method])=>method==='DELETE').length,0);
+ let reads=0,deletes=0;
+ const removedBetweenRequests=webdavEvidenceStore(config,async(_url,options)=>{
+  if(options.method==='GET')return reads++===0?new Response(bytes):new Response(null,{status:404});
+  assert.equal(options.method,'DELETE');deletes++;return new Response(null,{status:404});
+ });
+ await removedBetweenRequests.remove(row.storageKey,[row.sha256]);
+ assert.equal(deletes,1,'a file removed between verification and DELETE is also already gone');
+ for(const status of [401,403,500,503]){
+  const unavailable=webdavEvidenceStore(config,async()=>new Response(null,{status}));
+  await assert.rejects(readOptionalStoredEvidence(row,unavailable),/EVIDENCE_STORAGE_UNAVAILABLE/);
+ }
+ storage.failures.add('GET:'+config.baseUrl+evidenceHistoryKey(row));
+ await assert.rejects(readOptionalStoredEvidence(row,store),/EVIDENCE_STORAGE_UNAVAILABLE/);
+ storage.failures.clear();storage.files.set(config.baseUrl+evidenceHistoryKey(row),Buffer.from('corrupt'));
+ await assert.rejects(readOptionalStoredEvidence(row,store),/EVIDENCE_STORAGE_MISMATCH/);
 });
