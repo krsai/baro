@@ -14,7 +14,7 @@ const bytes=Buffer.from('%PDF-1.7\nOriginal receipt');
 const file=()=>({clientKey:randomUUID(),fileName:'Original receipt.pdf',contentBase64:bytes.toString('base64')});
 const env={EVIDENCE_NAS_SHARED_JSON:JSON.stringify({baseUrl:'https://nas.test/lineos/',username:'app',password:'test'})};
 
-test('expense filenames use one reserved document number, never reuse ordinals, and retain retry/history identities',async()=>{
+test('expense uploads reserve one document number and immutable internal identities independently of published filenames',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const {db}=f,s=await seedStagedLedgerApproval(db),orgId=s.company.id,actorId=s.people.junior.id;
   const scope={orgId,actorId,purpose:'EXPENSE'},context=expenseEvidenceContext({documentKey:randomUUID()}),keys=[];
@@ -27,7 +27,7 @@ test('expense filenames use one reserved document number, never reuse ordinals, 
   const receipts=await db.$queryRawUnsafe('SELECT * FROM "ExpenseEvidenceName" WHERE "orgId"=$1 ORDER BY ordinal',orgId);
   const number=receipts[0].managementNumber;
   assert.match(number,/^TEST-EXP-\d{7}$/);assert.deepEqual(receipts.map(r=>r.ordinal),[1,2]);
-  assert.equal(receipts[1].managementNumber,number);assert.ok(keys[0].endsWith('/'+number+'-1.pdf'));assert.ok(keys[1].endsWith('/'+number+'-2.pdf'));
+  assert.equal(receipts[1].managementNumber,number);assert.ok(keys[0].endsWith('/.history/'+first.clientKey+'.pdf'));assert.ok(keys[1].endsWith('/.history/'+second.clientKey+'.pdf'));
   const before=keys.length;assert.deepEqual(await uploadEvidence(db,scope,first,store,env,context),proof);assert.equal(keys.length,before);
   await assert.rejects(uploadEvidence(db,scope,first,store,env,{...context,documentKey:randomUUID()}),/EVIDENCE_UPLOAD_RETRY_MISMATCH/);
   const document=await db.$transaction(tx=>registerExpenseRequest(tx,orgId,actorId,{clientKey:context.documentKey,evidenceFiles:[proof],scheduledPaymentDate:'2026-12-15',remark:'Named proof',automaticRequestDate:true,partnerOrgId:s.vendor.id,items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
@@ -39,8 +39,8 @@ test('expense filenames use one reserved document number, never reuse ordinals, 
   await assert.rejects(expenseEvidenceSource(db,orgId,edit,{revision,version:document.version+1}),/EXPENSE_REQUEST_CHANGED/);
   await assert.rejects(expenseEvidenceSource(db,s.other.id,edit,{revision,version:document.version}),/EXPENSE_SOURCE_NOT_FOUND/);
   const pending=file();await assert.rejects(uploadEvidence(db,scope,pending,()=>({write:async()=>{throw Error('network');}}),env,edit),/network/);
-  await uploadEvidence(db,scope,file(),store,env,{...edit,documentKey:randomUUID()});assert.ok(keys.at(-1).endsWith('/'+number+'-4.pdf'));
-  await uploadEvidence(db,scope,pending,store,env,edit);assert.ok(keys.at(-1).endsWith('/'+number+'-3.pdf'));
+  await uploadEvidence(db,scope,file(),store,env,{...edit,documentKey:randomUUID()});assert.ok(keys.at(-1).includes('/.history/'));
+  await uploadEvidence(db,scope,pending,store,env,edit);assert.ok(keys.at(-1).endsWith('/.history/'+pending.clientKey+'.pdf'));
   const originalKey=(await db.evidenceAttachment.findUnique({where:{id:pending.clientKey}})).storageKey;
   await uploadEvidence(db,scope,pending,store,env,{...edit,requestDate:'2027-01-01'});
   assert.equal((await db.evidenceAttachment.findUnique({where:{id:pending.clientKey}})).storageKey,originalKey);

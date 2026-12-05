@@ -124,6 +124,7 @@ import {loadOrderInvoiceCounts} from './services/orderInvoiceList';
 import {loadOrderReceiptSettlement} from './services/orderReceiptSettlement';
 import {loadOrderListCandidates} from './services/orderListCandidates';
 import {retryAssignmentProgress,startAssignmentProgressRetry} from './services/assignmentProgressRetry';
+import {startExpenseEvidencePublication} from './services/expenseEvidencePublication';
 import {registerLogisticsStatusRoutes} from './services/logisticsStatus';
 import {createWorkspaceEvents} from './services/workspaceEvents';
 import {savePartnerContacts} from './services/partnerContacts';
@@ -24125,6 +24126,7 @@ const startServer = async () => {
   await refreshScheduledDepartures();
   scheduleDepartureRollover(refreshScheduledDepartures);
   startAssignmentProgressRetry(prisma, (orgId, assignmentPlanIds) => persistAssignmentPlanProgressSnapshot({orgId,assignmentPlanIds}));
+  startExpenseEvidencePublication(prisma);
   startFeedbackAutomation(prisma,{canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
   startupLifecycleState = "ready";
   app.listen(port, host, () => {

@@ -44,6 +44,8 @@
     "CustomerSalesPriceList"
   ],
   "delegated": {
+    "ExpenseEvidencePublication": "Durable NAS publication queue owned by the expense document; no direct deletion",
+    "ExpenseEvidencePublicationEvent": "Immutable NAS publication receipts owned by the expense document",
     "InvoiceCashScheduleEvent": "Immutable settlement date history; detach only during authorized invoice deletion",
     "OpeningCashScheduleEvent": "Immutable opening AR/AP scheduled dates with real source and actor FKs; opening cash schedule guard",
     "LocalAiRemark": "Retained original text and translations; tenant/approval FK restrictions and local AI history guard",
@@ -102,6 +104,10 @@
     ]
   },
   "ownedAuditRelationships": {
+    "ExpenseRequest": [
+      "ExpenseEvidencePublication",
+      "ExpenseEvidencePublicationEvent"
+    ],
     "ShippingPort": [
       "ShippingPortChange"
     ],

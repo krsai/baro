@@ -7,6 +7,8 @@ export const STARTUP_REQUIRED_MIGRATION_STATE_KEYS = [
 ] as const;
 
 export const STARTUP_REQUIRED_RUNTIME_COLUMNS = [
+ ...['orgId','requestId','revision','files','sources','cleanup','pending','retryAt'].map(columnName=>({tableName:'ExpenseEvidencePublication',columnName})),
+ ...['orgId','requestId','revision','files','cleanup'].map(columnName=>({tableName:'ExpenseEvidencePublicationEvent',columnName})),
  {tableName:"ExpenseEvidenceName",columnName:"attachmentId"},{tableName:"ExpenseEvidenceName",columnName:"orgId"},{tableName:"ExpenseEvidenceName",columnName:"actorId"},{tableName:"ExpenseEvidenceName",columnName:"documentKey"},{tableName:"ExpenseEvidenceName",columnName:"sourceKind"},{tableName:"ExpenseEvidenceName",columnName:"sourceId"},{tableName:"ExpenseEvidenceName",columnName:"managementNumber"},{tableName:"ExpenseEvidenceName",columnName:"ordinal"},
  {tableName:"InvoiceOrder",columnName:"billingComplete"},
  {tableName:"InvoiceCashScheduleEvent",columnName:"scheduledDate"},
@@ -402,7 +404,7 @@ export const STARTUP_FORBIDDEN_RUNTIME_COLUMNS = [
 
 export const STARTUP_FORBIDDEN_RUNTIME_TABLES = ["OrgMembership"] as const;
 
-export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = ["ExpenseRequest_evidence_change_guard",
+export const STARTUP_REQUIRED_RUNTIME_CONSTRAINTS = ["ExpenseEvidencePublication_record_usage_track","ExpenseEvidencePublicationEvent_record_usage_track","baro_delete_owned_before_evidence_publication","ExpenseRequest_evidence_publication","ExpenseEvidencePublication_request_fkey","ExpenseEvidencePublication_arrays_check","ExpenseEvidencePublicationEvent_request_fkey","ExpenseEvidencePublicationEvent_immutable","baro_queue_expense_evidence_publication","ExpenseRequest_evidence_change_guard",
  "ExpenseEvidenceName_attachment_fkey","ExpenseEvidenceName_actor_fkey","ExpenseEvidenceName_ordinal_key","ExpenseEvidenceName_values_check","ExpenseEvidenceName_immutable","ExpenseEvidenceName_record_usage_track",
  "InvoiceOrder_billing_completion_guard",
  "InvoiceCashScheduleEvent_guard","Invoice_cash_schedule_sync","Invoice_cash_schedule_detach","InvoiceCashScheduleEvent_record_usage_track","InvoiceCashScheduleEvent_invoice_fkey","InvoiceCashScheduleEvent_actor_fkey",

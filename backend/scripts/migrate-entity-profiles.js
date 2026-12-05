@@ -38,6 +38,7 @@ versions.push('20261204010000_employee_scheduled_departure');
 versions.push('20261204020000_expense_evidence_names');
 versions.push('20261204030000_expense_evidence_approval');
 versions.push('20261204040000_expense_evidence_maintenance');
+versions.push('20261205010000_expense_evidence_publication');
 versions.push('20261130070000_business_quotations');
 versions.push('20261201010000_shared_approval_settings');
 versions.push('20261201020000_admin_drafter_roles');
