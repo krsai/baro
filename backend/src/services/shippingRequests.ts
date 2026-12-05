@@ -199,7 +199,8 @@ export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:s
   if(quantity!==null||unitPrice!==null){
    if(typeof quantity!=='string'||!/^\d{1,16}(?:\.\d{1,4})?$/.test(quantity)||units(quantity)<=0n||typeof unitPrice!=='string'||!/^\d{1,20}(?:\.\d{1,4})?$/.test(unitPrice)||(units(quantity)*units(unitPrice)+5000n)/10000n!==units(input.amount))fail('SHIPPING_INVALID');
   }
-  const entryLines=shippingChargeLines(input.entryLines===undefined?old?.entryLines??null:input.entryLines,input.amount);
+  const entryLines=shippingChargeLines(input.entryLines===undefined?old?.entryLines??null:input.entryLines,input.amount,input.currencyCode);
+  for(const code of new Set<string>((entryLines||[]).map((row:any)=>row.currencyCode||input.currencyCode))){if(!await tx.currency.findUnique({where:{code},select:{id:true}}))fail('SHIPPING_INVALID');}
   const sameNumber=(a:any,b:any)=>a===null&&b===null||a!==null&&b!==null&&units(a)===units(b);
   if(old&&old.matches&&old.direction===input.direction&&old.description===input.description.trim()&&old.currencyCode===input.currencyCode&&old.billId===billId&&old.partyId===partyId&&old.sourceKind===sourceKind&&sameNumber(old.quantity,quantity)&&sameNumber(old.unitPrice,unitPrice)&&old.chargeDate===chargeDate&&old.quantityUnit===quantityUnit&&isDeepStrictEqual(old.evidenceFiles||null,evidenceFiles)&&isDeepStrictEqual(old.entryLines||null,entryLines))return {id:old.id,version:old.version};
   if(old&&(await tx.$queryRawUnsafe('SELECT "chargeId" FROM "ShippingChargeFinancialLink" WHERE "chargeId"=$1 AND ("invoiceDraftId" IS NOT NULL OR "invoiceId" IS NOT NULL OR "expenseRequestId" IS NOT NULL)',old.id)).length)fail('SHIPPING_CHARGE_DOCUMENT_LINKED',409);

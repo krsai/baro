@@ -11,8 +11,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-job-charges-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const theme of ['standard','compact']){
-  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[],rows=[];let first=true;
+ for(const lang of ['ko','en','vi'])for(const width of (process.argv.includes('--mobile-only')?[390]:[1440,390]))for(const theme of ['standard','compact']){
+  const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[],rows=[];let first=true;
   page.setDefaultTimeout(12000);page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});page.on('dialog',dialog=>dialog.dismiss());
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:7,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}});`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
@@ -22,7 +22,7 @@ try{
   await page.route('**/shipping-requests/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};if(req.method()==='OPTIONS')return route.fulfill({headers});
    if(req.url().includes('/charge-sources/')){const row=rows.find(row=>req.url().includes(row.id));return route.fulfill({headers,json:{...row,jobId:'job-000002',jobNumber:'JOB-000002'}});}
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1}});}
-   return route.fulfill({headers,json:{rows,parties:[],currencies:[{code:'USD'}]}});
+   return route.fulfill({headers,json:{rows,parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.getByRole('dialog');
@@ -33,24 +33,34 @@ try{
    await dialog.getByRole('tab',{name:tab,exact:true}).click();
    const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.ok((await editor.locator('[data-document-party-name]').boundingBox()).width<=216);assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).inputValue(),'JOB-000002');
    assert.equal(await editor.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]\s*\d+$/).count(),0,'item tables have no count banner');
+   const party=editor.getByRole('textbox',{name:t.party,exact:true});await party.fill('PARTY-A');await party.press('Tab');
    await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/25/);assert.equal(await editor.locator('[data-document-entry-summary]').count(),1);assert.equal(await editor.locator('[data-document-entry-summary] input').count(),0,'computed totals use text');
    await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
    await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');
    assert.equal(await editor.locator('[data-shipping-charge-line]').count(),2);assert.equal(await editor.locator('[data-document-evidence-actions]').count(),direction==='PURCHASE'?1:0);assert.equal(await editor.locator('[data-shipping-charge-line] [data-document-evidence]').count(),0);
    const grid=editor.locator('[data-shipping-charge-grid]');await grid.waitFor();
-   const positions=await grid.locator('[data-shipping-charge-line]').evaluateAll(nodes=>nodes.map(node=>{const cells=[...node.querySelectorAll('input')].map(input=>input.getBoundingClientRect());return {y:node.getBoundingClientRect().y,centers:cells.map(r=>r.y+r.height/2)};}));
+   const positions=await grid.locator('[data-shipping-charge-line]').evaluateAll(nodes=>nodes.map(node=>{const cells=[...node.querySelectorAll('input:not([aria-hidden="true"])')].map(input=>input.getBoundingClientRect()).filter(rect=>rect.height>0);return {y:node.getBoundingClientRect().y,centers:cells.map(r=>r.y+r.height/2)};}));
    assert.ok(positions[1].y>positions[0].y);assert.ok(positions.every(row=>row.centers.every(y=>Math.abs(y-row.centers[0])<2)),'each entry uses one horizontal table row');
    if(width===1440)assert.ok((await grid.boundingBox()).width>900,'entry grid uses the full dialog width');
-   assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/30/);
+   await editor.locator('[data-line-currency]').nth(1).getByRole('combobox').click();await page.getByRole('option',{name:'VND',exact:true}).click();
+   const totals=await editor.locator('[data-shipping-charge-total]').innerText();assert.match(totals,/USD/);assert.match(totals,/VND/);assert.match(totals,/25/);assert.match(totals,/5/);assert.doesNotMatch(totals,/30/);
+   assert.equal(await editor.locator('[data-entry-field="currency"]').count(),0,'currency belongs to each line');
    await dialog.getByRole('button',{name:t.save,exact:true}).click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
    await page.waitForFunction(()=>document.querySelector('.MuiDialogTitle-root [data-page-primary]')?.disabled).catch(async error=>{console.error(JSON.stringify({writes,body:await page.locator('body').innerText()}));throw error;});
    await page.waitForFunction(()=>document.querySelector('[name=description]')?.value==='');
    await dialog.getByText(direction==='SALES'?'Ocean Freight':'Trucking',{exact:false}).first().click();
+   await dialog.locator('[data-add-charge-group]')[width===390?'tap':'click']();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).isDisabled(),true);
+   await dialog.getByText(direction==='SALES'?'Ocean Freight':'Trucking',{exact:false}).first().click();
    const label=direction==='SALES'?{ko:'청구서 작성',en:'Create Invoice',vi:'Lập Hóa Đơn'}[lang]:{ko:'비용신청 작성',en:'Create Expense Request',vi:'Lập Đề Nghị Chi Phí'}[lang];
    await dialog.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(prefix=>window.openedPath?.startsWith(prefix),direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId=');assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
   }
-  assert.deepEqual(writes[0],writes[1]);assert.equal(writes[2].direction,'PURCHASE');assert.equal(writes[2].entryLines.length,2);assert.equal(writes[2].amount,'30.0000');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await dialog.locator('[data-add-charge-group]')[width===390?'tap':'click']();
+  const newEditor=dialog.locator('[data-shipping-job-charge-editor]');const secondParty=newEditor.getByRole('textbox',{name:t.party,exact:true});await secondParty.fill('PARTY-B');await secondParty.press('Tab');
+  await newEditor.locator('[name=description]').fill('Overseas Partner');await newEditor.locator('[name=unitPrice]').fill('7');await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[name=description]')?.value==='');
+  assert.equal(writes[3].partyId,12);assert.notEqual(writes[2].id,writes[3].id);assert.equal(rows.filter(row=>row.direction==='PURCHASE').length,2);assert.match(await dialog.locator('[data-shipping-charges="shipment"]').innerText(),/Partner A/);assert.match(await dialog.locator('[data-shipping-charges="shipment"]').innerText(),/Partner B/);
+  assert.equal(writes[0].partyId,11);assert.equal(writes[2].partyId,11);
+  assert.deepEqual(writes[0],writes[1]);assert.deepEqual(writes[2].entryLines.map(row=>row.currencyCode),['USD','VND']);assert.equal(writes[2].direction,'PURCHASE');assert.equal(writes[2].entryLines.length,2);assert.equal(writes[2].amount,'25.0000');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log('PASS job AR/AP split, list/detail entry, exact retry and native financial navigation',lang,width,theme);await page.close();
  }
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}

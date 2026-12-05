@@ -65,7 +65,7 @@ test('Optional attachments allow shipment, MBL and HBL charges without legacy co
   const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'HANOI',destination:'BUSAN',shipper:'SENDER',consignee:'BUYER'}});
   const one=await saveDocumentSetup(db,org,actor,job.id,{version:job.version,composition:'MASTER_ONLY',documentType:'BILL_OF_LADING'});
   const master=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-ONE',data:{shipper:'MASTER SENDER',consignee:'MASTER BUYER',cargo:'MASTER CARGO'}});
-  const dc={id:randomUUID(),billId:master.id,direction:'SALES',description:'Freight',currencyCode:'USD',amount:'100'};
+  const dc={evidenceFiles:[s.expenseEvidence],id:randomUUID(),billId:master.id,direction:'SALES',description:'Freight',currencyCode:'USD',amount:'100'};
   const saved=await saveShippingCharge(db,org,actor,job.id,dc);
   await saveShippingCharge(db,org,actor,job.id,{...dc,id:randomUUID(),billId:null});
   const printed=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:one.version,kind:'MASTER_DRAFT',billId:master.id});
@@ -107,7 +107,7 @@ test('SR, bill hierarchy, separate bill snapshots and scoped AR/AP preserve orig
   await assert.rejects(saveJobBill(db,org,actor,job.id,{...house,data:{operations:{tasks:[]}}},house.id),/FREIGHT_INVALID_INPUT/);
   const changed=await saveJobBill(db,org,actor,job.id,{...house,data:{...house.data,cargo:'UPDATED HOUSE CARGO'}},house.id);
   assert.equal((await saveJobBill(db,org,actor,job.id,{...house,data:{...house.data,cargo:'UPDATED HOUSE CARGO'}},house.id)).version,changed.version);
-  const charge={id:randomUUID(),billId:house.id,direction:'SALES',description:'Freight',currencyCode:'USD',quantity:'29',unitPrice:'10.125',amount:'293.6250',sourceKind:'MANUAL'};
+  const charge={evidenceFiles:[s.expenseEvidence],id:randomUUID(),billId:house.id,direction:'SALES',description:'Freight',currencyCode:'USD',quantity:'29',unitPrice:'10.125',amount:'293.6250',sourceKind:'MANUAL'};
   const ar=await saveShippingCharge(db,org,actor,job.id,charge);
   assert.equal((await saveShippingCharge(db,org,actor,job.id,charge)).version,ar.version);
   await saveShippingCharge(db,org,actor,job.id,{...charge,id:randomUUID(),billId:master.id,direction:'PURCHASE',quantity:'1',unitPrice:'200',amount:'200',sourceKind:'MANUAL'});
@@ -150,15 +150,15 @@ test('road and express accept shipment charges without B/L; optional road bills 
   for(const [mode,service]of [['ROAD','GENERAL'],['AIR','EXPRESS']]){
    const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode,service,data:{origin:'HANOI',destination:'BUSAN',shipper:'SENDER',consignee:'BUYER'}});
    const original=structuredClone(job.data);
-   await saveShippingCharge(db,org,actor,job.id,{id:randomUUID(),direction:'SALES',description:'Delivery',currencyCode:'USD',amount:'100'});
-   await saveShippingCharge(db,org,actor,job.id,{id:randomUUID(),direction:'PURCHASE',description:'Transport',currencyCode:'USD',amount:'60'});
+   await saveShippingCharge(db,org,actor,job.id,{evidenceFiles:[s.expenseEvidence],id:randomUUID(),direction:'SALES',description:'Delivery',currencyCode:'USD',amount:'100'});
+   await saveShippingCharge(db,org,actor,job.id,{evidenceFiles:[s.expenseEvidence],id:randomUUID(),direction:'PURCHASE',description:'Transport',currencyCode:'USD',amount:'60'});
    assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);
    assert.deepEqual((await jobDetail(db,org,actor,job.id)).data,original);
    assert.equal(shippingChargeTotals((await shippingCharges(db,org,actor,job.id)).rows)[0].difference,'40.0000');
    if(mode==='ROAD'){
     await saveDocumentSetup(db,org,actor,job.id,{version:job.version,composition:'MASTER_ONLY',documentType:'WAYBILL'});
     const master=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'TRUCK-MASTER'});
-    await saveShippingCharge(db,org,actor,job.id,{id:randomUUID(),billId:master.id,direction:'PURCHASE',description:'Additional',currencyCode:'USD',amount:'5'});
+    await saveShippingCharge(db,org,actor,job.id,{evidenceFiles:[s.expenseEvidence],id:randomUUID(),billId:master.id,direction:'PURCHASE',description:'Additional',currencyCode:'USD',amount:'5'});
     const rows=(await shippingCharges(db,org,actor,job.id)).rows;
     assert.equal(rows.filter(row=>!row.billId).length,2);assert.equal(rows.filter(row=>row.billId===master.id).length,1);
     assert.equal(shippingChargeTotals(rows)[0].difference,'35.0000');

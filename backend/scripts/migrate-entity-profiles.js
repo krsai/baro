@@ -42,6 +42,7 @@ versions.push('20261205010000_expense_evidence_publication');
 versions.push('20261205020000_approval_drafter_scope');
 versions.push('20261206010000_invoice_registration_approval');
 versions.push('20261206020000_leave_approval_required');
+versions.push('20261206030000_shipping_charge_line_currencies');
 versions.push('20261130070000_business_quotations');
 versions.push('20261201010000_shared_approval_settings');
 versions.push('20261201020000_admin_drafter_roles');
