@@ -81,7 +81,7 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
               {cards[index] || <Typography variant="caption" align="center" sx={{minWidth:0,py:1,px:.5,bgcolor:index>=start&&index<=end?'action.selected':'action.hover',color:index>=start&&index<=end?'text.primary':'text.secondary',borderRadius:1,alignContent:'center'}}>{name(node)}</Typography>}
             </Box>
             {carriage&&index===carriageAfter&&<Box data-main-carriage-card sx={{gridColumn:2*(slot(index)+1)+1,gridRow:1,display:'grid',minWidth:0}}>{carriage}</Box>}
-            {onChange && legs.includes(node) && <Box sx={{gridColumn:2*slot(index)+2,gridRow:{xs:2,sm:1},alignSelf:'center',justifySelf:'center',display:'flex'}}>
+            {onChange && legs.includes(node) && !(mode==='SEA'&&node==='ORIGIN_TERMINAL') && <Box sx={{gridColumn:2*slot(index)+2,gridRow:{xs:2,sm:1},alignSelf:'center',justifySelf:'center',display:'flex'}}>
               <Tooltip title={title}><span><IconButton size="small" aria-label={title} aria-haspopup="dialog" data-add-stop={node} disabled={addingDisabled}
                 onClick={e => openAdd(e.currentTarget,node,group(node).at(-1)?.id || '')}
                 sx={{width:{xs:24,sm:28},height:28,'@media (pointer:coarse)':{width:36,height:36},borderRadius:1,color:'primary.main',bgcolor:'action.hover'}}><Add sx={{fontSize:16}}/></IconButton></span></Tooltip>
@@ -119,7 +119,7 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
         </Box>
         <ToggleButtonGroup data-focus-next="group" fullWidth size="small" exclusive aria-label={t.kind} value={draft.kind}
           onChange={(_event,kind)=>{if(kind)setDraft({...draft,kind});}}>
-          {['PACKING_CENTER','CFS','OTHER'].map(kind=><ToggleButton key={kind} data-stop-kind={kind} value={kind} disabled={disabled}
+          {['PACKING_CENTER','CFS','OTHER'].map(kind=><ToggleButton key={kind} data-stop-kind={kind} value={kind} disabled={disabled||mode==='SEA'&&draft.after==='ORIGIN_TERMINAL'&&kind!=='OTHER'}
             sx={{textTransform:'none',lineHeight:1.25}}>{t[kind]}</ToggleButton>)}
         </ToggleButtonGroup>
         <TextField size="small" label={t.place} value={draft.place} disabled={disabled}
@@ -142,7 +142,7 @@ export default function FreightRouteStops({mode, service, scope, stops=[], maxSt
         </TextField>}
         <Stack direction="row" justifyContent="flex-end" spacing={1}>
           <Button size="small" data-stop-cancel onClick={()=>setDraft(null)}>{t.cancel}</Button>
-          <Button type="submit" size="small" data-stop-apply disabled={disabled} variant="contained">{draft.id?t.apply:t.add}</Button>
+          <Button type="submit" size="small" data-stop-apply disabled={disabled||mode==='SEA'&&draft.after==='ORIGIN_TERMINAL'&&draft.kind!=='OTHER'} variant="contained">{draft.id?t.apply:t.add}</Button>
         </Stack>
       </Stack>
     </Popover>}

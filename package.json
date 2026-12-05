@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:shipping-location-selection": "npm --prefix backend run build && node --test scripts/shipping-location-selection.test.mjs scripts/shipping-work-route.test.mjs scripts/shipping-service-plan.test.mjs scripts/shipping-unified-scope.test.mjs scripts/shipping-requests.test.mjs scripts/transport-exchange.test.mjs scripts/keyboard-contract-audit.test.mjs && node scripts/shipping-location-selection-browser.test.mjs",
     "test:invoice-registration-approval": "npm --prefix backend run build && node --test scripts/invoice-registration-approval.test.mjs scripts/shared-approval-settings.test.mjs scripts/change-approvals.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/approval-policy-drafter-browser.test.mjs --invoice-only",
     "test:approval-policy-drafter": "npm --prefix backend run build && node --test scripts/approval-policy-drafter.test.mjs scripts/shared-approval-settings.test.mjs scripts/approval-drafter-scope.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/approval-policy-drafter-browser.test.mjs",
     "test:initial-choice": "node --test scripts/initial-choice-policy.test.mjs && node scripts/initial-choice-browser.test.mjs",

@@ -2,7 +2,7 @@ import {shippingRouteFields} from './shippingRoute';
 import {shippingPortFields,validateShippingPorts} from './shippingPorts';
 import {requestedRoute} from './requestedRoute';
 import {confirmedHandover} from './confirmedHandover';
-import {parseRouteStops,stopsFitRoute} from './shippingRouteStops';
+import {parseRouteStops,stopsFitRoute,assertLogicalRouteStops} from './shippingRouteStops';
 import {assignJobStagePartners,jobStagePartners,partnerStages} from './jobStagePartners';
 import {shippingTrucks} from './shippingTrucks';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
@@ -68,8 +68,10 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(fields.workScope){
    const nodes=row.mode==='ROAD'||row.service==='EXPRESS'?['ORIGIN_DOOR','DESTINATION_DOOR']:['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR'];
    if(nodes.indexOf(fields.workScope.start)<0||nodes.indexOf(fields.workScope.end)<=nodes.indexOf(fields.workScope.start))fail('TRANSPORT_INVALID');
+   assertLogicalRouteStops(fields.workScope.stops,row.mode,row.data.workScope?.stops);
    fields.workScope=requestedRoute(fields.workScope,row.mode,nodes.length>2);
   }
+  assertLogicalRouteStops(fields.routeStops,row.mode,row.data.workDetails?.routeStops??row.data.workScope?.stops);
   if(fields.routeStops && !stopsFitRoute(fields.routeStops,fields.workScope??row.data.workScope,row.mode!=='ROAD'&&row.service!=='EXPRESS'))fail('TRANSPORT_INVALID');
   if(fields.assigneeId&&!await tx.employee.findFirst({where:{id:fields.assigneeId,orgId,status:'ACTIVE',orgRole:'OPERATOR'},select:{id:true}}))fail('FREIGHT_ASSIGNEE_SCOPE',403);
   if(fields.routeLocations||fields.routeLocationDetails||fields.workScope){

@@ -18,7 +18,7 @@ import useUnsavedChanges from '../hooks/useUnsavedChanges';
 const record=row=>({id:row.id,selectionKey:row.id,version:row.version,...addressValue({...row.data,label:row.label})});
 export default function ShippingAddressBook({orgId,customerId,current,registeredParty,languageCode,onLoad,onClose,title,personLabel,resolveCustomer,locationLookup,disabled=false,testId='shipping-address-book'}){
  const t=shippingEditorText[languageCode]||shippingEditorText.en,dialogs=usePageDialogs(),{showNotification}=useAppActions();
- const [initial]=useState(()=>({id:crypto.randomUUID(),...addressValue(current)}));
+ const [initial]=useState(()=>({id:crypto.randomUUID(),...addressValue(current),...(current?.address?{selectionKey:'current-location'}:{})}));
  const [scopeCustomerId,setScopeCustomerId]=useState(customerId),[rows,setRows]=useState([]),[edit,setEdit]=useState(initial),[query,setQuery]=useState(''),[loading,setLoading]=useState(!!customerId),[busy,setBusy]=useState(false),[readError,setReadError]=useState(false),[saveError,setSaveError]=useState(false),[uncertain,setUncertain]=useState(false),[reload,setReload]=useState(0);
  const baseline=useRef(JSON.stringify(initial)),pending=useRef(null),lock=useRef(false),alive=useRef(true),content=useRef(null);
  const blocked=disabled||busy||uncertain,dirty=JSON.stringify(edit)!==baseline.current,englishValid=shippingEnglishValid(edit,JSON.parse(baseline.current),['label','address','contactName']),addressValid=englishValid&&!!edit.address.trim()&&edit.address.length<=160&&(!personLabel||!!edit.label.trim());
@@ -28,13 +28,13 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
  useEffect(()=>{
   if(!scopeCustomerId)return;
   let live=true;setLoading(true);setReadError(false);
-  requestJSON(url,{skipCache:true}).then(value=>{if(live)setRows(value);}).catch(()=>live&&setReadError(true)).finally(()=>live&&setLoading(false));
+  Promise.all([requestJSON(url,{skipCache:true}),requestJSON('/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeCustomerId,kind:'PARTY'}),{skipCache:true})]).then(([locations,parties])=>{if(live)setRows([...locations,...parties.filter(row=>row.data?.address?.trim()).map(row=>({...row,id:'party:'+row.id,label:row.data.name||row.label,registered:true}))]);}).catch(()=>live&&setReadError(true)).finally(()=>live&&setLoading(false));
   return()=>{live=false;};
  },[url,reload,scopeCustomerId]);
  const leave=async()=>!blocked&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'}));
  const open=async row=>{
   if(!await leave())return;
-  const next=row?.registered?{id:crypto.randomUUID(),selectionKey:row.id,...addressValue({...row.data,label:row.label})}:row?record(row):{id:crypto.randomUUID(),...addressValue()};
+  const next=row?.current?initial:row?.registered?{id:crypto.randomUUID(),selectionKey:row.id,...addressValue({...row.data,label:row.label})}:row?record(row):{id:crypto.randomUUID(),...addressValue()};
   baseline.current=JSON.stringify(next);setEdit(next);setSaveError(false);
  };
  const mutate=async(remove=false)=>{
@@ -55,7 +55,8 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  const registered=registeredParty?.address?.trim()?{id:'registered-party',label:registeredParty.name,data:addressValue({...registeredParty,label:registeredParty.name}),registered:true}:null;
- const filtered=[...(registered?[registered]:[]),...rows].filter(row=>[row.label,row.data.country,row.data.address,row.data.contactName,row.data.phone].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+ const pinned=initial.address?{id:'current-location',label:initial.label||initial.address,data:addressValue(initial),current:true}:null;
+ const filtered=[...(pinned?[pinned]:[]),...[...(registered?[registered]:[]),...rows].filter(row=>[row.label,row.data.country,row.data.address,row.data.contactName,row.data.phone].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))];
  const apply=()=>{onLoad(addressValue(edit));onClose();};
  return <ListDetailDialog open onClose={async()=>{if(await leave())onClose();}} data-testid={testId} aria-label={title||t.savedAddresses} title={title||t.savedAddresses} contentRef={content} contentProps={{tabIndex:-1}}
   onNew={()=>open()} newLabel={t.newAddress} newDisabled={blocked}

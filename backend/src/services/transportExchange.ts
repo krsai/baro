@@ -2,7 +2,7 @@ import {requestedRoute} from './requestedRoute';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {shippingCargo} from './shippingCargo';
 import {shippingRouteFields} from './shippingRoute';
-import {hasNamedOriginPickup} from './shippingRouteStops';
+import {hasNamedOriginPickup,assertLogicalRouteStops} from './shippingRouteStops';
 import {shippingPortFields} from './shippingPorts';
 import {randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -76,6 +76,7 @@ export async function sendTransport(db:any,orgId:number,actorId:number,input:any
   if(!snapshot.data.origin?.trim()&&!hasNamedOriginPickup(snapshot.data.workScope))fail('TRANSPORT_REQUIRED');
   const previous=(await tx.$queryRawUnsafe('SELECT *,"senderSnapshot"=$3::jsonb AS matches FROM "TransportExchange" WHERE "senderOrgId"=$1 AND "clientKey"=$2',orgId,input.clientKey,JSON.stringify(snapshot)))[0];
   if(previous){if(previous.receiverOrgId!==target||previous.senderJobId!==(input.jobId||null)||!previous.matches)fail('TRANSPORT_CHANGED',409);return {id:previous.id};}
+  if(!input.jobId)assertLogicalRouteStops(snapshot.data.workScope?.stops,snapshot.mode);
   const row=(await tx.$queryRawUnsafe('INSERT INTO "TransportExchange"(id,"senderOrgId","receiverOrgId","senderJobId","clientKey","senderSnapshot","createdBy") VALUES($1,$2,$3,$4,$5,$6::jsonb,$7) RETURNING *',randomUUID(),orgId,target,input.jobId||null,input.clientKey,JSON.stringify(snapshot),actorId))[0];
   await event(tx,row,orgId,actorId,'SENT',snapshot);return {id:row.id};
  });
@@ -104,6 +105,7 @@ export async function actOnTransport(db:any,orgId:number,actorId:number,id:strin
   else if(action==='CANCEL'&&!incoming&&status==='PENDING')status='CANCELLED';
   else if(action==='PUBLISH'&&status==='ACCEPTED')snapshot=jobId?await ownJob(tx,orgId,jobId):transportSnapshot(input);
   else fail('TRANSPORT_ACTION_INVALID',409);
+  if(snapshot&&!jobId)assertLogicalRouteStops(snapshot.data.workScope?.stops,snapshot.mode,(incoming?row.receiverSnapshot:row.senderSnapshot)?.data?.workScope?.stops);
   const column=incoming?'receiverSnapshot':'senderSnapshot',jobColumn=incoming?'receiverJobId':'senderJobId';
   const updated=(await tx.$queryRawUnsafe(`UPDATE "TransportExchange" SET status=$1,"${jobColumn}"=$2,"${column}"=COALESCE($3::jsonb,"${column}"),version=version+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$4 RETURNING *`,status,jobId,snapshot?JSON.stringify(snapshot):null,id))[0];
   await event(tx,updated,orgId,actorId,action,snapshot||{status});return {id,version:updated.version};

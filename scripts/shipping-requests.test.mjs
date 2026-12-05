@@ -1,3 +1,4 @@
+import {readyEvidence} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -91,7 +92,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   const shared=await readShippingRequest(db,customerOrg,employee,job.id);
   assert.equal(shared.shared.status,'BOOKED');assert.equal(shared.shared.data.eta,'2026-12-01');assert.equal(shared.shared.data.remark,undefined);assert.equal(shared.shared.data.customer,undefined);
   await saveJobBill(db,forwarder,admin.id,job.id,{id:randomUUID(),kind:'MASTER',number:'BL-1'});
-  const line={id:randomUUID(),direction:'SALES',description:'Ocean freight draft',currencyCode:'USD',amount:'99999999999999999999.9999'};
+  const line={evidenceFiles:[await readyEvidence(db,forwarder,admin.id)],id:randomUUID(),direction:'SALES',description:'Ocean freight draft',currencyCode:'USD',amount:'99999999999999999999.9999'};
   await saveShippingCharge(db,forwarder,admin.id,job.id,line);
   await saveShippingCharge(db,forwarder,admin.id,job.id,line);
   const charges=await shippingCharges(db,forwarder,admin.id,job.id);

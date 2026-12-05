@@ -2,6 +2,24 @@ import {createHttpError} from '../utils/http';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 const searchScope:string[]=JSON.parse(readFileSync(join(__dirname,'../../data/shipping-ports-search-scope.json'),'utf8')).codes;
+
+// Only terminal names are reusable. Customer viewers read their request
+// snapshots, never the forwarder's internal operation/audit JSON.
+export async function shippingPortTerminals(db:any,orgId:number,code:unknown){
+ if(typeof code!=='string'||! /^[A-Z]{2}[A-Z0-9]{3}$/.test(code))throw createHttpError(400,'SHIPPING_INVALID');
+ const rows=await db.$queryRawUnsafe(`WITH records AS (
+ SELECT data FROM "FreightJob" WHERE "orgId"=$1 AND mode='SEA'
+ UNION ALL SELECT "requestSnapshot"->'data' FROM "FreightJob" WHERE "requesterOrgId"=$1 AND "orgId"<>$1 AND mode='SEA'
+ UNION ALL SELECT snapshot->'data' FROM "FreightAudit" a JOIN "FreightJob" j ON j.id=a."sourceId" AND j."orgId"=a."orgId"
+ CROSS JOIN LATERAL (VALUES (a."before"),(a."after")) history(snapshot)
+ WHERE a."orgId"=$1 AND a.entity IN ('jobs','operation-details') AND j.mode='SEA'
+ ), names AS (
+ SELECT trim((r.data||coalesce(r.data->'workDetails','{}'::jsonb))->'routeLocationDetails'->node->>'label') AS name
+ FROM records r CROSS JOIN (VALUES ('originPortCode','ORIGIN_TERMINAL'),('destinationPortCode','DESTINATION_TERMINAL')) nodes(port,node)
+ WHERE (r.data||coalesce(r.data->'workDetails','{}'::jsonb))->>port=$2
+ ) SELECT DISTINCT name FROM names WHERE length(name) BETWEEN 1 AND 200 ORDER BY name LIMIT 100`,orgId,code);
+ return {rows:rows.map((row:any)=>({name:row.name}))};
+}
 export async function searchShippingPorts(db:any,query:unknown){
  if(typeof query!=='string'||query.length>160)throw createHttpError(400,'SHIPPING_INVALID');
  // Literal substring search; user %/_ must not become SQL wildcards.

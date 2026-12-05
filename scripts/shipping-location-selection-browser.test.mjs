@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {existsSync} from 'node:fs';
+import path from 'node:path';
+import {chromium} from 'playwright-core';
+import {shippingEditorText} from '../frontend/src/constants/shippingEditor.js';
+const require=createRequire(import.meta.url),{build}=require('../frontend/node_modules/esbuild');
+const mocks={
+ AuthContext:`export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:'ORG',orgId:1,orgType:'SERVICE',orgRole:'ADMIN'}});`,
+ LanguageContext:`export const useLanguage=()=>({languageCode:new URLSearchParams(location.search).get('lang')});`,
+ AppContext:`const n=()=>{},actions={showNotification:n,removeNotification:n,markTabChanged:n,clearTabChanged:n,setUnsavedChangesGuard:n,clearUnsavedChangesGuard:n,navigateToPath:n};export const useAppActions=()=>actions;export const useOptionalAppActions=()=>actions;`,
+ useUnsavedChanges:`export default ()=>{};`,
+ PageDialogProvider:`export const usePageDialogs=()=>({confirm:async()=>true});`,
+ AppNotice:`import React from 'react';export default function Notice({children,action}){return <div role="alert">{children}{action}</div>;}`,
+ apiClient:`export const API_BASE='http://fixture';export const getRequestContext=()=>({orgId:1});export const buildQueryString=o=>'?'+new URLSearchParams(o);export async function requestJSON(url,options={}){
+ const p=new URL(url,'http://fixture');window.calls.push({url,method:options.method||'GET'});
+ if(p.pathname.includes('/terminals'))return {rows:p.pathname.includes('VNHPH')?[{name:'Green Port'},{name:'Tan Vu'}]:[]};
+ if(p.pathname.endsWith('/ports'))return {rows:[{code:'CNDAL',name:'Dalian',country:'CN'},{code:'CNNBO',name:'Ningbo',country:'CN'}]};
+ if(p.pathname.endsWith('/presets'))return p.searchParams.get('kind')==='PARTY'?[{id:'party-saved',version:3,label:'Party office',data:{name:'Party office',address:'3 Party Road',contactName:'Party Contact',phone:'1234',country:'VN'}}]:[{id:'location-saved',version:2,label:'Warehouse Two',data:{address:'2 Warehouse Road',contactName:'Warehouse Contact',phone:'2345',country:'KR'}}];
+ return [];
+ }`,
+};
+const bundle=await build({stdin:{resolveDir:path.resolve('frontend'),loader:'jsx',contents:`
+import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline,Button}from'@mui/material';import{createAppTheme}from'./src/theme';import Lookup from'./src/components/ShippingLocationField';import Route from'./src/components/FreightRouteScope';
+const q=new URLSearchParams(location.search);window.calls=[];window.applied=[];window.routeChanges=[];
+function App(){const[open,setOpen]=React.useState(null),[scope,setScope]=React.useState({start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops:[]}),[values,setValues]=React.useState({ORIGIN_DOOR:{value:'26-3 Factory Road',details:{label:'THE SAN',contactName:'Kim Hyuk',country:'KR',phone:'0216000329'}},DESTINATION_DOOR:{value:'115 Ngoc Truc',details:{label:'BARO GARMENT',country:'VN',phone:'855500100'}},ORIGIN_TERMINAL:{value:'Incheon (KRINC)',code:'KRINC',details:{label:'Incheon Terminal'}},DESTINATION_TERMINAL:{value:'Haiphong (VNHPH)',code:'VNHPH',details:{label:'Green Port'}}});return <><Route mode="SEA" service="GENERAL" incoterms="FOB" value={scope} languageCode={q.get('lang')} locations={Object.fromEntries(Object.entries(values).map(([key,row])=>[key,row.value]))} onChange={value=>{window.routeChanges.push(value);setScope(value);}}/><Button onClick={()=>setOpen('ORIGIN_DOOR')}>Open origin</Button><Button onClick={()=>setOpen('DESTINATION_DOOR')}>Open destination</Button><Button onClick={()=>setOpen('ORIGIN_TERMINAL')}>Open origin port</Button><Button onClick={()=>setOpen('DESTINATION_TERMINAL')}>Open destination port</Button>{open&&<Lookup key={open} label={open} orgId={1} customerId={2} value={values[open].value} details={values[open].details} portCode={values[open].code} allowPorts={open.endsWith('TERMINAL')} languageCode={q.get('lang')} onClose={()=>setOpen(null)} onChange={(value,code,details)=>{window.applied.push({node:open,value,code,details});setValues(old=>({...old,[open]:{value,code,details}}));}}/>}</>;}createRoot(document.getElementById('root')).render(<MemoryRouter><ThemeProvider theme={createAppTheme(q.get('theme'))}><CssBaseline/><App/></ThemeProvider></MemoryRouter>);`},bundle:true,write:false,format:'esm',define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'services',setup(builder){
+ builder.onResolve({filter:/\/(AuthContext|LanguageContext|AppContext|PageDialogProvider|apiClient|useUnsavedChanges|AppNotice)(\.jsx|\.js)?$/},args=>({path:path.basename(args.path).replace(/\.(jsx|js)$/,''),namespace:'services'}));builder.onLoad({filter:/.*/,namespace:'services'},args=>({loader:'jsx',resolveDir:path.resolve('frontend'),contents:mocks[args.path]}));
+}}]});
+const server=createServer((req,res)=>{if(req.url==='/bundle.js'){res.setHeader('Content-Type','text/javascript');res.end(bundle.outputFiles[0].text);return;}res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/bundle.js"></script>');});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
+try{
+ browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
+ for(const lang of ['ko','en','vi'])for(const theme of ['standard','compact'])for(const width of [1440,390]){
+  if(process.argv.includes('--vi-only')&&lang!=='vi')continue;
+  if(process.argv.includes('--smoke')&&(lang!=='ko'||theme!=='standard'||width!==1440))continue;
+  console.log('CHECK shipping location',lang,theme,width);
+  const page=await browser.newPage({viewport:{width,height:1100},hasTouch:width===390}),errors=[],t=shippingEditorText[lang];page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
+  await page.goto(`http://127.0.0.1:${server.address().port}/?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded'});
+  assert.equal(await page.locator('[data-add-stop="ORIGIN_TERMINAL"]').count(),0);assert.equal(await page.locator('[data-add-stop="ORIGIN_DOOR"]').count(),1);assert.equal(await page.locator('[data-add-stop="DESTINATION_TERMINAL"]').count(),1);
+  for(const [button,current] of [['Open origin','THE SAN'],['Open destination','BARO GARMENT']]){
+   await page.getByRole('button',{name:button,exact:true}).click();const dialog=page.getByRole('dialog'),list=dialog.locator('[data-dialog-record-list]');await list.getByRole('button',{name:'Warehouse Two',exact:true}).waitFor();
+   assert.equal(await list.locator('[data-record-row]').first().getAttribute('data-record-ready'),'true');assert.equal(await list.locator('[data-record-row]').first().getByRole('button',{name:current,exact:true}).getAttribute('aria-pressed'),'true');
+   const warehouse=list.getByRole('button',{name:'Warehouse Two',exact:true});await warehouse.hover();assert.equal(await dialog.locator('[data-address-detail] input').first().inputValue(),current);
+   if(width===390)await warehouse.tap();else await warehouse.press('Enter');await page.waitForFunction(()=>document.querySelector('input[name=address]')?.value==='2 Warehouse Road');assert.equal(await dialog.locator('input[name=address]').inputValue(),'2 Warehouse Road');assert.equal(await page.evaluate(()=>window.applied.length),0);
+   await list.getByRole('button',{name:'Party office',exact:true}).click();assert.equal(await dialog.locator('input[name=address]').inputValue(),'3 Party Road');await dialog.getByRole('button',{name:t.close,exact:true}).click();await dialog.waitFor({state:'hidden'});
+  }
+  for(const [button,code,name,terminal] of [['Open origin port','KRINC','Incheon','Incheon Terminal'],['Open destination port','VNHPH','Haiphong','Green Port']]){
+   await page.getByRole('button',{name:button,exact:true}).click();const dialog=page.getByRole('dialog'),list=dialog.locator('[data-dialog-record-list]'),field=dialog.locator('[data-dialog-detail] input').first();await list.getByRole('button',{name:'CNDAL',exact:true}).waitFor();assert.equal(await list.locator('[data-record-row]').first().getAttribute('data-record-ready'),'true');assert.equal(await field.inputValue(),terminal);await dialog.locator('[data-record-details]').getByText(name,{exact:true}).waitFor();
+   await list.getByRole('button',{name:'CNDAL',exact:true}).hover();assert.equal(await field.inputValue(),terminal);await list.getByRole('button',{name:'CNDAL',exact:true}).click();assert.equal(await field.inputValue(),'');await field.fill('Dalian Only');await list.getByRole('button',{name:code,exact:true}).click();assert.equal(await field.inputValue(),terminal);assert.equal(await page.evaluate(()=>window.applied.length),0);
+   if(code==='VNHPH'){await list.locator('[data-port-terminals="VNHPH"]').getByRole('button',{name:'Tan Vu',exact:true}).press('Enter');assert.equal(await field.inputValue(),'Tan Vu');await dialog.getByRole('button',{name:t.applyLocation,exact:true}).click();const applied=await page.evaluate(()=>window.applied);assert.equal(applied.length,1);assert.equal(applied[0].code,'VNHPH');assert.equal(applied[0].value,'Haiphong (VNHPH)');assert.equal(applied[0].details.label,'Tan Vu');}
+   else await dialog.getByRole('button',{name:t.close,exact:true}).click();await dialog.waitFor({state:'hidden'});
+  }
+  const calls=await page.evaluate(()=>window.calls);assert.equal(calls.some(call=>call.method!=='GET'),false,'preview, expansion and cancel never write a source or document');assert.ok(calls.some(call=>call.url.includes('kind=PARTY')));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('PASS current address/port pinning, alternatives, explicit keyboard/touch preview and apply, port-scoped terminal drafts/history and sea-leg stop constraints in all languages/themes.');
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

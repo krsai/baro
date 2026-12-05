@@ -8,6 +8,17 @@ const doors = ['ORIGIN_DOOR','DESTINATION_DOOR'];
 const terminals = ['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR'];
 const invalid = ():never => { throw createHttpError(400,'TRANSPORT_INVALID'); };
 
+// Read/print projections keep legacy stops. Only a real write rejects new or
+// changed ground facilities between the departure and arrival sea ports.
+export function assertLogicalRouteStops(stops:RouteStop[]|undefined,mode:string,previous:RouteStop[]=[]){
+ if(mode!=='SEA')return;
+ if(stops!==undefined&&!Array.isArray(stops))invalid();
+ for(const stop of stops||[]){
+  if(!stop||typeof stop!=='object')invalid();
+  if(stop.after==='ORIGIN_TERMINAL'&&['PACKING_CENTER','CFS'].includes(stop.kind)&&!(Array.isArray(previous)?previous:[]).some(old=>['id','after','kind','place','pickup','arrangedBy'].every(key=>(old as any)[key]===(stop as any)[key])))invalid();
+ }
+}
+
 export function hasNamedOriginPickup(scope:{start?:string,stops?:RouteStop[]}|undefined):boolean {
  return scope?.start==='ORIGIN_DOOR' && Array.isArray(scope.stops) &&
   scope.stops.some(stop=>stop?.after==='ORIGIN_DOOR' && stop.pickup==='CUSTOMER_DELIVERS' &&

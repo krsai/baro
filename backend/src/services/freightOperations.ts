@@ -1,7 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {requestedRoute} from './requestedRoute';
 import {assertShippingIncoterms} from './shippingIncoterms';
-import {inheritRouteStops,stopsFitRoute} from './shippingRouteStops';
+import {inheritRouteStops,stopsFitRoute,assertLogicalRouteStops} from './shippingRouteStops';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {normalizeEditableDecimal} from '../utils/editableDecimal';
 import {allocateDocumentNumber} from './documentNumber';
@@ -124,6 +124,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
   if(typeof d.workScope!=='object'||Array.isArray(d.workScope))fail('FREIGHT_INVALID_INPUT');
   const start=nodes.indexOf(d.workScope.start),end=nodes.indexOf(d.workScope.end);
   if(start<0||end<=start)fail('FREIGHT_INVALID_INPUT');
+  assertLogicalRouteStops(d.workScope?.stops,mode,previous?.workScope?.stops);
   data.workScope=requestedRoute(inheritRouteStops(d.workScope,previous?.workScope),mode,mode!=='ROAD'&&input.service!=='EXPRESS');
   if(d.pickupRequired===true&&(start!==0||!optional(d.pickupAddress,1000)))fail('FREIGHT_PICKUP_REQUIRED');
  }
