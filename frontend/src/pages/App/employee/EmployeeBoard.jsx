@@ -1,6 +1,7 @@
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 import {todayDateKey} from '../../../utils/dateKey.mjs';
+import {initialChoice} from '../../../utils/initialChoice.mjs';
 import LocalizedDateField from '../../../components/LocalizedDateField';
 import PersonalPhoneField from '../../../components/PersonalPhoneField';
 import Dialog from '../../../components/AppDialog';
@@ -660,7 +661,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
   const [jobRoleOptions, setJobRoleOptions] = useState([]);
   const [gradeOptions, setGradeOptions] = useState([]);
   const [selectedFactoryFilterId, setSelectedFactoryFilterId] = useState('');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState('ACTIVE');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState(() => initialChoice(EMPLOYEE_STATUS_FILTER_VALUES));
   const [searchTerm, setSearchTerm] = useState('');
 
   const [statusMessage, setStatusMessage] = useState(null);

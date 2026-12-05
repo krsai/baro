@@ -24,6 +24,7 @@ import {approvalSettingsText} from '../../constants/approvalSettings';
 import {emitWorkspaceDataChanged} from '../../utils/workspaceDataEvents';
 import {approvalBandOrderErrors,cleanApprovalBands,invalidApprovalBands} from '../../utils/approvalBands.mjs';
 import {approvalMenuOptions} from '../../utils/approvalMenuOptions';
+import {initialChoice} from '../../utils/initialChoice.mjs';
 import {useNavigationMenu} from '../../context/MenuBlueprintContext';
 import ApprovalParticipationSettings from '../../components/ApprovalParticipationSettings';
 
@@ -45,9 +46,9 @@ function CompanyApprovalSettings({activeOrgId,systemDefaults}){
  const location=useLocation();
  const {languageCode}=useLanguage(),{showNotification}=useAppActions();
  const t=approvalSettingsText[languageCode]||approvalSettingsText.en,subject=approvalSubjectText[languageCode]||approvalSubjectText.en,actionText=changeApprovalText[languageCode]||changeApprovalText.en,messages=approvalRuleText[languageCode]||approvalRuleText.en;
- const [selectedMenu,setMenu]=useState(()=>new URLSearchParams(location.search).get('menu')||'EXPENSE'),[entries,setEntries]=useState({}),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
- const menu=availableMenus.includes(selectedMenu)?selectedMenu:availableMenus[0]||'';
- useEffect(()=>{const selected=new URLSearchParams(location.search).get('menu');if(['WORK_TIME','INVENTORY','MATERIAL'].includes(selected))setMenu(selected);},[location.key,location.search]);
+ const [selectedMenu,setMenu]=useState(()=>new URLSearchParams(location.search).get('menu')||''),[entries,setEntries]=useState({}),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const menu=initialChoice(availableMenus,{requested:selectedMenu});
+ useEffect(()=>{setMenu(new URLSearchParams(location.search).get('menu')||'');},[location.key,location.search]);
  const operations=!menu?[]:menu==='INVENTORY'?['CREATE','DELETE']:['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:menu==='INVOICE'?['DELETE']:['CREATE','UPDATE','DELETE'];
  const lock=useRef(false),scope=useRef(activeOrgId),live=useRef(true);scope.current=activeOrgId;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);

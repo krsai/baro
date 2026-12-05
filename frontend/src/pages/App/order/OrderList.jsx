@@ -1,4 +1,5 @@
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
+import {initialChoice} from '../../../utils/initialChoice.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {getStyleGroupPastelStyle} from '../../../utils/orderItemPresentation';
 import {orderShipmentText} from '../../../constants/orderShipments';
@@ -90,6 +91,9 @@ const { useDeferredValue } = React;
 const createId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const ORDER_FILTER_ALL = 'ALL';
 const ORDER_FILTER_EXCLUDE_CLOSED = 'EXCLUDE_CLOSED';
+// The operational default remains "exclude closed"; it is also the first
+// displayed filter instead of preselecting a middle option.
+const ORDER_FILTER_INITIAL_ORDER = [ORDER_FILTER_EXCLUDE_CLOSED, ORDER_FILTER_ALL];
 const ORDER_DETAIL_VIEW_MODES = {
   VERTICAL: 'vertical',
   HORIZONTAL: 'horizontal',
@@ -1331,7 +1335,7 @@ const OrderList = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
-  const [progressFilter, setProgressFilter] = useState(ORDER_FILTER_EXCLUDE_CLOSED);
+  const [progressFilter, setProgressFilter] = useState(() => initialChoice(ORDER_FILTER_INITIAL_ORDER));
   const excludeClosed = !isDetailMode && progressFilter === ORDER_FILTER_EXCLUDE_CLOSED;
   const [loadedExcludeClosed, setLoadedExcludeClosed] = useState(null);
   const [formData, setFormData] = useState(buildInitialFormData);
@@ -1764,8 +1768,7 @@ const OrderList = () => {
   const currentSizeColumnWidth = getOrderDetailSizeColumnWidth(currentSizeColumns);
   const currentLastSizeColumn = currentSizeColumns[currentSizeColumns.length - 1] || '';
   const orderProgressFilterOptions = useMemo(() => [
-    { value: ORDER_FILTER_ALL, label: ORDER_STATUS_TEXT.filterAllLabel },
-    { value: ORDER_FILTER_EXCLUDE_CLOSED, label: languageCode === 'ko' ? '마감 제외' : languageCode === 'vi' ? 'Trừ Đã Đóng' : 'Exclude Closed' },
+    ...ORDER_FILTER_INITIAL_ORDER.map(value => ({ value, label: value === ORDER_FILTER_ALL ? ORDER_STATUS_TEXT.filterAllLabel : languageCode === 'ko' ? '마감 제외' : languageCode === 'vi' ? 'Trừ Đã Đóng' : 'Exclude Closed' })),
     ...orderWorkflowOptions(languageCode),
   ], [languageCode]);
   const genderOptionByCode = useMemo(
@@ -3080,7 +3083,7 @@ const OrderList = () => {
           </Stack>
         )}
         toolbar={(
-          <SearchPanel onReset={()=>{setSearchTerm('');setProgressFilter(ORDER_FILTER_EXCLUDE_CLOSED);}}
+          <SearchPanel onReset={()=>{setSearchTerm('');setProgressFilter(initialChoice(ORDER_FILTER_INITIAL_ORDER));}}
 
             search={(
               <SearchInput

@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:initial-choice": "node --test scripts/initial-choice-policy.test.mjs && node scripts/initial-choice-browser.test.mjs",
     "test:expense-evidence-deletion": "node scripts/expense-evidence-deletion-browser.test.mjs",
     "check:financial-presentation": "node --test scripts/financial-presentation-policy.test.mjs",
     "test:linked-ledger-evidence": "npm --prefix backend run build && node --test scripts/linked-ledger-evidence.test.mjs scripts/general-invoice.test.mjs scripts/evidence-attachments.test.mjs && node scripts/linked-ledger-evidence-browser.test.mjs",
@@ -188,7 +189,7 @@
     "check:i18n": "node scripts/check-ui-message-keys.mjs",
     "test:approval-translations": "npm --prefix backend run build && node --test scripts/local-ai-remarks.test.mjs scripts/all-approval-translations.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/all-approval-translations-browser.test.mjs && node scripts/local-ai-remarks-browser.test.mjs",
     "check:ui-notices": "node scripts/check-ui-notices.mjs",
-    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs",
+    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs scripts/initial-choice-policy.test.mjs",
     "test:ui-consistency": "node scripts/ui-consistency.test.mjs && node scripts/ui-status-browser.test.mjs",
     "test:access-policy": "node --test scripts/access-policy-regression.test.mjs",
     "test:security-boundaries": "node --test scripts/security-boundaries-regression.test.mjs",
