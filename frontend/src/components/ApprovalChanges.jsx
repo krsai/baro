@@ -31,7 +31,23 @@ export default function ApprovalChanges({detail,languageCode}){
  const rows=[];let group='',groupLabel='';
  const v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const add=(key,label,before,after,beforeKey=before,afterKey=after,help)=>{if((before==null||before==='')&&(after==null||after===''))return;rows.push({key,label,group,groupLabel:groupLabel||group,before:before??'—',after:after??'—',changed:String(beforeKey??'')!==String(afterKey??''),help});};
- if(detail.menu==='BANK_LEDGER'){
+ if(detail.menu==='INVOICE'){
+  const before=detail.before?.invoice?.snapshot||{},after=detail.after?.invoice?.snapshot||{};
+  add('invoice-date',t.dateTransaction,before.fields?.date,after.fields?.date);
+  add('invoice-notes',v.note,before.fields?.notes,after.fields?.notes);
+  const oldLines=before.lines||[],newLines=after.lines||[],keys=[...new Set([...oldLines,...newLines].map((row,index)=>row.lineKey||row.key||String(index)))];
+  keys.forEach((key,index)=>{
+   const old=oldLines.find((row,i)=>(row.lineKey||row.key||String(i))===key),next=newLines.find((row,i)=>(row.lineKey||row.key||String(i))===key),start=rows.length;
+   group='invoice-line-'+key;groupLabel=[next?.code||old?.code,next?.description||old?.description||next?.styleName||old?.styleName].filter(Boolean).join(' / ')||v.items+' '+(index+1);
+   add(key+':code',x.code,old?.code,next?.code,old?.transactionCodeId,next?.transactionCodeId);
+   for(const [field,label] of [['description',v.description],['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount],['remark',v.note]])add(key+':'+field,label,old?.[field],next?.[field]);
+   add(key+':currency',x.currency,old?.currencyCode||before.currencyCode,next?.currencyCode||after.currencyCode);
+   for(let i=start;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
+  });
+  group='';groupLabel='';
+  const totals=snapshot=>(snapshot.currencyTotals||[{currencyCode:snapshot.currencyCode,total:snapshot.total}]).map(row=>formatInvoiceMoney(String(row.total),row.currencyCode)).join(' / ');
+  add('invoice-total',v.total,totals(before),totals(after));
+ }else if(detail.menu==='BANK_LEDGER'){
   const before=detail.before?.entry||{},after=detail.after?.rows?.find(row=>row.entryKind==='BANK')||{},account=detail.before?.account||{},proposed=detail.before?.proposedAccount||account;
   const evidenceLabel=(documentEvidenceText[languageCode]||documentEvidenceText.en).title;
   const showEvidence=approvalEvidenceText;

@@ -1,3 +1,5 @@
+import ChangeApprovalDialog from '../../../components/ChangeApprovalDialog';
+import {changeApprovalText} from '../../../constants/changeApprovals';
 import {cashScheduleText} from '../../../constants/cashSchedule';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import SaveButton from '../../../components/SaveButton';
@@ -103,6 +105,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   if(locked)return;if((dirty||draft.current)&&!await dialogs.confirm(ui.discard,{purpose:'discard'}))return;
   draft.current=null;submission.current=null;clientKey.current=crypto.randomUUID();setSource(null);setFields(null);setDirty(false);action();
  };
+ const invoiceApproval=useRef(null);
  const issue=async(options={})=>{
   if(busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!calculation.valid)return;
   if(!editInvoice&&!uncertain&&!await dialogs.confirm(storage.confirmIssue))return;
@@ -113,13 +116,13 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   try{
    const attempt=submission.current||{phase:'SAVE',payload:{...(shippingSource.current?.id?{shippingChargeId:shippingSource.current.id,shippingChargeVersion:shippingSource.current.version}:shippingSource.current?.shippingChargeId?{shippingChargeId:shippingSource.current.shippingChargeId,shippingChargeVersion:shippingSource.current.shippingChargeVersion}:{}),clientKey:clientKey.current,revision:draft.current?.revision,documentKind:'GENERAL',buyerOrgId:source.buyerOrgId,basis:null,currency,fields:issueFields,orders:[],percentages:{},settlements:{},lines:lines.map(({key,transactionCodeId,description,unit,unitId,materialItemId,materialVariantId,materialVariantRevision,quantity,unitPrice,vatRate,remark,currencyCode})=>({key,transactionCodeId,description,unit,unitId,materialItemId,materialVariantId,materialVariantRevision,quantity,unitPrice,vatRate,remark,currencyCode}))}};
    submission.current=attempt;const payload=attempt.payload;
-   if(editInvoice){await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({...payload,editRevision:revisionInvoice.editRevision})});setDirty(false);setUncertain(false);showNotification(editText.saved,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();return;}
+   if(editInvoice){const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'UPDATE',sourceKind:'invoice',sourceId:revisionInvoice.id,payload:{...payload,editRevision:revisionInvoice.editRevision}});if(!approved){submission.current=null;return;}setDirty(false);setUncertain(false);showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();return;}
    if(revisionInvoice&&!draft.current){const created=await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+'/revision-draft'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(revisionRequest.current)});draft.current=created;clientKey.current=created.clientKey;payload.clientKey=created.clientKey;payload.revision=created.revision;}
    if(attempt.phase==='SAVE'){const saved=await requestJSON('/invoices/drafts'+(draft.current?'/'+encodeURIComponent(draft.current.id):'')+buildQueryString({orgId}),{method:draft.current?'PUT':'POST',body:JSON.stringify(payload)});draft.current=saved;attempt.phase='ISSUE';}
-   await requestJSON('/invoices/drafts/'+encodeURIComponent(draft.current.id)+'/issue'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({revision:draft.current.revision})});
+   const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:draft.current.id,payload:{draftRevision:draft.current.revision}});if(!approved){submission.current=null;return;}
    emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS,WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});
    if(!mounted.current||scope.current!==orgId)return;
-   setDirty(false);setUncertain(false);showNotification(storage.issued,'success');(onIssued||onClose)?.();
+   setDirty(false);setUncertain(false);showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');(onIssued||onClose)?.();
   }catch(failure){
    if(!mounted.current||scope.current!==orgId)return;
    const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);
@@ -130,6 +133,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  const entrySource=source||{codes:[],units:[],sellerBankAccounts:[]},entryFields=fields||{date:entryDate,number:'',seller:{},buyer:{},notes:''},entryLocked=locked||!source||!fields||loading||loadError;
  if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
  return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
+  <ChangeApprovalDialog ref={invoiceApproval} orgId={orgId} languageCode={languageCode}/>
   <MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
   <DocumentEntryCard><Stack spacing={0} sx={{minWidth:0}}>
    <GeneralInvoiceEntryHeader fields={fields} date={entryDate} selection={renderSelection?.({requestChange,disabled:locked})} languageCode={languageCode} disabled={locked||loading} loaded={Boolean(source)} onChange={(key,value)=>fields?changeField(key,value):setEntryDate(value)}/>

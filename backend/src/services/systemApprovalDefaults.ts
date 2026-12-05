@@ -20,7 +20,7 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
  });
  app.put('/system-approval-action-settings/batch',async(req:any,res:any)=>{
   const user=await system(req,res);if(!user)return;const changes=req.body?.changes;
-  if(!Array.isArray(changes)||!changes.length||changes.length>11||changes.some((c:any)=>!valid(c.menu,c.operation))||new Set(changes.map((c:any)=>c.menu+':'+c.operation)).size!==changes.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
+  if(!Array.isArray(changes)||!changes.length||changes.length>13||changes.some((c:any)=>!valid(c.menu,c.operation))||new Set(changes.map((c:any)=>c.menu+':'+c.operation)).size!==changes.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
   const saved=await db.$transaction(async(tx:any)=>{
    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(2026112008)::text');
    const result=[];

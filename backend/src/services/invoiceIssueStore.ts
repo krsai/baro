@@ -154,7 +154,7 @@ export const calculateInvoiceIssueSnapshot = (content: any, sources: any[], sett
       total: decimal(totalMinor, digits), receivableAdded: decimal(receivableAddedMinor, digits), orders, lines } };
 };
 
-export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: string, draftId: string, revision: unknown) {
+export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: string, draftId: string, revision: unknown, preview=false) {
   if (!Number.isSafeInteger(revision) || Number(revision) < 1) fail("INVOICE_ISSUE_INVALID_REVISION");
   return retryEditTransaction(db, async (tx: any) => {
     const draft = await tx.invoiceDraft.findFirst({ where: { id: draftId, sellerOrgId }, include: { orders: true, lines: true } });
@@ -165,7 +165,7 @@ export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: str
     if (draft.revision !== revision) throw createHttpError(409, STALE_EDIT);
     const content: any = structuredClone(draft.content);
     requiredCashScheduleDate(content.fields?.expectedCollectionDate);
-    if(content.documentKind==='GENERAL')return issueGeneralInvoice(tx,sellerOrgId,actor,{...draft,content},issueKey);
+    if(content.documentKind==='GENERAL')return issueGeneralInvoice(tx,sellerOrgId,actor,{...draft,content},issueKey,preview);
     const revisionReason = String(draft.revisionReason || "").trim();
     const revisedFrom = draft.revisionOfInvoiceId ? await tx.invoice.findFirst({
       where: { id: draft.revisionOfInvoiceId, sellerOrgId }, include: { orders: true },
@@ -231,6 +231,7 @@ export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: str
       (order as any).installmentNumber = revisedOrder?.installmentNumber ?? ((prior?.installmentNumber || 0) + 1);
     }
     calculated.snapshot.orders = calculated.orders;
+    if(preview)return {...calculated,documentKind:'ORDER',buyerOrgId:draft.buyerOrgId};
     const invoiceNumber=await allocateDocumentNumber(tx,sellerOrgId,'INV',content.fields.date,'');
     calculated.snapshot.fields={...calculated.snapshot.fields,number:invoiceNumber,logoDataUrl:(await companyBranding(tx,sellerOrgId)).logoDataUrl};
     const latest = await tx.invoice.findFirst({ where: { sellerOrgId }, orderBy: { sequenceNumber: "desc" }, select: { sequenceNumber: true } });

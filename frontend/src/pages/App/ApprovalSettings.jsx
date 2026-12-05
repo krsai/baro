@@ -50,7 +50,7 @@ function CompanyApprovalSettings({activeOrgId,systemDefaults}){
  const [selectedMenu,setMenu]=useState(()=>new URLSearchParams(location.search).get('menu')||''),[entries,setEntries]=useState({}),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const menu=initialChoice(availableMenus,{requested:selectedMenu});
  useEffect(()=>{setMenu(new URLSearchParams(location.search).get('menu')||'');},[location.key,location.search]);
- const operations=!menu?[]:menu==='INVENTORY'?['CREATE','DELETE']:['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:menu==='INVOICE'?['DELETE']:['CREATE','UPDATE','DELETE'];
+ const operations=!menu?[]:menu==='INVENTORY'?['CREATE','DELETE']:['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:['CREATE','UPDATE','DELETE'];
  const lock=useRef(false),scope=useRef(activeOrgId),live=useRef(true);scope.current=activeOrgId;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{let alive=true;setLoading(true);

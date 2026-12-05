@@ -24,7 +24,7 @@ export default function ApprovalDocumentPreview({detail,source,orgId,languageCod
    return {key:row.id,name:name||row.description,description:name&&!isAccountingName(row.description,code)?row.description:null,values:[`${row.quantity} × ${money(row.unitPrice,row.currency)}`,row.vatRate!=null?`${row.vatRate}%`:null,money(row.amount,row.currency)].filter(Boolean)};
   });
  }else if(detail.menu==='INVOICE'){
-  const invoice=source?.invoice||{},snapshot=invoice.snapshot||{},fields=snapshot.fields||{};
+  const invoice=source?.invoice||source?.proposedInvoice||{},snapshot=invoice.snapshot||{},fields=snapshot.fields||{};
   facts=[[t.dateTransaction,fields.date],[v.seller,fields.seller?.name],[v.buyer,fields.buyer?.name],[v.note,fields.notes]];
   totals=(snapshot.currencyTotals||[{currencyCode:snapshot.currencyCode||invoice.currencyCode,total:snapshot.total??invoice.total}]).map(row=>money(row.total,row.currencyCode));
   items=(snapshot.lines||[]).map((row,index)=>({key:row.lineKey||row.key||index,name:row.description||row.styleName,values:[`${row.quantity} ${row.unit||''} × ${money(row.unitPrice,row.currencyCode||snapshot.currencyCode)}`,row.vatRate!=null?`${row.vatRate}%`:null,money(row.amount,row.currencyCode||snapshot.currencyCode)].filter(Boolean)}));

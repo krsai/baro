@@ -76,7 +76,7 @@ export function calculateGeneralInvoice(content:any,codes:Map<number,any>){
  return {documentKind:'GENERAL',pricingBasis:null,currencyCode,subtotal,vatAmount,total,receivableAdded:total,orders:[],lines,snapshot:{version:5,currencyTotals,templateVersion:'BARO_INVOICE_V1',documentKind:'GENERAL',pricingBasis:null,currencyCode,fields:structuredClone(content.fields),orders:[],lines,subtotal,vatAmount,total,receivableAdded:total,rendering:{format:'HTML_PRINT',originalPdfStored:false}}};
 }
 
-export async function issueGeneralInvoice(tx:any,sellerOrgId:number,actor:string,draft:any,issueKey:string){
+export async function issueGeneralInvoice(tx:any,sellerOrgId:number,actor:string,draft:any,issueKey:string,preview=false){
  const content=structuredClone(draft.content);
  if(content.orders?.length||draft.orders?.length||draft.lines?.length)return invalid();
  await generalInvoiceSource(tx,sellerOrgId,draft.buyerOrgId);
@@ -92,6 +92,7 @@ export async function issueGeneralInvoice(tx:any,sellerOrgId:number,actor:string
  await resolveInvoicePaymentAccount(tx,sellerOrgId,content.fields);
  const calculated=calculateGeneralInvoice(content,await validateGeneralInvoiceCodes(tx,sellerOrgId,content.lines));
  if(original&&JSON.stringify(invoiceCurrencyTotals(original).map(row=>row.currencyCode).sort())!==JSON.stringify(calculated.snapshot.currencyTotals.map(row=>row.currencyCode).sort()))throw createHttpError(409,'INVOICE_REVISION_SCOPE_CHANGED');
+ if(preview)return {...calculated,documentKind:'GENERAL',buyerOrgId:draft.buyerOrgId};
  const invoiceNumber=await allocateDocumentNumber(tx,sellerOrgId,'INV',content.fields.date,'');
  calculated.snapshot.fields={...calculated.snapshot.fields,number:invoiceNumber,logoDataUrl:(await companyBranding(tx,sellerOrgId)).logoDataUrl};
  const latest=await tx.invoice.findFirst({where:{sellerOrgId},orderBy:{sequenceNumber:'desc'},select:{sequenceNumber:true}});

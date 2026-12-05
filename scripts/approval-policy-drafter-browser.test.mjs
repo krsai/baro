@@ -43,6 +43,7 @@ try{
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  const variants=[];
  for(const menu of ['INVOICE','INVENTORY','MATERIAL','WORK_TIME']){
+  if(process.argv.includes('--invoice-only')&&menu!=='INVOICE')continue;
   if(process.argv.includes('--work-time-only')&&menu!=='WORK_TIME')continue;
   for(const lang of ['ko','en','vi'])for(const theme of ['standard','compact'])for(const width of [1440,390])variants.push({menu,lang,theme,width,mode:'LOCAL'});
   for(const mode of ['SHARED','SYSTEM'])for(const width of [1440,390])variants.push({menu,lang:'ko',theme:'compact',width,mode});
@@ -64,9 +65,18 @@ try{
   if(conflict){await page.getByRole('alert').waitFor();assert.equal(await grade.locator('..').locator('input').inputValue(),'MINIMUM:10');await save.click();}
   await page.waitForFunction(()=>window.writes.length>0&&[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
   const changes=await page.evaluate(()=>window.writes.at(-1).changes);assert.equal(changes.length,1);assert.equal(changes[0].menu,menu);
+  if(menu==='INVOICE')assert.equal(changes[0].operation,'CREATE');
   assert.deepEqual(changes[0].settings.drafterScope,{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'});
   if(menu!=='INVOICE')assert.deepEqual(changes[0].settings.drafterRoles,['ADMIN','ACCOUNTANT']);
   if(menu==='WORK_TIME')assert.deepEqual(changes[0].settings.proxyRoles,['ADMIN'],'drafter edits never change proxy authorization');
+  if(menu==='INVOICE'){
+   const scopes=page.locator('[data-approval-drafter-fields]');assert.equal(await scopes.count(),3,'registration, edit and deletion policies are independently editable');
+   const editRole=scopes.nth(1).getByRole('combobox',{name:t.drafterRole,exact:true});await editRole.click();await page.locator('[role="option"][data-value="ADMIN"]').press('Enter');
+   const editGrade=scopes.nth(1).getByRole('combobox',{name:t.drafterGrade,exact:true});await editGrade.click();await page.locator('[role="option"][data-value="MINIMUM:11"]').press('Enter');
+   await save.click();await page.waitForFunction(()=>window.writes.length===2&&[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
+   const update=await page.evaluate(()=>window.writes[1].changes);assert.equal(update.length,1);assert.equal(update[0].operation,'UPDATE');assert.deepEqual(update[0].settings.drafterScope,{role:'ADMIN',gradeId:11,gradeMatch:'MINIMUM'});
+   assert.equal(await scopes.nth(2).getByRole('combobox',{name:t.drafterRole,exact:true}).locator('..').locator('input').inputValue(),'ALL','editing registration/update never changes deletion policy');
+  }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
   assert.deepEqual(errors,[]);await page.close();
  }

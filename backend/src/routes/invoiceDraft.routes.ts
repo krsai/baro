@@ -2,9 +2,9 @@ import {invoiceCollectionDate} from '../services/invoiceCashSchedule';
 import {orderInvoiceListScope} from '../services/orderInvoiceList';
 import {invoiceListItemSummary} from '../services/invoiceListSummary';
 import {loadInvoiceBuyerNames} from '../services/invoiceBuyerNames';
-import {invoiceReceivedTotals,invoiceEditRevision,invoiceEditLock,updateIssuedInvoice} from '../services/invoiceEdit';
+import {invoiceReceivedTotals,invoiceEditRevision,invoiceEditLock} from '../services/invoiceEdit';
 import { saveInvoiceDraft, deleteInvoiceDraft } from "../services/invoiceDraftStore";
-import { createInvoiceRevisionDraft, issueInvoiceDraft, recordInvoicePayment, replaceInvoicePaymentAllocations, voidInvoicePayment } from "../services/invoiceIssueStore";
+import { createInvoiceRevisionDraft, recordInvoicePayment, replaceInvoicePaymentAllocations, voidInvoicePayment } from "../services/invoiceIssueStore";
 import { approveInvoiceFinalLock, unlockInvoiceFinalLock, unlockInvoiceFinalLocksForInvoice } from "../services/invoiceFinalLock";
 import { invoiceFinalReview } from '../services/invoiceFinalReview';
 import { invoiceFamily, invoiceFamilyBalance, attachInvoiceBankReceipts } from '../services/invoiceSettlement';
@@ -89,8 +89,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
   });
   app.post("/invoices/drafts/:id/issue", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;
-    const row = await issueInvoiceDraft(db, access.organization.id, actor(req) || "unknown", req.params.id, req.body?.revision);
-    res.setHeader("Cache-Control", "no-store"); return res.status(201).json(row);
+    return res.status(409).json({error:"INVOICE_APPROVAL_REQUIRED"});
   });
   app.get("/invoices/issued", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;
@@ -172,8 +171,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
   });
   app.put('/invoices/issued/:id',async(req:any,res:any)=>{
     const access=await requireAccess(req,res);if(!access)return;
-    const result=await updateIssuedInvoice(db,access.organization.id,access.employee?.id,actor(req)||'unknown',req.params.id,req.body);
-    res.setHeader('Cache-Control','no-store');return res.json(result);
+    return res.status(409).json({error:'INVOICE_APPROVAL_REQUIRED'});
   });
   app.post("/invoices/issued/:id/cancel", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;

@@ -1,7 +1,7 @@
 import {createHttpError} from '../utils/http';
 import {isSharedApprovalCompany,saveSharedApprovalFromLocal} from './sharedApprovalSettings';
 export const approvalMenus=['EXPENSE','BANK_LEDGER','INVOICE','WORK_TIME','INVENTORY','MATERIAL'];
-export const approvalOperations=(menu:string)=>['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:menu==='INVOICE'?['DELETE']:menu==='INVENTORY'?['CREATE','DELETE']:['CREATE','UPDATE','DELETE'];
+export const approvalOperations=(menu:string)=>['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:menu==='INVENTORY'?['CREATE','DELETE']:['CREATE','UPDATE','DELETE'];
 export const approvalLocalKey=(orgId:number,menu:string,operation:string)=>menu==='WORK_TIME'?`WORK_TIME_POLICY:${orgId}`:menu==='EXPENSE'&&operation==='CREATE'?`EXPENSE_APPROVAL_POLICY:${orgId}`:`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;
 export const approvalDefaultKey=(menu:string,operation:string)=>`APPROVAL_DEFAULT:${menu}:${operation}`;
 export const approvalModeKey=(orgId:number,menu:string,operation:string)=>`APPROVAL_MODE:${menu}:${operation}:${orgId}`;

@@ -19,7 +19,7 @@ export async function listApprovalReviews(db:any,orgId:number,actorId:number,que
  const zone=companyBusinessTimeZone(await db.organization.findUnique({where:{id:orgId},select:{type:true,country:true}}));
  // Return list metadata only. Source snapshots are loaded after opening a row.
  const changes=await db.$queryRawUnsafe(`SELECT c.id,'CHANGE_APPROVAL' AS kind,c.menu,c.operation,
- COALESCE(c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."beforeSnapshot"->'entry'->>'managementNumber',c."beforeSnapshot"->'entry'->>'evidenceNumber',c."sourceId") AS "managementNumber",
+ CASE WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL ELSE COALESCE(c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."beforeSnapshot"->'entry'->>'managementNumber',c."beforeSnapshot"->'entry'->>'evidenceNumber',c."sourceId") END AS "managementNumber",
  COALESCE(c."beforeSnapshot"->'entry'->>'transactionDate',c."beforeSnapshot"->'document'->>'requestDate') AS "transactionDate",
  COALESCE(c."beforeSnapshot"->'entry'->>'counterpartyName',c."beforeSnapshot"->'document'->'partner'->>'name',c."beforeSnapshot"->'document'->'payeeEmployee'->>'name') AS "targetName",
  c.reason AS "changeReason",
@@ -61,6 +61,7 @@ export async function approvalReviewDetail(db:any,orgId:number,actorId:number,ki
   const canDecide=a.approvalExcluded!==true&&row.status==='PENDING'&&(delegated||next?.employeeId===actorId&&next.role===a.orgRole&&(next.gradeId==null||next.gradeId===a.gradeId&&a.grade?.isActive&&a.grade.set?.isActive))&&(!self||row.menu==='EXPENSE'&&row.operation==='DELETE'&&row.policy.highestSelfDeletion===true&&await isHighestCompanyApprover(db,orgId,a));
   let after:any=row.payload;
   let before:any=row.beforeSnapshot;
+  if(row.menu==='INVOICE'&&row.operation!=='DELETE'){after={invoice:before.proposedInvoice};if(row.operation==='CREATE')before=after;}
   if(row.menu==='BANK_LEDGER'){
    const ids=[...new Set<number>([before.entry?.accountingCodeId,...(before.entry?.bankFeeLinks||[]).map((link:any)=>link.fee?.accountingCodeId),...(before.proposedRows||[]).map((item:any)=>item.accountingCodeId),...(after?.rows||[]).map((item:any)=>item.accountingCodeId)].filter((id:any)=>Number.isSafeInteger(id)&&id>0))];
    const codes=ids.length?await db.transactionCode.findMany({where:{ownerOrgId:orgId,id:{in:ids}},include:{base:true}}):[];

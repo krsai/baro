@@ -1,3 +1,5 @@
+import ChangeApprovalDialog from '../../../components/ChangeApprovalDialog';
+import {changeApprovalText} from '../../../constants/changeApprovals';
 import {invoiceBillingCompletionText} from '../../../constants/invoiceBillingCompletion';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
@@ -222,13 +224,14 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   const revisionNeedsSave = useRef(false);
 
     const billingOrders=source?.orders.map(order=>({...order,billingComplete:billingComplete[order.orderId]===true}));
-    const issue = async (options={}) => {
+   const invoiceApproval=useRef(null);
+  const issue = async (options={}) => {
     if (!source || saving || calculation?.issues.length || !fields?.date) return;
     if(!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
     if(editInvoice){
       setSaving(true);setError('');
-      try{await requestJSON('/invoices/issued/'+encodeURIComponent(revisionInvoice.id)+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({clientKey:clientKey.current,editRevision:revisionInvoice.editRevision,buyerOrgId:source.buyerOrgId,orders:billingOrders,lines,basis,currency,fields:issueFields,percentages,settlements})});setDirty(false);setUncertain(false);showNotification(editText.saved,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();}catch(e){setUncertain(!isDefinitiveRequestError(e));setError(e.message?.startsWith('INVOICE_DELETE_')?editText.locked:ui.failed);}finally{setSaving(false);}return;
+      try{const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'UPDATE',sourceKind:'invoice',sourceId:revisionInvoice.id,payload:{clientKey:clientKey.current,editRevision:revisionInvoice.editRevision,buyerOrgId:source.buyerOrgId,orders:billingOrders,lines,basis,currency,fields:issueFields,percentages,settlements}});if(!approved)return;setDirty(false);setUncertain(false);showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});onIssued?.();}catch(e){setUncertain(!isDefinitiveRequestError(e));setError(e.message?.startsWith('INVOICE_DELETE_')?editText.locked:ui.failed);}finally{setSaving(false);}return;
     }
     if (!uncertain && !await pageDialogs.confirm(storageText.confirmIssue)) return;
     if (revisionInvoice && !draftRef.current && !revisionRequest.current) {
@@ -251,12 +254,10 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
         });
         draftRef.current = current; setSavedDraft(current); revisionNeedsSave.current=false; setDirty(false);
       }
-      await requestJSON(`/invoices/drafts/${encodeURIComponent(current.id)}/issue${buildQueryString({ orgId })}`, {
-        method: 'POST', body: JSON.stringify({ revision: current.revision }),
-      });
+      const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:current.id,payload:{draftRevision:current.revision}});if(!approved)return;
       emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS, WORKSPACE_DATA_TOPICS.ISSUED_INVOICES], orgId });
       setDirty(false); setUncertain(false); setSavedDraft(null);
-      showNotification(storageText.issued,'success'); (onIssued || onClose)();
+      showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success'); (onIssued || onClose)();
     } catch (e) {
       const unknown = !isDefinitiveRequestError(e);
       setUncertain(unknown);
@@ -266,6 +267,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   return <AppPageContainer keyboardEntry title={revisionInvoice ? (languageCode==='ko'?'청구서 상세':languageCode==='vi'?'Chi tiết hóa đơn':'Invoice detail') : draftId ? ui.edit : ui.create} titleActions={<Stack direction="row" spacing={1}>{documentActions}
     <Button variant="contained" onClick={issue} disabled={(editInvoice&&!dirty) || loading || saving || !source || !!calculation?.issues.length || !fields?.date}>{saving ? <CircularProgress size={18}/> : editInvoice?editText.save:ui.issue}</Button>
   </Stack>}>
+    <ChangeApprovalDialog ref={invoiceApproval} orgId={orgId} languageCode={languageCode}/>
     <InvoiceSheet>
       <Stack spacing={0} sx={{minWidth:0}}>
         <InvoiceEntrySettings selection={renderSelection?.({requestChange:requestSelectionChange,disabled:saving||uncertain})}/>

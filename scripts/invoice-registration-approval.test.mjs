@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {combineInvoiceSources} from '../frontend/src/utils/invoiceDraft.mjs';
+const require=createRequire(import.meta.url);
+const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
+const {invoiceEditRevision}=require('../backend/dist/services/invoiceEdit');
+const {requestChangeApproval,decideChangeApproval,previewChangeApproval}=require('../backend/dist/services/changeApprovals');
+const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
+const {approvalReviewDetail}=require('../backend/dist/services/approvalReview');
+const {registerInvoiceDraftRoutes}=require('../backend/dist/routes/invoiceDraft.routes');
+
+test('legacy invoice issue/update HTTP handlers cannot bypass approval',async()=>{
+ const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,handler)=>routes.set(method+' '+path,handler)]));
+ registerInvoiceDraftRoutes(app,{db:new Proxy({},{get(){throw Error('Direct invoice write attempted');}}),requireAccess:async()=>({organization:{id:1}}),actor:()=> 'actor'});
+ for(const path of ['post /invoices/drafts/:id/issue','put /invoices/issued/:id']){
+  const response={status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+  await routes.get(path)({params:{id:'invoice'},body:{}},response);assert.equal(response.code,409);assert.equal(response.body.error,'INVOICE_APPROVAL_REQUIRED');
+ }
+});
+
+test('invoice registration and edits require approval, preserve issued snapshots until approval, and retry atomically',async()=>{
+ const f=await changeApprovalFixture({registration:true}),db=f.db;
+ try{
+  const s=await seedChangeApproval(db),org=s.company.id,drafter=s.people.junior.id,approver=s.people.senior.id;
+  for(const operation of ['CREATE','UPDATE'])await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'INVOICE',operation,settings:{revision:0,kind:'EXPENSE',limits:s.config.limits,drafterScope:{role:'ACCOUNTANT',gradeId:null},rules:[{id:'invoice',name:'Invoice',drafterRole:'ALL',currency:'USD',min:'0',max:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'EXACT'}]}]}}]);
+  const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{number:'',date:'2026-12-06',expectedCollectionDate:'2026-12-20',seller:{name:'Seller'},buyer:{name:'Buyer'},notes:'Original'},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Original item',quantity:'2',unitPrice:'10',vatRate:'0',unit:'pcs'}],percentages:{},settlements:{}};
+  const draft=await saveInvoiceDraft(db,org,'junior@example.test',body);
+  const input={clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:draft.id,payload:{draftRevision:draft.revision}};
+  const before=await db.invoice.count();
+  const preview=await previewChangeApproval(db,org,drafter,input);assert.equal(preview.preview.complete,true);assert.equal(await db.invoice.count(),before);
+  assert.equal(preview.source.snapshot.proposedInvoice.total,'20');
+  const request=await requestChangeApproval(db,org,drafter,input);assert.equal(request.status,'PENDING');assert.equal(await db.invoice.count(),before);
+  const detail=await approvalReviewDetail(db,org,approver,'CHANGE_APPROVAL',request.id);assert.equal(detail.before.invoice.snapshot.total,'20');
+  assert.equal((await requestChangeApproval(db,org,drafter,input)).id,request.id);
+  await assert.rejects(previewChangeApproval(db,s.other.id,drafter,input));
+  await assert.rejects(decideChangeApproval(db,org,drafter,request.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/);
+  const approved=await decideChangeApproval(db,org,approver,request.id,{decision:'APPROVED'});
+  assert.equal(approved.status,'APPROVED');assert.equal(await db.invoice.count(),before+1);
+  const invoice=await db.invoice.findUnique({where:{id:approved.result.id},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1}}});
+  assert.equal(invoice.snapshot.total,'20');
+  const edit={...body,clientKey:randomUUID(),editRevision:invoiceEditRevision(invoice),fields:{...body.fields,number:invoice.invoiceNumber,notes:'Corrected'},lines:body.lines.map(row=>({...row,unitPrice:'15'}))};
+  const update={clientKey:randomUUID(),menu:'INVOICE',operation:'UPDATE',sourceKind:'invoice',sourceId:invoice.id,reason:'Correct price',payload:edit};
+  const change=await requestChangeApproval(db,org,drafter,update);assert.equal(change.status,'PENDING');
+  const review=await approvalReviewDetail(db,org,approver,'CHANGE_APPROVAL',change.id);assert.equal(review.before.invoice.snapshot.total,'20');assert.equal(review.after.invoice.snapshot.total,'30');
+  assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot.total,'20');
+  await decideChangeApproval(db,org,approver,change.id,{decision:'REJECTED',reason:'Review'});
+  assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot.total,'20');
+  const next=await requestChangeApproval(db,org,drafter,{...update,clientKey:randomUUID()});
+  await decideChangeApproval(db,org,approver,next.id,{decision:'APPROVED'});
+  const changed=await db.invoice.findUnique({where:{id:invoice.id}});assert.equal(changed.snapshot.total,'30');assert.equal(changed.invoiceNumber,invoice.invoiceNumber);
+  assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "InvoiceEditEvent" WHERE "invoiceId"=$1',invoice.id))[0].count,1);
+  // Approval is tied to the exact saved draft revision, not the latest draft.
+  const d2=await saveInvoiceDraft(db,org,'junior@example.test',{...body,clientKey:randomUUID()});
+  const pending=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:d2.id,payload:{draftRevision:d2.revision}});
+  await saveInvoiceDraft(db,org,'junior@example.test',{...body,clientKey:d2.clientKey,revision:d2.revision,fields:{...body.fields,notes:'Changed while pending'}},d2.id);
+  await assert.rejects(decideChangeApproval(db,org,approver,pending.id,{decision:'APPROVED'}),/STALE_EDIT|SOURCE_CHANGED/);
+  assert.equal((await db.changeApprovalRequest.findUnique({where:{id:pending.id}})).status,'PENDING');
+  // The same approval path calculates order invoices and preserves their real FKs.
+  await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'CMT'}});
+  const work=await db.workOrder.create({data:{orgId:org,orderId:randomUUID(),orderNumber:'APPROVAL-ORDER',sellerOrgId:org,buyerOrgId:s.vendor.id,workOrderItems:{create:{totalQuantity:10}}},include:{workOrderItems:true,buyerOrg:true,sellerOrg:true}});
+  const source=require('../backend/dist/services/invoiceSource').buildInvoiceSource(work,[],[],null),combined=combineInvoiceSources([JSON.parse(JSON.stringify(source))]);
+  const orderBody={...body,clientKey:randomUUID(),documentKind:'ORDER',basis:'MANUFACTURING_SERVICE_PRICE',orders:combined.orders,lines:combined.lines.map(line=>({...line,quantity:'10',unitPriceOverride:'2'}))};
+  const orderDraft=await saveInvoiceDraft(db,org,'junior@example.test',orderBody);
+  const orderRequest=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:orderDraft.id,payload:{draftRevision:orderDraft.revision}});
+  const orderApproved=await decideChangeApproval(db,org,approver,orderRequest.id,{decision:'APPROVED'});
+  const orderInvoice=await db.invoice.findUnique({where:{id:orderApproved.result.id}}),oldLine=await db.invoiceLine.findFirst({where:{invoiceId:orderInvoice.id}});
+  const orderEdit=await requestChangeApproval(db,org,drafter,{...update,clientKey:randomUUID(),sourceId:orderInvoice.id,payload:{...orderBody,clientKey:randomUUID(),editRevision:invoiceEditRevision(orderInvoice),fields:{...orderBody.fields,number:orderInvoice.invoiceNumber},lines:orderBody.lines.map(line=>({...line,unitPriceOverride:'3'}))}});
+  await decideChangeApproval(db,org,approver,orderEdit.id,{decision:'APPROVED'});
+  assert.equal((await db.invoiceLine.findFirst({where:{invoiceId:orderInvoice.id}})).id,oldLine.id);
+  assert.equal(String((await db.invoice.findUnique({where:{id:orderInvoice.id}})).total),'30');
+  // Explicit no-approval rules still leave a complete request/application receipt.
+  await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'INVOICE',operation:'CREATE',settings:{revision:1,kind:'EXPENSE',limits:s.config.limits,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'none',name:'None',drafterRole:'ALL',currency:'USD',min:'0',max:null,stages:[]}]}}]);
+  const d3=await saveInvoiceDraft(db,org,'junior@example.test',{...body,clientKey:randomUUID()});
+  const automatic=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:d3.id,payload:{draftRevision:d3.revision}});
+  assert.equal(automatic.status,'APPROVED');assert.ok(automatic.result.id);
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261206010000_invoice_registration_approval/migration.sql','utf8'));
+  assert.equal((await db.$queryRawUnsafe('SELECT baro_invoice_registration_ready() AS ready'))[0].ready,true);
+ }finally{await f.close();}
+});

@@ -1,3 +1,7 @@
+import {isDeepStrictEqual} from 'node:util';
+import {invoiceApprovalSource,invoiceApprovalTransaction} from './invoiceApproval';
+import {updateIssuedInvoice} from './invoiceEdit';
+import {issueInvoiceDraft} from './invoiceIssueStore';
 import {expenseEvidencePayload,saveExpenseEvidenceApproved} from './expenseEvidenceChange';
 import {approvalParticipant} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
@@ -30,10 +34,11 @@ const fail=(code:string,status=409):never=>{throw createHttpError(status,code);}
 const json=(v:any)=>JSON.parse(JSON.stringify(v));
 const digest=(v:any)=>createHash('sha256').update(JSON.stringify(json(v))).digest('hex');
 const person={approvalExcluded:true,orgId:true,id:true,name:true,orgRole:true,gradeId:true,status:true,grade:{select:{id:true,name:true,nameKo:true,nameEn:true,nameVi:true,sortOrder:true,setId:true,isActive:true,set:{select:{isActive:true}}}}};
-async function source(db:any,orgId:number,input:any,lock=false):Promise<any>{
+async function source(db:any,orgId:number,input:any,lock=false,actorId?:number):Promise<any>{
  const menu=String(input.menu),operation=String(input.operation),kind=String(input.sourceKind||'request'),id=String(input.sourceId||'');
  approvalActionKey(orgId,menu,operation);if(!/^[-\w]{1,100}$/.test(id))fail('CHANGE_INVALID_SOURCE',400);
  if(menu==='INVOICE'){
+  if(['CREATE','UPDATE'].includes(operation)){if(kind!==(operation==='CREATE'?'invoiceDraft':'invoice'))fail('CHANGE_INVALID_SOURCE',400);return invoiceApprovalSource(db,orgId,actorId!,input,lock);}
   if(operation!=='DELETE'||kind!=='invoice')fail('CHANGE_INVALID_SOURCE',400);
   if(lock){await db.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);await db.$queryRawUnsafe('SELECT id FROM "Invoice" WHERE id=$1 AND "sellerOrgId"=$2 FOR UPDATE',id,orgId);}
   const invoice=await db.invoice.findFirst({where:{id,sellerOrgId:orgId},include:{orders:true,generalLines:true,payments:{include:{allocations:true}},credits:true}});
@@ -101,7 +106,7 @@ function amounts(s:any,payload:any){
 }
 export async function previewChangeApproval(db:any,orgId:number,actorId:number,input:any,lock=false){
  const actor=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}},select:person});if(!actor)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
- const s=await source(db,orgId,input,lock);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
+ const s=await source(db,orgId,input,lock,actorId);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
  const evidenceChanged=s.menu==='EXPENSE'&&s.operation==='UPDATE'&&input.payload?.evidenceFiles!==undefined&&digest(normalizeDocumentEvidence(input.payload.evidenceFiles,storedDocumentEvidence(s.expense.document,s.expense.costs),true))!==digest(storedDocumentEvidence(s.expense.document,s.expense.costs));
  if(s.menu==='BANK_LEDGER'&&s.operation==='UPDATE'){
   const proposed=input.payload?.rows?.find((r:any)=>r.entryKind==='BANK');if(!proposed)fail('CHANGE_INVALID_PAYLOAD',400);
@@ -166,12 +171,14 @@ export async function requestChangeApproval(db:any,orgId:number,actorId:number,i
   if(payload.evidenceFiles!==undefined){const previous=s.menu==='EXPENSE'?storedDocumentEvidence(s.expense?.document,s.expense?.costs||[]):storedDocumentEvidence(s.entry?.ledgerDocument,s.entry?.evidenceType==='FILE'?[s.entry]:[]);payload.evidenceFiles=normalizeDocumentEvidence(payload.evidenceFiles,previous,s.menu==='EXPENSE');await validateAttachmentEvidence(tx,orgId,payload.evidenceFiles,s.menu);}
   if(s.menu==='EXPENSE'&&s.operation==='UPDATE'&&!payload.evidenceOnly){(s.expense?.document?.bankReconciled?cashScheduleDate:requiredCashScheduleDate)(payload?.scheduledPaymentDate===undefined?s.expense?.document?.scheduledPaymentDate:payload.scheduledPaymentDate);for(const [index,item] of (payload?.items||[]).entries()){const rows=normalizeExpensePaymentSchedule(item?.paymentSchedule);if(rows.length){const expenseItemId=String(index);validateExpensePaymentScheduleTotals(rows.map(row=>({...row,expenseItemId})),[{id:expenseItemId,currency:item.currency,amount:calculateRequestAmounts(item.unitPrice,item.quantity,item.currency,item.vatRate).amount}]);}}}
   if(s.menu==='EXPENSE'&&input.operation==='UPDATE'&&(payload.revision!==s.revision||payload.version!==s.version))fail('CHANGE_SOURCE_CHANGED');
-  const created=await tx.changeApprovalRequest.create({data:{orgId,clientKey:input.clientKey,requestHash,menu:s.menu,operation:s.operation,sourceKind:s.kind,sourceId:s.id,expenseRequestId:s.expense?.document?.id??null,ledgerEntryId:s.menu==='BANK_LEDGER'&&s.operation!=='CREATE'?s.id:null,invoiceId:s.menu==='INVOICE'?s.id:null,legacyCostId:s.kind==='cost'?s.id:null,legacyRecordId:s.kind==='legacy'?Number(s.id):null,sourceVersion:s.version,revision:s.revision,requestedByEmployeeId:actorId,reason,beforeSnapshot:s.snapshot,payload,policy}});
+  const created=await tx.changeApprovalRequest.create({data:{orgId,clientKey:input.clientKey,requestHash,menu:s.menu,operation:s.operation,sourceKind:s.kind,sourceId:s.id,expenseRequestId:s.expense?.document?.id??null,ledgerEntryId:s.menu==='BANK_LEDGER'&&s.operation!=='CREATE'?s.id:null,invoiceId:s.menu==='INVOICE'&&s.operation!=='CREATE'?s.id:null,legacyCostId:s.kind==='cost'?s.id:null,legacyRecordId:s.kind==='legacy'?Number(s.id):null,sourceVersion:s.version,revision:s.revision,requestedByEmployeeId:actorId,reason,beforeSnapshot:s.snapshot,payload,policy}});
   return automaticResult(tx,db,orgId,actorId,created,gates);
  },60000);
 }
 async function applyChange(tx:any,db:any,orgId:number,actor:any,row:any,s:any,gates:any){
  await tx.$queryRawUnsafe("SELECT set_config('baro.change_request_id',$1,true),set_config('baro.change_approver',$2,true)",row.id,String(actor.id));
+ if(row.menu==='INVOICE'&&row.operation==='CREATE'){const requester=await tx.employee.findFirst({where:{id:row.requestedByEmployeeId,orgId,status:'ACTIVE'}});if(!requester)fail('ACTIVE_EMPLOYEE_REQUIRED',403);return issueInvoiceDraft(invoiceApprovalTransaction(tx),orgId,requester.email||String(requester.id),row.sourceId,row.payload.draftRevision);}
+ if(row.menu==='INVOICE'&&row.operation==='UPDATE')return updateIssuedInvoice(invoiceApprovalTransaction(tx),orgId,row.requestedByEmployeeId,String(row.requestedByEmployeeId),row.sourceId,row.payload,{approvalId:row.id});
  if(row.menu==='INVOICE')return deleteIssuedInvoice(tx,orgId,actor.email||String(actor.id),s.id,row.reason,true);
  if(row.menu==='BANK_LEDGER'){
   if(row.operation==='CREATE'){const requester=await tx.employee.findFirst({where:{id:row.requestedByEmployeeId,orgId,status:'ACTIVE'}});return postLedgerSettlementBatch(db,orgId,requester.email||String(requester.id),row.payload,tx);}
@@ -206,7 +213,7 @@ export async function decideChangeApproval(db:any,orgId:number,actorId:number,id
 async function automaticResult(tx:any,db:any,orgId:number,actorId:number,row:any,gates:any){
  if(row.policy.noApprovalRequired){
   const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});if(!actor)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
-  const current=await source(tx,orgId,row,true);if(current.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');
+  const current=await source(tx,orgId,row,true,row.requestedByEmployeeId);if(current.snapshot.proposedInvoice&&!isDeepStrictEqual(json(current.snapshot.proposedInvoice),row.beforeSnapshot.proposedInvoice))fail('CHANGE_SOURCE_CHANGED');if(current.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');
   const saved=await tx.changeApprovalRequest.update({where:{id:row.id},data:{status:'APPROVED',decidedByEmployeeId:actorId,decidedAt:new Date(),appliedAt:new Date()}});
   const result=json(await applyChange(tx,db,orgId,actor,saved,current,gates));await tx.changeApprovalRequest.update({where:{id:row.id},data:{result}});return {...saved,result};
  }
@@ -219,11 +226,11 @@ async function decideChangeApprovalTx(tx:any,db:any,orgId:number,actorId:number,
   const decisions=await tx.changeApprovalDecision.findMany({where:{requestId:id,orgId},orderBy:{position:'asc'}});
   if(row.status!=='PENDING'){const old=[...decisions].reverse().find((d:any)=>(d.actingEmployeeId||d.employeeId)===actorId);if(old?.decision===body.decision&&(old.reason||'')===reason)return row;fail('CHANGE_ALREADY_DECIDED');}
   const next=row.policy.resolvedStages[decisions.length];const delegated=!!next&&!(row.menu==='EXPENSE'&&row.operation==='DELETE')&&await approvalDelegate(tx,orgId,row.requestedByEmployeeId,next.employeeId,actorId);if(!next||!delegated&&(next.employeeId!==actorId||next.role!==actor.orgRole||next.gradeId!=null&&(next.gradeId!==actor.gradeId||!actor.grade?.isActive||!actor.grade?.set?.isActive)))fail('CHANGE_APPROVER_REQUIRED',403);
-  if(row.operation==='CREATE'&&!delegated&&!automatic){
+  if(row.menu==='BANK_LEDGER'&&row.operation==='CREATE'&&!delegated&&!automatic){
    const rule=(row.policy.effectiveRegistrationStages||row.policy.config.registrationStages)[decisions.length];
    if(rule.gradeMatch!=='ANY'){const grade=await tx.employeeGrade.findFirst({where:{id:rule.gradeId,orgId,isActive:true,set:{isActive:true}}});if(!grade||!actor.grade?.isActive||actor.grade.setId!==grade.setId||(rule.gradeMatch==='MINIMUM'?actor.grade.sortOrder<grade.sortOrder:actor.gradeId!==grade.id))fail('CHANGE_APPROVER_REQUIRED',403);}
   }
-  const s=body.decision==='APPROVED'?await source(tx,orgId,row,true):null;if(s&&s.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');if(s&&row.beforeSnapshot.proposedAccounts&&JSON.stringify(s.snapshot.proposedAccounts?.map((a:any)=>[a.accountId,a.masterId,a.currency]))!==JSON.stringify(row.beforeSnapshot.proposedAccounts.map((a:any)=>[a.accountId,a.masterId,a.currency])))fail('CHANGE_SOURCE_CHANGED');
+  const s=body.decision==='APPROVED'?await source(tx,orgId,row,true,row.requestedByEmployeeId):null;if(s?.snapshot.proposedInvoice&&!isDeepStrictEqual(json(s.snapshot.proposedInvoice),row.beforeSnapshot.proposedInvoice))fail('CHANGE_SOURCE_CHANGED');if(s&&s.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');if(s&&row.beforeSnapshot.proposedAccounts&&JSON.stringify(s.snapshot.proposedAccounts?.map((a:any)=>[a.accountId,a.masterId,a.currency]))!==JSON.stringify(row.beforeSnapshot.proposedAccounts.map((a:any)=>[a.accountId,a.masterId,a.currency])))fail('CHANGE_SOURCE_CHANGED');
   const requester=await tx.employee.findFirst({where:{id:row.requestedByEmployeeId,orgId,status:'ACTIVE'}});if(!requester||requester.orgRole!==row.policy.requestedByRole||(requester.gradeId??null)!==row.policy.requestedByGradeId)fail('CHANGE_SOURCE_CHANGED');
   await tx.changeApprovalDecision.create({data:{requestId:id,orgId,employeeId:next.employeeId,...delegationData(next.employeeId,actorId),position:decisions.length+1,decision:body.decision,reason:reason||null}});
   if(body.decision==='REJECTED')return tx.changeApprovalRequest.update({where:{id},data:{status:'REJECTED',decidedByEmployeeId:actorId,decisionReason:reason,decidedAt:new Date()}});

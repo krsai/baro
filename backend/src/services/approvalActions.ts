@@ -7,7 +7,7 @@ import {saveWorkTimePolicyInTransaction,workTimePolicy,workTimeActor} from './wo
 import {inventoryApprovalPolicy,saveInventoryApprovalPolicy} from './inventoryApprovalPolicy';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
 import {saveMaterialRegistrationPolicy,materialRegistrationPolicy} from './materialRegistration';
-export const approvalActions=(menu:string)=>menu==='INVENTORY'?['CREATE','DELETE']:['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:menu==='INVOICE'?['DELETE']:['EXPENSE','BANK_LEDGER'].includes(menu)?['CREATE','UPDATE','DELETE']:[];
+export const approvalActions=(menu:string)=>menu==='INVENTORY'?['CREATE','DELETE']:['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:['EXPENSE','BANK_LEDGER','INVOICE'].includes(menu)?['CREATE','UPDATE','DELETE']:[];
 export function approvalActionKey(orgId:number,menu='EXPENSE',operation='CREATE'){
  if(!approvalActions(menu).includes(operation))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
  return menu==='WORK_TIME'?`WORK_TIME_POLICY:${orgId}`:menu==='EXPENSE'&&operation==='CREATE'?`EXPENSE_APPROVAL_POLICY:${orgId}`:`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;
@@ -24,7 +24,7 @@ export async function approvalActionSettings(db:any,orgId:number,menu:string,ope
  return {key,stored,value:stored?.value||(fallback?{...fallback.value,revision:0}:null),inherited:!stored&&key!==`EXPENSE_APPROVAL_POLICY:${orgId}`};
 }
 export async function saveApprovalActionBatch(db:any,orgId:number,actorId:number,changes:any){
- if(!Array.isArray(changes)||!changes.length||changes.length>11)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
+ if(!Array.isArray(changes)||!changes.length||changes.length>13)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
  if(changes.some(change=>!['EXPENSE','BANK_LEDGER','INVOICE','WORK_TIME','INVENTORY','MATERIAL'].includes(change?.menu)||!approvalActions(change.menu).includes(change?.operation)))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
  const keys=changes.map(change=>approvalActionKey(orgId,change?.menu,change?.operation));
  if(new Set(keys).size!==keys.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');

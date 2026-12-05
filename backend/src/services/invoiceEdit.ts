@@ -24,15 +24,15 @@ export async function invoiceReceivedTotals(db:any,orgId:number,id:string){
  WHERE a."invoiceId"=$1 AND a."orgId"=$2 AND e."voidedAt" IS NULL
  ) receipts GROUP BY "currencyCode" ORDER BY "currencyCode"`,id,orgId);
 }
-export async function invoiceEditLock(db:any,row:any){
+export async function invoiceEditLock(db:any,row:any,approvalId?:string){
  try{await assertInvoiceDeletable(db,row.sellerOrgId,row.id);}catch(error:any){if(error.status===409)return error.message;throw error;}
  if(row.status!=='ISSUED')return 'INVOICE_EDIT_LOCKED';
- if(await db.changeApprovalRequest.findFirst({where:{orgId:row.sellerOrgId,sourceId:row.id,menu:'INVOICE',status:'PENDING'},select:{id:true}}))return 'CHANGE_ALREADY_PENDING';
+ if(await db.changeApprovalRequest.findFirst({where:{orgId:row.sellerOrgId,sourceId:row.id,menu:'INVOICE',status:'PENDING',...(approvalId?{id:{not:approvalId}}:{})},select:{id:true}}))return 'CHANGE_ALREADY_PENDING';
  return null;
 }
 
 // Save the same document ID. Each successful edit keeps a complete immutable before/after receipt.
-export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,actor:string,id:string,body:any){
+export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,actor:string,id:string,body:any,options:{preview?:boolean,approvalId?:string}={}){
  const content:any=normalizeInvoiceDraftContent(body),requestKey=String(body.clientKey||'');
  if(!/^[-\w]{16,100}$/.test(requestKey))fail('INVOICE_EDIT_INVALID');
  if(!cashScheduleDate(content.fields.date))fail('INVOICE_EDIT_INVALID');
@@ -46,7 +46,7 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
   if(!original)throw createHttpError(404,'INVOICE_NOT_FOUND');
   const receipts=await tx.$queryRawUnsafe('SELECT * FROM "InvoiceEditEvent" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,requestKey);
   if(receipts.length){if(receipts[0].invoiceId!==id||receipts[0].requestHash!==requestHash)fail('INVOICE_EDIT_RETRY_MISMATCH');return {id,editRevision:invoiceEditRevision(original)};}
-  const locked=await invoiceEditLock(tx,original);if(locked)fail(locked);
+  const locked=await invoiceEditLock(tx,original,options.approvalId);if(locked)fail(locked);
   assertEditRevision(body.editRevision,invoiceEditRevision(original));
   if(content.buyerOrgId!==original.buyerOrgId||(content.documentKind==='GENERAL')!==(original.documentKind==='GENERAL')||content.fields.number!==original.invoiceNumber&&!await isFormerDocumentNumber(tx,orgId,'Invoice',id,content.fields.number))fail('INVOICE_EDIT_SCOPE_CHANGED');
   // The current management label can differ from the issued original. An
@@ -77,6 +77,7 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
    if(accounting)calculated.snapshot.accounting=accounting;
    calculated.orders.forEach((order:any)=>order.installmentNumber=original.orders.find((r:any)=>r.sourceOrderId===order.sourceOrderId).installmentNumber);
   }
+  if(options.preview)return {...calculated,documentKind:original.documentKind,buyerOrgId:original.buyerOrgId};
   const eventId=randomUUID();
   await tx.$executeRawUnsafe('INSERT INTO "InvoiceEditEvent" (id,"orgId","invoiceId","sourceId","actorId","clientKey","requestHash","beforeSnapshot") VALUES ($1,$2,$3,$3,$4,$5,$6,$7::jsonb)',eventId,orgId,id,employeeId,requestKey,requestHash,JSON.stringify(original));
   await tx.$queryRawUnsafe("SELECT set_config('baro.invoice_edit_event',$1,true)",eventId);

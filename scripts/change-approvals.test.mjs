@@ -74,7 +74,7 @@ test('real Prisma and PostgreSQL guards: required parties, inherited policies, s
   });
   await t.test('expense edit approval applies a new audited version; linked payments block deletion at final approval',async()=>{
    const item={transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'EXP-1'}};
-   const document=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{evidenceFiles:[s.expenseEvidence],remark:'Expense purpose',partnerOrgId:s.vendor.id,requestDate:'2026-04-02',clientKey:randomUUID(),items:[item]}),{timeout:30000});
+   const document=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{evidenceFiles:[s.expenseEvidence],remark:'Expense purpose',partnerOrgId:s.vendor.id,requestDate:'2026-04-02',scheduledPaymentDate:'2026-04-02',clientKey:randomUUID(),items:[item]}),{timeout:30000});
    const source=await loadExpenseEditorSource(db,org,'request',String(document.id));
    const payload={evidenceFiles:document.evidenceFiles,remark:document.remark,partnerOrgId:s.vendor.id,requestDate:document.requestDate,revision:expenseEditorRevision(source),version:document.version,clientKey:randomUUID(),items:[{...item,itemId:document.items[0].id,unitPrice:'120'}]};
    const editor=(await db.employee.create({data:{orgId:org,name:'Another editor',orgRole:'ADMIN',gradeId:s.people.lead.gradeId,status:'ACTIVE'}})).id,editApprover=s.people.admin.id;

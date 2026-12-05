@@ -3,6 +3,7 @@ export function approvalSourcePath(detail,row={}) {
  if(!detail)return null;
  const segment=value=>encodeURIComponent(String(value));
  if(detail.menu==='INVOICE'){
+  if(detail.operation==='CREATE'){const id=detail.result?.id;return id?'/invoices/'+segment(id):null;}
   const id=detail.sourceId||detail.before?.invoice?.id;
   return id?'/invoices/'+segment(id):null;
  }
