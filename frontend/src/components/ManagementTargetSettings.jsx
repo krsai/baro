@@ -1,13 +1,9 @@
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
-import ListPagination from './ListPagination';
+import TargetSelectionPanels from './TargetSelectionPanels';
 import React, {useEffect,useRef,useState} from 'react';
-import {Box,Button,Chip,CircularProgress,DialogActions,DialogContent,DialogTitle,ListItemButton,Paper,Stack,Typography} from '@mui/material';
+import {Box,Button,DialogActions,DialogContent,DialogTitle,Stack} from '@mui/material';
 import Alert from "./AppNotice";
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
-import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 import {usePageDialogs} from './PageDialogProvider';
 import SaveButton from './SaveButton';
 import PageSettingsButton from './PageSettingsButton';
@@ -17,15 +13,6 @@ import {emitWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 import {managementTargetText} from '../constants/managementTargets';
 import {payrollManagementText} from '../constants/payrollManagement';
 import {useAppActions} from '../context/AppContext';
-
-function TargetPanel({excluded,children}){
- return <Paper data-target-group={String(excluded)} variant="outlined" sx={{overflow:'hidden'}}>{children}</Paper>;
-}
-function TargetCard({row,index,disabled,onMove,label,changed,children}){
- return <Draggable draggableId={String(row.id)} index={index} isDragDisabled={disabled}>{(drag,state)=><ListItemButton ref={drag.innerRef} {...drag.draggableProps} {...drag.dragHandleProps} disabled={disabled} onClick={()=>onMove(row,!row.excluded)} aria-label={label} sx={{border:1,borderColor:changed?'primary.main':'divider',borderRadius:1,mb:1,gap:1,minHeight:64,boxShadow:state.isDragging?4:0}}>
-  <Box component="span" aria-hidden="true" sx={{display:'flex',color:'text.disabled'}}><DragIndicatorIcon fontSize="small"/></Box>{children}
- </ListItemButton>}</Draggable>;
-}
 
 export default function ManagementTargetSettings({orgId,languageCode='en',kind,onSaved,disabled=false,initialSearch='',embedded=false,open:embeddedOpen=false,onStateChange }){
  const t=managementTargetText[languageCode]||managementTargetText.en,payroll=['PAYABLE','EVIDENCE'].includes(kind),dialogs=usePageDialogs(),{showNotification}=useAppActions();
@@ -78,22 +65,7 @@ export default function ManagementTargetSettings({orgId,languageCode='en',kind,o
     {error&&<Alert severity="error">{uncertain?t.uncertain:errorMessage}</Alert>}
     {loadError&&<Alert severity="error" action={<Button disabled={locked} onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}
     <SearchInput value={q} placeholder={t.search} onChange={e=>setQ(e.target.value)} disabled={locked}/>
-    <DragDropContext onDragEnd={dragEnd}><Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:2}}>
-     {[false,true].map((excluded,index)=>{
-      const original=lists[index].rows||[],rows=[...original.filter(row=>!changes[row.id]),...Object.values(changes).filter(row=>row.excluded===excluded&&(!search||[row.title,row.subtitle,row.nameKo,row.nameVi,row.reference].join(' ').toLowerCase().includes(search.toLowerCase())))];
-      return <TargetPanel key={index} excluded={excluded}>
-       <Typography variant="subtitle2" sx={{p:1.5,bgcolor:'grey.50',borderBottom:1,borderColor:'divider'}}>{excluded?t.excluded:t.included}</Typography>
-       <Droppable droppableId={String(excluded)}>{(provided,snapshot)=><Box ref={provided.innerRef} {...provided.droppableProps} sx={{p:1,height:{xs:240,sm:380},overflowY:'auto',bgcolor:snapshot.isDraggingOver?'action.hover':'background.paper'}} aria-busy={loading}>
-        {loading&&<CircularProgress size={20}/>}
-        {!loading&&!rows.length&&<Typography color="text.secondary" variant="body2" sx={{p:1}}>{t.empty}</Typography>}
-        {rows.map((row,index)=><TargetCard key={row.id} row={row} index={index} disabled={locked||loading||loadError} onMove={move} label={`${row.title} ${excluded?t.included:t.excluded}`} changed={Boolean(changes[row.id])}>
-         <Box sx={{flex:1,minWidth:0}}><Stack direction="row" alignItems="center" gap={1}><Typography fontWeight={700} variant="body2">{row.title}</Typography>{changes[row.id]&&<Chip size="small" label={excluded?t.excluded:t.included}/>}</Stack><Typography variant="body2" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{(languageCode==='ko'?row.nameKo:languageCode==='vi'?row.nameVi:row.subtitle)||row.subtitle}{row.reference?' · '+row.reference:''}</Typography></Box>{excluded?<ArrowBackIcon fontSize="small"/>:<ArrowForwardIcon fontSize="small"/>}
-        </TargetCard>)}
-       {provided.placeholder}</Box>}</Droppable>
-       <ListPagination languageCode={languageCode} onPrevious={()=>setPages(p=>p.map((n,i)=>i===index?n-1:n))} onNext={()=>setPages(p=>p.map((n,i)=>i===index?n+1:n))} previousDisabled={locked||loading||pages[index]===0} nextDisabled={locked||loading||!lists[index].hasMore} previousLabel={t.previous} nextLabel={t.next}><Typography variant="caption">{pages[index]+1}</Typography></ListPagination>
-      </TargetPanel>;
-     })}
-    </Box></DragDropContext>
+    <TargetSelectionPanels languageCode={languageCode} disabled={locked||loadError} loading={loading} onMove={move} onDragEnd={dragEnd} isChanged={row=>Boolean(changes[row.id])} onPageChange={(excluded,page)=>setPages(current=>current.map((value,index)=>index===Number(excluded)?page:value))} groups={[false,true].map((excluded,index)=>({excluded,page:pages[index],hasMore:lists[index].hasMore,rows:[...(lists[index].rows||[]).filter(row=>!changes[row.id]),...Object.values(changes).filter(row=>row.excluded===excluded&&(!search||[row.title,row.subtitle,row.nameKo,row.nameVi,row.reference].join(' ').toLowerCase().includes(search.toLowerCase())))].map(row=>({...row,displaySubtitle:[(languageCode==='ko'?row.nameKo:languageCode==='vi'?row.nameVi:row.subtitle)||row.subtitle,row.reference].filter(Boolean).join(' / ')}))}))}/>
 
 
    </Stack></DialogContent>

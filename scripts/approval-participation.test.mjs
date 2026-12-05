@@ -47,7 +47,7 @@ test('support staff keep employment, payroll history and viewing identity while 
   await saveApprovalParticipation(db,org,s.people.admin.id,{changes:[{id:supporter.id,revision:1,excluded:false}]});
   assert.equal((await readApprovalParticipation(db,org)).employees.find(p=>p.id===supporter.id).excluded,false);
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'EXPENSE',operation:'CREATE',settings:{...config,revision:0,drafterScope:{role:'ALL',gradeId:null}}}]);
-  const request=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:crypto.randomUUID(),approvalSelection:{step1EmployeeId:supporter.id},items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXPENSE'}}]}));
+  const request=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{evidenceFiles:[s.expenseEvidence],remark:'Fixture expense',partnerOrgId:s.vendor.id,automaticRequestDate:true,scheduledPaymentDate:'2026-12-06',clientKey:crypto.randomUUID(),approvalSelection:{step1EmployeeId:supporter.id},items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXPENSE'}}]}));
   await saveApprovalParticipation(db,org,s.people.admin.id,{changes:[{id:supporter.id,revision:2,excluded:true}]});
   assert.equal((await approvalState(db,org,request.id,supporter.id)).canApprove,false);
   await assert.rejects(approveExpense(db,org,supporter.id,request.id,1),/APPROVER|APPROVAL/);
