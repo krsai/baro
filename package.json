@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:expense-evidence-deletion": "node scripts/expense-evidence-deletion-browser.test.mjs",
     "check:financial-presentation": "node --test scripts/financial-presentation-policy.test.mjs",
     "test:linked-ledger-evidence": "npm --prefix backend run build && node --test scripts/linked-ledger-evidence.test.mjs scripts/general-invoice.test.mjs scripts/evidence-attachments.test.mjs && node scripts/linked-ledger-evidence-browser.test.mjs",
     "test:invoice-receivables": "npm --prefix backend run build && node --test scripts/invoice-bank-receivables.test.mjs && node scripts/invoice-receivables-browser.test.mjs",
