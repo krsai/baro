@@ -76,7 +76,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  };
  const stageIncluded=stage=>terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
  const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
-  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{required:stageIncluded(stage),placeholder:stageIncluded(stage)?'':t.scopeExcluded}}
+  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{required:stageIncluded(stage),placeholder:stageIncluded(stage)?t.selectPartner:t.scopeExcluded}}
    options={partnerOptions} isOptionEqualToValue={(a,b)=>a.id===b.id}
    value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
    getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name||''}

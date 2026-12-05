@@ -102,6 +102,8 @@ try{
    assert.equal(await form.locator('[data-stage-partner=pickup] input').inputValue(),'');
    assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').inputValue(),'');
    assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('required'),'');
+   assert.equal(await form.locator('[data-stage-partner=pickup] input').getAttribute('placeholder'),t.selectPartner);
+   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('placeholder'),t.selectPartner);
    assert.equal(await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).isDisabled(),true,'opening blank required selectors does not mutate a draft');
    assert.equal(await form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first().inputValue(),'Incheon (KRINC) - Green Port');
    await form.getByRole('combobox',{name:'Incoterms',exact:true}).click();await page.getByRole('option',{name:'FOB',exact:true}).click();

@@ -26,6 +26,7 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.getByRole('dialog');
+  assert.equal(t.ar,'Debit Note');assert.equal(t.ap,'Credit Note');assert.match(await dialog.locator('.MuiDialogTitle-root').innerText(),/Debit Note \/ Credit Note/);assert.doesNotMatch(await dialog.locator('.MuiDialogTitle-root').innerText(),/AR\/AP/);
   const addEntry={ko:'등록 건 추가',en:'Add Entry',vi:'Thêm Hồ Sơ'}[lang];
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(await dialog.getByRole('button',{name:addEntry,exact:true}).count(),0);
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).evaluate(node=>Boolean(node.closest('.MuiDialogTitle-root'))),true,'save stays in the title like expense entry');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);

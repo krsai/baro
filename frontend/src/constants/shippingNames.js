@@ -5,3 +5,6 @@ export const shippingNames={
  en:{transport:'Transport',request:'Shipping Request',details:'Shipment Details'},
  vi:{transport:'Vận chuyển',request:'Yêu cầu vận chuyển',details:'Chi tiết vận chuyển'},
 };
+
+// Display names only; existing SALES/PURCHASE source IDs and links stay intact.
+export const shippingNoteNames={debit:'Debit Note',credit:'Credit Note',title:'Debit Note / Credit Note'};

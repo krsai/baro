@@ -1,4 +1,4 @@
-import {shippingNames} from './shippingNames.js';
+import {shippingNames,shippingNoteNames} from './shippingNames.js';
 export const shippingOperationText={
  ko:{title:shippingNames.ko.details,overview:"운송 정보",schedule:'담당·운송 일정',assignee:"운송 담당자",vessel:'선박명',voyage:'항차',flight:'항공편',flightNumber:'편명',etd:'출발 예정일',eta:'도착 예정일',customer:'고객',route:'운송 구간',cargo:'화물',parties:'운송 당사자',shipper:'SHPR',consignee:'CNEE',notify:'NOTIFY',request:'의뢰 내용',received:'접수 내용',documents:'연결 서류',progress:'진행',charges:'금액 초안',save:'저장',retry:'같은 요청 재시도',failed:'저장하지 못했습니다. 입력과 현재 버전을 확인하세요.',conflict:'다른 화면에서 변경되었습니다. 입력을 보존했습니다. 최신 자료를 확인하세요.',saved:'저장했습니다.',close:'닫기'},
  en:{title:shippingNames.en.details,overview:"Shipment Information",schedule:'Assignment & Schedule',assignee:"Shipment Assignee",vessel:'Vessel',voyage:'Voyage',flight:'Flight',flightNumber:'Flight Number',etd:'Estimated Departure',eta:'Estimated Arrival',customer:'Customer',route:'Route',cargo:'Cargo',parties:'Transport Parties',shipper:'SHPR',consignee:'CNEE',notify:'NOTIFY',request:'View Request',received:'Received Information',documents:'Linked Documents',progress:'Progress',charges:'Charge Drafts',save:'Save',retry:'Retry Same Request',failed:'Could not save. Check the input and current version.',conflict:'Changed in another screen. Your input is preserved. Review the latest record.',saved:'Saved.',close:'Close'},
@@ -7,6 +7,9 @@ export const shippingOperationText={
 Object.assign(shippingOperationText.ko,{scopeExcluded:'업무 범위 제외'});
 Object.assign(shippingOperationText.en,{scopeExcluded:'Outside service scope'});
 Object.assign(shippingOperationText.vi,{scopeExcluded:'Ngoài phạm vi công việc'});
+Object.assign(shippingOperationText.ko,{selectPartner:'파트너 선택'});
+Object.assign(shippingOperationText.en,{selectPartner:'Select Partner'});
+Object.assign(shippingOperationText.vi,{selectPartner:'Chọn đối tác'});
 Object.assign(shippingOperationText.ko,{partnerRequired:'업무 범위에 포함된 모든 작업의 수행 업체를 선택해 주세요.'});
 Object.assign(shippingOperationText.en,{partnerRequired:'Select a performing company for every task in the service scope.'});
 Object.assign(shippingOperationText.vi,{partnerRequired:'Chọn đơn vị thực hiện cho tất cả công việc trong phạm vi.'});
@@ -28,9 +31,9 @@ Object.assign(shippingOperationText.ko,{viewSr:"운송의뢰 보기",srUnavailab
 Object.assign(shippingOperationText.en,{viewSr:"View Shipping Request",srUnavailable:'No Saved SR Original Is Available.'});
 Object.assign(shippingOperationText.vi,{viewSr:"Xem yêu cầu vận chuyển",srUnavailable:'Không Có Bản Gốc SR Đã Lưu.'});
 
-Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송상세로 돌아가기",arAp:'AR/AP 입력',terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
-Object.assign(shippingOperationText.en,{detail:shippingNames.en.details,returnDetail:"Back to Shipment Details",arAp:'AR/AP Entry',terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
-Object.assign(shippingOperationText.vi,{detail:shippingNames.vi.details,returnDetail:"Quay lại chi tiết vận chuyển",arAp:'Nhập AR/AP',terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
+Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송상세로 돌아가기",arAp:shippingNoteNames.title,terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
+Object.assign(shippingOperationText.en,{detail:shippingNames.en.details,returnDetail:"Back to Shipment Details",arAp:shippingNoteNames.title,terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
+Object.assign(shippingOperationText.vi,{detail:shippingNames.vi.details,returnDetail:"Quay lại chi tiết vận chuyển",arAp:shippingNoteNames.title,terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
 
 Object.assign(shippingOperationText.ko,{"refresh":"최신 자료 확인","review":"최신 자료를 불러왔습니다. 유지된 입력을 확인한 뒤 저장하세요."});
 
