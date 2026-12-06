@@ -19,9 +19,9 @@ export const invoiceDocumentCss = `
 .invoice-sheet .invoice-party-title{grid-column:1/-1;margin:0;padding:0 0 10px;font-size:15px;line-height:1.4;color:#182b3d;font-weight:700;letter-spacing:.4px}
 .invoice-sheet .invoice-cell{display:flex;flex-direction:column;min-width:0;gap:2px}
 .invoice-sheet .invoice-cell-label{font-size:11px;line-height:1.4;color:#667085;overflow-wrap:anywhere}
-.invoice-sheet .invoice-cell-value{display:block;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;padding:3px 0;border-bottom:1px solid #e7ecf2;min-height:24px}
-.invoice-sheet .invoice-cell-value .MuiInputBase-root{padding:0;font:inherit;width:100%}
-.invoice-sheet .invoice-cell-value input,.invoice-sheet .invoice-cell-value textarea{padding:0!important;font:inherit}
+.invoice-sheet .invoice-cell:not([data-invoice-appearance="form"]) .invoice-cell-value{display:block;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;padding:3px 0;border-bottom:1px solid #e7ecf2;min-height:24px}
+.invoice-sheet .invoice-cell:not([data-invoice-appearance="form"]) .invoice-cell-value .MuiInputBase-root{padding:0;font:inherit;width:100%}
+.invoice-sheet .invoice-cell:not([data-invoice-appearance="form"]) .invoice-cell-value input,.invoice-sheet .invoice-cell:not([data-invoice-appearance="form"]) .invoice-cell-value textarea{padding:0!important;font:inherit}
 .invoice-sheet table{width:100%;border-collapse:collapse;table-layout:fixed;font:inherit}
 .invoice-sheet th,.invoice-sheet td{border:0;border-bottom:1px solid #e7ecf2;padding:8px 12px;vertical-align:middle;overflow-wrap:anywhere}
 .invoice-sheet th{background:#f7f9fc;color:#667085;font-weight:600;font-size:12px;text-align:left}

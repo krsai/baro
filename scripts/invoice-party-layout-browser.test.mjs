@@ -17,6 +17,9 @@ try{
   await page.goto('http://127.0.0.1:43523/'+path.basename(file)+'?lang='+lang+'&theme='+theme+'&mode='+mode);
   const supplier=page.locator('input[value="Saved Supplier"]'),buyer=page.locator('input[value="Saved Buyer"]');await supplier.waitFor();
   const a=await supplier.boundingBox(),b=await buyer.boundingBox();assert.ok(a.x<b.x);assert.ok(Math.abs(a.y-b.y)<1);
+  const inset=await supplier.evaluate(node=>{const style=getComputedStyle(node),value=getComputedStyle(node.closest('.invoice-cell-value'));return {left:parseFloat(style.paddingLeft),right:parseFloat(style.paddingRight),bottom:value.borderBottomWidth};});
+  if(mode==='edit'){assert.ok(inset.left>=10&&inset.right>=10,JSON.stringify({lang,theme,inset}));assert.equal(inset.bottom,'0px');}
+  else assert.equal(inset.left,0);
   await page.setViewportSize({width:390,height:844});const c=await supplier.boundingBox(),d=await buyer.boundingBox();assert.ok(c.y<d.y);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   if(mode==='edit'){await supplier.fill('Changed Supplier');await buyer.fill('Changed Buyer');assert.deepEqual(await page.evaluate(()=>[window.currentFields.seller.name,window.currentFields.buyer.name]),['Changed Supplier','Changed Buyer']);}
   else assert.ok(await page.locator('input,textarea').evaluateAll(nodes=>nodes.every(n=>n.readOnly)));
