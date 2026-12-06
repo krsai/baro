@@ -14,3 +14,9 @@ export function shippingChargeTotals(rows){
  const totals=new Map();for(const row of rows.flatMap(group=>group.entryLines?.length?group.entryLines.map(line=>({...line,direction:group.direction,currencyCode:line.currencyCode||group.currencyCode})):[group])){if(!['PURCHASE','SALES'].includes(row.direction))throw new Error('INVALID_CHARGE_DIRECTION');const total=totals.get(row.currencyCode)||{PURCHASE:0n,SALES:0n};total[row.direction]+=units(row.amount);totals.set(row.currencyCode,total);}
  return [...totals].map(([currencyCode,total])=>({currencyCode,purchase:decimal(total.PURCHASE),sales:decimal(total.SALES),difference:decimal(total.SALES-total.PURCHASE)}));
 }
+
+export function shippingChargeVat(row){
+ const rate=String(row.vatRate??'0');if(!/^\d{1,3}(\.\d{1,2})?$/.test(rate)||Number(rate)>100)return '0.0000';
+ const step=row.currencyCode==='USD'?100n:10000n;return decimal(((units(row.amount)*units(rate)+500000n*step)/(1000000n*step))*step);
+}
+export function shippingChargeGross(row){return decimal(units(row.amount)+units(row.vatAmount??shippingChargeVat(row)));}

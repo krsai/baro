@@ -13,8 +13,8 @@ export const shippingNoteNames={
  vi:{debit:'Doanh Thu',credit:'Chi Phí',title:'Quyết Toán Vận Chuyển',number:'Số Quyết Toán',bill:'BL Áp Dụng',whole:'Toàn Bộ Lô Hàng',pending:'Cấp Khi Lưu',newSales:'Thêm Doanh Thu',newPurchase:'Thêm Chi Phí',party:'Đối Tác Quyết Toán'},
 };
 export const shippingSettlementText={
- ko:{save:'정산 저장',select:'정산서 번호',new:'새 정산서',issue:'정산서 발행',retryIssue:'같은 발행 재시도',statement:'정산서',issued:'발행 완료',print:'출력 / PDF',remark:'리마크',code:'정산 코드'},
- en:{save:'Save Settlement',select:'Statement Number',new:'New Statement',issue:'Issue Statement',retryIssue:'Retry Same Issue',statement:'Settlement Statement',issued:'Issued',print:'Print / PDF',remark:'Remarks',code:'Accounting Code'},
+ ko:{save:'청구서 저장',select:'청구서 번호',new:'새 청구서',issue:'청구서 발행',retryIssue:'같은 발행 재시도',statement:'청구서',issued:'발행 완료',print:'출력 / PDF',remark:'리마크',code:'회계 코드'},
+ en:{save:'Save Settlement',select:'Invoice Number',new:'New Invoice',issue:'Issue Invoice',retryIssue:'Retry Same Issue',statement:'Settlement Invoice',issued:'Issued',print:'Print / PDF',remark:'Remarks',code:'Accounting Code'},
  vi:{save:'Lưu Quyết Toán',select:'Số Bảng Quyết Toán',new:'Bảng Quyết Toán Mới',issue:'Phát Hành Bảng Quyết Toán',retryIssue:'Thử Lại Phát Hành',statement:'Bảng Quyết Toán',issued:'Đã Phát Hành',print:'In / PDF',remark:'Ghi Chú',code:'Mã Kế Toán'},
 };
 export const shippingInvoiceActionText={

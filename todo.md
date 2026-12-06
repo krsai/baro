@@ -328,9 +328,7 @@
 
 - [ ] 운송 명칭 운영 반영·사용자 인수: 사이드바는 운송 / Transport / Vận chuyển, 목록 제목·탭은 해당 명칭의 공통 목록 규칙으로 표시되는지 확인한다. 개별 SR은 운송의뢰 / Shipping Request / Yêu cầu vận chuyển, 종합 상세는 운송상세 / Shipment Details / Chi tiết vận chuyển로 구분한다. 실제 BL·AWB·Waybill 서류 명칭과 저장된 원문은 유지하며 신규 migration은 없다.
 
-- [ ] ?? ?? ?? ?? ?? ?? ??/??: ?? catalogue ? ???? ?? ?? ?? provisioning? ????. ????? ?? ? ??/?? ??/?? ????? ?? ?? ?? ??. ??? ???????? ?? ?? ??? ?? ??? ?????. ?? ?? ?? fixture? INVALID_CASH_SCHEDULE_DATE ? ?? ????? ?? ? ?? ??? ??? ?? ??? ????.
 
-- [ ] ?? ?? ?? ?? ?? ?? ?? ??/??: ??/? ??? 640px ?? ??? ????. ? ?? ??????? ????/?/?????? `lookup-height-browser.test.mjs` ??. ?? compact-lookup ??? DUP ?? ? Tab ???? ??? ?? ??? ????. ?? ?? ??? ?????.
 
 - [ ] 자재 관리 개념·명칭·등록 흐름 개선은 사용자와 재논의 후 진행한다. 현재의 ‘SYSTEM 자재 코드(분류) → 자재 마스터(소유자·타입·단위) → 실제 재고(색상·수량)’ 구분과 ‘소유자 → 타입 → 색상 안내 → 단위’ 폼에도 개선 여지가 있으며 최종 확정안으로 취급하지 않는다. 마스터/품목 용어와 단계 수, 색상 입력 시점·필수 조건, 목록·등록 화면 구성을 함께 상의한다. 색상별 마스터 선등록을 요구하지 않는 사용자 의도를 유지하며, 후속 개념·구조·명칭 변경을 임의로 확정하지 않는다. 현재 폼 수정의 운영 반영·사용자 인수는 미확인이다.
 
@@ -345,3 +343,6 @@
 - [ ] Linked transaction evidence: user acceptance remains. Frontend/backend Railway deployment 574a0527 SUCCESS; both builds, 16 DB/security tests and ko/en/vi desktop/mobile evidence browser regression passed. Bank ledger evidence review merges direct files with actual linked approved expense sources, deduplicates paths/NAS IDs while retaining origins, and treats issued app invoices as evidence without mandatory uploads. Verify expense-payment files and invoice-receipt original/PDF navigation in the real account. No source/attachment/snapshot writes or migration.
 
 - [ ] Legacy evidence layout browser fixture: scripts/expense-evidence-layout-browser.test.mjs currently expects retired per-line file input and fails at button[title="MJ-001"]. Align it with current document-level evidence; do not restore legacy line evidence writes. New linked-ledger-evidence browser regression covers document review and inherited evidence.
+
+
+- [ ] Deploy and accept shipping invoice controls, editable invoice date and country-based VAT. Browser language/theme/keyboard/touch checks remain pending; no migration required.
