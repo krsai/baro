@@ -12,3 +12,8 @@ export const shippingNoteNames={
  en:{debit:'Sales',credit:'Purchases',title:'Shipment Settlement',number:'Settlement Number',bill:'Target BL',whole:'Whole Shipment',pending:'Assigned On Save',newSales:'New Sale',newPurchase:'New Purchase',party:'Settlement Party'},
  vi:{debit:'Doanh Thu',credit:'Chi Phí',title:'Quyết Toán Vận Chuyển',number:'Số Quyết Toán',bill:'BL Áp Dụng',whole:'Toàn Bộ Lô Hàng',pending:'Cấp Khi Lưu',newSales:'Thêm Doanh Thu',newPurchase:'Thêm Chi Phí',party:'Đối Tác Quyết Toán'},
 };
+export const shippingSettlementText={
+ ko:{save:'정산 저장',select:'정산서 번호',new:'신규 정산서',issue:'정산서 발행',retryIssue:'같은 발행 재시도',statement:'정산서',issued:'발행 완료',print:'출력 / PDF'},
+ en:{save:'Save Settlement',select:'Statement Number',new:'New Statement',issue:'Issue Statement',retryIssue:'Retry Same Issue',statement:'Settlement Statement',issued:'Issued',print:'Print / PDF'},
+ vi:{save:'Lưu Quyết Toán',select:'Số Bảng Quyết Toán',new:'Bảng Quyết Toán Mới',issue:'Phát Hành Bảng Quyết Toán',retryIssue:'Thử Lại Phát Hành',statement:'Bảng Quyết Toán',issued:'Đã Phát Hành',print:'In / PDF'},
+};
