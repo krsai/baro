@@ -194,7 +194,9 @@ export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:s
   const quantityUnit=input.quantityUnit===undefined?old?.quantityUnit||null:input.quantityUnit===null||input.quantityUnit===''?null:input.quantityUnit;
   if(quantityUnit!==null&&(typeof quantityUnit!=='string'||quantityUnit.length>80))fail('SHIPPING_INVALID');
   const evidenceFiles=input.evidenceFiles===undefined?old?.evidenceFiles||null:normalizeDocumentEvidence(input.evidenceFiles,old?.evidenceFiles||[]);
-  await validateAttachmentEvidence(tx,orgId,evidenceFiles||[],'EXPENSE');
+  // Operational settlement drafts may precede evidence. Validate any supplied
+  // files here; the native expense request still requires evidence on submission.
+  if(evidenceFiles?.length)await validateAttachmentEvidence(tx,orgId,evidenceFiles,'EXPENSE');
   if(input.direction==='SALES'&&(evidenceFiles||[]).some((file:any)=>file.sourceId))fail('SHIPPING_INVALID');
   const quantity=Object.hasOwn(input,'quantity')?input.quantity:old?.quantity??null,unitPrice=Object.hasOwn(input,'unitPrice')?input.unitPrice:old?.unitPrice??null;
   if(billId!==null&&(typeof billId!=='string'||billId.length>100)||!['MANUAL','ADDITIONAL'].includes(sourceKind))fail('SHIPPING_INVALID');

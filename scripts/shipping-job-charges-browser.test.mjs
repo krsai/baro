@@ -32,7 +32,13 @@ try{
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).evaluate(node=>Boolean(node.closest('.MuiDialogTitle-root'))),true,'save stays in the title like expense entry');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
   for(const [direction,tab] of [['SALES',t.ar],['PURCHASE',t.ap]]){
    await dialog.getByRole('tab',{name:tab,exact:true}).click();
-   const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.ok((await editor.locator('[data-document-party-name]').boundingBox()).width<=216);assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).inputValue(),'JOB-000002');
+   const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.ok((await editor.locator('[data-document-party-name]').boundingBox()).width<=216);assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).count(),0,'shipment is already in the title');
+   const header=editor.locator('[data-testid="document-entry-fields"]');
+   assert.deepEqual(await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(node=>node.dataset.entryField)),['date','number','payee','reference']);
+   const dimensions=await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
+   assert.ok(dimensions[1].width<=180);assert.ok(dimensions[2].width<=328);assert.ok(dimensions[3].width<=240);
+   if(width===1440){assert.ok(dimensions.every(r=>Math.abs(r.y-dimensions[0].y)<2),'all header fields align on one row');assert.ok(dimensions.every(r=>Math.abs(r.height-dimensions[0].height)<2),'all header fields have one height');}
+   assert.ok(await editor.locator('[data-settlement-bill]').innerText(),'whole shipment default is visible');
    assert.equal(await editor.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]\s*\d+$/).count(),0,'item tables have no count banner');
    const target=editor.locator('[data-settlement-bill]').getByRole('combobox');await target.focus();await target.press('Enter');await page.getByRole('option',{name:direction==='SALES'?'Master \u00b7 MBL-001':'House \u00b7 HBL-001',exact:true}).click();
    const party=editor.getByRole('textbox',{name:t.party,exact:true});await party.fill('PARTY-A');await party.press('Tab');
@@ -50,19 +56,28 @@ try{
    await dialog.getByRole('button',{name:t.save,exact:true}).click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
    await page.waitForFunction(()=>document.querySelector('.MuiDialogTitle-root [data-page-primary]')?.disabled).catch(async error=>{console.error(JSON.stringify({writes,body:await page.locator('body').innerText()}));throw error;});
-   await page.waitForFunction(()=>document.querySelector('[name=description]')?.value==='');
+   await page.waitForFunction(value=>document.querySelector('[name=description]')?.value===value,direction==='SALES'?'Ocean Freight':'Trucking');
    const numberButton=dialog.getByRole('button',{name:direction==='SALES'?'ST-000001':'ST-000002',exact:true});await numberButton.focus();await numberButton.press('Enter');
-   await dialog.locator('[data-add-charge-group]')[width===390?'tap':'click']();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).isDisabled(),true);
+   await dialog.locator('[data-add-settlement]')[width===390?'tap':'click']();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).isDisabled(),true);
    await numberButton[width===390?'tap':'click']();
    const label=direction==='SALES'?{ko:'청구서 작성',en:'Create Invoice',vi:'Lập Hóa Đơn'}[lang]:{ko:'비용신청 작성',en:'Create Expense Request',vi:'Lập Đề Nghị Chi Phí'}[lang];
    await dialog.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(prefix=>window.openedPath?.startsWith(prefix),direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId=');assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
   }
-  await dialog.locator('[data-add-charge-group]')[width===390?'tap':'click']();
+  await dialog.locator('[data-add-settlement]')[width===390?'tap':'click']();
   const newEditor=dialog.locator('[data-shipping-job-charge-editor]');await newEditor.locator('[data-settlement-bill]').getByRole('combobox').click();await page.getByRole('option',{name:'House \u00b7 HBL-001',exact:true}).click();const secondParty=newEditor.getByRole('textbox',{name:t.party,exact:true});await secondParty.fill('PARTY-B');await secondParty.press('Tab');
-  await newEditor.locator('[name=description]').fill('Overseas Partner');await newEditor.locator('[name=unitPrice]').fill('7');await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[name=description]')?.value==='');
+  await newEditor.locator('[name=description]').fill('Overseas Partner');await newEditor.locator('[name=unitPrice]').fill('7');await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('.MuiDialogTitle-root [data-page-primary]')?.disabled);assert.equal(await newEditor.locator('[name=description]').inputValue(),'Overseas Partner');
   assert.equal(writes[0].targetBillId,'master-0001');assert.equal(writes[2].targetBillId,'house-0001');assert.equal(writes[3].targetBillId,'house-0001');assert.match(await dialog.locator('[data-shipping-charges="shipment"]').innerText(),/ST-000002/);assert.equal(writes[3].partyId,12);assert.notEqual(writes[2].id,writes[3].id);assert.equal(rows.filter(row=>row.direction==='PURCHASE').length,2);assert.match(await dialog.locator('[data-shipping-charges="shipment"]').innerText(),/Partner A/);assert.match(await dialog.locator('[data-shipping-charges="shipment"]').innerText(),/Partner B/);
   assert.equal(writes[0].partyId,11);assert.equal(writes[2].partyId,11);
   assert.deepEqual(writes[0],writes[1]);assert.deepEqual(writes[2].entryLines.map(row=>row.currencyCode),['USD','VND']);assert.equal(writes[2].direction,'PURCHASE');assert.equal(writes[2].entryLines.length,2);assert.equal(writes[2].amount,'25.0000');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await dialog.getByRole('tab',{name:t.ar,exact:true}).click();await dialog.locator('[data-add-settlement]')[width===390?'tap':'click']();
+  const saleEditor=dialog.locator('[data-shipping-job-charge-editor]');const saleParty=saleEditor.getByRole('textbox',{name:t.party,exact:true});await saleParty.fill('PARTY-B');await saleParty.press('Tab');
+  await saleEditor.locator('[name=description]').fill('Customer B Freight');await saleEditor.locator('[name=unitPrice]').fill('9');await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('.MuiDialogTitle-root [data-page-primary]')?.disabled);
+  assert.equal(rows.filter(row=>row.direction==='SALES').length,2);assert.equal(rows.filter(row=>row.direction==='PURCHASE').length,2);
+  await page.reload({waitUntil:'domcontentloaded'});
+  for(const [tab,number,description,partyCode] of [[t.ar,'ST-000001','Ocean Freight','PARTY-A'],[t.ar,'ST-000004','Customer B Freight','PARTY-B'],[t.ap,'ST-000002','Trucking','PARTY-A'],[t.ap,'ST-000003','Overseas Partner','PARTY-B']]){
+   await dialog.getByRole('tab',{name:tab,exact:true}).click();const open=dialog.getByRole('button',{name:number,exact:true});await open[width===390?'tap':'click']();
+   const editor=dialog.locator('[data-shipping-job-charge-editor]');assert.equal(await editor.locator('[name=description]').inputValue(),description);assert.equal(await editor.getByRole('textbox',{name:t.party,exact:true}).inputValue(),partyCode);
+  }
   console.log('PASS settlement BL, number, keyboard/touch, exact retry and financial navigation',lang,width,theme);await page.close();
  }
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}

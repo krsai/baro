@@ -106,6 +106,19 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   const beforeRollout={id:randomUUID(),direction:'PURCHASE',partyId:s.vendor.id,billId:null,description:'Before rollout',evidenceFiles:[s.expenseEvidence],currencyCode:'USD',quantity:'1',unitPrice:'1',amount:'1'};
   await db.$executeRawUnsafe('INSERT INTO "ShippingChargeDraft"(id,"orgId","jobId",direction,description,"currencyCode",amount,quantity,"unitPrice","partyId","createdByEmployeeId","updatedByEmployeeId","evidenceFiles") VALUES($1,$2,$3,$4,$5,$6,1,1,1,$7,$8,$8,$9::jsonb)',beforeRollout.id,org,job.id,beforeRollout.direction,beforeRollout.description,beforeRollout.currencyCode,s.vendor.id,actor,JSON.stringify(beforeRollout.evidenceFiles));
   assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,beforeRollout),{id:beforeRollout.id,version:1,settlementNumber:null});
+  // Real draft persistence: both directions, two actual parties, no evidence yet.
+  const draftSettlements=[];
+  for(const direction of ['SALES','PURCHASE'])for(const partyId of [s.vendor.id,secondParty.id]){
+   const input={...beforeRollout,id:randomUUID(),direction,partyId,targetBillId:house.id,evidenceFiles:[]};
+   const saved=await saveShippingCharge(db,org,actor,job.id,input);draftSettlements.push({...input,...saved});
+   assert.ok(saved.settlementNumber);assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,input),saved);
+   const source=await shippingChargeSource(db,org,actor,input.id);assert.equal(source.partyId,partyId);assert.deepEqual(source.evidenceFiles,[]);
+  }
+  const persisted=(await shippingCharges(db,org,actor,job.id)).rows.filter(row=>draftSettlements.some(draft=>draft.id===row.id));
+  assert.equal(persisted.length,4);assert.equal(new Set(persisted.map(row=>row.settlementNumber)).size,4);
+  for(const direction of ['SALES','PURCHASE'])assert.deepEqual(persisted.filter(row=>row.direction===direction).map(row=>row.partyId).sort((a,b)=>a-b),[s.vendor.id,secondParty.id].sort((a,b)=>a-b));
+  const noEvidencePurchase=draftSettlements.find(row=>row.direction==='PURCHASE'&&row.partyId===s.vendor.id);
+  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{...expenseBody,clientKey:randomUUID(),shippingChargeId:noEvidencePurchase.id,evidenceFiles:[]})),/LEDGER_FILE_REQUIRED/);
   const settlementSql=readFileSync('backend/prisma/migrations/20261206040000_shipping_settlements/migration.sql','utf8');await f.pg.exec(settlementSql);await f.pg.exec(settlementSql);
   await db.employee.update({where:{id:actor},data:{status:'SUSPENDED'}});await assert.rejects(shippingChargeSource(db,org,actor,ar.id),/ACTIVE_EMPLOYEE_REQUIRED/);
  }finally{await f.close();}
