@@ -17,7 +17,7 @@ import {usePageDialogs} from './PageDialogProvider';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {shippingOperationText} from '../constants/shippingOperations';
 
-export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false}){
+export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false}){
  const flow=billWorkflowText[languageCode]||billWorkflowText.en;
  const labels=shippingOperationText[languageCode]||shippingOperationText.en,t=job.mode==='AIR'&&job.service!=='EXPRESS'?Object.fromEntries(Object.entries(labels).map(([key,value])=>[key,value.replaceAll('MBL','MAWB').replaceAll('HBL','HAWB').replaceAll('mBL','MAWB').replaceAll('hBL','HAWB').replaceAll('B/L','AWB')])):labels,dialogs=usePageDialogs();
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
@@ -51,13 +51,13 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  </Stack>;
  return <Stack spacing={1.5} data-shipping-work-documents>
   {toolbar&&<Box data-shipping-work-actions sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:`repeat(${hasBills?5:3},minmax(0,1fr))`},gap:1}}>
-   <Button type="button" variant={!panel?'contained':'outlined'} disabled={blocked} aria-current={!panel?'page':undefined} onClick={returnDetail}>{t.detail}</Button>
-   {hasBills&&['MASTER','HOUSE'].map(kind=><SplitActionTab key={kind} data-bl-tab={kind} selected={panel===kind} disabled={blocked} controls={`shipping-${job.id}-${kind}`} onClick={()=>selectPanel(kind)} addLabel={kind==='MASTER'?flow.addMaster:flow.addHouse} onAdd={canEdit&&!draftKinds.length?()=>setCreating(kind):undefined}>{job.mode==='AIR'?(kind==='MASTER'?'MAWB':'HAWB'):(kind==='MASTER'?flow.master:flow.house)} ({kind==='MASTER'?masters.length:houses.length})</SplitActionTab>)}
+   <Button type="button" variant={!panel&&!externalView?'contained':'outlined'} disabled={blocked} aria-current={!panel&&!externalView?'page':undefined} onClick={returnDetail}>{t.detail}</Button>
+   {hasBills&&['MASTER','HOUSE'].map(kind=><SplitActionTab key={kind} data-bl-tab={kind} selected={panel===kind&&!externalView} disabled={blocked} controls={`shipping-${job.id}-${kind}`} onClick={()=>selectPanel(kind)} addLabel={kind==='MASTER'?flow.addMaster:flow.addHouse} onAdd={canEdit&&!draftKinds.length?()=>setCreating(kind):undefined}>{job.mode==='AIR'?(kind==='MASTER'?'MAWB':'HAWB'):(kind==='MASTER'?flow.master:flow.house)} ({kind==='MASTER'?masters.length:houses.length})</SplitActionTab>)}
 
    {actions}
   </Box>}
   {error&&!open&&<AppNotice severity="error" action={uncertain?<Button onClick={()=>act({id:pending.current.masterId})}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
-  {!editorKind&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:compact||toolbar?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'},gap:toolbar&&!panel?0:2}}>
+  {!editorKind&&!externalView&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:compact||toolbar?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'},gap:toolbar&&!panel?0:2}}>
    {(!toolbar||panel==='MASTER')&&<Box id={`shipping-${job.id}-MASTER`}><EntityDetailSection title={t.masterSection} actions={canEdit&&!draftKinds.length&&<Stack direction="row" useFlexGap flexWrap="wrap" gap={1}><Button type="button" disabled={blocked} onClick={()=>{setError('');setHouseAfterLink(false);setOpen(true);}}>{t.linkMaster}</Button><Button type="button" disabled={blocked} onClick={()=>setCreating('MASTER')}>{t.newMaster}</Button></Stack>}>{masters.length?masters.map(row=><Box key={row.id}>{entry(row,'MASTER')}<Box sx={{pl:3}}>{houses.filter(house=>house.masterId===row.id).map(house=>entry(house,'HOUSE'))}</Box></Box>):<Typography variant="body2" color="text.secondary">{t.noMaster}</Typography>}</EntityDetailSection></Box>}
    {(!toolbar||panel==='HOUSE')&&<Box id={`shipping-${job.id}-HOUSE`}><EntityDetailSection title={t.houseSection} actions={canEdit&&!draftKinds.length&&<Button type="button" disabled={blocked} onClick={()=>setCreating('HOUSE')}>{t.newHouse}</Button>}>{houses.length?houses.map(row=>entry(row,'HOUSE')):<Typography variant="body2" color="text.secondary">{t.noHouse}</Typography>}</EntityDetailSection></Box>}
   </Box>}

@@ -27,8 +27,8 @@ try{
    return route.fulfill({headers,json:{rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:30000});
-  const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.getByRole('dialog');
-  assert.ok(t.ar);assert.ok(t.ap);assert.doesNotMatch(await dialog.locator('.MuiDialogTitle-root').innerText(),/Debit Note|Credit Note/);assert.doesNotMatch(await dialog.locator('.MuiDialogTitle-root').innerText(),/AR\/AP/);
+  const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
+  assert.ok(t.ar);assert.ok(t.ap);assert.doesNotMatch(await dialog.innerText(),/Debit Note|Credit Note/);assert.doesNotMatch(await dialog.innerText(),/AR\/AP/);
   const pickStatement=async number=>{const picker=dialog.locator('[data-settlement-picker]').getByRole('combobox');await picker.focus();await picker.press('Enter');await page.getByRole('option',{name:new RegExp(number)}).click();};
  const selectCode=async(editor,index=0,code='FRTE')=>{const input=editor.locator('[data-settlement-code]').nth(index).getByRole('textbox');await input.fill(code);await input.press('Tab');};
  const selectBL=async text=>{await dialog.locator('[data-settlement-bill]').getByRole('combobox').click();await page.getByRole('option',{name:text,exact:true}).click();};
@@ -94,7 +94,7 @@ try{
    await dialog.getByRole('tab',{name:tab,exact:true}).click();await selectBL(number==='ST-000001'?'Master \u00b7 MBL-001':'House \u00b7 HBL-001');await pickStatement(number);
    const editor=dialog.locator('[data-shipping-job-charge-editor]');assert.equal(await editor.locator('[name=description]').inputValue(),description);assert.ok(await editor.locator('[data-settlement-code]').first().getByRole('textbox').inputValue());if(number==='ST-000001')assert.match(await editor.locator('[data-settlement-remark] textarea').first().inputValue(),/Settlement/i);assert.equal(await editor.getByRole('textbox',{name:t.party,exact:true}).inputValue(),partyCode);
   }
-  assert.ok((await dialog.boundingBox()).height>=930,'document modal uses available vertical space');
+  assert.ok((await dialog.boundingBox()).height>=360,'document page keeps an available input workspace');
   await dialog.locator('[data-issue-settlement]').click();
   const retryLabel={ko:'\uac19\uc740 \ubc1c\ud589 \uc7ac\uc2dc\ub3c4',en:'Retry Same Issue',vi:'Th\u1eed L\u1ea1i Ph\u00e1t H\u00e0nh'}[lang];
   await dialog.getByRole('button',{name:retryLabel,exact:true}).waitFor();assert.equal(await dialog.locator('[data-settlement-picker]').getByRole('combobox').getAttribute('aria-disabled'),'true');
