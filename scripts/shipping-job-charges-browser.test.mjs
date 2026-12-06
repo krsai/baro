@@ -11,7 +11,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-job-charges-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of (process.env.SETTLEMENT_LANG?[process.env.SETTLEMENT_LANG]:['ko','en','vi']))for(const width of (process.argv.includes('--mobile-only')?[390]:[1440,390]))for(const theme of (process.env.SETTLEMENT_THEME?[process.env.SETTLEMENT_THEME]:['standard','compact'])){
+ for(const lang of (process.env.SETTLEMENT_LANG?[process.env.SETTLEMENT_LANG]:['ko','en','vi']))for(const width of (process.env.SETTLEMENT_WIDTH?[Number(process.env.SETTLEMENT_WIDTH)]:process.argv.includes('--mobile-only')?[390]:[1440,390]))for(const theme of (process.env.SETTLEMENT_THEME?[process.env.SETTLEMENT_THEME]:['standard','compact'])){
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[],rows=[];let first=true,firstIssue=true;const issueWrites=[];
   page.setDefaultTimeout(12000);page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});page.on('dialog',dialog=>dialog.dismiss());
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:7,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}});`}));
@@ -34,7 +34,7 @@ try{
  const selectBL=async text=>{await dialog.locator('[data-settlement-bill]').getByRole('combobox').click();await page.getByRole('option',{name:text,exact:true}).click();};
  const addEntry={ko:'등록 건 추가',en:'Add Entry',vi:'Thêm Hồ Sơ'}[lang];
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(await dialog.getByRole('button',{name:addEntry,exact:true}).count(),0);
-  await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).evaluate(node=>Boolean(node.closest('[data-settlement-controls]'))),true,'number and save share the right toolbar');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
+  await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-shipping-invoice-action]').isDisabled(),true,'save a numbered settlement before issuing its invoice');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).evaluate(node=>Boolean(node.closest('[data-settlement-controls]'))),true,'number and save share the right toolbar');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
   for(const [direction,tab] of [['SALES',t.ar],['PURCHASE',t.ap]]){
    await dialog.getByRole('tab',{name:tab,exact:true}).click();
    const editor=dialog.locator('[data-shipping-job-charge-editor]');await editor.waitFor();assert.ok((await editor.locator('[data-document-party-name]').boundingBox()).width<=216);assert.equal(await editor.getByRole('textbox',{name:t.target,exact:true}).count(),0,'shipment is already in the title');
@@ -76,7 +76,7 @@ try{
    const selectedNumber=direction==='SALES'?'ST-000001':'ST-000002';await pickStatement(selectedNumber);
    await dialog.locator('[data-add-settlement]')[width===390?'tap':'click']();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).isDisabled(),true);
    await pickStatement(selectedNumber);
-   const label=direction==='SALES'?{ko:'청구서 작성',en:'Create Invoice',vi:'Lập Hóa Đơn'}[lang]:{ko:'비용신청 작성',en:'Create Expense Request',vi:'Lập Đề Nghị Chi Phí'}[lang];
+   const label=direction==='SALES'?{ko:'\uccad\uad6c\uc11c \ubc1c\ud589',en:'Issue Invoice',vi:'Ph\u00e1t H\u00e0nh H\u00f3a \u0110\u01a1n'}[lang]:{ko:'비용신청 작성',en:'Create Expense Request',vi:'Lập Đề Nghị Chi Phí'}[lang];
    await dialog.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(prefix=>window.openedPath?.startsWith(prefix),direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId=');assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
   }
   await dialog.locator('[data-add-settlement]')[width===390?'tap':'click']();
@@ -103,6 +103,13 @@ try{
   const popupPromise=page.waitForEvent('popup');await dialog.getByRole('button',{name:/PDF/}).click();const printed=await popupPromise;await printed.waitForLoadState('domcontentloaded');assert.match(await printed.locator('body').innerText(),/ST-000003/);assert.match(await printed.locator('body').innerText(),/Partner B/);await printed.close();
   await dialog.getByRole('tab',{name:t.ar,exact:true}).click();await pickStatement('ST-000004');await dialog.locator('[data-issue-settlement]').click();await dialog.locator('[data-settlement-statement]').waitFor();
   await page.reload({waitUntil:'domcontentloaded'});await selectBL('House \u00b7 HBL-001');await pickStatement('ST-000004');await dialog.locator('[data-settlement-statement]').waitFor();assert.match(await dialog.locator('[data-settlement-statement]').innerText(),/Customer B Freight/);assert.equal(issueWrites.length,3);
+  if(lang==='ko'&&width===1440&&theme==='standard'){
+   const row=rows.find(row=>row.direction==='SALES'&&row.settlementNumber==='4'),beforeWrites=writes.length;
+   row.invoiceDraftId='linked-invoice-draft';await page.reload({waitUntil:'domcontentloaded'});await selectBL('House \u00b7 HBL-001');await pickStatement('ST-000004');
+   await page.waitForFunction(()=>{const button=document.querySelector('[data-shipping-invoice-action]');return button&&!button.disabled&&button.textContent.includes('\uc774\uc5b4\uc11c');});assert.match(await dialog.locator('[data-shipping-invoice-action]').innerText(),/\uc774\uc5b4\uc11c/);await dialog.locator('[data-shipping-invoice-action]').click();await page.waitForFunction(()=>window.openedPath==='/invoices/new?revision=linked-invoice-draft');
+   row.invoiceId='linked-issued-invoice';await page.reload({waitUntil:'domcontentloaded'});await selectBL('House \u00b7 HBL-001');await pickStatement('ST-000004');
+   await page.waitForFunction(()=>{const button=document.querySelector('[data-shipping-invoice-action]');return button&&!button.disabled&&button.textContent.includes('\ubcf4\uae30');});assert.match(await dialog.locator('[data-shipping-invoice-action]').innerText(),/\ubcf4\uae30/);await dialog.locator('[data-shipping-invoice-action]').click();await page.waitForFunction(()=>window.openedPath==='/invoices/linked-issued-invoice');assert.equal(writes.length,beforeWrites);
+  }
   console.log('PASS settlement BL, number, keyboard/touch, exact retry and financial navigation',lang,width,theme);await page.close();
  }
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}

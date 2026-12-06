@@ -22,7 +22,7 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',job.id);
   const charge=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight Charge',chargeDate:'2026-11-29',quantityUnit:'kg',evidenceFiles:[s.expenseEvidence],currencyCode:'USD',quantity:'2',unitPrice:'10',amount:'20'};await saveShippingCharge(db,org,actor,job.id,input);return input;};
   const ar=await charge('SALES'),ap=await charge('PURCHASE');
-  const source=await shippingChargeSource(db,org,actor,ar.id);assert.equal(source.jobId,job.id);assert.equal(source.partyId,s.vendor.id);assert.equal(source.invoiceDraftId,null);assert.equal(source.chargeDate,'2026-11-29');assert.equal(source.quantityUnit,'kg');assert.deepEqual(source.evidenceFiles,ar.evidenceFiles);
+  const source=await shippingChargeSource(db,org,actor,ar.id);assert.equal(source.jobId,job.id);assert.equal(source.partyId,s.vendor.id);assert.equal(source.invoiceDraftId,null);assert.match(source.settlementNumber,/^ST-/);assert.equal(source.billNumber,null);assert.equal(source.chargeDate,'2026-11-29');assert.equal(source.quantityUnit,'kg');assert.deepEqual(source.evidenceFiles,ar.evidenceFiles);
   await assert.rejects(shippingChargeSource(db,s.other.id,actor,ar.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   const body={clientKey:randomUUID(),documentKind:'GENERAL',shippingChargeId:ar.id,shippingChargeVersion:1,buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{number:'',date:'2026-11-27',expectedCollectionDate:'2026-12-06',seller:{name:'Seller'},buyer:{name:'Buyer'},shipTo:'',shipmentDate:'',dueDate:'',incoterm:'',paymentTerms:'',bank:'',notes:''},percentages:{},settlements:{},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Freight Charge',unit:'',quantity:'2',unitPrice:'10',vatRate:'0',remark:''}]};
   await assert.rejects(saveInvoiceDraft(db,org,'actor',{...body,shippingChargeVersion:2}),/SHIPPING_CHANGED/);assert.equal(await db.invoiceDraft.count(),0);
@@ -91,7 +91,7 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   const otherBill=await saveJobBill(db,org,actor,anotherJob.id,{id:randomUUID(),kind:'HOUSE',number:'OTHER-HOUSE'});
   await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,id:randomUUID(),targetBillId:otherBill.id}),/SHIPPING_BILL_SCOPE/);
   await db.organizationBankAccount.create({data:{orgId:org,entityId:secondParty.id,currencyId:s.currency.id,bankName:'Bank',accountNumber:'002',accountHolder:'Second Vendor',createdByEmployeeId:actor,updatedByEmployeeId:actor}});
-  const hSource=await shippingChargeSource(db,org,actor,h1.id);
+  const hSource=await shippingChargeSource(db,org,actor,h1.id);assert.equal(hSource.targetBillId,house.id);assert.equal(hSource.billNumber,house.number);
   const hExpense=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{...expenseBody,clientKey:randomUUID(),shippingChargeId:h1.id,partnerOrgId:secondParty.id,evidenceFiles:hSource.evidenceFiles,items:hSource.items.map(item=>({transactionCodeId:s.code.id,currency:item.currencyCode,quantity:item.quantity,unitPrice:item.unitPrice,vatRate:'0',details:{reference:job.number}}))}));
   assert.equal((await shippingChargeSource(db,org,actor,h1.id)).expenseRequestId,hExpense.id);
   await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,version:1,targetBillId:master.id}),/SHIPPING_CHARGE_DOCUMENT_LINKED/);

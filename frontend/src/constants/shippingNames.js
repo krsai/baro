@@ -17,3 +17,8 @@ export const shippingSettlementText={
  en:{save:'Save Settlement',select:'Statement Number',new:'New Statement',issue:'Issue Statement',retryIssue:'Retry Same Issue',statement:'Settlement Statement',issued:'Issued',print:'Print / PDF',remark:'Remarks',code:'Accounting Code'},
  vi:{save:'Lưu Quyết Toán',select:'Số Bảng Quyết Toán',new:'Bảng Quyết Toán Mới',issue:'Phát Hành Bảng Quyết Toán',retryIssue:'Thử Lại Phát Hành',statement:'Bảng Quyết Toán',issued:'Đã Phát Hành',print:'In / PDF',remark:'Ghi Chú',code:'Mã Kế Toán'},
 };
+export const shippingInvoiceActionText={
+ ko:{issue:'청구서 발행',resume:'청구서 이어서 발행',view:'청구서 보기'},
+ en:{issue:'Issue Invoice',resume:'Continue Invoice',view:'View Invoice'},
+ vi:{issue:'Phát Hành Hóa Đơn',resume:'Tiếp Tục Hóa Đơn',view:'Xem Hóa Đơn'},
+};
