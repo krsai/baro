@@ -31,9 +31,9 @@ Object.assign(shippingOperationText.ko,{viewSr:"운송의뢰 보기",srUnavailab
 Object.assign(shippingOperationText.en,{viewSr:"View Shipping Request",srUnavailable:'No Saved SR Original Is Available.'});
 Object.assign(shippingOperationText.vi,{viewSr:"Xem yêu cầu vận chuyển",srUnavailable:'Không Có Bản Gốc SR Đã Lưu.'});
 
-Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송상세로 돌아가기",arAp:shippingNoteNames.title,terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
-Object.assign(shippingOperationText.en,{detail:shippingNames.en.details,returnDetail:"Back to Shipment Details",arAp:shippingNoteNames.title,terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
-Object.assign(shippingOperationText.vi,{detail:shippingNames.vi.details,returnDetail:"Quay lại chi tiết vận chuyển",arAp:shippingNoteNames.title,terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
+Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송상세로 돌아가기",arAp:shippingNoteNames.ko.title,terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
+Object.assign(shippingOperationText.en,{detail:shippingNames.en.details,returnDetail:"Back to Shipment Details",arAp:shippingNoteNames.en.title,terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
+Object.assign(shippingOperationText.vi,{detail:shippingNames.vi.details,returnDetail:"Quay lại chi tiết vận chuyển",arAp:shippingNoteNames.vi.title,terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
 
 Object.assign(shippingOperationText.ko,{"refresh":"최신 자료 확인","review":"최신 자료를 불러왔습니다. 유지된 입력을 확인한 뒤 저장하세요."});
 

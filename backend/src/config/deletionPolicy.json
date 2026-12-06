@@ -44,6 +44,7 @@
     "CustomerSalesPriceList"
   ],
   "delegated": {
+    "ShippingChargeSettlement": "Retained settlement number and BL reference; immutable identity, financial-link and BL scope SQL guards",
     "ExpenseEvidencePublication": "Durable NAS publication queue owned by the expense document; no direct deletion",
     "ExpenseEvidencePublicationEvent": "Immutable NAS publication receipts owned by the expense document",
     "InvoiceCashScheduleEvent": "Immutable settlement date history; detach only during authorized invoice deletion",

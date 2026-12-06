@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {readyEvidence} from './helpers/ready-evidence.mjs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
+const {saveJobBill}=require('../backend/dist/services/freightJobs');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveShippingCharge,shippingCharges}=require('../backend/dist/services/shippingRequests');
 const {shippingChargeSource}=require('../backend/dist/services/shippingChargeDocuments');
@@ -72,6 +73,40 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   assert.deepEqual(mixedExpense.items.map(item=>item.currency),['USD','VND']);
   const currencySql=readFileSync('backend/prisma/migrations/20261206030000_shipping_charge_line_currencies/migration.sql','utf8');await f.pg.exec(currencySql);await f.pg.exec(currencySql);
   await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingChargeDraft" SET amount=30,version=version+1 WHERE id=$1',second.id),/ShippingChargeDraft_entry_fields_check/);
+  // Settlement targets are independent from legacy bill-bound charge ownership.
+  const master=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'SET-MBL'});
+  const house=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'SET-HBL',masterId:master.id});
+  const h1={...second,id:randomUUID(),targetBillId:house.id};
+  const h2={...h1,id:randomUUID(),partyId:s.vendor.id};
+  const h1Saved=await saveShippingCharge(db,org,actor,job.id,h1),h2Saved=await saveShippingCharge(db,org,actor,job.id,h2);
+  assert.ok(h1Saved.settlementNumber);assert.notEqual(h1Saved.settlementNumber,h2Saved.settlementNumber);
+  assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,h1),h1Saved,'same request retains its number and version');
+  const listed=await shippingCharges(db,org,actor,job.id);
+  assert.equal(listed.rows.filter(row=>row.targetBillId===house.id).length,2);
+  assert.ok(listed.bills.some(bill=>bill.id===master.id));
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,id:randomUUID(),targetBillId:randomUUID()}),/SHIPPING_BILL_SCOPE/);
+  const anotherJob=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
+  await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',anotherJob.id);
+  const otherBill=await saveJobBill(db,org,actor,anotherJob.id,{id:randomUUID(),kind:'HOUSE',number:'OTHER-HOUSE'});
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,id:randomUUID(),targetBillId:otherBill.id}),/SHIPPING_BILL_SCOPE/);
+  await db.organizationBankAccount.create({data:{orgId:org,entityId:secondParty.id,currencyId:s.currency.id,bankName:'Bank',accountNumber:'002',accountHolder:'Second Vendor',createdByEmployeeId:actor,updatedByEmployeeId:actor}});
+  const hSource=await shippingChargeSource(db,org,actor,h1.id);
+  const hExpense=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{...expenseBody,clientKey:randomUUID(),shippingChargeId:h1.id,partnerOrgId:secondParty.id,evidenceFiles:hSource.evidenceFiles,items:hSource.items.map(item=>({transactionCodeId:s.code.id,currency:item.currencyCode,quantity:item.quantity,unitPrice:item.unitPrice,vatRate:'0',details:{reference:job.number}}))}));
+  assert.equal((await shippingChargeSource(db,org,actor,h1.id)).expenseRequestId,hExpense.id);
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,version:1,targetBillId:master.id}),/SHIPPING_CHARGE_DOCUMENT_LINKED/);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingChargeSettlement" SET "targetBillId"=$1 WHERE "chargeId"=$2',master.id,h1.id),/SHIPPING_CHARGE_DOCUMENT_LINKED/);
+  await assert.rejects(saveJobBill(db,org,actor,job.id,{version:house.version},house.id,true),/FREIGHT_BILL_HAS_CHARGES/);
+  const changed=await saveShippingCharge(db,org,actor,job.id,{...h2,version:1,targetBillId:master.id});
+  assert.equal(changed.version,2);assert.equal(changed.settlementNumber,h2Saved.settlementNumber);
+  const legacy={...h2,id:randomUUID(),billId:house.id,targetBillId:null};
+  await saveShippingCharge(db,org,actor,job.id,legacy);
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...legacy,version:1,billId:null,targetBillId:house.id}),/SHIPPING_BILL_SCOPE/);
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h2,version:2,billId:master.id,targetBillId:null}),/SHIPPING_BILL_SCOPE/);
+  // A response lost before rollout must remain retryable without rewriting its source.
+  const beforeRollout={id:randomUUID(),direction:'PURCHASE',partyId:s.vendor.id,billId:null,description:'Before rollout',evidenceFiles:[s.expenseEvidence],currencyCode:'USD',quantity:'1',unitPrice:'1',amount:'1'};
+  await db.$executeRawUnsafe('INSERT INTO "ShippingChargeDraft"(id,"orgId","jobId",direction,description,"currencyCode",amount,quantity,"unitPrice","partyId","createdByEmployeeId","updatedByEmployeeId","evidenceFiles") VALUES($1,$2,$3,$4,$5,$6,1,1,1,$7,$8,$8,$9::jsonb)',beforeRollout.id,org,job.id,beforeRollout.direction,beforeRollout.description,beforeRollout.currencyCode,s.vendor.id,actor,JSON.stringify(beforeRollout.evidenceFiles));
+  assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,beforeRollout),{id:beforeRollout.id,version:1,settlementNumber:null});
+  const settlementSql=readFileSync('backend/prisma/migrations/20261206040000_shipping_settlements/migration.sql','utf8');await f.pg.exec(settlementSql);await f.pg.exec(settlementSql);
   await db.employee.update({where:{id:actor},data:{status:'SUSPENDED'}});await assert.rejects(shippingChargeSource(db,org,actor,ar.id),/ACTIVE_EMPLOYEE_REQUIRED/);
  }finally{await f.close();}
 });

@@ -63,7 +63,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   if(before&&before.version!==input.version)fail('FREIGHT_CHANGED',409);
   if(masterId&&(kind!=='HOUSE'||!(await tx.$queryRawUnsafe('SELECT b.id FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND kind=\'MASTER\' AND "deletedAt" IS NULL AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL) FOR SHARE',masterId,orgId,jobId)).length))fail('FREIGHT_MASTER_SCOPE');
   if(remove&&kind==='MASTER'&&(await tx.$queryRawUnsafe('SELECT id FROM "FreightBill" WHERE "masterId"=$1 AND "orgId"=$2 AND "deletedAt" IS NULL',id,orgId)).length)fail('FREIGHT_MASTER_HAS_HOUSES',409);
-  if(remove&&(await tx.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE "billId"=$1 AND "orgId"=$2 LIMIT 1',id,orgId)).length)fail('FREIGHT_BILL_HAS_CHARGES',409);
+  if(remove&&(await tx.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE "billId"=$1 AND "orgId"=$2 UNION ALL SELECT "chargeId" AS id FROM "ShippingChargeSettlement" WHERE "targetBillId"=$1 AND "orgId"=$2 LIMIT 1',id,orgId)).length)fail('FREIGHT_BILL_HAS_CHARGES',409);
   if(remove&&(await tx.$queryRawUnsafe(`SELECT id FROM "FreightDocument" WHERE "orgId"=$1 AND (snapshot->'source'->'bill'->>'id'=$2 OR snapshot->'source'->'master'->>'id'=$2) LIMIT 1`,orgId,id)).length)fail('FREIGHT_BILL_HAS_DOCUMENTS',409);
   if(remove&&kind==='MASTER'){
    if((await tx.$queryRawUnsafe('SELECT "jobId" FROM "FreightJobMaster" WHERE "masterBillId"=$1 AND "orgId"=$2 AND "jobId"<>$3 AND "deletedAt" IS NULL LIMIT 1',id,orgId,jobId)).length)fail('FREIGHT_MASTER_HAS_JOBS',409);
