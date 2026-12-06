@@ -346,3 +346,5 @@
 
 
 - [ ] Deploy and accept shipping invoice controls, editable invoice date and country-based VAT. Browser language/theme/keyboard/touch checks remain pending; no migration required.
+
+- [ ] Deploy and accept garment invoice calculation control layout: adjustment and billing percentage together above the final total. No migration.
