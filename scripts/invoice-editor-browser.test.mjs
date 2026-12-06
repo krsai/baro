@@ -41,6 +41,7 @@ try{
  for(const [lang,failure] of (orderEntryOnly?[]:(vatRowOnly||reviewOnly||adjustmentOnly||summaryOnly||compactOnly)?[['ko','none'],['en','none'],['vi','none']]:(scheduleOnly||completionOnly)?[['ko','none'],['en','none'],['vi','none']]:bankReviewOnly?[['ko','none'],['en','issue'],['en','save'],['vi','none']]:[['ko','detail'],['en','detail'],['vi','detail'],['en','revision'],['ko','layout'],['ko','none'],['en','none'],['vi','none'],['en','issue'],['en','save'],['ko','advance'],['en','advance'],['vi','advance']])){
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],saves=[],issues=[],reads=[];let failed=false;
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  if(completionOnly)await page.route('**/src/components/ChangeApprovalDialog.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export default React.forwardRef(function Approval(props,ref){React.useImperativeHandle(ref,()=>({prepare:async request=>{window.approvalRequest=request;return true;}}));return null;});`}));
   await page.addInitScript(({lang,invoice})=>{window.testLang=lang;window.testInvoice=invoice;},{lang,invoice:failure==='detail'?{id:'i1',buyerOrgId:2,invoiceNumber:'INV-001',revisionNumber:1,pricingBasis:'MANUFACTURING_SERVICE_PRICE',currencyCode:'USD',orders:[{sourceOrderId:'o1',sourceUpdatedAt:source.sourceUpdatedAt,billingPercentage:'100',appliedDeductionAmount:'0'}],snapshot:{fields:{number:'INV-001',date:'2026-10-31',seller:source.seller,buyer:source.buyer,notes:'',bank:'Saved bank USD-001'},lines:combineInvoiceSources([source]).lines.map(row=>({...row,lineKey:row.key,unitPrice:'2'}))}}:null});
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={showNotification:message=>(window.testNotices??=[]).push(String(message)),setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
@@ -64,13 +65,13 @@ try{
   await page.goto(`http://127.0.0.1:${port}/invoice-editor-acceptance.html${failure==='revision'?'?draft=revision':''}`);
   await page.getByTestId('invoice-payment-account').waitFor();
   if(scheduleOnly||completionOnly){
-   if(completionOnly){const checkbox=page.getByRole('checkbox',{name:invoiceBillingCompletionText[lang].label+' PO-1',exact:true});assert.equal(await checkbox.isChecked(),false);for(const width of [1440,430]){await page.setViewportSize({width,height:1000});await checkbox.check();assert.equal(await checkbox.isChecked(),true);await checkbox.uncheck();}await checkbox.check();await page.locator('input[placeholder="100"]').fill('50');}
+   if(completionOnly){for(const width of [1440,430]){await page.setViewportSize({width,height:1000});assert.equal(await page.getByRole('checkbox',{name:invoiceBillingCompletionText[lang].label+' PO-1',exact:true}).count(),0);assert.equal(await page.getByText(invoiceBillingCompletionText[lang].hint,{exact:true}).count(),0);}await page.locator('input[placeholder="100"]').fill('50');}
    await page.getByTestId('invoice-payment-account').getByRole('button').click();const picker=page.getByRole('dialog');await picker.getByRole('row').filter({hasText:'USD-001'}).first().getByRole('checkbox').check();await picker.getByRole('button',{name:invoicePaymentAccountText[lang].apply,exact:true}).click();await picker.waitFor({state:'hidden'});
    const field=page.locator('[data-invoice-form-header="editing"] [data-entry-field="date"]').last();assert.equal(await field.locator('.MuiInputLabel-asterisk').count(),1);await field.getByRole('button').click();const calendar=page.getByRole('dialog');await calendar.getByRole('gridcell',{name:'20',exact:true}).click();await calendar.waitFor({state:'hidden'});
-   await page.getByRole('button',{name:invoiceUi[lang].issue,exact:true}).click();await page.waitForFunction(()=>window.issuedEditor===true);assert.equal(saves[0].fields.expectedCollectionDate,'2026-12-20');assert.equal(issues.length,1);if(completionOnly){assert.equal(saves[0].orders[0].billingComplete,true);assert.equal(saves[0].percentages.o1,'50');}assert.deepEqual(errors,[]);await page.close();continue;
+   await page.getByRole('button',{name:invoiceUi[lang].issue,exact:true}).click();await page.waitForFunction(()=>window.issuedEditor===true);assert.equal(saves[0].fields.expectedCollectionDate,'2026-12-20');assert.equal(issues.length,completionOnly?0:1);if(completionOnly){assert.equal(saves[0].orders[0].billingComplete,false);assert.equal(saves[0].percentages.o1,'50');}assert.deepEqual(errors,[]);await page.close();continue;
   }
   if(adjustmentOnly){assert.equal(await page.locator('[data-invoice-bank-card]').count(),1);const heights=await page.locator('.invoice-form-summary').evaluate(el=>[el.querySelector('.invoice-bank-section').getBoundingClientRect().height,el.querySelector('.invoice-summary-details').getBoundingClientRect().height]);assert.ok(Math.abs(heights[0]-heights[1])<2,'Totals and bank panels have equal height');}
-  assert.equal(await page.getByRole('checkbox').count(),1);
+  assert.equal(await page.getByRole('checkbox').count(),0);
   await page.getByTestId('invoice-payment-account').getByRole('button').click();const bankPicker=page.getByRole('dialog');await bankPicker.getByRole('row').filter({hasText:bankReviewOnly?'USD-999':summaryOnly?'01234567890123456789':'USD-001'}).first().getByRole('checkbox').check();await bankPicker.getByRole('button',{name:invoicePaymentAccountText[lang].apply,exact:true}).click();await bankPicker.waitFor({state:'hidden'});
   const orderControls=page.locator('[data-invoice-order-controls]');
   assert.equal(await orderControls.locator('input[placeholder="100"]').count(),1,'Billing percentage follows the adjustment');
@@ -106,7 +107,7 @@ try{
   assert.equal(await page.locator('h1').count(),1);assert.equal(await page.getByRole('dialog').count(),0);
   assert.doesNotMatch(await page.locator('main').innerText(),/초안|draft|bản nháp/i);
   const issue=page.getByRole('button',{name:lang==='ko'?'발행':lang==='vi'?'Phát hành':'Issue',exact:true});assert.equal(await issue.isEnabled(),true);
-  if(reviewOnly){for(const width of [1366,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.getByRole('checkbox').count(),1);await page.getByRole('textbox',{name:new RegExp('^'+RegExp.escape(invoiceUi[lang].notes)+'$','i')}).fill('Updated note');assert.equal(await issue.isEnabled(),true);}assert.deepEqual(errors,[]);await page.close();continue;}
+  if(reviewOnly){for(const width of [1366,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.getByRole('checkbox').count(),0);await page.getByRole('textbox',{name:new RegExp('^'+RegExp.escape(invoiceUi[lang].notes)+'$','i')}).fill('Updated note');assert.equal(await issue.isEnabled(),true);}assert.deepEqual(errors,[]);await page.close();continue;}
   assert.equal(await page.getByText('S1',{exact:true}).count(),0);
   assert.equal(await page.locator('textarea[aria-label^="Remark "]').count(),0);
   const grid=page.locator('fieldset table').first();
@@ -166,7 +167,7 @@ try{
   await page.getByRole('textbox',{name:new RegExp('^'+RegExp.escape(invoiceUi[lang].notes)+'$','i')}).fill('One missing piece');
   if(failure==='advance'){const rate=page.locator('input[inputmode="decimal"][aria-label$=" PO-1"]');await rate.fill('30');await rate.press('Tab');}
   assert.equal(await issue.isEnabled(),true);
-  await page.getByRole('textbox',{name:new RegExp('^'+RegExp.escape(invoiceUi[lang].notes)+'$','i')}).fill('Reviewed note');assert.equal(await page.getByRole('checkbox').count(),1);
+  await page.getByRole('textbox',{name:new RegExp('^'+RegExp.escape(invoiceUi[lang].notes)+'$','i')}).fill('Reviewed note');assert.equal(await page.getByRole('checkbox').count(),0);
   
   for(const width of [768,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
   await issue.click();
@@ -233,7 +234,7 @@ try{
   const remark=page.getByRole('textbox',{name:new RegExp('^'+RegExp.escape(invoiceUi[lang].notes)+'$','i')});await remark.waitFor();
   await remark.fill('Keep this order invoice');
   assert.equal(await page.getByRole('combobox',{name:invoicePartyText[lang].target,exact:true}).count(),0);
-  assert.equal(await page.getByRole('checkbox').count(),1);assert.equal(await page.getByRole('dialog').count(),0);
+  assert.equal(await page.getByRole('checkbox').count(),0);assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(reads.filter(path=>path.endsWith('/order-source/o1')).length,1);
   for(const width of [768,390]){await page.setViewportSize({width,height:1000});assert.equal(await remark.inputValue(),'Keep this order invoice');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
   assert.deepEqual(errors,[]);await page.close();
