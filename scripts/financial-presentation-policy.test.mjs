@@ -24,7 +24,7 @@ function sourceFiles(directory){return readdirSync(directory,{withFileTypes:true
 
 test('financial item sections cannot restore a heading/count API or a duplicated count banner',()=>{
  const file=component('DocumentItemsSection'),{ast}=load(file),fn=ast.program.body.find(node=>node.type==='ExportDefaultDeclaration')?.declaration;
- assert.equal(fn?.type,'FunctionDeclaration');assert.equal(fn.params.length,1);assert.equal(fn.params[0].type,'ObjectPattern');assert.deepEqual(fn.params[0].properties.map(row=>row.key?.name),['children'],'the shared boundary owns no heading or count input');
+ assert.equal(fn?.type,'FunctionDeclaration');assert.equal(fn.params.length,1);assert.equal(fn.params[0].type,'ObjectPattern');assert.deepEqual(fn.params[0].properties.map(row=>row.key?.name),['children','scrollable'],'the shared boundary accepts layout only, never heading or count input');
  const renders=[];walk(fn.body,node=>{if(node.type==='JSXElement')renders.push(node);});
  assert.equal(renders.length,1,'the item boundary contains its caller content without a separate heading');
  assert.deepEqual(renders[0].children.filter(node=>node.type!=='JSXText'||node.value.trim()).map(node=>node.type==='JSXExpressionContainer'?node.expression.name:node.type),['children']);

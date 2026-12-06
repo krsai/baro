@@ -225,6 +225,7 @@ model ShippingChargeDraft {
  entryLines Json?
  sourceKind String @default("MANUAL")
  direction String
+ remark String @default("")
  description String
  currencyCode String
  amount Decimal @db.Decimal(24,4)

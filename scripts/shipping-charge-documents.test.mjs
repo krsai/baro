@@ -107,14 +107,16 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   const beforeRollout={id:randomUUID(),direction:'PURCHASE',partyId:s.vendor.id,billId:null,description:'Before rollout',evidenceFiles:[s.expenseEvidence],currencyCode:'USD',quantity:'1',unitPrice:'1',amount:'1'};
   await db.$executeRawUnsafe('INSERT INTO "ShippingChargeDraft"(id,"orgId","jobId",direction,description,"currencyCode",amount,quantity,"unitPrice","partyId","createdByEmployeeId","updatedByEmployeeId","evidenceFiles") VALUES($1,$2,$3,$4,$5,$6,1,1,1,$7,$8,$8,$9::jsonb)',beforeRollout.id,org,job.id,beforeRollout.direction,beforeRollout.description,beforeRollout.currencyCode,s.vendor.id,actor,JSON.stringify(beforeRollout.evidenceFiles));
   assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,beforeRollout),{id:beforeRollout.id,version:1,settlementNumber:null});
+  const codeSql=readFileSync('backend/prisma/migrations/20261206060000_shipping_settlement_codes_remark/migration.sql','utf8');await f.pg.exec(codeSql);await f.pg.exec(codeSql);
   // Real draft persistence: both directions, two actual parties, no evidence yet.
   const draftSettlements=[];
   for(const direction of ['SALES','PURCHASE'])for(const partyId of [s.vendor.id,secondParty.id]){
-   const input={...beforeRollout,id:randomUUID(),direction,partyId,targetBillId:house.id,evidenceFiles:[]};
+   const input={...beforeRollout,id:randomUUID(),direction,partyId,targetBillId:house.id,evidenceFiles:[],remark:'BL settlement remark',entryLines:[{id:randomUUID(),transactionCodeId:s.code.id,code:'client label ignored',description:'Before rollout',currencyCode:'USD',quantity:'1',unitPrice:'1',quantityUnit:''}]};
    const saved=await saveShippingCharge(db,org,actor,job.id,input);draftSettlements.push({...input,...saved});
    assert.ok(saved.settlementNumber);assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,input),saved);
-   const source=await shippingChargeSource(db,org,actor,input.id);assert.equal(source.partyId,partyId);assert.deepEqual(source.evidenceFiles,[]);
+   const source=await shippingChargeSource(db,org,actor,input.id);assert.equal(source.partyId,partyId);assert.deepEqual(source.evidenceFiles,[]);assert.equal(source.remark,'BL settlement remark');assert.equal(source.items[0].transactionCodeId,s.code.id);assert.notEqual(source.items[0].code,'client label ignored');
   }
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...draftSettlements[0],id:randomUUID(),settlementNumber:undefined}),/SHIPPING_INVALID/);
   const persisted=(await shippingCharges(db,org,actor,job.id)).rows.filter(row=>draftSettlements.some(draft=>draft.id===row.id));
   assert.equal(persisted.length,4);assert.equal(new Set(persisted.map(row=>row.settlementNumber)).size,4);
   for(const direction of ['SALES','PURCHASE'])assert.deepEqual(persisted.filter(row=>row.direction===direction).map(row=>row.partyId).sort((a,b)=>a-b),[s.vendor.id,secondParty.id].sort((a,b)=>a-b));
@@ -125,7 +127,7 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   const issued=await issueShippingSettlement(db,org,actor,job.id,issueDraft.id,issueInput);
   assert.deepEqual(await issueShippingSettlement(db,org,actor,job.id,issueDraft.id,issueInput),issued);
   assert.equal(issued.snapshot.number,'ST-'+issueDraft.settlementNumber.padStart(6,'0'));
-  assert.equal(issued.snapshot.party.id,s.vendor.id);
+  assert.equal(issued.snapshot.party.id,s.vendor.id);assert.equal(issued.snapshot.remark,'BL settlement remark');assert.equal(issued.snapshot.items[0].transactionCodeId,s.code.id);
   assert.equal((await shippingCharges(db,org,actor,job.id)).rows.find(row=>row.id===issueDraft.id).issuedAt.toISOString(),issued.issuedAt.toISOString());
   await assert.rejects(issueShippingSettlement(db,org,actor,job.id,issueDraft.id,{...issueInput,clientKey:randomUUID()}),/SHIPPING_CHARGE_DOCUMENT_LINKED/);
   await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...issueDraft,settlementNumber:undefined,description:'Changed issued statement'}),/SHIPPING_INVALID/);

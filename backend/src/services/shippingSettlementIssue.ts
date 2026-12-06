@@ -25,7 +25,7 @@ export async function issueShippingSettlement(db:any,orgId:number,actorId:number
   const party=await tx.organization.findUnique({where:{id:charge.partyId},select:fields});
   const bill=charge.targetBillId?await tx.freightBill.findFirst({where:{id:charge.targetBillId,orgId,deletedAt:null},select:{id:true,kind:true,number:true}}):null;
   if(!company||!party||charge.targetBillId&&!bill)fail('SHIPPING_BILL_SCOPE');
-  const snapshot={version:1,number:'ST-'+charge.settlementNumber.padStart(6,'0'),direction:charge.direction,chargeDate:charge.chargeDate,jobId,jobNumber:charge.jobNumber,company,party,bill,currencyCode:charge.currencyCode,evidenceFiles:charge.evidenceFiles||[],items:charge.entryLines||[{description:charge.description,quantity:charge.quantity||'1',quantityUnit:charge.quantityUnit||'',unitPrice:charge.unitPrice??charge.amount,amount:charge.amount,currencyCode:charge.currencyCode}]};
+  const snapshot={version:1,remark:charge.remark||'',number:'ST-'+charge.settlementNumber.padStart(6,'0'),direction:charge.direction,chargeDate:charge.chargeDate,jobId,jobNumber:charge.jobNumber,company,party,bill,currencyCode:charge.currencyCode,evidenceFiles:charge.evidenceFiles||[],items:charge.entryLines||[{description:charge.description,quantity:charge.quantity||'1',quantityUnit:charge.quantityUnit||'',unitPrice:charge.unitPrice??charge.amount,amount:charge.amount,currencyCode:charge.currencyCode}]};
   const [issued]=await tx.$queryRawUnsafe('INSERT INTO "ShippingSettlementIssue"("chargeId","orgId","jobId","chargeVersion","clientKey","issuedByEmployeeId",snapshot) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING "chargeId","issuedAt",snapshot',chargeId,orgId,jobId,input.version,input.clientKey,actorId,JSON.stringify(snapshot));
   return issued;
  });

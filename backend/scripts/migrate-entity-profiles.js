@@ -45,6 +45,7 @@ versions.push('20261206020000_leave_approval_required');
 versions.push('20261206030000_shipping_charge_line_currencies');
 versions.push('20261206040000_shipping_settlements');
 versions.push('20261206050000_shipping_settlement_issue');
+versions.push('20261206060000_shipping_settlement_codes_remark');
 versions.push('20261130070000_business_quotations');
 versions.push('20261201010000_shared_approval_settings');
 versions.push('20261201020000_admin_drafter_roles');
