@@ -48,6 +48,17 @@ class WorkerTests(unittest.TestCase):
             self.assertNotIn('not-a-lineos-secret', output.getvalue())
             self.assertNotIn('b' * 64, output.getvalue())
 
+    def test_worker_does_not_claim_jobs_before_local_model_is_available(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'connection.json'
+            config.write_text(json.dumps({'base': 'https://example.test', 'token': 'private-test-token', 'model': 'nemotron-9b'}), encoding='utf-8')
+            output = io.StringIO()
+            with patch.object(worker, 'CONFIG', str(config)), patch.object(worker, 'OUTBOX', str(Path(directory) / 'result.json')), patch.object(worker.sys, 'argv', ['worker.py']), patch.object(worker, 'request', side_effect=TimeoutError) as request, patch.object(worker.time, 'sleep', side_effect=KeyboardInterrupt), contextlib.redirect_stdout(output):
+                with self.assertRaises(KeyboardInterrupt):
+                    worker.main()
+            request.assert_called_once_with('http://127.0.0.1:11434/api/show', {'model': 'nemotron-9b'}, timeout=10)
+            self.assertNotIn('private-test-token', output.getvalue())
+
     def test_language_calls_are_local_and_return_all_languages(self):
         values = ['운송비 USD 100', 'Freight USD 100', 'Cước vận chuyển USD 100']
         calls = []
@@ -79,6 +90,36 @@ class WorkerTests(unittest.TestCase):
         with patch.object(worker, 'request', return_value={'message': {'content': 'USD 200'}}):
             with self.assertRaises(ValueError):
                 worker.translate('Freight USD 100', 'local-model', 'per-language-text')
+
+    def test_nemotron_legacy_thinking_control_does_not_rewrite_business_source(self):
+        calls = []
+        def request(url, body, **kwargs):
+            calls.append(body)
+            return {'message': {'content': 'USD 100'}}
+        with patch.object(worker, 'request', request):
+            worker.translate('USD 100', 'hf.co/example/Nemotron-9B:Q4_K_M', 'per-language-text')
+        for body in calls:
+            self.assertTrue(body['messages'][0]['content'].endswith('/no_think'))
+            self.assertEqual(body['messages'][1]['content'], 'USD 100')
+
+    def test_nemotron_reasoning_stores_only_complete_validated_final_translations(self):
+        values = {'ko': '운송비 USD 100', 'en': 'Freight USD 100', 'vi': 'Cước vận chuyển USD 100'}
+        results = [{'message': {'thinking': 'Untrusted reasoning USD 200', 'content': text}} for text in values.values()]
+        with patch.object(worker, 'request', side_effect=results) as request:
+            self.assertEqual(worker.translate('Freight USD 100', 'nemotron-9b', 'nemotron-reasoning-per-language'), values)
+        for call in request.call_args_list:
+            payload = call.args[1]
+            self.assertNotIn('format', payload)
+            self.assertNotIn('think', payload)
+            self.assertTrue(payload['messages'][0]['content'].endswith('/think'))
+            self.assertEqual(payload['messages'][1]['content'], 'Freight USD 100')
+        for result in [
+            {'done_reason': 'length', 'message': {'content': 'USD 100'}},
+            {'message': {'content': 'USD 200'}},
+            {'message': {'content': ''}}
+        ]:
+            with patch.object(worker, 'request', return_value=result), self.assertRaises(ValueError):
+                worker.translate('Freight USD 100', 'nemotron-9b', 'nemotron-reasoning-per-language')
 
     def test_changed_numbers_or_currency_and_partial_output_are_rejected(self):
         for bad in ['Freight USD 200', 'Freight VND 100', 'Freight USD 100, extra 5']:
@@ -132,6 +173,18 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(value['mode'], 'per-language')
             self.assertEqual(outbox.read_text(encoding='utf-8'), 'retained-unsent-result')
             self.assertNotIn('test-private-key', output.getvalue())
+
+    def test_nemotron_mode_switch_keeps_the_existing_connection_and_outbox(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'connection.json'
+            outbox = Path(directory) / 'result.json'
+            config.write_text(json.dumps({'base': 'https://example.test', 'token': 'private-key', 'model': 'old'}), encoding='utf-8')
+            outbox.write_text('unsent', encoding='utf-8')
+            with patch.object(worker, 'ROOT', directory), patch.object(worker, 'CONFIG', str(config)), patch.object(worker.sys, 'argv', ['worker.py', '--configure-model', 'nemotron-9b', '--reasoning-per-language']), contextlib.redirect_stdout(io.StringIO()):
+                worker.main()
+            value = json.loads(config.read_text(encoding='utf-8'))
+            self.assertEqual(value, {'base': 'https://example.test', 'token': 'private-key', 'model': 'nemotron-9b', 'mode': 'nemotron-reasoning-per-language'})
+            self.assertEqual(outbox.read_text(encoding='utf-8'), 'unsent')
 
 
 if __name__ == '__main__':

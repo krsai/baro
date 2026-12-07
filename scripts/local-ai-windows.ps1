@@ -1,8 +1,9 @@
 param(
-    [ValidateSet('Prepare', 'Setup', 'CheckConnection', 'Run', 'Benchmark')]
+    [ValidateSet('Prepare', 'Setup', 'CheckConnection', 'InstallStartup', 'Run', 'Benchmark')]
     [string]$Mode = 'Benchmark',
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_./:-]{0,99}$')]
-    [string]$Model = 'lineos-nemotron:4b'
+    [string]$Model = 'hf.co/bartowski/nvidia_NVIDIA-Nemotron-Nano-9B-v2-GGUF:Q4_K_M',
+    [switch]$FastTranslation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,15 +16,19 @@ $env:PYTHONUTF8 = '1'
 $env:PYTHONDONTWRITEBYTECODE = '1'
 
 if ($Mode -eq 'Prepare') {
-    if ($Model -ne 'lineos-nemotron:4b') { throw 'Prepare creates only the 4B test profile. Pull other models explicitly with Ollama.' }
     $ollama = Join-Path $env:LOCALAPPDATA 'Programs/Ollama/ollama.exe'
-    & $ollama pull nemotron-3-nano:4b
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    & $ollama create $Model -f (Join-Path $PSScriptRoot 'local-ai-nemotron.Modelfile')
+    if ($Model -eq 'lineos-nemotron:4b') {
+        & $ollama pull nemotron-3-nano:4b
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & $ollama create $Model -f (Join-Path $PSScriptRoot 'local-ai-nemotron.Modelfile')
+    } else {
+        & $ollama pull $Model
+    }
     exit $LASTEXITCODE
 }
 
 if ($Mode -eq 'Benchmark') {
+    $translationMode = if ($FastTranslation) { 'per-language-text' } else { 'nemotron-reasoning-per-language' }
     # No server connection, credentials, queue claims or business document writes.
     @'
 import importlib.util,json,sys,time
@@ -34,13 +39,13 @@ failed=False
 for source in ['Freight USD 100', 'Sai Giao Dich', '\uc6b4\uc1a1\ube44 USD 100\uc744 \ud655\uc778\ud574 \uc8fc\uc138\uc694.']:
     started=time.monotonic()
     try:
-        values=worker.translate(source,sys.argv[2],'per-language-text')
+        values=worker.translate(source,sys.argv[2],sys.argv[3])
         print(json.dumps({'source':source,'seconds':round(time.monotonic()-started,1),'translations':values},ensure_ascii=False),flush=True)
     except Exception as error:
         failed=True
         print(json.dumps({'source':source,'seconds':round(time.monotonic()-started,1),'status':'FAILED','errorType':type(error).__name__},ensure_ascii=False),flush=True)
 sys.exit(1 if failed else 0)
-'@ | & $python - $worker $Model
+'@ | & $python - $worker $Model $translationMode
     exit $LASTEXITCODE
 }
 
@@ -62,7 +67,8 @@ if ($Mode -eq 'Setup') {
         & $python $worker --setup --api-base https://baro-production.up.railway.app
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
-    & $python $worker --configure-model $Model --plain-text
+    $modeFlag = if ($FastTranslation) { '--plain-text' } else { '--reasoning-per-language' }
+    & $python $worker --configure-model $Model $modeFlag
     exit $LASTEXITCODE
 }
 if (-not (Test-Path -LiteralPath $config)) { throw 'Run with -Mode Setup first.' }
@@ -82,5 +88,26 @@ except Exception:
 '@ | & $python - $worker
     exit $LASTEXITCODE
 }
-& $python -u $worker
-exit $LASTEXITCODE
+if ($Mode -eq 'InstallStartup') {
+    $shortcutPath = Join-Path ([Environment]::GetFolderPath('Startup')) 'LINEOS Local AI.lnk'
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    $shortcut.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Mode Run'
+    $shortcut.WorkingDirectory = $PSScriptRoot
+    $shortcut.WindowStyle = 7
+    $shortcut.Description = 'LINEOS local AI connector (current Windows user)'
+    $shortcut.Save()
+    Write-Output 'LINEOS worker will start at Windows sign-in. Keep this checkout available.'
+    exit 0
+}
+$mutex = New-Object System.Threading.Mutex($false, ('Local\LINEOSLocalAiWorker-' + $identity.Value))
+try {
+    try { $acquired = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $acquired = $true }
+    if (-not $acquired) { Write-Output 'LINEOS worker is already running.'; exit 0 }
+    & $python -u $worker
+    $workerExit = $LASTEXITCODE
+} finally {
+    if ($acquired) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+}
+exit $workerExit
