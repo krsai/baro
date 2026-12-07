@@ -206,7 +206,7 @@
 | --- | --- | --- | --- |
 | 1 | 운영 확인 대기 | 최근 운송·BL·NAS 및 생산 동기화 변경의 배포/migration 반영 확인 | 실제 배포 커밋·정상 시작·공통 실행기/preflight 영수증을 확인하고 아래 운영 표를 갱신. 운영 원자료 보정은 별도 범위 없이 실행하지 않음 |
 | 2 | 공통 서버 설정·실제 파일 시험 대기 | LINEOS SaaS 공유 NAS 연결 | `EVIDENCE_NAS_SHARED_JSON` 하나에 공유 root·서버 전용 계정·Access 인증을 설정하고 운영 배포·인증된 WebDAV 왕복·신규 회사 자동 폴더·회사 격리·재시도·백업/복구를 확인. 기존 BARO/DEXL 폴더·계정·과거 원본은 보존. 노출된 Access 토큰 재발급과 원본 TLS 인증서 검증 활성화도 남음. [연결 메모](docs/development-reference.md#사무실에서-nas-연결-재개-메모) |
-| 3 | 사용자 확정·미구현 | 로컬 AI 서류 분석 개발 | 다음 주 2026-11-30~2026-12-06. [NAS와 함께 재개할 메모](docs/development-reference.md#nas-연결과-함께-재개할-로컬-ai-서류-분석)를 읽고 분석 서버 사양/실제 Arrival Notice 표본 → 로컬 AI 연결 → ETA 추출/근거/누락·오인식 검증 → 앱 반영 순서. 로컬 AI 필수, 외부 AI 자동 우회 없음 |
+| 3 | 사용자 확정·미구현 | 로컬 AI 서류 분석 앱 연결 | [로컬 AI 문서 판독 기준](docs/development-reference.md#nas-연결과-함께-재개할-로컬-ai-서류-분석)에 따라 원문 저장 후 분석 큐·실제 회사/문서/첨부 FK·작업별 처리 한도/lease·검증 완료/재분석/검토 상태·원문 근거를 구현한다. 첫 연결 업무 선택, 다른 양식/스캔 PDF와 실제 Arrival Notice의 ETA 구분, 누락·충돌·재시도·화면 검토/반영 검증이 남아 있다. 로컬 네모트론만 사용하고 외부 AI 자동 우회 없음 |
 | 4 | 후속 재검토 | 나머지 공통 UI·운영 인수 및 과거 후보를 영역별로 정리 | 아래 미확인 목록에서 관련 근거를 읽고 하나씩 승격. 과거 후보 전체를 한 번에 미구현으로 간주하거나 임의 완료 처리하지 않음 |
 
 - [ ] 증빙 브라우저 회귀의 현재 UI 계약 대조: `evidence-attachments-browser.test.mjs:26`은 `renderHeader` 모드에서 숨기는 `[data-legacy-evidence] input`을 기다려 timeout한다. 기존 경로 원문 보존과 헤더에서 전체 경로를 숨기는 기준을 함께 검증하도록 fixture/assertion을 정리하고 재실행한다. SaaS 공유 저장/Cloudflare 인증의 서버 빌드와 관련 서버 검사 21개는 통과했으나 전체 `test:evidence-attachments` 성공으로 기록하지 않는다.
