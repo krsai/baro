@@ -1,0 +1,12 @@
+FROM nemotron-3-nano:4b
+
+# Text-only translation profile using NVIDIA's ChatML role boundaries.
+# Source: nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16 tokenizer_config.json.
+TEMPLATE """{{ range .Messages }}<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ end }}<|im_start|>assistant
+<think></think>"""
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "</s>"
+PARAMETER temperature 0
+PARAMETER num_ctx 4096

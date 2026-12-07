@@ -16,6 +16,38 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_pc_setup_uses_known_https_api_but_keeps_key_hidden_and_outbox(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'connection.json'
+            outbox = Path(directory) / 'result.json'
+            outbox.write_text('unsent-result', encoding='utf-8')
+            output = io.StringIO()
+            with patch.object(worker, 'ROOT', directory), patch.object(worker, 'CONFIG', str(config)), patch.object(worker.sys, 'argv', ['worker.py', '--setup', '--api-base', 'https://example.test/']), patch('builtins.input', side_effect=AssertionError('API prompt not needed')), patch.object(worker.getpass, 'getpass', return_value='a' * 64) as secret, contextlib.redirect_stdout(output):
+                worker.main()
+            self.assertEqual(json.loads(config.read_text(encoding='utf-8'))['base'], 'https://example.test')
+            secret.assert_called_once()
+            self.assertNotIn('a' * 64, output.getvalue())
+            self.assertEqual(outbox.read_text(encoding='utf-8'), 'unsent-result')
+
+    def test_invalid_pc_api_is_rejected_before_asking_for_key(self):
+        for value in ['', 'http://example.test', 'https://user:pass@example.test', 'https://example.test/?key=secret']:
+            with patch.object(worker.sys, 'argv', ['worker.py', '--setup', '--api-base', value]), patch.object(worker.getpass, 'getpass') as secret, patch.object(worker, 'save_private') as save:
+                with self.assertRaises(ValueError):
+                    worker.main()
+                secret.assert_not_called()
+                save.assert_not_called()
+
+    def test_malformed_key_retries_without_logging_it_or_writing_a_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'connection.json'
+            output = io.StringIO()
+            with patch.object(worker, 'ROOT', directory), patch.object(worker, 'CONFIG', str(config)), patch.object(worker.sys, 'argv', ['worker.py', '--setup', '--api-base', 'https://example.test']), patch.object(worker.getpass, 'getpass', side_effect=['not-a-lineos-secret', 'b' * 64]) as secret, contextlib.redirect_stdout(output):
+                worker.main()
+            self.assertEqual(secret.call_count, 2)
+            self.assertEqual(json.loads(config.read_text(encoding='utf-8'))['token'], 'b' * 64)
+            self.assertNotIn('not-a-lineos-secret', output.getvalue())
+            self.assertNotIn('b' * 64, output.getvalue())
+
     def test_language_calls_are_local_and_return_all_languages(self):
         values = ['운송비 USD 100', 'Freight USD 100', 'Cước vận chuyển USD 100']
         calls = []
@@ -31,6 +63,22 @@ class WorkerTests(unittest.TestCase):
             self.assertIn(list(worker.LANGUAGES.values())[index], body['messages'][0]['content'])
             self.assertEqual(body['messages'][1]['content'], 'Freight USD 100')
             self.assertLessEqual(options['timeout'], 720)
+
+    def test_plain_text_profile_keeps_numeric_validation_and_local_only_requests(self):
+        values = ['운송비 USD 100', 'Freight USD 100', 'Cước vận chuyển USD 100']
+        calls = []
+        def request(url, body, **kwargs):
+            calls.append((url, body))
+            return {'message': {'content': values[len(calls) - 1]}}
+        with patch.object(worker, 'request', request):
+            self.assertEqual(worker.translate('Freight USD 100', 'local-model', 'per-language-text'), dict(zip(worker.LANGUAGES, values)))
+        for url, body in calls:
+            self.assertEqual(url, 'http://127.0.0.1:11434/api/chat')
+            self.assertIs(body['think'], False)
+            self.assertNotIn('format', body)
+        with patch.object(worker, 'request', return_value={'message': {'content': 'USD 200'}}):
+            with self.assertRaises(ValueError):
+                worker.translate('Freight USD 100', 'local-model', 'per-language-text')
 
     def test_changed_numbers_or_currency_and_partial_output_are_rejected(self):
         for bad in ['Freight USD 200', 'Freight VND 100', 'Freight USD 100, extra 5']:
