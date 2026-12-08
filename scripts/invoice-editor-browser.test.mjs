@@ -11,6 +11,7 @@ import {invoiceMessages} from '../frontend/src/constants/invoiceMessages.js';
 const adjustmentOnly=process.argv.includes('--adjustment-only');
 const summaryOnly=process.argv.includes('--summary-only');
 const compactOnly=process.argv.includes('--compact-only');
+const partySummaryOnly=process.argv.includes('--party-summary-only');
 const scheduleOnly=process.argv.includes('--schedule-only');
 import {INVOICE_BANK_TEXT} from '../frontend/src/constants/invoiceBankConfirmation.js';
 const bankReviewOnly=process.argv.includes('--bank-review-only');
@@ -38,15 +39,17 @@ const port=43221,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','-
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/invoice-editor-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
- for(const [lang,failure] of (orderEntryOnly?[]:(vatRowOnly||reviewOnly||adjustmentOnly||summaryOnly||compactOnly)?[['ko','none'],['en','none'],['vi','none']]:(scheduleOnly||completionOnly)?[['ko','none'],['en','none'],['vi','none']]:bankReviewOnly?[['ko','none'],['en','issue'],['en','save'],['vi','none']]:[['ko','detail'],['en','detail'],['vi','detail'],['en','revision'],['ko','layout'],['ko','none'],['en','none'],['vi','none'],['en','issue'],['en','save'],['ko','advance'],['en','advance'],['vi','advance']])){
+ for(const [lang,failure] of (orderEntryOnly?[]:(vatRowOnly||reviewOnly||adjustmentOnly||summaryOnly||compactOnly||partySummaryOnly)?[['ko','none'],['en','none'],['vi','none']]:(scheduleOnly||completionOnly)?[['ko','none'],['en','none'],['vi','none']]:bankReviewOnly?[['ko','none'],['en','issue'],['en','save'],['vi','none']]:[['ko','detail'],['en','detail'],['vi','detail'],['en','revision'],['ko','layout'],['ko','none'],['en','none'],['vi','none'],['en','issue'],['en','save'],['ko','advance'],['en','advance'],['vi','advance']])){
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],saves=[],issues=[],reads=[];let failed=false;
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   if(completionOnly)await page.route('**/src/components/ChangeApprovalDialog.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export default React.forwardRef(function Approval(props,ref){React.useImperativeHandle(ref,()=>({prepare:async request=>{window.approvalRequest=request;return true;}}));return null;});`}));
   await page.addInitScript(({lang,invoice})=>{window.testLang=lang;window.testInvoice=invoice;},{lang,invoice:failure==='detail'?{id:'i1',buyerOrgId:2,invoiceNumber:'INV-001',revisionNumber:1,pricingBasis:'MANUFACTURING_SERVICE_PRICE',currencyCode:'USD',orders:[{sourceOrderId:'o1',sourceUpdatedAt:source.sourceUpdatedAt,billingPercentage:'100',appliedDeductionAmount:'0'}],snapshot:{fields:{number:'INV-001',date:'2026-10-31',seller:source.seller,buyer:source.buyer,notes:'',bank:'Saved bank USD-001'},lines:combineInvoiceSources([source]).lines.map(row=>({...row,lineKey:row.key,unitPrice:'2'}))}}:null});
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:1,activeOrgType:'MANUFACTURER',isAuthenticated:true,accessProfile:{entryType:'ORG',orgId:1,orgType:'MANUFACTURER',orgRole:'ADMIN'}});`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={showNotification:message=>(window.testNotices??=[]).push(String(message)),setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
   if(failure==='detail')await page.route('**/src/components/PageDialogProvider.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const usePageDialogs=()=>({confirm:async()=>true,prompt:async()=>"Correction",alert:async()=>{}});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+  await page.route('**/app-settings?*',r=>r.fulfill({headers,json:{defaultVatRate:'0'}}));
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.route('**/invoices/**',r=>{
    const request=r.request(),url=new URL(request.url());if(request.method()==='OPTIONS')return r.fulfill({headers,status:204});
@@ -63,6 +66,11 @@ try{
    throw Error(`Unexpected request: ${request.method()} ${url.pathname}`);
   });
   await page.goto(`http://127.0.0.1:${port}/invoice-editor-acceptance.html${failure==='revision'?'?draft=revision':''}`);
+  if(partySummaryOnly){
+   const summary=page.locator('[data-invoice-party-summary]'),toggle=page.locator('[data-invoice-party-toggle]');await summary.waitFor();assert.ok((await summary.boundingBox()).height<70);assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('[data-invoice-party-fields] input').count(),0);
+   await toggle.press('Enter');const companies=page.locator('[data-invoice-party-fields] input[name=companyName]');await companies.first().waitFor();assert.equal(await companies.count(),2);assert.equal(await companies.nth(0).inputValue(),'BARO');assert.equal(await companies.nth(1).inputValue(),'Customer');
+   await companies.nth(0).fill('Adjusted Supplier');await toggle.click();await companies.first().waitFor({state:'hidden'});await page.setViewportSize({width:390,height:1000});assert.ok((await summary.boundingBox()).height<70);await toggle.click();await companies.first().waitFor();assert.equal(await companies.nth(0).inputValue(),'Adjusted Supplier');assert.equal(saves.length,0);assert.equal(issues.length,0);assert.deepEqual(errors,[]);console.log('PASS order invoice compact party summary and preserved edits',lang);await page.close();continue;
+  }
   await page.getByTestId('invoice-payment-account').waitFor();
   if(scheduleOnly||completionOnly){
    if(completionOnly){for(const width of [1440,430]){await page.setViewportSize({width,height:1000});assert.equal(await page.getByRole('checkbox',{name:invoiceBillingCompletionText[lang].label+' PO-1',exact:true}).count(),0);assert.equal(await page.getByText(invoiceBillingCompletionText[lang].hint,{exact:true}).count(),0);}await page.locator('input[placeholder="100"]').fill('50');}
@@ -182,7 +190,7 @@ try{
   assert.ok(saves[0].lines.every(line=>line.unitPriceOverride==='2.3456'));assert.equal(saves[0].buyerOrgId,2);assert.equal(saves[0].lines[0].quantity,'9');assert.equal(saves[0].lines[1].quantity,'5');assert.ok(saves[0].lines.every(line=>line.remark===''));assert.equal(saves[0].lines[0].adjustmentReason,'Reviewed Note');assert.equal(saves[0].fields.notes,'Reviewed Note');if(failure!=='revision'){assert.match(saves[0].fields.bank,bankReviewOnly?/USD-999/:/USD-001/);assert.doesNotMatch(saves[0].fields.bank,/VND-001/);assert.equal(saves[0].fields.bankAccountId,bankReviewOnly?'3':'1');}assert.equal(saves[0].fields.number,failure==='detail'?'INV-001-R2':'');
   assert.deepEqual(errors,[]);await page.close();
  }
- for(const lang of ((vatRowOnly||orderEntryOnly||reviewOnly||adjustmentOnly||summaryOnly||bankReviewOnly||scheduleOnly||completionOnly||compactOnly)?[]:['ko','en','vi'])){
+ for(const lang of ((vatRowOnly||orderEntryOnly||reviewOnly||adjustmentOnly||summaryOnly||bankReviewOnly||scheduleOnly||completionOnly||compactOnly||partySummaryOnly)?[]:['ko','en','vi'])){
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],queries=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(lang=>{window.testLang=lang;},lang);
@@ -217,7 +225,7 @@ try{
   for(const width of [768,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await assertSeparateCards();}
   assert.deepEqual(errors,[]);await page.close();
  }
- for(const lang of ((vatRowOnly||reviewOnly||bankReviewOnly||scheduleOnly)?[]:['ko','en','vi'])){
+ for(const lang of ((vatRowOnly||reviewOnly||bankReviewOnly||scheduleOnly||partySummaryOnly)?[]:['ko','en','vi'])){
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],reads=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(lang=>{window.testLang=lang;},lang);
