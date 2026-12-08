@@ -135,6 +135,7 @@ export async function postLedgerEntryInTransaction(tx:any,orgId:number,actor:str
      if(!document||!Array.isArray(document.evidenceFiles)||!document.evidenceFiles.length)return fail('LEDGER_FILE_REQUIRED');
      body={...body,evidenceNumber:document.evidenceFiles[0].path};
     }
+    if(!settlement?.revisesEntryId&&(body.evidenceType||'FILE')==='FILE'&&body.counterparty?.kind!=='ACCOUNT')return fail('LEDGER_INVALID_EVIDENCE');
     const evidence=await resolveEvidence(tx,orgId,account,{...body,comparisonSourceEntryId:settlement?.revisesEntryId,amount:data.amount,bankFee:settlement?.fee||body.bankFee,writeOffAmount:settlement?.writeOff||'0'},Boolean(settlement?.documentId));
     const {allocations,openingItemId,payrollItemId,...fields}=evidence as any;
     const party=await resolveLedgerCounterparty(tx,orgId,account,body,allocations);

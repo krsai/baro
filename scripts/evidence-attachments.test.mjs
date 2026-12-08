@@ -61,7 +61,7 @@ test('company storage config is absent by default and cannot overlap companies o
  for(const config of [[],{1:{baseUrl:'http://nas.test/share/',username:'a',password:'x'}},{1:{baseUrl:'https://nas.test/',username:'a',password:'x'}},{1:{baseUrl:'https://nas.test/share/',username:'a',password:'x'},2:{baseUrl:'https://nas.test/share/sub/',username:'b',password:'x'}},{1:{baseUrl:'https://nas.test/a/',username:'same',password:'x'},2:{baseUrl:'https://nas.test/b/',username:'same',password:'x'}}])assert.throws(()=>evidenceStorageConfig(1,{EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify(config)}),/EVIDENCE_STORAGE_CONFIG/);
  assert.throws(()=>evidenceStorageConfig(1,{EVIDENCE_NAS_COMPANIES_JSON:'broken'}),/EVIDENCE_STORAGE_CONFIG/);
 });
-test('expense evidence cannot be saved as an explicitly empty replacement',async()=>{await assert.rejects(validateAttachmentEvidence({},1,[],'EXPENSE'),/LEDGER_FILE_REQUIRED/);});
+test('expense requests can precede signed evidence',async()=>{await validateAttachmentEvidence({},1,[],'EXPENSE');});
 
 test('expense local paths require a real ready attachment for replacement',async()=>{
  const previous=[{path:'C:/old.pdf',reference:'OLD'}],replacement={path:attachmentPath(randomUUID(),'new.pdf'),reference:''};
@@ -160,12 +160,11 @@ test('company attachments retain original names, retry safely, link actual docum
  await assert.rejects(db.evidenceAttachmentLink.delete({where:{id:link.id}}),/EVIDENCE_LINK_IMMUTABLE/);
  const bank=await uploadEvidence(db,{...scope,purpose:'BANK_LEDGER'},input(),store,env);
  const payload={documentVersion:1,evidenceFiles:[bank],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()}]};
- const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
- assert.equal(await db.evidenceAttachmentLink.count({where:{changeRequestId:request.id}}),1);
- for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});
- const ledger=await db.bankLedgerDocument.findFirst({where:{orgId:org}});assert.equal(await db.evidenceAttachmentLink.count({where:{ledgerDocumentId:ledger.id}}),1);assert.deepEqual(ledger.evidenceFiles,[bank]);
+ await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}}),/LEDGER_INVALID_EVIDENCE/);
+ assert.equal(await db.bankLedgerDocument.count(),0);
+ assert.equal(await db.evidenceAttachmentLink.count(),1);
  const sql=readFileSync('backend/prisma/migrations/20261128010000_nas_evidence_attachments/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
- assert.equal(await db.evidenceAttachmentLink.count(),3);
+ assert.equal(await db.evidenceAttachmentLink.count(),1);
  // Shared storage needs no company mapping, and does not change the original attachment roots.
  await db.organization.update({where:{id:org},data:{code:null}});
  const oldReady=input(),oldPending=input();

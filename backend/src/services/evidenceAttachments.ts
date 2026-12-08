@@ -71,7 +71,6 @@ export function registerEvidenceAttachmentRoutes(app:any,db:any,gates:any){
 }
 // Called before approval preview/save. NAS paths cannot masquerade as legacy external paths.
 export async function validateAttachmentEvidence(db:any,orgId:number,items:any[]|undefined,purpose:string){
- if(purpose==='EXPENSE'&&Array.isArray(items)&&!items.length)throw createHttpError(400,'LEDGER_FILE_REQUIRED');
  if(purpose==='EXPENSE')await validateEvidenceSources(db,orgId,items);
  else if((items||[]).some(item=>item.sourceId))throw createHttpError(400,'EVIDENCE_SOURCE_SCOPE');
  for(const item of items||[]){

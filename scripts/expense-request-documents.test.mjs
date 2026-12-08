@@ -16,7 +16,7 @@ const { calculateRequestAmounts } = require('../backend/dist/services/transactio
 const ts = require('../backend/node_modules/typescript');
 const applicationDate=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
 const evidenceId='550e8400-e29b-41d4-a716-446655440000';
-const input = () => ({ evidenceFiles:[{path:'/nas-evidence/'+evidenceId+'/invoice.pdf',reference:'REF-001'}], remark: 'Factory expenses', requestDate: applicationDate(), partnerOrgId: 11, currency: 'VND', clientKey: 'document-001', items: [
+const input = () => ({ scheduledPaymentDate:applicationDate(), evidenceFiles:[{path:'/nas-evidence/'+evidenceId+'/invoice.pdf',reference:'REF-001'}], remark: 'Factory expenses', requestDate: applicationDate(), partnerOrgId: 11, currency: 'VND', clientKey: 'document-001', items: [
   { transactionCodeId: 7, transactionDate: applicationDate(), description: 'Transport', quantity: '2', unitPrice: '100000', vatRate: '10', details: {reference:'REF-001'} },
   { transactionCodeId: 7, transactionDate: applicationDate(), description: 'Materials', quantity: '1', unitPrice: '50000', vatRate: '10', details: {reference:'REF-001'} },
 ] });
@@ -283,3 +283,11 @@ test('issuer and author come from authorized server context rather than request 
 });
 
 test('registration rejects missing or whitespace-only remarks before creating any expense',async()=>{for(const remark of [undefined,null,'',' \n\t ','\u00a0\u3000']){const {route,db}=routeHarness();await assert.rejects(route({body:{...input(),remark}},response()),/INVALID_EXPENSE_REMARK/);assert.deepEqual(db.state(),{documents:[],costs:[],logs:[],production:[],audits:[]});}});
+
+ test('expense request saves without attachments and keeps its approval flow',async()=>{
+ const {route,db}=routeHarness(),body={...input(),evidenceFiles:[]},res=response();
+ await route({body},res);
+ assert.equal(res.code,201);
+ assert.deepEqual(db.state().documents[0].evidenceFiles,[]);
+ assert.equal(db.state().costs.length,2);
+ });

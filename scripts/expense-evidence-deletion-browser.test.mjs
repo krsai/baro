@@ -38,7 +38,7 @@ try{
   const remove=first.getByRole('button',{name:d.remove,exact:true});if(width===390)await remove.tap();else await remove.click();
   await first.locator('[data-evidence-file-action][aria-label="'+a.restore+'"]').waitFor();
   assert.equal(await first.getByText('receipt.pdf',{exact:true}).evaluate(el=>getComputedStyle(el).textDecorationLine),'line-through');
-  assert.equal(await first.getByText(a.saved,{exact:false}).count(),1);
+  assert.equal(await first.getByText(a.saved,{exact:false}).count(),0);
   assert.deepEqual(await rows.evaluateAll(boxes),before,`${lang}/${theme}/${width}: same row positions and sizes`);
   assert.deepEqual(await panel.boundingBox(),panelBefore,'same popover geometry');
   assert.deepEqual(await first.locator('[data-evidence-file-action]').boundingBox(),actionBefore,'undo keeps the delete icon slot');

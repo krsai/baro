@@ -161,7 +161,7 @@ export default function TransactionRequestEntry() {
   const disabled = loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
   const remarkValid=Boolean(form.remark?.trim())&&(form.remark||'').length<=500;
   const evidenceOnly=editing&&expenseEvidenceOnlyChange(documentSnapshot(form),initialSnapshot);
-  const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[],true)&&form.evidenceFiles?.length>0;
+  const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[],true);
   const valid = evidenceValid && (evidenceOnly || hasPayeeBank && !period.loading && !period.error && (form.paidCorrectionOnly||remarkValid) && partner?.isActive &&
     form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key]));
   const money = (value, currency) => formatCurrency(value, { currencyCode: currency, languageCode });
@@ -204,7 +204,7 @@ export default function TransactionRequestEntry() {
         if(!Number(line.unitPrice)||Number(line.unitPrice)<0)fields.push(labels.price);
         for(const key of ['order','style','process'])if(inputMode(code,key)==='REQUIRED'&&!line[{order:'workOrderId',style:'styleId',process:'styleProcessId'}[key]]&&!(key==='process'&&line.styleProcessIds?.length))fields.push(labels[key]);
 
-        for(const key of (code?.base?.requiredFields||[]).filter(key=>key!=='reference'))if(!line.details?.[key]?.trim())fields.push(detailLabels[key]||key);
+        for(const key of (code?.base?.requiredFields||[]).filter(key=>!['reference','evidenceFile'].includes(key)))if(!line.details?.[key]?.trim())fields.push(detailLabels[key]||key);
         if(code?.base?.requiredFields?.includes('length')&&!line.details?.height&&!(line.itemId&&['length','width','height'].every(key=>(line.details?.[key]||'')===(line.originalDetails?.[key]||''))))fields.push(detailLabels.height);
         if(code?.base?.entryMode==='PROCESS'&&!line.assignmentPlanId)fields.push(labels.assignment);
         missing.push(`${labels.row} ${index+1}: ${fields.join(', ')||labels.invalid}`);

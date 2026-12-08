@@ -39,7 +39,7 @@ test('document evidence preserves historical originals and accepts explicit loca
  assert.throws(()=>normalizeDocumentEvidence([saved[0],saved[0]],saved),/LEDGER_FILE_REQUIRED/);
  assert.deepEqual(storedDocumentEvidence({evidenceFiles:[]},legacy),[]);
 });
-test('one approved ledger document owns multiple actual transactions and evidence files',async()=>{
+test('new direct-evidence ledger documents are rejected while expenses may precede evidence',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
  const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
  const bank=(extra={})=>({entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID(),...extra});
@@ -47,37 +47,12 @@ test('one approved ledger document owns multiple actual transactions and evidenc
  evidenceFiles.push({path:'C:/Evidence/local.pdf',reference:'LOCAL-1'});
  const payload={documentVersion:1,evidenceFiles,schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank(),bank({amount:'20'})]};
  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}};
- const request=await requestChangeApproval(db,org,s.people.drafter.id,input);
+ await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input),/LEDGER_INVALID_EVIDENCE/);
  assert.equal(await db.bankLedgerDocument.count(),0);
- await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});
- const done=await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});
- assert.equal(await db.bankLedgerDocument.count(),1);
- const entries=await db.bankLedgerEntry.findMany({where:{orgId:org},orderBy:{documentPosition:'asc'}});
- assert.equal(entries.length,2);assert.ok(entries[0].documentId);assert.equal(entries[0].documentId,entries[1].documentId);
- assert.equal(await db.bankLedgerManagementNumber.count(),0);
- const document=await db.bankLedgerDocument.findFirst({where:{orgId:org}});assert.deepEqual(document.evidenceFiles,evidenceFiles);assert.match(document.managementNumber,/^TEST-BNK-\d{7}$/);
- const editor=await readLedgerEdit(db,org,entries[1].id);assert.equal(editor.id,entries[0].id);assert.equal(editor.documentRows.length,2);assert.equal(editor.managementNumber,document.managementNumber);assert.deepEqual(editor.evidenceFiles,evidenceFiles);
- await assert.rejects(readLedgerEdit(db,s.other.id,entries[0].id),/LEDGER_ENTRY_NOT_FOUND/);
- await assert.rejects(db.bankLedgerEntry.update({where:{id:entries[0].id},data:{documentId:null}}),/IMMUTABLE/);
- await decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerDocument.count(),1);
- const correction={...payload,clientKey:randomUUID(),rows:[bank({amount:'15'}),bank({amount:'25'})],evidenceFiles:[...evidenceFiles,await readyEvidence(db,org,s.people.admin.id,'BANK_LEDGER')]};
- const edit=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correction',sourceKind:'ledger',sourceId:entries[0].id,revision:editor.revision,payload:correction,clientKey:randomUUID()});
- await decideChangeApproval(db,org,s.people.senior.id,edit.id,{decision:'APPROVED'});
- assert.equal(await db.bankLedgerEntry.count({where:{orgId:org,voidedAt:null}}),2);
- assert.equal(await db.bankLedgerEntry.count({where:{orgId:org,documentId:document.id,voidedAt:{not:null}}}),2);
- assert.deepEqual((await db.bankLedgerDocument.findUnique({where:{id:document.id}})).evidenceFiles,evidenceFiles);
- const expenseFiles=[await readyEvidence(db,org,s.people.junior.id)];
- const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Expense',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:expenseFiles,items:[1,2].map(()=>({transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}))}));
- await assert.rejects(()=>db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Blocked path',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{evidenceFile:'C:/legacy.pdf'}}]})),/LEGACY_EVIDENCE_READ_ONLY/);
- assert.deepEqual(expense.evidenceFiles,expenseFiles);assert.equal(expense.items.length,2);assert.ok(expense.items.every(item=>!item.details.evidenceFile));
- const current=await readLedgerEdit(db,org,(await db.changeApprovalRequest.findUnique({where:{id:edit.id}})).result.entryIds[0]);
- const deletion=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',reason:'Cancel whole document',sourceKind:'ledger',sourceId:current.id,revision:current.revision,clientKey:randomUUID()});
- for(const stage of deletion.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,deletion.id,{decision:'APPROVED'});
- assert.equal(await db.bankLedgerEntry.count({where:{orgId:org,voidedAt:null}}),0);
- assert.equal(await db.bankLedgerDocument.count(),2);
- const migration=readFileSync('backend/prisma/migrations/20261126020000_document_evidence/migration.sql','utf8');
- await f.pg.exec(migration);await f.pg.exec(migration);
- assert.equal((await db.bankLedgerDocument.findUnique({where:{id:document.id}})).managementNumber,document.managementNumber);
+ assert.equal(await db.bankLedgerEntry.count(),0);
+ const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Pending signed evidence',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
+ assert.deepEqual(expense.evidenceFiles,[]);
+ assert.equal(expense.items.length,1);
  }finally{await f.close();}
 });
 

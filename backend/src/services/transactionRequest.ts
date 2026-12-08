@@ -142,8 +142,8 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
   const retainedProcess=retainedStyle && edit.cost.styleProcessId===styleProcessId;
   if (styleProcessId && !await tx.styleProcess.findFirst({ where: { id: styleProcessId, styleId, orgId, ...(!edit?.record && !retainedProcess ? { isActive: true } : {}) }, select: { id: true } })) return invalid('INVALID_REQUEST_PROCESS');
   await validateExpenseProcessLinks(tx,orgId,body,code,edit,processIds);
-  for (const field of service.requiredFields.filter((field:string)=>field!=='reference')) if (!details[field]) return invalid(`REQUIRED_TRANSACTION_FIELD:${field}`);
-  if(!process&&!edit?.record&&(edit?.request?.evidenceFiles===undefined?!details.evidenceFile:!edit.request.evidenceFiles.length))return invalid('REQUIRED_TRANSACTION_FIELD:evidenceFile');
+  for (const field of service.requiredFields.filter((field:string)=>!['reference','evidenceFile'].includes(field))) if (!details[field]) return invalid(`REQUIRED_TRANSACTION_FIELD:${field}`);
+  // A request may precede its signed evidence; supplied attachments are validated separately.
   const settings = await loadAppSettings(tx, orgId);
   const rate = code.vatEnabled ? body.vatRate ?? settings.defaultVatRate : '0';
   if (!code.vatEnabled && body.vatRate != null && !validateVatRate(body.vatRate).isZero()) return invalid('VAT_NOT_ENABLED');
