@@ -19,6 +19,7 @@ try{
   await mock('**/src/context/LanguageContext.jsx*',`export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`);
   await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:message=>{window.unitNotices??=[];window.unitNotices.push(message);},removeNotification:noop});');
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};let rows=[];
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:0,entries:[]}}));
   await page.route('**/system-setting-defaults/expense-units**',r=>{
    if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
    if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);rows=[{...body,id:42}];return r.fulfill({headers,json:rows[0]});}
@@ -43,13 +44,14 @@ try{
   await dialog.getByRole('button').last().click();await dialog.waitFor({state:'hidden'});
   await page.locator('tbody').getByText('PKG',{exact:true}).waitFor();
   assert.equal(writes.length,3);assert.deepEqual(writes[0],writes[2]);assert.equal(writes[2].nameVi,'Kiện');assert.equal(writes[2].name,undefined);
-  for(const code of ['R.TON','R/TON']){
+  for(const code of ['R.TON','R/TON','mm','cm','kg']){
    await page.locator('tbody tr').first().getByRole('button').click();
    await dialog.getByRole('textbox').first().fill(code);
    const save=dialog.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Luu'}[language],exact:true});
    assert.equal(await save.isEnabled(),true,'punctuated unit codes can be edited');
    await save.click();await dialog.waitFor({state:'hidden'});
    await page.locator('tbody').getByText(code,{exact:true}).waitFor();
+   assert.equal(await dialog.isVisible(),false);await page.reload({waitUntil:'domcontentloaded'});await page.locator('tbody').getByText(code,{exact:true}).waitFor();
    assert.equal(writes.at(-1).id,42);assert.equal(writes.at(-1).code,code);
   }
   assert.deepEqual(errors,[]);await page.close();

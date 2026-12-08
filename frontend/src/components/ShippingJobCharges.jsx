@@ -1,7 +1,7 @@
 import ShippingFinancialIssue from './ShippingFinancialIssue';
 import {shippingFinancialText} from '../constants/shippingFinancial';
 import {currencySymbol} from '../constants/currencies';
-import {shippingUnitQuantity} from '../utils/shippingUnitQuantity.mjs';
+import {shippingUnitQuantity,normalizeShippingUnitCode} from '../utils/shippingUnitQuantity.mjs';
 import RemarkTranslations from './RemarkTranslations';
 import AccountingCodeField from './AccountingCodeField';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
@@ -85,7 +85,7 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
  const close=async()=>{if(await discard())onClose();};
  const patch=(key,value)=>setEdit(old=>{const next={...old,[key]:value};if(['quantity','unitPrice'].includes(key)){try{next.amount=shippingChargeAmount(next.quantity,next.unitPrice);}catch{next.amount='';}}return next;});
  const defaultVat=partyId=>{const party=data.parties.find(row=>row.id===partyId);return data.companyCountry&&party?.country&&data.companyCountry===party.country?data.defaultVatRate:'0';};
- const patchLine=(index,key,value)=>setEdit(old=>summarize(old,old.entryLines.map((row,i)=>i===index?{...row,[key]:value,...(key==='quantityUnit'?shippingUnitQuantity(value,job.data):{})}:row)));
+ const patchLine=(index,key,value)=>setEdit(old=>summarize(old,old.entryLines.map((row,i)=>i===index?{...row,[key]:key==='quantityUnit'?normalizeShippingUnitCode(value):value,...(key==='quantityUnit'?shippingUnitQuantity(value,job.data):{})}:row)));
  const legacyLineIds=new Set(edit?.version?(JSON.parse(baseline.current||'{}').entryLines||[]).filter(row=>!row.transactionCodeId).map(row=>row.id):[]);
  const valid=edit?.entryLines?.every(row=>/^\d{1,3}(\.\d{1,2})?$/.test(String(row.vatRate??'0'))&&Number(row.vatRate??0)<=100)&&!!edit?.partyId&&!!edit?.currencyCode&&!!edit?.entryLines?.length&&edit.entryLines.every(row=>(!!row.transactionCodeId||legacyLineIds.has(row.id))&&!!row.currencyCode&&!!row.description.trim()&&/^\d{1,16}(?:\.\d{1,4})?$/.test(row.quantity||'')&&Number(row.quantity)>0&&/^\d{1,20}(?:\.\d{1,4})?$/.test(row.unitPrice||''))&&/^\d{1,20}(?:\.\d{1,4})?$/.test(edit?.amount||'');
  const save=async()=>{

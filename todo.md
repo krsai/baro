@@ -1,5 +1,7 @@
 # 작업 상태
 
+- [ ] 운송 단위의 운영 migration·배포·인수: `20261208050000_shipping_unit_catalog` 적용 후 기존 RTON의 동일 ID R.TON 정정과 누락 CBM/CWT 등록을 확인한다. SYSTEM에서 mm·cm·kg를 소문자로 수정·저장·재조회하고, 운송에서 R.TON=max(CBM, kg÷1,000), CWT=저장 과금중량 kg, CBM=최신 저장 부피의 수량 반영을 확인한다. 기존 비활성/사용자 단위·문서 원문은 유지한다. 로컬 검증·푸시와 별도로 운영 반영·실제 인수는 미확인이다.
+
 - [ ] AGENTS.md의 기존 `LookupSearchDialog`/`ListDetailDialog.fitContent` 손상 문장을 원래 구현·Git 근거로 확인해 정비하고 전체 인코딩 검사를 통과시킨다. 운송 삭제 결재 변경에서 새로 생긴 손상은 아니다.
 
 - [ ] 운송 삭제 결재의 운영 migration·배포·인수: `20261208030000_shipping_deletion_approval` 적용 후 회사/SYSTEM 결재 설정의 운송 → 삭제에 실제 결재선을 지정하고, 운송 목록 삭제 신청 → 결재함 검토 → 최종 승인 후 삭제를 확인한다. 반려·중간 승인 유지, 직접 삭제 차단, 원본 변경·BL/금융 연결 추가 시 승인 차단과 동일 요청 재시도를 확인한다.
