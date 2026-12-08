@@ -1,6 +1,6 @@
 # 작업 상태
 
-- [ ] 운송 단위의 운영 migration·배포·인수: `20261208050000_shipping_unit_catalog` 적용 후 기존 RTON의 동일 ID R.TON 정정과 누락 CBM/CWT 등록을 확인한다. SYSTEM에서 mm·cm·kg를 소문자로 수정·저장·재조회하고, 운송에서 R.TON=max(CBM, kg÷1,000), CWT=저장 과금중량 kg, CBM=최신 저장 부피의 수량 반영을 확인한다. 기존 비활성/사용자 단위·문서 원문은 유지한다. 로컬 검증·푸시와 별도로 운영 반영·실제 인수는 미확인이다.
+- [ ] 운송 단위의 운영 migration·배포·인수: `20261208050000_shipping_unit_catalog` 적용 후 기존 RTON의 동일 ID R.TON 정정과 누락 CBM/CWT 등록을 확인한다. SYSTEM에서 mm·cm·kg를 소문자로 수정·저장·재조회하고, 운송에서 R.TON=max(CBM, kg÷1,000), CWT=저장 과금중량 kg, CBM=최신 저장 부피의 수량 반영을 확인한다. R.TON 자동 수량 0.3을 Minimum 1로 직접 바꾼 뒤 같은 단위 재선택·단가 수정·저장 재시도·재조회에서도 1이 유지되는지 확인한다. 기존 비활성/사용자 단위·문서 원문은 유지한다. 로컬 검증·푸시와 별도로 운영 반영·실제 인수는 미확인이다.
 
 - [ ] AGENTS.md의 기존 `LookupSearchDialog`/`ListDetailDialog.fitContent` 손상 문장을 원래 구현·Git 근거로 확인해 정비하고 전체 인코딩 검사를 통과시킨다. 운송 삭제 결재 변경에서 새로 생긴 손상은 아니다.
 
