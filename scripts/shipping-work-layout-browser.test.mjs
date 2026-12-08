@@ -42,7 +42,7 @@ try{
   if(process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))job.customerId=11;
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
   const requestedStops=[{id:'stop-packing',after:'ORIGIN_DOOR',kind:'PACKING_CENTER',place:'Incheon Export Packing Center',arrangedBy:'CUSTOMER',pickup:'CUSTOMER_DELIVERS'},{id:'stop-cfs',after:'ORIGIN_DOOR',kind:'CFS',place:'Incheon CFS'}];
-  const pickupPartner={id:13,code:'PICKUP-KR',name:'Korean Pickup Forwarder'};
+  const pickupPartner={isLogisticsPartner:true,id:13,code:'PICKUP-KR',name:'Korean Pickup Forwarder'};
   if(process.argv.includes('--route-stops-only')){
    job.data.origin='Origin Address';
    job.data.routeLocationDetails={...job.data.routeLocationDetails,DESTINATION_TERMINAL:{label:'Green Port'}};
@@ -62,7 +62,7 @@ try{
   const outputWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'},...(process.argv.includes('--route-stops-only')?[pickupPartner]:[])];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS'},employees:[{id:21,name:'Forwarder Operator',employeeNo:'FW001'}],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
+   if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'},...(process.argv.includes('--route-stops-only')?[pickupPartner]:[])];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',isLogisticsPartner:true},employees:[{id:21,name:'Forwarder Operator',employeeNo:'FW001'}],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
    else if(process.argv.includes('--inline-bl-only')&&key==='transport-jobs/job1/documents'){
     const body=req.postDataJSON();outputWrites.push(body);if(outputWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const bill=job.bills.find(row=>row.id===body.billId);json={id:'output-1',number:'HOUSE_DRAFT-OUTPUT',kind:'HOUSE_DRAFT',sourceVersion:job.version,snapshot:{layout:'bill-form-v3',issuer:{name:'DEX LOGIS'},source:{mode:'SEA',bill:{id:bill.id,number:bill.number,kind:bill.kind,issuer:bill.issuer},data:structuredClone(bill.data)}}};
    }
@@ -133,6 +133,10 @@ try{
    assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');assert.equal(await form.locator('[name=shipper]').evaluate(node=>getComputedStyle(node).textTransform),'none');await form.locator('[name=shipper]').focus();await carriage.locator('[name=vessel]').focus();assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');
    assert.equal(await form.locator('[data-stage-partner]').count(),5);
    await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).click();assert.equal(writes.length,0,'missing performing companies block saving');
+   await form.locator('[data-stage-partner=pickup]').getByRole('button').click();
+   const partnerDialog=page.getByRole('dialog');await partnerDialog.waitFor();
+   assert.match(await partnerDialog.innerText(),/DEX LOGIS/);assert.match(await partnerDialog.innerText(),/Korean Pickup Forwarder/);assert.doesNotMatch(await partnerDialog.innerText(),/NEW CUSTOMER/);
+   await partnerDialog.getByRole('textbox').first().press('Escape');await partnerDialog.waitFor({state:'hidden'});
    for(const input of await form.locator('[data-stage-partner] input').all()){await input.fill('DEX LOGIS');await input.press('Enter');}
    assert.equal(await form.locator('[data-stage-partner=exportCustoms],[data-stage-partner=importCustoms]').count(),0);
    const rightGaps=await form.locator('[data-shipping-route-step],[data-carriage-step]').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().right-node.querySelector('[data-stage-partner]')?.getBoundingClientRect().right));

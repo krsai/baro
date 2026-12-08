@@ -1,3 +1,4 @@
+import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -21,6 +22,7 @@ test('operational customer changes use a scoped FK while preserving SR, parties,
   const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',cargo:'Cargo',origin:'Hanoi',destination:'Busan'}});
   const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-CUSTOMER',data:{shipper:'SAVED SENDER'}});
   const document=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:job.version,kind:'MASTER_DRAFT',billId:bill.id});
+  await classifyLogistics(db,org,s.vendor.id);
   const request={version:job.version,requestId:randomUUID(),fields:{customerId:customer.id,stagePartners:{mainCarriage:s.vendor.id}}};
   for(const customerId of [null,0,'1'])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{...request,fields:{customerId}}),/FREIGHT_INVALID_INPUT/);
   for(const customerId of [s.other.id,inactive.id])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{...request,fields:{customerId}}),/FREIGHT_PARTY_SCOPE/);

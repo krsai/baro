@@ -10,3 +10,17 @@ export function portChoices(rows,current,preview){
  for(const row of [current,preview,...rows])if(row&&!seen.has(row.code)){seen.add(row.code);result.push({...row,id:row.code});}
  return result;
 }
+
+// Include every contact field; equal labels/addresses alone do not identify a place.
+export function addressChoiceKey(value={}) {
+ return JSON.stringify(['label','address','contactName','phone','country'].map(key=>String(value[key]||'').trim().replace(/\s+/g,' ').toLocaleLowerCase()));
+}
+export function addressChoices(rows) {
+ const result=[],seen=new Map();
+ for(const row of rows){
+  const key=addressChoiceKey({...row.data,label:row.label}),prior=seen.get(key);
+  if(prior){if(!row.current&&!row.registered&&!prior.source)prior.source=row;continue;}
+  const choice={...row};seen.set(key,choice);result.push(choice);
+ }
+ return result;
+}

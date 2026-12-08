@@ -1,3 +1,4 @@
+import {addressChoiceKey,addressChoices} from '../utils/shippingLocationChoices.mjs';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {shippingEnglishValid,shippingEnglishText} from '../utils/shippingEnglish.mjs';
 import ListDetailDialog from './ListDetailDialog';
@@ -31,10 +32,15 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
   Promise.all([requestJSON(url,{skipCache:true}),requestJSON('/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeCustomerId,kind:'PARTY'}),{skipCache:true})]).then(([locations,parties])=>{if(live)setRows([...locations,...parties.filter(row=>row.data?.address?.trim()).map(row=>({...row,id:'party:'+row.id,label:row.data.name||row.label,registered:true}))]);}).catch(()=>live&&setReadError(true)).finally(()=>live&&setLoading(false));
   return()=>{live=false;};
  },[url,reload,scopeCustomerId]);
+ useEffect(()=>{
+  if(JSON.stringify(edit)!==JSON.stringify(initial))return;
+  const saved=rows.find(row=>!row.registered&&addressChoiceKey({...row.data,label:row.label})===addressChoiceKey(initial));
+  if(saved){const next={...record(saved),selectionKey:'current-location'};baseline.current=JSON.stringify(next);setEdit(next);}
+ },[rows]);
  const leave=async()=>!blocked&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'}));
  const open=async row=>{
   if(!await leave())return;
-  const next=row?.current?initial:row?.registered?{id:crypto.randomUUID(),selectionKey:row.id,...addressValue({...row.data,label:row.label})}:row?record(row):{id:crypto.randomUUID(),...addressValue()};
+  const next=row?.source?{...record(row.source),selectionKey:row.id}:row?.current?initial:row?.registered?{id:crypto.randomUUID(),selectionKey:row.id,...addressValue({...row.data,label:row.label})}:row?record(row):{id:crypto.randomUUID(),...addressValue()};
   baseline.current=JSON.stringify(next);setEdit(next);setSaveError(false);
  };
  const mutate=async(remove=false)=>{
@@ -56,7 +62,8 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
  };
  const registered=registeredParty?.address?.trim()?{id:'registered-party',label:registeredParty.name,data:addressValue({...registeredParty,label:registeredParty.name}),registered:true}:null;
  const pinned=initial.address?{id:'current-location',label:initial.label||initial.address,data:addressValue(initial),current:true}:null;
- const filtered=[...(pinned?[pinned]:[]),...[...(registered?[registered]:[]),...rows].filter(row=>[row.label,row.data.country,row.data.address,row.data.contactName,row.data.phone].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))];
+ const filtered=addressChoices([...(pinned?[pinned]:[]),...[...(registered?[registered]:[]),...rows].filter(row=>[row.label,row.data.country,row.data.address,row.data.contactName,row.data.phone].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))]);
+ const duplicate=rows.some(row=>addressChoiceKey({...row.data,label:row.label})===addressChoiceKey(edit));
  const apply=()=>{onLoad(addressValue(edit));onClose();};
  return <ListDetailDialog open onClose={async()=>{if(await leave())onClose();}} data-testid={testId} aria-label={title||t.savedAddresses} title={title||t.savedAddresses} contentRef={content} contentProps={{tabIndex:-1}}
   onNew={()=>open()} newLabel={t.newAddress} newDisabled={blocked}
@@ -70,7 +77,7 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
    {saveError&&<Alert severity="error">{t.failed}</Alert>}
    <ShippingAddressFields value={edit} onChange={setEdit} t={t} languageCode={languageCode} disabled={blocked} personLabel={personLabel}/>
   </Stack>}
-  detailFooter={<DialogRecordActions onDelete={edit.version!=null?()=>mutate(true):undefined} deleteLabel={t.deleteAddress} deleteDisabled={blocked} busy={busy} onSave={()=>mutate()} saveLabel={uncertain?t.retry:edit.version!=null?t.saveAddress:edit.selectionKey==='registered-party'?t.saveRegisteredAddress:t.addToAddressBook} saveDisabled={disabled||!uncertain&&(!scopeCustomerId&&!resolveCustomer||loading||readError||!edit.label.trim()||!addressValid||!!edit.version&&!dirty)}/>}
+  detailFooter={<DialogRecordActions onDelete={edit.version!=null?()=>mutate(true):undefined} deleteLabel={t.deleteAddress} deleteDisabled={blocked} busy={busy} onSave={()=>mutate()} saveLabel={uncertain?t.retry:edit.version!=null?t.saveAddress:edit.selectionKey==='registered-party'?t.saveRegisteredAddress:t.addToAddressBook} saveDisabled={disabled||!uncertain&&(!scopeCustomerId&&!resolveCustomer||loading||readError||!edit.label.trim()||!addressValid||!!edit.version&&!dirty||!edit.version&&duplicate)}/>}
   actions={<PageActions secondary={<Button disabled={blocked} onClick={async()=>{if(await leave())onClose();}}>{t.close}</Button>} primary={<Button variant="contained" disabled={blocked||!addressValid} onClick={apply}>{t.applyLocation}</Button>}/>}/>
  ;
 }

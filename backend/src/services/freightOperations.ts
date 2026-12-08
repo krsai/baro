@@ -47,10 +47,15 @@ export async function scopedParty(db:any,orgId:number,id:number){
  const rows=await db.$queryRawUnsafe(`SELECT p.id,p.code,p.name,p."nameKo",p."nameVi",p.address,p.country,p."businessNumber",p.representative,p.phone,p.email,p."createdAt",p."ownerOrgId",p."dataOwnerOrgId" FROM "Organization" p WHERE p.id=$1 AND p.id<>$2 AND p."isActive" AND (p."ownerOrgId"=$2 OR p."dataOwnerOrgId"=$2 OR EXISTS(SELECT 1 FROM "OrgRelationship" r WHERE r."manufacturerOrgId"=$2 AND r."brandOrgId"=p.id))`,id,orgId);
  if(!rows.length)fail('FREIGHT_PARTY_SCOPE',403);return (await freightParties(db,orgId,rows))[0];
 }
+export async function isLogisticsStagePartner(db:any,orgId:number,entityId:number){
+ return !!await db.partnerClassificationIndustry.findFirst({where:{orgId,entityId,industry:{isActive:true,retirement:null,partnerRole:{code:'LOGISTICS_PROVIDER'}}},select:{entityId:true}});
+}
 async function freightParties(db:any,orgId:number,rows:any[]){
  const values=await attachLinkedCompanies(db,orgId,rows.map(row=>({...row,entityId:row.id})));
+ const logistics=await db.partnerClassificationIndustry.findMany({where:{orgId,entityId:{in:rows.map(row=>row.id)},industry:{isActive:true,retirement:null,partnerRole:{code:'LOGISTICS_PROVIDER'}}},select:{entityId:true}});
+ const logisticsIds=new Set(logistics.map((row:any)=>row.entityId));
  const general=(await db.$queryRawUnsafe('SELECT "customerId" FROM "ShippingGeneralCustomer" WHERE "orgId"=$1',orgId))[0];
- return values.map(row=>({id:row.id,code:row.linkedCompany?.code||row.code||(general?.customerId===row.id?SHIPPING_GENERAL_CUSTOMER_CODE:null),name:row.name,nameKo:row.nameKo,nameVi:row.nameVi,...(general?.customerId===row.id?{...SHIPPING_GENERAL_CUSTOMER_NAMES,isShippingGeneralCustomer:true}:{}),address:row.address,country:row.country,businessNumber:row.businessNumber,contactName:row.representative,phone:row.phone,email:row.email}));
+ return values.map(row=>({id:row.id,isLogisticsPartner:logisticsIds.has(row.id),code:row.linkedCompany?.code||row.code||(general?.customerId===row.id?SHIPPING_GENERAL_CUSTOMER_CODE:null),name:row.name,nameKo:row.nameKo,nameVi:row.nameVi,...(general?.customerId===row.id?{...SHIPPING_GENERAL_CUSTOMER_NAMES,isShippingGeneralCustomer:true}:{}),address:row.address,country:row.country,businessNumber:row.businessNumber,contactName:row.representative,phone:row.phone,email:row.email}));
 }
 export async function freightOptions(db:any,orgId:number,actorId:number){
  await freightActor(db,orgId,actorId);

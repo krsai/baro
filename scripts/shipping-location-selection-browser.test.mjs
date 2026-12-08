@@ -17,7 +17,7 @@ const mocks={
  const p=new URL(url,'http://fixture');window.calls.push({url,method:options.method||'GET'});
  if(p.pathname.includes('/terminals'))return {rows:p.pathname.includes('VNHPH')?[{name:'Green Port'},{name:'Tan Vu'}]:[]};
  if(p.pathname.endsWith('/ports'))return {rows:[{code:'CNDAL',name:'Dalian',country:'CN'},{code:'CNNBO',name:'Ningbo',country:'CN'}]};
- if(p.pathname.endsWith('/presets'))return p.searchParams.get('kind')==='PARTY'?[{id:'party-saved',version:3,label:'Party office',data:{name:'Party office',address:'3 Party Road',contactName:'Party Contact',phone:'1234',country:'VN'}}]:[{id:'location-saved',version:2,label:'Warehouse Two',data:{address:'2 Warehouse Road',contactName:'Warehouse Contact',phone:'2345',country:'KR'}}];
+ if(p.pathname.endsWith('/presets'))return p.searchParams.get('kind')==='PARTY'?[{id:'party-saved',version:3,label:'Party office',data:{name:'Party office',address:'3 Party Road',contactName:'Party Contact',phone:'1234',country:'VN'}}]:[{id:'the-san-duplicate',version:1,label:'THE SAN',data:{address:'26-3 Factory Road',contactName:'Kim Hyuk',country:'KR',phone:'0216000329'}},{id:'baro-duplicate',version:1,label:'BARO GARMENT',data:{address:'115 Ngoc Truc',country:'VN',phone:'855500100'}},{id:'location-saved',version:2,label:'Warehouse Two',data:{address:'2 Warehouse Road',contactName:'Warehouse Contact',phone:'2345',country:'KR'}}];
  return [];
  }`,
 };
@@ -39,7 +39,7 @@ try{
   await page.goto(`http://127.0.0.1:${server.address().port}/?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded'});
   assert.equal(await page.locator('[data-add-stop="ORIGIN_TERMINAL"]').count(),0);assert.equal(await page.locator('[data-add-stop="ORIGIN_DOOR"]').count(),1);assert.equal(await page.locator('[data-add-stop="DESTINATION_TERMINAL"]').count(),1);
   for(const [button,current] of [['Open origin','THE SAN'],['Open destination','BARO GARMENT']]){
-   await page.getByRole('button',{name:button,exact:true}).click();const dialog=page.getByRole('dialog'),list=dialog.locator('[data-dialog-record-list]');await list.getByRole('button',{name:'Warehouse Two',exact:true}).waitFor();
+   await page.getByRole('button',{name:button,exact:true}).click();const dialog=page.getByRole('dialog'),list=dialog.locator('[data-dialog-record-list]');await list.getByRole('button',{name:'Warehouse Two',exact:true}).waitFor();assert.equal(await list.getByRole('button',{name:current,exact:true}).count(),1,'current snapshot and saved copy appear once');assert.equal(await dialog.getByRole('button',{name:t.saveAddress,exact:true}).isDisabled(),true,'identical saved address cannot be added again');
    assert.equal(await list.locator('[data-record-row]').first().getAttribute('data-record-ready'),'true');assert.equal(await list.locator('[data-record-row]').first().getByRole('button',{name:current,exact:true}).getAttribute('aria-pressed'),'true');
    const warehouse=list.getByRole('button',{name:'Warehouse Two',exact:true});await warehouse.hover();assert.equal(await dialog.locator('[data-address-detail] input').first().inputValue(),current);
    if(width===390)await warehouse.tap();else await warehouse.press('Enter');await page.waitForFunction(()=>document.querySelector('input[name=address]')?.value==='2 Warehouse Road');assert.equal(await dialog.locator('input[name=address]').inputValue(),'2 Warehouse Road');assert.equal(await page.evaluate(()=>window.applied.length),0);

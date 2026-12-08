@@ -1,3 +1,4 @@
+import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import {readyEvidence} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,6 +55,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   assert.equal(requested.current.data.eta,'2026-12-01');
   for(const key of ['remark','margin','customer','stagePartners','operationEdit'])assert.equal(requested.current.data[key],undefined);
   const pickupPartner=await db.organization.create({data:{name:'Korean Pickup Forwarder',type:'LOGISTICS_PROVIDER',ownerOrgId:forwarder}});
+  await classifyLogistics(db,forwarder,pickupPartner.id);
   const assigned=await saveJobOperationDetails(db,forwarder,admin.id,job.id,{
    requestId:randomUUID(),version:current.version,fields:{stagePartners:{pickup:pickupPartner.id}}
   });

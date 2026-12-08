@@ -67,7 +67,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  const scope=value.workScope||{};
  const optionalOrigin=!baseline.current.origin&&(hasNamedOriginPickup(scope)||hasNamedOriginPickup({...scope,stops:value.routeStops}));
  const ownCompany=forwarderName?{...forwarder,id:job.orgId??forwarder?.id}:null;
- const partnerOptions=[...(ownCompany?[ownCompany]:[]),...customers.filter(row=>!row.isShippingGeneralCustomer&&row.id!==ownCompany?.id)];
+ const partnerOptions=[...(ownCompany?.isLogisticsPartner?[ownCompany]:[]),...customers.filter(row=>row.isLogisticsPartner===true&&!row.isShippingGeneralCustomer&&row.id!==ownCompany?.id)];
  const assignPartner=(stage,row)=>{
   const updated={...value.stagePartners};
   if(row)updated[stage]=row.id;
@@ -78,7 +78,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
   <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{required:stageIncluded(stage),placeholder:stageIncluded(stage)?t.selectPartner:t.scopeExcluded}}
    options={partnerOptions} isOptionEqualToValue={(a,b)=>a.id===b.id}
-   value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
+   value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(ownCompany?.id===value.stagePartners[stage]?ownCompany:null)||customers.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
    getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name||''}
    onChange={(_event,row)=>assignPartner(stage,row)}/>
  </Box>;

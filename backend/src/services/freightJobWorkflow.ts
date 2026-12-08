@@ -14,7 +14,7 @@ import {workFieldLimits,shippingWorkData} from './shippingWorkData';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
-import {freightForwarder,scopedParty} from './freightOperations';
+import {freightForwarder,scopedParty,isLogisticsStagePartner} from './freightOperations';
 import {parseVolumeInput} from '../utils/volumeFormula';
 
 const fail=(message:string,status=400):never=>{throw createHttpError(status,message);};
@@ -83,9 +83,9 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(fields.stagePartners){
    for(const [stage,partner] of Object.entries(fields.stagePartners)){
     if(priorPartners[stage]===partner)continue;
-    if(partner===orgId)continue; // Explicit own-company work is not an external partner FK.
+    if(partner===orgId){if(!await isLogisticsStagePartner(tx,orgId,orgId))fail('FREIGHT_PARTY_SCOPE',403);continue;} // Own work keeps its separate storage.
     const party=await scopedParty(tx,orgId,Number(partner));
-    if(!party||party.isShippingGeneralCustomer)fail('FREIGHT_PARTY_SCOPE',403);
+    if(!party||party.isShippingGeneralCustomer||!party.isLogisticsPartner)fail('FREIGHT_PARTY_SCOPE',403);
    }
    await assignJobStagePartners(tx,orgId,id,fields.stagePartners);
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
-import {selectedPort,portChoices} from '../frontend/src/utils/shippingLocationChoices.mjs';
+import {selectedPort,portChoices,addressChoices} from '../frontend/src/utils/shippingLocationChoices.mjs';
 const require=createRequire(import.meta.url);
 const {assertLogicalRouteStops}=require('../backend/dist/services/shippingRouteStops');
 const {shippingPortTerminals}=require('../backend/dist/services/shippingPorts');
@@ -48,4 +48,12 @@ test('saved terminal names are reusable per port and company, retain prior opera
   assert.deepEqual(await db.freightJob.findUnique({where:{id:job.id}}),saved);assert.equal(saved.version,updated.version);
   assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "FreightAudit" WHERE "orgId"=$1',org))[0].count,auditCount);
  }finally{await f.close();}
+});
+
+test('address display collapses identical snapshots while retaining different contacts and source records',()=>{
+ const first={id:'current-location',current:true,label:'THE SAN',data:{address:'26 Factory Road',country:'KR',phone:'0216000329',contactName:'Kim Hyuk'}};
+ const stored={...structuredClone(first),id:'stored',current:false,version:2};
+ const different={...structuredClone(stored),id:'other-contact',data:{...stored.data,contactName:'Another Contact'}};
+ const rows=[first,stored,different],before=structuredClone(rows);
+ assert.deepEqual(addressChoices(rows).map(row=>row.id),['current-location','other-contact']);assert.deepEqual(rows,before);
 });

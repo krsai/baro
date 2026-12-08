@@ -47,6 +47,14 @@ export async function saveShippingPreset(db:any,scope:any,input:any,remove=false
   if(!label)fail();
   if(!remove){assertShippingEnglish(data,old?.data);assertShippingEnglish({label},{label:old?.label},['label']);}
   if(!remove&&old&&!old.deletedAt&&old.partyId===partyId&&old.kind===kind&&old.label===label&&JSON.stringify(presetFields(kind,old.data,partyId))===JSON.stringify(data)&&Object.keys(data).every(key=>old.data[key]===data[key]))return old;
+  // New local IDs from a document/registered-address copy are not new addresses.
+  // The owning-company row lock above serializes simultaneous identical adds.
+  if(!remove&&!old&&kind==='LOCATION'){
+   const key=(title:string,details:any)=>JSON.stringify([title,...['address','contactName','phone','country'].map(field=>details[field]||'')].map(value=>String(value).trim().replace(/\s+/g,' ').toLowerCase()));
+   const existing=await listShippingPresets(tx,scope,input.customerId,'LOCATION');
+   const same=existing.find((row:any)=>key(row.label,presetFields('LOCATION',row.data))===key(label,data));
+   if(same)return same;
+  }
   if(old&&(old.deletedAt||old.version!==input.version))fail('SHIPPING_CHANGED',409);
   const rows=old?await tx.$queryRawUnsafe('UPDATE "ShippingPreset" SET label=$1,data=$2::jsonb,"deletedAt"=$3,version=version+1,"updatedByEmployeeId"=$4,"updatedAt"=CURRENT_TIMESTAMP,"partyId"=$6 WHERE id=$5 RETURNING *',label,JSON.stringify(data),remove?new Date():null,scope.actorId,input.id,partyId):await tx.$queryRawUnsafe('INSERT INTO "ShippingPreset"(id,"orgId","customerId",kind,label,data,"partyId","createdByEmployeeId","updatedByEmployeeId") VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$8) RETURNING *',input.id,scope.orgId,input.customerId,kind,label,JSON.stringify(data),partyId,scope.actorId);
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'shipping-presets\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),scope.orgId,input.id,rows[0].version,scope.actorId,old?JSON.stringify(old):null,JSON.stringify(rows[0]));

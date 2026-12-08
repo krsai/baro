@@ -1,3 +1,4 @@
+import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -7,7 +8,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 import {shippingWorkValues} from '../frontend/src/utils/shippingWorkData.mjs';
 import {shippingPartyBlock} from '../frontend/src/utils/shippingPartyContacts.mjs';
 const require=createRequire(import.meta.url);
-const {saveFreight}=require('../backend/dist/services/freightOperations');
+const {saveFreight,freightOptions}=require('../backend/dist/services/freightOperations');
 const {jobDetail}=require('../backend/dist/services/freightJobs');
 const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
 
@@ -15,6 +16,7 @@ test('explicit own-company stage selection persists separately from external par
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
   const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer'}});
+  await classifyLogistics(db,org,org);
   let row=await saveJobOperationDetails(db,org,actor,original.id,{version:original.version,requestId:randomUUID(),fields:{stagePartners:{pickup:org}}});
   assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,org);
   assert.equal((await db.freightTransportTask.findFirst({where:{orgId:org,jobId:row.id}})).partnerId,null);
@@ -23,6 +25,10 @@ test('explicit own-company stage selection persists separately from external par
   assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,org);
   assert.deepEqual(row.data.ownStagePartners,{pickup:true});
   assert.equal(row.requestSnapshot.data.ownStagePartners,undefined);
+  await assert.rejects(saveJobOperationDetails(db,org,actor,row.id,{version:row.version,requestId:randomUUID(),fields:{stagePartners:{pickup:s.vendor.id}}}),/FREIGHT_PARTY_SCOPE/);
+  assert.equal((await freightOptions(db,org,actor)).find(item=>item.id===s.vendor.id).isLogisticsPartner,false);
+  await classifyLogistics(db,org,s.vendor.id);
+  assert.equal((await freightOptions(db,org,actor)).find(item=>item.id===s.vendor.id).isLogisticsPartner,true);
   row=await saveJobOperationDetails(db,org,actor,row.id,{version:row.version,requestId:randomUUID(),fields:{stagePartners:{pickup:s.vendor.id}}});
   assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,s.vendor.id);assert.deepEqual(row.data.ownStagePartners,{});
   row=await saveJobOperationDetails(db,org,actor,row.id,{version:row.version,requestId:randomUUID(),fields:{stagePartners:{pickup:org}}});

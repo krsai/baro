@@ -5,7 +5,7 @@ import {linkedJobBills,searchJobMasters,changeJobMasterLink} from './freightMast
 import {randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
-import {freightActor,freightForwarder,listFreight,saveFreight} from './freightOperations';
+import {freightActor,freightForwarder,listFreight,saveFreight,isLogisticsStagePartner} from './freightOperations';
 import {saveJobProgress,createJobDocument,saveJobOperationDetails} from './freightJobWorkflow';
 import {saveShippingTradeDocument} from './shippingTradeDocuments';
 import {billData} from './freightBillData';
@@ -26,7 +26,8 @@ export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
 export async function jobOptions(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
  const branding=await billBranding(db,orgId);
- return {billBranding:{...branding,canEdit:actor.orgRole==='ADMIN'},forwarder:await db.organization.findUnique({where:{id:orgId},select:{id:true,code:true,name:true,nameKo:true,nameVi:true,address:true,representative:true,phone:true,email:true}}),employees:await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'OPERATOR'},select:{id:true,name:true,employeeNo:true},orderBy:{name:'asc'}}),currencies:await db.currency.findMany({select:{code:true,name:true},orderBy:{code:'asc'}})};
+ const forwarder=await db.organization.findUnique({where:{id:orgId},select:{id:true,code:true,name:true,nameKo:true,nameVi:true,address:true,representative:true,phone:true,email:true}});
+ return {billBranding:{...branding,canEdit:actor.orgRole==='ADMIN'},forwarder:{...forwarder,isLogisticsPartner:await isLogisticsStagePartner(db,orgId,orgId)},employees:await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'OPERATOR'},select:{id:true,name:true,employeeNo:true},orderBy:{name:'asc'}}),currencies:await db.currency.findMany({select:{code:true,name:true},orderBy:{code:'asc'}})};
 }
 export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:string,input:any,id?:string,remove=false){
  await freightForwarder(db,orgId,actorId);
