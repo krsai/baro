@@ -20,6 +20,7 @@ try{
   await page.route('**/transaction-codes?**',route=>route.fulfill({json:[{id:71,code:'FRTE',nameEn:'Freight',base:{nameEn:'Freight',cashDirection:'BOTH'}},{id:72,code:'HDLE',nameEn:'Handling',base:{nameEn:'Handling',cashDirection:'BOTH'}}]}));
   await page.route('**/app-settings?**',route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{defaultVatRate:'8'}}));
   await page.route('**/local-ai/remarks/**',route=>{const id=new URL(route.request().url()).pathname.split('/').at(-1),row=rows.find(row=>row.id===id),sourceText=row?.issued?.snapshot?.remark??row?.remark;return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{rows:sourceText?[{status:'READY',sourceText,translations:{ko:'정산 비고 번역',en:'Settlement remark translation',vi:'Bản dịch ghi chú quyết toán'}}]:[]}});});
+  await page.route('**/expense-approval-settings?**',route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{drafter:{id:1,name:'Drafter'},settings:{rules:[]},candidates:[]}}));
   await page.route('**/evidence-attachments/status?**',route=>route.fulfill({json:{configured:false}}));
   await page.route('**/text-acronyms*',route=>route.fulfill({json:{revision:0,entries:[]}}));
   await page.route('**/shipping-requests/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};if(req.method()==='OPTIONS')return route.fulfill({headers});
@@ -33,6 +34,7 @@ try{
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
   assert.ok(t.ar);assert.ok(t.ap);assert.doesNotMatch(await dialog.innerText(),/Debit Note|Credit Note/);assert.doesNotMatch(await dialog.innerText(),/AR\/AP/);
   const workflow=await page.evaluate(async lang=>(await import('/src/constants/shippingNames.js')).shippingSettlementText[lang],lang);
+  const financial=await page.evaluate(async lang=>(await import('/src/constants/shippingFinancial.js')).shippingFinancialText[lang],lang);
   const pickStatement=async number=>{const picker=dialog.locator('[data-settlement-picker]').getByRole('combobox');await picker.focus();await picker.press('Enter');await page.getByRole('option',{name:new RegExp(number)}).click().catch(async error=>{console.error(JSON.stringify({number,rows,body:await page.locator('body').innerText()}));throw error;});};
  const selectCode=async(editor,index=0,code='FRTE')=>{const input=editor.locator('[data-settlement-code]').nth(index).getByRole('textbox');await input.fill(code);await input.press('Tab');};
  const registerNew=async()=>{await dialog.locator('[data-settlement-picker]').getByRole('combobox').click();await page.getByRole('option',{name:workflow.registerNew,exact:true}).click();};
@@ -90,7 +92,7 @@ try{
    const selectedNumber=direction==='SALES'?'ST-000001':'ST-000002';await pickStatement(selectedNumber);
    await registerNew();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).isDisabled(),true);
    await pickStatement(selectedNumber);
-   await dialog.locator('[data-shipping-invoice-action]').click();await page.waitForFunction(prefix=>window.openedPath?.startsWith(prefix),direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId=');assert.ok((await page.evaluate(()=>window.openedPath)).startsWith(direction==='SALES'?'/invoices/new?shippingChargeId=':'/outsourcing-record/new?shippingChargeId='));
+   await dialog.locator('[data-shipping-invoice-action]').click();const issueDialog=page.getByRole('dialog');await issueDialog.waitFor();assert.equal(await issueDialog.locator('input').count()>=1,true);assert.equal(await page.evaluate(()=>window.openedPath),undefined,'issuance stays on the transport document');await issueDialog.getByRole('button',{name:financial.cancel,exact:true}).click();
   }
   await registerNew();
   const newEditor=dialog.locator('[data-shipping-job-charge-editor]');await dialog.locator('[data-settlement-bill]').getByRole('combobox').click();await page.getByRole('option',{name:'House \u00b7 HBL-001',exact:true}).click();await selectCode(newEditor);const secondParty=newEditor.getByRole('textbox',{name:t.party,exact:true});await secondParty.fill('PARTY-B');await secondParty.press('Tab');
@@ -116,7 +118,7 @@ try{
   if(lang==='ko'&&width===1440&&theme==='standard'){
    const row=rows.find(row=>row.direction==='SALES'&&row.settlementNumber==='4'),beforeWrites=writes.length;
    row.invoiceDraftId='linked-invoice-draft';await page.reload({waitUntil:'domcontentloaded'});await selectBL('House \u00b7 HBL-001');await pickStatement('ST-000004');
-   await page.waitForFunction(()=>{const button=document.querySelector('[data-shipping-invoice-action]');return button&&!button.disabled&&button.textContent.includes('\uc774\uc5b4\uc11c');});assert.match(await dialog.locator('[data-shipping-invoice-action]').innerText(),/\uc774\uc5b4\uc11c/);await dialog.locator('[data-shipping-invoice-action]').click();await page.waitForFunction(()=>window.openedPath==='/invoices/new?revision=linked-invoice-draft');
+   await page.waitForFunction(()=>{const button=document.querySelector('[data-shipping-invoice-action]');return button&&!button.disabled&&button.textContent.includes('\uc774\uc5b4\uc11c');});assert.match(await dialog.locator('[data-shipping-invoice-action]').innerText(),/\uc774\uc5b4\uc11c/);await dialog.locator('[data-shipping-invoice-action]').click();await page.getByRole('dialog').waitFor();await page.getByRole('dialog').getByRole('button',{name:financial.cancel,exact:true}).click();assert.equal(await dialog.locator('[data-delete-settlement]').isDisabled(),true);
    row.invoiceId='linked-issued-invoice';await page.reload({waitUntil:'domcontentloaded'});await selectBL('House \u00b7 HBL-001');await pickStatement('ST-000004');
    await page.waitForFunction(()=>{const button=document.querySelector('[data-shipping-invoice-action]');return button&&!button.disabled&&button.textContent.includes('\ubcf4\uae30');});assert.match(await dialog.locator('[data-shipping-invoice-action]').innerText(),/\ubcf4\uae30/);await dialog.locator('[data-shipping-invoice-action]').click();await page.waitForFunction(()=>window.openedPath==='/invoices/linked-issued-invoice');assert.equal(writes.length,beforeWrites);
   }

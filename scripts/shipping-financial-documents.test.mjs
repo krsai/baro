@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
+const require=createRequire(import.meta.url);
+const {saveFreight}=require('../backend/dist/services/freightOperations');
+const {saveShippingCharge,shippingCharges}=require('../backend/dist/services/shippingRequests');
+const {submitShippingFinancialDocument,shippingFinancialDrafts}=require('../backend/dist/services/shippingFinancialDocuments');
+const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore');
+const {searchLedgerEvidence}=require('../backend/dist/services/bankLedger');
+const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
+const {approvalState,approveExpense}=require('../backend/dist/services/bankEvidence');
+
+test('DN/CN finalize their saved lines once and become native invoice/expense evidence',async()=>{
+ const f=await changeApprovalFixture({registration:true});try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
+  await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',job.id);
+  const make=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight, Handling',chargeDate:'2026-12-08',currencyCode:'USD',amount:'30',remark:'Shipment original remark',entryLines:[10,20].map(price=>({id:randomUUID(),transactionCodeId:s.code.id,description:'Charge '+price,quantity:'1',unitPrice:String(price),amount:String(price),currencyCode:'USD',vatRate:'0',quantityUnit:''}))};await saveShippingCharge(db,org,actor,job.id,input);return input;};
+  const dn=await make('SALES'),cn=await make('PURCHASE');
+  assert.deepEqual((await shippingFinancialDrafts(db,org,'SALES')).map(row=>row.id),[dn.id]);
+  assert.deepEqual(await shippingFinancialDrafts(db,s.other.id,'SALES'),[]);
+  const input={version:1,scheduledDate:'2026-12-15'};
+  await assert.rejects(submitShippingFinancialDocument(db,org,actor,dn.id,'PURCHASE',input),/SHIPPING_CHARGE_DOCUMENT_SCOPE/);
+  await assert.rejects(submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',{...input,version:2}),/SHIPPING_CHANGED/);
+  await assert.rejects(submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',{version:1}),/INVALID_CASH_SCHEDULE_DATE/);
+  const draft=await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input);
+  assert.deepEqual(await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input),draft);
+  const stored=await db.invoiceDraft.findUnique({where:{id:draft.id}});
+  assert.deepEqual(stored.content.lines.map(row=>row.description),dn.entryLines.map(row=>row.description));
+  assert.equal(stored.content.fields.notes,dn.remark);
+  assert.equal(await db.invoiceDraft.count(),1);
+  const revised=await saveInvoiceDraft(db,org,String(actor),{...stored.content,clientKey:stored.clientKey,revision:stored.revision,fields:{...stored.content.fields,notes:'Edited native invoice remark'},lines:stored.content.lines.map((row,index)=>index===0?{...row,unitPrice:'99'}:row)},stored.id);
+  const resumed=await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input);
+  assert.equal(resumed.revision,revised.revision);
+  const listedNative=(await shippingFinancialDrafts(db,org,'SALES'))[0];assert.equal(listedNative.entryLines[0].unitPrice,'99');assert.equal(listedNative.remark,'Edited native invoice remark');
+  const shipmentNative=(await shippingCharges(db,org,actor,job.id)).rows.find(row=>row.id===dn.id);assert.equal(shipmentNative.entryLines[0].unitPrice,'99');assert.equal(shipmentNative.entryLines[0].amount,'99');assert.equal(shipmentNative.remark,'Edited native invoice remark');
+  assert.equal((await db.invoiceDraft.findUnique({where:{id:stored.id}})).content.fields.notes,'Edited native invoice remark','resume never overwrites native edits');
+  assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'USD'})).documents.length,0,'draft is not eligible evidence');
+  const invoice=await issueInvoiceDraft(db,org,String(actor),draft.id,revised.revision);
+  assert.equal((await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input)).id,invoice.id);
+  assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'USD'})).documents[0].id,invoice.id);
+  assert.equal((await shippingFinancialDrafts(db,org,'SALES')).length,0,'issued native invoice replaces its source draft in the list');
+  const expense=await submitShippingFinancialDocument(db,org,actor,cn.id,'PURCHASE',input);
+  assert.deepEqual(await submitShippingFinancialDocument(db,org,actor,cn.id,'PURCHASE',input),expense);
+  assert.equal(await db.expenseRequest.count(),1);assert.equal((await db.expenseRequest.findUnique({where:{id:expense.id},include:{items:true}})).items.length,2);
+  assert.equal((await searchLedgerEvidence(db,org,{type:'EXPENSE',currencyCode:'USD'})).documents[0].id,expense.id);
+  assert.equal((await shippingFinancialDrafts(db,org,'PURCHASE')).length,0);
+  assert.equal((await searchLedgerEvidence(db,org,{type:'OPENING',currencyCode:'USD'})).documents.length,0,'DN/CN never create opening AR/AP');
+  assert.equal(await db.bankLedgerEntry.count(),0,'submitting a document does not fabricate cash payments');
+  const income=await postDocumentLedgerEntry(db,org,s.people.admin.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-12-08',direction:'IN',amount:'30',purpose:'Transport receipt',evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const nativeExpense=await db.expenseRequest.findUnique({where:{id:expense.id},include:{items:true}});
+  assert.equal(nativeExpense.requestDate,cn.chargeDate);
+  assert.deepEqual(nativeExpense.items.map(row=>row.details.reference).sort(),cn.entryLines.map(row=>row.description).sort());
+  const payment=await postDocumentLedgerEntry(db,org,s.people.admin.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-12-08',direction:'OUT',amount:'30',purpose:'Transport payment',evidenceType:'EXPENSE',expenseItems:nativeExpense.items.map(item=>({itemId:item.id,amount:String(item.amount)})),counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const allocations=await db.bankLedgerEvidenceAllocation.findMany({where:{entryId:{in:[income.id,payment.id]}}});
+  assert.ok(allocations.some(row=>row.invoiceId===invoice.id));
+  assert.equal(allocations.filter(row=>nativeExpense.items.some(item=>item.id===row.expenseItemId)).length,2);
+  const pendingSource=await make('PURCHASE'),pending=await submitShippingFinancialDocument(db,org,s.people.junior.id,pendingSource.id,'PURCHASE',input);
+  assert.equal((await searchLedgerEvidence(db,org,{type:'EXPENSE',currencyCode:'USD'})).documents.some(row=>row.id===pending.id),false,'pending CN is not payment evidence');
+  let state=await approvalState(db,org,pending.id);
+  assert.equal(state.approved,false);
+  while(!state.approved){const next=state.steps.find(step=>!step.approved);state=await approveExpense(db,org,next.employeeId,pending.id,state.version);}
+  assert.equal((await searchLedgerEvidence(db,org,{type:'EXPENSE',currencyCode:'USD'})).documents.some(row=>row.id===pending.id),true);
+ }finally{await f.close();}
+});

@@ -1,3 +1,4 @@
+import ShippingFinancialDraftRows from '../../../components/ShippingFinancialDraftRows';
 import InvoicePdfAction from '../../../components/InvoicePdfAction';
 import FinancialRecordHeaders from '../../../components/FinancialRecordHeaders';
 import {TableActionsCell} from '../../../components/TableActions';
@@ -55,6 +56,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   const presentation=invoiceListPresentationText[languageCode]||invoiceListPresentationText.en;
   const types=generalInvoiceText[languageCode]||generalInvoiceText.en;
   const common = invoiceMessages[languageCode] || invoiceMessages.en;
+  const [shippingDraftCount,setShippingDraftCount]=useState(0);
   const [issued, setIssued] = useState({ rows: [], hasMore: false });
   const [page, setPage] = useState(0), [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false), [error, setError] = useState('');
@@ -108,7 +110,8 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     <Box sx={{overflowX:'auto'}}><Table data-table-kind="records" data-table-layout="wide" size="small" sx={{minWidth:1340}}><TableHead><TableRow>
       <FinancialRecordHeaders languageCode={languageCode} columns={[common.invoiceStatus,common.issuedDate,presentation.billTo,entry.codeDescription,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,workspace.currency,labels.statement,labels.received,labels.balance,bank.createdBy,getRowActionsLabel(languageCode)].map((label,index)=>({label,numeric:index>=6&&index<=8,sx:{whiteSpace:'nowrap',...(index===1?{minWidth:110}:{})}}))}/>
     </TableRow></TableHead><RecordInteractionScope>
-      {loading?<TableStatusRow colSpan={11} languageCode={languageCode} state="loading"/>:!issued.rows.length?<TableStatusRow colSpan={11} languageCode={languageCode} error={Boolean(error)} onRetry={()=>setReload(v=>v+1)}/>:issued.rows.map(row=><RecordRow openPresentation="page" key={row.id} data-cancelled={row.status==='CANCELLED'} hover  recordKey={row.id} onOpen={()=>navigateToPath('/invoices/'+encodeURIComponent(row.id))}  sx={{cursor:'pointer'}}><TableCell><StatusLabel tone={row.status==='ISSUED'?'blue':'gray'} label={{ISSUED:ui.issued,CANCELLED:ui.cancelled,SUPERSEDED:ui.superseded}[row.status]||row.status}/></TableCell>
+      <ShippingFinancialDraftRows orgId={orgId} kind="invoices" onCount={setShippingDraftCount} languageCode={languageCode} search={search} start={start?.format('YYYY-MM-DD')} end={end?.format('YYYY-MM-DD')} enabled={!sourceOrderId&&!status&&page===0}/>
+      {loading?<TableStatusRow colSpan={11} languageCode={languageCode} state="loading"/>:!issued.rows.length&&!shippingDraftCount?<TableStatusRow colSpan={11} languageCode={languageCode} error={Boolean(error)} onRetry={()=>setReload(v=>v+1)}/>:issued.rows.map(row=><RecordRow openPresentation="page" key={row.id} data-cancelled={row.status==='CANCELLED'} hover  recordKey={row.id} onOpen={()=>navigateToPath('/invoices/'+encodeURIComponent(row.id))}  sx={{cursor:'pointer'}}><TableCell><StatusLabel tone={row.status==='ISSUED'?'blue':'gray'} label={{ISSUED:ui.issued,CANCELLED:ui.cancelled,SUPERSEDED:ui.superseded}[row.status]||row.status}/></TableCell>
         <TableCell sx={{whiteSpace:'nowrap'}}>{new Date(row.issuedAt).toLocaleDateString({ko:'ko-KR',vi:'vi-VN',en:'en-GB'}[languageCode]||'en-GB')}</TableCell>
         <TableCell>{invoiceBillToName(row,languageCode)}</TableCell><TableCell><RecordText ><Typography sx={{minWidth:240,maxWidth:360,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}} title={[row.invoiceNumber,...(row.descriptions||[]),...(row.orders||[]).map(order=>order.sourceOrderNumber)].filter(Boolean).join(' / ')}>{invoiceListDescription(row,languageCode)}</Typography></RecordText></TableCell><TableCell title={(row.accountingCodes||[]).join(', ')} sx={{whiteSpace:'nowrap'}}>{compactInvoiceList(row.accountingCodes,languageCode)}</TableCell><TableCell>{(row.currencyTotals||[{currencyCode:row.currencyCode}]).map(total=><div key={total.currencyCode}>{total.currencyCode}</div>)}</TableCell>
         <TableCell align="right"><Typography variant="subtitle2">{row.currencyTotals?row.currencyTotals.map(total=><div key={total.currencyCode}>{amount(total.total,total.currencyCode)}</div>):amount(row.total,row.currencyCode)}</Typography></TableCell>
@@ -118,7 +121,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
         <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><IconButton size="small" aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></IconButton><IconButton size="small" aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:20}}/></IconButton></TableActionsCell>
       </RecordRow>)}
     </RecordInteractionScope></Table></Box>
-    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1.5}}><Typography variant="caption" color="text.secondary">{ui.count}: {issued.rows.length}</Typography><ListPagination languageCode={languageCode} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)} previousDisabled={!page||loading} nextDisabled={!issued.hasMore||loading} previousLabel={common.previous} nextLabel={common.next}><Typography variant="caption">{page+1}</Typography></ListPagination></Stack>
+    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1.5}}><Typography variant="caption" color="text.secondary">{ui.count}: {issued.rows.length+shippingDraftCount}</Typography><ListPagination languageCode={languageCode} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)} previousDisabled={!page||loading} nextDisabled={!issued.hasMore||loading} previousLabel={common.previous} nextLabel={common.next}><Typography variant="caption">{page+1}</Typography></ListPagination></Stack>
     </Paper>
     </>}
     {invoiceId&&<>

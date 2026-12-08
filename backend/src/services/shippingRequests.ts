@@ -1,3 +1,4 @@
+import {shippingFinancialDrafts,submitShippingFinancialDocument,presentShippingFinancialDrafts} from './shippingFinancialDocuments';
 import {resolveAccountingCode,ACCOUNTING_CODE_INCLUDE} from './accountingCode';
 import {issueShippingSettlement,readShippingSettlementIssue} from './shippingSettlementIssue';
 import {confirmedHandover} from './confirmedHandover';
@@ -175,7 +176,7 @@ export async function deleteUnusedShippingRequestTx(tx:any,orgId:number,actorId:
 export async function shippingCharges(db:any,orgId:number,actorId:number,id:string){
  if((await actor(db,orgId,actorId)).type!=='SERVICE')fail('SHIPPING_ACCESS_DENIED',403);const row=await memberJob(db,orgId,id);
  if(row.orgId!==orgId)fail('SHIPPING_ACCESS_DENIED',403);
- return {units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{code:'asc'}]}),companyCountry:(await db.organization.findUnique({where:{id:orgId},select:{country:true}}))?.country,rows:await db.$queryRawUnsafe('SELECT c.id,c.direction,c.description,c."currencyCode",c.amount::text,c.version,c."billId",c."partyId",c.quantity::text,c."unitPrice"::text,c."sourceKind",c."chargeDate",c."quantityUnit",c."evidenceFiles",c."entryLines",c.remark,s."targetBillId",s.number::text AS "settlementNumber",i."issuedAt",l."invoiceDraftId",l."invoiceId",l."expenseRequestId" FROM "ShippingChargeDraft" c LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id LEFT JOIN "ShippingSettlementIssue" i ON i."chargeId"=c.id LEFT JOIN "ShippingChargeFinancialLink" l ON l."chargeId"=c.id WHERE c."jobId"=$1 AND c."orgId"=$2 ORDER BY c."createdAt",c.id',id,orgId),bills:await db.$queryRawUnsafe('SELECT b.id,b.kind,b.number FROM "FreightBill" b WHERE b."orgId"=$2 AND b."deletedAt" IS NULL AND (b."jobId"=$1 OR b.kind=\'MASTER\' AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."masterBillId"=b.id AND l."jobId"=$1 AND l."orgId"=$2 AND l."deletedAt" IS NULL)) ORDER BY b."createdAt",b.id',id,orgId),currencies:await db.currency.findMany({select:{code:true,name:true},orderBy:{code:'asc'}}),parties:await freightOptions(db,orgId,actorId)};
+ return {units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{code:'asc'}]}),companyCountry:(await db.organization.findUnique({where:{id:orgId},select:{country:true}}))?.country,rows:await presentShippingFinancialDrafts(db,orgId,await db.$queryRawUnsafe('SELECT c.id,c.direction,c.description,c."currencyCode",c.amount::text,c.version,c."billId",c."partyId",c.quantity::text,c."unitPrice"::text,c."sourceKind",c."chargeDate",c."quantityUnit",c."evidenceFiles",c."entryLines",c.remark,s."targetBillId",s.number::text AS "settlementNumber",i."issuedAt",l."invoiceDraftId",l."invoiceId",l."expenseRequestId",d.content AS "nativeDraftContent" FROM "ShippingChargeDraft" c LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id LEFT JOIN "ShippingSettlementIssue" i ON i."chargeId"=c.id LEFT JOIN "ShippingChargeFinancialLink" l ON l."chargeId"=c.id LEFT JOIN "InvoiceDraft" d ON d.id=l."invoiceDraftId" AND d."sellerOrgId"=c."orgId" WHERE c."jobId"=$1 AND c."orgId"=$2 ORDER BY c."createdAt",c.id',id,orgId)),bills:await db.$queryRawUnsafe('SELECT b.id,b.kind,b.number FROM "FreightBill" b WHERE b."orgId"=$2 AND b."deletedAt" IS NULL AND (b."jobId"=$1 OR b.kind=\'MASTER\' AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."masterBillId"=b.id AND l."jobId"=$1 AND l."orgId"=$2 AND l."deletedAt" IS NULL)) ORDER BY b."createdAt",b.id',id,orgId),currencies:await db.currency.findMany({select:{code:true,name:true},orderBy:{code:'asc'}}),parties:await freightOptions(db,orgId,actorId)};
 }
 export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:string,input:any){
  if(typeof input.id!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.id)||!['PURCHASE','SALES'].includes(input.direction)||typeof input.description!=='string'||!input.description.trim()||input.description.length>500||typeof input.amount!=='string'||!/^\d{1,20}(?:\.\d{1,4})?$/.test(input.amount)||typeof input.currencyCode!=='string'||Object.keys(input).some(key=>!['id','direction','description','currencyCode','amount','version','billId','partyId','quantity','unitPrice','sourceKind','chargeDate','quantityUnit','evidenceFiles','entryLines','targetBillId','remark'].includes(key)))fail('SHIPPING_INVALID');
@@ -248,6 +249,17 @@ export async function deleteShippingCharge(db:any,orgId:number,actorId:number,jo
  });
 }
 export function registerShippingRequestRoutes(app:any,db:any,gates:any){
+ for(const [kind,direction,feature] of [['invoices','SALES','INVOICE'],['expenses','PURCHASE','OUTSOURCING_RECORD']] as const){
+  const financialAccess=async(req:any,res:any)=>{
+   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return null;
+   const orgId=ctx.organization.id,actorId=gates.actorId();
+   const employee=actorId&&await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});
+   if(!employee||!companyRoleFeatures((await gates.loadPolicy()).policy,ctx.organization.type,employee.orgRole).includes(feature)||!(await companyIndustryMenuFeatures(db,orgId,ctx.organization.type)).includes(feature))fail('SHIPPING_ACCESS_DENIED',403);
+   return {orgId,actorId};
+  };
+  app.get('/shipping-financial-documents/'+kind,async(req:any,res:any)=>{const scope=await financialAccess(req,res);if(scope){res.setHeader('Cache-Control','no-store');res.json(await shippingFinancialDrafts(db,scope.orgId,direction));}});
+  app.post('/shipping-financial-documents/'+kind+'/:chargeId',async(req:any,res:any)=>{const scope=await financialAccess(req,res);if(scope){res.setHeader('Cache-Control','no-store');res.json(await submitShippingFinancialDocument(db,scope.orgId,scope.actorId,req.params.chargeId,direction,req.body));}});
+ }
  const access=async(req:any,res:any)=>{
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;
   const orgId=ctx.organization.id,actorId=gates.actorId(),org=await actor(db,orgId,actorId),policy=(await gates.loadPolicy()).policy;

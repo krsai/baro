@@ -1,3 +1,4 @@
+import ShippingFinancialDraftRows from '../../components/ShippingFinancialDraftRows';
 import FinancialRecordHeaders from '../../components/FinancialRecordHeaders';
 import {TableActionsCell} from '../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../components/RecordInteraction';
@@ -55,6 +56,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
       .catch(()=>{if(live)setDraftAccess({orgId:activeOrgId,allowed:null,error:true});});
     return()=>{live=false;};
   },[activeOrgId,accessReload]);
+  const [shippingDraftCount,setShippingDraftCount]=useState(0);
   const [rows,setRows] = useState([]), [documents,setDocuments] = useState([]), [view] = useState('items');
   const [loading,setLoading] = useState(true), [errors,setErrors] = useState({ items:'',documents:'' });
   const [search,setSearch] = useState(''), [partner,setPartner] = useState(''), [industry,setIndustry] = useState(''), [currency,setCurrency] = useState('');
@@ -164,16 +166,16 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
       <div className="cc-total-amount"><span>{text.total}</span>{loading || error || !totals.length ? <strong>—</strong> : totals.map(total=><strong key={total.currency}>{money(total.amount,total.currency)}</strong>)}</div>
     </div>
       {loading ? <div className="cc-loading"><CircularProgress size={24} /></div> : error ? <Alert severity="error" action={<button className="cc-button" onClick={load}>{text.retry}</button>}>{error}</Alert> : <div className="cc-table-scroll is-dense">
-        {['items','documents'].includes(view) ? <table data-table-kind="records" key={view}><thead><tr><FinancialRecordHeaders as="th" languageCode={languageCode} columns={[workflow.status,labels.date,docText.payee,docText.description,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,labels.currency,docText.total,labels.creator,''].map((label,index)=>({label,numeric:index===6,className:index===6?'cc-number':undefined}))}/></tr></thead><RecordInteractionScope as="tbody">
+        {['items','documents'].includes(view) ? <table data-table-kind="records" key={view}><thead><tr><FinancialRecordHeaders as="th" languageCode={languageCode} columns={[workflow.status,labels.date,docText.payee,docText.description,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,labels.currency,docText.total,labels.creator,''].map((label,index)=>({label,numeric:index===6,className:index===6?'cc-number':undefined}))}/></tr></thead><RecordInteractionScope as="tbody"><ShippingFinancialDraftRows orgId={activeOrgId} kind="expenses" onCount={setShippingDraftCount} languageCode={languageCode} search={search} start={dateFrom?.format('YYYY-MM-DD')} end={dateTo?.format('YYYY-MM-DD')} currency={currency} partyId={partner} enabled={!industry}/>
           {(view==='items'?requests.map(group=>({key:group.key,row:group.row,items:group.items,currencyTotals:group.currencyTotals,document:documentsById.get(group.row.expenseRequestId)})):filteredDocuments.map(document=>({key:document.id,row:{...document,transactionDate:document.requestDate,expenseRequestId:document.id},items:document.items,currencyTotals:document.currencyTotals||expenseCurrencyTotals(document.items),document}))).map(({key,row,items,currencyTotals,document},index)=><RecordRow openPresentation="page" as="tr" key={key} recordKey={key} data-expense-row={row.id} data-expense-request={row.expenseRequestId} onOpen={()=>editRow(row)}><td><ApprovalStatusLabel status={document?.approval?.status||(row.expenseRequestId?'UNKNOWN':'NOT_REQUESTED')} languageCode={languageCode}/></td>
             <td>{row.transactionDate}</td><td><RecordText   >{row.partner?.name||row.payeeEmployee?.name||'\u2014'}</RecordText></td>
             <td><span className="cc-list-text" title={descriptionSummary(items)}>{descriptionSummary(items)}</span></td><td><span className="cc-list-text" title={codeSummary(items)}>{codeSummary(items)}</span></td><td>{currencyTotals.filter(matchesCurrency).map(total=><div key={total.currency}>{total.currency}</div>)}</td><td className="cc-number cc-amount">{currencyTotals.filter(matchesCurrency).map(total=><div key={total.currency}>{money(total.amount,total.currency)}</div>)}</td><td>{row.createdByEmployee?.name||document?.createdByEmployee?.name||'\u2014'}</td><TableActionsCell languageCode={languageCode} as="td" data-table-actions><ExpenseDeletionButton document={document} orgId={activeOrgId} languageCode={languageCode}/></TableActionsCell>
-          </RecordRow>)}{!(view==='items'?requests:filteredDocuments).length&&<tr><td colSpan={9} className="cc-empty">{text.empty}</td></tr>}
+          </RecordRow>)}{!(view==='items'?requests:filteredDocuments).length&&!shippingDraftCount&&<tr><td colSpan={9} className="cc-empty">{text.empty}</td></tr>}
         </RecordInteractionScope></table> : <table data-table-kind="summary" key={view} className="cc-summary"><thead><tr><th>{view==='partner'?labels.partner:labels.industry}</th><th>{labels.currency}</th><th className="cc-number">{text.count}</th><th className="cc-number">{labels.amount}</th><th>{text.share}</th></tr></thead><tbody>
           {groups.map(group=><tr key={group.key}><td>{group.name}</td><td>{group.currency}</td><td className="cc-number">{group.count}</td><td className="cc-number cc-amount">{money(group.amount,group.currency)}</td><td><div className="cc-share"><span><i style={{width:`${group.share}%`}} /></span>{group.share.toFixed(1)}%</div></td></tr>)}{!groups.length && <tr><td colSpan={5} className="cc-empty">{text.empty}</td></tr>}
         </tbody></table>}
       </div>}
-      <div className="cc-footer"><span>{text.results}: {loading || error ? '—' : view==='items'?requests.length:view==='documents'?filteredDocuments.length:groups.length} · {text.fullRange}</span></div>
+      <div className="cc-footer"><span>{text.results}: {loading || error ? '—' : view==='items'?requests.length+shippingDraftCount:view==='documents'?filteredDocuments.length+shippingDraftCount:groups.length} · {text.fullRange}</span></div>
     </section>
   </div></AppPageContainer>;
 }

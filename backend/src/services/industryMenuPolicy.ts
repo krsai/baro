@@ -56,6 +56,7 @@ export function industryMenuApiFeature(path:string){
   [/^\/(?:work-time-requests|employee-leaves)(?:\/|$)/,'WORK_TIME'],
   [/^\/(?:employee-grades|employee-roles|employee-departments)(?:\/|$)/,'EMPLOYEE_SYSTEM'],
   [/^\/freight(?:\/|$)/,'FREIGHT'],[/^\/bank-ledger\/(?:overview|exchange-rates)(?:\/|$)/,'ACCOUNT_OVERVIEW'],
+  [/^\/shipping-financial-documents\/invoices(?:\/|$)/,'INVOICE'],[/^\/shipping-financial-documents\/expenses(?:\/|$)/,'OUTSOURCING_RECORD'],
   [/^\/bank-ledger(?:\/|$)/,'BANK_LEDGER'],[/^\/invoices(?:\/|$)/,'INVOICE'],
   [/^\/(?:orders|order-items)(?:\/|$)/,'ORDER'],[/^\/(?:styles|style-processes|style-products)(?:\/|$)/,'STYLE'],
   [/^\/(?:assignment-board(?:-state|-view|-versions|-revision)?|assignment-plan-progress|assignment-plans|assignment-cards|factory-month-capacity)(?:\/|$)/,'ASSIGNMENT'],
