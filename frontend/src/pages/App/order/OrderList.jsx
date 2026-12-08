@@ -1,10 +1,11 @@
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
+import OrderInvoiceAction from '../../../components/OrderInvoiceAction';
 import {initialChoice} from '../../../utils/initialChoice.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {getStyleGroupPastelStyle} from '../../../utils/orderItemPresentation';
 import {orderShipmentText} from '../../../constants/orderShipments';
 import {canAccessPath} from '../../../utils/accessControl';
-import {getRowActionsLabel,orderInvoiceNavigationText} from '../../../constants/rowActions';
+import {getRowActionsLabel} from '../../../constants/rowActions';
 import ManagementTargetSettingsButton from '../../../components/ManagementTargetSettingsButton';
 import OrderWorkflowInformationButton from '../../../components/OrderWorkflowInformationButton';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -3249,9 +3250,7 @@ const OrderList = () => {
                         </TableCell>
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
                           {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} disabled={Boolean(order.shippingManagementExcluded)} sx={{'&.Mui-disabled':{filter:'grayscale(1)',opacity:0.38}}} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
-                          <Tooltip title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}><span><IconButton size="small" aria-label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view} disabled={!order.issuedInvoiceCount||!canAccessPath('/invoices',authState)} onClick={event=>{event.stopPropagation();setInvoiceOrderId(order.id);}}>
-                            <span aria-hidden="true">🧾</span>
-                          </IconButton></span></Tooltip>
+                          <OrderInvoiceAction order={order} orgId={activeOrgId} canAccess={canAccessPath('/invoices',authState)} languageCode={languageCode} onView={id=>setInvoiceOrderId(id)} onCreate={navigateToPath}/>
                           <DeleteActionButton
                             disabled={!deletable}
                             title={deletable ? orderPageText.deleteOrder : deleteDisabledReason}

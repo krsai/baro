@@ -16,8 +16,9 @@ try{
  for(const lang of ['ko','en','vi'])for(const theme of ['standard','compact']){
   const page=await browser.newPage({viewport:{width:1440,height:1000},hasTouch:true});const errors=[],reads=[];let failDetail=false,failList=false;
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/utils/apiClient*',r=>r.fulfill({contentType:'application/javascript',body:`export const buildQueryString=o=>'?'+new URLSearchParams(o);export async function requestJSON(url){const r=await fetch('/mock'+url);if(!r.ok)throw Error('failed');return r.json();}`}));
+  await page.route('**/src/utils/apiClient*',r=>r.fulfill({contentType:'application/javascript',body:`export const setRequestContext=()=>{};export const buildQueryString=o=>'?'+new URLSearchParams(o);export async function requestJSON(url){const r=await fetch('/mock'+url);if(!r.ok)throw Error('failed');return r.json();}`}));
   await page.route('**/src/components/AppNotice*',r=>r.fulfill({contentType:'application/javascript',body:"import React from '/node_modules/.vite/deps/react.js';export default function Notice(p){return React.createElement('div',{role:'alert'},p.children,p.action);}"}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeProfile:{orgRole:"ADMIN"}});'}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:()=>{}});'}));
   await page.route('**/mock/invoices/issued**',async r=>{
    assert.equal(r.request().method(),'GET');const u=new URL(r.request().url());reads.push(u);
@@ -26,7 +27,7 @@ try{
    const id=u.pathname.split('/').at(-1),invoice=invoiceExcelFixture('ORDER');invoice.id=id;invoice.invoiceNumber='INV-'+id;invoice.snapshot.fields.number='INV-'+id;invoice.snapshot.lines[0].description='Snapshot '+id;invoice.snapshot.lines=[invoice.snapshot.lines[0],...Array.from({length:40},(_,index)=>({...invoice.snapshot.lines[0],lineKey:'line-'+index,description:'Detail line '+(index+1)}))];return r.fulfill({json:invoice});
   });
   await page.goto('http://127.0.0.1:43521/'+path.basename(file)+'?lang='+lang+'&theme='+theme);
-  const url=page.url();await page.getByRole('button',{name:'Open invoices'}).click();let dialog=page.getByRole('dialog');await dialog.getByText('Snapshot i1',{exact:true}).waitFor();
+  const url=page.url();await page.getByRole('button',{name:'Open invoices'}).click({timeout:10000}).catch(error=>{throw Error(error.message+' PAGE '+errors.join(';'));});let dialog=page.getByRole('dialog');await dialog.getByText('Snapshot i1',{exact:true}).waitFor({timeout:10000}).catch(async error=>{throw Error(error.message+' PAGE '+errors.join(';')+' BODY '+await page.locator('body').innerText());});
   const checkPane=async()=>dialog.evaluate(root=>{const content=root.querySelector('.MuiDialogContent-root'),pane=root.querySelector('[data-dialog-detail]'),body=pane.lastElementChild;return {bottom:pane.getBoundingClientRect().bottom,expectedBottom:content.getBoundingClientRect().bottom-parseFloat(getComputedStyle(content).paddingBottom),height:pane.getBoundingClientRect().height,bodyHeight:body.clientHeight,bodyScrollHeight:body.scrollHeight,contentScrollTop:content.scrollTop};});
   const tall=await checkPane();assert.ok(Math.abs(tall.bottom-tall.expectedBottom)<=3,'detail fills the modal body to its lower inset');assert.ok(tall.height>700,'document detail uses available viewport height');assert.ok(tall.bodyScrollHeight>tall.bodyHeight,'long invoice scrolls inside the detail body');
   const paginationGap=()=>dialog.evaluate(root=>Math.abs(root.querySelector('[data-list-pagination]').getBoundingClientRect().bottom-root.querySelector('[data-dialog-detail]').getBoundingClientRect().bottom));
@@ -44,6 +45,6 @@ try{
   failList=true;await page.getByRole('button',{name:'Open invoices'}).click();dialog=page.getByRole('dialog');await dialog.locator('[data-dialog-record-list] button').click({trial:true});failList=false;await dialog.locator('[data-dialog-record-list] button').click();await dialog.getByText('Snapshot i1',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);assert.ok(reads.length>=5);await page.close();
  }
- const source=readFileSync('frontend/src/pages/App/order/OrderList.jsx','utf8');assert.ok(source.includes('setInvoiceOrderId(order.id)'));assert.ok(!source.includes("navigateToPath('/invoices?orderId='+encodeURIComponent(order.id))"));
+ const source=readFileSync('frontend/src/pages/App/order/OrderList.jsx','utf8');assert.ok(source.includes('<OrderInvoiceAction '));assert.ok(!source.includes("navigateToPath('/invoices?orderId='+encodeURIComponent(order.id))"));
  console.log('Order invoice modal: scoped snapshots, read-only, retry, keyboard/touch, themes/languages, draft preservation passed.');
 }finally{await browser?.close();server.kill();if(existsSync(file))unlinkSync(file);}

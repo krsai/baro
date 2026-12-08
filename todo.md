@@ -355,3 +355,5 @@
 
 - [ ] Deploy and accept garment invoice calculation control layout: adjustment and billing percentage together above the final total. No migration.
 - [ ] 비용신청 증빙 선신청·입출금 앱 연결 필수의 운영 반영·실제 사용자 인수: 증빙 없이 비용신청 저장/결재 후 날인 자료 추가, 신규 일반 입출금의 증빙 없음/직접 파일 거부와 증빙 열에서 직접 앱 문서 선택을 확인한다. 기존 원문·첨부·결재 보호와 내부 이체/수수료 예외는 유지한다. 신규 migration은 없다.
+
+- [ ] 주문 목록 청구서 만들기의 운영 반영·사용자 인수: 청구 대상·미발행 건의 + 청구서 아이콘에서 기존 주문별 작성 화면으로 바로 이동하고, 제외·권한 없는 건은 회색 비활성, 발행 이력은 기존 보기 창을 유지하는지 확인한다. 신규 migration은 없다.

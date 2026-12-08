@@ -21198,7 +21198,7 @@ app.get("/orders", async (req, res) => {
         return { ...toOrderResponse(order, {
           isAssignmentModificationLocked: Boolean(assignmentLockMap.get(orderKey)),
           currentOrderValue: currentOrderValueByOrderDbId.get(order.id),
-        }),issuedInvoiceCount:invoiceCounts.get(order.id)||0, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
+        }),issuedInvoiceCount:invoiceCounts.get(order.id)||0, invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
           hasProductionRecords: productionOrderIds.has(order.id),
           hasAssignments: assignedOrderIds.has(order.id),
           producedQuantity: production.producedQuantity,
