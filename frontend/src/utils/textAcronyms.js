@@ -1,5 +1,6 @@
 // Shared baseline; SYSTEM settings replace this list after the first save.
 export const defaultTextAcronyms=[
+  {acronym:'NAS',expansion:'Network Attached Storage',meaning:'네트워크 연결 저장장치',meaningKo:'네트워크 연결 저장장치',meaningEn:'Network Attached Storage',meaningVi:'Thiết bị lưu trữ kết nối mạng'},
   {acronym:'CY',expansion:'Container Yard',meaning:'컨테이너 야드',meaningKo:'컨테이너 야드',meaningEn:'Container Yard',meaningVi:'Bãi Container'},
   {acronym:'NOTIFY',expansion:'Notify Party',meaning:'착하 통지처',meaningKo:'착하 통지처',meaningEn:'Notify Party',meaningVi:'Bên Nhận Thông Báo'},
   {

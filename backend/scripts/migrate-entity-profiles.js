@@ -34,6 +34,7 @@ versions.push('20261202050000_invoice_cash_schedule');
 versions.push('20261202060000_order_billing_completion');
 versions.push('20261202070000_shipping_party_acronyms');
 versions.push('20261203030000_shipping_cy_acronym');
+versions.push('20261208010000_nas_acronym');
 versions.push('20261204010000_employee_scheduled_departure');
 versions.push('20261204020000_expense_evidence_names');
 versions.push('20261204030000_expense_evidence_approval');

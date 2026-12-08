@@ -10,6 +10,31 @@ const {createHumanTextCaseInput}=require('../backend/dist/middleware/humanTextCa
 const {defaultTextAcronyms}=require('../backend/dist/utils/textAcronyms');
 const {setTextAcronyms,setProtectedTextCodes,titleCaseWords}=require('../backend/dist/utils/humanTextCase');
 
+test('NAS dictionary rollout is additive, audited and does not undo later edits',async()=>{
+ const f=await changeApprovalFixture(),db=f.db;
+ try{
+  assert.equal(defaultTextAcronyms.find(row=>row.acronym==='NAS')?.expansion,'Network Attached Storage');
+  setTextAcronyms(defaultTextAcronyms);
+  for(const value of ['nas','Nas','nAs','NAS'])assert.equal(titleCaseWords(value),'NAS');
+  const sql=readFileSync('backend/prisma/migrations/20261208010000_nas_acronym/migration.sql','utf8');
+  const original={revision:7,meaningLanguagesVersion:1,entries:[{acronym:'ZZ',expansion:'Keep',meaning:'Keep'}]};
+  await db.systemSetting.create({data:{key:'TEXT_ACRONYMS:1',value:original}});
+  await f.pg.exec(sql);await f.pg.exec(sql);
+  const saved=(await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS:1'}})).value;
+  assert.equal(saved.revision,8);assert.deepEqual(saved.entries[0],original.entries[0]);
+  assert.equal(saved.entries.find(row=>row.acronym==='NAS').expansion,'Network Attached Storage');
+  const audit=(await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS_AUDIT:nas-v1'}})).value;
+  assert.deepEqual(audit.before,original);assert.deepEqual(audit.after,saved);
+  const removed={...saved,revision:9,entries:original.entries};
+  await db.systemSetting.update({where:{key:'TEXT_ACRONYMS:1'},data:{value:removed}});await f.pg.exec(sql);
+  assert.deepEqual((await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS:1'}})).value,removed);
+  await db.systemSetting.delete({where:{key:'TEXT_ACRONYMS_AUDIT:nas-v1'}});
+  const custom={...removed,entries:[{acronym:'nas',expansion:'Custom Network Attached Storage',meaning:'Keep'}]};
+  await db.systemSetting.update({where:{key:'TEXT_ACRONYMS:1'},data:{value:custom}});await f.pg.exec(sql);
+  assert.deepEqual((await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS:1'}})).value,custom);
+ }finally{await f.close();}
+});
+
 test('CY dictionary rollout is additive, audited and does not undo later edits',async()=>{
  const f=await changeApprovalFixture(),db=f.db;
  try{
