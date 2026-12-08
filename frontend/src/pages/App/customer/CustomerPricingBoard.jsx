@@ -12,6 +12,8 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import AppPageContainer from '../../../components/AppPageContainer';
 import SearchInput from '../../../components/SearchInput';
 import TableStatusRow from '../../../components/TableStatusRow';
+import {RecordInteractionScope, RecordRow, RecordText} from '../../../components/RecordInteraction';
+import {TableActionsHeader, TableActionsCell} from '../../../components/TableActions';
 import { getUiMessage } from '../../../constants/uiMessages';
 import { useAppActions } from '../../../context/AppContext';
 import { useAuth } from '../../../context/AuthContext';
@@ -323,6 +325,9 @@ const CustomerPricingBoard = () => {
   }), [languageCode]);
 
   const [customers, setCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customerLoadError, setCustomerLoadError] = useState(false);
+  const [customerReloadKey, setCustomerReloadKey] = useState(0);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [styles, setStyles] = useState([]);
   const [currencyCode, setCurrencyCode] = useState('USD');
@@ -395,6 +400,7 @@ const CustomerPricingBoard = () => {
         return;
       }
       setLoadingCustomers(true);
+      setCustomerLoadError(false);
       try {
         const rows = await requestJSON(`/customers${customerQuery}`, {
           skipGlobalLoading: true,
@@ -409,10 +415,10 @@ const CustomerPricingBoard = () => {
           (customer) => String(customer?.id) === requestedCustomerId
         );
         setSelectedCustomerId(
-          hasRequestedCustomer ? requestedCustomerId : String(nextCustomers[0]?.id || '')
+          hasRequestedCustomer ? requestedCustomerId : ''
         );
       } catch (error) {
-        if (active) showNotification(error?.message || text.loadFailed, 'error');
+        if (active) { setCustomerLoadError(true); showNotification(error?.message || text.loadFailed, 'error'); }
       } finally {
         if (active) setLoadingCustomers(false);
       }
@@ -421,7 +427,7 @@ const CustomerPricingBoard = () => {
     return () => {
       active = false;
     };
-  }, [activeOrgId, customerQuery, showNotification, text.loadFailed]);
+  }, [activeOrgId, customerQuery, customerReloadKey, showNotification, text.loadFailed]);
 
   useEffect(() => {
     let active = true;
@@ -918,6 +924,41 @@ const CustomerPricingBoard = () => {
     : '-';
 
   const hasNothingToSave = !bucketChangeSummary.hasChanges && dirtyPriceChanges.length === 0;
+  const visibleCustomers = customers.filter(customer =>
+    [customer.code, customer.name, customer.nameKo, customer.nameVi].filter(Boolean).join(' ')
+      .toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase()));
+  const customerListLabel = languageCode === 'ko' ? '고객 목록' : languageCode === 'vi' ? 'Danh sách khách hàng' : 'Customers';
+  const codeLabel = languageCode === 'ko' ? '고객 코드' : languageCode === 'vi' ? 'Mã khách hàng' : 'Customer code';
+  const missingLabel = languageCode === 'ko' ? '공임 미등록 스타일' : languageCode === 'vi' ? 'Style chưa có đơn giá' : 'Styles missing prices';
+  const changeCustomer = (id) => {
+    if (savingPrices || savingBuckets || savingCurrency || loadingPrices || loadingStyles) return;
+    if (!hasNothingToSave) {
+      showNotification(languageCode === 'ko' ? '변경한 공임과 수량 구간을 먼저 저장해 주세요.' : languageCode === 'vi' ? 'Vui lòng lưu đơn giá và mốc số lượng trước.' : 'Save changed prices and quantity buckets first.', 'warning');
+      return;
+    }
+    setSelectedCustomerId(id);
+    setSearchTerm('');
+    setBucketTarget('customer');
+    setStyles([]);
+    setFocusedPriceKey('');
+  };
+
+  if (!selectedCustomerId) return <AppPageContainer title={text.title} toolbar={
+    <SearchPanel search={<SearchInput value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} placeholder={customerListLabel} />} onReset={() => setCustomerSearch('')} />
+  }>
+    <TableContainer component={Paper} variant="outlined"><Table size="small" data-table-kind="records">
+      <TableHead><TableRow><TableCell>{codeLabel}</TableCell><TableCell>{text.customer}</TableCell><TableCell align="right">{missingLabel}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
+      <RecordInteractionScope>
+        {loadingCustomers || customerLoadError ? <TableStatusRow colSpan={4} loading={loadingCustomers} error={customerLoadError} onRetry={() => setCustomerReloadKey(value => value + 1)} languageCode={languageCode}/> : visibleCustomers.map(customer =>
+          <RecordRow key={customer.id} recordKey={customer.id} openPresentation="inline" onOpen={() => changeCustomer(String(customer.id))}>
+            <TableCell>{customer.code || '-'}</TableCell><TableCell><RecordText>{resolveCustomerDisplayName(customer, languageCode) || customer.code || '-'}</RecordText></TableCell>
+            <TableCell align="right">{Number(customer.missingSalesPriceStyleCount) || 0}</TableCell><TableActionsCell languageCode={languageCode}/>
+          </RecordRow>
+        )}
+        {!loadingCustomers && !customerLoadError && visibleCustomers.length === 0 && <TableStatusRow colSpan={4} languageCode={languageCode}/>}
+      </RecordInteractionScope>
+    </Table></TableContainer>
+  </AppPageContainer>;
 
   return (
     <AppPageContainer
@@ -936,6 +977,7 @@ const CustomerPricingBoard = () => {
       )}
       titleActions={
         <Stack direction="row" spacing={1} alignItems="center">
+          <Button onClick={() => changeCustomer('')} disabled={savingPrices || savingBuckets || savingCurrency || loadingPrices || loadingStyles}>{customerListLabel}</Button>
           <Button
             variant="contained"
             onClick={handleSaveAll}
@@ -968,31 +1010,6 @@ const CustomerPricingBoard = () => {
               alignItems={{ lg: 'center' }}
               sx={{ width: 'auto', flexWrap: { lg: 'wrap' } }}
             >
-              <FormControl size="small" sx={{ minWidth: 240 }}>
-                <InputLabel>{text.customer}</InputLabel>
-                <Select
-                  value={selectedCustomerId}
-                  label={text.customer}
-                  onChange={(event) => {
-                    setSelectedCustomerId(String(event.target.value));
-                    setSearchTerm('');
-                    setBucketTarget('customer');
-                  }}
-                  disabled={loadingCustomers}
-                >
-                  {customers.length === 0 && (
-                    <MenuItem value="">
-                      <em>{text.selectCustomer}</em>
-                    </MenuItem>
-                  )}
-                  {customers.map((customer) => (
-                    <MenuItem key={customer.id} value={String(customer.id)}>
-                      {resolveCustomerDisplayName(customer, languageCode) || customer.code || customer.id}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
               <FormControl size="small" sx={{ minWidth: 110 }}>
                 <InputLabel>{text.defaultCurrency}</InputLabel>
                 <Select
@@ -1288,4 +1305,7 @@ const CustomerPricingBoard = () => {
   );
 };
 
-export default CustomerPricingBoard;
+export default function ScopedCustomerPricingBoard() {
+  const {activeOrgId} = useAuth();
+  return <CustomerPricingBoard key={activeOrgId || "none"}/>;
+}
