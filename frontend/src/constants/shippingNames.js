@@ -1,7 +1,7 @@
 // SR is the request; shipment details collect the ongoing transport work.
 // Actual B/L, AWB and Waybill document types keep their own names.
 export const shippingNames={
- ko:{transport:'운송',request:'운송의뢰',details:'운송상세'},
+ ko:{transport:'운송',request:'운송의뢰',details:'운송 상세'},
  en:{transport:'Transport',request:'Shipping Request',details:'Shipment Details'},
  vi:{transport:'Vận chuyển',request:'Yêu cầu vận chuyển',details:'Chi tiết vận chuyển'},
 };
@@ -22,3 +22,7 @@ export const shippingInvoiceActionText={
  en:{issue:'Issue Invoice',resume:'Continue Invoice',view:'View Invoice'},
  vi:{issue:'Phát Hành Hóa Đơn',resume:'Tiếp Tục Hóa Đơn',view:'Xem Hóa Đơn'},
 };
+
+Object.assign(shippingSettlementText.ko,{registerNew:'새로 등록',delete:'삭제',retryDelete:'같은 삭제 재시도',deleteConfirm:'이 청구서 초안을 삭제하시겠습니까? 저장하지 않은 변경 내용도 사라집니다.',deleted:'초안을 삭제했습니다.'});
+Object.assign(shippingSettlementText.en,{registerNew:'Register New',delete:'Delete',retryDelete:'Retry Same Deletion',deleteConfirm:'Delete this draft and discard its unsaved changes?',deleted:'Draft deleted.'});
+Object.assign(shippingSettlementText.vi,{registerNew:'Đăng ký mới',delete:'Xóa',retryDelete:'Thử lại cùng yêu cầu xóa',deleteConfirm:'Xóa bản nháp này và bỏ các thay đổi chưa lưu?',deleted:'Đã xóa bản nháp.'});

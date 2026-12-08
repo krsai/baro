@@ -185,6 +185,7 @@ export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:s
   if(job.receiptStatus!=='ACCEPTED'||job.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
   if(!await tx.currency.findUnique({where:{code:input.currencyCode},select:{id:true}}))fail('SHIPPING_INVALID');
   const old=(await tx.$queryRawUnsafe('SELECT *,quantity::text AS quantity,"unitPrice"::text AS "unitPrice",amount=$2::numeric AS matches FROM "ShippingChargeDraft" WHERE id=$1 FOR UPDATE',input.id,input.amount))[0];
+  if(!old&&(await tx.$queryRawUnsafe('SELECT id FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'charge-deletions\' AND "sourceId"=$2 LIMIT 1',orgId,input.id)).length)fail('SHIPPING_CHARGE_DELETED',409);
   if(old&&(old.orgId!==orgId||old.jobId!==id))fail('SHIPPING_NOT_FOUND',404);
   const billId=Object.hasOwn(input,'billId')?input.billId:old?.billId||null;
   const [settlement]=await tx.$queryRawUnsafe('SELECT "targetBillId",number::text AS "settlementNumber" FROM "ShippingChargeSettlement" WHERE "chargeId"=$1',input.id);
@@ -227,6 +228,25 @@ export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:s
   return {id:input.id,version:updated[0].version,settlementNumber:savedSettlement.settlementNumber};
  });
 }
+export async function deleteShippingCharge(db:any,orgId:number,actorId:number,jobId:string,chargeId:string,input:any){
+ if(!input||!Number.isSafeInteger(input.version)||input.version<1||Object.keys(input).some(key=>key!=='version'))fail('SHIPPING_INVALID');
+ return retryEditTransaction(db,async(tx:any)=>{
+  await freightForwarder(tx,orgId,actorId);
+  const [prior]=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'charge-deletions\' AND "sourceId"=$2 AND version=$3',orgId,chargeId,input.version);
+  if(prior){if(prior.after.jobId!==jobId)fail('SHIPPING_NOT_FOUND',404);return prior.after;}
+  const job=await memberJob(tx,orgId,jobId,true);if(job.orgId!==orgId)fail('SHIPPING_ACCESS_DENIED',403);
+  if(job.receiptStatus!=='ACCEPTED'||job.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
+  const [charge]=await tx.$queryRawUnsafe('SELECT c.*,s.number::text AS "settlementNumber",s."targetBillId" FROM "ShippingChargeDraft" c LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id WHERE c.id=$1 AND c."orgId"=$2 AND c."jobId"=$3 FOR UPDATE OF c',chargeId,orgId,jobId);
+  if(!charge)fail('SHIPPING_NOT_FOUND',404);if(charge.version!==input.version)fail('SHIPPING_CHANGED',409);
+  if(charge.billId||(await tx.$queryRawUnsafe('SELECT "chargeId" FROM "ShippingSettlementIssue" WHERE "chargeId"=$1 UNION ALL SELECT "chargeId" FROM "ShippingChargeFinancialLink" WHERE "chargeId"=$1',chargeId)).length)fail('SHIPPING_CHARGE_DOCUMENT_LINKED',409);
+  await tx.$queryRawUnsafe("SELECT set_config('baro.charge_delete_id',$1,true),set_config('baro.charge_delete_version',$2,true),set_config('baro.charge_delete_actor',$3,true),set_config('baro.charge_delete_org',$4,true)",chargeId,String(input.version),String(actorId),String(orgId));
+  await tx.$executeRawUnsafe('DELETE FROM "ShippingChargeSettlement" WHERE "chargeId"=$1 AND "orgId"=$2',chargeId,orgId);
+  await tx.$executeRawUnsafe('DELETE FROM "ShippingChargeDraft" WHERE id=$1 AND "orgId"=$2',chargeId,orgId);
+  const result={id:chargeId,jobId,version:input.version,deleted:true};
+  await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'charge-deletions\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,chargeId,input.version,actorId,JSON.stringify(charge),JSON.stringify(result));
+  return result;
+ });
+}
 export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{
   const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;
@@ -260,6 +280,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  route('get','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingCharges(db,scope.orgId,scope.actorId,req.params.id);});
  route('post','/:id/settlements/:chargeId/issue',async(scope:any,req:any)=>{await chargeAccess(scope);return issueShippingSettlement(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
  route('get','/:id/settlements/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return readShippingSettlementIssue(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId);});
+ route('delete','/:id/charges/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return deleteShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
  route('post','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return saveShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.body);});
  route('post','/:id/documents/share',({orgId,actorId}:any,req:any)=>shareShippingDocument(db,orgId,actorId,req.params.id,req.body));
  route('post','',({orgId,actorId}:any,req:any)=>submitShippingRequest(db,orgId,actorId,req.body));

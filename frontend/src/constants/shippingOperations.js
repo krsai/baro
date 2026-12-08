@@ -14,7 +14,7 @@ Object.assign(shippingOperationText.ko,{partnerRequired:'업무 범위에 포함
 Object.assign(shippingOperationText.en,{partnerRequired:'Select a performing company for every task in the service scope.'});
 Object.assign(shippingOperationText.vi,{partnerRequired:'Chọn đơn vị thực hiện cho tất cả công việc trong phạm vi.'});
 Object.assign(shippingOperationText.ko,{viewWaybill:shippingNames.ko.details});
-Object.assign(shippingOperationText.ko,{ownCompany:'당사 자체 진행',routeChanged:'운송상세에서 업무 범위가 변경되었습니다.'});
+Object.assign(shippingOperationText.ko,{ownCompany:'당사 자체 진행',routeChanged:'운송 상세에서 업무 범위가 변경되었습니다.'});
 Object.assign(shippingOperationText.en,{ownCompany:'Handled by our company',routeChanged:'The service scope was updated in Shipment Details.'});
 Object.assign(shippingOperationText.vi,{ownCompany:'Công ty chúng tôi thực hiện',routeChanged:'Phạm vi công việc đã được cập nhật trong chi tiết vận chuyển.'});
 Object.assign(shippingOperationText.ko,{scopeUpdated:'업무 범위 변경'});
@@ -31,7 +31,7 @@ Object.assign(shippingOperationText.ko,{viewSr:"운송의뢰 보기",srUnavailab
 Object.assign(shippingOperationText.en,{viewSr:"View Shipping Request",srUnavailable:'No Saved SR Original Is Available.'});
 Object.assign(shippingOperationText.vi,{viewSr:"Xem yêu cầu vận chuyển",srUnavailable:'Không Có Bản Gốc SR Đã Lưu.'});
 
-Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송상세로 돌아가기",arAp:shippingNoteNames.ko.title,terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
+Object.assign(shippingOperationText.ko,{detail:shippingNames.ko.details,returnDetail:"운송 상세로 돌아가기",arAp:shippingNoteNames.ko.title,terms:'거래·운임 조건',packageCount:'포장 수량',applyDimensions:'치수 합계 적용'});
 Object.assign(shippingOperationText.en,{detail:shippingNames.en.details,returnDetail:"Back to Shipment Details",arAp:shippingNoteNames.en.title,terms:'Trade & Freight Terms',packageCount:'Package Count',applyDimensions:'Apply Dimension Totals'});
 Object.assign(shippingOperationText.vi,{detail:shippingNames.vi.details,returnDetail:"Quay lại chi tiết vận chuyển",arAp:shippingNoteNames.vi.title,terms:'Điều Kiện Thương Mại & Cước',packageCount:'Số Kiện',applyDimensions:'Áp Dụng Tổng Kích Thước'});
 
