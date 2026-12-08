@@ -1,4 +1,4 @@
-﻿ALTER TABLE "ExpenseUnit" ADD COLUMN IF NOT EXISTS categories text[] NOT NULL DEFAULT '{}';
+ALTER TABLE "ExpenseUnit" ADD COLUMN IF NOT EXISTS categories text[] NOT NULL DEFAULT '{}';
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM "SystemSetting" WHERE key='UNIT_CATEGORIES_V1') THEN RETURN; END IF;
  UPDATE "ExpenseUnit" SET categories=CASE

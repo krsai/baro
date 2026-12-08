@@ -1,3 +1,4 @@
+import {assertUnusedRecord,deletionBlockedCode} from './deletionPolicy';
 import {createHttpError} from '../utils/http';
 import {normalizeLocalizedName,validLocalizedName} from '../utils/localizedName';
 const fail=(code:string):never=>{throw createHttpError(400,code);};
@@ -35,6 +36,15 @@ export async function saveExpenseReferences(tx:any,cost:any,metadata:any){
   const data=[...metadata.orderIds.map((workOrderId:number)=>({costId:cost.id,orgId:cost.orgId,workOrderId,styleId:null})),...metadata.styles.map((link:any)=>({costId:cost.id,orgId:cost.orgId,...link}))];
   if(data.length)await tx.expenseItemReference.createMany({data});
 }
+export async function expenseUnitUsed(db:any,unit:any){
+ const [row]=await db.$queryRawUnsafe(`SELECT baro_record_delete_usage('"ExpenseUnit"'::regclass,to_jsonb(u)) AS used FROM "ExpenseUnit" u WHERE id=$1::integer`,unit.id);
+ if(row?.used)return true;
+ for(const table of ['FreightJob','FreightBill','ShippingChargeDraft','FreightDocument','ShippingSettlementIssue']){
+  const [match]=await db.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM "${table}" d CROSS JOIN LATERAL jsonb_path_query(to_jsonb(d),'$.**.unit') v WHERE lower(v #>> '{}')=lower($1) UNION ALL SELECT 1 FROM "${table}" d CROSS JOIN LATERAL jsonb_path_query(to_jsonb(d),'$.**.quantityUnit') v WHERE lower(v #>> '{}')=lower($1)) AS used`,unit.code);
+  if(match?.used)return true;
+ }
+ return false;
+}
 export function registerExpenseUnitRoutes(app:any,db:any,gates:any){
   app.get('/expense-units',async(req:any,res:any)=>{
     if(!await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT']}))return;
@@ -43,7 +53,18 @@ export function registerExpenseUnitRoutes(app:any,db:any,gates:any){
   const path='/system-setting-defaults/expense-units';
   app.get(path,async(req:any,res:any)=>{
     if(!await gates.requireSystemAdmin(req,res))return;
-    res.json(await db.expenseUnit.findMany({orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
+    const rows=await db.expenseUnit.findMany({orderBy:[{sortOrder:'asc'},{id:'asc'}]});
+    res.json(await Promise.all(rows.map(async(unit:any)=>({...unit,hasUsageHistory:await expenseUnitUsed(db,unit)}))));
+  });
+  app.delete(path+'/:id',async(req:any,res:any)=>{
+    if(!await gates.requireSystemAdmin(req,res))return;
+    const id=Number(req.params.id);if(!positive(id))fail('INVALID_EXPENSE_UNIT');
+    try{await db.$transaction(async(tx:any)=>{
+      await assertUnusedRecord(tx,'ExpenseUnit',id);
+      const unit=await tx.expenseUnit.findUnique({where:{id}});if(!unit)throw createHttpError(404,'SETTING_NOT_FOUND');
+      if(await expenseUnitUsed(tx,unit))throw createHttpError(409,'RECORD_DELETE_IN_USE');
+      await tx.expenseUnit.delete({where:{id}});
+    });res.json({ok:true});}catch(error:any){if(deletionBlockedCode(error)||error.code==='P2003')throw createHttpError(409,'RECORD_DELETE_IN_USE');throw error;}
   });
   for(const update of [false,true])app[update?'put':'post'](path+(update?'/:id':''),async(req:any,res:any)=>{
     if(!await gates.requireSystemAdmin(req,res))return;
