@@ -3698,6 +3698,7 @@ model TaxTreatment {
 }
 
 model ExpenseUnit {
+  categories String[] @default([])
   materialCodeBases TransactionCodeBase[]
   id Int @id @default(autoincrement())
   code String @unique

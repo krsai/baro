@@ -38,7 +38,7 @@ export async function saveExpenseReferences(tx:any,cost:any,metadata:any){
 export function registerExpenseUnitRoutes(app:any,db:any,gates:any){
   app.get('/expense-units',async(req:any,res:any)=>{
     if(!await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT']}))return;
-    res.json(await db.expenseUnit.findMany({orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
+    res.json(await db.expenseUnit.findMany({where:req.query.category?{isActive:true,categories:{has:String(req.query.category)}}:{},orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
   });
   const path='/system-setting-defaults/expense-units';
   app.get(path,async(req:any,res:any)=>{
@@ -52,7 +52,8 @@ export function registerExpenseUnitRoutes(app:any,db:any,gates:any){
     // ExpenseUnit has localized columns only; the common normalizer also emits
     // `name` for other catalogues, which Prisma rejects for this model.
     const {nameEn,nameKo,nameVi}=normalizeLocalizedName(body);
-    const data={nameEn,nameKo,nameVi,code:body.code,isActive:body.isActive!==false,sortOrder:body.sortOrder??0};
+    if(body.categories!==undefined&&(!Array.isArray(body.categories)||body.categories.some((value:any)=>!['PACKAGING','LENGTH','AREA','WEIGHT','VOLUME','COUNT','TIME','SERVICE'].includes(value))))fail('INVALID_EXPENSE_UNIT');
+    const data={...(body.categories!==undefined?{categories:[...new Set(body.categories)]}:{}),nameEn,nameKo,nameVi,code:body.code,isActive:body.isActive!==false,sortOrder:body.sortOrder??0};
     if(update&&!positive(Number(req.params.id)))fail('INVALID_EXPENSE_UNIT');
     try{res.json(update?await db.expenseUnit.update({where:{id:Number(req.params.id)},data}):await db.expenseUnit.create({data}));}
     catch(error:any){if(error.code==='P2002')throw createHttpError(409,'EXPENSE_UNIT_DUPLICATE');throw error;}

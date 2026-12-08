@@ -1,3 +1,4 @@
+import useUnitCodes from '../hooks/useUnitCodes';
 import ShippingIncotermsField from './ShippingIncotermsField';
 import ShippingLocationField from './ShippingLocationField';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
@@ -31,6 +32,7 @@ function RouteAddress({routeName,routeNode,value,onChange,...props}){
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
 export default function ShippingOperations({job,employees,forwarder,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange}){
+ const packagingUnits=useUnitCodes('PACKAGING');
  const t=shippingOperationText[languageCode]||shippingOperationText.en,e=freightJobEditorText[languageCode]||freightJobEditorText.en,w=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,x=shippingEditorText[languageCode]||shippingEditorText.en;
  const [value,setValue]=useState(()=>values(job)),baseline=useRef(values(job)),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),pending=useRef(null),lock=useRef(false),live=useRef(true);
  const [locationNode,setLocationNode]=useState(null);
@@ -108,7 +110,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
      </Box></Box>
      </Stack></EntityDetailSection>
     <EntityDetailSection title={t.cargo}><Stack spacing={2}>
-     <Box data-shipping-cargo-summary sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:'minmax(0,2fr) repeat(4,minmax(0,1fr))'},gap:1,alignItems:'start'}}><Box sx={{gridColumn:{xs:'1 / -1',sm:'auto'},minWidth:0}}>{field('cargo',e.cargo,/[\r\n]/.test(value.cargo||''),1)}</Box>{numeric('quantity',t.packageCount)}{choice('unit',e.unit,['PKG','CTN','PLT','PCS','BAG','BOX','CRATE','DRUM','ROLL'])}{numeric('weightKg',e.weightKg)}{numeric('cbm',e.cbm)}</Box>
+     <Box data-shipping-cargo-summary sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:'minmax(0,2fr) repeat(4,minmax(0,1fr))'},gap:1,alignItems:'start'}}><Box sx={{gridColumn:{xs:'1 / -1',sm:'auto'},minWidth:0}}>{field('cargo',e.cargo,/[\r\n]/.test(value.cargo||''),1)}</Box>{numeric('quantity',t.packageCount)}{choice('unit',e.unit,packagingUnits)}{numeric('weightKg',e.weightKg)}{numeric('cbm',e.cbm)}</Box>
 
      {job.mode==='AIR'&&numeric('chargeableWeightKg',x.chargeableWeightKg)}
      {source.hsCode&&detail(x.hsCode,source.hsCode)}{source.dangerousGoods&&detail(e.dangerousGoods,[source.dgClass,source.unNumber,source.dangerousGoodsDetails].filter(Boolean).join(' · '))}
