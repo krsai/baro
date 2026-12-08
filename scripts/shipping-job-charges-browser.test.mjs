@@ -6,7 +6,7 @@ const html='frontend/shipping-job-charges-test.html',port=43567;
 assert.ok(!existsSync(html));
 writeFileSync(html,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/components/ShippingJobCharges';import'/src/styles/form.css';
-const p=new URLSearchParams(location.search);createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme:appThemes[p.get('theme')]},React.createElement(CssBaseline),React.createElement(Page,{open:true,orgId:7,job:{id:'job-000002',number:'JOB-000002',status:'DRAFT'},languageCode:p.get('lang'),onClose:()=>{window.closedCharges=true;}}))));</script>`);
+const p=new URLSearchParams(location.search);createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme:appThemes[p.get('theme')]},React.createElement(CssBaseline),React.createElement(Page,{open:true,orgId:7,job:{id:'job-000002',number:'JOB-000002',status:'DRAFT',data:{cbm:'12.3456'}},languageCode:p.get('lang'),onClose:()=>{window.closedCharges=true;}}))));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-job-charges-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -26,7 +26,7 @@ try{
    if(req.url().includes('/charge-sources/')){const row=rows.find(row=>req.url().includes(row.id));return route.fulfill({headers,json:{...row,jobId:'job-000002',jobNumber:'JOB-000002'}});}
    if(req.url().includes('/settlements/')){const row=rows.find(row=>req.url().includes(row.id));if(req.method()==='POST'){const body=req.postDataJSON();issueWrites.push(body);if(firstIssue){firstIssue=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}row.issuedAt='2026-12-06T12:00:00.000Z';row.issued={chargeId:row.id,issuedAt:row.issuedAt,snapshot:{version:1,number:'ST-'+row.settlementNumber.padStart(6,'0'),direction:row.direction,chargeDate:row.chargeDate,jobNumber:'JOB-000002',company:{name:'Forwarder'},party:{name:row.partyId===11?'Partner A':'Partner B'},bill:{number:'HBL-001'},remark:row.remark,items:structuredClone(row.entryLines),currencyCode:row.currencyCode}};}return route.fulfill({headers,json:row.issued});}
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1,settlementNumber:String(rows.length+1)};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1,settlementNumber:saved.settlementNumber}});}
-   return route.fulfill({headers,json:{rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
+   return route.fulfill({headers,json:{units:[{code:'CBM',nameEn:'Cubic meter'}],rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
@@ -50,8 +50,16 @@ try{
    assert.equal(await editor.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]\s*\d+$/).count(),0,'item tables have no count banner');
    const target=dialog.locator('[data-settlement-bill]').getByRole('combobox');await target.focus();await target.press('Enter');await page.getByRole('option',{name:direction==='SALES'?'Master \u00b7 MBL-001':'House \u00b7 HBL-001',exact:true}).click();
    await selectCode(editor);
+   const unit=editor.locator('[data-shipping-charge-line]').first().locator('td').nth(5).getByRole('combobox');
+   await unit.fill('CBM');assert.equal(await editor.locator('[name=quantity]').inputValue(),'12.3456');await page.getByRole('option',{name:'CBM',exact:true}).click();assert.equal(await unit.inputValue(),'CBM');
+   assert.equal(await editor.locator('[name=unitPrice]').evaluate(node=>getComputedStyle(node).textAlign),'right');
+   assert.match(await editor.locator('[name=unitPrice]').evaluate(node=>node.closest('.MuiInputBase-root').textContent),/\$/);
+
    const party=editor.getByRole('textbox',{name:t.party,exact:true});await party.fill('PARTY-A');await party.press('Tab');
    await editor.locator('[name=description]').fill(direction==='SALES'?'Ocean Freight':'Trucking');await editor.locator('[name=quantity]').fill('2');await editor.locator('[name=unitPrice]').fill('12.5');assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/25/);assert.equal(await editor.locator('[data-document-entry-summary]').count(),1);assert.equal(await editor.locator('[data-document-entry-totals] input').count(),0,'computed totals use text');await editor.locator('[data-settlement-remark] textarea').first().fill('Settlement remark');
+   const amountCell=editor.locator('[data-shipping-charge-line]').first().locator('td').nth(8);
+   assert.match(await amountCell.innerText(),/\$.*25/);
+   const moneyCenters=await editor.locator('[data-shipping-charge-line]').first().evaluate(row=>{const price=row.querySelector('[name=unitPrice]').getBoundingClientRect(),amount=row.cells[8].querySelector('p').getBoundingClientRect();return [price.y+price.height/2,amount.y+amount.height/2];});assert.ok(Math.abs(moneyCenters[0]-moneyCenters[1])<2,'amount aligns vertically with the price input '+JSON.stringify(moneyCenters));
    await editor.locator('[data-shipping-charge-line] [data-table-action="add"]').click();
    await selectCode(editor,1,'HDLE');
    await editor.locator('[name=description-1]').fill('Handling');await editor.locator('[name=unitPrice-1]').fill('5');

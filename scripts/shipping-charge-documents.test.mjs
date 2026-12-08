@@ -108,10 +108,18 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   await db.$executeRawUnsafe('INSERT INTO "ShippingChargeDraft"(id,"orgId","jobId",direction,description,"currencyCode",amount,quantity,"unitPrice","partyId","createdByEmployeeId","updatedByEmployeeId","evidenceFiles") VALUES($1,$2,$3,$4,$5,$6,1,1,1,$7,$8,$8,$9::jsonb)',beforeRollout.id,org,job.id,beforeRollout.direction,beforeRollout.description,beforeRollout.currencyCode,s.vendor.id,actor,JSON.stringify(beforeRollout.evidenceFiles));
   assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,beforeRollout),{id:beforeRollout.id,version:1,settlementNumber:null});
   const codeSql=readFileSync('backend/prisma/migrations/20261206060000_shipping_settlement_codes_remark/migration.sql','utf8');await f.pg.exec(codeSql);await f.pg.exec(codeSql);
+  const probe=[{id:randomUUID(),description:'VAT field regression',quantity:'1',unitPrice:'6.25',quantityUnit:'CBM',currencyCode:'USD',vatRate:'0'}];
+  const probeValid=async lines=>(await db.$queryRawUnsafe('SELECT baro_shipping_charge_currency_lines_valid($1::jsonb,6.25,\'USD\') AS valid',JSON.stringify(lines)))[0].valid;
+  assert.equal(await probeValid(probe),false,'old database rejects the VAT field sent by every new UI row');
+  const vatSql=readFileSync('backend/prisma/migrations/20261208020000_shipping_settlement_vat/migration.sql','utf8');await f.pg.exec(vatSql);await f.pg.exec(vatSql);
+  assert.equal(await probeValid(probe),true);
+  for(const vatRate of ['8','100'])assert.equal(await probeValid(probe.map(line=>({...line,vatRate}))),true);
+  for(const vatRate of ['101','-1','oops',0])assert.equal(await probeValid(probe.map(line=>({...line,vatRate}))),false);
+
   // Real draft persistence: both directions, two actual parties, no evidence yet.
   const draftSettlements=[];
   for(const direction of ['SALES','PURCHASE'])for(const partyId of [s.vendor.id,secondParty.id]){
-   const input={...beforeRollout,id:randomUUID(),direction,partyId,targetBillId:house.id,evidenceFiles:[],remark:'BL settlement remark',entryLines:[{id:randomUUID(),transactionCodeId:s.code.id,code:'client label ignored',description:'Before rollout',currencyCode:'USD',quantity:'1',unitPrice:'1',quantityUnit:''}]};
+   const input={...beforeRollout,id:randomUUID(),direction,partyId,targetBillId:house.id,evidenceFiles:[],remark:'BL settlement remark',entryLines:[{id:randomUUID(),transactionCodeId:s.code.id,code:'client label ignored',description:'Before rollout',currencyCode:'USD',quantity:'1',unitPrice:'1',quantityUnit:'',vatRate:'0'}]};
    const saved=await saveShippingCharge(db,org,actor,job.id,input);draftSettlements.push({...input,...saved});
    assert.ok(saved.settlementNumber);assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,input),saved);
    const source=await shippingChargeSource(db,org,actor,input.id);assert.equal(source.partyId,partyId);assert.deepEqual(source.evidenceFiles,[]);assert.equal(source.remark,'BL settlement remark');assert.equal(source.items[0].transactionCodeId,s.code.id);assert.notEqual(source.items[0].code,'client label ignored');
@@ -121,7 +129,7 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   assert.equal(persisted.length,4);assert.equal(new Set(persisted.map(row=>row.settlementNumber)).size,4);
   for(const direction of ['SALES','PURCHASE'])assert.deepEqual(persisted.filter(row=>row.direction===direction).map(row=>row.partyId).sort((a,b)=>a-b),[s.vendor.id,secondParty.id].sort((a,b)=>a-b));
   const noEvidencePurchase=draftSettlements.find(row=>row.direction==='PURCHASE'&&row.partyId===s.vendor.id);
-  await assert.rejects(db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{...expenseBody,clientKey:randomUUID(),shippingChargeId:noEvidencePurchase.id,evidenceFiles:[]})),/LEDGER_FILE_REQUIRED/);
+  const evidencePending=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{...expenseBody,clientKey:randomUUID(),shippingChargeId:noEvidencePurchase.id,evidenceFiles:[]}));assert.ok(evidencePending.id);
   const issueInput={clientKey:randomUUID(),version:1},issueDraft=draftSettlements[0];
   await assert.rejects(issueShippingSettlement(db,org,actor,job.id,issueDraft.id,{...issueInput,version:2}),/SHIPPING_CHANGED/);
   const issued=await issueShippingSettlement(db,org,actor,job.id,issueDraft.id,issueInput);

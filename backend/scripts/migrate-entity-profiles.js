@@ -54,6 +54,7 @@ versions.push('20261201030000_admin_role_inheritance');
 versions.push('20261201070000_approval_participation');
 versions.push('20261202080000_missing_measurement_units');
 versions.push('20261207010000_financial_remark_translations');
+versions.push('20261208020000_shipping_settlement_vat');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');
