@@ -63,6 +63,13 @@ try{
   assert.equal(await page.locator('.MuiDialog-paper').count(),0,'main button opens a compact anchored list without an intermediate modal');
   assert.equal(await evidencePanel.getByRole('button',{name:d.add,exact:true}).count(),0);
   await evidencePanel.getByText('receipt.pdf',{exact:true}).waitFor();
+  assert.equal(await evidencePanel.getByText(a.saved,{exact:true}).count(),0,'saved files do not add a status row');
+  const receiptRow=evidencePanel.locator('[data-evidence-file-row]').filter({hasText:'receipt.pdf'});
+  await receiptRow.getByRole('button',{name:a.details,exact:true}).click();
+  assert.equal(await receiptRow.getByRole('textbox',{name:d.reference,exact:true}).count(),0,'file details do not expose reference input');
+  assert.equal(await receiptRow.locator('[data-evidence-split]').count(),1,'split settings remain available');
+  await receiptRow.getByRole('button',{name:a.details,exact:true}).click();
+  assert.equal(await evidencePanel.locator('[data-evidence-file-row]').filter({hasText:'C:/Evidence/old.pdf'}).getByRole('button',{name:a.details,exact:true}).count(),0,'legacy file without split settings has no empty details');
   assert.equal(await evidencePanel.getByText('C:/Evidence/old.pdf',{exact:true}).count(),1);
   assert.equal(await evidencePanel.getByRole('menuitem',{name:u.localAction,exact:true}).count(),0);assert.equal(await evidencePanel.getByRole('menuitem',{name:u.appAction,exact:true}).count(),0);assert.equal(await evidencePanel.getByRole('menuitem').count(),1);
   await evidencePanel.locator('[data-evidence-file-row]').filter({hasText:'receipt.pdf'}).getByRole('button',{name:d.remove,exact:true}).click();
