@@ -3072,7 +3072,7 @@ const OrderList = () => {
   if (!isDetailMode) {
     return (
       <>
-      {invoiceOrderId&&canAccessPath('/invoices',authState)&&<OrderInvoicesDialog key={activeOrgId+':'+invoiceOrderId} orgId={activeOrgId} orderId={invoiceOrderId} languageCode={languageCode} onClose={()=>setInvoiceOrderId(null)}/>}
+      {invoiceOrderId&&canAccessPath('/invoices',authState)&&<OrderInvoicesDialog key={activeOrgId+':'+invoiceOrderId} orgId={activeOrgId} orderId={invoiceOrderId} languageCode={languageCode} canCreate={orders.some(order=>order.id===invoiceOrderId&&Number(order.sellerOrgId)===Number(activeOrgId)&&!order.invoiceManagementExcluded)} onCreate={path=>{setInvoiceOrderId(null);navigateToPath(path);}} onClose={()=>setInvoiceOrderId(null)}/>}
       <AppPageContainer
         title={orderPageText.listTitle}
         titleActions={(

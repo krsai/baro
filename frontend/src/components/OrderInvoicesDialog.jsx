@@ -13,7 +13,7 @@ import {orderInvoiceNavigationText} from '../constants/rowActions';
 import {formatCurrency} from '../utils/currencyFormat';
 
 // Read issued snapshots in place; opening a preview never starts a revision.
-export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose}){
+export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose,onCreate,canCreate=false}){
  const t=invoiceMessages[languageCode]||invoiceMessages.en,u=invoiceUi[languageCode]||invoiceUi.en;
  const [page,setPage]=useState(0),[reload,setReload]=useState(0),[result,setResult]=useState({rows:[],hasMore:false});
  const [selected,setSelected]=useState(null),[detail,setDetail]=useState(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false);
@@ -34,6 +34,9 @@ export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose}
  const choose=row=>{if(row.id!==selected){setDetail(null);setSelected(row.id);}};
  return <ListDetailDialog open onClose={onClose} maxWidth="xl" documentLayout
   title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}
+  onNew={onCreate?()=>{if(canCreate&&!loading&&!failed)onCreate('/invoices/new/order/'+encodeURIComponent(orderId));}:undefined}
+  newLabel={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).additional}
+  newDisabled={!canCreate||loading||failed}
   layoutProps={{listWidth:'minmax(240px,1fr)',detailWidth:'minmax(0,3fr)'}}
   listProps={{sx:{height:{md:'100%'}}}}
   list={<Stack spacing={1} sx={{height:{md:'100%'},minHeight:0,'& > [data-dialog-record-list]':{maxHeight:{md:'none'},minHeight:0,flex:{md:'1 1 0'}},'& > [data-list-pagination]':{flexShrink:0}}}><DialogRecordList rows={result.rows} selectedKey={selected} onSelect={choose} onPreview={choose}
