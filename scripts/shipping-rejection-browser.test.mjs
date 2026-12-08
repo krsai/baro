@@ -1,3 +1,4 @@
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -20,27 +21,33 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification(){},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},markTabChanged(){},clearTabChanged(){},navigateToPath(path){window.nav(path);},closeTab(id){window.closedTab=id;}};export const useAppActions=()=>a;'}));
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:0,entries:[]}}));
   const job={id:'job1',number:'JOB-000001',orgId:7,requestCreatedByOrgId:7,mode:'ROAD',receiptStatus:'ACCEPTED',status:'DRAFT',version:1,bills:[],documents:[],data:{customer:{id:11,name:'CUSTOMER'},origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer',cargo:'Garment'}};
-  let deleted=false,failDelete=true;
+  let deleted=false,failDelete=true;const c=changeApprovalText[lang];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,DELETE,OPTIONS','Access-Control-Allow-Headers':'*'};
   await page.route('**/freight/**',async r=>{const req=r.request();if(req.method()==='OPTIONS')return r.fulfill({headers});const p=new URL(req.url()).pathname.split('/freight/')[1];let json;
    if(p==='options')json=[];else if(p==='transport-jobs/options')json={forwarder:{id:7,name:'DEX'},employees:[],currencies:[]};else if(p==='transport-jobs')json={rows:deleted?[]:[job],total:deleted?0:1};else if(p==='transport-jobs/job1')json=job;else throw Error('Unexpected '+p);return r.fulfill({headers,json});});
   await page.route('**/shipping-requests/job1*',async r=>{const req=r.request();if(req.method()==='OPTIONS')return r.fulfill({headers});const body=req.postDataJSON();writes.push({method:req.method(),body});
-   assert.equal(req.method(),'DELETE','no reject prerequisite or unrelated writes');
+   assert.fail('The transport list must not call the direct DELETE endpoint');
    if(failDelete){failDelete=false;return r.fulfill({headers,status:503,json:{error:'TEMPORARY'}});}deleted=true;return r.fulfill({headers,json:{id:job.id,deleted:true}});});
   if(orgType==='BRAND')await page.route('**/shipping-requests**',async r=>{
    const req=r.request(),path=new URL(req.url()).pathname;if(req.method()==='OPTIONS')return r.fulfill({headers});
    if(req.method()==='DELETE'){writes.push({method:'DELETE',body:req.postDataJSON()});if(failDelete){failDelete=false;return r.fulfill({headers,status:503,json:{error:'TEMPORARY'}});}deleted=true;return r.fulfill({headers,json:{id:job.id,deleted:true}});}
    return r.fulfill({headers,json:path.endsWith('/options')?{self:{id:7,name:'BRAND'},customers:[],forwarders:[]}:[...(deleted?[]:[{...job,company:'DEX',receiptStatus:'ACCEPTED',request:{mode:'ROAD',status:'DRAFT',data:job.data}}])]});
   });
+  await page.route('**/approval-action-settings?**',r=>r.fulfill({headers,json:{grades:[],settings:{}}}));
+  await page.route('**/change-approval-preview?**',r=>r.fulfill({headers,json:{complete:true,drafter:{id:8,name:'Requester'},stages:[{key:'step1',role:'ADMIN',gradeId:null,employeeId:9,name:'Approver',candidates:[{id:9,name:'Approver'}]}],policy:{menu:'SHIPPING',operation:'DELETE',resolvedStages:[{employeeId:9,role:'ADMIN',gradeId:null}],autoApproved:false}}}));
+  await page.route('**/change-approval-requests?**',r=>{const req=r.request();writes.push({method:req.method(),body:req.postDataJSON()});if(failDelete){failDelete=false;return r.fulfill({headers,status:503,json:{error:'TEMPORARY'}});}return r.fulfill({headers,json:{id:'approval-1',status:'PENDING'}});});
   await page.goto(`http://127.0.0.1:${port}/shipping-rejection-test.html?theme=${theme}`);
   const row=page.locator('[data-shipping-row=job1]');await row.waitFor();assert.ok((await row.locator('td').first().textContent()).includes(t.ACCEPTED));
-  const remove=orgType==='BRAND'?row.getByRole('button',{name:t.deleteUnused,exact:true}):row.getByRole('button',{name:t.deleteUnused+' '+job.number,exact:true});
+  const remove=row.getByRole('button',{name:t.deleteUnused+' '+job.number,exact:true});
   assert.equal(await remove.isDisabled(),false);assert.equal(await page.locator('[data-shipping-reject]').count(),0);
   const activate=async target=>{if(width===390)await target.tap();else if(theme==='compact'){await target.focus();await target.press('Enter');}else await target.click();};
-  const confirm=page.locator('[data-page-confirmation]');await activate(remove);await confirm.getByRole('button').first().click();assert.equal(writes.length,0);
-  await activate(remove);await confirm.getByRole('button').last().click();await page.waitForFunction(()=>!document.querySelector('[data-page-confirmation]'));await page.waitForTimeout(150);assert.equal(deleted,false);assert.ok(await row.isVisible());
-  await activate(remove);await confirm.getByRole('button').last().click();await row.waitFor({state:'hidden'});assert.equal(deleted,true);assert.deepEqual(writes[0],writes[1]);assert.ok(writes.every(write=>write.method==='DELETE'));assert.equal(job.receiptStatus,'ACCEPTED');assert.deepEqual(errors,[]);
-  await page.close();console.log('PASS direct unused shipment deletion, confirm/cancel and exact retry',lang,theme,width,orgType);
+  await activate(remove);let dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:c.cancel,exact:true}).click();assert.equal(writes.length,0);
+  await activate(remove);dialog=page.getByRole('dialog');await dialog.getByRole('textbox',{name:c.reason,exact:false}).fill('Duplicate transport');
+  await dialog.getByRole('button',{name:c.request,exact:true}).click();await dialog.getByRole('button',{name:c.retry,exact:true}).waitFor();assert.equal(deleted,false);assert.ok(await row.isVisible());
+  await dialog.getByRole('button',{name:c.retry,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.ok(await row.isVisible(),'a pending deletion request does not remove the transport');assert.equal(deleted,false);
+  assert.deepEqual(writes[0],writes[1]);assert.ok(writes.every(write=>write.method==='POST'&&write.body.menu==='SHIPPING'&&write.body.operation==='DELETE'));assert.equal(job.receiptStatus,'ACCEPTED');assert.deepEqual(errors,[]);
+  deleted=true;await page.reload();await row.waitFor({state:'hidden'});
+  await page.close();console.log('PASS transport deletion approval, cancel, pending-source preservation and exact retry',lang,theme,width,orgType);
 
  }
 }finally{await browser?.close();server.kill();if(existsSync(file))unlinkSync(file);}

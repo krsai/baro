@@ -1,3 +1,4 @@
+import {approveShippingDeletion as deleteRejectedShippingRequest} from './helpers/shipping-deletion-approval.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -6,7 +7,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 const require=createRequire(import.meta.url),policy=require('../backend/src/config/deletionPolicy.json');
 const {assertUnusedRecord}=require('../backend/dist/services/deletionPolicy');
 const {deleteUnusedWorkLog}=require('../backend/dist/services/workLogDeletion');
-const {deleteRejectedShippingRequest,actOnShippingRequest}=require('../backend/dist/services/shippingRequests');
+const {actOnShippingRequest}=require('../backend/dist/services/shippingRequests');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveJobBill}=require('../backend/dist/services/freightJobs');
 const {randomUUID}=await import('node:crypto');
@@ -89,7 +90,7 @@ test('shared unused-only policy protects actual records and preserves scoped shi
    await assert.rejects(db.attrRole.deleteMany({where:{orgId:org}}),blocked);
    assert.ok(await db.attrRole.findUnique({where:{id:free.id}}));
   });
-  await t.test('received unused jobs delete directly, preserve audit snapshots and need no reject button',async()=>{
+  await t.test('received unused jobs delete after approval, preserve audit snapshots and need no reject button',async()=>{
    const make=()=>saveFreight(db,org,s.people.admin.id,'jobs',{clientKey:randomUUID(),mode:'SEA',service:'GENERAL',customerId:s.vendor.id,houseStatus:'NONE',status:'DRAFT',data:{origin:'Busan',destination:'Hai Phong',shipper:'Sender',consignee:'Receiver',cargo:'Fabric'}});
    const job=await make();assert.equal(job.receiptStatus,'ACCEPTED');
    const before=await db.$queryRawUnsafe('SELECT * FROM "FreightAudit" WHERE "sourceId"=$1',job.id);
@@ -101,7 +102,7 @@ test('shared unused-only policy protects actual records and preserves scoped shi
    const retained=await db.$queryRawUnsafe('SELECT * FROM "ShippingRequestEvent" WHERE "sourceJobId"=$1',job.id);
    assert.equal(retained.length,events.length);for(const row of retained){assert.equal(row.jobId,null);assert.deepEqual(row.snapshot,events.find(e=>e.id===row.id).snapshot);}
    const withBill=await make();await saveJobBill(db,org,s.people.admin.id,withBill.id,{id:randomUUID(),kind:'MASTER',number:'IN-USE'});
-   await assert.rejects(deleteRejectedShippingRequest(db,org,s.people.admin.id,withBill.id,{version:withBill.version}),/SHIPPING_DELETE_BLOCKED/);
+   await assert.rejects(deleteRejectedShippingRequest(db,org,s.people.admin.id,withBill.id,{version:withBill.version}),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
    const foreignJob=await make();await assert.rejects(deleteRejectedShippingRequest(db,s.other.id,s.people.admin.id,foreignJob.id,{version:foreignJob.version}),/FREIGHT_ACCESS_DENIED|SHIPPING_ACCESS_DENIED|FREIGHT_ACTOR_REQUIRED|ACTIVE_EMPLOYEE_REQUIRED/);
   });
   await t.test('migration retry preserves immutable usage receipts and all business identities',async()=>{

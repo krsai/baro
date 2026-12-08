@@ -13,13 +13,13 @@ const fail=(code:string,status=403):never=>{throw createHttpError(status,code);}
 const personSelect={id:true,name:true,orgRole:true,gradeId:true,grade:{select:{name:true,nameKo:true,nameEn:true,nameVi:true}}};
 const day=(value:any,zone:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
 async function actor(db:any,orgId:number,actorId:number){const value=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}},include:{grade:{include:{set:true}}}});if(!value)fail('ACTIVE_EMPLOYEE_REQUIRED');return value;}
-export async function listApprovalReviews(db:any,orgId:number,actorId:number,query:any,menus:string[]=['EXPENSE','BANK_LEDGER','INVOICE']){
+export async function listApprovalReviews(db:any,orgId:number,actorId:number,query:any,menus:string[]=['EXPENSE','BANK_LEDGER','INVOICE','SHIPPING']){
  await actor(db,orgId,actorId);
  const base=await listApprovalOverview(db,orgId,actorId,query,{unpaged:true,submissionDates:true,allDates:query.start==null&&query.end==null,skipRows:!menus.includes('EXPENSE')});
  const zone=companyBusinessTimeZone(await db.organization.findUnique({where:{id:orgId},select:{type:true,country:true}}));
  // Return list metadata only. Source snapshots are loaded after opening a row.
  const changes=await db.$queryRawUnsafe(`SELECT c.id,'CHANGE_APPROVAL' AS kind,c.menu,c.operation,
- CASE WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL ELSE COALESCE(c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."beforeSnapshot"->'entry'->>'managementNumber',c."beforeSnapshot"->'entry'->>'evidenceNumber',c."sourceId") END AS "managementNumber",
+ CASE WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL ELSE COALESCE(c."beforeSnapshot"->'shipping'->>'number',c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."beforeSnapshot"->'entry'->>'managementNumber',c."beforeSnapshot"->'entry'->>'evidenceNumber',c."sourceId") END AS "managementNumber",
  COALESCE(c."beforeSnapshot"->'entry'->>'transactionDate',c."beforeSnapshot"->'document'->>'requestDate') AS "transactionDate",
  COALESCE(c."beforeSnapshot"->'entry'->>'counterpartyName',c."beforeSnapshot"->'document'->'partner'->>'name',c."beforeSnapshot"->'document'->'payeeEmployee'->>'name') AS "targetName",
  c.reason AS "changeReason",

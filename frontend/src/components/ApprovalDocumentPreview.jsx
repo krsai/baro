@@ -14,6 +14,7 @@ export default function ApprovalDocumentPreview({detail,source,orgId,languageCod
  const t=approvalReviewText[languageCode]||approvalReviewText.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const money=(value,currency)=>value==null?'—':formatInvoiceMoney(String(value),currency);
  let facts=[],items=[],totals=[],evidence=[];
+ if(detail.menu==='SHIPPING'){const job=source?.shipping||{};facts=[[v.document,job.number],[t.reference,[job.data?.origin,job.data?.destination].filter(Boolean).join(' \u2192 ')],[v.note,job.data?.cargo]];}
  if(detail.menu==='EXPENSE'){
   const doc=source?.document||{},lines=source?.costs||doc.items||[];
   facts=[[t.dateTransaction,doc.requestDate],[t.party,doc.partner?.name||doc.payeeEmployee?.name],...(doc.remark!==detail.reason?[[v.note,doc.remark]]:[])];

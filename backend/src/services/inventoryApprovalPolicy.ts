@@ -5,13 +5,14 @@ import {validateApprovalRules} from './approvalRules';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
 import {flexibleApprovalStages} from './flexibleApprovalStages';
 
-export const inventoryPolicyKey=(orgId:number,operation:string)=>`APPROVAL_POLICY:INVENTORY:${operation}:${orgId}`;
-export async function inventoryApprovalPolicy(db:any,orgId:number,operation:string){
+export const inventoryPolicyKey=(orgId:number,operation:string,menu='INVENTORY')=>`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;
+export async function inventoryApprovalPolicy(db:any,orgId:number,operation:string,menu='INVENTORY'){
  if(!['CREATE','DELETE'].includes(operation))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
- return await effectiveApprovalDefault(db,orgId,'INVENTORY',operation)||(await db.systemSetting.findUnique({where:{key:inventoryPolicyKey(orgId,operation)}}))?.value||{version:2,revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[]};
+ return await effectiveApprovalDefault(db,orgId,menu,operation)||(await db.systemSetting.findUnique({where:{key:inventoryPolicyKey(orgId,operation,menu)}}))?.value||{version:2,revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[]};
 }
-export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:number,operation:string,input:any){
- const current=await inventoryApprovalPolicy(tx,orgId,operation);
+export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:number,operation:string,input:any,menu='INVENTORY'){
+ if(menu==='SHIPPING'&&(!input?.stages?.length||operation!=='DELETE'))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
+ const current=await inventoryApprovalPolicy(tx,orgId,operation,menu);
  if(input?.revision!==current.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
  if(current.version===2&&input.stages===undefined)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
  const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,current,['ADMIN','OPERATOR','ACCOUNTANT']);input={...input,...drafterFields};
@@ -27,10 +28,10 @@ export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:nu
   line={approverIds:input.approverIds};
  }
  const value={revision:current.revision+1,...drafterFields,...line};
- const key=inventoryPolicyKey(orgId,operation);
+ const key=inventoryPolicyKey(orgId,operation,menu);
  await tx.systemSetting.create({data:{key:key+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
  await tx.systemSetting.upsert({where:{key},create:{key,value,updatedByEmployeeId:actorId},update:{value,updatedByEmployeeId:actorId}});
- await localApprovalMode(tx,orgId,'INVENTORY',operation,actorId);
+ await localApprovalMode(tx,orgId,menu,operation,actorId);
  return value;
 }
 export async function resolveInventoryApproval(tx:any,orgId:number,actorId:number,operation:string,revision?:number,selection:any={},allowIncomplete=false){

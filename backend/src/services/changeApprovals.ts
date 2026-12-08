@@ -1,3 +1,5 @@
+import {shippingDeletionSource,shippingDeletionLine} from './shippingDeletionApproval';
+import {deleteUnusedShippingRequestTx} from './shippingRequests';
 import {isDeepStrictEqual} from 'node:util';
 import {invoiceApprovalSource,invoiceApprovalTransaction} from './invoiceApproval';
 import {updateIssuedInvoice} from './invoiceEdit';
@@ -37,6 +39,11 @@ const person={approvalExcluded:true,orgId:true,id:true,name:true,orgRole:true,gr
 async function source(db:any,orgId:number,input:any,lock=false,actorId?:number):Promise<any>{
  const menu=String(input.menu),operation=String(input.operation),kind=String(input.sourceKind||'request'),id=String(input.sourceId||'');
  approvalActionKey(orgId,menu,operation);if(!/^[-\w]{1,100}$/.test(id))fail('CHANGE_INVALID_SOURCE',400);
+ if(menu==='SHIPPING'){
+  if(operation!=='DELETE'||kind!=='shipping')fail('CHANGE_INVALID_SOURCE',400);
+  const current=await shippingDeletionSource(db,orgId,id,lock);
+  return {menu,operation,kind,id,version:current.row.version,revision:digest(current.row),snapshot:current.snapshot,items:[]};
+ }
  if(menu==='INVOICE'){
   if(['CREATE','UPDATE'].includes(operation)){if(kind!==(operation==='CREATE'?'invoiceDraft':'invoice'))fail('CHANGE_INVALID_SOURCE',400);return invoiceApprovalSource(db,orgId,actorId!,input,lock);}
   if(operation!=='DELETE'||kind!=='invoice')fail('CHANGE_INVALID_SOURCE',400);
@@ -89,6 +96,7 @@ async function source(db:any,orgId:number,input:any,lock=false,actorId?:number):
  return {menu,operation,kind:current.kind,id:current.id,revision:expenseEditorRevision(current),version:current.document?.version??null,snapshot:json(current),expense:current,evidencePayload,items:current.costs.map((c:any)=>({currency:c.currency,unitPrice:String(c.amount),quantity:'1',vatRate:'0'}))};
 }
 function assertParticipant(actor:any,s:any){
+ if(s.menu==='SHIPPING')return;
  if(s.menu==='INVOICE'){if(!['ADMIN','ACCOUNTANT','OPERATOR'].includes(actor.orgRole))fail('INVOICE_ACCESS_DENIED',403);return;}
  if(s.menu==='BANK_LEDGER'){if(!['ADMIN','ACCOUNTANT'].includes(actor.orgRole)||s.entry.evidenceType==='ADJUSTMENT'&&actor.orgRole!=='ADMIN')fail('LEDGER_ACCESS_DENIED',403);return;}
  const doc=s.expense.document;if(doc&&actor.orgRole!=='ADMIN'&&doc.createdByEmployeeId!==actor.id&&!doc.approvalSteps.some((step:any)=>step.employeeId===actor.id))fail('EXPENSE_DELETE_NOT_PARTICIPANT',403);
@@ -107,6 +115,12 @@ function amounts(s:any,payload:any){
 export async function previewChangeApproval(db:any,orgId:number,actorId:number,input:any,lock=false){
  const actor=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}},select:person});if(!actor)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
  const s=await source(db,orgId,input,lock,actorId);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
+ if(s.menu==='SHIPPING'){
+  if(input.version!=null&&input.version!==s.version||input.revision&&input.revision!==s.revision)fail('CHANGE_SOURCE_CHANGED');
+  const selected=await approvalActionSettings(db,orgId,'SHIPPING','DELETE');
+  const preview=await shippingDeletionLine(db,orgId,actor,selected.value,input.selection);
+  return {source:s,preview,policy:preview.policy};
+ }
  const evidenceChanged=s.menu==='EXPENSE'&&s.operation==='UPDATE'&&input.payload?.evidenceFiles!==undefined&&digest(normalizeDocumentEvidence(input.payload.evidenceFiles,storedDocumentEvidence(s.expense.document,s.expense.costs),true))!==digest(storedDocumentEvidence(s.expense.document,s.expense.costs));
  if(s.menu==='BANK_LEDGER'&&s.operation==='UPDATE'){
   const proposed=input.payload?.rows?.find((r:any)=>r.entryKind==='BANK');if(!proposed)fail('CHANGE_INVALID_PAYLOAD',400);
@@ -177,6 +191,7 @@ export async function requestChangeApproval(db:any,orgId:number,actorId:number,i
 }
 async function applyChange(tx:any,db:any,orgId:number,actor:any,row:any,s:any,gates:any){
  await tx.$queryRawUnsafe("SELECT set_config('baro.change_request_id',$1,true),set_config('baro.change_approver',$2,true)",row.id,String(actor.id));
+ if(row.menu==='SHIPPING')return deleteUnusedShippingRequestTx(tx,orgId,actor.id,row.sourceId,{version:s.version});
  if(row.menu==='INVOICE'&&row.operation==='CREATE'){const requester=await tx.employee.findFirst({where:{id:row.requestedByEmployeeId,orgId,status:'ACTIVE'}});if(!requester)fail('ACTIVE_EMPLOYEE_REQUIRED',403);return issueInvoiceDraft(invoiceApprovalTransaction(tx),orgId,requester.email||String(requester.id),row.sourceId,row.payload.draftRevision);}
  if(row.menu==='INVOICE'&&row.operation==='UPDATE')return updateIssuedInvoice(invoiceApprovalTransaction(tx),orgId,row.requestedByEmployeeId,String(row.requestedByEmployeeId),row.sourceId,row.payload,{approvalId:row.id});
  if(row.menu==='INVOICE')return deleteIssuedInvoice(tx,orgId,actor.email||String(actor.id),s.id,row.reason,true);

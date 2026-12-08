@@ -10,7 +10,7 @@ const {approvalMenus,approvalOperations}=require('../backend/dist/services/appro
 const migration=readFileSync('backend/prisma/migrations/20261201010000_shared_approval_settings/migration.sql','utf8');
 const original=readFileSync('backend/prisma/migrations/20261120080000_system_approval_defaults/migration.sql','utf8');
 
-test('BARO, DEX and SYSTEM share all thirteen policies with scoped grade FKs, stale-write protection and atomic batches',async()=>{
+test('BARO, DEX and SYSTEM share all fourteen policies with scoped grade FKs, stale-write protection and atomic batches',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const {db}=f,s=await seedChangeApproval(db);
   await db.organization.update({where:{id:1},data:{name:'BARO GARMENT',type:'MANUFACTURER'}});
@@ -26,6 +26,7 @@ test('BARO, DEX and SYSTEM share all thirteen policies with scoped grade FKs, st
   const oldLocal=await db.systemSetting.findUnique({where:{key:'EXPENSE_APPROVAL_POLICY:1'}});
   await f.pg.exec(migration);
   await f.pg.exec(readFileSync('backend/prisma/migrations/20261206010000_invoice_registration_approval/migration.sql','utf8'));
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261208030000_shipping_deletion_approval/migration.sql','utf8'));
   const migrated=(await approvalActionSettings(db,1,'INVENTORY','CREATE')).value;
   assert.equal(migrated.synchronized,true);assert.equal(migrated.stages[0].gradeId,s.people.senior.gradeId);
   assert.equal((await approvalActionSettings(db,1845,'INVENTORY','CREATE')).value.revision,migrated.revision);
@@ -33,8 +34,8 @@ test('BARO, DEX and SYSTEM share all thirteen policies with scoped grade FKs, st
   const isolatedBefore=await approvalActionSettings(db,s.other.id,'INVENTORY','CREATE');
   const routes=new Map();await db.systemUser.create({data:{email:'system@example.test',systemRole:'SYSTEM_ADMIN'}});
   registerSystemApprovalDefaults({get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)},db,{requireSystemAdmin:async()=>({requesterEmail:'system@example.test'}),requireOrgRole:async()=>({organization:{id:1}}),actorId:()=>s.people.admin.id});
-  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,13);
-  const input=(menu,revision,gradeId)=>['WORK_TIME','INVENTORY','MATERIAL'].includes(menu)?{
+  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,14);
+  const input=(menu,revision,gradeId)=>['WORK_TIME','INVENTORY','MATERIAL','SHIPPING'].includes(menu)?{
    revision,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},...(menu==='WORK_TIME'?{proxyRoles:['ADMIN']}:{}),stages:[{role:menu==='MATERIAL'?'ADMIN':'ACCOUNTANT',gradeMatch:menu==='MATERIAL'?'ANY':'MINIMUM',gradeId:menu==='MATERIAL'?null:gradeId}]
   }:{revision,version:2,kind:menu==='BANK_LEDGER'?'BANK_LEDGER':'EXPENSE',limits:s.config.limits,drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},rules:[{id:'shared',name:'Shared',drafterRole:'ACCOUNTANT',drafterGradeId:gradeId,drafterGradeMatch:'MINIMUM',currency:'USD',min:'0',max:null,stages:[{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'}]}]};
   for(const {menu,operation} of subjects){

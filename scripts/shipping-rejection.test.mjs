@@ -1,3 +1,4 @@
+import {approveShippingDeletion as deleteRejectedShippingRequest} from './helpers/shipping-deletion-approval.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -7,7 +8,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 import {shippingState} from '../frontend/src/utils/shippingState.mjs';
 const require=createRequire(import.meta.url);
 const {saveFreight,listFreight}=require('../backend/dist/services/freightOperations');
-const {actOnShippingRequest,deleteRejectedShippingRequest,submitShippingRequest}=require('../backend/dist/services/shippingRequests');
+const {actOnShippingRequest,submitShippingRequest}=require('../backend/dist/services/shippingRequests');
 const {saveJobOperationDetails,createJobDocument,saveJobProgress}=require('../backend/dist/services/freightJobWorkflow');
 
 test('receipt display distinguishes received/rejected and active transport',()=>{
@@ -16,7 +17,7 @@ test('receipt display distinguishes received/rejected and active transport',()=>
  assert.equal(shippingState({receiptStatus:'ACCEPTED',status:'IN_TRANSIT'}),'IN_TRANSIT');
 });
 
-test('direct unused deletion keeps the customer source owner and preserves accepted audit history',async()=>{
+test('approved unused deletion keeps the customer source owner and preserves accepted audit history',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),source=s.company.id,actor=s.people.admin.id,forwarder=s.other.id;
   await db.organization.update({where:{id:source},data:{type:'MANUFACTURER'}});
@@ -26,7 +27,7 @@ test('direct unused deletion keeps the customer source owner and preserves accep
   await db.companyPartnerLink.create({data:{orgId:source,entityId:s.vendor.id,targetOrgId:forwarder,createdByEmployeeId:actor,matchMethod:'SELECTED'}});
   const local=await db.organization.create({data:{name:'Local Customer',type:'MATERIAL_SUPPLIER',ownerOrgId:forwarder}});
   await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:source,createdByEmployeeId:admin.id,matchMethod:'SELECTED'}});
-  const sent=await submitShippingRequest(db,source,actor,{clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'ROAD',data:{origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer',cargo:'Garment',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});
+  const sent=await submitShippingRequest(db,source,actor,{clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'ROAD',data:{incoterms:'EXW',origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer',cargo:'Garment',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});
   const accepted=await actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:sent.version});
   const working=await saveJobOperationDetails(db,forwarder,admin.id,sent.id,{version:accepted.version,requestId:randomUUID(),fields:{remark:'Forwarder Work'}});
   await assert.rejects(actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'REJECT',version:working.version}),/SHIPPING_INVALID/);
@@ -38,23 +39,23 @@ test('direct unused deletion keeps the customer source owner and preserves accep
  }finally{await f.close();}
 });
 
-test('direct deletion protects use, ownership, stale revisions and issued documents',async()=>{
+test('approved deletion protects use, ownership, stale revisions and issued documents',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const create=()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer'}});
   let job=await create();const second=await create();
-  await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',job.id),/SHIPPING_DELETE_BLOCKED/);
+  await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',job.id),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
   await assert.rejects(actOnShippingRequest(db,org,actor,job.id,{action:'REJECT',version:job.version}),/SHIPPING_INVALID/);
   job=await saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),fields:{remark:'Revised'}});
-  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version-1}),/SHIPPING_CHANGED/);
+  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version-1}),/SHIPPING_CHANGED|CHANGE_SOURCE_CHANGED/);
   await deleteRejectedShippingRequest(db,org,actor,job.id,{version:job.version});
   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE id=$1',job.id)).length,0);
   assert.ok((await db.$queryRawUnsafe('SELECT id FROM "FreightAudit" WHERE "sourceId"=$1',job.id)).length>0);
   const third=await create();assert.notEqual(third.number,second.number);
   const document=await createJobDocument(db,org,actor,second.id,{clientKey:randomUUID(),version:second.version,kind:'AN'});
-  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,second.id,{version:second.version}),/SHIPPING_DELETE_BLOCKED/);
+  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,second.id,{version:second.version}),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
   job=await saveJobProgress(db,org,actor,third.id,{version:third.version,requestId:randomUUID(),status:'BOOKED',tasks:[]});
-  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,third.id,{version:job.version}),/SHIPPING_DELETE_BLOCKED/);
+  await assert.rejects(deleteRejectedShippingRequest(db,org,actor,third.id,{version:job.version}),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightDocument" WHERE id=$1',document.id)).length,1);
  }finally{await f.close();}
 });

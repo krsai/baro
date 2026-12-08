@@ -1,3 +1,5 @@
+import ChangeApprovalDialog from '../../components/ChangeApprovalDialog';
+import {changeApprovalText} from '../../constants/changeApprovals';
 import ShippingListPage from '../../components/ShippingListPage';
 import {shippingState} from '../../utils/shippingState.mjs';
 import {useRequestScopeContext} from '../../context/RequestScopeContext';
@@ -50,16 +52,17 @@ function CustomerRequests({orgId}){
  const sortedRows=modeSort?[...filteredRows].sort((a,b)=>shippingModeKey(a)?.localeCompare(shippingModeKey(b))*(modeSort==='asc'?1:-1)||String(b.createdAt||'').localeCompare(String(a.createdAt||''))):filteredRows;
  const safeOffset=Math.min(offset,Math.max(0,Math.ceil(sortedRows.length/50)-1)*50);
  const visibleRows=sortedRows.slice(safeOffset,safeOffset+50);
+ const deletionApproval=useRef(null);
  const remove=async row=>{
-  if(lock.current||busy||!await dialogs.confirm(t.deleteUnusedConfirm))return;lock.current=true;setBusy(true);setError('');
-  try{await requestJSON('/shipping-requests/'+encodeURIComponent(row.id)+buildQueryString({orgId}),{method:'DELETE',body:JSON.stringify({version:row.version})});setRows(current=>current.filter(item=>item.id!==row.id));setReload(value=>value+1);showNotification(t.deleted,'success');}
-  catch(e){setError(deletionErrorMessage(e,languageCode)||(e.message==='SHIPPING_DELETE_BLOCKED'?t.linkedBlocked:e.message==='SHIPPING_ACCESS_DENIED'?t.sourceOwnerOnly:t.failed));}finally{lock.current=false;setBusy(false);}
+  if(lock.current||busy)return;lock.current=true;setBusy(true);setError('');
+  try{const result=await deletionApproval.current.prepare({menu:'SHIPPING',operation:'DELETE',sourceKind:'shipping',sourceId:row.id,version:row.version});if(result){setReload(value=>value+1);showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');}}finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  const closeRequest=async()=>{if(busy||requestState.saving||requestState.uncertain)return;if(detailDirty&&!await dialogs.confirm('',{purpose:'discard'}))return;setParams({});};
  const canEditRequest=detail?.receiptStatus==='PENDING'&&detail?.requestCreatedByOrgId===orgId;
  const requestSnapshot=detail?.current||detail?.request;
  const list={rows:visibleRows,total:sortedRows.length,offset:safeOffset,onOffset:setOffset,sort:modeSort?'mode':'createdAt',sortDirection:modeSort||'desc',onSortMode:()=>{setModeSort(value=>value==='asc'?'desc':'asc');setOffset(0);},search,source,status,onQuery:(key,value)=>{({search:setSearch,source:setSource,status:setStatus})[key](value);setOffset(0);},onReset:()=>{setSearch('');setSource('');setStatus('');setOffset(0);},loading,busy,error,onRetry:()=>setReload(n=>n+1),onOpen:value=>setParams({id:value}),onRemove:remove,canDelete:row=>row.requestCreatedByOrgId===orgId,customerView:true};
  return <ShippingListPage languageCode={languageCode} list={list} titleActions={<Button variant="contained" disabled={busy||loading||!options.self} onClick={()=>{setError('');openForm({clientKey:crypto.randomUUID(),forwarderOrgId:null,mode:'SEA',data:{quantity:'0',unit:'PKG',weightKg:'0',cbm:'0',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});}}>{t.new}</Button>}>
+ <ChangeApprovalDialog ref={deletionApproval} orgId={orgId} languageCode={languageCode}/>
  <Stack spacing={2}>{error&&!form&&<Alert severity="error">{error}</Alert>}
  <Dialog data-testid="customer-shipping-request-dialog" open={Boolean(id)} fullWidth maxWidth="lg" onClose={closeRequest}>
   <DialogTitle>{op.viewSr}{detail?' \u00b7 '+detail.number:''}</DialogTitle>

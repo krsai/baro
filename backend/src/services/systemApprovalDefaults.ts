@@ -20,16 +20,17 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
  });
  app.put('/system-approval-action-settings/batch',async(req:any,res:any)=>{
   const user=await system(req,res);if(!user)return;const changes=req.body?.changes;
-  if(!Array.isArray(changes)||!changes.length||changes.length>13||changes.some((c:any)=>!valid(c.menu,c.operation))||new Set(changes.map((c:any)=>c.menu+':'+c.operation)).size!==changes.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
+  if(!Array.isArray(changes)||!changes.length||changes.length>14||changes.some((c:any)=>!valid(c.menu,c.operation))||new Set(changes.map((c:any)=>c.menu+':'+c.operation)).size!==changes.length)throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
   const saved=await db.$transaction(async(tx:any)=>{
    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(2026112008)::text');
    const result=[];
    for(const change of changes){
     const key=approvalDefaultKey(change.menu,change.operation),row=await tx.systemSetting.findUnique({where:{key}});if(!row||row.value.revision!==change.settings?.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
     const orgId=row.value.sourceOrgId;let input=change.menu==='WORK_TIME'?{...change.settings,proxyRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER']}:change.settings,value:any;
+    if(change.menu==='SHIPPING'&&!input.stages?.length)throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
     if(change.menu==='WORK_TIME'&&!input.stages?.length)throw createHttpError(400,'WORK_TIME_APPROVERS_REQUIRED');
     const [previous]=await tx.$queryRaw`SELECT baro_approval_effective(${orgId}::integer,${change.menu}::text,${change.operation}::text,true) AS value`;
-    if(['INVENTORY','WORK_TIME','MATERIAL'].includes(change.menu)){
+    if(['INVENTORY','WORK_TIME','MATERIAL','SHIPPING'].includes(change.menu)){
      const roles=change.menu==='WORK_TIME'?['ADMIN','OPERATOR','ACCOUNTANT','WORKER']:['ADMIN','OPERATOR','ACCOUNTANT'];
      const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,previous?.value||{},roles);input={...input,...drafterFields};
      if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||change.menu==='WORK_TIME'&&(!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!roles.includes(r))))throw createHttpError(400,'INVALID_APPROVAL_RULE');

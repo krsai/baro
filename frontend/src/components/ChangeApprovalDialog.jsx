@@ -29,7 +29,7 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   const chosen={...selection,...Object.fromEntries((preview?.stages||[]).filter(s=>s.employeeId).map(s=>[s.key+'EmployeeId',s.employeeId]))};
   if(input.selectionOnly){locked.current=false;setBusy(false);finish({selection:chosen,preview});return;}
   submitted.current=submitted.current||{...input,reason:reason.trim(),selection:chosen,clientKey:key.current};
-  try{const result=await requestJSON('/change-approval-requests'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(submitted.current)});emitWorkspaceDataChanged({orgId,source:'change-approval',topics:['change-approvals','bank-ledger','expense-requests','issued-invoices']});if(scope.current===company)finish(result);}
+  try{const result=await requestJSON('/change-approval-requests'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(submitted.current)});emitWorkspaceDataChanged({orgId,source:'change-approval',topics:['change-approvals','bank-ledger','expense-requests','issued-invoices','shipping']});if(scope.current===company)finish(result);}
   catch(e){if(scope.current===company){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
   finally{locked.current=false;if(scope.current===company)setBusy(false);}
  };

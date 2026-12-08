@@ -18,3 +18,5 @@ test('uncreated sources never link to a fabricated document or treat a batch key
  assert.equal(approvalSourcePath({menu:'BANK_LEDGER',operation:'CREATE',result:{entryIds:['created-id']}}),'/bank-ledger/edit/created-id');
  assert.equal(approvalSourcePath({menu:'EXPENSE',sourceKind:'batch',sourceId:'client-key'}),null);
 });
+
+test('transport deletion opens the actual source while pending and uses the retained snapshot after deletion',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'PENDING'}),'/shipping/job-1');assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'APPROVED'}),null);});
