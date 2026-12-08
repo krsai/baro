@@ -1,3 +1,4 @@
+import RemarkTranslations from '../../../components/RemarkTranslations';
 import ChangeApprovalDialog from '../../../components/ChangeApprovalDialog';
 import {changeApprovalText} from '../../../constants/changeApprovals';
 import {invoiceBillingCompletionText} from '../../../constants/invoiceBillingCompletion';
@@ -300,6 +301,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
         </Box>}
       </Stack>
     </InvoiceSheet>
+    <RemarkTranslations kind="INVOICE_DRAFT" id={savedDraft?.id} sourceTexts={[fields?.notes,...lines.map(row=>row.remark)]} languageCode={languageCode}/>
     <QuantityReviewDrawer externalId={reviewAssignment?.externalId} orgId={orgId} languageCode={languageCode} headerOrderNo={reviewAssignment?.orderNumber} headerStyleLabel={reviewAssignment?.styleLabel} headerQuantity={reviewAssignment?.quantity} onClose={()=>setReviewAssignment(null)}/>
   </AppPageContainer>;
 }

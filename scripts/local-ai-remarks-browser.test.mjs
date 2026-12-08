@@ -9,6 +9,7 @@ import React from 'react';import{createRoot}from'react-dom/client';import System
 import RemarkTranslations from '/src/components/RemarkTranslations';
 const root=createRoot(document.getElementById('root'));root.render(React.createElement(SystemLocalAi));
 window.renderReason=text=>root.render(React.createElement(RemarkTranslations,{kind:'CHANGE_REQUEST',id:'change-1',sourceText:text,languageCode:'ko'}));
+window.renderFinancial=texts=>root.render(React.createElement(RemarkTranslations,{kind:'INVOICE_DRAFT',id:'draft-1',sourceTexts:texts,languageCode:'ko'}));
 </script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
@@ -20,6 +21,7 @@ try{
   await page.route('**/src/utils/apiClient.js*',route=>route.fulfill({contentType:'application/javascript',body:`
 export const API_BASE='https://api.example.test';export const buildQueryString=({orgId})=>'?orgId='+orgId;
 const state={configured:false,counts:[]};export async function requestJSON(path,options={}){
+if(path.startsWith('/local-ai/remarks/INVOICE_DRAFT/'))return{rows:[{status:'READY',sourceText:'Header remark',translations:{ko:'헤더 비고',en:'Header translation',vi:'Ghi chú đầu'}},{status:'READY',sourceText:'Row remark',translations:{ko:'행 비고',en:'Row translation',vi:'Ghi chú dòng'}}]};
 if(path.startsWith('/local-ai/remarks/'))return{status:'READY',sourceText:'Sai Giao Dich',translations:{ko:'거래 오류',en:'Incorrect transaction',vi:'Sai Giao Dich'}};
 if(options.method==='POST'&&path.startsWith('/local-ai/connection')){state.configured=true;state.enabled=true;return{token:'a'.repeat(64)};}
 if(options.method==='DELETE')state.enabled=false;
@@ -62,6 +64,12 @@ return {...state};}` }));
   await page.getByText('신청 사유 번역',{exact:true}).waitFor();
   await page.evaluate(()=>window.renderReason('Changed reason'));
   await page.waitForTimeout(100);assert.equal(await page.getByText('EN: Incorrect transaction',{exact:true}).count(),0);
+  await page.evaluate(()=>window.renderFinancial(['Header remark','Row remark']));
+  await page.getByText('EN: Header translation',{exact:true}).waitFor();
+  await page.getByText('VI: Ghi chú dòng',{exact:true}).waitFor();
+  await page.evaluate(()=>window.renderFinancial(['Unsaved header','Row remark']));
+  await page.getByText('EN: Row translation',{exact:true}).waitFor();
+  assert.equal(await page.getByText('EN: Header translation',{exact:true}).count(),0);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Local AI setup, private key, round-trip result and system-wide controls passed on desktop/mobile.');

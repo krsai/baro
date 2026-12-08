@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {PGlite} from '@electric-sql/pglite';
 import {approvalTranslationFixture} from './helpers/approval-translation-fixture.mjs';
+import {financialRemarkFixture} from './helpers/financial-remark-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {claimRemark,completeRemark,validateRemarkTranslations,registerLocalAiWorkerRoutes,registerLocalAiRemarkRoutes}=require('../backend/dist/services/localAiRemarks');
 const express=require('../backend/node_modules/express');
@@ -65,6 +66,10 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec('BEGIN; INSERT INTO "ExpenseRequest"(id,"orgId",remark) VALUES(99,1,\'Rollback\'); ROLLBACK;');
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "expenseRequestId"=99')).rows.length,0);
   // Exercise real HTTP machine authentication: no company id supplied by the worker is trusted.
+  await pg.exec(financialRemarkFixture+readFileSync('backend/prisma/migrations/20261207010000_financial_remark_translations/migration.sql','utf8').split('CREATE OR REPLACE FUNCTION baro_financial_remark_texts')[0]);
+  db.invoiceDraft={findFirst:async({where})=>(await pg.query('SELECT content FROM "InvoiceDraft" WHERE id=$1 AND "sellerOrgId"=$2',[where.id,where.sellerOrgId])).rows[0]};
+  await pg.exec(`INSERT INTO "InvoiceDraft" VALUES('draft-1',1,'{"fields":{"notes":"Draft header"},"lines":[{"remark":"Draft line"}]}'),('draft-2',2,'{"fields":{"notes":"Other company"}}');
+   INSERT INTO "LocalAiFinancialRemark"("orgId","invoiceDraftId","sourceText","sourceHash") VALUES(1,'draft-1','Draft header',md5('Draft header')),(1,'draft-1','Draft line',md5('Draft line')),(2,'draft-2','Other company',md5('Other company'));`);
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
   db.organization.findFirst=async({where})=>(await pg.query('SELECT * FROM "Organization" WHERE id=$1',[where.id])).rows[0];
   registerLocalAiRemarkRoutes(app,db,{requireSystemAdmin:async(req,res)=>{if(req.headers['x-test-system']==='yes')return true;res.status(403).json({error:'SYSTEM_ADMIN_REQUIRED'});return false;},canAccess:async()=>true,actorId:()=>11,requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return{organization:{id:1}};}});
@@ -78,6 +83,17 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    assert.equal((await fetch(base+'/local-ai/remarks/EXPENSE/3')).status,404);
    assert.equal((await fetch(base+'/local-ai/remarks/EXPENSE/not-a-number')).status,400);
    assert.equal((await call('invalid')).status,401);
+   const draftView=await fetch(base+'/local-ai/remarks/INVOICE_DRAFT/draft-1');assert.equal(draftView.status,200);
+   assert.equal((await draftView.json()).rows.length,2);
+   assert.equal((await fetch(base+'/local-ai/remarks/INVOICE_DRAFT/draft-2')).status,404);
+   const financial=(await (await call(token)).json()).job;assert.ok(financial.id.startsWith('financial:'));
+   const finalBody={leaseToken:financial.leaseToken,translations,model:'nemotron-test'};
+   const financialResult=await fetch(base+'/local-ai/worker/results/'+financial.id,{method:'POST',headers:{'Content-Type':'application/json','x-local-ai-token':token},body:JSON.stringify(finalBody)});
+   assert.equal(financialResult.status,200);
+   assert.equal((await pg.query('SELECT status FROM "LocalAiFinancialRemark" WHERE id=$1',[financial.id.slice(10)])).rows[0].status,'READY');
+   await pg.exec(`UPDATE "InvoiceDraft" SET content='{"fields":{"notes":"Changed header"}}' WHERE id='draft-1'`);
+   const changedView=await (await fetch(base+'/local-ai/remarks/INVOICE_DRAFT/draft-1')).json();
+   assert.deepEqual(changedView.rows.map(row=>row.sourceText),['Changed header']);assert.equal(changedView.status,'NOT_REQUESTED');
    const response=await call(token);assert.equal(response.status,200);const {job}=await response.json();
    assert.ok(job);assert.notEqual(job.sourceText,'Company two');
    for(const [path,method] of [['connection','GET'],['connection','POST'],['connection','DELETE'],['retry','POST'],['test','POST']]){

@@ -1,3 +1,4 @@
+import RemarkTranslations from './RemarkTranslations';
 import AccountingCodeField from './AccountingCodeField';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
 import ShippingSettlementStatement from './ShippingSettlementStatement';
@@ -126,7 +127,7 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
      </DocumentEntryTable></TableContainer>
 
     </DocumentItemsSection>
-    <DocumentEntrySummary totals={<Box data-shipping-charge-total>{shippingChargeTotals(edit.entryLines.map(row=>({...row,amount:shippingChargeGross({...row,amount:row.amount||'0',currencyCode:row.currencyCode||edit.currencyCode}),direction,currencyCode:row.currencyCode||edit.currencyCode}))).map(total=><DocumentCurrencyTotal key={total.currencyCode} currency={total.currencyCode} totalLabel={t.amount} total={formatShippingCharge(direction==='SALES'?total.sales:total.purchase)}/>)}</Box>}><TextField data-settlement-remark label={workflow.remark} multiline minRows={2} maxRows={3} value={edit.remark||''} disabled={disabled} inputProps={{maxLength:5000}} onChange={event=>patch('remark',event.target.value)}/></DocumentEntrySummary>
+    <DocumentEntrySummary totals={<Box data-shipping-charge-total>{shippingChargeTotals(edit.entryLines.map(row=>({...row,amount:shippingChargeGross({...row,amount:row.amount||'0',currencyCode:row.currencyCode||edit.currencyCode}),direction,currencyCode:row.currencyCode||edit.currencyCode}))).map(total=><DocumentCurrencyTotal key={total.currencyCode} currency={total.currencyCode} totalLabel={t.amount} total={formatShippingCharge(direction==='SALES'?total.sales:total.purchase)}/>)}</Box>}><Stack spacing={0.5} sx={{minWidth:0}}><TextField data-settlement-remark label={workflow.remark} multiline minRows={2} maxRows={3} value={edit.remark||''} disabled={disabled} inputProps={{maxLength:5000}} onChange={event=>patch('remark',event.target.value)}/><Box sx={{maxHeight:120,overflowY:'auto'}}><RemarkTranslations kind="SHIPPING_CHARGE" id={edit.id} sourceText={issued?issued.snapshot?.remark:edit.remark} languageCode={languageCode}/></Box></Stack></DocumentEntrySummary>
    </Stack>
   </DocumentEntryCard>:null}
  />;
