@@ -9,7 +9,8 @@ export function approvalCardTitle(row,language='ko'){
  if(!row)return '';
  const text=approvalReviewText[language]||approvalReviewText.en;
  const name=row.menu==='SHIPPING'?(changeApprovalText[language]||changeApprovalText.en).SHIPPING:row.menu==='BANK_LEDGER'?(labels[language]||labels.en).ledger:getUiMessage(row.menu==='INVOICE'?'menu.invoice':'menu.outsourcingRecord','',language);
- return [name,row.menu==='INVOICE'?(changeApprovalText[language]||changeApprovalText.en).requestCancel:text[row.operation]].filter(Boolean).join(' ');
+ if(row.menu==='INVOICE'&&row.operation==='DELETE')return (changeApprovalText[language]||changeApprovalText.en).requestCancel;
+ return [name,text[row.operation]].filter(Boolean).join(' ');
 }
 export function approvalCardDetail(row,language='ko'){
  if(!row)return '';
