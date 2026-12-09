@@ -15,10 +15,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}`);
   for(const menu of ['EXPENSE','INVOICE','BANK_LEDGER']){
    await page.evaluate(({menu,language,theme})=>window.renderPreview(menu,language,theme),{menu,language,theme});
-   const table=page.locator('[data-approval-items]');await table.waitFor();assert.equal(await table.locator('tbody tr').count(),menu==='BANK_LEDGER'?3:2);
-   assert.match(await table.locator('tfoot').textContent(),/\$0\.30/);assert.doesNotMatch(await table.textContent(),/999|0\.300000/);
-   if(menu==='BANK_LEDGER')assert.match(await table.locator('tfoot').textContent(),/5/);
-   const row=table.locator('tbody tr').first(),cells=row.locator('td');assert.equal(await cells.count(),3);assert.equal((await cells.nth(0).boundingBox()).y,(await cells.nth(2).boundingBox()).y);
+   await page.getByTestId('approval-document-preview').waitFor();assert.equal(await page.locator('[data-approval-items]').count(),0);
    const details=page.locator('[data-approval-full-source]');if(await details.getAttribute('open')!==null)await details.locator('summary').click();assert.equal(await page.locator('[data-original]').isVisible(),false);
    if(width===390)await details.locator('summary').tap();else{await details.locator('summary').focus();await page.keyboard.press('Enter');}
    assert.equal(await page.locator('[data-original]').textContent(),menu+' saved original');assert.equal(await page.locator('[data-original]').isVisible(),true);
@@ -26,5 +23,5 @@ try{
   }
   await page.close();
  }
- console.log('PASS all financial approval previews: shared horizontal rows, exact currency/direction totals and original details; three languages, two themes, desktop/touch');
+ console.log('PASS all financial approval previews: collapsed original documents without duplicate summaries; three languages, two themes, desktop/touch');
 }finally{await browser?.close();server.kill();unlinkSync(fixture);}

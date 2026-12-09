@@ -63,6 +63,7 @@ export async function approvalReviewDetail(db:any,orgId:number,actorId:number,ki
   const next=stages[decisions.length],self=row.requestedByEmployeeId===actorId;
   const delegated=!!next&&delegatedIds.includes(row.id)&&await approvalDelegate(db,orgId,row.requestedByEmployeeId,next.employeeId,actorId);
   const canDecide=a.approvalExcluded!==true&&row.status==='PENDING'&&(delegated||next?.employeeId===actorId&&next.role===a.orgRole&&(next.gradeId==null||next.gradeId===a.gradeId&&a.grade?.isActive&&a.grade.set?.isActive))&&(!self||row.menu==='EXPENSE'&&row.operation==='DELETE'&&row.policy.highestSelfDeletion===true&&await isHighestCompanyApprover(db,orgId,a));
+  const canDecideReason=canDecide?null:row.status!=='PENDING'?'ALREADY_PROCESSED':a.approvalExcluded===true?'APPROVAL_EXCLUDED':self?'SELF_APPROVAL_NOT_ALLOWED':next?.employeeId!==actorId?(stages.slice(decisions.length+1).some((stage:any)=>stage.employeeId===actorId)?'WAITING_FOR_PREVIOUS_STAGE':'NOT_ASSIGNED_APPROVER'):next.role!==a.orgRole?'APPROVER_ROLE_CHANGED':'APPROVER_GRADE_CHANGED';
   let after:any=row.payload;
   let before:any=row.beforeSnapshot;
   if(row.menu==='INVOICE'&&row.operation!=='DELETE'){after={invoice:before.proposedInvoice};if(row.operation==='CREATE')before=after;}
@@ -76,7 +77,7 @@ export async function approvalReviewDetail(db:any,orgId:number,actorId:number,ki
    const codes=await db.transactionCode.findMany({where:{ownerOrgId:orgId,id:{in:row.payload.items.map((i:any)=>i.transactionCodeId)}},include:{base:true}});
    after={document:{...row.beforeSnapshot.document,...row.payload,partner:row.payload.payeeEmployeeId?null:row.beforeSnapshot.proposedPayee,payeeEmployee:row.payload.payeeEmployeeId?row.beforeSnapshot.proposedPayee:null},costs:row.payload.items.map((item:any)=>{const {subtotal,vatAmount,amount}=calculateRequestAmounts(String(item.unitPrice),String(item.quantity),item.currency,item.vatRate||'0');return {...item,transactionCode:codes.find((c:any)=>c.id===item.transactionCodeId),subtotal:subtotal.toFixed(4),vatAmount:vatAmount.toFixed(4),amount:amount.toFixed(4)};})};
   }
-  return {...row,before:row.menu==='EXPENSE'?expenseTotals(before):before,after:row.menu==='EXPENSE'?expenseTotals(after):after,canDecide,drafter:names.find((p:any)=>p.id===row.requestedByEmployeeId),approvalLine:line(stages,decisions,names,row.status).map((s:any,index:number)=>delegated&&index===decisions.length?{...s,originalPerson:s.person,person:names.find((p:any)=>p.id===actorId),delegation:{reason:'APPROVER_VACANCY'}}:s)};
+  return {...row,before:row.menu==='EXPENSE'?expenseTotals(before):before,after:row.menu==='EXPENSE'?expenseTotals(after):after,canDecide,canDecideReason,drafter:names.find((p:any)=>p.id===row.requestedByEmployeeId),approvalLine:line(stages,decisions,names,row.status).map((s:any,index:number)=>delegated&&index===decisions.length?{...s,originalPerson:s.person,person:names.find((p:any)=>p.id===actorId),delegation:{reason:'APPROVER_VACANCY'}}:s)};
  }
  if(kind==='EXPENSE_DELETION'){
   const row=await db.expenseDeletionRequest.findFirst({where:{id,orgId}});if(!row)fail('EXPENSE_SOURCE_NOT_FOUND',404);

@@ -10,7 +10,7 @@ const {postLedgerEntry,listLedgerActivity}=require('../backend/dist/services/ban
 const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest');
 const {registerExpensePayeeRoutes}=require('../backend/dist/services/expensePayee');
 const {previewLedgerRegistration,validateLedgerRegistration}=require('../backend/dist/services/ledgerRegistration');
-const {listApprovalReviews}=require('../backend/dist/services/approvalReview');
+const {listApprovalReviews,approvalReviewDetail}=require('../backend/dist/services/approvalReview');
 const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
 async function independentDrafter(db,s){
  const org=s.company.id;
@@ -28,6 +28,9 @@ test('bank fees debit only the owned account without evidence or recipient and r
   const drafter=await independentDrafter(db,s);
   const batchKey=randomUUID(),request=await requestChangeApproval(db,org,drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.lead.id},payload:{documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[{...body,accountId:s.account.id,entryKind:'BANK'}]}});
   assert.equal(await db.bankLedgerEntry.count(),0,'fees also wait for final approval');
+  assert.equal((await approvalReviewDetail(db,org,drafter.id,'CHANGE_APPROVAL',request.id)).canDecideReason,'SELF_APPROVAL_NOT_ALLOWED');
+  assert.equal((await approvalReviewDetail(db,org,s.people.lead.id,'CHANGE_APPROVAL',request.id)).canDecideReason,'WAITING_FOR_PREVIOUS_STAGE');
+  assert.equal((await approvalReviewDetail(db,org,s.people.senior.id,'CHANGE_APPROVAL',request.id)).canDecideReason,null);
   const query={status:'ALL'};
   assert.equal((await listApprovalReviews(db,org,drafter.id,query,['BANK_LEDGER'])).rows.find(row=>row.id===request.id).managementNumber,null,'unapproved registration has no number and never displays its batch UUID');
   await decideChangeApproval(db,org,s.people.senior.id,request.id,{decision:'APPROVED'});

@@ -12,6 +12,7 @@ import TableStatusRow from './TableStatusRow';
 import {approvalStepLabels} from '../utils/approvalStepState.mjs';
 import ApprovalLineSummary from './ApprovalLineSummary';
 import {approvalCardTitle,approvalCardReference} from '../utils/approvalCard';
+import {approvalDecisionNotice} from '../utils/approvalDecisionNotice.mjs';
 import ApprovalChanges from './ApprovalChanges';
 import ApprovalAmountChange from './ApprovalAmountChange';
 import {evidenceReference} from '../utils/evidenceReference.mjs';
@@ -64,9 +65,9 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
  {!detail&&!error?<CircularProgress size={24}/>:detail&&<>
 <ApprovalTranslations kind={row.kind} id={row.id} sourceVersion={detail} languageCode={languageCode} renderReason={translatedReason=><ApprovalRequestSummary languageCode={languageCode} drafter={person(detail.drafter)} date={row.requestDate} reference={approvalCardReference(row,languageCode)} reason={translatedReason}/>}/>
  <ApprovalAmountChange detail={detail} languageCode={languageCode}/>
- {detail.operation==='UPDATE'?<ApprovalChanges key={scope} detail={detail} languageCode={languageCode}/>:<ApprovalDocumentPreview detail={detail} source={detail.before} orgId={orgId} languageCode={languageCode}>{content(detail.before)}</ApprovalDocumentPreview>}
+ {detail.operation==='UPDATE'?<><ApprovalChanges key={scope} detail={detail} languageCode={languageCode}/><ApprovalDocumentPreview languageCode={languageCode}>{content(detail.before)}</ApprovalDocumentPreview></>:<ApprovalDocumentPreview detail={detail} source={detail.before} orgId={orgId} languageCode={languageCode}>{content(detail.before)}</ApprovalDocumentPreview>}
  <ApprovalSection title={t.line}><ApprovalLineSummary readOnly languageCode={languageCode} cells={[{key:'drafter',label:t.drafter,name:detail.drafter?.name||'\u2014',status:'drafter',stateLabel:(approvalStepLabels[languageCode]||approvalStepLabels.en).submitted},...detail.approvalLine.map((stage,index)=>({key:'stage-'+index,label:index===detail.approvalLine.length-1?t.final:t.middle+' '+(index+1),name:stage.person?.name||stage.candidates?.map(person=>person.name).join(' / ')||'\u2014',status:({REQUESTED:'pending',WAITING:'waiting',APPROVED:'approved',REJECTED:'rejected',STOPPED:'stopped'})[stage.state]||'unconfirmed',stateLabel:t[stage.state]||stage.state,description:[person(stage.person),stage.reason,stage.delegation?(approvalVacancyText[languageCode]||approvalVacancyText.en).delegated:null].filter(Boolean).join(' \u00b7 ')}))]}/>{detail.approvalLine.filter(stage=>stage.reason||stage.delegation).map((stage,index)=><Typography key={index} variant="caption" display="block">{person(stage.person)}{' \u00b7 '}{stage.reason}{stage.delegation?' \u00b7 '+(approvalVacancyText[languageCode]||approvalVacancyText.en).delegated+' / '+person(stage.originalPerson):''}</Typography>)} {detail.exempt&&<Typography variant="body2" sx={{mt:1}}>{t.exempt}</Typography>}</ApprovalSection>
- {!detail.canDecide&&<Typography variant="caption" color="text.secondary">{t.readonly}</Typography>}
+ {!detail.canDecide&&<Typography data-approval-decision-notice variant="caption" color="text.secondary">{approvalDecisionNotice(detail.canDecideReason,languageCode,t.readonly)}</Typography>}
  {detail.canDecide&&<TextField id="approval-review-reason" fullWidth multiline minRows={1} maxRows={3} size="small" label={t.rejectReason} value={reason} disabled={busy} inputProps={{maxLength:1000}} onChange={e=>setReason(e.target.value)}/>}
  </>}
  </Stack></DialogContent>{detail?.canDecide&&<DialogActions><Button disabled={busy||!reason.trim()} onClick={()=>decide('REJECTED')}>{t.reject}</Button><Button variant="contained" disabled={busy} onClick={()=>decide('APPROVED')}>{t.approve}</Button></DialogActions>}</Dialog>;
