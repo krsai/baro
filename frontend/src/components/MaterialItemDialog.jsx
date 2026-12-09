@@ -59,8 +59,9 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  });
  const nameMatches=base=>[base?.code,materialItemName(base,languageCode)].join(' ').toLocaleLowerCase().includes(term);
  const masters=(catalogue||[]).filter(code=>!term||nameMatches(code.base)||rows.some(row=>row.baseId===code.baseId&&materialVariantSearch(row).includes(term)));
- const filtered=rows.filter(row=>row.baseId===selectedBaseId&&(!term||nameMatches(selected?.base)||materialVariantSearch(row).includes(term)));
+ const filtered=rows.filter(row=>row.baseId===selectedBaseId&&(row.id===form?.row?.id||!term||nameMatches(selected?.base)||materialVariantSearch(row).includes(term)));
  const locked=guardState.locked||deleting||Boolean(deletion.current);
+ const editor=form&&selected&&<MaterialVariantForm key={form.key} orgId={orgId} baseId={selectedBaseId} row={form.row} languageCode={languageCode} guard={guard} onGuardChange={updateGuard} onValuesChange={updateValues} onCancel={cancelForm} onSaved={saved}/>;
  return <ListDetailDialog open title={selected?`${materialItemName(selected.base,languageCode)} · ${t.items}`:t.items} onClose={close} slotProps={{paper:{'aria-label':t.items,'aria-labelledby':undefined}}}
   layoutProps={{listWidth:'minmax(160px,220px)',detailWidth:'minmax(0,1fr)'}}
   titleActions={canRegister&&<Button variant="contained" startIcon={<AddIcon/>} disabled={loading||!selected||locked} onClick={newItem}>{t.add}</Button>}
@@ -68,8 +69,8 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
   list={<DialogRecordList rows={masters} getKey={code=>code.baseId} columns={[{key:'name',label:t.name,value:code=>materialItemName(code.base,languageCode)}]} selectedKey={selectedBaseId} onSelect={changeBase} onPreview={changeBase} previewDisabled={guardState.dirty} disabled={locked} loading={loading&&!catalogue} error={Boolean(error)&&!catalogue} onRetry={load} languageCode={languageCode} sx={{maxHeight:{xs:170,md:'none'}}}/>}
   detail={<Stack spacing={2} sx={{minHeight:0,height:{md:'100%'}}}>
    {error&&<AppNotice severity="error" action={<Button disabled={deleting||guardState.locked} onClick={()=>deletion.current?remove(deletion.current):load()}>{t.retry}</Button>}>{error}</AppNotice>}
-   {form&&selected&&<MaterialVariantForm key={form.key} orgId={orgId} baseId={selectedBaseId} row={form.row} languageCode={languageCode} guard={guard} onGuardChange={updateGuard} onValuesChange={updateValues} onCancel={cancelForm} onSaved={saved}/>}
-   <MaterialVariantRows rows={form?rankMaterialCandidates(filtered,values.typeText,values.ownerId):filtered} showName languageCode={languageCode} onPick={onSelect?pick:undefined} onEdit={!onSelect&&canRegister?edit:undefined} onDelete={!onSelect&&canRegister?remove:undefined} disabled={locked} loading={loading} error={Boolean(error)&&!items.length} onRetry={load}/>
+   {form&&!form.row&&editor}
+   <MaterialVariantRows editingId={form?.row?.id} renderEditor={()=>editor} rows={form&&!form.row?rankMaterialCandidates(filtered,values.typeText,values.ownerId):filtered} showName languageCode={languageCode} onPick={onSelect?pick:undefined} onEdit={!onSelect&&canRegister?edit:undefined} onDelete={!onSelect&&canRegister?remove:undefined} disabled={locked} loading={loading} error={Boolean(error)&&!items.length} onRetry={load}/>
   </Stack>}
   actions={<Button disabled={locked} onClick={close}>{t.close}</Button>}/>;
 }

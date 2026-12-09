@@ -2,7 +2,7 @@ import React from 'react';
 import {IconButton,Table,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
-import {RecordInteractionScope,RecordRow} from './RecordInteraction';
+import {RecordInteractionScope,RecordRow,RecordOpenButton} from './RecordInteraction';
 import TableStatusRow from './TableStatusRow';
 import DeleteActionButton from './DeleteActionButton';
 import {materialVariantManagementText} from '../constants/materialVariantManagement';
@@ -10,17 +10,17 @@ import {materialItemName,materialItemText} from '../constants/materialItems';
 export const materialVariantOwner=(row,language)=>materialItemName(row.attributes?.owner,language)||row.attributes?.owner?.name||'';
 export const materialVariantType=(row,language)=>[materialItemName(row.attributes?.type,language),['length','width','height'].map(axis=>row.attributes?.dimensions?.[axis]).filter(Boolean).join(' × ')].filter(Boolean).join(' · ');
 export const materialVariantSearch=row=>[row.attributes?.owner?.name,...['owner','type','color'].flatMap(key=>['nameEn','nameKo','nameVi','code'].map(field=>row.attributes?.[key]?.[field])),...Object.values(row.attributes?.dimensions||{})].filter(Boolean).join(' ').toLocaleLowerCase();
-export default function MaterialVariantRows({rows,languageCode,onEdit,onDelete,onPick,disabled,showCode=false,showName=false,loading=false,error=false,onRetry}){
+export default function MaterialVariantRows({rows,languageCode,onEdit,onDelete,onPick,disabled,showCode=false,showName=false,loading=false,error=false,onRetry,editingId,renderEditor}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en;
  const interactive=Boolean(onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5;
  return <TableContainer sx={{minHeight:0,overflow:'auto',border:1,borderColor:'divider',borderRadius:1}}><Table data-table-kind="summary" data-table-layout="fixed" size="small" stickyHeader sx={{width:'100%',tableLayout:'fixed',minWidth:showCode?820:showName?720:580}} aria-label={t.items}>
   <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,t.unit].map(label=><TableCell key={label}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
-  <RecordInteractionScope>{!loading&&!error&&rows.map(row=><RecordRow key={row.id} recordKey={row.id} disabled={disabled} openPresentation="inline" openLabel={onPick?t.select:m.edit} onOpen={interactive?()=>onPick?onPick(row):onEdit(row):undefined}>
+  <RecordInteractionScope>{!loading&&!error&&rows.map(row=><React.Fragment key={row.id}><RecordRow recordKey={row.id} disabled={disabled} openPresentation="inline" openLabel={onPick?t.select:m.edit} onOpen={interactive?()=>onPick?onPick(row):onEdit(row):undefined}>
    {showCode&&<TableCell>{row.base?.code}</TableCell>}{(showName||showCode)&&<TableCell>{materialItemName(row.base||row.baseSnapshot,languageCode)||'—'}</TableCell>}
    <TableCell>{materialVariantOwner(row,languageCode)||'—'}</TableCell><TableCell>{materialVariantType(row,languageCode)||'—'}</TableCell><TableCell>{[row.attributes?.color?.code,materialItemName(row.attributes?.color,languageCode)].filter(Boolean).join(' / ')||'—'}</TableCell><TableCell>{materialItemName(row.unit,languageCode)||'—'}</TableCell>
-   <TableActionsCell languageCode={languageCode} showOpen={!onPick} title={row.used?m.inUse:undefined}>
-    {onPick?<IconButton size="small" aria-label={t.select} disabled={disabled} onClick={()=>onPick(row)}><CheckCircleOutlineIcon fontSize="small"/></IconButton>:onDelete&&<DeleteActionButton aria-label={m.remove} disabled={disabled||row.used} onClick={()=>onDelete(row)}/>}
+   <TableActionsCell languageCode={languageCode} showOpen={false} title={row.used?m.inUse:undefined}>
+    {onEdit&&<RecordOpenButton iconOnly actionIcon="edit" aria-label={m.edit} disabled={disabled} onOpen={()=>onEdit(row)}/>}{onPick?<IconButton size="small" aria-label={t.select} disabled={disabled} onClick={()=>onPick(row)}><CheckCircleOutlineIcon fontSize="small"/></IconButton>:onDelete&&<DeleteActionButton aria-label={m.remove} disabled={disabled||row.used} onClick={()=>onDelete(row)}/>}
    </TableActionsCell>
-  </RecordRow>)}{(loading||error||!rows.length)&&<TableStatusRow colSpan={columns} languageCode={languageCode} loading={loading} error={error} onRetry={onRetry}/>}</RecordInteractionScope>
+  </RecordRow>{editingId===row.id&&<TableRow data-material-item-editor><TableCell colSpan={columns} sx={{p:1}}>{renderEditor?.(row)}</TableCell></TableRow>}</React.Fragment>)}{(loading||error||!rows.length)&&<TableStatusRow colSpan={columns} languageCode={languageCode} loading={loading} error={error} onRetry={onRetry}/>}</RecordInteractionScope>
  </Table></TableContainer>;
 }

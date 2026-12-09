@@ -2,6 +2,7 @@ import React, {createContext, useContext, useState} from 'react';
 import {Box, Button, IconButton, TableBody, TableRow, Tooltip} from '@mui/material';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import {keyboardAction, openContextMenuFor} from '../utils/keyboardPolicy.mjs';
 import {isRecordActionTarget} from '../utils/recordInteraction.mjs';
@@ -49,9 +50,9 @@ export function RecordText({children,title,sx}){
 }
 
 // Child actions consume both clicks of a double-click; they never open the row.
-export function RecordOpenButton({onOpen, children, sx, iconOnly=false, openPresentation: presentation, ...props}) {
+export function RecordOpenButton({onOpen, children, sx, iconOnly=false, actionIcon, openPresentation: presentation, ...props}) {
   const record=useContext(RecordActionContext),openPresentation=presentation||record?.openPresentation||'modal';
-  const Icon=openPresentation==='page'?DescriptionOutlinedIcon:VisibilityOutlinedIcon;
+  const Icon=actionIcon==='edit'?EditOutlinedIcon:openPresentation==='page'?DescriptionOutlinedIcon:VisibilityOutlinedIcon;
   if(iconOnly)return <Tooltip disableInteractive title={props['aria-label']}><span><IconButton size="small" sx={sx} {...props} data-record-action="open" data-record-presentation={openPresentation} onClick={event=>{event.stopPropagation();if(event.detail<=1)onOpen?.(event);}} onDoubleClick={event=>event.stopPropagation()}><Icon fontSize="small"/></IconButton></span></Tooltip>;
   return <Button {...props} data-record-action="open" onClick={event => {
     event.stopPropagation();

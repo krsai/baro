@@ -1,5 +1,7 @@
 # 공통 UI 사용 기준
 
+- 자재 품목의 수정은 `RecordOpenButton actionIcon="edit"`와 기존 행 열기 정책을 사용한다. 기존 품목의 `MaterialVariantForm`은 해당 행 바로 아래에 표시하며 신규 등록 폼만 목록 위에 표시한다. 단일 클릭 선택·더블클릭/Enter 열기와 내장 버튼의 중복 열기 방지를 유지한다.
+
 - 고정 작업 열의 배경은 공통 `tableLayout.js`에서 현재 테마의 `--color-background-dark`(머리글), `--color-surface`(본문), `--color-table-hover`와 실제 선택 행 배경을 읽는다. 개별 화면에서 `background.paper`나 흰색으로 작업 열을 덮어써 표 머리글·hover·선택 색상을 분리하지 않는다.
 - `DialogRecordList`의 품명 등 데이터 열은 `data-table-content`로 명시한다. 선택 버튼이 마지막 열에 있어도 작업 열로 추정해 우측 정렬·고정하지 않는다. 텍스트는 기본 왼쪽 정렬이고 숫자 등은 열의 `align`으로 지정한다. 실제 작업 열은 기존 공통 우측 정렬을 유지한다.
 

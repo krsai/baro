@@ -9,7 +9,7 @@ import {ITEM_ATTRIBUTE_TEXT} from '../frontend/src/constants/itemAttributes.js';
 const exactLabel=value=>new RegExp('^'+RegExp.escape(value)+'$','i');
 const fixture='frontend/variant-management-acceptance.html',port=43544;assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
-import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';import Master from '/src/components/MaterialMasterList';
+import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,CssBaseline} from '@mui/material';import {createAppTheme} from '/src/theme';const theme=createAppTheme(new URLSearchParams(location.search).get('theme')||'standard');import Master from '/src/components/MaterialMasterList';
 import {MemoryRouter} from 'react-router-dom';
 function Page(){const [target,setTarget]=React.useState(null);return React.createElement('div',null,React.createElement('header',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},React.createElement('h1',null,'Material master'),React.createElement('div',{ref:setTarget})),React.createElement(Master,{actionContainer:target}));}
 createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Page))));
@@ -18,8 +18,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/${fixture.split('/')[1]}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
-  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ for(const variant of ['standard','compact'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   const reg=materialRegistrationText[lang],t=materialItemText[lang],m=materialVariantManagementText[lang],a=ITEM_ATTRIBUTE_TEXT[lang];
   const mock=(p,body)=>page.route(p,r=>r.fulfill({contentType:'application/javascript',body}));
   await mock('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');
@@ -44,12 +44,16 @@ try{
    const row={id:'new-item',baseId:1,masterId:'master',ownerId:body.ownerId,revision:req.method()==='PUT'?2:1,managed:true,used:false,unit,attributes:{owner:owners.find(o=>o.id===body.ownerId),type:types.find(type=>type.id===body.typeId),color:null,dimensions:{}}};rows=[rows[0],row];return r.fulfill({headers,json:{id:row.id,revision:row.revision}});
   });
   await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
-  await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}`);
+  await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?theme=${variant}`);
   await page.getByRole('cell',{name:'CTN',exact:true}).dblclick();
   const used=page.getByRole('row').filter({has:page.getByRole('cell',{name:casing?'35 x 25 Cm':'Used item',exact:true})});await used.waitFor();
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).isDisabled(),false);assert.equal(await used.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);
-  await used.getByRole('button',{name:exactLabel(m.edit)}).click();
-  const readOnlyDetail=page.locator('[data-material-item-form]');await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
+  await used.click();assert.equal(await page.locator('[data-material-item-form]').count(),0,'single click only selects');
+  if(width===390)await used.getByRole('button',{name:exactLabel(m.edit)}).tap();else {await used.focus();await used.press('Enter');}
+  const readOnlyDetail=page.locator('[data-material-item-form]');
+  assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).locator('[data-testid="EditOutlinedIcon"]').count(),1);
+  assert.equal(await used.locator('xpath=following-sibling::tr[1]').getAttribute('data-material-item-editor'),'true');
+  assert.equal(await used.locator('xpath=following-sibling::tr[1]').locator('[data-material-item-form]').count(),1);await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
   assert.equal(await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).isDisabled(),false);
   assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),true);assert.equal(writes.length,0);
   if(process.argv.includes('--used-only')||casing){
