@@ -5,7 +5,7 @@ import DocumentEvidenceFiles from './DocumentEvidenceFiles';
 import {documentEvidence,documentEvidenceText} from '../utils/documentEvidence.mjs';
 import {approvalEvidenceText,approvalPresentationText,isAccountingName} from '../utils/approvalPresentation.mjs';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
-import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
+import {formatInvoiceMoney,sumInvoiceAmounts} from '../utils/invoiceItemGrid.mjs';
 import {approvalReviewText} from '../constants/approvalReview';
 
 // Review summaries read only the authorized request/issued snapshots. Full
@@ -15,7 +15,7 @@ export default function ApprovalDocumentPreview({detail,source,orgId,languageCod
  const money=(value,currency)=>value==null?'—':formatInvoiceMoney(String(value),currency);
  let facts=[],items=[],totals=[],evidence=[];
  if(detail.menu==='SHIPPING'){const job=source?.shipping||{};facts=[[v.document,job.number],[t.reference,[job.data?.origin,job.data?.destination].filter(Boolean).join(' \u2192 ')],[v.note,job.data?.cargo]];}
- if(detail.menu==='EXPENSE'){
+ else if(detail.menu==='EXPENSE'){
   const doc=source?.document||{},lines=source?.costs||doc.items||[];
   facts=[[t.dateTransaction,doc.requestDate],[t.party,doc.partner?.name||doc.payeeEmployee?.name],...(doc.remark!==detail.reason?[[v.note,doc.remark]]:[])];
   totals=(doc.currencyTotals||[]).map(row=>money(row.amount,row.currency));
@@ -30,10 +30,14 @@ export default function ApprovalDocumentPreview({detail,source,orgId,languageCod
   totals=(snapshot.currencyTotals||[{currencyCode:snapshot.currencyCode||invoice.currencyCode,total:snapshot.total??invoice.total}]).map(row=>money(row.total,row.currencyCode));
   items=(snapshot.lines||[]).map((row,index)=>({key:row.lineKey||row.key||index,name:row.description||row.styleName,values:[`${row.quantity} ${row.unit||''} × ${money(row.unitPrice,row.currencyCode||snapshot.currencyCode)}`,row.vatRate!=null?`${row.vatRate}%`:null,money(row.amount,row.currencyCode||snapshot.currencyCode)].filter(Boolean)}));
  }else{
-  const entry=source?.entry,lines=entry?.documentEntries?.length?entry.documentEntries:entry?[entry]:(source?.rows||[]).filter(row=>row.entryKind==='BANK'),account=source?.account||{};
+  const entry=source?.entry,lines=(entry?.documentEntries?.length?entry.documentEntries:entry?[entry]:(source?.rows||[])).filter(row=>!row.entryKind||row.entryKind==='BANK'),account=source?.account||{};
+  const currencyFor=row=>row.account?.currencyCode||source?.accounts?.find(account=>account.accountId===row.accountId)?.currency||account.currencyCode;
+  const groups=new Map();
+  for(const row of lines){const currency=currencyFor(row),key=JSON.stringify([row.direction,currency]);if(!groups.has(key))groups.set(key,{direction:row.direction,currency,amounts:[]});groups.get(key).amounts.push(row.amount);}
+  totals=[...groups.values()].map(group=>[t[group.direction],money(sumInvoiceAmounts(group.amounts),group.currency)].filter(Boolean).join(' '));
   evidence=documentEvidence(entry?.ledgerDocument||source,entry?.evidenceType==='FILE'?[entry]:[]);
   items=lines.map((row,index)=>{
-   const currency=row.account?.currencyCode||source?.accounts?.find(account=>account.accountId===row.accountId)?.currency||account.currencyCode;
+   const currency=currencyFor(row);
    return {key:row.id||row.clientKey||index,name:[row.transactionDate,t[row.direction],row.counterpartyName||row.counterparty?.name].filter(Boolean).join(' · '),description:row.remark||row.purpose,values:[row.account?.bankName||account.name,[row.accountingCode?.code,accountingCodeDescription(row.accountingCode,languageCode)].filter(Boolean).join(' · '),money(row.amount,currency)].filter(Boolean)};
   });
  }
