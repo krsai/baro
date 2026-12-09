@@ -8,7 +8,8 @@
 
 - [ ] 운송 삭제 결재의 운영 migration·배포·인수: `20261208030000_shipping_deletion_approval` 적용 후 회사/SYSTEM 결재 설정의 운송 → 삭제에 실제 결재선을 지정하고, 운송 목록 삭제 신청 → 결재함 검토 → 최종 승인 후 삭제를 확인한다. 반려·중간 승인 유지, 직접 삭제 차단, 원본 변경·BL/금융 연결 추가 시 승인 차단과 동일 요청 재시도를 확인한다.
 
-- [ ] 기존 금융 결재 회귀 fixture 정비: `change-approvals.test.mjs`와 `system-approval-defaults.test.mjs`의 직접 FILE 증빙 생성이 현행 `LEDGER_INVALID_EVIDENCE` 정책에 막힌다. 실제 앱 청구서/비용신청 연결을 사용하는 fixture로 전환하고 금융 수정·삭제/무결재 경로를 재검증한다. 운영 증빙 정책은 완화하지 않는다.
+- [ ] 기존 금융 결재 회귀 fixture 정비: `change-approvals.test.mjs`·`system-approval-defaults.test.mjs`·`material-items.test.mjs`·`expense-material-payment.test.mjs`의 직접 FILE 증빙 생성이 현행 `LEDGER_INVALID_EVIDENCE` 정책에 막힌다. 실제 앱 청구서/비용신청 연결을 사용하는 fixture로 전환하고 금융 수정·삭제/무결재 경로를 재검증한다. 운영 증빙 정책은 완화하지 않는다.
+- [ ] 기존 운송 UI 공통 규칙 정비: `ShippingJobCharges.jsx`의 직접 MUI Autocomplete와 `ShippingFinancialDraftRows.jsx`의 목록별 RecordInteractionScope 누락으로 공통 UI·행 상호작용 검사가 실패한다. 기존 운송 동작·권한·초안 보호를 유지하며 공통 구현 계약에 맞춘다.
 
 - [ ] 운송 수행 파트너·주소 중복 방지의 운영 반영·인수: 실제 물류 업종 구분이 있는 업체(자사 포함)만 신규 파트너로 선택되는지, THE SAN/BARO 등 동일 주소의 현재·저장 후보가 한 번만 표시되는지, 반복 주소 추가가 기존 ID를 반환하는지 확인한다. 신규 migration은 없으며 과거 중복 원본은 자동 삭제하지 않는다.
 
@@ -350,7 +351,7 @@
 
 
 
-- [ ] 자재 관리 개념·명칭·등록 흐름 개선은 사용자와 재논의 후 진행한다. 현재의 ‘SYSTEM 자재 코드(분류) → 자재 마스터(소유자·타입·단위) → 실제 재고(색상·수량)’ 구분과 ‘소유자 → 타입 → 색상 안내 → 단위’ 폼에도 개선 여지가 있으며 최종 확정안으로 취급하지 않는다. 마스터/품목 용어와 단계 수, 색상 입력 시점·필수 조건, 목록·등록 화면 구성을 함께 상의한다. 색상별 마스터 선등록을 요구하지 않는 사용자 의도를 유지하며, 후속 개념·구조·명칭 변경을 임의로 확정하지 않는다. 현재 폼 수정의 운영 반영·사용자 인수는 미확인이다.
+- [ ] 공용 자재 마스터·회사별 자재 품목의 운영 migration·배포·사용자 인수: `20261209010000_material_item_requirements` 적용 후 공용 코드·품명·필수 속성 목록, 회사별 품목 상세, 비용신청·입출고의 공통 등록과 필수 색상 검증을 확인한다. 기존 무색상 정의·색상 분류 이력·수불·금융 FK와 snapshot을 보존한다. 운영 반영·실제 사용자 인수는 미확인이다.
 
 - [ ] Material list action alignment: equal small view/delete buttons now use the shared action cell without a nested unaligned Stack. Standard/compact, ko/en/vi, desktop/mobile browser alignment checks passed. Production rollout and user acceptance remain unverified.
 

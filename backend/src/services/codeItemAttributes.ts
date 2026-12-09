@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {provisionSettingDefaults} from './settingDefaults';
 import {titleCaseWords} from '../utils/humanTextCase';
 import {createHttpError} from '../utils/http';
 import {Prisma} from '@prisma/client';
@@ -36,7 +37,7 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
   if(!employee||!gates.canAccessCodeItems||!(await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type)).includes(feature)||!await gates.canAccessCodeItems({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))throw createHttpError(403,'ITEM_ATTRIBUTE_ACCESS_DENIED');
   if(feature==='INVENTORY_MATERIALS'){
    const baseId=Number(req.query?.baseId??req.body?.baseId);
-   if(!Number.isSafeInteger(baseId)||baseId<=0||!await db.transactionCode.findFirst({where:{ownerOrgId:scope.organization.id,baseId,isActive:true,base:{isActive:true,materialSettings:{path:['enabled'],equals:true}}},select:{id:true}}))throw createHttpError(400,'INVALID_ITEM_BASE');
+   if(!Number.isSafeInteger(baseId)||baseId<=0||!await db.transactionCodeBase.findFirst({where:{id:baseId,isActive:true,materialSettings:{path:['enabled'],equals:true}},select:{id:true}}))throw createHttpError(400,'INVALID_ITEM_BASE');
   }
   return scope;
  };
@@ -44,7 +45,7 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
   const scope=await access(req,res);if(!scope)return;
   const orgId=scope.organization.id,baseId=Number(req.query.baseId);
   if(!Number.isSafeInteger(baseId)||baseId<=0)fail('INVALID_EXPENSE_CODE_BASE');
-  if(!await db.transactionCode.findFirst({where:{ownerOrgId:orgId,baseId,isActive:true}}))fail('INVALID_EXPENSE_CODE_BASE');
+  if(req.query?.context!=='MATERIAL'&&!await db.transactionCode.findFirst({where:{ownerOrgId:orgId,baseId,isActive:true}}))fail('INVALID_EXPENSE_CODE_BASE');
   const [links,types]=await Promise.all([db.orgRelationship.findMany({where:{OR:[{manufacturerOrgId:orgId},{brandOrgId:orgId}]},include:{manufacturer:{select:names},brand:{select:names}}}),db.codeItemType.findMany({where:{orgId,baseId},orderBy:{id:'asc'}})]);
   const owners=await db.organization.findMany({where:materialOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:[{name:'asc'},{id:'asc'}]});
   res.json({customers:[...new Map(links.map((link:any)=>{const entity=link.manufacturerOrgId===orgId?link.brand:link.manufacturer;return [entity.id,entity];})).values()],owners,types});
@@ -56,6 +57,7 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
   const {nameEn,nameKo,nameVi}=normalizeLocalizedName(body),data={nameEn,nameKo,nameVi},nameKey=nameEn.normalize('NFKC').trim().toLocaleLowerCase();
   res.json(await db.$transaction(async(tx:any)=>{
    if(!await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}}))throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
+   if(req.query?.context==='MATERIAL')await provisionSettingDefaults(tx,orgId,true);
    if(!await tx.transactionCode.findFirst({where:{ownerOrgId:orgId,baseId,isActive:true}}))fail('INVALID_EXPENSE_CODE_BASE');
    await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
    const existing=await tx.codeItemType.findUnique({where:{orgId_baseId_nameKey:{orgId,baseId,nameKey}}});

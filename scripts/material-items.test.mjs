@@ -37,11 +37,11 @@ test('system units resolve during variant registration; new expenses require a r
   let catalogue;
   const readCatalogue=()=>catalogueRoutes.get('/material-items/catalogue')({query:{}},{json:value=>{catalogue=value;}});
   await readCatalogue();
-  assert.ok(catalogue.codes.some(code=>code.baseId===fresh.id),'new SYSTEM material is provisioned on first catalogue lookup');
+  assert.ok(catalogue.codes.some(code=>code.baseId===fresh.id),'new SYSTEM material appears without provisioning company data');
   const savedCode=await db.transactionCode.findFirst({where:{ownerOrgId:org,baseId:fresh.id}});
   await readCatalogue();
-  assert.equal(await db.transactionCode.count({where:{ownerOrgId:org,baseId:fresh.id}}),1);
-  assert.deepEqual(await db.transactionCode.findUnique({where:{id:savedCode.id}}),savedCode,'repeated lookup preserves existing company settings');
+  assert.equal(await db.transactionCode.count({where:{ownerOrgId:org,baseId:fresh.id}}),0);
+  assert.equal(savedCode,null,'repeated lookup does not create company settings');
   assert.equal(await db.materialItem.count(),0,'catalogue lookup does not create material definitions');
   const selection=await seedExpenseVariant(db,s,option.id);
   const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-20',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,...selection,unitId:unit.id,currency:'USD',quantity:'10',unitPrice:'1',vatRate:'0',details:{evidenceFile:'purchase.pdf'}}]})));

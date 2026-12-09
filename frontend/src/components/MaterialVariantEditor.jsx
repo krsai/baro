@@ -26,7 +26,7 @@ export default function MaterialVariantEditor({orgId,baseId,row,languageCode,onC
  const selectedBaseId=codes?code?.baseId:baseId;
  const changeCode=async value=>{if(locked.current)return;if(value?.baseId===code?.baseId)return;if(dirty.current&&!await dialogs.confirm('',{purpose:'discard'}))return;dirty.current=false;setCode(value);};
  const selector=codes?<ExpenseLookupField label={t.code} getOptionKey={value=>value.baseId} options={codes} value={code} onChange={changeCode} languageCode={languageCode} getCode={value=>value.base.code} getOptionLabel={value=>[value.base.code,materialItemName(value.base,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:value=>value.base.code},{key:'name',label:t.name,value:value=>materialItemName(value.base,languageCode)}]}/>:null;
- const title=codes?t.registerMaster:row?m.edit:m.add;
+ const title=row?m.edit:m.add;
  return selectedBaseId?<VariantForm key={selectedBaseId} {...{orgId,baseId:selectedBaseId,row,languageCode,onClose,onSaved,selector,dirty,locked,closeForm,title}}/>:React.cloneElement(selector,{autoOpen:true,searchOnly:true,onSearchClose:onClose});
 }
 function VariantForm({orgId,baseId,row,languageCode,onClose,onSaved,selector,dirty,locked,closeForm,title}){
@@ -62,15 +62,16 @@ function VariantForm({orgId,baseId,row,languageCode,onClose,onSaved,selector,dir
   }catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(variantManagementError(e,m));}}
   finally{lock.current=false;if(live.current){locked.current=Boolean(pending.current);setBusy(false);}}
  };
- const isLocked=busy||Boolean(pending.current)||readOnly,invalid=!options||!attributes||!row&&registered===null||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim();
- const columns=[{key:'owner',label:t.owner,value:value=>materialVariantOwner(value,languageCode)},{key:'type',label:t.type,value:value=>materialVariantType(value,languageCode)},{key:'unit',label:t.unit,value:value=>materialItemName(value.unit,languageCode)}];
+ const isLocked=busy||Boolean(pending.current)||readOnly,invalid=!options||!attributes||!row&&registered===null||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&!row?.used;
+ const columns=[{key:'owner',label:t.owner,value:value=>materialVariantOwner(value,languageCode)},{key:'type',label:t.type,value:value=>materialVariantType(value,languageCode)},{key:'color',label:t.color,value:value=>[value.attributes?.color?.code,materialItemName(value.attributes?.color,languageCode)].filter(Boolean).join(' / ')},{key:'unit',label:t.unit,value:value=>materialItemName(value.unit,languageCode)}];
  const actions=readOnly?null:<DialogRecordActions busy={busy} saveDisabled={!pending.current&&(invalid||Boolean(row&&!changed))} onSave={save} saveLabel={pending.current&&error?t.retry:t.save}/>;
  const form=<Stack spacing={2}>
   {error&&<AppNotice severity="error" action={!options||!attributes||!row&&registered===null?<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
   {!options&&!error&&<LinearProgress/>}
   {attributes&&<ExpenseLookupField label={t.owner} required options={attributes.owners} value={owner} onChange={setOwner} disabled={isLocked||Boolean(row?.used)} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>value[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||value.name||''} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.owner,value:value=>value.name}]}/>}
   {options&&<><Autocomplete freeSolo disabled={isLocked||!typeEnabled||!attributes} options={attributes?.types||[]} getOptionLabel={value=>typeof value==='string'?value:materialItemName(value,languageCode)} inputValue={typeText} onInputChange={(_,value)=>{createdType.current=null;setTypeText(value);}} onChange={(_,value)=>{createdType.current=null;setTypeText(typeof value==='string'?value:materialItemName(value,languageCode));}} renderInput={params=><TextField {...params} label={t.variant} required={options.fields.type==='REQUIRED'} slotProps={{htmlInput:{...params.inputProps,maxLength:100}}}/>}/></>}
-  <RecordDetails framed={false} fields={[{key:'color',label:t.color,value:m.colorAtStock},{key:'unit',label:t.unit,value:materialItemName(row?.unit||options?.master?.data.unit,languageCode)}]}/>
+  {options?.fields.color!=='HIDDEN'&&options&&<ExpenseLookupField label={t.color} required={options.fields.color==='REQUIRED'} disabled={isLocked||Boolean(row?.used)} options={options.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>[value.code,materialItemName(value,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.color,value:value=>materialItemName(value,languageCode)}]}/>}
+  <RecordDetails framed={false} fields={[{key:'unit',label:t.unit,value:materialItemName(row?.unit||options?.master?.data.unit,languageCode)}]}/>
  </Stack>;
  return <ListDetailDialog open title={title} slotProps={{paper:{'aria-labelledby':undefined,'aria-label':title}}} onClose={close} maxWidth={row?'sm':false}
   tools={selector&&React.cloneElement(selector,{disabled:isLocked})}

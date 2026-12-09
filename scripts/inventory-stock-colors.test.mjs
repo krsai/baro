@@ -36,9 +36,9 @@ test('definitions, palette stock colors, audited partial classification, retries
   const blue=await db.attrColor.create({data:{code:'BLU',name:'Blue',nameEn:'Blue',nameKo:'Blue',nameVi:'Blue'}});
   const settings={...base.materialSettings,enabled:true,stockFields:['unit'],colorInput:'REQUIRED',masterInputs:{owner:'REQUIRED',type:'REQUIRED',color:'REQUIRED'}};
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialSettings:settings,materialRevision:{increment:1}}});
-  assert.equal((await call('get','/material-items/variant-options',{query:{baseId:base.id}})).fields.color,'HIDDEN');
-  const second=await call('post','/material-items/variants',{body:{clientKey:randomUUID(),baseId:base.id,masterId:definition.masterId,ownerId:org,typeId:type.id}});
-  assert.ok(second.id,'required stock color never prevents registering a colorless definition');
+  assert.equal((await call('get','/material-items/variant-options',{query:{baseId:base.id}})).fields.color,'REQUIRED');
+  const second=await call('post','/material-items/variants',{body:{clientKey:randomUUID(),baseId:base.id,masterId:definition.masterId,ownerId:org,typeId:type.id,colorId:white.id}});
+  assert.ok(second.id,'new reusable items include their required color');
   await assert.rejects(call('post','/inventory-entry',{body:{...movement,clientKey:randomUUID()}}),/STOCK_COLOR_REQUIRED/);
   const transfer={clientKey:randomUUID(),sourceId:def.id,revision:1,colorId:white.id,quantity:'4'};
   const saved=await call('post','/inventory-entry/color-transfers',{body:transfer});
@@ -53,7 +53,7 @@ test('definitions, palette stock colors, audited partial classification, retries
   await call('post','/inventory-entry',{body:{...movement,clientKey:randomUUID(),colorId:white.id,quantity:'2'}});
   stock=await call('get','/inventory-entry/stock');assert.equal(stock.find(r=>r.attributes.color?.id===white.id).quantity,'6.0000');assert.equal(stock.find(r=>r.attributes.color?.id===blue.id).quantity,'6.0000');assert.ok(!stock.some(r=>r.colorMissing));
   assert.deepEqual((await call('get','/inventory-entry/history')).find(r=>r.id===receipt.id),before.find(r=>r.id===receipt.id),'original movement and attributes remain unchanged');
-  assert.equal((await call('get','/inventory-entry/items')).length,2,'palette stock rows are not new master definitions');
+  assert.equal((await call('get','/inventory-entry/items')).length,4,'historical palette stock is selectable as a real reusable item');
   const purchase=await seedInventoryPurchase(db,s,definition.masterId);
   const costBefore=await db.partnerTransactionCost.findUnique({where:{id:purchase.expenseItemId}});
   const ownReceipt=await call('post','/inventory-entry',{body:{...movement,clientKey:randomUUID(),variantId:second.id,colorId:white.id,quantity:'3',...purchase}});

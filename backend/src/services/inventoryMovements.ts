@@ -46,14 +46,14 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   if(!ids.length){res.json([]);return;}
   res.json(await db.$queryRaw`SELECT v.id,v."masterId",v."baseId",v.revision,v.attributes,i.data AS master,b."materialSettings" AS "materialSettings"
    FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId"
-   JOIN "TransactionCodeBase" b ON b.id=v."baseId" WHERE NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id) AND v."orgId"=${scope.orgId} AND v."baseId"=ANY(${ids}::integer[]) ORDER BY i.data->'baseSnapshot'->>'code',v.id`);
+   JOIN "TransactionCodeBase" b ON b.id=v."baseId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=ANY(${ids}::integer[]) ORDER BY i.data->'baseSnapshot'->>'code',v.id`);
  });
  app.get('/inventory-entry/purchase-expenses',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
   const {master}=await readMaster(db,scope.orgId,String(req.query.masterId||''));
   const rows=await db.$queryRaw`SELECT baro_inventory_purchase_source(${scope.orgId}::integer,${master.id}::text,c.id,r.version) AS source
    FROM "PartnerTransactionCost" c JOIN "ExpenseRequest" r ON r.id=c."expenseRequestId" AND r."orgId"=c."orgId"
-   WHERE c."orgId"=${scope.orgId} AND c."materialItemId"=${master.id} AND r."deletedAt" IS NULL AND (c."materialVariantId" IS NULL OR c."materialVariantId"=${String(req.query.variantId||'')}) ORDER BY r."requestDate" DESC,r.id DESC,c."expenseRequestLine"`;
+   WHERE c."orgId"=${scope.orgId} AND c."materialItemId"=${master.id} AND r."deletedAt" IS NULL AND (c."materialVariantId" IS NULL OR c."materialVariantId"=${String(req.query.variantId||'')} OR EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=c."orgId" AND stock."variantId"=${String(req.query.variantId||'')} AND stock."definitionId"=c."materialVariantId")) ORDER BY r."requestDate" DESC,r.id DESC,c."expenseRequestLine"`;
   res.json(rows.map((row:any)=>row.source).filter(Boolean));
  });
  app.get('/inventory-entry/masters',async(req:any,res:any)=>{

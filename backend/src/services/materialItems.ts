@@ -1,4 +1,3 @@
-import {provisionSettingDefaults} from './settingDefaults';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {Prisma} from '@prisma/client';
@@ -7,7 +6,7 @@ import {prepareCodeItemAttributes} from './codeItemAttributes';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 import {normalizeLocalizedName} from '../utils/localizedName';
 import {registerInventoryMovementRoutes} from './inventoryMovements';
-import {materialMasterCode} from './materialCodeSettings';
+import {materialMasterCode,materialItemRequirements} from './materialCodeSettings';
 import {registerInventoryVariantRoutes} from './inventoryVariants';
 
 const fail=(code:string):never=>{throw createHttpError(400,code);};
@@ -28,6 +27,8 @@ export async function prepareMaterialSelection(tx:any,orgId:number,code:any,body
   if(typeof variantId!=='string'||!Number.isSafeInteger(body.materialVariantRevision))fail('MATERIAL_ITEM_REQUIRED');
   const [variant]=await tx.$queryRaw`SELECT id,revision,attributes FROM "InventoryVariant" WHERE id=${variantId} AND "orgId"=${orgId} AND "masterId"=${row.id} AND "baseId"=${code.baseId} FOR SHARE`;
   if(!variant||variant.revision!==body.materialVariantRevision)throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
+  const base=await tx.transactionCodeBase.findUnique({where:{id:code.baseId}}),fields=materialItemRequirements(base);
+  if(fields.type==='REQUIRED'&&!variant.attributes.type||fields.color==='REQUIRED'&&!variant.attributes.color)fail('MATERIAL_ITEM_REQUIRED');
   const a=variant.attributes;
   return {materialItemId:row.id,materialItemSnapshot:{...materialSnapshot(row),variantId:variant.id,variantRevision:variant.revision,itemOwnerOrgId:a.owner.id,itemOwnerSnapshot:a.owner,itemTypeId:a.type?.id??null,itemAttributeSnapshot:{type:a.type??null},color:a.color??null,details:a.dimensions??{}}};
  }
@@ -111,8 +112,9 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
   const scope=await access(req,res,req.query?.context==='LEDGER'?'BANK_LEDGER':req.query?.context==='INVOICE'?'INVOICE':'OUTSOURCING_RECORD');if(!scope)return;
   const baseId=Number(req.query.baseId);if(!Number.isSafeInteger(baseId)||baseId<=0)fail('INVALID_MATERIAL_CODE');
   if(req.query.variants==='1'){
-   const rows=await db.$queryRaw`SELECT i.id,i."baseId",i."industryId",i."unitId",i.data,v.id AS "variantId",v.revision AS "variantRevision",v.attributes FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} AND (${req.query?.context==='INVOICE'} OR NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id)) ORDER BY v.id`;
-   return res.json(rows.map((row:any)=>({...row,data:{...row.data,variantId:row.variantId,variantRevision:row.variantRevision,itemOwnerOrgId:row.attributes.owner.id,itemOwnerSnapshot:row.attributes.owner,itemTypeId:row.attributes.type?.id??null,itemAttributeSnapshot:{type:row.attributes.type??null},color:row.attributes.color??null,details:row.attributes.dimensions??{}}})));
+   const rows=await db.$queryRaw`SELECT i.id,i."baseId",i."industryId",i."unitId",i.data,v.id AS "variantId",v.revision AS "variantRevision",v.attributes FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} ORDER BY v.id`;
+   const base=await db.transactionCodeBase.findUnique({where:{id:baseId}}),fields=materialItemRequirements(base||{});
+   return res.json(rows.filter((row:any)=>(fields.type!=='REQUIRED'||row.attributes.type)&&(fields.color!=='REQUIRED'||row.attributes.color)).map((row:any)=>({...row,data:{...row.data,variantId:row.variantId,variantRevision:row.variantRevision,itemOwnerOrgId:row.attributes.owner.id,itemOwnerSnapshot:row.attributes.owner,itemTypeId:row.attributes.type?.id??null,itemAttributeSnapshot:{type:row.attributes.type??null},color:row.attributes.color??null,details:row.attributes.dimensions??{}}})));
   }
   const rows=await db.materialItem.findMany({where:{orgId:scope.orgId,baseId},orderBy:{createdAt:'desc'}});
   const defaults=req.query?.context==='LEDGER'?[]:await systemMaterialOptions(db,scope.orgId,baseId);
@@ -126,14 +128,13 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
   res.json(await db.$queryRaw`SELECT v.id,v."masterId",i."baseId",v."ownerId",v.revision,v.managed,i.data->'baseSnapshot' AS "baseSnapshot",EXISTS(SELECT 1 FROM "InventoryMovement" m WHERE m."orgId"=v."orgId" AND m."variantId"=v.id) OR EXISTS(SELECT 1 FROM "PartnerTransactionCost" c WHERE c."orgId"=v."orgId" AND c."materialVariantId"=v.id) OR EXISTS(SELECT 1 FROM "BankLedgerEntry" ledger WHERE ledger."orgId"=v."orgId" AND ledger."materialVariantId"=v.id) OR EXISTS(SELECT 1 FROM "InvoiceGeneralLine" invoice WHERE invoice."sellerOrgId"=v."orgId" AND invoice."materialVariantId"=v.id) OR EXISTS(SELECT 1 FROM "MaterialRegistrationRequest" registration WHERE registration."orgId"=v."orgId" AND registration."resultVariantId"=v.id) OR EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=v."orgId" AND (stock."variantId"=v.id OR stock."definitionId"=v.id)) AS used,jsonb_build_object('owner',v.attributes->'owner','type',v.attributes->'type','color',v.attributes->'color','dimensions',v.attributes->'dimensions') AS attributes,i.data->'unit' AS unit
    FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId"
-   WHERE v."orgId"=${scope.orgId} AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id) ORDER BY i."baseId",v.id`);
+   WHERE v."orgId"=${scope.orgId} ORDER BY i."baseId",v.id`);
  });
  app.get('/material-items/catalogue',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
-  await db.$transaction((tx:any)=>provisionSettingDefaults(tx,scope.orgId,true),{isolationLevel:'ReadCommitted'});
-  const codes=await db.transactionCode.findMany({where:{ownerOrgId:scope.orgId,isActive:true,base:{isActive:true}},include:{base:{include:{industryLinks:{include:{industry:{include:{retirement:true}}}}}}}});
-  const policies=await db.expenseCodeLinkPolicy.findMany({where:{orgId:scope.orgId}});
- const seen=new Set();res.json({codes:codes.filter((code:any)=>code.base?.materialSettings?.enabled&&code.base.industryLinks.some((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)&&!seen.has(code.baseId)&&seen.add(code.baseId)).map((code:any)=>materialMasterCode(effectiveExpenseCode(code,policies.find((p:any)=>p.baseId===code.baseId)))),units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:{sortOrder:'asc'}})});
+  // Shared SYSTEM catalogue; company overrides and company stock never define a master.
+  const bases=await db.transactionCodeBase.findMany({where:{isActive:true,materialSettings:{path:['enabled'],equals:true}},include:{industryLinks:{include:{industry:{include:{retirement:true}}}}},orderBy:{code:'asc'}});
+  res.json({codes:bases.filter((base:any)=>base.industryLinks.some((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)).map((base:any)=>({baseId:base.id,base})),units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:{sortOrder:'asc'}})});
  });
  app.post('/material-items',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;

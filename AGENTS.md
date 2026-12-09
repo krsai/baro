@@ -349,7 +349,8 @@
 
 - ?? ?? ?? ?? `LookupSearchDialog`? `ListDetailDialog.fitContent`? ??? ?? ??? ????. ??/? ?? ?? ? ??? ??? ?? ? ??? ?? ?? ??? ????? ?????? ??? ? ?? ??? ??. ????? ???? ?? ???? ?? ??? ????. ??? `node scripts/lookup-height-browser.test.mjs`?.
 
-- Material master registration shows owner, type, color guidance, then unit. Color is entered at actual stock registration; do not require pre-registering each color. SYSTEM codes are classification; company material definitions and color-specific stock are separate business concepts.
+- 자재 마스터는 모든 봉제공장이 공통으로 사용하는 SYSTEM 기본 코드·품명·단위·필수/선택 속성 기준이다. 기존 TransactionCodeBase를 재사용하며 회사별 마스터를 중복 생성하거나 회사 override로 공용 목록을 바꾸지 않는다. 목록은 실제 품목이 없어도 표시하고 상세의 소속 자재 품목은 현재 회사만 조회한다. 자재 품목은 해당 기준의 필수 소유자·타입·색상을 입력한 회사별 실제 수량 관리 대상이며 비용신청·입출고·마스터 상세에서 MaterialVariantEditor로 동일하게 직접 등록/재사용한다. 등록은 수불·비용·결재를 생성하지 않으며 기존 권한·회사/FK·revision·중복/동일 요청 재시도·감사를 유지한다. 새 필수 색상은 품목 등록에서 받으며 모든 색상 조합을 선생성하지 않는다. 과거 무색상 정의·InventoryStockItem·색상 분류·금융/수불 snapshot은 자동 병합·재작성하지 않는다. 기존 불완전 품목은 새 금융 선택에서 제외하되 과거 연결은 보존한다. `20261209010000_material_item_requirements`를 공통 실행기·preflight·읽기 전용 시작 검사에 등록한다. 상세 기준은 개발 참고 자료의 자재 구매 비용·지급 확인 절, 회귀는 material-master-reusable.test.mjs·material-master-reusable-browser.test.mjs다.
+
 
 - 단위는 ExpenseUnit에서 코드 대소문자를 보존하며 선택적 복수 categories 속성으로 관리한다. SR/운송상세의 포장 선택은 활성 PACKAGING 단위를 사용하고 기존 미등록 문서값은 표시를 유지한다. 기존 ID/FK와 발행 snapshot은 재작성하지 않는다.
 

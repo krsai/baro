@@ -1,5 +1,9 @@
 import {createHttpError} from '../utils/http';
 export const MATERIAL_STOCK_FIELDS=['customer','type','color','unit','dimensions'];
+export function materialItemRequirements(base:any){
+ const settings=base.materialSettings??{},inputs=settings.masterInputs,mode=(value:any)=>['REQUIRED','OPTIONAL'].includes(value)?value:'HIDDEN';
+ return {type:mode(inputs===undefined?base.attributeInputs?.type:inputs.type),color:mode(inputs===undefined?settings.colorInput:inputs.color)};
+}
 export function materialCodeSettings(value:any,inputs?:any){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['enabled','stockFields','colorInput','unitInput','masterInputs'].includes(key))||typeof value.enabled!=='boolean')throw createHttpError(400,'INVALID_INPUT_OPTION');
  const masterInputs=value.masterInputs;
