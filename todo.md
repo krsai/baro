@@ -351,7 +351,7 @@
 
 
 
-- [ ] 공용 자재 마스터·회사별 자재 품목의 운영 migration·배포·사용자 인수: `20261209010000_material_item_requirements` 적용 후 공용 코드·품명·필수 속성 목록, 회사별 품목 상세, 비용신청·입출고의 공통 등록과 필수 색상 검증을 확인한다. 기존 무색상 정의·색상 분류 이력·수불·금융 FK와 snapshot을 보존한다. 운영 반영·실제 사용자 인수는 미확인이다.
+- [ ] 자재 관리 메뉴·공용 자재 마스터·회사별 자재 품목의 운영 migration·배포·사용자 인수: 메뉴/페이지/업무 탭의 ‘자재 관리’ 명칭과 `20261209010000_material_item_requirements` 적용 후 공용 코드·품명·필수 속성 목록, 회사별 품목 상세, 비용신청·입출고의 공통 등록과 필수 색상 검증을 확인한다. 기존 무색상 정의·색상 분류 이력·수불·금융 FK와 snapshot을 보존한다. 운영 반영·실제 사용자 인수는 미확인이다.
 
 - [ ] Material list action alignment: equal small view/delete buttons now use the shared action cell without a nested unaligned Stack. Standard/compact, ko/en/vi, desktop/mobile browser alignment checks passed. Production rollout and user acceptance remain unverified.
 

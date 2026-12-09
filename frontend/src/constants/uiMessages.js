@@ -108,7 +108,7 @@ export const UI_MESSAGES = {
     inventoryEntry: { ko: '입출고', en: 'Stock Movement', vi: 'Nhập xuat kho' },
     inventoryHistory: { ko: '입출고', en: 'Stock Movements', vi: 'Nhập xuất kho' },
     inventoryTransactions: { ko: '재고 거래', en: 'Stock Transactions', vi: 'Giao dich kho' },
-    materials: { ko: '자재 마스터', en: 'Material master', vi: 'Danh mục vật tư' },
+    materials: { ko: '자재 관리', en: 'Material management', vi: 'Quản lý vật tư' },
     materialSettings: { ko: '자재 기준정보', en: 'Material Reference Data', vi: 'Dữ liệu chuẩn vật tư' },
     accounting: { ko: '회계 관리', en: 'Accounting', vi: 'Kế toán' },
     payroll: { ko: '급여 계산', en: 'Payroll', vi: 'Tính lương' },
