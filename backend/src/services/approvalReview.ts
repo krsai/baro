@@ -19,7 +19,11 @@ export async function listApprovalReviews(db:any,orgId:number,actorId:number,que
  const zone=companyBusinessTimeZone(await db.organization.findUnique({where:{id:orgId},select:{type:true,country:true}}));
  // Return list metadata only. Source snapshots are loaded after opening a row.
  const changes=await db.$queryRawUnsafe(`SELECT c.id,'CHANGE_APPROVAL' AS kind,c.menu,c.operation,
- CASE WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL ELSE COALESCE(c."beforeSnapshot"->'shipping'->>'number',c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."beforeSnapshot"->'entry'->>'managementNumber',c."beforeSnapshot"->'entry'->>'evidenceNumber',c."sourceId") END AS "managementNumber",
+ CASE WHEN c.menu='BANK_LEDGER' THEN COALESCE(
+ NULLIF(c."beforeSnapshot"->'entry'->>'managementNumber',''),
+ (SELECT d."managementNumber" FROM "BankLedgerDocument" d WHERE d."orgId"=c."orgId" AND d."changeRequestId"=c.id LIMIT 1),
+ (SELECT COALESCE(NULLIF(d."managementNumber",''),n."managementNumber") FROM "BankLedgerEntry" e LEFT JOIN "BankLedgerDocument" d ON d.id=e."documentId" AND d."orgId"=e."orgId" LEFT JOIN "BankLedgerManagementNumber" n ON n."entryId"=e.id AND n."orgId"=e."orgId" WHERE e."orgId"=c."orgId" AND e.id=c."ledgerEntryId" LIMIT 1)
+ ) WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL ELSE COALESCE(c."beforeSnapshot"->'shipping'->>'number',c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."sourceId") END AS "managementNumber",
  COALESCE(c."beforeSnapshot"->'entry'->>'transactionDate',c."beforeSnapshot"->'document'->>'requestDate') AS "transactionDate",
  COALESCE(c."beforeSnapshot"->'entry'->>'counterpartyName',c."beforeSnapshot"->'document'->'partner'->>'name',c."beforeSnapshot"->'document'->'payeeEmployee'->>'name') AS "targetName",
  c.reason AS "changeReason",

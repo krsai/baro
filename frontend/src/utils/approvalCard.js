@@ -16,8 +16,16 @@ export function approvalCardDetail(row,language='ko'){
  if(!row)return '';
  const text=approvalReviewText[language]||approvalReviewText.en;
  // Evidence paths describe attachments, never the transaction being reviewed.
- const reference=row.managementNumber&&!/[\\/]|^["']/.test(row.managementNumber)?row.managementNumber:null;
+ const reference=approvalCardReference(row,language);
  const changed=(row.changedFields||[]).map(key=>(fields[language]||fields.en)[key]||(ledgerEntryText[language]||ledgerEntryText.en)[key]).filter(Boolean).join(', ');
  return [row.requestDate&&`${text.date}: ${row.requestDate}`,row.targetName||reference,changed||row.changeReason,row.drafter&&`${text.drafter}: ${row.drafter}`].filter(Boolean).join(' \u00b7 ');
 }
 export const accountingPendingText=labels;
+
+export function approvalCardReference(row,language='ko'){
+ const number=row?.managementNumber;
+ const valid=number&&!/[\\/]|^["']/.test(number)&&!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(number));
+ if(valid)return number;
+ if(row?.menu==='BANK_LEDGER'&&row.operation==='CREATE'&&['REQUESTED','IN_REVIEW','UNKNOWN','PENDING'].includes(row.status))return ({ko:'승인 후 부여',en:'Assigned after approval',vi:'Cấp sau khi phê duyệt'})[language]||'Assigned after approval';
+ return null;
+}
