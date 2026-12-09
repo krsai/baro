@@ -1,5 +1,6 @@
 import {ApprovalDialogTitle} from '../../../components/ApprovalDialogLayout';
-import MaterialVariantEditor from '../../../components/MaterialVariantEditor';
+import MaterialItemDialog from '../../../components/MaterialItemDialog';
+import LookupInput from '../../../components/LookupInput';
 import {canAccessPath} from '../../../utils/accessControl';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -60,7 +61,7 @@ export function InventoryEntry({onClose,onSaved}){
 
 function MovementForm({orgId,onClose,onSaved}){
  const auth=useAuth(),canRegister=canAccessPath('/inventory/materials',auth);
- const [registerOpen,setRegisterOpen]=useState(false),[catalogue,setCatalogue]=useState(null);
+ const [itemDialog,setItemDialog]=useState(null);
  const {languageCode}=useLanguage(),{showNotification,navigateToPath}=useAppActions(),navigate=useNavigate(),dialogs=usePageDialogs();
  const a=inventoryApprovalText[languageCode]||inventoryApprovalText.en;
  const [approval,setApproval]=useState(null),[approvalSelection,setApprovalSelection]=useState({}),[approvalOpen,setApprovalOpen]=useState(false),[approvalOnly,setApprovalOnly]=useState(false);
@@ -74,7 +75,6 @@ function MovementForm({orgId,onClose,onSaved}){
  const [direction,setDirection]=useState('IN'),[date,setDate]=useState(today),[quantity,setQuantity]=useState(''),[remark,setRemark]=useState('');
  const [purchase,setPurchase]=useState(null),[purchaseRows,setPurchaseRows]=useState(null),[purchaseError,setPurchaseError]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
- useEffect(()=>{let active=true;if(canRegister)requestJSON('/material-items/catalogue'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(active)setCatalogue(data);}).catch(()=>{if(active){setCatalogue(null);setError(t.failed);}});return()=>{active=false;};},[orgId,canRegister,reload,t.failed]);
  const pending=useRef(null),locked=useRef(false),live=useRef(true);
  const initialUser=useRef(null),initialDate=useRef(date),dirty=Boolean(selectedItem||quantity||remark||direction!=='IN'||date!==initialDate.current||user&&user.id!==initialUser.current);
  const needsPurchase=direction==='IN'&&Number(variant?.attributes.owner?.id)===Number(orgId);
@@ -130,13 +130,13 @@ function MovementForm({orgId,onClose,onSaved}){
    <TableBody><TableRow>
     <TableCell>{lookup(e.user,employees||[],user,setUser,languageCode,row=>row.name||row.employeeNo||'',{hideLabel:true,required:true,disabled:unavailable||!employees,getCode:row=>row.employeeNo,columns:[{key:'code',label:e.employeeNo,value:row=>row.employeeNo},{key:'name',label:e.user,value:row=>row.name}]})}</TableCell>
     <TableCell><TextField id="inventory-entry-direction" select size="small" value={direction} slotProps={{select:{inputProps:{'aria-label':e.direction}}}} disabled={unavailable} onChange={e=>setDirection(e.target.value)} fullWidth><MenuItem value="IN">{receipt}</MenuItem><MenuItem value="OUT">{issue}</MenuItem></TextField></TableCell>
-    <TableCell><ExpenseLookupField onDirectInput={canRegister&&!unavailable&&catalogue?()=>setRegisterOpen(true):undefined} directInputLabel={t.add} label={e.material} hideLabel required disabled={unavailable||!items} options={items||[]} value={selectedItem} onChange={setSelectedItem} languageCode={languageCode} getCode={row=>row.master.baseSnapshot.code} getOptionLabel={row=>[row.master.baseSnapshot.code,materialItemName(row.master,languageCode),variantName(row.attributes,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:row=>row.master.baseSnapshot.code},{key:'name',label:t.name,value:row=>materialItemName(row.master,languageCode)},{key:'owner',label:ownerLabel,value:row=>ownerName(row.attributes.owner,languageCode)},{key:'type',label:typeLabel,value:row=>materialItemName(row.attributes.type,languageCode)},{key:'color',label:t.color,value:row=>[row.attributes.color?.code,materialItemName(row.attributes.color,languageCode)].filter(Boolean).join(' / ')}]}/></TableCell>
+    <TableCell><LookupInput label={e.material} hideLabel required disabled={unavailable||!items} options={items||[]} value={selectedItem} onChange={setSelectedItem} onSearch={()=>setItemDialog({})} searchLabel={t.select} getCode={row=>row.master.baseSnapshot.code} getLabel={row=>[materialItemName(row.master,languageCode),variantName(row.attributes,languageCode)].filter(Boolean).join(' / ')}/></TableCell>
     {colorMode!=='HIDDEN'&&<TableCell><ExpenseLookupField label={t.color} hideLabel required={colorMode==='REQUIRED'} disabled={unavailable||!stockOptions} options={stockOptions?.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={row=>row.code} getOptionLabel={row=>[row.code,materialItemName(row,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:row=>row.code},{key:'name',label:t.color,value:row=>materialItemName(row,languageCode)}]}/>{colorError&&<AppNotice severity="error" action={<Button onClick={()=>setColorReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}</TableCell>}
     <TableCell><TextField required fullWidth size="small" value={quantity} disabled={unavailable} slotProps={{htmlInput:{inputMode:'decimal','aria-label':qty}}} onChange={event=>setQuantity(event.target.value)}/></TableCell>
     <TableCell><TextField fullWidth size="small" value={master?materialItemName(master.data.unit,languageCode):''} slotProps={{input:{readOnly:true},htmlInput:{'aria-label':t.unit}}}/></TableCell>
    </TableRow></TableBody>
   </Table></TableContainer>
-  {items?.length===0&&<AppNotice severity="info" action={canRegister?<Button disabled={unavailable} onClick={()=>setRegisterOpen(true)}>{t.add}</Button>:undefined}>{t.noItems}</AppNotice>}
+  {items?.length===0&&<AppNotice severity="info" action={canRegister?<Button disabled={unavailable} onClick={()=>setItemDialog({startNew:true})}>{t.add}</Button>:undefined}>{t.noItems}</AppNotice>}
   {needsPurchase&&<Stack spacing={1}>
    <ExpenseLookupField label={a.purchase} required disabled={unavailable||!purchaseRows||Boolean(purchaseError)} languageCode={languageCode} options={purchaseRows||[]} value={purchase} onChange={setPurchase} getOptionKey={row=>row.expenseItemId} getCode={row=>(row.managementNumber||String(row.requestId))+'-'+row.line} getOptionLabel={row=>[row.managementNumber||row.requestId,row.line,row.description].join(' · ')} columns={[{key:'number',label:a.purchase,value:row=>row.managementNumber||row.requestId},{key:'date',label:dateLabel,value:row=>row.requestDate},{key:'description',label:t.name,value:row=>row.description},{key:'quantity',label:qty,value:row=>row.quantity}]}/>
    {purchaseError&&<AppNotice severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{purchaseError}</AppNotice>}
@@ -145,7 +145,7 @@ function MovementForm({orgId,onClose,onSaved}){
   </Stack></Box>
   <Box sx={{p:3,bgcolor:'grey.50',borderTop:1,borderColor:'divider'}}><TextField fullWidth size="small" label={e.remark} multiline minRows={2} value={remark} disabled={unavailable} slotProps={{htmlInput:{maxLength:500}}} onChange={e=>setRemark(e.target.value)}/>
  </Box></Paper></Box>
- {registerOpen&&<MaterialVariantEditor orgId={orgId} codes={catalogue?.codes||[]} languageCode={languageCode} onClose={()=>setRegisterOpen(false)} onSaved={async saved=>{setRegisterOpen(false);try{const rows=await request('/items',orgId);if(live.current){setItems(rows);setSelectedItem(rows.find(row=>row.id===saved.id)||null);emitWorkspaceDataChanged({orgId,topics:['inventory-stock']});}}catch{if(live.current)setError(t.failed);}}}/>}
+ {itemDialog&&<MaterialItemDialog orgId={orgId} context="INVENTORY" baseId={selectedItem?.baseId} startNew={itemDialog.startNew} languageCode={languageCode} canRegister={canRegister} onClose={()=>setItemDialog(null)} onSelect={row=>{setSelectedItem(row);setItems(current=>current.some(item=>item.id===row.id)?current:[...current,row]);setItemDialog(null);}}/>}
  <Dialog open={approvalOpen} fullWidth maxWidth="md" onClose={()=>{if(!unavailable)setApprovalOpen(false);}}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={()=>setApprovalOpen(false)} disabled={unavailable}>{a.title} / {a.CREATE}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
   <Typography variant="body2">{[date,user?.name,direction==='IN'?receipt:issue,master&&materialItemName(master,languageCode),variant&&variantName(variant.attributes,languageCode),quantity,master&&materialItemName(master.data.unit,languageCode)].filter(Boolean).join(' · ')}</Typography>
   {!approval&&!error&&<LinearProgress/>}

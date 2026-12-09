@@ -1,5 +1,7 @@
 # 공통 UI 사용 기준
 
+- 고정 작업 열의 배경은 공통 `tableLayout.js`에서 현재 테마의 `--color-background-dark`(머리글), `--color-surface`(본문), `--color-table-hover`와 실제 선택 행 배경을 읽는다. 개별 화면에서 `background.paper`나 흰색으로 작업 열을 덮어써 표 머리글·hover·선택 색상을 분리하지 않는다.
+
 - 회계 청구서 편집은 비용신청처럼 입력표를 먼저 볼 수 있도록 공통 `InvoiceFormHeader.compactParties`로 공급자/공급받는 자 회사명을 짧게 요약하고 상세 필드는 ‘거래처 정보’ 버튼으로 펼친다. 버튼은 펼침 상태와 연결 영역을 제공하고 숨긴 필드는 포커스 대상에서 제외한다. 접기/펼치기는 문서 변경이나 저장이 아니며 수정값을 보존한다. 일반·주문·운송 연결 청구가 함께 사용하고 읽기/출력과 CI/PL은 기존 배치를 유지한다.
 
 - 청구서 `InvoiceDocumentField`의 `appearance="form"`은 공통 테마의 입력 여백·글꼴·테두리를 사용한다. `invoiceDocumentCss`의 무여백·밑줄 스타일은 문서 표시/출력에만 적용하며 편집 입력으로 확장하지 않는다.

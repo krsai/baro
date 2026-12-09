@@ -1,4 +1,3 @@
-import {inventoryColorText} from '../frontend/src/constants/inventoryColors.js';
 import {materialRegistrationText} from '../frontend/src/constants/materialRegistration.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -50,7 +49,7 @@ try{
   const used=page.getByRole('row').filter({has:page.getByRole('cell',{name:casing?'35 x 25 Cm':'Used item',exact:true})});await used.waitFor();
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).isDisabled(),false);assert.equal(await used.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);
   await used.getByRole('button',{name:exactLabel(m.edit)}).click();
-  const readOnlyDetail=page.getByRole('dialog',{name:exactLabel(m.edit)});await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
+  const readOnlyDetail=page.locator('[data-material-item-form]');await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
   assert.equal(await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).isDisabled(),false);
   assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),true);assert.equal(writes.length,0);
   if(process.argv.includes('--used-only')||casing){
@@ -62,22 +61,19 @@ try{
    assert.equal(rows[0].id,'used-item');assert.equal(rows[0].used,true);assert.equal(rows[0].revision,2);
    assert.deepEqual(errors,[]);await page.close();continue;
   }
-  await readOnlyDetail.getByRole('button',{name:exactLabel(t.close)}).click();await readOnlyDetail.waitFor({state:'hidden'});
+  await readOnlyDetail.getByRole('button',{name:exactLabel(t.cancel)}).click();await readOnlyDetail.waitFor({state:'hidden'});
   assert.equal(await page.getByRole('dialog').count(),1,'master detail remains open');
   await page.getByRole('button',{name:exactLabel(t.add)}).click();
   assert.equal(writes.length,0,'opening item registration never writes');
-  let editor=page.getByRole('dialog',{name:exactLabel(m.add)});
+  let editor=page.locator('[data-material-item-form]');
   await editor.getByRole('textbox',{name:exactLabel(a.owner)}).fill('TSAN');await editor.getByRole('textbox',{name:exactLabel(a.owner)}).press('Enter');
   await editor.getByRole('combobox',{name:exactLabel(t.variant)}).fill('10x10x10');
   assert.equal(await page.locator('[data-list-detail-dialog]').count(),1);
-  const existing=editor.getByRole('row').filter({has:page.getByRole('cell',{name:'BARO',exact:true})});
-  await existing.click();
-  assert.equal(await editor.locator('[data-record-details]').count(),1,'existing item opens shared details');
-  assert.equal(writes.length,0,'preview must not register or select a material');
-  await editor.getByRole('button',{name:(inventoryColorText[lang]||inventoryColorText.en).clear,exact:true}).click();
-  assert.equal(await editor.getByRole('combobox',{name:exactLabel(t.variant)}).inputValue(),'10x10x10','returning from preview preserves the new draft');
+  await used.click();
+  assert.equal(writes.length,0,'single-clicking an existing item never saves or replaces the new draft');
+  assert.equal(await editor.getByRole('combobox',{name:exactLabel(t.variant)}).inputValue(),'10x10x10');
   assert.equal(await editor.getByRole('button',{name:exactLabel(t.addVariant)}).count(),0);
-  editor=page.getByRole('dialog',{name:exactLabel(m.add)});assert.ok(await editor.getByText('Each',{exact:true}).count());
+  editor=page.locator('[data-material-item-form]');assert.equal(await editor.getByRole('textbox',{name:exactLabel(t.unit)}).inputValue(),'Each');
   assert.equal(await editor.getByRole('textbox',{name:exactLabel(t.color)}).count(),0);
   await editor.getByRole('button',{name:exactLabel(t.save)}).click();await page.getByRole('button',{name:exactLabel(t.retry)}).waitFor();
   assert.equal(await editor.getByRole('textbox',{name:exactLabel(a.owner)}).inputValue(),'THE SAN');

@@ -8,6 +8,19 @@ const require=createRequire(import.meta.url);
 const {registerMaterialItemRoutes,prepareMaterialSelection}=require('../backend/dist/services/materialItems');
 const {writeInventoryVariant}=require('../backend/dist/services/inventoryVariants');
 
+test('shared names in document selectors require their own business access and never grant material registration',async()=>{
+ const routes=new Map(),features=[],queries=[],app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,h)=>routes.set(method+path,h)]));
+ const db={employee:{findFirst:async()=>({id:3,orgRole:'ACCOUNTANT'})},transactionCodeBase:{findMany:async input=>{queries.push(input.where);return [];}},expenseUnit:{findMany:async()=>[]}};
+ registerMaterialItemRoutes(app,db,{requireOrgRole:async()=>({organization:{id:1,type:'MANUFACTURER'}}),actorId:()=>3,canAccessCodeItems:async({feature})=>{features.push(feature);return feature!=='INVENTORY_MATERIALS';}});
+ for(const [context,feature] of [['EXPENSE','OUTSOURCING_RECORD'],['INVOICE','INVOICE'],['LEDGER','BANK_LEDGER'],['INVENTORY','INVENTORY_MOVEMENTS']]){
+  let result;await routes.get('get/material-items/catalogue')({query:{context,baseId:7}},{json:value=>result=value});
+  assert.equal(features.at(-1),feature);assert.deepEqual(result,{codes:[],units:[]});
+  assert.equal(queries.at(-1).id,context==='INVENTORY'?undefined:7);
+ }
+ await assert.rejects(routes.get('get/material-items/catalogue')({query:{}},{}),/FEATURE_ACCESS_DENIED/);
+ await assert.rejects(routes.get('get/material-items/variant-options')({query:{baseId:7}},{}),/FEATURE_ACCESS_DENIED/);
+});
+
 test('shared master is read-only across factories; reusable items require attributes, retain FK and remain company scoped',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id;

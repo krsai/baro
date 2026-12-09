@@ -131,9 +131,13 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
    WHERE v."orgId"=${scope.orgId} ORDER BY i."baseId",v.id`);
  });
  app.get('/material-items/catalogue',async(req:any,res:any)=>{
-  const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
+  const context=req.query?.context;
+  const feature=context==='INVENTORY'?'INVENTORY_MOVEMENTS':context==='LEDGER'?'BANK_LEDGER':context==='INVOICE'?'INVOICE':context==='EXPENSE'?'OUTSOURCING_RECORD':'INVENTORY_MATERIALS';
+  const scope=await access(req,res,feature);if(!scope)return;
+  const baseId=['LEDGER','INVOICE','EXPENSE'].includes(context)?Number(req.query.baseId):null;
+  if(baseId!==null&&(!Number.isSafeInteger(baseId)||baseId<=0))fail('INVALID_MATERIAL_CODE');
   // Shared SYSTEM catalogue; company overrides and company stock never define a master.
-  const bases=await db.transactionCodeBase.findMany({where:{isActive:true,materialSettings:{path:['enabled'],equals:true}},include:{industryLinks:{include:{industry:{include:{retirement:true}}}}},orderBy:{code:'asc'}});
+  const bases=await db.transactionCodeBase.findMany({where:{...(baseId?{id:baseId}:{}),isActive:true,materialSettings:{path:['enabled'],equals:true}},include:{industryLinks:{include:{industry:{include:{retirement:true}}}}},orderBy:{code:'asc'}});
   res.json({codes:bases.filter((base:any)=>base.industryLinks.some((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)).map((base:any)=>({baseId:base.id,base})),units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:{sortOrder:'asc'}})});
  });
  app.post('/material-items',async(req:any,res:any)=>{
