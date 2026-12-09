@@ -8,6 +8,7 @@ writeFileSync(file,`<!doctype html><meta charset="utf-8"><meta name="viewport" c
 import React from 'react';import{createRoot}from'react-dom/client';import ApprovalTranslations from '/src/components/ApprovalTranslations';
 window.orgId=1;const root=createRoot(document.getElementById('root'));
 window.renderApproval=(kind,languageCode='ko',reason='Original reason')=>root.render(React.createElement(React.Fragment,null,React.createElement('p',{'data-testid':'saved-original'},reason),React.createElement(ApprovalTranslations,{kind,id:'test',languageCode,sourceVersion:{reason}})));
+window.renderReason=(languageCode='ko',reason='Original reason')=>root.render(React.createElement(ApprovalTranslations,{kind:'EXPENSE_REQUEST',id:'test',languageCode,sourceVersion:{reason},renderReason:text=>React.createElement('p',{'data-testid':'selected-reason'},text)}));
 window.renderApproval('WORK_TIME');</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
@@ -51,6 +52,17 @@ export async function requestJSON(path){if(path.includes('orgId=2')){const e=new
   await page.waitForTimeout(100);assert.equal(await page.locator('.approval-translations').count(),0);
   await page.evaluate(()=>{window.orgId=2;window.renderApproval('WORK_TIME');});
   await page.waitForTimeout(100);assert.equal(await page.locator('.approval-translations').count(),0);
+  await page.evaluate(()=>{window.orgId=1;window.translationMode='READY';});
+  for(const [lang,text] of [['ko','한국어 번역'],['en','English translation'],['vi','Bản dịch tiếng Việt']]){
+   await page.evaluate(lang=>window.renderReason(lang),lang);
+   await page.getByTestId('selected-reason').filter({hasText:text}).waitFor();
+   assert.equal(await page.locator('.approval-translations').count(),0);
+   assert.equal(await page.locator('p').count(),1);
+  }
+  await page.evaluate(()=>window.renderReason('ko','Changed reason'));
+  assert.equal(await page.getByTestId('selected-reason').textContent(),'Changed reason');
+  await page.evaluate(()=>{window.orgId=2;window.renderReason();});
+  assert.equal(await page.getByTestId('selected-reason').textContent(),'Original reason');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('All six approval families: KO/EN/VI desktop/mobile translations, stale-source filtering and company switch isolation passed.');

@@ -12,7 +12,7 @@ function visibleTexts(value,result=new Set()){
  }
  return result;
 }
-export default function ApprovalTranslations({kind,id,sourceVersion,languageCode,displayedTexts=[],collapsible=false}){
+export default function ApprovalTranslations({kind,id,sourceVersion,languageCode,displayedTexts=[],collapsible=false,renderReason}){
  const {activeOrgId}=useAuth();
  const [state,setState]=useState(null),[reload,setReload]=useState(0);
  const key=JSON.stringify([activeOrgId,kind,id,sourceVersion]);
@@ -26,6 +26,7 @@ export default function ApprovalTranslations({kind,id,sourceVersion,languageCode
   }).catch(error=>{if(live)setState({key,error:![403,404].includes(error.status),rows:[]});});
   load();return()=>{live=false;clearTimeout(timer);};
  },[key,reload]);
+ if(renderReason){const row=state?.key===key?state.rows?.find(row=>row.sourceText===sourceVersion?.reason&&row.status==='READY'):null;return renderReason(row?.translations?.[languageCode]||sourceVersion?.reason);}
  if(state?.key!==key)return null;
  const visible=visibleTexts(sourceVersion),rows=(state.rows||[]).filter(row=>visible.has(row.sourceText));
  if(!state.error&&!rows.length)return null;
