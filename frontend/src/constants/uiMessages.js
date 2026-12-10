@@ -769,11 +769,6 @@ export const UI_MESSAGES = {
     savedCtLabel: { ko: '저장 CT', en: 'Saved CT', vi: 'CT da luu' },
     savedState: { ko: '저장됨', en: 'Saved', vi: 'Đã lưu' },
     unsavedState: { ko: '미저장', en: 'Unsaved', vi: 'Chua luu' },
-    updatedByLabel: {
-      ko: '최근 저장자',
-      en: 'Last Saved By',
-      vi: 'Nguoi luu gan nhat',
-    },
     ctCostSummary: { ko: 'CT/비용 요약', en: 'CT / Cost Summary', vi: 'Tom tat CT / chi phi' },
     processStSumPerPiece: {
       ko: '공정 ST 합 (한 벌)',

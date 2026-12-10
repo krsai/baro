@@ -171,7 +171,7 @@ const LOCK_TEXT = {
   ko: {
     locked: "잠금됨",
     unlocked: "수정 가능",
-    unlockConfirm: "이 생산수당 계산의 잠금을 해제하시겠습니까?",
+    unlockConfirm: "이 생산수당 계산의 잠금을 해제하시겠습니까? 급여 지급 이력이 있는 경우 베트남 시간 기준 다음 날 00시에 자동으로 다시 잠깁니다.",
     lockedHelp: "잠금 상태입니다. 누르면 잠금을 해제합니다.",
     unlockedHelp: "잠금 해제 상태입니다. 누르면 잠급니다.",
     saveFirst: "수정한 초당 단가를 먼저 저장해야 잠글 수 있습니다.",
@@ -180,7 +180,7 @@ const LOCK_TEXT = {
   en: {
     locked: "Locked",
     unlocked: "Editable",
-    unlockConfirm: "Unlock this production allowance calculation?",
+    unlockConfirm: "Unlock this production allowance calculation? If payment history exists, it will automatically lock again at 00:00 the next day (Vietnam time).",
     lockedHelp: "Locked. Click to unlock.",
     unlockedHelp: "Unlocked. Click to lock.",
     saveFirst: "Save the changed rates before locking.",
@@ -189,7 +189,7 @@ const LOCK_TEXT = {
   vi: {
     locked: "Đã khóa",
     unlocked: "Có thể sửa",
-    unlockConfirm: "Mở khóa ket qua phu cap san luong nay?",
+    unlockConfirm: "Mở khóa kết quả phụ cấp sản lượng này? Nếu có lịch sử trả lương, hệ thống sẽ tự động khóa lại lúc 00:00 ngày hôm sau (giờ Việt Nam).",
     lockedHelp: "Đang khóa. Bam de mo khoa.",
     unlockedHelp: "Dang mo khoa. Bam de khoa.",
     saveFirst: "Hay luu don gia da sua truoc khi khoa.",
@@ -682,18 +682,18 @@ const PayrollEntry = () => {
       context={factoryDisplayName ? `${month} · ${factoryDisplayName}` : month}
       toolbar={
         <PageToolbar
-          showLastUpdater={false}
+
           right={
             data ? (
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                 <PayrollTargetSettings key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} initialSearch={month} disabled={!data.canManagePayables || togglingLock} />
-                <Tooltip title={(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en)[locked&&!data.canUnlockPayroll?'ownerOnly':!locked&&!data.paymentComplete?'automatic':locked?'ownerOnly':'automatic']}>
+                {activeProfile?.entryType === 'ORG' && activeProfile.orgRole === 'ADMIN' && <Tooltip title={(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en)[locked&&!data.canUnlockPayroll?'ownerOnly':!locked&&!data.paymentComplete?'automatic':locked?'ownerOnly':'automatic']}>
                   <span>
                     <Button size="small" variant="contained" color="inherit" startIcon={locked ? <LockOutlinedIcon /> : <LockOpenOutlinedIcon />} disabled={togglingLock||!data.canUnlockPayroll||!locked&&!data.paymentComplete} onClick={handleLockToggle} sx={getPayrollLockButtonSx(locked)}>
                       {(LOCK_TEXT[languageCode] || LOCK_TEXT.en)[locked ? "locked" : "unlocked"]}
                     </Button>
                   </span>
-                </Tooltip>
+                </Tooltip>}
                 {data.paymentBasis&&!data.sourceReadOnly&&<Button size="small" onClick={()=>navigateToPath('/payroll/'+month+buildQueryString({factoryId,basisDocumentId:data.paymentBasis.documentId,basisRevision:data.paymentBasis.revision}))}>{(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en).source}</Button>}
                 {togglingLock ? <CircularProgress size={16} /> : null}
               </Stack>

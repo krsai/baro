@@ -17,3 +17,19 @@ export async function payrollPaymentBasis(tx:any,orgId:number,snapshotId:number)
  WHERE d."orgId"=${orgId} AND d."snapshotId"=${snapshotId} ORDER BY b.revision DESC,i.id LIMIT 1`;
  return basis||null;
 }
+
+// Run on startup and before requests at each Vietnam date boundary.
+export function scheduledPayrollRelocks(db:any) {
+ let completedDay='', running:Promise<void>|undefined;
+ const refresh=async():Promise<void>=>{
+  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date());
+  if(completedDay===day)return;
+  if(running){await running;return refresh();}
+  running=(async()=>{
+   await db.$queryRaw`SELECT baro_payroll_relock_due_snapshots()`;
+   completedDay=day;
+  })().finally(()=>{running=undefined;});
+  await running;
+ };
+ return refresh;
+}

@@ -21,7 +21,6 @@ import Alert from "../../../components/AppNotice";
 import CalculateIcon from '@mui/icons-material/Calculate';
 
 import AppPageContainer from '../../../components/AppPageContainer';
-import LastUpdaterLabel from '../../../components/LastUpdaterLabel';
 import LockToggleSwitch from '../../../components/LockToggleSwitch';
 import TableStatusRow from '../../../components/TableStatusRow';
 import { getUiMessage } from '../../../constants/uiMessages';
@@ -51,7 +50,7 @@ const TEXT = {
     basisErrors: '계산근거 오류',
     ready: '계산 가능', incomplete: '자료 미완료',
     needsRecalculation: '재계산 필요', recalculateConfirmed: '재계산',
-    unlock: '확정 해제', unlocking: '해제 중...', unlockConfirm: '{month} 생산수당 확정을 해제하시겠습니까?',
+    unlock: '확정 해제', unlocking: '해제 중...', unlockConfirm: '{month} 생산수당 확정을 해제하시겠습니까? 급여 지급 이력이 있는 경우 베트남 시간 기준 다음 날 00시에 자동으로 다시 잠깁니다.',
     unlockSuccess: '{month} 생산수당 확정을 해제했습니다.', unlockError: '생산수당 확정 해제에 실패했습니다.', deleting: '삭제 중...',
     calculationErrorTitle: '급여 계산 오류', calculationSucceeded: '계산 완료', calculationRetryHint: '아래 문제를 수정한 뒤 해당 월을 다시 계산해 주세요.',
   },
@@ -71,7 +70,7 @@ const TEXT = {
     basisErrors: 'Basis Errors',
     ready: 'Ready', incomplete: 'Incomplete',
     needsRecalculation: 'Recalculation Required', recalculateConfirmed: 'Recalculate',
-    unlock: 'Unlock', unlocking: 'Unlocking...', unlockConfirm: 'Unlock the {month} production allowance result?',
+    unlock: 'Unlock', unlocking: 'Unlocking...', unlockConfirm: 'Unlock the {month} production allowance result? If payment history exists, it will automatically lock again at 00:00 the next day (Vietnam time).',
     unlockSuccess: 'Unlocked the {month} production allowance result.', unlockError: 'Failed to unlock the production allowance result.', deleting: 'Deleting...',
     calculationErrorTitle: 'Payroll Calculation Error', calculationSucceeded: 'Calculation Completed', calculationRetryHint: 'Fix the issues below, then calculate the month again.',
   },
@@ -91,7 +90,7 @@ const TEXT = {
     basisErrors: 'Loi du lieu tinh',
     ready: 'Co the tinh', incomplete: 'Chưa đủ du lieu',
     needsRecalculation: 'Can tinh lai', recalculateConfirmed: 'Tinh lai',
-    unlock: 'Mở khóa', unlocking: 'Dang mo khoa...', unlockConfirm: 'Mở khóa ket qua phu cap san luong thang {month}?',
+    unlock: 'Mở khóa', unlocking: 'Dang mo khoa...', unlockConfirm: 'Mở khóa kết quả phụ cấp sản lượng tháng {month}? Nếu có lịch sử trả lương, hệ thống sẽ tự động khóa lại lúc 00:00 ngày hôm sau (giờ Việt Nam).',
     unlockSuccess: 'Da mo khoa ket qua phu cap san luong thang {month}.', unlockError: 'Không thể mo khoa ket qua phu cap san luong.', deleting: 'Dang xoa...',
     calculationErrorTitle: 'Lỗi tính lương', calculationSucceeded: 'Đã tính xong', calculationRetryHint: 'Hãy sửa các vấn đề bên dưới rồi tính lại tháng này.',
   },
@@ -457,7 +456,7 @@ const PayrollBoard = () => {
       title={text.title}
       titleActions={(
         <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" justifyContent="flex-end">
-          <LastUpdaterLabel />
+
           <PayrollTargetSettings key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onSaved={()=>load({silent:true})} />
           <Button
             variant="contained" startIcon={<CalculateIcon />}
@@ -556,13 +555,13 @@ const PayrollBoard = () => {
                           <TableCell align="right" sx={{ color: snapshot ? 'text.primary' : 'text.secondary', fontWeight: 700 }}>{snapshot ? totalPayroll || '-' : payrollSummaryText.pending}</TableCell>
 
                           <TableCell align="center">
-                            <Tooltip title={(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en)[snapshot?.isProvisional?'automatic':'ownerOnly']}><span><LockToggleSwitch
+                            {activeProfile?.entryType === 'ORG' && activeProfile.orgRole === 'ADMIN' ? <Tooltip title={(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en)[snapshot?.isProvisional?'automatic':'ownerOnly']}><span><LockToggleSwitch
                               checked={Boolean(snapshot && !snapshot.isProvisional)}
                               disabled={!snapshot || !snapshot.canUnlockPayroll || snapshot.isProvisional&&!snapshot.paymentComplete || Boolean(mutating) || calculating}
                               stopPropagation
                               onChange={(_event, checked) => handleLockToggle(row, checked)}
                               ariaLabel={`${resolveText(languageCode, 'lock')} ${month} ${factoryLabel}`}
-                            /></span></Tooltip>
+                            /></span></Tooltip> : (snapshot ? <Typography variant="body2">{snapshot.isProvisional ? text.current : text.confirmed}</Typography> : '-')}
                           </TableCell>
                         <TableActionsCell languageCode={languageCode}/></RecordRow>
                       );

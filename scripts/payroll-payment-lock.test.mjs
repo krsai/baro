@@ -84,6 +84,25 @@ test('every employee payment, regardless of amount, locks payroll; only verified
   await f.pg.exec(sql);await f.pg.exec(sql);
   assert.deepEqual((await db.$queryRaw`SELECT data FROM "PayrollPaymentBasis" WHERE "documentId"=${items[0].documentId} AND revision=0`)[0].data,original);
   assert.equal((await db.payrollSnapshot.findUnique({where:{id:snapshot.id}})).isProvisional,true,'migration retries never relock the owner exception');
+  const [unlockEvent]=await db.$queryRaw`SELECT "createdAt" FROM "PayrollLockEvent" WHERE "snapshotId"=${snapshot.id} AND action='UNLOCK' ORDER BY revision DESC LIMIT 1`;
+  const [boundary]=await db.$queryRaw`SELECT
+   baro_payroll_relock_due(${snapshot.id}::integer,(date_trunc('day',${unlockEvent.createdAt}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '1 day' - interval '1 millisecond') AT TIME ZONE 'Asia/Ho_Chi_Minh') AS before,
+   baro_payroll_relock_due(${snapshot.id}::integer,(date_trunc('day',${unlockEvent.createdAt}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '1 day') AT TIME ZONE 'Asia/Ho_Chi_Minh') AS after`;
+  assert.equal(boundary.before,false);assert.equal(boundary.after,true);
+  assert.equal((await db.$queryRaw`SELECT baro_payroll_relock_due_snapshots() AS count`)[0].count,0,'same-day requests preserve the owner unlock');
+  await runWithRequestActor(ownerEmail,()=>api.lockPayrollSnapshot({orgId:org,month:'2026-10',factoryId:factory.id,lockedBy:ownerEmail,actorId:owner.id}));
+  // Simulate an unlock recorded on the previous business day without editing immutable history.
+  await f.pg.exec(`ALTER TABLE "PayrollLockEvent" ALTER COLUMN "createdAt" SET DEFAULT (now() - interval '1 day')`);
+  await runWithRequestActor(ownerEmail,()=>api.unlockPayrollSnapshot(org,'2026-10',factory.id,owner.id));
+  const beforeRelock=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});
+  assert.equal((await db.$queryRaw`SELECT baro_payroll_relock_due_snapshots() AS count`)[0].count,1);
+  const relocked=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});
+  assert.equal(relocked.isProvisional,false);assert.equal(relocked.revision,beforeRelock.revision+1);
+  assert.deepEqual(relocked.data,beforeRelock.data);
+  assert.equal((await db.$queryRaw`SELECT action FROM "PayrollLockEvent" WHERE "snapshotId"=${snapshot.id} ORDER BY revision DESC LIMIT 1`)[0].action,'AUTO_LOCK');
+  assert.equal((await db.$queryRaw`SELECT baro_payroll_relock_due_snapshots() AS count`)[0].count,0,'retries are idempotent');
+  assert.deepEqual(await db.bankLedgerEntry.findMany({orderBy:{id:'asc'}}),cashBefore);
+  assert.deepEqual(await db.payrollPayableItem.findMany({orderBy:{id:'asc'}}),itemsBefore);
   assert.ok(first.id);
  }finally{await f.close();}
 });

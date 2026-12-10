@@ -1,3 +1,4 @@
+import { scheduledPayrollRelocks } from './services/payrollPaymentLock';
 import {saveWorkRecordEdits} from './services/workRecordEditing';
 import {expenseEvidenceSource} from './services/expenseEvidenceSource';
 import {
@@ -352,9 +353,10 @@ app.use(async (req, res, next) => {
 });
 
 const refreshScheduledDepartures = scheduledDepartures(prisma);
+const refreshPayrollRelocks = scheduledPayrollRelocks(prisma);
 // At the date boundary the first request waits for the same update as the timer.
 app.use(async (_req, _res, next) => {
-  try { await refreshScheduledDepartures(); next(); } catch (error) { next(error); }
+  try { await refreshScheduledDepartures(); await refreshPayrollRelocks(); next(); } catch (error) { next(error); }
 });
 app.use(createHumanTextCaseInput(prisma));
 const workspaceEvents=createWorkspaceEvents(prisma,{requireSystemAdmin,requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:(scope:any)=>hasRoleAccessPolicyFeature(scope)});
@@ -24120,6 +24122,8 @@ const startServer = async () => {
   await ensureRuntimeSchemaReady();
   await refreshScheduledDepartures();
   scheduleDepartureRollover(refreshScheduledDepartures);
+  await refreshPayrollRelocks();
+  scheduleDepartureRollover(refreshPayrollRelocks);
   startAssignmentProgressRetry(prisma, (orgId, assignmentPlanIds) => persistAssignmentPlanProgressSnapshot({orgId,assignmentPlanIds}));
   startExpenseEvidencePublication(prisma);
   startFeedbackAutomation(prisma,{canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});

@@ -4,7 +4,6 @@ import {referenceSettingsTopics} from './referenceSettingsEvents.mjs';
 import {normalizeHumanPayload,isSourceTextPayload} from './humanTextCase.mjs';
 import {loadTextAcronyms} from './textAcronymLoader.mjs';
 import { supabase } from '../lib/supabaseClient';
-import { recordLastUpdaterForCurrentPath } from './lastUpdater';
 import { emitWorkspaceDataChanged, WORKSPACE_DATA_TOPICS } from './workspaceDataEvents';
 
 export const API_BASE =
@@ -694,11 +693,6 @@ export const requestJSON = async (path, options = {}) => {
         }
       }
 
-      recordLastUpdaterForCurrentPath({
-        method,
-        responseData: data,
-        fallbackUpdater: startingContext.userEmail,
-      });
 
       return data;
     } catch (error) {

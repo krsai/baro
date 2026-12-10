@@ -1,13 +1,11 @@
 import React from 'react';
 import { Box, Stack } from '@mui/material';
-import LastUpdaterLabel from './LastUpdaterLabel';
 import { ui } from '../theme/ui';
 
 const PageToolbar = ({
   left = null,
   right = null,
   sx = {},
-  showLastUpdater = true,
   className,
 }) => {
   if (!left && !right) return null;
@@ -39,7 +37,6 @@ const PageToolbar = ({
             flexShrink: 0,
           }}
         >
-          {showLastUpdater ? <LastUpdaterLabel /> : null}
           {right}
         </Stack>
       ) : null}

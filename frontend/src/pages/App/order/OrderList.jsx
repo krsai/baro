@@ -33,7 +33,6 @@ import AddIcon from '@mui/icons-material/Add';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import AppPageContainer from '../../../components/AppPageContainer';
 import DeleteActionButton from '../../../components/DeleteActionButton';
-import LastUpdaterLabel from '../../../components/LastUpdaterLabel';
 import SaveButton from '../../../components/SaveButton';
 import SearchInput from '../../../components/SearchInput';
 import SearchableSelect from '../../../components/SearchableSelect';
@@ -3410,7 +3409,7 @@ const OrderList = () => {
           spacing={1}
           sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}
         >
-          <LastUpdaterLabel />
+
           {!isNewOrder&&currentDetailOrder&&authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId)&&<Button variant="outlined" disabled={isSavingOrder||hasFormChanges} onClick={()=>navigateToPath('/order/'+currentDetailOrder.dbId+'/shipment-status')}>{(orderShipmentText[languageCode]||orderShipmentText.en).summary}</Button>}
           {!isNewOrder && currentDetailOrder && Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId) && canAccessPath('/invoices',authState) && <Button variant="outlined" disabled={isSavingOrder||orderChangedElsewhere||reloadingOrder||hasFormChanges} onClick={()=>navigateToPath('/invoices/new/order/'+encodeURIComponent(currentDetailOrder.id))}>{languageCode==='ko'?'청구서 작성':languageCode==='vi'?'Lập hóa đơn':'Create invoice'}</Button>}
           {orderChangedElsewhere&&<Button onClick={reloadLatestOrder} disabled={isSavingOrder||reloadingOrder}>{orderRefreshText[1]}</Button>}
@@ -3463,7 +3462,7 @@ const OrderList = () => {
                   : languageCode === 'ko' ? '감량 이력이 없습니다.' : languageCode === 'vi' ? 'Chưa có lịch sử giảm.' : 'No reduction history.');
               } catch (error) { showNotification(error.message, 'error'); }
             }}>{languageCode === 'ko' ? '감량 이력' : languageCode === 'vi' ? 'Lịch sử giảm' : 'Reduction history'}</Button>}
-            <LastUpdaterLabel />
+
             <SaveButton
               onClick={handleSave}
               disabled={

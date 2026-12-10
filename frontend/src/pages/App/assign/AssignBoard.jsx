@@ -22,7 +22,6 @@ import { useBeforeUnload, useLocation } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { useAssignBoardDnd } from './hooks/useAssignBoardDnd';
 import AppPageContainer from '../../../components/AppPageContainer';
-import LastUpdaterLabel from '../../../components/LastUpdaterLabel';
 import DateRangeSelector from '../../../components/DateRangeSelector';
 import SaveButton from '../../../components/SaveButton';
 import SearchInput from '../../../components/SearchInput';
@@ -6839,7 +6838,7 @@ const AssignBoard = () => {
             {pageNaming?.title || getUiMessage('menu.assignment', '배정', languageCode)}
           </Typography>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <LastUpdaterLabel />
+
             <SaveButton
               onMouseDown={preventToolbarButtonFocus}
               onClick={handleSaveBoard}
@@ -7240,16 +7239,6 @@ const AssignBoard = () => {
                             variant="outlined"
                             sx={{ height: 20 }}
                           />
-                        </Typography>
-                        <Typography variant="body2">
-                          <strong>{getUiMessage('assign.updatedByLabel', 'Last Saved By', languageCode)}:</strong>{' '}
-                          {resolveAssignmentCtUpdatedBy(detailAssignment) || '-'}
-                          {' · '}
-                          {formatDateTimeLabel(
-                            resolveAssignmentCtUpdatedAt(detailAssignment),
-                            '-',
-                            languageCode
-                          )}
                         </Typography>
                         {detailAssignment.ctReviewRequired &&
                         !detailAssignment.ctReviewedAt ? (

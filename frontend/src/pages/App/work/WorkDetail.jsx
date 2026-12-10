@@ -32,7 +32,6 @@ import {
 } from '@mui/x-date-pickers/locales';
 import AppPageContainer from '../../../components/AppPageContainer';
 import BusinessPartnerDialog from '../../../components/BusinessPartnerDialog';
-import LastUpdaterLabel from '../../../components/LastUpdaterLabel';
 import SaveButton from '../../../components/SaveButton';
 import SearchInput from '../../../components/SearchInput';
 import SearchableSelect from '../../../components/SearchableSelect';
@@ -2860,7 +2859,7 @@ const WorkDetail = ({
   const detailHeader = (
     <PageSectionHeader title={LABELS.title} context={workDateRangeLabel} titleComponent="h1" actions={
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <LastUpdaterLabel fallbackName={initialLog?.updatedBy} />
+
         <SaveButton
           onClick={handleSave}
           disabled={loading || baseLoading || !contextReady || factoryScopeDataLoading || isAggregateLegacyLog || (Boolean(initialLog?.id) && !isDirty)}

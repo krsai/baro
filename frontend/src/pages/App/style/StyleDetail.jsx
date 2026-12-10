@@ -4,7 +4,6 @@ import {Button,Box,Stack,ToggleButton,ToggleButtonGroup,Typography} from '@mui/m
 import Alert from "../../../components/AppNotice";
 import { useLocation, useParams } from 'react-router-dom';
 import AppPageContainer from '../../../components/AppPageContainer';
-import LastUpdaterLabel from '../../../components/LastUpdaterLabel';
 import PageToolbar from '../../../components/PageToolbar';
 import SaveButton from '../../../components/SaveButton';
 import StyleInfo from './styleDetail/StyleInfo';
@@ -457,7 +456,7 @@ const StyleDetail = () => {
       context={isNew ? undefined : styleFormData.name || originalData.name || styleId}
       titleActions={(
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <LastUpdaterLabel />
+
           <SaveButton
             onClick={handleSaveRequest}
             loading={savingStyle}
@@ -467,7 +466,7 @@ const StyleDetail = () => {
       )}
       toolbar={(
         <PageToolbar
-          showLastUpdater={false}
+
           left={(
             <ToggleButtonGroup data-focus-next="group"
               value={currentTab}
