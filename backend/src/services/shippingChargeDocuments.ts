@@ -1,3 +1,4 @@
+import {assertJobPurchasePartner} from './jobStagePartners';
 import {createHttpError} from '../utils/http';
 import {freightForwarder} from './freightOperations';
 
@@ -22,5 +23,6 @@ export async function linkShippingCharge(db:any,orgId:number,reference:any,direc
  if(target.expenseRequestId&&charge.partyId){const expense=await db.expenseRequest.findFirst({where:{id:target.expenseRequestId,orgId}});if(expense?.partnerOrgId!==charge.partyId)fail('SHIPPING_CHARGE_DOCUMENT_SCOPE');}
  const [existing]=await db.$queryRawUnsafe('SELECT * FROM "ShippingChargeFinancialLink" WHERE "chargeId"=$1 FOR UPDATE',charge.id);
  if(existing&&(existing.invoiceId||existing.invoiceDraftId&&existing.invoiceDraftId!==target.invoiceDraftId||existing.expenseRequestId&&existing.expenseRequestId!==target.expenseRequestId))fail('SHIPPING_CHARGE_DOCUMENT_LINKED');
+ if(direction==='PURCHASE'&&!existing?.expenseRequestId&&!(await db.$queryRawUnsafe('SELECT \"chargeId\" FROM \"ShippingSettlementIssue\" WHERE \"chargeId\"=$1 AND \"orgId\"=$2',charge.id,orgId)).length)await assertJobPurchasePartner(db,orgId,charge.jobId,charge.partyId);
  await db.$executeRawUnsafe(`INSERT INTO "ShippingChargeFinancialLink"("chargeId","orgId","jobId","chargeVersion","invoiceDraftId","expenseRequestId") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT("chargeId") DO UPDATE SET "chargeVersion"=EXCLUDED."chargeVersion","invoiceDraftId"=EXCLUDED."invoiceDraftId","expenseRequestId"=EXCLUDED."expenseRequestId"`,charge.id,orgId,charge.jobId,charge.version,target.invoiceDraftId||null,target.expenseRequestId||null);
 }

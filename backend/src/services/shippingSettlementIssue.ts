@@ -1,3 +1,4 @@
+import {assertJobPurchasePartner} from './jobStagePartners';
 import {Prisma} from '@prisma/client';
 import {createHttpError} from '../utils/http';
 import {freightForwarder} from './freightOperations';
@@ -21,6 +22,7 @@ export async function issueShippingSettlement(db:any,orgId:number,actorId:number
   if(charge.version!==input.version)fail('SHIPPING_CHANGED');
   if(charge.receiptStatus!=='ACCEPTED'||charge.jobStatus==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED');
   if(!charge.partyId||charge.billId)fail('SHIPPING_INVALID',400);
+  if(charge.direction==='PURCHASE')await assertJobPurchasePartner(tx,orgId,jobId,charge.partyId);
   const fields={id:true,code:true,name:true,nameKo:true,nameVi:true,address:true,phone:true,email:true};
   const company=await tx.organization.findUnique({where:{id:orgId},select:fields});
   const party=await tx.organization.findUnique({where:{id:charge.partyId},select:fields});

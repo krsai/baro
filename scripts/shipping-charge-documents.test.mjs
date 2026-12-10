@@ -1,3 +1,4 @@
+import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -6,6 +7,8 @@ import {readFileSync} from 'node:fs';
 import {readyEvidence} from './helpers/ready-evidence.mjs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
+const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
+const {jobDetail}=require('../backend/dist/services/freightJobs');
 const {saveJobBill}=require('../backend/dist/services/freightJobs');
 const {issueShippingSettlement,readShippingSettlementIssue}=require('../backend/dist/services/shippingSettlementIssue');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
@@ -18,8 +21,9 @@ const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'
 test('job charges link to native invoice/expense documents atomically, retry safely and preserve source/company scope',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA'}});
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',job.id);
+  await classifyLogistics(db,org,s.vendor.id);const current=await jobDetail(db,org,actor,job.id);await saveJobOperationDetails(db,org,actor,job.id,{version:current.version,requestId:randomUUID(),fields:{stagePartnerIds:{pickup:[s.vendor.id]}}});
   const charge=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight Charge',chargeDate:'2026-11-29',quantityUnit:'kg',evidenceFiles:[s.expenseEvidence],currencyCode:'USD',quantity:'2',unitPrice:'10',amount:'20'};await saveShippingCharge(db,org,actor,job.id,input);return input;};
   const ar=await charge('SALES'),ap=await charge('PURCHASE');
   const source=await shippingChargeSource(db,org,actor,ar.id);assert.equal(source.jobId,job.id);assert.equal(source.partyId,s.vendor.id);assert.equal(source.invoiceDraftId,null);assert.match(source.settlementNumber,/^ST-/);assert.equal(source.billNumber,null);assert.equal(source.chargeDate,'2026-11-29');assert.equal(source.quantityUnit,'kg');assert.deepEqual(source.evidenceFiles,ar.evidenceFiles);
@@ -67,6 +71,7 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   const mixedDraft=await saveInvoiceDraft(db,org,'actor',{...body,clientKey:randomUUID(),shippingChargeId:mixedAr.id,lines:mixedSource.items.map(item=>({...body.lines[0],key:randomUUID(),description:item.description,currencyCode:item.currencyCode,quantity:item.quantity,unitPrice:item.unitPrice}))});
   assert.deepEqual(mixedDraft.content.lines.map(line=>line.currencyCode),['USD','VND']);
   const secondParty=await db.organization.create({data:{name:'Trucking Vendor',type:'LOGISTICS_PROVIDER',ownerOrgId:org}});
+  await classifyLogistics(db,org,secondParty.id);const multi=await jobDetail(db,org,actor,job.id);await saveJobOperationDetails(db,org,actor,job.id,{version:multi.version,requestId:randomUUID(),fields:{stagePartnerIds:{pickup:[s.vendor.id,secondParty.id]}}});
   const second={...mixed,id:randomUUID(),partyId:secondParty.id};
   await saveShippingCharge(db,org,actor,job.id,second);
   assert.equal((await shippingChargeSource(db,org,actor,second.id)).partyId,secondParty.id);
@@ -86,7 +91,7 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   assert.equal(listed.rows.filter(row=>row.targetBillId===house.id).length,2);
   assert.ok(listed.bills.some(bill=>bill.id===master.id));
   await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,id:randomUUID(),targetBillId:randomUUID()}),/SHIPPING_BILL_SCOPE/);
-  const anotherJob=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
+  const anotherJob=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA'}});
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',anotherJob.id);
   const otherBill=await saveJobBill(db,org,actor,anotherJob.id,{id:randomUUID(),kind:'HOUSE',number:'OTHER-HOUSE'});
   await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,id:randomUUID(),targetBillId:otherBill.id}),/SHIPPING_BILL_SCOPE/);

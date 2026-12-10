@@ -1,3 +1,4 @@
+import {assertJobPurchasePartner} from './jobStagePartners';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
 import {shippingChargeSource} from './shippingChargeDocuments';
@@ -13,6 +14,7 @@ import {calculateRequestAmounts} from './transactionRequest';
 export async function submitShippingFinancialDocument(db:any,orgId:number,actorId:number,chargeId:string,direction:string,input:any){
  if(!input||!Number.isSafeInteger(input.version)||input.version<1||Object.keys(input).some(key=>!['version','scheduledDate','approvalSelection'].includes(key)))throw createHttpError(400,'SHIPPING_INVALID');
  return retryEditTransaction(db,async(tx:any)=>{
+  await tx.$queryRawUnsafe('SELECT j.id FROM "FreightJob" j JOIN "ShippingChargeDraft" c ON c."jobId"=j.id AND c."orgId"=j."orgId" WHERE c.id=$1 AND c."orgId"=$2 FOR UPDATE OF j',chargeId,orgId);
   await tx.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',chargeId,orgId);
   const source=await shippingChargeSource(tx,orgId,actorId,chargeId);
   if(source.direction!==direction)throw createHttpError(409,'SHIPPING_CHARGE_DOCUMENT_SCOPE');
@@ -23,6 +25,7 @@ export async function submitShippingFinancialDocument(db:any,orgId:number,actorI
   const scheduledDate=requiredCashScheduleDate(input.scheduledDate);
   const [issued]=await tx.$queryRawUnsafe('SELECT snapshot FROM "ShippingSettlementIssue" WHERE "chargeId"=$1 AND "orgId"=$2',chargeId,orgId);
   const original=issued?.snapshot;
+  if(direction==='PURCHASE'&&!original)await assertJobPurchasePartner(tx,orgId,source.jobId,source.partyId);
   const items=original?.items||source.items;
   if(!source.partyId||!items.length||items.some((row:any)=>!row.transactionCodeId))throw createHttpError(400,'LEDGER_ACCOUNTING_CODE_INVALID');
   const reference={shippingChargeId:source.id,shippingChargeVersion:source.version};

@@ -1,3 +1,4 @@
+import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,6 +6,8 @@ import {randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 const require=createRequire(import.meta.url);
+const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
+const {jobDetail}=require('../backend/dist/services/freightJobs');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveShippingCharge,shippingCharges}=require('../backend/dist/services/shippingRequests');
 const {submitShippingFinancialDocument,shippingFinancialDrafts}=require('../backend/dist/services/shippingFinancialDocuments');
@@ -16,8 +19,9 @@ const {approvalState,approveExpense}=require('../backend/dist/services/bankEvide
 test('DN/CN finalize their saved lines once and become native invoice/expense evidence',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA'}});
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',job.id);
+  await classifyLogistics(db,org,s.vendor.id);const current=await jobDetail(db,org,actor,job.id);await saveJobOperationDetails(db,org,actor,job.id,{version:current.version,requestId:randomUUID(),fields:{stagePartnerIds:{pickup:[s.vendor.id]}}});
   const make=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight, Handling',chargeDate:'2026-12-08',currencyCode:'USD',amount:'30',remark:'Shipment original remark',entryLines:[10,20].map(price=>({id:randomUUID(),transactionCodeId:s.code.id,description:'Charge '+price,quantity:'1',unitPrice:String(price),amount:String(price),currencyCode:'USD',vatRate:'0',quantityUnit:''}))};await saveShippingCharge(db,org,actor,job.id,input);return input;};
   const dn=await make('SALES'),cn=await make('PURCHASE');
   assert.deepEqual((await shippingFinancialDrafts(db,org,'SALES')).map(row=>row.id),[dn.id]);

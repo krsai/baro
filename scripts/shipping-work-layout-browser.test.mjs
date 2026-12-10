@@ -78,7 +78,7 @@ try{
     const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,number:body.kind==='HOUSE'&&!body.number?'DEXL2611001':body.number,houseNumberManaged:body.kind==='HOUSE',orgId:7,jobId:job.id,version:(body.version||0)+1};job.bills=job.bills.filter(row=>row.id!==body.id).concat(json);
    }
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[json];}
-   else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if((process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))&&body.fields.assigneeId&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,...details}=body.fields;if(details.workScope){job.data.workScope=details.workScope;job.data.workDetails={...job.data.workDetails,routeStops:details.workScope.stops||[]};}if(stagePartners)job.stagePartners=stagePartners;job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
+   else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if((process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))&&body.fields.assigneeId&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,stagePartnerIds,...details}=body.fields;if(details.workScope){job.data.workScope=details.workScope;job.data.workDetails={...job.data.workDetails,routeStops:details.workScope.stops||[]};}if(stagePartners)job.stagePartners=stagePartners;if(stagePartnerIds){job.stagePartnerIds=stagePartnerIds;job.stagePartners=Object.fromEntries(Object.entries(stagePartnerIds).filter(([,ids])=>ids.length).map(([stage,ids])=>[stage,ids[0]]));}job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
    else throw Error('Unexpected freight API '+key);return route.fulfill({headers,json});});
   await page.route('**/shipping-requests/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/shipping-requests/')[1];let json;
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
@@ -107,14 +107,16 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--stage-partners-only')){
    const pickup=form.locator('[data-stage-partner=pickup]'),main=form.locator('[data-stage-partner=mainCarriage]');
+   await form.locator('[name=cargo]').fill('Saved without partners');const save=page.locator('button[form=shipping-operation-job1]');await save.click();await page.waitForFunction(()=>document.querySelector('button[form=shipping-operation-job1]')?.disabled);assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartnerIds,undefined);
+
    await pickup.getByRole('button').click();const dialog=page.getByRole('dialog');await dialog.locator('[data-stage-industries]').waitFor();
    assert.equal(await dialog.getByRole('button',{name:'SHIPPING_LINE',exact:true}).count(),0);assert.equal(await dialog.getByRole('button',{name:'AIRLINE',exact:true}).count(),0);
    const left=await dialog.locator('[data-stage-industries]').boundingBox(),right=await dialog.locator('[data-stage-companies]').boundingBox();assert.ok(width>1000?left.x+left.width<=right.x:right.y>left.y);
    await dialog.getByRole('button',{name:'TRUCK',exact:true}).click();await dialog.getByText('Truck Company',{exact:true}).waitFor();assert.equal(await pickup.locator('input').inputValue(),'');
-   await dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:'Truck Company'}).click();assert.equal(await pickup.locator('input').inputValue(),'');
-   await dialog.locator('[data-page-primary]').click();assert.equal(await pickup.locator('input').inputValue(),'Truck Company');assert.equal(writes.length,0);
+   await dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:'Truck Company'}).click();assert.equal(await pickup.locator('input').inputValue(),'');await dialog.getByRole('checkbox',{name:'Multi Company',exact:true}).check();await dialog.getByRole('button',{name:'FWD',exact:true}).click();assert.equal(await dialog.getByRole('checkbox',{name:'Multi Company',exact:true}).isChecked(),true);
+   await dialog.locator('[data-page-primary]').click();assert.equal(await pickup.locator('input').inputValue(),'Truck Company, Multi Company');assert.equal(await pickup.locator('input').getAttribute('required'),null);assert.equal(writes.length,1);
    await main.getByRole('button').click();await dialog.getByRole('button',{name:'SHIPPING_LINE',exact:true}).click();await dialog.getByText('Sea Company',{exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:'TRUCK',exact:true}).count(),0);assert.equal(await dialog.getByRole('button',{name:'AIRLINE',exact:true}).count(),0);
-   const seaRow=dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:'Sea Company'});await seaRow.focus();await seaRow.press('Enter');assert.equal(await main.locator('input').inputValue(),'Sea Company');assert.equal(writes.length,0);
+   const seaRow=dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:'Sea Company'});await seaRow.click();await dialog.locator('[data-page-primary]').click();assert.equal(await main.locator('input').inputValue(),'Sea Company');assert.equal(writes.length,1);
    await main.getByRole('button').last().click();await dialog.getByRole('button',{name:'FWD',exact:true}).click();await dialog.getByText('DEX LOGIS',{exact:true}).waitFor();await dialog.getByText('Multi Company',{exact:true}).waitFor();await page.keyboard.press('Escape');assert.equal(await main.locator('input').inputValue(),'Sea Company');assert.deepEqual(errors,[]);
    console.log('PASS industry/company modal, stage filters, explicit selection and own forwarder',lang,width,theme);await page.close();continue;
   }
@@ -134,7 +136,7 @@ try{
    const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
    assert.equal(await form.locator('[data-stage-partner=pickup] input').inputValue(),'');
    assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').inputValue(),'');
-   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('required'),'');
+   assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('required'),null);
    assert.equal(await form.locator('[data-stage-partner=pickup] input').getAttribute('placeholder'),t.selectPartner);
    assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('placeholder'),t.selectPartner);
    assert.equal(await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).isDisabled(),true,'opening blank required selectors does not mutate a draft');
@@ -165,12 +167,12 @@ try{
    assert.equal(await form.locator('[data-shipping-work-side] [data-stage-partner],[data-shipping-work-side] [name=vessel]').count(),0);
    assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');assert.equal(await form.locator('[name=shipper]').evaluate(node=>getComputedStyle(node).textTransform),'none');await form.locator('[name=shipper]').focus();await carriage.locator('[name=vessel]').focus();assert.equal(await form.locator('[name=shipper]').inputValue(),'SENDER\nSender Address\nStored McDonald / 00123');
    assert.equal(await form.locator('[data-stage-partner]').count(),5);
-   await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).click();assert.equal(writes.length,0,'missing performing companies block saving');
+   assert.equal(await form.locator('[data-stage-partner] input[required]').count(),0);
    await form.locator('[data-stage-partner=pickup]').getByRole('button').click();
    const partnerDialog=page.getByRole('dialog');await partnerDialog.waitFor();
    assert.match(await partnerDialog.innerText(),/DEX LOGIS/);assert.match(await partnerDialog.innerText(),/Korean Pickup Forwarder/);assert.doesNotMatch(await partnerDialog.innerText(),/NEW CUSTOMER/);
    await partnerDialog.getByRole('textbox').first().press('Escape');await partnerDialog.waitFor({state:'hidden'});
-   const choosePartner=async(field,name)=>{await field.getByRole('button').last().click();const dialog=page.getByRole('dialog');await dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:name}).click();await dialog.locator('[data-page-primary]').click();};
+   const choosePartner=async(field,name)=>{await field.getByRole('button').last().click();const dialog=page.getByRole('dialog');while(await dialog.locator('.MuiChip-deleteIcon').count())await dialog.locator('.MuiChip-deleteIcon').first().click();await dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:name}).click();await dialog.locator('[data-page-primary]').click();};
    for(const field of await form.locator('[data-stage-partner]').all())await choosePartner(field,'DEX LOGIS');
    assert.equal(await form.locator('[data-stage-partner=exportCustoms],[data-stage-partner=importCustoms]').count(),0);
    const rightGaps=await form.locator('[data-shipping-route-step],[data-carriage-step]').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().right-node.querySelector('[data-stage-partner]')?.getBoundingClientRect().right));
@@ -184,9 +186,9 @@ try{
    const button=page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true});
    await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')&&r.request().method()==='PUT'),button.click()]);
    await page.waitForFunction(()=>document.querySelector('.app-page-header button')?.disabled);
-   assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartners.pickup,13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.equal(writes[0].fields.incoterms,'FOB');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
-   assert.equal(writes[0].fields.stagePartners.exportCustoms,13);assert.equal(writes[0].fields.stagePartners.importCustoms,13);
-   assert.equal(writes[0].fields.stagePartners.mainCarriage,7,'own company must be explicitly selected');
+   assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartnerIds.pickup[0],13);assert.equal(writes[0].fields.vessel,'New Vessel');assert.equal(writes[0].fields.voyage,'V2');assert.equal(writes[0].fields.incoterms,'FOB');assert.deepEqual(writes[0].fields.workScope.stops,[requestedStops[1]]);
+   assert.equal(writes[0].fields.stagePartnerIds.exportCustoms[0],13);assert.equal(writes[0].fields.stagePartnerIds.importCustoms[0],13);
+   assert.equal(writes[0].fields.stagePartnerIds.mainCarriage[0],7,'own company must be explicitly selected');
    assert.equal(Object.hasOwn(writes[0].fields,'shipper'),false);assert.equal(Object.hasOwn(writes[0].fields,'routeStops'),false);assert.equal(Object.hasOwn(writes[0].fields,'confirmedHandover'),false);
    await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');assert.equal(await form.locator('[name=incoterms]').inputValue(),'FOB');
    assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
