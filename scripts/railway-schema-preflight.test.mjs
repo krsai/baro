@@ -44,7 +44,7 @@ test('preflight applies the bounded additive transaction, preserves legacy costs
       CREATE TABLE "Currency"(id INT PRIMARY KEY,code TEXT UNIQUE); CREATE TABLE "OrgRelationship"("manufacturerOrgId" INT,"brandOrgId" INT);
       CREATE TABLE "InvoicePayment"(id TEXT PRIMARY KEY,"invoiceId" TEXT,amount NUMERIC,kind TEXT,"voidedAt" TIMESTAMP); CREATE TABLE "InvoiceCredit"(id TEXT PRIMARY KEY,"invoiceId" TEXT,amount NUMERIC,"voidedAt" TIMESTAMP);
       CREATE TABLE "SystemUser"(id INT PRIMARY KEY,email TEXT,"systemRole" TEXT);
-      CREATE TABLE "Employee"(id INT PRIMARY KEY,"orgId" INT,name TEXT,status TEXT DEFAULT 'ACTIVE',"orgRole" TEXT DEFAULT 'ADMIN',"gradeId" INT,"leftAt" TIMESTAMP(3),UNIQUE(id,"orgId"));
+      CREATE TABLE "Employee"(id INT PRIMARY KEY,"orgId" INT,name TEXT,email TEXT,status TEXT DEFAULT 'ACTIVE',"orgRole" TEXT DEFAULT 'ADMIN',"gradeId" INT,"leftAt" TIMESTAMP(3),UNIQUE(id,"orgId"));
       CREATE TABLE "PayrollSnapshot"(id SERIAL PRIMARY KEY,"orgId" INT,"factoryId" INT,month TEXT,data JSONB,"isProvisional" BOOLEAN DEFAULT true,revision INT DEFAULT 1,"updatedByEmployeeId" INT);
       CREATE TABLE "OutsourcedWorkRecord"(id INT PRIMARY KEY,"orgId" INT,"assignmentPlanId" INT); CREATE TABLE "WorkRecord"(id INT PRIMARY KEY,"orgId" INT,"assignmentPlanId" INT);
       CREATE TABLE "Style"(id INT PRIMARY KEY,"orgId" INT,"customerOrgId" INT);
@@ -73,7 +73,7 @@ test('preflight applies the bounded additive transaction, preserves legacy costs
     await db.exec('ALTER TABLE "TaxTreatment" ADD COLUMN code TEXT,ADD COLUMN suffix TEXT');
     await db.exec(`UPDATE "Organization" SET name='Fixture organization '||id WHERE name IS NULL`);
     await db.exec('ALTER TABLE \"PartnerTransactionCost\" ADD COLUMN description TEXT, ADD COLUMN quantity NUMERIC');
-    const dependencies={env,log:quiet,createClient:()=>({$queryRawUnsafe:async sql=>(await db.query(sql)).rows,$disconnect:async()=>{closed++;}}),run:async(_exe,args,options)=>{
+    const dependencies={env,log:quiet,createClient:()=>({$queryRawUnsafe:async (sql,...params)=>(await db.query(sql,params)).rows,$disconnect:async()=>{closed++;}}),run:async(_exe,args,options)=>{
       runs++;assert.ok(!args.includes(env.DATABASE_URL));assert.equal(options.shell,undefined);
       assert.match(options.input,/BEGIN;[\s\S]*pg_advisory_xact_lock[\s\S]*COMMIT;/);
       assert.ok([migrationSql(),entityMigration.migrationSql()].includes(options.input));
@@ -93,7 +93,7 @@ ALTER TABLE "Invoice" ADD COLUMN IF NOT EXISTS "buyerOrgId" integer, ADD COLUMN 
 ALTER TABLE "InvoiceOrder" ADD COLUMN IF NOT EXISTS "workOrderId" integer;
 CREATE TABLE IF NOT EXISTS "SalarySystemVersion"(id integer PRIMARY KEY,"orgId" integer,"factoryId" integer,snapshot jsonb);`;
       await db.exec(options.input.replace('-- Ordinary records are unused-only.',baseline+'\n-- Ordinary records are unused-only.'));
-      if(options.input===entityMigration.migrationSql())assert.deepEqual(await missingSchema({$queryRawUnsafe:async sql=>(await db.query(sql)).rows}),[]);
+      if(options.input===entityMigration.migrationSql())assert.deepEqual(await missingSchema({$queryRawUnsafe:async (sql,...params)=>(await db.query(sql,params)).rows}),[]);
       return {status:0};
     }};
     await runRailwayPreflight(dependencies); await runRailwayPreflight(dependencies);
