@@ -1,3 +1,4 @@
+import PersonalDocumentDrafts from '../../../components/PersonalDocumentDrafts';
 import RemarkTranslations from '../../../components/RemarkTranslations';
 import ChangeApprovalDialog from '../../../components/ChangeApprovalDialog';
 import {changeApprovalText} from '../../../constants/changeApprovals';
@@ -115,6 +116,7 @@ const messages = {
 };
 
 export default function InvoiceEditor({ open = true, onClose, onIssued, orderId, orderIds, orgId, buyerOrgId, draftId, revisionInvoice, renderSelection, languageCode = 'ko', editInvoice=false,documentActions }) {
+  const personalDraft=useRef(null),[personalDraftBusy,setPersonalDraftBusy]=useState(false);
   const editText=invoiceEditText[languageCode]||invoiceEditText.en;
   const pageDialogs = usePageDialogs();
   const {showNotification}=useAppActions();
@@ -145,7 +147,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   const completionText=invoiceBillingCompletionText[languageCode]||invoiceBillingCompletionText.en;
   const [allPercentage, setAllPercentage] = useState('');
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(open && (dirty || saving || uncertain || Boolean(savedDraft)));
+  useUnsavedChanges(open && (dirty || saving || uncertain || personalDraftBusy || Boolean(savedDraft)));
 
   useEffect(() => {
     setReviewAssignment(null);
@@ -210,16 +212,16 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     calculateInvoiceDraft(source, lines, basis, currency), percentages, settlements, currency, fields||{}), [source, lines, basis, currency, percentages, settlements, fields]);
   const styleRows = useMemo(() => invoiceStyleRows(calculation?.lines || []), [calculation]);
   const draftLinesByKey = useMemo(() => new Map(lines.map(line => [line.key, line])), [lines]);
-  const changeBilling = (setter, value) => { if (saving) return; setter(value);  setDirty(true); };
-  const changeField = (key, value) => { if (saving) return; setFields((f) => ({ ...f, [key]: value }));  setDirty(true); };
+  const changeBilling = (setter, value) => { if (saving||personalDraftBusy) return; setter(value);  setDirty(true); };
+  const changeField = (key, value) => { if (saving||personalDraftBusy) return; setFields((f) => ({ ...f, [key]: value }));  setDirty(true); };
   const changeRemark = value => {
-    if(saving||uncertain)return;
+    if(saving||uncertain||personalDraftBusy)return;
     changeField('notes',value);
     setSettlements(rows=>Object.fromEntries(Object.entries(rows).map(([key,row])=>[key,{...row,reason:value}])));
     setLines(rows=>rows.map(row=>Number(row.quantity)!==row.orderedQuantity?{...row,adjustmentReason:value}:row));
   };
   const requestSelectionChange = async change => {
-    if (saving || uncertain) return;
+    if (personalDraftBusy || saving || uncertain || personalDraftBusy) return;
     if ((dirty || savedDraft) && !await pageDialogs.confirm(ui.discard,{purpose:'discard'})) return;
     draftRef.current = null; setSavedDraft(null); clientKey.current = globalThis.crypto.randomUUID();
     setDirty(false);  setSource(null); setFields(null); setError('');
@@ -231,7 +233,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     const billingOrders=source?.orders.map(order=>({...order,billingComplete:billingComplete[order.orderId]===true}));
    const invoiceApproval=useRef(null);
   const issue = async (options={}) => {
-    if (!source || saving || calculation?.issues.length || !fields?.date) return;
+    if (personalDraftBusy || !source || saving || calculation?.issues.length || !fields?.date) return;
     if(!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
     if(editInvoice){
@@ -261,7 +263,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
       }
       const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:current.id,payload:{draftRevision:current.revision}});if(!approved)return;
       emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS, WORKSPACE_DATA_TOPICS.ISSUED_INVOICES], orgId });
-      setDirty(false); setUncertain(false); setSavedDraft(null);
+      await personalDraft.current?.clear().catch(()=>{});setDirty(false); setUncertain(false); setSavedDraft(null);
       showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success'); (onIssued || onClose)();
     } catch (e) {
       const unknown = !isDefinitiveRequestError(e);
@@ -269,17 +271,17 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
       setError(paymentAccountError(e.details?.error||e.message,languageCode)||(managementTargetText[languageCode]||managementTargetText.en)[e.message] || (e.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'') || documentNumberError(e.details?.error||e.message,languageCode) || (e.message==='INVOICE_CMT_CODE_UNAVAILABLE'?(invoiceAccountingText[languageCode]||invoiceAccountingText.en).unavailable:'') || (String(e.message).includes('INVOICE_ORDER_BILLING_COMPLETE') ? completionText.closed : String(e.message).includes('INVOICE_ORDER_FULLY_BILLED') ? (languageCode==='ko'?'이미 100% 이상 청구된 주문이 있습니다. 청구 대상을 다시 선택하세요.':languageCode==='vi'?'Có đơn hàng đã được lập hóa đơn đủ 100%. Vui lòng chọn lại đơn hàng.':'An order is already fully billed. Please select the orders again.') : unknown ? ui.uncertain : String(e.message).includes('INVOICE_CREDIT_') ? ui.credit : String(e.message).includes('SOURCE_CHANGED') ? ui.sourceChanged : ui.failed));
     } finally { setSaving(false); }
   };
-  return <AppPageContainer keyboardEntry title={revisionInvoice ? (languageCode==='ko'?'청구서 상세':languageCode==='vi'?'Chi tiết hóa đơn':'Invoice detail') : draftId ? ui.edit : ui.create} titleActions={<Stack direction="row" spacing={1}>{documentActions}
-    <Button variant="contained" onClick={issue} disabled={(editInvoice&&!dirty) || loading || saving || !source || !!calculation?.issues.length || !fields?.date}>{saving ? <CircularProgress size={18}/> : editInvoice?editText.save:ui.issue}</Button>
+  return <AppPageContainer keyboardEntry title={revisionInvoice ? (languageCode==='ko'?'청구서 상세':languageCode==='vi'?'Chi tiết hóa đơn':'Invoice detail') : draftId ? ui.edit : ui.create} titleActions={<Stack direction="row" spacing={1}>{!draftId&&!revisionInvoice&&<PersonalDocumentDrafts key={orgId+':'+JSON.stringify(orderIds||[orderId])} controller={personalDraft} orgId={orgId} kind="ORDER_INVOICE" scope={JSON.stringify(orderIds||[orderId])} languageCode={languageCode} disabled={saving||uncertain||loading} onBusy={setPersonalDraftBusy} value={{fields,lines,basis,currency,percentages,settlements,billingComplete,allPercentage,clientKey:clientKey.current}} onSaved={()=>setDirty(false)} onRestore={value=>{setFields(value.fields);setLines(value.lines);setBasis(value.basis);setCurrency(value.currency);setPercentages(value.percentages);setSettlements(value.settlements);setBillingComplete(value.billingComplete);setAllPercentage(value.allPercentage);clientKey.current=value.clientKey;setDirty(false);}}/>}{documentActions}
+    <Button variant="contained" onClick={issue} disabled={personalDraftBusy||(editInvoice&&!dirty) || loading || saving || !source || !!calculation?.issues.length || !fields?.date}>{saving ? <CircularProgress size={18}/> : editInvoice?editText.save:ui.issue}</Button>
   </Stack>}>
     <ChangeApprovalDialog ref={invoiceApproval} orgId={orgId} languageCode={languageCode}/>
     <InvoiceSheet>
       <Stack spacing={0} sx={{minWidth:0}}>
-        <InvoiceEntrySettings selection={renderSelection?.({requestChange:requestSelectionChange,disabled:saving||uncertain})}/>
+        <InvoiceEntrySettings selection={renderSelection?.({requestChange:requestSelectionChange,disabled:saving||uncertain||personalDraftBusy})}/>
         {loading && <CircularProgress />}
-        {error && <Alert severity="error" action={<Button disabled={saving || uncertain} onClick={async () => { if (!dirty || await pageDialogs.confirm(storageText.discard,{purpose:'discard'})) setReload((v) => v + 1); }}>{t.retry}</Button>}>{error}</Alert>}
-        {source && fields && <Box component="fieldset" disabled={saving || uncertain} sx={{ border: 0, m: 0, p: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0 }}>
-          <InvoiceFormHeader compactParties disabled={saving||uncertain} hideNumber={!editInvoice} numberReadOnly={editInvoice} fields={fields} languageCode={languageCode} onChange={changeField}/>
+        {error && <Alert severity="error" action={<Button disabled={saving || uncertain || personalDraftBusy} onClick={async () => { if (!dirty || await pageDialogs.confirm(storageText.discard,{purpose:'discard'})) setReload((v) => v + 1); }}>{t.retry}</Button>}>{error}</Alert>}
+        {source && fields && <Box component="fieldset" disabled={saving || uncertain || personalDraftBusy} sx={{ border: 0, m: 0, p: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0 }}>
+          <InvoiceFormHeader compactParties disabled={saving||uncertain||personalDraftBusy} hideNumber={!editInvoice} numberReadOnly={editInvoice} fields={fields} languageCode={languageCode} onChange={changeField}/>
           <Typography className="invoice-section-title">{ui.details} · {invoiceNumber(styleRows.length)}</Typography>
           <Box sx={{overflowX:'auto'}}><Table data-table-kind="entry" data-table-layout="document" className="invoice-lines" size="small" sx={{minWidth:basis==='MANUFACTURING_SERVICE_PRICE'?1180:820,'& td':{verticalAlign:'middle'},'& th':{whiteSpace:'nowrap'}}}><colgroup>{[40,110,null,100,120,130,...(basis==='MANUFACTURING_SERVICE_PRICE'?[130,110]:[]),150].map((width,index)=><col key={index} style={width?{width}:undefined}/>)}</colgroup><TableHead><TableRow>
             {[sheetText.row,sheetText.orderNumber,sheetText.style,sheetText.orderedQuantity,t.quantity,...(basis==='MANUFACTURING_SERVICE_PRICE'?[(languageCode==='ko'?'\uD68C\uACC4 \uCF54\uB4DC':languageCode==='vi'?'M\u00e3 k\u1ebf to\u00e1n':'Accounting code'), ]:[]),t.price,...(basis==='MANUFACTURING_SERVICE_PRICE'?['VAT (%)']:[]),t.amount].map((label,index)=><TableCell key={label} align={index===0||index>=3?'right':'left'}>{label}</TableCell>)}
@@ -288,14 +290,14 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
             <TableCell>{first.orderNumber}</TableCell><TableCell>{first.description||first.styleName}
               {production?.problems.filter(assignment=>assignment.externalId).map(assignment=><Button key={assignment.externalId} size="small" title={assignment.factoryName} onClick={()=>setReviewAssignment({externalId:assignment.externalId,orderNumber:first.orderNumber,styleLabel:first.description||first.styleName,quantity:assignment.plannedQuantity})}>{productionText.open}</Button>)}
             </TableCell>
-            <TableCell align="right">{invoiceNumber(group.orderedQuantity)}</TableCell><TableCell align="right"><DecimalAmountField size="small" value={String(group.quantity??'')} onValueChange={value=>{const distributed=distributeInvoiceQuantity(group,value);if(!distributed||saving||uncertain)return;const values=new Map(distributed.map(row=>[row.key,row.quantity]));setLines(previous=>previous.map(row=>values.has(row.key)?{...row,quantity:values.get(row.key),adjustmentReason:fields.notes||row.adjustmentReason||row.remark||''}:row));setDirty(true);}} inputProps={{'aria-label':t.quantity+' '+first.key,style:{textAlign:'right'}}} sx={{width:110}}/></TableCell>
-            {basis==='MANUFACTURING_SERVICE_PRICE'&&<><TableCell data-invoice-vat-treatment><TextField select fullWidth size="small" value={fields.vatTreatment||'E'} slotProps={{select:{inputProps:{'aria-label':(invoiceAccountingText[languageCode]||invoiceAccountingText.en).treatment+' '+(first.description||first.styleName)}}}} onChange={event=>{if(saving||uncertain)return;changeBilling(setFields,{...fields,vatTreatment:event.target.value,vatRate:event.target.value==='V'?source.defaultVatRate:'0'});}}>{['E','Z','V'].map(value=><MenuItem key={value} value={value}>{'CMT'+value}</MenuItem>)}</TextField></TableCell></>}
-            <TableCell align="right"><DecimalAmountField currencyCode={currency} size="small" value={draftLinesByKey.get(first.key)?.unitPriceOverride??first.unitPrice??''} onValueChange={value=>{if(saving||uncertain)return;const keys=new Set(group.lines.map(line=>line.key));setLines(previous=>previous.map(line=>keys.has(line.key)?{...line,unitPriceOverride:value}:line));setDirty(true);}} inputProps={{'aria-label':t.price+' '+first.key,style:{textAlign:'right'}}} sx={{width:120}}/></TableCell>
+            <TableCell align="right">{invoiceNumber(group.orderedQuantity)}</TableCell><TableCell align="right"><DecimalAmountField size="small" value={String(group.quantity??'')} onValueChange={value=>{const distributed=distributeInvoiceQuantity(group,value);if(!distributed||saving||uncertain||personalDraftBusy)return;const values=new Map(distributed.map(row=>[row.key,row.quantity]));setLines(previous=>previous.map(row=>values.has(row.key)?{...row,quantity:values.get(row.key),adjustmentReason:fields.notes||row.adjustmentReason||row.remark||''}:row));setDirty(true);}} inputProps={{'aria-label':t.quantity+' '+first.key,style:{textAlign:'right'}}} sx={{width:110}}/></TableCell>
+            {basis==='MANUFACTURING_SERVICE_PRICE'&&<><TableCell data-invoice-vat-treatment><TextField select fullWidth size="small" value={fields.vatTreatment||'E'} slotProps={{select:{inputProps:{'aria-label':(invoiceAccountingText[languageCode]||invoiceAccountingText.en).treatment+' '+(first.description||first.styleName)}}}} onChange={event=>{if(saving||uncertain||personalDraftBusy)return;changeBilling(setFields,{...fields,vatTreatment:event.target.value,vatRate:event.target.value==='V'?source.defaultVatRate:'0'});}}>{['E','Z','V'].map(value=><MenuItem key={value} value={value}>{'CMT'+value}</MenuItem>)}</TextField></TableCell></>}
+            <TableCell align="right"><DecimalAmountField currencyCode={currency} size="small" value={draftLinesByKey.get(first.key)?.unitPriceOverride??first.unitPrice??''} onValueChange={value=>{if(saving||uncertain||personalDraftBusy)return;const keys=new Set(group.lines.map(line=>line.key));setLines(previous=>previous.map(line=>keys.has(line.key)?{...line,unitPriceOverride:value}:line));setDirty(true);}} inputProps={{'aria-label':t.price+' '+first.key,style:{textAlign:'right'}}} sx={{width:120}}/></TableCell>
             {basis==='MANUFACTURING_SERVICE_PRICE'&&<><TableCell data-invoice-vat-rate><DecimalAmountField fullWidth size="small" inputProps={{'aria-label':'VAT (%) '+(first.description||first.styleName),style:{textAlign:'right'}}} value={fields.vatRate??'0'} onValueChange={value=>changeField('vatRate',value)} disabled={(fields.vatTreatment||'E')!=='V'}/></TableCell></>}
             <TableCell align="right" sx={{whiteSpace:'nowrap'}}>{formatInvoiceMoney(group.amount,currency)}</TableCell>
 
           </TableRow></React.Fragment>;})}</TableBody></Table></Box>
-          <InvoiceFormSummary orderControls={<Stack spacing={2}>{source.orders.map(order=><Stack key={order.orderId} data-invoice-order-controls={order.orderId} spacing={1.5} sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'minmax(0,1fr) minmax(0,1fr)'},gap:1.5,alignItems:'center','& > *':{minWidth:0},'& > :not(style) ~ :not(style)':{marginTop:'0 !important'}}}>{source.orders.length>1&&<Typography variant="caption" color="text.secondary" sx={{gridColumn:'1 / -1'}}>{order.orderNumber}</Typography>}<DecimalAmountField size="small" currencyCode={currency} allowNegative allowPositiveSign label={languageCode==='ko'?'\uAE08\uC561 \uC870\uC815 (+/-)':languageCode==='vi'?'Điều chỉnh (+/-)':'Amount adjustment (+/-)'} value={settlements[order.orderId]?.adjustment??''} onValueChange={value=>changeBilling(setSettlements,{...settlements,[order.orderId]:{...settlements[order.orderId],adjustment:value,reason:fields.notes||''}})} placeholder="0" fullWidth/><TextField fullWidth size="small" label={billingText.percentage} inputProps={{inputMode:'decimal',maxLength:6,'aria-label':billingText.percentage+' '+order.orderNumber}} slotProps={{inputLabel:{shrink:true},input:{endAdornment:<Typography variant="body2" color="text.secondary">%</Typography>}}} placeholder="100" value={percentages[order.orderId]??''} onChange={event=>changeBilling(setPercentages,{...percentages,[order.orderId]:event.target.value})}/></Stack>)}</Stack>} orgId={orgId} fields={fields} total={calculation.total} orders={calculation.orders} currencyCode={currency} languageCode={languageCode} onRemark={changeRemark} bankAccounts={source.sellerBankAccounts} disabled={saving||uncertain} onBankChange={patch=>{if(!saving&&!uncertain)changeBilling(setFields,{...fields,...patch});}}/>
+          <InvoiceFormSummary orderControls={<Stack spacing={2}>{source.orders.map(order=><Stack key={order.orderId} data-invoice-order-controls={order.orderId} spacing={1.5} sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'minmax(0,1fr) minmax(0,1fr)'},gap:1.5,alignItems:'center','& > *':{minWidth:0},'& > :not(style) ~ :not(style)':{marginTop:'0 !important'}}}>{source.orders.length>1&&<Typography variant="caption" color="text.secondary" sx={{gridColumn:'1 / -1'}}>{order.orderNumber}</Typography>}<DecimalAmountField size="small" currencyCode={currency} allowNegative allowPositiveSign label={languageCode==='ko'?'\uAE08\uC561 \uC870\uC815 (+/-)':languageCode==='vi'?'Điều chỉnh (+/-)':'Amount adjustment (+/-)'} value={settlements[order.orderId]?.adjustment??''} onValueChange={value=>changeBilling(setSettlements,{...settlements,[order.orderId]:{...settlements[order.orderId],adjustment:value,reason:fields.notes||''}})} placeholder="0" fullWidth/><TextField fullWidth size="small" label={billingText.percentage} inputProps={{inputMode:'decimal',maxLength:6,'aria-label':billingText.percentage+' '+order.orderNumber}} slotProps={{inputLabel:{shrink:true},input:{endAdornment:<Typography variant="body2" color="text.secondary">%</Typography>}}} placeholder="100" value={percentages[order.orderId]??''} onChange={event=>changeBilling(setPercentages,{...percentages,[order.orderId]:event.target.value})}/></Stack>)}</Stack>} orgId={orgId} fields={fields} total={calculation.total} orders={calculation.orders} currencyCode={currency} languageCode={languageCode} onRemark={changeRemark} bankAccounts={source.sellerBankAccounts} disabled={saving||uncertain||personalDraftBusy} onBankChange={patch=>{if(!saving&&!uncertain)changeBilling(setFields,{...fields,...patch});}}/>
           {calculation.issues.map((issue) => <Alert severity="warning" key={issue}>{billingText.errors[issue] || t.issues[issue] || adjustmentErrors[issue] || (issue==='VAT'?(invoiceAccountingText[languageCode]||invoiceAccountingText.en).invalid:'')}</Alert>)}
           {calculation.warnings.filter(issue=>issue!=='PRODUCTION').map((issue) => <Alert severity="warning" key={issue}>{t.issues[issue]}</Alert>)}
         </Box>}

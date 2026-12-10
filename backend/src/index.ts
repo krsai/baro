@@ -119,6 +119,7 @@ import {deletionBlockedCode} from './services/deletionPolicy';
 
 import {registerEvidenceAttachmentRoutes} from './services/evidenceAttachments';
 import {registerLocalAiWorkerRoutes,registerLocalAiRemarkRoutes} from './services/localAiRemarks';
+import {registerPersonalDocumentDraftRoutes} from './services/personalDocumentDrafts';
 import {registerEmployeeFeedbackRoutes} from './services/employeeFeedback';
 import {registerFeedbackAutomationRoutes,startFeedbackAutomation} from './services/employeeFeedbackAutomation';
 import {registerTaskReportRoutes} from './services/taskReports';
@@ -14266,6 +14267,7 @@ registerOrderShipmentRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequest
 registerCompanyWorkspaceRoutes(app,prisma,{getEmail:getRequesterEmail,requireOrgRole});
 registerBrandSewingRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting,loadProgress:(orgId:number,ids:any[])=>buildAssignmentPlanProgressRows(orgId,ids)});
 registerEvidenceAttachmentRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId,expenseEvidenceSource:(orgId:number,context:any,input:any)=>expenseEvidenceSource(prisma,orgId,context,input)});
+registerPersonalDocumentDraftRoutes(app,prisma,{requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
 registerLocalAiRemarkRoutes(app,prisma,{requireSystemAdmin,requireOrgRole,canAccess:hasRoleAccessPolicyFeature,actorId:getCurrentRequestActorEmployeeId});
 registerBankLedgerRoutes(app,prisma,{requireOrgRole,loadPolicy:loadRoleAccessPolicySetting});
 app.get("/auth/context", async (req, res) => {

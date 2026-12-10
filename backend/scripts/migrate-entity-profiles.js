@@ -63,6 +63,7 @@ versions.push('20261209010000_material_item_requirements');
 versions.push('20261210010000_payroll_payment_lock');
 versions.push('20261210020000_payroll_payment_usage');
 versions.push('20261210030000_all_company_approval_defaults');
+versions.push('20261210060000_personal_document_drafts');
 versions.push('20261210040000_payroll_next_day_relock');
 versions.push('20261210040000_payroll_excluded_approvers');
 const literal = s => `'${s.replaceAll("'", "''")}'`;

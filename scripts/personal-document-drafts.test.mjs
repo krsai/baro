@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+import {normalizeHumanPayload} from '../frontend/src/utils/humanTextCase.mjs';
+const require=createRequire(import.meta.url);
+const accessModule=require('../backend/dist/services/localAiRemarks');
+accessModule.remarkFeatureAccess=async(db,gates,orgId,employeeId)=>{if(!gates.allowed)throw Error('DENIED');};
+const {registerPersonalDocumentDraftRoutes}=require('../backend/dist/services/personalDocumentDrafts');
+
+test('private editor content preserves exact spelling and file names',()=>{
+ const value={content:{remark:'DO NOT RECASE',pendingFile:{name:'my original file.txt',data:'data:text/plain;base64,ABCxyz=='}}};
+ assert.deepEqual(normalizeHumanPayload(value,{path:'/personal-document-drafts/EXPENSE/id'}),value);
+});
+
+test('private drafts isolate owners, preserve incomplete input, reject stale edits, and retry deletion without resurrection',async()=>{
+ const pg=new PGlite();
+ await pg.exec('CREATE TABLE "Organization"(id INTEGER PRIMARY KEY);CREATE TABLE "Employee"(id INTEGER PRIMARY KEY,"orgId" INTEGER,UNIQUE(id,"orgId"));INSERT INTO "Organization" VALUES(1),(2);INSERT INTO "Employee" VALUES(10,1),(20,1);');
+ await pg.exec('CREATE FUNCTION baro_record_usage_track() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;');
+ await pg.exec(readFileSync('backend/prisma/migrations/20261210060000_personal_document_drafts/migration.sql','utf8'));
+ const db={$queryRawUnsafe:async(sql,...params)=>sql.includes('pg_advisory_xact_lock')?[]:(await pg.query(sql,params)).rows,$executeRawUnsafe:async(sql,...params)=>(await pg.query(sql,params)).affectedRows,$transaction:async fn=>pg.transaction(async tx=>fn({...db,$queryRawUnsafe:async(sql,...params)=>sql.includes('pg_advisory_xact_lock')?[]:(await tx.query(sql,params)).rows,$executeRawUnsafe:async(sql,...params)=>(await tx.query(sql,params)).affectedRows}))};
+ const routes=new Map(),app=Object.fromEntries(['get','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+' '+path,fn)]));
+ const gates={allowed:true,requireOrgRole:async req=>({organization:{id:req.orgId}}),actorId:()=>actor};let actor=10;
+ registerPersonalDocumentDraftRoutes(app,db,gates);
+ const id=randomUUID(),body={revision:0,mutationId:randomUUID(),scope:'',content:{rows:[{amount:'',description:'unfinished'}],file:{data:'original bytes'}}};
+ async function call(method,{orgId=1,kind='BANK_LEDGER',draft=id,payload=body}={}){let result;await routes.get(method+' /personal-document-drafts/:kind'+(method==='get-list'?'':'/:id'))?.({orgId,params:{kind,id:draft},query:{scope:''},body:payload},{setHeader(){},json(value){result=value;}});return result;}
+ async function list(orgId=1){let result;await routes.get('get /personal-document-drafts/:kind')({orgId,params:{kind:'BANK_LEDGER'},query:{scope:''}},{setHeader(){},json(x){result=x;}});return result;}
+ try{
+  assert.equal((await call('put')).revision,1);assert.equal((await call('put')).revision,1);
+  assert.deepEqual((await call('get')).content,body.content);
+  actor=20;assert.deepEqual((await list()).rows,[]);await assert.rejects(call('get'),/DRAFT_NOT_FOUND/);await assert.rejects(call('put'),/DRAFT_NOT_FOUND/);
+  actor=10;assert.deepEqual((await list(2)).rows,[]);await assert.rejects(call('get',{orgId:2}),/DRAFT_NOT_FOUND/);
+  await assert.rejects(call('get',{kind:'EXPENSE'}),/DRAFT_NOT_FOUND/);
+  const next={...body,revision:1,mutationId:randomUUID(),content:{rows:[]}};
+  assert.equal((await call('put',{payload:next})).revision,2);
+  await assert.rejects(call('put',{payload:{...next,mutationId:randomUUID()}}),/DRAFT_REVISION_CONFLICT/);
+  const removal={...next,revision:2,mutationId:randomUUID()};
+  assert.equal((await call('delete',{payload:removal})).revision,3);assert.equal((await call('delete',{payload:removal})).revision,3);
+  assert.deepEqual((await list()).rows,[]);await assert.rejects(call('get'),/DRAFT_NOT_FOUND/);
+  await assert.rejects(call('put',{payload:{...body,mutationId:randomUUID()}}),/DRAFT_REVISION_CONFLICT/);
+  gates.allowed=false;await assert.rejects(list(),/DENIED/);
+ }finally{await pg.close();}
+});

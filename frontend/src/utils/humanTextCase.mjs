@@ -135,5 +135,6 @@ export function normalizeTextField(value,key,context={}){
 // Referenced files, address-book copies and dictionary spelling are source-owned.
 export function isSourceTextPayload(path=''){
  const route=path.split('?')[0];
+ if(/^\/personal-document-drafts(?:\/|$)/.test(route))return true;
  return /^\/shipping-financial-documents(?:\/|$)/.test(route)||/^\/system\/text-acronyms(?:\/|$)/.test(route)||/^\/shipping-requests\/presets(?:\/|$)/.test(route)||/^\/(?:work-logs|attendance-entries)\/import(?:-file)?(?:\/|$)/.test(route);
 }

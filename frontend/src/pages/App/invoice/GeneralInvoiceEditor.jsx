@@ -1,3 +1,4 @@
+import PersonalDocumentDrafts from '../../../components/PersonalDocumentDrafts';
 import RemarkTranslations from '../../../components/RemarkTranslations';
 import {shippingSettlementText} from '../../../constants/shippingNames';
 import ChangeApprovalDialog from '../../../components/ChangeApprovalDialog';
@@ -42,6 +43,7 @@ import {documentNumberError} from '../../../constants/documentNumber';
 import {emitWorkspaceDataChanged,WORKSPACE_DATA_TOPICS} from '../../../utils/workspaceDataEvents';
 
 export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,languageCode='ko',revisionInvoice,draftId,renderSelection,onIssued,onClose,inlineRevision=false,pageTitle,editInvoice=false,documentActions}){
+ const personalDraft=useRef(null),[personalDraftBusy,setPersonalDraftBusy]=useState(false);
  const editText=invoiceEditText[languageCode]||invoiceEditText.en;
  const t=generalInvoiceText[languageCode]||generalInvoiceText.en,ui=invoiceUi[languageCode]||invoiceUi.en,storage=invoiceSubmissionUi[languageCode]||invoiceSubmissionUi.en;
  const dialogs=usePageDialogs(),{showNotification}=useAppActions();
@@ -86,7 +88,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   if(!inlineRevision||dirty||!snapshot)return calculated;
   return {...calculated,amount:snapshot.total,lines:snapshot.lines,currencyTotals:snapshot.currencyTotals||[{currencyCode:snapshot.currencyCode,subtotal:snapshot.subtotal,vatAmount:snapshot.vatAmount,total:snapshot.total}]};
  },[lines,currency,inlineRevision,dirty,revisionInvoice?.snapshot]);
- const locked=saving||uncertain||selectingMaterial;
+ const locked=personalDraftBusy||saving||uncertain||selectingMaterial;
  const change=(fn)=>{if(locked)return;if(inlineRevision&&!editInvoice&&!dirty)setFields(current=>({...current,number:current.number===revisionInvoice.invoiceNumber?revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1):current.number}));fn();setDirty(true);};
  const changeLine=(key,patch)=>change(()=>setLines(current=>current.map(row=>row.key===key?{...row,...patch}:row)));
  const lineElement=key=>gridRef.current?.querySelector('[data-invoice-line-key="'+CSS.escape(key)+'"]');
@@ -113,7 +115,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  };
  const invoiceApproval=useRef(null);
  const issue=async(options={})=>{
-  if(busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!calculation.valid)return;
+  if(personalDraftBusy||busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!calculation.valid)return;
   if(!editInvoice&&!uncertain&&!await dialogs.confirm(storage.confirmIssue))return;
   if(!submission.current&&!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
@@ -128,6 +130,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:draft.current.id,payload:{draftRevision:draft.current.revision}});if(!approved){submission.current=null;return;}
    emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS,WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});
    if(!mounted.current||scope.current!==orgId)return;
+   await personalDraft.current?.clear().catch(()=>{});
    setDirty(false);setUncertain(false);showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');(onIssued||onClose)?.();
   }catch(failure){
    if(!mounted.current||scope.current!==orgId)return;
@@ -138,7 +141,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  };
  const entrySource=source||{codes:[],units:[],sellerBankAccounts:[]},entryFields=fields||{date:entryDate,number:'',seller:{},buyer:{},notes:''},entryLocked=locked||!source||!fields||loading||loadError;
  if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
- return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
+ return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{!draftId&&!revisionInvoice&&!shippingChargeId&&<PersonalDocumentDrafts key={orgId+':'+buyerOrgId} controller={personalDraft} orgId={orgId} kind="GENERAL_INVOICE" scope={String(buyerOrgId||'')} languageCode={languageCode} disabled={saving||uncertain||loading||loadError||selectingMaterial} onBusy={setPersonalDraftBusy} value={{fields,lines,currency,entryDate,clientKey:clientKey.current}} onSaved={()=>setDirty(false)} onRestore={value=>{setFields(value.fields);setLines(value.lines);setCurrency(value.currency);setEntryDate(value.entryDate);clientKey.current=value.clientKey;setDirty(false);}}/>}{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={personalDraftBusy||(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
   <ChangeApprovalDialog ref={invoiceApproval} orgId={orgId} languageCode={languageCode}/>
   <MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
   <DocumentEntryCard><Stack spacing={0} sx={{minWidth:0}}>

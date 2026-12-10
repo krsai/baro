@@ -1,3 +1,4 @@
+import PersonalDocumentDrafts from '../../components/PersonalDocumentDrafts';
 import ExpenseEntryTable from '../../components/ExpenseEntryTable';
 import {uploadDeferredEvidence} from '../../utils/deferredEvidence.mjs';
 import DocumentEntryCard from '../../components/DocumentEntryCard';
@@ -66,6 +67,7 @@ const newDocument = () => { const date = today(); return { evidenceFiles:[], ori
 const documentSnapshot = form => JSON.stringify({evidenceFiles:form.evidenceFiles,managementNumber:form.managementNumber,scheduledPaymentDate:form.scheduledPaymentDate,remark:form.remark,approverEmployeeIds:form.approverEmployeeIds,approvalSelection:form.approvalSelection,requestDate:form.requestDate,partnerOrgId:form.partnerOrgId,payeeEmployeeId:form.payeeEmployeeId,items:form.items.map(expenseLinePayload)});
 
 export default function TransactionRequestEntry() {
+  const personalDraft=useRef(null),[personalDraftBusy,setPersonalDraftBusy]=useState(false);
   const { sourceKind, sourceId } = useParams();
   const location=useLocation(),shippingChargeId=new URLSearchParams(location.search).get('shippingChargeId'),shippingSource=useRef(null);
   const { active: isTabActive } = useRequestScopeContext();
@@ -129,7 +131,7 @@ export default function TransactionRequestEntry() {
       .catch(() => { if (alive) setLoadError(true); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [activeOrgId, reload,editing,editorPath,canReadOrders,shippingChargeId]);
-  const update = patch => {setValidation('');setForm(current => ({ ...current, ...patch }));};
+  const update = patch => {if(personalDraftBusy)return;setValidation('');setForm(current => ({ ...current, ...patch }));};
   const changeLine = useCallback((key, patch) => {setValidation('');setForm(current => ({ ...current,
     items: current.items.map(line => line.key === key ? { ...line, ...patch } : line) }));}, []);
   const lineStatus = useCallback((key, valid) => setStatuses(current => current[key] === valid ? current : { ...current, [key]: valid }), []);
@@ -159,7 +161,7 @@ export default function TransactionRequestEntry() {
   },[partner?.id,activeOrgId,bankReload]);
   const bankAccounts = payeeBanks.entityId === partner?.id ? payeeBanks.accounts : [];
   const hasPayeeBank = bankAccounts.length>0;
-  const disabled = loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
+  const disabled = personalDraftBusy || loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
   const remarkValid=Boolean(form.remark?.trim())&&(form.remark||'').length<=500;
   const evidenceOnly=editing&&expenseEvidenceOnlyChange(documentSnapshot(form),initialSnapshot);
   const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[],true);
@@ -234,6 +236,7 @@ export default function TransactionRequestEntry() {
       if(editing){const request=await changeRef.current.prepare({menu:'EXPENSE',operation:'UPDATE',sourceKind,sourceId,revision:form.revision,version:form.version,payload:body});if(!request){setSubmission(null);return;}}else await requestJSON(`${editorPath}${buildQueryString({orgId:activeOrgId})}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       emitWorkspaceDataChanged({ orgId: activeOrgId, topics: ['expense-approvals',WORKSPACE_DATA_TOPICS.ORDERS, WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD], source: 'transaction-request' });
       if (organizationRef.current !== activeOrgId || !mountedRef.current) return;
+      await personalDraft.current?.clear().catch(()=>{});
       setInitialSnapshot(documentSnapshot({...form,evidenceFiles:body.evidenceFiles,approvalSelection:selection})); showNotification(editing?(changeApprovalText[languageCode]||changeApprovalText.en).submitted:labels.saved, 'success');
       if (isTabActiveRef.current) navigateToPath('/outsourcing-record', {label:labels.document,closeTabId:formPath,skipUnsavedChangesCheck:true});
     } catch (failure) {
@@ -265,8 +268,8 @@ export default function TransactionRequestEntry() {
   };
   return <AppPageContainer keyboardEntry
     title={(editing ? EDIT_TITLES : ENTRY_TITLES)[languageCode] || ENTRY_TITLES.en}
-    titleActions={<PageActions secondary={<Button disabled={saving} onClick={close}>{labels.cancel}</Button>}
-      primary={<SaveButton loading={saving} disabled={attachmentBusy || loading || loadError || form.readOnly || !form.evidenceFiles?.length || !submission && valid && editing && !dirty} onClick={save}>
+    titleActions={<PageActions secondary={<>{!editing&&!shippingChargeId&&<PersonalDocumentDrafts key={activeOrgId} controller={personalDraft} orgId={activeOrgId} kind="EXPENSE" languageCode={languageCode} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)} onBusy={setPersonalDraftBusy} value={form} onSaved={()=>setInitialSnapshot(documentSnapshot(form))} onRestore={value=>{setForm(value);setInitialSnapshot(documentSnapshot(value));}}/>}<Button disabled={saving||personalDraftBusy} onClick={close}>{labels.cancel}</Button></>}
+      primary={<SaveButton loading={saving} disabled={personalDraftBusy || attachmentBusy || loading || loadError || form.readOnly || !form.evidenceFiles?.length || !submission && valid && editing && !dirty} onClick={save}>
         {submission ? labels.retry : getUiMessage('common.save', 'Save', languageCode)}
       </SaveButton>}/>}
   >

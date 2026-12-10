@@ -5783,3 +5783,11 @@ runtime 조회값:
 
 
 - Shipping invoice controls belong to the selected direction and BL. Sales uses the existing GeneralInvoiceEditor approval/issuance flow; expense creation remains separate. chargeDate is the editable invoice date, defaulting to the Vietnam business date. New VAT-enabled lines use company default VAT for matching countries and zero for different countries. Preserve stored legacy lines and issued snapshots.
+
+## 개인 금융 문서 임시 저장
+
+`PersonalDocumentDraft`는 업무 원본이 아닌 개인 편집 상태다. API는 현재 회사 ACTIVE 직원과 기존 업무 권한·이용 범위를 확인하고 모든 조회/변경에서 orgId·employeeId·kind를 제한한다. 클라이언트가 소유자를 지정할 수 없다. 일반/주문 청구서는 현재 선택 대상/주문 scope로 분리하며 공급자/공급받는 자·직접 수정값·clientKey를 보존한다. 실제 발행 시 현재 서버 원본으로 기존 검증을 수행한다.
+
+미완성 필드와 파일 원본을 JSON/base64로 보관하고 NAS 업로드·번호 예약·증빙 게시를 수행하지 않는다. 요청 본문은 8MiB까지이며 초과 시 저장하지 않고 입력을 유지한다. 고정 mutationId/revision 재시도, ID별 트랜잭션 잠금, 직원/회사 복합 FK, 공통 FK 사용 이력 트리거와 삭제 tombstone으로 덮어쓰기·재생성을 방지한다. 정식 처리 성공 후 선택한 개인 초안만 정리하며 기존 clientKey를 유지한다. 정리 실패나 다른 탭에서 수정된 초안은 임의로 삭제하지 않는다.
+
+공통 `PersonalDocumentDrafts`가 저장·목록·확인·이어 작성·삭제와 `RecordInteractionScope`/`RecordRow`를 소유한다. 기존 수정·발행 snapshot·DN/CN 공유 초안은 재작성하지 않는다. 검증 진입점은 `npm run test:personal-document-drafts`다.

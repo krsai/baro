@@ -1061,6 +1061,22 @@ model EntitySchemaMigration {
   appliedAt DateTime @default(now())
 }
 
+// Company and employee foreign keys are enforced by the versioned SQL migration.
+model PersonalDocumentDraft {
+ id String @id
+ orgId Int
+ employeeId Int
+ kind String
+ scope String
+ content Json
+ revision Int @default(1)
+ mutationId String
+ deletedAt DateTime? @db.Timestamp(3)
+ createdAt DateTime @default(now()) @db.Timestamp(3)
+ updatedAt DateTime @default(now()) @db.Timestamp(3)
+ @@index([orgId,employeeId,kind,scope,updatedAt],map:"PersonalDocumentDraft_owner")
+}
+
 model SystemSetting {
   key                 String    @id
   value               Json
