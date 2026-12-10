@@ -104,7 +104,7 @@ async function loadOutstanding(tx:any,orgId:number,asOf:string):Promise<any>{
   tx.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,balanceDate:{lte:asOf}},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1},party:{select:{name:true}},employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}}),
  ]);
  const approved=(await attachExpenseApprovalStates(tx,orgId,requests)).filter((row:any)=>row.approval.approved);
- const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{isProvisional:false,payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lte:asOf.slice(0,7)}}},include:{document:true,employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}});
+ const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lte:asOf.slice(0,7)}}},include:{document:true,employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}});
  const schedules=await tx.expensePaymentSchedule.findMany({where:{orgId,active:true,requestId:{in:approved.map((row:any)=>row.id)}}});
  return {...outstandingReport(invoices,approved,allocations,openings,payroll),cashPlan:cashPlanRows(invoices,approved,allocations,openings,payroll,schedules)};
 }

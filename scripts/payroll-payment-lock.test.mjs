@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {loadSourceBindings} from './helpers/source-bindings.mjs';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
+const require=createRequire(import.meta.url);
+const {ensurePayrollPayables,searchPayrollEvidence}=require('../backend/dist/services/payrollPayables');
+const {runWithRequestActor}=require('../backend/dist/requestActor');
+const paymentLock=require('../backend/dist/services/payrollPaymentLock');
+function services(db){return loadSourceBindings('backend/src/payroll/payroll.service.ts',['payrollTransaction','prisma','assertPayrollMonth','unlockPayrollSnapshot','lockPayrollSnapshot','getPayrollPaymentSource'],{applicationPrisma:db,AsyncLocalStorage,normalizePayrollSnapshotEmployee:require('../backend/dist/payroll/payroll.service').normalizePayrollSnapshotEmployee,...require('../backend/dist/utils/editRevision'),...require('../backend/dist/utils/common'),...require('../backend/dist/utils/http'),...require('../backend/dist/services/payrollPayables'),...paymentLock,getPayrollMonthReadiness:async()=>({invalidPayrollAttendance:[],needsRecalculation:false})});}
+
+test('every employee payment, regardless of amount, locks payroll; only verified owner reopens without touching cash or the frozen source',async()=>{
+ const f=await changeApprovalFixture({registration:true});try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,ownerEmail=paymentLock.PAYROLL_UNLOCK_OWNER;
+  const owner=await db.employee.update({where:{id:s.people.admin.id},data:{email:ownerEmail}});
+  await db.systemUser.create({data:{email:ownerEmail,systemRole:'SYSTEM_ADMIN'}});
+  await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
+  const factory=await db.factory.create({data:{orgId:org,name:'Salary factory'}});
+  const original=[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100},{workerId:s.people.senior.id,currencyCode:'USD',netSalary:80}];
+  const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month:'2026-10',data:original,isProvisional:true,lockedAt:new Date(),lockedBy:ownerEmail}});
+  await db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,owner.id));
+  const evidence=await searchPayrollEvidence(db,org,{currencyCode:'USD',search:'2026-10'});
+  assert.equal(evidence.documents.length,2,'a calculation is payable without manually locking it');
+  const items=await db.payrollPayableItem.findMany({where:{orgId:org,voidedAt:null},include:{document:true}});
+  const pay=async(employeeId,amount)=>{
+   const item=items.find(item=>item.employeeId===employeeId);
+   return postDocumentLedgerEntry(db,s,org,owner.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-10',direction:'OUT',amount,accountingCodeId:s.code.id,evidenceType:'PAYROLL',payrollItemId:item.id,counterparty:{kind:'EMPLOYEE',id:employeeId},remark:'Actual salary payout'});
+  };
+  const first=await pay(s.people.junior.id,'40');
+  assert.equal((await db.payrollSnapshot.findUnique({where:{id:snapshot.id}})).isProvisional,true,'one paid employee cannot lock everyone');
+  await pay(s.people.junior.id,'10');
+  assert.equal((await db.payrollSnapshot.findUnique({where:{id:snapshot.id}})).isProvisional,true,'split payments count the employee once');
+  await pay(s.people.senior.id,'60');
+  let current=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});
+  assert.equal(current.isProvisional,false,'both employees have payments even though neither amount matches payroll');
+  const cashBefore=await db.bankLedgerEntry.findMany({orderBy:{id:'asc'}}),itemsBefore=await db.payrollPayableItem.findMany({orderBy:{id:'asc'}});
+  const api=services(db);
+  await assert.rejects(runWithRequestActor(s.people.junior.email,()=>api.unlockPayrollSnapshot(org,'2026-10',factory.id,s.people.junior.id)),/PAYROLL_UNLOCK_OWNER_ONLY/);
+  await assert.rejects(runWithRequestActor(ownerEmail,()=>api.unlockPayrollSnapshot(org,'2026-10',factory.id,s.people.junior.id)),/PAYROLL_UNLOCK_OWNER_ONLY/,'a verified owner token cannot stand in for another company actor');
+  await assert.rejects(db.payrollSnapshot.update({where:{id:snapshot.id},data:{isProvisional:true,revision:{increment:1},updatedByEmployeeId:s.people.junior.id}}),/PAYROLL_UNLOCK_OWNER_ONLY/);
+  await runWithRequestActor(ownerEmail,()=>api.unlockPayrollSnapshot(org,'2026-10',factory.id,owner.id));
+  current=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});assert.equal(current.isProvisional,true);
+  const revised=original.map(person=>({...person,netSalary:person.netSalary+25}));
+  await db.payrollSnapshot.update({where:{id:snapshot.id},data:{data:revised,revision:{increment:1},updatedByEmployeeId:owner.id}});
+  current=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});
+  await db.$transaction(tx=>ensurePayrollPayables(tx,current,owner.id));
+  assert.deepEqual(await db.bankLedgerEntry.findMany({orderBy:{id:'asc'}}),cashBefore);
+  assert.deepEqual(await db.payrollPayableItem.findMany({orderBy:{id:'asc'}}),itemsBefore,'paid AP items keep their original amounts and generation');
+  const [basis]=await db.$queryRaw`SELECT data FROM "PayrollPaymentBasis" WHERE "documentId"=${items[0].documentId} AND revision=0`;
+  assert.deepEqual(basis.data,original);
+  const [source]=await db.$queryRaw`SELECT * FROM baro_payroll_payment_snapshot(${items[0].documentId}::text,0)`;
+  assert.deepEqual(source.data,original);assert.equal(source.isProvisional,false);
+  const frozen=await api.getPayrollPaymentSource(org,'2026-10',factory.id,items[0].documentId,0);
+  assert.equal(frozen.sourceReadOnly,true);assert.deepEqual(frozen.employees.map(e=>e.netSalary),original.map(e=>e.netSalary));
+  await assert.rejects(api.getPayrollPaymentSource(org+999,'2026-10',factory.id,items[0].documentId,0),/PAYROLL_PAYABLE_SOURCE_CHANGED/);
+  await assert.rejects(api.getPayrollPaymentSource(org,'2026-09',factory.id,items[0].documentId,0),/PAYROLL_PAYABLE_SOURCE_CHANGED/);
+  await assert.rejects(db.$executeRaw`UPDATE "PayrollPaymentBasis" SET data='[]'::jsonb WHERE "documentId"=${items[0].documentId}`,/PAYROLL_HISTORY_IMMUTABLE/);
+  const events=await db.$queryRaw`SELECT action,data FROM "PayrollLockEvent" WHERE "snapshotId"=${snapshot.id} ORDER BY revision`;
+  assert.deepEqual(events.map(event=>event.action),['AUTO_LOCK','UNLOCK']);assert.deepEqual(events[0].data,original);
+  await assert.rejects(db.$executeRaw`DELETE FROM "PayrollLockEvent" WHERE "snapshotId"=${snapshot.id}`,/PAYROLL_HISTORY_IMMUTABLE/);
+  const sql=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261210010000_payroll_payment_lock').sql;
+  await f.pg.exec(sql);await f.pg.exec(sql);
+  assert.deepEqual((await db.$queryRaw`SELECT data FROM "PayrollPaymentBasis" WHERE "documentId"=${items[0].documentId} AND revision=0`)[0].data,original);
+  assert.equal((await db.payrollSnapshot.findUnique({where:{id:snapshot.id}})).isProvisional,true,'migration retries never relock the owner exception');
+  assert.ok(first.id);
+ }finally{await f.close();}
+});

@@ -14,22 +14,25 @@ const {readLedgerEdit}=require('../backend/dist/services/bankLedgerEdit');
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {postLedgerEntryInTransaction}=require('../backend/dist/services/bankLedger');
 const {outstandingReport}=require('../backend/dist/services/accountOverview');
+const {runWithRequestActor}=require('../backend/dist/requestActor');
+const lockPolicy=require('../backend/dist/services/payrollPaymentLock');
 const {ledgerCounterpartyOptions}=require('../backend/dist/services/ledgerCounterparty');
 function payrollServices(db,readiness={invalidPayrollAttendance:[],needsRecalculation:false}){
- return loadSourceBindings('backend/src/payroll/payroll.service.ts',['payrollTransaction','prisma','assertPayrollMonth','lockPayrollSnapshot','unlockPayrollSnapshot'],{applicationPrisma:db,AsyncLocalStorage,...require('../backend/dist/utils/editRevision'),...require('../backend/dist/utils/common'),...require('../backend/dist/utils/http'),...require('../backend/dist/services/payrollPayables'),getPayrollMonthReadiness:async()=>readiness});
+ return loadSourceBindings('backend/src/payroll/payroll.service.ts',['payrollTransaction','prisma','assertPayrollMonth','lockPayrollSnapshot','unlockPayrollSnapshot'],{applicationPrisma:db,AsyncLocalStorage,...require('../backend/dist/utils/editRevision'),...require('../backend/dist/utils/common'),...require('../backend/dist/utils/http'),...require('../backend/dist/services/payrollPayables'),...lockPolicy,getPayrollMonthReadiness:async()=>readiness});
 }
 
-test('payroll AP preserves frozen net pay, numbers and audit; exclusions and approved payments protect unlock',async()=>{
+test('payroll AP preserves frozen net pay, numbers, exclusions and approved payment evidence',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin,scope={orgId:org,actorId:actor.id,actor:actor.email};
+  actor.email=lockPolicy.PAYROLL_UNLOCK_OWNER;scope.actor=actor.email;await db.employee.update({where:{id:actor.id},data:{email:actor.email}});await db.systemUser.create({data:{email:actor.email,systemRole:'SYSTEM_ADMIN'}});
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
   const factory=await db.factory.create({data:{orgId:org,name:'Payroll factory'}});
   const data=[{workerId:s.people.junior.id,currencyCode:'USD',grossSalary:120,deductions:20,netSalary:100},{workerId:s.people.senior.id,currencyCode:'USD',netSalary:60}];
-  let snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month:'2026-10',data,isProvisional:true,lockedAt:new Date(),lockedBy:actor.email}});
+  let snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month:'2026-10',data,isProvisional:false,lockedAt:new Date(),lockedBy:actor.email}});
   assert.equal(await db.payrollPayableDocument.count(),0,'calculation remains a draft');
-  await assert.rejects(db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,actor.id)),/PAYROLL_PAYABLE_NOT_LOCKED/);
-  const services=payrollServices(db),unlock=()=>services.unlockPayrollSnapshot(org,'2026-10',factory.id,actor.id);
-  const lock=async()=>{const result=await services.lockPayrollSnapshot({orgId:org,month:'2026-10',factoryId:factory.id,lockedBy:actor.email,actorId:actor.id});snapshot=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});return result;};
+  await db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,actor.id));
+  const services=payrollServices(db),unlock=()=>runWithRequestActor(actor.email,()=>services.unlockPayrollSnapshot(org,'2026-10',factory.id,actor.id));
+  const lock=async()=>{snapshot=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});const result=await db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,actor.id));return {managementNumber:result.document.managementNumber};};
   const first=await lock(),number=first.managementNumber;
   assert.match(number,/^TEST-PAY-\d{7}$/);
   assert.equal(await db.expenseRequest.count(),0,'salary evidence does not duplicate expenses');
@@ -37,7 +40,7 @@ test('payroll AP preserves frozen net pay, numbers and audit; exclusions and app
   await db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,actor.id));assert.equal(await db.payrollPayableItem.count(),2);
   let item=await db.payrollPayableItem.findFirst({where:{employeeId:s.people.junior.id,voidedAt:null}});assert.equal(String(item.amount),'100');
   const docs=await searchPayrollEvidence(db,org,{currencyCode:'USD',search:number});assert.equal(docs.documents.length,2);
-  await assert.rejects(db.$transaction(tx=>tx.payrollSnapshot.update({where:{id:snapshot.id},data:{isProvisional:true,revision:{increment:1},updatedByEmployeeId:actor.id}})),/PAYROLL_PAYABLE_SOURCE_CHANGED/,'direct unlock cannot leave active AP');
+  await assert.rejects(db.$transaction(tx=>tx.payrollSnapshot.update({where:{id:snapshot.id},data:{isProvisional:true,revision:{increment:1},updatedByEmployeeId:actor.id}})),/PAYROLL_UNLOCK_OWNER_ONLY/,'direct unlock needs the verified owner operation');
   await assert.rejects(db.payrollSnapshot.update({where:{id:snapshot.id},data:{data:[]}}),/PAYROLL_HISTORY_IMMUTABLE/);
   const opening=(await readAccountingOpening(db,org,actor.id,{balanceDate:'2026-11-01'})).documents.find(row=>row.id===item.id);assert.equal(opening.sourceType,'PAYROLL');
   await reconcileLedgerBalances(db,scope,{clientKey:randomUUID(),balanceDate:'2026-11-01',reason:'Already paid before management',accounts:[],openingRows:[{kind:'EXCLUDED',side:'AP',sourceType:'PAYROLL',sourceId:item.id,sourceVersion:item.snapshotRevision,expectedRemaining:'100'}]});
@@ -70,7 +73,7 @@ test('payroll AP preserves frozen net pay, numbers and audit; exclusions and app
   assert.equal((await require('../backend/dist/services/accountingAlerts').listAccountingAlerts(db,org,actor.id,{ledger:true})).rows.some(alert=>alert.kind==='RETIRED_EMPLOYEE'),false);
   assert.equal((await searchPayrollEvidence(db,org,{currencyCode:'USD',search:number})).documents.find(d=>d.id===item.id).remaining,'60.00');
   assert.equal((await readLedgerEdit(db,org,cash.id)).document.remaining,'100.00','edit restores its own allocation only');
-  await assert.rejects(unlock(),/PAYROLL_PAYMENT_LINKED/);
+  await unlock();assert.equal(await db.payrollPayableItem.count({where:{voidedAt:null}}),2,'owner retry preserves linked AP');
   await assert.rejects(db.$transaction(tx=>postLedgerEntryInTransaction(tx,org,actor.email,s.account.id,{...row,clientKey:randomUUID(),amount:'61'})),/LEDGER_EXCEEDS_DOCUMENT/);
   await assert.rejects(db.$transaction(tx=>postLedgerEntryInTransaction(tx,org,actor.email,s.account.id,{...row,clientKey:randomUUID(),counterparty:{kind:'EMPLOYEE',id:s.people.senior.id}})),/PAYROLL_PAYABLE_SOURCE_CHANGED/);
   await db.employee.update({where:{id:item.employeeId},data:{leftAt:new Date('2026-09-20T00:00:00Z')}});
@@ -88,7 +91,7 @@ test('payroll AP preserves frozen net pay, numbers and audit; exclusions and app
   const cancellation=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:cash.id,payload:{},reason:'Wrong salary payout',clientKey:randomUUID()});
   for(const step of cancellation.policy.resolvedStages){await decideChangeApproval(db,org,step.employeeId,cancellation.id,{decision:'APPROVED'});}
   assert.ok((await db.bankLedgerEntry.findUnique({where:{id:cash.id}})).voidedAt);
-  await unlock();assert.equal(await db.payrollPayableItem.count({where:{voidedAt:null}}),0);assert.equal(await db.payrollPayableAllocation.count(),1,'voiding payment preserves its allocation audit');
+  await unlock();assert.equal(await db.payrollPayableItem.count({where:{voidedAt:null}}),2);assert.equal(await db.payrollPayableAllocation.count(),1,'voiding payment preserves its allocation audit');
  }finally{await f.close();}
 });
 
@@ -114,7 +117,7 @@ test('locking rolls back when salary code is missing, and respects active employ
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin,factory=await db.factory.create({data:{orgId:org,name:'Lock rollback'}});
   const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month:'2026-10',data:[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:30}],isProvisional:true,lockedAt:new Date(),lockedBy:actor.email}});
-  const services=payrollServices(db),lock=()=>services.lockPayrollSnapshot({orgId:org,month:'2026-10',factoryId:factory.id,lockedBy:actor.email,actorId:actor.id});
+  const services=payrollServices(db),lock=()=>db.$transaction(async tx=>{await require('../backend/dist/services/payrollPayables').requirePayrollActor(tx,org,actor.id);return ensurePayrollPayables(tx,snapshot,actor.id);});
   await assert.rejects(services.lockPayrollSnapshot({orgId:org,month:'2026-10',factoryId:factory.id,lockedBy:'system',actorId:undefined}),/PAYROLL_PAYABLE_ACCESS_DENIED/);
   await assert.rejects(lock(),/PAYROLL_ACCOUNTING_CODE_REQUIRED/);assert.equal((await db.payrollSnapshot.findUnique({where:{id:snapshot.id}})).isProvisional,true);assert.equal(await db.payrollPayableDocument.count(),0);assert.equal(await db.systemSetting.count({where:{key:{startsWith:'DOCUMENT_NUMBER:'}}}),0);
   await db.systemSetting.create({data:{key:'ROLE_ACCESS_POLICY',value:{SERVICE:{ADMIN:['BANK_LEDGER']}}}});await assert.rejects(lock(),/PAYROLL_PAYABLE_ACCESS_DENIED/);

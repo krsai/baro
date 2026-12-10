@@ -1,0 +1,5 @@
+export const payrollPaymentLockText={
+ ko:{automatic:'급여 대상 직원 모두에게 지급되면 금액 일치 여부와 관계없이 자동 잠금됩니다.',ownerOnly:'잠금 해제는 지정된 본인 계정만 가능합니다.',source:'지급 당시 급여 원문',PAYROLL_UNLOCK_OWNER_ONLY:'잠금 해제는 지정된 본인 계정만 가능합니다.',PAYROLL_PAYMENTS_INCOMPLETE:'모든 급여 대상 직원에게 실제 지급 기록이 있어야 잠글 수 있습니다.'},
+ en:{automatic:'Locks automatically after every payroll recipient has a payment, regardless of amount differences.',ownerOnly:'Only the designated owner account can unlock payroll.',source:'Payroll payment source',PAYROLL_UNLOCK_OWNER_ONLY:'Only the designated owner account can unlock payroll.',PAYROLL_PAYMENTS_INCOMPLETE:'Every payroll recipient needs an actual payment before locking.'},
+ vi:{automatic:'Tự động khóa sau khi mọi nhân viên thuộc kỳ lương có khoản chi trả, không phụ thuộc chênh lệch số tiền.',ownerOnly:'Chỉ tài khoản chủ sở hữu được chỉ định mới được mở khóa.',source:'Bản lương gốc khi chi trả',PAYROLL_UNLOCK_OWNER_ONLY:'Chỉ tài khoản chủ sở hữu được chỉ định mới được mở khóa.',PAYROLL_PAYMENTS_INCOMPLETE:'Mọi nhân viên thuộc kỳ lương phải có khoản chi trả thực tế trước khi khóa.'}
+};

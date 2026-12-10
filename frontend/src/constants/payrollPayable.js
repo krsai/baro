@@ -1,3 +1,4 @@
+import {payrollPaymentLockText} from './payrollPaymentLock.js';
 import {documentNumberError} from './documentNumber.js';
 import {payrollManagementText} from './payrollManagement.js';
 const ko={PAYROLL:'확정 급여',importPayroll:'과거 확정 급여 가져오기',importHint:'기준일 이전의 잠긴 급여만 직원별 AP에 추가합니다. 급여액·계좌 잔액은 바뀌지 않습니다.',importDone:'확정 급여 {count}건을 가져왔습니다.',PAYROLL_MANAGEMENT_EXCLUDED:'기초 잔액의 관리 제외 처리를 취소한 뒤 잠금을 해제하세요.',PAYROLL_PAYMENT_LINKED:'연결된 급여 지급 거래를 정상 취소한 뒤 잠금을 해제하세요.',PAYROLL_ACCOUNTING_CODE_REQUIRED:'급여 회계 코드 SALE를 먼저 등록하세요.',PAYROLL_PAYABLE_INVALID_SOURCE:'확정 급여의 직원·통화·실지급액을 확인하세요.',PAYROLL_PAYABLE_SOURCE_CHANGED:'급여 확정 상태가 바뀌었습니다. 다시 조회해 선택하세요.',PAYROLL_PAYABLE_HISTORY_EXISTS:'AP 확정 이력이 있는 급여는 삭제할 수 없습니다.',PAYROLL_PAYABLE_ACCESS_DENIED:'현재 회사의 급여 관리 권한이 필요합니다.',REQUESTED:'잠금 해제 또는 재계산 요청',CALCULATION_ERROR:'급여 계산 조건 오류',SALARY_BASIS_CHANGED:'직원 또는 급여 기준 변경',WORK_CHANGED:'작업 기록 변경',RATE_CHANGED:'월력 기준 생산수당 단가 불일치',AMOUNT_CHANGED:'계산 금액 불일치',ATTENDANCE_CHANGED:'근태 기록 변경'};
@@ -7,3 +8,5 @@ export const payrollPayableText={ko,en,vi};
 export const payrollPayableMessage=(language,code)=>documentNumberError(code,language)||payrollPayableText[language]?.[code]||en[code];
 
 for (const language of ['ko','en','vi']) Object.assign(payrollPayableText[language], Object.fromEntries(Object.entries(payrollManagementText[language]).filter(([key]) => key.startsWith('PAYROLL_'))));
+
+for(const language of ['ko','en','vi'])Object.assign(payrollPayableText[language],payrollPaymentLockText[language]);

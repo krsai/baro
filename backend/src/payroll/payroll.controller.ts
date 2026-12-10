@@ -1,4 +1,5 @@
 import {setPayrollManagement} from '../services/payrollManagement';
+import {canUnlockPayroll} from '../services/payrollPaymentLock';
 import {companyBusinessTimeZone} from '../services/serviceCompany';
 import { type Request, type Response } from "express";
 import { requireOrgRole } from "../middleware/access";
@@ -6,6 +7,7 @@ import { resolveOptionalString } from "../utils/common";
 import {
   deletePayrollSnapshot,
   getPayrollByMonth,
+  getPayrollPaymentSource,
   getPayrollMonthReadiness,
   getPayrollSettings,
   listPayrollSnapshots,
@@ -95,7 +97,7 @@ export const listPayrollSnapshotsController = async (req: Request, res: Response
   const { organization } = accessContext;
 
   const snapshots = await listPayrollSnapshots(organization.id);
-  return res.json(snapshots);
+  return res.json(snapshots.map(snapshot=>({...snapshot,canUnlockPayroll:canUnlockPayroll(accessContext.requesterEmail)})));
 };
 
 export const getPayrollController = async (req: Request, res: Response) => {
@@ -103,13 +105,13 @@ export const getPayrollController = async (req: Request, res: Response) => {
   if (!accessContext) return;
   const { organization } = accessContext;
 
-  const payroll = await getPayrollByMonth(
+  const payroll = req.query.basisDocumentId?await getPayrollPaymentSource(organization.id,String(req.query.month||''),Number(req.query.factoryId),String(req.query.basisDocumentId),Number(req.query.basisRevision)):await getPayrollByMonth(
     organization.id,
     String(req.query.month || ""),
     Number(req.query.factoryId),
     {timeZone:companyBusinessTimeZone(organization)}
   );
-  return res.json({...payroll,canManagePayables:Boolean(accessContext.employee?.status==='ACTIVE'&&accessContext.employee?.orgRole==='ADMIN')});
+  return res.json({...payroll,canUnlockPayroll:!('sourceReadOnly' in payroll)&&canUnlockPayroll(accessContext.requesterEmail),canManagePayables:!('sourceReadOnly' in payroll)&&Boolean(accessContext.employee?.status==='ACTIVE'&&accessContext.employee?.orgRole==='ADMIN')});
 };
 
 export const getPayrollReadinessController = async (req: Request, res: Response) => {
@@ -132,6 +134,7 @@ export const savePayrollSnapshotController = async (req: Request, res: Response)
   assertManagedDate(req.query.month ?? req.body?.month ?? req.params.month,period.startDate,true);
 
   const snapshot = await savePayrollSnapshot({
+    actorId:accessContext.employee!.id,
     orgId: accessContext.organization.id,
     month: String(req.body?.month || ""),
     factoryId: Number(req.body?.factoryId),
@@ -167,6 +170,7 @@ export const updatePayrollEmployeeRatesController = async (req: Request, res: Re
   const period = await loadManagementPeriod(prisma,accessContext.organization.id,Number(req.query.factoryId ?? req.body?.factoryId) || null);
   assertManagedDate(req.query.month ?? req.body?.month ?? req.params.month,period.startDate,true);
   const result = await updatePayrollEmployeeRates({
+    actorId:accessContext.employee!.id,
     orgId: accessContext.organization.id,
     month: String(req.params.month || ""),
     factoryId: Number(req.body?.factoryId),

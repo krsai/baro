@@ -12,7 +12,7 @@ const port=43190,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','-
 let browser;
 try{
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/payroll-pending-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
-  browser=await chromium.launch({executablePath,headless:true});const page=await browser.newPage(),errors=[];let mutations=0,lockedMode=false,readinessReads=0;
+  browser=await chromium.launch({executablePath,headless:true});const page=await browser.newPage(),errors=[];let mutations=0,lockedMode=false,readinessReads=0,ownerMode=true,paidMode=true;
   page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeProfile:{}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:new URLSearchParams(location.search).get("lang")||"ko"});'}));
@@ -22,7 +22,7 @@ try{
   await page.route('**/payroll/**',route=>{
     const url=new URL(route.request().url());if(!url.pathname.startsWith('/payroll/'))return route.fallback();if(route.request().method()==='OPTIONS')return route.fulfill({headers,status:204});
     if(route.request().method()!=='GET'){mutations++;return route.fulfill({headers,status:409,json:{error:'PAYROLL_MANAGEMENT_EXCLUDED'}});}
-    if(url.pathname.endsWith('/snapshots'))return route.fulfill({headers,json:[{month:'2026-07',factoryId:1,data:[],isProvisional:!lockedMode,payableDocument:{managementNumber:'PAY-2026-000001'}}]});
+    if(url.pathname.endsWith('/snapshots'))return route.fulfill({headers,json:[{month:'2026-07',factoryId:1,data:[],isProvisional:!lockedMode,canUnlockPayroll:ownerMode,paymentComplete:paidMode,payableDocument:{managementNumber:'PAY-2026-000001'}}]});
     if(url.pathname.endsWith('/calendar'))return route.fulfill({headers,json:{latestCompletedMonthKey:'2026-09',availableMonthKeys:['2026-10','2026-09','2026-08','2026-07','2024-09'],factories:[{id:1,name:'Factory',managementStartDateKey:'2024-01-01'}]}});
     if(url.pathname.endsWith('/readiness'))readinessReads++;
     if(url.searchParams.get('month')==='2026-09')return route.fulfill({headers,json:{ready:false,completedMonth:true,hasAttendanceData:false,hasWorkData:true,hasCoverageGaps:true,attendanceRecordedCount:0,attendanceRequiredCount:26,groups:[{workRecordedDayCount:20,expectedWorkingDayCount:26}]}});
@@ -31,7 +31,20 @@ try{
   await page.route('**/src/components/DateRangeSelector.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export default function Range({startValue,endValue,onStartChange,onEndChange}){return window.testReact.createElement('div',null,...[['Start date',startValue,onStartChange],['End date',endValue,onEndChange]].map(([label,value,change])=>window.testReact.createElement('input',{key:label,type:'date','aria-label':label,value:value?.format?.('YYYY-MM-DD')||'',onChange:e=>{const v=e.target.value;change({isValid:()=>true,format:()=>v})}})))}` }));
   await page.goto(`http://127.0.0.1:${port}/payroll-pending-acceptance.html`);
   const august=page.locator('tbody tr').filter({hasText:'2026-08'});await august.waitFor();
-  if(process.argv.includes('--live-only')){
+  if(process.argv.includes('--payment-lock-only')){
+   for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+    await page.setViewportSize({width,height:1000});
+    for(const state of [{owner:false,locked:true,paid:true},{owner:true,locked:false,paid:false},{owner:true,locked:true,paid:true}]){
+     ownerMode=state.owner;lockedMode=state.locked;paidMode=state.paid;
+     await page.goto(`http://127.0.0.1:${port}/payroll-pending-acceptance.html?lang=${lang}`);
+     const row=page.locator('tbody tr').filter({hasText:'2026-07'}),input=row.locator('input').first();await input.waitFor();
+     assert.equal(await input.isDisabled(),!state.owner||(!state.locked&&!state.paid));
+     assert.equal(await input.isChecked(),state.locked);
+    }
+   }
+   assert.equal(mutations,0);assert.deepEqual(errors,[]);
+   console.log('Payroll payment lock controls enforce owner and all-paid capabilities in ko/en/vi desktop/mobile.');
+  }else if(process.argv.includes('--live-only')){
    const before=readinessReads;
    const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/payroll/readiness');
    await page.evaluate(async()=>{

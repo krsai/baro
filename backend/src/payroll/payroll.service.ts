@@ -11,6 +11,8 @@ import { prisma as applicationPrisma } from "../db";
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {retryEditTransaction} from '../utils/editRevision';
 import {requirePayrollActor,ensurePayrollPayables,voidPayrollPayables} from '../services/payrollPayables';
+import {requirePayrollUnlockOwner,payrollHasPayments,payrollPaymentBasis} from '../services/payrollPaymentLock';
+import {getCurrentRequestActorEmployeeId} from '../requestActor';
 const payrollTransaction = new AsyncLocalStorage<any>();
 const prisma: typeof applicationPrisma = new Proxy(applicationPrisma, {get(target,key){const source=payrollTransaction.getStore()||target;const value=Reflect.get(source,key);return typeof value==='function'?value.bind(source):value;}});
 import {
@@ -886,11 +888,20 @@ export const listPayrollSnapshots = async (orgId: number) => {
       payableDocument:{select:{managementNumber:true}},
     },
   });
+  const paymentStates=await prisma.$queryRaw<any[]>`SELECT id,baro_payroll_all_paid(id) AS complete FROM "PayrollSnapshot" WHERE "orgId"=${orgId}`;
   return snapshots.map((snapshot) => ({
     ...snapshot,
+    paymentComplete:paymentStates.find(row=>row.id===snapshot.id)?.complete===true,
     data: ensureArray(snapshot.data).map(normalizePayrollSnapshotEmployee),
   }));
 };
+
+export const getPayrollPaymentSource=async(orgId:number,month:string,factoryId:number,documentId:string,revision:number)=>{
+ if(typeof documentId!=='string'||documentId.length>100||!Number.isSafeInteger(revision)||revision<0)throw createHttpError(400,'PAYROLL_PAYABLE_SOURCE_CHANGED');
+ const [source]=await prisma.$queryRaw<any[]>`SELECT * FROM baro_payroll_payment_snapshot(${documentId}::text,${revision}::integer) WHERE "orgId"=${orgId} AND month=${month} AND "factoryId"=${factoryId}`;
+ if(!source)throw createHttpError(404,'PAYROLL_PAYABLE_SOURCE_CHANGED');
+ return {snapshotExists:true,snapshotId:source.id,snapshotRevision:revision,month,factoryId,monthReady:true,isProvisional:false,sourceReadOnly:true,lockedAt:source.lockedAt,lockedBy:source.lockedBy,employees:ensureArray(source.data).map(normalizePayrollSnapshotEmployee)};
+}
 
 export const getPayrollSettings = async (orgId: number, monthInput?: unknown, timeZone=process.env.BUSINESS_TIME_ZONE||"Asia/Seoul") => {
   const month = String(monthInput || resolveCurrentPayrollMonthKey({ timeZone }));
@@ -991,6 +1002,7 @@ export const getPayrollByMonth = async (
         where: { orgId_month_factoryId: { orgId, month, factoryId } },
       });
   if (snapshot) {
+    const [paymentState]=await prisma.$queryRaw<any[]>`SELECT baro_payroll_all_paid(${snapshot.id}::integer) AS complete`;
     return {
       locked: false,
       snapshotExists: true,
@@ -1003,6 +1015,8 @@ export const getPayrollByMonth = async (
       lockedAt: snapshot.lockedAt,
       lockedBy: snapshot.lockedBy,
       isProvisional: snapshot.isProvisional,
+      paymentBasis:await payrollPaymentBasis(prisma,orgId,snapshot.id),
+      paymentComplete:paymentState?.complete===true,
       month,
       factoryId,
       employees: ensureArray(snapshot.data).map(normalizePayrollSnapshotEmployee),
@@ -1311,6 +1325,7 @@ const savePayrollSnapshotInTransaction = async ({
   month: monthInput,
   factoryId: factoryIdInput,
   savedBy,
+  actorId:providedActorId,
   employees: _employees,
   timeZone=process.env.BUSINESS_TIME_ZONE||"Asia/Seoul",
 }: {
@@ -1318,6 +1333,7 @@ const savePayrollSnapshotInTransaction = async ({
   month: string;
   factoryId: number;
   savedBy: string;
+  actorId?:number;
   employees?: any;
   timeZone?: string;
 }) => {
@@ -1327,6 +1343,9 @@ const savePayrollSnapshotInTransaction = async ({
   if (factoryId === null) {
     throw createHttpError(400, "factoryId is required");
   }
+  const actorId=providedActorId??getCurrentRequestActorEmployeeId()??0;
+  await requirePayrollActor(prisma,orgId,actorId);
+  await prisma.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   const currentMonth = resolveCurrentPayrollMonthKey({ timeZone });
   if (month >= currentMonth) {
     throw createHttpError(409, "production allowance can only be calculated through the previous month");
@@ -1384,7 +1403,7 @@ const savePayrollSnapshotInTransaction = async ({
 
   if (!existingSnapshot) {
     try {
-      return await prisma.payrollSnapshot.create({ data: {
+      const created=await prisma.payrollSnapshot.create({ data: {
         orgId,
         month,
         factoryId,
@@ -1392,8 +1411,12 @@ const savePayrollSnapshotInTransaction = async ({
         lockedAt: savedAt,
         lockedBy: savedByText,
         isProvisional: true,
+        createdByEmployeeId:actorId,
+        updatedByEmployeeId:actorId,
         recalculationRequested: false,
       } });
+      await ensurePayrollPayables(prisma,created,actorId);
+      return created;
     } catch (error: any) {
       if (error?.code === "P2002") throw createHttpError(409, "payroll was created by another request");
       throw error;
@@ -1408,10 +1431,13 @@ const savePayrollSnapshotInTransaction = async ({
       isProvisional: true,
       recalculationRequested: false,
       revision: { increment: 1 },
+      updatedByEmployeeId:actorId,
     },
   });
   if (updated.count !== 1) throw createHttpError(409, "payroll was locked or changed while recalculating");
-  return prisma.payrollSnapshot.findUniqueOrThrow({ where: { id: existingSnapshot.id } });
+  const saved=await prisma.payrollSnapshot.findUniqueOrThrow({ where: { id: existingSnapshot.id } });
+  await ensurePayrollPayables(prisma,saved,actorId);
+  return saved;
 };
 
 const applyProductionProcessesToPayrollEmployee = (employee: any, processInput: any[], rateOverridden: boolean) => {
@@ -1456,18 +1482,20 @@ const preserveManualProductionRate = (fresh: any, stored: any) => {
   return applyProductionProcessesToPayrollEmployee(fresh, processes, true);
 };
 
-export const updatePayrollEmployeeRates = async ({
+const updatePayrollEmployeeRatesInTransaction = async ({
   orgId,
   month: monthInput,
   factoryId: factoryIdInput,
   overrides,
   updatedBy,
+  actorId:providedActorId,
 }: {
   orgId: number;
   month: string;
   factoryId: number;
   overrides: unknown;
   updatedBy: string;
+  actorId?:number;
 }) => {
   const month = String(monthInput || "");
   assertPayrollMonth(month);
@@ -1475,6 +1503,9 @@ export const updatePayrollEmployeeRates = async ({
   if (factoryId === null) {
     throw createHttpError(400, "factoryId is required");
   }
+  const actorId=providedActorId??getCurrentRequestActorEmployeeId()??0;
+  await requirePayrollActor(prisma,orgId,actorId);
+  await prisma.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   const snapshot = await prisma.payrollSnapshot.findUnique({
     where: { orgId_month_factoryId: { orgId, month, factoryId } },
   });
@@ -1549,11 +1580,17 @@ export const updatePayrollEmployeeRates = async ({
       lockedAt: new Date(),
       lockedBy: String(updatedBy || "unknown"),
       revision: { increment: 1 },
+      updatedByEmployeeId:actorId,
     },
   });
   if (updated.count !== 1) throw createHttpError(409, "payroll was locked or changed while editing rates");
-  return prisma.payrollSnapshot.findUniqueOrThrow({ where: { id: snapshot.id } });
+  const saved=await prisma.payrollSnapshot.findUniqueOrThrow({ where: { id: snapshot.id } });
+  await ensurePayrollPayables(prisma,saved,actorId);
+  return saved;
 };
+
+export const updatePayrollEmployeeRates = (input:Parameters<typeof updatePayrollEmployeeRatesInTransaction>[0]) =>
+ retryEditTransaction(applicationPrisma,tx=>payrollTransaction.run(tx,()=>updatePayrollEmployeeRatesInTransaction(input)),60000);
 
 export const savePayrollSnapshot = (input:Parameters<typeof savePayrollSnapshotInTransaction>[0]) =>
  retryEditTransaction(applicationPrisma,tx=>payrollTransaction.run(tx,()=>savePayrollSnapshotInTransaction(input)),60000);
@@ -1580,12 +1617,12 @@ export const deletePayrollSnapshot = async (orgId: number, monthInput: string, f
 export const unlockPayrollSnapshot = async (orgId:number,monthInput:string,factoryIdInput:number,actorId:number) => {
  const month=String(monthInput||'');assertPayrollMonth(month);const factoryId=toPositiveIntOrNull(factoryIdInput);if(factoryId===null)throw createHttpError(400,'factoryId is required');
  return retryEditTransaction(applicationPrisma,tx=>payrollTransaction.run(tx,async()=>{
-  await requirePayrollActor(tx,orgId,actorId);
+  const actor=await requirePayrollActor(tx,orgId,actorId);await requirePayrollUnlockOwner(tx,orgId,actor);
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   const existing=await tx.payrollSnapshot.findUnique({where:{orgId_month_factoryId:{orgId,month,factoryId}}});
   if(!existing)throw createHttpError(404,'snapshot not found');
   if(existing.isProvisional)return {ok:true,month,isProvisional:true,snapshotRevision:existing.revision};
-  await voidPayrollPayables(tx,orgId,existing.id,actorId);
+  if(!await payrollHasPayments(tx,orgId,existing.id))await voidPayrollPayables(tx,orgId,existing.id,actorId);
   const result=await tx.payrollSnapshot.updateMany({where:{id:existing.id,isProvisional:false,revision:existing.revision},data:{isProvisional:true,recalculationRequested:true,revision:{increment:1},updatedByEmployeeId:actorId}});
   if(result.count!==1)throw createHttpError(409,'payroll state changed while unlocking');return {ok:true,month,isProvisional:true,snapshotRevision:existing.revision+1};
  }),120000);
@@ -1593,11 +1630,13 @@ export const unlockPayrollSnapshot = async (orgId:number,monthInput:string,facto
 export const lockPayrollSnapshot = async ({orgId,month:monthInput,factoryId:factoryIdInput,lockedBy,actorId,timeZone=process.env.BUSINESS_TIME_ZONE||'Asia/Seoul'}:{orgId:number;month:string;factoryId:number;lockedBy:string;actorId:number;timeZone?:string}) => {
  const month=String(monthInput||'');assertPayrollMonth(month);const factoryId=toPositiveIntOrNull(factoryIdInput);if(factoryId===null)throw createHttpError(400,'factoryId is required');
  return retryEditTransaction(applicationPrisma,tx=>payrollTransaction.run(tx,async()=>{
-  await requirePayrollActor(tx,orgId,actorId);
+  const actor=await requirePayrollActor(tx,orgId,actorId);await requirePayrollUnlockOwner(tx,orgId,actor);
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   let existing=await tx.payrollSnapshot.findUnique({where:{orgId_month_factoryId:{orgId,month,factoryId}}});
   if(!existing)throw createHttpError(404,'calculate production allowance before locking');
   if(existing.isProvisional){
+   const [payment]=await tx.$queryRaw<any[]>`SELECT baro_payroll_all_paid(${existing.id}::integer) AS complete`;
+   if(!payment?.complete)throw createHttpError(409,'PAYROLL_PAYMENTS_INCOMPLETE');
    const readiness=await getPayrollMonthReadiness(orgId,month,factoryId,{timeZone});
    if(readiness.invalidPayrollAttendance.length)throw createHttpError(409,"attendance records must belong to each employee's assigned factory");
    if(readiness.needsRecalculation)throw createHttpError(409,'payroll must be recalculated before locking');

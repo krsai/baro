@@ -6,13 +6,16 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
 import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
+const {runWithRequestActor}=require('../backend/dist/requestActor');
+const lockPolicy=require('../backend/dist/services/payrollPaymentLock');
+const {ensurePayrollPayables}=require('../backend/dist/services/payrollPayables');
 const {setPayrollManagement}=require('../backend/dist/services/payrollManagement');
 const {searchPayrollEvidence,validatePayrollEvidence}=require('../backend/dist/services/payrollPayables');
 const {readAccountingOpening}=require('../backend/dist/services/accountingOpening');
 const {loadAccountOverview}=require('../backend/dist/services/accountOverview');
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 function payrollServices(db){
- return loadSourceBindings('backend/src/payroll/payroll.service.ts',['payrollTransaction','prisma','assertPayrollMonth','lockPayrollSnapshot','unlockPayrollSnapshot'],{applicationPrisma:db,AsyncLocalStorage,...require('../backend/dist/utils/editRevision'),...require('../backend/dist/utils/common'),...require('../backend/dist/utils/http'),...require('../backend/dist/services/payrollPayables'),getPayrollMonthReadiness:async()=>({invalidPayrollAttendance:[],needsRecalculation:false})});
+ return loadSourceBindings('backend/src/payroll/payroll.service.ts',['payrollTransaction','prisma','assertPayrollMonth','lockPayrollSnapshot','unlockPayrollSnapshot'],{applicationPrisma:db,AsyncLocalStorage,...require('../backend/dist/utils/editRevision'),...require('../backend/dist/utils/common'),...require('../backend/dist/utils/http'),...require('../backend/dist/services/payrollPayables'),...lockPolicy,getPayrollMonthReadiness:async()=>({invalidPayrollAttendance:[],needsRecalculation:false})});
 }
 test('monthly exclusion preserves wages, scope and audit; restores AP and evidence; blocks stale and paid sources',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
@@ -22,8 +25,8 @@ test('monthly exclusion preserves wages, scope and audit; restores AP and eviden
   const data=[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100},{workerId:s.people.senior.id,currencyCode:'USD',netSalary:60}];
   const snapshots=[];
   for(const month of ['2026-09','2026-10']){
-   const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month,data,isProvisional:true,lockedAt:new Date(),lockedBy:actor.email}});
-   await services.lockPayrollSnapshot({orgId:org,month,factoryId:factory.id,actorId:actor.id,lockedBy:actor.email});
+   const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month,data,isProvisional:false,lockedAt:new Date(),lockedBy:actor.email}});
+   await db.$transaction(tx=>ensurePayrollPayables(tx,snapshot,actor.id));
    snapshots.push(await db.payrollSnapshot.findUnique({where:{id:snapshot.id}}));
   }
   const before=snapshots[1],input={excluded:true,revision:0,snapshotRevision:before.revision,clientKey:randomUUID()};
@@ -70,21 +73,22 @@ test('monthly exclusion preserves wages, scope and audit; restores AP and eviden
  }finally{await f.close();}
 });
 
-test('exclusion survives unlock and relock without changing wages; factory and actor boundaries apply',async()=>{
+test('exclusion survives owner reopening and calculation preparation; factory and actor boundaries apply',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id,actor=s.people.admin;
+  actor.email=lockPolicy.PAYROLL_UNLOCK_OWNER;await db.employee.update({where:{id:actor.id},data:{email:actor.email}});await db.systemUser.create({data:{email:actor.email,systemRole:'SYSTEM_ADMIN'}});
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
   const factory=await db.factory.create({data:{orgId:org,name:'Monthly exclusion'}}),otherFactory=await db.factory.create({data:{orgId:s.other.id,name:'Other factory'}});
   const data=[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100}],month='2026-10';
-  let snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month,data,isProvisional:true,lockedAt:new Date(),lockedBy:actor.email}});
+  let snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month,data,isProvisional:false,lockedAt:new Date(),lockedBy:actor.email}});
   const services=payrollServices(db),toggle=body=>setPayrollManagement(db,org,actor.id,month,factory.id,body);
   const input={excluded:true,revision:0,snapshotRevision:0,clientKey:randomUUID()};
   await assert.rejects(setPayrollManagement(db,org,actor.id,month,otherFactory.id,input),/FACTORY_NOT_FOUND/);
   await assert.rejects(setPayrollManagement(db,org,actor.id,'2026-09',factory.id,input),/PAYROLL_MANAGEMENT_NOT_SAVED/);
   await toggle(input);
-  const lock=()=>services.lockPayrollSnapshot({orgId:org,month,factoryId:factory.id,actorId:actor.id,lockedBy:actor.email});
+  const lock=async()=>db.$transaction(async tx=>ensurePayrollPayables(tx,await tx.payrollSnapshot.findUnique({where:{id:snapshot.id}}),actor.id));
   await lock();assert.equal((await searchPayrollEvidence(db,org,{currencyCode:'USD',search:month})).documents.length,0);
-  await services.unlockPayrollSnapshot(org,month,factory.id,actor.id);await lock();
+  await runWithRequestActor(actor.email,()=>services.unlockPayrollSnapshot(org,month,factory.id,actor.id));await lock();
   snapshot=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}});
   assert.equal(snapshot.payableManagementExcluded,true);assert.equal(snapshot.managementRevision,1);assert.deepEqual(snapshot.data,data);
   assert.equal(await db.payrollPayableItem.count(),2,'revisions preserve original AP items');

@@ -1,3 +1,4 @@
+import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
 import {TableActionsCell} from '../../../components/TableActions';
 import {documentNumberError} from '../../../constants/documentNumber';
 import Dialog from '../../../components/AppDialog';
@@ -229,13 +230,14 @@ const PayrollEntry = () => {
   const pageDialogs = usePageDialogs();
   const { payrollId } = useParams();
   const [searchParams] = useSearchParams();
-  const { showNotification } = useAppActions();
+  const { showNotification,navigateToPath } = useAppActions();
   const { activeOrgId, activeProfile } = useAuth();
   const { languageCode } = useLanguage();
   const text = TEXT[languageCode] || TEXT.en;
   const pageTitle = languageCode === "ko" ? "급여 계산 상세" : languageCode === "vi" ? "Chi tiết tính lương" : "Payroll Details";
   const month = String(payrollId || "").trim();
   const factoryId = Number(searchParams.get("factoryId")) || null;
+  const basisDocumentId=searchParams.get('basisDocumentId')||undefined,basisRevision=searchParams.get('basisRevision')||undefined;
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState(null);
   const [togglingLock, setTogglingLock] = useState(false);
@@ -250,7 +252,7 @@ const PayrollEntry = () => {
     setLoading(true);
     try {
       const [payload, directory, attributes, calendar] = await Promise.all([
-        requestJSON("/payroll" + buildQueryString({ orgId: activeOrgId, month, factoryId }), { forceRefresh: true }),
+        requestJSON("/payroll" + buildQueryString({ orgId: activeOrgId, month, factoryId,basisDocumentId,basisRevision }), { forceRefresh: true }),
         requestJSON("/employees" + buildQueryString({ orgId: activeOrgId }), {
           forceRefresh: true,
         }),
@@ -278,7 +280,7 @@ const PayrollEntry = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeOrgId, factoryId, month, showNotification, text.fetchError]);
+  }, [activeOrgId, factoryId, month,basisDocumentId,basisRevision, showNotification, text.fetchError]);
 
   useEffect(() => {
     load();
@@ -648,7 +650,7 @@ const PayrollEntry = () => {
     : "";
 
   const handleLockToggle = async () => {
-    if (!data || togglingLock) return;
+    if (!data || togglingLock || !data.canUnlockPayroll || !locked&&!data.paymentComplete) return;
     const lockText = LOCK_TEXT[languageCode] || LOCK_TEXT.en;
     if (locked && !await pageDialogs.confirm(lockText.unlockConfirm)) return;
     setTogglingLock(true);
@@ -685,13 +687,14 @@ const PayrollEntry = () => {
             data ? (
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                 <PayrollTargetSettings key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} initialSearch={month} disabled={!data.canManagePayables || togglingLock} />
-                <Tooltip title={(LOCK_TEXT[languageCode] || LOCK_TEXT.en)[locked ? "lockedHelp" : "unlockedHelp"]}>
+                <Tooltip title={(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en)[locked&&!data.canUnlockPayroll?'ownerOnly':!locked&&!data.paymentComplete?'automatic':locked?'ownerOnly':'automatic']}>
                   <span>
-                    <Button size="small" variant="contained" color="inherit" startIcon={locked ? <LockOutlinedIcon /> : <LockOpenOutlinedIcon />} disabled={togglingLock} onClick={handleLockToggle} sx={getPayrollLockButtonSx(locked)}>
+                    <Button size="small" variant="contained" color="inherit" startIcon={locked ? <LockOutlinedIcon /> : <LockOpenOutlinedIcon />} disabled={togglingLock||!data.canUnlockPayroll||!locked&&!data.paymentComplete} onClick={handleLockToggle} sx={getPayrollLockButtonSx(locked)}>
                       {(LOCK_TEXT[languageCode] || LOCK_TEXT.en)[locked ? "locked" : "unlocked"]}
                     </Button>
                   </span>
                 </Tooltip>
+                {data.paymentBasis&&!data.sourceReadOnly&&<Button size="small" onClick={()=>navigateToPath('/payroll/'+month+buildQueryString({factoryId,basisDocumentId:data.paymentBasis.documentId,basisRevision:data.paymentBasis.revision}))}>{(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en).source}</Button>}
                 {togglingLock ? <CircularProgress size={16} /> : null}
               </Stack>
             ) : null

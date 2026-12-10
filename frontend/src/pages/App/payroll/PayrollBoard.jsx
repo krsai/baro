@@ -1,3 +1,4 @@
+import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {rowActionsText} from '../../../constants/rowActions.js';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -396,7 +397,7 @@ const PayrollBoard = () => {
 
   const handleLockToggle = async (row, checked) => {
     const { month, factory, snapshot } = row;
-    if (!month || !factory?.id) return;
+    if (!month || !factory?.id || !snapshot?.canUnlockPayroll || checked&&!snapshot.paymentComplete) return;
     setPayableError('');
     const mutationKey = `lock:${rowKey(month, factory.id)}`;
     setMutating(mutationKey);
@@ -427,7 +428,7 @@ const PayrollBoard = () => {
   };
 
   const handleUnlock = async (month, factory, snapshot) => {
-    if (!snapshot || snapshot.isProvisional) return;
+    if (!snapshot || snapshot.isProvisional || !snapshot.canUnlockPayroll) return;
     if (!await pageDialogs.confirm(resolveText(languageCode, 'unlockConfirm', { month }))) return;
     setMutating(`lock:${rowKey(month, factory.id)}`);
     try {
@@ -555,13 +556,13 @@ const PayrollBoard = () => {
                           <TableCell align="right" sx={{ color: snapshot ? 'text.primary' : 'text.secondary', fontWeight: 700 }}>{snapshot ? totalPayroll || '-' : payrollSummaryText.pending}</TableCell>
 
                           <TableCell align="center">
-                            <LockToggleSwitch
+                            <Tooltip title={(payrollPaymentLockText[languageCode]||payrollPaymentLockText.en)[snapshot?.isProvisional?'automatic':'ownerOnly']}><span><LockToggleSwitch
                               checked={Boolean(snapshot && !snapshot.isProvisional)}
-                              disabled={!snapshot || Boolean(mutating) || calculating}
+                              disabled={!snapshot || !snapshot.canUnlockPayroll || snapshot.isProvisional&&!snapshot.paymentComplete || Boolean(mutating) || calculating}
                               stopPropagation
                               onChange={(_event, checked) => handleLockToggle(row, checked)}
                               ariaLabel={`${resolveText(languageCode, 'lock')} ${month} ${factoryLabel}`}
-                            />
+                            /></span></Tooltip>
                           </TableCell>
                         <TableActionsCell languageCode={languageCode}/></RecordRow>
                       );
