@@ -1,5 +1,7 @@
 # 공통 UI 사용 기준
 
+- 모달 폭은 콘텐츠 구조를 따른다. 공통 md는 폼/2단 정보용 최대 1120px, lg는 많은 입력·3단 정보용 최대 1360px, xl은 문서용 최대 1600px다. 단순 검색은 960px, 목록/상세 분할 검색은 1360px를 사용한다. 표·폼·미리보기처럼 내용이 많은 창을 compact 테마라는 이유로 작은 폭에 가두지 않는다. xs/sm 확인창·단일 입력창·날짜 선택창은 유지하며 화면 폭을 넘기지 않는다. 작은 화면은 기존 세로 배치와 내부 스크롤을 유지하고 글자나 입력 높이를 축소하지 않는다. 폭 수치는 ui.dialog 한곳에서 관리하며 페이지 반응형 breakpoint는 변경하지 않는다. 회귀는 dialog-width-browser.test.mjs다.
+
 - 자재 품목의 수정은 `RecordOpenButton actionIcon="edit"`와 기존 행 열기 정책을 사용한다. 기존 품목의 `MaterialVariantForm`은 해당 행 바로 아래에 표시하며 신규 등록 폼만 목록 위에 표시한다. 단일 클릭 선택·더블클릭/Enter 열기와 내장 버튼의 중복 열기 방지를 유지한다.
 
 - 고정 작업 열의 배경은 공통 `tableLayout.js`에서 현재 테마의 `--color-background-dark`(머리글), `--color-surface`(본문), `--color-table-hover`와 실제 선택 행 배경을 읽는다. 개별 화면에서 `background.paper`나 흰색으로 작업 열을 덮어써 표 머리글·hover·선택 색상을 분리하지 않는다.

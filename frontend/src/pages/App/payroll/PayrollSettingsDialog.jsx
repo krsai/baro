@@ -107,7 +107,7 @@ const PayrollSettingsDialog = ({ open, onClose, orgId, languageCode, onSaved, sh
     finally { setSaving(false); }
   };
 
-  return <Container {...(embedded?{}:{open,onClose:saving?undefined:onClose,fullWidth:true,maxWidth:'md'})}>
+  return <Container {...(embedded?{}:{open,onClose:saving?undefined:onClose,fullWidth:true,maxWidth:'lg'})}>
     {!embedded&&<DialogTitle>{text.title}</DialogTitle>}
     <DialogContent>
       <Stack spacing={2}>

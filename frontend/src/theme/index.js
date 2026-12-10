@@ -542,6 +542,9 @@ const theme = createTheme(baseTheme, {
     MuiMonthCalendar: { styleOverrides: { button: calendarChoice } },
     MuiYearCalendar: { styleOverrides: { button: calendarChoice } },
     MuiDialog: { defaultProps:{scroll:'paper'}, styleOverrides: {
+      paperWidthMd:{maxWidth:ui.dialog.formWidth},
+      paperWidthLg:{maxWidth:ui.dialog.wideWidth},
+      paperWidthXl:{maxWidth:ui.dialog.documentWidth},
       container:{boxSizing:'border-box',padding:'clamp(12px, 2vw, 24px)'},
       paper:{borderRadius:ui.radius.panel,margin:'0 !important',minWidth:0,minHeight:0,flexShrink:1,maxHeight:'100% !important',display:'flex',flexDirection:'column',overflow:'hidden'},
     } },
