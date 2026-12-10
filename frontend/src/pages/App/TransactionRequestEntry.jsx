@@ -1,5 +1,6 @@
+import ExpenseEntryTable from '../../components/ExpenseEntryTable';
 import {uploadDeferredEvidence} from '../../utils/deferredEvidence.mjs';
-import DocumentEntryCard,{DocumentEntryTable} from '../../components/DocumentEntryCard';
+import DocumentEntryCard from '../../components/DocumentEntryCard';
 import DocumentEntrySummary,{DocumentCurrencyTotal} from '../../components/DocumentEntrySummary';
 import PageActions from '../../components/PageActions';
 import DocumentItemsSection from '../../components/DocumentItemsSection';
@@ -293,16 +294,14 @@ export default function TransactionRequestEntry() {
           dragColumnWidths.current = Array.from(tableContainerRef.current?.querySelector('[data-testid="expense-line"]')?.cells || []).map(cell => cell.getBoundingClientRect().width);
         }} onDragEnd={reorderLines}>
           <Droppable droppableId="expense-items" isDropDisabled={disabled||form.paidCorrectionOnly}>{provided => (
-            <TableContainer ref={tableContainerRef}><DocumentEntryTable data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps} sx={{minWidth:1784}}>
-              <colgroup>{[56,128,220,104,84,116,152,88,136,128,144,132,88,100].map((width,index)=><col key={index} style={width ? {width} : undefined} />)}</colgroup>
-              <TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.unit,labels.price,labels.vat,labels.subtotal,labels.tax,labels.total,(accountingCompactText[languageCode]||accountingCompactText.en).payment,(accountingCompactText[languageCode]||accountingCompactText.en).itemDetails,getRowActionsLabel(languageCode)].map((label,index) => <TableCell key={index} align={index >= 8 && index <= 10 ? 'right' : 'left'}>{label}</TableCell>)}</TableRow></TableHead>
+            <TableContainer ref={tableContainerRef}><ExpenseEntryTable labels={labels} languageCode={languageCode} data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps}>
               {form.items.map((line,index) => <Draggable key={line.key} draggableId={line.key} index={index} disableInteractiveElementBlocking isDragDisabled={disabled||form.paidCorrectionOnly}>{(drag,state) => (
                 <TableBody ref={drag.innerRef} {...drag.draggableProps} style={{...drag.draggableProps.style,...(state.isDragging ? {display:'table',tableLayout:'fixed'} : {})}} sx={{ bgcolor:'background.paper', boxShadow:state.isDragging ? 3 : 'none', ...(state.isDragging ? Object.fromEntries(dragColumnWidths.current.map((width,column)=>['& tr:first-of-type > td:nth-of-type('+(column+1)+')',{width}])) : {}) }}>
                   <ExpenseRequestLine line={line} index={index} {...data} validationAttempt={validationAttempt} dragHandleProps={drag.dragHandleProps} partner={partner} orgId={activeOrgId} labels={labels} languageCode={languageCode} paidCorrectionOnly={form.paidCorrectionOnly} disabled={disabled||form.evidenceCorrectionOnly} onChange={changeLine} onRemove={removeLine} onStatus={lineStatus} onAdd={addLine} onAddProcess={addProcess} canAddProcess={!disabled} />
                 </TableBody>
               )}</Draggable>)}
               {provided.placeholder}
-            </DocumentEntryTable></TableContainer>
+            </ExpenseEntryTable></TableContainer>
           )}</Droppable>
         </DragDropContext></DocumentItemsSection>
         <DocumentEntrySummary data-testid="expense-summary" totalsProps={{'data-testid':'expense-totals'}} totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'subtotal',label:labels.subtotal,value:money(total.subtotal,total.currency)},{key:'vat',label:labels.tax,value:money(total.vatAmount,total.currency)}]} totalLabel={labels.total} total={money(total.amount,total.currency)}/>)}>

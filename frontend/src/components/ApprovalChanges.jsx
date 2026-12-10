@@ -1,3 +1,8 @@
+import {serviceName,TRANSACTION_TEXT} from './OutsourcingServiceDialog';
+import {cashScheduleText} from '../constants/cashSchedule';
+import {materialItemName,materialItemSpec,materialItemText} from '../constants/materialItems';
+import {EXPENSE_REQUEST_TEXT} from '../constants/expenseRequest';
+import {alpha} from '@mui/material/styles';
 import {approvalEvidenceText,approvalLineEvidenceText,approvalExpenseDescription,approvalExpenseHeading,isAccountingName,approvalPresentationText} from '../utils/approvalPresentation.mjs';
 import {ApprovalSection} from './ApprovalDialogLayout';
 import {evidenceFileName} from '../utils/evidenceAttachments.mjs';
@@ -113,6 +118,7 @@ export default function ApprovalChanges({detail,languageCode}){
   rows.push(...additionalRows);group='';
  }else if(detail.menu==='EXPENSE'){
   const before=detail.before?.document||{},after=detail.after?.document||{},oldItems=detail.before?.costs||before.items||[],newItems=detail.after?.costs||after.items||[];
+  add('scheduled-date',(cashScheduleText[languageCode]||cashScheduleText.en).payment,before.scheduledPaymentDate,after.scheduledPaymentDate);
   add('date',t.dateTransaction,before.requestDate,after.requestDate);add('party',t.party,before.partner?.name||before.payeeEmployee?.name,after.partner?.name||after.payeeEmployee?.name,before.payeeEmployeeId?'E:'+before.payeeEmployeeId:before.partnerOrgId,after.payeeEmployeeId?'E:'+after.payeeEmployeeId:after.partnerOrgId);add('remark',v.note,before.remark,after.remark);
   const showEvidence=approvalEvidenceText;
   add('document-evidence',(documentEvidenceText[languageCode]||documentEvidenceText.en).title,showEvidence(documentEvidence(before,oldItems)),showEvidence(documentEvidence(after,newItems)));
@@ -129,6 +135,15 @@ export default function ApprovalChanges({detail,languageCode}){
    if((old?.description||description)&&!((!old||isAccountingName(old.description,old.transactionCode))&&(!next||isAccountingName(description,next.transactionCode))))add('description-'+index,v.description,old?.description,description);
    add('code-'+index,label+x.code,codeText(old?.transactionCode,languageCode),codeText(next?.transactionCode,languageCode),old?.transactionCodeId,next?.transactionCodeId);
    for(const [key,title] of [['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount]])add(key+index,label+title,old?key==='amount'||key==='unitPrice'?formatInvoiceMoney(String(old[key]||0),old.currency):key==='quantity'?quantityText(old[key]):old[key]:'—',next?key==='amount'||key==='unitPrice'?formatInvoiceMoney(String(next[key]||0),next.currency):key==='quantity'?quantityText(next[key]):next[key]:'—',old?old.currency+':'+canonical(old[key]):'',next?next.currency+':'+canonical(next[key]):'');
+   const expenseLabels=EXPENSE_REQUEST_TEXT[languageCode]||EXPENSE_REQUEST_TEXT.en,detailLabels=TRANSACTION_TEXT[languageCode]||TRANSACTION_TEXT.en;
+   add('unit'+index,expenseLabels.unit,old?.unit?serviceName(old.unit,languageCode):old?.unitId==null?'':String(old.unitId),next?.unit?serviceName(next.unit,languageCode):next?.unitId==null?'':String(next.unitId),old?.unitId,next?.unitId);
+   const material=value=>value?.materialItemSnapshot?[materialItemName(value.materialItemSnapshot,languageCode),materialItemSpec(value.materialItemSnapshot)].filter(Boolean).join(' · '):value?.materialItemId?String(value.materialItemId):'';
+   add('material'+index,(materialItemText[languageCode]||materialItemText.en).items,material(old),material(next),old?.materialItemId,next?.materialItemId);
+   for(const key of new Set([...Object.keys(old?.details||{}),...Object.keys(next?.details||{})])){
+    if(['evidenceFile','reference'].includes(key))continue;
+    const value=(item)=>{const raw=item?.details?.[key];return raw==null?'':typeof raw==='object'?JSON.stringify(raw):String(raw);};
+    add('detail-'+index+'-'+key,detailLabels[key]||key,value(old),value(next));
+   }
    add('details'+index,label+t.reference,approvalLineEvidenceText(old,documentEvidence(before,oldItems)),approvalLineEvidenceText(next,documentEvidence(after,newItems)));
    for(let i=firstField;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
   };
@@ -139,9 +154,9 @@ export default function ApprovalChanges({detail,languageCode}){
   const sides=!row.changed?['before']:row.added?['after']:row.removed?['before']:['before','after'];
   return <Box key={row.key} data-approval-field={row.key} sx={{py:.75,borderBottom:1,borderColor:'divider','&:last-child':{borderBottom:0}}}>
    <Typography variant="caption" sx={{fontWeight:600,overflowWrap:'anywhere'}}>{row.help?<Tooltip title={row.help}><span>{row.label}</span></Tooltip>:row.label}</Typography>
-   {sides.map(side=><Box key={side} data-approval-comparison={side} data-changed={row.changed&&side==='after'||undefined} sx={{display:'grid',gridTemplateColumns:row.changed&&!row.added&&!row.removed?'72px minmax(0,1fr)':'minmax(0,1fr)',gap:1,px:1,py:.375,borderRadius:.5,bgcolor:row.changed&&side==='after'?'action.selected':undefined}}>
+   {sides.map(side=><Box key={side} data-approval-comparison={side} data-changed={row.changed&&side==='after'||undefined} sx={{display:'grid',gridTemplateColumns:row.changed&&!row.added&&!row.removed?'72px minmax(0,1fr)':'minmax(0,1fr)',gap:1,px:1,py:.375,borderRadius:.5,bgcolor:theme=>row.changed&&side==='after'?alpha(theme.palette.error.main,.06):undefined}}>
     {row.changed&&!row.added&&!row.removed&&<Typography variant="caption" color="text.secondary">{v[side]}</Typography>}
-    <Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontWeight:row.changed&&side==='after'?600:undefined,color:row.changed&&side==='after'?'primary.main':'text.primary'}}>{row[side]||'\u2014'}</Typography>
+    <Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontWeight:row.changed&&side==='after'?600:undefined,color:row.changed&&side==='after'?'error.main':'text.primary'}}>{row.changed&&side==='after'&&!row.added&&!row.removed?'→ ':''}<span>{row[side]||'—'}</span></Typography>
    </Box>)}
   </Box>;
  };
