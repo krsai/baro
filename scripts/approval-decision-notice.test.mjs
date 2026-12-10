@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {approvalDecisionNotice} from '../frontend/src/utils/approvalDecisionNotice.mjs';
+import {approvalDecisionNotice,approvalWaitingNotice} from '../frontend/src/utils/approvalDecisionNotice.mjs';
+
+test('waiting notice names the pending approver in this request',()=>{
+ for(const language of ['ko','en','vi']){
+  const line=[{state:'APPROVED',person:{name:'Earlier'}},{state:'REQUESTED',person:{name:'Uyen'}},{state:'WAITING',person:{name:'Final'}}];
+  assert.match(approvalWaitingNotice(line,language),/Uyen/);
+  assert.doesNotMatch(approvalWaitingNotice(line,language),/Earlier|Final/);
+  assert.ok(approvalWaitingNotice([],language));
+ }
+});
 
 test('approval notices distinguish current-stage eligibility without replacing unknown server reasons',()=>{
  const codes=['ALREADY_PROCESSED','APPROVAL_EXCLUDED','SELF_APPROVAL_NOT_ALLOWED','WAITING_FOR_PREVIOUS_STAGE','NOT_ASSIGNED_APPROVER','APPROVER_ROLE_CHANGED','APPROVER_GRADE_CHANGED'];

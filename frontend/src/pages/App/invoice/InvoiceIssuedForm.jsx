@@ -12,9 +12,9 @@ import {invoiceDocumentText} from '../../../constants/invoiceDocument';
 import {invoiceDetailText} from '../../../constants/invoiceDetail';
 import {cashScheduleText} from '../../../constants/cashSchedule';
 
-export default function InvoiceIssuedForm({invoice,languageCode}){
+export default function InvoiceIssuedForm({invoice,languageCode,hideSettlementDate=false}){
   const schedule=invoice.expectedCollectionDate??invoice.snapshot?.fields?.expectedCollectionDate;
-  return <>{schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode}/><RemarkTranslations kind="INVOICE" id={invoice.id} sourceTexts={[invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)]} languageCode={languageCode}/></>;
+  return <>{!hideSettlementDate&&schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode}/><RemarkTranslations kind="INVOICE" id={invoice.id} sourceTexts={[invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)]} languageCode={languageCode}/></>;
 }
 function InvoiceIssuedDocument({invoice,languageCode}){
   if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode}/>;

@@ -4,3 +4,11 @@ const notices={
  vi:{ALREADY_PROCESSED:'Đề nghị này đã được xử lý.',APPROVAL_EXCLUDED:'Bạn hiện được loại khỏi danh sách tham gia phê duyệt.',SELF_APPROVAL_NOT_ALLOWED:'Bạn không thể tự duyệt đề nghị của mình. Cần người phê duyệt khác.',WAITING_FOR_PREVIOUS_STAGE:'Cần hoàn tất bước phê duyệt trước đó.',NOT_ASSIGNED_APPROVER:'Bạn không phải người được chỉ định duyệt bước hiện tại. Hãy xem người đang chờ duyệt bên dưới.',APPROVER_ROLE_CHANGED:'Vai trò hiện tại không khớp vai trò được chỉ định khi gửi đề nghị.',APPROVER_GRADE_CHANGED:'Cấp bậc còn hiệu lực hiện tại không khớp cấp bậc được chỉ định khi gửi đề nghị.'}
 };
 export const approvalDecisionNotice=(code,language,fallback)=>(notices[language]||notices.en)[code]||fallback;
+
+export function approvalWaitingNotice(stages=[],language='ko'){
+ const stage=stages.find(stage=>stage.state==='REQUESTED');
+ const name=stage?.person?.name||stage?.candidates?.map(person=>person.name).filter(Boolean).join(' / ');
+ if(language==='ko')return name?`현재 결재선에서 ${name} 님의 승인을 기다리고 있습니다.`:'현재 결재선의 중간 결재 승인을 기다리고 있습니다.';
+ if(language==='vi')return name?`Đang chờ ${name} phê duyệt trong luồng duyệt này.`:'Đang chờ phê duyệt trung gian trong luồng duyệt này.';
+ return name?`Waiting for ${name} to approve this request.`:'Waiting for intermediate approval of this request.';
+}
