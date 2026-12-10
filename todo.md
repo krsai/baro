@@ -1,5 +1,7 @@
 # 작업 상태
 
+- [ ] 운송 회귀 fixture 정비: `freight-jobs.test.mjs`의 과거 FreightBill 재이관 검사는 후속 FK 의존성으로 실패하고 `shipping-requests.test.mjs`의 원본 삭제 차단 검사는 현재 `SHIPPING_APPROVAL_REQUIRED`를 반영하지 않아 실패한다. Incoterms 신규/수정 전용 검사와 구분하며 기존 보호를 완화하지 않는다.
+
 - [ ] 복합 모달 폭 확대의 운영 반영·인수: 공통 md/lg/xl·분할 검색 폭, 결재 원문/변경 검토·출퇴근 3단 관리·업무 요청의 가독성을 실제 PC 화면에서 확인한다. 작은 확인창 크기와 모바일 세로 배치·내부 스크롤·초안/닫기 보호는 유지하며 신규 migration은 없다.
 
 - [ ] 자재 기존 브라우저 fixture 정비: `material-variants-browser.test.mjs`는 현재 품명 기준 목록인 MaterialMasterList를 품목 목록처럼 취급해 최초 오류 안내를 기다리다 중단된다. 현재 품명 → 소속 품목·행 아래 수정 계약에 맞춰 기대값을 정리한다. 공통 모달 폭 검사와 실제 결재 모달 회귀와 구분한다.

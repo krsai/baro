@@ -27,7 +27,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   ];
   const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{incoterms:'CIP',shipmentType:'FCL',origin:'Sungwon Factory, Korea',destination:'Hanoi Factory, Vietnam',shipper:'SUNGWON INDUSTRY',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops}}};
   await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,origin:'한글 주소'}}),/SHIPPING_ENGLISH_REQUIRED/);
-  for(const incoterms of ['', 'UNKNOWN'])await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
+  for(const incoterms of [undefined, null, '', 'UNKNOWN'])await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
   await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),mode:'AIR',data:{...input.data,shipmentType:'AIR',incoterms:'FOB'}}),/SHIPPING_INCOTERMS_REQUIRED/);
   const sent=await submitShippingRequest(db,customerOrg,employee,input);
   assert.equal(sent.ownerOrgId,forwarder);assert.equal(sent.receiptStatus,'PENDING');
@@ -38,6 +38,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   assert.equal((await listShippingRequests(db,forwarder,admin.id))[0].id,sent.id);
   assert.equal((await listShippingRequests(db,customerOrg,employee))[0].id,sent.id);
   await assert.rejects(saveJobBill(db,forwarder,admin.id,sent.id,{id:randomUUID(),kind:'MASTER',number:'Pending BL'}),/SHIPPING_NOT_ACCEPTED/);
+  for(const incoterms of [undefined,null,'','UNKNOWN'])await assert.rejects(actOnShippingRequest(db,customerOrg,employee,sent.id,{action:'EDIT',version:1,mode:'SEA',data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
   await actOnShippingRequest(db,customerOrg,employee,sent.id,{action:'EDIT',version:1,mode:'SEA',data:{...input.data,workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},cargo:'Updated garments'}});
   await assert.rejects(actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:1}),/SHIPPING_CHANGED/);
   await actOnShippingRequest(db,forwarder,admin.id,sent.id,{action:'ACCEPT',version:2});
@@ -178,5 +179,24 @@ test('shipping migration preserves pre-existing transport rows, document snapsho
   const after=await Promise.all(['FreightJob','FreightDocument','FreightAudit','BankLedgerEntry','ExpenseRequest','Invoice','TransportExchange'].map(table=>f.db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(${table==='FreightJob'?"to_jsonb(t)-ARRAY['receiptStatus','requesterOrgId','requestCreatedByOrgId','requestCreatedByEmployeeId','requestSnapshot','sharedSnapshot','originPortCode','destinationPortCode']":"to_jsonb(t)"} ORDER BY id),'[]'::jsonb) rows FROM "${table}" t`)));
   assert.deepEqual(after,previous);
   const row=(await f.db.$queryRawUnsafe('SELECT "receiptStatus","requesterOrgId" FROM "FreightJob" WHERE id=$1',jobId))[0];assert.equal(row.receiptStatus,'ACCEPTED');assert.equal(row.requesterOrgId,null);
+ }finally{await f.close();}
+});
+
+test('SR Incoterms are mandatory on create and edit without changing the saved revision',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),customerOrg=s.company.id,employee=s.people.admin.id,forwarder=s.other.id;
+  await db.organization.update({where:{id:customerOrg},data:{type:'MANUFACTURER'}});
+  const set=await db.employeeGradeSet.create({data:{orgId:forwarder,code:'F',name:'Forwarder'}});
+  const grade=await db.employeeGrade.create({data:{orgId:forwarder,setId:set.id,code:'F',name:'Admin',nameKo:'Admin',nameEn:'Admin',nameVi:'Admin',sortOrder:0}});
+  const admin=await db.employee.create({data:{orgId:forwarder,gradeId:grade.id,name:'Forwarder admin',orgRole:'ADMIN',status:'ACTIVE'}});
+  await db.companyPartnerLink.create({data:{orgId:customerOrg,entityId:s.vendor.id,targetOrgId:forwarder,createdByEmployeeId:employee,matchMethod:'SELECTED'}});
+  const local=await db.organization.create({data:{name:'Forwarder local customer',type:'MATERIAL_SUPPLIER',ownerOrgId:forwarder}});
+  await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:customerOrg,createdByEmployeeId:admin.id,matchMethod:'SELECTED'}});
+  const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{incoterms:'CIP',shipmentType:'FCL',origin:'Sungwon Factory, Korea',destination:'Hanoi Factory, Vietnam',shipper:'SUNGWON INDUSTRY',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}};
+  for(const incoterms of [undefined,null,'','UNKNOWN'])await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
+  const saved=await submitShippingRequest(db,customerOrg,employee,input);
+  for(const incoterms of [undefined,null,'','UNKNOWN'])await assert.rejects(actOnShippingRequest(db,customerOrg,employee,saved.id,{action:'EDIT',version:1,mode:'SEA',data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
+  const row=(await db.$queryRawUnsafe('SELECT version,data FROM "FreightJob" WHERE id=$1',saved.id))[0];assert.equal(row.version,1);assert.equal(row.data.incoterms,'CIP');
+  assert.equal((await submitShippingRequest(db,customerOrg,employee,input)).id,saved.id);
  }finally{await f.close();}
 });

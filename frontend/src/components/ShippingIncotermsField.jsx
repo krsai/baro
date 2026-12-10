@@ -2,7 +2,7 @@ import React from 'react';
 import {Button,MenuItem,TextField,Typography} from '@mui/material';
 import {incotermsForMode} from '../utils/shippingIncoterms.mjs';
 
-export default function ShippingIncotermsField({mode,value='',onChange,disabled=false,required=false}){
+export default function ShippingIncotermsField({mode,value='',onChange,disabled=false,required=true}){
  const options=incotermsForMode(mode);
  return <TextField name="incoterms" select size="small" label="Incoterms" value={value||''} onChange={onChange} disabled={disabled} required={required} sx={{minWidth:145}}
   slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true,SelectDisplayProps:{'aria-label':'Incoterms','aria-labelledby':undefined}},htmlInput:{'data-text-case':'preserve'}}}>

@@ -250,8 +250,8 @@ export function registerFreightRoutes(app:any,db:any,gates:any){
  for(const type of Object.keys(tables) as (keyof typeof tables)[]){
   route('get',`/freight/${type}`,({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,type,req.query));
   route('get',`/freight/${type}/:id`,({orgId,actorId}:any,req:any)=>freightDetail(db,orgId,actorId,type,req.params.id));
-  route('post',`/freight/${type}`,({orgId,actorId}:any,req:any)=>saveFreight(db,orgId,actorId,type,req.body));
-  route('put',`/freight/${type}/:id`,({orgId,actorId}:any,req:any)=>saveFreight(db,orgId,actorId,type,req.body,req.params.id));
+  route('post',`/freight/${type}`,({orgId,actorId}:any,req:any)=>saveFreight(db,orgId,actorId,type,req.body,undefined,type==='jobs'));
+  route('put',`/freight/${type}/:id`,({orgId,actorId}:any,req:any)=>saveFreight(db,orgId,actorId,type,req.body,req.params.id,type==='jobs'));
  }
  route('post','/freight/jobs/:id/packages',({orgId,actorId}:any,req:any)=>saveFreightPackage(db,orgId,actorId,req.params.id,req.body));
  for(const type of ['jobs','dispatches'] as const)route('post',`/freight/${type}/:id/documents`,({orgId,actorId}:any,req:any)=>issueFreightDocument(db,orgId,actorId,type,req.params.id,req.body));
