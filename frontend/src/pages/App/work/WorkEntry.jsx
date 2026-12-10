@@ -6,6 +6,7 @@ import { useAppActions } from '../../../context/AppContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import WorkDetail from './WorkDetail';
+import {isWorkLogPayrollLocked,workLogPayrollLockedMessage} from '../../../utils/workLogError.mjs';
 import { appendWorkLog, findWorkLogById, updateWorkLog } from './workLogStorage';
 
 const TEXT = {
@@ -188,7 +189,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
         });
       } catch (error) {
         if (error?.details?.quantityReviewItems) return error.details;
-        console.error('[WorkEntry.handleSave] error', {
+        if (!isWorkLogPayrollLocked(error)) console.error('[WorkEntry.handleSave] error', {
           mode: isEditMode ? 'update' : 'create',
           workLogId: routeWorkLogId ?? null,
           orgId: activeOrgId ?? null,
@@ -197,7 +198,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
           details: error?.details ?? null,
         });
         showNotification(
-          error?.message || resolveText(TEXT.saveError, languageCode, '기록 저장에 실패했습니다.'),
+          isWorkLogPayrollLocked(error) ? workLogPayrollLockedMessage(languageCode) : error?.message || resolveText(TEXT.saveError, languageCode, '기록 저장에 실패했습니다.'),
           'error'
         );
       } finally {

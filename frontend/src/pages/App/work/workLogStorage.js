@@ -1,4 +1,5 @@
 import { buildQueryString, requestJSON } from '../../../utils/apiClient';
+import {isWorkLogPayrollLocked} from '../../../utils/workLogError.mjs';
 import {
   emitWorkspaceDataChanged,
   WORKSPACE_DATA_TOPICS,
@@ -159,7 +160,7 @@ export const updateWorkLog = async (workLogId, payload, options = {}) => {
     return result;
   } catch (error) {
     if (error?.status === 404) return null;
-    console.error('[updateWorkLog] error', {
+    if (!isWorkLogPayrollLocked(error)) console.error('[updateWorkLog] error', {
       orgId: options?.orgId ?? null,
       workLogId,
       status: error?.status ?? null,
