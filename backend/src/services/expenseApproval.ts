@@ -1,3 +1,4 @@
+import {approvalParticipant} from './approvalParticipation';
 import {approvalCandidateDb} from './approvalParticipation';
 import { createHttpError } from '../utils/http';
 import { Prisma } from '@prisma/client';
@@ -75,7 +76,7 @@ export async function resolveExpenseApproval(tx:any, orgId:number, drafterId:num
     if(!limits?.senior||!limits?.lead)throw createHttpError(400,'APPROVAL_CURRENCY_LIMIT_REQUIRED');
     level=Math.max(level,amount.lte(limits.senior)?0:amount.lte(limits.lead)?1:2);
   }
-  const ownLevel=drafter.approvalExcluded===true?-1:drafter.orgRole==='ADMIN'?2:drafter.orgRole==='ACCOUNTANT'&&drafter.grade?.isActive&&drafter.grade.set?.isActive ? (config.leadGradeId?drafter.gradeId===config.leadGradeId:drafter.grade.code==='CL3')?1:(config.seniorGradeId?drafter.gradeId===config.seniorGradeId:drafter.grade.code==='CL2')?0:-1 : -1;
+  const ownLevel=!await approvalParticipant(tx,orgId,drafterId)?-1:drafter.orgRole==='ADMIN'?2:drafter.orgRole==='ACCOUNTANT'&&drafter.grade?.isActive&&drafter.grade.set?.isActive ? (config.leadGradeId?drafter.gradeId===config.leadGradeId:drafter.grade.code==='CL3')?1:(config.seniorGradeId?drafter.gradeId===config.seniorGradeId:drafter.grade.code==='CL2')?0:-1 : -1;
   const ids:number[]=[],skipped:string[]=[],stages:any[]=[];let requiredLevel=level,complete=true;
   for(let index=0;index<=requiredLevel;index++){
     if(index<=ownLevel)continue;

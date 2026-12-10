@@ -81,6 +81,8 @@ test('preflight applies the bounded additive transaction, preserves legacy costs
       // columns. Complete missing baseline record tables before the new policy
       // registration, without creating any business rows or skipping its checks.
       const baseline=require('../backend/src/config/deletionPolicy.json').ordinary.map(name=>'CREATE TABLE IF NOT EXISTS "'+name+'"(id integer PRIMARY KEY);').join('\n')+`
+ALTER TABLE "Employee" ADD COLUMN IF NOT EXISTS "payrollExcluded" boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS "EmployeePayrollManagementVersion"(id serial PRIMARY KEY,"orgId" integer,"employeeId" integer,"effectiveMonth" text,"payrollExcluded" boolean);
 ALTER TABLE "WorkLog" ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS "workDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
 ALTER TABLE "AttendanceEntry" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS "workDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
 ALTER TABLE "OrganizationHoliday" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "holidayDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;

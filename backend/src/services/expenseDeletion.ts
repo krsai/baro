@@ -1,3 +1,4 @@
+import {approvalParticipant} from './approvalParticipation';
 import {expensePaymentCompletionByItem} from './expensePaymentCompletion';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
@@ -9,7 +10,7 @@ const personInclude={grade:{include:{set:true}}};
 export const canApproveExpenseDeletion=(actor:any,row:any,highestOrder?:number)=>actor?.approvalExcluded!==true&&actor?.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.setId===row.gradeSetId&&((actor.id!==row.requestedByEmployeeId&&actor.grade.sortOrder>row.finalGradeOrder)||(highestOrder!==undefined&&actor.grade.sortOrder===highestOrder&&actor.grade.sortOrder>=row.finalGradeOrder));
 const highestDeletionGrade=async(db:any,orgId:number,setId:number)=>(await db.employeeGrade.findFirst({where:{orgId,setId,isActive:true,set:{isActive:true}},orderBy:{sortOrder:'desc'},select:{sortOrder:true}}))?.sortOrder;
 
-export const isHighestCompanyApprover=async(db:any,orgId:number,actor:any)=>actor?.approvalExcluded!==true&&actor?.orgId===orgId&&actor.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.sortOrder===await highestDeletionGrade(db,orgId,actor.grade.setId);
+export const isHighestCompanyApprover=async(db:any,orgId:number,actor:any)=>!!actor&&await approvalParticipant(db,orgId,actor.id)&&actor?.orgId===orgId&&actor.orgRole==='ADMIN'&&actor.status==='ACTIVE'&&actor.grade?.isActive&&actor.grade.set?.isActive&&actor.grade.sortOrder===await highestDeletionGrade(db,orgId,actor.grade.setId);
 async function deletionSource(tx:any,orgId:number,requestId:number,version:number){
  await tx.$queryRawUnsafe('SELECT id FROM "ExpenseRequest" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',requestId,orgId);
  const source=await loadExpenseEditorSource(tx,orgId,'request',String(requestId));
@@ -46,7 +47,7 @@ export async function decideExpenseDeletion(db:any,orgId:number,actorId:number,i
   const row=await tx.expenseDeletionRequest.findFirst({where:{id,orgId}});if(!row)fail(404,'EXPENSE_SOURCE_NOT_FOUND');
   const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'},include:personInclude});
   const highestOrder=await highestDeletionGrade(tx,orgId,row.gradeSetId);
-  if(!canApproveExpenseDeletion(actor,row,highestOrder))fail(403,'EXPENSE_DELETE_APPROVER_REQUIRED');
+  if(!await approvalParticipant(tx,orgId,actorId)||!canApproveExpenseDeletion(actor,row,highestOrder))fail(403,'EXPENSE_DELETE_APPROVER_REQUIRED');
   if(row.status!=='PENDING'){if(row.status===body.decision&&row.decidedByEmployeeId===actorId&&row.decisionReason===(reason||null))return row;fail(409,'EXPENSE_APPROVAL_ALREADY_DECIDED');}
   const source=await deletionSource(tx,orgId,row.requestId,row.version);
   const final=await tx.employee.findFirst({where:{id:row.finalEmployeeId,orgId},include:personInclude});

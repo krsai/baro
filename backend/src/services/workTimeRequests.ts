@@ -1,3 +1,4 @@
+import {approvalParticipant} from './approvalParticipation';
 import {approvalCandidateDb} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {hasApprovalRole,approvalPolicyDrafterFields,canDraftApprovalPolicy} from './approvalDrafterScope';
@@ -164,7 +165,7 @@ export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:
  const next=row.steps.find((s:any)=>!row.decisions.some((d:any)=>d.position===s.position));
  const locked=await db.payrollSnapshot.findMany({where:{orgId,isProvisional:false,month:{gte:row.startDate.slice(0,7),lte:row.endDate.slice(0,7)}},select:{data:true}});
  const files=row.kind==='SICK'?await db.evidenceAttachmentLink.findMany({where:{orgId,workTimeRequestId:row.cancelsRequestId||row.id},include:{attachment:true}}):[];
- return {...row,files:files.map((l:any)=>({path:attachmentPath(l.attachment.id,l.attachment.originalFileName),reference:''})),drafter:{...row.drafter,orgRole:row.policy.drafterRole},days:row.days.map((d:any)=>({...d,portion:Number(d.portion)})),canDecide:actor.approvalExcluded!==true&&row.status==='PENDING'&&next?.employeeId===actorId&&next.role===actor.orgRole,canWithdraw:row.status==='PENDING'&&row.drafterId===actorId,canCancel:canRequest&&row.status==='APPROVED'&&!row.cancelsRequestId,payrollLocked:locked.some((snapshot:any)=>Array.isArray(snapshot.data)&&snapshot.data.some((person:any)=>Number(person.workerId)===row.employeeId))};
+ return {...row,files:files.map((l:any)=>({path:attachmentPath(l.attachment.id,l.attachment.originalFileName),reference:''})),drafter:{...row.drafter,orgRole:row.policy.drafterRole},days:row.days.map((d:any)=>({...d,portion:Number(d.portion)})),canDecide:await approvalParticipant(db,orgId,actorId)&&row.status==='PENDING'&&next?.employeeId===actorId&&next.role===actor.orgRole,canWithdraw:row.status==='PENDING'&&row.drafterId===actorId,canCancel:canRequest&&row.status==='APPROVED'&&!row.cancelsRequestId,payrollLocked:locked.some((snapshot:any)=>Array.isArray(snapshot.data)&&snapshot.data.some((person:any)=>Number(person.workerId)===row.employeeId))};
 }
 export async function decideWorkTimeRequest(db:any,orgId:number,actorId:number,id:string,input:any){
  if(!['APPROVED','REJECTED','WITHDRAWN'].includes(input?.decision)||input.decision==='REJECTED'&&!reason(input.reason))fail('WORK_TIME_INVALID_INPUT');

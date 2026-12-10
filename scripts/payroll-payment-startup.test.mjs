@@ -10,7 +10,7 @@ test('payroll upgrade reproduces failed startup then repairs deletion readiness 
  let reproduced=false,baseline=[];
  const f=await changeApprovalFixture({beforeMigration:async(f,migration)=>{
   if(migration.version==='20261210010000_payroll_payment_lock'){
-   baseline=(await require('../backend/scripts/railway-schema-preflight').missingSchema(f.db)).filter(reason=>!reason.startsWith('Payroll')&&!reason.startsWith('baro_payroll_')&&reason!=='baro_approval_all_companies_enabled');
+   baseline=(await require('../backend/scripts/railway-schema-preflight').missingSchema(f.db)).filter(reason=>!reason.startsWith('Payroll')&&!reason.startsWith('baro_payroll_')&&reason!=='baro_approval_all_companies_enabled'&&reason!=='baro_approval_payroll_excluded');
   }
   if(migration.version!=='20261210020000_payroll_payment_usage')return;
   assert.equal((await f.pg.query('SELECT baro_delete_policy_ready() AS ready')).rows[0].ready,false);
