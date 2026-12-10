@@ -1,3 +1,6 @@
+import {jobText as freightJobText} from '../constants/freightJobs';
+import {incotermsForMode} from '../utils/shippingIncoterms.mjs';
+import {freightText} from '../constants/freight';
 import useUnitCodes from '../hooks/useUnitCodes';
 import ShippingIncotermsField from './ShippingIncotermsField';
 import ShippingLocationField from './ShippingLocationField';
@@ -31,7 +34,7 @@ function RouteAddress({routeName,routeNode,value,onChange,...props}){
 }
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
-export default function ShippingOperations({job,employees,forwarder,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange}){
+export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange}){
  const packagingUnits=useUnitCodes('PACKAGING');
  const t=shippingOperationText[languageCode]||shippingOperationText.en,e=freightJobEditorText[languageCode]||freightJobEditorText.en,w=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,x=shippingEditorText[languageCode]||shippingEditorText.en;
  const [value,setValue]=useState(()=>values(job)),baseline=useRef(values(job)),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),pending=useRef(null),lock=useRef(false),live=useRef(true);
@@ -46,7 +49,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
  useEffect(()=>{if(saving||reloading||uncertain)return;const next=values(job);if(!dirty){baseline.current=next;version.current=job.version;setValue(next);}else if(JSON.stringify(next)===JSON.stringify(baseline.current))version.current=job.version;},[job.version]);
  const patch=(key,next)=>setValue(old=>({...old,[key]:next}));
  const save=async event=>{
-  event.preventDefault();if(parseVolumeInput(value.cbmFormula||value.cbm||'')===null){setError(x.volumeInvalid);return;}if(!pending.current&&requiredPartnerStages.some(stage=>!value.stagePartners[stage])){setError(t.partnerRequired);return;}if(lock.current||readOnly||busy||reloading||!dirty&&!uncertain)return;lock.current=true;setSaving(true);setError('');setConflict(false);
+  event.preventDefault();if(!pending.current&&!incotermsForMode(job.mode).includes(value.incoterms)){setError(t.incotermsRequired);return;}if(parseVolumeInput(value.cbmFormula||value.cbm||'')===null){setError(x.volumeInvalid);return;}if(!pending.current&&requiredPartnerStages.some(stage=>!value.stagePartners[stage])){setError(t.partnerRequired);return;}if(lock.current||readOnly||busy||reloading||!dirty&&!uncertain)return;lock.current=true;setSaving(true);setError('');setConflict(false);
   pending.current=pending.current||{version:version.current,requestId:crypto.randomUUID(),fields:Object.fromEntries(Object.entries(value).filter(([key,next])=>JSON.stringify(next)!==JSON.stringify(baseline.current[key])).map(([key,next])=>[key,(['etd','eta','plannedDate'].includes(key)||key.startsWith('routeDate'))?next||null:next]))};
   try{const saved=await onSave(pending.current);if(live.current){const next=values(saved);baseline.current=next;version.current=saved.version;setValue(next);pending.current=null;setUncertain(false);}}
   catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setConflict(e.status===409);setError(e.status===409?t.conflict:t.failed);}}
@@ -59,6 +62,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
   catch{if(live.current)setError(t.failed);}finally{if(live.current)setReloading(false);}
  };
  const forwarderName=forwarder?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||forwarder?.name||'';
+ const f=freightText[languageCode]||freightText.en,j=freightJobText[languageCode]||freightJobText.en;
  const source=shippingWorkData(job.data),routeSteps=workRouteSteps({...job,data:{...job.data,workScope:value.workScope,routeLocations:value.routeLocations,routeLocationDetails:value.routeLocationDetails,origin:value.origin,destination:value.destination}});
  const detail=(label,text)=><Box sx={{minWidth:0}}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{text||'—'}</Typography></Box>;
  const field=(key,label,multiline=false,minRows=3)=><TextField fullWidth size="small" key={key} name={key==='voyage'?'voyageNumber':key} label={label} value={value[key]??''} disabled={blocked} multiline={multiline} minRows={multiline?minRows:undefined} required={['shipper','consignee','origin','destination'].includes(key)} slotProps={{htmlInput:{'aria-label':label,'data-text-case':key==='incoterms'?'preserve':undefined,maxLength:['cargo','remark'].includes(key)?4000:['shipper','consignee','notify','marks'].includes(key)?2000:['origin','destination','placeOfReceipt','placeOfDelivery'].includes(key)?1000:200}}} onChange={ev=>patch(key,ev.target.value)}/>;
@@ -93,7 +97,7 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
   <Box data-shipping-work-columns sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'minmax(0,2fr) minmax(300px,1fr)'},gap:2,alignItems:'start'}}>
    <Stack spacing={2} data-shipping-work-main sx={{minWidth:0}}>
     <EntityDetailSection title={t.parties}><Stack spacing={2} data-shipping-work-parties>{field('shipper',t.shipper,true)}{field('consignee',t.consignee,true)}{field('notify',t.notify,true)}</Stack></EntityDetailSection>
-    <EntityDetailSection title={t.route} actions={<ShippingIncotermsField mode={job.mode} value={value.incoterms} disabled={blocked} onChange={event=>patch('incoterms',event.target.value)}/>}><Stack spacing={2} data-shipping-work-route>
+    <EntityDetailSection title={t.route} actions={<ShippingIncotermsField required mode={job.mode} value={value.incoterms} disabled={blocked} onChange={event=>patch('incoterms',event.target.value)}/>}><Stack spacing={2} data-shipping-work-route>
      <FreightRouteScope incoterms={value.incoterms} namedPlace={source.incotermsPlace} mode={job.mode} service={job.service} languageCode={languageCode} value={scope} locations={value.routeLocations} details={value.routeLocationDetails} disabled={blocked} onNodeClick={setLocationNode} onChange={next=>setValue(old=>({...old,...routePatch(old,job.mode,next,old.routeLocations)}))}/>
      {locationNode&&<ShippingLocationField key={locationNode} label={t[({ORIGIN_DOOR:'pickup',ORIGIN_TERMINAL:job.mode==='AIR'?'originAirport':'loadingPort',DESTINATION_TERMINAL:job.mode==='AIR'?'destinationAirport':'dischargePort',DESTINATION_DOOR:'delivery'})[locationNode]]} value={value.routeLocations[locationNode]} portCode={value[locationNode==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']} details={value.routeLocationDetails[locationNode]} disabled={blocked} orgId={job.orgId} customerId={value.customerId} languageCode={languageCode} allowTerminals={job.mode==='ROAD'} allowPorts={job.mode==='SEA'&&locationNode.endsWith('TERMINAL')} onClose={()=>setLocationNode(null)} onChange={(address,portCode,contact)=>setValue(old=>({...old,...routePatch(old,job.mode,old.workScope,{...old.routeLocations,[locationNode]:address}),...(contact?{routeLocationDetails:{...old.routeLocationDetails,[locationNode]:contact}}:{}),...(locationNode.endsWith('TERMINAL')?{[locationNode==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']:portCode}:{})}))}/>}
      <Box data-shipping-route-steps sx={{minWidth:0,overflowX:'auto',pt:1.5,pb:.5}}><Box data-shipping-route-step-grid sx={{display:'grid',gridTemplateColumns:'minmax(880px,1fr)',gap:1.5,alignItems:'start'}}>
@@ -118,8 +122,15 @@ export default function ShippingOperations({job,employees,forwarder,customers=[]
     </Stack></EntityDetailSection>
    </Stack>
    <Stack spacing={2} data-shipping-work-side>
+    <EntityDetailSection title={t.overview} actions={onViewRequest&&<Button type="button" size="small" disabled={busy||saving||uncertain} onClick={onViewRequest}>{t.viewSr}</Button>}><Box data-shipping-request-summary sx={grid}>
+     {detail(e.shipmentType,source.shipmentType?(e[source.shipmentType]||source.shipmentType):e[job.mode])}
+     {detail(f.direction,j[source.jobType||source.direction]||source.jobType||source.direction)}
+     {detail(f.service,f[job.service]||job.service)}
+     {source.dangerousGoods&&detail(e.dangerousGoods,source.dangerousGoodsDetails||source.unNumber||'DG')}
+     {source.outOfGauge&&detail(x.oog,source.oogDetails||'OOG')}
+    </Box></EntityDetailSection>
     {job.mode==='ROAD'&&<EntityDetailSection title={(truckText[languageCode]||truckText.en).title}><ShippingTruckRows rows={value.trucks} onChange={rows=>patch('trucks',rows)} disabled={blocked} languageCode={languageCode}/></EntityDetailSection>}
-    <EntityDetailSection title={t.overview}><Stack spacing={2}><Box data-shipping-work-summary sx={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 112px',gap:2,alignItems:'start'}}><Box data-shipping-work-forwarder sx={{minWidth:0}}>{detail(e.forwarderCompany,forwarderName)}</Box>{<TextField fullWidth size="small" label={w.summaryDate} value={shippingRequestDate(job)} slotProps={{input:{readOnly:true},htmlInput:{readOnly:true,tabIndex:-1,'data-text-case':'preserve'},inputLabel:{shrink:true}}}/>}</Box><Box data-shipping-work-assignee><SearchableSelect textFieldProps={{variant:'outlined',size:'small',fullWidth:true,slotProps:{inputLabel:{shrink:true}}}} hideCode label={e.forwarderAssignee} languageCode={languageCode} options={employees} value={employees.find(row=>row.id===value.assigneeId)||(job.assignee?.id===value.assigneeId?job.assignee:null)} getOptionLabel={row=>row.name} getLookupCode={row=>row.employeeNo||''} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={blocked} onChange={(_,row)=>patch('assigneeId',row?.id??null)}/></Box></Stack></EntityDetailSection>
+    <EntityDetailSection title={t.assignment}><Stack spacing={2}><Box data-shipping-work-summary sx={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 112px',gap:2,alignItems:'start'}}><Box data-shipping-work-forwarder sx={{minWidth:0}}>{detail(e.forwarderCompany,forwarderName)}</Box>{<TextField fullWidth size="small" label={w.summaryDate} value={shippingRequestDate(job)} slotProps={{input:{readOnly:true},htmlInput:{readOnly:true,tabIndex:-1,'data-text-case':'preserve'},inputLabel:{shrink:true}}}/>}</Box><Box data-shipping-work-assignee><SearchableSelect textFieldProps={{variant:'outlined',size:'small',fullWidth:true,slotProps:{inputLabel:{shrink:true}}}} hideCode label={e.forwarderAssignee} languageCode={languageCode} options={employees} value={employees.find(row=>row.id===value.assigneeId)||(job.assignee?.id===value.assigneeId?job.assignee:null)} getOptionLabel={row=>row.name} getLookupCode={row=>row.employeeNo||''} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={blocked} onChange={(_,row)=>patch('assigneeId',row?.id??null)}/></Box></Stack></EntityDetailSection>
     {fcl&&<EntityDetailSection title={x.containerSpec}><Stack spacing={2}>
      {fcl&&<Box data-shipping-work-containers>{value.containers.length?<ShippingCargoRows rows={value.containers} containers disabled={blocked} onChange={rows=>patch('containers',rows)} t={x} e={e}/>:<Button type="button" variant="outlined" disabled={blocked} onClick={()=>patch('containers',[{size:'',type:'',count:''}])}>{x.add}</Button>}</Box>}
     </Stack></EntityDetailSection>}

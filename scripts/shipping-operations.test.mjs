@@ -1,3 +1,4 @@
+import {assertShippingIncoterms} from '../backend/dist/services/shippingIncoterms.js';
 import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ test('operational customer changes use a scoped FK while preserving SR, parties,
   const customerMigration=readFileSync('backend/prisma/migrations/20261127070000_shipping_customer_correction/migration.sql','utf8');await f.pg.exec(customerMigration);await f.pg.exec(customerMigration);await f.pg.exec(readFileSync('backend/prisma/migrations/20261127080000_shipping_shared_data/migration.sql','utf8'));
   const customer=await db.organization.create({data:{name:'NEW CUSTOMER',type:'LOGISTICS_PROVIDER',ownerOrgId:org}});
   const inactive=await db.organization.create({data:{name:'INACTIVE',type:'LOGISTICS_PROVIDER',ownerOrgId:org,isActive:false}});
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',cargo:'Cargo',origin:'Hanoi',destination:'Busan'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'FCA',shipper:'SENDER',consignee:'BUYER',cargo:'Cargo',origin:'Hanoi',destination:'Busan'}});
   const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-CUSTOMER',data:{shipper:'SAVED SENDER'}});
   const document=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:job.version,kind:'MASTER_DRAFT',billId:bill.id});
   await classifyLogistics(db,org,s.vendor.id);
@@ -60,7 +61,7 @@ test('dimension totals use metres and exact rounding only when explicitly applie
 test('editable package dimensions preserve original cargo and reject malformed, missing and excessive dimensions',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'AIR',data:{cargo:'Original Cargo',marks:'Original Marks',placeOfReceipt:'Original Receipt'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'AIR',data:{incoterms:'FCA',cargo:'Original Cargo',marks:'Original Marks',placeOfReceipt:'Original Receipt'}});
   const packages=[{quantity:'3',lengthM:'0.1',widthM:'0.2',heightM:'0.3'}],input=fields=>({version:job.version,requestId:randomUUID(),fields});
   for(const value of [null,{},[null],[{...packages[0],quantity:'1.5'}],[{...packages[0],lengthM:''}],[{...packages[0],widthM:'-1'}],[{...packages[0],heightM:'1e3'}],[{...packages[0],lengthM:'1000000',widthM:'1000000',heightM:'1000000'}],[{...packages[0],orgId:999}],Array(51).fill(packages[0])])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,input({packages:value})),/FREIGHT_INVALID_INPUT/);
   const fields={packages,...shippingPackageTotals(packages),chargeableWeightKg:'12.5'},request=input(fields);
@@ -74,7 +75,7 @@ test('editable package dimensions preserve original cargo and reject malformed, 
 test('operational patch changes only selected fields and preserves request, progress, documents and financial records',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  let job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'HANOI',destination:'BUSAN',shipper:'SENDER',consignee:'BUYER',cargo:'CUSTOMER CARGO',vessel:'Original vessel'}});
+  let job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'FCA',origin:'HANOI',destination:'BUSAN',shipper:'SENDER',consignee:'BUYER',cargo:'CUSTOMER CARGO',vessel:'Original vessel'}});
   job=await saveJobProgress(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),status:'DRAFT',tasks:[]});
   const copy=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:job.version,kind:'AN'});
   const operator=await db.employee.create({data:{orgId:org,name:'Operator',email:'operator@example.test',orgRole:'OPERATOR',status:'ACTIVE',gradeId:s.people.admin.gradeId}});
@@ -101,8 +102,10 @@ test('operational patch changes only selected fields and preserves request, prog
 test('operational patch validates exact fields, dates, company employees and writable state',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD'});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA'}});
   const input=fields=>({version:job.version,requestId:randomUUID(),fields});
+  for(const incoterms of ['', 'FOB', 'UNKNOWN'])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,input({incoterms})),/SHIPPING_INCOTERMS_REQUIRED/);
+  assert.equal((await jobDetail(db,org,actor,job.id)).version,job.version);
   for(const fields of [{origin:{}},{operations:{}},{etd:'2026-02-30'},{eta:''},{assigneeId:'1'},{weightKg:'-1'},{plannedDate:'2026-02-30'},{containers:[{size:'20',type:'DC',count:0}]},{}])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,input(fields)),/FREIGHT_INVALID_INPUT/);
   await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,input({assigneeId:999999})),/FREIGHT_ASSIGNEE_SCOPE/);
   for(const person of [s.people.admin,s.people.junior])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,input({assigneeId:person.id})),/FREIGHT_ASSIGNEE_SCOPE/);
@@ -126,7 +129,7 @@ test('operational patch validates exact fields, dates, company employees and wri
 test('common work edits update current SR and inherited bill fields while custom cargo and saved output copies remain intact',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Original Factory',destination:'Original Buyer',shipper:'ORIGINAL SENDER',consignee:'ORIGINAL BUYER',cargo:'Original Cargo'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'FCA',origin:'Original Factory',destination:'Original Buyer',shipper:'ORIGINAL SENDER',consignee:'ORIGINAL BUYER',cargo:'Original Cargo'}});
   const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'PRESERVE',data:{cargo:'Existing BL Cargo'}});
   const old=await createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:job.version,kind:'AN'});
   const fields={shipper:'WORK SENDER\nWorking Address',consignee:'WORK BUYER',notify:'WORK NOTIFY',cargo:'Working Cargo',origin:'Working Factory',destination:'Working Buyer',quantity:'12',weightKg:'120.25',freightTerms:'Prepaid',incoterms:'CIF',remark:'Internal Working Remark',containers:[{size:'20',type:'DC',count:'2'}]};
@@ -139,4 +142,11 @@ test('common work edits update current SR and inherited bill fields while custom
   const preserved=(await db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE id=$1',bill.id))[0];assert.equal(preserved.data.cargo,bill.data.cargo);assert.equal(preserved.number,bill.number);assert.equal(preserved.data.shipper,fields.shipper);
   assert.equal(transportSnapshot(saved).data.workDetails,undefined);assert.equal(transportSnapshot(saved).data.cargo,'Working Cargo');
  }finally{await f.close();}
+});
+
+test('operation Incoterms are required and use transport-specific choices',()=>{
+ for(const invalid of ['',null,undefined,'UNKNOWN'])assert.throws(()=>assertShippingIncoterms('SEA',invalid),/SHIPPING_INCOTERMS_REQUIRED/);
+ assert.throws(()=>assertShippingIncoterms('AIR','FOB'),/SHIPPING_INCOTERMS_REQUIRED/);
+ assert.doesNotThrow(()=>assertShippingIncoterms('SEA','FOB'));
+ assert.doesNotThrow(()=>assertShippingIncoterms('AIR','FCA'));
 });

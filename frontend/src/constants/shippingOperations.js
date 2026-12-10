@@ -4,9 +4,9 @@ export const shippingOperationText={
  en:{title:shippingNames.en.details,overview:"Shipment Information",schedule:'Assignment & Schedule',assignee:"Shipment Assignee",vessel:'Vessel',voyage:'Voyage',flight:'Flight',flightNumber:'Flight Number',etd:'Estimated Departure',eta:'Estimated Arrival',customer:'Customer',route:'Route',cargo:'Cargo',parties:'Transport Parties',shipper:'SHPR',consignee:'CNEE',notify:'NOTIFY',request:'View Request',received:'Received Information',documents:'Linked Documents',progress:'Progress',charges:'Charge Drafts',save:'Save',retry:'Retry Same Request',failed:'Could not save. Check the input and current version.',conflict:'Changed in another screen. Your input is preserved. Review the latest record.',saved:'Saved.',close:'Close'},
  vi:{title:shippingNames.vi.details,overview:"Thông tin vận chuyển",schedule:'Phụ Trách & Lịch Trình',assignee:"Người phụ trách vận chuyển",vessel:'Tên Tàu',voyage:'Chuyến Tàu',flight:'Chuyến Bay',flightNumber:'Số Hiệu Chuyến Bay',etd:'Ngày Đi Dự Kiến',eta:'Ngày Đến Dự Kiến',customer:'Khách Hàng',route:'Tuyến Vận Chuyển',cargo:'Hàng Hóa',parties:'Các Bên Vận Chuyển',shipper:'SHPR',consignee:'CNEE',notify:'NOTIFY',request:'Xem Yêu Cầu',received:'Thông Tin Tiếp Nhận',documents:'Chứng Từ Liên Kết',progress:'Tiến Độ',charges:'Nháp Chi Phí',save:'Lưu',retry:'Thử Lại Cùng Yêu Cầu',failed:'Không Thể Lưu. Kiểm Tra Dữ Liệu Và Phiên Bản.',conflict:'Dữ Liệu Đã Thay Đổi. Nội Dung Nhập Được Giữ Lại. Kiểm Tra Bản Mới Nhất.',saved:'Đã Lưu.',close:'Đóng'}
 };
-Object.assign(shippingOperationText.ko,{scopeExcluded:'업무 범위 제외'});
-Object.assign(shippingOperationText.en,{scopeExcluded:'Outside service scope'});
-Object.assign(shippingOperationText.vi,{scopeExcluded:'Ngoài phạm vi công việc'});
+Object.assign(shippingOperationText.ko,{assignment:'운송 담당',incotermsRequired:'Incoterms를 선택해 주세요.',scopeExcluded:'업무 범위 제외'});
+Object.assign(shippingOperationText.en,{assignment:'Transport Assignment',incotermsRequired:'Select Incoterms.',scopeExcluded:'Outside service scope'});
+Object.assign(shippingOperationText.vi,{assignment:'Phụ trách vận chuyển',incotermsRequired:'Vui lòng chọn Incoterms.',scopeExcluded:'Ngoài phạm vi công việc'});
 Object.assign(shippingOperationText.ko,{selectPartner:'파트너 선택'});
 Object.assign(shippingOperationText.en,{selectPartner:'Select Partner'});
 Object.assign(shippingOperationText.vi,{selectPartner:'Chọn đối tác'});

@@ -1,3 +1,4 @@
+import {assertShippingIncoterms} from './shippingIncoterms';
 import {shippingRouteFields} from './shippingRoute';
 import {shippingPortFields,validateShippingPorts} from './shippingPorts';
 import {requestedRoute} from './requestedRoute';
@@ -65,6 +66,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'operation-details\' AND "sourceId"=$2 AND "after"->\'data\'->\'operationEdit\'->>\'id\'=$3',orgId,id,input.requestId);
   if(prior.length){if(prior[0].after.data.operationEdit.hash!==requestHash)fail('FREIGHT_CHANGED',409);return {...row,stagePartners:await jobStagePartners(tx,orgId,id)};}
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
+  assertShippingIncoterms(row.mode,Object.hasOwn(fields,'incoterms')?fields.incoterms:shippingWorkData(row.data).incoterms);
   if(fields.workScope){
    const nodes=row.mode==='ROAD'||row.service==='EXPRESS'?['ORIGIN_DOOR','DESTINATION_DOOR']:['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR'];
    if(nodes.indexOf(fields.workScope.start)<0||nodes.indexOf(fields.workScope.end)<=nodes.indexOf(fields.workScope.start))fail('TRANSPORT_INVALID');
