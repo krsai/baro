@@ -1,3 +1,4 @@
+import {stagePartnerEligible} from './logisticsStageIndustries';
 import {assertShippingIncoterms} from './shippingIncoterms';
 import {shippingRouteFields} from './shippingRoute';
 import {shippingPortFields,validateShippingPorts} from './shippingPorts';
@@ -85,6 +86,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(fields.stagePartners){
    for(const [stage,partner] of Object.entries(fields.stagePartners)){
     if(priorPartners[stage]===partner)continue;
+    if(!await stagePartnerEligible(tx,orgId,Number(partner),stage,row.mode,row.service))fail('FREIGHT_PARTY_SCOPE',403);
     if(partner===orgId){if(!await isLogisticsStagePartner(tx,orgId,orgId))fail('FREIGHT_PARTY_SCOPE',403);continue;} // Own work keeps its separate storage.
     const party=await scopedParty(tx,orgId,Number(partner));
     if(!party||party.isShippingGeneralCustomer||!party.isLogisticsPartner)fail('FREIGHT_PARTY_SCOPE',403);

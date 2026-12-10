@@ -16,7 +16,7 @@ export default function ListDetailDialog({title,titleActions,onNew,newLabel,newD
   props.onKeyDownCapture?.(event);
   if(event.defaultPrevented||!event.currentTarget.contains(event.target))return;
   const root=event.target.closest('[data-list-detail-dialog]');if(root!==event.currentTarget)return;
-  const list=root.querySelector('[data-dialog-record-list]');
+  const list=event.target.closest('[data-dialog-record-list]')||root.querySelector('[data-dialog-record-list]');
   if(!list||list.dataset.previewLocked==='true'||!event.target.closest('[data-record-search],[data-record-row]'))return;
   if(event.target.closest('[data-record-row]')&&event.target.closest('button,a,input,select,textarea,[role=button],[role=checkbox]'))return;
   const action=keyboardAction(event,'lookup-results');if(!['next-option','previous-option','confirm'].includes(action))return;

@@ -1,3 +1,4 @@
+import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {jobStagePartners} from './jobStagePartners';
 import {syncJobFromBill} from './shippingSharedData';
 import {billPortLabels} from './billPortLabels';
@@ -27,7 +28,7 @@ export async function jobOptions(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
  const branding=await billBranding(db,orgId);
  const forwarder=await db.organization.findUnique({where:{id:orgId},select:{id:true,code:true,name:true,nameKo:true,nameVi:true,address:true,representative:true,phone:true,email:true}});
- return {billBranding:{...branding,canEdit:actor.orgRole==='ADMIN'},forwarder:{...forwarder,isLogisticsPartner:await isLogisticsStagePartner(db,orgId,orgId)},employees:await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'OPERATOR'},select:{id:true,name:true,employeeNo:true},orderBy:{name:'asc'}}),currencies:await db.currency.findMany({select:{code:true,name:true},orderBy:{code:'asc'}})};
+ return {billBranding:{...branding,canEdit:actor.orgRole==='ADMIN'},forwarder:{...forwarder,logisticsIndustries:(await logisticsIndustryAssignments(db,orgId,[orgId])).map(({entityId,...industry}:any)=>industry),isLogisticsPartner:await isLogisticsStagePartner(db,orgId,orgId)},employees:await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'OPERATOR'},select:{id:true,name:true,employeeNo:true},orderBy:{name:'asc'}}),currencies:await db.currency.findMany({select:{code:true,name:true},orderBy:{code:'asc'}})};
 }
 export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:string,input:any,id?:string,remove=false){
  await freightForwarder(db,orgId,actorId);

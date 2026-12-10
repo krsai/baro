@@ -15,7 +15,7 @@ const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWork
 test('explicit own-company stage selection persists separately from external partner FKs',async()=>{
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
-  const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer'}});
+  const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'CIF',origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer'}});
   await classifyLogistics(db,org,org);
   let row=await saveJobOperationDetails(db,org,actor,original.id,{version:original.version,requestId:randomUUID(),fields:{stagePartners:{pickup:org}}});
   assert.equal((await jobDetail(db,org,actor,row.id)).stagePartners.pickup,org);
@@ -60,7 +60,7 @@ test('shipment contact snapshots retain exact spelling after master edits and li
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
   const contact='Jeong Dongwon';
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{address:'Document Address',contactName:contact,phone:'0123456789'},consigneeParty:{name:'Private Person',address:'Private Address',contactName:'Stored iOS Person'}}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'CIF',origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{address:'Document Address',contactName:contact,phone:'0123456789'},consigneeParty:{name:'Private Person',address:'Private Address',contactName:'Stored iOS Person'}}});
   assert.equal(job.data.shipperParty.contactName,contact);
   const before=structuredClone(job);
   await db.organization.update({where:{id:s.vendor.id},data:{name:'New Master Name',representative:'Nguyen Thi Mai'}});
@@ -87,7 +87,7 @@ test('shipment contact snapshots retain exact spelling after master edits and li
   assert.deepEqual(persisted.data,edited.data);assert.deepEqual(persisted.requestSnapshot,edited.requestSnapshot);assert.equal(persisted.version,edited.version);
   assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "FreightJobPartyReference" WHERE "jobId"=$1',job.id),links);
   assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "RecordUsage" WHERE "sourceTable"=\'FreightJobPartyReference\' ORDER BY "tableName","recordKey"::text'),usage);
-  const upper=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{contactName:'KIM HYUK'},consigneeParty:{name:'Private Person'}}});
+  const upper=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'CIF',origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipperParty:{contactName:'KIM HYUK'},consigneeParty:{name:'Private Person'}}});
   assert.equal(upper.data.shipperParty.contactName,'KIM HYUK');
   assert.match(shippingWorkValues(upper).shipper,/KIM HYUK/);
   assert.match(shippingPartyBlock({...current,partyContacts:{shipper:{contactName:'Wrong Current Master'}}},'shipper'),/Jeong Dongwon/);
@@ -97,7 +97,7 @@ test('shipment contact snapshots retain exact spelling after master edits and li
 test('one saved work scope updates current SR atomically and preserves retries and original audit',async()=>{
  const f=await changeApprovalFixture();try{
   const s=await seedChangeApproval(f.db),db=f.db,org=s.company.id,actor=s.people.admin.id;
-  const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer'}});
+  const original=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'CIF',origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer'}});
   const scope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR',stops:[{id:'scope-stop',after:'ORIGIN_DOOR',kind:'CFS',place:'Added depot'}]};
   const input={version:original.version,requestId:randomUUID(),fields:{workScope:scope,vessel:'Saved Vessel',voyage:'V1'}};
   const saved=await saveJobOperationDetails(db,org,actor,original.id,input);

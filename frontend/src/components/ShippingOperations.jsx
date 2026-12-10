@@ -1,3 +1,4 @@
+import ShippingStagePartnerField from './ShippingStagePartnerField';
 import {jobText as freightJobText} from '../constants/freightJobs';
 import {incotermsForMode} from '../utils/shippingIncoterms.mjs';
 import {freightText} from '../constants/freight';
@@ -82,11 +83,11 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
  };
  const stageIncluded=stage=>terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
  const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
-  <SearchableSelect label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} textFieldProps={{required:stageIncluded(stage),placeholder:stageIncluded(stage)?t.selectPartner:t.scopeExcluded}}
-   options={partnerOptions} isOptionEqualToValue={(a,b)=>a.id===b.id}
+  <ShippingStagePartnerField orgId={job.orgId} stage={stage} mode={job.mode} service={job.service} label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} required={stageIncluded(stage)} placeholder={stageIncluded(stage)?t.selectPartner:t.scopeExcluded}
+   options={partnerOptions}
    value={partnerOptions.find(row=>row.id===value.stagePartners[stage])||(ownCompany?.id===value.stagePartners[stage]?ownCompany:null)||customers.find(row=>row.id===value.stagePartners[stage])||(value.stagePartners[stage]?{id:value.stagePartners[stage],name:'#'+value.stagePartners[stage]}:null)}
-   getOptionLabel={row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name||''}
-   onChange={(_event,row)=>assignPartner(stage,row)}/>
+   onChange={row=>assignPartner(stage,row)}/>
+
  </Box>;
  const routePartnerStages=node=>({ORIGIN_DOOR:['pickup',...((job.mode==='ROAD'||job.service==='EXPRESS')?['mainCarriage']:[]),...(scope.packing?['packing']:[])],ORIGIN_TERMINAL:['exportCustoms','originHandling'],MAIN_CARRIAGE:['mainCarriage'],DESTINATION_TERMINAL:['destinationHandling','importCustoms'],DESTINATION_DOOR:['delivery']})[node]?.filter(stage=>!['exportCustoms','importCustoms'].includes(stage))||[];
  const requiredPartnerStages=[...new Set(routeSteps.flatMap(step=>routePartnerStages(step.node)).concat(routeSteps.some(step=>step.node==='ORIGIN_TERMINAL')&&routeSteps.some(step=>step.node==='DESTINATION_TERMINAL')?['mainCarriage']:[]))].filter(stageIncluded);
