@@ -55,7 +55,7 @@ try{
   }
   for(const kind of ['MASTER','HOUSE']){
    const tab=page.locator('[data-bl-tab='+kind+']'),title=tab.locator('button').first(),add=tab.locator('button').last();await title.focus();await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'true');await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'false');
-   if(width===390)await add.tap();else{await add.focus();await add.press('Enter');}await page.getByRole('dialog').waitFor();assert.equal(await title.getAttribute('aria-expanded'),'false');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+   if(width===390)await add.tap();else{await add.focus();await add.press('Enter');}await page.getByRole('dialog').waitFor();const choices=page.getByRole('dialog');assert.equal(await choices.getByRole('button').count(),3);await choices.getByRole('button',{name:t.direct,exact:true}).waitFor();await choices.getByRole('button',{name:t.combined,exact:true}).waitFor();assert.equal(await title.getAttribute('aria-expanded'),'false');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
   }
   if(process.argv.includes('--tabs-only')){console.log('PASS BL split tabs '+lang+' '+theme+' '+width);await page.close();continue;}
   await page.getByRole('button',{name:'Master BL (2)',exact:true}).click();
@@ -93,15 +93,15 @@ try{
   assert.equal(await page.getByRole('button',{name:t.reapply,exact:true}).count(),0);
   assert.equal(await page.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),'Incorrect Party');
   assert.equal(await number.inputValue(),'DEXL2611001');
-  if(lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');mkdirSync(dir,{recursive:true});await page.locator('.MuiDialogContent-root').first().evaluate(n=>n.scrollTop=0);await page.screenshot({path:path.join(dir,'editor-'+width+'.png')});}
+  if(process.argv.includes('--screenshots')&&lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');mkdirSync(dir,{recursive:true});await page.locator('.MuiDialogContent-root').first().evaluate(n=>n.scrollTop=0);await page.screenshot({path:path.join(dir,'editor-'+width+'.png')});}
   await page.getByRole('button',{name:'Return',exact:true}).click();await page.getByRole('button',{name:'House BL (2)',exact:true}).click();
   await page.getByRole('button',{name:'DEXL2611001',exact:true}).waitFor();
-  await page.getByRole('button',{name:t.addHouse,exact:true}).click();await page.getByRole('button',{name:t.standalone,exact:true}).click();
+  await page.getByRole('button',{name:t.addHouse,exact:true}).click();const method=page.getByRole('dialog');assert.equal(await method.getByRole('button').count(),3);await method.getByRole('button',{name:t.direct,exact:true}).waitFor();await method.getByRole('button',{name:t.combined,exact:true}).click();
   assert.equal(await number.inputValue(),'');await page.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('input[name=\"billNumber\"]')?.value==='DEXL2611002');assert.equal(saves.at(-1).masterId,null);
   job.bills=[];await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:t.addMaster,exact:true}).click();await page.getByRole('button',{name:t.direct,exact:true}).click();
   assert.equal(await page.locator('[data-shipping-bills] [data-list-detail-list]').count(),0,'first BL uses the full form without a dummy empty list');
   await page.locator('[data-bl-document-layout]').waitFor();
-  if(lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');await page.screenshot({path:path.join(dir,'editor-new-'+width+'.png')});}
+  if(process.argv.includes('--screenshots')&&lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');await page.screenshot({path:path.join(dir,'editor-new-'+width+'.png')});}
   assert.deepEqual(errors,[]);console.log('PASS BL workflow',lang,theme,width);await page.close();
  }
 }catch(error){if(currentPage&&!currentPage.isClosed())console.log('BL_DIAGNOSTIC',await currentPage.evaluate(()=>({selects:[...document.querySelectorAll('[role="combobox"]')].map(n=>({label:n.getAttribute('aria-label'),labelled:n.getAttribute('aria-labelledby'),text:n.textContent})),surrender:document.querySelector('[data-bl-surrender]')?.textContent,body:document.body.innerText.slice(-1600)})).catch(()=>null));throw error;}finally{await browser?.close();server.kill();for(const file of [html,jsx])if(existsSync(file))unlinkSync(file);}

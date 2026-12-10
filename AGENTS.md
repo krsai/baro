@@ -371,3 +371,5 @@
 - 단위는 ExpenseUnit에서 코드 대소문자를 보존하며 선택적 복수 categories 속성으로 관리한다. SR/운송상세의 포장 선택은 활성 PACKAGING 단위를 사용하고 기존 미등록 문서값은 표시를 유지한다. 기존 ID/FK와 발행 snapshot은 재작성하지 않는다.
 
 - SYSTEM 단위 목록은 활성 설정과 실제 사용 이력을 구분한다. 삭제는 공통 영속 사용/FK 검사와 운송 원문의 unit/quantityUnit 참조를 검사하며 사용된 단위를 삭제하지 않는다. 속성 저장 응답이 요청과 다르면 성공 처리하지 않고 초안을 유지한다.
+
+- Master BL·House BL 추가 선택자는 동일한 `One Master B/L`·`Master + House B/L` 옵션을 사용한다. House 쪽 복합 등록은 House부터 작성하고 Master 없이 저장·나중 연결을 허용한다. 운송건 하나에 여러 Master, 각 Master에 여러 House를 허용하고 House의 Master 연결은 선택적 단일 연결이다.
