@@ -37,7 +37,7 @@ import {TableActionsHeader,TableActionsCell} from '../../components/TableActions
 
 const kinds=['HALF_DAY','ANNUAL','SICK'];
 const requestKindForChoice=value=>value==='HALF_DAY'?'ANNUAL_AM':value;
-const defaults=()=>({start:dayjs().subtract(11,'month').startOf('month'),end:dayjs().endOf('month')});
+const defaults=()=>({start:dayjs().startOf('month'),end:dayjs().endOf('month')});
 const tone={APPROVED:'success',REJECTED:'error',PENDING:'info',CANCELLED:'warning',WITHDRAWN:'default'};
 const errorText=(t,e)=>t.errors[e?.message]||t.error;
 export default function WorkTimeRequests(){const {activeOrgId}=useAuth();return <CompanyRequests key={activeOrgId} orgId={activeOrgId}/>;}
