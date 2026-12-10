@@ -77,3 +77,51 @@ test('BARO, DEX and SYSTEM share all fourteen policies with scoped grade FKs, st
   assert.equal((await approvalActionSettings(db,s.other.id,'INVENTORY','CREATE')).inherited,isolatedBefore.inherited);
  }finally{await f.close();}
 });
+
+
+test('all existing and new companies use BARO current system defaults and cannot return to a private policy',async()=>{
+ const f=await changeApprovalFixture({registration:true});try{
+  const {db}=f,s=await seedChangeApproval(db);
+  await db.organization.update({where:{id:1},data:{name:'BARO GARMENT',type:'MANUFACTURER'}});
+  await db.organization.create({data:{id:1845,name:'DEX',type:'SERVICE'}});
+  const makeGrades=async(orgId)=>{
+   const set=await db.employeeGradeSet.create({data:{orgId,code:'TEST',name:'Company grades'}}),grades={};
+   for(const code of ['CL1','CL2','CL3','ADMIN'])grades[code]=await db.employeeGrade.create({data:{orgId,setId:set.id,code,name:code,nameKo:code,nameEn:code,nameVi:code,sortOrder:Object.keys(grades).length}});
+   return grades;
+  };
+  const dex=await makeGrades(1845),third=await makeGrades(s.other.id);
+  const admin=await db.employee.create({data:{orgId:s.other.id,name:'Third admin',orgRole:'ADMIN',gradeId:third.ADMIN.id,status:'ACTIVE'}});
+  await f.pg.exec(original);await f.pg.exec(migration);
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261206010000_invoice_registration_approval/migration.sql','utf8'));
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261208030000_shipping_deletion_approval/migration.sql','utf8'));
+  await db.systemSetting.create({data:{key:'APPROVAL_POLICY:INVENTORY:CREATE:'+s.other.id,value:{revision:99,drafterRoles:['ADMIN'],stages:[]}}});
+  await db.systemSetting.create({data:{key:'APPROVAL_MODE:INVENTORY:CREATE:'+s.other.id,value:{mode:'LOCAL'}}});
+  const oldLocal=await db.systemSetting.findUnique({where:{key:'APPROVAL_POLICY:INVENTORY:CREATE:'+s.other.id}});
+  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation}))),before=new Map();
+  for(const {menu,operation} of subjects){const [row]=await db.$queryRaw`SELECT baro_approval_portable(baro_approval_effective(1,${menu}::text,${operation}::text,true),1) AS policy`;before.set(menu+operation,row.policy);}
+  const globalSql=readFileSync('backend/prisma/migrations/20261210030000_all_company_approval_defaults/migration.sql','utf8');
+  await f.pg.exec(globalSql);
+  for(const {menu,operation} of subjects){
+   const stored=await db.systemSetting.findUnique({where:{key:'APPROVAL_DEFAULT:'+menu+':'+operation}});
+   assert.deepEqual(stored.value.policy,before.get(menu+operation));assert.equal(stored.value.sourceOrgId,1);
+   for(const orgId of [1,1845,s.other.id]){const effective=await approvalActionSettings(db,orgId,menu,operation);assert.equal(effective.value.source,'SYSTEM');assert.equal(effective.value.synchronized,true);assert.equal(effective.value.revision,stored.value.revision);}
+  }
+  assert.deepEqual(await db.systemSetting.findUnique({where:{key:oldLocal.key}}),oldLocal,'private originals remain intact but inactive');
+  const current=(await approvalActionSettings(db,s.other.id,'INVENTORY','CREATE')).value;
+  const settings={revision:current.revision,drafterRoles:['ADMIN','ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeId:third.CL2.id,gradeMatch:'MINIMUM'}]};
+  await saveApprovalActionBatch(db,s.other.id,admin.id,[{menu:'INVENTORY',operation:'CREATE',settings}]);
+  assert.equal((await approvalActionSettings(db,1,'INVENTORY','CREATE')).value.stages[0].gradeId,s.people.senior.gradeId);
+  assert.equal((await approvalActionSettings(db,1845,'INVENTORY','CREATE')).value.stages[0].gradeId,dex.CL2.id);
+  await assert.rejects(saveApprovalActionBatch(db,s.other.id,admin.id,[{menu:'INVENTORY',operation:'CREATE',settings}]),/APPROVAL_SETTINGS_CHANGED/);
+  const future=await db.organization.create({data:{name:'Future company',type:'MANUFACTURER'}}),futureGrades=await makeGrades(future.id);
+  const futurePolicy=(await approvalActionSettings(db,future.id,'INVENTORY','CREATE')).value;
+  assert.equal(futurePolicy.synchronized,true);assert.equal(futurePolicy.stages[0].gradeId,futureGrades.CL2.id);
+  const missing=await db.organization.create({data:{name:'No matching grades',type:'MANUFACTURER'}});
+  assert.equal((await approvalActionSettings(db,missing.id,'INVENTORY','CREATE')).value.stages[0].gradeId,-1,'missing matching grade never becomes unrestricted');
+  const routes=new Map();registerSystemApprovalDefaults({get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)},db,{requireOrgRole:async()=>({organization:{id:s.other.id}}),actorId:()=>admin.id});
+  await assert.rejects(routes.get('PUT /approval-action-settings/source')({body:{menu:'INVENTORY',operation:'CREATE',revision:current.revision+1,mode:'LOCAL'}},{json(){}}),/APPROVAL_SHARED_SOURCE_FIXED/);
+  const finalDefaults=await db.systemSetting.findMany({where:{key:{startsWith:'APPROVAL_DEFAULT:'}},orderBy:{key:'asc'}});
+  await f.pg.exec(globalSql);assert.deepEqual(await db.systemSetting.findMany({where:{key:{startsWith:'APPROVAL_DEFAULT:'}},orderBy:{key:'asc'}}),finalDefaults);
+  assert.equal((await db.$queryRaw`SELECT baro_delete_policy_ready() AS ready`)[0].ready,true);
+ }finally{await f.close();}
+});
