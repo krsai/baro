@@ -787,6 +787,7 @@ const buildHydratedRows = ({ records, workers, assignments, languageCode }) => {
       : legacyProcess;
 
     return createBlankRow({
+      sourceRecordId: toPositiveIdOrNull(record?.id),
       worker: matchedWorker,
       styleOptionId: resolveStyleOptionId(assignment),
       assignment,
@@ -1645,6 +1646,7 @@ const WorkDetail = ({
       .filter(({ process, row }) => process && Number(row?.quantity) > 0)
       .map(({ row, rowIndex, assignment, process }) => ({
         rowId: toText(row?.id),
+        sourceRecordId: toPositiveIdOrNull(row?.sourceRecordId),
         rowNumber: rowIndex + 1,
         workerId: row?.worker?.isOutsourced ? null : toPositiveIdOrNull(row?.worker?.id),
         workerName: toText(row?.worker?.name || row?.worker?.vendorName),

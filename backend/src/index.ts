@@ -1,3 +1,4 @@
+import {saveWorkRecordEdits} from './services/workRecordEditing';
 import {expenseEvidenceSource} from './services/expenseEvidenceSource';
 import {
   StyleAtParams,
@@ -4484,6 +4485,7 @@ const normalizeWorkRecordPayloadList = (records: any) => {
 
     rows.push({
       workerId,
+      sourceRecordId: toPositiveIntOrNull(record.sourceRecordId),
       factoryId: toPositiveIntOrNull(record.factoryId),
       styleId: toPositiveIntOrNull(record.styleId),
       styleCode: resolveOptionalString(record.styleCode, null),
@@ -18529,23 +18531,16 @@ app.put("/work-logs/:id", async (req, res) => {
         select: { id: true },
       });
 
-      await tx.workRecord.deleteMany({
-        where: { orgId: organization.id, workLogId: existing.id },
-      });
-
-      if (records.length > 0) {
-        await tx.workRecord.createMany({
-          data: records.map((record: any) =>
-            buildCanonicalWorkRecordWriteData({
-              orgId: organization.id,
-              workLogId: existing.id,
-              record,
-              defaultCoverageStartDate: normalized.coverageStartDate,
-              defaultCoverageEndDate: normalized.coverageEndDate,
-            })
-          ),
-        });
-      }
+      await saveWorkRecordEdits(tx, organization.id, existing.id, records.map((record: any) => ({
+        sourceRecordId: record.sourceRecordId,
+        ...buildCanonicalWorkRecordWriteData({
+          orgId: organization.id,
+          workLogId: existing.id,
+          record,
+          defaultCoverageStartDate: normalized.coverageStartDate,
+          defaultCoverageEndDate: normalized.coverageEndDate,
+        })})
+      ));
 
       await saveDailyWorkerReviews(tx, organization.id, next.id, normalized, undefined, false);
       return next;
