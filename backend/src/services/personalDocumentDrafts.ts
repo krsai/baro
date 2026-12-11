@@ -14,7 +14,13 @@ export function registerPersonalDocumentDraftRoutes(app:any,db:any,gates:any){
  app.get('/personal-document-drafts/:kind',async(req:any,res:any)=>{
   const a=await access(req,res);if(!a)return;
   const scope=String(req.query.scope||'');if(scope.length>300)throw createHttpError(400,'DRAFT_SCOPE_INVALID');
-  const rows=await db.$queryRawUnsafe('SELECT id,revision,"updatedAt" FROM "PersonalDocumentDraft" WHERE "orgId"=$1 AND "employeeId"=$2 AND kind=$3 AND scope=$4 AND "deletedAt" IS NULL ORDER BY "updatedAt" DESC LIMIT 100',a.orgId,a.employeeId,a.kind,scope);
+  // Bounded display fields only: list responses never carry saved file bytes.
+  const rows=await db.$queryRawUnsafe(`SELECT id,revision,"updatedAt",jsonb_build_object(
+   'party',left(coalesce(content->'__personalDraftSummary'->>'party',content->'fields'->'buyer'->>'name',content->'fields'->>'buyerName',content->'fields'->>'customerName',content->'rows'->0->'counterparty'->>'name',''),200),
+   'date',left(coalesce(content->>'requestDate',content->>'entryDate',content->'fields'->>'date',content->'rows'->0->>'transactionDate',''),30),
+   'remark',left(coalesce(content->>'remark',content->'fields'->>'notes',content->'fields'->>'remark',''),240),
+   'lineCount',CASE WHEN jsonb_typeof(content->'items')='array' THEN jsonb_array_length(content->'items') WHEN jsonb_typeof(content->'rows')='array' THEN jsonb_array_length(content->'rows') WHEN jsonb_typeof(content->'lines')='array' THEN jsonb_array_length(content->'lines') ELSE 0 END
+  ) AS summary FROM "PersonalDocumentDraft" WHERE "orgId"=$1 AND "employeeId"=$2 AND kind=$3 AND scope=$4 AND "deletedAt" IS NULL ORDER BY "updatedAt" DESC LIMIT 100`,a.orgId,a.employeeId,a.kind,scope);
   res.json({rows});
  });
  app.get('/personal-document-drafts/:kind/:id',async(req:any,res:any)=>{

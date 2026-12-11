@@ -268,7 +268,7 @@ export default function TransactionRequestEntry() {
   };
   return <AppPageContainer keyboardEntry
     title={(editing ? EDIT_TITLES : ENTRY_TITLES)[languageCode] || ENTRY_TITLES.en}
-    titleActions={<PageActions secondary={<>{!editing&&!shippingChargeId&&<PersonalDocumentDrafts key={activeOrgId} controller={personalDraft} orgId={activeOrgId} kind="EXPENSE" languageCode={languageCode} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)} onBusy={setPersonalDraftBusy} value={form} onSaved={()=>setInitialSnapshot(documentSnapshot(form))} onRestore={value=>{setForm(value);setInitialSnapshot(documentSnapshot(value));}}/>}<Button disabled={saving||personalDraftBusy} onClick={close}>{labels.cancel}</Button></>}
+    titleActions={<PageActions secondary={<>{!editing&&!shippingChargeId&&<PersonalDocumentDrafts key={activeOrgId} controller={personalDraft} orgId={activeOrgId} kind="EXPENSE" summary={{party:partner?.name}} languageCode={languageCode} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)} onBusy={setPersonalDraftBusy} value={form} onSaved={()=>setInitialSnapshot(documentSnapshot(form))} onRestore={value=>{setForm(value);setInitialSnapshot(documentSnapshot(value));}}/>}<Button disabled={saving||personalDraftBusy} onClick={close}>{labels.cancel}</Button></>}
       primary={<SaveButton loading={saving} disabled={personalDraftBusy || attachmentBusy || loading || loadError || form.readOnly || !form.evidenceFiles?.length || !submission && valid && editing && !dirty} onClick={save}>
         {submission ? labels.retry : getUiMessage('common.save', 'Save', languageCode)}
       </SaveButton>}/>}
