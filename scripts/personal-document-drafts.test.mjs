@@ -10,6 +10,23 @@ const accessModule=require('../backend/dist/services/localAiRemarks');
 accessModule.remarkFeatureAccess=async(db,gates,orgId,employeeId)=>{if(!gates.allowed)throw Error('DENIED');};
 const {registerPersonalDocumentDraftRoutes}=require('../backend/dist/services/personalDocumentDrafts');
 
+test('draft transaction lock returns a Prisma-supported PostgreSQL type',async()=>{
+ const pg=new PGlite();
+ const routes=new Map(),app=Object.fromEntries(['get','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+' '+path,fn)]));
+ let checked=false;
+ const stop=Error('lock checked');
+ const db={$transaction:async fn=>fn({$queryRawUnsafe:async(sql,...params)=>{
+  const result=await pg.query(sql,params);
+  assert.equal(result.fields[0].dataTypeID,25,'Prisma cannot deserialize PostgreSQL void (OID 2278)');
+  checked=true;throw stop;
+ }})};
+ registerPersonalDocumentDraftRoutes(app,db,{allowed:true,requireOrgRole:async()=>({organization:{id:1}}),actorId:()=>10});
+ try{
+  await assert.rejects(routes.get('put /personal-document-drafts/:kind/:id')({params:{kind:'EXPENSE',id:randomUUID()},body:{revision:0,mutationId:randomUUID(),scope:'',content:{remark:'unfinished'}}},{setHeader(){}}),error=>error===stop);
+  assert.ok(checked);
+ }finally{await pg.close();}
+});
+
 test('private editor content preserves exact spelling and file names',()=>{
  const value={content:{remark:'DO NOT RECASE',pendingFile:{name:'my original file.txt',data:'data:text/plain;base64,ABCxyz=='}}};
  assert.deepEqual(normalizeHumanPayload(value,{path:'/personal-document-drafts/EXPENSE/id'}),value);
@@ -20,7 +37,7 @@ test('private drafts isolate owners, preserve incomplete input, reject stale edi
  await pg.exec('CREATE TABLE "Organization"(id INTEGER PRIMARY KEY);CREATE TABLE "Employee"(id INTEGER PRIMARY KEY,"orgId" INTEGER,UNIQUE(id,"orgId"));INSERT INTO "Organization" VALUES(1),(2);INSERT INTO "Employee" VALUES(10,1),(20,1);');
  await pg.exec('CREATE FUNCTION baro_record_usage_track() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;');
  await pg.exec(readFileSync('backend/prisma/migrations/20261210060000_personal_document_drafts/migration.sql','utf8'));
- const db={$queryRawUnsafe:async(sql,...params)=>sql.includes('pg_advisory_xact_lock')?[]:(await pg.query(sql,params)).rows,$executeRawUnsafe:async(sql,...params)=>(await pg.query(sql,params)).affectedRows,$transaction:async fn=>pg.transaction(async tx=>fn({...db,$queryRawUnsafe:async(sql,...params)=>sql.includes('pg_advisory_xact_lock')?[]:(await tx.query(sql,params)).rows,$executeRawUnsafe:async(sql,...params)=>(await tx.query(sql,params)).affectedRows}))};
+ const db={$queryRawUnsafe:async(sql,...params)=>(await pg.query(sql,params)).rows,$executeRawUnsafe:async(sql,...params)=>(await pg.query(sql,params)).affectedRows,$transaction:async fn=>pg.transaction(async tx=>fn({...db,$queryRawUnsafe:async(sql,...params)=>(await tx.query(sql,params)).rows,$executeRawUnsafe:async(sql,...params)=>(await tx.query(sql,params)).affectedRows}))};
  const routes=new Map(),app=Object.fromEntries(['get','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+' '+path,fn)]));
  const gates={allowed:true,requireOrgRole:async req=>({organization:{id:req.orgId}}),actorId:()=>actor};let actor=10;
  registerPersonalDocumentDraftRoutes(app,db,gates);

@@ -30,7 +30,8 @@ export function registerPersonalDocumentDraftRoutes(app:any,db:any,gates:any){
   if(method==='put'&&(!content||typeof content!=='object'||Buffer.byteLength(json)>8*1024*1024))throw createHttpError(400,'DRAFT_CONTENT_INVALID');
   const result=await db.$transaction(async(tx:any)=>{
    // Serialize creation, deletion and uncertain retries for this immutable ID.
-   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',id);
+   // Prisma cannot deserialize PostgreSQL void; retain the lock with a supported result type.
+   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0))::text AS locked',id);
    const [old]=await tx.$queryRawUnsafe('SELECT * FROM "PersonalDocumentDraft" WHERE id=$1 FOR UPDATE',id);
    if(old&&(old.orgId!==a.orgId||old.employeeId!==a.employeeId||old.kind!==a.kind||old.scope!==scope))throw createHttpError(404,'DRAFT_NOT_FOUND');
    if(old?.mutationId===mutationId)return {id,revision:old.revision};
