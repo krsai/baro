@@ -11,6 +11,34 @@ import {getUiMessage} from '../constants/uiMessages';
 const SelectionContext = createContext(null);
 export const RecordActionContext = createContext(null);
 
+// Preview is separate from committing a lookup or persisting a record. Pointer
+// movement never changes the active candidate; embedded controls own their action.
+export function RecordPreviewRow({interactionRole='preview',onPreview,onRequestPreview=onPreview,onConfirm,disabled=false,previewDisabled=false,children,...props}) {
+  const pointerFocus=React.useRef(false);
+  const lookup=interactionRole==='lookup-single'||interactionRole==='lookup-multiple';
+  return <TableRow {...props} data-record-interaction={lookup?'lookup':'preview'} data-record-role={interactionRole}
+    aria-disabled={disabled||undefined} tabIndex={disabled?-1:0}
+    onPointerDown={event=>{if(!isRecordActionTarget(event))pointerFocus.current=true;}}
+    onPointerCancel={()=>{pointerFocus.current=false;}}
+    onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))pointerFocus.current=false;}}
+    onFocus={event=>{if(event.target===event.currentTarget&&!pointerFocus.current&&!disabled&&!previewDisabled)onPreview?.(event);}}
+    onClick={event=>{
+      if(disabled||event.detail>1||isRecordActionTarget(event))return;
+      pointerFocus.current=true;event.currentTarget.focus({preventScroll:true});pointerFocus.current=false;
+      onRequestPreview?.(event);
+    }}
+    onDoubleClick={event=>{
+      if(interactionRole==='lookup-single'&&!disabled&&!isRecordActionTarget(event))onConfirm?.(event);
+    }}
+    onKeyDown={event=>{
+      pointerFocus.current=false;
+      if(lookup||disabled||event.repeat||event.target!==event.currentTarget)return;
+      if(keyboardAction(event,'segment')==='confirm'){
+        event.preventDefault();event.stopPropagation();onRequestPreview?.(event);
+      }
+    }}>{children}</TableRow>;
+}
+
 // One selection per list. The scope never calls an edit/save/navigation action.
 export function RecordInteractionScope({as: Component = TableBody, children, ...props}) {
   const [selectedKey, setSelectedKey] = useState(null);

@@ -7,6 +7,7 @@ import AddActionButton from './AddActionButton';
 import DialogDetailPanel from './DialogDetailPanel';
 import {ui} from '../theme/ui';
 import {keyboardAction} from '../utils/keyboardPolicy.mjs';
+import {RECORD_ACTION_SELECTOR} from '../utils/recordInteraction.mjs';
 
 // Shared presentation for lookup/preview and record managers. No implicit selection or save.
 export default function ListDetailDialog({title,titleActions,onNew,newLabel,newDisabled=false,search,tools,list,detail,detailTitle,detailActions,detailFooter,frameDetail=false,actions,contentRef,contentProps={},layoutProps={},listProps={},detailProps={},paperRef,slotProps={},maxWidth=false,documentLayout=false,fitContent=false,...props}){
@@ -18,7 +19,7 @@ export default function ListDetailDialog({title,titleActions,onNew,newLabel,newD
   const root=event.target.closest('[data-list-detail-dialog]');if(root!==event.currentTarget)return;
   const list=event.target.closest('[data-dialog-record-list]')||root.querySelector('[data-dialog-record-list]');
   if(!list||list.dataset.previewLocked==='true'||!event.target.closest('[data-record-search],[data-record-row]'))return;
-  if(event.target.closest('[data-record-row]')&&event.target.closest('button,a,input,select,textarea,[role=button],[role=checkbox]'))return;
+  if(event.target.closest('[data-record-row]')&&event.target.closest(RECORD_ACTION_SELECTOR))return;
   const action=keyboardAction(event,'lookup-results');if(!['next-option','previous-option','confirm'].includes(action))return;
   const rows=[...list.querySelectorAll('[data-record-row]:not([aria-disabled="true"])')];if(!rows.length)return;
   event.preventDefault();event.stopPropagation();if(event.repeat&&action==='confirm')return;

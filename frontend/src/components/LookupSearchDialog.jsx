@@ -3,21 +3,22 @@ import ListDetailDialog from './ListDetailDialog';
 import ListPagination from './ListPagination';
 import TableStatusRow from './TableStatusRow';
 import RecordDetails from './RecordDetails';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Box,Button,Checkbox,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import {EXPENSE_LOOKUP_TEXT} from '../constants/expenseLookup';
 import {normalizeLookupText} from '../utils/expenseLookup.mjs';
 import {advanceFromDialog} from '../utils/formFocus.mjs';
 import {keyboardAction} from '../utils/keyboardPolicy.mjs';
-import {isRecordActionTarget} from '../utils/recordInteraction.mjs';
+import {RecordPreviewRow} from './RecordInteraction';
 import useKeyboardNavigation from '../hooks/useKeyboardNavigation';
 import {ui} from '../theme/ui';
-const singleHelp={ko:'\uD55C \uBC88 \uD074\uB9AD: \uBBF8\uB9AC\uBCF4\uAE30 \u00B7 \uB354\uBE14\uD074\uB9AD/Enter: \uC120\uD0DD',en:'Click: preview \u00B7 Double-click/Enter: select',vi:'Nh\u1ea5p: xem tr\u01b0\u1edbc \u00B7 Nh\u1ea5p \u0111\u00fap/Enter: ch\u1ecdn'};
+const singleHelp={ko:'클릭·방향키: 미리보기 · 선택 버튼/더블클릭/Enter: 선택',en:'Click/arrows: preview · Select button/double-click/Enter: select',vi:'Nhấp/phím mũi tên: xem trước · Nút Chọn/nhấp đúp/Enter: chọn'};
 const multipleHelp={ko:'\uBCF5\uC218 \uC120\uD0DD \u00B7 Space: \uC120\uD0DD/\uD574\uC81C \u00B7 Enter: \uCD5C\uC885 \uD655\uC778',en:'Multiple selection \u00B7 Space: select/unselect \u00B7 Enter: confirm',vi:'Ch\u1ecdn nhi\u1ec1u \u00B7 Space: ch\u1ecdn/b\u1ecf ch\u1ecdn \u00B7 Enter: x\u00e1c nh\u1eadn'};
+const applyLabel={ko:'적용',en:'Apply',vi:'Áp dụng'};
 const paging={ko:{previous:'이전',next:'다음'},en:{previous:'Previous',next:'Next'},vi:{previous:'Trước',next:'Tiếp'}};
 export default function LookupSearchDialog({open,onClose,title,titleActions,query,onQueryChange,options=[],columns=[],getSearchText,filterOptions,getOptionKey=row=>row.id,onSelect,languageCode,details,renderDetails,previewDetails=true,highlightedKey,onHighlight,confirmLabel,onConfirm,confirmDisabled=false,multiple=false,selected=[],getOptionDisabled=()=>false,loading=false,feedback,searchInputRef,searchLabel,searchInputProps,tableMinWidth,searchTools,maxWidth,getOptionGroups}){
  useKeyboardNavigation();
- const dialogRef=useRef(null),moveRowFocus=useRef(false);
+ const dialogRef=useRef(null),moveRowFocus=useRef(false),previewedKey=useRef(null);
  const t=EXPENSE_LOOKUP_TEXT[languageCode]||EXPENSE_LOOKUP_TEXT.en,p=paging[languageCode]||paging.en;
  const [page,setPage]=useState(0);useEffect(()=>setPage(0),[query,open,options.length]);
  const [group,setGroup]=useState('');
@@ -29,31 +30,33 @@ export default function LookupSearchDialog({open,onClose,title,titleActions,quer
  const filtered=selectedGroup?matching.filter(row=>getOptionGroups(row).some(item=>item.key===selectedGroup)):matching;
  const pages=Math.max(1,Math.ceil(filtered.length/20)),current=Math.min(page,pages-1);
  const [activeKey,setActiveKey]=useState(null),tableRef=useRef(null);
- useEffect(()=>setActiveKey(null),[query,open,group]);
+ useEffect(()=>{setActiveKey(null);previewedKey.current=null;},[query,open,group]);
  const hasDetails=Boolean(details)||Boolean(renderDetails)||(previewDetails&&columns.length>=3);
  const visibleRows=getOptionGroups?filtered:filtered.slice(current*20,current*20+20);
  const previewRow=visibleRows.find(row=>getOptionKey(row)===(activeKey??highlightedKey))||visibleRows[0];
  const preview=details||(open&&previewRow&&!loading?(renderDetails?renderDetails(previewRow):hasDetails?<RecordDetails fields={columns.map(column=>({key:column.key,label:column.label,value:column.value(previewRow)}))}/>:null):null);
  const cursor=filtered.findIndex(row=>getOptionKey(row)===(activeKey??highlightedKey));
- const highlight=row=>{setActiveKey(getOptionKey(row));onHighlight?.(row);};
- const previewPointer=(event,row)=>{if(event.pointerType==='mouse'&&!getOptionDisabled(row)&&getOptionKey(row)!==(activeKey??highlightedKey))highlight(row);};
- const select=row=>{if(row&&!getOptionDisabled(row)){if(!multiple)advanceFromDialog(dialogRef.current);onSelect(row);}};
- const confirm=()=>{if(multiple&&onConfirm&&!confirmDisabled){advanceFromDialog(dialogRef.current);onConfirm();}};
+ const highlight=row=>{const key=getOptionKey(row);setActiveKey(key);if(previewedKey.current!==key){previewedKey.current=key;onHighlight?.(row);}};
+ const confirmRow=visibleRows.find(row=>getOptionKey(row)===(activeKey??highlightedKey))||(filtered.length===1?filtered[0]:null);
+ const select=row=>{if(row&&!loading&&(!confirmDisabled||multiple)&&!getOptionDisabled(row)){if(!multiple)advanceFromDialog(dialogRef.current);onSelect(row);}};
+ const confirm=()=>{if(multiple&&onConfirm&&!loading&&!confirmDisabled){advanceFromDialog(dialogRef.current);onConfirm();}};
  const keyboard=event=>{
   // Native row buttons and checkbox Space own their action. In a multiple
   // lookup, Enter confirms the whole draft instead of toggling one row.
   if(event.target.closest('button,a[href]'))return;
-  const checkbox=event.target.matches('input[type="checkbox"]'),row=event.target.closest('tbody tr');
+  const checkbox=event.target.matches('input[type="checkbox"][data-lookup-selection]'),row=event.target.closest('tbody tr');
+  if(row&&event.target!==row&&!checkbox)return;
   if(checkbox&&!multiple)return;
   const action=keyboardAction(event,multiple?'lookup-multiple-results':'lookup-results');
+  if(row?.getAttribute('aria-disabled')==='true'&&['confirm','toggle-option'].includes(action)){event.preventDefault();event.stopPropagation();return;}
   if(['next-option','previous-option'].includes(action)&&filtered.length){event.preventDefault();event.stopPropagation();moveRowFocus.current=multiple||Boolean(row);const index=cursor<0?(action==='next-option'?0:filtered.length-1):Math.max(0,Math.min(filtered.length-1,cursor+(action==='next-option'?1:-1)));highlight(filtered[index]);setPage(Math.floor(index/20));}
   else if(action==='toggle-option'&&row&&!checkbox){event.preventDefault();event.stopPropagation();if(!event.repeat)select(cursor>=0?filtered[cursor]:null);}
   else if(action==='confirm'){event.preventDefault();event.stopPropagation();if(!event.repeat){if(multiple)confirm();else select(cursor>=0?filtered[cursor]:filtered.length===1?filtered[0]:null);}}
  };
- useEffect(()=>{const row=tableRef.current?.querySelector('[data-lookup-active="true"]');row?.scrollIntoView({block:'nearest'});if(moveRowFocus.current){moveRowFocus.current=false;row?.focus({preventScroll:true});}},[activeKey,current]);
- const selectionCell=row=><TableCell><Checkbox size="small" slotProps={{input:{'aria-label':columns.map(column=>column.value(row)).filter(value=>typeof value==='string'||typeof value==='number').join(' · ')}}} checked={selected.some(item=>getOptionKey(item)===getOptionKey(row))} disabled={getOptionDisabled(row)} onChange={()=>select(row)}/></TableCell>;
+ useLayoutEffect(()=>{const row=tableRef.current?.querySelector('[data-lookup-active="true"]');row?.scrollIntoView({block:'nearest'});if(moveRowFocus.current){moveRowFocus.current=false;row?.focus({preventScroll:true});}},[activeKey,current]);
+ const selectionCell=row=><TableCell><Checkbox size="small" slotProps={{input:{'data-lookup-selection':'true','aria-label':columns.map(column=>column.value(row)).filter(value=>typeof value==='string'||typeof value==='number').join(' · ')}}} checked={selected.some(item=>getOptionKey(item)===getOptionKey(row))} disabled={getOptionDisabled(row)} onChange={()=>select(row)}/></TableCell>;
  return <ListDetailDialog fitContent data-lookup-dialog="true" data-selection-mode={multiple?"multiple":"single"} open={open} onClose={onClose} title={title} titleActions={titleActions} aria-label={title} maxWidth={maxWidth||false} paperRef={dialogRef} search={<SearchInput sx={{width:'100%'}} inputRef={searchInputRef} onFocus={event=>event.target.select()} fullWidth size="small" label={searchLabel||t.keyword} inputProps={searchInputProps} value={query} onChange={event=>onQueryChange(event.target.value)} onKeyDown={keyboard}/>} tools={searchTools} list={<Box sx={{display:'grid',gridTemplateColumns:getOptionGroups?{xs:'minmax(0,1fr)',sm:'200px minmax(0,1fr)'}:'minmax(0,1fr)',gap:2,minWidth:0}}>{getOptionGroups&&<Stack component="nav" aria-label={({ko:'분류',en:'Category',vi:'Phân loại'})[languageCode]||'Category'} spacing={.5} sx={{maxHeight:{xs:140,sm:ui.dialog.paneMaxHeight},overflowY:'auto',borderRight:{sm:1},borderColor:'divider',pr:1}}><Typography variant="subtitle2">{({ko:'분류',en:'Category',vi:'Phân loại'})[languageCode]||'Category'}</Typography>{[{key:'',label:({ko:'전체',en:'All',vi:'Tất cả'})[languageCode]||'All',count:matching.length},...groups.values()].map(item=><Button key={item.key} aria-pressed={selectedGroup===item.key} variant={selectedGroup===item.key?'contained':'text'} sx={{justifyContent:'space-between',textAlign:'left'}} onClick={()=>setGroup(item.key)}><span>{item.label}</span><span>{item.count}</span></Button>)}</Stack>}<Stack spacing={1} sx={{minWidth:0}}>{multiple&&<Typography variant="caption" color="text.secondary" role="status" aria-live="polite">{multipleHelp[languageCode]||multipleHelp.en} ({selected.length})</Typography>}{!multiple&&<Typography variant="caption" color="text.secondary">{singleHelp[languageCode]||singleHelp.en}</Typography>}<TableContainer ref={tableRef} onKeyDown={keyboard} sx={{maxHeight:ui.dialog.paneMaxHeight,border:1,borderColor:'divider',borderRadius:1}}><Table data-multiple-selection={multiple||undefined} data-table-kind="lookup" data-table-layout="fixed" size="small" stickyHeader sx={{minWidth:tableMinWidth,tableLayout:"fixed",...(multiple?{"& th:first-child, & td:first-child":{width:64,textAlign:"center",boxShadow:"none !important"}}:{})}}><TableHead><TableRow>{multiple&&<TableCell sx={{width:64}}>{t.select}</TableCell>}{columns.map(column=><TableCell key={column.key} align={column.align||'left'} sx={{width:column.width,whiteSpace:'nowrap'}}>{column.label}</TableCell>)}</TableRow></TableHead><TableBody>
-   {visibleRows.map(row=><TableRow data-record-interaction="lookup" aria-disabled={getOptionDisabled(row)||undefined} aria-selected={multiple?selected.some(item=>getOptionKey(item)===getOptionKey(row)):undefined} key={getOptionKey(row)} hover tabIndex={getOptionDisabled(row)?-1:0} onFocus={()=>highlight(row)} onPointerMove={event=>previewPointer(event,row)} data-lookup-active={getOptionKey(row)===(activeKey??highlightedKey)} selected={multiple?selected.some(item=>getOptionKey(item)===getOptionKey(row)):getOptionKey(row)===(activeKey??highlightedKey)} onClick={event=>{if(!getOptionDisabled(row)&&!isRecordActionTarget(event)){highlight(row);event.currentTarget.focus({preventScroll:true});}}} onDoubleClick={event=>{if(!isRecordActionTarget(event))select(row);}}>{multiple&&selectionCell(row)}{columns.map(column=><TableCell key={column.key} align={column.align||'left'} sx={{overflowWrap:'anywhere'}}>{column.render?column.render(row):column.value(row)||'—'}</TableCell>)}</TableRow>)}
+   {visibleRows.map(row=><RecordPreviewRow interactionRole={multiple?'lookup-multiple':'lookup-single'} disabled={loading||getOptionDisabled(row)} aria-selected={multiple?selected.some(item=>getOptionKey(item)===getOptionKey(row)):getOptionKey(row)===(activeKey??highlightedKey)} key={getOptionKey(row)} hover onPreview={()=>highlight(row)} onConfirm={()=>select(row)} data-lookup-active={getOptionKey(row)===(activeKey??highlightedKey)} selected={multiple?selected.some(item=>getOptionKey(item)===getOptionKey(row)):getOptionKey(row)===(activeKey??highlightedKey)}>{multiple&&selectionCell(row)}{columns.map(column=><TableCell key={column.key} align={column.align||'left'} sx={{overflowWrap:'anywhere'}}>{column.render?column.render(row):column.value(row)||'—'}</TableCell>)}</RecordPreviewRow>)}
    {(feedback||!filtered.length)&&<TableStatusRow colSpan={columns.length+(multiple?1:0)} languageCode={languageCode} state={loading?"loading":feedback?"idle":"empty"} message={loading?undefined:feedback}/>}
-   </TableBody></Table></TableContainer><>{getOptionGroups?<Typography variant="caption">{filtered.length}</Typography>:<ListPagination languageCode={languageCode} inset={false} onPrevious={()=>setPage(current-1)} onNext={()=>setPage(current+1)} previousDisabled={current===0} nextDisabled={current+1>=pages} previousLabel={p.previous} nextLabel={p.next} leading={<Typography variant="caption" sx={{mr:'auto'}}>{filtered.length}</Typography>}><Typography variant="caption">{current+1} / {pages}</Typography></ListPagination>}</></Stack></Box>} detail={preview}  actions={multiple&&onConfirm&&<Button variant="contained" disabled={confirmDisabled} onClick={confirm}>{confirmLabel||t.select}</Button>}/>;
+   </TableBody></Table></TableContainer><>{getOptionGroups?<Typography variant="caption">{filtered.length}</Typography>:<ListPagination languageCode={languageCode} inset={false} onPrevious={()=>setPage(current-1)} onNext={()=>setPage(current+1)} previousDisabled={current===0} nextDisabled={current+1>=pages} previousLabel={p.previous} nextLabel={p.next} leading={<Typography variant="caption" sx={{mr:'auto'}}>{filtered.length}</Typography>}><Typography variant="caption">{current+1} / {pages}</Typography></ListPagination>}</></Stack></Box>} detail={preview}  actions={multiple?(onConfirm&&<Button variant="contained" disabled={loading||confirmDisabled} onClick={event=>{if(event.detail<=1)confirm();}}>{confirmLabel||applyLabel[languageCode]||applyLabel.en}</Button>):<Button variant="contained" disabled={loading||confirmDisabled||!confirmRow||getOptionDisabled(confirmRow)} onClick={event=>{if(event.detail<=1)select(confirmRow);}}>{confirmLabel||t.select}</Button>}/>;
 }
