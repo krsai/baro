@@ -12,19 +12,19 @@ import {invoiceDocumentText} from '../../../constants/invoiceDocument';
 import {invoiceDetailText} from '../../../constants/invoiceDetail';
 import {cashScheduleText} from '../../../constants/cashSchedule';
 
-export default function InvoiceIssuedForm({invoice,languageCode,hideSettlementDate=false}){
+export default function InvoiceIssuedForm({invoice,languageCode,hideSettlementDate=false,preview=false}){
   const schedule=invoice.expectedCollectionDate??invoice.snapshot?.fields?.expectedCollectionDate;
-  return <>{!hideSettlementDate&&schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode}/><RemarkTranslations kind="INVOICE" id={invoice.id} sourceTexts={[invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)]} languageCode={languageCode}/></>;
+  return <>{!hideSettlementDate&&schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode} preview={preview}/>{!preview&&<RemarkTranslations kind="INVOICE" id={invoice.id} sourceTexts={[invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)]} languageCode={languageCode}/>}</>;
 }
-function InvoiceIssuedDocument({invoice,languageCode}){
-  if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode}/>;
+function InvoiceIssuedDocument({invoice,languageCode,preview}){
+  if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode} preview={preview}/>;
   const snapshot=invoice.snapshot,fields=snapshot.fields||{},currency=snapshot.currencyCode;
   const ui=invoiceUi[languageCode]||invoiceUi.en,text=invoiceDocumentText[languageCode]||invoiceDocumentText.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const rows=invoiceStyleRows(snapshot.lines.filter(line=>line.quantity>0));
   const orders=new Map(snapshot.orders.map(order=>[order.sourceOrderId,order.sourceOrderNumber]));
   return <InvoiceSheet>
     <InvoiceFormHeader fields={fields} languageCode={languageCode} readOnly/>
-    <Typography className="invoice-section-title">{ui.details} · {invoiceNumber(rows.length)}{invoice.status!=='ISSUED'&&<Box component="span" sx={{float:'right',color:'error.main'}}>{invoice.status==='CANCELLED'?ui.cancelled:ui.superseded}</Box>}</Typography>
+    <Typography className="invoice-section-title">{ui.details} · {invoiceNumber(rows.length)}{!preview&&invoice.status!=='ISSUED'&&<Box component="span" sx={{float:'right',color:'error.main'}}>{invoice.status==='CANCELLED'?ui.cancelled:ui.superseded}</Box>}</Typography>
     <Box sx={{overflowX:'auto'}}><Table data-table-kind="summary" data-table-layout="document" className="invoice-lines" size="small" sx={{minWidth:760}}><colgroup>{[40,110,null,120,130,160].map((width,index)=><col key={index} style={width?{width}:undefined}/>)}</colgroup>
       <TableHead><TableRow>{[text.row,text.orderNumber,text.style,d.quantity,d.unitPrice,ui.summary].map((label,index)=><TableCell key={index} align={index===0||index>=3?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>
       <TableBody>{rows.map((group,index)=>{const line=group.lines[0];return <React.Fragment key={group.key}><TableRow key={group.key}><TableCell align="right">{invoiceNumber(index+1)}</TableCell><TableCell>{orders.get(line.orderId)}</TableCell><TableCell>{line.description||line.styleName||'—'}</TableCell>

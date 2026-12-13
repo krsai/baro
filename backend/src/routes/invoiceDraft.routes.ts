@@ -1,3 +1,5 @@
+import {FINANCIAL_CURRENCIES} from '../services/financialCurrency';
+import {invoiceWorkflowIndex,invoiceWorkflowPendingRows,workflowOrigin,invoiceDraftReview,INVOICE_WORKFLOW_STATUSES,INVOICE_ORIGINS} from '../services/invoiceFinancialWorkflow';
 import {invoiceCollectionDate} from '../services/invoiceCashSchedule';
 import {orderInvoiceListScope} from '../services/orderInvoiceList';
 import {invoiceListItemSummary} from '../services/invoiceListSummary';
@@ -38,7 +40,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
     const [source,rawCodes]=await Promise.all([generalInvoiceSource(db,orgId,buyerOrgId),db.transactionCode.findMany({where:{ownerOrgId:orgId,isActive:true},include:ACCOUNTING_CODE_INCLUDE,orderBy:{id:'asc'}})]);
       const codes=rawCodes.map(resolveAccountingCode).filter(Boolean).map((row:any)=>({id:row.id,code:row.code,nameKo:row.nameKo,nameEn:row.nameEn,nameVi:row.nameVi,vatEnabled:row.vatEnabled,cashDirection:row.cashDirection,baseId:row.baseId,base:{nameKo:row.base?.nameKo,nameEn:row.base?.nameEn,nameVi:row.base?.nameVi,materialSettings:row.base?.materialSettings}}));
       const units=await db.expenseUnit.findMany({where:{isActive:true},orderBy:{sortOrder:'asc'}});
-      res.setHeader('Cache-Control','no-store');res.json({...source,codes,units,currencies:['VND','USD','KRW']});
+      res.setHeader('Cache-Control','no-store');res.json({...source,codes,units,currencies:[...FINANCIAL_CURRENCIES]});
   });
   app.post('/invoices/issued/:id/credits', async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;
@@ -69,6 +71,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       buyerOrgId:row.buyerOrgId,buyerDisplayNames:buyerNames.get(row.buyerOrgId)||null,buyerName: row.buyer.name, number: row.content?.fields?.number ?? "", updatedAt: row.updatedAt,
       updatedBy: row.updatedBy, orderIds: row.orders.map((order: any) => order.sourceOrderId) })), hasMore: rows.length > 30 });
   });
+  app.get('/invoices/drafts/:id/review',async(req:any,res:any)=>{const access=await requireAccess(req,res);if(!access)return;res.setHeader('Cache-Control','no-store');res.json(await invoiceDraftReview(db,access.organization.id,req.params.id));});
   app.get("/invoices/drafts/:id", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;
     const row = await db.invoiceDraft.findFirst({ where: { id: req.params.id, sellerOrgId: access.organization.id } });
@@ -97,17 +100,19 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
     const orderScope=await orderInvoiceListScope(db,access.organization.id,orderId);
     const page = Number(req.query.page ?? 0);
     if (!Number.isSafeInteger(page) || page < 0 || page > 10000) return res.status(400).json({ error: "invalid page" });
+    const workspace=String(req.query.includeDrafts||'')==='1',origin=String(req.query.origin||'');
     const search = String(req.query.search ?? '').trim();
     const status = String(req.query.status ?? '');
     const start=String(req.query.start||''),end=String(req.query.end||'');
     if([start,end].some(value=>value&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))))||start&&end&&start>end)return res.status(400).json({error:'invalid invoice filter'});
     const endExclusive=end?new Date(Date.parse(end+'T00:00:00+07:00')+86400000):undefined;
-    if (search.length > 200 || (status && !['ISSUED', 'CANCELLED', 'SUPERSEDED'].includes(status))) return res.status(400).json({ error: 'invalid invoice filter' });
-    const rows = await db.invoice.findMany({ where: { sellerOrgId: access.organization.id, status: { not: "DELETED" },
+    if (search.length > 200 || (status && !(workspace?INVOICE_WORKFLOW_STATUSES:['ISSUED', 'CANCELLED', 'SUPERSEDED']).includes(status))||workspace&&origin&&!INVOICE_ORIGINS.includes(origin)) return res.status(400).json({ error: 'invalid invoice filter' });
+    const workflowEntries=workspace?await invoiceWorkflowIndex(db,access.organization.id,{page,search,status,start,end,origin,orderScope}):null;
+    const rows = await db.invoice.findMany({ where: { sellerOrgId: access.organization.id, status: { not: "DELETED" },...(workspace?{id:{in:workflowEntries.filter((row:any)=>row.kind==='ISSUED').slice(0,30).map((row:any)=>row.id)}}:{}),
       ...(orderScope?{orders:{some:{workOrderId:orderScope.id,sourceOrderId:orderScope.orderId}}}:{}),
-      ...(start||end?{issuedAt:{...(start?{gte:new Date(start+'T00:00:00+07:00')} :{}),...(endExclusive?{lt:endExclusive}:{})}}:{}),
-      ...(status ? { status } : {}),
-      ...(search ? { OR: [
+      ...(!workspace&&(start||end)?{issuedAt:{...(start?{gte:new Date(start+'T00:00:00+07:00')} :{}),...(endExclusive?{lt:endExclusive}:{})}}:{}),
+      ...(!workspace&&status ? { status } : {}),
+      ...(!workspace&&search ? { OR: [
         { invoiceNumber: { contains: search, mode: 'insensitive' } },
         { snapshot: { path: ['fields', 'number'], string_contains: search, mode: 'insensitive' } },
         { buyer: companyNameCodeSearch(access.organization.id,search) },
@@ -119,7 +124,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
         { orders: { some: { sourceOrderNumber: { contains: search, mode: 'insensitive' } } } },
       ] } : {}),
     },
-      orderBy: [{ issuedAt: "desc" }, { id: "desc" }], skip: page * 30, take: 31,
+      orderBy: [{ issuedAt: "desc" }, { id: "desc" }], skip: workspace?0:page * 30, take: workspace?30:31,
       include: { cashScheduleEvents:{orderBy:{revision:'desc'},take:1},buyer: { select: { id:true,name: true,nameKo:true,nameVi:true,createdAt:true } }, orders: { select: { id: true, sourceOrderId: true, sourceOrderNumber: true, installmentNumber: true,
         workOrder: { select: { totalQuantity: true, invoiceFinalLockedAt: true, invoiceFinalLockInvoiceId: true, invoiceFinalRecognizedQuantity: true } } } },
         payments: { where: { voidedAt: null }, select: { amount: true, kind: true,
@@ -135,7 +140,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
         payments: { select: { amount: true, kind: true,currencyCode:true, voidedAt: true } } } }) : [];
     await attachInvoiceBankReceipts(db,access.organization.id,familyInvoices);
     res.setHeader("Cache-Control", "no-store");
-      return res.json({orderScope:orderScope?{orderId:orderScope.orderId,orderNumber:orderScope.orderNumber}:null, rows: visible.map((row: any) => { const familyBalance = invoiceFamilyBalance(familyInvoices, invoiceFamily(row)); return ({ id: row.id,documentKind:row.documentKind||'ORDER', invoiceNumber: row.invoiceNumber,
+    const issuedRows=visible.map((row: any) => { const familyBalance = invoiceFamilyBalance(familyInvoices, invoiceFamily(row)); return ({ id: row.id,documentKind:row.documentKind||'ORDER', invoiceNumber: row.invoiceNumber,
       expectedCollectionDate:invoiceCollectionDate(row), status: row.status,buyerOrgId:row.buyerOrgId,buyerDisplayNames:buyerNames.get(row.buyerOrgId)||null, buyerName: (row.snapshot as any)?.fields?.buyer?.name ?? row.buyer.name, currencyCode: row.currencyCode, total: row.currencyCode==='MIX'?null:String(row.total),
       receivableAdded: row.currencyCode==='MIX'?null:String(row.receivableAdded),currencyTotals:(row.snapshot as any)?.currencyTotals,currencyBalances:familyBalance.currencyBalances,
       issuedAt: row.issuedAt, issuedBy: row.issuedBy, issuedByName:actors.find((actor:any)=>actor.id===row.id)?.createdByName||null, orders: row.orders,
@@ -154,7 +159,10 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       familyBalanceAmount: familyBalance.balanceAmount, familyBalanceKind: familyBalance.balanceKind,
       isCurrentRevision: familyBalance.currentInvoiceId === row.id,
       directReceivedAmount: row.currencyCode==='MIX'?null:invoicePaymentMoney(row.payments, payment => [payment.amount]),
-      allocatedAmount: row.currencyCode==='MIX'?null:invoicePaymentMoney(row.payments, payment => payment.allocations.map((allocation: any) => allocation.amount)) }); }), hasMore: rows.length > 30 });
+      allocatedAmount: row.currencyCode==='MIX'?null:invoicePaymentMoney(row.payments, payment => payment.allocations.map((allocation: any) => allocation.amount)) }); });
+    const scopeInfo=orderScope?{orderId:orderScope.orderId,orderNumber:orderScope.orderNumber}:null;
+    if(workspace){const selected=workflowEntries.slice(0,30),pending=await invoiceWorkflowPendingRows(db,access.organization.id,selected);const combined=selected.map((entry:any)=>entry.kind==='ISSUED'?{...issuedRows.find((row:any)=>row.id===entry.id),rowKind:'ISSUED',origin:workflowOrigin(entry)}:pending.find((row:any)=>row.id===entry.id&&row.rowKind===entry.kind)).filter((row:any)=>row?.id);return res.json({orderScope:scopeInfo,rows:combined,hasMore:workflowEntries.length>30});}
+    return res.json({orderScope:scopeInfo,rows:issuedRows,hasMore:rows.length>30});
   });
   app.get("/invoices/issued/:id", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;

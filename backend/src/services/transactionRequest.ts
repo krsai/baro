@@ -13,6 +13,7 @@ import { snapshotProcessIds, hasValidAssignmentProcessRefs } from '../utils/assi
 import { loadManagementPeriod, assertManagedDate } from '../factories/factoryManagementStart';
 import { resolveAccountingCode, ACCOUNTING_CODE_INCLUDE } from './accountingCode';
 import {prepareExpenseMetadata,saveExpenseReferences} from './expenseMetadata';
+import {financialCurrencySupported} from './financialCurrency';
 
 export const REQUEST_INCLUDE = { linkPolicyAudit:{select:{inputSettings:true}}, payeeEmployee: { select: {id:true,name:true,employeeNo:true,status:true} }, processLinks: { orderBy: { styleProcessId: 'asc' }, include: { styleProcess: { select: { id: true, processCode: true, processName: true } } } }, unit:true, referenceLinks:{include:{workOrder:{select:{id:true,orderNumber:true}},style:{select:{id:true,name:true,code:true}}},orderBy:{id:'asc' as const}}, expenseRequest: { select: { id: true, managementNumber: true, remark: true } }, outsourcedWorkRecord: { select: { id: true, assignmentPlanId: true, workLogId: true } }, partner: { select: { id: true, name: true } }, serviceType: {include:{systemDefault:true}}, transactionCode: { include: { base: { include: { expenseType: true } } } }, workOrder: { select: { id: true, orderNumber: true } }, style: { select: { id: true, name: true, code: true } }, styleProcess: { select: { id: true, processName: true, processCode: true } }, createdByEmployee: { select: { id: true, name: true } } } as const;
 const invalid = (code: string): never => { throw createHttpError(400, code); };
@@ -38,7 +39,7 @@ export function validateTransactionCode(body: any, allowLegacy = false) {
 export function calculateRequestAmounts(unitPrice: unknown, quantity: unknown, currency: unknown, vatRate: unknown) {
   const decimal = (value: unknown) => typeof value === 'string' && /^\d{1,12}(\.\d{1,4})?$/.test(value) ? new Prisma.Decimal(value) : invalid('INVALID_PRICE_OR_QUANTITY');
   const price = decimal(unitPrice), qty = decimal(quantity);
-  if (price.lte(0) || qty.lte(0) || !['VND','KRW','USD'].includes(String(currency))) return invalid('INVALID_PRICE_OR_QUANTITY');
+  if (price.lte(0) || qty.lte(0) || !financialCurrencySupported(currency)) return invalid('INVALID_PRICE_OR_QUANTITY');
   const precision = currency === 'USD' ? 2 : 0;
   const rate = validateVatRate(vatRate);
   const subtotal = price.mul(qty).toDecimalPlaces(precision, Prisma.Decimal.ROUND_HALF_UP);
@@ -63,7 +64,8 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
   if (!body.details || typeof body.details !== 'object' || Array.isArray(body.details)) return invalid('INVALID_TRANSACTION_DETAILS');
   for (const [key,value] of Object.entries(body.details)) {
     if (!COST_STORED_DETAIL_FIELDS.includes(key as any) || typeof value !== 'string' || value.length > 500) return invalid('INVALID_TRANSACTION_DETAILS');
-    details[key] = value.trim();
+    if(key==='quantityUnit'&&value.length>80)return invalid('INVALID_EXPENSE_UNIT');
+    details[key] = key==='quantityUnit'?value:value.trim();
   }
   validateCostDimensions(details,edit?.cost?.details);
   if (details.transportDate) validateCostDate(details.transportDate);

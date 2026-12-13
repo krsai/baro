@@ -40,8 +40,10 @@ export function RecordPreviewRow({interactionRole='preview',onPreview,onRequestP
 }
 
 // One selection per list. The scope never calls an edit/save/navigation action.
-export function RecordInteractionScope({as: Component = TableBody, children, ...props}) {
+export function RecordInteractionScope({as: Component = TableBody, children, inherit = false, ...props}) {
+  const parent = useContext(SelectionContext);
   const [selectedKey, setSelectedKey] = useState(null);
+  if (inherit && parent) return children;
   return <SelectionContext.Provider value={{selectedKey, setSelectedKey}}>
     <Component {...props}>{children}</Component>
   </SelectionContext.Provider>;

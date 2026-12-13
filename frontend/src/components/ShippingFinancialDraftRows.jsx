@@ -2,7 +2,8 @@ import {TableActionsCell} from './TableActions';
 import React,{useEffect,useState} from 'react';
 import {shippingFinancialText} from '../constants/shippingFinancial';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
-import {RecordRow} from './RecordInteraction';
+import FinancialOrigin from './FinancialOrigin';
+import {RecordRow,RecordInteractionScope} from './RecordInteraction';
 import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 import {formatCurrency} from '../utils/currencyFormat';
 import {shippingChargeTotals,shippingChargeGross,shippingChargeAmount} from '../utils/shippingChargeTotals.mjs';
@@ -21,12 +22,12 @@ export default function ShippingFinancialDraftRows({orgId,kind,languageCode,sear
  const visible=(result?.orgId===orgId?result.rows:[]).filter(row=>(!start||row.chargeDate>=start)&&(!end||row.chargeDate<=end)&&(!partyId||String(row.partyId)===String(partyId))&&(!currency||(row.entryLines||[{currencyCode:row.currencyCode}]).some(line=>(line.currencyCode||row.currencyCode)===currency))&&(!search||[row.description,row.partyName,row.partyCode,row.jobNumber,'ST-'+String(row.settlementNumber).padStart(6,'0')].some(value=>String(value||'').toLowerCase().includes(search.toLowerCase()))));
  useEffect(()=>{onCount?.(enabled?visible.length:0);},[onCount,enabled,visible.length]);
  const cell=(children,props={})=>sales?<TableCell {...props}>{children}</TableCell>:<td {...props}>{children}</td>;
- return <>{enabled&&result?.orgId===orgId&&(result.error?<tr>{cell(t.failed,{colSpan:sales?11:9})}</tr>:visible.map(row=>{
+ return <RecordInteractionScope as={React.Fragment} inherit>{enabled&&result?.orgId===orgId&&(result.error?<tr>{cell(t.failed,{colSpan:sales?11:9})}</tr>:visible.map(row=>{
   const lines=row.entryLines||[{amount:row.amount,currencyCode:row.currencyCode}];let totals;
   try{totals=shippingChargeTotals(lines.map(line=>{const currencyCode=line.currencyCode||row.currencyCode,amount=line.quantity!==undefined?shippingChargeAmount(line.quantity,line.unitPrice):line.amount;return {...line,direction:'SALES',amount:shippingChargeGross({...line,amount,currencyCode}),currencyCode};}));}catch{totals=[...new Set(lines.map(line=>line.currencyCode||row.currencyCode))].map(currencyCode=>({currencyCode,sales:null}));}
   if(currency&&!totals.some(total=>total.currencyCode===currency))return null;
   return <RecordRow key={row.id} as={sales?undefined:'tr'} openPresentation="modal" recordKey={row.id} data-shipping-financial-draft={row.id} onOpen={()=>setSelected({...row,direction:sales?'SALES':'PURCHASE',entryLines:row.entryLines||[]})}>
-   {cell(t.draft)}{cell(row.chargeDate||'—')}{cell(row.partyName||'—')}{cell([row.jobNumber,row.description].filter(Boolean).join(' / '))}{cell([...new Set((row.entryLines||[]).map(line=>line.code).filter(Boolean))].join(', '))}{cell(totals.map(total=><div key={total.currencyCode}>{total.currencyCode}</div>))}{cell(totals.map(total=><div key={total.currencyCode}>{total.sales===null?'—':formatCurrency(total.sales,{currencyCode:total.currencyCode,languageCode})}</div>),sales?{align:'right'}:{className:'cc-number'})}{sales&&cell('—')}{sales&&cell('—')}{cell('—')}<TableActionsCell languageCode={languageCode} as={sales?undefined:'td'}/>
+   {cell(t.draft)}{cell(row.chargeDate||'—')}{cell(row.partyName||'—')}{cell(<><FinancialOrigin origin={{type:sales?'SHIPPING_DN':'SHIPPING_CN',jobId:row.jobId,chargeId:row.id,jobNumber:row.jobNumber,billNumber:row.billNumber}} languageCode={languageCode}/>{row.description}</>)}{cell([...new Set((row.entryLines||[]).map(line=>line.code).filter(Boolean))].join(', '))}{cell(totals.map(total=><div key={total.currencyCode}>{total.currencyCode}</div>))}{cell(totals.map(total=><div key={total.currencyCode}>{total.sales===null?'—':formatCurrency(total.sales,{currencyCode:total.currencyCode,languageCode})}</div>),sales?{align:'right'}:{className:'cc-number'})}{sales&&cell('—')}{sales&&cell('—')}{cell('—')}<TableActionsCell languageCode={languageCode} as={sales?undefined:'td'}/>
   </RecordRow>;
- }))}{selected&&<ShippingFinancialIssue key={orgId+':'+selected.id} orgId={orgId} charge={selected} languageCode={languageCode} onClose={()=>{setSelected(null);setReload(value=>value+1);}} onLinked={value=>setSelected(row=>({...row,...(value.kind==='INVOICE'?value.issued?{invoiceId:value.id}:{invoiceDraftId:value.id}:{expenseRequestId:value.id})}))}/>}</>;
+ }))}{selected&&<ShippingFinancialIssue key={orgId+':'+selected.id} orgId={orgId} charge={selected} languageCode={languageCode} onClose={()=>{setSelected(null);setReload(value=>value+1);}} onLinked={value=>setSelected(row=>({...row,...(value.kind==='INVOICE'?value.issued?{invoiceId:value.id}:{invoiceDraftId:value.id}:{expenseRequestId:value.id})}))}/>}</RecordInteractionScope>;
 }

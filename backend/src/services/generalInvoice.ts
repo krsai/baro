@@ -7,6 +7,7 @@ import {resolveInvoicePaymentAccount,invoiceBankLinks} from './invoicePaymentAcc
 
 import {createHttpError} from '../utils/http';
 import {calculateRequestAmounts} from './transactionRequest';
+import {financialCurrencySupported} from './financialCurrency';
 import {companyBillableCode} from './companyIndustries';
 import {publicCompanyFields} from './companyIdentity';
 import {attachLinkedCompanies} from './companyConnections';
@@ -34,7 +35,7 @@ export function normalizeGeneralInvoiceLines(lines:any){
   if(!row||typeof row!=='object'||typeof row.key!=='string'||!/^[-\w]{8,100}$/.test(row.key)||seen.has(row.key)||!Number.isSafeInteger(row.transactionCodeId)||row.transactionCodeId<=0)return invalid();
   seen.add(row.key);
   const input:any={key:row.key,transactionCodeId:row.transactionCodeId};
-  if(row.currencyCode!==undefined){if(!['USD','VND','KRW'].includes(row.currencyCode))return invalid();input.currencyCode=row.currencyCode;}
+  if(row.currencyCode!==undefined){if(!financialCurrencySupported(row.currencyCode))return invalid();input.currencyCode=row.currencyCode;}
   for(const key of ['unitId','materialVariantRevision'])if(row[key]!=null){if(!Number.isSafeInteger(row[key])||row[key]<=0)return invalid();input[key]=row[key];}
   for(const key of ['materialItemId','materialVariantId'])if(row[key]!=null){if(typeof row[key]!=='string'||!row[key]||row[key].length>100)return invalid();input[key]=row[key];}
   for(const [key,max] of [['description',1000],['unit',100],['remark',1000],['quantity',32],['unitPrice',32],['vatRate',8]] as const){
@@ -59,7 +60,7 @@ export async function validateGeneralInvoiceCodes(db:any,orgId:number,lines:any[
 }
 export function calculateGeneralInvoice(content:any,codes:Map<number,any>){
  requiredCashScheduleDate(content.fields?.expectedCollectionDate);
- if(!['VND','USD','KRW'].includes(content.currency)||!cashScheduleDate(content.fields?.date))return invalid();
+ if(!financialCurrencySupported(content.currency)||!cashScheduleDate(content.fields?.date))return invalid();
  const inputs=normalizeGeneralInvoiceLines(content.lines);
  const lines=inputs.map((input:any)=>{
   const code=codes.get(input.transactionCodeId);

@@ -8,6 +8,7 @@ import {invoiceApprovalTransaction} from './invoiceApproval';
 import {registerExpenseRequest} from './expenseRequest';
 import {requiredCashScheduleDate} from './cashSchedule';
 import {calculateRequestAmounts} from './transactionRequest';
+import {financialCurrencySupported} from './financialCurrency';
 
 // A transport entry is the document's draft. Finalization creates its native
 // financial identity once; callers never re-enter the charge lines.
@@ -27,6 +28,7 @@ export async function submitShippingFinancialDocument(db:any,orgId:number,actorI
   const original=issued?.snapshot;
   if(direction==='PURCHASE'&&!original)await assertJobPurchasePartner(tx,orgId,source.jobId,source.partyId);
   const items=original?.items||source.items;
+  if(!financialCurrencySupported(source.currencyCode)||items.some((row:any)=>!financialCurrencySupported(row.currencyCode||source.currencyCode)))throw createHttpError(400,'FINANCIAL_CURRENCY_UNSUPPORTED');
   if(!source.partyId||!items.length||items.some((row:any)=>!row.transactionCodeId))throw createHttpError(400,'LEDGER_ACCOUNTING_CODE_INVALID');
   const reference={shippingChargeId:source.id,shippingChargeVersion:source.version};
   const clientKey='shipping-'+source.id;
@@ -39,7 +41,7 @@ export async function submitShippingFinancialDocument(db:any,orgId:number,actorI
   }
   const units=await tx.expenseUnit.findMany({where:{isActive:true}});
   const expense=await registerExpenseRequest(tx,orgId,actorId,{...reference,clientKey,requestDate:original?.chargeDate||source.chargeDate,partnerOrgId:source.partyId,scheduledPaymentDate:scheduledDate,remark:(original?original.remark||'':source.remark)||source.description,evidenceFiles:source.evidenceFiles,approvalSelection:input.approvalSelection,
-   items:items.map((row:any)=>({transactionCodeId:row.transactionCodeId,currency:row.currencyCode||source.currencyCode,quantity:row.quantity,unitPrice:row.unitPrice,vatRate:row.vatRate??'0',unitId:units.find((unit:any)=>unit.code===row.quantityUnit)?.id,details:{reference:row.description}}))});
+   items:items.map((row:any)=>({transactionCodeId:row.transactionCodeId,currency:row.currencyCode||source.currencyCode,quantity:row.quantity,unitPrice:row.unitPrice,vatRate:row.vatRate??'0',unitId:units.find((unit:any)=>unit.code===row.quantityUnit)?.id,details:{reference:row.description,...(row.quantityUnit?{quantityUnit:row.quantityUnit}:{})}}))});
   return {kind:'EXPENSE',id:expense.id};
  });
 }
@@ -47,10 +49,11 @@ export async function submitShippingFinancialDocument(db:any,orgId:number,actorI
 export async function shippingFinancialDrafts(db:any,orgId:number,direction:string){
  const org=await db.organization.findUnique({where:{id:orgId},select:{type:true}});
  if(org?.type!=='SERVICE')return [];
- const rows=await db.$queryRawUnsafe(`SELECT c.id,c.version,c."jobId",j.number AS "jobNumber",c.description,c."partyId",c."chargeDate",c."currencyCode",c.amount::text,c."entryLines",c.remark,p.name AS "partyName",p.code AS "partyCode",l."invoiceDraftId",d.content AS "nativeDraftContent",s.number::text AS "settlementNumber"
+ const rows=await db.$queryRawUnsafe(`SELECT c.id,c.version,c."jobId",j.number AS "jobNumber",b.number AS "billNumber",c.description,c."partyId",c."chargeDate",c."currencyCode",c.amount::text,c."entryLines",c.remark,p.name AS "partyName",p.code AS "partyCode",l."invoiceDraftId",d.content AS "nativeDraftContent",s.number::text AS "settlementNumber"
  FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON j.id=c."jobId" AND j."orgId"=c."orgId"
- LEFT JOIN "Organization" p ON p.id=c."partyId" LEFT JOIN "ShippingChargeFinancialLink" l ON l."chargeId"=c.id
- LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id
+ LEFT JOIN "Organization" p ON p.id=c."partyId" LEFT JOIN "ShippingChargeFinancialLink" l ON l."chargeId"=c.id AND l."orgId"=c."orgId"
+ LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id AND s."orgId"=c."orgId"
+ LEFT JOIN "FreightBill" b ON b.id=s."targetBillId" AND b."orgId"=c."orgId"
  LEFT JOIN "InvoiceDraft" d ON d.id=l."invoiceDraftId" AND d."sellerOrgId"=c."orgId"
  WHERE c."orgId"=$1 AND c.direction=$2 AND c."billId" IS NULL AND j."receiptStatus"='ACCEPTED' AND j.status<>'CANCELLED'
  AND l."invoiceId" IS NULL AND l."expenseRequestId" IS NULL ORDER BY c."createdAt" DESC,c.id`,orgId,direction);

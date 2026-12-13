@@ -16,6 +16,7 @@ import { validateCostDate } from './partnerTransactionCost';
 import { loadManagementPeriod, assertManagedDate } from '../factories/factoryManagementStart';
 import { registerTransactionRequest, REQUEST_INCLUDE } from './transactionRequest';
 import { loadExpenseEditorSource } from './expenseRequestEditor';
+import {financialCurrencySupported} from './financialCurrency';
 
 export const EXPENSE_REQUEST_INCLUDE = {
   paymentSchedule:{where:{active:true},orderBy:[{expenseItemId:'asc'},{position:'asc'}] as Prisma.ExpensePaymentScheduleOrderByWithRelationInput[]},
@@ -68,7 +69,7 @@ export async function registerExpenseRequest(tx: any, orgId: number, actorId: nu
     if (!item || typeof item !== 'object' || Array.isArray(item)) fail('INVALID_EXPENSE_REQUEST_ITEM');
     // The payee is shared; each line owns its currency. Legacy clients may supply a header fallback.
     const currency = item.currency ?? body.currency;
-    if (!['VND','USD','KRW'].includes(currency)) fail('INVALID_CURRENCY');
+    if (!financialCurrencySupported(currency)) fail('INVALID_CURRENCY');
     if (item.partnerOrgId != null && item.partnerOrgId !== body.partnerOrgId) fail('EXPENSE_REQUEST_HEADER_MISMATCH');
     if (item.transactionDate != null && item.transactionDate !== requestDate) fail('EXPENSE_REQUEST_DATE_MISMATCH');
     return { transactionDate: requestDate, transactionCodeId: item.transactionCodeId,...(item.materialItemId?{materialItemId:item.materialItemId}:{}),

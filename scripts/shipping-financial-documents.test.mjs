@@ -15,6 +15,8 @@ const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore');
 const {searchLedgerEvidence}=require('../backend/dist/services/bankLedger');
 const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
 const {approvalState,approveExpense}=require('../backend/dist/services/bankEvidence');
+const {invoiceWorkflowIndex,invoiceWorkflowPendingRows}=require('../backend/dist/services/invoiceFinancialWorkflow');
+const {attachExpenseOrigins}=require('../backend/dist/services/financialDocumentOrigin');
 
 test('DN/CN finalize their saved lines once and become native invoice/expense evidence',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
@@ -24,6 +26,10 @@ test('DN/CN finalize their saved lines once and become native invoice/expense ev
   await classifyLogistics(db,org,s.vendor.id);const current=await jobDetail(db,org,actor,job.id);await saveJobOperationDetails(db,org,actor,job.id,{version:current.version,requestId:randomUUID(),fields:{stagePartnerIds:{pickup:[s.vendor.id]}}});
   const make=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight, Handling',chargeDate:'2026-12-08',currencyCode:'USD',amount:'30',remark:'Shipment original remark',entryLines:[10,20].map(price=>({id:randomUUID(),transactionCodeId:s.code.id,description:'Charge '+price,quantity:'1',unitPrice:String(price),amount:String(price),currencyCode:'USD',vatRate:'0',quantityUnit:''}))};await saveShippingCharge(db,org,actor,job.id,input);return input;};
   const dn=await make('SALES'),cn=await make('PURCHASE');
+  const index=options=>invoiceWorkflowIndex(db,org,{page:0,...options});
+  assert.deepEqual((await index({origin:'SHIPPING_DN'})).map(row=>[row.id,row.kind]),[[dn.id,'CHARGE']]);
+  assert.deepEqual(await invoiceWorkflowIndex(db,s.other.id,{page:0}),[]);
+  assert.deepEqual(await index({search:'missing-financial-source'}),[]);
   assert.deepEqual((await shippingFinancialDrafts(db,org,'SALES')).map(row=>row.id),[dn.id]);
   assert.deepEqual(await shippingFinancialDrafts(db,s.other.id,'SALES'),[]);
   const input={version:1,scheduledDate:'2026-12-15'};
@@ -33,6 +39,12 @@ test('DN/CN finalize their saved lines once and become native invoice/expense ev
   const draft=await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input);
   assert.deepEqual(await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input),draft);
   const stored=await db.invoiceDraft.findUnique({where:{id:draft.id}});
+  const nativeIndex=await index({origin:'SHIPPING_DN'});
+  assert.deepEqual(nativeIndex.map(row=>[row.id,row.kind]),[[draft.id,'DRAFT']]);
+  const nativeRows=await invoiceWorkflowPendingRows(db,org,nativeIndex);
+  assert.equal(nativeRows[0].origin.chargeId,dn.id);
+  assert.equal(nativeRows[0].receivedAmount,null);
+  assert.equal(nativeRows[0].currencyTotals[0].total,'30');
   assert.deepEqual(stored.content.lines.map(row=>row.description),dn.entryLines.map(row=>row.description));
   assert.equal(stored.content.fields.notes,dn.remark);
   assert.equal(await db.invoiceDraft.count(),1);
@@ -44,6 +56,7 @@ test('DN/CN finalize their saved lines once and become native invoice/expense ev
   assert.equal((await db.invoiceDraft.findUnique({where:{id:stored.id}})).content.fields.notes,'Edited native invoice remark','resume never overwrites native edits');
   assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'USD'})).documents.length,0,'draft is not eligible evidence');
   const invoice=await issueInvoiceDraft(db,org,String(actor),draft.id,revised.revision);
+  assert.deepEqual((await index({origin:'SHIPPING_DN'})).map(row=>[row.id,row.kind]),[[invoice.id,'ISSUED']]);
   assert.equal((await submitShippingFinancialDocument(db,org,actor,dn.id,'SALES',input)).id,invoice.id);
   assert.equal((await searchLedgerEvidence(db,org,{type:'INVOICE',currencyCode:'USD'})).documents[0].id,invoice.id);
   assert.equal((await shippingFinancialDrafts(db,org,'SALES')).length,0,'issued native invoice replaces its source draft in the list');
@@ -56,6 +69,10 @@ test('DN/CN finalize their saved lines once and become native invoice/expense ev
   assert.equal(await db.bankLedgerEntry.count(),0,'submitting a document does not fabricate cash payments');
   const income=await postDocumentLedgerEntry(db,org,s.people.admin.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-12-08',direction:'IN',amount:'30',purpose:'Transport receipt',evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const nativeExpense=await db.expenseRequest.findUnique({where:{id:expense.id},include:{items:true}});
+  const origins=await attachExpenseOrigins(db,org,[nativeExpense]);
+  assert.equal(origins[0].origin.type,'SHIPPING_CN');
+  assert.equal(origins[0].origin.jobId,job.id);
+
   assert.equal(nativeExpense.requestDate,cn.chargeDate);
   assert.deepEqual(nativeExpense.items.map(row=>row.details.reference).sort(),cn.entryLines.map(row=>row.description).sort());
   const payment=await postDocumentLedgerEntry(db,org,s.people.admin.email,s.account.id,{clientKey:randomUUID(),transactionDate:'2026-12-08',direction:'OUT',amount:'30',purpose:'Transport payment',evidenceType:'EXPENSE',expenseItems:nativeExpense.items.map(item=>({itemId:item.id,amount:String(item.amount)})),counterparty:{kind:'PARTNER',id:s.vendor.id}});
@@ -68,5 +85,15 @@ test('DN/CN finalize their saved lines once and become native invoice/expense ev
   assert.equal(state.approved,false);
   while(!state.approved){const next=state.steps.find(step=>!step.approved);state=await approveExpense(db,org,next.employeeId,pending.id,state.version);}
   assert.equal((await searchLedgerEvidence(db,org,{type:'EXPENSE',currencyCode:'USD'})).documents.some(row=>row.id===pending.id),true);
+  const custom=await make('PURCHASE');
+  await saveShippingCharge(db,org,actor,job.id,{...custom,version:1,entryLines:custom.entryLines.map(row=>({...row,quantityUnit:'CUSTOM/LOAD'}))});
+  const customResult=await submitShippingFinancialDocument(db,org,actor,custom.id,'PURCHASE',{...input,version:2});
+  const customItems=await db.partnerTransactionCost.findMany({where:{expenseRequestId:customResult.id}});
+  assert.equal(customItems.length,2);
+  assert.ok(customItems.every(row=>row.unitId===null&&row.details.quantityUnit==='CUSTOM/LOAD'));
+  await db.currency.upsert({where:{code:'EUR'},create:{code:'EUR',name:'Euro'},update:{}});
+  const invalid={...dn,id:randomUUID(),currencyCode:'EUR',entryLines:dn.entryLines.map(row=>({...row,currencyCode:'EUR'}))};
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,invalid),/FINANCIAL_CURRENCY_UNSUPPORTED/);
+  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE id=$1',invalid.id)).length,0);
  }finally{await f.close();}
 });

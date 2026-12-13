@@ -1,4 +1,8 @@
-import ShippingFinancialDraftRows from '../../../components/ShippingFinancialDraftRows';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
+import FinancialOrigin from '../../../components/FinancialOrigin';
+import {financialWorkflowText} from '../../../constants/financialWorkflow';
+import ShippingFinancialIssue from '../../../components/ShippingFinancialIssue';
+import ListDetailDialog from '../../../components/ListDetailDialog';
 import InvoicePdfAction from '../../../components/InvoicePdfAction';
 import FinancialRecordHeaders from '../../../components/FinancialRecordHeaders';
 import {TableActionsCell} from '../../../components/TableActions';
@@ -23,7 +27,7 @@ import PageContentStack from '../../../components/PageContentStack';
 import AppPageContainer from '../../../components/AppPageContainer';
 import SearchPanel from '../../../components/SearchPanel';
 import React, { useEffect, useState, useRef } from 'react';
-import {IconButton, Button, Chip,CircularProgress, Box, Paper, Stack, Table, TableCell, TableHead, TableRow, Typography} from '@mui/material';
+import {IconButton, Button, Chip,TextField,MenuItem,CircularProgress, Box, Paper, Stack, Table, TableCell, TableHead, TableRow, Typography} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import { requestJSON, buildQueryString } from '../../../utils/apiClient';
 import { invoiceMessages } from '../../../constants/invoiceMessages';
@@ -56,7 +60,11 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   const presentation=invoiceListPresentationText[languageCode]||invoiceListPresentationText.en;
   const types=generalInvoiceText[languageCode]||generalInvoiceText.en;
   const common = invoiceMessages[languageCode] || invoiceMessages.en;
-  const [shippingDraftCount,setShippingDraftCount]=useState(0);
+  const [origin,setOrigin]=useState(''),[charge,setCharge]=useState(null),[review,setReview]=useState(null);
+  useEffect(()=>{setCharge(null);setReview(null);},[orgId]);
+  useUnsavedChanges(Boolean(charge));
+  const w=financialWorkflowText[languageCode]||financialWorkflowText.en;
+  const openRow=row=>{if(row.rowKind==='CHARGE')setCharge({...row,scopeOrgId:orgId});else if(row.rowKind==='DRAFT'){if(row.status==='PENDING')setReview({id:row.id,orgId});else navigateToPath('/invoices/new?revision='+encodeURIComponent(row.id));}else navigateToPath('/invoices/'+encodeURIComponent(row.id));};
   const [issued, setIssued] = useState({ rows: [], hasMore: false });
   const [page, setPage] = useState(0), [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false), [error, setError] = useState('');
@@ -75,18 +83,18 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     finally{if(request===excelRequest.current)setExcelBusy(false);}
   };
 
-  useWorkspaceRefreshOnEvent({ orgId, isBlocked:requesting||Boolean(invoiceId&&detail?.status==='ISSUED'), topics: [WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS, WORKSPACE_DATA_TOPICS.ISSUED_INVOICES],
+  useWorkspaceRefreshOnEvent({ orgId, isBlocked:requesting||Boolean(charge||review)||Boolean(invoiceId&&detail?.status==='ISSUED'), topics: [WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS, WORKSPACE_DATA_TOPICS.ISSUED_INVOICES],
      onRefresh: () => setReload(value => value + 1) });
   useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
     setLoading(true); setError(''); setIssued({rows:[],hasMore:false}); setDetail(null);
-    const timer=setTimeout(()=>requestJSON(`/invoices/issued${invoiceId?'/'+encodeURIComponent(invoiceId):''}${buildQueryString({ orgId, ...(!invoiceId?{page, search, status,orderId:sourceOrderId||undefined,start:start?.format('YYYY-MM-DD'),end:end?.format('YYYY-MM-DD')}:{}) })}`, { skipCache:true })
+    const timer=setTimeout(()=>requestJSON(`/invoices/issued${invoiceId?'/'+encodeURIComponent(invoiceId):''}${buildQueryString({ orgId, ...(!invoiceId?{page, search, status,includeDrafts:'1',origin,orderId:sourceOrderId||undefined,start:start?.format('YYYY-MM-DD'),end:end?.format('YYYY-MM-DD')}:{}) })}`, { skipCache:true })
       .then(invoices=>{if(!cancelled){if(invoiceId)setDetail({...invoices,isFinalLocked:invoices.orders?.some(order=>order.workOrder?.invoiceFinalLockedAt&&order.workOrder.invoiceFinalLockInvoiceId===invoices.id)});else setIssued(invoices);}})
       .catch(()=>{if(!cancelled)setError(ui.failed);})
       .finally(()=>{if(!cancelled)setLoading(false);}),200);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [orgId, invoiceId,sourceOrderId, page, reload, search, status, start, end, ui.failed]);
+  }, [orgId, invoiceId,sourceOrderId, page, reload, search, status, origin, start, end, ui.failed]);
   const printIssued = async row => {
     // Open synchronously from the click so browsers do not block the print tab.
     const popup = window.open('', '_blank');
@@ -101,27 +109,26 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
       const blob=await Promise.race([buildIssuedInvoicePdfBlob(invoice,languageCode),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('PDF_TIMEOUT')),45000);})]);showInvoicePdf(popup,blob);
     } catch { if(!popup.closed)popup.document.body.textContent=ui.failed; setError(ui.failed); }finally{clearTimeout(timer);setPdfBusy(false);}
   };
-  const amount=(value,currencyCode)=>formatCurrency(value,{currencyCode,languageCode});
+  const amount=(value,currencyCode)=>value==null?'—':formatCurrency(value,{currencyCode,languageCode});
   return <PageContentStack>
     {!invoiceId&&<>
-    <SearchPanel search={<SearchInput value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={ui.search}/>} controls={sourceOrderId?<Chip label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).order+(issued.orderScope?.orderNumber?': '+issued.orderScope.orderNumber:'')} onDelete={()=>navigateToPath('/invoices')}/>:undefined} dates={<DateRangeSelector independentDateBounds languageCode={languageCode} startValue={start} endValue={end} onStartChange={date=>{if(date?.isValid()){setStart(date);setPage(0);}}} onEndChange={date=>{if(date?.isValid()){setEnd(date);setPage(0);}}}/>} onReset={()=>{setSearch('');setStatus('');setStart(sourceOrderId?null:dayjs().startOf('month'));setEnd(sourceOrderId?null:dayjs());setPage(0);}} />
+    <SearchPanel search={<SearchInput value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={ui.search}/>} controls={<Stack direction="row" spacing={1}>{sourceOrderId&&<Chip label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).order+(issued.orderScope?.orderNumber?': '+issued.orderScope.orderNumber:'')} onDelete={()=>navigateToPath('/invoices')}/>}<TextField select size="small" label={common.invoiceStatus} value={status} onChange={event=>{setStatus(event.target.value);setPage(0);}}><MenuItem value="">{w.all}</MenuItem>{['DRAFT','PENDING','REJECTED','ISSUED','CANCELLED','SUPERSEDED'].map(value=><MenuItem key={value} value={value}>{w[value]}</MenuItem>)}</TextField><TextField select size="small" label={w.origin} value={origin} onChange={event=>{setOrigin(event.target.value);setPage(0);}}><MenuItem value="">{w.allOrigins}</MenuItem>{['ORDER','GENERAL','SHIPPING_DN'].map(value=><MenuItem key={value} value={value}>{w[value]}</MenuItem>)}</TextField></Stack>} dates={<DateRangeSelector independentDateBounds languageCode={languageCode} startValue={start} endValue={end} onStartChange={date=>{if(date?.isValid()){setStart(date);setPage(0);}}} onEndChange={date=>{if(date?.isValid()){setEnd(date);setPage(0);}}}/>} onReset={()=>{setSearch('');setStatus('');setOrigin('');setStart(sourceOrderId?null:dayjs().startOf('month'));setEnd(sourceOrderId?null:dayjs());setPage(0);}} />
     <Paper data-search-results variant="outlined" sx={{borderRadius:2,overflow:'hidden'}}>
     {error&&<Alert severity="error" action={<Button onClick={()=>setReload(v=>v+1)}>{common.retry}</Button>}>{error}</Alert>}
     <Box sx={{overflowX:'auto'}}><Table data-table-kind="records" data-table-layout="wide" size="small" sx={{minWidth:1340}}><TableHead><TableRow>
-      <FinancialRecordHeaders languageCode={languageCode} columns={[common.invoiceStatus,common.issuedDate,presentation.billTo,entry.codeDescription,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,workspace.currency,labels.statement,labels.received,labels.balance,bank.createdBy,getRowActionsLabel(languageCode)].map((label,index)=>({label,numeric:index>=6&&index<=8,sx:{whiteSpace:'nowrap',...(index===1?{minWidth:110}:{})}}))}/>
+      <FinancialRecordHeaders languageCode={languageCode} columns={[common.invoiceStatus,w.date,presentation.billTo,entry.codeDescription,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,workspace.currency,labels.statement,labels.received,labels.balance,bank.createdBy,getRowActionsLabel(languageCode)].map((label,index)=>({label,numeric:index>=6&&index<=8,sx:{whiteSpace:'nowrap',...(index===1?{minWidth:110}:{})}}))}/>
     </TableRow></TableHead><RecordInteractionScope>
-      <ShippingFinancialDraftRows orgId={orgId} kind="invoices" onCount={setShippingDraftCount} languageCode={languageCode} search={search} start={start?.format('YYYY-MM-DD')} end={end?.format('YYYY-MM-DD')} enabled={!sourceOrderId&&!status&&page===0}/>
-      {loading?<TableStatusRow colSpan={11} languageCode={languageCode} state="loading"/>:!issued.rows.length&&!shippingDraftCount?<TableStatusRow colSpan={11} languageCode={languageCode} error={Boolean(error)} onRetry={()=>setReload(v=>v+1)}/>:issued.rows.map(row=><RecordRow openPresentation="page" key={row.id} data-cancelled={row.status==='CANCELLED'} hover  recordKey={row.id} onOpen={()=>navigateToPath('/invoices/'+encodeURIComponent(row.id))}  sx={{cursor:'pointer'}}><TableCell><StatusLabel tone={row.status==='ISSUED'?'blue':'gray'} label={{ISSUED:ui.issued,CANCELLED:ui.cancelled,SUPERSEDED:ui.superseded}[row.status]||row.status}/></TableCell>
+      {loading?<TableStatusRow colSpan={11} languageCode={languageCode} state="loading"/>:!issued.rows.length?<TableStatusRow colSpan={11} languageCode={languageCode} error={Boolean(error)} onRetry={()=>setReload(v=>v+1)}/>:issued.rows.map(row=><RecordRow openPresentation={row.rowKind==='CHARGE'||row.rowKind==='DRAFT'&&row.status==='PENDING'?'modal':'page'} key={(row.rowKind||'ISSUED')+':'+row.id} data-cancelled={row.status==='CANCELLED'} hover  recordKey={(row.rowKind||'ISSUED')+':'+row.id} onOpen={()=>openRow(row)}  sx={{cursor:'pointer'}}><TableCell><StatusLabel tone={row.status==='ISSUED'?'blue':'gray'} label={w[row.status]||row.status}/></TableCell>
         <TableCell sx={{whiteSpace:'nowrap'}}>{new Date(row.issuedAt).toLocaleDateString({ko:'ko-KR',vi:'vi-VN',en:'en-GB'}[languageCode]||'en-GB')}</TableCell>
-        <TableCell>{invoiceBillToName(row,languageCode)}</TableCell><TableCell><RecordText ><Typography sx={{minWidth:240,maxWidth:360,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}} title={[row.invoiceNumber,...(row.descriptions||[]),...(row.orders||[]).map(order=>order.sourceOrderNumber)].filter(Boolean).join(' / ')}>{invoiceListDescription(row,languageCode)}</Typography></RecordText></TableCell><TableCell title={(row.accountingCodes||[]).join(', ')} sx={{whiteSpace:'nowrap'}}>{compactInvoiceList(row.accountingCodes,languageCode)}</TableCell><TableCell>{(row.currencyTotals||[{currencyCode:row.currencyCode}]).map(total=><div key={total.currencyCode}>{total.currencyCode}</div>)}</TableCell>
+        <TableCell>{invoiceBillToName(row,languageCode)}</TableCell><TableCell><FinancialOrigin origin={row.origin} languageCode={languageCode}/><RecordText ><Typography sx={{minWidth:240,maxWidth:360,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}} title={[row.invoiceNumber,...(row.descriptions||[]),...(row.orders||[]).map(order=>order.sourceOrderNumber)].filter(Boolean).join(' / ')}>{invoiceListDescription(row,languageCode)}</Typography></RecordText></TableCell><TableCell title={(row.accountingCodes||[]).join(', ')} sx={{whiteSpace:'nowrap'}}>{compactInvoiceList(row.accountingCodes,languageCode)}</TableCell><TableCell>{(row.currencyTotals||[{currencyCode:row.currencyCode}]).map(total=><div key={total.currencyCode}>{total.currencyCode}</div>)}</TableCell>
         <TableCell align="right"><Typography variant="subtitle2">{row.currencyTotals?row.currencyTotals.map(total=><div key={total.currencyCode}>{amount(total.total,total.currencyCode)}</div>):amount(row.total,row.currencyCode)}</Typography></TableCell>
         <TableCell align="right">{row.currencyBalances?row.currencyBalances.map(total=><div key={total.currencyCode}>{amount(total.receivedAmount,total.currencyCode)}</div>):amount(row.receivedAmount,row.currencyCode)}</TableCell>
         <TableCell align="right" title={row.openingSettlementKind?`${(accountingOpeningText[languageCode]||accountingOpeningText.en)[row.openingSettlementKind]}: ${amount(row.openingSettlementAmount,row.currencyCode)}`:''}>{row.currencyBalances?row.currencyBalances.map(total=><div key={total.currencyCode}>{amount(total.balanceAmount,total.currencyCode)}</div>):amount(row.familyBalanceAmount,row.currencyCode)}</TableCell>
         <TableCell>{row.issuedByName||'\u2014'}</TableCell>
-        <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><IconButton size="small" aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></IconButton><IconButton size="small" aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:20}}/></IconButton></TableActionsCell>
+        <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}>{(!row.rowKind||row.rowKind==='ISSUED')&&<><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><IconButton size="small" aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></IconButton><IconButton size="small" aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:20}}/></IconButton></>}</TableActionsCell>
       </RecordRow>)}
     </RecordInteractionScope></Table></Box>
-    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1.5}}><Typography variant="caption" color="text.secondary">{ui.count}: {issued.rows.length+shippingDraftCount}</Typography><ListPagination languageCode={languageCode} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)} previousDisabled={!page||loading} nextDisabled={!issued.hasMore||loading} previousLabel={common.previous} nextLabel={common.next}><Typography variant="caption">{page+1}</Typography></ListPagination></Stack>
+    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1.5}}><Typography variant="caption" color="text.secondary">{ui.count}: {issued.rows.length}</Typography><ListPagination languageCode={languageCode} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)} previousDisabled={!page||loading} nextDisabled={!issued.hasMore||loading} previousLabel={common.previous} nextLabel={common.next}><Typography variant="caption">{page+1}</Typography></ListPagination></Stack>
     </Paper>
     </>}
     {invoiceId&&<>
@@ -132,6 +139,10 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
           : <AppPageContainer title={d.title} titleActions={<Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">{detail.editLockedReason&&<Typography variant="body2" color="text.secondary">{(invoiceEditText[languageCode]||invoiceEditText.en).locked}</Typography>}<InvoicePdfAction orgId={orgId} invoiceId={detail.id} languageCode={languageCode}/></Stack>}><InvoiceIssuedForm invoice={detail} languageCode={languageCode}/></AppPageContainer>}
       </>}
     </>}
+  {charge?.scopeOrgId===orgId&&<ShippingFinancialIssue orgId={orgId} charge={charge} languageCode={languageCode} onClose={()=>{setCharge(null);setReload(n=>n+1);}} onLinked={result=>setCharge(row=>({...row,...(result.kind==='INVOICE'?result.issued?{invoiceId:result.id}:{invoiceDraftId:result.id}:{expenseRequestId:result.id})}))}/>}
+  {review?.orgId===orgId&&<InvoiceDraftReviewDialog orgId={orgId} id={review.id} languageCode={languageCode} onClose={()=>{setReview(null);setReload(n=>n+1);}}/>}
   <ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/>
   </PageContentStack>;
 }
+
+function InvoiceDraftReviewDialog({orgId,id,languageCode,onClose}){const [data,setData]=useState(null),[error,setError]=useState(false);const t=financialWorkflowText[languageCode]||financialWorkflowText.en,ui=invoiceUi[languageCode]||invoiceUi.en;useEffect(()=>{let live=true;const controller=new AbortController();setData(null);setError(false);requestJSON('/invoices/drafts/'+encodeURIComponent(id)+'/review'+buildQueryString({orgId}),{skipCache:true,signal:controller.signal}).then(value=>{if(live)setData(value);}).catch(failure=>{if(live&&failure.name!=='AbortError')setError(true);});return()=>{live=false;controller.abort();};},[orgId,id]);return <ListDetailDialog open languageCode={languageCode} title={t[data?.status||'PENDING']} onClose={onClose} maxWidth="lg" documentLayout detail={error?<Typography role="alert">{ui.failed}</Typography>:data?<InvoiceIssuedForm invoice={data.invoice} languageCode={languageCode} preview/>:<CircularProgress/>}/>;}

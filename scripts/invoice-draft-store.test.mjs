@@ -133,7 +133,7 @@ test('all draft routes require invoice access before reading or writing; reads a
   const routes = [];
   const app = Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, (path, handler) => routes.push({ method, path, handler })]));
   registerInvoiceDraftRoutes(app, { db: {}, requireAccess: async () => null });
-  assert.equal(routes.length, 22);
+  assert.equal(routes.length, 23);
   for (const route of routes) await route.handler({}, {});
   routes.length = 0;
   const scopes = [];
@@ -145,7 +145,8 @@ test('all draft routes require invoice access before reading or writing; reads a
   const res = { setHeader() {}, status() { return this; }, json(value) { return value; } };
   for (const route of routes.filter(row => row.method === 'get')) {
     const request = route.handler({ query: {}, params: { id: 'foreign' } }, res);
-    if (route.path.endsWith('/final-review')) await assert.rejects(request, /INVOICE_FINAL_LOCK_INVOICE_NOT_CURRENT/);
+    if (route.path.endsWith('/drafts/:id/review')) await assert.rejects(request, /INVOICE_DRAFT_NOT_FOUND/);
+    else if (route.path.endsWith('/final-review')) await assert.rejects(request, /INVOICE_FINAL_LOCK_INVOICE_NOT_CURRENT/);
     else await request;
   }
   assert.ok(scopes.every(where => where.sellerOrgId === 7));

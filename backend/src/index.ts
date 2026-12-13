@@ -191,6 +191,7 @@ import { getCustomerUsage, deleteUnusedCustomer, deleteUnusedBusinessPartner, ge
 import { REQUEST_INCLUDE } from './services/transactionRequest';
 import {expensePaymentScheduleStatus} from './services/expensePaymentSchedule';
 import { EXPENSE_REQUEST_INCLUDE, registerExpenseRequest, expenseRequestTotals } from './services/expenseRequest';
+import {attachExpenseOrigins} from './services/financialDocumentOrigin';
 import {attachExpenseApprovalStates} from './services/bankEvidence';
 import {registerExpenseDeletionRoutes,attachExpenseDeletionAvailability} from './services/expenseDeletion';
 import { registerExpenseEditorRoutes } from './services/expenseRequestEditor';
@@ -19824,7 +19825,7 @@ app.get('/expense-requests', async (req, res) => {
   const rows = await prisma.expenseRequest.findMany({ where: { orgId, requestDate,deletedAt:null }, include: EXPENSE_REQUEST_INCLUDE,
     orderBy: [{ requestDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] });
   const approvedRows=await attachExpenseApprovalStates(prisma,orgId,rows);
-  const deletableRows=await attachExpenseDeletionAvailability(prisma,orgId,approvedRows,access.employee);
+  const deletableRows=await attachExpenseOrigins(prisma,orgId,await attachExpenseDeletionAvailability(prisma,orgId,approvedRows,access.employee));
   return res.json(await Promise.all(deletableRows.map(async row => ({ ...row,...(row.paymentSchedule?.length?{paymentSchedule:await expensePaymentScheduleStatus(prisma,orgId,row.id)}:{}),partner:row.partner||employeePayee(row.payeeEmployee), ...expenseRequestTotals(row.items) }))));
 });
 app.post('/expense-requests', async (req, res) => {
