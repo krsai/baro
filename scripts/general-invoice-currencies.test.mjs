@@ -22,7 +22,7 @@ test('mixed invoice preserves one number, independent debts, currency-scoped rec
   const line=(currencyCode,quantity,unitPrice)=>({key:randomUUID(),transactionCodeId:s.code.id,currencyCode,quantity,unitPrice,vatRate:'0',unit:'Pcs',description:'Material '+currencyCode,remark:''});
   const lines=[line('USD','2','1.25'),line('VND','3','1000')];
   const calculated=calculateGeneralInvoiceDraft(lines,'VND');assert.equal(calculated.valid,true);assert.equal(calculated.amount,null);assert.deepEqual(calculated.currencyTotals.map(row=>[row.currencyCode,row.amount]),[['USD','2.50'],['VND','3000']]);
-  const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'VND',fields:{date:'2026-11-25',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines};
+  const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'VND',fields:{date:'2026-11-25',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines};
   const draft=await saveInvoiceDraft(db,org,'actor',body),invoice=await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision);
   assert.equal(invoice.currencyCode,'MIX');assert.equal(invoice.total.toString(),'0');assert.equal(invoice.snapshot.currencyTotals.length,2);
   assert.equal((await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision)).id,invoice.id);assert.equal(await db.invoice.count(),1);

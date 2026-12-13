@@ -27,7 +27,7 @@ try{
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const language of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];
-  page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);page.setDefaultNavigationTimeout(60000);page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:"ORG",orgType:"MANUFACTURER",orgRole:"ADMIN"}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`}));

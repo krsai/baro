@@ -25,7 +25,7 @@ export async function invoiceReceivedTotals(db:any,orgId:number,id:string){
  ) receipts GROUP BY "currencyCode" ORDER BY "currencyCode"`,id,orgId);
 }
 export async function invoiceEditLock(db:any,row:any,approvalId?:string){
- try{await assertInvoiceDeletable(db,row.sellerOrgId,row.id);}catch(error:any){if(error.status===409)return error.message;throw error;}
+ try{await assertInvoiceDeletable(db,row.sellerOrgId,row.id,{forEdit:true});}catch(error:any){if(error.status===409)return error.message;throw error;}
  if(row.status!=='ISSUED')return 'INVOICE_EDIT_LOCKED';
  if(await db.changeApprovalRequest.findFirst({where:{orgId:row.sellerOrgId,sourceId:row.id,menu:'INVOICE',status:'PENDING',...(approvalId?{id:{not:approvalId}}:{})},select:{id:true}}))return 'CHANGE_ALREADY_PENDING';
  return null;

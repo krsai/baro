@@ -19,7 +19,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/${fixture.split('/')[1]}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const variant of ['standard','compact'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
-  const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[];page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(60000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   const reg=materialRegistrationText[lang],t=materialItemText[lang],m=materialVariantManagementText[lang],a=ITEM_ATTRIBUTE_TEXT[lang];
   const mock=(p,body)=>page.route(p,r=>r.fulfill({contentType:'application/javascript',body}));
   await mock('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');

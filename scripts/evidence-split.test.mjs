@@ -24,7 +24,7 @@ test('one 1000 source supports 800 and 200 expenses, exact totals, retry, compan
  const source=await createEvidenceSource(db,org,actor,input);
  assert.equal((await createEvidenceSource(db,org,actor,input)).id,source.id);
  await assert.rejects(()=>createEvidenceSource(db,org,actor,{...input,total:'1001'}),/EVIDENCE_SOURCE_CHANGED/);
- const body=amount=>({partnerOrgId:s.vendor.id,remark:'Split expense',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[{path:source.path,reference:source.reference,sourceId:source.id,allocationAmount:amount}],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:amount,vatRate:'0',details:{}}]});
+ const body=amount=>({partnerOrgId:s.vendor.id,remark:'Split expense',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[{path:source.path,reference:source.reference,sourceId:source.id,allocationAmount:amount}],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:amount,vatRate:'0',details:{}}]});
  const first=body('800');
  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,first));
  assert.equal((await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,first))).id,doc.id);

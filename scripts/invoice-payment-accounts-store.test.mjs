@@ -14,7 +14,7 @@ test('three account IDs and immutable snapshots survive draft, issuance and revi
   const accounts=[s.own];
   for(const n of [2,3])accounts.push(await db.organizationBankAccount.create({data:{orgId:org,entityId:org,currencyId:s.currency.id,bankName:'Bank '+n,accountNumber:'00'+n,accountHolder:'Seller',createdByEmployeeId:s.people.admin.id,updatedByEmployeeId:s.people.admin.id}}));
   const selected=accounts.map(row=>({...row,currencyCode:'USD'}));
-  const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{...paymentAccountsFields(selected),date:'2026-11-25',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),transactionCodeId:s.code.id,currencyCode:'USD',quantity:'1',unitPrice:'10',vatRate:'0',unit:'Pcs',description:'Material',remark:''}]};
+  const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{...paymentAccountsFields(selected),date:'2026-11-25',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),transactionCodeId:s.code.id,currencyCode:'USD',quantity:'1',unitPrice:'10',vatRate:'0',unit:'Pcs',description:'Material',remark:''}]};
   const draft=await saveInvoiceDraft(db,org,'actor',body);
   const check=row=>{assert.deepEqual([row.bankAccountId,row.bankAccountId2,row.bankAccountId3],accounts.map(a=>a.id));assert.deepEqual((row.content||row.snapshot).fields.bankAccounts.map(a=>a.snapshot.accountNumber),['001','002','003']);};
   check(draft);check(await db.invoiceDraft.findUnique({where:{id:draft.id}}));

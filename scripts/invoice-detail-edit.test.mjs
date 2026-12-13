@@ -15,7 +15,7 @@ test('detail save preserves identity, calculates totals, audits edits, rejects s
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   await f.pg.exec(readFileSync('backend/prisma/migrations/20261127040000_invoice_detail_edit/migration.sql','utf8'));
-  const content={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],currency:'USD',fields:{date:'2026-11-27',seller:{name:'Seller'},buyer:{name:'Buyer'},notes:'Original'},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Service',unit:'pcs',quantity:'1',unitPrice:'100',vatRate:'0'}]};
+  const content={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],currency:'USD',fields:{date:'2026-11-27',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'},notes:'Original'},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Service',unit:'pcs',quantity:'1',unitPrice:'100',vatRate:'0'}]};
   const draft=await saveInvoiceDraft(db,org,'actor',content),original=await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision);
   const originalLine=await db.invoiceGeneralLine.findFirst({where:{invoiceId:original.id}});
   const input={...content,clientKey:randomUUID(),editRevision:invoiceEditRevision(original),fields:{...content.fields,number:original.invoiceNumber,notes:'Corrected'},lines:[{...content.lines[0],unitPrice:'120'}]};
@@ -33,6 +33,11 @@ test('detail save preserves identity, calculates totals, audits edits, rejects s
   const receipts=await db.$queryRawUnsafe('SELECT * FROM "InvoiceEditEvent"');assert.equal(receipts.length,1);assert.equal(receipts[0].beforeSnapshot.snapshot.fields.notes,'Original');assert.equal(receipts[0].afterSnapshot.snapshot.fields.notes,'Corrected');
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "InvoiceEditEvent"'),/INVOICE_EDIT_HISTORY_IMMUTABLE/);
   await assert.rejects(updateIssuedInvoice(db,org,actor,'actor',original.id,{...input,clientKey:randomUUID()}),/STALE_EDIT/);
+  const translations=await db.$queryRawUnsafe('SELECT * FROM "LocalAiRemark" WHERE "invoiceId"=$1 AND "orgId"=$2 ORDER BY id',original.id,org);
+  assert.ok(translations.length>0,'saved remarks have retained translation history');
+  await assert.rejects(requestChangeApproval(db,org,actor,{menu:'INVOICE',operation:'DELETE',sourceKind:'invoice',sourceId:original.id,clientKey:randomUUID(),reason:'Delete translated invoice'}),error=>error.status===409&&error.message==='INVOICE_DELETE_LINKED_DATA');
+  assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "LocalAiRemark" WHERE "invoiceId"=$1 AND "orgId"=$2 ORDER BY id',original.id,org),translations,'blocked deletion preserves original text and translations');
+  assert.ok(await db.invoice.findUnique({where:{id:original.id}}));
   // A receipt saved after the form was opened blocks editing even with its latest revision.
   await recordInvoicePayment(db,org,'actor',original.id,{clientKey:randomUUID(),amount:'10',receivedAt:'2026-11-27'});
   assert.equal(Number((await invoiceReceivedTotals(db,org,original.id))[0].amount),10);
@@ -40,8 +45,8 @@ test('detail save preserves identity, calculates totals, audits edits, rejects s
   await assert.rejects(updateIssuedInvoice(db,org,actor,'actor',original.id,{...input,clientKey:randomUUID(),editRevision:saved.editRevision}),/INVOICE_DELETE_PAYMENT_LINKED/);
   assert.equal((await db.invoice.findUnique({where:{id:original.id}})).snapshot.fields.notes,'Corrected');
   // Unlinked edited invoices can still follow the existing approved deletion flow; edit history remains.
-  const d2=await saveInvoiceDraft(db,org,'actor',{...content,clientKey:randomUUID()}),i2=await issueInvoiceDraft(db,org,'actor',d2.id,d2.revision);
-  await updateIssuedInvoice(db,org,actor,'actor',i2.id,{...input,clientKey:randomUUID(),editRevision:invoiceEditRevision(i2),fields:{...input.fields,number:i2.invoiceNumber}});
+  const d2=await saveInvoiceDraft(db,org,'actor',{...content,clientKey:randomUUID(),fields:{...content.fields,notes:''}}),i2=await issueInvoiceDraft(db,org,'actor',d2.id,d2.revision);
+  await updateIssuedInvoice(db,org,actor,'actor',i2.id,{...input,clientKey:randomUUID(),editRevision:invoiceEditRevision(i2),fields:{...input.fields,number:i2.invoiceNumber,notes:''}});
   await requestChangeApproval(db,org,actor,{menu:'INVOICE',operation:'DELETE',sourceKind:'invoice',sourceId:i2.id,clientKey:randomUUID(),reason:'Incorrect invoice'});
   assert.equal(await db.invoice.findUnique({where:{id:i2.id}}),null);
   const retained=await db.$queryRawUnsafe('SELECT * FROM "InvoiceEditEvent" WHERE "sourceId"=$1',i2.id);assert.equal(retained.length,1);assert.equal(retained[0].invoiceId,null);
@@ -49,7 +54,7 @@ test('detail save preserves identity, calculates totals, audits edits, rejects s
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'CMT'}});
   const work=await db.workOrder.create({data:{orgId:org,orderId:randomUUID(),orderNumber:'EDIT-ORDER',sellerOrgId:org,buyerOrgId:s.vendor.id,workOrderItems:{create:{totalQuantity:10}}},include:{workOrderItems:true,buyerOrg:true,sellerOrg:true}});
   const source=require('../backend/dist/services/invoiceSource').buildInvoiceSource(work,[],[],null),combined=combineInvoiceSources([JSON.parse(JSON.stringify(source))]);
-  const orderInput={clientKey:randomUUID(),buyerOrgId:s.vendor.id,basis:'MANUFACTURING_SERVICE_PRICE',currency:'USD',orders:combined.orders,lines:combined.lines.map(line=>({...line,quantity:'10',unitPriceOverride:'2'})),fields:{date:'2026-11-27',seller:{name:'Seller'},buyer:{name:'Buyer'}},percentages:{},settlements:{}};
+  const orderInput={clientKey:randomUUID(),buyerOrgId:s.vendor.id,basis:'MANUFACTURING_SERVICE_PRICE',currency:'USD',orders:combined.orders,lines:combined.lines.map(line=>({...line,quantity:'10',unitPriceOverride:'2'})),fields:{date:'2026-11-27',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'}},percentages:{},settlements:{}};
   const od=await saveInvoiceDraft(db,org,'actor',orderInput),oi=await issueInvoiceDraft(db,org,'actor',od.id,od.revision),oldOrder=await db.invoiceOrder.findFirst({where:{invoiceId:oi.id}}),oldLine=await db.invoiceLine.findFirst({where:{invoiceId:oi.id}});
   await updateIssuedInvoice(db,org,actor,'actor',oi.id,{...orderInput,clientKey:randomUUID(),editRevision:invoiceEditRevision(oi),fields:{...orderInput.fields,number:oi.invoiceNumber},lines:orderInput.lines.map(line=>({...line,unitPriceOverride:'3'}))});
   assert.equal(String((await db.invoice.findUnique({where:{id:oi.id}})).total),'30');
