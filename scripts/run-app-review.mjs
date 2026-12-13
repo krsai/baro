@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 
 // Local checks only: no operational maintenance, rollout or production DB scripts.
 const suites = [
+  'ui-consistency-audit',
   'frontend-server','server-modules','legacy-cost-route','industry-menu-policy','access-policy-regression','security-boundaries-regression','company-menu-layout','system-menu-layout','page-naming',
   'workspace-navigation-regression','workspace-tab-keep-alive-regression','auth-background-refresh-regression','tab-editing-regression','api-cache-races','refresh-loaders','page-actions','workspace-live-events',
   'style-product-ownership','manufacturer-ownership','style-save-consistency','style-list-performance',

@@ -21,12 +21,14 @@ export function auditUi(root='frontend/src'){
     if(name==='TableStatusRow')result.sharedStatusRows++;
     if(name==='ListPagination')result.sharedPagination++;
     if(name==='select')add('nativeSelects',n);
-    // ApprovalPersonSelect owns the explicitly required inline employee picker.
-    if(rawAutocomplete.has(name)&&!['/SearchableSelect.jsx','/ApprovalPersonSelect.jsx'].some(owner=>file.endsWith(owner)))add('muiAutocomplete',n);
+    // Free-text suggestions (such as settlement units) are not record lookups.
+    const freeSolo=n.openingElement.attributes.some(a=>a.name?.name==='freeSolo'&&(!a.value||a.value.type==='JSXExpressionContainer'&&a.value.expression.value===true));
+    if(rawAutocomplete.has(name)&&!freeSolo&&!['/SearchableSelect.jsx','/ApprovalPersonSelect.jsx'].some(owner=>file.endsWith(owner)))add('muiAutocomplete',n);
     // Month navigation and version application are domain controls, not result paging.
     if(name==='Stack'&&!/\/(ListPagination|MonthSelector|MonthRangeSelector|VersionApplicationStart)\.jsx$/.test(file)){
      const buttons=n.children.filter(child=>child.type==='JSXElement'&&child.openingElement.name.name==='Button');
-     if(buttons.length===2&&buttons.every(button=>button.openingElement.attributes.some(a=>a.name?.name==='disabled'))&&/prev|previous|next|이전|다음/i.test(source.slice(n.start,n.end)))add('inlinePagination',n);
+     const buttonSources=buttons.map(button=>source.slice(button.start,button.end).replace(/([a-z])([A-Z])/g,'$1 $2'));
+     if(buttons.length===2&&buttons.every(button=>button.openingElement.attributes.some(a=>a.name?.name==='disabled'))&&buttonSources.some(text=>/\b(?:prev|previous|next)\b|이전|다음/i.test(text)))add('inlinePagination',n);
     }
     if(name==='Dialog'&&!file.endsWith('/AppDialog.jsx')&&!n.children.some(child=>child.type==='JSXElement'&&child.openingElement.name.name==='DialogActions'))add('dialogsWithoutActions',n);
     if(name!=='TableRow'||file.endsWith('/TableStatusRow.jsx'))return;
