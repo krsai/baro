@@ -4,9 +4,9 @@ import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import {shippingBillText} from '../constants/shippingBills';
 import React,{useEffect,useRef,useState} from 'react';
-import {Accordion,AccordionDetails,AccordionSummary,Button,DialogActions,DialogContent,DialogTitle,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Accordion,AccordionDetails,AccordionSummary,Button,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import AppDialog from './AppDialog';
+import DocumentPreviewDialog from './DocumentPreviewDialog';
 import Alert from './AppNotice';
 import TableStatusRow from './TableStatusRow';
 import PageActions from './PageActions';
@@ -43,6 +43,6 @@ export default function ShippingDocuments({job,orgId,languageCode,busy,onDirtyCh
    {error&&<Alert severity="error">{t.failed}</Alert>}
    <TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[t.documentType,f.number,f.version,f.date,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{copies.map(row=><TableRow key={row.id}><TableCell>{f[row.kind]}</TableCell><TableCell>{row.number}</TableCell><TableCell>{row.sourceVersion}</TableCell><TableCell>{new Date(row.createdAt).toLocaleDateString(languageCode)}</TableCell><TableActionsCell showOpen={false} align="right"><Button disabled={working} onClick={()=>load(row.id)}>{t.preview}</Button></TableActionsCell></TableRow>)}{!copies.length&&<TableStatusRow colSpan={5} languageCode={languageCode} message={t.noDocuments}/>}</TableBody></Table></TableContainer>
   </Stack></Paper>
-  <AppDialog open={!!preview} maxWidth="lg" fullWidth onClose={()=>setPreview(null)}><DialogTitle>{preview?.number}</DialogTitle><DialogContent>{preview&&<iframe title={preview.number} sandbox="" srcDoc={freightDocumentHtml(preview,f)} style={{width:'100%',height:'65vh',border:0}}/>}</DialogContent><DialogActions><PageActions secondary={<Button onClick={()=>setPreview(null)}>{t.close}</Button>} primary={<Button variant="contained" onClick={()=>{if(!printFreightDocument(preview,f))setError(true);}}>{t.print}</Button>}/></DialogActions></AppDialog>
+  <DocumentPreviewDialog open={!!preview} title={preview?.number} languageCode={languageCode} html={preview?freightDocumentHtml(preview,f):''} onClose={()=>setPreview(null)} onPrint={()=>{if(!printFreightDocument(preview,f))setError(true);}} printLabel={t.print}/>
  </Stack>;
 }

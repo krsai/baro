@@ -18,8 +18,10 @@ try{
  const dialog=page.getByRole('dialog');await dialog.waitFor();
  for(const lang of ['ko','en','vi']){
   await page.evaluate(l=>window.configure(6,l),lang);await page.waitForTimeout(100);
-  const compact=await dialog.evaluate(el=>{const r=el.getBoundingClientRect(),f=el.querySelector('[data-list-pagination]').getBoundingClientRect();return {height:r.height,gap:r.bottom-f.bottom};});
-  assert.ok(compact.height<550,JSON.stringify(compact));assert.ok(compact.gap<40,JSON.stringify(compact));
+  const compact=await dialog.evaluate(el=>{const r=el.getBoundingClientRect(),f=el.querySelector('[data-list-pagination]').getBoundingClientRect(),content=el.querySelector('.MuiDialogContent-root').getBoundingClientRect();return {height:r.height,gap:content.bottom-f.bottom};});
+  // The footer contains the explicit selection action. Measure unused content
+  // space above that footer, rather than counting the footer as a blank gap.
+  assert.ok(compact.height<640,JSON.stringify(compact));assert.ok(compact.gap<40,JSON.stringify(compact));
   await page.evaluate(l=>window.configure(45,l),lang);await page.waitForTimeout(100);assert.equal(await dialog.locator('tbody tr').count(),20);
   const table=dialog.locator('.MuiTableContainer-root');assert.ok(await table.evaluate(el=>el.scrollHeight>el.clientHeight));
   await dialog.locator('[data-list-pagination] button').last().click();assert.equal(await dialog.locator('tbody tr').first().locator('td').first().innerText(),'20');

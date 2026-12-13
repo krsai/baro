@@ -18,7 +18,7 @@ test('all business dialogs and drawers use the shared workspace scope without na
     assert.equal(portals,nonModalPortals[basename]||0,file);
     if(basename==='TaskReportPanel.jsx')assert.match(source,/actionsTarget\?createPortal\(<Button[\s\S]*?,actionsTarget\)/);
     if(basename==='ShippingBills.jsx')assert.match(source,/saveActionsTarget&&createPortal\(<PageActions[\s\S]*?,saveActionsTarget\)/);
-    if(basename==='MaterialMasterList.jsx')assert.match(source,/createPortal\(registrationAction,actionContainer\)/);
+    if(basename==='MaterialMasterList.jsx')assert.match(source,/createPortal\(registration,actionContainer\)/);
     if(basename==='MaterialSelectionDialog.jsx')assert.match(source,/createPortal\(<MaterialItemPicker/);
     if(basename==='PartnerHandledItemsFields.jsx')assert.match(source,/createPortal\(<Box component="aside"/);
     assert.doesNotMatch(source,/<Modal\b|<dialog\b/,file);

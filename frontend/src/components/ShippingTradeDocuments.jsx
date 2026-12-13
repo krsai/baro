@@ -3,8 +3,8 @@ import {TableActionsHeader,TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import VolumeInput from './VolumeInput';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
-import AppDialog from './AppDialog';
+import {Box,Button,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import DocumentPreviewDialog from './DocumentPreviewDialog';
 import Alert from './AppNotice';
 import {useAppActions} from '../context/AppContext';
 import EntityDetailSection from './EntityDetailSection';
@@ -66,6 +66,6 @@ export default function ShippingTradeDocuments({job,orgId,languageCode,currencie
    <PageActions sx={{p:2}} secondary={<Button disabled={blocked} onClick={()=>{setFields(null);setError('');}}>{t.cancel}</Button>} primary={<SaveButton loading={busy} disabled={uncertain} onClick={()=>save({sourceMode:'FORM',fields})}>{t.save}</SaveButton>}/>
   </InvoiceSheet>}
   <TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[t.kind,t.source,t.name,t.date,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{rows.map(row=>{const mode=row.sourceMode||row.snapshot?.tradeDocument?.sourceMode;return <TableRow key={row.id}><TableCell>{t[row.kind]}</TableCell><TableCell>{t[mode]}</TableCell><TableCell>{row.number}</TableCell><TableCell>{new Date(row.createdAt).toLocaleDateString(languageCode)}</TableCell><TableActionsCell languageCode={languageCode} align="right" data-table-actions><Button disabled={busy} onClick={()=>load(row)}>{mode==='FILE'?t.download:t.view}</Button>{mode==='FORM'&&<Button disabled={blocked||!!fields} onClick={()=>load(row,true)}>{t.copy}</Button>}</TableActionsCell></TableRow>;})}{!rows.length&&<TableStatusRow colSpan={5} languageCode={languageCode} message={t.empty}/>}</TableBody></Table></TableContainer></Stack>
-  <AppDialog open={!!preview} fullWidth maxWidth="lg" onClose={()=>setPreview(null)}><DialogTitle>{preview?.number}</DialogTitle><DialogContent>{preview&&<iframe title={preview.number} sandbox="" srcDoc={shippingTradeHtml(preview)} style={{width:'100%',height:'65vh',border:0}}/>}</DialogContent><DialogActions><PageActions secondary={<Button onClick={()=>setPreview(null)}>{t.close}</Button>} primary={<Button variant="contained" onClick={()=>{const popup=window.open('','_blank','width=900,height=800');if(!popup){setError(t.failed);return;}popup.opener=null;popup.document.write(shippingTradeHtml(preview));popup.document.close();popup.focus();popup.print();}}>{t.print}</Button>}/></DialogActions></AppDialog>
+  <DocumentPreviewDialog open={!!preview} title={preview?.number} languageCode={languageCode} html={preview?shippingTradeHtml(preview):''} onClose={()=>setPreview(null)} onPrint={()=>{const popup=window.open('','_blank','width=900,height=800');if(!popup){setError(t.failed);return;}popup.opener=null;popup.document.write(shippingTradeHtml(preview));popup.document.close();popup.focus();popup.print();}} printLabel={t.print}/>
  </EntityDetailSection>;
 }

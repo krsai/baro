@@ -1,8 +1,9 @@
 import Dialog from './AppDialog';
+import AppDialogTitle from './AppDialogTitle';
 import {keyboardAction} from '../utils/keyboardPolicy.mjs';
 import {notifyGlobally} from '../utils/appNotifications';
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {Button,DialogActions,DialogContent,DialogTitle,TextField,Typography} from '@mui/material';
+import {Button,DialogActions,DialogContent,TextField,Typography} from '@mui/material';
 import { useLanguage } from '../context/LanguageContext';
 
 const PageDialogs = createContext(null);
@@ -56,11 +57,11 @@ export default function PageDialogProvider({ children }) {
   const dialogs = useMemo(() => ({ confirm: (message,options) => ask('confirm', message,'',options), prompt: (message, initial) => ask('prompt', message, initial), alert: async message => notifyGlobally(message) }), [ask]);
   return <PageDialogs.Provider value={dialogs}>{children}
     <Dialog data-page-confirmation open={Boolean(current)} onClose={() => finish(false, undefined, current?.id)} fullWidth maxWidth="sm" aria-labelledby={titleId}>
-      <DialogTitle id={titleId}>{text.title}</DialogTitle>
+      <AppDialogTitle id={titleId} languageCode={languageCode} onClose={() => finish(false, undefined, current?.id)}>{displayed?.options?.title||text.title}</AppDialogTitle>
       <DialogContent><Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{displayed?.message||text.message||''}</Typography>
         {displayed?.kind === 'prompt' && <TextField fullWidth size="small" value={value} onChange={event => setValue(event.target.value)} inputProps={{ 'aria-label': displayed.message }} sx={{ mt: 2 }} onKeyDown={event => { if (keyboardAction(event,'lookup') === 'confirm') { event.preventDefault(); finish(true, value, current?.id); } }} />}
       </DialogContent>
-      <DialogActions><Button onClick={()=>finish(false,undefined,current?.id)}>{text.cancel}</Button><Button variant="contained" onClick={() => finish(true, value, current?.id)}>{text.ok}</Button></DialogActions>
+      <DialogActions><Button onClick={()=>finish(false,undefined,current?.id)}>{displayed?.options?.cancelLabel||text.cancel}</Button><Button color={displayed?.options?.purpose==='discard'?'error':'primary'} variant="contained" onClick={() => finish(true, value, current?.id)}>{displayed?.options?.confirmLabel||text.ok}</Button></DialogActions>
     </Dialog>
   </PageDialogs.Provider>;
 }

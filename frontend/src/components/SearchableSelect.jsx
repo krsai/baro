@@ -10,7 +10,7 @@ import {EXPENSE_LOOKUP_TEXT} from '../constants/expenseLookup';
 
 // Compatibility boundary for existing entity selectors; all regular selections
 // use the same commit and search behavior as accounting lookup fields.
-export default function SearchableSelect({label,hideCode=false,options=[],value,onChange,getOptionLabel=option=>option?.name||String(option??''),disabled=false,textFieldProps={},getOptionDisabled,isOptionEqualToValue=(a,b)=>a===b,filterOptions,renderInput,multiple=false,onInputChange,onKeyboardSelect,advanceFocusOnKeyboardSelect=false,inputSuffix,inputValue,getOptionKey,lookupColumns,getLookupCode,getLookupValues,getLookupSearchText,renderLookupDetails,previewDetails=true,languageCode=getCurrentLanguageCode(),...props}){
+export default function SearchableSelect({label,hideCode=false,options=[],value,onChange,getOptionLabel=option=>option?.name||String(option??''),disabled=false,textFieldProps={},getOptionDisabled,isOptionEqualToValue=(a,b)=>a===b,filterOptions,renderInput,multiple=false,onInputChange,onKeyboardSelect,advanceFocusOnKeyboardSelect=false,inputSuffix,inputValue,getOptionKey,lookupColumns,getLookupCode,getLookupValues,getLookupSearchText,renderLookupDetails,previewDetails=false,languageCode=getCurrentLanguageCode(),...props}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[selected,setSelected]=useState([]),creationRoot=useRef(null);
  const t=EXPENSE_LOOKUP_TEXT[languageCode]||EXPENSE_LOOKUP_TEXT.en;
  const codeLabel=languageCode==='ko'?'코드':languageCode==='vi'?'Mã':'Code';

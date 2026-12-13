@@ -3,7 +3,7 @@ import {Button,Stack} from '@mui/material';
 import LookupInput from './LookupInput';
 import LookupSearchDialog from './LookupSearchDialog';
 import {EXPENSE_LOOKUP_TEXT} from '../constants/expenseLookup';
-export default function ExpenseLookupField({label,options=[],value,onChange,columns,languageCode,directCode=false,disabled=false,required=false,hideLabel=false,showSearchIcon=true,error=false,helperText,multiple=false,getOptionKey=row=>row.id,getOptionLabel,getCode,placeholder,onDirectInput,directInputLabel,renderSelected,autoOpen=false,searchOnly=false,onSearchClose,onCommit,resetKey,renderDetails,previewDetails=true,getSearchValues,getOptionGroups}){
+export default function ExpenseLookupField({label,options=[],value,onChange,columns,languageCode,directCode=false,disabled=false,required=false,hideLabel=false,showSearchIcon=true,error=false,helperText,multiple=false,getOptionKey=row=>row.id,getOptionLabel,getCode,placeholder,onDirectInput,directInputLabel,renderSelected,autoOpen=false,searchOnly=false,onSearchClose,onCommit,resetKey,renderDetails,previewDetails=false,getSearchValues,getOptionGroups}){
  const text=EXPENSE_LOOKUP_TEXT[languageCode]||EXPENSE_LOOKUP_TEXT.en;
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[selection,setSelection]=useState([]);
  const display=getOptionLabel||(row=>directCode?row.code||'':row.name||row.label||'');
