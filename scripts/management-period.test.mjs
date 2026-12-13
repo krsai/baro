@@ -34,12 +34,14 @@ async function fixture() {
     INSERT INTO "WorkLog" VALUES(1,1,10,'EMPLOYEE','2026-06-14',NULL,NULL),(2,1,10,'EMPLOYEE','2026-06-15',NULL,NULL),(3,1,11,'EMPLOYEE','2026-07-31',NULL,NULL),(4,1,11,'EMPLOYEE','2026-08-01',NULL,NULL),(5,1,NULL,'EMPLOYEE','2026-06-14',NULL,NULL),(6,1,NULL,'EMPLOYEE','2026-06-16',NULL,NULL),(7,2,20,'EMPLOYEE','2026-03-01',NULL,NULL);
     CREATE TABLE "PayrollSnapshot"(id INT,"orgId" INT,"factoryId" INT,month TEXT,data JSONB);
     INSERT INTO "PayrollSnapshot" VALUES(1,1,10,'2026-05','[]'),(2,1,10,'2026-06','[]'),(3,1,11,'2026-07','[]'),(4,1,11,'2026-08','[]');
+    CREATE FUNCTION baro_payroll_all_paid(integer) RETURNS boolean LANGUAGE sql AS 'SELECT $1=4';
     CREATE TABLE "ExpenseRequest"(id INT,"deletedAt" TIMESTAMP);CREATE TABLE "PartnerTransactionCost"(id INT,"orgId" INT,"transactionDate" TEXT,"expenseRequestId" INT);
     INSERT INTO "PartnerTransactionCost" VALUES(1,1,'2026-06-14',NULL),(2,1,'2026-06-15',NULL),(3,2,'2026-06-16',NULL);
     CREATE TABLE "AttendanceEntry"(id INT,"orgId" INT,"factoryId" INT,"workDate" TEXT,"managementExcluded" BOOLEAN DEFAULT false);
     INSERT INTO "AttendanceEntry"(id,"orgId","factoryId","workDate") VALUES(1,1,10,'2026-06-14'),(2,1,10,'2026-06-15'),(3,1,11,'2026-07-31'),(4,1,11,'2026-08-01');`);
   const model=table=>({findMany:async({where})=>{const args=[];return(await db.query(`SELECT * FROM "${table}" WHERE ${condition(where,args)} ORDER BY id`,args)).rows;},findFirst:async({where})=>{const args=[];return(await db.query(`SELECT * FROM "${table}" WHERE ${condition(where,args)}`,args)).rows[0];}});
-  return {db,prisma:{factory:model('Factory'),workLog:model('WorkLog'),payrollSnapshot:model('PayrollSnapshot'),partnerTransactionCost:model('PartnerTransactionCost'),attendanceEntry:model('AttendanceEntry')}};
+  const queryRaw=async(parts,...values)=>(await db.query(parts.reduce((sql,part,index)=>sql+(index?`$${index}`:'')+part,''),values)).rows;
+  return {db,prisma:{$queryRaw:queryRaw,factory:model('Factory'),workLog:model('WorkLog'),payrollSnapshot:model('PayrollSnapshot'),partnerTransactionCost:model('PartnerTransactionCost'),attendanceEntry:model('AttendanceEntry')}};
 }
 test('organization start uses only its earliest configured factory; unset factories inherit it',async()=>{
   const {db,prisma}=await fixture();try {
@@ -68,7 +70,9 @@ test('payroll list hides old snapshots without deleting or recalculating them',a
     const declaration=payroll.statements.flatMap(node=>ts.isVariableStatement(node)?[...node.declarationList.declarations]:[]).find(node=>node.name.getText(payroll)==='listPayrollSnapshots');
     const js=ts.transpileModule('const list='+declaration.initializer.getText(payroll),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
     const fn=new Function('prisma','loadManagementPeriod','ensureArray','normalizePayrollSnapshotEmployee',js+';return list;')(prisma,policy.loadManagementPeriod,value=>value,value=>value);
-    assert.deepEqual((await fn(1)).map(row=>row.id),[2,4]);
+    const rows=await fn(1);
+    assert.deepEqual(rows.map(row=>row.id),[2,4]);
+    assert.deepEqual(rows.map(row=>row.paymentComplete),[false,true]);
     assert.equal((await db.query('SELECT count(*)::int n FROM "PayrollSnapshot"')).rows[0].n,4);
   }finally{await db.close();}
 });

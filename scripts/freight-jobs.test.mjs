@@ -107,6 +107,8 @@ test('legacy migration copies only real BLs per job and preserves original opera
   const b=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'AIR',masterId:master.id});
   const c=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,houseStatus:'UNKNOWN'});
   const before=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" ORDER BY id');
+  // Reconstruct the historical schema before the later settlement-to-BL FK existed.
+  await f.pg.exec('ALTER TABLE "ShippingChargeSettlement" DROP CONSTRAINT "ShippingChargeSettlement_targetBillId_fkey"');
   await f.pg.exec('ALTER TABLE "ShippingChargeDraft" DROP CONSTRAINT "ShippingChargeDraft_bill_scope_fkey";DROP TABLE "FreightTransportTask";DROP TABLE "FreightTransportTarget";DROP TABLE "FreightJobMaster";DROP TABLE "FreightBill";DROP FUNCTION baro_job_bill_guard();DROP FUNCTION baro_job_task_scope();');
   await f.pg.exec(readFileSync('backend/prisma/migrations/20261105140000_job_bills/migration.sql','utf8'));
   assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" ORDER BY id'),before);
