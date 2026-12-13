@@ -135,7 +135,7 @@ test('list queries are paginated and preserve seller scope when searching', asyn
   assert.equal(queries[0].where.sellerOrgId, 7);
   assert.equal(queries[0].where.buyerOrgId, 8);
   assert.deepEqual(queries[0].where.NOT,{invoiceTargetPolicy:{is:{excluded:true}}},'explicit exclusions apply before paging');
-  assert.deepEqual(queries[0].where.AND, [{invoiceOrders:{none:{billingPercentage:{gte:100},invoice:{sellerOrgId:7,buyerOrgId:8,status:'ISSUED'}}}}]);
+  assert.deepEqual(queries[0].where.AND, [{invoiceOrders:{none:{billingComplete:true,invoice:{sellerOrgId:7,buyerOrgId:8,status:'ISSUED'}}}}]);
   assert.deepEqual(queries[0].where.orderNumber, { contains: 'PO', mode: 'insensitive' });
   assert.equal(queries[0].take, 51);
   assert.equal(queries[0].skip, 100);

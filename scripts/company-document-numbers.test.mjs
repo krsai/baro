@@ -108,7 +108,7 @@ test('bank trigger retains final approval guard and one BNK number; legacy sidec
 test('expense registration stores the new number with real evidence and retries once; failed item rolls back number and reservation',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id;
-  const body={partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),remark:'Numbered expense',evidenceFiles:[await readyEvidence(db,org,actor)],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]};
+  const body={partnerOrgId:s.vendor.id,scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),remark:'Numbered expense',evidenceFiles:[await readyEvidence(db,org,actor)],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]};
   const save=input=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,input));
   const doc=await save(body);assert.match(doc.managementNumber,/^TEST-EXP-\d{4}001$/);
   assert.equal((await save(body)).id,doc.id);

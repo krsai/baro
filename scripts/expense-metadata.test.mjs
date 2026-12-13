@@ -8,7 +8,7 @@ const {prepareExpenseMetadata,registerExpenseUnitRoutes}=metadata;
 
 test('SYSTEM unit registration and editing accept PKG localized names through real Prisma without unsupported columns',async()=>{
  const f=await changeApprovalFixture();try{
-  const handlers=new Map(),app=Object.fromEntries(['get','post','put'].map(method=>[method,(path,fn)=>handlers.set(method+path,fn)]));
+  const handlers=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>handlers.set(method+path,fn)]));
   registerExpenseUnitRoutes(app,f.db,{requireSystemAdmin:async req=>req.system?{}:null,requireOrgRole:async()=>null});
   const response=()=>({json(value){this.body=value;}}),body={code:'PKG',nameEn:'Package',nameKo:'패키지',nameVi:'Kiện',isActive:true};
   let res=response();await handlers.get('post/system-setting-defaults/expense-units')({system:false,body},res);
@@ -24,7 +24,7 @@ test('SYSTEM unit registration and editing accept PKG localized names through re
   }
   await assert.rejects(handlers.get('put/system-setting-defaults/expense-units/:id')({system:true,params:{id:String(saved.id)},body:{...body,code:'R TON'}},response()),/INVALID_EXPENSE_UNIT/);
   assert.equal((await f.db.expenseUnit.findUnique({where:{id:saved.id}})).code,'R/CUSTOM');
-  for(const code of ['mm','cm','kg','m']){
+  for(const code of ['pkgmm','pkgcm','PkgKg','pkgm']){
    res=response();await handlers.get('put/system-setting-defaults/expense-units/:id')({system:true,params:{id:String(saved.id)},body:{...body,code}},res);
    assert.equal(res.body.code,code);
    assert.equal((await f.db.expenseUnit.findUnique({where:{id:saved.id}})).code,code);
@@ -41,11 +41,11 @@ test('multiple order/style references validate every tenant and membership, pres
  const retained=await prepareExpenseMetadata(tx,1,{...body,unitId:2,linkedStyles:[{workOrderId:10,styleId:999}]},{unitId:2,workOrderId:10,styleId:999});assert.equal(retained.unitId,2);
 });
 test('only SYSTEM administrators can change the unit catalogue; company members can read it',async()=>{
- const handlers=new Map(),app={};for(const method of ['get','put','post'])app[method]=(path,fn)=>handlers.set(method+path,fn);
+ const handlers=new Map(),app={};for(const method of ['get','put','post','delete'])app[method]=(path,fn)=>handlers.set(method+path,fn);
  const rows=[{id:1,code:'PCS',nameEn:'Piece'}];let writes=0;
  registerExpenseUnitRoutes(app,{expenseUnit:{findMany:async()=>rows,update:async({where,data})=>{writes++;Object.assign(rows.find(row=>row.id===where.id),data);return rows[0];}}},{requireSystemAdmin:async(req)=>req.system?{}:null,requireOrgRole:async(req)=>req.member?{}:null});
  const response=()=>({json(value){this.body=value;}});
- let res=response();await handlers.get('get/expense-units')({member:true},res);assert.equal(res.body,rows);
+ let res=response();await handlers.get('get/expense-units')({member:true,query:{}},res);assert.equal(res.body,rows);
  res=response();await handlers.get('put/system-setting-defaults/expense-units/:id')({params:{id:'1'},body:{code:'ITEM',nameEn:'Item'},member:true},res);assert.equal(writes,0);
  await handlers.get('put/system-setting-defaults/expense-units/:id')({params:{id:'1'},body:{code:'ITEM',nameEn:'Item'},system:true},res);assert.equal(writes,1);assert.equal(rows[0].id,1);assert.equal(rows[0].code,'ITEM');
 });

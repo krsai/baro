@@ -34,7 +34,8 @@ try{
   const styles=[{styleId:3,styleCode:'STYLE-A',styleName:'First style',quantity:100,salesAmount:1000,salePrice:10,currency:'USD',sources:{packedCbmPerPiece:.002,times:{ST:600,PT:500,AT:450},averages:[],costs:costs.map((row,index)=>({...row,exact:index===0}))}},{styleId:4,styleCode:'STYLE-B',styleName:'Second style',quantity:200,salesAmount:2000,salePrice:10,currency:'USD',sources:{times:{ST:300,PT:null,AT:250},averages:[],costs:costs.map((row,index)=>({...row,exact:index===1}))}}];
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:()=>{},showNotification:()=>{},removeNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
+  await page.route('**/src/lib/supabaseClient.js*',r=>r.fulfill({contentType:'application/javascript',body:'export const supabase=null;export const isSupabaseConfigured=false;'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/revenue-analysis/catalog?*',r=>r.fulfill({headers,json:{orders:[order,{...order,id:5,orderNumber:'SAVED-ORDER-5',styleCount:0,salesAmount:null}],rows:[]}}));
   await page.route('**/revenue-analysis/orders/*?*',r=>{assert.equal(r.request().method(),'GET');const id=Number(new URL(r.request().url()).pathname.split('/').at(-1));return r.fulfill({headers,json:id===2?{order,styles}:{order:{...order,id:5,orderNumber:'SAVED-ORDER-5',salesAmount:null},styles:[]}});});
@@ -51,6 +52,7 @@ try{
    if(r.request().method()==='PUT'){if(reject){reject=false;return r.fulfill({headers,status:409,json:{error:'PROFIT_SETTINGS_CHANGED'}});}const body=r.request().postDataJSON();assert.equal(body.revision,settings.revision);writes.push(body);settings={...body,revision:body.revision+1};}
    return r.fulfill({headers,json:settings});
   });
+  await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[],protectedCodes:[],units:[]}}));
   const totalMoney=value=>formatCurrency(value,{currencyCode:'VND',languageCode:lang});
   await page.goto(`http://127.0.0.1:${port}/revenue-analysis-acceptance.html`);
   await page.locator('[data-style-id="4"]').waitFor();
@@ -67,7 +69,7 @@ try{
   const finish=async()=>{while(await dialog.getByRole('button',{name:f.next,exact:true}).count())await next();await dialog.getByRole('button',{name:f.run,exact:true}).click();};
   await openFlow();assert.equal(await dialog.getByRole('button',{name:s.close,exact:true}).count(),0);await next();
   await page.waitForFunction(()=>Number(document.querySelector('[data-analysis-input="workers"]')?.value)!==10);
-  const workers=dialog.getByRole('textbox',{name:p.workers,exact:true});await workers.waitFor();
+  const workers=dialog.locator('input[data-analysis-input="workers"]');await workers.waitFor();
   assert.ok(Math.abs(Number(await workers.inputValue())-(100*600+200*300)/3600/8/10)<.006);
   const timeBasis=dialog.locator('#order-profit-basis');await timeBasis.click();assert.equal(await page.getByRole('option',{name:'AT',exact:true}).getAttribute('aria-disabled'),null);await page.getByRole('option',{name:'AT',exact:true}).click();await timeBasis.click();await page.getByRole('option',{name:'ST',exact:true}).click();
   const productivity=dialog.locator('#profit-productivity');await productivity.click();assert.equal(await page.getByRole('option').count(),5);await page.getByRole('option',{name:'120%',exact:true}).click();
@@ -75,12 +77,12 @@ try{
   await workers.click();await workers.fill('1.5');assert.equal(await workers.inputValue(),'1.5');await next();assert.equal(await dialog.getByRole('button',{name:f.next,exact:true}).count(),1);assert.equal(await dialog.locator('#profit-labor-mode').count(),0);
   await dialog.getByRole('heading',{name:c.title,exact:true}).waitFor();
   assert.equal(await dialog.getByRole('textbox',{name:p.baseMonthly,exact:true}).count(),0);
-  await next();const pk=packagingText[lang];const packaging=dialog.getByRole('checkbox',{name:c.packaging+' \u00b7 '+c.include,exact:true});await packaging.check();assert.equal(await dialog.getByRole('textbox',{name:pk.packedCbmPerPiece,exact:true}).first().inputValue(),'0.002');await dialog.getByRole('textbox',{name:p.polyPrice,exact:true}).first().fill('400');
+  await next();const pk=packagingText[lang];const packaging=dialog.getByRole('checkbox',{name:c.packaging+' \u00b7 '+c.include,exact:true});await packaging.check();assert.equal(await dialog.getByRole('textbox',{name:pk.packedCbmPerPiece,exact:true}).first().inputValue(),'0.002');await dialog.locator('input[data-analysis-input=polyPrice]').first().fill('400');
   await packaging.uncheck();await dialog.getByRole('button',{name:f.run,exact:true}).click();
-  assert.notEqual(await page.locator('[data-order-metric="profit"]').textContent(),'\u2014');await page.getByRole('button',{name:t.save,exact:true}).click();await page.waitForTimeout(100);assert.equal(settings.defaults.workers,'1.5');assert.equal(settings.defaults.productivity,120);
+  assert.notEqual(await page.locator('[data-order-metric="profit"]').textContent(),'\u2014');await Promise.all([page.waitForResponse(response=>response.url().includes('/revenue-analysis/scenarios?')&&response.request().method()==='PUT'),page.getByRole('button',{name:t.save,exact:true}).click()]);assert.equal(settings.defaults.workers,'1.5');assert.equal(settings.defaults.productivity,120);
   await openFlow();await next();await workers.fill('9.9');await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await openFlow();await dialog.getByRole('tab',{name:s.styles,exact:true}).click();await dialog.locator('[data-style-option="3"]').click();assert.equal(await dialog.getByRole('button',{name:f.next,exact:true}).isDisabled(),true);
-  await dialog.getByRole('textbox',{name:s.quantity,exact:true}).fill('500');await next();await workers.waitFor();
+  await dialog.locator('input[inputmode=decimal]:visible').fill('500');await next();await workers.waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('[data-style-id]').length===1);assert.ok(Math.abs(Number(await workers.inputValue())-500*400/3600/1.2/8/10)<.006);await finish();
   assert.equal(await page.locator('[data-order-metric="sales"]').textContent(),totalMoney(150000000));assert.equal(await page.locator('[data-order-metric="purchase"]').textContent(),totalMoney(150000));
   await openFlow();await dialog.getByRole('tab',{name:s.orders,exact:true}).click();await dialog.locator('[data-order-option="5"]').click();await finish();await page.waitForFunction(()=>document.querySelectorAll('[data-style-id]').length===0);

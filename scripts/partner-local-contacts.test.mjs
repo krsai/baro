@@ -58,10 +58,11 @@ test('partner contacts belong to the editing company; defaults, revision and rol
   const routes=new Map();let allowed=true,result;
   registerPartnerEditorRoutes({get:()=>{},put:(path,fn)=>routes.set(path,fn)},db,{requireOrgRole:async()=>allowed?{organization:s.company}:null,actorId:()=>actor});
   const save=routes.get('/partner-editor/entity/:id/contacts'),response={json:value=>result=value};
-  await save({params:{id:String(target)},query:{orgId:target},body:{contacts:{revision:2,patch:{contactName:'DEX contact via API'}}}},response);
-  assert.equal(result.contactName,'Dex Contact Via API');assert.equal(result.canEditProfile,false);assert.equal(result.contactRevision,3);
+  // Acronym capitalization belongs to the saved dictionary, not contact ownership.
+  await save({params:{id:String(target)},query:{orgId:target},body:{contacts:{revision:2,patch:{contactName:'Dex contact team'}}}},response);
+  assert.equal(result.contactName,'Dex Contact Team');assert.equal(result.canEditProfile,false);assert.equal(result.contactRevision,3);
   await assert.rejects(save({params:{id:String(target)},body:{contacts:{revision:3,patch:{contactName:'Rollback API'}},classification:{revision:0}}},response),/COMPANY_PROFILE_IS_PRIVATE/);
-  assert.equal((await read()).contactName,'Dex Contact Via API');assert.equal((await read()).contactRevision,3);
+  assert.equal((await read()).contactName,'Dex Contact Team');assert.equal((await read()).contactRevision,3);
   const owned=await db.organization.create({data:{name:'Owned customer',type:'BRAND',ownerOrgId:org}});
   const relation=await db.orgRelationship.create({data:{manufacturerOrgId:org,brandOrgId:owned.id,defaultSizeSetCode:'LEGACY_APPAREL'}});
   await save({params:{id:String(owned.id)},body:{relationshipId:relation.id,contacts:{revision:0,patch:{contactName:'Local person'}},defaultSizeSetCode:'URD_NUMERIC'}},response);

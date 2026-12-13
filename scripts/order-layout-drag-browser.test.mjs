@@ -12,7 +12,9 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/order-layout-drag-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
- page.on('pageerror',error=>{errors.push(error.message);console.error('ORDER_UI_ERROR',error.message);});
+ page.on('pageerror',error=>{errors.push(error.message);console.error('ORDER_UI_ERROR',error.stack||error.message);});
+ // Auth is mocked below; do not start a real background Supabase auth client.
+ await page.route('**/src/lib/supabaseClient.js*',r=>r.fulfill({contentType:'application/javascript',body:'export const supabase=null;export const isSupabaseConfigured=false;'}));
  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{entryType:"ORG",orgRole:"ADMIN"}});'}));
  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});'}));
  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification:(...args)=>{(window.notices??=[]).push(args);},navigateToPath:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;export const useAppState=()=>({});'}));

@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {AsyncLocalStorage} from 'node:async_hooks';
-import {loadSourceBindings} from './helpers/source-bindings.mjs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {listManagementTargets,saveManagementTargets}=require('../backend/dist/services/managementTargets');
@@ -85,7 +83,7 @@ test('invoice and shipment target settings remain independent, atomic and audite
   assert.equal((await list('INVOICE',true)).rows[0].id,orders[0].id);
   assert.equal((await list('SHIPPING',true)).rows.length,0);
   assert.equal((await shippingDetail(db,org,a.id,orders[0].id)).order.id,orders[0].id);
-  const draft=await db.invoiceDraft.create({data:{sellerOrgId:org,buyerOrgId:s.vendor.id,clientKey:randomUUID(),createdBy:a.email,updatedBy:a.email,content:{fields:{date:'2026-11-13'},orders:[{orderId:orders[0].orderId}]}}});
+  const draft=await db.invoiceDraft.create({data:{sellerOrgId:org,buyerOrgId:s.vendor.id,clientKey:randomUUID(),createdBy:a.email,updatedBy:a.email,content:{fields:{date:'2026-11-13',expectedCollectionDate:'2026-12-15'},orders:[{orderId:orders[0].orderId}]}}});
   await assert.rejects(issueInvoiceDraft(db,org,a.email,draft.id,1),/INVOICE_ORDER_MANAGEMENT_EXCLUDED/);
   await assert.rejects(db.$transaction(async tx=>{
    const invoice=await tx.invoice.create({data:{sellerOrgId:org,buyerOrgId:s.vendor.id,invoiceNumber:'TARGET-BYPASS',clientKey:randomUUID(),sequenceNumber:1,pricingBasis:'MANUFACTURING_SERVICE_PRICE',currencyCode:'USD',subtotal:'10',total:'10',snapshot:{},issuedBy:a.email}});
@@ -164,9 +162,8 @@ test('payroll payment target controls payables and evidence together without rew
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,a=s.people.admin;
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
   const factory=await db.factory.create({data:{orgId:org,name:'Hanoi'}}),month='2026-10';
-  const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month,data:[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100}],isProvisional:true,lockedAt:new Date(),lockedBy:a.email}});
-  const services=await loadSourceBindings('backend/src/payroll/payroll.service.ts',['payrollTransaction','prisma','assertPayrollMonth','lockPayrollSnapshot'],{applicationPrisma:db,AsyncLocalStorage,...require('../backend/dist/utils/editRevision'),...require('../backend/dist/utils/common'),...require('../backend/dist/utils/http'),...require('../backend/dist/services/payrollPayables'),getPayrollMonthReadiness:async()=>({invalidPayrollAttendance:[],needsRecalculation:false})});
-  await services.lockPayrollSnapshot({orgId:org,actorId:a.id,month,factoryId:factory.id,lockedBy:a.email});
+  const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month,data:[{workerId:s.people.junior.id,currencyCode:'USD',netSalary:100}],isProvisional:false,lockedAt:new Date(),lockedBy:a.email}});
+  await db.$transaction(tx=>require('../backend/dist/services/payrollPayables').ensurePayrollPayables(tx,snapshot,a.id));
   const before=await db.payrollSnapshot.findUnique({where:{id:snapshot.id}}),list=(kind,excluded)=>listManagementTargets(db,org,a.id,kind,{excluded:String(excluded),q:month});
   const save=async(kind,excluded)=>{const row=(await list(kind,!excluded)).rows[0];assert.ok(row);const input={rows:[{id:row.id,excluded,revision:row.revision,snapshotRevision:row.snapshotRevision,clientKey:randomUUID()}]};await saveManagementTargets(db,org,a.id,kind,input);await saveManagementTargets(db,org,a.id,kind,input);};
   const evidence=()=>searchPayrollEvidence(db,org,{currencyCode:'USD',search:month}),overview=()=>loadAccountOverview(db,org);

@@ -23,7 +23,8 @@ test('payroll upgrade reproduces failed startup then repairs deletion readiness 
   assert.deepEqual((await f.pg.query(missingTrackers)).rows,[]);
   // This fixture's Prisma baseline omits some old hand-written constraint names.
   // Run the full gate and require no new failures beyond that measured baseline.
-  assert.deepEqual(await require('../backend/scripts/railway-schema-preflight').missingSchema(f.db),baseline,'the full deployment schema gate has no new drift');
+  const remaining=await require('../backend/scripts/railway-schema-preflight').missingSchema(f.db);
+  assert.deepEqual(remaining.filter(reason=>!baseline.includes(reason)),[],'the full deployment schema gate has no new drift; later migrations may repair baseline omissions');
   const sql=readFileSync('backend/prisma/migrations/20261210020000_payroll_payment_usage/migration.sql','utf8');
   const before=(await f.pg.query('SELECT * FROM "RecordUsage" ORDER BY "tableName","recordKey"::text')).rows;
   await f.pg.exec(sql);await f.pg.exec(sql);

@@ -16,7 +16,7 @@ try{
     const mock=(pattern,body)=>page.route(pattern,r=>r.fulfill({contentType:'application/javascript',body}));
     await mock('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');
     await mock('**/src/context/LanguageContext.jsx*',`export const useLanguage=()=>({languageCode:'${lang}'});`);
-    await mock('**/src/context/AppContext.jsx*','const actions={showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;');
+    await mock('**/src/context/AppContext.jsx*','const actions={showNotification:(message,severity,options)=>{if(severity==="error"){window.salaryNotice={severity,hasAction:!!options?.action};window.salaryRetry=options?.action?.props?.onClick;}},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;');
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
     const items=['base','lunch','night','tenure','production'].map(code=>({code,nameEn:code,nameKo:code,nameVi:code}));
     const employee={id:1,name:'Active Worker',employeeNo:'E1',grade:{nameEn:'Staff',nameKo:'사원',nameVi:'Nhân viên'},payType:'OUTPUT',tenureEligible:true,tenureYears:2,scheduledWorkdays:25,regularHours:200,salaryItems:items.map((item,index)=>({code:item.code,amount:[1000000,250000,0,200000,1440000][index]})),total:2890000,subtotal:2890000};
@@ -51,9 +51,9 @@ try{
     await page.waitForFunction(()=>document.querySelector('input[type="month"]')?.value==='2026-06');
     assert.ok(requests.some(request=>request.month==='2026-06'));
     fail=true;await dialog.getByRole('checkbox').uncheck();
-    const retry=dialog.getByRole('button',{name:{ko:'다시 시도',en:'Try again',vi:'Thử lại'}[lang]});await retry.waitFor();
+    await page.waitForFunction(()=>window.salaryNotice?.severity==='error'&&window.salaryNotice.hasAction&&typeof window.salaryRetry==='function');
     assert.equal(await row.count(),0,'failed request clears stale salary amounts');
-    fail=false;await retry.click();await row.waitFor();
+    fail=false;await page.evaluate(()=>window.salaryRetry());await row.waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await dialog.locator('.MuiTableContainer-root').evaluate(node=>node.scrollWidth>node.clientWidth),true);
     assert.ok(requests.every(request=>request.method==='GET'),'preview never writes payroll or settings');

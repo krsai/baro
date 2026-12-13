@@ -255,10 +255,10 @@ test('company feature, subject privacy, self approval, calendar checks, rejectio
   assert.equal(await db.systemSetting.count({where:{key:{startsWith:'WORK_TIME_POLICY:'+org+':REV:'}}}),1);
   await assert.rejects(db.systemSetting.update({where:{key:'WORK_TIME_POLICY:'+org+':REV:1'},data:{value:{}}}),/WORK_TIME_HISTORY_IMMUTABLE/);
   const factory=await db.factory.create({data:{orgId:org,name:'Payroll factory'}}),data=[{workerId:worker.id,netSalary:100,currencyCode:'USD'}];
-  const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month:'2026-10',data,isProvisional:true,lockedAt:new Date(),lockedBy:'test'}});
+  const snapshot=await db.payrollSnapshot.create({data:{orgId:org,factoryId:factory.id,month:'2026-10',data,isProvisional:false,lockedAt:new Date(),lockedBy:'test'}});
   // Lock as an old frozen salary to verify approval never rewrites its contents.
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'SAL'}});
-  await db.$transaction(async tx=>{const locked=await tx.payrollSnapshot.update({where:{id:snapshot.id},data:{isProvisional:false,updatedByEmployeeId:p.admin.id,revision:{increment:1}}});await require('../backend/dist/services/payrollPayables').ensurePayrollPayables(tx,locked,p.admin.id);});
+  await db.$transaction(tx=>require('../backend/dist/services/payrollPayables').ensurePayrollPayables(tx,snapshot,p.admin.id));
   const row=await submit(db,org,worker.id,request());assert.equal(row.payrollLocked,true);
   await assert.rejects(read(db,org,p.junior.id,row.id),/WORK_TIME_NOT_FOUND/);
   await decide(db,org,p.senior.id,row.id,{revision:0,decision:'REJECTED',reason:'Not worked'});

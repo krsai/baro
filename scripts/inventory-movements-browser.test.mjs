@@ -63,7 +63,7 @@ try{
   await lines.locator('tbody td').nth(mode==='other'?4:3).getByRole('textbox').fill('1250');await page.getByRole('textbox',{name:e.remark,exact:true}).fill('Remark test');
   if(width===1440){const boxes=await lines.locator('tbody td').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));assert.ok(Math.max(...boxes)-Math.min(...boxes)<1);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'table scroll stays inside page');
-  if(lang==='ko'&&width===1440&&mode==='other')await page.screenshot({path:'logs/inventory-entry-preview.png'});
+  if(process.argv.includes('--screenshots')&&lang==='ko'&&width===1440&&mode==='other')await page.screenshot({path:'logs/inventory-entry-preview.png'});
   await page.getByRole('button',{name:t.save,exact:true}).click();await page.getByTestId('approval-dialog-flow').waitFor();assert.equal(writes.length,0);
   await page.getByRole('dialog').getByText(/Warehouse user/).waitFor();
   await page.getByRole('dialog').getByRole('button',{name:a.cancel,exact:true}).click();assert.equal(await page.getByRole('textbox',{name:e.remark,exact:true}).inputValue(),'Remark test');

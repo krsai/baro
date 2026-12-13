@@ -68,7 +68,7 @@ function harness() {
 }
 async function input(db) {
   const form=expenseEditorForm(await db.source());
-  return {...form,remark:'July buttonhole cost',clientKey:'edit-command-001',items:form.items.map(item=>({...item,details:{...item.details,reference:'REF-001'},transactionCodeId:8}))};
+  return {...form,scheduledPaymentDate:'2026-12-15',remark:'July buttonhole cost',clientKey:'edit-command-001',items:form.items.map(item=>({...item,details:{...item.details,reference:'REF-001'},transactionCodeId:8}))};
 }
 
 test('installments survive editor reload and approved edits without changing the expense or production identities',async()=>{
@@ -111,10 +111,10 @@ test('another employee edits a draft without replacing its author and records an
  await assert.rejects(db.save({...next,clientKey:'forged-drafter-001',approvalSelection:{drafterEmployeeId:22}},'request','1',1,22,approvedChange),/EXPENSE_DRAFTER_FIXED/);
  assert.deepEqual(db.state(),before);
 });
-test('a missing evidence file identifies the invalid expense row and rolls back every item',async()=>{
+test('a legacy file path on a new expense row is rejected and rolls back every item',async()=>{
  const db=harness(),body=await input(db),before=structuredClone(db.state());
- body.items.push({transactionCodeId:7,currency:'USD',description:'Missing evidence',quantity:'2',unitPrice:'1.25',vatRate:'0',details:{}});
- await assert.rejects(db.save(body),/EXPENSE_LINE:2:REQUIRED_TRANSACTION_FIELD:evidenceFile/);
+ body.items.push({transactionCodeId:7,currency:'USD',description:'Legacy evidence injection',quantity:'2',unitPrice:'1.25',vatRate:'0',details:{evidenceFile:'legacy-evidence.pdf'}});
+ await assert.rejects(db.save(body),/LEGACY_EVIDENCE_READ_ONLY/);
  assert.deepEqual(db.state(),before);
 });
 

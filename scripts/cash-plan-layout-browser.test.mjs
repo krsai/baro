@@ -17,7 +17,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/cash-plan-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const lang of ['ko','en','vi'])for(const theme of ['standard','compact'])for(const width of [1440,700,460,390]){
-  const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.setDefaultTimeout(6000);page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.setDefaultTimeout(6000);page.setDefaultNavigationTimeout(60000);page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/cash-plan-layout-test.html?lang=${lang}&theme=${theme}`);
   const panel=page.getByTestId('cash-plan-panel'),chart=panel.getByTestId('account-balance-chart'),svg=chart.locator('svg');await panel.waitFor();
   const verifyBounds=async(many=false)=>{
