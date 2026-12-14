@@ -15,18 +15,26 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const appearance of ['standard','compact'])for(const width of [1440,390]){
   for(const mode of ['single','multiple','manager','payee']){
-   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const page=await browser.newPage({viewport:{width,height:width===390?600:900},hasTouch:width===390}),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification(){},removeNotification(){}});'}));
    let reads=0;
-   await page.route('**/expense-payees/employees/*/bank-accounts?*',async r=>{reads++;await new Promise(resolve=>setTimeout(resolve,200));await r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{accounts:[{id:'bank',bankName:'Bank',accountNumber:'001',accountHolder:'Employee',currencyCode:'VND'}]}});});
+   await page.route('**/expense-payees/employees/*/bank-accounts?*',async r=>{reads++;await new Promise(resolve=>setTimeout(resolve,200));const long=new URL(r.request().url()).pathname.includes('/employees/2/');await r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{accounts:Array.from({length:long?8:1},(_,i)=>({id:'bank-'+i,bankName:long?'Long bank information '.repeat(12):'Bank',accountNumber:'001'+i,accountHolder:'Employee',currencyCode:'VND'}))}});});
    await page.goto(`http://127.0.0.1:${port}/record-preview-roles-test.html?mode=${mode}&lang=${lang}&theme=${appearance}`);
    if(mode==='payee'){
     await page.getByTestId('expense-payee-button').getByRole('button').click();const dialog=page.getByRole('dialog'),rows=dialog.locator('tbody tr');await rows.nth(1).waitFor();
     await rows.nth(1).hover();await page.waitForTimeout(250);assert.equal(reads,0,'hover does not query bank accounts');
+    const initialHeight=(await dialog.boundingBox()).height;
+    const stableHeight=async label=>{const height=(await dialog.boundingBox()).height;assert.ok(Math.abs(height-initialHeight)<=1,`${label} preserves dialog height (${initialHeight} -> ${height})`);};
     if(width===390)await rows.nth(1).tap();else await rows.nth(1).click();
-    await dialog.getByTestId('payee-account').waitFor();assert.equal(reads,1,'one explicit preview makes one bank request');
+    await dialog.getByRole('progressbar').waitFor();await stableHeight('Account loading');
+    await dialog.getByTestId('payee-account').first().waitFor();assert.equal(await dialog.getByTestId('payee-account').count(),8);await stableHeight('Long account information');assert.equal(reads,1,'one explicit preview makes one bank request');
     await rows.nth(0).hover();await page.waitForTimeout(250);assert.equal(reads,1);assert.ok((await dialog.getByTestId('payee-details').textContent()).includes('Employee Two'));
-    await dialog.locator('.MuiDialogActions-root button').click();await page.waitForFunction(()=>window.applied.length===1);assert.deepEqual(await page.evaluate(()=>window.applied),['EMP:2']);assert.equal(reads,2,'confirmation revalidates actual accounts');
+    await stableHeight('Hover over another option');
+    if(width===390)await rows.nth(0).tap();else await rows.nth(0).click();
+    await page.waitForFunction(()=>document.querySelectorAll('[data-testid="payee-account"]').length===1);await stableHeight('Short account information');assert.equal(reads,2);
+    if(width===390)await rows.nth(1).tap();else await rows.nth(1).click();
+    await page.waitForFunction(()=>document.querySelectorAll('[data-testid="payee-account"]').length===8);await stableHeight('Returning to long account information');assert.equal(reads,3);assert.deepEqual(await page.evaluate(()=>window.applied),[],'previewing and loading never apply a payee');
+    await dialog.locator('.MuiDialogActions-root button').click();await page.waitForFunction(()=>window.applied.length===1);assert.deepEqual(await page.evaluate(()=>window.applied),['EMP:2']);assert.equal(reads,4,'confirmation revalidates actual accounts');
    }else{
     const rows=page.locator('tbody tr');await rows.nth(1).waitFor();const initial=await page.getByTestId('preview').textContent();
     await rows.nth(1).hover();assert.equal(await page.getByTestId('preview').textContent(),initial);assert.deepEqual(await page.evaluate(()=>window.previews),[]);

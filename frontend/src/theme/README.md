@@ -7,7 +7,7 @@
 | 확인·짧은 입력 | `PageDialogProvider` 또는 `AppDialog`의 xs/sm. 실행할 작업을 제목·버튼으로 표시 |
 | 일반 폼·이력 | `AppDialog` + `AppDialogTitle`, md. 많은 입력·3단 정보는 lg |
 | 단순 검색 | `LookupSearchDialog`, 목록 중심 960px. 검색창 높이는 내용에 맞춤 |
-| 상세 비교 선택 | `LookupSearchDialog`의 명시적 상세, 1360px. 미리보기와 적용을 분리 |
+| 상세 비교 선택 | `LookupSearchDialog`의 명시적 상세, 1360px·기본 높이 640px. 미리보기와 적용을 분리하고 조회 중·짧은/긴 상세 전환에도 창 높이를 유지하며 내부에서 스크롤 |
 | 목록·상세 관리 | `ListDetailDialog`, 기본 높이 640px. 각 패널 내부 스크롤 |
 | 분류별 복수 선택 | `ListDetailDialog` + `DialogRecordList multiple`. 분류 전환에도 체크 초안 유지 |
 | 문서 미리보기 | `DocumentPreviewDialog`, xl. 저장 원문과 기존 인쇄 콜백 사용 |
