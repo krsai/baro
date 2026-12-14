@@ -245,6 +245,8 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
+  // Temporarily withdrawn menus: also reject restored tabs and direct URLs.
+  if (['/my-feedback', '/employee-system/feedback'].some(base => path === base || path.startsWith(`${base}/`))) return false;
   if(path==='/shipping'||path.startsWith('/shipping/'))return context?.entryType==='ORG'&&['SERVICE','MANUFACTURER','BRAND'].includes(context.orgType)&&hasOrgRole(context,'ADMIN','OPERATOR','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.SHIPPING_REQUEST,context);
   if(path.startsWith('/system-setting/local-ai'))return context?.entryType==='SYSTEM'&&context?.systemRole==='SYSTEM_ADMIN';
   if(path.startsWith('/system-setting/approval-defaults'))return context?.entryType==='SYSTEM'&&context?.systemRole==='SYSTEM_ADMIN';

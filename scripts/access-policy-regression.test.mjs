@@ -42,13 +42,13 @@ const withCurrentPolicyVersion = (policy) => ({
   ...Object.fromEntries(Object.entries(policy).map(([type,configured])=>[type,{ADMIN:[],OPERATOR:[],ACCOUNTANT:[],WORKER:[],...configured}])),
 });
 
-test('feedback and personal settings use independent editable grants for every company role',()=>{
+test('withdrawn feedback denies access while preserving saved grants and personal settings',()=>{
  const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
  const paths={'/my-feedback':'FEEDBACK_INBOX','/employee-system/feedback':'EMPLOYEE_FEEDBACK','/personal-settings':'PROFILE'};
  for(const [path,key] of Object.entries(paths))assert.deepEqual(buildMenuTree([{path,label:path}])[0].featureKeys,[key]);
  for(const orgType of ['MANUFACTURER','SERVICE'])for(const orgRole of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER'])for(const feature of ['DASHBOARD','EMPLOYEE_SYSTEM',...Object.values(paths)]){
   const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:withCurrentPolicyVersion({[orgType]:{[orgRole]:[feature]}})}};
-  for(const [path,key] of Object.entries(paths))assert.equal(canAccessPath(path,state),feature===key,orgType+' '+orgRole+' '+path+' '+feature);
+  for(const [path,key] of Object.entries(paths))assert.equal(canAccessPath(path,state),path==='/personal-settings'&&feature===key,orgType+' '+orgRole+' '+path+' '+feature);
  }
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:20,MANUFACTURER:{ADMIN:['DASHBOARD','EMPLOYEE_SYSTEM'],OPERATOR:['DASHBOARD'],WORKER:[]}});
  assert.ok(legacy.MANUFACTURER.ADMIN.includes('EMPLOYEE_FEEDBACK'));assert.ok(legacy.MANUFACTURER.OPERATOR.includes('FEEDBACK_INBOX'));assert.deepEqual(legacy.MANUFACTURER.WORKER,['PROFILE']);

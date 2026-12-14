@@ -89,7 +89,7 @@ test('status board is declared once under sales for every company type and order
   assert.ok(!menu.find(row=>row.menuGroupKey==='LOGISTICS').children.some(row=>row.path==='/customer-production-report'));
  }
 });
-test('canonical company menus include role-restricted feedback even under a SYSTEM or worker profile',()=>{
+test('canonical company menus omit withdrawn feedback under every profile',()=>{
  const companyPaths=nodes=>Array.from(flatten(nodes),row=>row.path).filter(path=>!/^\/(system-setting|system-onboarding|attribute)(\/|$)/.test(path)).sort();
  const expected=companyPaths(source(false,{orgRole:'ADMIN'}));
  for(const [system,profile]of [[true,{}],[false,{orgRole:'ADMIN'}],[false,{orgRole:'WORKER'}]]){
@@ -97,7 +97,7 @@ test('canonical company menus include role-restricted feedback even under a SYST
   assert.deepEqual(companyPaths(original),expected,'new company menus must be declared before profile filtering');
   for(const type of ['MANUFACTURER','SERVICE']){
    const paths=flatten(organizeCompanyMenu(original,key=>key,type)).map(row=>row.path);
-   for(const path of ['/my-feedback','/employee-system/feedback'])assert.equal(paths.filter(p=>p===path).length,1,`${type} ${JSON.stringify(profile)} ${path}`);
+   for(const path of ['/my-feedback','/employee-system/feedback'])assert.equal(paths.filter(p=>p===path).length,0,`${type} ${JSON.stringify(profile)} ${path}`);
   }
  }
  const provider=layout.slice(layout.indexOf('const accessPolicyMenuBlueprint'),layout.indexOf('const menuItems ='));

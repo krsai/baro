@@ -751,7 +751,6 @@ const MainLayout = () => {
             path: '/holiday',
           },
           {label:getUiMessage('menu.workTime','Work and leave requests',languageCode),icon:<CalendarMonthIcon/>,path:'/work-time'},
-          {label:getUiMessage('menu.myFeedback','Received Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/my-feedback'},
           ...(isSystemAdminProfile
             ? [
                 {
@@ -794,7 +793,6 @@ const MainLayout = () => {
             icon: <AccountCircleIcon />,
             path: '/personal-settings',
           },
-          {label:getUiMessage('menu.employeeFeedback','Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/employee-system/feedback'},
           { label: getUiMessage('menu.appSettings', '앱 설정', languageCode), icon: <TuneIcon />, path: '/app-settings' },
           { label: getUiMessage('menu.approvalSettings', '결재선 설정', languageCode), icon: <TuneIcon />, path: '/approval-settings' },
         ],
