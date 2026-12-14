@@ -4,7 +4,7 @@ import {useAuth} from '../context/AuthContext';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 
 const labels={ko:{title:'비고 번역',pending:'번역 대기 / 처리 중',failed:'번역 실패',retry:'새로고침',error:'번역을 불러오지 못했습니다.'},en:{title:'Remark translations',pending:'Translation pending / processing',failed:'Translation failed',retry:'Refresh',error:'Could not load translations.'},vi:{title:'Bản dịch ghi chú',pending:'Đang chờ / đang dịch',failed:'Dịch thất bại',retry:'Làm mới',error:'Không thể tải bản dịch.'}};
-export default function RemarkTranslations({kind,id,sourceText,sourceTexts,languageCode}){
+export default function RemarkTranslations({kind,id,sourceText,sourceTexts,languageCode,renderReason}){
  const {activeOrgId}=useAuth(),t=labels[languageCode]||labels.en;
  const title=kind==='CHANGE_REQUEST'?(languageCode==='ko'?'신청 사유 번역':languageCode==='vi'?'Bản dịch lý do yêu cầu':'Request reason translations'):t.title;
  const texts=[...new Set((sourceTexts||[sourceText]).filter(text=>typeof text==='string'&&text.trim()))];
@@ -17,6 +17,7 @@ export default function RemarkTranslations({kind,id,sourceText,sourceTexts,langu
   }).catch(error=>{if(alive)setState({key,error:![403,404].includes(error.status)});});
   load();return()=>{alive=false;clearTimeout(timer);};
  },[key,revision]);
+ if(renderReason){const row=state?.key===key?(state.data?.rows||[state.data]).find(row=>row?.sourceText===sourceText):null;return renderReason(row?.status==='READY'&&row.translations?.[languageCode]||sourceText,row?.status||'NOT_REQUESTED');}
  if(state?.key!==key)return null;
  const rows=(state.data?.rows||[state.data]).filter(row=>row&&row.status!=='NOT_REQUESTED'&&texts.includes(row.sourceText));
  if(!state.error&&!rows.length)return null;

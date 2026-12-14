@@ -1,8 +1,8 @@
 import React from 'react';
 import {Box,Typography} from '@mui/material';
 
-export function DashboardFacts({items}){
- return <Box component="dl" data-dashboard-facts sx={{m:0,display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{items.filter(([,value])=>value!==undefined&&value!==null&&value!=='').map(([label,value],index)=><Box key={index} sx={{minWidth:0}}><Typography component="dt" variant="caption" color="text.secondary">{label}</Typography><Typography component="dd" variant="body2" sx={{m:0,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{value}</Typography></Box>)}</Box>;
+export function DashboardFacts({items,columns=2}){
+ return <Box component="dl" data-dashboard-facts sx={{m:0,display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))',md:`repeat(${columns},minmax(0,1fr))`},gap:1.5}}>{items.filter(([,value])=>value!==undefined&&value!==null&&value!=='').map(([label,value],index)=><Box key={index} sx={{minWidth:0}}><Typography component="dt" variant="caption" color="text.secondary">{label}</Typography><Typography component="dd" variant="body2" sx={{m:0,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{value}</Typography></Box>)}</Box>;
 }
 
 export function DashboardMetrics({items}){

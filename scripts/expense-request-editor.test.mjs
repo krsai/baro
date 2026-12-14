@@ -145,6 +145,12 @@ test('editor GET restores the confirmed document approval selection from its cur
  registerExpenseEditorRoutes({get:(p,fn)=>handlers.set(p,fn),put:()=>{},post:()=>{}},client,{requireOrgRole:async()=>({organization:{id:1}}),actorId:()=>20});
  let loaded;await handlers.get('/expense-request-editor/:kind/:id')({params:{kind:'request',id:'1'}},{json:value=>{loaded=value;}});
  assert.deepEqual(loaded.approvalSelection,{});assert.equal(loaded.createdByEmployee.id,20);assert.equal(loaded.partner.code,'VNDR');
+ const before=structuredClone(db.state());
+ await handlers.get('/expense-request-editor/:kind/:id')({params:{kind:'request',id:'1'},query:{view:'source'}},{json:value=>{loaded=value;}});
+ assert.equal(loaded.document.id,1);assert.equal(loaded.document.partner.code,'VNDR');
+ assert.deepEqual(loaded.costs,loaded.document.items);assert.ok(loaded.costs.length);
+ assert.ok(loaded.costs[0].amount!=null);assert.ok(loaded.costs[0].subtotal!=null);
+ assert.deepEqual(db.state(),before);
 });
 test('expense registration stores its number and later edits cannot replace the management identity',async()=>{
  const db=harness();const body={...await input(db),remark:'July expenses\nAdditional remark'};

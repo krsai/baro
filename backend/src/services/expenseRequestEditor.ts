@@ -237,6 +237,10 @@ export function registerExpenseEditorRoutes(app: any, db: any, gates: any) {
     const access = await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT']}); if(!access)return;
     const source = await loadExpenseEditorSource(db,access.organization.id,req.params.kind,req.params.id);
     assertManagedDate(expenseEditorForm(source).requestDate,(await loadManagementPeriod(db,access.organization.id)).startDate);
+    if(req.query?.view==='source'){
+      const form=expenseEditorForm(source);
+      return res.json({...source,document:source.document||{requestDate:form.requestDate,partner:form.partner,evidenceFiles:form.evidenceFiles,remark:form.remark}});
+    }
     const result:any=expenseEditorForm(source);
     if(source.document?.bankReconciled&&!source.costs.some((cost:any)=>cost.workOrder?.invoiceFinalLockedAt||cost.outsourcedWorkRecord?.assignmentPlan?.workOrder?.invoiceFinalLockedAt)){result.paidCorrectionOnly=true;result.evidenceCorrectionOnly=true;result.readOnly=false;}
     if(source.document?.bankReconciled&&!source.costs.some((cost:any)=>cost.outsourcedWorkRecordId||cost.referenceLinks?.length||cost.processLinks?.length||cost.workOrder?.invoiceFinalLockedAt)){

@@ -21,7 +21,7 @@ export default function AccountingAlertSource({row,orgId,languageCode}){
   const invoice=/^\/invoices\/([^/]+)$/.exec(row.path||'');
   const path=expense?`/expense-request-editor/${expense[1]}/${encodeURIComponent(expense[2])}`:ledger?`/bank-ledger/entries/${encodeURIComponent(ledger[1])}`:invoice?`/invoices/issued/${encodeURIComponent(invoice[1])}`:null;
   if(!path){setError(true);return()=>{live=false;};}
-  requestJSON(path+buildQueryString({orgId}),{skipCache:true,signal:controller.signal}).then(value=>{
+  requestJSON(path+buildQueryString({orgId,...(expense?{view:'source'}:{})}),{skipCache:true,signal:controller.signal}).then(value=>{
    if(live)setResult({scope,kind:expense?'expense':ledger?'ledger':'invoice',value});
   }).catch(failure=>{if(live&&failure.name!=='AbortError')setError(true);});
   return()=>{live=false;controller.abort();};
