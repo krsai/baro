@@ -125,15 +125,15 @@ function MovementForm({orgId,onClose,onSaved}){
   </Stack></DocumentEntryHeader>
   <Box sx={{p:2}}><Stack spacing={2}>
   {(!items||!employees)&&!error&&<LinearProgress/>}
-  <TableContainer data-testid="inventory-entry-lines"><Table data-table-kind="entry" size="small" data-table-layout="wide" sx={{minWidth:1000,tableLayout:'fixed','& th,& td':{px:1},'& td':{verticalAlign:'top'},'& .MuiFormControl-root':{minWidth:0}}}>
+  <TableContainer data-testid="inventory-entry-lines"><Table data-table-kind="entry" size="small" data-table-layout="wide" sx={{minWidth:1000,tableLayout:'fixed','& th,& td':{px:1},'& .MuiFormControl-root':{minWidth:0}}}>
    <colgroup><col style={{width:216}}/><col style={{width:132}}/><col/>{colorMode!=='HIDDEN'&&<col style={{width:180}}/>}<col style={{width:140}}/><col style={{width:100}}/></colgroup>
-   <TableHead><TableRow>{[e.user,e.direction,e.material,...(colorMode!=='HIDDEN'?[t.color]:[]),qty,t.unit].map(label=><TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
+   <TableHead><TableRow>{[e.user,e.direction,e.material,...(colorMode!=='HIDDEN'?[t.color]:[]),qty,t.unit].map((label,index)=><TableCell key={label} align={index===(colorMode!=='HIDDEN'?4:3)?'right':undefined}>{label}</TableCell>)}</TableRow></TableHead>
    <TableBody><TableRow>
     <TableCell>{lookup(e.user,employees||[],user,setUser,languageCode,row=>row.name||row.employeeNo||'',{hideLabel:true,required:true,disabled:unavailable||!employees,getCode:row=>row.employeeNo,columns:[{key:'code',label:e.employeeNo,value:row=>row.employeeNo},{key:'name',label:e.user,value:row=>row.name}]})}</TableCell>
     <TableCell><TextField id="inventory-entry-direction" select size="small" value={direction} slotProps={{select:{inputProps:{'aria-label':e.direction}}}} disabled={unavailable} onChange={e=>setDirection(e.target.value)} fullWidth><MenuItem value="IN">{receipt}</MenuItem><MenuItem value="OUT">{issue}</MenuItem></TextField></TableCell>
     <TableCell><LookupInput label={e.material} hideLabel required disabled={unavailable||!items} options={items||[]} value={selectedItem} onChange={setSelectedItem} onSearch={()=>setItemDialog({})} searchLabel={t.select} getCode={row=>row.master.baseSnapshot.code} getLabel={row=>[materialItemName(row.master,languageCode),variantName(row.attributes,languageCode)].filter(Boolean).join(' / ')}/></TableCell>
     {colorMode!=='HIDDEN'&&<TableCell><ExpenseLookupField label={t.color} hideLabel required={colorMode==='REQUIRED'} disabled={unavailable||!stockOptions} options={stockOptions?.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={row=>row.code} getOptionLabel={row=>[row.code,materialItemName(row,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:row=>row.code},{key:'name',label:t.color,value:row=>materialItemName(row,languageCode)}]}/>{colorError&&<AppNotice severity="error" action={<Button onClick={()=>setColorReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}</TableCell>}
-    <TableCell><NumericTextField required fullWidth size="small" value={quantity} disabled={unavailable} slotProps={{htmlInput:{inputMode:'decimal','aria-label':qty}}} onChange={event=>setQuantity(event.target.value)}/></TableCell>
+    <TableCell align="right"><NumericTextField required fullWidth size="small" value={quantity} disabled={unavailable} slotProps={{htmlInput:{inputMode:'decimal','aria-label':qty}}} onChange={event=>setQuantity(event.target.value)}/></TableCell>
     <TableCell><TextField fullWidth size="small" value={master?materialItemName(master.data.unit,languageCode):''} slotProps={{input:{readOnly:true},htmlInput:{'aria-label':t.unit}}}/></TableCell>
    </TableRow></TableBody>
   </Table></TableContainer>

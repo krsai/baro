@@ -471,7 +471,7 @@ const theme = createTheme(baseTheme, {
     MuiTable: {styleOverrides:{root:responsiveTableStyles}},
     MuiTableContainer: { styleOverrides: { root: { backgroundColor: ui.color.surface, borderRadius: ui.radius.control } } },
     MuiTableCell: { styleOverrides: {
-      root: { padding: ui.table.cellPadding, borderBottom: '1px solid ' + ui.color.border, fontSize: ui.table.fontSize, lineHeight: 1.5, fontVariantNumeric: 'tabular-nums' },
+      root: { padding: ui.table.cellPadding, borderBottom: '1px solid ' + ui.color.border, fontSize: ui.table.fontSize, lineHeight: ui.control.lineHeight, verticalAlign:'middle', fontVariantNumeric: 'tabular-nums' },
       sizeSmall: { padding: ui.table.compactPadding },
       head: { backgroundColor: ui.color.header, color: ui.color.muted, fontWeight: 600, fontSize: '0.75rem', whiteSpace: 'nowrap' },
       stickyHeader: { backgroundColor: ui.color.header },

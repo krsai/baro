@@ -2,6 +2,8 @@
 
 - 업무 숫자는 모든 UI 언어에서 천 단위 콤마와 소수점 점을 사용하며 입력·조회·표의 숫자 열은 우측 정렬한다. 숫자 입력은 `DecimalAmountField` 또는 기존 event 기반 핸들러를 보존하는 `NumericTextField`, 원문 입력 모양은 `ReadOnlyField numeric`을 사용한다. 조회 숫자 문자열은 `formatNumericValue`로 원래 소수 자릿수·후행 0·긴 정수를 보존한다. 콤마는 표시용이며 저장·계산·검증에는 원래 숫자 값을 전달한다. 검색·선택 표는 숫자 열의 `numeric`/실제 업무 key를 사용하고 문서번호·업체/직원 코드·계좌번호·전화번호·날짜는 수량으로 취급하지 않는다. 회귀는 `test:numeric-presentation`이다.
 
+- 업무 표의 입력칸·일반 텍스트·금액·작업 버튼은 공통 셀의 세로 중앙 정렬과 같은 행 높이를 사용한다. 숫자 열은 머리글과 본문 모두 우측 정렬한다. 텍스트를 입력칸에 맞추려고 개별 `paddingTop`을 추가하지 않는다. 복수 행의 그룹 제목·긴 이력 설명은 필요한 위치를 별도로 지정하되, 금융 원문·입력 행에 일괄 위쪽 정렬을 적용하지 않는다. 입출금의 환전·수수료 보조 칸은 `--ui-control-height`로 기본·컴팩트·터치 높이를 따른다. 실제 글자와 입력칸의 위치를 검증하는 회귀는 `test:table-cell-alignment`다.
+
 - 모달 제목과 상단 닫기는 `AppDialogTitle`을 사용한다. 미저장·저장 중·결과 미확인 보호는 기존 업무 콜백과 `closeDisabled`로 유지한다. 문서 iframe 조회는 `DocumentPreviewDialog`에서 배치하고 원문 렌더러·인쇄는 호출부가 소유한다. `PageDialogProvider.confirm`의 `title`·`confirmLabel`·`cancelLabel`은 실제 작업을 명시한다. `DialogRecordList multiple`은 행 탐색과 체크를 구분하며 체크박스/Space로 초안 선택, Enter/명시 버튼으로 최종 적용한다.
 
 | 용도 | 공통 구성과 크기 선택 |

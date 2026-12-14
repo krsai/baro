@@ -9,6 +9,6 @@ export const DocumentEntryTable = React.forwardRef(function DocumentEntryTable({
  return <Table {...props} ref={ref} data-table-kind="entry" size="small" sx={[{
   tableLayout:'fixed',
   '& th':{px:.75,whiteSpace:'nowrap'},
-  '& td':{px:.75,py:1.25,verticalAlign:'top'},
+  '& td':{px:.75,py:1.25,verticalAlign:'middle'},
  },sx]}/>;
 });
