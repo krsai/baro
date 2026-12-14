@@ -76,7 +76,7 @@ export function RecordRow({as: Component = TableRow, recordKey, onOpen, openPres
 }
 
 export function RecordText({children,title,sx}){
-  return <Box component="span" title={title} sx={sx}>{children}</Box>;
+  return <Box component="span" title={title??(typeof children==='string'?children:undefined)} sx={[{display:'block',minWidth:0,maxWidth:'100%',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},...(Array.isArray(sx)?sx:[sx])]}>{children}</Box>;
 }
 
 // Child actions consume both clicks of a double-click; they never open the row.

@@ -452,3 +452,5 @@ Dialog의 크기·내부 스크롤은 공통 테마가, 업무 Drawer의 작업 
 
 - Material type lookup uses the shared Title Case policy to compare names, preserving unit-case differences. Editing Cm to cm creates/reuses a distinct immutable type rather than silently returning the old case-insensitive match; existing type masters and historical snapshots are not rewritten.
 - 주문 청구의 금액 조정·청구 비율은 `InvoiceFormSummary` 합계 카드 안에서 최종 청구 금액 바로 위에 배치한다. PC는 두 입력을 같은 행에, 좁은 화면은 세로로 배치하며 최종 합계 뒤에 입력을 덧붙이지 않는다. 계산·원문·발행 snapshot은 변경하지 않는다.
+
+- App-wide single-line inputs show ellipsis when unfocused and preserve the complete value during editing. `ActionTextRoot` shrinks button/tab labels separately from icons; `RecordText` truncates list text with the original in its title. Multiline inputs and wrapping instructions retain their line breaks. Regression: `node scripts/text-overflow-browser.test.mjs`.

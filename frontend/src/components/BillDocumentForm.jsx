@@ -13,11 +13,7 @@ export default function BillDocumentForm({field,numberField,issuerField,masterFi
   {masterField&&<Stack spacing={1.5}>
    {masterField&&<Box sx={{maxWidth:{md:440}}}>{masterField}</Box>}
   </Stack>}
-  <Stack data-shipping-bl-form data-bl-document-layout spacing={2} sx={{
-   minWidth:0,
-   '& input.MuiInputBase-input:not(:focus)':{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
-   '& input.MuiInputBase-input:focus':{textOverflow:'clip'},
-  }}>
+  <Stack data-shipping-bl-form data-bl-document-layout spacing={2} sx={{minWidth:0}}>
    <Box data-bl-region="identity" sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'1fr 1fr'},gap:2,alignItems:'start'}}>
     <Box data-bl-parties sx={{minWidth:0}}>
      <Stack spacing={2}>{['shipper','consignee','notify'].map(key=><Box key={key} sx={cell}>{field(key,true)}</Box>)}</Stack>

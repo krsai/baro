@@ -1,5 +1,6 @@
 import { standardUi, compactUi } from './ui';
 import FieldFeedback from '../components/FieldFeedback';
+import ActionTextRoot from '../components/ActionTextRoot';
 import BusinessTextInput,{BusinessInputLabel} from '../components/BusinessTextInput';
 import {responsiveTableStyles} from './tableLayout';
 import { getLabelPalette, LABEL_PALETTE } from './labelPalette';
@@ -379,6 +380,13 @@ const theme = createTheme(baseTheme, {
   },
   components: {
     MuiCssBaseline: { styleOverrides: {
+      'input.MuiInputBase-input:not(:focus)': {minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
+      'input.MuiInputBase-input:focus': {textOverflow:'clip'},
+      '[data-action-text]': {display:'block',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
+      '.MuiButton-startIcon, .MuiButton-endIcon, .MuiTab-iconWrapper': {flexShrink:0},
+      '.MuiTypography-root, .MuiTableCell-root': {minWidth:0,textOverflow:'ellipsis'},
+      '.MuiTypography-noWrap, .MuiSelect-select, .MuiChip-label': {overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
+
       '[data-record-interaction="open"]': {cursor: 'pointer'},
       '[data-record-interaction="open"][aria-disabled="true"]': {cursor: 'default'},
       '[data-record-interaction="open"]:focus-visible': {outline: `2px solid ${ui.color.primary}`, outlineOffset: -2},
@@ -459,7 +467,7 @@ const theme = createTheme(baseTheme, {
     MuiAppBar: { styleOverrides: { root: { boxShadow: 'none', borderColor: ui.color.border } } },
     MuiDrawer: { styleOverrides: { paper: { borderColor: ui.color.border } } },
     MuiCard: { styleOverrides: { root: { border: '1px solid ' + ui.color.border, borderRadius: ui.radius.panel, boxShadow: ui.shadow } } },
-    MuiButton: { styleOverrides: {
+    MuiButton: { defaultProps:{component:ActionTextRoot}, styleOverrides: {
       root: { borderRadius: ui.radius.control, height: ui.control.height, minHeight: ui.control.height, padding: '0 15px', fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight },
       outlined: { borderColor: ui.color.inputBorder },
     } },
@@ -497,7 +505,7 @@ const theme = createTheme(baseTheme, {
       '&.MuiToggleButtonGroup-vertical': { height: 'auto', '& .MuiToggleButtonGroup-grouped': { height: ui.control.height } },
       '@media (pointer:coarse)': { height: Math.max(36, ui.control.height), '&.MuiToggleButtonGroup-vertical': { height: 'auto' } },
     } } },
-    MuiToggleButton: { defaultProps: { disableFocusRipple: true }, styleOverrides: { root: { fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight, minHeight: ui.control.height, paddingTop: 0, paddingBottom: 0, '&:focus': { outline: `2px solid ${ui.color.primary}`, outlineOffset: '2px', position: 'relative', zIndex: 1 }, '&.Mui-selected': { backgroundColor: ui.color.primary, color: '#fff', '&:hover': { backgroundColor: ui.color.primary } } } } },
+    MuiToggleButton: { defaultProps: { component:ActionTextRoot, disableFocusRipple: true }, styleOverrides: { root: { fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight, minHeight: ui.control.height, paddingTop: 0, paddingBottom: 0, '&:focus': { outline: `2px solid ${ui.color.primary}`, outlineOffset: '2px', position: 'relative', zIndex: 1 }, '&.Mui-selected': { backgroundColor: ui.color.primary, color: '#fff', '&:hover': { backgroundColor: ui.color.primary } } } } },
     MuiFormControlLabel: { styleOverrides: { root: { minHeight: ui.control.height, alignItems: 'center', marginTop: 0, marginBottom: 0 }, label: { fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight } } },
     MuiInputBase: { styleOverrides: { root: { fontSize: ui.control.fontSize, lineHeight: ui.control.lineHeight } } },
     MuiMenu: { styleOverrides: { paper: { border: `1px solid ${ui.color.border}`, boxShadow: '0 8px 24px rgba(16, 24, 40, 0.08)' } } },
@@ -551,7 +559,7 @@ const theme = createTheme(baseTheme, {
     MuiDialogTitle: { styleOverrides: { root: { flexShrink:0, minWidth:0,overflowWrap:'anywhere', position:'sticky', top:0, zIndex:1, backgroundColor:ui.color.surface, padding: ui.dialog.titlePadding, borderBottom: 0,'& > .MuiStack-root':{flexWrap:'wrap',rowGap:ui.layout.actionGap},'@media (max-width:599px)':{padding:'16px 16px 12px'} } } },
     MuiDialogContent: { styleOverrides: { root: { padding: ui.dialog.contentPadding,minWidth:0,minHeight:0,flex:'1 1 auto',overflow:'auto',borderTop:0,borderBottom:0,'.MuiDialogTitle-root + &':{paddingTop:16},'@media (max-width:599px)':{padding:'16px 16px 16px'} }, dividers: { border:0 } } },
     MuiDialogActions: { styleOverrides: { root: { flexShrink:0,minWidth:0, position:'sticky', bottom:0, zIndex:1, backgroundColor:ui.color.surface, justifyContent:'flex-end', flexWrap:'wrap', padding: ui.dialog.actionsPadding,borderTop:0, gap: ui.dialog.actionsGap, '& > :not(style) ~ :not(style)': { marginLeft: 0 },'& > .MuiStack-root':{flexWrap:'wrap',justifyContent:'flex-end',gap:ui.dialog.actionsGap},'@media (max-width:599px)':{padding:'12px 16px 16px'} } } },
-    MuiTab: { styleOverrides: { root: { color: ui.color.muted, backgroundColor: ui.color.canvas, '&.Mui-selected': { color: ui.color.primary } } } },
+    MuiTab: { defaultProps:{component:ActionTextRoot}, styleOverrides: { root: { minWidth:0, color: ui.color.muted, backgroundColor: ui.color.canvas, '&.Mui-selected': { color: ui.color.primary } } } },
   },
 });
 
