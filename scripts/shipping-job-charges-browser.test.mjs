@@ -4,9 +4,9 @@ import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 const html='frontend/shipping-job-charges-test.html',port=43567;
 assert.ok(!existsSync(html));
-writeFileSync(html,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
+writeFileSync(html,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="page-save"></div><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/components/ShippingJobCharges';import'/src/styles/form.css';
-const p=new URLSearchParams(location.search);createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme:appThemes[p.get('theme')]},React.createElement(CssBaseline),React.createElement(Page,{open:true,orgId:7,job:{id:'job-000002',number:'JOB-000002',status:'DRAFT',data:{cbm:p.get('override')?'0.3':'12.3456',weightKg:p.get('override')?'200':'23456',chargeableWeightKg:'900.5'}},languageCode:p.get('lang'),onClose:()=>{window.closedCharges=true;}}))));</script>`);
+const p=new URLSearchParams(location.search);createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme:appThemes[p.get('theme')]},React.createElement(CssBaseline),React.createElement(Page,{open:true,saveActionsTarget:p.has('topSave')?document.getElementById('page-save'):undefined,orgId:7,job:{id:'job-000002',number:'JOB-000002',status:'DRAFT',data:{cbm:p.get('override')?'0.3':'12.3456',weightKg:p.get('override')?'200':'23456',chargeableWeightKg:'900.5'}},languageCode:p.get('lang'),onClose:()=>{window.closedCharges=true;}}))));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-job-charges-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -30,7 +30,7 @@ try{
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1,settlementNumber:String(rows.length+1)};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1,settlementNumber:saved.settlementNumber}});}
    return route.fulfill({headers,json:{purchasePartnerIds:process.argv.includes('--partners-only')?[11]:[11,12],units:[{code:'CBM',nameEn:'Cubic meter'},{code:'R.TON',nameEn:'Revenue Ton'},{code:'CWT',nameEn:'Chargeable Weight (kg)'},{code:'mm',nameEn:'Millimeter'}],rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
+  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}${process.argv.includes('--top-save-only')?'&topSave=1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
   assert.ok(t.ar);assert.ok(t.ap);assert.doesNotMatch(await dialog.innerText(),/Debit Note|Credit Note/);assert.doesNotMatch(await dialog.innerText(),/AR\/AP/);
   const workflow=await page.evaluate(async lang=>(await import('/src/constants/shippingNames.js')).shippingSettlementText[lang],lang);
@@ -44,6 +44,18 @@ try{
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(await dialog.getByRole('button',{name:addEntry,exact:true}).count(),0);
   assert.equal(await dialog.locator('[data-document-entry-summary]').evaluate(node=>[...node.children].filter(child=>child.tagName!=='STYLE').length),2,'remark/translations and totals retain two summary columns');
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-shipping-invoice-action]').isDisabled(),true,'incomplete input cannot be issued');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.locator('[data-save-settlement]').count(),0,'standalone save is removed');assert.equal(await dialog.locator('[data-settlement-controls] > .MuiStack-root > button').count(),2,'only issue and delete remain');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
+  if(process.argv.includes('--top-save-only')){
+   const save=page.locator('#page-save [data-save-settlement]'),editor=dialog.locator('[data-shipping-job-charge-editor]');
+   assert.equal(await save.count(),1);assert.equal(await save.isDisabled(),true);
+   await selectCode(editor);const party=editor.getByRole('textbox',{name:t.party,exact:true});await party.fill('PARTY-A');await party.press('Tab');
+   await editor.locator('[name=description]').fill('Top Page Save');await editor.locator('[name=unitPrice]').fill('25');
+   await save.click();await page.locator('#page-save').getByRole('button',{name:t.retry,exact:true}).waitFor();
+   assert.equal(await editor.locator('[name=description]').isDisabled(),true);assert.equal(await dialog.locator('[data-shipping-invoice-action]').count(),1);
+   await save.click();await page.waitForFunction(()=>document.querySelector('#page-save [data-save-settlement]')?.disabled);
+   assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);assert.equal(await page.getByRole('dialog').count(),0,'saving never opens issuance');
+   assert.equal(await dialog.locator('[data-save-settlement]').count(),0);assert.equal(await editor.locator('[name=description]').inputValue(),'Top Page Save');
+   assert.deepEqual(errors,[]);console.log('PASS page header settlement save, retry and body issue/delete',lang,width,theme);await page.close();continue;
+  }
   if(process.argv.includes('--partners-only')){
    await dialog.getByRole('tab',{name:t.ap,exact:true}).click();const editor=dialog.locator('[data-shipping-job-charge-editor]'),party=editor.getByRole('textbox',{name:t.party,exact:true});
    await party.fill('PARTY-B');await party.press('Enter');const lookup=page.getByRole('dialog');await lookup.waitFor();assert.equal(await lookup.getByText('Partner B',{exact:true}).count(),0);await page.keyboard.press('Escape');
