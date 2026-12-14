@@ -10,7 +10,7 @@ import {accountingAlertText} from '../constants/accountingAlerts';
 
 // Read the saved document through its existing company-scoped read API.
 // No editor is mounted: review cannot submit edits or approve a document.
-export default function AccountingAlertSource({row,orgId,languageCode}){
+export default function AccountingAlertSource({row,orgId,languageCode,onReady}){
  const [result,setResult]=useState(null),[error,setError]=useState(false),[reload,setReload]=useState(0);
  const t=accountingAlertText[languageCode]||accountingAlertText.en;
  const scope=JSON.stringify([orgId,row.path]);
@@ -22,7 +22,7 @@ export default function AccountingAlertSource({row,orgId,languageCode}){
   const path=expense?`/expense-request-editor/${expense[1]}/${encodeURIComponent(expense[2])}`:ledger?`/bank-ledger/entries/${encodeURIComponent(ledger[1])}`:invoice?`/invoices/issued/${encodeURIComponent(invoice[1])}`:null;
   if(!path){setError(true);return()=>{live=false;};}
   requestJSON(path+buildQueryString({orgId,...(expense?{view:'source'}:{})}),{skipCache:true,signal:controller.signal}).then(value=>{
-   if(live)setResult({scope,kind:expense?'expense':ledger?'ledger':'invoice',value});
+   if(live){onReady?.();setResult({scope,kind:expense?'expense':ledger?'ledger':'invoice',value});}
   }).catch(failure=>{if(live&&failure.name!=='AbortError')setError(true);});
   return()=>{live=false;controller.abort();};
  },[scope,reload]);
@@ -31,8 +31,8 @@ export default function AccountingAlertSource({row,orgId,languageCode}){
  if(data?.kind==='expense'){
   const source=data.value,document=source.document||{},costs=source.costs||document.items||[];
   const totals=expenseCurrencyTotals(costs).map(total=>({...total,...Object.fromEntries(['subtotal','vatAmount'].map(field=>[field,expenseCurrencyTotals(costs.map(cost=>({...cost,amount:cost[field]}))).find(item=>item.currency===total.currency)?.amount||'0']))}));
-  content=<ExpenseApprovalSource source={{...source,document:{...document,currencyTotals:document.currencyTotals||totals}}} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
- }else if(data?.kind==='ledger')content=<LedgerApprovalSource source={{entry:{...data.value,documentEntries:data.value.documentRows}}} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
- else if(data)content=<InvoiceIssuedForm invoice={data.value} languageCode={languageCode}/>;
+  content=<ExpenseApprovalSource source={{...source,document:{...document,currencyTotals:document.currencyTotals||totals}}} reviewPath={row.path} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
+ }else if(data?.kind==='ledger')content=<LedgerApprovalSource source={{entry:{...data.value,documentEntries:data.value.documentRows}}} reviewPath={row.path} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
+ else if(data)content=<InvoiceIssuedForm orgId={orgId} invoice={data.value} languageCode={languageCode}/>;
  return <ApprovalDocumentPreview languageCode={languageCode}>{error?<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>:data?content:<CircularProgress size={24}/>}</ApprovalDocumentPreview>;
 }

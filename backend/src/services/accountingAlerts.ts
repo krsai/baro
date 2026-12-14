@@ -114,15 +114,30 @@ export async function acknowledgeAccountingAlert(db:any,orgId:number,actorId:num
  if(!Number.isSafeInteger(actorId)||actorId<=0)throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
  if(typeof signature!=='string'||!/^[a-f0-9]{64}$/.test(signature))throw createHttpError(400,'ACCOUNTING_ALERT_INVALID');
  return retryEditTransaction(db,async(tx:any)=>{
-  const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,orgRole:true}});
+  const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true}});
   const recipients=await readDashboardRecipients(tx,orgId);
   if(!actor||!accountingDashboardRole(actor.orgRole)&&!recipients.handledRoles.includes(actor.orgRole)&&!recipients.uncodedRoles.includes(actor.orgRole))throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
   const current=(await accountingAlertCandidates(tx,orgId,permissions)).find((row:any)=>row.signature===signature);
   if(!current)throw createHttpError(409,'ACCOUNTING_ALERT_CHANGED');
   if(!receivesAccountingAlert(current.kind,actor.orgRole,recipients))throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
   if(current.pendingOperation)throw createHttpError(409,'ACCOUNTING_ALERT_PENDING');
-  await tx.systemSetting.upsert({where:{key:prefix(orgId,actorId)+signature},create:{key:prefix(orgId,actorId)+signature,value:{signature,orgId,actorId,acknowledgedAt:new Date().toISOString()},updatedByEmployeeId:actorId},update:{value:{signature,orgId,actorId},updatedByEmployeeId:actorId}});return {acknowledged:true};
+  const value={signature,orgId,actorId,actorName:actor.name,acknowledgedAt:new Date().toISOString(),decision:'NO_ISSUE',path:current.path,kind:current.kind,sourceKind:current.sourceKind,sourceId:current.sourceId,code:current.code,description:current.description};
+  const receipt=await tx.systemSetting.upsert({where:{key:prefix(orgId,actorId)+signature},create:{key:prefix(orgId,actorId)+signature,value,updatedByEmployeeId:actorId},update:{}});
+  return {acknowledged:true,review:receipt.value};
  });
+}
+export async function accountingAlertReviews(db:any,orgId:number,permissions:any,path:unknown){
+ if(typeof path!=='string')throw createHttpError(400,'ACCOUNTING_ALERT_INVALID');
+ const expense=/^\/outsourcing-record\/edit\/(request|cost)\/([^/]+)$/.exec(path),ledger=/^\/bank-ledger\/edit\/([^/]+)$/.exec(path),invoice=/^\/invoices\/([^/]+)$/.exec(path);
+ let found=false;
+ if(expense&&permissions.expense){
+  if(expense[1]==='request'&&/^[1-9][0-9]{0,9}$/.test(expense[2]!))found=Boolean(await db.expenseRequest.findFirst({where:{id:Number(expense[2]),orgId}}));
+  else if(expense[1]==='cost')found=Boolean(await db.partnerTransactionCost.findFirst({where:{id:expense[2],orgId}}));
+ }else if(ledger&&permissions.ledger)found=Boolean(await db.bankLedgerEntry.findFirst({where:{id:ledger[1],orgId}}));
+ else if(invoice&&permissions.invoice)found=Boolean(await db.invoice.findFirst({where:{id:invoice[1],sellerOrgId:orgId}}));
+ if(!found)throw createHttpError(404,'ACCOUNTING_ALERT_SOURCE_NOT_FOUND');
+ const records=await db.systemSetting.findMany({where:{key:{startsWith:`ACCOUNTING_ALERT_ACK_USER:${orgId}:`},value:{path:['path'],equals:path}},select:{value:true}});
+ return {reviews:records.map((row:any)=>row.value).filter((value:any)=>value.orgId===orgId&&value.path===path&&value.decision==='NO_ISSUE').sort((a:any,b:any)=>a.acknowledgedAt.localeCompare(b.acknowledgedAt)).map((value:any)=>({signature:value.signature,actorId:value.actorId,actorName:value.actorName,reviewedAt:value.acknowledgedAt,decision:value.decision,kind:value.kind,sourceId:value.sourceId,code:value.code,description:value.description}))};
 }
 export function registerAccountingAlertRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any,scopeOnly=false)=>{
@@ -138,5 +153,13 @@ export function registerAccountingAlertRoutes(app:any,db:any,gates:any){
  };
  app.get('/dashboard/accounting-alert-scope',async(req:any,res:any)=>{const ctx=await access(req,res,true);if(ctx)res.json({handled:ctx.handled,uncoded:ctx.uncoded});});
  app.get('/dashboard/accounting-alerts',async(req:any,res:any)=>{const ctx=await access(req,res);if(ctx)res.json(await listAccountingAlerts(db,ctx.orgId,ctx.actorId,ctx.permissions,req.query));});
- app.post('/dashboard/accounting-alerts/acknowledge',async(req:any,res:any)=>{const ctx=await access(req,res);if(ctx)res.json(await acknowledgeAccountingAlert(db,ctx.orgId,ctx.actorId,ctx.permissions,req.body?.signature));});
+ app.get('/dashboard/accounting-alerts/reviews',async(req:any,res:any)=>{
+  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return;
+  const orgId=ctx.organization.id,actor=await db.employee.findFirst({where:{id:gates.actorId(),orgId,status:'ACTIVE'},select:{orgRole:true}});
+  if(!actor)throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
+  const features=await companyIndustryMenuFeatures(db,orgId,ctx.organization.type),allowed=async(feature:string)=>features.includes(feature)&&await gates.canAccess({orgType:ctx.organization.type,orgRole:actor.orgRole,feature});
+  const permissions={ledger:await allowed('BANK_LEDGER'),expense:await allowed('OUTSOURCING_RECORD'),invoice:await allowed('INVOICE')};
+  res.setHeader('Cache-Control','no-store');res.json(await accountingAlertReviews(db,orgId,permissions,req.query.path));
+ });
+ app.post('/dashboard/accounting-alerts/acknowledge',async(req:any,res:any)=>{const ctx=await access(req,res);if(!ctx)return;if(req.body?.decision!=='NO_ISSUE')throw createHttpError(400,'ACCOUNTING_ALERT_INVALID');res.json(await acknowledgeAccountingAlert(db,ctx.orgId,ctx.actorId,ctx.permissions,req.body?.signature));});
 }
