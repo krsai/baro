@@ -280,6 +280,7 @@ export const apiErrorHandler = (error: unknown, req: Request, res: Response, _ne
     return respondWithTrackedError(status, {
       ok: false,
       error: getErrorMessage(error, "request failed"),
+      ...(/^(?:LEDGER_ROW:\d+:)?LEDGER_EXCEEDS_DOCUMENT$/.test(getErrorMessage(error,''))&&(errorRecord?.ledgerEvidenceIssue as any)?.version===1?{ledgerEvidenceIssue:errorRecord!.ledgerEvidenceIssue}:{}),
     });
   }
   console.error(`[api] ${req.method} ${req.originalUrl}`, error);

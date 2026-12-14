@@ -1,4 +1,5 @@
 import {approvalParticipant} from './approvalParticipation';
+import {ledgerEvidenceExceeded} from './ledgerEvidenceIssue';
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
 
 import {invoiceCurrencyAmount,mixedInvoiceRemaining} from './invoiceCurrencies';
@@ -172,7 +173,8 @@ export async function resolveEvidence(tx:any,orgId:number,account:any,body:any,v
    const state=await approvalState(tx,orgId,cost.expenseRequestId);
    const value=validateLedgerMoney(row.amount,code),minor=ledgerScale4(value);
    const used=await tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,expenseItemId:row.itemId,entry:{voidedAt:null}}});
-   if(used.reduce((s:bigint,r:any)=>s+ledgerScale4(r.amount),0n)+minor+await documentOpeningAmount(tx,orgId,{expenseItemId:cost.id})>ledgerScale4(cost.amount))return fail('LEDGER_EXCEEDS_DOCUMENT');
+   const paid=used.reduce((s:bigint,r:any)=>s+ledgerScale4(r.amount),0n),opening=await documentOpeningAmount(tx,orgId,{expenseItemId:cost.id});
+   if(paid+minor+opening>ledgerScale4(cost.amount))throw ledgerEvidenceExceeded(code,{documentType:'EXPENSE',documentId:cost.expenseRequestId,documentNumber:state.managementNumber,itemId:cost.id,itemLine:cost.expenseRequestLine,description:cost.description,rowClientKey:body.clientKey},ledgerScale4(cost.amount),paid,minor,opening);
    allocated+=minor;refs.push(`${state.managementNumber} #${cost.expenseRequestLine}`);
    const rate=cost.vatRate==null?null:new Prisma.Decimal(cost.vatRate);
    const precision=code==='USD'?2:0;
@@ -182,7 +184,8 @@ export async function resolveEvidence(tx:any,orgId:number,account:any,body:any,v
   }
   if(schedule){
    const paid=await tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,paymentScheduleId:schedule.id,entry:{voidedAt:null}}});
-   if(paid.reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n)+allocated>ledgerScale4(schedule.amount))return fail('LEDGER_EXCEEDS_DOCUMENT');
+   const used=paid.reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
+   if(used+allocated>ledgerScale4(schedule.amount)){const cost=costs.find((cost:any)=>cost.id===schedule.expenseItemId),state=await approvalState(tx,orgId,cost.expenseRequestId);throw ledgerEvidenceExceeded(code,{documentType:'EXPENSE',documentId:cost.expenseRequestId,documentNumber:state.managementNumber,itemId:cost.id,itemLine:cost.expenseRequestLine,description:cost.description,rowClientKey:body.clientKey,paymentScheduleId:schedule.id},ledgerScale4(schedule.amount),used,allocated);}
   }
   if(allocated+bankFee!==amount)return fail('LEDGER_ALLOCATION_MISMATCH');reference=refs.join(', ');
  }

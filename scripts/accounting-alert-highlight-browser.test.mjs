@@ -25,8 +25,10 @@ window.cases={
 };
 window.reads=[];window.pick=name=>{};
 function Demo(){const [name,setName]=React.useState('expanded');window.pick=name=>setName(name);window.fixture=window.cases[name];return <ThemeProvider theme={createAppTheme(query.get('theme'))}><CssBaseline/><Box sx={{p:2}}><Source key={name} row={window.fixture.row} orgId={2} languageCode={query.get('lang')}/></Box></ThemeProvider>;}createRoot(document.getElementById('root')).render(<Demo/>);`},bundle:true,write:false,format:'esm',define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'fixture-api',setup(builder){
+ builder.onResolve({filter:/\/context\/AppContext$/},()=>({path:'context',namespace:'fixture-context'}));
+ builder.onLoad({filter:/.*/,namespace:'fixture-context'},()=>({loader:'js',contents:`export const useAppActions=()=>({navigateToPath:path=>{window.destination=path;}});`}));
  builder.onResolve({filter:/\/apiClient(?:\.js)?$/},()=>({path:'api',namespace:'fixture'}));
- builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'js',contents:`export const setRequestContext=()=>{};export const activateRequestScope=()=>{};export const deactivateRequestScope=()=>{};export const API_BASE='http://fixture';export const getRequestContext=()=>({orgId:2});export const buildQueryString=value=>'?'+new URLSearchParams(value);export async function requestJSON(url,options={}){if(options.method&&options.method!=='GET')throw Error('Review must never write');window.reads.push(url);if(url.startsWith('/bank-ledger/entries/')||url.startsWith('/expense-request-editor/'))return structuredClone(window.fixture.source);return {};}`}));
+ builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'js',contents:`export const setRequestContext=()=>{};export const activateRequestScope=()=>{};export const deactivateRequestScope=()=>{};export const API_BASE='http://fixture';export const getRequestContext=()=>({orgId:2});export const buildQueryString=value=>'?'+new URLSearchParams(value);export async function requestJSON(url,options={}){if(options.method&&options.method!=='GET')throw Error('Review must never write');window.reads.push(url);if(url.startsWith('/bank-ledger/evidence/linked'))return {documents:[{kind:'EXPENSE',id:2,number:'EXP-SAVED',status:'APPROVED',sourcePath:'/outsourcing-record/edit/request/2',files:[]}]};if(url.startsWith('/bank-ledger/entries/')||url.startsWith('/expense-request-editor/'))return structuredClone(window.fixture.source);return {};}`}));
 }}],logLevel:'silent'});
 const server=createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/bundle.js'?'text/javascript':'text/html; charset=utf-8');res.end(req.url==='/bundle.js'?bundle.outputFiles[0].contents:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/bundle.js"></script>');});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
@@ -41,6 +43,13 @@ try{
    await page.waitForFunction(name=>window.fixture===window.cases[name]&&document.querySelector(name==='expense'?'[data-approval-expense-source]':'[data-approval-ledger-source]'),name);
    const actual=await page.locator('[data-ledger-entry-row],[data-expense-source-line]').evaluateAll(rows=>rows.flatMap((row,index)=>row.dataset.reviewHighlight?[index]:[]));
    const expected=await page.evaluate(name=>window.cases[name].expected,name);assert.deepEqual(actual,expected,JSON.stringify({lang,theme,width,name}));
+   if(name==='expanded'){
+    await page.locator('[data-evidence-input-action]').click();
+    const card=page.locator('[data-linked-expense-document]');await card.waitFor();
+    assert.match(await card.textContent(),/EXP-SAVED/,'linked expense is visible even without attachments');
+    assert.ok((await page.evaluate(()=>window.reads)).some(url=>url.startsWith('/bank-ledger/evidence/linked')));
+    await page.keyboard.press('Escape');await card.waitFor({state:'hidden'});
+   }
    for(const row of await page.locator('[data-review-highlight]').all()){
     const colors=await row.evaluate(node=>[...new Set([...node.cells].map(cell=>getComputedStyle(cell).backgroundColor))]);assert.deepEqual(colors,['rgb(253, 236, 236)']);
    }

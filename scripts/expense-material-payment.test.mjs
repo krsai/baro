@@ -75,7 +75,14 @@ test('material expense selects a real registered variant; VAT payments require d
   assert.equal(correction.differs,true);
   await assert.rejects(db.bankLedgerEntry.update({where:{id:partial.id},data:{expenseComparison:{...partial.expenseComparison,reason:'Forged'}}}),/immutable/i);
   assert.equal((await listAccountingAlerts(db,org,peer.id,permissions,query)).total,1,'later payments do not rewrite the original difference');
-  await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...payment('1'),remark:'Excess'}),/LEDGER_EXCEEDS_DOCUMENT/);
+  await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...payment('1'),remark:'Excess'}),error=>{
+   assert.match(error.message,/LEDGER_EXCEEDS_DOCUMENT/);
+   const issue=error.ledgerEvidenceIssue;
+   assert.equal(issue.documentType,'EXPENSE');assert.ok(issue.documentNumber);assert.ok(issue.itemId);
+   assert.equal(Number(issue.documentAmount),108);assert.equal(Number(issue.allocatedAmount),108);
+   assert.equal(Number(issue.remainingAmount),0);assert.equal(Number(issue.requestedAmount),1);assert.equal(Number(issue.excessAmount),1);
+   return true;
+  });
   const scheduleIds=[randomUUID(),randomUUID()];
   const scheduled=await create([{...item,paymentSchedule:scheduleIds.map((id,index)=>({id,label:String(index+1),scheduledDate:'2026-11-20',currency:'USD',amount:'54'}))}]);
   const planned={...payment('54'),remark:'Scheduled instalment',expenseRequestId:scheduled.id,expenseVersion:scheduled.version,paymentScheduleId:scheduleIds[0],expenseItems:[{itemId:scheduled.items[0].id,amount:'54'}]};

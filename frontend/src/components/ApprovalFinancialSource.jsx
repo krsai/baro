@@ -7,6 +7,8 @@ import DocumentEntryHeader from './DocumentEntryHeader';
 import DocumentItemsSection from './DocumentItemsSection';
 import DocumentEntrySummary,{DocumentCurrencyTotal} from './DocumentEntrySummary';
 import DocumentEvidenceFiles from './DocumentEvidenceFiles';
+import LedgerEvidenceReview from './LedgerEvidenceReview';
+import {ledgerEvidenceSelection} from '../utils/linkedLedgerEvidence.mjs';
 import ReadOnlyField from './ReadOnlyField';
 import LedgerEntryGrid from './LedgerEntryGrid';
 import ExpenseEntryTable from './ExpenseEntryTable';
@@ -29,9 +31,10 @@ export function LedgerApprovalSource({source={},payload={},codes:extraCodes=[],l
  const banks=form.rows.filter(row=>row.entryKind==='BANK');
  const sameDate=new Set(banks.map(row=>row.transactionDate)).size<=1,sameRemark=new Set(banks.map(row=>row.remark??row.purpose)).size<=1;
  const totals=ledgerEntryTotals(form.rows,form.accounts,form.parties);
+ const linked=ledgerEvidenceSelection(form.rows),hasLinked=Boolean(linked.expenseItemIds.length||linked.expenseRequestIds.length||linked.invoiceIds.length);
  const files=source.entry?documentEvidence(source.entry.ledgerDocument,[...(source.entry.evidenceType==='FILE'?[source.entry]:[]),...(source.entry.documentEntries?.filter(row=>row.evidenceType==='FILE')||[])]):documentEvidence(source,payload.rows?.filter(row=>row.evidenceType==='FILE')||[]);
  return <Box data-approval-ledger-source><DocumentEntryCard>
-  <DocumentEvidenceFiles orgId={orgId} value={files} languageCode={languageCode} renderHeader={actions=><DocumentEntryHeader actions={actions}><Stack><ReadOnlyField data-entry-field="date" label={t.transactionDate} value={form.date}/><ReadOnlyField data-entry-field="number" label={ref.number} value={form.number||ref.automatic}/></Stack></DocumentEntryHeader>}/>
+  <DocumentEvidenceFiles registered={hasLinked} reviewContent={hasLinked?<LedgerEvidenceReview inline orgId={orgId} entryId={source.entry?.id} rows={form.rows} directFiles={files} languageCode={languageCode}/>:undefined} orgId={orgId} value={files} languageCode={languageCode} renderHeader={actions=><DocumentEntryHeader actions={actions}><Stack><ReadOnlyField data-entry-field="date" label={t.transactionDate} value={form.date}/><ReadOnlyField data-entry-field="number" label={ref.number} value={form.number||ref.automatic}/></Stack></DocumentEntryHeader>}/>
   <DocumentItemsSection><LedgerEntryGrid reviewItemId={reviewItemId} documentEvidence documentRemark={sameRemark} headerFields={sameDate} rows={form.rows} accounts={form.accounts} codes={codes} parties={form.parties} languageCode={languageCode} orgId={orgId} locked edit={noop} mutate={noop} resetEvidence={noop} selectDocument={noop} addChild={noop}/></DocumentItemsSection>
   <DocumentEntrySummary totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'in',label:t.IN,value:formatLedgerMoney(total.incoming,total.currency)},{key:'out',label:t.OUT,value:formatLedgerMoney(total.outgoing,total.currency)}]} totalLabel={l.netChange} total={formatLedgerMoney(total.net,total.currency)}/>)}><ApprovalRemarkField multiline minRows={4} label={l.documentRemark} value={form.remark} remarkTranslation={source.entry?{kind:source.entry.documentId||source.entry.ledgerDocument?.id?"BANK_LEDGER":"BANK_ENTRY",id:source.entry.documentId||source.entry.ledgerDocument?.id||source.entry.id}:null} approval={approval} languageCode={languageCode}/></DocumentEntrySummary>
  </DocumentEntryCard></Box>;

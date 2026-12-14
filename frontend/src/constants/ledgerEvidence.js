@@ -25,3 +25,6 @@ for(const [language,message] of Object.entries({ko:'기존 경로 증빙은 조�
 Object.assign(ledgerEvidenceErrors.ko,{LEDGER_NO_EVIDENCE_CODE_REQUIRED:'증빙 없음은 승인된 자금 관리 코드에서만 사용할 수 있습니다. UTM은 제외됩니다.'});
 Object.assign(ledgerEvidenceErrors.en,{LEDGER_NO_EVIDENCE_CODE_REQUIRED:'No evidence requires an approved funds code. UTM is excluded.'});
 Object.assign(ledgerEvidenceErrors.vi,{LEDGER_NO_EVIDENCE_CODE_REQUIRED:'Không có chứng từ chỉ áp dụng cho mã vốn được duyệt, không gồm UTM.'});
+Object.assign(ledgerEvidenceErrors.ko,{LEDGER_EXCEEDS_DOCUMENT:'이번 요청액이 연결 문서의 남은 금액을 초과합니다. 기존 연결 금액과 이번 요청액을 확인해 주세요.'});
+Object.assign(ledgerEvidenceErrors.en,{LEDGER_EXCEEDS_DOCUMENT:'This request exceeds the linked document balance. Check existing allocations and the requested amount.'});
+Object.assign(ledgerEvidenceErrors.vi,{LEDGER_EXCEEDS_DOCUMENT:'Số tiền đề nghị vượt số dư chứng từ liên kết. Kiểm tra các khoản đã liên kết và số tiền đề nghị.'});

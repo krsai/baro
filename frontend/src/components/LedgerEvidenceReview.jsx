@@ -19,7 +19,7 @@ export default function LedgerEvidenceReview({orgId,entryId,rows,directFiles=[],
   requestJSON('/bank-ledger/evidence/linked'+buildQueryString({orgId,entryId,expenseRequestIds:JSON.stringify(selection.expenseRequestIds),expenseItemIds:JSON.stringify(selection.expenseItemIds),invoiceIds:JSON.stringify(selection.invoiceIds)}),{skipCache:true,signal:controller.signal}).then(value=>{if(active)setLoaded({scope,...value});}).catch(()=>{if(active)setError(true);});
   return()=>{active=false;controller.abort();};
  },[scope,retry]);
- const current=loaded?.scope===scope,documents=current?loaded.documents:[],evidence=mergedLedgerEvidence(directFiles,documents),count=evidence.files.length+evidence.appDocuments.length;
+ const current=loaded?.scope===scope,documents=current?loaded.documents:[],expenses=documents.filter(document=>document.kind==='EXPENSE'),evidence=mergedLedgerEvidence(directFiles,documents),count=evidence.files.length+evidence.appDocuments.length+expenses.filter(document=>!document.files?.length).length;
  const download=async file=>{if(busy)return;const started=scope;setBusy(true);setDownloadError(false);try{const value=await requestJSON('/evidence-attachments/'+file.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)downloadEvidenceFile(value);}catch{if(live.current===started)setDownloadError(true);}finally{if(live.current===started)setBusy(false);}};
  const preview=async file=>{
   if(busy)return;const started=scope,popup=window.open('about:blank','_blank');if(!popup){setDownloadError(true);return;}popup.opener=null;setBusy(true);setDownloadError(false);
@@ -33,6 +33,7 @@ export default function LedgerEvidenceReview({orgId,entryId,rows,directFiles=[],
   {error&&<AppNotice severity="error" action={<Button onClick={()=>setRetry(value=>value+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}
   {downloadError&&<AppNotice severity="error">{t.failed}</AppNotice>}
   {current&&!count&&<Typography>{t.empty}</Typography>}
+  {expenses.map(document=><Box key={'EXPENSE'+document.id} data-linked-expense-document sx={{borderBottom:1,borderColor:'divider',pb:1}}><Typography fontWeight={600}>{t.EXPENSE} · {document.number}</Typography><Typography variant="body2">{t.status}: {t[document.status]||document.status}</Typography>{sourceButton(document)}</Box>)}
   {evidence.appDocuments.map(document=><Box key={document.kind+document.id} sx={{borderBottom:1,borderColor:'divider',pb:1}}><Typography fontWeight={600}>{t.INVOICE} · {document.number}</Typography><Typography variant="body2">{t.status}: {t[document.status]||document.status}</Typography><Typography variant="body2" color="text.secondary">{t.original}</Typography>{sourceButton(document)}</Box>)}
   {evidence.files.map(file=><Stack key={file.path} spacing={.5} sx={{borderBottom:1,borderColor:'divider',pb:1}}>
    <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap"><Typography sx={{overflowWrap:'anywhere',flex:1,minWidth:120,userSelect:'text'}}>{evidenceFileName(file)}</Typography>{nasEvidence(file)&&<><Button size="small" disabled={busy} onClick={()=>preview(file)}>{t.openFile}</Button><Button size="small" disabled={busy} onClick={()=>download(file)}>{t.download}</Button></>}</Stack>{file.reference&&<Typography variant="body2">{file.reference}</Typography>}

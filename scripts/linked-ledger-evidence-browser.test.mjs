@@ -38,7 +38,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/linked-ledger-evidence-acceptance.html?lang=${lang}`);
   await page.getByRole('button',{name:t.view+' (1)',exact:true}).click();let dialog=page.getByRole('dialog');
   assert.equal(await dialog.getByText('receipt.pdf',{exact:true}).count(),1,'same direct/inherited file appears once');
-  assert.equal(await dialog.getByText(t.direct,{exact:true}).count(),1);await dialog.getByText(t.EXPENSE+' · EXP-A',{exact:false}).waitFor();
+  assert.equal(await dialog.getByText(t.direct,{exact:true}).count(),1);await dialog.locator('[data-linked-expense-document]').getByText(t.EXPENSE+' · EXP-A',{exact:false}).waitFor();
   const download=page.waitForEvent('download');await dialog.getByRole('button',{name:t.download,exact:true}).click();await download;assert.equal(downloads,1);
   await page.keyboard.press('Escape');await page.getByRole('button',{name:'Invoice mode',exact:true}).click();
   await page.getByRole('button',{name:t.view+' (1)',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByText(t.INVOICE+' · INV-A',{exact:true}).waitFor();assert.equal(await dialog.getByText(t.empty,{exact:true}).count(),0);

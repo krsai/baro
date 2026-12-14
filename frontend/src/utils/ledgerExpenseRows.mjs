@@ -9,7 +9,7 @@ export function ledgerRowNeedsReview(row,item,reviewItemId,fees=[]){
  if(reviewItemId==null||reviewItemId==='')return false;
  const target=String(reviewItemId),same=id=>id!=null&&String(id)===target;
  const allocation=item||(row.expenseItems?.length===1?row.expenseItems[0]:null);
- return [row.id,row.itemId,allocation?.allocationId,allocation?.itemId].some(same)||fees.some(fee=>same(fee.id));
+ return [row.id,row.clientKey,row.itemId,allocation?.allocationId,allocation?.itemId].some(same)||fees.some(fee=>same(fee.id));
 }
 // The expanded expense rows are the editable allocations. Their sum must also
 // become the cash amount when a multi-item document replaces an earlier input.
