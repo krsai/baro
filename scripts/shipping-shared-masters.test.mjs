@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {classifyLogistics} from './helpers/logistics-classification.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -18,9 +19,12 @@ test('migration backfills exact original master IDs without merging equal number
  let original,masters,jobs,charge;
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  jobs=await Promise.all([1,2].map(()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA'})));
+  jobs=await Promise.all([1,2].map(()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'EXW'}})));
   masters=[];for(const job of jobs)masters.push(await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'SAME NUMBER',data:{vessel:'ORIGINAL'}}));
-  charge=await saveShippingCharge(db,org,actor,jobs[0].id,{id:randomUUID(),billId:masters[0].id,direction:'PURCHASE',description:'Existing cost',currencyCode:'USD',amount:'90'});
+  await classifyLogistics(db,org,s.vendor.id);
+  const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
+  jobs[0]=await saveJobOperationDetails(db,org,actor,jobs[0].id,{version:jobs[0].version,requestId:randomUUID(),fields:{stagePartnerIds:{mainCarriage:[s.vendor.id]}}});
+  charge=await saveShippingCharge(db,org,actor,jobs[0].id,{id:randomUUID(),billId:masters[0].id,partyId:s.vendor.id,direction:'PURCHASE',description:'Existing cost',currencyCode:'USD',amount:'90'});
   charge=(await db.$queryRawUnsafe('SELECT * FROM "ShippingChargeDraft" WHERE id=$1',charge.id))[0];
   original=await db.$queryRawUnsafe('SELECT * FROM "FreightAudit" ORDER BY id');
   // Reconstruct only the pre-migration relationship schema in this isolated DB.

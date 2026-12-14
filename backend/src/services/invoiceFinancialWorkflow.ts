@@ -20,7 +20,7 @@ export async function invoiceWorkflowIndex(db:any,orgId:number,input:any){
  concat_ws(' ',i."invoiceNumber",i.snapshot->'fields'->'buyer'->>'name',i.snapshot->'fields'->'buyer'->>'code',p.name,p.code,j.number,b.number,${lineSearch('i.snapshot->\'lines\'')},(SELECT string_agg(o."sourceOrderNumber",' ') FROM "InvoiceOrder" o WHERE o."invoiceId"=i.id)) AS search
  FROM "Invoice" i JOIN "Organization" p ON p.id=i."buyerOrgId"
  LEFT JOIN LATERAL (SELECT x.* FROM "ShippingChargeFinancialLink" x WHERE x."orgId"=i."sellerOrgId" AND (x."invoiceId"=i.id OR x."invoiceId"=i."rootInvoiceId") ORDER BY x."chargeId" LIMIT 1) l ON true
- LEFT JOIN "FreightJob" j ON j.id=l."jobId" AND j."orgId"=i."sellerOrgId"
+ LEFT JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=l."jobId" AND j."orgId"=i."sellerOrgId"
  LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=l."chargeId" AND s."orgId"=i."sellerOrgId"
  LEFT JOIN "FreightBill" b ON b.id=s."targetBillId" AND b."orgId"=i."sellerOrgId"
  WHERE i."sellerOrgId"=$1 AND i.status<>'DELETED' AND ($6::integer IS NULL OR EXISTS(SELECT 1 FROM "InvoiceOrder" o WHERE o."invoiceId"=i.id AND o."workOrderId"=$6))
@@ -30,7 +30,7 @@ export async function invoiceWorkflowIndex(db:any,orgId:number,input:any){
  concat_ws(' ',d.content->'fields'->>'number',d.content->'fields'->'buyer'->>'name',d.content->'fields'->'buyer'->>'code',p.name,p.code,j.number,b.number,${lineSearch('d.content->\'lines\'')},(SELECT string_agg(w."orderNumber",' ') FROM "InvoiceDraftOrder" o JOIN "WorkOrder" w ON w.id=o."workOrderId" AND w."sellerOrgId"=d."sellerOrgId" WHERE o."draftId"=d.id))
  FROM "InvoiceDraft" d JOIN "Organization" p ON p.id=d."buyerOrgId"
  LEFT JOIN "ShippingChargeFinancialLink" l ON l."invoiceDraftId"=d.id AND l."orgId"=d."sellerOrgId"
- LEFT JOIN "FreightJob" j ON j.id=l."jobId" AND j."orgId"=d."sellerOrgId"
+ LEFT JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=l."jobId" AND j."orgId"=d."sellerOrgId"
  LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=l."chargeId" AND s."orgId"=d."sellerOrgId"
  LEFT JOIN "FreightBill" b ON b.id=s."targetBillId" AND b."orgId"=d."sellerOrgId"
  LEFT JOIN LATERAL (SELECT a.id,a.status FROM "ChangeApprovalRequest" a WHERE a."orgId"=d."sellerOrgId" AND a.menu='INVOICE' AND a.operation='CREATE' AND a."sourceKind"='invoiceDraft' AND a."sourceId"=d.id ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1) r ON true
@@ -40,7 +40,7 @@ export async function invoiceWorkflowIndex(db:any,orgId:number,input:any){
  UNION ALL
  SELECT c.id,'CHARGE','DRAFT',c."createdAt",coalesce(c."chargeDate",to_char(c."createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD')),coalesce(c."partyId",j."customerId"),'SHIPPING_DN',c.id,c."jobId",j.number,b.number,NULL::text,
  concat_ws(' ',c.description,c.remark,p.name,p.code,j.number,b.number,${lineSearch('c."entryLines"')})
- FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON j.id=c."jobId" AND j."orgId"=c."orgId"
+ FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=c."jobId" AND j."orgId"=c."orgId"
  JOIN "Organization" owner ON owner.id=c."orgId" AND owner.type='SERVICE'
  LEFT JOIN "Organization" p ON p.id=coalesce(c."partyId",j."customerId")
  LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id AND s."orgId"=c."orgId"
@@ -65,7 +65,7 @@ export async function invoiceWorkflowPendingRows(db:any,orgId:number,entries:any
  const employeeIds=stored.map((row:any)=>String(row.createdBy||'')).filter((value:string)=>/^[1-9]\d{0,8}$/.test(value)).map(Number);
  const employeeAuthors=employeeIds.length?await db.employee.findMany({where:{orgId,id:{in:employeeIds}},select:{id:true,name:true}}):[];
  const approvals=drafts.some(row=>row.approvalId)?await db.$queryRawUnsafe(`SELECT id,"beforeSnapshot"->'proposedInvoice'->'snapshot'->'currencyTotals' AS totals,"beforeSnapshot"->'proposedInvoice'->>'total' AS total,"beforeSnapshot"->'proposedInvoice'->>'currencyCode' AS currency FROM "ChangeApprovalRequest" WHERE "orgId"=$1 AND id=ANY($2::text[])`,orgId,drafts.map(row=>row.approvalId).filter(Boolean)):[];
- const source=charges.length?await db.$queryRawUnsafe(`SELECT c.*,c.amount::text,p.name AS "partyName",e.name AS author FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON j.id=c."jobId" AND j."orgId"=c."orgId" LEFT JOIN "Organization" p ON p.id=coalesce(c."partyId",j."customerId") LEFT JOIN "Employee" e ON e.id=c."createdByEmployeeId" AND e."orgId"=c."orgId" WHERE c."orgId"=$1 AND c.id=ANY($2::text[])`,orgId,charges.map(row=>row.id)):[];
+ const source=charges.length?await db.$queryRawUnsafe(`SELECT c.*,c.amount::text,p.name AS "partyName",e.name AS author FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=c."jobId" AND j."orgId"=c."orgId" LEFT JOIN "Organization" p ON p.id=coalesce(c."partyId",j."customerId") LEFT JOIN "Employee" e ON e.id=c."createdByEmployeeId" AND e."orgId"=c."orgId" WHERE c."orgId"=$1 AND c.id=ANY($2::text[])`,orgId,charges.map(row=>row.id)):[];
  return entries.filter(entry=>entry.kind!=='ISSUED').map(entry=>{
   const draft=stored.find((row:any)=>row.id===entry.id),charge=source.find((row:any)=>row.id===entry.id);
   if(!draft&&!charge)return null;

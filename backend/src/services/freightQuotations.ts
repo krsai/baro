@@ -67,7 +67,7 @@ export async function saveQuotation(db:any,orgId:number,actorId:number,input:any
    }
   }else if(action==='LINK'){
    if(old?.status!=='CONFIRMED')fail('QUOTATION_LOCKED',409);jobId=key(input.jobId);
-   const job=(await tx.$queryRawUnsafe('SELECT id,status,"receiptStatus" FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId))[0];
+   const job=(await tx.$queryRawUnsafe('SELECT id,status,"receiptStatus" FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId))[0];
    if(!job||job.status==='CANCELLED'||job.receiptStatus!=='ACCEPTED')fail('QUOTATION_JOB_SCOPE');status='LINKED';
   }else{if(old?.status!=='CONFIRMED'||!text(input.reason??'',1000))fail('QUOTATION_CANCEL_REASON');status='CANCELLED';}
   const rows=old?await tx.$queryRawUnsafe('UPDATE "FreightQuotation" SET title=$1,data=$2::jsonb,status=$3,snapshot=$4::jsonb,"jobId"=$5,version=version+1,"updatedByEmployeeId"=$6,"lastKey"=$7,"lastHash"=$8,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$9 AND "orgId"=$10 RETURNING *',title,JSON.stringify(data),status,snapshot?JSON.stringify(snapshot):null,jobId,actorId,nonce,fingerprint,id,orgId):await tx.$queryRawUnsafe('INSERT INTO "FreightQuotation"(id,"orgId",title,data,"createdByEmployeeId","updatedByEmployeeId","lastKey","lastHash") VALUES($1,$2,$3,$4::jsonb,$5,$5,$6,$7) RETURNING *',id,orgId,title,JSON.stringify(data),actorId,nonce,fingerprint);
@@ -87,7 +87,7 @@ export function customerQuotation(row:any,partyId:number){
 export function registerQuotationRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await quotationActor(db,orgId,actorId);return {orgId,actorId};};
  const route=(method:string,path:string,fn:any)=>app[method](path,async(req:any,res:any)=>{const ctx=await access(req,res);if(ctx)res.json(await fn(ctx,req));});
- route('get','/freight-quotations/options',async({orgId,actorId}:any)=>({parties:await freightOptions(db,orgId,actorId),jobs:await db.$queryRawUnsafe('SELECT id,number FROM "FreightJob" WHERE "orgId"=$1 AND "receiptStatus"=\'ACCEPTED\' AND status<>\'CANCELLED\' ORDER BY "updatedAt" DESC',orgId)}));
+ route('get','/freight-quotations/options',async({orgId,actorId}:any)=>({parties:await freightOptions(db,orgId,actorId),jobs:await db.$queryRawUnsafe('SELECT id,number FROM "FreightJob" WHERE baro_shipping_active(id) AND "orgId"=$1 AND "receiptStatus"=\'ACCEPTED\' AND status<>\'CANCELLED\' ORDER BY "updatedAt" DESC',orgId)}));
  route('get','/freight-quotations',({orgId}:any)=>db.$queryRawUnsafe('SELECT id,title,status,version,"jobId","updatedAt",data->>\'mode\' AS mode FROM "FreightQuotation" WHERE "orgId"=$1 ORDER BY "updatedAt" DESC',orgId));
  route('get','/freight-quotations/:id',({orgId,actorId}:any,req:any)=>quotationDetail(db,orgId,actorId,req.params.id));
  route('post','/freight-quotations',({orgId,actorId}:any,req:any)=>saveQuotation(db,orgId,actorId,req.body));

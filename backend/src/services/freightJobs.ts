@@ -15,7 +15,7 @@ import {billBranding,saveBillBranding,houseBillNumber} from './freightBillSettin
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 const text=(v:any,max=120)=>typeof v==='string'&&v.trim().length<=max?v.trim():fail('FREIGHT_INVALID_INPUT');
 async function job(db:any,orgId:number,id:string,lock=false){
- const rows=await db.$queryRawUnsafe(`SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2${lock?' FOR UPDATE':''}`,id,orgId);
+ const rows=await db.$queryRawUnsafe(`SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2${lock?' FOR UPDATE':''}`,id,orgId);
  if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];
 }
 export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
@@ -35,7 +35,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
  await freightForwarder(db,orgId,actorId);
  return retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);
-  if(id){const source=await tx.$queryRawUnsafe('SELECT "jobId" FROM "FreightBill" WHERE id=$1 AND "orgId"=$2',id,orgId);if(source.length)await tx.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE "orgId"=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE',orgId,[jobId,source[0].jobId]);}
+  if(id){const source=await tx.$queryRawUnsafe('SELECT "jobId" FROM "FreightBill" WHERE id=$1 AND "orgId"=$2',id,orgId);if(source.length)await tx.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE baro_shipping_active(id) AND "orgId"=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE',orgId,[jobId,source[0].jobId]);}
   const current=await job(tx,orgId,jobId,true);
   if(current.receiptStatus!=='ACCEPTED'||current.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
   const before=id?(await tx.$queryRawUnsafe('SELECT b.* FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND ("jobId"=$3 OR kind=\'MASTER\' AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL)) AND "deletedAt" IS NULL',id,orgId,jobId))[0]:null;

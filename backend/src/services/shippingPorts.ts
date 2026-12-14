@@ -8,9 +8,9 @@ const searchScope:string[]=JSON.parse(readFileSync(join(__dirname,'../../data/sh
 export async function shippingPortTerminals(db:any,orgId:number,code:unknown){
  if(typeof code!=='string'||! /^[A-Z]{2}[A-Z0-9]{3}$/.test(code))throw createHttpError(400,'SHIPPING_INVALID');
  const rows=await db.$queryRawUnsafe(`WITH records AS (
- SELECT data FROM "FreightJob" WHERE "orgId"=$1 AND mode='SEA'
- UNION ALL SELECT "requestSnapshot"->'data' FROM "FreightJob" WHERE "requesterOrgId"=$1 AND "orgId"<>$1 AND mode='SEA'
- UNION ALL SELECT snapshot->'data' FROM "FreightAudit" a JOIN "FreightJob" j ON j.id=a."sourceId" AND j."orgId"=a."orgId"
+ SELECT data FROM "FreightJob" WHERE baro_shipping_active(id) AND "orgId"=$1 AND mode='SEA'
+ UNION ALL SELECT "requestSnapshot"->'data' FROM "FreightJob" WHERE baro_shipping_active(id) AND "requesterOrgId"=$1 AND "orgId"<>$1 AND mode='SEA'
+ UNION ALL SELECT snapshot->'data' FROM "FreightAudit" a JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=a."sourceId" AND j."orgId"=a."orgId"
  CROSS JOIN LATERAL (VALUES (a."before"),(a."after")) history(snapshot)
  WHERE a."orgId"=$1 AND a.entity IN ('jobs','operation-details') AND j.mode='SEA'
  ), names AS (

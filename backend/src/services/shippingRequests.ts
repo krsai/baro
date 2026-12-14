@@ -45,13 +45,13 @@ const requestFields=(input:any)=>{
 };
 const projection=(row:any)=>({id:row.id,number:row.number,ownerOrgId:row.orgId,requestCreatedByOrgId:row.requestCreatedByOrgId,company:row.company,receiptStatus:row.receiptStatus,version:row.version,updatedAt:row.updatedAt,createdAt:row.createdAt,request:row.requestSnapshot?transportSnapshot(row.requestSnapshot):null,scopeChanged:Boolean(row.scopeChangedAt||row.data?.routeScopeChangedAt),shared:row.sharedSnapshot?transportSnapshot(row.sharedSnapshot):null});
 async function memberJob(tx:any,orgId:number,id:string,lock=false){
- const row=(await tx.$queryRawUnsafe(`SELECT j.*,o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE j.id=$1 AND (j."orgId"=$2 OR j."requesterOrgId"=$2)${lock?' FOR UPDATE OF j':''}`,id,orgId))[0];
+ const row=(await tx.$queryRawUnsafe(`SELECT j.*,o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE baro_shipping_active(j.id) AND j.id=$1 AND (j."orgId"=$2 OR j."requesterOrgId"=$2)${lock?' FOR UPDATE OF j':''}`,id,orgId))[0];
  if(!row)fail('SHIPPING_NOT_FOUND',404);return row;
 }
 export async function listShippingRequests(db:any,orgId:number,actorId:number){
  const org=await actor(db,orgId,actorId);
- if(org.type==='SERVICE')return db.$queryRawUnsafe('SELECT j.* FROM "FreightJob" j WHERE j."orgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
- const rows=await db.$queryRawUnsafe('SELECT j.id,j.number,j."orgId",j."requestCreatedByOrgId",j."receiptStatus",j.version,j."updatedAt",j."createdAt",j."requestSnapshot",j."sharedSnapshot",j.data->>\'routeScopeChangedAt\' AS "scopeChangedAt",o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE j."requesterOrgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
+ if(org.type==='SERVICE')return db.$queryRawUnsafe('SELECT j.* FROM "FreightJob" j WHERE baro_shipping_active(j.id) AND j."orgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
+ const rows=await db.$queryRawUnsafe('SELECT j.id,j.number,j."orgId",j."requestCreatedByOrgId",j."receiptStatus",j.version,j."updatedAt",j."createdAt",j."requestSnapshot",j."sharedSnapshot",j.data->>\'routeScopeChangedAt\' AS "scopeChangedAt",o.name AS company FROM "FreightJob" j JOIN "Organization" o ON o.id=j."orgId" WHERE baro_shipping_active(j.id) AND j."requesterOrgId"=$1 ORDER BY j."createdAt" DESC,j.id LIMIT 500',orgId);
  return rows.map(projection);
 }
 export async function lookupShippingParties(db:any,orgId:number,actorId:number,input:any){
@@ -65,7 +65,7 @@ export async function listShippingRequesters(db:any,orgId:number,actorId:number)
  // Read only the company's verified collection-customer FK; never infer it from a name/code.
  return db.$queryRawUnsafe(`SELECT j.data->>'actualRequesterName' AS name,j.data->>'actualRequesterPhone' AS phone
  FROM "FreightJob" j JOIN "ShippingGeneralCustomer" g ON g."orgId"=j."orgId" AND g."customerId"=j."customerId"
- WHERE j."orgId"=$1 AND j.service='EXPRESS' AND j.data->>'generalCustomer'='true'
+ WHERE baro_shipping_active(j.id) AND j."orgId"=$1 AND j.service='EXPRESS' AND j.data->>'generalCustomer'='true'
  AND btrim(j.data->>'actualRequesterName')<>'' AND btrim(j.data->>'actualRequesterPhone')<>''
  GROUP BY j.data->>'actualRequesterName',j.data->>'actualRequesterPhone'
  ORDER BY max(j."createdAt") DESC,j.data->>'actualRequesterName',j.data->>'actualRequesterPhone'`,orgId);
@@ -106,7 +106,7 @@ export async function submitShippingRequest(db:any,orgId:number,actorId:number,i
   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`shipping:${orgId}:${input.clientKey}`);
   const key=`shipping:${orgId}:${input.clientKey}`;
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE "orgId"=$1 AND "clientKey"=$2',input.forwarderOrgId,key))[0];
-  if(previous){if(previous.requestHash!==digest||previous.requesterOrgId!==orgId)fail('SHIPPING_CHANGED',409);return projection(previous);}
+  if(previous){if(!(await tx.$queryRawUnsafe('SELECT baro_shipping_active($1) AS active',previous.id))[0].active)fail('SHIPPING_DELETED',409);if(previous.requestHash!==digest||previous.requesterOrgId!==orgId)fail('SHIPPING_CHANGED',409);return projection(previous);}
   assertLogicalRouteStops(value.data.workScope?.stops,value.mode);
   assertShippingIncoterms(value.mode,value.data.incoterms);
   assertShippingEnglishData(value.data);
@@ -155,7 +155,7 @@ export async function deleteUnusedShippingRequest(db:any,orgId:number,actorId:nu
  return retryEditTransaction(db,tx=>deleteUnusedShippingRequestTx(tx,orgId,actorId,id,input));
 }
 export async function deleteUnusedShippingRequestTx(tx:any,orgId:number,actorId:number,id:string,input:any){
-  const [approval]=await tx.$queryRawUnsafe('SELECT id FROM "ChangeApprovalRequest" WHERE id=current_setting(\'baro.change_request_id\',true) AND "orgId"=$1 AND menu=\'SHIPPING\' AND operation=\'DELETE\' AND "sourceId"=$2 AND "sourceVersion"=$3 AND status=\'APPROVED\' AND "decidedByEmployeeId"=$4 AND ("requestedByEmployeeId"<>$4 OR baro_shipping_no_line(policy,"orgId",$4::integer))',orgId,id,input.version,actorId);
+  const [approval]=await tx.$queryRawUnsafe('SELECT id FROM "ChangeApprovalRequest" WHERE id=current_setting(\'baro.change_request_id\',true) AND "orgId"=$1 AND menu=\'SHIPPING\' AND operation=\'DELETE\' AND "sourceId"=$2 AND "sourceVersion"=$3 AND status=\'APPROVED\' AND "decidedByEmployeeId"=$4 AND ("requestedByEmployeeId"<>$4)',orgId,id,input.version,actorId);
   if(!approval)fail('SHIPPING_APPROVAL_REQUIRED',409);
   await actor(tx,orgId,actorId);
   const matches=await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND ("orgId"=$2 OR "requesterOrgId"=$2) FOR UPDATE',id,orgId);
@@ -164,16 +164,7 @@ export async function deleteUnusedShippingRequestTx(tx:any,orgId:number,actorId:
   if((row.requestCreatedByOrgId??row.orgId)!==orgId)fail('SHIPPING_ACCESS_DENIED',403);
   if(row.version!==input.version)fail('SHIPPING_CHANGED',409);
   await assertShippingDeletable(tx,row,orgId);
-  await tx.$queryRawUnsafe("SELECT set_config('baro.shipping_actor_org',$1,true),set_config('baro.shipping_actor_id',$2,true),set_config('baro.shipping_delete_job',$3,true),set_config('baro.shipping_delete_version',$4,true)",String(orgId),String(actorId),id,String(input.version));
-  if(row.receiptStatus==='REJECTED'){
-    // Preserve the previously explicit rejected-SR purge exception only here.
-    await tx.$executeRawUnsafe('DELETE FROM "ShippingRequestEvent" WHERE "jobId"=$1 AND "orgId"=$2',id,row.orgId);
-    await tx.$executeRawUnsafe('DELETE FROM "FreightAudit" WHERE "sourceId"=$1 AND "orgId"=$2 AND entity IN (\'jobs\',\'operation-details\',\'progress\',\'document-setup\')',id,row.orgId);
-   }else{
-    // Accepted/pending unused jobs retain the original event and audit snapshots.
-    await tx.$executeRawUnsafe('UPDATE "ShippingRequestEvent" SET "sourceJobId"=COALESCE("sourceJobId","jobId"),"jobId"=NULL WHERE "jobId"=$1 AND "orgId"=$2',id,row.orgId);
-   }
-  await tx.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1 AND "orgId"=$2',id,row.orgId);
+  await tx.$executeRawUnsafe('INSERT INTO "ShippingJobDeletion"("jobId","orgId","requestOrgId","requestId","sourceVersion","deletedByEmployeeId") VALUES($1,$2,$3,$4,$5,$6)',id,row.orgId,orgId,approval.id,row.version,actorId);
   return {id,deleted:true};
 }
 export async function shippingCharges(db:any,orgId:number,actorId:number,id:string){

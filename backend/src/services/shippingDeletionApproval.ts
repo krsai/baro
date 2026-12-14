@@ -12,16 +12,16 @@ export async function shippingDeletionSource(db:any,orgId:number,id:string,lock=
  return {row,snapshot:{shipping:{id:row.id,number:row.number,version:row.version,receiptStatus:row.receiptStatus,...transportSnapshot(row)}}};
 }
 
-// An explicitly saved empty line completes on submission by an eligible drafter.
-// A configured line still requires every separate approver.
+// Keep configured stages and require a separate actual company administrator.
 export async function shippingDeletionLine(db:any,orgId:number,drafter:any,config:any,selection:any={}){
  if(!await canDraftApprovalPolicy(db,orgId,drafter,config))throw createHttpError(403,'EXPENSE_DRAFTER_NOT_ALLOWED');
  if(!Array.isArray(config.stages))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
  if(!config.stages.length&&!(config.revision>0))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
- if(!config.stages.length)return {ids:[],stages:[],drafter,complete:true,policy:{config,exempt:false,noApprovalRequired:true,exemptionReason:'NO_APPROVAL_REQUIRED',autoApproved:false,highestSelfDeletion:false,menu:'SHIPPING',operation:'DELETE',requestedByRole:drafter.orgRole,requestedByGradeId:drafter.gradeId??null,resolvedStages:[]}};
+ const effectiveStages=[...config.stages];
+ if(effectiveStages.at(-1)?.role!=='ADMIN')effectiveStages.push({role:'ADMIN',gradeId:null,gradeMatch:'ANY'});
  const stages=[],ids:number[]=[],resolvedStages=[];
  const candidatesDb=approvalCandidateDb(db);
- for(const [index,stage] of config.stages.entries()){
+ for(const [index,stage] of effectiveStages.entries()){
   const eligibleIds=await db.$queryRaw`SELECT e.id FROM "Employee" e WHERE e."orgId"=${orgId} AND NOT e."approvalExcluded" AND e.id<>${drafter.id} AND baro_inventory_stage_eligible(${orgId}::integer,e.id,${JSON.stringify(stage)}::jsonb)`;
   const eligible=await candidatesDb.employee.findMany({where:{orgId,status:'ACTIVE',id:{in:eligibleIds.map((row:any)=>row.id),notIn:[drafter.id,...ids]},approvalExcluded:false},include:{grade:{include:{set:true}}},orderBy:[{name:'asc'},{id:'asc'}]});
   const key='step'+(index+1),chosen=selection[key+'EmployeeId']??automaticApprovalCandidate(eligible,stage.role)?.id;
@@ -30,5 +30,5 @@ export async function shippingDeletionLine(db:any,orgId:number,drafter:any,confi
   const grade=stage.gradeId?await db.employeeGrade.findFirst({where:{id:stage.gradeId,orgId,isActive:true,set:{isActive:true}}}):null;
   stages.push({...stage,key,employeeId:person?.id??null,name:person?.name,candidates:eligible,requiredGrade:grade,...(stage.gradeMatch==='MINIMUM'?{gradeId:null,minimumGradeId:stage.gradeId}:{}),invalid:Boolean(chosen&&!person)});
  }
- return {ids,stages,drafter,complete:stages.every(stage=>stage.employeeId),policy:{config,exempt:false,noApprovalRequired:false,autoApproved:false,highestSelfDeletion:false,menu:'SHIPPING',operation:'DELETE',requestedByRole:drafter.orgRole,requestedByGradeId:drafter.gradeId??null,resolvedStages}};
+ return {ids,stages,drafter,complete:stages.every(stage=>stage.employeeId),policy:{config,shippingEffectiveStages:effectiveStages,shippingAdminApprovalRequired:true,exempt:false,noApprovalRequired:false,autoApproved:false,highestSelfDeletion:false,menu:'SHIPPING',operation:'DELETE',requestedByRole:drafter.orgRole,requestedByGradeId:drafter.gradeId??null,resolvedStages}};
 }

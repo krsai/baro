@@ -23,7 +23,7 @@ const fail=(message:string,status=400):never=>{throw createHttpError(status,mess
 const text=(value:any,max:number)=>typeof value==='string'&&value.trim().length<=max?value.trim():fail('FREIGHT_INVALID_INPUT');
 const stamp=(value:any)=>{if(value==null||value==='')return null;if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT/.test(value)||!/(Z|[+-]\d\d:\d\d)$/.test(value)||!Number.isFinite(Date.parse(value)))fail('FREIGHT_INVALID_INPUT');return new Date(value).toISOString();};
 const hash=(value:any)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-async function lockedJob(tx:any,orgId:number,id:string){const rows=await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',id,orgId);if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];}
+async function lockedJob(tx:any,orgId:number,id:string){const rows=await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2 FOR UPDATE',id,orgId);if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];}
 const writable=(row:any)=>{if(row.receiptStatus!=='ACCEPTED'||row.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);};
 
 // Operational edits never resubmit or revalidate the customer's request form.

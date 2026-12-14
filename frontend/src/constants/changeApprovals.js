@@ -72,6 +72,30 @@ Object.assign(changeApprovalText.ko,{INVOICE_DELETE_PAYMENT_LINKED:'입출금 �
 Object.assign(changeApprovalText.en,{INVOICE_DELETE_PAYMENT_LINKED:'This invoice is used as receipt/payment evidence and cannot be deleted. Contact an administrator to handle the linked receipts/payments together.'});
 Object.assign(changeApprovalText.vi,{INVOICE_DELETE_PAYMENT_LINKED:'Kh\u00f4ng th\u1ec3 x\u00f3a h\u00f3a \u0111\u01a1n \u0111\u00e3 d\u00f9ng l\u00e0m ch\u1ee9ng t\u1eeb thu chi. Vui l\u00f2ng li\u00ean h\u1ec7 qu\u1ea3n tr\u1ecb vi\u00ean \u0111\u1ec3 x\u1eed l\u00fd c\u00f9ng c\u00e1c kho\u1ea3n thu chi li\u00ean k\u1ebft.'});
 
-Object.assign(changeApprovalText.ko,{SHIPPING:'\uc6b4\uc1a1',SHIPPING_APPROVAL_REQUIRED:"운송 삭제에는 유효하게 저장된 결재 설정과 승인된 삭제 신청이 필요합니다. 관리자에게 삭제 결재 설정을 확인하고 운송 목록에서 삭제를 신청해 주세요.",SHIPPING_DELETE_BLOCKED:'\uc5f0\uacb0 \uc790\ub8cc\uac00 \uc788\uac70\ub098 \uc0ad\uc81c\ud560 \uc218 \uc5c6\ub294 \uc6b4\uc1a1 \uc0c1\ud0dc\uc785\ub2c8\ub2e4.'});
-Object.assign(changeApprovalText.en,{SHIPPING:'Transport',SHIPPING_APPROVAL_REQUIRED:"Transport deletion requires saved approval settings and an approved deletion request. Ask an administrator to review deletion settings, then submit deletion from the transport list.",SHIPPING_DELETE_BLOCKED:'Linked records or the transport status prevent deletion.'});
-Object.assign(changeApprovalText.vi,{SHIPPING:'V\u1eadn chuy\u1ec3n',SHIPPING_APPROVAL_REQUIRED:"Xóa vận chuyển cần thiết lập phê duyệt đã lưu và đề nghị xóa được duyệt. Yêu cầu quản trị viên kiểm tra thiết lập rồi gửi đề nghị xóa từ danh sách vận chuyển.",SHIPPING_DELETE_BLOCKED:'Kh\u00f4ng th\u1ec3 x\u00f3a do d\u1eef li\u1ec7u li\u00ean k\u1ebft ho\u1eb7c tr\u1ea1ng th\u00e1i v\u1eadn chuy\u1ec3n.'});
+Object.assign(changeApprovalText.ko,{SHIPPING:'\uc6b4\uc1a1',SHIPPING_APPROVAL_REQUIRED:"운송 삭제에는 유효하게 저장된 결재 설정과 승인된 삭제 신청이 필요합니다. 관리자에게 삭제 결재 설정을 확인하고 운송 목록에서 삭제를 신청해 주세요.",SHIPPING_DELETE_BLOCKED:"저장된 매출 DN·매입 CN 또는 금융 문서 연결이 있어 운송을 삭제할 수 없습니다. 운송 정산의 DN·CN과 연결 문서를 확인해 주세요. 관리자 승인으로 이 제한을 해제할 수 없습니다."});
+Object.assign(changeApprovalText.en,{SHIPPING:'Transport',SHIPPING_APPROVAL_REQUIRED:"Transport deletion requires saved approval settings and an approved deletion request. Ask an administrator to review deletion settings, then submit deletion from the transport list.",SHIPPING_DELETE_BLOCKED:"Saved sales DN, purchase CN or financial document links prevent transport deletion. Review DN/CN and linked documents in transport settlement. Administrator approval cannot override this restriction."});
+Object.assign(changeApprovalText.vi,{SHIPPING:'V\u1eadn chuy\u1ec3n',SHIPPING_APPROVAL_REQUIRED:"Xóa vận chuyển cần thiết lập phê duyệt đã lưu và đề nghị xóa được duyệt. Yêu cầu quản trị viên kiểm tra thiết lập rồi gửi đề nghị xóa từ danh sách vận chuyển.",SHIPPING_DELETE_BLOCKED:"Không thể xóa vận chuyển vì đã lưu DN bán hàng, CN mua hàng hoặc liên kết chứng từ tài chính. Kiểm tra DN/CN và chứng từ liên kết trong quyết toán. Phê duyệt của quản trị viên không bỏ qua hạn chế này."});
+
+changeApprovalText.ko.SHIPPING_ADMIN_APPROVAL_REQUIRED="운송 삭제는 신청자와 다른 현재 회사의 활성 관리자가 최종 승인해야 합니다. 해당 관리자가 없으면 관리자 배정을 요청해 주세요. 이전 결재 기준으로 신청한 건은 반려 후 다시 신청해야 합니다.";
+
+changeApprovalText.ko.SHIPPING_DELETED="이미 삭제 승인된 운송입니다. 목록을 새로 조회해 주세요. 기존 BL·서류·변경 이력은 보존되며 수정할 수 없습니다.";
+
+changeApprovalText.ko.shippingDeletionPolicy="DN·CN이나 금융 연결이 없는 운송만 별도 관리자의 최종 승인 후 삭제됩니다. BL·서류·변경 이력은 보존됩니다.";
+
+changeApprovalText.ko.shippingAdminRequired="운송 삭제에는 신청자와 다른 관리자의 최종 승인이 항상 필요합니다. 아래 결재 단계를 비워도 관리자 승인이 자동으로 추가됩니다.";
+
+changeApprovalText.en.SHIPPING_ADMIN_APPROVAL_REQUIRED="Transport deletion needs final approval by a different active administrator in the current company. Ask for an administrator assignment if none is eligible. Requests using the previous policy must be rejected and submitted again.";
+
+changeApprovalText.en.SHIPPING_DELETED="This transport was already approved for deletion. Reload the list. Existing BLs, documents and change history are retained and cannot be edited.";
+
+changeApprovalText.en.shippingDeletionPolicy="A transport without DN/CN or financial links can be deleted after final approval by a separate administrator. BLs, documents and change history are retained.";
+
+changeApprovalText.en.shippingAdminRequired="Transport deletion always requires a separate final administrator. An administrator stage is added automatically when the configured stages do not end with one.";
+
+changeApprovalText.vi.SHIPPING_ADMIN_APPROVAL_REQUIRED="Xóa vận chuyển cần quản trị viên đang hoạt động khác người đề nghị trong công ty hiện tại duyệt cuối. Nếu không có người đủ điều kiện, yêu cầu bố trí quản trị viên. Đề nghị theo chính sách cũ phải được từ chối rồi gửi lại.";
+
+changeApprovalText.vi.SHIPPING_DELETED="Vận chuyển này đã được duyệt xóa. Tải lại danh sách. BL, chứng từ và lịch sử thay đổi được giữ nguyên và không thể sửa.";
+
+changeApprovalText.vi.shippingDeletionPolicy="Vận chuyển chưa có DN/CN hoặc liên kết tài chính có thể xóa sau khi quản trị viên khác duyệt cuối. BL, chứng từ và lịch sử thay đổi được giữ nguyên.";
+
+changeApprovalText.vi.shippingAdminRequired="Xóa vận chuyển luôn cần quản trị viên khác duyệt cuối. Bước quản trị viên được tự thêm nếu các bước đã thiết lập chưa kết thúc bằng quản trị viên.";

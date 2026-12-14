@@ -24,7 +24,7 @@ export async function recentShippingParties(db:any,orgId:number,customerId:numbe
  const rows=await db.$queryRawUnsafe(`SELECT DISTINCT ON (p.id) p.id,p.name,p."nameKo",p."nameVi",p.country,p."businessNumber",j.data->(r.role||'Party') AS snapshot
  FROM "FreightJob" j CROSS JOIN (VALUES ('shipper'),('consignee'),('notify')) r(role)
  JOIN "Organization" p ON p.id::text=j.data->>(r.role||'Id')
- WHERE j."orgId"=$1 AND j."customerId"=$2 AND p."isActive" AND p.id<>$1 AND p.id<>$2
+ WHERE baro_shipping_active(j.id) AND j."orgId"=$1 AND j."customerId"=$2 AND p."isActive" AND p.id<>$1 AND p.id<>$2
  ORDER BY p.id,j."updatedAt" DESC,j.id DESC LIMIT 100`,orgId,customerId);
  return rows.map((row:any)=>({...dto({...row,...Object.fromEntries(['name','country','address','contactName','phone','email'].filter(key=>typeof row.snapshot?.[key]==='string').map(key=>[key,row.snapshot[key]]))}),recentShippingParty:true}));
 }

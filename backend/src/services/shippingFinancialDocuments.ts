@@ -50,7 +50,7 @@ export async function shippingFinancialDrafts(db:any,orgId:number,direction:stri
  const org=await db.organization.findUnique({where:{id:orgId},select:{type:true}});
  if(org?.type!=='SERVICE')return [];
  const rows=await db.$queryRawUnsafe(`SELECT c.id,c.version,c."jobId",j.number AS "jobNumber",b.number AS "billNumber",c.description,c."partyId",c."chargeDate",c."currencyCode",c.amount::text,c."entryLines",c.remark,p.name AS "partyName",p.code AS "partyCode",l."invoiceDraftId",d.content AS "nativeDraftContent",s.number::text AS "settlementNumber"
- FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON j.id=c."jobId" AND j."orgId"=c."orgId"
+ FROM "ShippingChargeDraft" c JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=c."jobId" AND j."orgId"=c."orgId"
  LEFT JOIN "Organization" p ON p.id=c."partyId" LEFT JOIN "ShippingChargeFinancialLink" l ON l."chargeId"=c.id AND l."orgId"=c."orgId"
  LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id AND s."orgId"=c."orgId"
  LEFT JOIN "FreightBill" b ON b.id=s."targetBillId" AND b."orgId"=c."orgId"

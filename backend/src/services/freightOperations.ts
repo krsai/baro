@@ -65,7 +65,7 @@ export async function freightOptions(db:any,orgId:number,actorId:number){
 }
 async function audit(tx:any,orgId:number,entity:string,row:any,before:any,actorId:number){await tx.$executeRawUnsafe(`INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,randomUUID(),orgId,entity,row.id,row.version,actorId,before?JSON.stringify(before):null,JSON.stringify(row));}
 async function get(tx:any,orgId:number,type:keyof typeof tables,id:string,lock=false){
- const rows=await tx.$queryRawUnsafe(`SELECT * FROM "${tables[type]}" WHERE id=$1 AND "orgId"=$2${lock?' FOR UPDATE':''}`,id,orgId);
+ const rows=await tx.$queryRawUnsafe(`SELECT * FROM "${tables[type]}" WHERE id=$1 AND "orgId"=$2${type==='jobs'?' AND baro_shipping_active(id)':''}${lock?' FOR UPDATE':''}`,id,orgId);
  if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];
 }
 async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,previous:any={},actorId?:number){
@@ -163,7 +163,7 @@ export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof 
   await freightActor(tx,orgId,actorId);const clientKey=key(input.clientKey),requestHash=hash({id:id||null,input});
   // Serialize retries before reading either the current row or the audit chain.
   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight:${orgId}:${type}:${clientKey}`);
-  if(!id){const previous=await tx.$queryRawUnsafe(`SELECT * FROM "${tables[type]}" WHERE "orgId"=$1 AND "clientKey"=$2`,orgId,clientKey);if(previous.length){if(previous[0].requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous[0];}}
+  if(!id){const previous=await tx.$queryRawUnsafe(`SELECT * FROM "${tables[type]}" WHERE "orgId"=$1 AND "clientKey"=$2`,orgId,clientKey);if(previous.length){if(type==='jobs'&&!(await tx.$queryRawUnsafe('SELECT baro_shipping_active($1) AS active',previous[0].id))[0].active)fail('SHIPPING_DELETED',409);if(previous[0].requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous[0];}}
   const before=id?await get(tx,orgId,type,id,true):null;
   if(before&&before.version!==input.version){
    const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=$2 AND "sourceId"=$3 AND version=$4',orgId,type,id,input.version+1);
@@ -197,15 +197,15 @@ export async function listFreight(db:any,orgId:number,actorId:number,type:keyof 
  const search=optional(input.search,160),offset=Number(input.offset||0);if(!Number.isSafeInteger(offset)||offset<0||offset>100000)fail('FREIGHT_INVALID_INPUT');
  const sort=input.sort||'createdAt',direction=input.sortDirection||'desc';if(!['createdAt','mode'].includes(sort)||!['asc','desc'].includes(direction)||sort==='mode'&&type!=='jobs')fail('FREIGHT_INVALID_INPUT');
  const source=input.source||'',status=input.status==='DRAFT'?'ACCEPTED':input.status||'';if(!['','CUSTOMER','FORWARDER'].includes(source)||!['','PENDING','ACCEPTED','REJECTED','DRAFT','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED'].includes(status)||(source||status)&&type!=='jobs')fail('FREIGHT_INVALID_INPUT');
- const filter=type==='jobs'?` AND ($4='' OR CASE WHEN q."receiptStatus" IN ('PENDING','REJECTED') THEN q."receiptStatus" WHEN q."receiptStatus"='ACCEPTED' AND q.status='DRAFT' THEN 'ACCEPTED' ELSE q.status END=$4) AND ($5='' OR CASE WHEN q."requestCreatedByOrgId" IS NOT NULL AND q."requestCreatedByOrgId"<>q."orgId" THEN 'CUSTOMER' ELSE 'FORWARDER' END=$5)`:'';
+ const filter=type==='jobs'?` AND baro_shipping_active(q.id) AND ($4='' OR CASE WHEN q."receiptStatus" IN ('PENDING','REJECTED') THEN q."receiptStatus" WHEN q."receiptStatus"='ACCEPTED' AND q.status='DRAFT' THEN 'ACCEPTED' ELSE q.status END=$4) AND ($5='' OR CASE WHEN q."requestCreatedByOrgId" IS NOT NULL AND q."requestCreatedByOrgId"<>q."orgId" THEN 'CUSTOMER' ELSE 'FORWARDER' END=$5)`:'';
  const order=sort==='mode'?"CASE WHEN q.service='EXPRESS' THEN 'EXPRESS' WHEN q.mode='SEA' THEN COALESCE(q.data->>'shipmentType','SEA') ELSE q.mode END":'q."createdAt"';
  const result=await db.$queryRawUnsafe(`SELECT q.*,${type==='jobs'?'(SELECT m.number FROM "FreightMaster" m WHERE m.id=q."masterId" AND m."orgId"=q."orgId") AS "masterNumber",':''}count(*) OVER()::integer AS "totalCount" FROM "${tables[type]}" q WHERE "orgId"=$1 AND ($2='' OR concat_ws(' ',number,data->>'origin',data->>'destination',data->'customer'->>'name',data->>'actualRequesterName',data->>'actualRequesterPhone'${type==='jobs'?',"houseNumber"':''}) ILIKE '%'||replace(replace(replace($2,'\\','\\\\'),'%','\\%'),'_','\\_')||'%') ${filter} ORDER BY ${order} ${direction.toUpperCase()},q."createdAt" DESC,q.id LIMIT 50 OFFSET $3`,orgId,search,offset,...(type==='jobs'?[status,source]:[]));
  return {rows:result.map(({totalCount,...row}:any)=>row),total:result[0]?.totalCount||0,offset};
 }
 export async function freightDetail(db:any,orgId:number,actorId:number,type:keyof typeof tables,id:string){
  await freightActor(db,orgId,actorId);if(!tables[type])fail('FREIGHT_NOT_FOUND',404);const row=await get(db,orgId,type,id);
- const jobs=type==='masters'?await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE "orgId"=$1 AND "masterId"=$2 ORDER BY "createdAt",id',orgId,id):[];
- const packages=type==='jobs'?await db.$queryRawUnsafe('SELECT * FROM "FreightPackage" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY label,id',orgId,id):type==='dispatches'?await db.$queryRawUnsafe('SELECT p.*,j.number AS "jobNumber",j."houseNumber",j.data AS "jobData" FROM "FreightPackage" p JOIN "FreightJob" j ON j.id=p."jobId" AND j."orgId"=p."orgId" WHERE p."orgId"=$1 AND p."dispatchId"=$2 ORDER BY j.number,p.label',orgId,id):[];
+ const jobs=type==='masters'?await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND "orgId"=$1 AND "masterId"=$2 ORDER BY "createdAt",id',orgId,id):[];
+ const packages=type==='jobs'?await db.$queryRawUnsafe('SELECT * FROM "FreightPackage" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY label,id',orgId,id):type==='dispatches'?await db.$queryRawUnsafe('SELECT p.*,j.number AS "jobNumber",j."houseNumber",j.data AS "jobData" FROM "FreightPackage" p JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=p."jobId" AND j."orgId"=p."orgId" WHERE p."orgId"=$1 AND p."dispatchId"=$2 ORDER BY j.number,p.label',orgId,id):[];
  const documents=type==='masters'?[]:await db.$queryRawUnsafe(`SELECT id,kind,number,"sourceVersion","createdAt" FROM "FreightDocument" WHERE "orgId"=$1 AND "${type==='jobs'?'jobId':'dispatchId'}"=$2 ORDER BY "createdAt" DESC`,orgId,id);
  const history=await db.$queryRawUnsafe('SELECT a.version,a."createdAt",e.name AS actor FROM "FreightAudit" a JOIN "Employee" e ON e.id=a."actorId" AND e."orgId"=a."orgId" WHERE a."orgId"=$1 AND a.entity=$2 AND a."sourceId"=$3 ORDER BY version DESC',orgId,type,id);
  const master=row.masterId?await get(db,orgId,'masters',row.masterId):null;

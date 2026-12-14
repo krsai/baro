@@ -7,9 +7,9 @@ import {changeApprovalError,changeApprovalText} from '../frontend/src/constants/
 test('notice reasons use verified facts, keep unknown causes explicit and preserve detailed guidance',()=>{
  for(const language of ['ko','en','vi']){
   const fallback={ko:'저장하지 못했습니다.',en:'Could not save.',vi:'Không thể lưu.'}[language];
-  const error={status:409,code:'SHIPPING_DELETE_BLOCKED',details:{shippingDeletionIssue:{version:1,reasons:[{kind:'BL',count:2},{kind:'PROGRESS_HISTORY'}]}}};
+  const error={status:409,code:'SHIPPING_DELETE_BLOCKED',details:{shippingDeletionIssue:{version:1,reasons:[{kind:'DN',count:2},{kind:'CN',count:1}]}}};
   const result=shippingDeletionReason(error,language);
-  assert.ok(result.includes('(2)'));assert.ok(result.includes('BL'));assert.equal(changeApprovalError(error,changeApprovalText[language]),result);
+  assert.ok(result.includes('(2)'));assert.ok(result.includes('DN'));assert.ok(result.includes('CN'));assert.equal(changeApprovalError(error,changeApprovalText[language]),result);
   assert.notEqual(explainNotice({status:403},fallback,language),fallback);
   const unknown=explainNotice(new Error('UNMAPPED_FAILURE'),fallback,language);assert.notEqual(unknown,fallback);
   assert.ok(!unknown.includes('UNMAPPED_FAILURE'));assert.ok(!unknown.includes('403'));

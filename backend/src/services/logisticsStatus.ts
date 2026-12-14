@@ -16,7 +16,7 @@ export async function logisticsStatusReport(db:any,orgId:number,actorId:number,i
     FROM "FreightJobMaster" l JOIN "FreightBill" b ON b.id=l."masterBillId" AND b."orgId"=l."orgId"
     WHERE l."orgId"=j."orgId" AND l."jobId"=j.id AND l."deletedAt" IS NULL AND b."deletedAt" IS NULL AND b.kind='MASTER') AS schedules,
    COALESCE(data,'{}'::jsonb)||COALESCE(data->'workDetails','{}'::jsonb) AS work
-  FROM "FreightJob" j WHERE j."orgId"=$1 AND j."receiptStatus"='ACCEPTED' AND j.status<>'CANCELLED'
+  FROM "FreightJob" j WHERE baro_shipping_active(j.id) AND j."orgId"=$1 AND j."receiptStatus"='ACCEPTED' AND j.status<>'CANCELLED'
  ), filtered AS (
   SELECT *,CASE WHEN schedules IS NOT NULL THEN (SELECT min(NULLIF(s->>'eta','')) FROM jsonb_array_elements(schedules) s) ELSE NULLIF(work->>'eta','') END AS "sortDate"
   FROM scoped WHERE ($2 OR status<>'DELIVERED') AND ($3=0 OR "customerId"=$3)

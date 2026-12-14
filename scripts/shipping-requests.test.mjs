@@ -120,7 +120,7 @@ test('one owner job from submission through receipt; actual Prisma types, privac
   const history=await db.$queryRawUnsafe('SELECT * FROM "ShippingRequestEvent" WHERE "jobId"=$1 ORDER BY version',sent.id);
   assert.equal(history[0].actorOrgId,customerOrg);assert.equal(history[2].actorOrgId,forwarder);
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "ShippingRequestEvent" WHERE id=$1',history[0].id),/SHIPPING_HISTORY_IMMUTABLE/);
-  await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',sent.id),/SHIPPING_DELETE_BLOCKED/);
+  await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',sent.id),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
   await assert.rejects(readShippingRequest(db,customerOrg,s.people.junior.id,'unknown'),/SHIPPING_NOT_FOUND/);
   await assert.rejects(readShippingRequest(db,forwarder,employee,sent.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   const routes=new Map();let policy={MANUFACTURER:{ADMIN:[]}},context={organization:{id:customerOrg,type:'MANUFACTURER'},employee:{orgRole:'ADMIN'}};
@@ -172,6 +172,9 @@ test('shipping migration preserves pre-existing transport rows, document snapsho
   // Historical seed predates the common allocator; keep its original JOB label.
   const historicalDb={employee:f.db.employee,$transaction:(run,options)=>f.db.$transaction(tx=>run({...tx,$queryRawUnsafe:(sql,...args)=>sql.includes('baro_allocate_document_number')?Promise.resolve([{number:'JOB-000001'}]):tx.$queryRawUnsafe(sql,...args)}),options)};
   const job=await saveFreight(historicalDb,org,actor,'jobs',{clientKey:randomUUID(),mode:'AIR',service:'GENERAL',houseStatus:'NONE',customerId:s.vendor.id,status:'DRAFT',data:{origin:'HAN',destination:'ICN',remark:'Existing internal note'}});jobId=job.id;
+  // Current read services exclude deletion tombstones; the historical schema
+  // predates that helper. Supply only this read predicate for the seed phase.
+  await f.pg.exec('CREATE OR REPLACE FUNCTION baro_shipping_active(text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$');
   const source=await freightDetail(f.db,org,actor,'jobs',job.id);
   await issueFreightDocument(f.db,org,actor,'jobs',job.id,{kind:'AN',clientKey:randomUUID(),version:source.version,revision:source.revision});
   previous=await Promise.all(['FreightJob','FreightDocument','FreightAudit','BankLedgerEntry','ExpenseRequest','Invoice','TransportExchange'].map(table=>f.db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb) rows FROM "${table}" t`)));

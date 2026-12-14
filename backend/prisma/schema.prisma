@@ -4314,3 +4314,15 @@ model FreightJobPartyReference {
  @@id([jobId,role])
  @@index([entityId])
 }
+
+// Immutable approved shipment deletion; source rows and operational FKs stay intact.
+model ShippingJobDeletion {
+ jobId String @id
+ orgId Int
+ requestOrgId Int
+ requestId String @unique
+ sourceVersion Int
+ deletedByEmployeeId Int
+ deletedAt DateTime @default(now())
+ billSnapshots Json @default("[]")
+}

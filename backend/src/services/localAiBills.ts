@@ -11,7 +11,7 @@ export function validateBillExtraction(value:any){
 }
 async function scope(db:any,orgId:number,actorId:number,jobId:string){
  await freightForwarder(db,orgId,actorId);
- const [job]=await db.$queryRawUnsafe('SELECT id,status,"receiptStatus" FROM "FreightJob" WHERE id=$1 AND "orgId"=$2',jobId,orgId);
+ const [job]=await db.$queryRawUnsafe('SELECT id,status,"receiptStatus" FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2',jobId,orgId);
  if(!job)fail('FREIGHT_NOT_FOUND',404);
  if(job.status==='CANCELLED'||job.receiptStatus!=='ACCEPTED')fail('SHIPPING_NOT_ACCEPTED',409);
 }
@@ -39,8 +39,8 @@ export async function retryBillAnalysis(db:any,orgId:number,actorId:number,jobId
  return {ok:true};
 }
 export async function claimBillAnalysis(db:any,orgId:number){
- await db.$executeRawUnsafe(`UPDATE "LocalAiBillImport" SET status='FAILED',"errorCode"='BL_ANALYSIS_FAILED',"leaseToken"=NULL,"leaseUntil"=NULL WHERE "orgId"=$1 AND status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP AND attempts>=3`,orgId);
- const [row]=await db.$queryRawUnsafe(`WITH candidate AS (SELECT q.id FROM "LocalAiBillImport" q JOIN "FreightJob" j ON j.id=q."jobId" AND j."orgId"=q."orgId" WHERE q."orgId"=$1 AND j.status<>'CANCELLED' AND j."receiptStatus"='ACCEPTED' AND q.attempts<3 AND (q.status='PENDING' OR (q.status='PROCESSING' AND q."leaseUntil"<CURRENT_TIMESTAMP)) ORDER BY q."createdAt",q.id FOR UPDATE OF q SKIP LOCKED LIMIT 1) UPDATE "LocalAiBillImport" q SET status='PROCESSING',attempts=attempts+1,"leaseToken"=$2,"leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes' FROM candidate c WHERE q.id=c.id RETURNING q.*`,orgId,randomUUID());
+ await db.$executeRawUnsafe(`UPDATE "LocalAiBillImport" SET status='FAILED',"errorCode"='BL_ANALYSIS_FAILED',"leaseToken"=NULL,"leaseUntil"=NULL WHERE "orgId"=$1 AND baro_shipping_active("jobId") AND status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP AND attempts>=3`,orgId);
+ const [row]=await db.$queryRawUnsafe(`WITH candidate AS (SELECT q.id FROM "LocalAiBillImport" q JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=q."jobId" AND j."orgId"=q."orgId" WHERE q."orgId"=$1 AND j.status<>'CANCELLED' AND j."receiptStatus"='ACCEPTED' AND q.attempts<3 AND (q.status='PENDING' OR (q.status='PROCESSING' AND q."leaseUntil"<CURRENT_TIMESTAMP)) ORDER BY q."createdAt",q.id FOR UPDATE OF q SKIP LOCKED LIMIT 1) UPDATE "LocalAiBillImport" q SET status='PROCESSING',attempts=attempts+1,"leaseToken"=$2,"leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes' FROM candidate c WHERE q.id=c.id RETURNING q.*`,orgId,randomUUID());
  return row?{...row,id:'bill:'+row.id,type:'BILL_IMPORT'}:null;
 }
 export async function completeBillAnalysis(db:any,id:string,input:any){

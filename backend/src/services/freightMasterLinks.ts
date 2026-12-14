@@ -15,13 +15,13 @@ export async function linkedJobBills(db:any,orgId:number,jobId:string){
 export async function searchJobMasters(db:any,orgId:number,actorId:number,jobId:string,query:any){
  await freightForwarder(db,orgId,actorId);
  if(typeof query!=='string'||query.length>160)fail('FREIGHT_INVALID_INPUT');
- const rows=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2',jobId,orgId);
+ const rows=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2',jobId,orgId);
  if(!rows.length)fail('FREIGHT_NOT_FOUND',404);
  const row=rows[0],pattern='%'+query.trim().replace(/[\\%_]/g,'\\$&')+'%';
  const masters=await db.$queryRawUnsafe(`SELECT b.id,b."jobId",b.number,b.issuer,b.data,b.version,
   EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$2 AND l."orgId"=$1 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL) AS linked,
   (SELECT count(*)::int FROM "FreightJobMaster" l WHERE l."masterBillId"=b.id AND l."orgId"=$1 AND l."deletedAt" IS NULL) AS "linkedJobCount"
-  FROM "FreightBill" b JOIN "FreightJob" j ON j.id=b."jobId" AND j."orgId"=b."orgId"
+  FROM "FreightBill" b JOIN "FreightJob" j ON (baro_shipping_active(j.id) OR EXISTS(SELECT 1 FROM "FreightJobMaster" active_link WHERE active_link."jobId"=$2 AND active_link."orgId"=$1 AND active_link."masterBillId"=b.id AND active_link."deletedAt" IS NULL)) AND j.id=b."jobId" AND j."orgId"=b."orgId"
   WHERE b."orgId"=$1 AND b.kind='MASTER' AND b."deletedAt" IS NULL AND j.mode=$3 AND j.service=$4 AND (b.number ILIKE $5 OR b.issuer ILIKE $5)
   ORDER BY b."updatedAt" DESC,b.id LIMIT 201`,orgId,jobId,row.mode,row.service,pattern);
  return {rows:masters.slice(0,200),hasMore:masters.length>200};
@@ -33,7 +33,7 @@ export async function changeJobMasterLink(db:any,orgId:number,actorId:number,job
  const requestHash=createHash('sha256').update(JSON.stringify({jobId,masterId,version:input.version,remove})).digest('hex');
  return retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);
-  const jobs=await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId);
+  const jobs=await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId);
   if(!jobs.length)fail('FREIGHT_NOT_FOUND',404);const row=jobs[0];
   if(row.receiptStatus!=='ACCEPTED'||row.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
   const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'master-links\' AND "sourceId"=$2 AND "after"->>\'jobId\'=$3 AND "after"->>\'requestId\'=$4',orgId,`${jobId}:${masterId}`,jobId,input.requestId);
@@ -41,7 +41,7 @@ export async function changeJobMasterLink(db:any,orgId:number,actorId:number,job
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
   const masters=await tx.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE id=$1 AND "orgId"=$2 AND kind=\'MASTER\' AND "deletedAt" IS NULL FOR SHARE',masterId,orgId);
   if(!masters.length)fail('FREIGHT_MASTER_SCOPE');
-  const source=(await tx.$queryRawUnsafe('SELECT mode,service FROM "FreightJob" WHERE id=$1 AND "orgId"=$2',masters[0].jobId,orgId))[0];if(!source||source.mode!==row.mode||source.service!==row.service)fail('FREIGHT_MASTER_MODE');
+  const source=(await tx.$queryRawUnsafe('SELECT mode,service FROM "FreightJob" WHERE (baro_shipping_active(id) OR $3::boolean) AND id=$1 AND "orgId"=$2',masters[0].jobId,orgId,remove))[0];if(!source||source.mode!==row.mode||source.service!==row.service)fail('FREIGHT_MASTER_MODE');
   const links=await tx.$queryRawUnsafe('SELECT * FROM "FreightJobMaster" WHERE "jobId"=$1 AND "orgId"=$2 AND "masterBillId"=$3 FOR UPDATE',jobId,orgId,masterId),link=links[0];
   if(remove&&!link||remove&&link.deletedAt)fail('FREIGHT_NOT_FOUND',404);
   if(!remove&&link&&!link.deletedAt)return row;

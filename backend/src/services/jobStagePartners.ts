@@ -5,7 +5,7 @@ const taskId=(jobId:string,stage:string)=>jobId+':service:'+stage;
 
 export async function jobStagePartnerIds(db:any,orgId:number,jobId:string){
  const rows=await db.freightTransportTask.findMany({where:{orgId,jobId,id:{startsWith:jobId+':service:'},partnerId:{not:null}},select:{id:true,partnerId:true},orderBy:{id:'asc'}});
- const job=(await db.$queryRawUnsafe('SELECT data->\'ownStagePartners\' AS own FROM "FreightJob" WHERE id=$1 AND "orgId"=$2',jobId,orgId))[0];
+ const job=(await db.$queryRawUnsafe('SELECT data->\'ownStagePartners\' AS own FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2',jobId,orgId))[0];
  const result:Record<string,number[]>={};
  for(const stage of partnerStages){const base=taskId(jobId,stage),ids=rows.filter((row:any)=>row.id===base||row.id.startsWith(base+':partner:')).map((row:any)=>row.partnerId);if(job?.own?.[stage]===true)ids.push(orgId);if(ids.length)result[stage]=[...new Set<number>(ids)];}
  return result;

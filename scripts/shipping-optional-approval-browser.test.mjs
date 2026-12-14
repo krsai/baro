@@ -4,7 +4,7 @@ import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 import {approvalSettingsText} from '../frontend/src/constants/approvalSettings.js';
 import {approvalBandText} from '../frontend/src/constants/approvalBands.js';
-import {approvalDefaultsText} from '../frontend/src/constants/approvalDefaults.js';
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 const fixture='frontend/shipping-optional-approval-test.html',port=43507;
 assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Page from'/src/pages/App/ApprovalSettings.jsx';createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['/approval-settings?menu=SHIPPING']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Page,{systemDefaults:new URLSearchParams(location.search).has('system')}))));</script>`);
@@ -37,9 +37,9 @@ try{
   await editor.locator('[data-inventory-stage]').getByRole('button',{name:approvalBandText[lang].remove,exact:true}).click();
   assert.equal(await save.isEnabled(),true,'removing final approver allows saving an empty line');
   const notice=editor.locator('[data-approval-no-line]'),drafter=editor.locator('[data-approval-drafter-fields]');
-  assert.equal(await notice.textContent(),approvalDefaultsText[lang].noApproval);
+  assert.equal(await notice.textContent(),changeApprovalText[lang].shippingAdminRequired);
   const position=await notice.evaluate(node=>{const fields=node.parentElement.querySelector('[data-approval-drafter-fields]');return Boolean(fields.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING);});
-  assert.equal(position,true,'no-approval label follows drafter');
+  assert.equal(position,true,'mandatory administrator notice follows drafter');
   if(width===1440){const n=await notice.boundingBox(),d=await drafter.boundingBox();assert.ok(n.x>d.x+d.width);}
   await save.click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
   assert.equal(writes.length,1);assert.deepEqual(writes[0].changes[0].settings.stages,[]);

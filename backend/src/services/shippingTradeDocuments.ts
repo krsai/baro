@@ -57,7 +57,7 @@ export async function saveShippingTradeDocument(db:any,orgId:number,actorId:numb
  const requestHash=digest(JSON.stringify({version:input.version,kind:input.kind,tradeDocument}));
  return retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight-document:${orgId}:${input.clientKey}`);
-  const row=(await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId))[0];if(!row)fail('FREIGHT_NOT_FOUND',404);
+  const row=(await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId))[0];if(!row)fail('FREIGHT_NOT_FOUND',404);
   if(row.receiptStatus!=='ACCEPTED'||row.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,input.clientKey))[0];
   if(previous){if(previous.jobId!==jobId||previous.snapshot.requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous;}
