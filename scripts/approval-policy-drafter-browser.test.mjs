@@ -7,6 +7,7 @@ import {chromium} from 'playwright-core';
 import {approvalBandText} from '../frontend/src/constants/approvalBands.js';
 import {approvalSettingsText} from '../frontend/src/constants/approvalSettings.js';
 import {workTimeText} from '../frontend/src/constants/workTime.js';
+import {approvalDefaultsText} from '../frontend/src/constants/approvalDefaults.js';
 const require=createRequire(import.meta.url),{build}=require('../frontend/node_modules/esbuild');
 const mocks={
  AuthContext:`export const useAuth=()=>({activeOrgId:1,isAuthenticated:true,accessProfile:{entryType:'ORG',orgId:1,orgType:'MANUFACTURER',orgRole:'ADMIN'},activeProfile:{entryType:'ORG',orgId:1,orgType:'MANUFACTURER',orgRole:'ADMIN'}});`,
@@ -44,6 +45,7 @@ try{
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  const variants=[];
  for(const menu of ['INVOICE','INVENTORY','MATERIAL','WORK_TIME','SHIPPING']){
+  if(process.argv.includes('--material-only')&&menu!=='MATERIAL')continue;
   if(process.argv.includes('--shipping-only')&&menu!=='SHIPPING')continue;
   if(process.argv.includes('--invoice-only')&&menu!=='INVOICE')continue;
   if(process.argv.includes('--work-time-only')&&menu!=='WORK_TIME')continue;
@@ -84,6 +86,23 @@ try{
    await save.click();await page.waitForFunction(()=>window.writes.length===2&&[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
    const update=await page.evaluate(()=>window.writes[1].changes);assert.equal(update.length,1);assert.equal(update[0].operation,'UPDATE');assert.deepEqual(update[0].settings.drafterScope,{role:'ADMIN',gradeId:11,gradeMatch:'MINIMUM'});
    assert.equal(await scopes.nth(2).getByRole('combobox',{name:t.drafterRole,exact:true}).locator('..').locator('input').inputValue(),'ALL','editing registration/update never changes deletion policy');
+  }
+  if(menu==='MATERIAL'){
+   assert.equal(await page.locator('[data-testid="approval-save-reason"]').count(),0);
+   await page.getByRole('combobox').first().click();await page.getByRole('option',{name:workTimeText[lang].title,exact:true}).click();
+   await page.locator('[data-approval-drafter-fields]').first().waitFor();
+   await page.getByRole('combobox').first().click();await page.getByRole('option',{name:approvalDefaultsText[lang].material,exact:true}).click();
+   const stage=page.locator('[data-inventory-stage="0"]');await stage.waitFor();
+   await stage.getByRole('button',{name:t.remove,exact:true}).click();
+   assert.equal(await save.isEnabled(),true,'an empty material approval line can be saved');
+   await save.click();await page.waitForFunction(()=>window.writes.length===2);
+   assert.deepEqual(await page.evaluate(()=>window.writes[1].changes[0].settings.stages),[]);
+   await page.getByRole('button',{name:workTimeText[lang].add,exact:true}).click();
+   await stage.getByRole('combobox').first().click();await page.locator('[role="option"][data-value="ADMIN"]').press('Enter');
+   await stage.getByRole('combobox').nth(1).click();await page.locator('[role="option"][data-value="10"]').press('Enter');
+   assert.equal(await save.isEnabled(),true,'a valid edit after save and menu switches enables saving');
+   await save.click();await page.waitForFunction(()=>window.writes.length===3);
+   assert.equal((await page.evaluate(()=>window.writes[2].changes[0].settings.stages)).at(-1).role,'ADMIN');
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
   assert.deepEqual(errors,[]);await page.close();

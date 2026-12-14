@@ -34,7 +34,6 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
      const roles=change.menu==='WORK_TIME'?['ADMIN','OPERATOR','ACCOUNTANT','WORKER']:['ADMIN','OPERATOR','ACCOUNTANT'];
      const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,previous?.value||{},roles);input={...input,...drafterFields};
      if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||change.menu==='WORK_TIME'&&(!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!roles.includes(r))))throw createHttpError(400,'INVALID_APPROVAL_RULE');
-     if(change.menu==='MATERIAL'&&(!input.stages?.length||input.stages.at(-1)?.role!=='ADMIN'))throw createHttpError(400,'MATERIAL_ADMIN_APPROVAL_REQUIRED');
      const rules=await validateApprovalRules(tx,orgId,[{id:'default',name:'Default',drafterRole:'ALL',stages:input.stages}],{key:change.menu,menuPath:null,hasAmount:false,enabled:true});
      value={version:2,...drafterFields,...(change.menu==='WORK_TIME'?{proxyRoles:input.proxyRoles}:{}),stages:rules[0]!.stages};
     }else value=change.menu==='BANK_LEDGER'&&change.operation==='CREATE'?await validateLedgerRegistration(tx,orgId,input):await validateApprovalSettings(tx,orgId,input);

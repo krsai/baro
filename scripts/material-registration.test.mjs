@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 const {registerInventoryVariantRoutes}=require('../backend/dist/services/inventoryVariants');
 const {registerMaterialRegistrationRoutes}=require('../backend/dist/services/materialRegistration');
 const {saveApprovalActionBatch,approvalActionSettings}=require('../backend/dist/services/approvalActions');
-test('material requests remain unselectable until ordered administrator approval; resolve duplicates before creating records',async()=>{
+test('material policies support ordered approvals and immediate drafter registration with retry receipts',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,admin=s.people.admin.id,actor=s.people.junior.id;
   const unit=await db.expenseUnit.create({data:{code:'REG',nameEn:'Each',nameKo:'Each',nameVi:'Each'}});
@@ -22,7 +22,6 @@ test('material requests remain unselectable until ordered administrator approval
   registerMaterialRegistrationRoutes(app,db,async req=>({orgId:req.org??org,actorId:req.actor??actor}));
   const call=async(method,path,req={})=>{let value;await routes.get(method+path)({query:{},params:{},...req},{json(v){value=v;}});return value;};
   const config=await approvalActionSettings(db,org,'MATERIAL','CREATE');assert.equal(config.value.stages.at(-1).role,'ADMIN');
-  await assert.rejects(saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:0,drafterRoles:['OPERATOR'],stages:[]}}]),/MATERIAL_ADMIN_APPROVAL_REQUIRED/);
   const preview=await call('get','/material-items/registration-preview');assert.equal(preview.policy.revision,0);
   const options=await call('get','/material-items/variant-options',{query:{baseId:base.id}});
   const input={clientKey:randomUUID(),baseId:base.id,masterId:options.master.id,ownerId:org,typeText:'50',approvalRevision:0,approvalSelection:{step1EmployeeId:admin}};
@@ -56,7 +55,17 @@ test('material requests remain unselectable until ordered administrator approval
   await assert.rejects(decision(multi.id,{revision:2,action:'APPROVE'}),/ACTIVE_EMPLOYEE_REQUIRED/);
   await db.employee.update({where:{id:admin},data:{status:'ACTIVE'}});
   assert.equal((await decision(multi.id,{revision:2,action:'APPROVE'})).status,'APPROVED');
-  const migration=readFileSync('backend/prisma/migrations/20261121030000_material_registration_approval/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
+  await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:1,drafterRoles:['ACCOUNTANT'],stages:[]}}]);
+  const directPreview=await call('get','/material-items/registration-preview');assert.deepEqual(directPreview.stages,[]);assert.equal(directPreview.complete,true);
+  const directInput={...input,clientKey:randomUUID(),typeText:'70',approvalRevision:2,approvalSelection:{}};
+  const direct=await call('post','/material-items/variants',{body:directInput});assert.equal(direct.status,'APPROVED');assert.equal(direct.pending,false);assert.ok(direct.variantId);
+  assert.deepEqual(await call('post','/material-items/variants',{body:directInput}),direct);
+  assert.equal((await db.$queryRaw`SELECT * FROM "MaterialRegistrationStep" WHERE "requestId"=${direct.id}`).length,0);
+  await assert.rejects(call('post','/material-items/variants',{body:{...directInput,typeText:'71'}}),/VARIANT_CHANGED/);
+  await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:2,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null}]}}]);
+  const nonAdmin=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'80',approvalRevision:3,approvalSelection:{step1EmployeeId:s.people.senior.id}}});
+  assert.equal((await decision(nonAdmin.id,{revision:1,action:'APPROVE'},s.people.senior.id)).status,'APPROVED');
+  const migration=readFileSync('backend/prisma/migrations/20261214020000_material_optional_approval/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
  }finally{await f.close();}
 });
 test('nearby sizes are suggestions without merging identities',()=>{

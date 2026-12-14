@@ -17,7 +17,6 @@ export async function saveMaterialRegistrationPolicy(tx:any,orgId:number,actorId
  if(input?.revision!==current.revision)fail('APPROVAL_SETTINGS_CHANGED');
  const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,current,['ADMIN','OPERATOR','ACCOUNTANT']);input={...input,...drafterFields};
  if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!['ADMIN','OPERATOR','ACCOUNTANT'].includes(r)))fail('INVALID_APPROVAL_RULE',400);
- if(!Array.isArray(input.stages)||!input.stages.length||input.stages.at(-1)?.role!=='ADMIN')fail('MATERIAL_ADMIN_APPROVAL_REQUIRED',400);
  const rules=await validateApprovalRules(tx,orgId,[{id:'material',name:'Material',drafterRole:'ALL',stages:input.stages}],{key:'MATERIAL',menuPath:'/inventory/materials',hasAmount:false,enabled:true});
  const value={version:2,revision:current.revision+1,...drafterFields,stages:rules[0]!.stages};
  await tx.systemSetting.create({data:{key:key(orgId)+':REV:'+value.revision,value:{before:current,after:value,actorId},updatedByEmployeeId:actorId}});
@@ -36,7 +35,6 @@ async function preview(tx:any,scope:any,selection:any={}){
   if(person)used.push(person.id);
   stages.push({...stage,key:name,candidates:people,employeeId:person?.id||null,name:person?.name});
  }
- if(!stages.length||stages.at(-1)?.role!=='ADMIN')fail('MATERIAL_ADMIN_APPROVAL_REQUIRED');
  return {policy,drafter,stages,complete:stages.every(s=>s.employeeId)};
 }
 async function candidate(tx:any,scope:any,input:any){
@@ -82,6 +80,11 @@ export function registerMaterialRegistrationRoutes(app:any,db:any,access:any){
    const data=await candidate(tx,scope,body);
    await tx.$executeRaw`INSERT INTO "MaterialRegistrationRequest" (id,"orgId","baseId","drafterId","requestHash",payload,policy) VALUES (${id},${scope.orgId},${data.baseId},${scope.actorId},${hash},${JSON.stringify(data)}::jsonb,${JSON.stringify(resolved.policy)}::jsonb)`;
    for(const [position,stage] of resolved.stages.entries())await tx.$executeRaw`INSERT INTO "MaterialRegistrationStep" ("requestId","orgId",position,"employeeId",stage) VALUES (${id},${scope.orgId},${position},${stage.employeeId},${JSON.stringify(stage)}::jsonb)`;
+   if(!resolved.stages.length){
+    const variantId=String((await approveMaterialCandidate(tx,scope,data,id)).id);
+    await tx.$executeRaw`UPDATE "MaterialRegistrationRequest" SET status='APPROVED',"resultVariantId"=${variantId},revision=revision+1 WHERE id=${id}`;
+    return {id,pending:false,status:'APPROVED',variantId};
+   }
    return {id,pending:true,status:'PENDING'};
   },{isolationLevel:'Serializable'});res.json(result);
  });
@@ -111,7 +114,6 @@ export function registerMaterialRegistrationRoutes(app:any,db:any,access:any){
    if(body.action==='REJECT'&&!String(body.reason||'').trim())fail('CHANGE_REASON_REQUIRED',400);
    let resultId:string|null=null;
    if(body.action!=='REJECT'&&!next){
-    if(!await tx.employee.findFirst({where:{id:scope.actorId,orgId:scope.orgId,status:'ACTIVE',orgRole:'ADMIN'}}))fail('MATERIAL_ADMIN_APPROVAL_REQUIRED',403);
     if(body.action==='EXISTING'){
      await candidate(tx,scope,r.payload);
      const [variant]=await tx.$queryRaw`SELECT id,revision FROM "InventoryVariant" WHERE id=${String(body.variantId||'')} AND "orgId"=${scope.orgId} AND "baseId"=${r.baseId} AND managed`;
