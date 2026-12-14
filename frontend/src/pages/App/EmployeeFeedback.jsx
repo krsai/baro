@@ -32,6 +32,7 @@ function EmployeeFeedbackBody(){
  const {activeOrgId}=useAuth(),{languageCode}=useLanguage(),{showNotification}=useAppActions(),dialogs=usePageDialogs();
  const t={...(employeeFeedbackText[languageCode]||employeeFeedbackText.en),...(feedbackAutomationText[languageCode]||feedbackAutomationText.en)};
  const [category,setCategory]=useState('rules'),[data,setData]=useState(null),[draft,setDraft]=useState(null),[baseline,setBaseline]=useState(null),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(false),[saving,setSaving]=useState(false),[retry,setRetry]=useState(0),[result,setResult]=useState(null),[simulating,setSimulating]=useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
  const [sample,setSample]=useState({workDate:dayjs().format('YYYY-MM-DD'),submittedAt:'',evidenceState:'UNKNOWN',matchingCount:1,excludedDay:false});
  const orgRef=useRef(activeOrgId),lock=useRef(false),transition=useRef(null);orgRef.current=activeOrgId;
  useEffect(()=>{orgRef.current=activeOrgId;return ()=>{orgRef.current=null;};},[activeOrgId]);
@@ -41,9 +42,9 @@ function EmployeeFeedbackBody(){
   setData(null);setDraft(null);setBaseline(null);setResult(null);lock.current=false;transition.current=null;setSaving(false);setSimulating(false);
  },[activeOrgId]);
  useEffect(()=>{
-  const abort=new AbortController();setLoading(true);setLoadError(false);
-  if(!activeOrgId){setLoading(false);setLoadError(true);return ()=>abort.abort();}
-  requestJSON('/employee-feedback'+buildQueryString({orgId:activeOrgId}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(value=>{if(!abort.signal.aborted)setData(value);}).catch((noticeFailure)=>{if(!abort.signal.aborted)setLoadError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  const abort=new AbortController();setLoading(true);(setNoticeLoadErrorCause(null), setLoadError(false));
+  if(!activeOrgId){setLoading(false);(setNoticeLoadErrorCause(null), setLoadError(true));return ()=>abort.abort();}
+  requestJSON('/employee-feedback'+buildQueryString({orgId:activeOrgId}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(value=>{if(!abort.signal.aborted)setData(value);}).catch((noticeFailure)=>{if(!abort.signal.aborted)(setNoticeLoadErrorCause(noticeFailure), setLoadError(true));}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return ()=>abort.abort();
  },[activeOrgId,retry]);
  const switchTo=async(nextCategory,row=null)=>{
@@ -96,11 +97,11 @@ function EmployeeFeedbackBody(){
  const people=data?.employees||[],factories=data?.factories||[],personName=id=>people.find(person=>person.id===id)?.name||String(id||'');
  const options=(key,keys)=> <TextField select fullWidth size="small" label={t[key]} value={values?.[key]||''} disabled={busy||final} onChange={event=>field(key,event.target.value)}>{keys.map(item=><MenuItem key={item} value={item}>{t[item]||item}</MenuItem>)}</TextField>;
  return <AppPageContainer header={<PageSectionHeader title={t.title} titleComponent="h1" context={<Chip label={data?.automation?.enabled?t.on:t.off} size="small"/>} actions={<PageActions><Button disabled={busy||dirty} onClick={()=>setRetry(value=>value+1)}>{t.refresh}</Button><Button disabled={!data||busy||loadError} onClick={toggleCompany}>{t.companySwitch}</Button>{category!=='sent'&&<><Button disabled={!data||busy||loadError} onClick={start}>{t.new}</Button><Button variant="contained" disabled={!draft||!dirty||busy||final||loadError} onClick={()=>save()}>{t.save}</Button></>}</PageActions>}/> }>
-  <QueryFeedback error={loadError} onRetry={()=>setRetry(value=>value+1)}/>
+  <QueryFeedback errorCause={noticeLoadErrorCause} error={loadError} onRetry={()=>setRetry(value=>value+1)}/>
   <Tabs value={category} onChange={(_event,value)=>switchTo(value)} variant="scrollable" scrollButtons="auto"><Tab value="rules" label={t.rules}/><Tab value="sent" label={t.sent}/><Tab value="drafts" label={t.drafts}/></Tabs>
   {category==='sent'?<EmployeeFeedbackInbox adminView embedded/>:<>
   <Typography variant="caption" color="text.secondary">{t.recent}</Typography>
-  <ListDetailLayout listWidth="minmax(0,0.85fr)" detailWidth="minmax(0,1.5fr)" list={<DialogRecordList rows={rows} columns={[{key:'name',label:t.name,value:row=>row.definition?.name||row.content?.subject},{key:'employee',label:t.employee,value:row=>personName(row.employeeId)},{key:'kind',label:t.kind,value:row=>t[row.definition?.kind||row.content?.kind]},...(category==='rules'?[{key:'run',label:t.runStatus,value:row=>t[row.lastError]||(row.definition?.automaticDelivery?t.ready:t.off)}]:[])]} selectedKey={draft?.id} onPreview={()=>{}} onSelect={row=>switchTo(category,row)} disabled={busy} loading={loading} error={loadError} loaded={Boolean(data)} onRetry={()=>setRetry(value=>value+1)} languageCode={languageCode}/>}
+  <ListDetailLayout listWidth="minmax(0,0.85fr)" detailWidth="minmax(0,1.5fr)" list={<DialogRecordList errorCause={noticeLoadErrorCause} rows={rows} columns={[{key:'name',label:t.name,value:row=>row.definition?.name||row.content?.subject},{key:'employee',label:t.employee,value:row=>personName(row.employeeId)},{key:'kind',label:t.kind,value:row=>t[row.definition?.kind||row.content?.kind]},...(category==='rules'?[{key:'run',label:t.runStatus,value:row=>t[row.lastError]||(row.definition?.automaticDelivery?t.ready:t.off)}]:[])]} selectedKey={draft?.id} onPreview={()=>{}} onSelect={row=>switchTo(category,row)} disabled={busy} loading={loading} error={loadError} loaded={Boolean(data)} onRetry={()=>setRetry(value=>value+1)} languageCode={languageCode}/>}
    detail={draft?<Paper variant="outlined" sx={{p:2,minWidth:0}}><Stack spacing={2}>
     {final&&<Chip label={t[draft.state]}/>}
     <SearchableSelect label={t.employee} options={people} getOptionDisabled={person=>person.status!==undefined&&person.status!=='ACTIVE'} value={people.find(person=>person.id===draft.employeeId)||null} getOptionLabel={person=>`${person.employeeNo||''} ${person.name}`} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={busy||final} onChange={(_event,value)=>change('employeeId',value?.id||null)} textFieldProps={{size:'small',required:true}}/>

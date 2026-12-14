@@ -47,13 +47,14 @@ function Board({orgId}){
  const {navigateToPath}=useAppActions(),{active}=useRequestScopeContext();
  const [search,setSearch]=useState(''),[customerId,setCustomerId]=useState(''),[includeCompleted,setIncludeCompleted]=useState(false),[offset,setOffset]=useState(0),[reload,setReload]=useState(0);
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(false);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const requestId=useRef(0),lastAttempt=useRef(0),refresh=useCallback(()=>setReload(v=>v+1),[]);
  useShippingRefresh({orgId,onRefresh:refresh});
  useEffect(()=>{
-  if(!active||!orgId)return;const id=++requestId.current;let alive=true;setLoading(true);setError(false);
+  if(!active||!orgId)return;const id=++requestId.current;let alive=true;setLoading(true);(setNoticeErrorCause(null), setError(false));
   const timer=setTimeout(()=>{lastAttempt.current=Date.now();return requestJSON('/logistics-status-reports'+buildQueryString({orgId,search,customerId,includeCompleted,offset}),{skipCache:true})
    .then(value=>{if(alive&&id===requestId.current){if(offset>0&&offset>=value.total){setOffset(Math.max(0,Math.floor((value.total-1)/50)*50));return;}setData(value);}})
-   .catch((noticeFailure)=>{if(alive&&id===requestId.current)setError(true);})
+   .catch((noticeFailure)=>{if(alive&&id===requestId.current)(setNoticeErrorCause(noticeFailure), setError(true));})
    .finally(()=>{if(alive&&id===requestId.current)setLoading(false);});},180);
   return()=>{alive=false;clearTimeout(timer);};
  },[active,orgId,search,customerId,includeCompleted,offset,reload]);
@@ -64,7 +65,7 @@ function Board({orgId}){
   <PageContentStack>
    <SearchPanel search={<SearchInput value={search} onChange={event=>{setSearch(event.target.value);setOffset(0);}} placeholder={t.search}/>}
     filters={<><CompletionFilter include={includeCompleted} onChange={value=>{setIncludeCompleted(value);setOffset(0);}}/><TextField select size="small" label={t.customer} value={customerId} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true}}} onChange={event=>{setCustomerId(event.target.value);setOffset(0);}}><MenuItem value="">{t.all}</MenuItem>{(data?.customers||[]).map(customer=><MenuItem key={customer.id} value={String(customer.id)}>{label(customer,languageCode)}</MenuItem>)}</TextField></>} onReset={reset}/>
-   {error&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}
+   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}
    {loading&&<LinearProgress aria-label={t.refresh}/>}
    {!loading&&!error&&data?.rows.length===0&&<Paper variant="outlined" sx={{p:4,textAlign:'center'}}><Typography>{t.empty}</Typography></Paper>}
    <RecordInteractionScope>

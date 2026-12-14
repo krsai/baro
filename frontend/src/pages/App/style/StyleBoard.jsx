@@ -219,18 +219,19 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
   const [orderHistory, setOrderHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
+ const [noticeHistoryErrorCause,setNoticeHistoryErrorCause]=useState(null);
   useEffect(() => { setHistoryStyle(null); }, [activeOrgId]);
   useEffect(() => {
     if (!historyStyle) return undefined;
     const controller = new AbortController();
     setOrderHistory([]);
-    setHistoryError(false);
+    (setNoticeHistoryErrorCause(null), setHistoryError(false));
     setHistoryLoading(true);
     requestJSON(isBrand ? `/brand-sewing/orders${buildQueryString({orgId: activeOrgId})}` : `/styles/${encodeURIComponent(historyStyle.id)}/order-history${buildQueryString({
       orgId: activeOrgId, ownerOrgId: toOrgId(historyStyle.ownerOrgId),
     })}`, { signal: controller.signal, skipCache: true, skipGlobalLoading: true })
       .then(data => { if (!controller.signal.aborted) setOrderHistory(isBrand ? data.filter(order => order.items?.some(item => item.linkVerified && item.productId === historyStyle.id)).map(order => ({...order, quantity: order.items.filter(item => item.linkVerified && item.productId === historyStyle.id).reduce((sum,item) => sum + Number(item.totalQuantity || 0), 0)})) : Array.isArray(data) ? data : []); })
-      .catch(() => { if (!controller.signal.aborted) setHistoryError(true); })
+      .catch((noticeFailure) => { if (!controller.signal.aborted) (setNoticeHistoryErrorCause(noticeFailure), setHistoryError(true)); })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => controller.abort();
   }, [historyStyle, activeOrgId, isBrand]);
@@ -239,6 +240,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
   const [styles, setStyles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
   const [isAtSyncRunning, setAtSyncRunning] = useState(false);
   const [isAtResetRunning, setAtResetRunning] = useState(false);
   const [atSyncStatus, setAtSyncStatus] = useState(null);
@@ -258,7 +260,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
     notifyOnError = true,
   } = {}) => {
     setLoading(true);
-    setLoadError(false);
+    (setNoticeLoadErrorCause(null), setLoadError(false));
     try {
       const items = isBrand
         ? (await requestJSON('/brand-sewing/styles' + buildQueryString({orgId: activeOrgId}), {skipCache: true})).map(product => ({...product, ownerOrgId: activeOrgId, ...product.fields, styleCode: product.fields.code, customer: accessProfile?.orgName || accessProfile?.organizationName || '', canDelete: false}))
@@ -268,7 +270,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
       return items;
     } catch (error) {
       if (!mountedRef.current || currentOrgRef.current !== activeOrgId || error?.status === 499) return [];
-      setLoadError(true);
+      (setNoticeLoadErrorCause(error), setLoadError(true));
       if (notifyOnError) {
         showNotification(
           explainUserNotice(error, error?.message ||
@@ -662,7 +664,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
         />
       )}
     >
-      {loadError && <AppNotice severity="error" action={<Button onClick={()=>refreshStyles({forceRefresh:true})}>{languageCode === 'ko' ? '\uB2E4\uC2DC \uC870\uD68C' : languageCode === 'vi' ? 'T\u1EA3i l\u1EA1i' : 'Reload'}</Button>}>{getUiMessage('styleBoard.fetchError', '', languageCode)}</AppNotice>}
+      {loadError && <AppNotice cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>refreshStyles({forceRefresh:true})}>{languageCode === 'ko' ? '\uB2E4\uC2DC \uC870\uD68C' : languageCode === 'vi' ? 'T\u1EA3i l\u1EA1i' : 'Reload'}</Button>}>{getUiMessage('styleBoard.fetchError', '', languageCode)}</AppNotice>}
       <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden', borderRadius: 2 }}>
         <TableContainer>
           <Table data-table-kind="records"
@@ -801,7 +803,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
           <Box sx={{ mb: 2 }}>{historyStyle?.name} · {historyStyle?.styleCode}</Box>
           {historyLoading || historyError ? (
             <Box role={historyError ? 'alert' : 'status'} sx={{ color: historyError ? 'error.main' : 'text.secondary' }}>
-              {getUiMessage(historyError ? 'styleBoard.orderHistoryError' : 'styleBoard.orderHistoryLoading', '', languageCode)}
+              {explainUserNotice(noticeHistoryErrorCause, getUiMessage(historyError ? 'styleBoard.orderHistoryError' : 'styleBoard.orderHistoryLoading', '', languageCode), languageCode, {requireReason:true})}
             </Box>
           ) : (
             <TableContainer>

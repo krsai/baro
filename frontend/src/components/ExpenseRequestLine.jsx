@@ -41,6 +41,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
   const addLabel=languageCode==='ko'?'\uD56D\uBAA9 \uCD94\uAC00':languageCode==='vi'?'Th\u00EAm tr\u01B0\u1EDDng':'Add fields';
   const [options, setOptions] = useState({ orderId: null, styles: [], plans: [] });
   const [optionsLoading, setOptionsLoading] = useState(false), [optionsError, setOptionsError] = useState(false), [reload, setReload] = useState(0);
+ const [noticeOptionsErrorCause,setNoticeOptionsErrorCause]=useState(null);
   const configuredCode=codes.find(row => row.id === line.transactionCodeId) || null;
   const code = expenseCodeForLine(line,configuredCode);
   const referenceDisabled=key=>!line.productionLinked&&inputMode(configuredCode,key)==='HIDDEN';
@@ -69,7 +70,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
   const plans = useMemo(() => options.orderId === line.workOrderId ? options.plans.filter(plan => plan.styleId === line.styleId && plan.processIds?.includes(line.styleProcessId)) : [], [options, line.workOrderId, line.styleId, line.styleProcessId]);
   useEffect(() => {
     let alive = true;
-    setOptions({ orderId: null, styles: [], plans: [] }); setOptionsError(false);
+    setOptions({ orderId: null, styles: [], plans: [] }); (setNoticeOptionsErrorCause(null), setOptionsError(false));
     if (line.productionLinked && line.preservedReferences) {
       setOptions({orderId:line.workOrderId,styles:[line.preservedReferences.style],plans:[line.preservedReferences.plan]});setOptionsLoading(false);
       return () => {alive=false;};
@@ -83,7 +84,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
         if(preserved&&!styles.some(style=>style.id===preserved.id))styles.push(preserved);
         setOptions({ ...data,styles,orderId: line.workOrderId });
       } })
-      .catch(() => { if (alive) setOptionsError(true); }).finally(() => { if (alive) setOptionsLoading(false); });
+      .catch((noticeFailure) => { if (alive) (setNoticeOptionsErrorCause(noticeFailure), setOptionsError(true)); }).finally(() => { if (alive) setOptionsLoading(false); });
     return () => { alive = false; };
   }, [line.workOrderId, orgId, reload,line.productionLinked,line.preservedReferences,code?.base?.styleInput]);
   useEffect(() => {
@@ -150,7 +151,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
           {materialEnabled?<MaterialItemPicker key={configuredCode?.baseId} selectVariants autoOpen={!line.materialItemSnapshot?.variantId||line.materialSelectionRequired} orgId={orgId} baseId={configuredCode?.baseId} value={line.materialItemId} snapshot={line.materialItemSnapshot} languageCode={languageCode} disabled={disabled} required={!line.itemId||line.materialItemWasRequired} onBusyChange={setMaterialsBusy} onChange={row=>{if(paidCorrectionOnly&&line.unitId&&row?.unitId!==line.unitId){showNotification((changeApprovalText[languageCode]||changeApprovalText.en).PAID_MATERIAL_UNIT_MISMATCH,'error');return;}onChange(line.key,materialLineSelection(line,row));}}/>:<CodeItemAttributeFields line={line} code={code} orgId={orgId} languageCode={languageCode} disabled={disabled||paidCorrectionOnly} onChange={onChange} onBusyChange={setAttributesBusy} validationAttempt={validationAttempt}/>}
           {detailKeys.filter(key=>key!=='reference').map(key => <NumericTextField numeric={['length','width','height'].includes(key)} {...field} key={key} disabled={disabled||paidCorrectionOnly||!code?.base?.requiredFields?.includes(key==='height'?'length':key)} required={requiredDetails.includes(key)} error={validationAttempt>0&&((requiredDetails.includes(key))&&!line.details[key]?.trim()||['length','width','height'].includes(key)&&Boolean(line.details[key])&&(!/^\d{1,12}(\.\d{1,4})?$/.test(line.details[key])||Number(line.details[key])<=0))} inputProps={['length','width','height'].includes(key)?{inputMode:'decimal',pattern:'[0-9]{1,12}([.][0-9]{1,4})?'}:undefined} type={key === 'transportDate' ? 'date' : 'text'} label={common[key]} value={line.details[key] || ''} slotProps={key === 'transportDate' ? { inputLabel: { shrink: true } } : {}} onChange={event => onChange(line.key, { details: { ...line.details, [key]: event.target.value } })} />)}
         </Box>
-        {optionsError && <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)} disabled={disabled}>{labels.retryLoad}</Button>}>{labels.loadError}</Alert>}
+        {optionsError && <Alert cause={noticeOptionsErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={() => setReload(value => value + 1)} disabled={disabled}>{labels.retryLoad}</Button>}>{labels.loadError}</Alert>}
         {isProcess && line.styleProcessId && !optionsLoading && !plans.length && <Alert severity="warning">{labels.noPlan}</Alert>}
         {isProcess && <Typography variant="caption" color="text.secondary">{labels.processInfo}</Typography>}
       </>}

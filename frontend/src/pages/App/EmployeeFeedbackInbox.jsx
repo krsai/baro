@@ -23,12 +23,13 @@ function FeedbackInboxBody({adminView=false,embedded=false}){
  const {activeOrgId}=useAuth(),{languageCode}=useLanguage(),{showNotification}=useAppActions();
  const t={...(employeeFeedbackText[languageCode]||employeeFeedbackText.en),...(feedbackAutomationText[languageCode]||feedbackAutomationText.en)};
  const [page,setPage]=useState(0),[data,setData]=useState(null),[selected,setSelected]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(false),[retry,setRetry]=useState(0),[reading,setReading]=useState(false);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const scope=useRef(activeOrgId),readLock=useRef(false);scope.current=activeOrgId;
  useEffect(()=>{scope.current=activeOrgId;return ()=>{scope.current=null;};},[activeOrgId]);
  useEffect(()=>{setPage(0);setData(null);setSelected(null);setReading(false);readLock.current=false;},[activeOrgId,adminView]);
  useEffect(()=>{
-  const abort=new AbortController();setLoading(true);setError(false);
-  requestJSON(`/employee-feedback/${adminView?'sent':'inbox'}`+buildQueryString({orgId:activeOrgId,page}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(result=>{if(!abort.signal.aborted){setData(result);setSelected(current=>result.rows.find(row=>row.id===current?.id)||null);}}).catch((noticeFailure)=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  const abort=new AbortController();setLoading(true);(setNoticeErrorCause(null), setError(false));
+  requestJSON(`/employee-feedback/${adminView?'sent':'inbox'}`+buildQueryString({orgId:activeOrgId,page}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(result=>{if(!abort.signal.aborted){setData(result);setSelected(current=>result.rows.find(row=>row.id===current?.id)||null);}}).catch((noticeFailure)=>{if(!abort.signal.aborted)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return ()=>abort.abort();
  },[activeOrgId,adminView,page,retry]);
  const read=async()=>{
@@ -42,9 +43,9 @@ function FeedbackInboxBody({adminView=false,embedded=false}){
  const refresh=<Button disabled={loading||reading} onClick={()=>setRetry(value=>value+1)}>{t.refresh}</Button>;
  const body=<Stack spacing={2}>
   {embedded&&refresh}
-  <QueryFeedback error={error} onRetry={()=>setRetry(value=>value+1)}/>
+  <QueryFeedback errorCause={noticeErrorCause} error={error} onRetry={()=>setRetry(value=>value+1)}/>
   <ListDetailLayout listWidth="minmax(0,1fr)" detailWidth="minmax(0,1fr)" list={<>
-   <DialogRecordList rows={data?.rows||[]} columns={[{key:'subject',label:t.subject,value:row=>row.subject},{key:'kind',label:t.kind,value:row=>t[row.kind]},...(adminView?[{key:'employee',label:t.employee,value:row=>row.employeeName}]:[]),{key:'read',label:t.read,value:row=>row.readAt?t.read:t.unread}]} selectedKey={selected?.id} onPreview={()=>{}} onSelect={setSelected} disabled={reading} loading={loading} error={error} loaded={Boolean(data)} onRetry={()=>setRetry(value=>value+1)} languageCode={languageCode}/>
+   <DialogRecordList errorCause={noticeErrorCause} rows={data?.rows||[]} columns={[{key:'subject',label:t.subject,value:row=>row.subject},{key:'kind',label:t.kind,value:row=>t[row.kind]},...(adminView?[{key:'employee',label:t.employee,value:row=>row.employeeName}]:[]),{key:'read',label:t.read,value:row=>row.readAt?t.read:t.unread}]} selectedKey={selected?.id} onPreview={()=>{}} onSelect={setSelected} disabled={reading} loading={loading} error={error} loaded={Boolean(data)} onRetry={()=>setRetry(value=>value+1)} languageCode={languageCode}/>
    <ListPagination languageCode={languageCode} previousDisabled={loading||reading||page===0} nextDisabled={loading||reading||error||!data?.hasMore} onPrevious={()=>{setSelected(null);setPage(value=>value-1);}} onNext={()=>{setSelected(null);setPage(value=>value+1);}}/>
   </>} detail={selected&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
    <Stack direction="row" spacing={1}><Chip label={t[selected.kind]}/><Chip label={selected.readAt?t.read:t.unread}/></Stack>

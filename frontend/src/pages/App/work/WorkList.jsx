@@ -277,9 +277,11 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
   const [logs, setLogs] = useState([]);
   const [loadError, setLoadError] = useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
   const [loading, setLoading] = useState(true);
   const [factories, setFactories] = useState([]);
   const [factoryError, setFactoryError] = useState(false);
+ const [noticeFactoryErrorCause,setNoticeFactoryErrorCause]=useState(null);
   const [loadingFactories, setLoadingFactories] = useState(false);
   const [selectedFactoryId, setSelectedFactoryId] = useState(() =>
     activeFactoryId ? String(activeFactoryId) : ''
@@ -328,7 +330,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
     const loadFactories = async () => {
       setLoadingFactories(true);
-      setFactoryError(false);
+      (setNoticeFactoryErrorCause(null), setFactoryError(false));
       try {
         const query = buildQueryString({ orgId: activeOrgId });
         const rows = await requestJSON(`/factories${query}`, {
@@ -353,7 +355,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           return '';
         });
       } catch (error) {
-        if (!cancelled) setFactoryError(true);
+        if (!cancelled) (setNoticeFactoryErrorCause(error), setFactoryError(true));
       } finally {
         if (!cancelled) {
           setLoadingFactories(false);
@@ -375,7 +377,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
     const load = async () => {
       setLoading(true);
-      setLoadError(false);
+      (setNoticeLoadErrorCause(null), setLoadError(false));
       try {
         const rows = await loadWorkLogs({
           orgId: activeOrgId,
@@ -394,7 +396,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
       } catch (_error) {
         if (!cancelled) {
           setLogs([]);
-          setLoadError(true);
+          (setNoticeLoadErrorCause(_error), setLoadError(true));
           showNotification(
             explainUserNotice(_error, resolveText(TEXT.fetchError, languageCode, '기록을 불러오지 못했습니다.'), languageCode),
             'error'
@@ -428,7 +430,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
   useWorkspaceRefreshOnEvent({orgId:activeOrgId,topics:['assignment-board'],isBlocked:loading||importing||Boolean(deletingId)||Boolean(quantityReviewDraft),onRefresh:async()=>{
     try{
       const rows=await loadWorkLogs({orgId:activeOrgId,factoryId:selectedFactoryIdNumber,dateFrom,dateTo,includeRecords:false,recordKind,skipGlobalLoading:true,forceRefresh:true,skipCache:true});
-      if(refreshQueryRef.current===refreshQueryKey){setLogs(Array.isArray(rows)?rows:[]);setLoadError(false);}
+      if(refreshQueryRef.current===refreshQueryKey){setLogs(Array.isArray(rows)?rows:[]);(setNoticeLoadErrorCause(null), setLoadError(false));}
     }catch(error){showNotification(explainUserNotice(error, resolveText(TEXT.fetchError,languageCode,'기록을 불러오지 못했습니다.'), languageCode),'error');throw error;}
   }});
   const filteredLogs = useMemo(() => {
@@ -724,7 +726,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
               {resolveText(TEXT.loading, languageCode, '기록을 불러오는 중입니다.')}
             </Typography>
           ) : loadError || factoryError || filteredLogs.length === 0 ? (
-            <><QueryFeedback error={loadError || factoryError} onRetry={() => setReloadNonce(value => value + 1)} />{!loadError && !factoryError && <Typography variant="body2">{resolveText(TEXT.empty, languageCode)}</Typography>}</>
+            <><QueryFeedback errorCause={noticeLoadErrorCause||noticeFactoryErrorCause} error={loadError || factoryError} onRetry={() => setReloadNonce(value => value + 1)} />{!loadError && !factoryError && <Typography variant="body2">{resolveText(TEXT.empty, languageCode)}</Typography>}</>
           ) : (
             <RecordInteractionScope as={Stack} spacing={1}>
               {filteredLogs.map((log) => (
@@ -838,7 +840,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                   state="loading"
                 />
               ) : loadError || factoryError || filteredLogs.length === 0 ? (
-                <TableStatusRow
+                <TableStatusRow errorCause={noticeLoadErrorCause||noticeFactoryErrorCause}
                   colSpan={7}
                   state={loadError || factoryError ? 'error' : 'empty'} onRetry={() => setReloadNonce(value => value + 1)}
                 />

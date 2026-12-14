@@ -44,6 +44,7 @@ const Login = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginCompany,setLoginCompany] = useState(() => readLoginCompany() || 'BARO');
   const [loginError,setLoginError] = useState(false);
+ const [noticeLoginErrorCause,setNoticeLoginErrorCause]=useState(null);
   const [isNavigatingAfterAuth, setIsNavigatingAfterAuth] = useState(false);
   const hasOAuthCallbackParams = useMemo(() => {
     const searchParams = new URLSearchParams(location.search || '');
@@ -131,11 +132,11 @@ const Login = () => {
   const handleGoogleLogin = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
-    setLoginError(false);
+    (setNoticeLoginErrorCause(null), setLoginError(false));
     try {
       await signInWithGoogle(loginCompany);
-    } catch {
-      setLoginError(true);
+    } catch (noticeFailure) {
+      (setNoticeLoginErrorCause(noticeFailure), setLoginError(true));
     } finally {
       setIsSubmitting(false);
     }
@@ -192,7 +193,7 @@ const Login = () => {
             {isLoginLocked ? loginCopy.loginLoading : loginCopy.loginWithGoogle}
           </Button>
           {!isSupabaseConfigured && <GlobalNotice severity="error">{loginCopy.supabaseRequired}</GlobalNotice>}
-          {loginError && <GlobalNotice severity="error">{loginCopy.loginError}</GlobalNotice>}
+          {loginError && <GlobalNotice cause={noticeLoginErrorCause} languageCode={languageCode} severity="error">{loginCopy.loginError}</GlobalNotice>}
           {isAuthenticated && accessError && <GlobalNotice severity="error" action={<Button onClick={handleRestartSession}>{loginCopy.restartSession}</Button>}>{loginCopy.authContextError}</GlobalNotice>}
           <p className="lineos-login-destination">{loginCopy.destination}</p>
           {isAuthenticated && requiresWorkspaceSelection && <Box sx={{mt:2}}><CompanyChooser languageCode={languageCode} managementOnly/></Box>}

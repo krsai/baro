@@ -1,3 +1,4 @@
+import {incompleteApprovalWarning} from '../utils/warningDetails.mjs';
 import {approvalPresentationText} from '../utils/approvalPresentation.mjs';
 import {approvalReviewText} from '../constants/approvalReview';
 import {approvalSourcePath} from '../utils/approvalSource.mjs';
@@ -45,6 +46,6 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   {preview?.policy?.autoApproved&&<Typography variant="body2">{(approvalVacancyText[languageCode]||approvalVacancyText.en).automatic}</Typography>}
   {preview&&!preview.policy?.autoApproved&&<ApprovalSection title={(approvalReviewText[languageCode]||approvalReviewText.en).line}><ApprovalStageFlow compact drafter={preview?.drafter} stages={preview?.stages?.filter(s=>!s.vacant)||[]} grades={grades} languageCode={languageCode} value={selection} disabled={busy||uncertain||loading} onChange={(stageKey,id)=>{setSelection(current=>({...current,[stageKey+'EmployeeId']:id}));key.current=crypto.randomUUID();submitted.current=null;}}/></ApprovalSection>}
 
-  {preview&&!preview.complete&&<Alert severity="warning">{t.required}</Alert>}
+  {preview&&!preview.complete&&<Alert severity="warning">{incompleteApprovalWarning(preview.stages,languageCode)}</Alert>}
  </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={()=>finish(null)}>{t.cancel}</Button><Button variant="contained" disabled={busy||loading||!uncertain&&(!preview?.complete||!!error||reasonRequired&&!reason.trim())} onClick={send}>{uncertain?t.retry:t.request}</Button></DialogActions></Dialog>;
 });

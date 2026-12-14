@@ -27,7 +27,7 @@ try{
   assert.equal(await page.getByRole('button',{name:'SYSTEM',exact:true}).count(),1);
   await dex.click();assert.equal(await dex.getAttribute('aria-pressed'),'true');assert.equal(await baro.getAttribute('aria-pressed'),'false');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  if(lang==='ko'){
+  if(process.argv.includes('--screenshots')&&lang==='ko'){
    await page.setViewportSize({width:1440,height:1000});
    await page.screenshot({path:path.join(process.env.TEMP||'/tmp','baro-company-login.png')});
    await page.setViewportSize({width:390,height:900});

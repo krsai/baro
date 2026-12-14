@@ -1,3 +1,4 @@
+import {shipmentInputWarning} from '../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../components/TableActions';
@@ -44,9 +45,9 @@ function ShipmentWorkspace({orgId,orderId,statusView}){
   if(lock.current||!data)return;
   if(data.policy?.excluded&&!pending.current){showNotification(t.excluded,'warning');return;}
   const entered=data.cells.filter(cell=>values[shipmentCellKey(cell)]!==undefined&&values[shipmentCellKey(cell)]!=='');
-  if(!date||entered.some(cell=>!/^\d+$/.test(values[shipmentCellKey(cell)])||!Number.isSafeInteger(Number(values[shipmentCellKey(cell)]))||Number(values[shipmentCellKey(cell)])>2147483647)){showNotification(t.invalid,'warning');return;}
+  const warning=shipmentInputWarning(date,entered.map(cell=>values[shipmentCellKey(cell)]),languageCode);if(warning){showNotification(warning,'warning');return;}
   const lines=entered.map(cell=>({itemId:cell.itemId,size:cell.size,gender:cell.gender,quantity:Number(values[shipmentCellKey(cell)])})).filter(line=>line.quantity>0);
-  if(!lines.length){showNotification(t.invalid,'warning');return;}
+  if(!lines.length)return;
   pending.current=pending.current||{clientKey:crypto.randomUUID(),shipmentDate:date,remark,lines};lock.current=true;setBusy(true);setError('');
   try{await requestJSON('/orders/'+orderId+'/shipments'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});if(live.current){pending.current=null;baselineDate.current=date;setValues({});setRemark('');setUncertain(false);changed();}}
   catch(e){if(live.current&&!failure(e))pending.current=null;}

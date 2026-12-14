@@ -230,8 +230,9 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
   const { languageCode } = useLanguage();
   const {activeOrgId}=useAuth();
   const [monthCalendar,setMonthCalendar]=useState(null),[calendarError,setCalendarError]=useState(false);
+ const [noticeCalendarErrorCause,setNoticeCalendarErrorCause]=useState(null);
   const calendarText=calendarPayrollText[languageCode]||calendarPayrollText.en;
-  useEffect(()=>{if(!open||!activeOrgId)return;let live=true;setMonthCalendar(null);setCalendarError(false);requestJSON('/salary-system/month-calendar'+buildQueryString({orgId:activeOrgId,month:currentMonthKey()}),{forceRefresh:true}).then(result=>{if(live)setMonthCalendar(result.calendars.find(row=>row.payType==='OUTPUT'));}).catch(()=>{if(live)setCalendarError(true);});return()=>{live=false;};},[open,activeOrgId]);
+  useEffect(()=>{if(!open||!activeOrgId)return;let live=true;setMonthCalendar(null);(setNoticeCalendarErrorCause(null), setCalendarError(false));requestJSON('/salary-system/month-calendar'+buildQueryString({orgId:activeOrgId,month:currentMonthKey()}),{forceRefresh:true}).then(result=>{if(live)setMonthCalendar(result.calendars.find(row=>row.payType==='OUTPUT'));}).catch((noticeFailure)=>{if(live)(setNoticeCalendarErrorCause(noticeFailure), setCalendarError(true));});return()=>{live=false;};},[open,activeOrgId]);
   const countryOptions = useMemo(
     () => getStaticOptionOptions('country', languageCode),
     [languageCode]
@@ -691,7 +692,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
                   onChange={handleInputChange}
                   inputProps={{ inputMode: 'numeric', pattern: '[0-9]*' }}
                   error={!!calendarError}
-                  helperText={calendarError?calendarText.error:undefined}
+                  helperText={calendarError?explainUserNotice(noticeCalendarErrorCause,calendarText.error,languageCode,{requireReason:true}):undefined}
                 />
                 {monthCalendar&&<Typography variant="caption">{currentMonthKey()} · {calendarText.scheduled}: {formatNumericValue(monthCalendar.scheduledWorkdays)} · {calendarText.hours}: {formatNumericValue(monthCalendar.scheduledHours)}</Typography>}
               </Grid>

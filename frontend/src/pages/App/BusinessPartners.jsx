@@ -76,6 +76,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
   const costLabels = TRANSACTION_TEXT[languageCode] || TRANSACTION_TEXT.ko;
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError,setHistoryError]=useState(false);
+ const [noticeHistoryErrorCause,setNoticeHistoryErrorCause]=useState(null);
   const historyGeneration=useRef(0);
   const loadGeneration=useRef(0);
   const loaded=useRef(false),inFlight=useRef(null),refreshPending=useRef(false),lastAttempt=useRef(0);
@@ -128,9 +129,9 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
   const serviceName = useCallback(item=>partnerIndustryLabel(item,languageCode),[languageCode]);
   const directoryRows=useMemo(()=>partners.filter(partner=>(!unified||!category||partner.classification?.roleIds?.includes(category))).map(partner=>({id:partner.id,source:partner,code:partner.code,name:resolveCustomerDisplayName(partner,languageCode),country:partner.country,contactName:partner.contactName,phone:partner.contactPhone,email:partner.email,registeredAt:partner.createdAt,isActive:partner.isActive,subtitle:classificationSummary(partner.classification,languageCode),searchText:[partner.name,partner.nameKo,partner.nameVi,partner.address].filter(Boolean).join(' ')})),[partners,languageCode,serviceName,unified,category,isService]);
   const openHistory = async (partner) => {
-    const generation=++historyGeneration.current;setSelected(partner); setHistory([]); setCosts([]); setHistoryError(false);setHistoryLoading(true);
+    const generation=++historyGeneration.current;setSelected(partner); setHistory([]); setCosts([]); (setNoticeHistoryErrorCause(null), setHistoryError(false));setHistoryLoading(true);
     try { const result = await requestJSON(`/business-partners/${partner.id}/history${buildQueryString({ orgId: activeOrgId })}`, { skipGlobalLoading: true }); if(generation!==historyGeneration.current||!mounted.current)return;setHistory(Array.isArray(result?.records) ? result.records : []); setCosts(Array.isArray(result?.costs) ? result.costs : []); }
-    catch { if(generation===historyGeneration.current&&mounted.current)setHistoryError(true); }
+    catch (noticeFailure) { if(generation===historyGeneration.current&&mounted.current)(setNoticeHistoryErrorCause(noticeFailure), setHistoryError(true)); }
     finally { if(generation===historyGeneration.current&&mounted.current)setHistoryLoading(false); }
   };
   return (
@@ -144,7 +145,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
         activeOrgId={activeOrgId}
         languageCode={languageCode}
         partner={editingPartner}
-        detailContent={editingPartner?.sourceKind==='CUSTOMER'?null:selected&&<Stack spacing={2}><Typography variant="h6">{labels.history}</Typography>{historyError?<Alert severity="error" action={<Button onClick={()=>openHistory(selected)}>{({ko:'다시 시도',en:'Retry',vi:'Thử lại'}[languageCode])}</Button>}>{labels.historyError}</Alert>:<Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'auto', gap: 3 }}>
+        detailContent={editingPartner?.sourceKind==='CUSTOMER'?null:selected&&<Stack spacing={2}><Typography variant="h6">{labels.history}</Typography>{historyError?<Alert cause={noticeHistoryErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>openHistory(selected)}>{({ko:'다시 시도',en:'Retry',vi:'Thử lại'}[languageCode])}</Button>}>{labels.historyError}</Alert>:<Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'auto', gap: 3 }}>
         <Box sx={{ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Typography variant="subtitle1" fontWeight={700} mb={1} sx={{ flexShrink: 0 }}>{labels.workHistory}</Typography><TableContainer component={Paper} variant="outlined" sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}><Table data-table-kind="summary" size="small"><TableHead><TableRow><TableCell>{labels.date}</TableCell><TableCell>{labels.style}</TableCell><TableCell>{labels.process}</TableCell><TableCell align="right">{labels.unitPrice}</TableCell><TableCell align="right">{labels.quantity}</TableCell><TableCell align="right">{labels.amount}</TableCell></TableRow></TableHead><TableBody>{historyLoading ? <TableRow><TableCell colSpan={6} align="center"><CircularProgress size={24} /></TableCell></TableRow> : null}{!historyLoading && history.length === 0 ? <TableStatusRow colSpan={6} languageCode={languageCode} state="empty"/> : null}{history.map((record) => <TableRow key={record.id}><TableCell>{record.workDate || '-'}</TableCell><TableCell>{record.styleCode || record.styleName || '-'}</TableCell><TableCell>{[record.processCode, record.processName].filter(Boolean).join(' · ') || '-'}</TableCell><TableCell align="right">{formatNumberWithCommas(record.unitPrice || 0)}</TableCell><TableCell align="right">{formatNumberWithCommas(record.quantity || 0)}</TableCell><TableCell align="right">{formatNumberWithCommas(record.amount || 0)}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
         </Box>

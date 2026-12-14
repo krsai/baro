@@ -1,3 +1,4 @@
+import {duplicateCodeWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {useLanguage} from '../../../context/LanguageContext';
@@ -713,6 +714,7 @@ const AttrBoard = ({
   externalLoading = false,
 }) => {
   const { showNotification } = useAppActions();
+  const {languageCode}=useLanguage();
   const [canManageProcesses, setCanManageProcesses] = useState(true);
   const [isProcessGuideOpen, setIsProcessGuideOpen] = useState(false);
   const [isProcessComposerOpen, setIsProcessComposerOpen] = useState(false);
@@ -972,7 +974,7 @@ const AttrBoard = ({
     >
       {hasDuplicateCodes ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          코드가 중복된 행이 있습니다. 코드명은 섹션 내에서 유일해야 합니다.
+          {duplicateCodeWarning(visibleSectionConfigs.flatMap(section=>[...(duplicateCodeMap[section.key]||EMPTY_CODE_SET)].map(code=>section.title+': '+code)),languageCode)}
         </Alert>
       ) : null}
       <PageContentStack  sx={{ flex: 1, minHeight: 0 }}>

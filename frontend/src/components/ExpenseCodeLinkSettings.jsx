@@ -32,30 +32,31 @@ export default function ExpenseCodeLinkSettings(){
  const {activeOrgId,activeOrgRole,activeProfile}=useAuth(),{languageCode}=useLanguage();
  const text=EXPENSE_CODE_LINK_TEXT[languageCode]||EXPENSE_CODE_LINK_TEXT.en,scope=useRef(activeOrgId);scope.current=activeOrgId;
  const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(false),[saved,setSaved]=useState(false),[reload,setReload]=useState(0);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const canEdit=activeOrgRole==='ADMIN';
  const [editingId,setEditingId]=useState(null);const editing=rows.find(row=>row.id===editingId);
  const fingerprint=row=>JSON.stringify(row.inputSettings);
  const update=settings=>setRows(previous=>previous.map(row=>row.id===editingId?{...row,inputSettings:settings,target:settings.processInput==='REQUIRED'?'PROCESS':settings.styleInput==='REQUIRED'?'STYLE':settings.orderInput==='REQUIRED'?'ORDER':'NONE'}:row));
- useEffect(()=>{let alive=true;setEditingId(null);setRows([]);setLoading(true);setSaving(false);setError(false);setSaved(false);
+ useEffect(()=>{let alive=true;setEditingId(null);setRows([]);setLoading(true);setSaving(false);(setNoticeErrorCause(null), setError(false));setSaved(false);
   requestJSON(`/app-settings/expense-code-links${buildQueryString({orgId:activeOrgId})}`,{skipCache:true})
    .then(data=>{if(alive)setRows(data.map(row=>({...row,inputSettings:requiredAccountingInputs(row.inputSettings),original:JSON.stringify(row.inputSettings)})));})
-   .catch((noticeFailure)=>{if(alive)setError(true);}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};
+   .catch((noticeFailure)=>{if(alive)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};
  },[activeOrgId,reload]);
- const save=async row=>{const orgId=activeOrgId;setSaving(true);setError(false);setSaved(false);
+ const save=async row=>{const orgId=activeOrgId;setSaving(true);(setNoticeErrorCause(null), setError(false));setSaved(false);
   try{const result=await requestJSON(`/app-settings/expense-code-links${buildQueryString({orgId})}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({baseId:row.id,target:row.target,inputSettings:row.inputSettings,policyAuditId:row.policyAuditId??null})});
    emitWorkspaceDataChanged({orgId,topics:['expense-settings'],source:'expense-code-link-policy'});
    if(scope.current===orgId){setRows(previous=>previous.map(item=>item.id===row.id?{...item,policyAuditId:result?.auditId??item.policyAuditId,original:JSON.stringify(row.inputSettings)}:item));setSaved(true);setEditingId(null);}
-  }catch (noticeFailure){if(scope.current===orgId)setError(true);}finally{if(scope.current===orgId)setSaving(false);}
+  }catch (noticeFailure){if(scope.current===orgId)(setNoticeErrorCause(noticeFailure), setError(true));}finally{if(scope.current===orgId)setSaving(false);}
  };
  return <Paper variant="outlined" sx={{p:'var(--ui-panel-padding, 16px)',width:'100%',minWidth:0}}><Stack spacing={2} sx={{minWidth:0}}>
   <Typography variant="h6">{text.title}</Typography>
-  {error&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{text.retry}</Button>}>{text.error}</Alert>}
+  {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{text.retry}</Button>}>{text.error}</Alert>}
   {saved&&<ActionNotice severity="success">{text.saved}</ActionNotice>}
   <TableContainer><Table data-table-kind="summary" size="small" sx={{minWidth:550}}><TableHead><TableRow>{[text.code,text.name,text.target,getRowActionsLabel(languageCode)].map((label,i)=><TableCell key={i}>{label}</TableCell>)}</TableRow></TableHead><TableBody>
    {rows.map(row=><TableRow key={row.id}><TableCell>{row.code}</TableCell><TableCell>{serviceName(row,languageCode)}</TableCell><TableCell>
     {text[row.target==='NONE'?'none':row.target.toLowerCase()]}
     </TableCell><TableActionsCell showOpen={false}><Button disabled={saving} onClick={()=>setEditingId(row.id)}>{text.target}</Button></TableActionsCell></TableRow>)}
-   {!rows.length&&<TableStatusRow colSpan={4} languageCode={languageCode} loading={loading} error={error} onRetry={()=>setReload(v=>v+1)}/>}
+   {!rows.length&&<TableStatusRow errorCause={noticeErrorCause} colSpan={4} languageCode={languageCode} loading={loading} error={error} onRetry={()=>setReload(v=>v+1)}/>}
   </TableBody></Table></TableContainer>
  <Dialog open={Boolean(editing)} onClose={()=>!saving&&setEditingId(null)} fullWidth maxWidth="sm"><DialogTitle>{dialogTitle('inputSettings',languageCode)}: {editing?.code} · {serviceName(editing,languageCode)}</DialogTitle><DialogContent>{editing&&<AccountingInputSettings productionEnabled={activeProfile?.orgType!=='SERVICE'} value={editing.inputSettings} onChange={update} languageCode={languageCode} disabled={!canEdit||saving}/>}</DialogContent><DialogActions><Button onClick={()=>setEditingId(null)}>{languageCode==='ko'?'닫기':languageCode==='vi'?'Đóng':'Close'}</Button>{canEdit&&<Button disabled={saving||!editing||editing.original===fingerprint(editing)} onClick={()=>save(editing)}>{text.save}</Button>}</DialogActions></Dialog>
  </Stack></Paper>;

@@ -1,3 +1,4 @@
+import {approvalOrderWarning} from '../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
 import {approvalDefaultsText} from '../../constants/approvalDefaults';
 import {inventoryApprovalText} from '../../constants/inventoryApproval';
@@ -101,7 +102,7 @@ function ApprovalOperationSettings({entry,menu,operation,disabled,onChange,onRel
  return <Stack component="section" aria-label={actions[operation]} data-approval-operation={operation} spacing={2} sx={{minWidth:0}}>
   <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography component="h2" variant="h6">{actions[operation]}</Typography>{sourceControl}</Stack>{sourceError&&<Alert severity="error">{sourceError}</Alert>}
   {(entry?.error||editorError)&&<Alert severity="error" action={<Button onClick={onReload}>{t.title}</Button>}>{entry?.error||editorError}</Alert>}
-  {form&&approvalBandOrderErrors(form.rules).size>0&&<Alert severity="warning">{band.orderError}</Alert>}
+  {form&&approvalBandOrderErrors(form.rules).size>0&&<Alert severity="warning">{approvalOrderWarning(form.rules,languageCode)}</Alert>}
   {form&&<ApprovalRuleEditor allowGradeRange ref={editor} rules={form.rules} drafterScope={form.drafterScope} onScopeChange={(drafterScope,rules)=>onChange({drafterScope,rules})} settings={{...data.settings,limits:form.limits}} grades={data.grades} onChange={rules=>onChange({rules})} disabled={locked} languageCode={languageCode} headerActions={<Button startIcon={<Add/>} disabled={locked} sx={{whiteSpace:'nowrap'}} onClick={()=>{if(editor.current?.addCondition()===false)setEditorError(messages.error);}}>{band.addCondition}</Button>}/>}
   {data&&!data.canEdit&&<Alert severity="info">{t.readonly}</Alert>}
  </Stack>;

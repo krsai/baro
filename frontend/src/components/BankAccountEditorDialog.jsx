@@ -1,3 +1,4 @@
+import {bankAccountWarning} from '../utils/warningDetails.mjs';
 import Dialog from './AppDialog';
 import {Checkbox,FormControlLabel} from '@mui/material';
 import {accountingCompactText} from '../constants/accountingCompact';
@@ -17,7 +18,7 @@ export default function BankAccountEditorDialog({open,title,value,onChange,onSav
  const change=patch=>{setInvalid(false);onChange({...value,...patch});};
  const submit=()=>{if(!validBankAccountDraft(value,currencyKey)){setInvalid(true);return;}onSave(value);};
  return <Dialog open={open} onClose={busy?undefined:onClose} scroll="paper" fullWidth maxWidth="sm"><DialogTitle>{title}</DialogTitle>
-  {(error||invalid)&&<Alert severity="error" sx={{mx:3,mb:1}} action={errorAction}>{error||t.required}</Alert>}
+  {(error||invalid)&&<Alert severity="error" sx={{mx:3,mb:1}} action={errorAction}>{error||bankAccountWarning(value,{currencyKey,labels,accountName:t.name,language:languageCode})}</Alert>}
   <DialogContent dividers><Stack spacing={2}>
    {allowCash&&<TextField select label={t.kind} value={value?.accountKind||'BANK'} disabled={locked} onChange={e=>change({accountKind:e.target.value})}>{['BANK','CASH'].map(kind=><MenuItem key={kind} value={kind}>{t[kind]}</MenuItem>)}</TextField>}
    {showName&&<TextField name="accountName" label={t.name} required={value?.accountKind==='CASH'} value={value?.displayName||''} disabled={locked} inputProps={{maxLength:160}} onChange={e=>change({displayName:e.target.value})}/>}

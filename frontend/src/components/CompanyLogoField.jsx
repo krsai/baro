@@ -10,12 +10,13 @@ export const companyLogoText={
 export default function CompanyLogoField({value='',onChange,disabled,languageCode,onBusyChange,uploadDeferred=false}){
  const t=companyLogoText[languageCode]||companyLogoText.en,input=useRef(null),live=useRef(true);
  const [error,setError]=useState(false),[reading,setReading]=useState(false);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  useEffect(()=>{live.current=true;return()=>{live.current=false;onBusyChange?.(false);};},[onBusyChange]);
  const choose=async event=>{
   const file=event.target.files?.[0];event.target.value='';if(!file||disabled||reading)return;
-  if(!['image/png','image/jpeg'].includes(file.type)||!file.size||file.size>200000){setError(true);return;}
-  setReading(true);onBusyChange?.(true);setError(false);
-  try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});if(live.current)onChange(data);}catch (noticeFailure){if(live.current)setError(true);}
+  if(!['image/png','image/jpeg'].includes(file.type)||!file.size||file.size>200000){(setNoticeErrorCause(null), setError(true));return;}
+  setReading(true);onBusyChange?.(true);(setNoticeErrorCause(null), setError(false));
+  try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});if(live.current)onChange(data);}catch (noticeFailure){if(live.current)(setNoticeErrorCause(noticeFailure), setError(true));}
   finally{if(live.current){setReading(false);onBusyChange?.(false);}}
  };
  if(uploadDeferred)return <Stack spacing={1} data-company-logo data-upload-deferred>
@@ -27,6 +28,6 @@ export default function CompanyLogoField({value='',onChange,disabled,languageCod
   <Typography variant="subtitle2">{t.title}</Typography>
   {value&&<Box component="img" src={value} alt={t.title} sx={{maxWidth:'100%',width:240,height:80,objectFit:'contain',alignSelf:'flex-start'}}/>}
   <Stack direction="row" spacing={1}><input ref={input} hidden type="file" accept="image/png,image/jpeg" onChange={choose}/><Button variant="outlined" disabled={disabled||reading} onClick={()=>input.current.click()}>{t.choose}</Button>{value&&<Button disabled={disabled||reading} onClick={()=>onChange('')}>{t.remove}</Button>}</Stack>
-  {error&&<AppNotice severity="error">{t.invalid}</AppNotice>}
+  {error&&<AppNotice cause={noticeErrorCause} languageCode={languageCode} severity="error">{t.invalid}</AppNotice>}
  </Stack>;
 }

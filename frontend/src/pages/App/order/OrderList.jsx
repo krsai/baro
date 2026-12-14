@@ -1,3 +1,4 @@
+import {localWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
@@ -3479,11 +3480,7 @@ const OrderList = () => {
 
       {!loadingParties && (buyerOptions.length === 0 || sellerOptions.length === 0) && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          {getUiMessage(
-            'orderDetail.noPartners',
-            'No linked order partners. Register the customer relationship first.',
-            languageCode
-          )}
+          {localWarning('parties',languageCode)} {[buyerOptions.length===0?localWarning('buyer',languageCode):'',sellerOptions.length===0?localWarning('seller',languageCode):''].filter(Boolean).join(' / ')}
         </Alert>
       )}
 

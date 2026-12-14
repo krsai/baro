@@ -18,12 +18,13 @@ import {useAppActions} from '../context/AppContext';
 export default function ManagementTargetSettings({orgId,languageCode='en',kind,onSaved,disabled=false,initialSearch='',embedded=false,open:embeddedOpen=false,onStateChange }){
  const t=managementTargetText[languageCode]||managementTargetText.en,payroll=['PAYABLE','EVIDENCE'].includes(kind),dialogs=usePageDialogs(),{showNotification}=useAppActions();
  const [open,setOpen]=useState(false),[q,setQ]=useState(embedded?initialSearch:''),[search,setSearch]=useState(embedded?initialSearch:''),[pages,setPages]=useState([0,0]),[lists,setLists]=useState([{rows:[]},{rows:[]}]),[changes,setChanges]=useState({}),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0),[uncertain,setUncertain]=useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
  const isOpen=embedded?embeddedOpen:open;
  const request=useRef(null),locked=busy||uncertain,dirty=Object.keys(changes).length>0;
  useEffect(()=>{if(q.trim()===search)return;const timer=setTimeout(()=>{setSearch(q.trim());setPages([0,0]);},250);return()=>clearTimeout(timer);},[q,search]);
  useEffect(()=>{
-  if(!isOpen||!orgId)return;let live=true;setLoading(true);setLoadError(false);
-  Promise.all([false,true].map((group,i)=>requestJSON('/management-targets/'+kind+buildQueryString({orgId,excluded:group,q:search,page:pages[i]||0}),{forceRefresh:true,skipCache:true}))).then(result=>{if(live)setLists(result);}).catch((noticeFailure)=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});
+  if(!isOpen||!orgId)return;let live=true;setLoading(true);(setNoticeLoadErrorCause(null), setLoadError(false));
+  Promise.all([false,true].map((group,i)=>requestJSON('/management-targets/'+kind+buildQueryString({orgId,excluded:group,q:search,page:pages[i]||0}),{forceRefresh:true,skipCache:true}))).then(result=>{if(live)setLists(result);}).catch((noticeFailure)=>{if(live)(setNoticeLoadErrorCause(noticeFailure), setLoadError(true));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[isOpen,orgId,kind,search,pages,reload]);
  useEffect(()=>{onStateChange?.({dirty,locked});},[dirty,locked,onStateChange]);
@@ -64,7 +65,7 @@ export default function ManagementTargetSettings({orgId,languageCode='en',kind,o
    <DialogContent><Stack spacing={2}>
 
     {error&&<Alert severity="error">{uncertain?t.uncertain:errorMessage}</Alert>}
-    {loadError&&<Alert severity="error" action={<Button disabled={locked} onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}
+    {loadError&&<Alert cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button disabled={locked} onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}
     <SearchInput value={q} placeholder={t.search} onChange={e=>setQ(e.target.value)} disabled={locked}/>
     <TargetSelectionPanels languageCode={languageCode} disabled={locked||loadError} loading={loading} onMove={move} onDragEnd={dragEnd} isChanged={row=>Boolean(changes[row.id])} onPageChange={(excluded,page)=>setPages(current=>current.map((value,index)=>index===Number(excluded)?page:value))} groups={[false,true].map((excluded,index)=>({excluded,page:pages[index],hasMore:lists[index].hasMore,rows:[...(lists[index].rows||[]).filter(row=>!changes[row.id]),...Object.values(changes).filter(row=>row.excluded===excluded&&(!search||[row.title,row.subtitle,row.nameKo,row.nameVi,row.reference].join(' ').toLowerCase().includes(search.toLowerCase())))].map(row=>({...row,displaySubtitle:[(languageCode==='ko'?row.nameKo:languageCode==='vi'?row.nameVi:row.subtitle)||row.subtitle,row.reference].filter(Boolean).join(' / ')}))}))}/>
 

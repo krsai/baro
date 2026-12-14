@@ -33,9 +33,10 @@ export default function BrandSewingWorkspace({mode='styles'}){const {activeOrgId
 function Page({orgId,mode}){
  const {languageCode}=useLanguage(),t=brandSewingText[languageCode]||brandSewingText.en,{showNotification,confirmDiscardUnsavedChanges}=useAppActions(),location=useLocation();
  const [data,setData]=useState(null),[error,setError]=useState(false),[loading,setLoading]=useState(true),[search,setSearch]=useState(''),[reload,setReload]=useState(0),[selected,setSelected]=useState(null),[draft,setDraft]=useState(null),[baseline,setBaseline]=useState(''),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(''),[uncertain,setUncertain]=useState(false);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const dirty=Boolean(draft)&&JSON.stringify(draft)!==baseline;useUnsavedChanges(dirty||uncertain);
  const url='/brand-sewing/'+mode+buildQueryString({orgId});
- useEffect(()=>{if(mode==='styles'){setLoading(false);return;}let live=true;const controller=new AbortController();setLoading(true);setError(false);requestJSON(url,{skipCache:true,signal:controller.signal}).then(result=>{if(!Array.isArray(result))throw new Error('INVALID_BRAND_RESPONSE');if(live)setData(result);}).catch(e=>{if(live&&e.name!=='AbortError')setError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;controller.abort();};},[url,reload,mode]);
+ useEffect(()=>{if(mode==='styles'){setLoading(false);return;}let live=true;const controller=new AbortController();setLoading(true);(setNoticeErrorCause(null), setError(false));requestJSON(url,{skipCache:true,signal:controller.signal}).then(result=>{if(!Array.isArray(result))throw new Error('INVALID_BRAND_RESPONSE');if(live)setData(result);}).catch(e=>{if(live&&e.name!=='AbortError')(setNoticeErrorCause(e), setError(true));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;controller.abort();};},[url,reload,mode]);
  const refresh=useCallback(()=>setReload(value=>value+1),[]);
  useWorkspaceRefreshOnEvent({orgId,topics:[WORKSPACE_DATA_TOPICS.STYLES,WORKSPACE_DATA_TOPICS.ORDERS,WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD],isBlocked:dirty||saving||uncertain,onRefresh:refresh});
  const edit=row=>{setSelected(row||null);const fields=row?{...blank(),...row.fields}:blank();setDraft(fields);setBaseline(JSON.stringify(fields));setSaveError('');setUncertain(false);};
@@ -47,7 +48,7 @@ function Page({orgId,mode}){
  return <>
   {mode==='styles' ? <StyleBoard refreshKey={reload} onOpenStyle={row=>edit(row)}/> : <AppPageContainer title={t[mode]} titleActions={mode==='styles'?<Button variant="contained" disabled={loading||error} onClick={()=>edit(null)}>{t.add}</Button>:null}>
   <SearchPanel search={<SearchInput placeholder={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>} onReset={()=>setSearch('')}/>
-  {error&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&<LinearProgress/>}
+  {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&<LinearProgress/>}
   <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="records" size="small"><TableHead><TableRow>{(mode==='styles'?['code','name','registrationDate','designer','season']:[...(mode==='progress'?['status']:[]),'order','manufacturer','due',mode==='progress'?'produced':'quantity',...(mode==='progress'?['progressRate']:['name'])]).map(key=><TableCell key={key} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>
    {!loading&&!error&&!rows.length&&<TableStatusRow colSpan={(6)+1} languageCode={languageCode} state="empty"/>}
    {rows.map(row=><RecordRow openPresentation="modal" key={row.id} hover  sx={{cursor:'pointer'}} recordKey={row.id} onOpen={()=>mode==='styles'?edit(row):setSelected(row)} >

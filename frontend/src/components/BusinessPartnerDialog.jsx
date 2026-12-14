@@ -104,6 +104,7 @@ function PartnerEditorState({
   const isEdit = Boolean(partner?.id||relationshipId);
   const editorText=partnerEditorText[languageCode]||partnerEditorText.en;
   const [loadedPartner,setLoadedPartner]=useState(null),[loadingProfile,setLoadingProfile]=useState(isEdit),[profileFailed,setProfileFailed]=useState(false),[profileReload,setProfileReload]=useState(0);
+ const [noticeProfileFailedCause,setNoticeProfileFailedCause]=useState(null);
   const record=loadedPartner||partner,profileLocked=isEdit&&record?.canEditProfile===false;
   const live=useRef(true),saveLock=useRef(false);
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -138,8 +139,8 @@ function PartnerEditorState({
 
   useEffect(()=>{
     if(!open)return;let alive=true;const controller=new AbortController();
-    setClassificationLoaded(!isEdit);setProfileFailed(false);setLoadingProfile(isEdit);
-    if(isEdit)requestJSON('/partner-editor/'+(relationshipId?'relationship/'+relationshipId:'entity/'+partner.id)+buildQueryString({orgId:activeOrgId}),{skipCache:true,signal:controller.signal}).then(profile=>{if(alive){if(!Number.isSafeInteger(profile?.id)||!['BUSINESS','CUSTOMER'].includes(profile.sourceKind)||partner?.id&&profile.id!==partner.id||relationshipId&&profile.relationshipId!==Number(relationshipId))throw Error('INVALID_PARTNER_PROFILE');setLoadedPartner(profile);const next=buildFormFromPartner(profile,initialType);initialForm.current=JSON.stringify(next);setForm(next);setClassificationLoaded(true);}}).catch(failure=>{if(alive&&failure.name!=='AbortError')setProfileFailed(true);}).finally(()=>{if(alive)setLoadingProfile(false);});
+    setClassificationLoaded(!isEdit);(setNoticeProfileFailedCause(null), setProfileFailed(false));setLoadingProfile(isEdit);
+    if(isEdit)requestJSON('/partner-editor/'+(relationshipId?'relationship/'+relationshipId:'entity/'+partner.id)+buildQueryString({orgId:activeOrgId}),{skipCache:true,signal:controller.signal}).then(profile=>{if(alive){if(!Number.isSafeInteger(profile?.id)||!['BUSINESS','CUSTOMER'].includes(profile.sourceKind)||partner?.id&&profile.id!==partner.id||relationshipId&&profile.relationshipId!==Number(relationshipId))throw Error('INVALID_PARTNER_PROFILE');setLoadedPartner(profile);const next=buildFormFromPartner(profile,initialType);initialForm.current=JSON.stringify(next);setForm(next);setClassificationLoaded(true);}}).catch(failure=>{if(alive&&failure.name!=='AbortError')(setNoticeProfileFailedCause(failure), setProfileFailed(true));}).finally(()=>{if(alive)setLoadingProfile(false);});
     return()=>{alive=false;controller.abort();};
   },[open,partner?.id,relationshipId,activeOrgId,initialType,isEdit,profileReload]);
 
@@ -206,7 +207,7 @@ function PartnerEditorState({
     <Dialog open={open} onClose={close} scroll="paper" fullWidth maxWidth={panelVisible?'lg':'md'} PaperProps={{sx:{m:{xs:1,sm:3},width:{xs:"calc(100% - 16px)",sm:"calc(100% - 48px)"},maxHeight:{xs:"calc(100dvh - 16px)",sm:"calc(100dvh - 48px)"},display:"flex",flexDirection:"column",overflow:"hidden",transition:reducedMotion?'none':'max-width 200ms ease'}}}>
       <AppDialogTitle languageCode={languageCode} onClose={close} closeDisabled={saving} sx={{flexShrink:0}} actions={<Box component="span" ref={setConnectionActionsTarget} sx={{display:'inline-flex',flexShrink:0}}/>}>{title || (isEdit ? labels.titleEdit : labels.titleCreate)}</AppDialogTitle>
       {loadingProfile&&<LinearProgress/>}
-      {profileFailed&&<Alert severity="error" sx={{mx:3,mb:1}} action={<Button onClick={()=>setProfileReload(value=>value+1)}>{editorText.retry}</Button>}>{editorText.loadError}</Alert>}
+      {profileFailed&&<Alert cause={noticeProfileFailedCause} languageCode={languageCode} severity="error" sx={{mx:3,mb:1}} action={<Button onClick={()=>setProfileReload(value=>value+1)}>{editorText.retry}</Button>}>{editorText.loadError}</Alert>}
       {profileLocked&&<Alert severity="info" sx={{mx:3,mb:1}}>{editorText.private}</Alert>}
       {error&&<Alert severity="error" sx={{mx:3,mb:1,flexShrink:0}}>{error}</Alert>}
       <DialogContent dividers sx={{minHeight:0,overflowY:"auto",overflowX:"hidden"}}>

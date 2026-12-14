@@ -136,8 +136,9 @@ function AccessPolicyBoard(){
  const [dragged,setDragged]=React.useState(null);
  const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:5}}));
  const [policy,setPolicy]=React.useState(null),[original,setOriginal]=React.useState(null),[roleError,setRoleError]=React.useState(false);
+ const [noticeRoleErrorCause,setNoticeRoleErrorCause]=React.useState(null);
  const roleState=React.useRef({dirty:false,saving:false});
- const loadRoles=React.useCallback(async()=>{setRoleError(false);try{const value=toEditablePolicy((await fetchRoleAccessPolicy()).policy);if(!roleState.current.dirty&&!roleState.current.saving){setPolicy(value);setOriginal(value);}}catch{setRoleError(true);}},[]);
+ const loadRoles=React.useCallback(async()=>{(setNoticeRoleErrorCause(null), setRoleError(false));try{const value=toEditablePolicy((await fetchRoleAccessPolicy()).policy);if(!roleState.current.dirty&&!roleState.current.saving){setPolicy(value);setOriginal(value);}}catch (noticeFailure){(setNoticeRoleErrorCause(noticeFailure), setRoleError(true));}},[]);
  React.useEffect(()=>{if(allowed)loadRoles();},[allowed,loadRoles]);
  const tree=React.useMemo(()=>applyNavigationOrder(mergeMenus(...TYPES.map(type=>buildMenuTree(companyMenuBlueprint(blueprint,key=>getUiMessage(key,key,languageCode),type),'root',type))),ordering.draft),[blueprint,languageCode,ordering.draft]);
  const rows=React.useMemo(()=>flattenMenuTree(tree),[tree]);
@@ -175,7 +176,7 @@ function AccessPolicyBoard(){
  return <AppPageContainer title={getUiMessage('menu.accessPolicy','Access policy',languageCode)} titleActions={allowed?<Button variant="contained" disabled={locked||!dirty} onClick={save}>{layout.save}</Button>:null}>
  {!allowed?<Alert severity="error">{t.denied}</Alert>:<>
  {ordering.error&&<Alert severity="error" action={<Button onClick={async()=>{if(!ordering.dirty||await dialogs.confirm('',{purpose:'discard'}))ordering.reload({discard:true});}} disabled={saving}>{layout.reload}</Button>}>{t[ordering.error]}</Alert>}
- {roleError&&<Alert severity="error" action={<Button onClick={loadRoles} disabled={saving}>{layout.reload}</Button>}>{t.failed}</Alert>}
+ {roleError&&<Alert cause={noticeRoleErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={loadRoles} disabled={saving}>{layout.reload}</Button>}>{t.failed}</Alert>}
  <DndContext sensors={sensors} accessibility={{screenReaderInstructions:{draggable:{ko:'드래그하거나 위·아래 방향키로 순서를 변경하세요.',en:'Drag or use the up and down arrow keys to reorder.',vi:'Kéo hoặc dùng phím mũi tên lên và xuống để đổi thứ tự.'}[languageCode]||'Drag or use the up and down arrow keys to reorder.'}}} collisionDetection={args=>closestCenter({...args,droppableContainers:args.droppableContainers.filter(item=>item.data.current?.parentId===args.active.data.current?.parentId)})} onDragStart={({active})=>setDragged(active.data.current.row)} onDragCancel={()=>setDragged(null)} onDragEnd={finishDrag}>
  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="entry" size="small" stickyHeader sx={{minWidth:900}}>
  <TableHead><TableRow><TableCell rowSpan={2}>{getUiMessage('accessPolicy.menuTree','Menu structure',languageCode)}</TableCell>{TYPES.map(type=><TableCell key={type} align="center" colSpan={roles.length}>{type==='MANUFACTURER'?t.factory:t.logistics}</TableCell>)}</TableRow><TableRow>{TYPES.map(type=><React.Fragment key={type}>{roles.map((role,index)=><TableCell key={role} data-menu-role={type+':'+role} align="center" sx={index===0?{borderLeft:1,borderColor:'divider'}:undefined}>{labels[index]}</TableCell>)}</React.Fragment>)}</TableRow></TableHead>

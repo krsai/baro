@@ -1,3 +1,4 @@
+import {classificationWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {TableActionsCell} from '../../../components/TableActions';
@@ -45,7 +46,7 @@ export default function SystemEntities(){
  const save=async()=>{
   if(mutation.current||!dirty)return;
   const changedScopes=draft.scopes.filter((scope,index)=>JSON.stringify(scope.classification.industryIds)!==JSON.stringify(detail.classifications[index].classification.industryIds));
-  if(changedScopes.some(scope=>!classificationComplete(scope.classification))){showNotification(t.invalid,'warning');return;}
+  const invalidScopes=changedScopes.filter(scope=>!classificationComplete(scope.classification));if(invalidScopes.length){showNotification(classificationWarning(invalidScopes.map(scope=>name(scope.owner)),languageCode),'warning');return;}
   const profile={...Object.fromEntries(profileKeys.map(key=>[key,draft.profile[key]===''?null:draft.profile[key]])),representative:draft.profile.contactName||null,phone:draft.profile.contactPhone||null};
   const changedProfile=Object.fromEntries(Object.entries(profile).filter(([key,value])=>value!==(detail.entity[key]??null)));
   const body={revision:detail.revision,profile:changedProfile,classifications:changedScopes.map(scope=>({orgId:scope.orgId,entityId:scope.entityId,revision:scope.classification.revision,industryIds:scope.classification.industryIds}))};

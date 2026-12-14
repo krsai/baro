@@ -23,6 +23,8 @@ const draft=row=>({id:row?.id||crypto.randomUUID(),version:row?.version,name:row
 export default function ShippingRequesterBook({orgId,customerId,resolveCustomer,current,languageCode,onSelect,onClose,disabled=false,initialQuery=''}){
  const t=shippingEditorText[languageCode]||shippingEditorText.en,dialogs=usePageDialogs(),{showNotification}=useAppActions();
  const [scopeId,setScopeId]=useState(customerId),[rows,setRows]=useState([]),[edit,setEdit]=useState(()=>draft(current)),[query,setQuery]=useState(initialQuery),[loading,setLoading]=useState(!!customerId),[readError,setReadError]=useState(false),[saveError,setSaveError]=useState(false),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[reload,setReload]=useState(0);
+ const [noticeReadErrorCause,setNoticeReadErrorCause]=useState(null);
+ const [noticeSaveErrorCause,setNoticeSaveErrorCause]=useState(null);
  const baseline=useRef(JSON.stringify(edit)),pending=useRef(null),lock=useRef(false),alive=useRef(true);
  const dirty=JSON.stringify(edit)!==baseline.current,blocked=disabled||busy||uncertain;
  const englishValid=shippingEnglishValid(edit,JSON.parse(baseline.current));
@@ -32,31 +34,31 @@ export default function ShippingRequesterBook({orgId,customerId,resolveCustomer,
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
   if(!scopeId)return;
-  let live=true;setLoading(true);setReadError(false);setRows([]);
-  requestJSON('/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeId,kind:'REQUESTER'}),{skipCache:true}).then(value=>{if(live)setRows(value);}).catch(()=>{if(live)setReadError(true);}).finally(()=>{if(live)setLoading(false);});
+  let live=true;setLoading(true);(setNoticeReadErrorCause(null), setReadError(false));setRows([]);
+  requestJSON('/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeId,kind:'REQUESTER'}),{skipCache:true}).then(value=>{if(live)setRows(value);}).catch((noticeFailure)=>{if(live)(setNoticeReadErrorCause(noticeFailure), setReadError(true));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[orgId,scopeId,reload]);
  const leave=async()=>!blocked&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'}));
- const open=async row=>{if(!await leave())return;const next=draft(row);baseline.current=JSON.stringify(next);setEdit(next);setSaveError(false);};
+ const open=async row=>{if(!await leave())return;const next=draft(row);baseline.current=JSON.stringify(next);setEdit(next);(setNoticeSaveErrorCause(null), setSaveError(false));};
  const mutate=async(remove=false)=>{
   if(lock.current||disabled)return;
   if(remove&&!pending.current&&!await dialogs.confirm(t.deleteConfirm))return;
-  lock.current=true;setBusy(true);setSaveError(false);
+  lock.current=true;setBusy(true);(setNoticeSaveErrorCause(null), setSaveError(false));
   try{
    const id=scopeId||await resolveCustomer();if(!scopeId)setScopeId(id);
    pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId:id,version:edit.version}:{id:edit.id,version:edit.version,customerId:id,kind:'REQUESTER',label:edit.name.trim(),data:{name:edit.name.trim(),phone:edit.phone,address:edit.address.trim(),...(edit.country?{country:edit.country}:{})}})};
    const work=pending.current,saved=await requestJSON('/shipping-requests/presets'+work.path+buildQueryString({orgId}),{method:work.method,body:work.body});pending.current=null;
    if(alive.current){const next=work.remove?draft():draft(saved);baseline.current=JSON.stringify(next);setEdit(next);setUncertain(false);setReload(v=>v+1);showNotification(t.saved,'success');}
-  }catch(error){const unknown=!isDefinitiveRequestError(error);if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);setSaveError(true);}}
+  }catch(error){const unknown=!isDefinitiveRequestError(error);if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);(setNoticeSaveErrorCause(error), setSaveError(true));}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  return <ListDetailDialog open onClose={async()=>{if(await leave())onClose();}} aria-label={t.requesterBook} data-testid="shipping-requester-book" title={t.requesterBook}
   onNew={()=>open()} newLabel={t.newRequester} newDisabled={blocked}
   search={<SearchInput sx={{width:'100%'}} placeholder={t.requesterSearch} inputProps={{'aria-label':t.requesterSearch}} value={query} disabled={blocked} onChange={event=>setQuery(event.target.value)}/>}
-  list={<DialogRecordList rows={visible} columns={[{key:'name',label:t.requesterName,value:row=>row.data.name},{key:'country',label:t.country,width:64,value:row=>row.data.country},{key:'phone',label:t.requesterPhone,value:row=>displayEntityPhone(row.data.phone,row.data.country)}]} selectedKey={edit.id} onSelect={open} previewDisabled={dirty} disabled={blocked} loading={loading} error={readError} onRetry={blocked?undefined:()=>setReload(v=>v+1)} languageCode={languageCode}/>}
+  list={<DialogRecordList errorCause={noticeReadErrorCause} rows={visible} columns={[{key:'name',label:t.requesterName,value:row=>row.data.name},{key:'country',label:t.country,width:64,value:row=>row.data.country},{key:'phone',label:t.requesterPhone,value:row=>displayEntityPhone(row.data.phone,row.data.country)}]} selectedKey={edit.id} onSelect={open} previewDisabled={dirty} disabled={blocked} loading={loading} error={readError} onRetry={blocked?undefined:()=>setReload(v=>v+1)} languageCode={languageCode}/>}
   frameDetail detailTitle={edit.version!=null?t.updateRequester:t.newRequester} detail={<Stack spacing={2}>
    {!englishValid&&<Alert severity="error">{shippingEnglishText[languageCode]||shippingEnglishText.en}</Alert>}
-   {saveError&&<Alert severity="error">{t.failed}</Alert>}
+   {saveError&&<Alert cause={noticeSaveErrorCause} languageCode={languageCode} severity="error">{t.failed}</Alert>}
    <TextField fullWidth required label={t.requesterName} value={edit.name} disabled={blocked} slotProps={{htmlInput:{maxLength:200,'data-text-case':'person'}}} onChange={event=>setEdit(v=>({...v,name:event.target.value}))}/>
    <EntityCountryPhoneFields countryField={<EntityCountryField label={t.country} languageCode={languageCode} value={edit.country} disabled={blocked} onChange={country=>setEdit(v=>({...v,country,phone:v.phone.startsWith('+')?splitEntityPhone(v.phone,v.country).local.replace(/\D/g,''):v.phone}))}/>} phoneField={
    <EntityPhoneField languageCode={languageCode} digitsOnly localValue country={edit.country} fullWidth required label={t.requesterPhone} value={edit.phone} disabled={blocked} slotProps={{htmlInput:{maxLength:80,inputMode:'numeric',pattern:'[0-9]*'}}} onChange={event=>setEdit(v=>({...v,phone:event.target.value.replace(/\D/g,'')}))}/>}/>

@@ -100,6 +100,7 @@ export default function TransactionRequestEntry() {
   organizationRef.current = activeOrgId;
   const [form, setForm] = useState(newDocument), [data, setData] = useState({ partners: [], codes: [], orders: [], settings: { defaultVatRate: '10' } });
   const [loading, setLoading] = useState(true), [loadError, setLoadError] = useState(false), [reload, setReload] = useState(0);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
   const documentScope = `${activeOrgId}:${editorPath}:${reload}`;
   const [loadedDocumentScope, setLoadedDocumentScope] = useState(null);
   const documentLoading = editing && loadedDocumentScope !== documentScope;
@@ -113,7 +114,7 @@ export default function TransactionRequestEntry() {
   useUnsavedChanges(dirty||attachmentBusy);
   useEffect(() => { const draft=newDocument();shippingSource.current=null;setForm(draft);setInitialSnapshot(documentSnapshot(draft));setStatuses({}); setApprovalStatus(null); setSubmission(null); setError(''); setSaving(false); }, [activeOrgId,sourceKind,sourceId,shippingChargeId]);
   useEffect(() => {
-    let alive = true; setLoading(true); setLoadError(false);
+    let alive = true; setLoading(true); (setNoticeLoadErrorCause(null), setLoadError(false));
     const query = buildQueryString({ orgId: activeOrgId });
     Promise.all([
       ...['expense-payees','transaction-codes','app-settings','orders','expense-units'].map(path => !canReadOrders && path==='orders' ? Promise.resolve([]) : requestJSON(`/${path}${path === 'transaction-codes' ? buildQueryString({orgId:activeOrgId,forExpenseRequest:'1'}) : query}`, { skipCache: true })),
@@ -130,7 +131,7 @@ export default function TransactionRequestEntry() {
         if (loaded?.partner && !partners.some(row=>row.id===loaded.partner.id)) partners=[...partners,{...loaded.partner,isActive:false}];
         setData({ partners, codes, settings, units, orders: orders.filter(row => row.ownerOrgId === Number(activeOrgId)) });
       } })
-      .catch((noticeFailure) => { if (alive) setLoadError(true); }).finally(() => { if (alive) setLoading(false); });
+      .catch((noticeFailure) => { if (alive) (setNoticeLoadErrorCause(noticeFailure), setLoadError(true)); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [activeOrgId, reload,editing,editorPath,canReadOrders,shippingChargeId]);
   const update = patch => {if(personalDraftBusy)return;setValidation('');setForm(current => ({ ...current, ...patch }));};
@@ -276,7 +277,7 @@ export default function TransactionRequestEntry() {
       </SaveButton>}/>}
   >
     <PageContentStack>
-      {loadError && <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>{labels.retryLoad}</Button>}>{labels.loadError}</Alert>}
+      {loadError && <Alert cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={() => setReload(value => value + 1)}>{labels.retryLoad}</Button>}>{labels.loadError}</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       {validation && <Alert severity="warning" data-testid="expense-validation">{validation}</Alert>}
       {period.error && <Alert severity="error">{labels.loadError}</Alert>}

@@ -27,7 +27,7 @@ export function shippingDeletionReason(error,language='en'){
 
 // Never translate arbitrary backend text, SQL, file paths or exception internals.
 // Existing domain-specific explanations stay intact; known response facts add context.
-export function explainNotice(error,fallback,language='en'){
+export function explainNotice(error,fallback,language='en',{requireReason=false}={}){
  if(typeof fallback!=='string'||!fallback.trim()||!error)return fallback;
  const t=text[language]||text.en;
  if(fallback.includes(`${t.reason}:`))return fallback;
@@ -35,17 +35,20 @@ export function explainNotice(error,fallback,language='en'){
  const code=String(error.code||error.details?.error||error.message||'');
  let reason;
  if(isWorkLogPayrollLocked(error))reason=workLogPayrollLockedMessage(language);
+ else if(['NotAllowedError','SecurityError'].includes(error.name))reason=({ko:'브라우저가 요청한 기능의 사용 권한을 허용하지 않았습니다. 이 사이트의 저장소·팝업·클립보드 등 해당 기능 권한을 확인한 뒤 다시 시도해 주세요.',en:'The browser did not allow permission for this action. Check this site’s permission for the relevant feature, such as storage, popups or clipboard access, then retry.',vi:'Trình duyệt không cấp quyền cho thao tác này. Kiểm tra quyền của tính năng tương ứng cho trang này, như lưu trữ, cửa sổ bật lên hoặc bảng nhớ tạm, rồi thử lại.'})[language]||text.en.denied;
+ else if(error.name==='QuotaExceededError')reason=({ko:'브라우저 저장소의 허용 용량을 초과해 이 설정을 저장하지 못했습니다. 현재 입력을 별도로 보관하고 브라우저 저장 공간을 확보한 뒤 다시 시도해 주세요.',en:'Browser storage has reached its quota, so this setting could not be saved. Keep a separate copy of your input, free browser storage space and retry.',vi:'Bộ nhớ trình duyệt đã đạt giới hạn nên không lưu được thiết lập này. Giữ riêng nội dung đang nhập, giải phóng bộ nhớ trình duyệt rồi thử lại.'})[language]||text.en.unknown;
  else if(code==='SHIPPING_DELETE_BLOCKED')return `${t.shipping}\n${t.reason}: ${t.conflict}`;
  else if(/(?:^|_)(?:CHANGED|VERSION_CONFLICT|REVISION_CONFLICT)$/.test(code))reason=t.changed;
  else if(/(?:^|_)ALREADY_PENDING$/.test(code))reason=t.pending;
  else if(/^(?:SHIPPING|CHANGE|INVOICE)_APPROVAL_REQUIRED$/.test(code))reason=t.approval;
  else if(code==='REQUEST_TIMEOUT'||error.details?.reason==='request_timeout'||error.name==='TimeoutError'||/^(?:Failed to fetch|NetworkError|Load failed)$/.test(code)||error instanceof TypeError&&/fetch|network/i.test(code))reason=t.network;
  // Avoid claiming that every domain-specific 400 is an unexplained validation failure.
- const generic=/^(?:Could not|Unable to|Failed to|An error|Something went wrong|Request failed|요청.*실패|.*(?:처리|저장|조회|불러오|불러올).*(?:실패|못했|못합|없습)|Không thể|Chưa.*kết quả)/i.test(fallback)&&!/(?:because|due to|requires?|exceed|missing|locked|changed|cannot.*until|없어|이므로|때문|잠금|초과|부족|변경되|do |vì |thiếu|khóa|vượt|thay đổi)/i.test(fallback);
+ const clearCause=/(?:비어 있는 항목|비어 있어|선택되지 않았|조건을 충족|형식이 올바르지|범위의 정수|중복 없이|저장되지 않아|not selected|no candidate|is empty|missing fields|format is invalid|whole numbers|chưa chọn|đang trống|còn thiếu|sai định dạng)/i.test(fallback);
+ const generic=!clearCause&&/^(?:Could not|Unable to|Failed to|An error|Something went wrong|Request failed|요청.*실패|.*(?:처리|저장|조회|불러오|불러올).*(?:실패|못했|못합|없습)|Không thể|Chưa.*kết quả)/i.test(fallback)&&!/(?:because|due to|requires?|exceed|missing|locked|changed|cannot.*until|없어|이므로|때문|잠금|초과|부족|변경되|do |vì |thiếu|khóa|vượt|thay đổi)/i.test(fallback);
  const vague=/^(?:Please check\.?|Please try again\.?|확인해 주세요\.?|다시 시도해 주세요\.?|Vui lòng kiểm tra\.?)$/i.test(fallback.trim());
- if(generic||vague||fallback===code)reason=reason||({400:t.invalid,401:t.auth,403:t.denied,404:t.missing,409:t.conflict,413:t.large,429:t.rate})[error.status]||(generic&&error.status>=500?t.server:null);
- if(!reason&&(generic||vague||fallback===code&&/^[A-Z][A-Z0-9_]+$/.test(code)))reason=t.unknown;
- if(reason===fallback||reason&&!generic&&!vague&&fallback!==code)return fallback;
+ if(requireReason||generic||vague||fallback===code)reason=reason||({400:t.invalid,401:t.auth,403:t.denied,404:t.missing,409:t.conflict,413:t.large,429:t.rate})[error.status]||((requireReason||generic)&&error.status>=500?t.server:null);
+ if(!reason&&(requireReason||generic||vague||fallback===code&&/^[A-Z][A-Z0-9_]+$/.test(code)))reason=t.unknown;
+ if(reason===fallback||reason&&!requireReason&&!generic&&!vague&&fallback!==code)return fallback;
  if(fallback===code&&/^[A-Z][A-Z0-9_]+$/.test(code)&&reason)return `${t.reason}: ${reason}`;
  return reason?`${fallback}\n${t.reason}: ${reason}`:fallback;
 }

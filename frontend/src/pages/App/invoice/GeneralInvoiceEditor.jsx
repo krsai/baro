@@ -53,12 +53,13 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  const [source,setSource]=useState(null),[fields,setFields]=useState(null),[currency,setCurrency]=useState('VND'),[lines,setLines]=useState([newGeneralInvoiceLine()]);
  const [selectingMaterial,setSelectingMaterial]=useState(false),[codeRevision,setCodeRevision]=useState(0);
  const [loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
  const gridRef=useRef(null),materialRef=useRef(null),selectionBusy=useRef(false);
  const shippingSource=useRef(null),draft=useRef(null),clientKey=useRef(crypto.randomUUID()),revisionRequest=useRef(null),submission=useRef(null),busy=useRef(false),scope=useRef(orgId),mounted=useRef(true);
  scope.current=orgId;useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useUnsavedChanges(dirty||saving||uncertain);
  useEffect(()=>{
-  let alive=true;setLoading(true);setLoadError(false);
+  let alive=true;setLoading(true);(setNoticeLoadErrorCause(null), setLoadError(false));
   const load=async()=>{
    const stored=draftId?await requestJSON('/invoices/drafts/'+encodeURIComponent(draftId)+buildQueryString({orgId}),{skipCache:true}):null;
    if(stored&&stored.content?.documentKind!=='GENERAL')throw new Error('GENERAL_INVOICE_INVALID');
@@ -82,7 +83,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    setFields(content?.fields||(snapshot?{...snapshot.fields,expectedCollectionDate:revisionInvoice.expectedCollectionDate??snapshot.fields?.expectedCollectionDate??'',number:(inlineRevision||editInvoice)?revisionInvoice.invoiceNumber:revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1)}:{number:'',date:seedCharge?.chargeDate||entryDate,seller:data.seller,buyer:data.buyer,shipTo:'',shipmentDate:'',dueDate:'',expectedCollectionDate:'',incoterm:'',paymentTerms:'',bank:'',bankAccountId:null,notes:charge?.remark||charge?.jobNumber||''}));
    if(stored){draft.current=stored;clientKey.current=stored.clientKey;}
   };
-  load().catch((noticeFailure)=>{if(alive)setLoadError(true);}).finally(()=>{if(alive)setLoading(false);});
+  load().catch((noticeFailure)=>{if(alive)(setNoticeLoadErrorCause(noticeFailure), setLoadError(true));}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
  },[orgId,buyerOrgId,revisionInvoice?.id,draftId,shippingChargeId,reload]);
  const calculation=useMemo(()=>{
@@ -142,13 +143,13 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
   }finally{busy.current=false;if(mounted.current&&scope.current===orgId)setSaving(false);}
  };
  const entrySource=source||{codes:[],units:[],sellerBankAccounts:[]},entryFields=fields||{date:entryDate,number:'',seller:{},buyer:{},notes:''},entryLocked=locked||!source||!fields||loading||loadError;
- if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
+ if(inlineRevision&&!source)return <AppPageContainer title={pageTitle}><GeneralInvoiceDocument invoice={revisionInvoice} languageCode={languageCode}/>{loading&&<CircularProgress size={22}/>}{loadError&&<Alert cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}</AppPageContainer>;
  return <AppPageContainer keyboardEntry title={pageTitle||(invoiceDocumentText[languageCode]||invoiceDocumentText.en).title} titleActions={<PageActions secondary={<>{!draftId&&!revisionInvoice&&!shippingChargeId&&<PersonalDocumentDrafts key={orgId+':'+buyerOrgId} controller={personalDraft} orgId={orgId} kind="GENERAL_INVOICE" scope={String(buyerOrgId||'')} languageCode={languageCode} disabled={saving||uncertain||loading||loadError||selectingMaterial} onBusy={setPersonalDraftBusy} value={{fields,lines,currency,entryDate,clientKey:clientKey.current}} onSaved={()=>setDirty(false)} onRestore={value=>{setFields(value.fields);setLines(value.lines);setCurrency(value.currency);setEntryDate(value.entryDate);clientKey.current=value.clientKey;setDirty(false);}}/>}{documentActions}{onClose&&<Button disabled={locked} onClick={()=>requestChange(onClose)}>{ui.cancel}</Button>}</>} primary={<SaveButton loading={saving} disabled={personalDraftBusy||(inlineRevision||editInvoice)&&!dirty||loading||loadError||saving||selectingMaterial||!source||!calculation.valid||!fields?.date} onClick={()=>issue()}>{editInvoice?editText.save:ui.issue}</SaveButton>}/>}>
   <ChangeApprovalDialog ref={invoiceApproval} orgId={orgId} languageCode={languageCode}/>
   <MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
   <DocumentEntryCard><Stack spacing={0} sx={{minWidth:0}}>
    <GeneralInvoiceEntryHeader fields={fields} date={entryDate} selection={renderSelection?.({requestChange,disabled:locked})} languageCode={languageCode} disabled={locked||loading} loaded={Boolean(source)} onChange={(key,value)=>fields?changeField(key,value):setEntryDate(value)}/>
-   {loading&&<CircularProgress size={22}/>}{loadError&&<Alert severity="error" action={<Button disabled={locked} onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}
+   {loading&&<CircularProgress size={22}/>}{loadError&&<Alert cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button disabled={locked} onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}
    {shippingSource.current?.settlementNumber&&<Box data-shipping-invoice-reference sx={{px:2,py:1,color:'text.secondary'}}>{(shippingSettlementText[languageCode]||shippingSettlementText.en).select}: {shippingSource.current.settlementNumber}{shippingSource.current.billNumber?' / '+shippingSource.current.billNumber:''}</Box>}
    <Box component="fieldset" disabled={entryLocked} sx={{border:0,p:0,m:0,minWidth:0}}>
     <GeneralInvoiceBody entryLayout disabled={entryLocked} numberReadOnly={editInvoice} fields={entryFields} languageCode={languageCode} onChange={changeField} currencyCode={currency} currencyTotals={calculation.currencyTotals} summaryProps={{orgId,total:calculation.amount,onRemark:value=>changeField('notes',value),bankAccounts:entrySource.sellerBankAccounts,disabled:entryLocked,onBankChange:patch=>change(()=>setFields(current=>({...current,...patch})))}}>

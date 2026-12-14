@@ -247,6 +247,7 @@ const AttendanceBoard = ({
   const { languageCode } = useLanguage();
   const text=(bundle,lang,fallback)=>workplaceText(resolveText(bundle,lang,fallback),activeProfile?.orgType);
   const [queryError, setQueryError] = useState(false);
+ const [noticeQueryErrorCause,setNoticeQueryErrorCause]=useState(null);
   const [selectedDate, setSelectedDate] = useState(() => resolveInitialDate(initialWorkDate));
   const [factories, setFactories] = useState([]);
   const [selectedFactoryId, setSelectedFactoryId] = useState('');
@@ -342,7 +343,7 @@ const AttendanceBoard = ({
           const hasPrev = list.some((factory) => String(factory?.id) === String(prev));
           return hasPrev ? prev : String(list[0]?.id || '');
         });
-      } catch (error) { if (!cancelled) setQueryError(true);
+      } catch (error) { if (!cancelled) (setNoticeQueryErrorCause(error), setQueryError(true));
       } finally {
         if (!cancelled) setLoadingFactories(false);
       }
@@ -384,7 +385,7 @@ const AttendanceBoard = ({
             }))
             .sort((a, b) => String(a.displayName).localeCompare(String(b.displayName)))
         );
-      } catch (error) { if (!cancelled) setQueryError(true);
+      } catch (error) { if (!cancelled) (setNoticeQueryErrorCause(error), setQueryError(true));
       } finally {
         if (!cancelled) setLoadingEmployees(false);
       }
@@ -433,7 +434,7 @@ const AttendanceBoard = ({
         setSavedEntriesSignature(buildAttendanceEntriesSignature(nextEntriesByWorker));
       } catch (_error) {
         if (cancelled || controller.signal.aborted) return;
-        setQueryError(true);
+        (setNoticeQueryErrorCause(_error), setQueryError(true));
         setEntriesByWorker({});
         setSavedEntriesSignature('[]');
         showNotification(
@@ -596,10 +597,10 @@ const AttendanceBoard = ({
               </TableRow>
             </TableHead>
             <TableBody>
-              <TableStatusRow
+              <TableStatusRow errorCause={noticeQueryErrorCause}
                 colSpan={5}
                 state={loadingFactories || loadingEmployees || loadingEntries ? "loading" : queryError ? "error" : undefined}
-                onRetry={() => { setQueryError(false); setReloadToken(value => value + 1); }}
+                onRetry={() => { (setNoticeQueryErrorCause(null), setQueryError(false)); setReloadToken(value => value + 1); }}
                 message={
                   loadingEmployees
                     ? text(TEXT.loadingWorkers, languageCode, 'Loading workers...')
@@ -713,7 +714,7 @@ const AttendanceBoard = ({
           )}
         />
       </Stack>
-      <QueryFeedback error={queryError} onRetry={() => { setQueryError(false); setReloadToken(value => value + 1); }} />
+      <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => { (setNoticeQueryErrorCause(null), setQueryError(false)); setReloadToken(value => value + 1); }} />
     </AppPageContainer>
   );
 };

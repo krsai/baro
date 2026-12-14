@@ -2973,6 +2973,7 @@ const AssignBoard = () => {
   const { languageCode } = useLanguage();
   const location = useLocation();
   const [queryError, setQueryError] = useState(false);
+ const [noticeQueryErrorCause,setNoticeQueryErrorCause]=useState(null);
   const [includeManagementClosed, setIncludeManagementClosed] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
@@ -2987,6 +2988,7 @@ const AssignBoard = () => {
   const [factoryMonthCapacityRows, setFactoryMonthCapacityRows] = useState([]);
   const [factoryMonthCapacityLoading, setFactoryMonthCapacityLoading] = useState(false);
   const [factoryMonthCapacityError, setFactoryMonthCapacityError] = useState(false);
+ const [noticeFactoryMonthCapacityErrorCause,setNoticeFactoryMonthCapacityErrorCause]=useState(null);
   const [activeDrag, setActiveDrag] = useState(null);
   const [loading, setLoading] = useState(false);
   const [persisting, setPersisting] = useState(false);
@@ -3784,7 +3786,7 @@ const AssignBoard = () => {
     let cancelled = false;
 
     const loadSourceData = async () => {
-      setQueryError(false);
+      (setNoticeQueryErrorCause(null), setQueryError(false));
       setPersistReady(false);
       setLoading(true);
       detailStyleFetchAttemptRef.current = new Set();
@@ -3941,7 +3943,7 @@ const AssignBoard = () => {
         loadedSuccessfully = true;
       } catch (_error) {
         if (!cancelled) {
-          setQueryError(true);
+          (setNoticeQueryErrorCause(_error), setQueryError(true));
           showNotification(
             explainUserNotice(_error, getUiMessage(
               'assign.boardLoadError',
@@ -4876,7 +4878,7 @@ const AssignBoard = () => {
     let cancelled = false;
     const abortController = new AbortController();
     setFactoryMonthCapacityLoading(true);
-    setFactoryMonthCapacityError(false);
+    (setNoticeFactoryMonthCapacityErrorCause(null), setFactoryMonthCapacityError(false));
     const factoryMonthCapacityPath =
       '/factory-month-capacity' +
       buildQueryString({
@@ -5120,7 +5122,7 @@ const AssignBoard = () => {
       .catch((error) => {
         if (!cancelled) {
           setFactoryMonthCapacityRows([]);
-          setFactoryMonthCapacityError(true);
+          (setNoticeFactoryMonthCapacityErrorCause(error), setFactoryMonthCapacityError(true));
           console.warn('[factory-month-capacity] fetch failed; current capacity is unavailable', error);
         }
       })
@@ -6945,7 +6947,7 @@ const AssignBoard = () => {
               </Typography>
             </Box>
             <Stack spacing={1}>
-              <FactoryMonthCapacityBoard
+              <FactoryMonthCapacityBoard errorCause={noticeFactoryMonthCapacityErrorCause}
                 rows={factoryMonthCapacityBoardRows}
                 monthKeys={visibleMonthKeys}
                 loading={factoryMonthCapacityLoading}
@@ -7667,7 +7669,7 @@ const AssignBoard = () => {
           </Box>
         ) : null}
       </DndContext>
-      <QueryFeedback error={queryError} onRetry={() => { setQueryError(false); requestExternalBoardReload(); }} />
+      <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => { (setNoticeQueryErrorCause(null), setQueryError(false)); requestExternalBoardReload(); }} />
     </AppPageContainer>
   );
 };

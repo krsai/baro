@@ -15,10 +15,11 @@ export default function RevenueTargetPicker({open,onClose,onSelect,orders,orderS
  const f=revenueFlowText[languageCode]||revenueFlowText.en;
  const [step,setStep]=useState(0);
  const [mode,setMode]=useState('ORDER'),[search,setSearch]=useState(''),[order,setOrder]=useState(null),[style,setStyle]=useState(null),[quantity,setQuantity]=useState(''),[gender,setGender]=useState(''),[styles,setStyles]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  useEffect(()=>{if(open){setStep(0);setMode(selection?.mode||'ORDER');setOrder(orders.find(row=>row.id===selection?.orderId)||null);setStyle(selection?.style||null);setQuantity(selection?.quantity??'');setGender(selection?.gender||'');setSearch('');}},[open]);
  useEffect(()=>{
-  if(!open||mode!=='STYLE')return;let live=true;const controller=new AbortController();setBusy(true);setError(false);
-  const timer=setTimeout(()=>requestJSON('/revenue-analysis/styles'+buildQueryString({orgId,search}),{skipCache:true,signal:controller.signal}).then(value=>{if(live)setStyles(value.styles);}).catch(failure=>{if(live&&failure.name!=='AbortError')setError(true);}).finally(()=>{if(live)setBusy(false);}),180);
+  if(!open||mode!=='STYLE')return;let live=true;const controller=new AbortController();setBusy(true);(setNoticeErrorCause(null), setError(false));
+  const timer=setTimeout(()=>requestJSON('/revenue-analysis/styles'+buildQueryString({orgId,search}),{skipCache:true,signal:controller.signal}).then(value=>{if(live)setStyles(value.styles);}).catch(failure=>{if(live&&failure.name!=='AbortError')(setNoticeErrorCause(failure), setError(true));}).finally(()=>{if(live)setBusy(false);}),180);
   return()=>{live=false;clearTimeout(timer);controller.abort();};
  },[open,mode,orgId,search,reload]);
  const filtered=orders.filter(row=>`${row.orderNumber} ${row.customer}`.toLowerCase().includes(search.toLowerCase())),valid=Number.isSafeInteger(Number(quantity))&&Number(quantity)>0&&Number(quantity)<=1000000000;
@@ -31,7 +32,7 @@ export default function RevenueTargetPicker({open,onClose,onSelect,orders,orderS
    <Tabs value={mode} onChange={(_,value)=>{setMode(value);setSearch('');}} variant="fullWidth"><Tab value="ORDER" label={t.orders}/><Tab value="STYLE" label={t.styles}/></Tabs>
    <TextField size="small" fullWidth label={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>
 
-   {error&&<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.error}</Alert>}
+   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.error}</Alert>}
    {busy&&<CircularProgress size={24}/>}
    <TableContainer sx={{maxHeight:420}}><Table data-table-kind="lookup" size="small" stickyHeader><TableHead><TableRow>{['',mode==='ORDER'?o.order:o.style,o.customer,mode==='ORDER'?o.quantity:o.style,mode==='ORDER'?o.sales:''].map((header,index)=><TableCell key={index} align={index>=3?'right':'left'}>{header}</TableCell>)}</TableRow></TableHead><TableBody>
     {mode==='ORDER'?filtered.map(row=><RecordPreviewRow interactionRole="preview" key={row.id} hover selected={order?.id===row.id} onPreview={()=>setOrder(row)} sx={{cursor:'pointer'}} data-order-option={row.id}><TableCell><Radio checked={order?.id===row.id} onChange={()=>setOrder(row)} inputProps={{'aria-label':row.orderNumber}}/></TableCell><TableCell><Typography fontWeight={600}>{row.orderNumber}</Typography><Typography variant="caption">{formatNumericValue(row.styleCount)} {o.styles}</Typography></TableCell><TableCell>{row.customer}</TableCell><TableCell align="right">{row.quantity.toLocaleString('en-US')}</TableCell><TableCell align="right">{row.salesAmount==null?'—':formatCurrency(row.salesAmount,{currencyCode:row.currency,languageCode})}</TableCell></RecordPreviewRow>):styles.map(row=><RecordPreviewRow interactionRole="preview" key={row.id} hover selected={style?.id===row.id} onPreview={()=>setStyle(row)} sx={{cursor:'pointer'}} data-style-option={row.id}><TableCell><Radio checked={style?.id===row.id} onChange={()=>setStyle(row)} inputProps={{'aria-label':row.code}}/></TableCell><TableCell><Typography fontWeight={600}>{row.code}</Typography></TableCell><TableCell>{row.customer}</TableCell><TableCell colSpan={2}>{row.name}</TableCell></RecordPreviewRow>)}

@@ -1,3 +1,4 @@
+import {localWarning} from '../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import Dialog from '../../components/AppDialog';
@@ -28,7 +29,7 @@ export default function CompanyChooser({languageCode,managementOnly=false}){
   finally{busy.current=false;setSaving(false);}
  };
  return <Stack spacing={1.5}>
-  {readLoginCompany()&&!findLoginWorkspace(workspaces,readLoginCompany())&&<Alert severity="warning">{languageCode==='ko'?'선택한 회사에 접근 권한이 없거나 아직 등록되지 않았습니다.':languageCode==='vi'?'Bạn chưa có quyền truy cập công ty đã chọn hoặc công ty chưa được đăng ký.':'The selected company is unavailable or you do not have access.'}</Alert>}
+  {readLoginCompany()&&!findLoginWorkspace(workspaces,readLoginCompany())&&<Alert severity="warning">{localWarning('company',languageCode)}</Alert>}
   {!managementOnly&&<><Typography variant="h6">{t.choose}</Typography>
   {workspaces.map(workspace=><Button key={workspace.key} variant="outlined" disabled={loading} onClick={()=>selectWorkspace(workspace.key)} sx={{justifyContent:'flex-start',height:'auto',minHeight:48,textTransform:'none'}}>{languageCode==='ko'?workspace.nameKo||workspace.name:languageCode==='vi'?workspace.nameVi||workspace.name:workspace.name}</Button>)}</>}
   {canCreateCompany&&<Button onClick={()=>{key.current=crypto.randomUUID();setError('');setUncertain(false);setOpen(true);}}>{t.add}</Button>}

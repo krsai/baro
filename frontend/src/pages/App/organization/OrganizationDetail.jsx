@@ -130,6 +130,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
   const [industryProfile,setIndustryProfile]=useState(null),[classification,setClassification]=useState(null),[industryReady,setIndustryReady]=useState(false),[industryError,setIndustryError]=useState(''),[industryReload,setIndustryReload]=useState(0);
   const location=useLocation(),tabPath=useRef(location.pathname);
   const [profileReload,setProfileReload]=useState(0),[profileError,setProfileError]=useState(false);
+ const [noticeProfileErrorCause,setNoticeProfileErrorCause]=useState(null);
   const draftBlocked=useRef(false);
   const saveLock=useRef(false),live=useRef(true),scope=useRef(activeOrgId);scope.current=activeOrgId;
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -174,12 +175,12 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
         const data = await requestJSON(`/organizations/primary${activeOrgId?`?orgId=${activeOrgId}`:''}`,{skipCache:true});
         if (!active || !data || draftBlocked.current) return;
         const nextFormData = buildCompanyInfo(data);
-        setProfileError(false);
+        (setNoticeProfileErrorCause(null), setProfileError(false));
         setOrganizationId(data.id ?? null);
         setFormData(nextFormData);
         setSavedFormData(nextFormData);
       } catch (_error) {
-        if(active)setProfileError(true);
+        if(active)(setNoticeProfileErrorCause(_error), setProfileError(true));
       }
     };
 
@@ -265,7 +266,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
     {headerActionsTarget && createPortal(saveAction,headerActionsTarget)}
     <Container {...(embedded ? {sx:{minWidth:0,width:'100%'}} : {title:text.title,titleActions:saveAction})}>
       <PageContentStack component="fieldset" disabled={isSaving} sx={{border:0,p:0,m:0,minWidth:0}}>
-      {profileError&&<Alert severity="error" action={<Button onClick={()=>setProfileReload(v=>v+1)}>{industryText.retry}</Button>}>{text.saveError}</Alert>}
+      {profileError&&<Alert cause={noticeProfileErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setProfileReload(v=>v+1)}>{industryText.retry}</Button>}>{text.saveError}</Alert>}
       <EntityDetailSection title={(businessLegalFormText[languageCode]||businessLegalFormText.en).title}>
         <Box data-company-profile-layout sx={{display:"grid",gridTemplateColumns:{xs:"minmax(0,1fr)",md:"minmax(0,1fr) 200px"},gap:2,alignItems:"start"}}>
         <Grid container spacing={2}>

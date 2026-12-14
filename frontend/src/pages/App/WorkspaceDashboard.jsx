@@ -571,6 +571,7 @@ const WorkspaceDashboard = () => {
     activeProfile,
   } = useAuth();
   const [queryError, setQueryError] = useState(false);
+ const [noticeQueryErrorCause,setNoticeQueryErrorCause]=useState(null);
   const [queryRetry, setQueryRetry] = useState(0);
   const [summaryData, setSummaryData] = useState(() => createEmptySummary());
   const [systemSummaryData, setSystemSummaryData] = useState(() =>
@@ -603,7 +604,7 @@ const WorkspaceDashboard = () => {
       if (isSystemProfile) {
         if (!cancelledRef?.current) {
           setSummaryLoading(true);
-          setQueryError(false);
+          (setNoticeQueryErrorCause(null), setQueryError(false));
         }
 
         try {
@@ -622,7 +623,7 @@ const WorkspaceDashboard = () => {
         } catch (error) {
           if (!cancelledRef?.current) {
             if (!forceRefresh) setSystemSummaryData(createEmptySystemSummary());
-            setQueryError(true);
+            (setNoticeQueryErrorCause(error), setQueryError(true));
             showNotification(
               explainUserNotice(error, error?.message || resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode), languageCode),
               'error'
@@ -640,7 +641,7 @@ const WorkspaceDashboard = () => {
       if (!activeOrgId) {
         if (!cancelledRef?.current) {
           setSummaryData(createEmptySummary());
-          setQueryError(false);
+          (setNoticeQueryErrorCause(null), setQueryError(false));
           setSummaryLoading(false);
         }
         return;
@@ -648,7 +649,7 @@ const WorkspaceDashboard = () => {
 
       if (!cancelledRef?.current) {
         setSummaryLoading(true);
-          setQueryError(false);
+          (setNoticeQueryErrorCause(null), setQueryError(false));
       }
 
       try {
@@ -679,7 +680,7 @@ const WorkspaceDashboard = () => {
       } catch (error) {
         if (!cancelledRef?.current) {
           if (!forceRefresh) setSummaryData(createEmptySummary());
-          setQueryError(true);
+          (setNoticeQueryErrorCause(error), setQueryError(true));
           showNotification(
             explainUserNotice(error, error?.message ||
               resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode), languageCode),
@@ -751,9 +752,9 @@ const WorkspaceDashboard = () => {
   return (
     <DashboardWidgets canManageWidgetSettings={canManageRecipients} onWidgetSettings={widget=>setCompanyWidget({...widget,orgId:activeOrgId})} title={resolveText(DASHBOARD_TEXT.title, languageCode)} widgets={widgets} companyId={activeOrgId} userId={user?.id||activeProfile?.employeeId} languageCode={languageCode} onSaved={message=>showNotification(message,'success')}>
       {canManageRecipients&&companyWidget?.orgId===activeOrgId&&<DashboardRecipientSettings key={activeOrgId} orgId={activeOrgId} widget={companyWidget} languageCode={languageCode} onClose={()=>setCompanyWidget(null)}/>}
-      <QueryFeedback error={alertVisibility.error} onRetry={alertVisibility.retry}/>
+      <QueryFeedback error={alertVisibility.error} errorCause={alertVisibility.errorCause} onRetry={alertVisibility.retry}/>
       {notificationDocument&&<React.Suspense fallback={null}><DashboardDocumentDialog key={activeOrgId} row={notificationDocument} languageCode={languageCode} onClose={()=>setNotificationDocument(null)} onNavigate={navigateToPath}/></React.Suspense>}
-      <QueryFeedback error={queryError} onRetry={() => setQueryRetry(value => value + 1)} />
+      <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => setQueryRetry(value => value + 1)} />
       {recordAlert && <QuantityReviewDrawer externalId={recordAlert.id} orgId={activeOrgId} languageCode={languageCode}
         headerOrderNo={recordAlert.orderNo} headerStyleLabel={recordAlert.styleName} headerQuantity={recordAlert.plannedQuantity}
         onClose={() => setRecordAlert(null)} />}

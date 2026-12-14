@@ -43,9 +43,10 @@ function PreviewTile({item,label,onWidth,onMove,t}){
 export default function DashboardWidgets({title,widgets:allWidgets,companyId,userId,languageCode,onSaved,children,onWidgetSettings,canManageWidgetSettings=true}){
  const t=TEXT[languageCode]||TEXT.en,key=dashboardWidgetStorageKey(companyId,userId);
  const [stored,setStored]=useState(()=>readStoredLayout(key)),[open,setOpen]=useState(false),[draft,setDraft]=useState([]),[error,setError]=useState(false);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const [settingsId,setSettingsId]=useState(null),[gridHeight,setGridHeight]=useState(null),gridRef=useRef(null),s=SETTINGS_TEXT[languageCode]||SETTINGS_TEXT.en;
  const [directSettings,setDirectSettings]=useState(false);
- useEffect(()=>{setStored(readStoredLayout(key));setOpen(false);setError(false);},[key]);
+ useEffect(()=>{setStored(readStoredLayout(key));setOpen(false);(setNoticeErrorCause(null), setError(false));},[key]);
  const auth=useAuth()||{},[policyOpen,setPolicyOpen]=useState(false);
  const companyScope=Number(companyId)>0&&!!auth.activeProfile?.employeeId&&auth.activeProfile?.entryType!=='SYSTEM';
  const policy=useDashboardWidgetPolicy(companyId,auth.activeProfile?.employeeId,companyScope,open||policyOpen);
@@ -64,21 +65,21 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
  },[key,layout.length]);
  const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:6}}));
  const dirty=JSON.stringify(draft)!==JSON.stringify(layout);
- const close=()=>{setOpen(false);setSettingsId(null);setDirectSettings(false);setError(false);};
- const openWidgetSettings=id=>{if(!canManagePageSettings(auth))return;setDraft(layout);setSettingsId(id);setDirectSettings(true);setError(false);setOpen(true);};
+ const close=()=>{setOpen(false);setSettingsId(null);setDirectSettings(false);(setNoticeErrorCause(null), setError(false));};
+ const openWidgetSettings=id=>{if(!canManagePageSettings(auth))return;setDraft(layout);setSettingsId(id);setDirectSettings(true);(setNoticeErrorCause(null), setError(false));setOpen(true);};
  const save=()=>{
   const next=[...normalizeDashboardWidgets(draft,widgets),...(Array.isArray(savedValue?.items)?savedValue.items.filter(item=>!widgets.some(widget=>widget.id===item.id)):[])];
   const value={version:2,items:next,defaultsApplied:[...new Set([...(savedValue?.defaultsApplied||[]),...widgets.map(widget=>widget.defaultTag).filter(Boolean)])]};
-  try{localStorage.setItem(key,JSON.stringify(value));}catch (noticeFailure){setError(true);return;}
+  try{localStorage.setItem(key,JSON.stringify(value));}catch (noticeFailure){(setNoticeErrorCause(noticeFailure), setError(true));return;}
   setStored({key,value});close();onSaved?.(t.saved);
  };
- return <AppPageContainer title={title} titleActions={<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);setError(false);setOpen(true);}}>{t.select}</Button>}>
+ return <AppPageContainer title={title} titleActions={<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);(setNoticeErrorCause(null), setError(false));setOpen(true);}}>{t.select}</Button>}>
   <Box ref={gridRef} data-testid="dashboard-widget-layout" sx={{display:layout.length?'grid':'none',height:gridHeight??'calc(100dvh - 180px)',minHeight:0,gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'repeat(2,minmax(0,1fr))'},gridAutoRows:'minmax(0,1fr)',gap:2,alignItems:'stretch'}}>
    {layout.map(item=><Box key={item.id} data-dashboard-widget={item.id} sx={{gridColumn:{lg:item.width==='full'?'span 2':'span 1'},minWidth:0,minHeight:0,'& > .MuiPaper-root':{height:'100%',minHeight:0,boxSizing:'border-box',overflow:'hidden'}}}><DashboardWidgetSettingsContext.Provider value={canManageWidgetSettings&&canManagePageSettings(auth)?{label:byId.get(item.id)?.label+' '+s.settings,open:()=>onWidgetSettings?onWidgetSettings({id:item.id,label:byId.get(item.id)?.label}):openWidgetSettings(item.id)}:null}>{item.id==='suspected-errors'?<DashboardReviewState key={key} scope={key} languageCode={languageCode}>{typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardReviewState>:typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardWidgetSettingsContext.Provider></Box>)}
   </Box>
   {companyScope&&!policy.value&&!policy.error&&<CircularProgress size={22}/>}
   {!layout.length&&(!companyScope||policy.value)&&<Typography color="text.secondary">{t.empty}</Typography>}
-  {companyScope&&policy.error&&<Alert severity="error" action={<Button onClick={policy.retry}>{pt.retry}</Button>}>{pt.failed}</Alert>}
+  {companyScope&&policy.error&&<Alert cause={policy.errorCause} languageCode={languageCode} severity="error" action={<Button onClick={policy.retry}>{pt.retry}</Button>}>{pt.failed}</Alert>}
   {policyOpen&&companyScope&&dashboardRole(auth)==='ADMIN'&&<DashboardWidgetPolicy key={key} orgId={companyId} languageCode={languageCode} onClose={()=>setPolicyOpen(false)} onSaved={onSaved}/>}
   {children}
   <Dialog languageCode={languageCode} open={open} onClose={()=>settingsId&&!directSettings?setSettingsId(null):close()} fullWidth maxWidth="md"><DialogTitle>{settingsId?dashboardSettingsTitle(byId.get(settingsId)?.label,languageCode):t.select}</DialogTitle><DialogContent>{!settingsId&&companyScope&&dashboardRole(auth)==='ADMIN'&&<Button sx={{mb:2}} onClick={()=>setPolicyOpen(true)}>{pt.title}</Button>}{settingsId?<Stack spacing={2} data-testid="dashboard-widget-settings">
@@ -94,6 +95,6 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
      </Box>
     </DndContext>
    </Stack>
-  </Box>}{error&&<Alert severity="error" sx={{mt:2}}>{t.error}</Alert>}</DialogContent><DialogActions sx={{px:3,pb:2}}>{settingsId&&!directSettings?<Button onClick={()=>setSettingsId(null)}>{s.back}</Button>:<>{directSettings&&<Button onClick={close}>{s.cancel}</Button>}{!directSettings&&<Button onClick={()=>setDraft(normalizeDashboardWidgets(null,widgets))}>{t.reset}</Button>}<Button variant="contained" disabled={!dirty} onClick={save}>{t.apply}</Button></>}</DialogActions></Dialog>
+  </Box>}{error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" sx={{mt:2}}>{t.error}</Alert>}</DialogContent><DialogActions sx={{px:3,pb:2}}>{settingsId&&!directSettings?<Button onClick={()=>setSettingsId(null)}>{s.back}</Button>:<>{directSettings&&<Button onClick={close}>{s.cancel}</Button>}{!directSettings&&<Button onClick={()=>setDraft(normalizeDashboardWidgets(null,widgets))}>{t.reset}</Button>}<Button variant="contained" disabled={!dirty} onClick={save}>{t.apply}</Button></>}</DialogActions></Dialog>
  </AppPageContainer>;
 }

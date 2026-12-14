@@ -329,6 +329,7 @@ const CustomerPricingBoard = () => {
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState('');
   const [customerLoadError, setCustomerLoadError] = useState(false);
+ const [noticeCustomerLoadErrorCause,setNoticeCustomerLoadErrorCause]=useState(null);
   const [customerReloadKey, setCustomerReloadKey] = useState(0);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [styles, setStyles] = useState([]);
@@ -402,7 +403,7 @@ const CustomerPricingBoard = () => {
         return;
       }
       setLoadingCustomers(true);
-      setCustomerLoadError(false);
+      (setNoticeCustomerLoadErrorCause(null), setCustomerLoadError(false));
       try {
         const rows = await requestJSON(`/customers${customerQuery}`, {
           skipGlobalLoading: true,
@@ -420,7 +421,7 @@ const CustomerPricingBoard = () => {
           hasRequestedCustomer ? requestedCustomerId : ''
         );
       } catch (error) {
-        if (active) { setCustomerLoadError(true); showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error'); }
+        if (active) { (setNoticeCustomerLoadErrorCause(error), setCustomerLoadError(true)); showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error'); }
       } finally {
         if (active) setLoadingCustomers(false);
       }
@@ -951,7 +952,7 @@ const CustomerPricingBoard = () => {
     <TableContainer component={Paper} variant="outlined"><Table size="small" data-table-kind="records">
       <TableHead><TableRow><TableCell>{codeLabel}</TableCell><TableCell>{text.customer}</TableCell><TableCell align="right">{missingLabel}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
       <RecordInteractionScope>
-        {loadingCustomers || customerLoadError ? <TableStatusRow colSpan={4} loading={loadingCustomers} error={customerLoadError} onRetry={() => setCustomerReloadKey(value => value + 1)} languageCode={languageCode}/> : visibleCustomers.map(customer =>
+        {loadingCustomers || customerLoadError ? <TableStatusRow errorCause={noticeCustomerLoadErrorCause} colSpan={4} loading={loadingCustomers} error={customerLoadError} onRetry={() => setCustomerReloadKey(value => value + 1)} languageCode={languageCode}/> : visibleCustomers.map(customer =>
           <RecordRow key={customer.id} recordKey={customer.id} openPresentation="inline" onOpen={() => changeCustomer(String(customer.id))}>
             <TableCell>{customer.code || '-'}</TableCell><TableCell><RecordText>{resolveCustomerDisplayName(customer, languageCode) || customer.code || '-'}</RecordText></TableCell>
             <TableCell align="right">{Number(customer.missingSalesPriceStyleCount) || 0}</TableCell><TableActionsCell languageCode={languageCode}/>

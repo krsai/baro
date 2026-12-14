@@ -595,6 +595,7 @@ const FactoryMonthCapacityBoard = ({
   monthKeys,
   loading = false,
   error = false,
+  errorCause,
   languageCode = 'en',
   searchTerm = '',
   includeManagementClosed = false,
@@ -643,7 +644,7 @@ const FactoryMonthCapacityBoard = ({
 
   if (error) {
     return (
-      <Alert severity="error">
+      <Alert cause={errorCause} languageCode={languageCode} severity="error">
         {getUiMessage(
           'assign.capacityUnavailable',
           '현재 생산능력과 계획 부하를 계산할 수 없습니다. 데이터를 확인한 뒤 다시 시도하세요.',

@@ -1,3 +1,4 @@
+import {masterSelectionWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsHeader,TableActionsCell} from '../../../components/TableActions';
 import {getRowActionsLabel} from '../../../constants/rowActions';
@@ -926,7 +927,7 @@ const ProcessMasterLinkedSpecSection = ({
               />
             ) : (
               <GlobalNotice severity="warning">
-                왼쪽에서 {parentLabel}을 선택하세요.
+                {masterSelectionWarning(parentLabel,languageCode)}
               </GlobalNotice>
             )}
           </Stack>

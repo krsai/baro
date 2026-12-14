@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import React, { useEffect, useRef, useState } from 'react';
 import {Button, Typography} from '@mui/material';
 import Alert from "../../../components/AppNotice";
@@ -18,22 +19,23 @@ export default function StyleProductPicker({ orgId, languageCode, onTaken, refre
   const [open, setOpen] = useState(false), [query, setQuery] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState([]), [loading, setLoading] = useState(false), [error, setError] = useState(false), [checked, setChecked] = useState(false);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
   const busy = useRef(false), scope = useRef(orgId);
   scope.current = orgId;
   useEffect(() => { setOpen(false); setRows([]); setQuery(''); setChecked(false); }, [orgId]);
   useEffect(() => {
     if (!isActive || !orgId) return undefined;
     const controller = new AbortController();
-    setLoading(true); setError(false);
+    setLoading(true); (setNoticeErrorCause(null), setError(false));
     requestJSON(`/style-products${buildQueryString({ orgId, availableOnly: '1' })}`, { signal: controller.signal, skipCache: true })
       .then(data => { if (!controller.signal.aborted) { setRows(Array.isArray(data) ? data : []); setChecked(true); } })
-      .catch((noticeFailure) => { if (!controller.signal.aborted) setError(true); })
+      .catch((noticeFailure) => { if (!controller.signal.aborted) (setNoticeErrorCause(noticeFailure), setError(true)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [reloadKey, orgId, refreshKey, isActive]);
   const take = async row => {
     if (busy.current || scope.current !== orgId) return;
-    busy.current = true; setError(false);
+    busy.current = true; (setNoticeErrorCause(null), setError(false));
     try {
       const saved = await requestJSON(`/style-products/${row.id}/production-style${buildQueryString({ orgId })}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerOrgId: row.customerOrgId, revision: row.revision }),
@@ -42,7 +44,7 @@ export default function StyleProductPicker({ orgId, languageCode, onTaken, refre
       emitWorkspaceDataChanged({ orgId, topics: [WORKSPACE_DATA_TOPICS.STYLES], styleIds: [saved.id] });
       setRows(current => current.filter(product => product.id !== row.id));
       setOpen(false); showNotification(t.done, 'success'); await onTaken?.();
-    } catch (noticeFailure) { if (scope.current === orgId) setError(true); }
+    } catch (noticeFailure) { if (scope.current === orgId) (setNoticeErrorCause(noticeFailure), setError(true)); }
     finally { busy.current = false; }
   };
   return <>
@@ -51,6 +53,6 @@ export default function StyleProductPicker({ orgId, languageCode, onTaken, refre
       languageCode={languageCode} query={query} onQueryChange={setQuery} options={rows}
       getOptionKey={row => `${row.id}:${row.customerOrgId}`} onSelect={take}
       columns={[{ key: 'owner', label: t.owner, value: row => row.ownerOrgName }, { key: 'code', label: t.code, value: row => row.fields.code }, { key: 'name', label: t.name, value: row => row.fields.name }]}
-      details={error ? <Alert severity="error">{t.failed}</Alert> : loading ? <Typography role="status">{t.loading}</Typography> : null} />
+      details={error ? <Alert cause={noticeErrorCause} languageCode={languageCode} severity="error">{t.failed}</Alert> : loading ? <Typography role="status">{explainUserNotice(noticeErrorCause, t.loading, languageCode, {requireReason:true})}</Typography> : null} />
   </>;
 }

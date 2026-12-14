@@ -211,6 +211,7 @@ const StyleDetail = () => {
   const [styleFormData, setStyleFormData] = useState(createEmptyStyle);
   const [loadingStyle, setLoadingStyle] = useState(true);
   const [loadError, setLoadError] = useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
   const [loadRevision, setLoadRevision] = useState(0);
   const [savingStyle, setSavingStyle] = useState(false);
   const saveInFlight = useRef(false);
@@ -256,7 +257,7 @@ const StyleDetail = () => {
     let active = true;
 
     const loadStyle = async () => {
-      setLoadError(false);
+      (setNoticeLoadErrorCause(null), setLoadError(false));
       if (isNew) {
         if (active) {
           const empty = createEmptyStyle();
@@ -294,7 +295,7 @@ const StyleDetail = () => {
         setStyleFormData(normalized);
       } catch (error) {
         if (!active) return;
-        setLoadError(true);
+        (setNoticeLoadErrorCause(error), setLoadError(true));
       } finally {
         if (active) {
           setLoadingStyle(false);
@@ -498,7 +499,7 @@ const StyleDetail = () => {
       {loadingStyle && !isNew ? (
         <Typography color="text.secondary">{getStyleDetailMessage(languageCode, 'loading')}</Typography>
       ) : loadError ? (
-        <Alert severity="error" action={<Button color="inherit" onClick={() => setLoadRevision(value => value + 1)}>{getStyleDetailMessage(languageCode, 'retry')}</Button>}>
+        <Alert cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button color="inherit" onClick={() => setLoadRevision(value => value + 1)}>{getStyleDetailMessage(languageCode, 'retry')}</Button>}>
           {getStyleDetailMessage(languageCode, 'loadError')}
         </Alert>
       ) : (

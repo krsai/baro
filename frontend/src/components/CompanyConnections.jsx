@@ -78,9 +78,10 @@ export function CompanyConnectionField({orgId,name,businessNumber,country,value,
 export default function CompanyConnections({orgId,languageCode='ko'}){
  const text=COMPANY_CONNECTION_TEXT[languageCode]||COMPANY_CONNECTION_TEXT.en;
  const [rows,setRows]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  useEffect(()=>subscribeWorkspaceDataChanged(event=>{if(Number(event.orgId)===Number(orgId)&&event.topics?.includes('business-partners'))setReload(n=>n+1);}),[orgId]);
- useEffect(()=>{let alive=true;setRows([]);setError(false);requestJSON('/company-connections'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(alive)setRows(data);}).catch((noticeFailure)=>{if(alive)setError(true);});return()=>{alive=false;};},[orgId,reload]);
- if(error)return <Alert severity="error">{text.error}</Alert>;
+ useEffect(()=>{let alive=true;setRows([]);(setNoticeErrorCause(null), setError(false));requestJSON('/company-connections'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(alive)setRows(data);}).catch((noticeFailure)=>{if(alive)(setNoticeErrorCause(noticeFailure), setError(true));});return()=>{alive=false;};},[orgId,reload]);
+ if(error)return <Alert cause={noticeErrorCause} languageCode={languageCode} severity="error">{text.error}</Alert>;
  if(!rows.length)return null;
  const unique=rows.filter((row,index)=>rows.findIndex(other=>other.company.id===row.company.id)===index);
  return <Stack spacing={1} sx={{mb:2}}><Typography variant="subtitle2">{text.title}</Typography><Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">{unique.map(row=><Chip key={row.company.id} label={`${row.company.name} (${row.company.code}) · ${row.direction==='INCOMING'?text.incoming:text.outgoing}`}/>)}</Stack></Stack>;

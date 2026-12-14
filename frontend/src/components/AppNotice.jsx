@@ -1,16 +1,18 @@
 import React,{useEffect,useId,useRef} from 'react';
 import {useAppActions} from '../context/AppContext';
 import {noticeIsVisible,subscribeNoticeVisibility} from '../utils/noticeVisibility';
+import {explainUserNotice} from '../utils/userNotice';
 
 const contentKey=value=>React.Children.toArray(value).map(child=>React.isValidElement(child)?contentKey(child.props.children):String(child??'')).join('');
 const actionKey=value=>React.Children.toArray(value).map(child=>React.isValidElement(child)?String(!!child.props.disabled)+actionKey(child.props.children):String(child??'')).join('');
 const hasInteractive=value=>React.Children.toArray(value).some(child=>React.isValidElement(child)&&(child.props.onClick||child.props.href||hasInteractive(child.props.children)));
 
 // One global toast path for declarative warnings, errors and action results.
-export default function AppNotice({severity='success',children,action,onClose,eventKey}){
+export default function AppNotice({severity='success',children,action,onClose,eventKey,cause,languageCode}){
  const {showNotification,removeNotification}=useAppActions(),id=useId(),anchor=useRef(null),latest=useRef(null);
- latest.current={children,action,onClose};
- const message=contentKey(children),controls=actionKey([action,children]);
+ const resolved=cause&&!hasInteractive(children)?explainUserNotice(cause,contentKey(children),languageCode,{requireReason:true}):children;
+ latest.current={children:resolved,action,onClose};
+ const message=contentKey(resolved),controls=actionKey([action,children]);
  useEffect(()=>{
   let shown=false;
   const sync=()=>{

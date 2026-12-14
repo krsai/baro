@@ -1,3 +1,4 @@
+import {approvalConditionWarning,approvalAmountWarning} from '../utils/warningDetails.mjs';
 import Dialog from './AppDialog';
 import ApprovalDrafterFields from './ApprovalDrafterFields';
 import {approvalDefaultsText} from '../constants/approvalDefaults';
@@ -36,13 +37,13 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
  const openConditions=(row,baseRules)=>{const values=Object.fromEntries(row.entries.map(entry=>[entry.currency,entry.rule.max??'']));setConditionDraft({row,baseRules,splitIds:Object.fromEntries(row.entries.map(entry=>[entry.currency,crypto.randomUUID()])),values,initial:JSON.stringify(values)});};
  const closeConditions=async()=>{if(!conditionsDirty||await dialogs.confirm(t.discardConditions,{purpose:'discard'}))setConditionDraft(null);};
  const amountSummary=entry=>boundedApprovalBand(entry.rule)?`${entry.currency} ≤ ${formatEditableDecimal(entry.rule.max??'')}`:entry.rule.min==='0'?`${entry.currency} · ${t.noAmountCondition}`:`${entry.currency} > ${formatEditableDecimal(previousApprovalAmount(entry.rule.min,entry.currency))}`;
- let conditionResult=conditionDraft?.baseRules||rules,conditionInvalid=false;
+ let conditionResult=conditionDraft?.baseRules||rules,conditionInvalid=false,conditionProblems=[];
  if(conditionDraft){for(const entry of conditionDraft.row.entries){
   const max=conditionDraft.values[entry.currency],bounded=boundedApprovalBand(entry.rule);
   if(!bounded&&max==='')continue;
   const source=groups.find(group=>group.currency===entry.currency),sourceRows=conditionDraft.baseRules?conditionDraft.baseRules.filter(rule=>sameApprovalGroup(rule,source.group)):source.rows;
   const units=approvalAmountUnits(max,entry.currency),min=approvalAmountUnits(sourceRows[entry.index].min,entry.currency);
-  if(units===null||min===null||units<min)conditionInvalid=true;
+  if(units===null||min===null||units<min){conditionInvalid=true;conditionProblems.push(approvalAmountWarning(max,sourceRows[entry.index].min,entry.currency,languageCode));}
   if(max===(entry.rule.max??''))continue;
   conditionResult=updateGroup(conditionResult,entry.currency,sourceRows.flatMap((rule,index)=>index!==entry.index?[rule]:bounded?[{...rule,max,__bounded:true}]:[{...rule,id:conditionDraft.splitIds[entry.currency],max,__bounded:true,stages:rule.stages.map(stage=>({...stage}))},rule]),true);
  }conditionInvalid||=conditionResult.length>30||approvalBandOrderErrors(conditionResult).size>0;}
@@ -114,7 +115,7 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
    {conditionDraft?.row.entries.map(entry=><Box key={entry.currency} data-cost-currency={entry.currency}>
     <DecimalAmountField fullWidth currencyCode={entry.currency} size="small" label={t.amount+' · '+entry.currency} value={conditionDraft.values[entry.currency]} disabled={disabled} error={conditionInvalid} helperText={!boundedApprovalBand(entry.rule)?amountSummary(entry)+' · '+t.splitAmountHint:undefined} onValueChange={max=>setConditionDraft(current=>({...current,values:{...current.values,[entry.currency]:max}}))} InputProps={{startAdornment:<Typography component="span" sx={{mr:1}}>≤</Typography>}} inputProps={{'aria-label':t.amount+' '+entry.currency}}/>
    </Box>)}
-   {conditionInvalid&&<Alert severity="error">{t.orderError}</Alert>}</Stack>
+   {conditionInvalid&&<Alert severity="error">{approvalConditionWarning(conditionResult,conditionProblems,languageCode)}</Alert>}</Stack>
    <Box data-condition-line sx={{minWidth:0}}><Typography variant="subtitle2" sx={{mb:1}}>{t.line}</Typography><Stack direction="row" alignItems="center" sx={{overflowX:'auto',py:1}}>{renderDrafter(true)}{conditionDraft?.row.stages.map((stage,position)=><React.Fragment key={position}><Box sx={approvalPolicyConnectorSx}><ArrowForward sx={{color:'text.disabled',fontSize:16}}/></Box>{stageCard(stage,position,conditionDraft.row,0,null,true)}</React.Fragment>)}</Stack></Box>
   </Box></DialogContent><DialogActions><Button variant="contained" disabled={disabled||conditionInvalid} onClick={()=>{if(conditionDraft.baseRules||conditionsDirty)onChange(conditionResult);setConditionDraft(null);}}>{t.apply}</Button></DialogActions>
  </Dialog>

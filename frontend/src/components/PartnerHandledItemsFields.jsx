@@ -14,12 +14,13 @@ import {handledIndustryBases,missingHandledIndustries} from '../utils/partnerHan
 export default function PartnerHandledItemsFields({value,classification,onChange,orgId,enabled,disabled,languageCode,onValidationChange,showErrors=false,expandable=false,sidePanelTarget,sidePanelOpen=false,onPanelOpenChange,autoOpenRequest}){
  const t={...(partnerHandledItemsText[languageCode]||partnerHandledItemsText.en),...(partnerHandledItemsPanelText[languageCode]||partnerHandledItemsPanelText.en)};
  const [options,setOptions]=useState(null),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const [industryId,setIndustryId]=useState(null),[query,setQuery]=useState('');
  const consumedRequest=useRef(null),buttons=useRef(new Map());
  const origin=useRef(null),panelSearch=useRef(null),focusSearch=useRef(false);
  useEffect(()=>{if(sidePanelOpen&&focusSearch.current&&panelSearch.current){focusSearch.current=false;panelSearch.current.focus();}});
- useEffect(()=>{if(!enabled||!orgId)return;let alive=true;setOptions(null);setError(false);
-  requestJSON('/partner-handled-items/options'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(alive)setOptions(data);}).catch((noticeFailure)=>{if(alive)setError(true);});return()=>{alive=false;};
+ useEffect(()=>{if(!enabled||!orgId)return;let alive=true;setOptions(null);(setNoticeErrorCause(null), setError(false));
+  requestJSON('/partner-handled-items/options'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(alive)setOptions(data);}).catch((noticeFailure)=>{if(alive)(setNoticeErrorCause(noticeFailure), setError(true));});return()=>{alive=false;};
  },[enabled,orgId,reload]);
  const missing=missingHandledIndustries(options,classification,value),ready=Boolean(enabled&&orgId&&options&&!error);
  useEffect(()=>{onValidationChange?.({ready,missing:missing.length>0});},[onValidationChange,ready,missing.length]);
@@ -41,7 +42,7 @@ export default function PartnerHandledItemsFields({value,classification,onChange
  const selectedBases=[...activeBases,...(activeGroup?.bases||[]).filter(base=>base&&!activeBases.some(row=>row.id===base.id))].filter(base=>activeGroup?.baseIds?.includes(base.id));
  const search=query.trim().toLocaleLowerCase();
  const visibleBases=activeBases.filter(base=>[base.code,base.nameEn,base.nameKo,base.nameVi].some(text=>String(text||'').toLocaleLowerCase().includes(search)));
- if(error)return <AppNotice severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>;
+ if(error)return <AppNotice cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>;
  return <Stack spacing={1.5}>{industries.map(industry=>{
   const group=value?.industries?.find(row=>row.industryId===industry.id),available=handledIndustryBases(options,industry.id);
   const rows=[...available,...(group?.bases||[]).filter(base=>base&&!available.some(row=>row.id===base.id))];

@@ -48,6 +48,7 @@ export default function AccountingCodeSettings(){
  const usageEntries=row=>['expense','ledger','settlement','invoice','history','types','handled','materials'].map(key=>({key,label:usageText[key==='history'?'past':key],count:row.transactionUsage?.[key]||0}));
  const usageTitle=row=>row.transactionUsage?usageEntries(row).filter(item=>item.count).map(item=>item.label+': '+item.count).join(' / '):'';
  const [units,setUnits]=useState(null),[unitError,setUnitError]=useState(false),[unitRetry,setUnitRetry]=useState(0);
+ const [noticeUnitErrorCause,setNoticeUnitErrorCause]=useState(null);
  const [usageRow,setUsageRow]=useState(null);
  const directionText=accountingDirectionText[languageCode]||accountingDirectionText.en;
  const inputsText=EXPENSE_TEXT[languageCode]||EXPENSE_TEXT.en;
@@ -89,10 +90,10 @@ export default function AccountingCodeSettings(){
  useEffect(()=>{
   if(!materialEnabled)return;
   let active=true;
-  setUnits(null);setUnitError(false);
+  setUnits(null);(setNoticeUnitErrorCause(null), setUnitError(false));
   requestJSON('/system-setting-defaults/expense-units',{skipCache:true})
    .then(rows=>{if(active)setUnits(rows.filter(row=>row.isActive));})
-   .catch(()=>{if(active)setUnitError(true);});
+   .catch((noticeFailure)=>{if(active)(setNoticeUnitErrorCause(noticeFailure), setUnitError(true));});
   return()=>{active=false;};
  },[materialEnabled,unitRetry]);
  const materialUnit=units?.find(row=>row.id===form?.materialUnitId);
@@ -127,7 +128,7 @@ export default function AccountingCodeSettings(){
    <DialogContent dividers>{form&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:pickerOpen?'minmax(0,1fr) 380px':'minmax(0,1fr) 0px'},columnGap:{xs:0,md:pickerOpen?2.5:0},rowGap:2.5,alignItems:'start',overflowX:'clip',transition:theme=>theme.transitions.create(['grid-template-columns','column-gap'],{duration:panelDuration,easing:theme.transitions.easing.easeInOut})}}>{error&&<Alert severity="error" sx={{gridColumn:'1 / -1'}}>{error}</Alert>}<Stack spacing={1.5} sx={{py:1,minWidth:0,display:{xs:showPicker?'none':'flex',md:'flex'}}}>
     <Stack direction={{xs:'column',sm:'row'}} spacing={2}>
     <TextField required label={text.code} sx={{width:180}} value={form.code} disabled={saving} onChange={event=>setForm({...form,code:event.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)})}/>
-    {materialEnabled&&<Box sx={{width:{xs:'100%',sm:250}}}><ExpenseLookupField label={materialText.unit} required disabled={saving||!units} languageCode={languageCode} options={units||[]} value={materialUnit||null} getCode={row=>row.code} getOptionLabel={row=>materialItemName(row,languageCode)} columns={[{key:'code',label:text.code,value:row=>row.code},{key:'unit',label:materialText.unit,value:row=>materialItemName(row,languageCode)}]} onChange={row=>setForm(current=>({...current,materialUnitId:row?.id??null}))}/>{unitError&&<Button onClick={()=>setUnitRetry(n=>n+1)}>{({ko:'\uc7ac\uc2dc\ub3c4',vi:'Th\u1eed l\u1ea1i'})[languageCode]||'Retry'}</Button>}</Box>}
+    {materialEnabled&&<Box sx={{width:{xs:'100%',sm:250}}}><ExpenseLookupField label={materialText.unit} required disabled={saving||!units} languageCode={languageCode} options={units||[]} value={materialUnit||null} getCode={row=>row.code} getOptionLabel={row=>materialItemName(row,languageCode)} columns={[{key:'code',label:text.code,value:row=>row.code},{key:'unit',label:materialText.unit,value:row=>materialItemName(row,languageCode)}]} onChange={row=>setForm(current=>({...current,materialUnitId:row?.id??null}))}/>{unitError&&<Alert cause={noticeUnitErrorCause} languageCode={languageCode} severity="error">{text.error}</Alert>}{unitError&&<Button onClick={()=>setUnitRetry(n=>n+1)}>{({ko:'\uc7ac\uc2dc\ub3c4',vi:'Th\u1eed l\u1ea1i'})[languageCode]||'Retry'}</Button>}</Box>}
     </Stack>
     {form.legacyUsageDisabled&&<Typography variant="caption" color="text.secondary">{languageCode==='ko'?'기존 사용 중지 설정 유지':languageCode==='vi'?'Giữ cài đặt ngừng sử dụng hiện có':'Existing disabled setting preserved'}</Typography>}
     <LocalizedNameFields value={form} languageCode={languageCode} disabled={saving} onChange={(key,value)=>setForm(current=>({...current,[key]:value}))}/>

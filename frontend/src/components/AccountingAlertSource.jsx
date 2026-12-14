@@ -1,3 +1,4 @@
+import {localWarning} from '../utils/warningDetails.mjs';
 import React,{useEffect,useState} from 'react';
 import {Button,CircularProgress} from '@mui/material';
 import Alert from './AppNotice';
@@ -12,18 +13,19 @@ import {accountingAlertText} from '../constants/accountingAlerts';
 // No editor is mounted: review cannot submit edits or approve a document.
 export default function AccountingAlertSource({row,orgId,languageCode,onReady}){
  const [result,setResult]=useState(null),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const t=accountingAlertText[languageCode]||accountingAlertText.en;
  const scope=JSON.stringify([orgId,row.path]);
  useEffect(()=>{
-  let live=true;const controller=new AbortController();setResult(null);setError(false);
+  let live=true;const controller=new AbortController();setResult(null);(setNoticeErrorCause(null), setError(false));
   const expense=/^\/outsourcing-record\/edit\/(request|cost|legacy)\/([^/]+)$/.exec(row.path||'');
   const ledger=/^\/bank-ledger\/edit\/([^/]+)$/.exec(row.path||'');
   const invoice=/^\/invoices\/([^/]+)$/.exec(row.path||'');
   const path=expense?`/expense-request-editor/${expense[1]}/${encodeURIComponent(expense[2])}`:ledger?`/bank-ledger/entries/${encodeURIComponent(ledger[1])}`:invoice?`/invoices/issued/${encodeURIComponent(invoice[1])}`:null;
-  if(!path){setError(true);return()=>{live=false;};}
+  if(!path){(setNoticeErrorCause(null), setError(true));return()=>{live=false;};}
   requestJSON(path+buildQueryString({orgId,...(expense?{view:'source'}:{})}),{skipCache:true,signal:controller.signal}).then(value=>{
    if(live){onReady?.();setResult({scope,kind:expense?'expense':ledger?'ledger':'invoice',value});}
-  }).catch(failure=>{if(live&&failure.name!=='AbortError')setError(true);});
+  }).catch(failure=>{if(live&&failure.name!=='AbortError')(setNoticeErrorCause(failure), setError(true));});
   return()=>{live=false;controller.abort();};
  },[scope,reload]);
  const data=result?.scope===scope?result:null;
@@ -34,5 +36,5 @@ export default function AccountingAlertSource({row,orgId,languageCode,onReady}){
   content=<ExpenseApprovalSource source={{...source,document:{...document,currencyTotals:document.currencyTotals||totals}}} reviewPath={row.path} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
  }else if(data?.kind==='ledger')content=<LedgerApprovalSource source={{entry:{...data.value,documentEntries:data.value.documentRows}}} reviewPath={row.path} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
  else if(data)content=<InvoiceIssuedForm orgId={orgId} invoice={data.value} languageCode={languageCode}/>;
- return <ApprovalDocumentPreview languageCode={languageCode}>{error?<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>:data?content:<CircularProgress size={24}/>}</ApprovalDocumentPreview>;
+ return <ApprovalDocumentPreview languageCode={languageCode}>{error?<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{noticeErrorCause?t.failed:localWarning('source',languageCode)}</Alert>:data?content:<CircularProgress size={24}/>}</ApprovalDocumentPreview>;
 }

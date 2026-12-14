@@ -25,12 +25,13 @@ const payloadRows=rows=>rows.map(row=>Object.fromEntries(fields.map(key=>[key,St
 export default function SystemTextAcronyms(){
  const {languageCode}=useLanguage(),t=textAcronymText[languageCode]||textAcronymText.en,dialogs=usePageDialogs();
  const [rows,setRows]=useState([]),[selected,setSelected]=useState(null),[query,setQuery]=useState(''),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(false),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(false),[reload,setReload]=useState(0);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
  const baseline=useRef('[]'),pending=useRef(null),locked=useRef(false);
  const draft=JSON.stringify(payloadRows(rows)),dirty=draft!==baseline.current;
  useUnsavedChanges(dirty||uncertain);
- useEffect(()=>{let live=true;setLoading(true);setLoadError(false);setError('');requestJSON('/system/text-acronyms',{skipCache:true}).then(value=>{
+ useEffect(()=>{let live=true;setLoading(true);(setNoticeLoadErrorCause(null), setLoadError(false));setError('');requestJSON('/system/text-acronyms',{skipCache:true}).then(value=>{
   if(!live)return;const next=value.entries.map(row=>({...normalizeTextAcronymEntry(row),_key:crypto.randomUUID()}));setRows(next);setRevision(value.revision);setSelected(next[0]?._key??null);baseline.current=JSON.stringify(payloadRows(next));applyTextAcronyms(value);pending.current=null;setUncertain(false);
- }).catch((noticeFailure)=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[reload]);
+ }).catch((noticeFailure)=>{if(live)(setNoticeLoadErrorCause(noticeFailure), setLoadError(true));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[reload]);
  const reloadRows=async()=>{if(busy||uncertain)return;if(dirty&&!await dialogs.confirm(t.discard))return;setReload(n=>n+1);};
  const edit=(key,value)=>{if(busy||uncertain)return;setRows(current=>current.map(row=>row._key===selected?{...row,[key]:value}:row));setError('');setSuccess(false);pending.current=null;};
  const save=async()=>{
@@ -53,7 +54,7 @@ export default function SystemTextAcronyms(){
  {error&&<AppNotice severity="error" action={!uncertain?<Button onClick={reloadRows}>{t.reload}</Button>:<Button disabled={busy} onClick={save}>{t.save}</Button>}>{error}</AppNotice>}
  {success&&<AppNotice severity="success">{t.saved}</AppNotice>}
  <SearchPanel onReset={()=>setQuery('')} search={<SearchInput value={query} placeholder={t.search} inputProps={{'aria-label':t.search}} onChange={e=>setQuery(e.target.value)}/>}/>
- <ListDetailLayout list={<DialogRecordList languageCode={languageCode} rows={filtered} getKey={item=>item._key} selectedKey={selected} onSelect={item=>setSelected(item._key)} onPreview={item=>setSelected(item._key)} disabled={busy||uncertain} loading={loading} error={loadError} onRetry={reloadRows} columns={[{key:'acronym',label:t.acronym,value:item=>item.acronym||t.new},{key:'expansion',label:t.expansion,value:item=>item.expansion}]}/>}
+ <ListDetailLayout list={<DialogRecordList errorCause={noticeLoadErrorCause} languageCode={languageCode} rows={filtered} getKey={item=>item._key} selectedKey={selected} onSelect={item=>setSelected(item._key)} onPreview={item=>setSelected(item._key)} disabled={busy||uncertain} loading={loading} error={loadError} onRetry={reloadRows} columns={[{key:'acronym',label:t.acronym,value:item=>item.acronym||t.new},{key:'expansion',label:t.expansion,value:item=>item.expansion}]}/>}
  detail={!loading&&!loadError?<DialogDetailPanel title={t.detail} sx={{maxHeight:'none'}} contentProps={{sx:{overflowY:'visible'}}} footer={row?<DialogRecordActions deleteLabel={t.remove} deleteDisabled={disabled} onDelete={()=>{setRows(current=>current.filter(item=>item._key!==selected));setSelected(null);setSuccess(false);pending.current=null;}}/>:null}>{row?<Stack spacing={2}><Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(120px, .4fr) minmax(0, 1fr)'},gap:2}}>{fields.slice(0,2).map(key=><TextField key={key} label={t[key]} required={key==='acronym'} value={row[key]} disabled={disabled} inputProps={{maxLength:key==='acronym'?40:500,'data-text-case':'preserve'}} onChange={e=>edit(key,e.target.value)}/>)}</Box>{fields.slice(2).map(key=><TextField key={key} label={t[key]} value={row[key]} disabled={disabled} multiline minRows={2} inputProps={{maxLength:500,'data-text-case':'preserve'}} onChange={e=>edit(key,e.target.value)}/>)}</Stack>:<Typography>{t.empty}</Typography>}</DialogDetailPanel>:null}/>
  </Stack></AppPageContainer>;
 }

@@ -14,15 +14,16 @@ import {classificationName,PARTNER_CLASSIFICATION_TEXT} from '../utils/partnerCl
 export default function PartnerClassificationFields({value,onChange,orgId,enabled=true,disabled=false,languageCode='ko',onReady,inline=false,expandable=false,sidePanelTarget,sidePanelOpen=false,onPanelOpenChange,catalogue,deriveRoles=false,title,onIndustrySelect}){
  const text=PARTNER_CLASSIFICATION_TEXT[languageCode]||PARTNER_CLASSIFICATION_TEXT.en;
  const [options,setOptions]=useState({roles:[],industries:[]}),[error,setError]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
+ const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const [search,setSearch]=useState(''),panelText=partnerClassificationPanelText[languageCode]||partnerClassificationPanelText.en;
  const readyCallback=useRef(onReady);readyCallback.current=onReady;
  useEffect(()=>{
-  if(catalogue){setOptions(catalogue);setLoading(false);setError(false);readyCallback.current?.(true);return;}
+  if(catalogue){setOptions(catalogue);setLoading(false);(setNoticeErrorCause(null), setError(false));readyCallback.current?.(true);return;}
   if(!enabled||!orgId)return;
-  let alive=true;setLoading(true);setError(false);readyCallback.current?.(false);
+  let alive=true;setLoading(true);(setNoticeErrorCause(null), setError(false));readyCallback.current?.(false);
   requestJSON('/partner-classifications/options'+buildQueryString({orgId}),{skipCache:true}).then(data=>{
    if(!alive)return;setOptions(data);readyCallback.current?.(true);
-  }).catch((noticeFailure)=>{if(alive)setError(true);}).finally(()=>{if(alive)setLoading(false);});
+  }).catch((noticeFailure)=>{if(alive)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
  },[orgId,enabled,reload,catalogue]);
  const industries=[...options.industries,...(value?.industries||[]).filter(row=>!options.industries.some(option=>option.id===row.id))].filter(row=>row.code!=='GENERAL');
@@ -35,7 +36,7 @@ export default function PartnerClassificationFields({value,onChange,orgId,enable
   const matches=filterOptions(industries.map(row=>({...row,nameEn:[row.nameEn,roles.find(role=>role.id===row.partnerRoleId)?.nameEn].join(' '),nameKo:[row.nameKo,roles.find(role=>role.id===row.partnerRoleId)?.nameKo].join(' '),nameVi:[row.nameVi,roles.find(role=>role.id===row.partnerRoleId)?.nameVi].join(' ')})),{inputValue:search,getOptionLabel:name});
   const visible=roles.filter(role=>!search||filterOptions([role],{inputValue:search,getOptionLabel:name}).length||matches.some(row=>row.partnerRoleId===role.id));
   return <Stack spacing={1}>
-   {error&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{text.retry}</Button>}>{text.loadError}</Alert>}
+   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{text.retry}</Button>}>{text.loadError}</Alert>}
    <SelectionSummaryRow title={title||text.industry} action={<Button size="small" startIcon={<ViewSidebarOutlined/>} disabled={disabled||loading||error} aria-label={panelText.select} aria-expanded={sidePanelOpen} onClick={()=>{setSearch('');onPanelOpenChange(!sidePanelOpen);}}>{panelText.select}</Button>}>
     {industries.filter(row=>value.industryIds.includes(row.id)).map(row=><Tooltip key={row.id} title={name(roles.find(role=>role.id===row.partnerRoleId))}><Chip size="small" label={name(row)} onDelete={disabled?undefined:()=>toggleIndustry(row)}/></Tooltip>)}
     {!value.industryIds.length&&<Typography variant="body2" color="text.secondary">—</Typography>}
@@ -51,7 +52,7 @@ export default function PartnerClassificationFields({value,onChange,orgId,enable
   </Stack>;
  }
  return <Stack spacing={2}>
-  {error&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{text.retry}</Button>}>{text.loadError}</Alert>}
+  {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{text.retry}</Button>}>{text.loadError}</Alert>}
   <Box data-testid={inline?'classification-inline':undefined} sx={{display:'grid',gridTemplateColumns:inline?{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'}:'minmax(0,1fr)',gap:2,alignItems:'start'}}>
   <Autocomplete hideCode multiple disableCloseOnSelect options={roles} value={roles.filter(row=>value?.roleIds?.includes(row.id))} disabled={disabled||loading||error||deriveRoles} loading={loading} getOptionLabel={name} isOptionEqualToValue={(row,selected)=>row.id===selected.id} filterOptions={filterOptions}
    getOptionDisabled={row=>!industries.some(industry=>industry.partnerRoleId===row.id)}

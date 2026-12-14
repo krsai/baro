@@ -291,9 +291,11 @@ const AttendanceList = () => {
   const [dateFrom,setDateFrom]=useState(()=>dayjs().startOf('month').format('YYYY-MM-DD')),[dateTo,setDateTo]=useState(()=>dayjs().endOf('month').format('YYYY-MM-DD'));
   const [factories, setFactories] = useState([]);
   const [factoryError, setFactoryError] = useState(false);
+ const [noticeFactoryErrorCause,setNoticeFactoryErrorCause]=useState(null);
   const [selectedFactoryId, setSelectedFactoryId] = useState('');
   const [rows, setRows] = useState([]);
   const [loadError, setLoadError] = useState(false);
+ const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
   const [employees, setEmployees] = useState([]);
   const [loadingFactories, setLoadingFactories] = useState(false);
   const [loadingRows, setLoadingRows] = useState(false);
@@ -318,7 +320,7 @@ const AttendanceList = () => {
     let cancelled = false;
     const loadFactories = async () => {
       setLoadingFactories(true);
-      setFactoryError(false);
+      (setNoticeFactoryErrorCause(null), setFactoryError(false));
       try {
         const query = buildQueryString({ orgId: activeOrgId });
         const fetched = await requestJSON('/factories' + query);
@@ -344,7 +346,7 @@ const AttendanceList = () => {
           return hasPrev ? prev : String(list[0]?.id || '');
         });
       } catch (error) {
-        if (!cancelled) setFactoryError(true);
+        if (!cancelled) (setNoticeFactoryErrorCause(error), setFactoryError(true));
       } finally {
         if (!cancelled) setLoadingFactories(false);
       }
@@ -372,7 +374,7 @@ const AttendanceList = () => {
 
     const loadRows = async () => {
       setLoadingRows(true);
-      setLoadError(false);
+      (setNoticeLoadErrorCause(null), setLoadError(false));
       try {
         const employeeQuery = buildQueryString({
           orgId: activeOrgId,
@@ -395,7 +397,7 @@ const AttendanceList = () => {
         if (cancelled || controller.signal.aborted) return;
         setRows([]);
         setEmployees([]);
-        setLoadError(true);
+        (setNoticeLoadErrorCause(_error), setLoadError(true));
         showNotification(
           explainUserNotice(_error, text(TEXT.fetchError, languageCode, '출퇴근 기록을 불러오지 못했습니다.'), languageCode),
           'error'
@@ -775,7 +777,7 @@ const AttendanceList = () => {
                   state="loading"
                 />
               ) : loadError || factoryError || !selectedFactoryId || filteredRows.length === 0 ? (
-                <TableStatusRow
+                <TableStatusRow errorCause={noticeFactoryErrorCause||noticeLoadErrorCause}
                   colSpan={6}
                   state={loadError || factoryError ? 'error' : 'empty'} onRetry={() => setReloadToken(value => value + 1)}
                 />

@@ -1,3 +1,4 @@
+import {localWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
@@ -1022,12 +1023,14 @@ const WorkDetail = ({
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [queryError, setQueryError] = useState(false);
+ const [noticeQueryErrorCause,setNoticeQueryErrorCause]=useState(null);
   const [queryRetry, setQueryRetry] = useState(0);
   const [baseLoading, setBaseLoading] = useState(() => !initialLog?.id);
   const [factoryScopeDataLoading, setFactoryScopeDataLoading] = useState(false);
   const [factoryScopeContextReady, setFactoryScopeContextReady] = useState(false);
   const [resolvedContextKey, setResolvedContextKey] = useState('');
   const [contextQueryError, setContextQueryError] = useState(false);
+ const [noticeContextQueryErrorCause,setNoticeContextQueryErrorCause]=useState(null);
   const [assignmentContextRefreshKey, setAssignmentContextRefreshKey] = useState(0);
   const [factories, setFactories] = useState(() => {
     const initialFactory = buildFactorySelection(initialLog);
@@ -1184,7 +1187,7 @@ const WorkDetail = ({
           const merged = visibleFactories.length > 0 ? visibleFactories : currentFactories;
           return ensureOptionIncluded(merged, initialFactoryOption, (item) => item?.id || item?.name);
         });
-      } catch (error) { if (!cancelled && !abortController.signal.aborted) setQueryError(true);
+      } catch (error) { if (!cancelled && !abortController.signal.aborted) (setNoticeQueryErrorCause(error), setQueryError(true));
       } finally {
         if (!cancelled) setBaseLoading(false);
       }
@@ -1342,14 +1345,14 @@ const WorkDetail = ({
         isFirstFactoryWorkLog: Boolean(initialContext?.isFirstFactoryWorkLog),
       });
       setResolvedContextKey(currentContextKey);
-      setContextQueryError(false);
+      (setNoticeContextQueryErrorCause(null), setContextQueryError(false));
       setFactoryScopeContextReady(true);
       setFactoryScopeDataLoading(false);
       return;
     }
     const abortController = new AbortController();
     let cancelled = false;
-    setContextQueryError(false);
+    (setNoticeContextQueryErrorCause(null), setContextQueryError(false));
     setFactoryScopeContextReady(false);
     setFactoryScopeDataLoading(true);
     loadWorkLogContext({
@@ -1415,7 +1418,7 @@ const WorkDetail = ({
           details: error?.details ?? null,
         });
         setFactoryScopeContextReady(false);
-        setContextQueryError(true);
+        (setNoticeContextQueryErrorCause(error), setContextQueryError(true));
       })
       .finally(() => {
         if (!cancelled) setFactoryScopeDataLoading(false);
@@ -1900,10 +1903,10 @@ const WorkDetail = ({
     if (ctAssignmentPool.length > 0) return '';
     if (hasRowsWithAssignmentPlanId) return '';
     if (missingCtStyleLabels.length > 0) {
-      return `CT 미저장 스타일: ${missingCtStyleLabels.join(', ')}`;
+      return localWarning('ctMissing',languageCode)+' '+missingCtStyleLabels.join(', ');
     }
-    return 'CT가 저장된 배정카드가 없습니다.';
-  }, [selectedFactoryId, loading, baseLoading, contextReady, factoryScopeDataLoading, contextQueryError, ctAssignmentPool.length, hasRowsWithAssignmentPlanId, missingCtStyleLabels]);
+    return localWarning('ctEmpty',languageCode);
+  }, [selectedFactoryId, loading, baseLoading, contextReady, factoryScopeDataLoading, contextQueryError, ctAssignmentPool.length, hasRowsWithAssignmentPlanId, missingCtStyleLabels, languageCode]);
   const resolveWorkerOptions = useCallback(
     (row) => ensureOptionIncluded(
       isOutsourcingMode
@@ -2881,14 +2884,14 @@ const WorkDetail = ({
             <Typography variant="body2" color="text.secondary">{messages.loading}</Typography>
           </Stack>
         </Paper>
-        <QueryFeedback error={queryError} onRetry={() => { setQueryError(false); setQueryRetry(value => value + 1); }} />
+        <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => { (setNoticeQueryErrorCause(null), setQueryError(false)); setQueryRetry(value => value + 1); }} />
     </AppPageContainer>
     );
   }
 
   return (
     <AppPageContainer header={detailHeader}>
-      <QueryFeedback error={queryError} onRetry={() => { setQueryError(false); setQueryRetry(value => value + 1); }} />
+      <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => { (setNoticeQueryErrorCause(null), setQueryError(false)); setQueryRetry(value => value + 1); }} />
       <PageContentStack>
         <Paper
           variant="outlined"
@@ -2942,26 +2945,26 @@ const WorkDetail = ({
             {!selectedFactoryId ? (
               <Alert severity="info">{messages.selectFactory}</Alert>
             ) : contextQueryError ? (
-              <QueryFeedback error onRetry={() => setAssignmentContextRefreshKey(value => value + 1)} />
+              <QueryFeedback error errorCause={noticeContextQueryErrorCause} onRetry={() => setAssignmentContextRefreshKey(value => value + 1)} />
             ) : (!contextReady || factoryScopeDataLoading) && rows.length === 0 ? (
-              <Typography role="status">{messages.loadingFactoryScope}</Typography>
+              <Typography role="status">{explainUserNotice(noticeContextQueryErrorCause, messages.loadingFactoryScope, languageCode, {requireReason:true})}</Typography>
             ) : rows.length === 0 ? (
               <Stack spacing={1.5} alignItems="flex-start">
-                {ctWarningMessage ? <Alert severity="warning">{ctWarningMessage}</Alert> : null}
-                <Typography role="status">{messages.preparingRow}</Typography>
+                {ctWarningMessage ? <Alert cause={noticeContextQueryErrorCause} languageCode={languageCode} severity="warning">{ctWarningMessage}</Alert> : null}
+                <Typography role="status">{explainUserNotice(noticeContextQueryErrorCause, messages.preparingRow, languageCode, {requireReason:true})}</Typography>
               </Stack>
             ) : filteredRows.length === 0 ? (
-              <Typography role="status">{messages.noSearchResults}</Typography>
+              <Typography role="status">{explainUserNotice(noticeContextQueryErrorCause, messages.noSearchResults, languageCode, {requireReason:true})}</Typography>
             ) : (
               <Stack spacing={1.25} sx={{ flex: 1, minHeight: 0 }}>
               {contextReady && !factoryScopeDataLoading && factoryScopeWorkers.length === 0 ? (
-                <Alert severity="warning">
+                <Alert cause={noticeContextQueryErrorCause} languageCode={languageCode} severity="warning">
                   {isOutsourcingMode ? messages.noOutsourcingPartners : messages.noWorkers}
                 </Alert>
               ) : null}
-              {ctWarningMessage ? <Alert severity="warning">{ctWarningMessage}</Alert> : null}
+              {ctWarningMessage ? <Alert cause={noticeContextQueryErrorCause} languageCode={languageCode} severity="warning">{ctWarningMessage}</Alert> : null}
               {missingAssignmentPlanLinkMessage ? (
-                <Alert severity="warning">{missingAssignmentPlanLinkMessage}</Alert>
+                <Alert cause={noticeContextQueryErrorCause} languageCode={languageCode} severity="warning">{missingAssignmentPlanLinkMessage}</Alert>
               ) : null}
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                 <Chip
