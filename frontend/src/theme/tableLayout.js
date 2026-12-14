@@ -9,6 +9,11 @@ const actions=`:last-child${actionContent}`;
 // :has() cannot be nested, including through :is(). Keep this table-level
 // condition flat so browsers apply the action header's sticky/layer rules.
 const hasActions='&:has(> tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content])[data-table-actions], > tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content]) [data-table-action], > tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content]) > button, > tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content]) > .MuiStack-root > button)';
+export const reviewRowStyles={
+ '--table-row-background':getLabelPalette('red').background,
+ backgroundColor:'var(--table-row-background)',
+ '& > td':{backgroundColor:'var(--table-row-background)'},
+};
 export const responsiveTableStyles={
  [readable]:{
   width:'100%',
