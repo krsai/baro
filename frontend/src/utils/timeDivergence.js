@@ -1,3 +1,4 @@
+import {formatNumericValue} from './numericPresentation.mjs';
 import { getLabelPalette } from '../theme/labelPalette';
 import { ST_REVIEW_DIVERGENCE_THRESHOLD_PERCENT } from '../constants/timeThresholds';
 
@@ -26,7 +27,7 @@ export const formatDivergencePercentLabel = (value, fallback = '-') => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
   const sign = parsed > 0 ? '+' : '';
-  return `${sign}${parsed.toFixed(1)}%`;
+  return `${sign}${formatNumericValue(parsed.toFixed(1))}%`;
 };
 
 export const resolveDivergenceMeta = (

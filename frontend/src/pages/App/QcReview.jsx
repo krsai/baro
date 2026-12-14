@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import {TableActionsHeader} from '../../components/TableActions';
 import {rowActionsText} from '../../constants/rowActions.js';
 import LocalizedDateField from '../../components/LocalizedDateField';
@@ -1072,7 +1073,7 @@ const QcReview = () => {
                                   InputLabelProps={{ shrink: true }}
                                   sx={{ minWidth: 148 }}
                                 />
-                                <TextField
+                                <NumericTextField
                                   size="small"
                                   label={copy.passQuantity}
                                   value={row.qcPassQuantity}
@@ -1184,7 +1185,7 @@ const QcReview = () => {
                                               </TableCell>
                                               {(detail.sizeKeys || []).map((sizeKey) => (
                                                 <TableCell key={`${row.id}:${variant.key}:${sizeKey}`} align="right">
-                                                  <TextField
+                                                  <NumericTextField
                                                     size="small"
                                                     value={variant?.passBySize?.[sizeKey] ?? ''}
                                                     onClick={(event) => event.stopPropagation()}

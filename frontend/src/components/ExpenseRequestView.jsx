@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import {approvalReviewText} from '../constants/approvalReview';
 import DocumentEvidenceFiles from './DocumentEvidenceFiles';
 import {documentEvidence} from '../utils/documentEvidence.mjs';
@@ -24,7 +25,7 @@ export function ExpenseRequestContent({approvalReview=false,hideRemark=false, do
   const common = TRANSACTION_TEXT[languageCode] || TRANSACTION_TEXT.ko;
   const money = (value, currency = document?.currency) => formatCurrency(value, { currencyCode: currency, languageCode });
   const totals = document?.currencyTotals || (document ? [document] : []);
-  const unitPrice = value => Number(value).toLocaleString(languageCode === 'ko' ? 'ko-KR' : languageCode === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 4 });
+  const unitPrice = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 4 });
   return document && <Stack spacing={2}>
       {!approvalReview&&<Typography variant="subtitle1">{labels.numbering}: {expenseRequestNumber(document)}</Typography>}
       <DocumentEvidenceFiles orgId={orgId||document.orgId} value={documentEvidence(document,document.items||[])} languageCode={languageCode} managementNumber={expenseRequestNumber(document)}/>
@@ -41,7 +42,7 @@ export function ExpenseRequestContent({approvalReview=false,hideRemark=false, do
             {Object.entries(item.details || {}).filter(([key,value]) => value&&key!=='evidenceFile'&&(key!=='reference'||!item.details?.evidenceFile)).map(([key,value]) => <Typography key={key} display="block" variant="caption" color="text.secondary">{key==='evidenceFile'?(ledgerEvidenceText[languageCode]||ledgerEvidenceText.en).reference:key==='reference'&&!item.outsourcedWorkRecordId?(ledgerEvidenceText[languageCode]||ledgerEvidenceText.en).supplierReference:common[key] || key}: {key==='evidenceFile'?evidenceReference(value):value}</Typography>)}
             {!(document.paymentSchedule||[]).some(row=>row.expenseItemId===item.id)&&<Typography variant="caption">{(expensePaymentText[languageCode]||expensePaymentText.en).mode}: {(expensePaymentText[languageCode]||expensePaymentText.en).single}</Typography>}
             <ExpensePaymentScheduleView rows={(document.paymentSchedule||[]).filter(row=>row.expenseItemId===item.id)} languageCode={languageCode}/>
-          </TableCell><TableCell>{item.currency || document.currency}</TableCell><TableCell align="right">{formatNumberWithCommas(item.quantity,{maximumFractionDigits:20})}{item.unit?' '+serviceName(item.unit,languageCode):''}</TableCell><TableCell align="right">{unitPrice(item.unitPrice)}</TableCell><TableCell align="right">{money(item.subtotal,item.currency || document.currency)}</TableCell><TableCell align="right">{money(item.vatAmount,item.currency || document.currency)} ({String(item.vatRate)}%)</TableCell><TableCell align="right" sx={{ fontWeight: 700 }}>{money(item.amount,item.currency || document.currency)}</TableCell>
+          </TableCell><TableCell>{item.currency || document.currency}</TableCell><TableCell align="right">{formatNumberWithCommas(item.quantity,{maximumFractionDigits:20})}{item.unit?' '+serviceName(item.unit,languageCode):''}</TableCell><TableCell align="right">{unitPrice(item.unitPrice)}</TableCell><TableCell align="right">{money(item.subtotal,item.currency || document.currency)}</TableCell><TableCell align="right">{money(item.vatAmount,item.currency || document.currency)} ({formatNumericValue(String(item.vatRate))}%)</TableCell><TableCell align="right" sx={{ fontWeight: 700 }}>{money(item.amount,item.currency || document.currency)}</TableCell>
         </TableRow>)}</TableBody></Table></TableContainer>
       <DocumentEntrySummary totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'subtotal',label:labels.subtotal,value:money(total.subtotal,total.currency)},{key:'vat',label:labels.tax,value:money(total.vatAmount,total.currency)}]} totalLabel={labels.total} total={money(total.amount,total.currency)}/>)}/>
     </Stack>;

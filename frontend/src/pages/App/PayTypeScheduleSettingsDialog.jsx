@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import Dialog from '../../components/AppDialog';
 import {workTimeText} from '../../constants/workTime';
 import {useAuth} from '../../context/AuthContext';
@@ -121,7 +122,7 @@ const PayTypeScheduleSettingsDialog = ({ open, onClose, orgId, languageCode, sho
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(130px, 1fr))' }, gap: 1.25 }}>
               <CustomTimePicker languageCode={languageCode} size="small" label={text.clockIn} value={row.standardClockIn} onChange={(event) => editPolicy(row.payType, 'standardClockIn', event.target.value)} InputLabelProps={{ shrink: true }} />
               <CustomTimePicker languageCode={languageCode} size="small" label={text.clockOut} value={row.standardClockOut} onChange={(event) => editPolicy(row.payType, 'standardClockOut', event.target.value)} InputLabelProps={{ shrink: true }} />
-              <TextField size="small" type="number" label={text.breakTime} value={row.breakMinutes} onChange={(event) => editPolicy(row.payType, 'breakMinutes', event.target.value)} InputLabelProps={{ shrink: true }} InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5, whiteSpace: 'nowrap' }}>{text.minutes}</Typography> }} />
+              <NumericTextField size="small" type="number" label={text.breakTime} value={row.breakMinutes} onChange={(event) => editPolicy(row.payType, 'breakMinutes', event.target.value)} InputLabelProps={{ shrink: true }} InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5, whiteSpace: 'nowrap' }}>{text.minutes}</Typography> }} />
             </Box>
           </Paper>;
         })}

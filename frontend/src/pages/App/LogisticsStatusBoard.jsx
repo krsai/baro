@@ -30,7 +30,7 @@ export const logisticsBoardText={
 };
 const label=(customer,language)=>customer?.[language==='ko'?'nameKo':language==='vi'?'nameVi':'name']||customer?.name||'—';
 const date=value=>value?String(value).slice(0,10):'—';
-const amount=value=>value!==null&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString(undefined,{maximumFractionDigits:6}):null;
+const amount=value=>value!==null&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('en-US',{maximumFractionDigits:6}):null;
 export const information=row=>{
  const value=(n,u)=>amount(n)!==null?`${amount(n)} ${u}`:'—';
  if(row.service==='EXPRESS'||row.mode==='AIR')return value(row.chargeableWeightKg,'CWT');
@@ -84,7 +84,7 @@ function Board({orgId}){
     </Table></TableContainer>
    </Box>}
    </RecordInteractionScope>
-   {data&&<ListPagination languageCode={languageCode} previousDisabled={loading||offset===0} nextDisabled={loading||offset+50>=data.total} onPrevious={()=>setOffset(v=>Math.max(0,v-50))} onNext={()=>setOffset(v=>v+50)} leading={<Typography variant="body2">{data.total.toLocaleString()} {t.count}{data.total>0?` · ${offset+1}–${Math.min(offset+50,data.total)}`:''}</Typography>}/>}
+   {data&&<ListPagination languageCode={languageCode} previousDisabled={loading||offset===0} nextDisabled={loading||offset+50>=data.total} onPrevious={()=>setOffset(v=>Math.max(0,v-50))} onNext={()=>setOffset(v=>v+50)} leading={<Typography variant="body2">{data.total.toLocaleString('en-US')} {t.count}{data.total>0?` · ${offset+1}–${Math.min(offset+50,data.total)}`:''}</Typography>}/>}
   </PageContentStack>
  </AppPageContainer>;
 }

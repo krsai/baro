@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import ListDetailLayout from './ListDetailLayout';
 import React from 'react';
 import {Box,List,ListItemButton,Paper,Typography} from '@mui/material';
@@ -15,7 +16,7 @@ export default function HierarchyPanel({label,items,selectedId,onSelect,children
     {onReorder&&<Box {...drag?.dragHandleProps} aria-label={item.label} sx={{display:'flex',alignItems:'center',color:'text.disabled',touchAction:'none',px:.25}}><DragIndicator fontSize="small"/></Box>}
     <ListItemButton disabled={reorderDisabled} selected={selected} aria-current={selected?'true':undefined} onClick={()=>onSelect(item.id)} sx={{position:'relative',flex:1,minWidth:0,borderRadius:1,mb:.5,minHeight:36,px:1.5,'&::before':{content:'""',position:'absolute',left:-8,width:8,height:'1px',bgcolor:'#dce4ef'},'&.Mui-selected':{bgcolor:'#eaf1ff',color:'primary.main',boxShadow:'inset 3px 0 0 #2f75ed'},'&.Mui-selected:hover':{bgcolor:'#e3edff'}}}>
      <Typography sx={{flex:1,fontWeight:selected?600:400}}>{item.label}</Typography>
-     {item.count!=null&&<Typography variant="caption" color="text.secondary" sx={{ml:1}}>{item.count}</Typography>}
+     {item.count!=null&&<Typography align="right" variant="caption" color="text.secondary" sx={{ml:1}}>{formatNumericValue(item.count)}</Typography>}
      <ChevronRight sx={{fontSize:18,ml:.5,color:selected?'primary.main':'#98a5b8'}}/>
     </ListItemButton>{item.actions}
    </Box>;

@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import ActionNotice from '../../components/ActionNotice';
 import {employeeGradeText} from '../../constants/employeeGrade';
 import {usePageDialogs} from '../../components/PageDialogProvider';
@@ -181,7 +182,7 @@ const EmployeeSystem = () => {
                       <TextField size="small" label="직급명 (한국어)" value={grades[grade.id]?.nameKo || ""} onChange={(e) => editGrade(grade.id, "nameKo", e.target.value)} />
                       <TextField size="small" label="Grade name (English)" value={grades[grade.id]?.nameEn || ""} onChange={(e) => editGrade(grade.id, "nameEn", e.target.value)} />
                       <TextField size="small" label="Tên cấp bậc (Tiếng Việt)" value={grades[grade.id]?.nameVi || ""} onChange={(e) => editGrade(grade.id, "nameVi", e.target.value)} />
-                      <TextField size="small" label="순서" type="number" value={grades[grade.id]?.sortOrder || ""} onChange={(e) => editGrade(grade.id, "sortOrder", e.target.value)} />
+                      <NumericTextField size="small" label="순서" type="number" value={grades[grade.id]?.sortOrder || ""} onChange={(e) => editGrade(grade.id, "sortOrder", e.target.value)} />
                       <Tooltip title={grade.isDefault?gradeText.defaultGrade:grade._count?.employees>0?gradeText.inUse:''}><span><DeleteActionButton data-grade-delete={grade.id} color="error" disabled={grade.isDefault || grade._count?.employees>0 || saving || gradesChanged} onClick={() => removeGrade(grade)} /></span></Tooltip>
                     </Box>
                   ))}
@@ -208,7 +209,7 @@ const EmployeeSystem = () => {
                     ["nameVi", "Tên cấp bậc (Tiếng Việt)"],
                     ["sortOrder", "순서"],
                   ].map(([key, label]) => (
-                    <TextField
+                    <NumericTextField numeric={(key === "sortOrder" ? "number" : "text")==='number'}
                       key={key}
                       size="small"
                       label={label}

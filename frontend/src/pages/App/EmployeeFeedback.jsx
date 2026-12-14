@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Checkbox,Chip,FormControlLabel,MenuItem,Paper,Stack,Tab,Tabs,TextField,Typography} from '@mui/material';
 import dayjs from 'dayjs';
@@ -110,11 +111,11 @@ function EmployeeFeedbackBody(){
      <SearchableSelect label={t.factory} options={factories} value={factories.find(factory=>factory.id===draft.factoryId)||null} getOptionLabel={factory=>factory.name} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={busy} onChange={(_event,value)=>change('factoryId',value?.id||null)} textFieldProps={{size:'small',required:values.task==='WORK_LOG_ENTRY'}}/>
      <TextField label={t.effectiveFrom} type="date" value={values.effectiveFrom} disabled={busy} onChange={event=>field('effectiveFrom',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:2}}>
-      <TextField label={t.dueAfterDays} type="number" value={values.dueAfterDays} disabled={busy} onChange={event=>field('dueAfterDays',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:values.task==='UNAUTHORIZED_ABSENCE'?1:0,max:30}}}/>
+      <NumericTextField label={t.dueAfterDays} type="number" value={values.dueAfterDays} disabled={busy} onChange={event=>field('dueAfterDays',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:values.task==='UNAUTHORIZED_ABSENCE'?1:0,max:30}}}/>
       <TextField label={t.deadlineTime} type="time" value={values.deadlineTime} disabled={busy} onChange={event=>field('deadlineTime',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      </Box>
      {options('timeZone',['Asia/Ho_Chi_Minh','Asia/Seoul'])}
-     <TextField label={t.threshold} type="number" value={values.threshold} disabled={busy||values.task==='UNAUTHORIZED_ABSENCE'} onChange={event=>field('threshold',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:1,max:365}}}/>
+     <NumericTextField label={t.threshold} type="number" value={values.threshold} disabled={busy||values.task==='UNAUTHORIZED_ABSENCE'} onChange={event=>field('threshold',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:1,max:365}}}/>
      <Box><Typography variant="body2">{t.weekdays}</Typography><Stack direction="row" useFlexGap flexWrap="wrap">{t.week.map((label,index)=><FormControlLabel key={index} label={label} control={<Checkbox checked={values.weekdays.includes(index)} disabled={busy} onChange={(_event,checked)=>field('weekdays',checked?[...values.weekdays,index]:values.weekdays.filter(day=>day!==index))}/>}/>)}</Stack></Box>
     </>:<>
      <TextField label={t.subject} value={values.subject} disabled={busy||final} onChange={event=>field('subject',event.target.value)} size="small" required/>
@@ -128,7 +129,7 @@ function EmployeeFeedbackBody(){
      <TextField label={t.workDate} type="date" value={sample.workDate} disabled={busy} onChange={event=>{setSample({...sample,workDate:event.target.value});setResult(null);}} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      <TextField label={t.submittedAt} type="datetime-local" value={sample.submittedAt} disabled={busy} onChange={event=>{setSample({...sample,submittedAt:event.target.value});setResult(null);}} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      <TextField select label={t.evidenceState} value={sample.evidenceState} disabled={busy} onChange={event=>{setSample({...sample,evidenceState:event.target.value});setResult(null);}} size="small">{['UNKNOWN','VERIFIED','SYSTEM_ERROR'].map(key=><MenuItem key={key} value={key}>{t[key]}</MenuItem>)}</TextField>
-     <TextField label={t.matchingCount} type="number" value={sample.matchingCount} disabled={busy} onChange={event=>{setSample({...sample,matchingCount:Number(event.target.value)});setResult(null);}} size="small"/>
+     <NumericTextField label={t.matchingCount} type="number" value={sample.matchingCount} disabled={busy} onChange={event=>{setSample({...sample,matchingCount:Number(event.target.value)});setResult(null);}} size="small"/>
      <FormControlLabel label={t.excludedDay} control={<Checkbox checked={sample.excludedDay} disabled={busy} onChange={(_event,checked)=>{setSample({...sample,excludedDay:checked});setResult(null);}}/>}/>
      <Button disabled={busy} onClick={simulate}>{t.preview}</Button>{result&&<Chip role="status" label={t[result.result]}/>}
     </Stack></Box>}

@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {factoryLifecycleText,factoryUsageMessage} from '../../../constants/factoryLifecycle';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -306,7 +307,7 @@ const FactoryList = ({ embedded = false }) => {
                       <TableCell>{formatFactoryContact(factory)}</TableCell>
                       <TableCell>{resolveFactoryManagerLabel(factory)}</TableCell>
                       <TableCell>{resolveScopedFactoryManagementStartDateKey({ factory, factories })}</TableCell>
-                      <TableCell>{Number.isFinite(wage) ? wage.toFixed(2) : '-'}</TableCell>
+                      <TableCell align="right">{Number.isFinite(wage) ? formatNumericValue(wage.toFixed(2)) : '-'}</TableCell>
                       <TableActionsCell languageCode={languageCode} sx={{ textAlign: 'right' }}>
                         <Button size="small" data-factory-status={factory.id} disabled={!!deletingFactoryId || saving || isDetailOpen} onClick={()=>handleFactoryStatus(factory)}>{factory.isActive===false?lifecycle.resume:lifecycle.stop}</Button>
                         <Tooltip title={text.deleteFactory}>

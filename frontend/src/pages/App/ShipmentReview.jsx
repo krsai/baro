@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import TableStatusRow from '../../components/TableStatusRow';
 import SearchPanel from '../../components/SearchPanel';
 import SearchInput from '../../components/SearchInput';
@@ -644,7 +645,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
                         </TableCell>
                         <TableCell align="right">{formatInt(row.orderQuantity)}</TableCell>
                         <TableCell align="right" sx={{ minWidth: 112 }}>
-                          <TextField
+                          <NumericTextField
                             value={row.targetQuantity}
                             onChange={(event) =>
                               handleCellChange(row.rowId, 'targetQuantity', event.target.value)
@@ -656,7 +657,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
                         </TableCell>
                         <TableCell align="right">{formatInt(row.estimatedQuantity)}</TableCell>
                         <TableCell align="right" sx={{ minWidth: 112 }}>
-                          <TextField
+                          <NumericTextField
                             value={row.confirmedQuantity}
                             onChange={(event) =>
                               handleCellChange(row.rowId, 'confirmedQuantity', event.target.value)
@@ -667,7 +668,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
                           />
                         </TableCell>
                         <TableCell align="right" sx={{ minWidth: 112 }}>
-                          <TextField
+                          <NumericTextField
                             value={row.billableQuantity}
                             onChange={(event) =>
                               handleCellChange(row.rowId, 'billableQuantity', event.target.value)
@@ -678,7 +679,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
                           />
                         </TableCell>
                         <TableCell align="right" sx={{ minWidth: 112 }}>
-                          <TextField
+                          <NumericTextField
                             value={row.payrollEligibleQuantity}
                             onChange={(event) =>
                               handleCellChange(

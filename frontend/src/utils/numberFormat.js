@@ -32,6 +32,8 @@ export const formatNumberWithCommas = (
     locale = 'ko-KR',
   } = {}
 ) => {
+  // App numbers use comma grouping and a decimal point in every UI language.
+  locale = 'en-US';
   const parsed = toFiniteNumber(value);
   if (parsed === null) return fallback;
 

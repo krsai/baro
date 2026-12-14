@@ -1,3 +1,4 @@
+import NumericTextField from '../../../../components/NumericTextField';
 import TableStatusRow from '../../../../components/TableStatusRow';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -932,7 +933,7 @@ const StyleTimeMatrix = ({
                               borderBottom: PAIR_DIVIDER,
                             }}
                           >
-                            <TextField
+                            <NumericTextField
                               className="style-time-matrix-screen-st-input"
                               value={value}
                               onChange={(e) => handleStChange(id, qty, e.target.value)}

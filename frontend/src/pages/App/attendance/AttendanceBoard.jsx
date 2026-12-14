@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {workplaceText} from '../../../utils/serviceCompany.mjs';
 import SearchPanel from '../../../components/SearchPanel';
 import { resolveScopedFactoryManagementStartDay } from '../../../utils/factoryManagementStart';
@@ -101,7 +102,7 @@ const buildAttendanceEntriesSignature = (entriesByWorker) =>
 const formatWorkedHours = (minutes) => {
   const value = Number(minutes);
   if (!Number.isFinite(value) || value < 0) return '-';
-  return `${(value / 60).toFixed(1)}h`;
+  return `${formatNumericValue((value / 60).toFixed(1))}h`;
 };
 
 const TEXT = {

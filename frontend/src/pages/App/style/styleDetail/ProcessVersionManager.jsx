@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../../utils/numericPresentation.mjs';
 import Dialog from '../../../../components/AppDialog';
 import VersionAssignmentBoard from '../../../../components/VersionAssignmentBoard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -247,7 +248,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
           targets={displayAssignments.map(assignment => ({ ...assignment, id: assignment.assignmentPlanId,
             label: assignment.orderNo || assignment.externalId,
             description: copy.assignment + ' ' + assignment.assignmentQuantity + ' · ' + new Date(assignment.assignedAt).toLocaleDateString(),
-            adornment: assignment.needsSnapshotRefresh ? <Chip size="small" color="warning" label={languageCode === 'en' ? 'Review references' : languageCode === 'vi' ? 'Kiểm tra liên kết' : '공정 연결 확인'} /> : assignment.workRecordCount > 0 ? <Typography variant="caption" color="text.secondary">{copy.records} {assignment.workRecordCount}</Typography> : null,
+            adornment: assignment.needsSnapshotRefresh ? <Chip size="small" color="warning" label={languageCode === 'en' ? 'Review references' : languageCode === 'vi' ? 'Kiểm tra liên kết' : '공정 연결 확인'} /> : assignment.workRecordCount > 0 ? <Typography variant="caption" color="text.secondary">{copy.records} {formatNumericValue(assignment.workRecordCount)}</Typography> : null,
             version: assignment.activeVersion, locked: assignment.isVersionLocked,
             boundary: Object.values(boundaries).includes(assignment.assignmentPlanId),
           }))} />

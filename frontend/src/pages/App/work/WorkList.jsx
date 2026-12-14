@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {deletionErrorMessage} from '../../../constants/deletionPolicy';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -856,7 +857,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                     <TableCell align="right">
                       {isOutsourcingMode ? log.partnerCount || 0 : log.workerCount || 0}
                     </TableCell>
-                    <TableCell align="right">{log.itemCount || 0}</TableCell>
+                    <TableCell align="right">{formatNumericValue(log.itemCount || 0)}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {isOutsourcingMode
                         ? log.averageUnitPrice == null

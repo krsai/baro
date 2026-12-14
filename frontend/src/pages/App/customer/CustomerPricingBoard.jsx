@@ -1,3 +1,4 @@
+import NumericTextField from '../../../components/NumericTextField';
 import Dialog from '../../../components/AppDialog';
 import {keyboardAction} from '../../../utils/keyboardPolicy.mjs';
 import SearchPanel from '../../../components/SearchPanel';
@@ -203,7 +204,7 @@ const formatPriceForDisplay = (value, currencyCode, languageCode) => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return value;
   const usd = currencyCode === 'USD';
-  return new Intl.NumberFormat(resolveNumberLocale(languageCode), {
+  return new Intl.NumberFormat('en-US', {
     minimumFractionDigits: usd ? 2 : 0,
     maximumFractionDigits: usd ? 2 : 0,
   }).format(parsed);
@@ -258,7 +259,7 @@ const PricingRow = memo(function PricingRow({
         const missingOrderedPrice = requiredBuckets.has(quantity) && !isValidPositivePrice(price);
         return (
           <TableCell key={key} align="center" data-required-price-missing={missingOrderedPrice || undefined} sx={{ px: 0.75, bgcolor: missingOrderedPrice ? LABEL_PALETTE.yellow.background : undefined }}>
-            <TextField
+            <NumericTextField
               value={
                 focusedPriceKey === key
                   ? focusedPriceValue
@@ -1193,7 +1194,7 @@ const CustomerPricingBoard = () => {
                     ))}
                     <TableCell align="center" sx={{ minWidth: 155, px: 0.75 }}>
                       <Stack direction="row" spacing={0.5} alignItems="center">
-                        <TextField
+                        <NumericTextField
                           size="small"
                           value={newSalesBucket}
                           onChange={(event) =>

@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import LocalizedDateField from './LocalizedDateField';
 import Dialog from './AppDialog';
@@ -66,5 +67,5 @@ export default function LedgerBalanceDialog({orgId,languageCode,onClose,onNotify
   {openedAr&&<Box hidden={tab!=='arap'} role="tabpanel" aria-label={o.arapTab}><AccountingOpeningPanel reasonField={tab==='arap'?reasonField:null} resetVersion={openingReset} onNotify={onNotify} orgId={orgId} balanceDate={balanceDate} languageCode={languageCode} locked={locked} reload={openingReload} onChange={setOpeningRows} onReady={setOpeningReady}/></Box>}
   {tab==='arap'&&error&&<Alert severity="error">{error}</Alert>}
   {openedHistory&&<Box hidden={tab!=='history'} role="tabpanel" aria-label={o.history}><AccountingOpeningHistory orgId={orgId} languageCode={languageCode} active={tab==='history'} reload={openingReload+reload} onLocked={setHistoryLocked} onNotify={onNotify} onChanged={()=>{setReload(v=>v+1);setOpeningReload(v=>v+1);}}/></Box>}
- </Stack></DialogContent>{tab!=='history'&&<DialogActions><Typography variant="body2" color="text.secondary" sx={{mr:'auto',pl:2}}>{tab==='accounts'?o.accountTab:o.arapTab}: {count}</Typography>{error&&!locked&&<Button onClick={refresh}>{t.reload}</Button>}<Button variant="contained" disabled={saving||(!uncertain&&!valid)} onClick={save}>{uncertain?t.retry:tab==='accounts'?o.saveAccounts:o.saveAr}</Button></DialogActions>}</Dialog>;
+ </Stack></DialogContent>{tab!=='history'&&<DialogActions><Typography variant="body2" color="text.secondary" sx={{mr:'auto',pl:2}}>{tab==='accounts'?o.accountTab:o.arapTab}: {formatNumericValue(count)}</Typography>{error&&!locked&&<Button onClick={refresh}>{t.reload}</Button>}<Button variant="contained" disabled={saving||(!uncertain&&!valid)} onClick={save}>{uncertain?t.retry:tab==='accounts'?o.saveAccounts:o.saveAr}</Button></DialogActions>}</Dialog>;
 }

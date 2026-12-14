@@ -1,6 +1,5 @@
 import { CURRENCY_CODES } from '../constants/currencies.js';
 
-const LOCALE_BY_LANGUAGE = Object.freeze({ ko: 'ko-KR', en: 'en-US', vi: 'vi-VN' });
 const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'KRW']);
 const formatterCache = new Map();
 
@@ -18,7 +17,7 @@ export const formatCurrency = (
   const parsed = typeof value === 'string' ? Number(value.replace(/,/g, '').trim()) : Number(value);
   if (!Number.isFinite(parsed)) return fallback;
 
-  const locale = LOCALE_BY_LANGUAGE[languageCode] || LOCALE_BY_LANGUAGE.en;
+  const locale = 'en-US';
   const fractionDigits = ZERO_DECIMAL_CURRENCIES.has(normalizedCode) ? 0 : 2;
   const key = `${locale}:${normalizedCode}:${currencyDisplay}`;
   if (!formatterCache.has(key)) {

@@ -1,5 +1,6 @@
 import React from 'react';
 import {Box,Stack,Typography} from '@mui/material';
+import {formatNumericValue} from '../utils/numericPresentation.mjs';
 
 // Presentation only: callers own currency arithmetic, validation and persistence.
 export default function DocumentEntrySummary({children,totals,totalsProps,...props}){
@@ -12,7 +13,7 @@ export default function DocumentEntrySummary({children,totals,totalsProps,...pro
 export function DocumentCurrencyTotal({currency,rows,totalLabel,total}){
  return <Stack spacing={1} sx={{minWidth:0,width:'100%'}}>
   <Typography variant="subtitle2">{currency}</Typography>
-  {rows?.map(row=><Stack key={row.key} direction="row" justifyContent="space-between" gap={2}><Typography color="text.secondary">{row.label}</Typography><Typography>{row.value}</Typography></Stack>)}
-  <Stack direction="row" justifyContent="space-between" gap={2} sx={{pt:1,borderTop:1,borderColor:'divider'}}><Typography fontWeight={700}>{totalLabel}</Typography><Typography fontWeight={700} color="primary.main">{total}</Typography></Stack>
+  {rows?.map(row=><Stack key={row.key} direction="row" justifyContent="space-between" gap={2}><Typography color="text.secondary">{row.label}</Typography><Typography align="right" sx={{fontVariantNumeric:'tabular-nums'}}>{formatNumericValue(row.value)}</Typography></Stack>)}
+  <Stack direction="row" justifyContent="space-between" gap={2} sx={{pt:1,borderTop:1,borderColor:'divider'}}><Typography fontWeight={700}>{totalLabel}</Typography><Typography align="right" fontWeight={700} color="primary.main" sx={{fontVariantNumeric:'tabular-nums'}}>{formatNumericValue(total)}</Typography></Stack>
  </Stack>;
 }

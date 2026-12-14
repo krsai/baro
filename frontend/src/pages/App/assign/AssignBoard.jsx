@@ -1,3 +1,5 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
+import NumericTextField from '../../../components/NumericTextField';
 import {inactiveFactoryMessage} from '../../../constants/factoryLifecycle';
 import CompletionFilter from '../../../components/CompletionFilter';
 import Dialog from '../../../components/AppDialog';
@@ -541,7 +543,7 @@ const UnassignedCardGroupsPanel = React.memo(function UnassignedCardGroupsPanel(
   );
 });
 
-const PT_REFERENCE_QUANTITY_LABEL = DEFAULT_TIME_REF_QUANTITY.toLocaleString('ko-KR');
+const PT_REFERENCE_QUANTITY_LABEL = DEFAULT_TIME_REF_QUANTITY.toLocaleString('en-US');
 const formatSecondsLabel = (value, fallback = '-', languageCode = 'en') => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0) return fallback;
@@ -561,7 +563,7 @@ const formatDaysLabel = (value, fallback = '-', languageCode = 'en') => {
 const formatDateTimeLabel = (value, fallback = '-', languageCode = 'en') => {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return fallback;
-  return parsed.toLocaleString(resolveLocale(languageCode));
+  return parsed.toLocaleString('en-US');
 };
 const AT_RELIABILITY_COLOR = {
   [AT_RELIABILITY_STATUS.COLLECTING]: 'default',
@@ -7283,7 +7285,7 @@ const AssignBoard = () => {
                       <strong>{getUiMessage('assign.divergenceLabel', 'Variance', languageCode)}:</strong>{' '}
                       {detailSummary?.divergencePercent == null
                         ? '-'
-                        : `${detailSummary.divergencePercent > 0 ? '+' : ''}${detailSummary.divergencePercent.toFixed(1)}%`}
+                        : `${detailSummary.divergencePercent > 0 ? '+' : ''}${formatNumericValue(detailSummary.divergencePercent.toFixed(1))}%`}
                     </Typography>
                     <Typography variant="body2">
                       <strong>{getUiMessage('assign.expectedDurationLabel', 'Expected Duration', languageCode)}:</strong>{' '}
@@ -7388,7 +7390,7 @@ const AssignBoard = () => {
                                   </Typography>
                                 ) : (
                                   <Stack spacing={0.1} alignItems="flex-end">
-                                    <Typography variant="body2">
+                                    <Typography align="right" variant="body2">
                                       {formatNumberWithCommas(row.ptSeconds, {
                                         fallback: '0',
                                         maximumFractionDigits: 2,
@@ -7408,7 +7410,7 @@ const AssignBoard = () => {
                               <TableCell align="right">
                                 <Stack spacing={0.25} alignItems="flex-end">
                                   {row.atSeconds != null && (
-                                    <Typography variant="body2">
+                                    <Typography align="right" variant="body2">
                                       {formatNumberWithCommas(row.atSeconds, {
                                         fallback: '0',
                                         maximumFractionDigits: 2,
@@ -7425,7 +7427,7 @@ const AssignBoard = () => {
                                 </Stack>
                               </TableCell>
                               <TableCell align="right">
-                                <TextField
+                                <NumericTextField
                                   value={
                                     Object.prototype.hasOwnProperty.call(
                                       detailStDraftByProcess,
@@ -7452,7 +7454,7 @@ const AssignBoard = () => {
                                 />
                               </TableCell>
                               <TableCell align="right">
-                                <TextField
+                                <NumericTextField
                                   value={
                                     Object.prototype.hasOwnProperty.call(
                                       detailDraftByProcess,
@@ -7536,7 +7538,7 @@ const AssignBoard = () => {
                 </Paper>
 
                 {detailAssignment?.priorStyleCompletionQuantity > 0 && <Alert severity="info">
-                  {languageCode === 'ko' ? `이 주문·스타일의 이전 완료 수량: ${Number(detailAssignment.priorStyleCompletionQuantity).toLocaleString()}장. 주문·보고서에 합산되며 개별 배정 작업기록과는 별도입니다.` : languageCode === 'vi' ? `Sản lượng hoàn thành trước của đơn hàng/kiểu: ${Number(detailAssignment.priorStyleCompletionQuantity).toLocaleString()}. Được tính trong đơn hàng/báo cáo, tách biệt nhật ký phân công.` : `Previously completed for this order/style: ${Number(detailAssignment.priorStyleCompletionQuantity).toLocaleString()}. Included in the order/report, separate from this assignment's work records.`}
+                  {languageCode === 'ko' ? `이 주문·스타일의 이전 완료 수량: ${Number(detailAssignment.priorStyleCompletionQuantity).toLocaleString('en-US')}장. 주문·보고서에 합산되며 개별 배정 작업기록과는 별도입니다.` : languageCode === 'vi' ? `Sản lượng hoàn thành trước của đơn hàng/kiểu: ${Number(detailAssignment.priorStyleCompletionQuantity).toLocaleString('en-US')}. Được tính trong đơn hàng/báo cáo, tách biệt nhật ký phân công.` : `Previously completed for this order/style: ${Number(detailAssignment.priorStyleCompletionQuantity).toLocaleString('en-US')}. Included in the order/report, separate from this assignment's work records.`}
                 </Alert>}
                 {['MANUAL_PROGRESS_ADJUSTMENT', 'RECORD_OMISSION'].includes(detailAssignment?.completionReason) && (
                   <Alert severity="info">
@@ -7588,13 +7590,13 @@ const AssignBoard = () => {
                               ? '공정별 수량은 목표와 일치할 수 있지만, 이 배정의 공정 연결(CT/ST) 정보 자체가 손상되어 있어 완료 확정으로 넘어갈 수 없습니다. 스타일 상세의 공정 버전 관리에서 경고를 확인해 주세요.'
                               : 'Per-process quantities may already match, but this assignment\'s process link (CT/ST) data itself is invalid, so it cannot move to completed. Check the warning in the style\'s process version management.')
                           : (languageCode === 'ko'
-                              ? `작업기록 합계 ${Number(detailAssignment.reviewReason.recordedTotalQuantity || 0).toLocaleString()}건이 완료 기준 ${Number(detailAssignment.reviewReason.requiredTotalQuantity || 0).toLocaleString()}건(배정 ${Number(detailAssignment.reviewReason.plannedQuantity || 0).toLocaleString()}장 × 공정 ${Number(detailAssignment.reviewReason.processCount || 0).toLocaleString()}개)에 도달했지만, 공정별 수량이 같지 않습니다.`
+                              ? `작업기록 합계 ${Number(detailAssignment.reviewReason.recordedTotalQuantity || 0).toLocaleString('en-US')}건이 완료 기준 ${Number(detailAssignment.reviewReason.requiredTotalQuantity || 0).toLocaleString('en-US')}건(배정 ${Number(detailAssignment.reviewReason.plannedQuantity || 0).toLocaleString('en-US')}장 × 공정 ${Number(detailAssignment.reviewReason.processCount || 0).toLocaleString('en-US')}개)에 도달했지만, 공정별 수량이 같지 않습니다.`
                               : 'The work-record total reached the completion threshold, but quantities differ by process.')}
                       </Typography>
                       <Typography variant="body2" sx={{ fontWeight: 700 }}>
                         {languageCode === 'ko'
-                          ? `현재 확인 가능한 생산수량: ${Number(detailAssignment.reviewReason.producedQuantity || 0).toLocaleString()}장 (공정별 수량의 최솟값)`
-                          : `Currently verifiable production: ${Number(detailAssignment.reviewReason.producedQuantity || 0).toLocaleString()}`}
+                          ? `현재 확인 가능한 생산수량: ${Number(detailAssignment.reviewReason.producedQuantity || 0).toLocaleString('en-US')}장 (공정별 수량의 최솟값)`
+                          : `Currently verifiable production: ${Number(detailAssignment.reviewReason.producedQuantity || 0).toLocaleString('en-US')}`}
                       </Typography>
                       <TableContainer component={Paper} variant="outlined">
                         <Table data-table-kind="summary" data-table-layout="wide" size="small">
@@ -7619,10 +7621,10 @@ const AssignBoard = () => {
                               const difference = quantity - planned;
                               return <TableRow key={process?.styleProcessId || `${process?.processCode || 'process'}-${index}`}>
                                 <TableCell>{[process?.processCode, process?.processName].filter(Boolean).join(' · ') || `${languageCode === 'ko' ? '공정' : 'Process'} ${index + 1}`}</TableCell>
-                                <TableCell align="right">{planned.toLocaleString()}</TableCell>
-                                <TableCell align="right">{quantity.toLocaleString()}</TableCell>
+                                <TableCell align="right">{planned.toLocaleString('en-US')}</TableCell>
+                                <TableCell align="right">{quantity.toLocaleString('en-US')}</TableCell>
                                 <TableCell align="right" sx={{ color: difference === 0 ? 'success.main' : 'warning.dark', fontWeight: 700 }}>
-                                  {difference > 0 ? '+' : ''}{difference.toLocaleString()}
+                                  {difference > 0 ? '+' : ''}{difference.toLocaleString('en-US')}
                                 </TableCell>
                               </TableRow>;
                             })}

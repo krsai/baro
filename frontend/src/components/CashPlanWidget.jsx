@@ -24,7 +24,7 @@ export default function CashPlanWidget({data,code,rates,languageCode}){
    <Box data-testid="cash-plan-summary" sx={{mx:1.5,display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',border:1,borderColor:'divider',borderRadius:1,overflow:'hidden','@container (max-width: 460px)':{gridTemplateColumns:'repeat(2,minmax(0,1fr))'}}}>
     {['opening','incoming','outgoing','closing'].map(key=><Box key={key} data-plan-metric={key} sx={{minWidth:0,px:1,py:1.25,display:'flex',flexDirection:'column',justifyContent:'space-between',gap:.25,bgcolor:key==='closing'?'action.selected':undefined}}>
      <Typography variant="caption" color="text.secondary" sx={{display:'block',lineHeight:1.4}}>{key==='incoming'?'+ ':key==='outgoing'?'− ':key==='closing'?'= ':''}{t[key]}</Typography>
-     <Typography variant="body2" sx={{...numberSx,fontWeight:700,color:key==='closing'?(plan.closing?.startsWith('-')?'error.main':'primary.main'):'text.primary'}}>{money(plan[key])}</Typography>
+     <Typography align="right" variant="body2" sx={{...numberSx,fontWeight:700,color:key==='closing'?(plan.closing?.startsWith('-')?'error.main':'primary.main'):'text.primary'}}>{money(plan[key])}</Typography>
     </Box>)}
    </Box>
    {plan.minimum&&plan.schedule.length>0&&<Box data-testid="cash-plan-chart-frame" sx={{px:1,pb:1,flex:1,minHeight:'var(--account-widget-chart-min,252px)',display:'flex',flexDirection:'column'}}>

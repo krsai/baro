@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../utils/numericPresentation.mjs';
 import {keyboardAction} from '../../utils/keyboardPolicy.mjs';
 import Dialog from '../../components/AppDialog';
 import TableStatusRow from '../../components/TableStatusRow';
@@ -45,7 +46,7 @@ function Report({orgId}){
  const points=useMemo(()=>(data?.history||[]).map(row=>({date:row.date,balance:convertAccountBalances((row.accounts||[]).filter(a=>!selected||a.accountId===selected).map(a=>({...a,currencyCode:accounts.find(item=>item.id===a.accountId)?.currencyCode})),code,fx?.rates)})),[data?.history,accounts,selected,code,fx?.rates]);
  const categorized=useMemo(()=>categorizeCashflow(data?.cashflowGroups,{unclassified:{nameKo:'구분 미확정',nameEn:'Unclassified',nameVi:'Chưa phân loại'}}),[data?.cashflowGroups]);
  const items=useMemo(()=>accountCashflowItems(categorized,selected,code,fx?.rates),[categorized,selected,code,fx?.rates]);
- const shares=useMemo(()=>Object.fromEntries(['in','out'].map(direction=>[direction,items.some(row=>row[direction]===null)?null:new Map(cashflowSegments(items,direction).map(row=>[row.itemKey,(row.ratio*100).toFixed(1)+'%']))])),[items]);
+ const shares=useMemo(()=>Object.fromEntries(['in','out'].map(direction=>[direction,items.some(row=>row[direction]===null)?null:new Map(cashflowSegments(items,direction).map(row=>[row.itemKey,formatNumericValue((row.ratio*100).toFixed(1))+'%']))])),[items]);
  const breakdown=(itemKey,kind)=>accountCashflowItems(categorized.filter(group=>group.itemKey===itemKey&&group.direction===kind).map(group=>({
   ...group,...group.sourceIndustry,itemKey:group.sourceIndustry?.itemKey||(group.sourceIndustry?.id?'INDUSTRY:'+group.sourceIndustry.id:group.sourceIndustry?'UNCLASSIFIED':group.itemKey),
  })),selected,code,fx?.rates);

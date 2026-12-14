@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import Dialog from '../../components/AppDialog';
 import {activateOnKeyboard} from '../../utils/keyboardPolicy.mjs';
 import {calendarPayrollText} from '../../constants/calendarPayroll';
@@ -516,7 +517,7 @@ const SalarySystem = () => {
       </Select>
       {value.payCycle !== 'MONTHLY' && <FormHelperText>{t(`${PAYMENT_MONTHS_BY_CYCLE[value.payCycle].length}개 월을 선택하세요.`)}</FormHelperText>}
     </FormControl>
-    <TextField size="small" label={t('상한값 (선택)')} value={value.capValue || ''} onChange={(e) => onChange('capValue', optionalMoney(e.target.value))} placeholder={t('계산 결과 최대 금액')} inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }} InputProps={{ startAdornment: <InputAdornment position="start">{currencySymbol(currencyCode)}</InputAdornment> }} />
+    <NumericTextField size="small" label={t('상한값 (선택)')} value={value.capValue || ''} onChange={(e) => onChange('capValue', optionalMoney(e.target.value))} placeholder={t('계산 결과 최대 금액')} inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }} InputProps={{ startAdornment: <InputAdornment position="start">{currencySymbol(currencyCode)}</InputAdornment> }} />
   </>;
 
   return <AppPageContainer title={t('급여 설정')} titleActions={
@@ -602,7 +603,7 @@ const SalarySystem = () => {
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('숫자 상수')}</Typography>
             <Stack spacing={1}>
-              <TextField fullWidth size="small" value={constantDraft} onChange={(e) => setConstantDraft(e.target.value)} placeholder={t('예: 할증률 1.5')} inputProps={{ inputMode: 'decimal' }} />
+              <NumericTextField fullWidth size="small" value={constantDraft} onChange={(e) => setConstantDraft(e.target.value)} placeholder={t('예: 할증률 1.5')} inputProps={{ inputMode: 'decimal' }} />
               <Button fullWidth variant="outlined" disabled={!canInsertTokenAt(formulaDraft, cursorIndex, 'CONST:0') || !/^\d+(\.\d+)?$/.test(String(constantDraft || '').trim())} onClick={appendFormulaConstant}>{t('상수 추가')}</Button>
             </Stack>
           </Paper>

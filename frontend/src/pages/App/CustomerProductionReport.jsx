@@ -64,7 +64,7 @@ const STATUS = {
   SCHEDULED: { ko: '배정 완료', en: 'Assigned', vi: 'Đã phân công', color: 'info' },
   UNASSIGNED: { ko: '미배정', en: 'Unassigned', vi: 'Chưa phân công', color: 'default' },
 };
-const fmt = (value) => value == null ? '—' : Math.max(0, Number(value) || 0).toLocaleString();
+const fmt = (value) => value == null ? '—' : Math.max(0, Number(value) || 0).toLocaleString('en-US');
 const reportLocale = (languageCode) => languageCode === 'ko' ? 'ko-KR' : languageCode === 'vi' ? 'vi-VN' : 'en-US';
 const isReportDateKey = (date) => /^\d{4}-\d{2}-\d{2}$/.test(String(date || ''));
 const toDateKey = (date) => `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
@@ -369,13 +369,13 @@ const CustomerProductionReport = () => {
                   return <Box key={date} sx={{ minHeight: 108, p: 0.75, borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
                     <Typography sx={{ fontSize: '0.68rem' }} color={index % 7 === 0 ? 'error.main' : index % 7 === 6 ? 'primary.main' : 'text.secondary'}>{dateLabel}</Typography>
                     {production ? <Box sx={{ mt: 0.5, px: 0.75, py: 0.6, borderRadius: 1, bgcolor: 'action.hover', minWidth: 0 }}>
-                      <Typography sx={{ fontSize: '1rem', lineHeight: 1.2, fontWeight: 800, color: 'primary.dark', textAlign: 'right' }}>{fmt(production.quantity)}</Typography>
+                      <Typography align="right" sx={{ fontSize: '1rem', lineHeight: 1.2, fontWeight: 800, color: 'primary.dark', textAlign: 'right' }}>{fmt(production.quantity)}</Typography>
                       <Stack spacing={0.25} sx={{ mt: 0.5 }}>
                         {styleBreakdown.map((style, styleIndex) => <Stack key={`${style.label}-${styleIndex}`} direction="row" spacing={0.5} alignItems="baseline" justifyContent="flex-end" sx={{ minWidth: 0 }}>
                           <Typography noWrap title={style.label} sx={{ minWidth: 0, fontSize: '0.62rem', lineHeight: 1.25, color: 'text.secondary' }}>
                             {style.label}
                           </Typography>
-                          <Typography sx={{ flexShrink: 0, fontSize: '0.68rem', lineHeight: 1.25, fontWeight: 700, color: 'text.secondary' }}>
+                          <Typography align="right" sx={{ flexShrink: 0, fontSize: '0.68rem', lineHeight: 1.25, fontWeight: 700, color: 'text.secondary' }}>
                             {fmt(style.quantity)}
                           </Typography>
                         </Stack>)}

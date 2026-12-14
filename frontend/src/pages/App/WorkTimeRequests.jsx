@@ -1,3 +1,4 @@
+import NumericTextField from '../../components/NumericTextField';
 import {ApprovalDialogTitle,ApprovalRequestSummary} from '../../components/ApprovalDialogLayout';
 import {useLocation} from 'react-router-dom';
 import ApprovalTranslations from '../../components/ApprovalTranslations';
@@ -114,7 +115,7 @@ function CompanyRequests({orgId}){
    <ApprovalTranslations displayedTexts={[detail.reason]} kind="WORK_TIME" id={detail.id} sourceVersion={detail} languageCode={languageCode}/><ApprovalStageFlow drafter={detail.drafter} stages={leaveApprovalStages(detail)} languageCode={languageCode} readOnly/>
    {detail.decisions.map(d=><Typography key={d.id}>{detail.steps.find(s=>s.position===d.position)?.employee.name} · {t[d.decision]} · {d.createdAt.slice(0,10)} {d.reason}</Typography>)}
    {detail.canDecide&&detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<FormControlLabel label={t.certificateReview} control={<Checkbox checked={certificateReviewed} disabled={busy} onChange={(_,checked)=>setCertificateReviewed(checked)}/>}/>}
-   {detail.canDecide&&<><TextField label={t.reason} multiline value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} disabled={busy} inputProps={{maxLength:1000}}/>{detail.requestedMinutes!=null&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<TextField required type="number" label={t.minutes} value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy} inputProps={{min:1,max:detail.requestedMinutes}}/>}</>}
+   {detail.canDecide&&<><TextField label={t.reason} multiline value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} disabled={busy} inputProps={{maxLength:1000}}/>{detail.requestedMinutes!=null&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<NumericTextField required type="number" label={t.minutes} value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy} inputProps={{min:1,max:detail.requestedMinutes}}/>}</>}
   </>}</Stack></DialogContent><DialogActions><Button disabled={busy} onClick={()=>{setDetailId(null);setError('');}}>{t.close}</Button>{detail?.canWithdraw&&<Button onClick={()=>decide('WITHDRAWN')} disabled={busy}>{t.withdraw}</Button>}{detail?.canCancel&&<Button onClick={()=>begin(detail)} disabled={busy}>{t.cancel}</Button>}{detail?.canDecide&&<><Button color="error" disabled={busy||!decisionReason.trim()} onClick={()=>decide('REJECTED')}>{t.reject}</Button><SaveButton loading={busy} disabled={detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&!certificateReviewed} onClick={()=>decide('APPROVED')}>{t.approve}</SaveButton></>}</DialogActions></Dialog>
 
  </AppPageContainer>;

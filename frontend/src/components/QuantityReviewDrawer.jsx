@@ -67,10 +67,10 @@ const QuantityReviewProcessTable = ({ processTotals, workRecords, planned, label
                         </Typography>
                       </Stack>
                     </TableCell>
-                    <TableCell align="right">{processTarget.toLocaleString()}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700 }}>{quantity.toLocaleString()}</TableCell>
+                    <TableCell align="right">{processTarget.toLocaleString('en-US')}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>{quantity.toLocaleString('en-US')}</TableCell>
                     <TableCell align="right" sx={{ color: difference === 0 ? 'success.main' : 'error.main', fontWeight: 800 }}>
-                      {difference > 0 ? '+' : ''}{difference.toLocaleString()}
+                      {difference > 0 ? '+' : ''}{difference.toLocaleString('en-US')}
                     </TableCell>
                   </TableRow>
                   {expanded ? (
@@ -90,7 +90,7 @@ const QuantityReviewProcessTable = ({ processTotals, workRecords, planned, label
                               <TableRow key={record?.id || recordIndex}>
                                 <TableCell sx={{ pl: 6 }}>{record?.coverageStartDate && record?.coverageStartDate !== record?.coverageEndDate ? `${record.coverageStartDate} ~ ${record.coverageEndDate}` : record?.workDate || record?.coverageEndDate || '-'}</TableCell>
                                 <TableCell>{record?.isOutsourced ? `${label('외주', 'Outsourced', 'Gia công')} · ${record?.workerName || '-'}` : record?.workerName || '-'}</TableCell>
-                                <TableCell align="right" sx={{ fontWeight: 700 }}>{Math.max(0, Number(record?.quantity) || 0).toLocaleString()}</TableCell>
+                                <TableCell align="right" sx={{ fontWeight: 700 }}>{Math.max(0, Number(record?.quantity) || 0).toLocaleString('en-US')}</TableCell>
                                 <TableActionsCell showOpen={false} align="right">
                                   <Button
                                     size="small"
@@ -258,7 +258,7 @@ const QuantityReviewDrawer = ({
             </Stack>
           ) : data ? (
             <>
-              <DashboardMetrics items={[{label:label('주문·배정 수량','Order / assigned qty','SL đơn / phân công'),value:planned.toLocaleString()},{label:label('확인 생산수량','Verified output','Sản lượng xác nhận'),value:verified.toLocaleString()},{label:label('작업기록 합계','Work-record total','Tổng nhật ký'),value:Math.max(0,Number(reason.recordedTotalQuantity)||0).toLocaleString()}]}/>
+              <DashboardMetrics items={[{label:label('주문·배정 수량','Order / assigned qty','SL đơn / phân công'),value:planned.toLocaleString('en-US')},{label:label('확인 생산수량','Verified output','Sản lượng xác nhận'),value:verified.toLocaleString('en-US')},{label:label('작업기록 합계','Work-record total','Tổng nhật ký'),value:Math.max(0,Number(reason.recordedTotalQuantity)||0).toLocaleString('en-US')}]}/>
               <QuantityReviewProcessTable
                 processTotals={processTotals}
                 workRecords={workRecords}

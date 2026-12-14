@@ -1,3 +1,5 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
+import NumericTextField from '../../../components/NumericTextField';
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
 import OrderInvoiceAction from '../../../components/OrderInvoiceAction';
 import {initialChoice} from '../../../utils/initialChoice.mjs';
@@ -482,7 +484,7 @@ const getDisplayQuantityInputValue = (value) => {
 const formatQuantityDisplay = (value) => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) return '-';
-  return parsed.toLocaleString();
+  return parsed.toLocaleString('en-US');
 };
 const createSizeQuantities = (sizeSetCodeOrColumns = DEFAULT_SIZE_SET_CODE) =>
   resolveSizeColumns(sizeSetCodeOrColumns).reduce((acc, size) => {
@@ -3210,7 +3212,7 @@ const OrderList = () => {
                         <TableCell
                           sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
                         >
-                          {order.totalQuantity != null ? order.totalQuantity.toLocaleString() : '-'}
+                          {order.totalQuantity != null ? order.totalQuantity.toLocaleString('en-US') : '-'}
                         </TableCell>
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                           {order.currentOrderValue?.status === 'AVAILABLE' ? (
@@ -3240,11 +3242,11 @@ const OrderList = () => {
                         <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                           {order.productionProgressPercent == null
                             ? '—'
-                            : `${Number(order.productionProgressPercent).toFixed(1)}%`}
+                            : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
                           <Typography variant="caption" display="block" color="text.secondary">
                             {order.producedQuantity == null
                               ? '—'
-                              : `${Number(order.producedQuantity).toLocaleString()} / ${Number(order.totalQuantity || 0).toLocaleString()}`}
+                              : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
                           </Typography>
                         </TableCell>
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
@@ -3313,8 +3315,8 @@ const OrderList = () => {
                     <TableCell>
                       {formatOrderValueStyle(line)}
                     </TableCell>
-                    <TableCell align="right">{Number(line.quantity || 0).toLocaleString()}</TableCell>
-                    <TableCell align="right">{line.bucketQuantity == null ? '-' : Number(line.bucketQuantity).toLocaleString()}</TableCell>
+                    <TableCell align="right">{Number(line.quantity || 0).toLocaleString('en-US')}</TableCell>
+                    <TableCell align="right">{line.bucketQuantity == null ? '-' : Number(line.bucketQuantity).toLocaleString('en-US')}</TableCell>
                     <TableCell align="right">
                       {line.unitPrice == null
                         ? <Chip size="small" color="warning" variant="outlined" label={orderValueDetailText.missing} />
@@ -3330,7 +3332,7 @@ const OrderList = () => {
                   <TableCell align="right" sx={{ fontWeight: 700 }}>
                     {(orderValueDetail?.currentOrderValue?.lines || [])
                       .reduce((sum, line) => sum + Number(line.quantity || 0), 0)
-                      .toLocaleString()}
+                      .toLocaleString('en-US')}
                   </TableCell>
                   <TableCell colSpan={2} />
                   <TableCell align="right" sx={{ fontWeight: 700 }}>
@@ -3919,7 +3921,7 @@ const OrderList = () => {
                           );
                           return (
                             <TableCell key={`${item.id}-${size}`} sx={{ textAlign: 'center', px: 0.25 }}>
-                              <TextField
+                              <NumericTextField
                                 value={sizeValue}
                                 onChange={(event) => handleSizeQuantityChange(item.id, size, event.target.value)}
                                 onKeyDown={size === currentLastSizeColumn ? handleLastSizeInputKeyDown : undefined}
@@ -4347,7 +4349,7 @@ const OrderList = () => {
                                           : undefined,
                                     }}
                                   >
-                                    <TextField
+                                    <NumericTextField
                                       value={horizontalSizeValue}
                                       onChange={(event) =>
                                         handleHorizontalSizeQuantityChange(

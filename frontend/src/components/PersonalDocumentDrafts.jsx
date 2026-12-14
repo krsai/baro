@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography,CircularProgress} from '@mui/material';
@@ -73,7 +74,7 @@ export default function PersonalDocumentDrafts({orgId,kind,scope='',languageCode
   tools={<Stack spacing={1}><Alert severity="info">{t.private}</Alert>{error&&<Alert severity="error">{error}</Alert>}</Stack>}
   list={<TableContainer><Table data-table-kind="records" size="small" sx={{minWidth:480}}><TableHead><TableRow><TableCell>{t.date}</TableCell><TableCell>{p.remark}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>{rows.map(row=><RecordRow key={row.id} recordKey={row.id} onOpen={()=>showPreview(row)} openPresentation="inline" openLabel={p.preview} disabled={busy||uncertain}>
    <TableCell><RecordText>{new Date(row.updatedAt).toLocaleString(languageCode)}</RecordText></TableCell>
-   <TableCell><Stack spacing={.5}><RecordText>{row.summary?.party||'—'}</RecordText><RecordText>{row.summary?.date||'—'}</RecordText><RecordText>{row.summary?.remark||'—'}</RecordText>{row.summary?.lineCount!=null&&<Typography variant="caption">{p.lines}: {row.summary.lineCount}</Typography>}</Stack></TableCell>
+   <TableCell><Stack spacing={.5}><RecordText>{row.summary?.party||'—'}</RecordText><RecordText>{row.summary?.date||'—'}</RecordText><RecordText>{row.summary?.remark||'—'}</RecordText>{row.summary?.lineCount!=null&&<Typography variant="caption">{p.lines}: {formatNumericValue(row.summary.lineCount)}</Typography>}</Stack></TableCell>
    <TableActionsCell languageCode={languageCode}><Button disabled={busy||uncertain} onClick={event=>{if(event.detail>1)return;run(async()=>{if(!await dialogs.confirm(t.remove+'?',{purpose:'discard'}))return;await mutate('DELETE',row,null);if(current.current?.id===row.id)current.current=null;if(preview?.row.id===row.id)setPreview(null);await refresh();});}}>{t.remove}</Button></TableActionsCell>
   </RecordRow>)}{!rows.length&&<TableStatusRow colSpan={3} languageCode={languageCode}/>}</RecordInteractionScope></Table></TableContainer>}
   detail={preview?.loading?<CircularProgress aria-label={p.preview}/>:preview?.error?<Alert severity="error" action={<Button onClick={()=>showPreview(preview.row)}>{t.retry}</Button>}>{t.failed}</Alert>:preview?.stored?<DraftPreview stored={preview.stored} languageCode={languageCode}/>:<Typography color="text.secondary">{p.hint}</Typography>}

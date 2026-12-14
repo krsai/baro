@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 import Dialog from '../../../components/AppDialog';
@@ -197,7 +198,7 @@ const buildAttendanceDetailTabLabel = (workDate, languageCode) => {
 const toHoursTextFromSeconds = (seconds, languageCode) => {
   const safeSeconds = Math.max(0, Math.round(Number(seconds) || 0));
   const hours = safeSeconds / 3600;
-  const roundedHours = Number.isFinite(hours) ? hours.toFixed(1) : '0.0';
+  const roundedHours = Number.isFinite(hours) ? formatNumericValue(hours.toFixed(1)) : '0.0';
   if (languageCode === 'en') return `${roundedHours}h`;
   if (languageCode === 'vi') return `${roundedHours} gio`;
   return `${roundedHours}시간`;

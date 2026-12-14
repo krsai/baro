@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:numeric-presentation": "node --test scripts/numeric-presentation.test.mjs && node scripts/numeric-presentation-browser.test.mjs",
     "test:bl-import": "npm --prefix backend run build && node --test scripts/local-ai-bills.test.mjs scripts/local-ai-remarks.test.mjs && python scripts/local-ai-worker.test.py && node scripts/bl-independent-import-browser.test.mjs",
     "test:deployed-public": "node scripts/deployed-public-smoke.mjs",
     "test:shipping-stage-partners": "npm --prefix backend run build && node --test scripts/shipping-stage-industries.test.mjs scripts/shipping-unified-scope.test.mjs scripts/shipping-operations.test.mjs scripts/shipping-charge-documents.test.mjs scripts/shipping-financial-documents.test.mjs && node scripts/shipping-work-layout-browser.test.mjs --stage-partners-only && node scripts/shipping-job-charges-browser.test.mjs --partners-only",

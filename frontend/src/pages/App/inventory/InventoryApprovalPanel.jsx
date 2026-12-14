@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {ApprovalDialogTitle} from '../../../components/ApprovalDialogLayout';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import ApprovalTranslations from '../../../components/ApprovalTranslations';
@@ -61,7 +62,7 @@ export default function InventoryApprovalPanel({onChanged}){
   finally{locked.current=false;if(live.current)setBusy(false);}
  };
  return <Stack spacing={2}>{error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}{rows.map(row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>
-  <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {row.quantity} {materialItemName(row.master.unit,languageCode)}</Typography>
+  <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {formatNumericValue(row.quantity)} {materialItemName(row.master.unit,languageCode)}</Typography>
   {row.userSnapshot&&<Typography variant="body2">{(inventoryEntryText[languageCode]||inventoryEntryText.en).user} ? {[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / ')}</Typography>}
   {row.purchaseSnapshot&&<Typography variant="body2">{t.purchase} · {row.purchaseSnapshot.managementNumber||row.purchaseSnapshot.requestId} / {row.purchaseSnapshot.line} · {row.purchaseSnapshot.description}</Typography>}
   <ApprovalTranslations kind="INVENTORY" id={row.id} sourceVersion={row} languageCode={languageCode}/><ApprovalStageFlow drafter={row.drafter} stages={stagesFor(row.stages).map((stage,index)=>({...stage,status:stage.decision==='APPROVED'?'approved':stage.decision==='REJECTED'?'rejected':row.stages.some(item=>item.decision==='REJECTED')?'stopped':index===row.stages.findIndex(item=>!item.decision)?'pending':'waiting'}))} languageCode={languageCode} readOnly/>

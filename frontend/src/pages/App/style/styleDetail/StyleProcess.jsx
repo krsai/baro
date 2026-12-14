@@ -1,3 +1,4 @@
+import NumericTextField from '../../../../components/NumericTextField';
 import {TableActionsCell,TableActionsHeader} from '../../../../components/TableActions';
 import {rowActionsText} from '../../../../constants/rowActions.js';
 import TableStatusRow from '../../../../components/TableStatusRow';
@@ -1937,7 +1938,7 @@ const StyleProcess = ({
     [safeProcesses, displayOrderQuantity]
   );
   const timeRefQuantityLabel = useMemo(
-    () => displayOrderQuantity.toLocaleString('ko-KR'),
+    () => displayOrderQuantity.toLocaleString('en-US'),
     [displayOrderQuantity]
   );
   const stBucketQuantity = useMemo(
@@ -1949,7 +1950,7 @@ const StyleProcess = ({
     [stBucketQuantity]
   );
   const ptTimeRefQuantityLabel = useMemo(
-    () => PT_REFERENCE_QUANTITY.toLocaleString('ko-KR'),
+    () => PT_REFERENCE_QUANTITY.toLocaleString('en-US'),
     []
   );
   const styleAtReliability = useMemo(() => {
@@ -2916,7 +2917,7 @@ const StyleProcess = ({
         <Stack direction="row" spacing={1.25} alignItems="center">
           <Typography variant="h6">{getStyleProcessMessage(languageCode, 'title')}</Typography>
           <Tooltip title={getStyleProcessMessage(languageCode, 'timeRefTooltip')}>
-            <TextField
+            <NumericTextField
               size="small"
               type="text"
               inputMode="numeric"
@@ -3420,7 +3421,7 @@ const StyleProcess = ({
                       spacing={1}
                       sx={{ alignItems: { xs: 'stretch', sm: 'flex-start' } }}
                     >
-                      <TextField
+                      <NumericTextField
                         size="small"
                         type="number"
                         label={getStyleProcessMessage(languageCode, 'repeatCountLabel')}
@@ -3489,7 +3490,7 @@ const StyleProcess = ({
                   },
                 }}
               />
-              <TextField
+              <NumericTextField
                 size="small"
                 type="number"
                 label={`${getStyleProcessMessage(languageCode, 'ptLabel')}(${ptTimeRefQuantityLabel})`}

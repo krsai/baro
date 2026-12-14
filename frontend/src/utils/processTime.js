@@ -118,7 +118,7 @@ export const resolveStBucketQuantity = (
 export const formatStBucketQuantityLabel = (bucketQuantity, locale = 'ko-KR') => {
   const resolvedBucket = toBucketQuantity(bucketQuantity, ST_STANDARD_BUCKETS[0]);
   const displayQuantity = resolvedBucket <= 1 ? 0 : resolvedBucket;
-  return displayQuantity.toLocaleString(locale);
+  return displayQuantity.toLocaleString('en-US');
 };
 
 const normalizeProcessStBucket = (value) => {

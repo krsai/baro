@@ -1,3 +1,4 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
 import {TableActionsCell} from '../../../components/TableActions';
 import {documentNumberError} from '../../../constants/documentNumber';
@@ -911,7 +912,7 @@ const PayrollEntry = () => {
                           fontStyle: row.isPaymentMonth === false ? "italic" : "normal",
                         }}
                       >
-                        {row.amount}
+                        {formatNumericValue(row.amount)}
                       </TableCell>
                     </TableRow>
                   ))}

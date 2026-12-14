@@ -1,3 +1,4 @@
+import NumericTextField from './NumericTextField';
 import React,{memo,useMemo} from 'react';
 import {Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import {OrderItemsTableContainer} from './OrderColorDrag';
@@ -32,7 +33,7 @@ export default function OrderShipmentGrid({data,text:t,languageCode,values={},on
 }
 
 const ShipmentQuantityInput=memo(function ShipmentQuantityInput({cell,value,disabled,onChange,languageCode,text:t}){
- return <TextField size="small" value={value} placeholder={String(cell.remaining)} disabled={disabled} onChange={event=>onChange(shipmentCellKey(cell),event.target.value)} sx={{minWidth:48,'& .MuiOutlinedInput-root':{bgcolor:cell.ordered===0?'action.selected':'background.paper'}}} inputProps={{inputMode:'numeric',pattern:'[0-9]*','data-unordered':cell.ordered===0?'true':'false','aria-label':[shipmentStyleLabel(cell.style),shipmentLabel(cell.color,languageCode),getGenderLabel(cell.gender,cell.gender,languageCode),cell.size,t.current].filter(Boolean).join(' ')}}/>;
+ return <NumericTextField size="small" value={value} placeholder={String(cell.remaining)} disabled={disabled} onChange={event=>onChange(shipmentCellKey(cell),event.target.value)} sx={{minWidth:48,'& .MuiOutlinedInput-root':{bgcolor:cell.ordered===0?'action.selected':'background.paper'}}} inputProps={{inputMode:'numeric',pattern:'[0-9]*','data-unordered':cell.ordered===0?'true':'false','aria-label':[shipmentStyleLabel(cell.style),shipmentLabel(cell.color,languageCode),getGenderLabel(cell.gender,cell.gender,languageCode),cell.size,t.current].filter(Boolean).join(' ')}}/>;
 });
 
 const ShipmentGridRow=memo(function ShipmentGridRow({cells,styleIndex,styleRowSpan,sizes,genders,onChange,t,languageCode,values,disabled}){
@@ -44,7 +45,7 @@ const ShipmentGridRow=memo(function ShipmentGridRow({cells,styleIndex,styleRowSp
    {styleRowSpan>0&&<TableCell rowSpan={styleRowSpan} sx={{whiteSpace:'normal',overflowWrap:'anywhere',borderLeft:'4px solid',borderLeftColor:tone.accent,...pinned(0),...(!onChange?{fontWeight:600}:{})}}>{shipmentStyleLabel(row.style)}</TableCell>}<TableCell sx={pinned(styleWidth)}>{shipmentLabel(row.color,languageCode)}</TableCell>
    {genders.flatMap(gender=>sizes.map((size,index)=>{const cell=cells.find(c=>c.gender===gender&&c.size===size);return <TableCell key={gender+':'+size} align="right" sx={{verticalAlign:'top',...(!index?{borderLeft:'2px solid',borderColor:'divider'}:{})}}>{cell?<Stack spacing={.25}>
     {onChange?<ShipmentQuantityInput cell={cell} value={values[shipmentCellKey(cell)]??''} disabled={disabled} onChange={onChange} languageCode={languageCode} text={t}/>:<Typography variant="body2" component="span" data-testid="shipment-cell-ratio" data-activity={cell.ordered>0||cell.shipped>0?'active':'empty'} color={cell.ordered>0||cell.shipped>0?'text.primary':'text.disabled'} fontWeight={cell.ordered>0||cell.shipped>0?600:400} sx={{fontVariantNumeric:'tabular-nums',alignSelf:'stretch',whiteSpace:'nowrap',borderRadius:.5,px:.5,py:.25,bgcolor:cell.ordered>0||cell.shipped>0?'background.paper':'action.hover'}} title={t.shipped+': '+shipmentNumber(cell.shipped)+' / '+t.ordered+': '+shipmentNumber(cell.ordered)}><span data-testid="shipment-cell-shipped">{shipmentNumber(cell.shipped)}</span><span> / </span><span>{shipmentNumber(cell.ordered)}</span></Typography>}
-    {!onChange&&cell.excess>0&&<Typography variant="caption" color="warning.main">+{shipmentNumber(cell.excess)}</Typography>}
+    {!onChange&&cell.excess>0&&<Typography align="right" variant="caption" color="warning.main">+{shipmentNumber(cell.excess)}</Typography>}
    </Stack>:'—'}</TableCell>;}))}<TableCell align="right" sx={{fontWeight:700,fontVariantNumeric:'tabular-nums'}} data-testid="shipment-row-shipped">{shipmentNumber(cells.reduce((sum,c)=>sum+(onChange?Number(values[shipmentCellKey(c)]||0):c.shipped),0))}</TableCell>{!onChange&&<TableCell align="right" data-testid="shipment-row-balance" sx={totalSx}><Typography fontWeight={700} color={cells.some(c=>c.remaining>0)?'primary.dark':'text.disabled'} sx={{fontVariantNumeric:'tabular-nums'}}>{shipmentNumber(cells.reduce((sum,c)=>sum+c.remaining,0))}</Typography></TableCell>}
   </TableRow>;
 },(previous,next)=>Object.keys(previous).length===Object.keys(next).length&&Object.keys(previous).every(key=>key==='values'||previous[key]===next[key])&&next.cells.every(cell=>previous.values[shipmentCellKey(cell)]===next.values[shipmentCellKey(cell)]));

@@ -66,10 +66,10 @@ export const estimateProductionSets = (group) => {
 
 export default function QuantityImportReviewTable({ rows, items, approvedKeys, onToggle, onToggleAll, disabled, languageCode }) {
   const text = LABELS[languageCode] || LABELS.en;
-  const fmt = value => Number(value || 0).toLocaleString();
+  const fmt = value => Number(value || 0).toLocaleString('en-US');
   const difference = value => value === 0 ? text.equal : `${fmt(Math.abs(value))}${value > 0 ? text.excess : text.shortage}`;
   const historyCell = (quantity, history) => <Stack direction="row" spacing={0.5} justifyContent="flex-end" alignItems="baseline" sx={{ whiteSpace: 'nowrap' }}>
-    <Typography component="span" sx={{ fontSize: 12, fontWeight: 600 }}>{fmt(quantity)}</Typography>
+    <Typography align="right" component="span" sx={{ fontSize: 12, fontWeight: 600 }}>{fmt(quantity)}</Typography>
     {summarizeProductionMonths(history).map(item => <Typography component="span" key={item.month} color="text.secondary" sx={{ fontSize: 10 }}>{item.month || '—'}: {fmt(item.quantity)}</Typography>)}
   </Stack>;
   const estimateText = languageCode === 'ko' ? { title: '예상 완성', total: '합계', remnants: '잔여 공정 수량', none: '없음', exists: '있음', basis: '주문량 우선 충족 기준의 예상입니다. 실제 완성·검수 수량은 아닙니다. 잔여는 완성 세트에 포함되지 않은 공정 실적이며 폐기를 뜻하지 않습니다.' } : languageCode === 'vi' ? { title: 'Dự kiến hoàn thành', total: 'Tổng', remnants: 'SL công đoạn còn lại', none: 'Không có', exists: 'Có', basis: 'Ước tính ưu tiên đáp ứng đơn hàng; không phải số lượng đã kiểm tra. Phần dư công đoạn không đồng nghĩa với phế phẩm.' } : { title: 'Estimated finished sets', total: 'Total', remnants: 'Unmatched process quantity', none: 'None', exists: 'Present', basis: 'Estimate prioritizing ordered quantities, not inspected finished goods. Unmatched process output does not mean scrap.' };

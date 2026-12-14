@@ -1,3 +1,5 @@
+import {formatNumericValue} from '../../../../utils/numericPresentation.mjs';
+import NumericTextField from '../../../../components/NumericTextField';
 import LocalizedDateField from '../../../../components/LocalizedDateField';
 import { LOCALIZED_NAME_HELP } from '../../../../components/LocalizedNameFields';
 import EntityCountryPhoneFields from '../../../../components/EntityCountryPhoneFields';
@@ -472,7 +474,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
   }, [formData.targetMonthlyWage, formData.wagePerSecond,monthCalendar]);
 
   const computedWageDisplay = Number.isFinite(computedWagePerSecond)
-    ? computedWagePerSecond.toFixed(2)
+    ? formatNumericValue(computedWagePerSecond.toFixed(2))
     : '';
 
   const managerHelperText = !factory?.id
@@ -679,7 +681,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
           >
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
-                <TextField
+                <NumericTextField
                   fullWidth
                   size="small"
                   label={text.targetMonthlyWage}
@@ -690,7 +692,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
                   error={!!calendarError}
                   helperText={calendarError?calendarText.error:undefined}
                 />
-                {monthCalendar&&<Typography variant="caption">{currentMonthKey()} · {calendarText.scheduled}: {monthCalendar.scheduledWorkdays} · {calendarText.hours}: {monthCalendar.scheduledHours}</Typography>}
+                {monthCalendar&&<Typography variant="caption">{currentMonthKey()} · {calendarText.scheduled}: {formatNumericValue(monthCalendar.scheduledWorkdays)} · {calendarText.hours}: {formatNumericValue(monthCalendar.scheduledHours)}</Typography>}
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField
@@ -735,7 +737,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
           <MonthVersionBoard versions={productionAllowanceVersions} months={managedMonths} boundaries={versionBoundaries} versionForMonth={versionForMonth}
             onAssign={assignVersionToMonth} languageCode={languageCode} busy={versionBusy}
             getVersionLabel={version => String(version.confirmedAt || version.createdAt || '').slice(0, 10) + ' · Ver.' + version.versionNumber}
-            getVersionMeta={version => Number(version.wagePerSecond || 0).toFixed(2) + ' VND/s'}
+            getVersionMeta={version => formatNumericValue(Number(version.wagePerSecond || 0).toFixed(2)) + ' VND/s'}
             getVersionSubtitle={version => versionBoundaries[version.id] || (languageCode === 'ko' ? '미지정' : languageCode === 'vi' ? 'Chưa chỉ định' : 'Unspecified')} />
         </DialogContent>
         <DialogActions><Button onClick={() => setVersionDialogOpen(false)} disabled={versionBusy}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button><Button variant="contained" onClick={saveVersionBoundaries} disabled={versionBusy || JSON.stringify(versionBoundaries) === JSON.stringify(savedVersionBoundaries)}>{languageCode === 'ko' ? '저장' : languageCode === 'vi' ? 'Lưu' : 'Save'}</Button></DialogActions>

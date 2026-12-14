@@ -20,8 +20,11 @@ test('amount symbols and precision are consistent without changing source values
  assert.equal(formatLedgerMoney(null,'VND'),'—');
 });
 
-test('shared currency formatter applies currency precision and locale', () => {
-  assert.match(formatCurrency(1234567.8, { currencyCode: 'VND', languageCode: 'vi' }), /1\.234\.568.*\u20ab|\u20ab.*1\.234\.568/);
+test('shared currency formatter applies currency precision and comma grouping in every language', () => {
+  for(const languageCode of ['ko','en','vi']){
+    assert.equal(formatCurrency(1234567.8, { currencyCode: 'VND', languageCode }), '₫1,234,568');
+    assert.equal(formatCurrency(1234.5, { currencyCode: 'USD', languageCode }), '$1,234.50');
+  }
   assert.match(formatCurrency(1234.5, { currencyCode: 'USD', languageCode: 'en' }), /USD|\$/);
   assert.match(formatCurrency(1234.5, { currencyCode: 'USD', languageCode: 'en' }), /1,234\.50/);
   assert.equal(formatCurrency('bad', { currencyCode: 'VND', fallback: '-' }), '-');

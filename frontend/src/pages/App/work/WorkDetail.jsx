@@ -1,3 +1,5 @@
+import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
+import NumericTextField from '../../../components/NumericTextField';
 import {TableActionsHeader,TableActionsCell} from '../../../components/TableActions';
 import GlobalNotice from "../../../components/AppNotice";
 import {canFocus} from '../../../utils/formFocus.mjs';
@@ -3198,7 +3200,7 @@ const WorkDetail = ({
                               inputProps: buildEditableFieldInputProps(row.id, 'process'),
                             }}
                           />
-                          <TextField
+                          <NumericTextField
                             label={LABELS.quantity}
                             type="number"
                             size="small"
@@ -3234,7 +3236,7 @@ const WorkDetail = ({
                             autoFocus={shouldFocusQuantity}
                           />
                           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                            <TextField
+                            <NumericTextField numeric={Boolean(row?.worker?.isOutsourced)} sx={{'& input':{textAlign:'right',fontVariantNumeric:'tabular-nums'}}}
                               label={row?.worker?.isOutsourced ? LABELS.outsourceUnitPriceLabel : LABELS.ctSeconds}
                               size="small"
                               type={row?.worker?.isOutsourced ? 'number' : undefined}
@@ -3263,6 +3265,7 @@ const WorkDetail = ({
                               label={LABELS.quantityCtTotal}
                               size="small"
                               value={totalCtValue}
+                              sx={{'& input':{textAlign:'right',fontVariantNumeric:'tabular-nums'}}}
                               InputProps={{ readOnly: true }}
                               fullWidth
                             />
@@ -3660,7 +3663,7 @@ const WorkDetail = ({
                           </TableCell>
                           <TableCell align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
                             {row?.worker?.isOutsourced && isEditingRow ? (
-                              <TextField
+                              <NumericTextField
                                 type="number"
                                 size="small"
                                 value={row?.outsourceUnitPrice ?? ''}
@@ -3696,7 +3699,7 @@ const WorkDetail = ({
                           </TableCell>
                           <TableCell align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
                             {isEditingRow ? (
-                              <TextField
+                              <NumericTextField
                                 type="number"
                                 size="small"
                                 error={isRowExceeded}
@@ -3751,8 +3754,8 @@ const WorkDetail = ({
                             )}
                           </TableCell>
                           <TableCell align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
-                            <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                              {totalCtValue}
+                            <Typography align="right" variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatNumericValue(totalCtValue)}
                             </Typography>
                           </TableCell>
                           <TableActionsCell languageCode={languageCode} align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
