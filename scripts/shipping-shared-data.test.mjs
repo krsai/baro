@@ -18,7 +18,7 @@ test('SR, waybill and BL common values synchronize atomically in both directions
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const migration=readFileSync('backend/prisma/migrations/20261127080000_shipping_shared_data/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
-  let job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Hanoi',destination:'Busan',shipper:'SELLER\nOld Address',consignee:'BUYER',cargo:'Original Cargo',quantity:'10',weightKg:'100',cbm:'5'}});
+  let job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'FCA',origin:'Hanoi',destination:'Busan',shipper:'SELLER\nOld Address',consignee:'BUYER',cargo:'Original Cargo',quantity:'10',weightKg:'100',cbm:'5'}});
   const patch=async fields=>{job=await saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),fields});return job;};
   await patch({containers:containers(1)});
   const source=sharedBillSource(job),initial=initialBillData(job,{kind:'MASTER',data:{}});for(const key of Object.keys(source))assert.deepEqual(initial[key],source[key],key);

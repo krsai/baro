@@ -65,7 +65,8 @@ class WorkerTests(unittest.TestCase):
         def request(url, body, **kwargs):
             calls.append((url, body, kwargs))
             return {'message': {'content': json.dumps({'text': values[len(calls) - 1]})}}
-        with patch.object(worker, 'request', request):
+        # This clock value makes (now + 720) - now round above 720.
+        with patch.object(worker.time, 'monotonic', return_value=304.4), patch.object(worker, 'request', request):
             self.assertEqual(worker.translate('Freight USD 100', 'qwen2.5:0.5b', 'per-language'), dict(zip(worker.LANGUAGES, values)))
         self.assertEqual(len(calls), 3)
         for index, (url, body, options) in enumerate(calls):
@@ -193,6 +194,7 @@ class BillImportTests(unittest.TestCase):
         requests = []
         def local(url, payload, **kwargs):
             self.assertEqual(url, 'http://127.0.0.1:11434/api/chat')
+            self.assertLessEqual(kwargs['timeout'], 720)
             requests.append(payload)
             values = {k: '' for k in payload['format']['required']}
             if 'number' in values:
@@ -200,7 +202,7 @@ class BillImportTests(unittest.TestCase):
             if 'cargo' in values:
                 values['cargo'] = 'Fabric'
             return {'message': {'content': json.dumps(values)}}
-        with patch.object(worker, 'request', side_effect=local):
+        with patch.object(worker.time, 'monotonic', return_value=304.4), patch.object(worker, 'request', side_effect=local):
             result = worker.extract_bill({'mime': 'text/plain', 'base64': base64.b64encode(b'BL EXTERNAL-123 Fabric').decode()}, 'small-model')
         self.assertEqual(len(requests), 3)
         self.assertEqual(result, {'number': 'EXTERNAL-123', 'issuer': '', 'data': {'cargo': 'Fabric'}})
