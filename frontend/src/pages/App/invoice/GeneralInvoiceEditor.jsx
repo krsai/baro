@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import NumericTextField from '../../../components/NumericTextField';
 import PersonalDocumentDrafts from '../../../components/PersonalDocumentDrafts';
 import RemarkTranslations from '../../../components/RemarkTranslations';
@@ -81,7 +82,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    setFields(content?.fields||(snapshot?{...snapshot.fields,expectedCollectionDate:revisionInvoice.expectedCollectionDate??snapshot.fields?.expectedCollectionDate??'',number:(inlineRevision||editInvoice)?revisionInvoice.invoiceNumber:revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1)}:{number:'',date:seedCharge?.chargeDate||entryDate,seller:data.seller,buyer:data.buyer,shipTo:'',shipmentDate:'',dueDate:'',expectedCollectionDate:'',incoterm:'',paymentTerms:'',bank:'',bankAccountId:null,notes:charge?.remark||charge?.jobNumber||''}));
    if(stored){draft.current=stored;clientKey.current=stored.clientKey;}
   };
-  load().catch(()=>{if(alive)setLoadError(true);}).finally(()=>{if(alive)setLoading(false);});
+  load().catch((noticeFailure)=>{if(alive)setLoadError(true);}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
  },[orgId,buyerOrgId,revisionInvoice?.id,draftId,shippingChargeId,reload]);
  const calculation=useMemo(()=>{
@@ -137,7 +138,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    if(!mounted.current||scope.current!==orgId)return;
    const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);
    if(!unknown)submission.current=null;
-   setError((failure.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'')||(failure.message?.startsWith('INVOICE_DELETE_')?editText.locked:'')||paymentAccountError(failure.details?.error||failure.message,languageCode)||documentNumberError(failure.details?.error||failure.message,languageCode)|| (unknown?t.uncertain:failure.message==='COMPANY_BILLING_CODE_INVALID'?t.codeInvalid:failure.message==='GENERAL_INVOICE_BUYER_INVALID'?t.buyerInvalid:t.failed));
+   setError(explainUserNotice(failure, (failure.message==='INVALID_CASH_SCHEDULE_DATE'?(cashScheduleText[languageCode]||cashScheduleText.en).invalid:'')||(failure.message?.startsWith('INVOICE_DELETE_')?editText.locked:'')||paymentAccountError(failure.details?.error||failure.message,languageCode)||documentNumberError(failure.details?.error||failure.message,languageCode)|| (unknown?t.uncertain:failure.message==='COMPANY_BILLING_CODE_INVALID'?t.codeInvalid:failure.message==='GENERAL_INVOICE_BUYER_INVALID'?t.buyerInvalid:t.failed), languageCode));
   }finally{busy.current=false;if(mounted.current&&scope.current===orgId)setSaving(false);}
  };
  const entrySource=source||{codes:[],units:[],sellerBankAccounts:[]},entryFields=fields||{date:entryDate,number:'',seller:{},buyer:{},notes:''},entryLocked=locked||!source||!fields||loading||loadError;

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import {TableActionsHeader} from '../../components/TableActions';
 import {rowActionsText} from '../../constants/rowActions.js';
@@ -520,11 +521,11 @@ const QcReview = () => {
       } catch (error) {
         if (!forceRefresh) setRows([]);
         setLoadError(
-          resolveQcReviewApiErrorMessage({
+          explainUserNotice(error, resolveQcReviewApiErrorMessage({
             error,
             stage: 'rows',
             selectedFactoryId: factoryId,
-          })
+          }), languageCode)
         );
         return false;
       } finally {
@@ -776,11 +777,11 @@ const QcReview = () => {
         showNotification(copy.added, 'success');
       } catch (error) {
         showNotification(
-          languageCode === 'ko' ? resolveQcReviewApiErrorMessage({
+          explainUserNotice(error, languageCode === 'ko' ? resolveQcReviewApiErrorMessage({
             error,
             stage: 'save',
             row,
-          }) : copy.dataError,
+          }) : copy.dataError, languageCode),
           'error'
         );
       } finally {
@@ -817,10 +818,10 @@ const QcReview = () => {
         showNotification(copy.cancelledSuccess, 'success');
       } catch (error) {
         showNotification(
-          languageCode === 'ko' ? resolveQcReviewApiErrorMessage({
+          explainUserNotice(error, languageCode === 'ko' ? resolveQcReviewApiErrorMessage({
             error,
             stage: 'cancel',
-          }) : copy.dataError,
+          }) : copy.dataError, languageCode),
           'error'
         );
       } finally {

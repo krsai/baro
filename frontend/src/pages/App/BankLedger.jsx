@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import Dialog from '../../components/AppDialog';
 import ListPagination from '../../components/ListPagination';
 import {keyboardAction} from '../../utils/keyboardPolicy.mjs';
@@ -34,7 +35,7 @@ function LedgerList({orgId}){
  const changeRef=useRef(null),changeText=changeApprovalText[languageCode]||changeApprovalText.en;
  useWorkspaceRefreshOnEvent({orgId,topics:['bank-ledger','business-accounts','business-partners','customers','partners','organization-profile'],isBlocked:balanceOpen,onRefresh:()=>setReload(n=>n+1)});
  useEffect(()=>{if(!orgId)return;let live=true;setLoading(true);setError('');
-  requestJSON(`/bank-ledger/entries${buildQueryString({orgId,accountId:accountId||undefined,includeVoided:0,search,start,end,page})}`,{skipCache:true}).then(result=>{if(live){setData(result);if(accountId&&result.selectedAccountId!==undefined&&result.selectedAccountId!==accountId)setAccountId(result.selectedAccountId);}}).catch(e=>{if(live)setError(t.errors[e.message]||`${t.failed} ${e.message}`);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};
+  requestJSON(`/bank-ledger/entries${buildQueryString({orgId,accountId:accountId||undefined,includeVoided:0,search,start,end,page})}`,{skipCache:true}).then(result=>{if(live){setData(result);if(accountId&&result.selectedAccountId!==undefined&&result.selectedAccountId!==accountId)setAccountId(result.selectedAccountId);}}).catch(e=>{if(live)setError(explainUserNotice(e, t.errors[e.message]||`${t.failed} ${e.message}`, languageCode));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};
  },[orgId,accountId,start,end,page,reload,includeDeleted,search]);
  const l=ledgerEntryText[languageCode]||ledgerEntryText.en;
  const accounts=data?.accounts||[],selected=accounts.find(a=>a.id===accountId);

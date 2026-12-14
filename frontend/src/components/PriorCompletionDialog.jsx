@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import NumericTextField from './NumericTextField';
 import Dialog from './AppDialog';
@@ -33,7 +34,7 @@ export default function PriorCompletionDialog({ rows, selectedStyleId, orgId, la
     let active = true;
     requestJSON(`/prior-completion-reasons${buildQueryString({ orgId })}`, { skipCache: true }).then(result => {
       if (active) { setReasons(result); setReasonId(result[0]?.id || ''); }
-    }).catch(e => { if (active) setError(e.message); });
+    }).catch(e => { if (active) setError(explainUserNotice(e, e.message, languageCode)); });
     return () => { active = false; };
   }, [orgId]);
   const selected = entries.filter(entry => entry.selected);

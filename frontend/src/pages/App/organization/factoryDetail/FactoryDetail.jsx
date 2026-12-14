@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../../utils/userNotice';
 import {formatNumericValue} from '../../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../../components/NumericTextField';
 import LocalizedDateField from '../../../../components/LocalizedDateField';
@@ -373,7 +374,7 @@ const FactoryDetail = ({ open, onClose, onSave, onRefresh, factory }) => {
       setVersionDialogOpen(false);
       onClose?.();
     } catch (error) {
-      setVersionError(error?.message || (languageCode === 'ko' ? '적용 구간을 저장하지 못했습니다.' : languageCode === 'vi' ? 'Không thể lưu phạm vi áp dụng.' : 'Failed to save version boundaries.'));
+      setVersionError(explainUserNotice(error, error?.message || (languageCode === 'ko' ? '적용 구간을 저장하지 못했습니다.' : languageCode === 'vi' ? 'Không thể lưu phạm vi áp dụng.' : 'Failed to save version boundaries.'), languageCode));
     } finally { setVersionBusy(false); }
   };
 

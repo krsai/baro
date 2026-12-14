@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../../components/TableActions';
 import ListPagination from '../../../components/ListPagination';
@@ -29,12 +30,12 @@ export default function SystemShippingPorts({embedded=false,onLockChange}){
  useUnsavedChanges(locked);
  const message=code=>code==='SHIPPING_PORT_IN_USE'?t.blocked:code==='SHIPPING_PORT_CHANGED'||code?.startsWith('STALE_EDIT')?t.changed:t.failed;
  useChangeDrivenEffect(()=>{if(!active||lock.current||pending)return;let live=true;setLoading(true);setError('');const timer=setTimeout(()=>{
-  requestJSON(api+buildQueryString({q:query,state:'ALL',page}),{skipCache:true}).then(value=>{if(live){setRows(value.rows);setTotal(value.total);if(page>0&&page*50>=value.total)setPage(Math.max(0,Math.ceil(value.total/50)-1));}}).catch(e=>{if(live){setRows([]);setError(e.message||'FAILED');}}).finally(()=>live&&setLoading(false));
+  requestJSON(api+buildQueryString({q:query,state:'ALL',page}),{skipCache:true}).then(value=>{if(live){setRows(value.rows);setTotal(value.total);if(page>0&&page*50>=value.total)setPage(Math.max(0,Math.ceil(value.total/50)-1));}}).catch(e=>{if(live){setRows([]);setError(explainUserNotice(e, e.message||'FAILED', languageCode));}}).finally(()=>live&&setLoading(false));
  },180);return()=>{live=false;clearTimeout(timer);};},[query,page,reload],{active:active,blocked:locked});
  const change=async request=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
   await requestJSON(api+'/'+request.code,{method:'PUT',body:JSON.stringify(request.body)});
   if(alive.current){setPending(null);setReload(v=>v+1);showNotification(t.saved,'success');emitWorkspaceDataChanged({topics:[WORKSPACE_DATA_TOPICS.SHIPPING_PORTS],source:'system-shipping-ports'});}
- }catch(e){if(alive.current){setPending(!isDefinitiveRequestError(e)?request:null);setError(e.message||'FAILED');}}finally{lock.current=false;if(alive.current)setBusy(false);}};
+ }catch(e){if(alive.current){setPending(!isDefinitiveRequestError(e)?request:null);setError(explainUserNotice(e, e.message||'FAILED', languageCode));}}finally{lock.current=false;if(alive.current)setBusy(false);}};
  const mutate=async(row,action)=>{if(locked)return;if(action==='DELETE'&&!await dialogs.confirm(t.confirmDelete))return;await change({code:row.code,body:{action,version:row.version,clientKey:crypto.randomUUID()}});};
  const Container=embedded?React.Fragment:AppPageContainer;
  return <Container {...(embedded?{}:{title:t.title})}><Stack spacing={2}>

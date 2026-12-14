@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../../utils/userNotice';
 import NumericTextField from '../../../../components/NumericTextField';
 import {TableActionsCell,TableActionsHeader} from '../../../../components/TableActions';
 import {rowActionsText} from '../../../../constants/rowActions.js';
@@ -1376,11 +1377,11 @@ const StyleProcess = ({
           targetToTargets: [],
         });
         setOptionsError(
-          languageCode === 'ko'
+          explainUserNotice(_error, languageCode === 'ko'
             ? "공정 조합 사전을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
             : languageCode === 'vi'
               ? 'Không thể tai tu dien to hop cong doan. Hay thu lai sau.'
-              : 'Failed to load process composition options. Please try again later.'
+              : 'Failed to load process composition options. Please try again later.', languageCode)
         );
       } finally {
         if (active) {

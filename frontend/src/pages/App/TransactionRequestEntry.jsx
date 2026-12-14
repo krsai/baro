@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import AccountingReviewNotes from '../../components/AccountingReviewNotes';
 import PersonalDocumentDrafts from '../../components/PersonalDocumentDrafts';
 import ExpenseEntryTable from '../../components/ExpenseEntryTable';
@@ -129,7 +130,7 @@ export default function TransactionRequestEntry() {
         if (loaded?.partner && !partners.some(row=>row.id===loaded.partner.id)) partners=[...partners,{...loaded.partner,isActive:false}];
         setData({ partners, codes, settings, units, orders: orders.filter(row => row.ownerOrgId === Number(activeOrgId)) });
       } })
-      .catch(() => { if (alive) setLoadError(true); }).finally(() => { if (alive) setLoading(false); });
+      .catch((noticeFailure) => { if (alive) setLoadError(true); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [activeOrgId, reload,editing,editorPath,canReadOrders,shippingChargeId]);
   const update = patch => {if(personalDraftBusy)return;setValidation('');setForm(current => ({ ...current, ...patch }));};
@@ -245,13 +246,13 @@ export default function TransactionRequestEntry() {
       if ([400,403,404,409,422].includes(failure.status)) {
         setSubmission(null);
         const code=failure.details?.error || failure.message, line=String(code).match(/^EXPENSE_LINE:(\d+):(.+)$/);
-        if(evidenceSplitError(code,languageCode)){setError(evidenceSplitError(code,languageCode));return;}
-        if((line?.[2]||code)==='MATERIAL_ITEM_REQUIRED'){setError((materialItemText[languageCode]||materialItemText.en).required);return;}
-        if((line?.[2]||code)==='INVALID_MATERIAL_ITEM'){setError((materialItemText[languageCode]||materialItemText.en).changed);return;}
-        if((changeApprovalText[languageCode]||changeApprovalText.en)[code]){setError((changeApprovalText[languageCode]||changeApprovalText.en)[code]);return;}
-        if(['INVALID_EXPENSE_PAYMENT_SCHEDULE','EXPENSE_PAYMENT_SCHEDULE_TOTAL_MISMATCH','EXPENSE_PAYMENT_SCHEDULE_REFERENCED'].includes(code)){const t=expensePaymentText[languageCode]||expensePaymentText.en;setError(code==='EXPENSE_PAYMENT_SCHEDULE_TOTAL_MISMATCH'?t.mismatch:code==='EXPENSE_PAYMENT_SCHEDULE_REFERENCED'?t.referenced:t.invalid);return;}
-        if(code==='INVALID_EXPENSE_REMARK'){setError(labels.required+' (REMARK)');return;}
-        if(code==='INVALID_CASH_SCHEDULE_DATE'){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
+        if(evidenceSplitError(code,languageCode)){setError(explainUserNotice(failure, evidenceSplitError(code,languageCode), languageCode));return;}
+        if((line?.[2]||code)==='MATERIAL_ITEM_REQUIRED'){setError(explainUserNotice(failure, (materialItemText[languageCode]||materialItemText.en).required, languageCode));return;}
+        if((line?.[2]||code)==='INVALID_MATERIAL_ITEM'){setError(explainUserNotice(failure, (materialItemText[languageCode]||materialItemText.en).changed, languageCode));return;}
+        if((changeApprovalText[languageCode]||changeApprovalText.en)[code]){setError(explainUserNotice(failure, (changeApprovalText[languageCode]||changeApprovalText.en)[code], languageCode));return;}
+        if(['INVALID_EXPENSE_PAYMENT_SCHEDULE','EXPENSE_PAYMENT_SCHEDULE_TOTAL_MISMATCH','EXPENSE_PAYMENT_SCHEDULE_REFERENCED'].includes(code)){const t=expensePaymentText[languageCode]||expensePaymentText.en;setError(explainUserNotice(failure, code==='EXPENSE_PAYMENT_SCHEDULE_TOTAL_MISMATCH'?t.mismatch:code==='EXPENSE_PAYMENT_SCHEDULE_REFERENCED'?t.referenced:t.invalid, languageCode));return;}
+        if(code==='INVALID_EXPENSE_REMARK'){setError(explainUserNotice(failure, labels.required+' (REMARK)', languageCode));return;}
+        if(code==='INVALID_CASH_SCHEDULE_DATE'){setError(explainUserNotice(failure, (cashScheduleText[languageCode]||cashScheduleText.en).invalid, languageCode));return;}
         const field=line&&({REQUIRED_REQUEST_ORDER:'order',REQUIRED_REQUEST_STYLE:'style',REQUIRED_REQUEST_PROCESS:'process',SELECT_ASSIGNMENT_PLAN:'assignment',ELIGIBLE_ASSIGNMENT_REQUIRED:'assignment'})[line[2]];
         const requiredDetail=line?.[2]?.match(/^REQUIRED_TRANSACTION_FIELD:(.+)$/);
         if(field||requiredDetail){
@@ -261,9 +262,9 @@ export default function TransactionRequestEntry() {
           return;
         }
         const approvalText=approvalSettingsText[languageCode]||approvalSettingsText.en;
-        setError((code==='DOCUMENT_NUMBER_AUTOMATIC'?formText.number:documentNumberError(code,languageCode)) || (code==='APPROVAL_CURRENCY_LIMIT_REQUIRED' ? approvalText.limitMissing : code==='EXPENSE_SELF_APPROVAL' ? approvalText.selfError : code==='EXPENSE_APPROVER_REQUIRED' ? approvalText.missing : code==='INVALID_EXPENSE_APPROVERS' ? approvalText.error : code==='PAYEE_BANK_ACCOUNT_REQUIRED' ? bankText.required : code==='EXPENSE_REQUEST_CHANGED' ? CHANGED_TEXT[languageCode] || CHANGED_TEXT.en : line ? `${labels.row} ${line[1]} · ${labels.invalid}${field?` (${labels[field]})`:''}` : labels.invalid));
+        setError(explainUserNotice(failure, (code==='DOCUMENT_NUMBER_AUTOMATIC'?formText.number:documentNumberError(code,languageCode)) || (code==='APPROVAL_CURRENCY_LIMIT_REQUIRED' ? approvalText.limitMissing : code==='EXPENSE_SELF_APPROVAL' ? approvalText.selfError : code==='EXPENSE_APPROVER_REQUIRED' ? approvalText.missing : code==='INVALID_EXPENSE_APPROVERS' ? approvalText.error : code==='PAYEE_BANK_ACCOUNT_REQUIRED' ? bankText.required : code==='EXPENSE_REQUEST_CHANGED' ? CHANGED_TEXT[languageCode] || CHANGED_TEXT.en : line ? `${labels.row} ${line[1]} · ${labels.invalid}${field?` (${labels[field]})`:''}` : labels.invalid), languageCode));
       }
-      else setError(labels.saveError);
+      else setError(explainUserNotice(failure, labels.saveError, languageCode));
     } finally { if (organizationRef.current === activeOrgId && mountedRef.current) setSaving(false); }
     } finally {saveLock.current=false;}
   };

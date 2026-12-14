@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import EntityCountryPhoneFields from '../../../components/EntityCountryPhoneFields';
 import CompanyLogoField,{companyLogoText} from '../../../components/CompanyLogoField';
 import CompanyNameField from "../../../components/CompanyNameField";
@@ -133,7 +134,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
   const saveLock=useRef(false),live=useRef(true),scope=useRef(activeOrgId);scope.current=activeOrgId;
   useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
   const industryText=companyIndustryText[languageCode]||companyIndustryText.en,classificationText=PARTNER_CLASSIFICATION_TEXT[languageCode]||PARTNER_CLASSIFICATION_TEXT.en;
-  useEffect(()=>{let active=true;setIndustryError('');requestJSON('/company-industries?orgId='+activeOrgId,{skipCache:true}).then(profile=>{if(active){setIndustryProfile(profile);setClassification(current=>draftBlocked.current&&current?current:profile.classification);}}).catch(()=>{if(active)setIndustryError(industryText.error);});return()=>{active=false;};},[activeOrgId,industryReload]);
+  useEffect(()=>{let active=true;setIndustryError('');requestJSON('/company-industries?orgId='+activeOrgId,{skipCache:true}).then(profile=>{if(active){setIndustryProfile(profile);setClassification(current=>draftBlocked.current&&current?current:profile.classification);}}).catch((noticeFailure)=>{if(active)setIndustryError(explainUserNotice(noticeFailure, industryText.error, languageCode));});return()=>{active=false;};},[activeOrgId,industryReload]);
   const classificationDirty=!!industryProfile&&JSON.stringify(classificationPayload(classification))!==JSON.stringify(classificationPayload(industryProfile.classification));
   const contactText=companyDocumentContactText[languageCode]||companyDocumentContactText.en;
   const localText = useMemo(() => getLocalText(languageCode), [languageCode]);
@@ -251,7 +252,7 @@ const OrganizationDetail = ({ headerActionsTarget } = {}) => {
       emitWorkspaceDataChanged({orgId:companyId,source:'organization-profile',topics:['organization-profile','shipping','invoices','company-industries','partner-classifications','business-partners','customers','transaction-codes','accounting-codes']});
       showNotification(text.saveSuccess, 'success');
     } catch (error) {
-      if(live.current&&scope.current===companyId)showNotification(error.message==='FREIGHT_LOGO_INVALID'?(companyLogoText[languageCode]||companyLogoText.en).invalid:error.message==='COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED'?contactText.english:error.message==='COMPANY_DOCUMENT_CONTACT_INVALID'?contactText.invalid:error.message==='PARTNER_CLASSIFICATION_CHANGED'?classificationText.changed:error.message==='PARTNER_CLASSIFICATION_REQUIRED'?classificationText.required:entityCodeError(error,languageCode,text.saveError), 'error');
+      if(live.current&&scope.current===companyId)showNotification(explainUserNotice(error, error.message==='FREIGHT_LOGO_INVALID'?(companyLogoText[languageCode]||companyLogoText.en).invalid:error.message==='COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED'?contactText.english:error.message==='COMPANY_DOCUMENT_CONTACT_INVALID'?contactText.invalid:error.message==='PARTNER_CLASSIFICATION_CHANGED'?classificationText.changed:error.message==='PARTNER_CLASSIFICATION_REQUIRED'?classificationText.required:entityCodeError(error,languageCode,text.saveError), languageCode), 'error');
     } finally {
       saveLock.current=false;if(live.current)setIsSaving(false);
     }

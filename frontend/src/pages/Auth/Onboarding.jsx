@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import EntityCountryPhoneFields from '../../components/EntityCountryPhoneFields';
 import CompanyNameField from "../../components/CompanyNameField";
 import { phoneForCountry } from '../../utils/entityPhone.mjs';
@@ -522,7 +523,7 @@ const Onboarding = () => {
       });
       setSuccessMessage(t('joinSuccess'));
     } catch (error) {
-      setErrorMessage(error?.message || t('joinError'));
+      setErrorMessage(explainUserNotice(error, error?.message || t('joinError'), languageCode));
     } finally {
       setJoinSubmitting(false);
     }
@@ -647,7 +648,7 @@ const Onboarding = () => {
       setRegisterDrawerOpen(false);
       setRegisterForm(buildRegisterFormDefault(requesterEmail));
     } catch (error) {
-      setRegisterErrorMessage(companyDocumentContactError(error,languageCode,error?.message || t('registerError')));
+      setRegisterErrorMessage(explainUserNotice(error, companyDocumentContactError(error,languageCode,error?.message || t('registerError')), languageCode));
     } finally {
       setRegisterSubmitting(false);
     }

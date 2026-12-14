@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../../utils/userNotice';
 import {formatNumericValue} from '../../../../utils/numericPresentation.mjs';
 import Dialog from '../../../../components/AppDialog';
 import VersionAssignmentBoard from '../../../../components/VersionAssignmentBoard';
@@ -98,7 +99,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
       setSavedBoundaries(next);
     } catch (error) {
       if (sequence !== loadSequence.current) return;
-      notify(translateVersionBoundaryError(error?.message, languageCode) || error?.message || copy.loadFail, 'error');
+      notify(explainUserNotice(error, translateVersionBoundaryError(error?.message, languageCode) || error?.message || copy.loadFail, languageCode), 'error');
     }
     finally { if (sequence === loadSequence.current) setBusy(false); }
   }, [copy.loadFail, languageCode, notify, orgId, ownerOrgId, styleId]);
@@ -116,7 +117,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
       notify(lifecycle.confirmed, 'success');
       await load();
     } catch (error) {
-      if (requestedScope === currentScope.current) notify(error?.message || copy.saveFail, 'error');
+      if (requestedScope === currentScope.current) notify(explainUserNotice(error, error?.message || copy.saveFail, languageCode), 'error');
     } finally { mutationInFlight.current = false; if (requestedScope === currentScope.current) setBusy(false); }
   };
 
@@ -181,7 +182,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
       notify(copy.saved, 'success'); onClose();
     } catch (error) {
       if (requestedScope !== currentScope.current) return;
-      notify(String(error?.message || '').includes('SNAPSHOT_REFERENCE_INVALID') ? integrityWarning : translateVersionBoundaryError(error?.message, languageCode) || error?.message || copy.saveFail, 'error');
+      notify(explainUserNotice(error, String(error?.message || '').includes('SNAPSHOT_REFERENCE_INVALID') ? integrityWarning : translateVersionBoundaryError(error?.message, languageCode) || error?.message || copy.saveFail, languageCode), 'error');
     }
     finally { mutationInFlight.current = false; if (requestedScope === currentScope.current) setBusy(false); }
   };

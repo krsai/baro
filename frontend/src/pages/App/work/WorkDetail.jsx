@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
 import {TableActionsHeader,TableActionsCell} from '../../../components/TableActions';
@@ -1210,7 +1211,7 @@ const WorkDetail = ({
       })
       .catch((error) => {
         if (error?.name !== 'AbortError' && Number(error?.status) !== 499) {
-          setFormError(error?.message || LABELS.outsourcePartnersLoadError);
+          setFormError(explainUserNotice(error, error?.message || LABELS.outsourcePartnersLoadError, languageCode));
         }
       });
     return () => abortController.abort();

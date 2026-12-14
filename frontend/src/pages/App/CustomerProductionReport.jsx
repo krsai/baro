@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import {RecordMenuButton} from '../../components/RecordInteraction';
 import {isRecordActionTarget} from '../../utils/recordInteraction.mjs';
@@ -219,7 +220,7 @@ const CustomerProductionReport = () => {
       setDailyProducedRow(current => current ? groupRowsByOrder(result?.rows || []).find(row => row.orderId === current.orderId && row.customerId === current.customerId) || null : null);
       return result;
     } catch (loadError) {
-      setError(loadError?.message || text.loadError);
+      setError(explainUserNotice(loadError, loadError?.message || text.loadError, languageCode));
       return false;
     } finally { setLoading(false); }
   }, [activeOrgId, text.loadError]);

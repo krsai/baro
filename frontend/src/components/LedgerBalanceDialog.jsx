@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import LocalizedDateField from './LocalizedDateField';
@@ -50,7 +51,7 @@ export default function LedgerBalanceDialog({orgId,languageCode,onClose,onNotify
   busy.current=true;setSaving(true);setError('');
   if(!request.current)request.current={clientKey:crypto.randomUUID(),reason,balanceDate,openingRows:tab==='arap'?openingRows:[],accounts:tab==='accounts'?edited.map(account=>({accountId:account.id,currencyCode:account.currencyCode,expectedBalance:account.currentBalance,targetBalance:targets[account.id]})):[]};
   try{await requestJSON('/bank-ledger/balance-adjustments'+buildQueryString({orgId}),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request.current)});emitWorkspaceDataChanged({orgId,source:'bank-ledger',topics:['bank-ledger','issued-invoices','expenses']});onNotify?.(o.saved,'success');request.current=null;setUncertain(false);setReasons(current=>({...current,[tab]:''}));if(tab==='accounts'){setTargets({});setReload(value=>value+1);}else{setOpeningRows([]);setOpeningReset(value=>value+1);setOpeningReload(value=>value+1);}}
-  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?t.uncertain:['LEDGER_BALANCE_CHANGED','OPENING_SOURCE_CHANGED'].includes(e.message)?o.changed:e.message==='OPENING_UNLINKED_RECEIPT'?o.receipt:t.failed);if(!unknown)request.current=null;}
+  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(explainUserNotice(e, unknown?t.uncertain:['LEDGER_BALANCE_CHANGED','OPENING_SOURCE_CHANGED'].includes(e.message)?o.changed:e.message==='OPENING_UNLINKED_RECEIPT'?o.receipt:t.failed, languageCode));if(!unknown)request.current=null;}
   finally{busy.current=false;setSaving(false);}
  };
  const reasonField=<TextField label={t.reason} required fullWidth multiline minRows={2} value={reason} disabled={locked} inputProps={{maxLength:1000}} onChange={event=>{request.current=null;setReasons(current=>({...current,[tab]:event.target.value}));}}/>;

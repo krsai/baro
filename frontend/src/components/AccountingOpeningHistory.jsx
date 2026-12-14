@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import LocalizedDateField from './LocalizedDateField';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import {IconButton} from '@mui/material';
@@ -29,7 +30,7 @@ export default function AccountingOpeningHistory({orgId,languageCode,active,relo
  const [scheduleMode,setScheduleMode]=useState(false),[scheduledDate,setScheduledDate]=useState('');
  const changeRef=useRef(null),request=useRef(null),sending=useRef(false);
  useChangeDrivenEffect(()=>{if(!active)return;let live=true;setLoading(true);setData(null);setError('');
-  requestJSON('/bank-ledger/opening/history'+buildQueryString({orgId,page}),{skipCache:true}).then(result=>{if(live)setData(result);}).catch(()=>{if(live)setError(o.failed);}).finally(()=>{if(live)setLoading(false);});
+  requestJSON('/bank-ledger/opening/history'+buildQueryString({orgId,page}),{skipCache:true}).then(result=>{if(live)setData(result);}).catch((noticeFailure)=>{if(live)setError(explainUserNotice(noticeFailure, o.failed, languageCode));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[orgId,page,reload,refresh],{active});
  useEffect(()=>{onLocked(busy||uncertain);return()=>onLocked(false);},[busy,uncertain,onLocked]);
@@ -44,12 +45,12 @@ export default function AccountingOpeningHistory({orgId,languageCode,active,relo
   if(sending.current||(scheduleMode?!scheduledDate:!reason.trim()))return;
   if(scheduleMode){sending.current=true;setBusy(true);setError('');request.current=request.current||{scheduledDate,revision:selected.scheduleRevision,clientKey:crypto.randomUUID()};
    try{await requestJSON('/bank-ledger/opening/'+encodeURIComponent(selected.id)+'/schedule'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(request.current)});setUncertain(false);setSelected(null);onNotify?.(o.saved,'success');emitWorkspaceDataChanged({orgId,source:'bank-ledger',topics:['bank-ledger']});changed();}
-   catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?b.uncertain:e.message==='OPENING_SOURCE_CHANGED'?st.changed:e.message==='INVALID_CASH_SCHEDULE_DATE'?st.invalid:o.failed);if(!unknown)request.current=null;}
+   catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(explainUserNotice(e, unknown?b.uncertain:e.message==='OPENING_SOURCE_CHANGED'?st.changed:e.message==='INVALID_CASH_SCHEDULE_DATE'?st.invalid:o.failed, languageCode));if(!unknown)request.current=null;}
    finally{sending.current=false;setBusy(false);}return;
   }sending.current=true;setBusy(true);setError('');
   request.current=request.current||{reason:reason.trim()};
   try{await requestJSON('/bank-ledger/opening/'+encodeURIComponent(selected.id)+'/void'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(request.current)});setUncertain(false);setSelected(null);onNotify?.(o.saved,'success');emitWorkspaceDataChanged({orgId,source:'bank-ledger',topics:['bank-ledger','issued-invoices','expenses','payroll-sources']});changed();}
-  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?b.uncertain:e.message==='OPENING_ALREADY_MATCHED'?o.matched:o.failed);if(!unknown)request.current=null;}
+  catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(explainUserNotice(e, unknown?b.uncertain:e.message==='OPENING_ALREADY_MATCHED'?o.matched:o.failed, languageCode));if(!unknown)request.current=null;}
   finally{sending.current=false;setBusy(false);}
  };
  return <Stack spacing={2} data-opening-history>

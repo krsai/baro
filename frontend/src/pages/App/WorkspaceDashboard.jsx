@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import InventoryBalanceAlerts from '../../components/InventoryBalanceAlerts';
 import {inventoryBalanceText} from '../../constants/inventoryBalanceAlerts';
 import {canShowApprovals,canShowInventoryAlerts} from '../../utils/dashboardAccess.mjs';
@@ -623,7 +624,7 @@ const WorkspaceDashboard = () => {
             if (!forceRefresh) setSystemSummaryData(createEmptySystemSummary());
             setQueryError(true);
             showNotification(
-              error?.message || resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode),
+              explainUserNotice(error, error?.message || resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode), languageCode),
               'error'
             );
           }
@@ -680,8 +681,8 @@ const WorkspaceDashboard = () => {
           if (!forceRefresh) setSummaryData(createEmptySummary());
           setQueryError(true);
           showNotification(
-            error?.message ||
-              resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode),
+            explainUserNotice(error, error?.message ||
+              resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode), languageCode),
             'error'
           );
         }

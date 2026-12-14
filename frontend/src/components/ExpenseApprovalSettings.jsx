@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import PageActions from './PageActions';
 import Dialog from './AppDialog';
 import ApprovalStageFlow from './ApprovalStageFlow';
@@ -30,7 +31,7 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  useEffect(()=>subscribeWorkspaceDataChanged(detail=>{if(Number(detail.orgId)===Number(orgId)&&detail.topics?.includes('expense-approval-settings'))setReload(n=>n+1);}),[orgId]);
  const needsSettings=Boolean(orgId)&&(!existingDocument||open&&!viewOnly);
  useEffect(()=>{setState(null);if(!needsSettings)return;let alive=true;
-  requestJSON(`/expense-approval-settings${buildQueryString({orgId})}`,{skipCache:true}).then(data=>{if(alive)setState(data);}).catch(()=>{if(alive)setError(t.error);});
+  requestJSON(`/expense-approval-settings${buildQueryString({orgId})}`,{skipCache:true}).then(data=>{if(alive)setState(data);}).catch((noticeFailure)=>{if(alive)setError(explainUserNotice(noticeFailure, t.error, languageCode));});
   return()=>{alive=false;};
  },[orgId,reload,needsSettings]);
  useEffect(()=>{let alive=true;setPreview(null);setError('');
@@ -38,7 +39,7 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
   setBusy(true);
   const timeout=setTimeout(()=>requestJSON(`/expense-approval-preview${buildQueryString({orgId})}`,{method:'POST',body:JSON.stringify({...JSON.parse(input),selection:JSON.parse(selection)||{}})})
    .then(result=>{if(alive)setPreview(result);})
-   .catch(failure=>{if(alive){const code=failure.details?.error||failure.message;setError(code==='EXPENSE_DRAFTER_NOT_ALLOWED'?(expenseDeletionText[languageCode]||expenseDeletionText.en).notAllowed:['APPROVAL_RULE_NOT_FOUND','APPROVAL_RULE_ORDER_CONFLICT','INVALID_APPROVAL_RULE','EXPENSE_DRAFTER_NOT_ALLOWED'].includes(code)?ruleText.error:code==='EXPENSE_DRAFTER_FIXED'?lineText.sameCompany:code==='APPROVAL_CURRENCY_LIMIT_REQUIRED'?rules.limitMissing:code==='INVALID_EXPENSE_APPROVERS'?ruleText.error:code==='EXPENSE_SELF_APPROVAL'?rules.selfError:lineText.invalidAmount);}})
+   .catch(failure=>{if(alive){const code=failure.details?.error||failure.message;setError(explainUserNotice(failure, code==='EXPENSE_DRAFTER_NOT_ALLOWED'?(expenseDeletionText[languageCode]||expenseDeletionText.en).notAllowed:['APPROVAL_RULE_NOT_FOUND','APPROVAL_RULE_ORDER_CONFLICT','INVALID_APPROVAL_RULE','EXPENSE_DRAFTER_NOT_ALLOWED'].includes(code)?ruleText.error:code==='EXPENSE_DRAFTER_FIXED'?lineText.sameCompany:code==='APPROVAL_CURRENCY_LIMIT_REQUIRED'?rules.limitMissing:code==='INVALID_EXPENSE_APPROVERS'?ruleText.error:code==='EXPENSE_SELF_APPROVAL'?rules.selfError:lineText.invalidAmount, languageCode));}})
    .finally(()=>{if(alive)setBusy(false);}),180);
   return()=>{alive=false;clearTimeout(timeout);};
  },[orgId,input,selection,open,reload,viewOnly]);

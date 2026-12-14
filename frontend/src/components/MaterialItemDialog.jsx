@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Button,Stack} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -34,7 +35,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
    const available=financial?masters.codes.filter(code=>code.baseId===baseId):masters.codes;
    setCatalogue(available);setItems(rows);setSelectedBaseId(current=>initialChoice(available,{requested:current||baseId,getValue:code=>code.baseId}));
    if(initialForm.current&&available.length){initialForm.current=false;setForm({key:crypto.randomUUID(),row:null});}
-  }catch{if(token===sequence.current&&live.current)setError(t.failed);}finally{if(token===sequence.current&&live.current)setLoading(false);}
+  }catch (noticeFailure){if(token===sequence.current&&live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{if(token===sequence.current&&live.current)setLoading(false);}
  },[orgId,baseId,codes,context,financial,t.failed]);
  useEffect(()=>{live.current=true;load();return()=>{live.current=false;sequence.current++;};},[load]);
  const discard=async()=>{if(guard.current.locked||deleting||deletion.current)return false;return !guard.current.dirty||await dialogs.confirm('',{purpose:'discard'});};
@@ -50,7 +51,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
   if(!deletion.current&&!await dialogs.confirm(m.confirm,{title:m.remove}))return;
   deletion.current??=row;setForm(null);setGuardState({dirty:false,locked:false});setDeleting(true);setError('');
   try{await requestJSON('/material-items/variants/'+deletion.current.id+buildQueryString({orgId}),{method:'DELETE',body:JSON.stringify({revision:deletion.current.revision})});if(!live.current)return;deletion.current=null;setForm(null);await saved({deleted:true});}
-  catch(e){if(live.current){if(isDefinitiveRequestError(e))deletion.current=null;setError(variantManagementError(e,m));}}finally{if(live.current)setDeleting(false);}
+  catch(e){if(live.current){if(isDefinitiveRequestError(e))deletion.current=null;setError(explainUserNotice(e, variantManagementError(e,m), languageCode));}}finally{if(live.current)setDeleting(false);}
  };
  const selected=catalogue?.find(code=>code.baseId===selectedBaseId),term=query.trim().toLocaleLowerCase();
  const rows=items.map(source=>{

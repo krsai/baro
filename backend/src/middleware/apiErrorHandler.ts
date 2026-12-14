@@ -7,16 +7,16 @@ import { resolveOptionalString } from '../utils/common';
 // ───────────────────────────────────────────────────────────────────────────
 
 export const apiErrorHandler = (error: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const errorRecord = toErrorRecord(error);
   const deleteCode=deletionBlockedCode(error);if(deleteCode)return res.status(409).json({error:deleteCode});
   const numberCode=error instanceof Error?error.message.match(/\bDOCUMENT_NUMBER_(?:PREFIX_REQUIRED|EXHAUSTED|ALREADY_EXISTS)\b/)?.[0]:null;
   if(numberCode)return res.status(409).json({error:numberCode});
   if (Array.isArray((error as any)?.quantityReviewItems)) return res.status(409).json({error:'WORK_QUANTITY_REVIEW_REQUIRED',quantityReviewItems:(error as any).quantityReviewItems,quantityAlternatives:(error as any).quantityAlternatives||[]});
   const shippingCode=error instanceof Error?error.message.match(/\bSHIPPING_[A-Z_]+\b/)?.[0]:null;
-  if(shippingCode)return res.status(getErrorStatus(error)??(shippingCode.includes('DENIED')||shippingCode.includes('SCOPE')?403:409)).json({error:shippingCode});
+  if(shippingCode)return res.status(getErrorStatus(error)??(shippingCode.includes('DENIED')||shippingCode.includes('SCOPE')?403:409)).json({error:shippingCode,...(shippingCode==='SHIPPING_DELETE_BLOCKED'&&(errorRecord?.shippingDeletionIssue as any)?.version===1?{shippingDeletionIssue:errorRecord!.shippingDeletionIssue}:{})});
   if (error instanceof Error && error.message.startsWith("ORDER_ITEM_ID_CONFLICT:")) {
     return res.status(409).json({ error: error.message });
   }
-  const errorRecord = toErrorRecord(error);
   const prismaErrorCode = getErrorCode(error);
   const prismaMeta =
     errorRecord && typeof errorRecord.meta === "object" && errorRecord.meta !== null

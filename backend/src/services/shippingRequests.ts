@@ -1,3 +1,4 @@
+import {assertShippingDeletable} from './shippingDeletionReasons';
 import {FINANCIAL_CURRENCIES,financialCurrencySupported} from './financialCurrency';
 import {jobPurchasePartnerIds,assertJobPurchasePartner} from './jobStagePartners';
 import {shippingFinancialDrafts,submitShippingFinancialDocument,presentShippingFinancialDrafts} from './shippingFinancialDocuments';
@@ -162,7 +163,7 @@ export async function deleteUnusedShippingRequestTx(tx:any,orgId:number,actorId:
   const row=matches[0];
   if((row.requestCreatedByOrgId??row.orgId)!==orgId)fail('SHIPPING_ACCESS_DENIED',403);
   if(row.version!==input.version)fail('SHIPPING_CHANGED',409);
-  if(!['PENDING','ACCEPTED','REJECTED'].includes(row.receiptStatus)||row.status!=='DRAFT'||!(await tx.$queryRawUnsafe('SELECT baro_shipping_unused($1) AS unused',id))[0].unused)fail('SHIPPING_DELETE_BLOCKED',409);
+  await assertShippingDeletable(tx,row,orgId);
   await tx.$queryRawUnsafe("SELECT set_config('baro.shipping_actor_org',$1,true),set_config('baro.shipping_actor_id',$2,true),set_config('baro.shipping_delete_job',$3,true),set_config('baro.shipping_delete_version',$4,true)",String(orgId),String(actorId),id,String(input.version));
   if(row.receiptStatus==='REJECTED'){
     // Preserve the previously explicit rejected-SR purge exception only here.

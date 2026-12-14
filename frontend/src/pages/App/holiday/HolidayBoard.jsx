@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {employeeLeaveText} from '../../../constants/employeeLeave';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {Box,Button,Chip,Paper,Stack,Typography,TextField,MenuItem} from '@mui/material';
@@ -223,7 +224,7 @@ const HolidayBoard = () => {
         if (cancelled || abortController.signal.aborted) return;
         setSavedHolidayKeys([]);
         setDraftHolidayKeys([]);
-        setLoadError(text.fetchError);
+        setLoadError(explainUserNotice(_error, text.fetchError, languageCode));
       })
       .finally(() => {
         if (!cancelled) {
@@ -290,7 +291,7 @@ const HolidayBoard = () => {
       setLoadError('');
       showNotification(text.saveSuccess, 'success');
     } catch (_error) {
-      showNotification((employeeLeaveText[languageCode]||employeeLeaveText.en).errors[_error?.message]||text.saveError, 'error');
+      showNotification(explainUserNotice(_error, (employeeLeaveText[languageCode]||employeeLeaveText.en).errors[_error?.message]||text.saveError, languageCode), 'error');
     } finally {
       setIsSaving(false);
     }

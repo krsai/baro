@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import {getRowActionsLabel} from '../../constants/rowActions';
 import Dialog from '../../components/AppDialog';
@@ -60,7 +61,7 @@ export default function ExpenseMasterSettings({ units = false }) {
   const saveRole=async()=>{
     setSaving(true);setRoleError('');
     try{const {nameEn,nameKo,nameVi}=roleForm;await requestJSON(rolePath+(roleForm.id?'/'+roleForm.id:''),{method:roleForm.id?'PUT':'POST',body:JSON.stringify({nameEn,nameKo,nameVi})});setRoleForm(null);await load();}
-    catch{setRoleError(common.error);}finally{setSaving(false);}
+    catch (noticeFailure){setRoleError(explainUserNotice(noticeFailure, common.error, languageCode));}finally{setSaving(false);}
   };
   const [types,setTypes] = useState([]), [category,setCategory] = useState(null), [loading,setLoading] = useState(true);
   const [rows,setRows] = useState([]), [form,setForm] = useState(null), [industryId,setIndustryId] = useState(null), [open,setOpen] = useState(false), [error,setError] = useState(''), [saving,setSaving] = useState(false);
@@ -72,27 +73,27 @@ export default function ExpenseMasterSettings({ units = false }) {
       if(sequence!==loadSequence.current)return;
       setRows(items);setTypes(parents);
       if(industries)setCategory(current=>parents.some(row=>row.id===current)?current:parents[0]?.id??null);
-    }catch{if(sequence===loadSequence.current)setError(common.loadError);}finally{if(sequence===loadSequence.current)setLoading(false);}
+    }catch (noticeFailure){if(sequence===loadSequence.current)setError(explainUserNotice(noticeFailure, common.loadError, languageCode));}finally{if(sequence===loadSequence.current)setLoading(false);}
   },[path,industries,common.loadError]);
   useChangeDrivenEffect(() => {if(active)load();return()=>{loadSequence.current++;};}, [load],{active:active});
   useReferenceSettingsRefresh({onRefresh:load,blocked:!!form||!!roleForm||open||saving,enabled:industries});
   const save = async () => {
     setSaving(true); setError('');
     try { const saved=await requestJSON(`${path}${form.id?'/'+form.id:''}`, { method: form.id?'PUT':'POST',headers:{'Content-Type':'application/json'}, body: JSON.stringify(form) }); if(units&&JSON.stringify([...(saved.categories||[])].sort())!==JSON.stringify([...(form.categories||[])].sort()))throw new Error("UNIT_CATEGORIES_NOT_SAVED"); setForm(null); await load(); }
-    catch (failure) { setError(units?(unitErrors[languageCode]||unitErrors.en)[failure.message==='EXPENSE_UNIT_DUPLICATE'?'duplicate':'save']:common.error); } finally { setSaving(false); }
+    catch (failure) { setError(explainUserNotice(failure, units?(unitErrors[languageCode]||unitErrors.en)[failure.message==='EXPENSE_UNIT_DUPLICATE'?'duplicate':'save']:common.error, languageCode)); } finally { setSaving(false); }
   };
   const reorder=async(from,to)=>{
     const next=[...types];next.splice(to,0,next.splice(from,1)[0]);setSaving(true);setError('');
     try{await requestJSON('/system-setting-defaults/partner-roles/order',{method:'PUT',body:JSON.stringify({previousIds:types.map(row=>row.id),ids:next.map(row=>row.id)})});setTypes(next);}
-    catch{await load();setError(common.error);}finally{setSaving(false);}
+    catch (noticeFailure){await load();setError(explainUserNotice(noticeFailure, common.error, languageCode));}finally{setSaving(false);}
   };
   const parents=types;
   const selected=parents.find(row=>row.id===category);
   const visible=industries?rows.filter(row=>(row.partnerRoleId||0)===category&&row.code!=='GENERAL'):rows;
   const handledText=partnerHandledItemsText[languageCode]||partnerHandledItemsText.en;
   const materialText=materialIndustryText[languageCode]||materialIndustryText.en;
-  const toggleMaterial=async(row,enabled)=>{setSaving(true);setError('');try{await requestJSON(path+'/'+row.id+'/material-management',{method:'PUT',body:JSON.stringify({enabled,revision:row.materialManagementRevision??0})});await load();}catch(failure){setError(failure.message==='MATERIAL_ITEMS_IN_USE'?materialText.inUse:failure.message==='ACCOUNTING_INDUSTRY_CHANGED'?materialText.stale:materialText.failed);}finally{setSaving(false);}};
-  const toggleHandled=async(row,enabled)=>{setSaving(true);setError('');try{await requestJSON(path+'/'+row.id+'/handled-items',{method:'PUT',body:JSON.stringify({enabled,revision:row.handledItemRevision??0})});await load();}catch(failure){setError(failure.message==='PARTNER_HANDLED_ITEMS_CHANGED'?handledText.stale:handledText.saveFailed);}finally{setSaving(false);}};
+  const toggleMaterial=async(row,enabled)=>{setSaving(true);setError('');try{await requestJSON(path+'/'+row.id+'/material-management',{method:'PUT',body:JSON.stringify({enabled,revision:row.materialManagementRevision??0})});await load();}catch(failure){setError(explainUserNotice(failure, failure.message==='MATERIAL_ITEMS_IN_USE'?materialText.inUse:failure.message==='ACCOUNTING_INDUSTRY_CHANGED'?materialText.stale:materialText.failed, languageCode));}finally{setSaving(false);}};
+  const toggleHandled=async(row,enabled)=>{setSaving(true);setError('');try{await requestJSON(path+'/'+row.id+'/handled-items',{method:'PUT',body:JSON.stringify({enabled,revision:row.handledItemRevision??0})});await load();}catch(failure){setError(explainUserNotice(failure, failure.message==='PARTNER_HANDLED_ITEMS_CHANGED'?handledText.stale:handledText.saveFailed, languageCode));}finally{setSaving(false);}};
   const table=<TableContainer><Table data-table-kind="entry" size="small"><TableHead><TableRow>{units&&<TableCell>{common.code}</TableCell>}<TableCell>{industries ? tree.industry : text.type}</TableCell>{units&&<TableCell>{{ko:"속성",en:"Categories",vi:"Thuộc tính"}[languageCode]||"Categories"}</TableCell>}{industries&&<TableCell><Stack direction="row" alignItems="center" spacing={.5}><span>{handledText.toggle}</span><InformationButton content={partnerHandledCodesInformation} languageCode={languageCode}/></Stack></TableCell>}{industries&&<TableCell><Stack direction="row" alignItems="center" spacing={.5}><span>{materialText.toggle}</span><InformationButton content={industryMaterialsInformation} languageCode={languageCode}/></Stack></TableCell>}<TableCell>{industries?({ko:'사용 업체',en:'Companies using',vi:'Doanh nghiệp sử dụng'}[languageCode]||'Companies using'):tree.active}</TableCell>{units&&<TableCell>{{ko:"사용 이력",en:"Usage history",vi:"Lịch sử sử dụng"}[languageCode]||"Usage history"}</TableCell>}<TableActionsHeader languageCode={languageCode}>{getRowActionsLabel(languageCode)}</TableActionsHeader></TableRow></TableHead><TableBody>
     {visible.map((row,index)=><TableRow key={row.id}>{units&&<TableCell>{row.code}</TableCell>}<TableCell>{industries?partnerIndustryLabel(row,languageCode):serviceName(row,languageCode)}</TableCell>{units&&<TableCell>{row.categories?.length?row.categories.map(key=>unitCategoryLabel(key,languageCode)).join(", "):"—"}</TableCell>}{industries&&<TableCell><Switch size="small" checked={row.handledItemSelection===true} disabled={loading||saving} slotProps={{input:{'aria-label':serviceName(row,languageCode)+' / '+handledText.toggle,role:'switch'}}} onChange={event=>toggleHandled(row,event.target.checked)}/></TableCell>}{industries&&<TableCell><Switch size="small" checked={row.materialManagement===true} disabled={loading||saving||!row.isActive} slotProps={{input:{'aria-label':serviceName(row,languageCode)+' / '+materialText.toggle,role:'switch'}}} onChange={event=>toggleMaterial(row,event.target.checked)}/></TableCell>}<TableCell><StatusLabel tone={industries?((row.activeCompanyCount??null)>0?'blue':'gray'):row.isActive?'blue':'gray'} label={industries?usageCountLabel((row.activeCompanyCount??null),languageCode):row.isActive?tree.active:tree.inactive}/></TableCell>{units&&<TableCell>{row.hasUsageHistory===true?({ko:'사용됨',en:'Used',vi:'Đã sử dụng'}[languageCode]||'Used'):row.hasUsageHistory===false?({ko:'미사용',en:'Unused',vi:'Chưa sử dụng'}[languageCode]||'Unused'):'—'}</TableCell>}<TableActionsCell showOpen={false} align="right"><Stack direction="row" justifyContent="flex-end"><IconButton disabled={saving} color="primary" aria-label={tree.edit} onClick={()=>{if(industries){setIndustryId(row.id);setOpen(true);}else {setError('');setForm(row);}}}><EditIcon fontSize="small"/></IconButton>{(industries||units)&&<SettingDeleteButton path={path} id={row.id} name={serviceName(row,languageCode)} used={row.hasUsageHistory!==false} usedReason={industries?systemIndustryUsageReason(row,languageCode):undefined} disabled={loading||Boolean(error)} languageCode={languageCode} onDeleted={load} onError={async message=>{await load();setError(message);}}/>}</Stack></TableActionsCell></TableRow>)}
     {!visible.length&&<TableStatusRow colSpan={units?6:5} languageCode={languageCode} state="empty"/>}

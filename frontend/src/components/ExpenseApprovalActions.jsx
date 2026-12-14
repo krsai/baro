@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {ApprovalDialogTitle,ApprovalRequestSummary} from './ApprovalDialogLayout';
 import ApprovalTranslations from './ApprovalTranslations';
 import Dialog from './AppDialog';
@@ -27,7 +28,7 @@ export default function ExpenseApprovalActions({requestId,version,orgId,language
  useEffect(()=>{
   setState(null);setError('');if(!requestId)return;let active=true;
   const controller=new AbortController();setLoading(true);
-  requestJSON(path,{skipCache:true,signal:controller.signal}).then(value=>{if(active)setState({scope,value});}).catch(()=>{if(active)setError(t.error);}).finally(()=>{if(active)setLoading(false);});
+  requestJSON(path,{skipCache:true,signal:controller.signal}).then(value=>{if(active)setState({scope,value});}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, t.error, languageCode));}).finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;controller.abort();};
  },[requestId,orgId,version,reload]);
  if(!requestId)return null;
@@ -43,7 +44,7 @@ export default function ExpenseApprovalActions({requestId,version,orgId,language
    if(current.current!==submittedScope)return;
    setState({scope:submittedScope,value:result});setConfirm(false);
    emitWorkspaceDataChanged({orgId,topics:['expense-approvals','bank-ledger'],source:'expense-approval'});
-  }catch(e){if(current.current===submittedScope){setError(message(e));const code=e.details?.error||e.message;if(['EXPENSE_REQUEST_CHANGED','EXPENSE_APPROVAL_NOT_YOUR_TURN','EXPENSE_REQUEST_REJECTED','EXPENSE_APPROVAL_ALREADY_DECIDED'].includes(code)){setConfirm(false);setReload(value=>value+1);}}}
+  }catch(e){if(current.current===submittedScope){setError(explainUserNotice(e, message(e), languageCode));const code=e.details?.error||e.message;if(['EXPENSE_REQUEST_CHANGED','EXPENSE_APPROVAL_NOT_YOUR_TURN','EXPENSE_REQUEST_REJECTED','EXPENSE_APPROVAL_ALREADY_DECIDED'].includes(code)){setConfirm(false);setReload(value=>value+1);}}}
   finally{if(current.current===submittedScope){lock.current=false;setBusy(false);}}
  };
  const Container=compact?Box:Paper;

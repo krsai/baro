@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import AppDialogTitle from './AppDialogTitle';
 import {shippingPartnerText} from '../constants/shippingPartners';
 import {shippingFinancialText} from '../constants/shippingFinancial';
@@ -35,7 +36,7 @@ export default function ShippingFinancialIssue({orgId,charge,languageCode,onClos
    if(sales&&!result.issued){await invoiceApproval.current.prepare({menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:result.id,payload:{draftRevision:result.revision}});}
    else if(result.issued)navigateToPath('/invoices/'+encodeURIComponent(result.id));
    if(alive.current)onClose();
-  }catch(failure){if(alive.current){const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);setError(failure.message==='SHIPPING_PURCHASE_PARTNER_REQUIRED'?(shippingPartnerText[languageCode]||shippingPartnerText.en).required:true);if(!unknown)request.current=null;}}
+  }catch(failure){if(alive.current){const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);setError(explainUserNotice(failure, failure.message==='SHIPPING_PURCHASE_PARTNER_REQUIRED'?(shippingPartnerText[languageCode]||shippingPartnerText.en).required:true, languageCode));if(!unknown)request.current=null;}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  return <><AppDialog open onClose={()=>{if(!busy&&!uncertain)onClose();}} fullWidth maxWidth={sales?"sm":"md"}><AppDialogTitle languageCode={languageCode} onClose={onClose} closeDisabled={busy||uncertain}>{sales?t.invoice:t.expense}</AppDialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}><Typography variant="body2">{t.notice}</Typography>{!charge.invoiceDraftId&&<LocalizedDateField type="date" label={sales?t.dateIn:t.dateOut} value={date} disabled={busy||uncertain} onChange={event=>setDate(event.target.value)} slotProps={{inputLabel:{shrink:true}}}/>} {!sales&&<ExpenseApprovalSettings ref={expenseApproval} orgId={orgId} languageCode={languageCode} items={charge.entryLines.map(row=>({currency:row.currencyCode||charge.currencyCode,quantity:row.quantity,unitPrice:row.unitPrice,vatRate:row.vatRate||'0',transactionCodeId:row.transactionCodeId}))} value={selection} onChange={setSelection} disabled={busy||uncertain}/>} {error&&<AppNotice severity="error">{typeof error==='string'?error:t.failed}</AppNotice>}</Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={onClose}>{t.cancel}</Button><SaveButton loading={busy} disabled={!date&&!charge.invoiceDraftId} onClick={submit}>{uncertain?t.retry:t.submit}</SaveButton></DialogActions></AppDialog><ChangeApprovalDialog ref={invoiceApproval} orgId={orgId} languageCode={languageCode}/></>;

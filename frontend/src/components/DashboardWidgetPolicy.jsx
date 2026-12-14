@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Checkbox,CircularProgress,DialogActions,DialogContent,DialogTitle,FormControlLabel,Stack,Typography} from '@mui/material';
 import AppDialog from './DashboardDialog';
@@ -40,13 +41,13 @@ export default function DashboardWidgetPolicy({orgId,languageCode,onClose,onSave
  useUnsavedChanges(dirty);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{let live=true;const controller=new AbortController();setError(null);setLoaded(null);
-  requestJSON('/dashboard/widget-policy'+buildQueryString({orgId}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(value=>{if(live){setLoaded(value);setRoles(value.roles);}}).catch(e=>{if(live&&e.name!=='AbortError')setError('load');});return()=>{live=false;controller.abort();};
+  requestJSON('/dashboard/widget-policy'+buildQueryString({orgId}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(value=>{if(live){setLoaded(value);setRoles(value.roles);}}).catch(e=>{if(live&&e.name!=='AbortError')setError(explainUserNotice(e, 'load', languageCode));});return()=>{live=false;controller.abort();};
  },[orgId,reload]);
  const close=async()=>{if(!saving.current&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'})))onClose();};
  const refresh=async()=>{if(!saving.current&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'})))setReload(n=>n+1);};
  const save=async()=>{if(saving.current||!loaded)return;saving.current=true;setBusy(true);setError(null);
   try{await requestJSON('/dashboard/widget-policy'+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({revision:loaded.revision,roles})});if(!alive.current)return;emitWorkspaceDataChanged({orgId,source:'dashboard-widget-policy',topics:['accounting-alerts']});onSaved?.(t.saved);onClose();}
-  catch(e){if(alive.current)setError(e.status===409?'changed':'save');}finally{saving.current=false;if(alive.current)setBusy(false);}
+  catch(e){if(alive.current)setError(explainUserNotice(e, e.status===409?'changed':'save', languageCode));}finally{saving.current=false;if(alive.current)setBusy(false);}
  };
  return <AppDialog languageCode={languageCode} closeDisabled={busy} open onClose={close} fullWidth maxWidth="md"><DialogTitle>{t.title}</DialogTitle><DialogContent><Stack spacing={2}>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={error==='save'?save:refresh}>{error==='save'?t.save:t.retry}</Button>}>{error==='changed'?t.changed:t.failed}</AppNotice>}

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {packagingText} from '../../../constants/packaging';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {Button,Box,Stack,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material';
@@ -409,7 +410,7 @@ const StyleDetail = () => {
           skipUnsavedChangesCheck: true,
         });
       } catch (error) {
-        showNotification(error?.message || getStyleDetailMessage(languageCode, 'saveError'), 'error');
+        showNotification(explainUserNotice(error, error?.message || getStyleDetailMessage(languageCode, 'saveError'), languageCode), 'error');
       }
       return;
     }
@@ -438,7 +439,7 @@ const StyleDetail = () => {
         setVersionManagerOpen(true);
       }
     } catch (error) {
-      showNotification(error?.message || getStyleDetailMessage(languageCode, 'saveError'), 'error');
+      showNotification(explainUserNotice(error, error?.message || getStyleDetailMessage(languageCode, 'saveError'), languageCode), 'error');
     }
   };
 

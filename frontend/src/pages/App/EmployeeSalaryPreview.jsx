@@ -30,7 +30,7 @@ export default function EmployeeSalaryPreview({open,onClose,orgId,languageCode})
     let cancelled=false;const controller=new AbortController();
     setLoading(true);setError(false);setData(null);
     requestJSON('/salary-system/employee-preview'+buildQueryString({orgId,month,includeInactive:all?'1':'0'}),{signal:controller.signal,forceRefresh:true})
-      .then(value=>{if(!cancelled)setData(value);}).catch(()=>{if(!cancelled)setError(true);}).finally(()=>{if(!cancelled)setLoading(false);});
+      .then(value=>{if(!cancelled)setData(value);}).catch((noticeFailure)=>{if(!cancelled)setError(true);}).finally(()=>{if(!cancelled)setLoading(false);});
     return ()=>{cancelled=true;controller.abort();};
   },[open,orgId,month,all,reload]);
   useEffect(()=>subscribeWorkspaceDataChanged(event=>{if(open&&Number(event.orgId)===Number(orgId)&&event.topics?.some(topic=>['salary-system-settings','employee-leaves','production-allowance-settings','payroll-sources'].includes(topic)))setReload(value=>value+1);}),[open,orgId]);

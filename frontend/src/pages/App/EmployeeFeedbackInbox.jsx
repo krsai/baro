@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Chip,Paper,Stack,Typography} from '@mui/material';
 import dayjs from 'dayjs';
@@ -27,14 +28,14 @@ function FeedbackInboxBody({adminView=false,embedded=false}){
  useEffect(()=>{setPage(0);setData(null);setSelected(null);setReading(false);readLock.current=false;},[activeOrgId,adminView]);
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setError(false);
-  requestJSON(`/employee-feedback/${adminView?'sent':'inbox'}`+buildQueryString({orgId:activeOrgId,page}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(result=>{if(!abort.signal.aborted){setData(result);setSelected(current=>result.rows.find(row=>row.id===current?.id)||null);}}).catch(()=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  requestJSON(`/employee-feedback/${adminView?'sent':'inbox'}`+buildQueryString({orgId:activeOrgId,page}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(result=>{if(!abort.signal.aborted){setData(result);setSelected(current=>result.rows.find(row=>row.id===current?.id)||null);}}).catch((noticeFailure)=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return ()=>abort.abort();
  },[activeOrgId,adminView,page,retry]);
  const read=async()=>{
   if(!selected||readLock.current||selected.readAt||adminView)return;
   const orgId=activeOrgId,id=selected.id;readLock.current=true;setReading(true);
   try{const receipt=await requestJSON(`/employee-feedback/inbox/${id}/read`+buildQueryString({orgId}),{method:'POST'});if(scope.current!==orgId)return;setSelected(current=>current?.id===id?{...current,...receipt}:current);setData(current=>({...current,rows:current.rows.map(row=>row.id===id?{...row,...receipt}:row)}));}
-  catch{if(scope.current===orgId)showNotification(t.error,'error');}
+  catch (noticeFailure){if(scope.current===orgId)showNotification(explainUserNotice(noticeFailure, t.error, languageCode),'error');}
   finally{if(scope.current===orgId){readLock.current=false;setReading(false);}}
  };
  const format=value=>value?dayjs(value).format('YYYY-MM-DD HH:mm'):'—';

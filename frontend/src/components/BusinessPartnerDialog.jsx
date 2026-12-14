@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import Dialog from './AppDialog';
 import AppDialogTitle from './AppDialogTitle';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
@@ -156,7 +157,7 @@ function PartnerEditorState({
       const saved=await requestJSON('/partner-editor/entity/'+record.id+'/contacts'+buildQueryString({orgId:activeOrgId}),{method:'PUT',body:JSON.stringify({...(handledPayload?{handledItems:handledPayload}:{}),...(record.sourceKind==='CUSTOMER'?{relationshipId:record.relationshipId}:{}),...(record.sourceKind==='CUSTOMER'&&!profileLocked&&form.defaultSizeSetCode!==record.defaultSizeSetCode?{defaultSizeSetCode:form.defaultSizeSetCode}:{}),contacts:{revision:record.contactRevision??0,patch:form.contactPatch,mode:form.contactMode,baseMode:form.contactBaseMode,defaultRevision:record?.contactDefaultRevision},...(!profileLocked?{classification:classificationPayload({...displayedClassification,revision:form.classification.revision})}:{})})});
       emitWorkspaceDataChanged({topics:['business-partners','customers'],orgId:activeOrgId,source:'business-partner'});
       if(live.current){(onSaved||onCreated)?.(saved);onClose?.();}
-     }catch(failure){if(live.current){const text=partnerContactText[languageCode]||partnerContactText.en;setError(failure.message==='PARTNER_HANDLED_ITEMS_REQUIRED'?handledText.required:failure.message==='PARTNER_HANDLED_ITEMS_CHANGED'?(partnerHandledItemsText[languageCode]||partnerHandledItemsText.en).stale:failure.message==='PARTNER_CONTACT_CHANGED'?text.changed:failure.message==='PARTNER_CONTACT_INVALID'?text.invalid:companyDocumentContactError(failure,languageCode,labels.errorEdit));}}
+     }catch(failure){if(live.current){const text=partnerContactText[languageCode]||partnerContactText.en;setError(explainUserNotice(failure, failure.message==='PARTNER_HANDLED_ITEMS_REQUIRED'?handledText.required:failure.message==='PARTNER_HANDLED_ITEMS_CHANGED'?(partnerHandledItemsText[languageCode]||partnerHandledItemsText.en).stale:failure.message==='PARTNER_CONTACT_CHANGED'?text.changed:failure.message==='PARTNER_CONTACT_INVALID'?text.invalid:companyDocumentContactError(failure,languageCode,labels.errorEdit), languageCode));}}
      finally{saveLock.current=false;if(live.current)setSaving(false);}return;
     }
     if (!hasLocalizedName(form, 'name')) return setError(labels.required);
@@ -195,7 +196,7 @@ function PartnerEditorState({
       emitWorkspaceDataChanged({ topics: ['business-partners','customers'], orgId: activeOrgId, source: 'business-partner' });
       if(live.current){(onSaved || onCreated)?.(customer?{...record,...savedPartner,id:record.id,entityId:record.id,relationshipId:record.relationshipId,contactName:savedPartner.manager??form.contactName,contactPhone:savedPartner.phoneNumber??form.contactPhone}:savedPartner);onClose?.();}
     } catch (saveError) {
-      if(live.current)setError(saveError?.message==='PARTNER_HANDLED_ITEMS_REQUIRED'?handledText.required:saveError?.message==='PARTNER_HANDLED_ITEMS_CHANGED'?(partnerHandledItemsText[languageCode]||partnerHandledItemsText.en).stale:['INVALID_BANK_ACCOUNT','INVALID_CURRENCY'].includes(saveError?.message)?common.error:saveError?.message==='PARTNER_CLASSIFICATION_CHANGED'?classificationText.changed:saveError?.message==='PARTNER_CLASSIFICATION_REQUIRED'?classificationText.required:companyDocumentContactError(saveError,languageCode,entityCodeError(saveError,languageCode,isEdit ? labels.errorEdit : labels.error,form.partyKind)));
+      if(live.current)setError(explainUserNotice(saveError, saveError?.message==='PARTNER_HANDLED_ITEMS_REQUIRED'?handledText.required:saveError?.message==='PARTNER_HANDLED_ITEMS_CHANGED'?(partnerHandledItemsText[languageCode]||partnerHandledItemsText.en).stale:['INVALID_BANK_ACCOUNT','INVALID_CURRENCY'].includes(saveError?.message)?common.error:saveError?.message==='PARTNER_CLASSIFICATION_CHANGED'?classificationText.changed:saveError?.message==='PARTNER_CLASSIFICATION_REQUIRED'?classificationText.required:companyDocumentContactError(saveError,languageCode,entityCodeError(saveError,languageCode,isEdit ? labels.errorEdit : labels.error,form.partyKind)), languageCode));
     } finally {
       saveLock.current=false;if(live.current)setSaving(false);
     }

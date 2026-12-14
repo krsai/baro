@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import NumericTextField from '../../../components/NumericTextField';
 import {ApprovalDialogTitle} from '../../../components/ApprovalDialogLayout';
 import MaterialItemDialog from '../../../components/MaterialItemDialog';
@@ -82,15 +83,15 @@ function MovementForm({orgId,onClose,onSaved}){
  useEffect(()=>{setPurchase(null);},[master?.id,variant?.id,needsPurchase]);
  useEffect(()=>{
   let active=true;setPurchaseRows(null);setPurchaseError('');
-  if(needsPurchase&&master)requestJSON('/inventory-entry/purchase-expenses'+buildQueryString({orgId,masterId:master.id,variantId:variant?.id}),{skipCache:true}).then(rows=>{if(active){setPurchaseRows(rows);setPurchase(current=>rows.find(row=>row.expenseItemId===current?.expenseItemId&&row.version===current?.version)||null);}}).catch(()=>{if(active)setPurchaseError(t.failed);});
+  if(needsPurchase&&master)requestJSON('/inventory-entry/purchase-expenses'+buildQueryString({orgId,masterId:master.id,variantId:variant?.id}),{skipCache:true}).then(rows=>{if(active){setPurchaseRows(rows);setPurchase(current=>rows.find(row=>row.expenseItemId===current?.expenseItemId&&row.version===current?.version)||null);}}).catch((noticeFailure)=>{if(active)setPurchaseError(explainUserNotice(noticeFailure, t.failed, languageCode));});
   return()=>{active=false;};
  },[needsPurchase,master?.id,variant?.id,orgId,reload,t.failed]);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useUnsavedChanges(dirty);
  const close=async()=>{if(busy||pending.current)return;if(!dirty||await dialogs.confirm('',{purpose:'discard'})){if(onClose)onClose();else if(navigateToPath)navigateToPath('/inventory/movements',{closeTabId:'/inventory/movements/new',skipUnsavedChangesCheck:true});else navigate('/inventory/movements');}};
- useEffect(()=>{let active=true;setApproval(null);setError('');requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(value=>{if(active)setApproval(value);}).catch(e=>{if(active)setError(inventoryApprovalError(e,a,t.failed));});return()=>{active=false;};},[approvalOpen,orgId,reload,a,t.failed,approvalSelection]);
+ useEffect(()=>{let active=true;setApproval(null);setError('');requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(value=>{if(active)setApproval(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,a,t.failed), languageCode));});return()=>{active=false;};},[approvalOpen,orgId,reload,a,t.failed,approvalSelection]);
  useWorkspaceRefreshOnEvent({orgId,topics:['inventory-movements'],isBlocked:dirty||busy||approvalOpen,onRefresh:()=>setReload(n=>n+1)});
- useEffect(()=>{let active=true;setError('');setItems(null);setEmployees(null);Promise.all([request('/items',orgId),request('/employees',orgId)]).then(([rows,people])=>{if(!active)return;setItems(rows);setEmployees(people.employees);if(initialUser.current===null){initialUser.current=people.currentEmployeeId;setUser(people.employees.find(person=>person.id===people.currentEmployeeId)||null);}}).catch(()=>{if(active)setError(t.failed);});return()=>{active=false;};},[orgId,reload,t.failed]);
+ useEffect(()=>{let active=true;setError('');setItems(null);setEmployees(null);Promise.all([request('/items',orgId),request('/employees',orgId)]).then(([rows,people])=>{if(!active)return;setItems(rows);setEmployees(people.employees);if(initialUser.current===null){initialUser.current=people.currentEmployeeId;setUser(people.employees.find(person=>person.id===people.currentEmployeeId)||null);}}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, t.failed, languageCode));});return()=>{active=false;};},[orgId,reload,t.failed]);
  const unavailable=busy||Boolean(pending.current),positive=/^\d{1,16}(\.\d{1,4})?$/;
  const validQuantity=positive.test(quantity)&&Number(quantity)>0;
  const validVariant=Boolean(variant&&(colorMode==='HIDDEN'||stockOptions&&!colorError&&(colorMode!=='REQUIRED'||color)));
@@ -109,7 +110,7 @@ function MovementForm({orgId,onClose,onSaved}){
    if(navigateToPath)navigateToPath('/inventory/movements',{closeTabId:'/inventory/movements/new',skipUnsavedChangesCheck:true});
    else navigate('/inventory/movements');
   }catch(error){
-   if(live.current){if(isDefinitiveRequestError(error))pending.current=null;setError(error.message==='INVALID_INVENTORY_USER'?e.invalidUser:error.message==='VARIANT_CHANGED'?e.changedItem:inventoryApprovalError(error,a,t.failed));}
+   if(live.current){if(isDefinitiveRequestError(error))pending.current=null;setError(explainUserNotice(error, error.message==='INVALID_INVENTORY_USER'?e.invalidUser:error.message==='VARIANT_CHANGED'?e.changedItem:inventoryApprovalError(error,a,t.failed), languageCode));}
   }finally{locked.current=false;if(live.current)setBusy(false);}
  };
  const b=approvalBandText[languageCode]||approvalBandText.en;
@@ -168,7 +169,7 @@ export function InventoryRows({view,keyword='',start='',end=''}){
  useEffect(()=>{
   let active=true;
   setError(false);setLoading(true);
-  requestJSON('/inventory-entry/'+(history?'history':'stock')+buildQueryString({orgId,...(history&&variantId?{variantId}:{})}),{skipCache:true}).then(data=>{if(active)setRows(data);}).catch(()=>{if(active)setError(true);}).finally(()=>{if(active)setLoading(false);});
+  requestJSON('/inventory-entry/'+(history?'history':'stock')+buildQueryString({orgId,...(history&&variantId?{variantId}:{})}),{skipCache:true}).then(data=>{if(active)setRows(data);}).catch((noticeFailure)=>{if(active)setError(true);}).finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
  },[orgId,history,reload,variantId]);
  useWorkspaceRefreshOnEvent({orgId,topics:[history?'inventory-movements':'inventory-stock'],isBlocked:Boolean(classifying),onRefresh:()=>setReload(n=>n+1)});

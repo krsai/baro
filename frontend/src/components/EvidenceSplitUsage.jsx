@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,MenuItem,Stack,TextField,Typography} from '@mui/material';
 import AppNotice from './AppNotice';
@@ -13,12 +14,12 @@ export default function EvidenceSplitUsage({file,onChange,disabled,orgId,languag
  useEffect(()=>{busyCallback.current?.(busy);return()=>busyCallback.current?.(false);},[busy]);
  useEffect(()=>{
   setSource(null);setError('');if(!file.sourceId)return;let active=true;
-  requestJSON('/evidence-sources/'+encodeURIComponent(file.sourceId)+buildQueryString({orgId}),{skipCache:true}).then(value=>{if(active)setSource(value);}).catch(()=>{if(active)setError(t.failed);});return()=>{active=false;};
+  requestJSON('/evidence-sources/'+encodeURIComponent(file.sourceId)+buildQueryString({orgId}),{skipCache:true}).then(value=>{if(active)setSource(value);}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, t.failed, languageCode));});return()=>{active=false;};
  },[file.sourceId,orgId,retry]);
  const register=async()=>{
   if(disabled||lock.current)return;const started=live.current;lock.current=true;setBusy(true);setError('');
   try{const saved=await requestJSON('/evidence-sources'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({path:file.path,reference:file.reference,total,currency})});if(live.current===started){setSource(saved);onChange({...file,path:saved.path,reference:saved.reference,sourceId:saved.id,allocationAmount:saved.remaining});}}
-  catch(e){if(live.current===started)setError(evidenceSplitError(e.message,languageCode)||t.failed);}
+  catch(e){if(live.current===started)setError(explainUserNotice(e, evidenceSplitError(e.message,languageCode)||t.failed, languageCode));}
   finally{lock.current=false;if(live.current===started)setBusy(false);}
  };
  if(!file.sourceId&&!onChange)return null;

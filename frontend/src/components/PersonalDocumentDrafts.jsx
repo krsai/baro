@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import React,{useEffect,useRef,useState} from 'react';
@@ -54,13 +55,13 @@ export default function PersonalDocumentDrafts({orgId,kind,scope='',languageCode
  });
  const run=async action=>{
   if(lock.current||disabled)return;lock.current=true;setBusy(true);onBusy?.(true);setError('');setSaved(false);
-  try{await action();}catch(e){if(alive.current)setError(e.message==='DRAFT_TOO_LARGE'?t.large:t.failed);}finally{lock.current=false;if(alive.current){setBusy(false);onBusy?.(Boolean(attempt.current));}}
+  try{await action();}catch(e){if(alive.current)setError(explainUserNotice(e, e.message==='DRAFT_TOO_LARGE'?t.large:t.failed, languageCode));}finally{lock.current=false;if(alive.current){setBusy(false);onBusy?.(Boolean(attempt.current));}}
  };
  const mutate=async(method,target,content)=>{
   const pending=attempt.current||{method,id:target?.id||crypto.randomUUID(),body:{revision:target?.revision||0,mutationId:crypto.randomUUID(),scope,content}};
   attempt.current=pending;
   try{const result=await requestJSON(base+'/'+pending.id+query,{method:pending.method,body:JSON.stringify(pending.body)});attempt.current=null;setUncertain(false);return result;}
-  catch(e){if(isDefinitiveRequestError(e)){attempt.current=null;setUncertain(false);}else{setUncertain(true);setError(t.unknown);}throw e;}
+  catch(e){if(isDefinitiveRequestError(e)){attempt.current=null;setUncertain(false);}else{setUncertain(true);setError(explainUserNotice(e, t.unknown, languageCode));}throw e;}
  };
  const save=()=>run(async()=>{
   const content=attempt.current?.body.content||{...await packPersonalDraft(value),__personalDraftSummary:personalDraftSummary(value,summaryContext)};

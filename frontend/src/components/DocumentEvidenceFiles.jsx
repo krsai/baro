@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {stageEvidenceFile} from '../utils/deferredEvidence.mjs';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
@@ -41,7 +42,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
    if(live.current!==started)return;
    const saved=await requestJSON('/evidence-attachments'+buildQueryString({orgId,purpose}),{method:'POST',body:JSON.stringify(payload)});
    if(live.current===started){if(!values.current.some(item=>item.path===saved.path))onChange([...values.current,saved]);setPending(null);}
-  }catch(e){if(live.current===started){const uncertain=!isDefinitiveRequestError(e);setPending(uncertain?submission:null);setError(e.message==='limit'?a.tooMany:uncertain?a.unknown:['EVIDENCE_FILE_TYPE','EVIDENCE_FILE_SIZE','EVIDENCE_FILE_INVALID'].includes(e.message)?a.invalid:a.failed);}}
+  }catch(e){if(live.current===started){const uncertain=!isDefinitiveRequestError(e);setPending(uncertain?submission:null);setError(explainUserNotice(e, e.message==='limit'?a.tooMany:uncertain?a.unknown:['EVIDENCE_FILE_TYPE','EVIDENCE_FILE_SIZE','EVIDENCE_FILE_INVALID'].includes(e.message)?a.invalid:a.failed, languageCode));}}
   finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}
  };
  useEffect(()=>{onBusyChange?.(busy||Boolean(pending)||splitBusy);return()=>onBusyChange?.(false);},[busy,pending,splitBusy,onBusyChange]);
@@ -52,11 +53,11 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
   if(deferUpload){if(values.current.length+files.length>50){setError(a.tooMany);return;}setError('');onChange([...values.current,...files.map(file=>stageEvidenceFile(file))]);return;}
   upload({file:files[0],clientKey:crypto.randomUUID()});
  };
- const download=async item=>{if(lock.current)return;const started=live.current;lock.current=started;setBusy(true);setError('');try{const file=await requestJSON('/evidence-attachments/'+item.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)downloadEvidenceFile(file);}catch{if(live.current===started)setError(a.failed);}finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}};
+ const download=async item=>{if(lock.current)return;const started=live.current;lock.current=started;setBusy(true);setError('');try{const file=await requestJSON('/evidence-attachments/'+item.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)downloadEvidenceFile(file);}catch (noticeFailure){if(live.current===started)setError(explainUserNotice(noticeFailure, a.failed, languageCode));}finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}};
  const preview=async item=>{
   if(lock.current||item.pendingFile)return;const started=live.current,popup=window.open('about:blank','_blank');if(!popup){setError(a.failed);return;}popup.opener=null;lock.current=started;setBusy(true);setError('');
   try{const file=await requestJSON('/evidence-attachments/'+item.path.split('/')[2]+'/content'+buildQueryString({orgId}),{skipCache:true});if(live.current===started)openEvidenceFile(file,popup);else popup.close();}
-  catch{popup.close();if(live.current===started)setError(a.failed);}finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}
+  catch (noticeFailure){popup.close();if(live.current===started)setError(explainUserNotice(noticeFailure, a.failed, languageCode));}finally{if(lock.current===started)lock.current=false;if(live.current===started)setBusy(false);}
  };
  const historical=item=>previous.some(old=>old.path===item.path);
  const change=(index,patch)=>onChange(value.map((item,i)=>i===index?{...item,...patch}:item));

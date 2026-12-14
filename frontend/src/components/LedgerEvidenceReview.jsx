@@ -16,7 +16,7 @@ export default function LedgerEvidenceReview({orgId,entryId,rows,directFiles=[],
   let active=true;const controller=new AbortController();setLoaded(null);setError(false);setDownloadError(false);setBusy(false);
   const selection=JSON.parse(signature);
   if(!selection.expenseItemIds.length&&!selection.expenseRequestIds.length&&!selection.invoiceIds.length){setLoaded({scope,documents:[]});return;}
-  requestJSON('/bank-ledger/evidence/linked'+buildQueryString({orgId,entryId,expenseRequestIds:JSON.stringify(selection.expenseRequestIds),expenseItemIds:JSON.stringify(selection.expenseItemIds),invoiceIds:JSON.stringify(selection.invoiceIds)}),{skipCache:true,signal:controller.signal}).then(value=>{if(active)setLoaded({scope,...value});}).catch(()=>{if(active)setError(true);});
+  requestJSON('/bank-ledger/evidence/linked'+buildQueryString({orgId,entryId,expenseRequestIds:JSON.stringify(selection.expenseRequestIds),expenseItemIds:JSON.stringify(selection.expenseItemIds),invoiceIds:JSON.stringify(selection.invoiceIds)}),{skipCache:true,signal:controller.signal}).then(value=>{if(active)setLoaded({scope,...value});}).catch((noticeFailure)=>{if(active)setError(true);});
   return()=>{active=false;controller.abort();};
  },[scope,retry]);
  const current=loaded?.scope===scope,documents=current?loaded.documents:[],expenses=documents.filter(document=>document.kind==='EXPENSE'),evidence=mergedLedgerEvidence(directFiles,documents),count=evidence.files.length+evidence.appDocuments.length+expenses.filter(document=>!document.files?.length).length;

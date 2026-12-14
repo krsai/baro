@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import PersonalPhoneField from '../../components/PersonalPhoneField';
 import {emitWorkspaceDataChanged} from '../../utils/workspaceDataEvents';
 import { useEffect, useMemo, useState } from 'react';
@@ -172,7 +173,7 @@ const MyProfile = () => {
       emitWorkspaceDataChanged({orgId:activeOrgId,topics:['employees','organization-profile'],source:'personal-profile',employeeIds:[saved.employeeId]});
       showNotification(TEXT.saveSuccess, 'success');
     } catch (error) {
-      showNotification(error?.message || TEXT.saveError, 'error');
+      showNotification(explainUserNotice(error, error?.message || TEXT.saveError, languageCode), 'error');
     } finally {
       setIsSaving(false);
     }

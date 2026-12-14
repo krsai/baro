@@ -57,6 +57,17 @@ test('shipment deletion uses the saved empty or separate line and preserves sour
   const {saveJobBill}=require('../backend/dist/services/freightJobs');
   const linked=await make(),linkedRequest=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:linked.id,version:linked.version});
   await saveJobBill(db,org,drafter,linked.id,{id:randomUUID(),kind:'MASTER',number:'LINKED-AFTER-REQUEST',data:{}});
+  const {shippingDeletionSource}=require('../backend/dist/services/shippingDeletionApproval');
+  await assert.rejects(shippingDeletionSource(db,org,linked.id),error=>{
+   assert.equal(error.message,'SHIPPING_DELETE_BLOCKED');assert.equal(error.shippingDeletionIssue.version,1);
+   assert.ok(error.shippingDeletionIssue.reasons.some(reason=>reason.kind==='BL'&&reason.count===1));return true;
+  });
+  const {assertShippingDeletable}=require('../backend/dist/services/shippingDeletionReasons');
+  const linkedSource=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',linked.id))[0];
+  await assert.rejects(assertShippingDeletable(db,linkedSource,s.other.id),error=>{
+   assert.ok(error.shippingDeletionIssue.reasons.some(reason=>reason.kind==='FORWARDER_RECORDS'));
+   assert.ok(error.shippingDeletionIssue.reasons.every(reason=>!reason.count&&reason.kind!=='BL'));return true;
+  });
   await assert.rejects(decideChangeApproval(db,org,approver,linkedRequest.id,{decision:'APPROVED'}),/SHIPPING_DELETE_BLOCKED|CHANGE_SOURCE_CHANGED/);assert.ok(await db.freightJob.findUnique({where:{id:linked.id}}));
   const final=await db.employee.create({data:{orgId:org,name:'Final separate approver',orgRole:'ADMIN',status:'ACTIVE',gradeId:s.people.admin.gradeId}});
   await configure([{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'},{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);

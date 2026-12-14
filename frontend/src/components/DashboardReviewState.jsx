@@ -4,7 +4,7 @@ export const reviewWords={ko:{confirm:'확인',confirmed:'확인됨',unconfirmed
 export default function DashboardReviewState({scope,languageCode,children}){
  const key='baro:dashboard-review-confirmed:'+scope,t=reviewWords[languageCode]||reviewWords.en;
  const [confirmed,setConfirmed]=useState(()=>{try{const value=JSON.parse(localStorage.getItem(key)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}),[filter,setFilter]=useState('UNCONFIRMED'),[error,setError]=useState(false);
- const change=(id,value)=>{const next={...confirmed};if(value)next[id]=true;else next[id]=false;try{localStorage.setItem(key,JSON.stringify(next));setConfirmed(next);setError(false);}catch{setError(true);}};
+ const change=(id,value)=>{const next={...confirmed};if(value)next[id]=true;else next[id]=false;try{localStorage.setItem(key,JSON.stringify(next));setConfirmed(next);setError(false);}catch (noticeFailure){setError(true);}};
  const matches=(id,initial=false)=>filter==='ALL'||Boolean(confirmed[id]??initial)===(filter==='CONFIRMED');
  return <DashboardReviewContext.Provider value={{confirmed,filter,setFilter,matches,change,t,error}}>{children}</DashboardReviewContext.Provider>;
 }

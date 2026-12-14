@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import DocumentPartyFields from './DocumentPartyFields';
 import DialogDetailPanel from './DialogDetailPanel';
 import ReadOnlyField from './ReadOnlyField';
@@ -79,7 +80,7 @@ export default function ExpensePayeePicker({orgId,languageCode,options,value,dis
  useEffect(()=>{setOpen(false);setProfileOpen(false);setDraftId(null);setAccounts([]);directRequest.current++;return()=>{directRequest.current++;};},[orgId]);
  useEffect(()=>{if(!open||!draftId)return;let alive=true;setBusy(true);setError(false);setAccounts([]);
 
-  requestJSON(`${payeeAccountPath(draft)}${buildQueryString({orgId})}`,{skipCache:true}).then(result=>{if(alive){setAccounts(result.accounts||[]);}}).catch(()=>{if(alive)setError(true);}).finally(()=>{if(alive)setBusy(false);});
+  requestJSON(`${payeeAccountPath(draft)}${buildQueryString({orgId})}`,{skipCache:true}).then(result=>{if(alive){setAccounts(result.accounts||[]);}}).catch((noticeFailure)=>{if(alive)setError(true);}).finally(()=>{if(alive)setBusy(false);});
   return()=>{alive=false;};
  },[open,draftId,orgId,reload]);
  return <>
@@ -97,6 +98,6 @@ function EmployeePayeeBankDialog({open,onClose,payee,orgId,languageCode,onSaved}
  const t=expenseHeaderActions[languageCode]||expenseHeaderActions.en,labels=ENTITY_TEXT[languageCode]||ENTITY_TEXT.en,text=PAYEE_TEXT[languageCode]||PAYEE_TEXT.en;
  const [form,setForm]=useState({currencyCode:'VND',bankName:payee.bankName||'',accountNumber:payee.bankAccountNumber||'',accountHolder:payee.name||''}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false);
- const save=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const saved=await requestJSON(`${payeeAccountPath(payee)}${buildQueryString({orgId})}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});onSaved(saved);onClose();}catch{setError(t.error);}finally{lock.current=false;setBusy(false);}};
+ const save=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const saved=await requestJSON(`${payeeAccountPath(payee)}${buildQueryString({orgId})}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});onSaved(saved);onClose();}catch (noticeFailure){setError(explainUserNotice(noticeFailure, t.error, languageCode));}finally{lock.current=false;setBusy(false);}};
  return <BankAccountEditorDialog open={open} title={payee.name} value={form} onChange={setForm} onSave={save} onClose={onClose} currencyKey="currencyCode" currencies={['VND','USD','KRW'].map(code=>({value:code,label:code}))} allowCash={false} showName={false} busy={busy} error={error} languageCode={languageCode} maxLengths={{bankName:200,accountNumber:200,accountHolder:200}}/>;
 }

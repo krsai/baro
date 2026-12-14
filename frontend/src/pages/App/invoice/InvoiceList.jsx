@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import FinancialOrigin from '../../../components/FinancialOrigin';
 import {financialWorkflowText} from '../../../constants/financialWorkflow';
@@ -79,7 +80,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
       const {buildIssuedInvoiceExcelBlob,downloadInvoiceExcel}=await import('../../../utils/issuedInvoiceExcel.mjs');
       const blob=await buildIssuedInvoiceExcelBlob(invoice);
       if(request===excelRequest.current)downloadInvoiceExcel(blob,invoice);
-    }catch{if(request===excelRequest.current)setError(ui.failed);}
+    }catch (noticeFailure){if(request===excelRequest.current)setError(explainUserNotice(noticeFailure, ui.failed, languageCode));}
     finally{if(request===excelRequest.current)setExcelBusy(false);}
   };
 
@@ -91,7 +92,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     setLoading(true); setError(''); setIssued({rows:[],hasMore:false}); setDetail(null);
     const timer=setTimeout(()=>requestJSON(`/invoices/issued${invoiceId?'/'+encodeURIComponent(invoiceId):''}${buildQueryString({ orgId, ...(!invoiceId?{page, search, status,includeDrafts:'1',origin,orderId:sourceOrderId||undefined,start:start?.format('YYYY-MM-DD'),end:end?.format('YYYY-MM-DD')}:{}) })}`, { skipCache:true })
       .then(invoices=>{if(!cancelled){if(invoiceId)setDetail({...invoices,isFinalLocked:invoices.orders?.some(order=>order.workOrder?.invoiceFinalLockedAt&&order.workOrder.invoiceFinalLockInvoiceId===invoices.id)});else setIssued(invoices);}})
-      .catch(()=>{if(!cancelled)setError(ui.failed);})
+      .catch((noticeFailure)=>{if(!cancelled)setError(explainUserNotice(noticeFailure, ui.failed, languageCode));})
       .finally(()=>{if(!cancelled)setLoading(false);}),200);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [orgId, invoiceId,sourceOrderId, page, reload, search, status, origin, start, end, ui.failed]);
@@ -107,7 +108,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     try {
       const invoice = await requestJSON(`/invoices/issued/${encodeURIComponent(row.id)}${buildQueryString({ orgId })}`, { skipCache: true });
       const blob=await Promise.race([buildIssuedInvoicePdfBlob(invoice,languageCode),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('PDF_TIMEOUT')),45000);})]);showInvoicePdf(popup,blob);
-    } catch { if(!popup.closed)popup.document.body.textContent=ui.failed; setError(ui.failed); }finally{clearTimeout(timer);setPdfBusy(false);}
+    } catch (noticeFailure) { if(!popup.closed)popup.document.body.textContent=ui.failed; setError(explainUserNotice(noticeFailure, ui.failed, languageCode)); }finally{clearTimeout(timer);setPdfBusy(false);}
   };
   const amount=(value,currencyCode)=>value==null?'—':formatCurrency(value,{currencyCode,languageCode});
   return <PageContentStack>

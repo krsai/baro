@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {deletionErrorMessage} from '../../../constants/deletionPolicy';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -395,7 +396,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           setLogs([]);
           setLoadError(true);
           showNotification(
-            resolveText(TEXT.fetchError, languageCode, '기록을 불러오지 못했습니다.'),
+            explainUserNotice(_error, resolveText(TEXT.fetchError, languageCode, '기록을 불러오지 못했습니다.'), languageCode),
             'error'
           );
         }
@@ -428,7 +429,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
     try{
       const rows=await loadWorkLogs({orgId:activeOrgId,factoryId:selectedFactoryIdNumber,dateFrom,dateTo,includeRecords:false,recordKind,skipGlobalLoading:true,forceRefresh:true,skipCache:true});
       if(refreshQueryRef.current===refreshQueryKey){setLogs(Array.isArray(rows)?rows:[]);setLoadError(false);}
-    }catch(error){showNotification(resolveText(TEXT.fetchError,languageCode,'기록을 불러오지 못했습니다.'),'error');throw error;}
+    }catch(error){showNotification(explainUserNotice(error, resolveText(TEXT.fetchError,languageCode,'기록을 불러오지 못했습니다.'), languageCode),'error');throw error;}
   }});
   const filteredLogs = useMemo(() => {
     const keyword = String(searchTerm || '').trim().toLowerCase();
@@ -466,8 +467,8 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
         recordKind, includeRecords: true, skipCache: true, forceRefresh: true,
       });
       downloadWorkLogs(rows, exportRange.dateFrom, exportRange.dateTo);
-    } catch {
-      showNotification(resolveText(TEXT.exportError, languageCode), 'error');
+    } catch (noticeFailure) {
+      showNotification(explainUserNotice(noticeFailure, resolveText(TEXT.exportError, languageCode), languageCode), 'error');
     } finally {
       setExporting(false);
     }
@@ -512,7 +513,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
         );
       } catch (error) {
         showNotification(
-          deletionErrorMessage(error,languageCode) || resolveText(TEXT.deleteError, languageCode, '기록 삭제에 실패했습니다.'),
+          explainUserNotice(error, deletionErrorMessage(error,languageCode) || resolveText(TEXT.deleteError, languageCode, '기록 삭제에 실패했습니다.'), languageCode),
           'error'
         );
       } finally {
@@ -581,17 +582,17 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           setImportIssueRows(issueRows);
           setImportIssueDialogOpen(true);
           showNotification(
-            resolveText(
+            explainUserNotice(error, resolveText(
               TEXT.importDataErrorToast,
               languageCode,
               'Import failed due to data errors. Check the details.'
-            ),
+            ), languageCode),
             'error'
           );
         } else {
           showNotification(
-            formatWorkLogImportError(error, languageCode) ||
-              resolveText(TEXT.importError, languageCode, 'Failed to import Excel work logs.'),
+            explainUserNotice(error, formatWorkLogImportError(error, languageCode) ||
+              resolveText(TEXT.importError, languageCode, 'Failed to import Excel work logs.'), languageCode),
             'error'
           );
         }
@@ -619,7 +620,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
     } catch (error) {
       const issues = extractWorkLogImportIssueRows(error, languageCode);
       if (issues.length) { setImportIssueRows(issues); setImportIssueDialogOpen(true); }
-      showNotification(formatWorkLogImportError(error, languageCode), 'error');
+      showNotification(explainUserNotice(error, formatWorkLogImportError(error, languageCode), languageCode), 'error');
     } finally { setImporting(false); }
   };
 
@@ -950,8 +951,8 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                   locationLabel: resolveText(TEXT.importIssueLocation, languageCode, 'Location'),
                   reasonLabel: resolveText(TEXT.importIssueReason, languageCode, 'Reason'),
                 });
-              } catch {
-                showNotification(resolveText(TEXT.downloadError, languageCode, 'Failed To Download The Error File.'), 'error');
+              } catch (noticeFailure) {
+                showNotification(explainUserNotice(noticeFailure, resolveText(TEXT.downloadError, languageCode, 'Failed To Download The Error File.'), languageCode), 'error');
               }
             }}
           >

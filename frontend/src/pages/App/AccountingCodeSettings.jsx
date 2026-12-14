@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell} from '../../components/TableActions';
 import {getRowActionsLabel} from '../../constants/rowActions';
 import Dialog from '../../components/AppDialog';
@@ -63,7 +64,7 @@ export default function AccountingCodeSettings(){
   const sequence=++loadSequence.current;
   setLoading(true);setError('');
   try{const [bases,sources,parents]=await Promise.all([requestJSON(path,{skipCache:true}),requestJSON('/system-setting-defaults/services',{skipCache:true}),requestJSON('/system-setting-defaults/partner-roles',{skipCache:true})]);if(sequence!==loadSequence.current)return;setRows(bases);setIndustries(sources);setRoles(parents);}
-  catch{if(sequence===loadSequence.current)setError(text.error);}finally{if(sequence===loadSequence.current)setLoading(false);}
+  catch (noticeFailure){if(sequence===loadSequence.current)setError(explainUserNotice(noticeFailure, text.error, languageCode));}finally{if(sequence===loadSequence.current)setLoading(false);}
  },[text.error]);
  useChangeDrivenEffect(()=>{if(active)load();return()=>{loadSequence.current++;};},[load],{active:active});
  useReferenceSettingsRefresh({onRefresh:load,blocked:!!form||saving});
@@ -102,7 +103,7 @@ export default function AccountingCodeSettings(){
   try{
    const {expenseTypeId,expenseType,industryLinks,industries:oldIndustries,variants,isActive,isAvailable,...body}=form;
    await requestJSON(path+(form.id?'/'+form.id:''),{method:form.id?'PUT':'POST',body:JSON.stringify({...body,taxTreatmentIds:[1,2,3]})});setForm(null);await load();
-  }catch(failure){setError(failure?.message==='MATERIAL_ITEMS_IN_USE'?(materialIndustryText[languageCode]||materialIndustryText.en).inUse:failure?.message==='CODE_RENAME_CONFLICT'?text.conflict:failure?.message==='ACCOUNTING_INDUSTRY_CHANGED'?text.stale:text.error);}finally{setSaving(false);}
+  }catch(failure){setError(explainUserNotice(failure, failure?.message==='MATERIAL_ITEMS_IN_USE'?(materialIndustryText[languageCode]||materialIndustryText.en).inUse:failure?.message==='CODE_RENAME_CONFLICT'?text.conflict:failure?.message==='ACCOUNTING_INDUSTRY_CHANGED'?text.stale:text.error, languageCode));}finally{setSaving(false);}
  };
  const options=sourceRows.filter(row=>row.isActive||form?.industryIds.includes(row.id)).sort((a,b)=>(roles.findIndex(row=>row.id===a.partnerRoleId)-roles.findIndex(row=>row.id===b.partnerRoleId))||a.id-b.id);
  return <AppPageContainer title={text.title} titleActions={<Button variant="contained" disabled={loading||saving} onClick={openCreate}>{text.add}</Button>}>

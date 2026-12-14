@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import Dialog from './AppDialog';
 import {dialogTitle} from '../constants/dialogTitles';
 import {systemIndustryUsageReason} from '../utils/systemIndustryUsage.mjs';
@@ -39,13 +40,13 @@ export default function OutsourcingServiceDialog({ open, onClose, onSaved, orgId
   const [editingId, setEditingId] = useState('');
   const [partnerRoles,setPartnerRoles] = useState([]);
   const tree=INDUSTRY_TREE_TEXT[languageCode] || INDUSTRY_TREE_TEXT.en;
-  useEffect(()=>{if(open&&systemDefaults)requestJSON('/system-setting-defaults/partner-roles',{skipCache:true}).then(setPartnerRoles).catch(()=>setError(labels.loadError));},[open,systemDefaults]);
+  useEffect(()=>{if(open&&systemDefaults)requestJSON('/system-setting-defaults/partner-roles',{skipCache:true}).then(setPartnerRoles).catch((noticeFailure)=>setError(explainUserNotice(noticeFailure, labels.loadError, languageCode)));},[open,systemDefaults]);
   useEffect(() => {
     if (!open) return;
     setEditingId('');
     setForm({ code: '', nameKo: '', nameEn: '', nameVi: '', entryMode: 'PROCESS', requiredFields: [],partnerRoleId:initialPartnerRoleId||'' });
     setError('');
-    requestJSON(`${path}${buildQueryString({ orgId, all: '1' })}`, { skipCache: true }).then(rows => { setServices(rows); if (initialServiceId) { const initial = rows.find(row => row.id === initialServiceId); if (initial) { setEditingId(initial.id); setForm(initial); } } }).catch(() => setError(labels.loadError));
+    requestJSON(`${path}${buildQueryString({ orgId, all: '1' })}`, { skipCache: true }).then(rows => { setServices(rows); if (initialServiceId) { const initial = rows.find(row => row.id === initialServiceId); if (initial) { setEditingId(initial.id); setForm(initial); } } }).catch((noticeFailure) => setError(explainUserNotice(noticeFailure, labels.loadError, languageCode)));
   }, [open, orgId, labels.loadError, path, initialServiceId,initialPartnerRoleId]);
   const save = async () => {
     setSaving(true); setError('');
@@ -54,7 +55,7 @@ export default function OutsourcingServiceDialog({ open, onClose, onSaved, orgId
       onSaved?.(); onClose();
       setEditingId('');
       setForm({ code: '', nameKo: '', nameEn: '', nameVi: '', entryMode: 'PROCESS', requiredFields: [] });
-    } catch (error) { setError(labels.error); } finally { setSaving(false); }
+    } catch (error) { setError(explainUserNotice(error, labels.error, languageCode)); } finally { setSaving(false); }
   };
   return <Dialog open={open} onClose={() => !saving && onClose()} fullWidth maxWidth="sm"><DialogTitle>{initialServiceId ? dialogTitle('industryEdit',languageCode) : labels.addIndustry}</DialogTitle><DialogContent><Stack spacing={2}>
     {error && <Alert severity="error">{error}</Alert>}

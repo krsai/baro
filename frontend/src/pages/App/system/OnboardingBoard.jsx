@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {rowActionsText} from '../../../constants/rowActions.js';
 import {RecordMenuButton} from '../../../components/RecordInteraction';
@@ -112,7 +113,7 @@ const OnboardingBoard = () => {
         return next;
       });
     } catch (error) {
-      showNotification(error?.message || text.loadError, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.loadError, languageCode), 'error');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -165,7 +166,7 @@ const OnboardingBoard = () => {
       showNotification(text.approved, 'success');
       await fetchRequests({ isRefresh: true });
     } catch (error) {
-      showNotification(error?.message || text.approveError, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.approveError, languageCode), 'error');
     } finally {
       setProcessingKey('');
     }
@@ -183,7 +184,7 @@ const OnboardingBoard = () => {
       showNotification(text.rejected, 'success');
       await fetchRequests({ isRefresh: true });
     } catch (error) {
-      showNotification(error?.message || text.rejectError, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.rejectError, languageCode), 'error');
     } finally {
       setProcessingKey('');
     }

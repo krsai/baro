@@ -22,7 +22,7 @@ export default function PartnerClassificationFields({value,onChange,orgId,enable
   let alive=true;setLoading(true);setError(false);readyCallback.current?.(false);
   requestJSON('/partner-classifications/options'+buildQueryString({orgId}),{skipCache:true}).then(data=>{
    if(!alive)return;setOptions(data);readyCallback.current?.(true);
-  }).catch(()=>{if(alive)setError(true);}).finally(()=>{if(alive)setLoading(false);});
+  }).catch((noticeFailure)=>{if(alive)setError(true);}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
  },[orgId,enabled,reload,catalogue]);
  const industries=[...options.industries,...(value?.industries||[]).filter(row=>!options.industries.some(option=>option.id===row.id))].filter(row=>row.code!=='GENERAL');

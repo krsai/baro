@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../components/TableActions';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -33,7 +34,7 @@ function ShipmentWorkspace({orgId,orderId,statusView}){
  const dirty=Object.values(values).some(value=>value!=='')||remark!==''||date!==baselineDate.current;
  useUnsavedChanges(dirty||uncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);setError('');requestJSON('/orders/'+orderId+'/shipments'+buildQueryString({orgId}),{skipCache:true,signal:controller.signal}).then(result=>{if(active)setData(result);}).catch(e=>{if(active&&e.name!=='AbortError'){setData(null);setError(t.failed);}}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;controller.abort();};},[orgId,orderId,reload,statusView]);
+ useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);setError('');requestJSON('/orders/'+orderId+'/shipments'+buildQueryString({orgId}),{skipCache:true,signal:controller.signal}).then(result=>{if(active)setData(result);}).catch(e=>{if(active&&e.name!=='AbortError'){setData(null);setError(explainUserNotice(e, t.failed, languageCode));}}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;controller.abort();};},[orgId,orderId,reload,statusView]);
  useWorkspaceRefreshOnEvent({orgId,topics:['orders','order-shipments'],isActive,isBlocked:dirty||busy||uncertain||!!dialog,onRefresh:()=>setReload(n=>n+1)});
  const edit=action=>{if(!busy&&!uncertain){pending.current=null;action();}};
  const changeQuantity=useCallback((key,value)=>{if(!busy&&!uncertain){pending.current=null;setValues(old=>({...old,[key]:value}));}},[busy,uncertain]);

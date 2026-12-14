@@ -17,7 +17,7 @@ const text={
 export default function SystemShippingAirports({embedded=false}){
  const {languageCode}=useLanguage(),t=text[languageCode]||text.en,{active}=useRequestScopeContext();
  const [query,setQuery]=useState(''),[rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0);
- useChangeDrivenEffect(()=>{if(!active)return;let live=true;setLoading(true);setError(false);const timer=setTimeout(()=>requestJSON('/system/shipping-airports'+buildQueryString({q:query}),{skipCache:true}).then(value=>{if(live)setRows(value.rows);}).catch(()=>{if(live)setError(true);}).finally(()=>{if(live)setLoading(false);}),180);return()=>{live=false;clearTimeout(timer);};},[query,reload],{active:active});
+ useChangeDrivenEffect(()=>{if(!active)return;let live=true;setLoading(true);setError(false);const timer=setTimeout(()=>requestJSON('/system/shipping-airports'+buildQueryString({q:query}),{skipCache:true}).then(value=>{if(live)setRows(value.rows);}).catch((noticeFailure)=>{if(live)setError(true);}).finally(()=>{if(live)setLoading(false);}),180);return()=>{live=false;clearTimeout(timer);};},[query,reload],{active:active});
  const Container=embedded?React.Fragment:AppPageContainer;
  return <Container {...(embedded?{}:{title:t.title})}><Stack spacing={2}>
  <SearchPanel onReset={()=>setQuery('')} search={<SearchInput size="small" placeholder={t.search} inputProps={{'aria-label':t.search}} value={query} slotProps={{htmlInput:{maxLength:160}}} onChange={e=>setQuery(e.target.value)}/>}/>

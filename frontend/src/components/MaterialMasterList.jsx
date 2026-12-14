@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Button,LinearProgress,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
@@ -17,7 +18,7 @@ import useWorkspaceRefreshOnEvent from '../hooks/useWorkspaceRefreshOnEvent';
 export default function MaterialMasterList({keyword='',actionContainer}){
  const {activeOrgId:orgId}=useAuth(),{languageCode}=useLanguage(),t=materialItemText[languageCode]||materialItemText.en,masterText=materialMasterText[languageCode]||materialMasterText.en;
  const [catalogue,setCatalogue]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[dialog,setDialog]=useState(null),sequence=useRef(0);
- const load=useCallback(async()=>{const token=++sequence.current;setLoading(true);setError('');try{const data=await requestJSON('/material-items/catalogue'+buildQueryString({orgId}),{skipCache:true});if(token!==sequence.current)return false;setCatalogue(data);return true;}catch{if(token===sequence.current)setError(t.failed);return false;}finally{if(token===sequence.current)setLoading(false);}},[orgId,t.failed]);
+ const load=useCallback(async()=>{const token=++sequence.current;setLoading(true);setError('');try{const data=await requestJSON('/material-items/catalogue'+buildQueryString({orgId}),{skipCache:true});if(token!==sequence.current)return false;setCatalogue(data);return true;}catch (noticeFailure){if(token===sequence.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));return false;}finally{if(token===sequence.current)setLoading(false);}},[orgId,t.failed]);
  useEffect(()=>{setDialog(null);setCatalogue(null);load();return()=>{sequence.current++;};},[load]);
  const retryRefresh=useWorkspaceRefreshOnEvent({orgId,topics:['accounting-codes'],isBlocked:Boolean(dialog),onRefresh:load});
  const retry=async()=>{const result=await retryRefresh();return result==null?load():result;};

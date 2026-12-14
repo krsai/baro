@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import Dialog from '../../components/AppDialog';
 import {workTimeText} from '../../constants/workTime';
@@ -47,7 +48,7 @@ const PayTypeScheduleSettingsDialog = ({ open, onClose, orgId, languageCode, sho
         setPolicies(next);
         setBaseline(policySignature(next));
       })
-      .catch((error) => showNotification(error?.message || 'Failed to load pay type work standards.', 'error'))
+      .catch((error) => showNotification(explainUserNotice(error, error?.message || 'Failed to load pay type work standards.', languageCode), 'error'))
       .finally(() => setLoading(false));
   }, [open, orgId, showNotification]);
 
@@ -67,7 +68,7 @@ const PayTypeScheduleSettingsDialog = ({ open, onClose, orgId, languageCode, sho
       showNotification(text.saved, 'success');
       onClose();
     } catch (error) {
-      showNotification(error?.message || 'Failed to save pay type work standards.', 'error');
+      showNotification(explainUserNotice(error, error?.message || 'Failed to save pay type work standards.', languageCode), 'error');
     } finally {
       setSaving(false);
     }

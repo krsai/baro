@@ -13,7 +13,7 @@ export default function OpeningBillField({orgId,balanceDate,languageCode,t,value
  useEffect(()=>{let live=true;const controller=new AbortController();setOptions([]);setMore(false);setError(false);
   if(query===null||disabled){setBusy(false);return()=>{live=false;};}
   setBusy(true);
-  const timer=setTimeout(()=>requestJSON('/bank-ledger/opening'+buildQueryString({orgId,balanceDate,search:query,lookup:1}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(result=>{if(live){setOptions(result.documents);setMore(result.hasMore);}}).catch(()=>{if(live)setError(true);}).finally(()=>{if(live){setBusy(false);if(restoreSearch.current){restoreSearch.current=false;requestAnimationFrame(()=>searchInput.current?.focus());}}}),200);
+  const timer=setTimeout(()=>requestJSON('/bank-ledger/opening'+buildQueryString({orgId,balanceDate,search:query,lookup:1}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(result=>{if(live){setOptions(result.documents);setMore(result.hasMore);}}).catch((noticeFailure)=>{if(live)setError(true);}).finally(()=>{if(live){setBusy(false);if(restoreSearch.current){restoreSearch.current=false;requestAnimationFrame(()=>searchInput.current?.focus());}}}),200);
   return()=>{live=false;clearTimeout(timer);controller.abort();};
  },[orgId,balanceDate,query,retry,disabled]);
  useEffect(()=>{if(disabled)setOpen(false);},[disabled]);

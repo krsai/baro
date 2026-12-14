@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsHeader,TableActionsCell} from '../../../components/TableActions';
 import {getRowActionsLabel} from '../../../constants/rowActions';
 import TableStatusRow from '../../../components/TableStatusRow';
@@ -1717,7 +1718,7 @@ const ProcessMasterBoard = ({ viewKey = 'overview' }) => {
         return;
       }
       setUsageConflicts([]);
-      showNotification(error?.message || '공정 마스터 저장 중 오류가 발생했습니다.', 'error');
+      showNotification(explainUserNotice(error, error?.message || '공정 마스터 저장 중 오류가 발생했습니다.', languageCode), 'error');
     } finally {
       setIsSaving(false);
     }

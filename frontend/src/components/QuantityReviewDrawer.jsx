@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {DashboardMetrics} from './DashboardDetailSummary';
 import {TableActionsCell} from './TableActions';
 import TableStatusRow from './TableStatusRow';
@@ -184,10 +185,10 @@ const QuantityReviewDrawer = ({
       .catch((fetchError) => {
         if (!cancelled) {
           setError(
-            fetchError?.message ||
+            explainUserNotice(fetchError, fetchError?.message ||
               (languageCode === 'ko'
                 ? '수량 정보를 불러오지 못했습니다.'
-                : 'Failed to load quantity details.')
+                : 'Failed to load quantity details.'), languageCode)
           );
         }
       })

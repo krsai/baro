@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {requestJSON} from '../utils/apiClient';
 import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
@@ -13,12 +14,12 @@ export default function useNavigationOrder(enabled,scope='',system=false){
   if(!enabled||(!discard&&dirtyRef.current)||busy.current||reading.current)return;
   const token=generation.current;reading.current=true;
   setLoading(true);
-  try{const value=await requestJSON(readUrl,{skipCache:true,skipGlobalLoading:true});if(token===generation.current&&(discard||!dirtyRef.current)&&!busy.current)accept(value);}catch{if(token===generation.current)setError('failed');}finally{if(token===generation.current){reading.current=false;setLoading(false);}}
+  try{const value=await requestJSON(readUrl,{skipCache:true,skipGlobalLoading:true});if(token===generation.current&&(discard||!dirtyRef.current)&&!busy.current)accept(value);}catch (noticeFailure){if(token===generation.current)setError(explainUserNotice(noticeFailure, 'failed'));}finally{if(token===generation.current){reading.current=false;setLoading(false);}}
  },[enabled,scope,accept,readUrl]);
  useEffect(()=>{
   if(!enabled){setLoaded(null);setDraft({});return;}
   let live=true;generation.current++;reading.current=false;setLoading(true);setLoaded(null);setDraft({});
-  requestJSON(readUrl,{skipCache:true,skipGlobalLoading:true}).then(value=>live&&accept(value)).catch(()=>live&&setError('failed')).finally(()=>live&&setLoading(false));
+  requestJSON(readUrl,{skipCache:true,skipGlobalLoading:true}).then(value=>live&&accept(value)).catch((noticeFailure)=>live&&setError(explainUserNotice(noticeFailure, 'failed'))).finally(()=>live&&setLoading(false));
   const receive=value=>{if(live&&!dirtyRef.current&&!busy.current)accept(value);};listeners.add(receive);
   const focus=()=>{if(document.visibilityState==='visible')reload();};
   window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);
@@ -29,7 +30,7 @@ export default function useNavigationOrder(enabled,scope='',system=false){
   if(!loaded||!dirty)return;
   const token=generation.current;busy.current=true;
   try{const value=await requestJSON('/system/navigation-order',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:loaded.revision,order:draft})});if(token===generation.current)accept(value);listeners.forEach(listener=>listener(value));}
-  catch(e){if(token===generation.current)setError(e.status===409?'conflict':'failed');throw e;}finally{busy.current=false;}
+  catch(e){if(token===generation.current)setError(explainUserNotice(e, e.status===409?'conflict':'failed'));throw e;}finally{busy.current=false;}
  };
  return {loaded,draft,setDraft,dirty,error,loading,reload,save};
 }

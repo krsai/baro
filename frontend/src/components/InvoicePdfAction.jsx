@@ -29,7 +29,7 @@ export default function InvoicePdfAction({orgId,invoiceId,languageCode,disabled=
    if(!current()){popup.close();return;}
    const blob=await Promise.race([buildIssuedInvoicePdfBlob(invoice,languageCode),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('PDF_TIMEOUT')),45000);})]);
    if(current())showInvoicePdf(popup,blob);else popup.close();
-  }catch{
+  }catch (noticeFailure){
    if(current()){setError(true);if(!popup.closed)popup.document.body.textContent=u.failed;}else popup.close();
   }finally{clearTimeout(timer);if(current()){lock.current=false;setBusy(false);}}
  };

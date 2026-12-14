@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {rowActionsText} from '../../../constants/rowActions';
 import LocalizedDateField from '../../../components/LocalizedDateField';
@@ -243,7 +244,7 @@ const OrganizationSubscriptionBoard = () => {
       showNotification(getPageMessage('subscriptionUpdated', languageCode), 'success');
     } catch (error) {
       showNotification(
-        error?.message || getPageMessage('subscriptionUpdateError', languageCode),
+        explainUserNotice(error, error?.message || getPageMessage('subscriptionUpdateError', languageCode), languageCode),
         'error'
       );
     } finally {
@@ -311,7 +312,7 @@ const OrganizationSubscriptionBoard = () => {
       );
     } catch (error) {
       showNotification(
-        companyDocumentContactError(error,languageCode,entityCodeError(error,languageCode,getPageMessage('organizationCreateError', languageCode))),
+        explainUserNotice(error, companyDocumentContactError(error,languageCode,entityCodeError(error,languageCode,getPageMessage('organizationCreateError', languageCode))), languageCode),
         'error'
       );
     } finally {

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,LinearProgress,Stack,TextField} from '@mui/material';
 import Autocomplete from './SearchableSelect';
@@ -28,7 +29,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  useEffect(()=>{onValuesChange?.({typeText,ownerId:owner?.id});},[typeText,owner?.id,onValuesChange]);
  useEffect(()=>{live.current=true;return()=>{live.current=false;if(guard)guard.current={dirty:false,locked:false};};},[guard]);
  useEffect(()=>{let active=true;setError('');setOptions(null);setAttributes(null);
-  Promise.all([requestJSON('/material-items/variant-options'+buildQueryString({orgId,baseId}),{skipCache:true}),requestJSON('/code-item-options'+buildQueryString({orgId,baseId,context:'MATERIAL'}),{skipCache:true})]).then(([data,attrs])=>{if(active){setOptions(data);setAttributes(attrs);}}).catch(()=>{if(active)setError(m.failed);});
+  Promise.all([requestJSON('/material-items/variant-options'+buildQueryString({orgId,baseId}),{skipCache:true}),requestJSON('/code-item-options'+buildQueryString({orgId,baseId,context:'MATERIAL'}),{skipCache:true})]).then(([data,attrs])=>{if(active){setOptions(data);setAttributes(attrs);}}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, m.failed, languageCode));});
   return()=>{active=false;};
  },[orgId,baseId,reload,m.failed]);
  const typeEnabled=options?.fields.type!=='HIDDEN';
@@ -49,7 +50,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
    }
    const saved=await requestJSON('/material-items/variants'+(row?'/'+row.id:'')+buildQueryString({orgId}),{method:row?'PUT':'POST',body:JSON.stringify(pending.current)});
    if(live.current){pending.current=null;if(guard)guard.current={dirty:false,locked:false};onSaved(saved);}
-  }catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(variantManagementError(e,m));}}
+  }catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, variantManagementError(e,m), languageCode));}}
   finally{lock.current=false;if(live.current){if(guard)guard.current.locked=Boolean(pending.current);setBusy(false);}}
  };
  const actions=<Stack direction="row" spacing={1} justifyContent="flex-end"><Button disabled={locked} onClick={onCancel}>{t.cancel}</Button>{!readOnly&&<SaveButton type="submit" loading={busy} disabled={busy||!pending.current&&(invalid||Boolean(row&&!changed))}>{pending.current&&error?t.retry:t.save}</SaveButton>}</Stack>;

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import NumericTextField from '../../../components/NumericTextField';
 import Dialog from '../../../components/AppDialog';
 import {keyboardAction} from '../../../utils/keyboardPolicy.mjs';
@@ -389,7 +390,7 @@ const CustomerPricingBoard = () => {
         const byId = new Map((payload.styles || []).map(style => [String(style.id), style.orderQuantities || []]));
         // An order refresh only changes the highlighting evidence, never unsaved prices/buckets.
         setStyles(previous => previous.map(style => ({...style, orderQuantities: byId.get(String(style.id)) || []})));
-      }).catch(error => {if (active) showNotification(error?.message || text.loadFailed, 'error');});
+      }).catch(error => {if (active) showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');});
     return () => {active = false;};
   }, [selectedCustomerId, customerQuery, orderQuantityReloadKey, showNotification, text.loadFailed]);
 
@@ -419,7 +420,7 @@ const CustomerPricingBoard = () => {
           hasRequestedCustomer ? requestedCustomerId : ''
         );
       } catch (error) {
-        if (active) { setCustomerLoadError(true); showNotification(error?.message || text.loadFailed, 'error'); }
+        if (active) { setCustomerLoadError(true); showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error'); }
       } finally {
         if (active) setLoadingCustomers(false);
       }
@@ -495,7 +496,7 @@ const CustomerPricingBoard = () => {
           )
         );
       } catch (error) {
-        if (active) showNotification(error?.message || text.loadFailed, 'error');
+        if (active) showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');
       } finally {
         if (active) setLoadingStyles(false);
       }
@@ -548,7 +549,7 @@ const CustomerPricingBoard = () => {
           return { ...next, ...loadedPrices };
         });
       } catch (error) {
-        if (active) showNotification(error?.message || text.loadFailed, 'error');
+        if (active) showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');
       } finally {
         if (active) setLoadingPrices(false);
       }
@@ -625,7 +626,7 @@ const CustomerPricingBoard = () => {
         source: 'customer-sales-currency',
       });
     } catch (error) {
-      showNotification(error?.message || text.loadFailed, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');
     } finally {
       setSavingCurrency(false);
     }
@@ -741,7 +742,7 @@ const CustomerPricingBoard = () => {
       showNotification(`${text.bucketSaved} ${summary}`, 'success');
       return true;
     } catch (error) {
-      showNotification(error?.message || text.loadFailed, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');
       return false;
     } finally {
       setSavingBuckets(false);
@@ -877,7 +878,7 @@ const CustomerPricingBoard = () => {
       );
       return true;
     } catch (error) {
-      showNotification(error?.message || text.loadFailed, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');
       return false;
     } finally {
       setSavingPrices(false);

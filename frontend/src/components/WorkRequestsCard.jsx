@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './DashboardDialog';
 import ListPagination from './ListPagination';
@@ -45,7 +46,7 @@ export default function WorkRequestsCard({orgId,languageCode}){
  useChangeDrivenEffect(()=>{if(!active||open||busy)return;let live=true,pending=false;
   const load=async()=>{if(!live||pending||document.visibilityState==='hidden')return;pending=true;setLoading(true);
    try{const result=await api();if(live){if(page>0&&!result.rows.length){setPage(page-1);return;}setData(result);setError('');}}
-   catch{if(live)setError(t.failed);}finally{pending=false;if(live)setLoading(false);}};
+   catch (noticeFailure){if(live)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{pending=false;if(live)setLoading(false);}};
 
   void load();
   return()=>{live=false;};
@@ -53,14 +54,14 @@ export default function WorkRequestsCard({orgId,languageCode}){
  const loadPeople=async()=>{setPeopleLoading(true);setPeopleFailed(false);try{const rows=await api('/recipients');if(alive.current)setPeople(rows);}catch{if(alive.current)setPeopleFailed(true);}finally{if(alive.current)setPeopleLoading(false);}};
  const create=(task=false)=>{clientKey.current=crypto.randomUUID();attempt.current=null;setEditing(null);setRecipient(null);setTitle('');setMessage('');setTaskOptions(task?{...taskForm(null),reportRequired:true,dueInput:dayjs().add(1,'day').format('YYYY-MM-DD')+'T17:00',automaticWarning:true,warningMessage:t.defaultWarning}:taskForm(null));setReportBusy(false);setReportDirty(false);setFormError('');setUncertain(false);setOpen(true);void loadPeople();};
  const edit=row=>{setEditing(row);setTitle(row.title);setMessage(row.message);setTaskOptions(taskForm(row));setReportBusy(false);setReportDirty(false);setFormError('');setUncertain(false);setOpen(true);};
- const send=async()=>{if(!canEditDetail)return;if(editing){if(mutation.current)return;mutation.current=true;setBusy(true);setFormError('');try{await api('/'+encodeURIComponent(editing.id),{action:'UPDATE',version:editing.version,title,message,...taskBody(taskOptions)});if(alive.current){setOpen(false);setReload(n=>n+1);showNotification(t.saved,'success');}}catch(e){if(alive.current)setFormError(e.status===409?t.changed:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed);}finally{mutation.current=false;if(alive.current)setBusy(false);}return;}if(mutation.current)return;mutation.current=true;setBusy(true);setFormError('');const payload=attempt.current||{clientKey:clientKey.current,recipientId:recipient?.id,title,message,...taskBody(taskOptions)};attempt.current=payload;
+ const send=async()=>{if(!canEditDetail)return;if(editing){if(mutation.current)return;mutation.current=true;setBusy(true);setFormError('');try{await api('/'+encodeURIComponent(editing.id),{action:'UPDATE',version:editing.version,title,message,...taskBody(taskOptions)});if(alive.current){setOpen(false);setReload(n=>n+1);showNotification(t.saved,'success');}}catch(e){if(alive.current)setFormError(explainUserNotice(e, e.status===409?t.changed:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed, languageCode));}finally{mutation.current=false;if(alive.current)setBusy(false);}return;}if(mutation.current)return;mutation.current=true;setBusy(true);setFormError('');const payload=attempt.current||{clientKey:clientKey.current,recipientId:recipient?.id,title,message,...taskBody(taskOptions)};attempt.current=payload;
   try{await api('',payload);if(!alive.current)return;setOpen(false);setUncertain(false);attempt.current=null;setPage(0);setReload(n=>n+1);showNotification(t.sent,'success');}
-  catch(e){if(!alive.current)return;const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)attempt.current=null;setFormError(unknown?t.uncertain:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed);}finally{mutation.current=false;if(alive.current)setBusy(false);}};
- const act=async(row,action)=>{if(mutation.current)return;mutation.current=true;setBusy(true);setMutationError('');try{await api('/'+encodeURIComponent(row.id),{action,version:row.version});if(!alive.current)return;showNotification(action==='COMPLETE'?t.completed:t.hidden,'success');setReload(n=>n+1);}catch(e){if(alive.current){setMutationError(e.status===409?t.changed:t.failed);setReload(n=>n+1);}}finally{mutation.current=false;if(alive.current)setBusy(false);}};
+  catch(e){if(!alive.current)return;const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)attempt.current=null;setFormError(explainUserNotice(e, unknown?t.uncertain:['TASK_FUTURE_DEADLINE_REQUIRED','TASK_DUE_REQUIRED'].includes(e.message)?t.deadlineError:t.failed, languageCode));}finally{mutation.current=false;if(alive.current)setBusy(false);}};
+ const act=async(row,action)=>{if(mutation.current)return;mutation.current=true;setBusy(true);setMutationError('');try{await api('/'+encodeURIComponent(row.id),{action,version:row.version});if(!alive.current)return;showNotification(action==='COMPLETE'?t.completed:t.hidden,'success');setReload(n=>n+1);}catch(e){if(alive.current){setMutationError(explainUserNotice(e, e.status===409?t.changed:t.failed, languageCode));setReload(n=>n+1);}}finally{mutation.current=false;if(alive.current)setBusy(false);}};
  const cancelTask=async()=>{
   if(!editing||mutation.current||reportBusy)return;mutation.current=true;
   try{const reason=await dialogs.prompt(t.cancelReason);if(!reason||!alive.current)return;setBusy(true);await api('/'+encodeURIComponent(editing.id),{action:'CANCEL',version:editing.version,reason});if(alive.current){setOpen(false);setReload(value=>value+1);showNotification(t.cancelled,'success');}}
-  catch(e){if(alive.current)setFormError(e.status===409?t.changed:t.failed);}finally{mutation.current=false;if(alive.current)setBusy(false);}
+  catch(e){if(alive.current)setFormError(explainUserNotice(e, e.status===409?t.changed:t.failed, languageCode));}finally{mutation.current=false;if(alive.current)setBusy(false);}
  };
  const close=async()=>{if(!busy&&!reportBusy&&!uncertain&&(!formDirty||await dialogs.confirm(t.discard,{purpose:'discard'})))setOpen(false);};
  return <Paper variant="outlined" data-testid="dashboard-work-requests" sx={dashboardWidgetPaperSx}>

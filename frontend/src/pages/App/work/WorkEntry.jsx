@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CircularProgress, Paper, Stack, Typography } from '@mui/material';
 import { useLocation, useParams } from 'react-router-dom';
@@ -139,7 +140,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
         setExistingContext(null);
       } catch (_error) {
         if (!cancelled) {
-          showNotification(resolveText(TEXT.loadError, languageCode, '기록을 불러오지 못했습니다.'), 'error');
+          showNotification(explainUserNotice(_error, resolveText(TEXT.loadError, languageCode, '기록을 불러오지 못했습니다.'), languageCode), 'error');
           closeEntry();
         }
       } finally {
@@ -198,7 +199,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
           details: error?.details ?? null,
         });
         showNotification(
-          isWorkLogPayrollLocked(error) ? workLogPayrollLockedMessage(languageCode) : error?.message || resolveText(TEXT.saveError, languageCode, '기록 저장에 실패했습니다.'),
+          explainUserNotice(error, isWorkLogPayrollLocked(error) ? workLogPayrollLockedMessage(languageCode) : error?.message || resolveText(TEXT.saveError, languageCode, '기록 저장에 실패했습니다.'), languageCode),
           'error'
         );
       } finally {

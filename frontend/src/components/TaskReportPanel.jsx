@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -16,7 +17,7 @@ export default function TaskReportPanel({task,actorId,orgId,languageCode,disable
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);
-  requestJSON(`/dashboard/work-requests/${encodeURIComponent(task.id)}/reports`+buildQueryString({orgId}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(value=>{if(!value?.task||!Array.isArray(value.reports))throw new Error('Invalid task response');if(!abort.signal.aborted){setData(value);setError('');}}).catch(()=>{if(!abort.signal.aborted)setError(t.reportFailed);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();
+  requestJSON(`/dashboard/work-requests/${encodeURIComponent(task.id)}/reports`+buildQueryString({orgId}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(value=>{if(!value?.task||!Array.isArray(value.reports))throw new Error('Invalid task response');if(!abort.signal.aborted){setData(value);setError('');}}).catch((noticeFailure)=>{if(!abort.signal.aborted)setError(explainUserNotice(noticeFailure, t.reportFailed, languageCode));}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();
  },[task.id,orgId,retry,t.reportFailed]);
  useEffect(()=>{onBusyChange?.(saving||uploading||uncertain);return()=>onBusyChange?.(false);},[saving,uploading,uncertain,onBusyChange]);
  useEffect(()=>{onDirtyChange?.(Boolean(body||files.length||uncertain));return()=>onDirtyChange?.(false);},[body,files,uncertain,onDirtyChange]);
@@ -32,7 +33,7 @@ export default function TaskReportPanel({task,actorId,orgId,languageCode,disable
    if(!live.current)return;
    if(!report?.id)throw Object.assign(new Error('unconfirmed'),{status:503});
    attempt.current=null;setUncertain(false);setBody('');setFiles([]);onDirtyChange?.(false);showNotification(t.submitted,'success');onSubmitted?.(report);
-  }catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)attempt.current=null;setError(unknown?t.uncertain:e.message==='TASK_REPORT_FILE_REQUIRED'?t.fileRequiredError:e.status===409?t.changed:t.reportFailed);}}
+  }catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)attempt.current=null;setError(explainUserNotice(e, unknown?t.uncertain:e.message==='TASK_REPORT_FILE_REQUIRED'?t.fileRequiredError:e.status===409?t.changed:t.reportFailed, languageCode));}}
   finally{lock.current=false;if(live.current)setSaving(false);}
  };
  const format=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:current?.timeZone||task.timeZone||'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value));

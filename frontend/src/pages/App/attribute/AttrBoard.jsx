@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {useLanguage} from '../../../context/LanguageContext';
 import {getRowActionsLabel} from '../../../constants/rowActions';
@@ -950,7 +951,7 @@ const AttrBoard = ({
       setOriginalData(cloneDeep(merged));
       showNotification('속성 정보가 저장되었습니다.', 'success');
     } catch (_error) {
-      showNotification('속성 저장 중 오류가 발생했습니다.', 'error');
+      showNotification(explainUserNotice(_error, '속성 저장 중 오류가 발생했습니다.'), 'error');
     } finally {
       setIsSaving(false);
     }

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Stack,TextField,Typography} from '@mui/material';
@@ -29,7 +30,7 @@ export default function SystemTextAcronyms(){
  useUnsavedChanges(dirty||uncertain);
  useEffect(()=>{let live=true;setLoading(true);setLoadError(false);setError('');requestJSON('/system/text-acronyms',{skipCache:true}).then(value=>{
   if(!live)return;const next=value.entries.map(row=>({...normalizeTextAcronymEntry(row),_key:crypto.randomUUID()}));setRows(next);setRevision(value.revision);setSelected(next[0]?._key??null);baseline.current=JSON.stringify(payloadRows(next));applyTextAcronyms(value);pending.current=null;setUncertain(false);
- }).catch(()=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[reload]);
+ }).catch((noticeFailure)=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[reload]);
  const reloadRows=async()=>{if(busy||uncertain)return;if(dirty&&!await dialogs.confirm(t.discard))return;setReload(n=>n+1);};
  const edit=(key,value)=>{if(busy||uncertain)return;setRows(current=>current.map(row=>row._key===selected?{...row,[key]:value}:row));setError('');setSuccess(false);pending.current=null;};
  const save=async()=>{
@@ -42,7 +43,7 @@ export default function SystemTextAcronyms(){
    const value=await requestJSON('/system/text-acronyms',{method:'PUT',body:JSON.stringify(pending.current)});
    const currentAcronym=rows.find(row=>row._key===selected)?.acronym.trim(),next=value.entries.map(row=>({...normalizeTextAcronymEntry(row),_key:crypto.randomUUID()}));
    setRows(next);setSelected(next.find(row=>row.acronym===currentAcronym)?._key??next[0]?._key??null);setRevision(value.revision);baseline.current=JSON.stringify(payloadRows(next));applyTextAcronyms(value);pending.current=null;setUncertain(false);setSuccess(true);
-  }catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(e.message==='TEXT_ACRONYMS_CHANGED'?t.changed:e.message==='INVALID_TEXT_ACRONYMS'?t.invalid:t.saveFailed);}
+  }catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(explainUserNotice(e, e.message==='TEXT_ACRONYMS_CHANGED'?t.changed:e.message==='INVALID_TEXT_ACRONYMS'?t.invalid:t.saveFailed, languageCode));}
   finally{locked.current=false;setBusy(false);}
  };
  const disabled=busy||uncertain||loading||loadError,row=rows.find(item=>item._key===selected),q=query.trim().toLocaleLowerCase();

@@ -69,7 +69,7 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
  const save=()=>{
   const next=[...normalizeDashboardWidgets(draft,widgets),...(Array.isArray(savedValue?.items)?savedValue.items.filter(item=>!widgets.some(widget=>widget.id===item.id)):[])];
   const value={version:2,items:next,defaultsApplied:[...new Set([...(savedValue?.defaultsApplied||[]),...widgets.map(widget=>widget.defaultTag).filter(Boolean)])]};
-  try{localStorage.setItem(key,JSON.stringify(value));}catch{setError(true);return;}
+  try{localStorage.setItem(key,JSON.stringify(value));}catch (noticeFailure){setError(true);return;}
   setStored({key,value});close();onSaved?.(t.saved);
  };
  return <AppPageContainer title={title} titleActions={<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);setError(false);setOpen(true);}}>{t.select}</Button>}>

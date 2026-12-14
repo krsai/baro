@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import Dialog from '../../components/AppDialog';
 import {activateOnKeyboard} from '../../utils/keyboardPolicy.mjs';
@@ -397,7 +398,7 @@ const SalarySystem = () => {
       openVersionDialog(saved?.versions);
     } catch (error) {
       if (isStaleEditError(error)) { edit.markStale(); return; }
-      showNotification(error?.message || 'Failed to save salary settings.', 'error');
+      showNotification(explainUserNotice(error, error?.message || 'Failed to save salary settings.', languageCode), 'error');
     } finally {
       setSaving(false);
     }
@@ -447,7 +448,7 @@ const SalarySystem = () => {
       showNotification(t('급여 버전 적용 구간을 저장했습니다.'), 'success');
     } catch (error) {
       if (isStaleEditError(error)) { edit.markStale(); return; }
-      showNotification(error?.message || t('급여 버전 적용 구간을 저장하지 못했습니다.'), 'error');
+      showNotification(explainUserNotice(error, error?.message || t('급여 버전 적용 구간을 저장하지 못했습니다.'), languageCode), 'error');
     } finally { setVersionBusy(false); }
   };
   const hasVersionBoundaryChanges = JSON.stringify(versionBoundaries) !== JSON.stringify(savedVersionBoundaries);

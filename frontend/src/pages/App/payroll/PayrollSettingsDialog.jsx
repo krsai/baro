@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import Dialog from '../../../components/AppDialog';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -70,7 +71,7 @@ const PayrollSettingsDialog = ({ open, onClose, orgId, languageCode, onSaved, sh
         const nextPayrollExcluded = new Set(rows.filter((row) => row.payrollExcluded).map((row) => Number(row.id)));
         setEmployees(rows); setAttendanceSelected(nextSelected); setPayrollExcluded(nextPayrollExcluded);
         setEmployeeBaseline(employeeSettingsSignature(nextSelected, nextPayrollExcluded));
-      }).catch((error) => showNotification(error?.message || 'Failed to load payroll settings.', 'error'))
+      }).catch((error) => showNotification(explainUserNotice(error, error?.message || 'Failed to load payroll settings.', languageCode), 'error'))
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [open, orgId, effectiveMonth, showNotification]);
@@ -103,7 +104,7 @@ const PayrollSettingsDialog = ({ open, onClose, orgId, languageCode, onSaved, sh
       setEmployeeBaseline(employeeSettingsSignature(attendanceSelected, payrollExcluded));
       emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.EMPLOYEES, WORKSPACE_DATA_TOPICS.SALARY_SYSTEM_SETTINGS], orgId, source: 'payroll-settings-save' });
       showNotification(text.saved, 'success'); onSaved?.(); if(!embedded)onClose();
-    } catch (error) { showNotification(error?.message || 'Failed to save payroll settings.', 'error'); }
+    } catch (error) { showNotification(explainUserNotice(error, error?.message || 'Failed to save payroll settings.', languageCode), 'error'); }
     finally { setSaving(false); }
   };
 

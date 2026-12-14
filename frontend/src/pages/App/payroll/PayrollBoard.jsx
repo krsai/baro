@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {rowActionsText} from '../../../constants/rowActions.js';
@@ -245,7 +246,7 @@ const PayrollBoard = () => {
       const hasPrevious = loadedOrg.current === authScope;
       setQueryFailed(!hasPrevious);
       setRefreshFailed(hasPrevious);
-      showNotification(payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'fetchError'), 'error');
+      showNotification(explainUserNotice(error, payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'fetchError'), languageCode), 'error');
       return false;
     } finally {
       if (isCurrent()) { setLoading(false); setRefreshing(false); }
@@ -387,8 +388,8 @@ const PayrollBoard = () => {
       );
     } catch (error) {
       await load();
-      setPayableError(payrollPayableMessage(languageCode,error?.message)||error?.message||resolveText(languageCode,'calculateError'));
-      showNotification(payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'calculateError'), 'error');
+      setPayableError(explainUserNotice(error, payrollPayableMessage(languageCode,error?.message)||error?.message||resolveText(languageCode,'calculateError'), languageCode));
+      showNotification(explainUserNotice(error, payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'calculateError'), languageCode), 'error');
     } finally {
       setCalculating(false);
     }
@@ -420,7 +421,7 @@ const PayrollBoard = () => {
         await handleUnlock(month, factory, snapshot);
       }
     } catch (error) {
-      showNotification(payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'calculateError'), 'error');
+      showNotification(explainUserNotice(error, payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'calculateError'), languageCode), 'error');
     } finally {
       setMutating('');
     }
@@ -444,8 +445,8 @@ const PayrollBoard = () => {
       emitWorkspaceDataChanged({orgId:activeOrgId,source:'payroll',topics:['bank-ledger',WORKSPACE_DATA_TOPICS.PAYROLL_SOURCES]});
       showNotification(resolveText(languageCode, 'unlockSuccess', { month }), 'success');
     } catch (error) {
-      setPayableError(payrollPayableMessage(languageCode,error?.message)||error?.message||resolveText(languageCode,'unlockError'));
-      showNotification(payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'unlockError'), 'error');
+      setPayableError(explainUserNotice(error, payrollPayableMessage(languageCode,error?.message)||error?.message||resolveText(languageCode,'unlockError'), languageCode));
+      showNotification(explainUserNotice(error, payrollPayableMessage(languageCode,error?.message) || error?.message || resolveText(languageCode, 'unlockError'), languageCode), 'error');
     } finally {
       setMutating('');
     }

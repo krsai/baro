@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import useNavigationOrder from '../../../hooks/useNavigationOrder';
 import {usePageDialogs} from '../../../components/PageDialogProvider';
 import {applyNavigationOrder,moveNavigationNode,navigationNodeId} from '../../../utils/navigationOrder.mjs';
@@ -170,7 +171,7 @@ function AccessPolicyBoard(){
   ordering.setDraft(previous=>{let next=previous;const step=target>index?1:-1;for(let i=index;i!==target;i+=step)next=moveNavigationNode(applyNavigationOrder(tree,next),next,parentId,active.id,step);return next;});
  };
  const toggleRole=(type,features,role,checked)=>setPolicy(previous=>({...previous,[type]:{...previous[type],[role]:checked?[...new Set([...previous[type][role],...features])]:previous[type][role].filter(key=>!features.includes(key))}}));
- const save=async()=>{if(locked||!dirty)return;setSaving(true);try{if(ordering.dirty)await ordering.save();if(roleDirty){const saved=toEditablePolicy(await saveRoleAccessPolicy(policy));setPolicy(saved);setOriginal(saved);}showNotification(layout.saved,'success');}catch{showNotification(layout.partial,'error');}finally{setSaving(false);}};
+ const save=async()=>{if(locked||!dirty)return;setSaving(true);try{if(ordering.dirty)await ordering.save();if(roleDirty){const saved=toEditablePolicy(await saveRoleAccessPolicy(policy));setPolicy(saved);setOriginal(saved);}showNotification(layout.saved,'success');}catch (noticeFailure){showNotification(explainUserNotice(noticeFailure, layout.partial, languageCode),'error');}finally{setSaving(false);}};
  return <AppPageContainer title={getUiMessage('menu.accessPolicy','Access policy',languageCode)} titleActions={allowed?<Button variant="contained" disabled={locked||!dirty} onClick={save}>{layout.save}</Button>:null}>
  {!allowed?<Alert severity="error">{t.denied}</Alert>:<>
  {ordering.error&&<Alert severity="error" action={<Button onClick={async()=>{if(!ordering.dirty||await dialogs.confirm('',{purpose:'discard'}))ordering.reload({discard:true});}} disabled={saving}>{layout.reload}</Button>}>{t[ordering.error]}</Alert>}

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Checkbox,Chip,FormControlLabel,MenuItem,Paper,Stack,Tab,Tabs,TextField,Typography} from '@mui/material';
@@ -42,7 +43,7 @@ function EmployeeFeedbackBody(){
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setLoadError(false);
   if(!activeOrgId){setLoading(false);setLoadError(true);return ()=>abort.abort();}
-  requestJSON('/employee-feedback'+buildQueryString({orgId:activeOrgId}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(value=>{if(!abort.signal.aborted)setData(value);}).catch(()=>{if(!abort.signal.aborted)setLoadError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  requestJSON('/employee-feedback'+buildQueryString({orgId:activeOrgId}),{signal:abort.signal,skipCache:true,forceRefresh:true}).then(value=>{if(!abort.signal.aborted)setData(value);}).catch((noticeFailure)=>{if(!abort.signal.aborted)setLoadError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return ()=>abort.abort();
  },[activeOrgId,retry]);
  const switchTo=async(nextCategory,row=null)=>{
@@ -69,7 +70,7 @@ function EmployeeFeedbackBody(){
    const saved=await requestJSON(`/employee-feedback/${category}/${draft.id}`+buildQueryString({orgId}),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    if(orgRef.current!==orgId)return;
    setData(current=>({...current,[category]:[saved,...(current?.[category]||[]).filter(row=>row.id!==saved.id)]}));setDraft(saved);setBaseline(snapshot(saved));showNotification(t.saved,'success');
-  }catch(error){if(orgRef.current===orgId)showNotification(error?.status===409?t.changed:error?.status===400?t.invalid:t.error,'error');}
+  }catch(error){if(orgRef.current===orgId)showNotification(explainUserNotice(error, error?.status===409?t.changed:error?.status===400?t.invalid:t.error, languageCode),'error');}
   finally{if(orgRef.current===orgId){lock.current=false;setSaving(false);}}
  };
  const toggleCompany=async()=>{
@@ -80,7 +81,7 @@ function EmployeeFeedbackBody(){
    lock.current=true;setSaving(true);
    const automation=await requestJSON('/employee-feedback/automation'+buildQueryString({orgId}),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,version:data.automation?.version||0})});
    if(orgRef.current===orgId){setData(current=>({...current,automation}));showNotification(t.saved,'success');}
-  }catch{if(orgRef.current===orgId)showNotification(t.error,'error');}
+  }catch (noticeFailure){if(orgRef.current===orgId)showNotification(explainUserNotice(noticeFailure, t.error, languageCode),'error');}
   finally{if(transition.current===token)transition.current=null;if(orgRef.current===orgId){lock.current=false;setSaving(false);}}
  };
  const simulate=async()=>{
@@ -89,7 +90,7 @@ function EmployeeFeedbackBody(){
    const submittedAt=sample.submittedAt?`${sample.submittedAt}:00${draft.definition.timeZone==='Asia/Seoul'?'+09:00':'+07:00'}`:null;
    const value=await requestJSON('/employee-feedback/preview'+buildQueryString({orgId}),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({definition:draft.definition,sample:{...sample,submittedAt}})});
    if(orgRef.current===orgId)setResult(value);
-  }catch{if(orgRef.current===orgId)showNotification(t.invalid,'error');}finally{if(orgRef.current===orgId)setSimulating(false);}
+  }catch (noticeFailure){if(orgRef.current===orgId)showNotification(explainUserNotice(noticeFailure, t.invalid, languageCode),'error');}finally{if(orgRef.current===orgId)setSimulating(false);}
  };
  const values=category==='rules'?draft?.definition:draft?.content,rows=data?.[category]||[],busy=saving||simulating||loading;
  const people=data?.employees||[],factories=data?.factories||[],personName=id=>people.find(person=>person.id===id)?.name||String(id||'');

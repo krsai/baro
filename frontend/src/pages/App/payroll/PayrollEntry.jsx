@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
 import {TableActionsCell} from '../../../components/TableActions';
@@ -277,7 +278,7 @@ const PayrollEntry = () => {
       setFactories(Array.isArray(calendar?.factories) ? calendar.factories : []);
     } catch (error) {
       setData(null);
-      showNotification(error?.message || text.fetchError, "error");
+      showNotification(explainUserNotice(error, error?.message || text.fetchError, languageCode), "error");
     } finally {
       setLoading(false);
     }
@@ -671,7 +672,7 @@ const PayrollEntry = () => {
       );
       setData((previous) => ({ ...previous, ...updated }));
     } catch (error) {
-      showNotification(documentNumberError(error?.message,languageCode) || error?.message || lockText.error, "error");
+      showNotification(explainUserNotice(error, documentNumberError(error?.message,languageCode) || error?.message || lockText.error, languageCode), "error");
     } finally {
       setTogglingLock(false);
     }

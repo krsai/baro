@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './AppDialog';
 import TargetSelectionPanels from './TargetSelectionPanels';
@@ -22,7 +23,7 @@ export default function ManagementTargetSettings({orgId,languageCode='en',kind,o
  useEffect(()=>{if(q.trim()===search)return;const timer=setTimeout(()=>{setSearch(q.trim());setPages([0,0]);},250);return()=>clearTimeout(timer);},[q,search]);
  useEffect(()=>{
   if(!isOpen||!orgId)return;let live=true;setLoading(true);setLoadError(false);
-  Promise.all([false,true].map((group,i)=>requestJSON('/management-targets/'+kind+buildQueryString({orgId,excluded:group,q:search,page:pages[i]||0}),{forceRefresh:true,skipCache:true}))).then(result=>{if(live)setLists(result);}).catch(()=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});
+  Promise.all([false,true].map((group,i)=>requestJSON('/management-targets/'+kind+buildQueryString({orgId,excluded:group,q:search,page:pages[i]||0}),{forceRefresh:true,skipCache:true}))).then(result=>{if(live)setLists(result);}).catch((noticeFailure)=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[isOpen,orgId,kind,search,pages,reload]);
  useEffect(()=>{onStateChange?.({dirty,locked});},[dirty,locked,onStateChange]);
@@ -52,7 +53,7 @@ export default function ManagementTargetSettings({orgId,languageCode='en',kind,o
    setChanges({});setUncertain(false);request.current=null;if(embedded)setReload(n=>n+1);else setOpen(false);
    emitWorkspaceDataChanged({orgId,source:payroll?'bank-ledger':'orders',topics:payroll?['bank-ledger','payroll-sources']:['orders','order-shipments','invoice-drafts']});
    onSaved?.();showNotification(t.saved,'success');
-  }catch(e){setError(e?.message||'');setUncertain(!isDefinitiveRequestError(e));}finally{setBusy(false);}
+  }catch(e){setError(explainUserNotice(e, e?.message||'', languageCode));setUncertain(!isDefinitiveRequestError(e));}finally{setBusy(false);}
  };
  const errorCode=({SHIPPING_CHANGED:'TARGET_CHANGED',SHIPPING_REASON_REQUIRED:'TARGET_REASON_REQUIRED',SHIPPING_ACCESS_DENIED:'TARGET_ACCESS_DENIED'})[error]||error;
  const errorMessage=t[errorCode]||(payrollManagementText[languageCode]||payrollManagementText.en)[errorCode]||t.saveFailed;

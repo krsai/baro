@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import TableStatusRow from '../../components/TableStatusRow';
 import SearchPanel from '../../components/SearchPanel';
@@ -353,7 +354,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
     } catch (error) {
       setDataset(null);
       setDraftRows([]);
-      showNotification(error?.message || text('loadError'), 'error');
+      showNotification(explainUserNotice(error, error?.message || text('loadError'), languageCode), 'error');
     } finally {
       setLoading(false);
     }
@@ -455,7 +456,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
         showNotification(text('workflowReadyForPayroll') || text('saveSuccess'), 'success');
       }
     } catch (error) {
-      showNotification(error?.message || text('saveError'), 'error');
+      showNotification(explainUserNotice(error, error?.message || text('saveError'), languageCode), 'error');
     } finally {
       setSaving(false);
     }

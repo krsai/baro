@@ -53,7 +53,7 @@ function Board({orgId}){
   if(!active||!orgId)return;const id=++requestId.current;let alive=true;setLoading(true);setError(false);
   const timer=setTimeout(()=>{lastAttempt.current=Date.now();return requestJSON('/logistics-status-reports'+buildQueryString({orgId,search,customerId,includeCompleted,offset}),{skipCache:true})
    .then(value=>{if(alive&&id===requestId.current){if(offset>0&&offset>=value.total){setOffset(Math.max(0,Math.floor((value.total-1)/50)*50));return;}setData(value);}})
-   .catch(()=>{if(alive&&id===requestId.current)setError(true);})
+   .catch((noticeFailure)=>{if(alive&&id===requestId.current)setError(true);})
    .finally(()=>{if(alive&&id===requestId.current)setLoading(false);});},180);
   return()=>{alive=false;clearTimeout(timer);};
  },[active,orgId,search,customerId,includeCompleted,offset,reload]);

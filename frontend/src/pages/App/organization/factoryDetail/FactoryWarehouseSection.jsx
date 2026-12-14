@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../../utils/userNotice';
 import { normalizeLocalizedName, hasLocalizedName } from '../../../../utils/localizedName.mjs';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Box, Button, Chip, CircularProgress, Stack, TextField, Typography } from '@mui/material';
@@ -37,7 +38,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirt
       setWarehouses(safeRows);
       setDraftNames(Object.fromEntries(safeRows.map((row) => [String(row.id), buildDraft(row)])));
     } catch (error) {
-      showNotification(error?.message || text.error, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.error, languageCode), 'error');
     } finally {
       setLoading(false);
     }
@@ -86,7 +87,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirt
           }
         )));
       } catch (error) {
-        showNotification(error?.message || text.error, 'error');
+        showNotification(explainUserNotice(error, error?.message || text.error, languageCode), 'error');
         throw error;
       }
     },
@@ -100,7 +101,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirt
       });
       await load();
     } catch (error) {
-      showNotification(error?.message || text.error, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.error, languageCode), 'error');
     } finally {
       setSavingId(null);
     }
@@ -121,7 +122,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirt
       setNewWarehouse(buildDraft());
       await load();
     } catch (error) {
-      showNotification(error?.message || text.error, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.error, languageCode), 'error');
     } finally {
       setSavingId(null);
     }

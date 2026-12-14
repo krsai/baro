@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {formatNumericValue} from '../../utils/numericPresentation.mjs';
 import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
 import React from 'react';
@@ -34,11 +35,11 @@ export default function FreightQuotations(){
  useUnsavedChanges(dirty||locked);
  const query=buildQueryString({orgId:activeOrgId});
  const api=(path,config)=>requestJSON('/freight-quotations'+path+query,{skipCache:true,...config});
- const load=async()=>{const org=activeOrgId;setLoading(true);setError(false);try{const [list,opts]=await Promise.all([api(''),api('/options')]);if(scope.current!==org)return;setRows(list);setOptions(opts);return true;}catch{if(scope.current===org)setError(true);return false;}finally{if(scope.current===org)setLoading(false);}};
+ const load=async()=>{const org=activeOrgId;setLoading(true);setError(false);try{const [list,opts]=await Promise.all([api(''),api('/options')]);if(scope.current!==org)return;setRows(list);setOptions(opts);return true;}catch (noticeFailure){if(scope.current===org)setError(true);return false;}finally{if(scope.current===org)setLoading(false);}};
  React.useEffect(()=>{setRows([]);setOptions(null);setCurrent(null);setBusy(false);setOriginal('');setPending(null);setPreview(null);setJob(null);setRecipient(null);void load();},[activeOrgId]);
  useWorkspaceRefreshOnEvent({orgId:activeOrgId,topics:['shipping'],isBlocked:dirty||locked,onRefresh:async()=>{if(!await load())return false;if(current?.version){const value=await api('/'+current.id);setCurrent(value);setOriginal(JSON.stringify(value));}return true;}});
  const canSwitch=async()=>!locked&&(!dirty||await dialogs.confirm('',{purpose:'discard'}));
- const open=async row=>{if(!await canSwitch())return;const org=activeOrgId;setBusy(true);try{const value=await api('/'+row.id);if(scope.current!==org)return;setCurrent(value);setOriginal(JSON.stringify(value));setJob(null);setRecipient(null);setReason('');}catch{showNotification(t.failed,'error');}finally{if(scope.current===org)setBusy(false);}};
+ const open=async row=>{if(!await canSwitch())return;const org=activeOrgId;setBusy(true);try{const value=await api('/'+row.id);if(scope.current!==org)return;setCurrent(value);setOriginal(JSON.stringify(value));setJob(null);setRecipient(null);setReason('');}catch (noticeFailure){showNotification(explainUserNotice(noticeFailure, t.failed, languageCode),'error');}finally{if(scope.current===org)setBusy(false);}};
  const create=async()=>{if(!await canSwitch())return;setCurrent(blank());setOriginal('');setJob(null);setRecipient(null);setReason('');};
  const change=(field,value)=>setCurrent(c=>({...c,data:{...c.data,[field]:value}}));
  const changeLine=(id,field,value)=>change('lines',current.data.lines.map(l=>l.id===id?{...l,[field]:value}:l));
@@ -47,11 +48,11 @@ export default function FreightQuotations(){
   if(!pending&&action==='CONFIRM'&&!await dialogs.confirm(t.confirmQuestion))return;
   if(!pending&&action==='LINK'&&(!job||!await dialogs.confirm(t.linkQuestion)))return;
   const payload=pending||{id:current.id,version:current.version,clientKey:crypto.randomUUID(),action,...(['SAVE','CONFIRM'].includes(action)?{title:current.title,data:current.data}:action==='LINK'?{jobId:job.id}:{reason})};
-  const org=activeOrgId;setBusy(true);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(scope.current!==org)return;setCurrent(saved);setOriginal(JSON.stringify(saved));setPending(null);setCancelOpen(false);showNotification(t.saved,'success');void load();}catch(e){if(scope.current!==org)return;if(isDefinitiveRequestError(e)){setPending(null);showNotification(e.status===409?t.locked:t.required,'error');}else{setPending(payload);showNotification(t.uncertain,'error');}}finally{if(scope.current===org)setBusy(false);}
+  const org=activeOrgId;setBusy(true);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(scope.current!==org)return;setCurrent(saved);setOriginal(JSON.stringify(saved));setPending(null);setCancelOpen(false);showNotification(t.saved,'success');void load();}catch(e){if(scope.current!==org)return;if(isDefinitiveRequestError(e)){setPending(null);showNotification(explainUserNotice(e, e.status===409?t.locked:t.required, languageCode),'error');}else{setPending(payload);showNotification(explainUserNotice(e, t.uncertain, languageCode),'error');}}finally{if(scope.current===org)setBusy(false);}
  };
  const partyName=p=>resolveCustomerDisplayName(p,languageCode)||p?.name||'';
  const partySelect=(label,value,onChange,disabled=false,items=options?.parties||[])=> <SearchableSelect label={label} options={items} value={items.find(p=>p.id===value)||null} onChange={(_,p)=>onChange(p?.id??null)} getOptionLabel={partyName} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={disabled} languageCode={languageCode}/>;
- const fetchPreview=async()=>{if(!recipient||locked)return;setBusy(true);try{setPreview(await requestJSON('/freight-quotations/'+current.id+'/customer'+buildQueryString({orgId:activeOrgId,partyId:recipient.id}),{skipCache:true}));}catch{showNotification(t.failed,'error');}finally{setBusy(false);}};
+ const fetchPreview=async()=>{if(!recipient||locked)return;setBusy(true);try{setPreview(await requestJSON('/freight-quotations/'+current.id+'/customer'+buildQueryString({orgId:activeOrgId,partyId:recipient.id}),{skipCache:true}));}catch (noticeFailure){showNotification(explainUserNotice(noticeFailure, t.failed, languageCode),'error');}finally{setBusy(false);}};
  const snapshotParties=current?.snapshot?.parties||options?.parties||[],billToIds=[...new Set(current?.data.lines.filter(l=>l.direction==='AR').map(l=>l.partyId)||[])],billTos=snapshotParties.filter(p=>billToIds.includes(p.id));
  return <AppPageContainer title={t.title} titleActions={<Stack direction="row" spacing={1}><Button onClick={create} disabled={locked||!options}>{t.new}</Button>{current?.status==='DRAFT'&&<><Button variant="contained" onClick={()=>send()} disabled={busy||(!dirty&&!pending)}>{pending?t.retry:t.save}</Button><Button onClick={()=>send('CONFIRM')} disabled={locked||!current.version}>{t.confirm}</Button></>}{pending&&current?.status!=='DRAFT'&&<Button onClick={()=>send()} disabled={busy}>{t.retry}</Button>}</Stack>}>
  {error&&<AppNotice severity="error" action={<Button disabled={locked} onClick={load}>{t.retry}</Button>}>{t.failed}</AppNotice>}

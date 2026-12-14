@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {factoryLifecycleText,factoryUsageMessage} from '../../../constants/factoryLifecycle';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -89,7 +90,7 @@ const FactoryList = ({ embedded = false }) => {
     } catch (_error) {
       setQueryFailed(true);
       if (!isActive()) return;
-      showNotification(text.fetchError, 'error');
+      showNotification(explainUserNotice(_error, text.fetchError, languageCode), 'error');
     } finally {
       if (!isActive()) return;
       setLoading(false);
@@ -167,7 +168,7 @@ const FactoryList = ({ embedded = false }) => {
       handleDetailClose();
       showNotification(text.saveSuccess, 'success');
     } catch (error) {
-      showNotification(error?.message || text.saveError, 'error');
+      showNotification(explainUserNotice(error, error?.message || text.saveError, languageCode), 'error');
     } finally {
       setSaving(false);
     }
@@ -196,7 +197,7 @@ const FactoryList = ({ embedded = false }) => {
       }
       showNotification(lifecycle.deleted, 'success');
     } catch (error) {
-      showNotification(error?.details?.error === 'FACTORY_IN_USE' ? factoryUsageMessage(error.details.usage,languageCode) : error?.message === 'FACTORY_CHANGED' ? lifecycle.changed : lifecycle.failed, 'error');
+      showNotification(explainUserNotice(error, error?.details?.error === 'FACTORY_IN_USE' ? factoryUsageMessage(error.details.usage,languageCode) : error?.message === 'FACTORY_CHANGED' ? lifecycle.changed : lifecycle.failed, languageCode), 'error');
     } finally {
       lifecycleBusy.current=false;
       setDeletingFactoryId(null);
@@ -212,7 +213,7 @@ const FactoryList = ({ embedded = false }) => {
       const result = await requestJSON('/factories/'+factory.id+'/status',{method:'PATCH',body:JSON.stringify({updatedAt:factory.updatedAt,isActive:factory.isActive===false})});
       setFactories(prev=>prev.map(row=>row.id===factory.id?{...row,...result}:row));
       showNotification(lifecycle.saved,'success');
-    } catch (error) { showNotification(error?.message==='FACTORY_CHANGED'?lifecycle.changed:lifecycle.failed,'error'); }
+    } catch (error) { showNotification(explainUserNotice(error, error?.message==='FACTORY_CHANGED'?lifecycle.changed:lifecycle.failed, languageCode),'error'); }
     finally { lifecycleBusy.current=false; setDeletingFactoryId(null); }
   };
 

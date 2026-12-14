@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -396,7 +397,7 @@ const AttendanceList = () => {
         setEmployees([]);
         setLoadError(true);
         showNotification(
-          text(TEXT.fetchError, languageCode, '출퇴근 기록을 불러오지 못했습니다.'),
+          explainUserNotice(_error, text(TEXT.fetchError, languageCode, '출퇴근 기록을 불러오지 못했습니다.'), languageCode),
           'error'
         );
       } finally {
@@ -561,11 +562,11 @@ const AttendanceList = () => {
         );
       } catch (_error) {
         showNotification(
-          text(
+          explainUserNotice(_error, text(
             TEXT.deleteError,
             languageCode,
             'Failed to delete attendance records.'
-          ),
+          ), languageCode),
           'error'
         );
       } finally {
@@ -647,8 +648,8 @@ const AttendanceList = () => {
 
         setImportReview({ importPlan });
       } catch (error) {
-        setImportError(error?.message ||
-            text(TEXT.importFail, languageCode, 'Failed to import file.'));
+        setImportError(explainUserNotice(error, error?.message ||
+            text(TEXT.importFail, languageCode, 'Failed to import file.'), languageCode));
       } finally {
         setImportingFile(false);
       }
@@ -669,7 +670,7 @@ const AttendanceList = () => {
       await commitImportPlan(importPlan);
       setImportReview(null);
     } catch (error) {
-      setImportError(error?.message || text(TEXT.importFail, languageCode, 'Failed to import file.'));
+      setImportError(explainUserNotice(error, error?.message || text(TEXT.importFail, languageCode, 'Failed to import file.'), languageCode));
     } finally {
       setImportingFile(false);
     }

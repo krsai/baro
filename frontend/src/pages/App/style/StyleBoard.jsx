@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 import Dialog from '../../../components/AppDialog';
@@ -270,8 +271,8 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
       setLoadError(true);
       if (notifyOnError) {
         showNotification(
-          error?.message ||
-            getUiMessage('styleBoard.fetchError', '스타일 목록을 불러오지 못했습니다.', languageCode),
+          explainUserNotice(error, error?.message ||
+            getUiMessage('styleBoard.fetchError', '스타일 목록을 불러오지 못했습니다.', languageCode), languageCode),
           'error'
         );
       }
@@ -370,12 +371,12 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
     } catch (error) {
       if (!mountedRef.current || currentOrgRef.current !== activeOrgId || error?.status === 499) return;
       showNotification(
-        (String(error?.message || '').startsWith('AT_SYNC_') ? getUiMessage('styleBoard.atSyncError','AT 갱신에 실패했습니다. 다시 시도해 주세요.',languageCode) : error?.message) ||
+        explainUserNotice(error, (String(error?.message || '').startsWith('AT_SYNC_') ? getUiMessage('styleBoard.atSyncError','AT 갱신에 실패했습니다. 다시 시도해 주세요.',languageCode) : error?.message) ||
           getUiMessage(
             'styleBoard.atSyncError',
             'AT 갱신에 실패했습니다.',
             languageCode
-          ),
+          ), languageCode),
         'error'
       );
     } finally {
@@ -438,12 +439,12 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
       );
     } catch (error) {
       showNotification(
-        error?.message ||
+        explainUserNotice(error, error?.message ||
           getUiMessage(
             'styleBoard.atResetError',
             'AT 추정 초기화에 실패했습니다.',
             languageCode
-          ),
+          ), languageCode),
         'error'
       );
     } finally {
@@ -494,8 +495,8 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
       );
     } catch (error) {
       showNotification(
-        error?.message ||
-          getUiMessage('styleBoard.deleteError', '스타일 삭제에 실패했습니다.', languageCode),
+        explainUserNotice(error, error?.message ||
+          getUiMessage('styleBoard.deleteError', '스타일 삭제에 실패했습니다.', languageCode), languageCode),
         'error'
       );
     } finally {

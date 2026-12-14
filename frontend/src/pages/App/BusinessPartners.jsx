@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import Dialog from '../../components/AppDialog';
 import TableStatusRow from '../../components/TableStatusRow';
 import useChangeDrivenEffect from '../../hooks/useChangeDrivenEffect';
@@ -99,7 +100,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
         setPartners(allowed.map(row=>({...row.entity,code:row.linkedCompany?.code||row.entity.code,sourceKind:row.kind,relationshipRoles:row.relationshipRoles,officialClassification:row.officialClassification,relationshipId:row.relationshipId,localClassification:row.classification,classification:row.linkedCompany&&row.officialClassification?.industryIds?.length?(row.officialClassification||{roleIds:[],industryIds:[],industries:[]}):row.classification,hasUsageHistory:row.hasUsageHistory,missingSalesPriceStyleCount:row.missingSalesPriceStyleCount,contactName:row.entity.representative,contactPhone:row.entity.phone,serviceTypes:(row.linkedCompany&&row.officialClassification?.industryIds?.length?row.officialClassification:row.classification)?.industries||[]})));
       }else setPartners(Array.isArray(result) ? result : []);
     }
-    catch (loadError) { if(mounted.current&&generation===loadGeneration.current){setQueryFailed(true);setError(loadError?.message || labels.loadError);} }
+    catch (loadError) { if(mounted.current&&generation===loadGeneration.current){setQueryFailed(true);setError(explainUserNotice(loadError, loadError?.message || labels.loadError, languageCode));} }
     finally { if(mounted.current&&generation===loadGeneration.current)setLoading(false); }
     })();
     inFlight.current=request;
@@ -121,7 +122,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
       setDeletingPartner(null);
       await loadPartners();
       // loadPartners clears errors, so restore the deletion reason after reload.
-      setError(failure?.status === 409 || failure?.message?.includes('PARTNER_HAS_TRANSACTION_HISTORY') ? deleteLabels.blocked : deleteLabels.error);
+      setError(explainUserNotice(failure, failure?.status === 409 || failure?.message?.includes('PARTNER_HAS_TRANSACTION_HISTORY') ? deleteLabels.blocked : deleteLabels.error, languageCode));
     } finally { setDeleting(false); }
   };
   const serviceName = useCallback(item=>partnerIndustryLabel(item,languageCode),[languageCode]);

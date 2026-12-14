@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {formatNumericValue} from '../../utils/numericPresentation.mjs';
 import {keyboardAction} from '../../utils/keyboardPolicy.mjs';
 import Dialog from '../../components/AppDialog';
@@ -77,7 +78,7 @@ function Report({orgId}){
    <TableCell align="right">{row.currencyCode}</TableCell><Money value={row.debt} code={row.currencyCode}/><Money value={row.matched} code={row.currencyCode}/><Money value={row.balance} code={row.currencyCode} bold/>
   </TableRow>)}{!rows.length&&<TableStatusRow colSpan={9} languageCode={languageCode} state="empty"/>}</TableBody>
  </Table></TableContainer>;
- const capture=async()=>{setCapturing(true);try{const {default:html2canvas}=await import('html2canvas');const canvas=await html2canvas(reportRef.current,{backgroundColor:'#ffffff',scale:Math.min(window.devicePixelRatio||1,2),ignoreElements:element=>element.hasAttribute('data-capture-hide')});const link=document.createElement('a');link.download='account-overview-'+data.asOf+'.png';link.href=canvas.toDataURL('image/png');link.click();}catch{showNotification(t.captureFailed,'error');}finally{setCapturing(false);}};
+ const capture=async()=>{setCapturing(true);try{const {default:html2canvas}=await import('html2canvas');const canvas=await html2canvas(reportRef.current,{backgroundColor:'#ffffff',scale:Math.min(window.devicePixelRatio||1,2),ignoreElements:element=>element.hasAttribute('data-capture-hide')});const link=document.createElement('a');link.download='account-overview-'+data.asOf+'.png';link.href=canvas.toDataURL('image/png');link.click();}catch (noticeFailure){showNotification(explainUserNotice(noticeFailure, t.captureFailed, languageCode),'error');}finally{setCapturing(false);}};
  return <AppPageContainer title={t.title} titleActions={<Box sx={{display:'flex',alignItems:'center',gap:1}}><TextField id="overview-period" select size="small" sx={{minWidth:120}} label={t.days} value={months} disabled={loading} onChange={e=>setMonths(Number(e.target.value))}>{[1,3,6,12].map(value=><MenuItem key={value} value={value}>{value} {t.monthUnit}</MenuItem>)}</TextField><Button variant="outlined" disabled={loading||!data||capturing} onClick={capture}>{t.capture}</Button></Box>}><Box ref={reportRef} aria-busy={loading}><PageContentStack>
   {error&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&(data?<LinearProgress/>:<CircularProgress size={24}/>)}
   {data&&<>

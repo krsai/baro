@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import VolumeInput from '../../components/VolumeInput';
 import GlobalNotice from "../../components/AppNotice";
@@ -55,12 +56,12 @@ function OrderAnalysis({orgId}){
   Promise.all([requestJSON('/revenue-analysis/catalog'+buildQueryString({orgId}),{skipCache:true}),requestJSON('/revenue-analysis/scenarios'+buildQueryString({orgId}),{skipCache:true})]).then(([orders,settings])=>{
    if(!alive)return;setCatalog(orders);setOrderId(current=>orders.orders.some(row=>row.id===current)?current:orders.orders[0]?.id??null);
    if(!dirtyRef.current){const next={...settings,defaults:{...orderCostDefaults(),...settings.defaults,packWaste:0}};setConfig(next);setInitial(JSON.stringify(next));}
-  }).catch(()=>{if(alive)setError(t.error);}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};
+  }).catch((noticeFailure)=>{if(alive)setError(explainUserNotice(noticeFailure, t.error, languageCode));}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};
  },[orgId,reload,sourceReload]);
  useEffect(()=>{
   let alive=true;setReport(null);setDetail(null);if(mode==='ORDER'&&!orderId||mode==='STYLE'&&!standalone){setBusy(false);return;}setBusy(true);setError('');
   const request=mode==='ORDER'?requestJSON(`/revenue-analysis/orders/${orderId}`+buildQueryString({orgId}),{skipCache:true}):requestJSON('/revenue-analysis/style-analysis'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({styleId:standalone.style.id,quantity:standalone.quantity,gender:standalone.gender})});
-  request.then(value=>{if(alive)setReport(value);}).catch(()=>{if(alive)setError(t.error);}).finally(()=>{if(alive)setBusy(false);});return()=>{alive=false;};
+  request.then(value=>{if(alive)setReport(value);}).catch((noticeFailure)=>{if(alive)setError(explainUserNotice(noticeFailure, t.error, languageCode));}).finally(()=>{if(alive)setBusy(false);});return()=>{alive=false;};
  },[orgId,orderId,mode,standalone,reload,sourceReload]);
  useEffect(()=>{let alive=true;requestJSON('/revenue-analysis/exchange-rates'+buildQueryString({orgId}),{skipCache:true}).then(value=>{if(alive)setFx(value);}).catch(()=>{if(alive)setFx(null);});return()=>{alive=false;};},[orgId,reload]);
  useEffect(()=>{let alive=true;setLabor(null);setLaborBusy(true);setLaborError(false);requestJSON('/revenue-analysis/labor-basis'+buildQueryString({orgId,month}),{skipCache:true}).then(value=>{if(alive)setLabor(value);}).catch(()=>{if(alive)setLaborError(true);}).finally(()=>{if(alive)setLaborBusy(false);});return()=>{alive=false;};},[orgId,month,reload,sourceReload]);
@@ -89,7 +90,7 @@ function OrderAnalysis({orgId}){
  const persist=async(next=config)=>{
   if(lock.current||!next)return;lock.current=true;setSaving(true);setSaved(false);setError('');
   try{const value=await requestJSON('/revenue-analysis/scenarios'+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify(next)});if(live.current){setConfig(value);setInitial(JSON.stringify(value));setSaved(true);}}
-  catch(failure){if(live.current)setError(failure.message==='PROFIT_SETTINGS_CHANGED'?t.changed:t.saveError);}finally{lock.current=false;if(live.current)setSaving(false);}
+  catch(failure){if(live.current)setError(explainUserNotice(failure, failure.message==='PROFIT_SETTINGS_CHANGED'?t.changed:t.saveError, languageCode));}finally{lock.current=false;if(live.current)setSaving(false);}
  };
  const field=(key,value=defaults[key],onChange=next=>change(key,next))=>['packedCbmPerPiece','boxCbm'].includes(key)?<VolumeInput key={key} name={key} label={pk[key]||pk.boxVolume} value={value} formula={defaults[key+'Formula']||''} languageCode={languageCode} disabled={disabled||!config} onChange={({cbm,cbmFormula})=>{onChange(cbm);change(key+'Formula',cbmFormula);}}/>:<AnalysisNumberField key={key} fullWidth size="small" label={key==='atSeconds'?'AT ('+c.seconds+')':c[({officeMonthly:'office',factoryOtherMonthly:'factory',otherUnitCost:'other',rentMonthly:'rent'})[key]]||pk[key]||payLabels[PAYROLL_KEYS.indexOf(key)]||t[key]||p[key]} value={value??''} disabled={disabled||!config||key==='atSeconds'} precision={key==='packedCbmPerPiece'?6:2} onValueChange={onChange} inputProps={{'data-analysis-input':key}} currencyCode={monetary.includes(key)?currency:undefined}/>;
  const eligibleCostIds=new Set((report?.styles||[]).flatMap(row=>mode==='STYLE'?(row.sources.estimatedPurchases||[]).flatMap(group=>(group.sources||[]).map(part=>part.id)):row.sources.costs.filter(cost=>cost.exact||cost.withinOrder).map(cost=>cost.id)));

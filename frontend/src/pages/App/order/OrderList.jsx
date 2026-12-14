@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
@@ -1375,7 +1376,7 @@ const OrderList = () => {
       setStyles(items);
     } catch (error) {
       if (!forceRefresh) setStyles([]);
-      showNotification(error?.message || orderPageText.stylesLoadError, 'error');
+      showNotification(explainUserNotice(error, error?.message || orderPageText.stylesLoadError, languageCode), 'error');
       return false;
     }
   }, [orderPageText.stylesLoadError, showNotification]);
@@ -1428,7 +1429,7 @@ const OrderList = () => {
       if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setQueryFailed(true);
         if (!forceRefresh) setOrders([]);
-        showNotification(error?.message || orderPageText.ordersLoadError, 'error');
+        showNotification(explainUserNotice(error, error?.message || orderPageText.ordersLoadError, languageCode), 'error');
         return false;
       }
     } finally {
@@ -1489,7 +1490,7 @@ const OrderList = () => {
         setRelationshipPairs([]);
         setCurrentOrgOption(null);
         setPartyRoleHint('');
-        showNotification(error?.message || orderPageText.partiesLoadError, 'error');
+        showNotification(explainUserNotice(error, error?.message || orderPageText.partiesLoadError, languageCode), 'error');
       } finally {
         if (!cancelled) {
           setLoadingParties(false);
@@ -2183,7 +2184,7 @@ const OrderList = () => {
     if(hasUnsavedChanges&&!await pageDialogs.confirm(orderRefreshText[2]))return;
     setReloadingOrder(true);
     try { await refreshOrderDetail(true); }
-    catch(error) {showNotification(error?.message||orderPageText.ordersLoadError,'error');}
+    catch(error) {showNotification(explainUserNotice(error, error?.message||orderPageText.ordersLoadError, languageCode),'error');}
     finally {setReloadingOrder(false);}
   };
   const hasChangesForForm = (candidateFormData) => {
@@ -2249,12 +2250,12 @@ const OrderList = () => {
       if (issueRows.length > 0) {
         setSaveIssueRows(issueRows);
         setSaveIssueDialogOpen(true);
-        showNotification(orderPageText.saveIssueDialogToast, 'error');
+        showNotification(explainUserNotice(error, orderPageText.saveIssueDialogToast, languageCode), 'error');
       } else {
-        showNotification(resolveOrderSaveErrorMessage(error, {
+        showNotification(explainUserNotice(error, resolveOrderSaveErrorMessage(error, {
           languageCode,
           fallbackMessage: orderPageText.deleteError,
-        }), 'error');
+        }), languageCode), 'error');
       }
     }
   };
@@ -2593,7 +2594,7 @@ const OrderList = () => {
         showNotification(orderPageText.colorCreatedSuccess, 'success');
       }
     } catch (error) {
-      showNotification(error?.message || orderPageText.colorCreateError, 'error');
+      showNotification(explainUserNotice(error, error?.message || orderPageText.colorCreateError, languageCode), 'error');
     } finally {
       setCreatingColorItemId('');
     }
@@ -3053,15 +3054,15 @@ const OrderList = () => {
       if (issueRows.length > 0) {
         setSaveIssueRows(issueRows);
         setSaveIssueDialogOpen(true);
-        showNotification(orderPageText.saveIssueDialogToast, 'error');
+        showNotification(explainUserNotice(error, orderPageText.saveIssueDialogToast, languageCode), 'error');
       } else {
         showNotification(
-          resolveOrderSaveErrorMessage(error, {
+          explainUserNotice(error, resolveOrderSaveErrorMessage(error, {
             languageCode,
             modificationLockedMessage: orderPageText.modificationLocked,
             duplicateOrderNumberMessage: orderPageText.validationDuplicateOrderNumber,
             fallbackMessage: orderPageText.saveErrorFallback,
-          }),
+          }), languageCode),
           'error'
         );
       }
@@ -3462,7 +3463,7 @@ const OrderList = () => {
                 const result = await requestJSON(`/orders/${encodeURIComponent(orderId)}/quantity-changes${buildQueryString({ orgId: activeOrgId })}`, { skipCache: true });
                 await pageDialogs.alert(result.rows.length ? result.rows.map(row => formatQuantityReview(row, languageCode)).join('\n\n')
                   : languageCode === 'ko' ? '감량 이력이 없습니다.' : languageCode === 'vi' ? 'Chưa có lịch sử giảm.' : 'No reduction history.');
-              } catch (error) { showNotification(error.message, 'error'); }
+              } catch (error) { showNotification(explainUserNotice(error, error.message, languageCode), 'error'); }
             }}>{languageCode === 'ko' ? '감량 이력' : languageCode === 'vi' ? 'Lịch sử giảm' : 'Reduction history'}</Button>}
 
             <SaveButton

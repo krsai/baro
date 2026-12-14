@@ -1,3 +1,4 @@
+import {assertShippingDeletable} from './shippingDeletionReasons';
 import {createHttpError} from '../utils/http';
 import {transportSnapshot} from './transportExchange';
 import {automaticApprovalCandidate,canDraftApprovalPolicy} from './approvalDrafterScope';
@@ -7,7 +8,7 @@ export async function shippingDeletionSource(db:any,orgId:number,id:string,lock=
  const [row]=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND ("orgId"=$2 OR "requesterOrgId"=$2)'+(lock?' FOR UPDATE':''),id,orgId);
  if(!row)throw createHttpError(404,'SHIPPING_NOT_FOUND');
  if((row.requestCreatedByOrgId??row.orgId)!==orgId)throw createHttpError(403,'SHIPPING_ACCESS_DENIED');
- if(!['PENDING','ACCEPTED','REJECTED'].includes(row.receiptStatus)||row.status!=='DRAFT'||!(await db.$queryRawUnsafe('SELECT baro_shipping_unused($1) AS unused',id))[0].unused)throw createHttpError(409,'SHIPPING_DELETE_BLOCKED');
+ await assertShippingDeletable(db,row,orgId);
  return {row,snapshot:{shipping:{id:row.id,number:row.number,version:row.version,receiptStatus:row.receiptStatus,...transportSnapshot(row)}}};
 }
 

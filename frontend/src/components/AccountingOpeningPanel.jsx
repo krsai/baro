@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import LocalizedDateField from './LocalizedDateField';
 import {cashScheduleText} from '../constants/cashSchedule';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
@@ -25,7 +26,7 @@ export default function AccountingOpeningPanel({orgId,balanceDate,languageCode,l
  useEffect(()=>{setManual([emptyRow()]);},[orgId,resetVersion]);
  useEffect(()=>{onChange(manual.filter(hasInput).map(({key,bill,...row})=>({...row,...(bill?{source:{side:bill.side,...(bill.sourceType?{sourceType:bill.sourceType}:{}),sourceId:bill.id,sourceVersion:bill.sourceVersion,expectedRemaining:bill.remaining}}:{})})));},[manual,onChange]);
  useEffect(()=>{let live=true;setBusy(true);setError('');onReady(false);
-  const timer=setTimeout(()=>Promise.all([requestJSON('/bank-ledger/opening'+buildQueryString({orgId,balanceDate}),{skipCache:true}),requestJSON('/transaction-codes'+buildQueryString({orgId,forAccounting:'1'}),{skipCache:true})]).then(([result,codeResult])=>{if(live){setData(result);setCodes(codeResult);onReady(true);}}).catch(()=>{if(live)setError(t.failed);}).finally(()=>{if(live)setBusy(false);}),200);
+  const timer=setTimeout(()=>Promise.all([requestJSON('/bank-ledger/opening'+buildQueryString({orgId,balanceDate}),{skipCache:true}),requestJSON('/transaction-codes'+buildQueryString({orgId,forAccounting:'1'}),{skipCache:true})]).then(([result,codeResult])=>{if(live){setData(result);setCodes(codeResult);onReady(true);}}).catch((noticeFailure)=>{if(live)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}).finally(()=>{if(live)setBusy(false);}),200);
   return()=>{live=false;clearTimeout(timer);};
  },[orgId,balanceDate,reload,refresh]);
  const manualSection=useRef(null);

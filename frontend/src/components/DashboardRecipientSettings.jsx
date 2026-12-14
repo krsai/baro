@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import Dialog from './DashboardDialog';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Checkbox,CircularProgress,DialogActions,DialogContent,DialogTitle,FormControlLabel,Stack,Typography} from '@mui/material';
@@ -17,14 +18,14 @@ export default function DashboardRecipientSettings({orgId,widget,languageCode,on
  useUnsavedChanges(dirty);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(!supported)return;let live=true;const controller=new AbortController();setLoading(true);setError(null);
-  requestJSON('/dashboard/alert-recipients'+buildQueryString({orgId}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(value=>{if(live){setResult({scope,value});setRoles(value[rolesKey]??['ADMIN','ACCOUNTANT']);}}).catch(e=>{if(live&&e.name!=='AbortError')setError('load');}).finally(()=>{if(live)setLoading(false);});
+  requestJSON('/dashboard/alert-recipients'+buildQueryString({orgId}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(value=>{if(live){setResult({scope,value});setRoles(value[rolesKey]??['ADMIN','ACCOUNTANT']);}}).catch(e=>{if(live&&e.name!=='AbortError')setError(explainUserNotice(e, 'load', languageCode));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;controller.abort();};
  },[scope,reload,supported,orgId,rolesKey]);
  const close=async()=>{if(!saving.current&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'})))onClose();};
  const refresh=async()=>{if(!saving.current&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'})))setReload(n=>n+1);};
  const save=async()=>{if(saving.current||!loaded)return;saving.current=true;setBusy(true);setError(null);
   try{await requestJSON('/dashboard/alert-recipients'+buildQueryString({orgId}),{method:'PUT',body:JSON.stringify({revision:loaded.revision,[rolesKey]:roles})});if(!alive.current)return;emitWorkspaceDataChanged({orgId,source:'dashboard-recipients',topics:['accounting-alerts']});showNotification(t.saved,'success');onClose();}
-  catch(e){if(alive.current)setError(e.status===409?'changed':'save');}finally{saving.current=false;if(alive.current)setBusy(false);}
+  catch(e){if(alive.current)setError(explainUserNotice(e, e.status===409?'changed':'save', languageCode));}finally{saving.current=false;if(alive.current)setBusy(false);}
  };
  return <Dialog languageCode={languageCode} closeDisabled={busy} open onClose={close} fullWidth maxWidth="sm" aria-labelledby="dashboard-recipients-title">
   <DialogTitle id="dashboard-recipients-title">{dashboardSettingsTitle(widget.label,languageCode)}</DialogTitle>

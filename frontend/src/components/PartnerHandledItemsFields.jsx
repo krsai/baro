@@ -19,7 +19,7 @@ export default function PartnerHandledItemsFields({value,classification,onChange
  const origin=useRef(null),panelSearch=useRef(null),focusSearch=useRef(false);
  useEffect(()=>{if(sidePanelOpen&&focusSearch.current&&panelSearch.current){focusSearch.current=false;panelSearch.current.focus();}});
  useEffect(()=>{if(!enabled||!orgId)return;let alive=true;setOptions(null);setError(false);
-  requestJSON('/partner-handled-items/options'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(alive)setOptions(data);}).catch(()=>{if(alive)setError(true);});return()=>{alive=false;};
+  requestJSON('/partner-handled-items/options'+buildQueryString({orgId}),{skipCache:true}).then(data=>{if(alive)setOptions(data);}).catch((noticeFailure)=>{if(alive)setError(true);});return()=>{alive=false;};
  },[enabled,orgId,reload]);
  const missing=missingHandledIndustries(options,classification,value),ready=Boolean(enabled&&orgId&&options&&!error);
  useEffect(()=>{onValidationChange?.({ready,missing:missing.length>0});},[onValidationChange,ready,missing.length]);

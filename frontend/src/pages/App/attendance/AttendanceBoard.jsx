@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {workplaceText} from '../../../utils/serviceCompany.mjs';
 import SearchPanel from '../../../components/SearchPanel';
@@ -436,7 +437,7 @@ const AttendanceBoard = ({
         setEntriesByWorker({});
         setSavedEntriesSignature('[]');
         showNotification(
-          text(TEXT.fetchEntriesError, languageCode, 'Failed to load attendance entries.'),
+          explainUserNotice(_error, text(TEXT.fetchEntriesError, languageCode, 'Failed to load attendance entries.'), languageCode),
           'error'
         );
       } finally {
@@ -494,7 +495,7 @@ const AttendanceBoard = ({
       showNotification(text(TEXT.saveSuccess, languageCode, 'Attendance entries saved.'), 'success');
     } catch (error) {
       showNotification(
-        error?.message || text(TEXT.saveFailed, languageCode, 'Failed to save attendance entries.'),
+        explainUserNotice(error, error?.message || text(TEXT.saveFailed, languageCode, 'Failed to save attendance entries.'), languageCode),
         'error'
       );
     } finally {

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React, {
   createContext,
   useCallback,
@@ -377,7 +378,7 @@ export const AuthProvider = ({ children }) => {
             typeof previous?.email === 'string' ? previous.email.trim().toLowerCase() : '';
           return previousEmail === normalizedCurrentUserEmail ? previous : null;
         });
-        setAccessError('Failed to load account access context.');
+        setAccessError(explainUserNotice(_error, 'Failed to load account access context.'));
       } finally {
         if (abortTimeoutId !== null) {
           clearTimeout(abortTimeoutId);

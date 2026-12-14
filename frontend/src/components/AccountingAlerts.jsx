@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {accountingReviewText} from '../constants/accountingReview';
 import {useAppActions} from '../context/AppContext';
 import AccountingAlertSource from './AccountingAlertSource';
@@ -39,7 +40,7 @@ export default function AccountingAlerts({orgId,languageCode='ko',onNavigate,set
    try{
     const result=await requestJSON('/dashboard/accounting-alerts'+buildQueryString({orgId,page,kinds,status:'OPEN'}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal});
     if(live){if(page&&!result.rows.length&&page*10>=result.total)setPage(0);else setData(result);setError('');}
-   }catch(error){if(live&&error.name!=='AbortError'){if(error.status===403)setData(null);setError(text.failed);}}
+   }catch(error){if(live&&error.name!=='AbortError'){if(error.status===403)setData(null);setError(explainUserNotice(error, text.failed, languageCode));}}
    finally{pending=false;if(live)setLoading(false);}
   };
   void load();

@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import TableStatusRow from './TableStatusRow';
@@ -37,13 +38,13 @@ export default function BusinessAccounts({entityId,orgId,languageCode='ko',onAcc
  const query=buildQueryString({orgId:scope}),path=`/entities/${entityId}/bank-accounts`;
  const order=JSON.stringify(data.accounts.map(row=>row.id)),dirty=!pending&&!!savedOrder&&order!==savedOrder;useUnsavedChanges(dirty);
  useChangeDrivenEffect(()=>{setDraft(null);setReady(false);setData({accounts:[],currencies:[]});setSavedOrder('');setSaving(false);if((!entityId&&!pending)||!active)return;let alive=true;setLoading(true);setError('');
-  (pending?requestJSON('/bank-account-currencies'+query,{skipCache:true}).then(currencies=>({accounts:pendingAccounts,currencies})):requestJSON(`${path}${query}`,{skipCache:true})).then(result=>{if(alive){if(!Array.isArray(result?.accounts)||!Array.isArray(result?.currencies)||!result.currencies.length)throw new Error('CURRENCY_LIST_UNAVAILABLE');setData(result);setReady(true);setSavedOrder(JSON.stringify(result.accounts.map(row=>row.id)));if(!pending)callback.current?.(result.accounts);}}).catch(()=>{if(alive)setError(loadText.empty);}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};
+  (pending?requestJSON('/bank-account-currencies'+query,{skipCache:true}).then(currencies=>({accounts:pendingAccounts,currencies})):requestJSON(`${path}${query}`,{skipCache:true})).then(result=>{if(alive){if(!Array.isArray(result?.accounts)||!Array.isArray(result?.currencies)||!result.currencies.length)throw new Error('CURRENCY_LIST_UNAVAILABLE');setData(result);setReady(true);setSavedOrder(JSON.stringify(result.accounts.map(row=>row.id)));if(!pending)callback.current?.(result.accounts);}}).catch((noticeFailure)=>{if(alive)setError(explainUserNotice(noticeFailure, loadText.empty, languageCode));}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};
  },[entityId,scope,reload,pending],{active});
  const save=async(value,isOrder=false)=>{if(saving||disabled||!canManage)return;const token=scopeRef.current;setSaving(true);setError('');try{
   if(pending){const account={...value,id:value.id||crypto.randomUUID(),currency:data.currencies.find(row=>row.id===value.currencyId)},accounts=value.id?data.accounts.map(row=>row.id===value.id?account:row):[...data.accounts,account];setData(current=>({...current,accounts}));onPendingAccountsChange(accounts);setDraft(null);return;}
   await requestJSON(`${path}${isOrder?'/order':value.id?`/${encodeURIComponent(value.id)}`:''}${query}`,{method:isOrder||value.id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
   if(token!==scopeRef.current)return;setDraft(null);setReload(n=>n+1);emitWorkspaceDataChanged({orgId:scope,topics:['business-partners','bank-ledger'],source:'business-accounts'});
- }catch(e){if(token===scopeRef.current)setError(money.errors[e.message]||`${labels.error} ${e.message||''}`);}finally{if(token===scopeRef.current)setSaving(false);}};
+ }catch(e){if(token===scopeRef.current)setError(explainUserNotice(e, money.errors[e.message]||`${labels.error} ${e.message||''}`, languageCode));}finally{if(token===scopeRef.current)setSaving(false);}};
 
  const edit=account=>{if(canManage&&!disabled)setDraft({...account});};
  const addBank=()=>edit({accountKind:'BANK',displayName:'',bankName:'',accountNumber:'',accountHolder:'',currencyId:draft?.currencyId||data.currencies.find(row=>row.code==='VND')?.id||data.currencies[0]?.id||''});

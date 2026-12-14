@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {ApprovalDialogTitle} from '../../../components/ApprovalDialogLayout';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
@@ -31,12 +32,12 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
  const [preview,setPreview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
  const pending=useRef(null),lock=useRef(false),live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{let active=true;setPreview(null);requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,operation:'DELETE',selection:JSON.stringify(selection)}),{skipCache:true}).then(value=>{if(active)setPreview(value);}).catch(e=>{if(active)setError(inventoryApprovalError(e,t,m.failed));});return()=>{active=false;};},[orgId,reload,t,m.failed,selection]);
+ useEffect(()=>{let active=true;setPreview(null);requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,operation:'DELETE',selection:JSON.stringify(selection)}),{skipCache:true}).then(value=>{if(active)setPreview(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed,selection]);
  const save=async()=>{
   if(lock.current||!preview||preview.stages.some(stage=>!stage.employeeId))return;lock.current=true;setBusy(true);setError('');
   pending.current??={clientKey:crypto.randomUUID(),revision:row.revision,approvalRevision:preview.policy.revision,approvalSelection:Object.fromEntries(preview.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};
   try{await request('/'+row.id+'/delete-request',orgId,{method:'POST',body:JSON.stringify(pending.current)});if(!live.current)return;pending.current=null;changed(orgId);showNotification(preview?.stages.length?t.submitted:(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval,'success');onSaved();}
-  catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(inventoryApprovalError(e,t,m.failed));}}
+  catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));}}
   finally{lock.current=false;if(live.current)setBusy(false);}
  };
  return <Dialog open fullWidth maxWidth="md" onClose={()=>!busy&&!pending.current&&onClose()}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={onClose} disabled={busy||Boolean(pending.current)}>{t.deleteTitle}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
@@ -52,13 +53,13 @@ export default function InventoryApprovalPanel({onChanged}){
  const [rows,setRows]=useState([]),[error,setError]=useState(''),[reload,setReload]=useState(0),[busy,setBusy]=useState(false);
  const pending=useRef(null),locked=useRef(false),live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{let active=true;setError('');request('/approvals',orgId).then(value=>{if(active)setRows(value);}).catch(e=>{if(active)setError(inventoryApprovalError(e,t,m.failed));});return()=>{active=false;};},[orgId,reload,t,m.failed]);
+ useEffect(()=>{let active=true;setError('');request('/approvals',orgId).then(value=>{if(active)setRows(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed]);
  useWorkspaceRefreshOnEvent({orgId,topics:['inventory-movements','inventory-approvals'],isBlocked:busy||Boolean(pending.current),onRefresh:()=>setReload(n=>n+1)});
  const decide=async(row,decision)=>{
   if(locked.current)return;locked.current=true;setBusy(true);setError('');pending.current??={id:row.id,revision:row.revision,decision};
   const attempt=pending.current;
   try{await request('/approvals/'+attempt.id+'/decision',orgId,{method:'POST',body:JSON.stringify({revision:attempt.revision,decision:attempt.decision})});if(!live.current)return;pending.current=null;changed(orgId);showNotification(t.decided,'success');setReload(n=>n+1);onChanged();}
-  catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(inventoryApprovalError(e,t,m.failed));}}
+  catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));}}
   finally{locked.current=false;if(live.current)setBusy(false);}
  };
  return <Stack spacing={2}>{error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}{rows.map(row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>

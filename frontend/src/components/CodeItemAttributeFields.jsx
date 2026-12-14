@@ -31,7 +31,7 @@ export default function CodeItemAttributeFields({line,code,orgId,languageCode,di
   const savingScope=scope.current.key;
   setSaving(true);setSaveError(false);
   try{const type=await requestJSON(`/code-item-types${buildQueryString({orgId,context})}`,{method:'POST',body:JSON.stringify({...draft,baseId})});if(!scope.current.mounted||scope.current.key!==savingScope)return;setOptions(previous=>({...previous,types:[...(previous?.types||[]).filter(row=>row.id!==type.id),type]}));onChange(line.key,{itemTypeId:type.id,itemAttributeSnapshot:{...line.itemAttributeSnapshot,type}});setDraft(null);}
-  catch{if(scope.current.mounted&&scope.current.key===savingScope)setSaveError(true);}finally{if(scope.current.mounted&&scope.current.key===savingScope)setSaving(false);}
+  catch (noticeFailure){if(scope.current.mounted&&scope.current.key===savingScope)setSaveError(true);}finally{if(scope.current.mounted&&scope.current.key===savingScope)setSaving(false);}
  };
  return <>
  {fields.map(key=>{

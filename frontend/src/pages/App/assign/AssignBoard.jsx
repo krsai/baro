@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
 import {inactiveFactoryMessage} from '../../../constants/factoryLifecycle';
@@ -3942,7 +3943,7 @@ const AssignBoard = () => {
         if (!cancelled) {
           setQueryError(true);
           showNotification(
-            getUiMessage(
+            explainUserNotice(_error, getUiMessage(
               'assign.boardLoadError',
               languageCode === 'vi'
                 ? 'Khong tai duoc bang phan cong. Trang nay se khong cho luu cho den khi tai lai thanh cong.'
@@ -3950,7 +3951,7 @@ const AssignBoard = () => {
                   ? 'The assignment board could not be loaded. Saving is disabled until the board reloads successfully.'
                   : '배정판을 불러오지 못했습니다. 정상적으로 다시 불러오기 전까지 저장하지 않습니다.',
               languageCode
-            ),
+            ), languageCode),
             'error'
           );
           if (!appliedSavedBoardState) {
@@ -4250,10 +4251,10 @@ const AssignBoard = () => {
     } catch (error) {
       if (isStaleEditError(error)) { edit.markStale(); return; }
       showNotification(
-        resolveBoardSaveErrorMessage(
+        explainUserNotice(error, resolveBoardSaveErrorMessage(
           error,
           getUiMessage('assign.saveError', 'Failed to save the assignment.', languageCode)
-        ),
+        ), languageCode),
         'error'
       );
     } finally {
@@ -5771,7 +5772,7 @@ const AssignBoard = () => {
         requestExternalBoardReload();
         handleCloseDetail();
       } catch (error) {
-        showNotification(error?.message || 'CT 검토 처리에 실패했습니다.', 'error');
+        showNotification(explainUserNotice(error, error?.message || 'CT 검토 처리에 실패했습니다.', languageCode), 'error');
       }
     },
     [activeOrgId, handleCloseDetail, requestExternalBoardReload, showNotification]
@@ -6591,7 +6592,7 @@ const AssignBoard = () => {
       requestExternalBoardReload();
       handleCloseDetail();
     } catch (error) {
-      showNotification(String(error?.message || 'Manual completion failed'), 'error');
+      showNotification(explainUserNotice(error, String(error?.message || 'Manual completion failed'), languageCode), 'error');
     } finally {
       setCompletingAssignmentId(null);
     }
@@ -6633,7 +6634,7 @@ const AssignBoard = () => {
       requestExternalBoardReload();
       handleCloseDetail();
     } catch (error) {
-      showNotification(String(error?.message || 'Reopen failed'), 'error');
+      showNotification(explainUserNotice(error, String(error?.message || 'Reopen failed'), languageCode), 'error');
     } finally {
       setCompletingAssignmentId(null);
     }

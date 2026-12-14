@@ -1,4 +1,5 @@
 import {matchesTabReplacement} from '../utils/workspaceTabPolicy.mjs';
+import {explainUserNotice} from '../utils/userNotice';
 import {createNotificationQueue} from '../utils/notificationQueue.mjs';
 import {NOTIFICATION_EVENT} from '../utils/appNotifications';
 import NotificationToast from '../components/NotificationToast';
@@ -249,7 +250,7 @@ const AppProviderState = ({ children }) => {
     try{return await dialogs.confirm(confirmMessage,{purpose:'discard'});}finally{discardPending.current=false;}
   }, [dialogs]);
 
-  const showNotification=useCallback((message,type='info',options)=>notifications.current.show(message,type,options),[]);
+  const showNotification=useCallback((message,type='info',options)=>notifications.current.show(['error','warning'].includes(type)?explainUserNotice({},message):message,type,options),[]);
   const dismissNotification=useCallback(()=>notifications.current.dismiss(),[]);
   const removeNotification=useCallback(source=>notifications.current.remove(source),[]);
   useEffect(()=>{const receive=event=>showNotification(event.detail?.message,event.detail?.type);window.addEventListener(NOTIFICATION_EVENT,receive);return()=>window.removeEventListener(NOTIFICATION_EVENT,receive);},[showNotification]);

@@ -1,4 +1,5 @@
 import {documentNumberError} from './documentNumber.js';
+import {explainNotice,shippingDeletionReason} from '../utils/noticeReason.mjs';
 import {payrollManagementText} from './payrollManagement.js';
 import {ledgerFlowText} from './ledgerFlow.js';
 import {bankLedgerMessages} from './bankLedgerMessages.js';
@@ -10,6 +11,7 @@ export const changeApprovalText={
 };
 export const changeApprovalError=(error,t)=>{
  const language=Object.keys(changeApprovalText).find(key=>changeApprovalText[key]===t)||'en';
+ const deletionReason=shippingDeletionReason(error,language);if(deletionReason)return deletionReason;
  const raw=String(error?.message||''),row=/^LEDGER_ROW:(\d+):([A-Z][A-Z0-9_]+)$/.exec(raw),code=row?.[2]||raw;
  const message=documentNumberError(code,language)||ledgerFlowText[language][code]||({CHANGE_SOURCE_CHANGED:t.changed,CHANGE_ALREADY_PENDING:t.already,EXPENSE_APPROVER_REQUIRED:t.required,LEDGER_COUNTERPARTY_REQUIRED:t.partyRequired,LEDGER_COUNTERPARTY_INVALID:t.partyInvalid,LEDGER_COUNTERPARTY_MISMATCH:t.partyMismatch})[code]||t[code]||bankLedgerMessages[language].errors[code]||t.error;
  const prefix=row?`${({ko:'입출금 입력 행',en:'Transaction input row',vi:'Dòng nhập thu chi'})[language]} ${row[1]}: `:'';
@@ -21,7 +23,7 @@ export const changeApprovalError=(error,t)=>{
   return [prefix+[text[issue.documentType]||'',issue.documentNumber,issue.itemLine?text.item+' #'+issue.itemLine:null,issue.description].filter(Boolean).join(' · '),message,
    [text.limit+': '+money(issue.documentAmount),text.used+': '+money(issue.allocatedAmount),...(Number(issue.openingAmount)?[text.opening+': '+money(issue.openingAmount)]:[]),text.remaining+': '+money(issue.remainingAmount),text.requested+': '+money(issue.requestedAmount),text.excess+': '+money(issue.excessAmount)].join('\n'),text.next].join('\n');
  }
- return row?`${({ko:'행',en:'Row',vi:'Dòng'})[language]} ${row[1]}: ${message}`:message;
+ return explainNotice(error,row?`${({ko:'행',en:'Row',vi:'Dòng'})[language]} ${row[1]}: ${message}`:message,language);
 };
 
 Object.assign(changeApprovalText.ko,{CHANGE_PAYMENT_REPLACED:'연결된 지급 기록이 취소되거나 다른 수정 승인으로 대체되었습니다. 이 신청을 반려한 뒤 현재 입출금 기록에서 코드 정정을 다시 신청해 주세요.'});

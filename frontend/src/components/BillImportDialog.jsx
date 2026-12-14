@@ -1,3 +1,4 @@
+import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,DialogTitle,DialogContent,DialogActions,Stack,Typography,Box} from '@mui/material';
 import AppDialog from './AppDialog';
@@ -17,24 +18,24 @@ export default function BillImportDialog({jobId,orgId,kind,languageCode,disabled
  const base='/freight/transport-jobs/'+jobId+'/bl-imports',query=buildQueryString({orgId});
  useEffect(()=>{live.current=true;return()=>{live.current=false;if(url.current)URL.revokeObjectURL(url.current);};},[]);
  useEffect(()=>{onStateChange?.({busy,uncertain});},[busy,uncertain,onStateChange]);
- useEffect(()=>{if(!open)return;let active=true;const load=()=>requestJSON(base+query,{skipCache:true}).then(result=>{if(active)setRows(result.rows.filter(row=>row.kind===kind));}).catch(()=>{if(active)setError(t.failed);});load();const timer=setInterval(load,5000);return()=>{active=false;clearInterval(timer);};},[open,base,query,kind,t.failed]);
+ useEffect(()=>{if(!open)return;let active=true;const load=()=>requestJSON(base+query,{skipCache:true}).then(result=>{if(active)setRows(result.rows.filter(row=>row.kind===kind));}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, t.failed, languageCode));});load();const timer=setInterval(load,5000);return()=>{active=false;clearInterval(timer);};},[open,base,query,kind,t.failed]);
  const submit=async()=>{
   if(lock.current||!pending.current)return;lock.current=true;setBusy(true);setError('');
-  try{await requestJSON(base+query,{method:'POST',body:JSON.stringify(pending.current)});pending.current=null;if(live.current){setUncertain(false);try{const result=await requestJSON(base+query,{skipCache:true});if(live.current)setRows(result.rows.filter(row=>row.kind===kind));}catch{if(live.current)setError(t.failed);}}}
-  catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(t.failed);}}
+  try{await requestJSON(base+query,{method:'POST',body:JSON.stringify(pending.current)});pending.current=null;if(live.current){setUncertain(false);try{const result=await requestJSON(base+query,{skipCache:true});if(live.current)setRows(result.rows.filter(row=>row.kind===kind));}catch (noticeFailure){if(live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}}}
+  catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(explainUserNotice(e, t.failed, languageCode));}}
   finally{lock.current=false;if(live.current)setBusy(false);}
  };
  const upload=async file=>{
   if(!file||busy||uncertain)return;if(file.size>6*1024*1024){setError(t.large);return;}
   setBusy(true);
   try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});if(!live.current)return;pending.current={id:crypto.randomUUID(),kind,fileName:file.name,mime:file.type||(/\.txt$/i.test(file.name)?'text/plain':''),base64:String(data).split(',')[1]};await submit();}
-  catch{if(live.current)setError(t.failed);}finally{if(live.current)setBusy(false);}
+  catch (noticeFailure){if(live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{if(live.current)setBusy(false);}
  };
  const original=async row=>{
   try{const value=await requestJSON(base+'/'+row.id+query,{skipCache:true});if(!live.current)return;const bytes=Uint8Array.from(atob(value.base64),c=>c.charCodeAt(0));if(url.current)URL.revokeObjectURL(url.current);url.current=URL.createObjectURL(new Blob([bytes],{type:value.mime}));setPreview({url:url.current,mime:value.mime});}
-  catch{if(live.current)setError(t.failed);}
+  catch (noticeFailure){if(live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}
  };
- const retry=async row=>{if(lock.current)return;lock.current=true;setBusy(true);try{await requestJSON(base+'/'+row.id+'/retry'+query,{method:'POST',body:'{}'});const result=await requestJSON(base+query,{skipCache:true});if(live.current)setRows(result.rows.filter(row=>row.kind===kind));}catch{if(live.current)setError(t.failed);}finally{lock.current=false;if(live.current)setBusy(false);}};
+ const retry=async row=>{if(lock.current)return;lock.current=true;setBusy(true);try{await requestJSON(base+'/'+row.id+'/retry'+query,{method:'POST',body:'{}'});const result=await requestJSON(base+query,{skipCache:true});if(live.current)setRows(result.rows.filter(row=>row.kind===kind));}catch (noticeFailure){if(live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{lock.current=false;if(live.current)setBusy(false);}};
  return <><Button disabled={disabled} onClick={()=>setOpen(true)} sx={{alignSelf:'flex-start'}}>{t.title}</Button>{open&&<AppDialog open fullWidth maxWidth="lg" onClose={()=>{if(!busy&&!uncertain)setOpen(false);}}><DialogTitle>{t.title}</DialogTitle><DialogContent><Stack spacing={2}>
   <Typography variant="body2">{t.hint}</Typography><Button component="label" variant="outlined" disabled={busy||uncertain||disabled}>{t.file}<input type="file" hidden accept="application/pdf,image/png,image/jpeg,text/plain" onChange={e=>{const file=e.target.files?.[0];e.target.value='';upload(file);}}/></Button>
   {error&&<AppNotice severity="error" action={uncertain&&<Button disabled={busy} onClick={submit}>{t.retry}</Button>}>{error}</AppNotice>}

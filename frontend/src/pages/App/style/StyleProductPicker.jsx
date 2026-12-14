@@ -27,7 +27,7 @@ export default function StyleProductPicker({ orgId, languageCode, onTaken, refre
     setLoading(true); setError(false);
     requestJSON(`/style-products${buildQueryString({ orgId, availableOnly: '1' })}`, { signal: controller.signal, skipCache: true })
       .then(data => { if (!controller.signal.aborted) { setRows(Array.isArray(data) ? data : []); setChecked(true); } })
-      .catch(() => { if (!controller.signal.aborted) setError(true); })
+      .catch((noticeFailure) => { if (!controller.signal.aborted) setError(true); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [reloadKey, orgId, refreshKey, isActive]);
@@ -42,7 +42,7 @@ export default function StyleProductPicker({ orgId, languageCode, onTaken, refre
       emitWorkspaceDataChanged({ orgId, topics: [WORKSPACE_DATA_TOPICS.STYLES], styleIds: [saved.id] });
       setRows(current => current.filter(product => product.id !== row.id));
       setOpen(false); showNotification(t.done, 'success'); await onTaken?.();
-    } catch { if (scope.current === orgId) setError(true); }
+    } catch (noticeFailure) { if (scope.current === orgId) setError(true); }
     finally { busy.current = false; }
   };
   return <>
