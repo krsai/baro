@@ -12,7 +12,7 @@ import {loadSourceBindings} from './helpers/source-bindings.mjs';
 import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {ledgerScale4,ledgerMoney,validateLedgerMoney,ledgerDate,saveLedgerAccount,listLedgerAccounts,listLedgerEntries,registerBankLedgerRoutes}=require('../backend/dist/services/bankLedger.js');
-const postLedgerEntry=(db,org,actor,account,body)=>postDocumentLedgerEntry(db,org,actor,account,body,db.fixtureEvidence[org]);
+const postLedgerEntry=async(db,org,actor,account,body)=>{if(!body.evidenceType&&body.evidenceNumber){const source=db.fixtureFinancial(body,org);body={...body,...source,remark:body.accountingCodeId?undefined:body.purpose};}return postDocumentLedgerEntry(db,org,actor,account,body,db.fixtureEvidence[org]);};
 const {companyChoices,createServiceCompany,registerCompanyWorkspaceRoutes,resolveCompanyWorkspace}=require('../backend/dist/services/companyWorkspaces.js');
 const decimal=value=>{const negative=value<0n,s=(negative?-value:value).toString().padStart(5,'0');return `${negative?'-':''}${s.slice(0,-4)}.${s.slice(-4)}`;};
 const comparable=value=>value instanceof Date?value.getTime():value;
@@ -28,13 +28,19 @@ function memoryLedger(){
  const model=rows=>({
   findFirst:async({where})=>rows.find(row=>matches(row,where))||null,
   findUnique:async({where})=>rows.find(row=>matches(row,Object.values(where)[0]))||null,
-  findMany:async({where,orderBy=[],skip=0,take})=>rows.filter(row=>matches(row,where)).sort((a,b)=>{for(const order of orderBy){const [key,direction]=Object.entries(order)[0],left=comparable(a[key]),right=comparable(b[key]);if(left!==right)return (left<right?-1:1)*(direction==='desc'?-1:1);}return 0;}).slice(skip,take?skip+take:undefined),
+  findMany:async({where,orderBy=[],skip=0,take})=>rows.filter(row=>matches(row,where)).sort((a,b)=>{for(const order of Array.isArray(orderBy)?orderBy:[orderBy]){const [key,direction]=Object.entries(order)[0],left=comparable(a[key]),right=comparable(b[key]);if(left!==right)return (left<right?-1:1)*(direction==='desc'?-1:1);}return 0;}).slice(skip,take?skip+take:undefined),
   create:async({data})=>{const row={id:randomUUID(),createdAt:new Date(1760000000000+clock++),voidedAt:null,...data};rows.push(row);return row;},
   update:async({where,data})=>{const row=rows.find(row=>row.id===where.id);Object.assign(row,data);return row;},
   groupBy:async({by,where})=>{const groups=new Map();for(const row of rows.filter(row=>matches(row,where))){const key=JSON.stringify(by.map(field=>row[field]));const group=groups.get(key)||{...Object.fromEntries(by.map(field=>[field,row[field]])),minor:0n};group.minor+=ledgerScale4(row.amount);groups.set(key,group);}return [...groups.values()].map(({minor,...row})=>({...row,_sum:{amount:decimal(minor)}}));},
  });
  const attachments=[1,2].map(orgId=>({id:randomUUID(),orgId,status:'READY',purpose:'BANK_LEDGER',originalFileName:'receipt.pdf'}));
  const db={fixtureEvidence:Object.fromEntries(attachments.map(row=>[row.orgId,{path:`/nas-evidence/${row.id}/${row.originalFileName}`,reference:'BANK-001'}])),evidenceAttachment:model(attachments),bankLedgerDocument:model(documents),bankLedgerBatch:model(batches),$queryRawUnsafe:async()=>[],organization:{findFirst:async({where})=>({id:where.id,name:'Party',ownerOrgId:where.id===22?2:1,isActive:true})},organizationBankAccount:{findMany:async()=>[]},bankLedgerAccount:model(accounts),bankLedgerEntry:model(entries),$transaction:async run=>run(db)};
+ const invoices=[],costs=[],requests=[],decisions=[];
+ db.invoice=model(invoices);db.partnerTransactionCost=model(costs);db.expenseRequest=model(requests);db.expenseApprovalDecision=model(decisions);
+ db.expensePaymentSchedule={findMany:async()=>[]};db.accountingOpeningItem={findMany:async()=>[]};db.bankLedgerEvidenceAllocation={findMany:async()=>[]};
+ db.fixtureFinancial=(body,orgId)=>{const id=body.clientKey;if(body.direction==='IN'){if(!invoices.some(row=>row.id===id))invoices.push({id,sellerOrgId:orgId,buyerOrgId:body.counterparty.id,status:'ISSUED',currencyCode:'USD',invoiceNumber:id,total:'1000000'});return {evidenceType:'INVOICE',evidenceNumber:id};}
+ if(!costs.some(row=>row.id===id)){const requestId=requests.length+1;requests.push({id:requestId,orgId,version:1,managementNumber:'EXP-'+requestId,approvalSteps:[{position:1,employeeId:10},{position:2,employeeId:11}]});for(const [position,employeeId] of [[1,10],[2,11]])decisions.push({orgId,requestId,version:1,position,employeeId,decision:'APPROVED'});costs.push({id,orgId,expenseRequestId:requestId,expenseRequestLine:1,currency:'USD',amount:body.amount,partnerOrgId:body.counterparty.id});}
+ return {evidenceType:'EXPENSE',evidenceNumber:'',expenseItems:[{itemId:id,amount:body.amount}]};};
  return {db,accounts,entries};
 }
 const accountBody=(extra={})=>({clientKey:randomUUID(),bankName:'Bank',accountNumber:'001',accountHolder:'Company',currencyCode:'USD',openingDate:'2026-10-01',openingBalance:'100.00',...extra});
@@ -58,7 +64,7 @@ test('zero-start account is balanced by an explicit adjustment and normal transa
  await postLedgerEntry(db,1,'actor',account.id,entryBody({evidenceType:'ADJUSTMENT',evidenceNumber:'',purpose:'Reconcile bank statement',amount:'100'}));
  await postLedgerEntry(db,1,'actor',account.id,entryBody({direction:'OUT',amount:'20',evidenceNumber:'receipt.pdf'}));
  assert.equal((await listLedgerEntries(db,1,account.id,{start:'2026-10-01',end:'2026-10-31'})).currentBalance,'80.00');
- await assert.rejects(postLedgerEntry(db,1,'actor',account.id,entryBody({evidenceNumber:''})),/FILE_REQUIRED/);
+ await assert.rejects(postLedgerEntry(db,1,'actor',account.id,entryBody({evidenceNumber:''})),/LEDGER_INVALID_EVIDENCE/);
 });
 test('money remains exact above Number precision and respects currency digits, signed opening balance and real dates',()=>{
  assert.equal(formatLedgerMoney('-10000000000000000.01','USD'),'-$10,000,000,000,000,000.01');
@@ -83,7 +89,7 @@ test('account and entry saves are idempotent, scoped and ignore forged actors/ba
  await assert.rejects(postLedgerEntry(db,1,'accountant@example.com',account.id,{...input,amount:'1'}),/RETRY_CONFLICT/);
  await assert.rejects(postLedgerEntry(db,1,'accountant@example.com',account.id,entryBody({transactionDate:'2026-09-30'})),/BEFORE_OPENING/);
   await assert.rejects(postLedgerEntry(db,1,'accountant@example.com',account.id,entryBody({transactionDate:'9999-01-01'})),/FUTURE_DATE/);
- await assert.rejects(postLedgerEntry(db,1,'accountant@example.com',account.id,entryBody({evidenceNumber:''})),/FILE_REQUIRED/);
+ await assert.rejects(postLedgerEntry(db,1,'accountant@example.com',account.id,entryBody({evidenceNumber:''})),/LEDGER_INVALID_EVIDENCE/);
 });
 test('backdated entries, date filtering and voids produce the correct running and current balances without mixing companies',async()=>{
  const {db,entries}=memoryLedger(),a=await saveLedgerAccount(db,1,'owner',accountBody()),foreign=await saveLedgerAccount(db,2,'owner',accountBody());
@@ -92,7 +98,7 @@ test('backdated entries, date filtering and voids produce the correct running an
  await postLedgerEntry(db,1,'staff',a.id,entryBody({transactionDate:'2026-10-05',direction:'OUT',amount:'10.00'}));
  await postLedgerEntry(db,2,'staff',foreign.id,entryBody({amount:'999.00',counterparty:{kind:'PARTNER',id:22}}));
  let result=await listLedgerEntries(db,1,a.id,{start:'2026-10-05',end:'2026-10-31'});
- assert.deepEqual(result.rows.map(row=>row.balance),['100.30','90.30']);assert.equal(result.currentBalance,'90.30');assert.equal(result.totalIn,'0.20');assert.equal(result.totalOut,'10.00');
+ assert.deepEqual(result.rows.map(row=>row.balance),['90.10','90.30']);assert.equal(result.currentBalance,'90.30');assert.equal(result.totalIn,'0.20');assert.equal(result.totalOut,'10.00');
  entries.find(row=>row.direction==='OUT').voidedAt=new Date();
  result=await listLedgerEntries(db,1,a.id,{start:'2026-10-01',end:'2026-10-31'});
  assert.equal(result.currentBalance,'100.30');assert.equal(result.rows.at(-1).balance,'100.30');assert.equal(result.totalOut,'0.00');

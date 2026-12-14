@@ -236,7 +236,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
       <DialogTitle>{copy.title}</DialogTitle>
       <DialogContent dividers>
         <VersionApplicationStart mode="future" languageCode={languageCode} versionNumber={Math.max(0, ...versions.map(version => version.versionNumber))} />
-        {unconfirmed && <Alert severity="warning" sx={{ my: 2 }} action={<Button color="inherit" disabled={busy || hasBoundaryChanges} onClick={confirm}>{lifecycle.confirm}</Button>}>{lifecycle.pending}</Alert>}
+        {unconfirmed && <Alert severity="warning" sx={{ my: 2 }}>{lifecycle.pending}</Alert>}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{lockText}</Typography>
         {assignments.some(item => item.needsSnapshotRefresh) && <Alert severity="warning" sx={{ mb: 2 }}>{integrityWarning}</Alert>}
         <VersionAssignmentBoard versions={versions} languageCode={languageCode} busy={busy} colors={colorByVersionId}
@@ -252,7 +252,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
             boundary: Object.values(boundaries).includes(assignment.assignmentPlanId),
           }))} />
       </DialogContent>
-      <DialogActions><Button onClick={onClose} disabled={busy}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button><Button variant="contained" onClick={save} disabled={busy || assignments.length === 0 || (!hasBoundaryChanges && !hasRefreshableAssignments)}>{copy.save}</Button></DialogActions>
+      <DialogActions>{unconfirmed&&<Button variant="outlined" disabled={busy||hasBoundaryChanges} onClick={confirm}>{lifecycle.confirm}</Button>}<Button onClick={onClose} disabled={busy}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button><Button variant="contained" onClick={save} disabled={busy || assignments.length === 0 || (!hasBoundaryChanges && !hasRefreshableAssignments)}>{copy.save}</Button></DialogActions>
     </Dialog>
   );
 };

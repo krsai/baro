@@ -21,7 +21,7 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];
   page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export default function Notice({children,action}){return window.testReact.createElement('div',{role:'alert'},children,action);}"}));
   const unit={id:1,...names('Each')},codes=[{baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},{baseId:2,base:{id:2,code:'LBL',...names('Label'),materialUnitId:1}}];
@@ -38,21 +38,22 @@ try{
    return r.fulfill({headers,json:[]});
   });
   await page.goto(`http://127.0.0.1:${port}/material-variants-test.html`);
-  const t=materialItemText[lang];
-  if(fail){await page.getByRole('alert').waitFor().catch(async e=>{throw Error(JSON.stringify({errors,body:await page.locator('body').innerText(),cause:e.message}));});assert.equal(await page.getByText(t.empty,{exact:true}).count(),0);fail=false;await page.getByRole('button',{name:t.retry,exact:true}).click();}
-  await page.getByRole('cell',{name:'10x10x10',exact:true}).waitFor();
-  const mainTable=page.locator('table').first();assert.equal(await mainTable.getAttribute('data-table-layout'),'fixed');
-  assert.equal(await mainTable.locator('tbody tr').count(),3);assert.equal(await page.getByRole('cell',{name:'LBL',exact:true}).count(),0,'enabled codes without registered items are not material items');
-  assert.equal(await page.getByRole('cell',{name:'THE SAN',exact:true}).count(),2);await page.getByRole('cell',{name:'30 \u00d7 40 \u00d7 50',exact:true}).waitFor();
-  const action=mainTable.locator('tbody tr').first().locator('td').last();
-  assert.equal(await action.evaluate(cell=>getComputedStyle(cell).position),'sticky');
-  if(width===1440){const tableBox=await mainTable.boundingBox(),actionBox=await action.boundingBox();assert.ok(Math.abs(actionBox.x+actionBox.width-tableBox.x-tableBox.width)<2);}
-  await page.getByRole('textbox',{name:'Search',exact:true}).fill('THE SAN');assert.equal(await mainTable.locator('tbody tr').count(),2);assert.equal(await page.getByRole('cell',{name:'BARO',exact:true}).count(),0);
-  await page.getByRole('textbox',{name:'Search',exact:true}).fill('10x10x10');assert.equal(await mainTable.locator('tbody tr').count(),1);
-  await page.getByRole('textbox',{name:'Search',exact:true}).fill('LBL');await mainTable.locator('[data-table-status="empty"]').waitFor();
-  assert.equal(await page.getByRole('dialog').count(),0,'registered material items are managed directly on the master page');
-  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  const t=materialItemText[lang],mainTable=page.locator('table').first();
+  await mainTable.getByRole('cell',{name:'CTN',exact:true}).waitFor();assert.equal(await mainTable.locator('tbody tr').count(),2,'master list contains registered base names, including names without items');
+  await mainTable.getByRole('cell',{name:'Carton Box',exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0,'single click only selects the master');
+  await mainTable.getByRole('cell',{name:'Carton Box',exact:true}).dblclick();const dialog=page.getByRole('dialog');await dialog.waitFor();
+  if(fail){await dialog.getByRole('alert').first().waitFor();fail=false;await dialog.getByRole('button',{name:t.retry,exact:true}).first().click();}
+  await dialog.getByRole('cell',{name:'10x10x10',exact:true}).waitFor();
+  const items=dialog.locator('table').last();assert.equal(await items.getAttribute('data-table-layout'),'fixed');
+  assert.equal(await items.locator('tbody tr').count(),3);assert.equal(await items.getByRole('cell',{name:'THE SAN',exact:true}).count(),2);
+  await items.getByRole('cell',{name:'30 \u00d7 40 \u00d7 50',exact:true}).waitFor();
+  const action=items.locator('tbody tr').first().locator('td').last();assert.equal(await action.evaluate(cell=>getComputedStyle(cell).position),'sticky');
+  const search=dialog.getByRole('textbox').first();await search.fill('THE SAN');assert.equal(await items.locator('tbody tr').count(),2);assert.equal(await items.getByRole('cell',{name:'BARO',exact:true}).count(),0);
+  await search.fill('10x10x10');assert.equal(await items.locator('tbody tr').count(),1);await search.fill('Missing material');await items.locator('[data-table-status="empty"]').waitFor();
+  assert.deepEqual(writes,[]);await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.getByRole('textbox',{name:'Search',exact:true}).fill('LBL');assert.equal(await mainTable.locator('tbody tr').count(),1);assert.equal(await mainTable.getByRole('cell',{name:'Label',exact:true}).count(),1);
+  assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   await page.close();
  }
- console.log('PASS material master registered-item table, owner/type search, legacy dimensions, empty state, right-fixed actions and retry; ko/en/vi desktop/mobile; no writes');
+ console.log('PASS current master-to-item dialog, explicit opening, owner/type search, legacy dimensions, empty state, fixed actions and retry; ko/en/vi desktop/mobile; no writes');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

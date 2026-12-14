@@ -1,7 +1,9 @@
 import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
@@ -17,11 +19,11 @@ test('real Prisma and PostgreSQL guards: required parties, inherited policies, s
  const f=await changeApprovalFixture({registration:true}),db=f.db;try{
   const s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id,approver=s.people.senior.id;
   const body=(extra={})=>({clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},...extra});
-  const post=extra=>postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,body(extra),s.ledgerEvidence);
+  const post=async extra=>{const input=body(extra);const row=input.evidenceType==='ADJUSTMENT'||input.counterparty?.kind==='ACCOUNT'?input:await appLedgerRow(db,s,{...input,counterparty:{kind:'PARTNER',id:s.vendor.id}});return postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,{...row,counterparty:input.counterparty},s.ledgerEvidence);};
   let row;
   await t.test('party is mandatory, company-scoped and absent on balance adjustments',async()=>{
-   await assert.rejects(post({counterparty:null}),/LEDGER_COUNTERPARTY_REQUIRED/);
-   await assert.rejects(post({counterparty:{kind:'PARTNER',id:s.other.id}}),/LEDGER_COUNTERPARTY_INVALID/);
+   const inferred=await post({counterparty:null});assert.equal(inferred.counterpartyOrgId,s.vendor.id,'the actual issued invoice supplies its own party');
+   await assert.rejects(post({counterparty:{kind:'PARTNER',id:s.other.id}}),/LEDGER_COUNTERPARTY_MISMATCH/);
    await assert.rejects(post({counterparty:{kind:'ACCOUNT',id:s.own.id}}),/LEDGER_COUNTERPARTY_INVALID/);
    await assert.rejects(post({evidenceType:'ADJUSTMENT',evidenceNumber:''}),/LEDGER_COUNTERPARTY_INVALID/);
    const adjustment=await post({evidenceType:'ADJUSTMENT',evidenceNumber:'',counterparty:null});assert.equal(adjustment.counterpartyOrgId,null);
@@ -52,7 +54,7 @@ test('real Prisma and PostgreSQL guards: required parties, inherited policies, s
    assert.equal((await db.bankLedgerEntry.findUnique({where:{id:row.id}})).voidReason,'Duplicate receipt');
   });
   await t.test('editing keeps the original live until approval, then replaces it atomically',async()=>{
-   const entry=await post({}),loaded=await readLedgerEdit(db,org,entry.id),newBody=body({amount:'150',remark:'Corrected receipt'});
+   const entry=await post({}),loaded=await readLedgerEdit(db,org,entry.id),newBody=body({amount:'150',remark:'Corrected receipt',evidenceType:loaded.evidenceType,evidenceNumber:loaded.evidenceNumber});
    const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...newBody,entryKind:'BANK',accountId:s.account.id}]};
    const request=await requestChangeApproval(db,org,actor,{menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:entry.id,revision:loaded.revision,payload,clientKey:randomUUID()});
    assert.equal((await db.bankLedgerEntry.findUnique({where:{id:entry.id}})).voidedAt,null);
@@ -93,7 +95,7 @@ test('real Prisma and PostgreSQL guards: required parties, inherited policies, s
    const expenseBody=body({direction:'OUT',amount:'120',counterparty:{kind:'PARTNER',id:wrongPayee.id},evidenceType:'EXPENSE',evidenceNumber:'',expenseRequestId:edited.id,expenseVersion:edited.version,expenseItems:[{itemId:edited.items[0].id,amount:'120'}]});
    const count=await db.bankLedgerEntry.count(),allocations=await db.bankLedgerEvidenceAllocation.count();
    for(const counterparty of [{kind:'PARTNER',id:wrongPayee.id},{kind:'EMPLOYEE',id:actor},{kind:'ACCOUNT',id:s.payee.id}])await assert.rejects(postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,{...expenseBody,clientKey:randomUUID(),counterparty},s.ledgerEvidence),/LEDGER_COUNTERPARTY_MISMATCH/);
-   const mixedKey=randomUUID();await assert.rejects(requestChangeApproval(db,org,actor,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:mixedKey,clientKey:randomUUID(),payload:{schemaVersion:2,documentVersion:1,evidenceFiles:[s.ledgerEvidence],accountingCodeVersion:1,clientKey:mixedKey,rows:[{...body(),entryKind:'BANK',accountId:s.account.id},{...expenseBody,entryKind:'BANK',accountId:s.account.id}]}}),/LEDGER_COUNTERPARTY_MISMATCH/);
+   const mixedKey=randomUUID();await assert.rejects(requestChangeApproval(db,org,actor,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:mixedKey,clientKey:randomUUID(),payload:{schemaVersion:2,documentVersion:1,evidenceFiles:[s.ledgerEvidence],accountingCodeVersion:1,clientKey:mixedKey,rows:[{...(await appLedgerRow(db,s,body())),entryKind:'BANK',accountId:s.account.id},{...expenseBody,entryKind:'BANK',accountId:s.account.id}]}}),/LEDGER_COUNTERPARTY_MISMATCH/);
    assert.equal(await db.bankLedgerEntry.count(),count,'failed mixed batch rolls back its valid first row');assert.equal(await db.bankLedgerEvidenceAllocation.count(),allocations);
    const payment=await postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,body({direction:'OUT',amount:'120',counterparty:null,evidenceType:'EXPENSE',evidenceNumber:'',expenseRequestId:edited.id,expenseVersion:edited.version,expenseItems:[{itemId:edited.items[0].id,amount:'120'}]}),s.ledgerEvidence);assert.equal(payment.counterpartyOrgId,s.vendor.id);
    await assert.rejects(postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,{...expenseBody,clientKey:payment.clientKey},s.ledgerEvidence),/CHANGE_RETRY_CONFLICT/);
@@ -112,6 +114,9 @@ test('new edit/deletion reasons are required in service and SQL; earlier blank r
  let seeded,legacy,legacyInput,legacyPolicy,entry;
  const f=await changeApprovalFixture({registration:true,beforeMigration:async(ctx,migration)=>{
   if(migration.version!=='20261113060000_change_request_reason_required')return;
+  // Current preview code reads this function; installing the real read helper
+  // does not apply the later approval exclusion guards to historical requests.
+  await ctx.pg.exec(readFileSync('backend/prisma/migrations/20261210040000_payroll_excluded_approvers/migration.sql','utf8').split('DO $guards$')[0]);
   const db=ctx.db,s=seeded=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior;
   // This fixture predates document evidence. An internal transfer needs no
   // external attachment and survives replaying later document migrations.

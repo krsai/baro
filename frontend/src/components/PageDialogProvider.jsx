@@ -17,6 +17,7 @@ const DISCARD_TEXT={
  en:{title:'Unsaved changes',cancel:'Continue editing',ok:'Discard changes',message:'You have unsaved changes. Discard these changes?'},
  vi:{title:'Thay đổi chưa lưu',cancel:'Tiếp tục chỉnh sửa',ok:'Bỏ thay đổi',message:'Bạn có thay đổi chưa lưu. Bỏ các thay đổi này?'},
 };
+export const getDiscardChangesMessage=languageCode=>(DISCARD_TEXT[languageCode]||DISCARD_TEXT.en).message;
 // Standalone/auth views without a workspace preserve the browser fallback.
 const fallback = {
   confirm: async message => window.confirm(message),

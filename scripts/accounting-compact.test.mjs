@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,10 +72,10 @@ test('editing one transaction can add a fee and independent bank row; approvals,
   const row=(amount)=>({entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount,remark:'Payment',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'Receipt',counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]});
   const payload=rows=>({documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows});
   const approve=async request=>{await decideChangeApproval(db,org,s.people.junior.id,request.id,{decision:'APPROVED'});return decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'});};
-  const create=payload([row('40')]);const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:create.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:create});
+  const create=payload([await appLedgerRow(db,s,row('40'))]);const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:create.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:create});
   const made=await approve(request),oldId=made.result.entryIds[0],source=await readLedgerEdit(db,org,oldId);
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'BNF'}});
-  const update=payload([row('35'),{...row('2'),evidenceType:'BANK_FEE',counterparty:null,evidenceNumber:''},row('3')]);
+  const update=payload([await appLedgerRow(db,s,row('35')),{...row('2'),evidenceType:'BANK_FEE',counterparty:null,evidenceNumber:''},await appLedgerRow(db,s,row('3'))]);
   const input={menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:oldId,revision:source.revision,clientKey:randomUUID(),selection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id},payload:update};
   const pending=await requestChangeApproval(db,org,s.people.junior.id,input);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:oldId}})).voidedAt,null);
   let done;for(const stage of pending.policy.resolvedStages)done=await decideChangeApproval(db,org,stage.employeeId,pending.id,{decision:'APPROVED'});
@@ -83,7 +84,7 @@ test('editing one transaction can add a fee and independent bank row; approvals,
   assert.equal(await db.bankLedgerEntry.count({where:{revisesEntryId:oldId}}),1);assert.equal(await db.bankLedgerEntry.count({where:{voidedAt:null}}),3);
   assert.equal((await readLedgerAccounts(db,org)).find(a=>a.id===s.account.id).currentBalance,'-40.00');
   await requestChangeApproval(db,org,s.people.junior.id,input);assert.equal(await db.bankLedgerEntry.count(),4);
-  const activeId=done.result.entryIds[0],active=await readLedgerEdit(db,org,activeId),invalid=payload([row('35'),row('3')]);
+  const activeId=done.result.entryIds[0],active=await readLedgerEdit(db,org,activeId),invalid=payload([await appLedgerRow(db,s,row('35')),await appLedgerRow(db,s,row('3'))]);
   const bad=await requestChangeApproval(db,org,s.people.junior.id,{...input,sourceId:activeId,revision:active.revision,clientKey:randomUUID(),payload:invalid});
   for(const stage of bad.policy.resolvedStages.slice(0,-1))await decideChangeApproval(db,org,stage.employeeId,bad.id,{decision:'APPROVED'});
   await db.transactionCode.update({where:{id:s.code.id},data:{isActive:false}});

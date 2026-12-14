@@ -42,7 +42,7 @@ try {
     await page.route('**/employee-grades?*',r=>r.fulfill({headers,json:[{grades}]}));
     await page.route('**/salary-system/revision?*',r=>r.fulfill({headers,json:{editRevision:'r1'}}));
     await page.route('**/salary-system?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);items.splice(0,items.length,...body.items);}return r.fulfill({headers,json:{items,rates,currencyCode:'VND',editRevision:'r1',versions:[]}});});
-    await page.goto(`http://127.0.0.1:${port}/salary-matrix-acceptance.html`);
+    await page.route('**/text-acronyms',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/salary-matrix-acceptance.html`);
     const matrix=page.locator('[data-salary-rate-matrix]');
     const base=matrix.locator('[data-salary-item="baseSalary"]');
     await base.waitFor();
@@ -116,7 +116,7 @@ try {
     for(const input of await dialog.getByRole('textbox').all())await input.fill('');
     const confirmName={ko:'확인',en:'Confirm',vi:'Xác nhận'}[lang];
     assert.equal(await dialog.getByRole('button',{name:confirmName,exact:true}).isDisabled(),true);
-    const renamedProduction={ko:'생산 실적 수당',en:'Renamed production',vi:'Phụ cấp năng suất'}[lang];
+    const renamedProduction={ko:'생산 실적 수당',en:'Renamed Production',vi:'Phụ Cấp Năng Suất'}[lang];
     await dialog.getByRole('textbox').nth({en:0,ko:1,vi:2}[lang]).fill(renamedProduction);
     await dialog.getByRole('button',{name:confirmName,exact:true}).click();
     assert.match(await production.innerText(),new RegExp(renamedProduction));

@@ -29,11 +29,12 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'en'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={navigateToPath:()=>{},showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}};export const useAppActions=()=>a;'}));
   await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export default function Notice({children,action}){return window.testReact.createElement('div',{role:'alert'},children,action);}"}));
-  await page.route('**/src/components/PageDialogProvider.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const usePageDialogs=()=>({confirm:async()=>true});'}));
+  await page.route('**/src/components/PageDialogProvider.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const getDiscardChangesMessage=()=>"Discard changes?";export const usePageDialogs=()=>({confirm:async()=>true});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},unit={id:1,...names('Each')};
   const option={id:'master',baseId:8,industryId:1,unitId:1,variantId:'variant-existing',variantRevision:1,data:{...names('Carton Box'),variantId:'variant-existing',variantRevision:1,itemOwnerOrgId:1,itemOwnerSnapshot:{id:1,name:'BARO'},itemAttributeSnapshot:{type:names('40x50x60')},unit}};
   let options=[option],fail=lang==='ko'&&width===1440;
-  await page.route('**/material-items/**',r=>{const req=r.request(),url=new URL(req.url());if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});assert.equal(url.searchParams.get('orgId'),'1');
+  await page.route('**/material-items/**',r=>{const req=r.request(),url=new URL(req.url());if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});assert.equal(url.searchParams.get('orgId'),'1',url.pathname+url.search);
+   if(url.pathname.endsWith('/catalogue'))return r.fulfill({headers,json:{codes:[{baseId:8,base:{id:8,code:'CTN',...names('Carton Box')},materialUnitId:1}],units:[unit]}});
    if(url.pathname.endsWith('/registration-preview'))return r.fulfill({headers,json:{policy:{revision:0},drafter:{id:1,name:'BARO',orgRole:'ADMIN'},complete:true,stages:[{key:'step1',employeeId:1,role:'ADMIN',gradeMatch:'ANY',candidates:[{id:1,name:'BARO',orgRole:'ADMIN'}]}]}});
    if(url.pathname.endsWith('/variants')&&req.method()==='GET')return r.fulfill({headers,json:[]});
    if(url.pathname.endsWith('/variant-options'))return r.fulfill({headers,json:{master:{id:'master',data:{unit}},fields:{type:'HIDDEN',color:'HIDDEN'},colors:[]}});
@@ -42,26 +43,26 @@ try{
   });
   await page.route('**/code-item-options?*',r=>r.fulfill({headers,json:{owners:[{id:1,code:'BARO',name:'BARO'}],types:[]}}));
   if(!paidOnly){
-  await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html`);
-  if(fail){await page.getByRole('alert').waitFor();fail=false;await page.getByRole('button',{name:t.retry,exact:true}).click();}
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html`);
+  if(fail){await page.getByRole('alert').waitFor();fail=false;await page.getByRole('alert').getByRole('button').first().click();}
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();
   await page.locator('output').filter({hasText:'variant-existing'}).waitFor();
   options=[];await page.getByRole('button',{name:'Reset picker'}).click();
   await page.getByRole('dialog').getByRole('button',{name:t.add,exact:true}).click();
-  const editor=page.getByRole('dialog');await editor.getByText(m.add,{exact:true}).waitFor();
+  const editor=page.locator('[data-material-item-form]');await editor.waitFor();
   const owner=editor.getByRole('textbox',{name:new RegExp(t.owner)});await owner.fill('BARO');await owner.press('Enter');
-  await editor.getByRole('button',{name:materialRegistrationText[lang].request,exact:true}).click();
-  await editor.waitFor({state:'hidden'});assert.equal(await page.locator('output').textContent(),'');assert.equal(writes.length,1);options=[option];
+  await editor.getByRole('button',{name:t.save,exact:true}).click();
+  await editor.waitFor({state:'hidden'});assert.equal(await page.locator('output').textContent(),'');assert.equal(writes.length,1);assert.equal(await page.getByRole('dialog').count(),1,'registering a material does not apply it to the document');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});options=[option];
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line`);
   const codeField=page.locator('[data-testid="expense-line"]').getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[lang].code,exact:true});await codeField.fill('CTNV');await codeField.press('Enter');
-  await page.locator('[data-lookup-dialog="true"]').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
-  await page.locator('[data-lookup-dialog="true"]').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));
+  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
+  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));
   }
   fail=false;
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line&legacy`);
-  const paidCode=page.locator('[data-testid="expense-line"] input').first();await paidCode.fill('CTNV');await paidCode.press('Enter');await page.locator('[data-lookup-dialog="true"]').waitFor();await page.keyboard.press('Escape');await page.locator('[data-lookup-dialog="true"]').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.expenseTestLine.transactionCodeId),1);
-  await page.reload();await paidCode.fill('CTNV');await paidCode.press('Enter');await page.locator('[data-lookup-dialog="true"]').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate]),['1','100','0']);
+  const paidCode=page.locator('[data-testid="expense-line"] input').first();await paidCode.fill('CTNV');await paidCode.press('Enter');await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.expenseTestLine.transactionCodeId),1);
+  await page.reload();await paidCode.fill('CTNV');await paidCode.press('Enter');await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate]),['1','100','0']);
   assert.equal(await page.locator('[data-testid="expense-line-links"]').count(),0);
   assert.equal(await page.evaluate(()=>window.expenseTestLine.details.evidenceFile),'proof.pdf');
   if(paidOnly){assert.deepEqual(errors,[]);await page.close();console.log('PASS paid correction preserves evidence without opening evidence dialog',lang,width);continue;}
@@ -71,7 +72,7 @@ try{
   await reply('**/bank-ledger/accounts?*',{accounts:[{id:'account',currencyCode:'USD'}]});await reply('**/bank-ledger/entries/source?*',source);await reply('**/bank-ledger/counterparties?*',[]);await reply('**/transaction-codes?*',[code]);await reply('**/app-settings?*',{defaultVatRate:'8'});await reply('**/approval-action-settings?*',{grades:[],settings:{rules:[]},drafter:{id:1,name:'Admin'}});
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?ledger`);
   const check=expensePaymentChecksText[lang];await page.getByRole('alert').filter({hasText:check.vat}).waitFor();await page.getByRole('alert').filter({hasText:check.difference}).waitFor();
-  const reason=page.getByRole('textbox',{name:new RegExp(check.reason.replace(/[()]/g,'\\$&'))});assert.equal(await reason.getAttribute('required'),'');
+  const reason=page.getByRole('textbox',{name:new RegExp(check.reason.replace(/[()]/g,'\\$&'),'i')});assert.equal(await reason.getAttribute('required'),'');
   await page.locator('form').evaluate(form=>form.requestSubmit());await page.getByRole('alert').filter({hasText:check.difference}).first().waitFor();
   await reason.fill('VAT difference pending supplier confirmation');assert.equal(await reason.inputValue(),'VAT difference pending supplier confirmation');
   const vat=page.getByRole('textbox',{name:ledgerEntryText[lang].vatRate,exact:true});assert.equal(await vat.getAttribute('readonly'),'');

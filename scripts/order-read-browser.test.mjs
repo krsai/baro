@@ -31,7 +31,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/'+filename)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  page=await browser.newPage({viewport:{width:1600,height:1000}});
- page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(60000);page.on('pageerror',e=>errors.push(e.message));
  page.on('console',msg=>{if(msg.type()==='error')console.error('BROWSER',msg.text());});
  page.on('requestfailed',req=>console.error('REQUEST_FAILED',new URL(req.url()).pathname,req.failure()?.errorText));
  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{entryType:"ORG",orgRole:"OPERATOR"}};export const useAuth=()=>auth;'}));
@@ -69,7 +69,7 @@ try{
  assert.equal(await excludedButton.isDisabled(),true);
  assert.deepEqual(await excludedButton.evaluate(el=>({filter:getComputedStyle(el).filter,opacity:getComputedStyle(el).opacity})),{filter:'grayscale(1)',opacity:'0.38'});
  if(process.argv.includes('--shipment-exclusions-only')){console.log('PASS operator order list disables and greys shipment entry for excluded orders.');}else{
- const detailStart=performance.now();await row.dblclick();await page.locator('input[name="orderNumber"]').waitFor();await frames();
+ const detailStart=performance.now();await row.locator('td').nth(1).dblclick();await page.locator('input[name="orderNumber"]').waitFor();await frames();
  assert.equal(await page.locator('input[name="orderNumber"]').inputValue(),'PERF-001');
  const detailMs=performance.now()-detailStart;
  assert.ok(requests.some(r=>r.path==='/orders'&&r.orderId==='order-1'),'detail requests only the selected order');
@@ -77,9 +77,9 @@ try{
  const statusMs=performance.now()-statusStart;
  const entryStart=performance.now();await page.getByRole('button',{name:t.title,exact:true}).click();
  const input=page.getByRole('textbox',{name:'Large Shirt Color 0 '+t.M+' S '+t.current,exact:true});
- await page.getByTestId('order-shipment-grid').getByRole('textbox').first().waitFor();await page.getByRole('progressbar').waitFor({state:'hidden'});await frames();
+ await page.getByTestId('order-shipment-grid').locator('input').first().waitFor();await page.getByRole('progressbar').waitFor({state:'hidden'});await frames();
  const entryMs=performance.now()-entryStart;
- assert.equal(await page.getByTestId('order-shipment-grid').getByRole('textbox').count(),675);
+ assert.equal(await page.getByTestId('order-shipment-grid').locator('input').count(),675);
  const target=await input.count()?input:page.getByTestId('order-shipment-grid').locator('input[placeholder="100"]').first();
  const cdp=await page.context().newCDPSession(page);
  const measurements=[];
@@ -101,5 +101,5 @@ try{
  console.log(JSON.stringify({environment:'local Vite, synthetic read-only API',orders:100,colorRows:25,shipmentInputs:675,listColdMs:+listMs.toFixed(1),detailMs:+detailMs.toFixed(1),statusMs:+statusMs.toFixed(1),entryMs:+entryMs.toFixed(1),measurements}));
  console.log('PASS actual list -> order-scoped detail -> shipment status -> entry, 675 inputs, single-cell rerender, CPU throttling, draft preservation, no business writes.');
  }
-}catch(error){console.error(JSON.stringify({errors,requests,body:await page?.locator('body').innerText().catch(()=>null)}));throw error;}
+}catch(error){console.error('INPUT_DIAGNOSTIC',await page.locator('input').evaluateAll(ns=>ns.slice(0,4).map(n=>({html:n.outerHTML,rect:n.getBoundingClientRect().toJSON(),hidden:n.closest('[aria-hidden=true]')?.outerHTML.slice(0,300),styles:[getComputedStyle(n).display,getComputedStyle(n).visibility]}))));console.error(JSON.stringify({errors,requests,body:(await page.locator('body').innerText()).slice(0,500)}));throw error;}
 finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

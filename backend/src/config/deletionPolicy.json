@@ -50,7 +50,7 @@
     "ExpenseEvidencePublicationEvent": "Immutable NAS publication receipts owned by the expense document",
     "InvoiceCashScheduleEvent": "Immutable settlement date history; detach only during authorized invoice deletion",
     "OpeningCashScheduleEvent": "Immutable opening AR/AP scheduled dates with real source and actor FKs; opening cash schedule guard",
-    "LocalAiRemark": "Retained original text and translations; tenant/approval FK restrictions and local AI history guard",
+    "LocalAiRemark": "Owned approval-source translations; retained original text, tenant FKs, immutable history and existing RecordUsage receipts",
     "FreightQuotation": "Retained originals and confirmed snapshots; quotation SQL guard",
     "FreightQuotationParty": "Retained real party FK history; quotation SQL guard",
     "FreightQuotationEvent": "Immutable quotation audit; quotation SQL guard",
@@ -67,7 +67,8 @@
     "BankLedgerEntry": "Approved void/replacement only, preserve original ledger",
     "ExpenseRequest": "Unused-only soft deletion plus existing approval guards",
     "ApprovalParticipationEvent": "Immutable employee approval participation audit; never deleted",
-    "PersonalDocumentDraft": "Private editor state; owner/company authorization, revisioned deletion tombstones and company/employee FK usage guards"
+    "PersonalDocumentDraft": "Private editor state; owner/company authorization, revisioned deletion tombstones and company/employee FK usage guards",
+    "ShippingChargeDraft": "Explicit unissued and financially unlinked draft deletion; company, actor and version SQL guards, immutable deletion audit and resurrection tombstone"
   },
   "derived": [
     "AtTrainingBucket",

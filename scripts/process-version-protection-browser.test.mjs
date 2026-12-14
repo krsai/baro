@@ -11,7 +11,7 @@ try{
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/process-protection-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
   browser=await chromium.launch({executablePath,headless:true});const page=await browser.newPage(),errors=[],writes=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:"ko"});'}));
+  await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:"ko"});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/styles/1/process-*',route=>{
     const request=route.request();if(request.method()==='OPTIONS')return route.fulfill({headers,status:204});
@@ -22,7 +22,7 @@ try{
       {assignmentPlanId:3,externalId:'C',orderNo:'O-C',assignmentQuantity:100,versionId:10,assignedAt:'2026-08-03'},
     ]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/process-protection-acceptance.html`);
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/process-protection-acceptance.html`);
   const row=name=>page.getByText(name,{exact:true}).locator('xpath=ancestor::*[@data-version-target][1]');
   await page.getByText('O-B',{exact:true}).waitFor();
   assert.equal(await row('O-B').getByText('Ver.10',{exact:true}).count(),1);

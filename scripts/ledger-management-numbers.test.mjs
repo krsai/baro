@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,18 +51,18 @@ test('real Prisma reads, number search and duplicate submission retain one ident
  const f=await changeApprovalFixture({registration:true});
  try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id;
-  const body={clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'folder/Receipt.pdf',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}};
+  const body=await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const entry=await postDocumentLedgerEntry(db,s,org,'junior@example.test',s.account.id,body);
   const identity=await db.bankLedgerDocument.findUnique({where:{id:entry.documentId}});
   assert.match(identity.managementNumber,/^TEST-BNK-\d{7}$/);
   const scalar=await db.bankLedgerEntry.findUnique({where:{id:entry.id}}),revision=ledgerEntryRevision(scalar);
   const edit=await readLedgerEdit(db,org,entry.id);
-  assert.equal(edit.managementNumber,identity.managementNumber);assert.equal(edit.evidenceFilename,s.ledgerEvidence.path.split('/').at(-1));
+  assert.equal(edit.managementNumber,identity.managementNumber);assert.equal(edit.evidenceFilename,'');
   assert.equal(edit.revision,ledgerEntryRevision({...scalar,documentEntries:[scalar]}));
   const retry=await postDocumentLedgerEntry(db,s,org,'junior@example.test',s.account.id,body);
   assert.equal(retry.id,entry.id);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(await db.bankLedgerManagementNumber.count(),0);
   const listing=await listLedgerActivity(db,org,{start:'2026-04-01',end:'2026-04-30',search:identity.managementNumber});
-  assert.equal(listing.rows.length,1);assert.equal(listing.rows[0].managementNumber,identity.managementNumber);assert.equal(listing.rows[0].evidenceFilename,s.ledgerEvidence.path.split('/').at(-1));
+  assert.equal(listing.rows.length,1);assert.equal(listing.rows[0].managementNumber,identity.managementNumber);assert.equal(listing.rows[0].evidenceFilename,'');
 
   assert.equal(ledgerEntryRevision(await db.bankLedgerEntry.findUnique({where:{id:entry.id}})),revision);
   assert.equal((await db.bankLedgerDocument.findUnique({where:{id:entry.documentId}})).managementNumber,identity.managementNumber);

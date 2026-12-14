@@ -231,13 +231,6 @@
     "policy": "unused-only"
   },
   {
-    "file": "backend/src/index.ts",
-    "target": "WorkRecord",
-    "kind": "prisma",
-    "signature": "de421b59e6721fb8e15c",
-    "policy": "unused-only"
-  },
-  {
     "file": "backend/src/org-memberships/orgMembership.routes.ts",
     "target": "Employee",
     "kind": "prisma",
@@ -320,6 +313,13 @@
     "kind": "prisma",
     "signature": "4fa599c31095b020c719",
     "policy": "owned-input"
+  },
+  {
+    "file": "backend/src/services/expenseMetadata.ts",
+    "target": "ExpenseUnit",
+    "kind": "prisma",
+    "signature": "4c5ce808fdb28bdb2968",
+    "policy": "unused-only"
   },
   {
     "file": "backend/src/services/expenseRequestEditor.ts",
@@ -463,6 +463,20 @@
   },
   {
     "file": "backend/src/services/shippingRequests.ts",
+    "target": "ShippingChargeDraft",
+    "kind": "sql",
+    "signature": "4e2342ca607da89f8431",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/shippingRequests.ts",
+    "target": "ShippingChargeSettlement",
+    "kind": "sql",
+    "signature": "4756a42253f171f63ca7",
+    "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/shippingRequests.ts",
     "target": "ShippingRequestEvent",
     "kind": "sql",
     "signature": "66adda8f85f29e5e5c62",
@@ -515,6 +529,13 @@
     "target": "WorkLog",
     "kind": "prisma",
     "signature": "7328a92a742070f82ee8",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/services/workRecordEditing.ts",
+    "target": "WorkRecord",
+    "kind": "prisma",
+    "signature": "1276aefb00c478ff22d8",
     "policy": "unused-only"
   },
   {

@@ -1,3 +1,4 @@
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -21,10 +22,15 @@ try{
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   console.log('Checking order payment account',lang,width);
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],saves=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>({activeOrgId:1,activeOrgType:'MANUFACTURER',isAuthenticated:true,accessProfile:{entryType:'ORG',orgId:1,orgType:'MANUFACTURER',orgRole:'ADMIN'}});"}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
-  await page.route('**/src/components/PageDialogProvider.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const usePageDialogs=()=>({confirm:async()=>true,prompt:async()=>"Reason"});'}));
+  await page.route('**/src/components/PageDialogProvider.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const getDiscardChangesMessage=()=>"Discard changes?";export const usePageDialogs=()=>({confirm:async()=>true,prompt:async()=>"Reason"});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+  await page.route('**/app-settings?*',route=>route.fulfill({headers,json:{defaultVatRate:'0'}}));
+  await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{grades:[]}}));
+  await page.route('**/change-approval-preview?*',r=>r.fulfill({headers,json:{complete:true,policy:{autoApproved:true},stages:[],drafter:{id:1,name:'Admin'}}}));
+  await page.route('**/change-approval-requests?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});return r.fulfill({headers,json:{id:'approval',status:'APPROVED',result:{id:'issued'}}});});
   await page.route('**/text-acronyms',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.route('**/invoices/**',route=>{const request=route.request(),url=new URL(request.url());if(request.method()==='OPTIONS')return route.fulfill({headers,status:204});
    if(url.pathname.includes('order-source'))return route.fulfill({headers,json:source});
@@ -41,7 +47,8 @@ try{
   const actions=summary.locator('[data-invoice-bank-actions]'),caption=await actions.locator(':scope > span').boundingBox(),button=await actions.getByRole('button').boundingBox(),header=await actions.boundingBox();assert.ok(Math.abs(button.x+button.width-header.x-header.width)<2);assert.ok(Math.abs(caption.y+caption.height/2-button.y-button.height/2)<2);
   await actions.getByRole('button').click();await dialog.waitFor();await dialog.getByRole('row').filter({hasText:'EXTRA-003'}).getByRole('checkbox').uncheck();await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await cards.count(),3);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  await page.getByRole('button',{name:name(invoiceUi[lang].issue)}).click();await page.waitForFunction(()=>window.issued===true);
+  const schedule=page.locator('[data-invoice-form-header="editing"] [data-entry-field="date"]').last();await schedule.getByRole('button').click();await page.getByRole('dialog').getByRole('gridcell',{name:'20',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:name(invoiceUi[lang].issue)}).click();const approval=page.getByRole('dialog');await approval.getByRole('button',{name:changeApprovalText[lang].request,exact:true}).click();await approval.waitFor({state:'hidden'});await page.waitForFunction(()=>window.issued===true);
   assert.equal(saves[0].fields.bankAccounts.length,3);assert.equal(saves[0].fields.bankAccounts[0].snapshot.bankName,'Selected Bank');assert.deepEqual(saves[0].fields.bankAccounts.map(row=>row.id),['chosen','extra3','extra4']);assert.equal(saves[0].fields.bankAccountId,'chosen');assert.equal(saves[0].fields.bankAccountSnapshot.swiftCode,'ASCBVNVX');assert.match(saves[0].fields.bank,/CHOSEN-002/);assert.doesNotMatch(saves[0].fields.bank,/DEFAULT-001/);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Order invoices: ko/en/vi desktop/mobile explicit bank selection, cancel preservation, labelled SWIFT details and issued payload passed.');

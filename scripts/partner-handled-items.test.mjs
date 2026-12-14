@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {currentExpenseInput,postDocumentLedgerEntry,readyEvidence} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,8 +38,8 @@ test('toggle and local item policy round trip, update existing expense/ledger al
  const variant=await db.settingTransactionCodeDefault.create({data:{baseId:second.id,serviceTypeId:industryId,taxTreatmentId:s.code.taxTreatmentId,code:'MBTE',nameEn:'Mobilon',nameKo:'Mobilon',nameVi:'Mobilon'}});
  const code=await db.transactionCode.create({data:{ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:second.id,systemDefaultId:variant.id,taxTreatmentId:s.code.taxTreatmentId,code:'MBTE',nameEn:'Mobilon',nameKo:'Mobilon',nameVi:'Mobilon'}});
  const input=()=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-17',remark:'Handled item alert review',clientKey:crypto.randomUUID(),items:[{transactionCodeId:code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'DOC',evidenceFile:'proof.pdf'}}]});
- await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,input())));
- await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:crypto.randomUUID(),transactionDate:'2026-11-17',direction:'OUT',amount:'10',remark:'Handled item payment review',accountingCodeId:code.id,evidenceType:'FILE',evidenceNumber:'DOC',counterparty:{kind:'PARTNER',id:s.vendor.id}});
+ const fixtureExpense=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,input())));
+ await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,await appLedgerRow(db,s,{clientKey:crypto.randomUUID(),transactionDate:'2026-11-17',direction:'OUT',amount:'10',remark:'Handled item payment review',accountingCodeId:code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},{expense:fixtureExpense}));
  const alerts=()=>accountingAlertCandidates(db,org,{expense:true,ledger:true,invoice:false});assert.equal((await alerts()).length,0);
  const beforeCosts=await db.partnerTransactionCost.findMany(),beforeLedger=await db.bankLedgerEntry.findMany();
  const routes=new Map(),app={get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)};

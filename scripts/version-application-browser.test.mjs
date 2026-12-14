@@ -17,13 +17,13 @@ try {
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/version-application-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
   browser=await chromium.launch({executablePath,headless:true});const page=await browser.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${port}/version-application-acceptance.html`);
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/version-application-acceptance.html`);
   const input=page.locator('input[type="month"]');
   await input.waitFor();assert.equal(await input.inputValue(),'2026-10');
   await page.getByRole('button',{name:'Next month',exact:true}).click();assert.equal(await input.inputValue(),'2026-11');
   await input.fill('2027-03');await input.blur();assert.match(await page.locator('main').innerText(),/Applies from 2027-03 onward/);
   await page.getByRole('button',{name:'This month',exact:true}).click();assert.equal(await input.inputValue(),'2026-10');
-  assert.match(await page.locator('main').innerText(),/without selecting existing work/);
-  assert.deepEqual(errors,[]);
+  assert.match(await page.locator('main').innerText(),/New work from now on/);
+  assert.equal(await page.getByText('Ver.11',{exact:true}).count(),1);assert.deepEqual(errors,[]);
   console.log('Shared version UI passed: default, next month, custom future start, and future-work explanation.');
 } finally {await browser?.close();vite.kill();unlinkSync(fixture);}

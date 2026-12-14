@@ -6,8 +6,8 @@ import {chromium} from 'playwright-core';
 const executablePath=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/chromium'].find(existsSync);assert.ok(executablePath);
 const fixture=path.resolve('frontend/version-lifecycle-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module">
-import React from 'react';import{createRoot}from'react-dom/client';import Page from'/src/pages/App/style/styleDetail/ProcessVersionManager.jsx';
-window.notifications=[];const notify=(message,level)=>window.notifications.push({message,level});function App(){const[id,setId]=React.useState(1);window.changeStyle=setId;return React.createElement(Page,{open:true,styleId:id,orgId:1,onClose:()=>{},notify});}createRoot(document.getElementById('root')).render(React.createElement(App));
+import React from 'react';import{createRoot}from'react-dom/client';import {AppProvider}from'/src/context/AppContext';import Page from'/src/pages/App/style/styleDetail/ProcessVersionManager.jsx';
+window.notifications=[];const notify=(message,level)=>window.notifications.push({message,level});function App(){const[id,setId]=React.useState(1);window.changeStyle=setId;return React.createElement(Page,{open:true,styleId:id,orgId:1,onClose:()=>{},notify});}createRoot(document.getElementById('root')).render(React.createElement(AppProvider,null,React.createElement(App)));
 </script></body></html>`);
 const port=43241,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
@@ -15,7 +15,7 @@ try{
  browser=await chromium.launch({executablePath,headless:true});
  for(const [lang,confirm,save] of [['ko','현재 공정 확정','저장'],['en','Confirm current processes','Save'],['vi','Xác nhận công đoạn hiện tại','Lưu']]){
   const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'${lang}'});`}));
   let state={versions:[],assignments:[],hasUnconfirmedChanges:true},attempts=0,rangeWrites=0,releaseOld,oldSeen;
   const seen=new Promise(resolve=>oldSeen=resolve),gate=new Promise(resolve=>releaseOld=resolve);
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
@@ -32,8 +32,8 @@ try{
    }
    return r.fulfill({headers,json:state});
   });
-  await page.goto(`http://127.0.0.1:${port}/version-lifecycle-acceptance.html`);
-  await page.getByRole('button',{name:confirm,exact:true}).waitFor();
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/version-lifecycle-acceptance.html`);
+  await page.getByRole('button',{name:confirm,exact:true}).waitFor().catch(async error=>{console.error('DIAGNOSTIC',JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,2400)}));throw error;});
   assert.equal(await page.locator('[data-version-target]').count(),0);assert.equal(await page.getByRole('button',{name:save,exact:true}).isDisabled(),true);
   await page.getByRole('button',{name:confirm,exact:true}).click();await page.waitForFunction(()=>window.notifications.some(row=>row.level==='error'));
   await page.getByRole('button',{name:confirm,exact:true}).click();await page.locator('[data-version-id="1"]').waitFor();

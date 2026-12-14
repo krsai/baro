@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import {seedExpenseVariant} from './helpers/expense-variant-fixture.mjs';
@@ -69,7 +70,7 @@ test('registered material identity and snapshots flow to expenses and direct ban
   const s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   s.company=await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
   const legacy=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'1',vatRate:'0',details:{evidenceFile:'legacy.pdf'}}]})));
-  const legacyBankBody={clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'1',purpose:'Legacy',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'legacy.pdf',counterparty:{kind:'PARTNER',id:s.vendor.id}};
+  const legacyBankBody=await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'1',purpose:'Legacy',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const legacyBank=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,legacyBankBody);
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.upsert({where:{baseId_systemIndustryId:{baseId:base.id,systemIndustryId:base.serviceTypeId}},create:{baseId:base.id,systemIndustryId:base.serviceTypeId},update:{}});
@@ -120,8 +121,8 @@ test('registered material identity and snapshots flow to expenses and direct ban
   const cost=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:doc.id}});
   assert.equal(cost.materialItemId,item.id);assert.equal(cost.unitId,unit.id);assert.equal(cost.itemOwnerOrgId,org);assert.equal(cost.details.height,undefined);assert.equal(cost.materialItemSnapshot.nameEn,base.nameEn);
   const form=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));assert.equal(form.items[0].materialItemId,item.id);assert.deepEqual(form.items[0].materialItemSnapshot,cost.materialItemSnapshot);
-  const bank={clientKey:randomUUID(),transactionDate:'2026-11-19',direction:'OUT',amount:'10',purpose:'Material purchase',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'receipt.pdf',counterparty:{kind:'PARTNER',id:s.vendor.id},...expenseSelection};
-  const entry=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,bank);assert.equal(entry.materialItemId,item.id);assert.equal(entry.materialItemSnapshot.variantId,expenseSelection.materialVariantId);assert.equal(cost.materialItemSnapshot.variantId,expenseSelection.materialVariantId);
+  const bank=await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-11-19',direction:'OUT',amount:'10',purpose:'Material purchase',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},...expenseSelection});
+  const entry=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,bank);assert.equal(entry.materialItemId,null);const allocation=await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:entry.id}});assert.equal(allocation.expenseItemId,bank.expenseItems[0].itemId);const sourceCost=await db.partnerTransactionCost.findUnique({where:{id:allocation.expenseItemId}});assert.equal(sourceCost.materialItemId,item.id);assert.equal(sourceCost.materialItemSnapshot.variantId,expenseSelection.materialVariantId);assert.equal(cost.materialItemSnapshot.variantId,expenseSelection.materialVariantId);
   assert.equal((await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,bank)).id,entry.id);
   await assert.rejects(db.$transaction(tx=>prepareMaterialSelection(tx,s.other.id,{...s.code,base:{materialSettings:{enabled:true}}},{materialItemId:item.id})),/INVALID_MATERIAL_ITEM/);
   await assert.rejects(db.materialItem.update({where:{id:item.id},data:{data:{nameEn:'FORGED'}}}),/immutable/);

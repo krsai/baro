@@ -29,8 +29,8 @@ export async function changeApprovalFixture({registration=false,beforeMigration}
   return f;
  }catch(e){await f.close();throw e;}
 }
-export async function seedChangeApproval(db){
- const company=await db.organization.create({data:{name:'Service company',code:'TEST',type:'SERVICE',country:'VN'}});
+export async function seedChangeApproval(db,{companyType='SERVICE'}={}){
+ const company=await db.organization.create({data:{name:'Service company',code:'TEST',type:companyType,country:'VN'}});
  const other=await db.organization.create({data:{name:'Other company',code:'OTHR',type:'SERVICE',country:'VN'}});
  const set=await db.employeeGradeSet.create({data:{orgId:company.id,code:'TEST',name:'Grades'}}),people={};
  for(const [key,role,code] of [['junior','ACCOUNTANT','CL1'],['senior','ACCOUNTANT','CL2'],['lead','ACCOUNTANT','CL3'],['admin','ADMIN','ADMIN']]){
