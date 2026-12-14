@@ -31,8 +31,8 @@ export default function AccountingAlertSource({row,orgId,languageCode}){
  if(data?.kind==='expense'){
   const source=data.value,document=source.document||{},costs=source.costs||document.items||[];
   const totals=expenseCurrencyTotals(costs).map(total=>({...total,...Object.fromEntries(['subtotal','vatAmount'].map(field=>[field,expenseCurrencyTotals(costs.map(cost=>({...cost,amount:cost[field]}))).find(item=>item.currency===total.currency)?.amount||'0']))}));
-  content=<ExpenseApprovalSource source={{...source,document:{...document,currencyTotals:document.currencyTotals||totals}}} orgId={orgId} languageCode={languageCode}/>;
- }else if(data?.kind==='ledger')content=<LedgerApprovalSource source={{entry:{...data.value,documentEntries:data.value.documentRows}}} orgId={orgId} languageCode={languageCode}/>;
+  content=<ExpenseApprovalSource source={{...source,document:{...document,currencyTotals:document.currencyTotals||totals}}} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
+ }else if(data?.kind==='ledger')content=<LedgerApprovalSource source={{entry:{...data.value,documentEntries:data.value.documentRows}}} reviewItemId={row.sourceId} orgId={orgId} languageCode={languageCode}/>;
  else if(data)content=<InvoiceIssuedForm invoice={data.value} languageCode={languageCode}/>;
  return <ApprovalDocumentPreview languageCode={languageCode}>{error?<Alert severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>:data?content:<CircularProgress size={24}/>}</ApprovalDocumentPreview>;
 }

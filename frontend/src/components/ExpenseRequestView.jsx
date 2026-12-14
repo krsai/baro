@@ -16,6 +16,7 @@ import {Box,Divider,Stack,Table,TableBody,TableCell,TableContainer,TableHead,Tab
 import { EXPENSE_REQUEST_TEXT } from '../constants/expenseRequest';
 import { TRANSACTION_TEXT, serviceName } from './OutsourcingServiceDialog';
 import { formatCurrency } from '../utils/currencyFormat';
+import { formatNumberWithCommas } from '../utils/numberFormat';
 
 export const expenseRequestNumber = document => document?.managementNumber || `EXP-${String(document?.id ?? document).padStart(6, '0')}`;
 export function ExpenseRequestContent({approvalReview=false,hideRemark=false, document, languageCode, orgId }) {
@@ -40,7 +41,7 @@ export function ExpenseRequestContent({approvalReview=false,hideRemark=false, do
             {Object.entries(item.details || {}).filter(([key,value]) => value&&key!=='evidenceFile'&&(key!=='reference'||!item.details?.evidenceFile)).map(([key,value]) => <Typography key={key} display="block" variant="caption" color="text.secondary">{key==='evidenceFile'?(ledgerEvidenceText[languageCode]||ledgerEvidenceText.en).reference:key==='reference'&&!item.outsourcedWorkRecordId?(ledgerEvidenceText[languageCode]||ledgerEvidenceText.en).supplierReference:common[key] || key}: {key==='evidenceFile'?evidenceReference(value):value}</Typography>)}
             {!(document.paymentSchedule||[]).some(row=>row.expenseItemId===item.id)&&<Typography variant="caption">{(expensePaymentText[languageCode]||expensePaymentText.en).mode}: {(expensePaymentText[languageCode]||expensePaymentText.en).single}</Typography>}
             <ExpensePaymentScheduleView rows={(document.paymentSchedule||[]).filter(row=>row.expenseItemId===item.id)} languageCode={languageCode}/>
-          </TableCell><TableCell>{item.currency || document.currency}</TableCell><TableCell align="right">{String(item.quantity)}{item.unit?' '+serviceName(item.unit,languageCode):''}</TableCell><TableCell align="right">{unitPrice(item.unitPrice)}</TableCell><TableCell align="right">{money(item.subtotal,item.currency || document.currency)}</TableCell><TableCell align="right">{money(item.vatAmount,item.currency || document.currency)} ({String(item.vatRate)}%)</TableCell><TableCell align="right" sx={{ fontWeight: 700 }}>{money(item.amount,item.currency || document.currency)}</TableCell>
+          </TableCell><TableCell>{item.currency || document.currency}</TableCell><TableCell align="right">{formatNumberWithCommas(item.quantity,{maximumFractionDigits:20})}{item.unit?' '+serviceName(item.unit,languageCode):''}</TableCell><TableCell align="right">{unitPrice(item.unitPrice)}</TableCell><TableCell align="right">{money(item.subtotal,item.currency || document.currency)}</TableCell><TableCell align="right">{money(item.vatAmount,item.currency || document.currency)} ({String(item.vatRate)}%)</TableCell><TableCell align="right" sx={{ fontWeight: 700 }}>{money(item.amount,item.currency || document.currency)}</TableCell>
         </TableRow>)}</TableBody></Table></TableContainer>
       <DocumentEntrySummary totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'subtotal',label:labels.subtotal,value:money(total.subtotal,total.currency)},{key:'vat',label:labels.tax,value:money(total.vatAmount,total.currency)}]} totalLabel={labels.total} total={money(total.amount,total.currency)}/>)}/>
     </Stack>;

@@ -11,16 +11,17 @@ import {accountingCompactText} from '../constants/accountingCompact';
 import {TRANSACTION_TEXT,serviceName} from './OutsourcingServiceDialog';
 import {expenseLineDescription} from '../utils/expenseCodePresentation.mjs';
 import {formatCurrency} from '../utils/currencyFormat';
+import {formatNumberWithCommas} from '../utils/numberFormat';
 
 // Saved values only; no option fetching, validation or default-value effects.
-export default function ExpenseSourceLine({line,index,labels,languageCode}){
+export default function ExpenseSourceLine({line,index,labels,languageCode,review=false}){
  const [open,setOpen]=useState(false),t=accountingCompactText[languageCode]||accountingCompactText.en,p=expensePaymentText[languageCode]||expensePaymentText.en,c=TRANSACTION_TEXT[languageCode]||TRANSACTION_TEXT.en;
  const mt=materialItemText[languageCode]||materialItemText.en;
  const currency=line.currency,money=value=>value==null?'—':formatCurrency(value,{currencyCode:currency,languageCode});
  const cells=[[labels.code,line.transactionCode?.code],[labels.description,line.description||expenseLineDescription(line,languageCode)],[labels.currency,currency],[labels.quantity,line.quantity],[labels.unit,line.details?.quantityUnit||(line.unit?serviceName(line.unit,languageCode):null)],[labels.price,line.unitPrice],[labels.vat,line.vatRate]];
  const refs=[line.workOrder?.orderNumber,...(line.referenceLinks||[]).map(row=>row.workOrder?.orderNumber),line.style?.name,...(line.referenceLinks||[]).map(row=>row.style?.name),line.styleProcess?.processName,...(line.processLinks||[]).map(row=>row.styleProcess?.processName)].filter(Boolean);
- return <><TableRow data-testid="expense-line" data-expense-source-line={line.id||line.itemId||index}>
-  <TableCell>{index+1}</TableCell>{cells.map(([label,value],i)=><TableCell key={i}><ReadOnlyField hideLabel multiline={i===1} label={label} value={value==null?'':String(value)}/></TableCell>)}
+ return <><TableRow data-testid="expense-line" data-expense-source-line={line.id||line.itemId||index} data-review-highlight={review||undefined} sx={review?{'& > td':{bgcolor:'warning.light'},outline:'2px solid',outlineColor:'warning.main',outlineOffset:-2}:undefined}>
+  <TableCell>{index+1}</TableCell>{cells.map(([label,value],i)=>{const numeric=[3,5,6].includes(i);return <TableCell key={i} align={numeric?'right':undefined}><ReadOnlyField hideLabel multiline={i===1} label={label} value={numeric?formatNumberWithCommas(value,{maximumFractionDigits:20,fallback:'—'}):value==null?'':String(value)} sx={numeric?{'& input':{textAlign:'right',fontVariantNumeric:'tabular-nums'}}:undefined}/></TableCell>;})}
   {['subtotal','vatAmount','amount'].map(field=><TableCell key={field} align="right" sx={{whiteSpace:'nowrap',fontWeight:field==='amount'?700:undefined}}>{money(line[field])}</TableCell>)}
   <TableCell><Button size="small" onClick={()=>setOpen(true)}>{line.paymentSchedule?.length?p.split:p.single}</Button></TableCell>
   <TableCell><Button size="small" onClick={()=>setOpen(true)}>{t.itemDetails}</Button></TableCell><TableActionsCell showOpen={false}/>

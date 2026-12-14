@@ -15,7 +15,7 @@ import DeleteActionButton from './DeleteActionButton';
 import {documentEvidenceText,normalizeEvidencePath} from '../utils/documentEvidence.mjs';
 
 export default function DocumentEvidenceFiles({value=[],previous=[],onChange,disabled=false,languageCode,managementNumber,orgId,purpose,onBusyChange,attachmentOnly=false,title,renderHeader,onOpenAppEvidence,registered=false,reviewAction,deferUpload=false,documentKey}){
- const expensePopover=purpose==='EXPENSE'&&Boolean(renderHeader);
+ const expensePopover=!onChange||purpose==='EXPENSE'&&Boolean(renderHeader);
  const [detailsFile,setDetailsFile]=useState(null);
  const directInput=purpose!=='BANK_LEDGER';
  const t=documentEvidenceText[languageCode]||documentEvidenceText.en;
@@ -79,7 +79,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
    <Stack direction="row" alignItems="center" spacing={1} sx={{minWidth:0}}>
     <DescriptionOutlined fontSize="small" sx={{color:'text.secondary',flexShrink:0}}/>
     <Box sx={{minWidth:0,flex:1,display:"flex",alignItems:"center",gap:.75}}>{nasEvidence(item)&&!item.pendingFile?<Tooltip title={evidenceFileName(item)}><Button size="small" onClick={()=>preview(item)} disabled={busy||!orgId} aria-label={`${a.openFile}: ${evidenceFileName(item)}`} sx={{p:0,minWidth:0,maxWidth:"100%",justifyContent:"flex-start",fontWeight:400}}><Typography variant="body2" noWrap sx={{textDecoration:isRemoved?'line-through':undefined}}>{evidenceFileName(item)}</Typography></Button></Tooltip>:<Typography variant="body2" noWrap title={nasEvidence(item)?evidenceFileName(item):normalizeEvidencePath(item.path)} sx={{userSelect:'text',textDecoration:isRemoved?'line-through':undefined}}>{nasEvidence(item)?evidenceFileName(item):normalizeEvidencePath(item.path)}</Typography>}{(item.pendingFile||!nasEvidence(item))&&<Typography component="span" variant="caption" color="text.secondary" sx={{flexShrink:0}}>{item.pendingFile?a.pendingSave:t.legacyReadOnly}</Typography>}</Box>
-    {nasEvidence(item)&&!item.pendingFile&&<Tooltip title={a.download}><span><IconButton size="small" aria-label={a.download} disabled={busy||!orgId} onClick={()=>download(item)}><DownloadOutlined fontSize="small"/></IconButton></span></Tooltip>}{!item.pendingFile&&(item.sourceId||(nasEvidence(item)&&onChange))&&<Tooltip title={a.details}><span><IconButton size="small" aria-label={a.details} aria-expanded={detailsFile===item.path} disabled={busy||splitBusy||Boolean(pending)} onClick={()=>setDetailsFile(current=>current===item.path?null:item.path)}><InfoOutlined fontSize="small"/></IconButton></span></Tooltip>}
+    {nasEvidence(item)&&!item.pendingFile&&<Tooltip title={a.download}><span><IconButton size="small" aria-label={a.download} disabled={busy||!orgId} onClick={()=>download(item)}><DownloadOutlined fontSize="small"/></IconButton></span></Tooltip>}{!item.pendingFile&&(item.sourceId||nasEvidence(item))&&<Tooltip title={a.details}><span><IconButton size="small" aria-label={a.details} aria-expanded={detailsFile===item.path} disabled={busy||splitBusy||Boolean(pending)} onClick={()=>setDetailsFile(current=>current===item.path?null:item.path)}><InfoOutlined fontSize="small"/></IconButton></span></Tooltip>}
     {onChange&&(isRemoved?<Tooltip title={a.restore}><span><IconButton data-evidence-file-action size="small" aria-label={a.restore} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onClick={event=>restoreFile(event,item)}><UndoOutlined fontSize="small"/></IconButton></span></Tooltip>:<DeleteActionButton data-evidence-file-action aria-label={t.remove} title={t.remove} disabled={disabled||busy||splitBusy||Boolean(pending)} onClick={event=>changeFiles(event,value.filter((_,i)=>i!==index),rowIndex)}/>)}
    </Stack>
    <Collapse in={detailsFile===item.path} unmountOnExit><Stack spacing={1} sx={{pl:3.5,pt:.5}}>
@@ -87,7 +87,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
    </Stack></Collapse>
   </Stack>;})}
  </Stack>;
- const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{onChange&&<>
+ const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange||expensePopover?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{expensePopover&&!onChange&&<EvidenceInputAction scope={scope} languageCode={languageCode} content={expenseList} registered={value.length>0} buttonLabel={`${title||t.title} (${value.length})`}/>}{onChange&&<>
    {orgId&&purpose&&<><input ref={input} type="file" multiple={deferUpload} accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction closeDisabled={splitBusy||Boolean(pending)} content={expensePopover?expenseList:undefined} buttonLabel={expensePopover&&displayedFiles.length?`${t.title} (${displayedFiles.length})`:undefined} scope={scope} languageCode={languageCode} registered={registered||(expensePopover?displayedFiles.length:value.length)>0} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={purpose==='BANK_LEDGER'?onOpenAppEvidence:undefined} onFile={directInput?()=>{fileSelectionScope.current=live.current;input.current.click();}:undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
     {!expensePopover&&storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
   </>}</Stack>;
@@ -103,5 +103,5 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
   </Box>)}
 
  </Stack>;
- return <>{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{!expensePopover&&(!renderHeader||value.some(item=>nasEvidence(item)||item.sourceId)||error)&&evidenceContent}</>;
+ return <>{!renderHeader&&expensePopover&&actions}{renderHeader?.((onChange&&orgId&&purpose||value.length)?actions:null)}{!expensePopover&&(!renderHeader||value.some(item=>nasEvidence(item)||item.sourceId)||error)&&evidenceContent}</>;
 }

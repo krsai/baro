@@ -9,7 +9,7 @@ export default React.forwardRef(function ExpenseEntryTable({labels,languageCode,
  const t=accountingCompactText[languageCode]||accountingCompactText.en;
  return <DocumentEntryTable {...props} ref={ref} sx={{minWidth:1784}}>
   <colgroup>{[56,128,220,104,84,116,152,88,136,128,144,132,88,100].map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
-  <TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.unit,labels.price,labels.vat,labels.subtotal,labels.tax,labels.total,t.payment,t.itemDetails,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index} align={index>=8&&index<=10?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>
+  <TableHead><TableRow>{['#',labels.code,labels.description,labels.currency,labels.quantity,labels.unit,labels.price,labels.vat,labels.subtotal,labels.tax,labels.total,t.payment,t.itemDetails,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index} align={[4,6,7,8,9,10].includes(index)?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>
   {children}
  </DocumentEntryTable>;
 });
