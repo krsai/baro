@@ -26,7 +26,7 @@ test('presets and EXPRESS/ROAD jobs enforce English without rewriting history or
    assert.equal((await db.freightJob.findUnique({where:{id:job.id}})).version,job.version);
   }
   const routes=new Map();registerJobRoutes({get(){},put(){},delete(){},post:(p,h)=>routes.set(p,h)},db,async()=>({orgId,actorId}));
-  let result;await routes.get('/freight/transport-jobs')({params:{},body:{clientKey:randomUUID(),mode:'AIR',service:'EXPRESS',customerId:null,data:{generalCustomer:true,actualRequesterName:'KIM',actualRequesterPhone:'00123',customerRole:null,shipperParty:{name:'SENDER'},consigneeParty:{name:'RECEIVER'},notifySameAsConsignee:true,workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},transportService:'EXPRESS',routeLocations:{ORIGIN_DOOR:'PICKUP',DESTINATION_DOOR:'DELIVERY'},cargo:'Goods'}}},{json:value=>{result=value;}});
+  let result;await routes.get('/freight/transport-jobs')({params:{},body:{clientKey:randomUUID(),mode:'AIR',service:'EXPRESS',customerId:null,data:{incoterms:'FCA',generalCustomer:true,actualRequesterName:'KIM',actualRequesterPhone:'00123',customerRole:null,shipperParty:{name:'SENDER'},consigneeParty:{name:'RECEIVER'},notifySameAsConsignee:true,workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},transportService:'EXPRESS',routeLocations:{ORIGIN_DOOR:'PICKUP',DESTINATION_DOOR:'DELIVERY'},cargo:'Goods'}}},{json:value=>{result=value;}});
   assert.equal(result.data.customerRole,undefined);assert.equal(result.data.shipperParty.name,'SENDER');assert.equal(result.data.notifyParty.name,'RECEIVER');assert.equal(result.orgId,orgId);
  }finally{await f.close();}
 });

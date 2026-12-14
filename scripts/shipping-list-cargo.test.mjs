@@ -32,7 +32,7 @@ test('truck operational save preserves source, enforces mode and revision and re
  const f=await changeApprovalFixture();try{
   const {saveFreight}=require('../backend/dist/services/freightOperations'),{saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{cargo:'Original Cargo'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA',cargo:'Original Cargo'}});
   const request={version:job.version,requestId:randomUUID(),fields:{trucks:[{tonnage:'10',count:'5'},{tonnage:'5',count:'2'}]}};
   const saved=await saveJobOperationDetails(db,org,actor,job.id,request);
   assert.deepEqual(saved.data.workDetails.trucks,request.fields.trucks);assert.equal(shippingListCargo(saved),'5x10ton 외 2대');assert.equal(saved.data.cargo,job.data.cargo);assert.deepEqual(saved.requestSnapshot,job.requestSnapshot);

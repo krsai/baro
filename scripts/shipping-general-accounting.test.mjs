@@ -1,4 +1,4 @@
-import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
+import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +13,7 @@ const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 const {ledgerCounterpartyOptions}=require('../backend/dist/services/ledgerCounterparty');
 const {registerExpensePayeeRoutes}=require('../backend/dist/services/expensePayee');
+const {postLedgerEntry}=require('../backend/dist/services/bankLedger');
 
 test('EXP variants exempt only a verified general-customer FK from industry alerts; direction and other codes remain checked',()=>{
  const party={id:7,name:'특송 일반 고객',code:'EXGC',isShippingGeneralCustomer:true,classification:{industryIds:[9]}};
@@ -51,17 +52,25 @@ test('real scoped general customer uses EXP in expenses and cash without false i
   await db.organizationBankAccount.create({data:{orgId:org,entityId:id,currencyId:s.currency.id,bankName:'Test',accountNumber:'GENERAL',accountHolder:'General',createdByEmployeeId:actor,updatedByEmployeeId:actor}});
   const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:id,requestDate:'2026-11-16',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'EXP',evidenceFile:'receipt.pdf'}}]})),{timeout:30000});
   assert.ok(expense.id);
-  const body={clientKey:randomUUID(),transactionDate:'2026-11-16',direction:'IN',amount:'10',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'EXP-RECEIPT',counterparty:{kind:'PARTNER',id}};
-  const paid=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,body);
-  const ordinary=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...body,clientKey:randomUUID(),counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const actualExpense=await db.expenseRequest.findUnique({where:{id:expense.id},include:{items:true}});
+  const ordinaryExpense=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-16',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'Ordinary EXP'}}]})),{timeout:30000});
+  const ordinarySource=await db.expenseRequest.findUnique({where:{id:ordinaryExpense.id},include:{items:true}});
+  // Current entries use actual approved expense evidence. Direction anomalies
+  // in historical rows remain covered for every EXP variant above.
+  const body={clientKey:randomUUID(),transactionDate:'2026-11-16',direction:'OUT',amount:'10',purpose:'EXP expense payment',remark:'EXP expense payment',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseItems:actualExpense.items.map(item=>({itemId:item.id,amount:String(item.amount)})),counterparty:{kind:'PARTNER',id}};
+  const paid=await postDocumentLedgerEntry(db,org,'admin@example.test',s.account.id,body);
+  const ordinary=await postDocumentLedgerEntry(db,org,'admin@example.test',s.account.id,{...body,clientKey:randomUUID(),expenseItems:ordinarySource.items.map(item=>({itemId:item.id,amount:String(item.amount)})),counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  assert.ok(await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:paid.id,expenseItemId:actualExpense.items[0].id}}),'cash retains its actual expense evidence FK');
   const alerts=await accountingAlertCandidates(db,org,{ledger:true,expense:true,invoice:true});
-  assert.ok(alerts.some(row=>row.sourceId===paid.id&&row.kind==='DIRECTION'));
-  assert.ok(!alerts.some(row=>row.sourceId===paid.id&&row.kind==='PARTNER_INDUSTRY'));
-  assert.ok(!alerts.some(row=>row.sourceKind==='EXPENSE'&&row.kind==='PARTNER_INDUSTRY'));
-  assert.ok(alerts.some(row=>row.sourceId===ordinary.id&&row.kind==='PARTNER_INDUSTRY'));
+  assert.ok(!alerts.some(row=>row.sourceId===paid.id&&row.kind==='DIRECTION'));
+  const paidAllocations=await db.bankLedgerEvidenceAllocation.findMany({where:{entryId:paid.id}});
+  assert.ok(!alerts.some(row=>paidAllocations.some(allocation=>allocation.id===row.sourceId)&&row.kind==='PARTNER_INDUSTRY'));
+  assert.ok(!alerts.some(row=>row.sourceKind==='EXPENSE'&&actualExpense.items.some(item=>item.id===row.sourceId)&&row.kind==='PARTNER_INDUSTRY'));
+  const ordinaryAllocations=await db.bankLedgerEvidenceAllocation.findMany({where:{entryId:ordinary.id}});
+  assert.ok(alerts.some(row=>row.sourceKind==='LEDGER'&&ordinaryAllocations.some(allocation=>allocation.id===row.sourceId)&&row.kind==='PARTNER_INDUSTRY'));
   const cashBefore=await db.bankLedgerEntry.findUnique({where:{id:paid.id}});
   await accountingAlertCandidates(db,org,{ledger:true,expense:true,invoice:true});
   assert.deepEqual(await db.bankLedgerEntry.findUnique({where:{id:paid.id}}),cashBefore);
-  await assert.rejects(postDocumentLedgerEntry(db,s,s.other.id,'admin@example.test',s.account.id,{...body,clientKey:randomUUID()}),/ACCOUNT_NOT_FOUND|INVALID|actual active employee/);
+  await assert.rejects(postLedgerEntry(db,s.other.id,'admin@example.test',s.account.id,{...body,clientKey:randomUUID()}),/ACCOUNT_NOT_FOUND|INVALID|ACTIVE_EMPLOYEE_REQUIRED/);
  }finally{await f.close();}
 });
