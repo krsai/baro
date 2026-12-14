@@ -50,7 +50,6 @@ export async function saveWorkTimePolicyInTransaction(tx:any,orgId:number,actorI
    fail('WORK_TIME_POLICY_CHANGED',409);
   }
   input={...input,proxyRoles:roles};
-  if(!(current.synchronized&&Array.isArray(input.stages)?input.stages.length:input.approverIds?.length))fail('WORK_TIME_APPROVERS_REQUIRED');
   const drafterFields=await approvalPolicyDrafterFields(tx,orgId,input,current,roles);input={...input,...drafterFields};
   if(current.synchronized&&Array.isArray(input.stages)){
    if(!Array.isArray(input.drafterRoles)||!input.drafterRoles.length||input.drafterRoles.some((r:any)=>!roles.includes(r))||!Array.isArray(input.proxyRoles)||input.proxyRoles.some((r:any)=>!roles.includes(r)))fail('WORK_TIME_INVALID_POLICY');
@@ -143,17 +142,19 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
   if(config.approverIds.includes(actorId)||config.approverIds.includes(employee.id))fail('WORK_TIME_SELF_APPROVAL');
   const approverIds=[...config.approverIds];
   const shortage=!input.cancelsRequestId&&source.kind.startsWith('ANNUAL')&&await checkAnnualBalance(tx,orgId,employee.id,source.days,true);
-  if(shortage&&!people.some((p:any)=>p.orgRole==='ADMIN')||!input.cancelsRequestId&&source.kind==='SICK'&&!approverIds.length){
+  if(config.approverIds.length&&shortage&&!people.some((p:any)=>p.orgRole==='ADMIN')){
    const admins=await tx.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN',id:{notIn:[actorId,employee.id]}},orderBy:{id:'asc'}});
    const admin=admins.find((p:any)=>p.id===input.reviewerId)||(input.reviewerId==null&&admins.length===1?admins[0]:null);
    if(!admin)fail('WORK_TIME_ADMIN_REQUIRED',409);
    approverIds.push(admin.id);people=[...people,admin];
   }
-  if(!approverIds.length)fail('WORK_TIME_APPROVERS_REQUIRED');
-  const row=await tx.workTimeRequest.create({data:{createdAt:now,orgId,employeeId:employee.id,drafterId:actorId,kind:source.kind,startDate:source.startDate,endDate:source.endDate,startTime:['OVERTIME','SPECIAL'].includes(source.kind)?source.startTime:null,endTime:['OVERTIME','SPECIAL'].includes(source.kind)?source.endTime:null,requestedMinutes:source.requestedMinutes,reason:source.reason.trim(),policy:{...config,noApprovalRequired:false,approverIds,baseApproverIds:config.approverIds,leavePolicyVersion:LEAVE_POLICY_VERSION,shortageRequested:!!shortage,medicalCertificate,drafterRole:actor.orgRole,calendarSnapshot:source.calendarSnapshot||null,requestedDays:source.days},clientKey:input.clientKey,requestHash:hash,cancelsRequestId:input.cancelsRequestId||null}});
+  const noApprovalRequired=!approverIds.length;
+  if(noApprovalRequired&&config.revision<=0)fail('WORK_TIME_APPROVERS_REQUIRED');
+  const row=await tx.workTimeRequest.create({data:{createdAt:now,orgId,employeeId:employee.id,drafterId:actorId,kind:source.kind,startDate:source.startDate,endDate:source.endDate,startTime:['OVERTIME','SPECIAL'].includes(source.kind)?source.startTime:null,endTime:['OVERTIME','SPECIAL'].includes(source.kind)?source.endTime:null,requestedMinutes:source.requestedMinutes,reason:source.reason.trim(),...(noApprovalRequired?{status:'APPROVED',approvedMinutes:source.requestedMinutes,decidedAt:now}:{}),policy:{...config,noApprovalRequired,approverIds,baseApproverIds:config.approverIds,leavePolicyVersion:LEAVE_POLICY_VERSION,shortageRequested:!!shortage,medicalCertificate,drafterRole:actor.orgRole,calendarSnapshot:source.calendarSnapshot||null,requestedDays:source.days},clientKey:input.clientKey,requestHash:hash,cancelsRequestId:input.cancelsRequestId||null}});
   for(const file of attachments)await tx.evidenceAttachmentLink.create({data:{id:`${file.id}:WorkTimeRequest:${row.id}`,orgId,attachmentId:file.id,workTimeRequestId:row.id}});
   if(source.days.length)await tx.workTimeDay.createMany({data:source.days.map((d:any)=>({...d,orgId,requestId:row.id}))});
   await tx.workTimeStep.createMany({data:approverIds.map((id:number,position:number)=>({orgId,requestId:row.id,employeeId:id,position:position+1,role:people.find((p:any)=>p.id===id).orgRole}))});
+  if(noApprovalRequired&&input.cancelsRequestId)await tx.workTimeRequest.update({where:{id:input.cancelsRequestId},data:{status:'CANCELLED',revision:{increment:1}}});
   return readWorkTimeRequest(tx,orgId,actorId,row.id);
  },60000);
 }
@@ -210,7 +211,7 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   const managers=actor.orgRole==='ADMIN'?await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}}):[];
   const approvers=await db.employee.findMany({where:{orgId,id:{in:config.approverIds},status:'ACTIVE'},select:{id:true,name:true,orgRole:true}});
   const reviewers=await approvalCandidateDb(db).employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true},orderBy:{name:'asc'}});
-  return {today:leaveToday(),approvalRequired:true,approvalConfigured:config.approverIds.length>0,reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canDraft,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy};
+  return {today:leaveToday(),approvalRequired:config.approverIds.length>0,approvalConfigured:config.revision>0,reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canDraft,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy};
  });
  route('get','/requests',async(orgId:number,actorId:number,req:any)=>{
   if(!validDate(req.query.start)||!validDate(req.query.end)||req.query.start>req.query.end)fail('WORK_TIME_INVALID_INPUT');const actor=await workTimeActor(db,orgId,actorId);

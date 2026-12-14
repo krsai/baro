@@ -77,6 +77,19 @@ test('BARO, DEX and SYSTEM share all policies with scoped grade FKs, stale-write
   await f.pg.exec(migration);assert.deepEqual(await db.systemSetting.findMany({where:{key:{startsWith:'APPROVAL_DEFAULT:'}},orderBy:{key:'asc'}}),finalDefaults);
   // An unrelated company keeps its independent source behavior.
   assert.equal((await approvalActionSettings(db,s.other.id,'INVENTORY','CREATE')).inherited,isolatedBefore.inherited);
+  const {planUniformApprovalLines,applyUniformApprovalLines}=require('../backend/scripts/set-uniform-approval-lines');
+  const plan=await planUniformApprovalLines(db,{orgId:1,actorId:s.people.admin.id});
+  assert.equal(plan.changes.length,17);
+  const options={orgId:1,actorId:s.people.admin.id,requestKey:'uniform-test-request',expectedDigest:plan.digest};
+  await assert.rejects(applyUniformApprovalLines(db,{...options,expectedDigest:'0'.repeat(64)}),/Approval settings changed/);
+  const receipt=await applyUniformApprovalLines(db,options);
+  assert.equal(receipt.subjects.length,17);assert.deepEqual(await applyUniformApprovalLines(db,options),receipt);
+  for(const {menu,operation} of subjects)for(const company of [1,1845]){
+   const policy=(await approvalActionSettings(db,company,menu,operation)).value;
+   assert.deepEqual(policy.drafterScope,{role:'ALL',gradeId:null});
+   const lines=policy.rules?.map(rule=>rule.stages)||[policy.stages||policy.approvalTemplateStages];
+   for(const line of lines)assert.deepEqual(line,operation==='DELETE'?[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]:[]);
+  }
  }finally{await f.close();}
 });
 

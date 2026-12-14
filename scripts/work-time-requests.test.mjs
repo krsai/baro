@@ -138,14 +138,33 @@ test('a short normal workday preserves historical thresholds without using them 
  const paid=attendance({month:'2026-10',payType:'GENERAL',policy:normalizeEmployeePayTypePolicy(policy),holidayDateKeys:[],attendanceEntries:[{workDate:'2026-10-05',workedSeconds:2*3600}]});
  assert.equal(paid.ACTUAL_WORKDAYS,1);
 });
-test('empty approval lines cannot be saved or auto-approve legacy new requests',async()=>{
+test('explicit saved empty approval lines apply new requests and cancellations without changing pending snapshots',async()=>{
  const f=await fixture();try{
   const {db,p,org,worker}=f;
-  await assert.rejects(policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]}),/WORK_TIME_APPROVERS_REQUIRED/);
-  await db.systemSetting.update({where:{key:'WORK_TIME_POLICY:'+org},data:{value:{revision:2,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]}}});
-  await assert.rejects(submit(db,org,worker.id,f.request({policyRevision:2})),/WORK_TIME_APPROVERS_REQUIRED/);
+  const pending=await submit(db,org,worker.id,f.request());
+  await policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]});
+  const routes=new Map();registerWorkTimeRoutes(Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>routes.set(method+path,handler)])),db,{requireOrgRole:async()=>({organization:{id:org}}),actorId:()=>worker.id});
+  let catalog;await routes.get('get/work-time/catalog')({},{json(value){catalog=value;}});assert.equal(catalog.approvalConfigured,true);assert.equal(catalog.approvalRequired,false);
+  const input=f.request({policyRevision:2,startDate:'2026-10-06',endDate:'2026-10-06'});
+  const approved=await submit(db,org,worker.id,input);
+  assert.equal(approved.status,'APPROVED');assert.equal(approved.policy.noApprovalRequired,true);assert.equal(approved.approvedMinutes,120);assert.deepEqual(approved.steps,[]);assert.deepEqual(approved.decisions,[]);
+  assert.equal((await submit(db,org,worker.id,input)).id,approved.id);
+  assert.equal((await read(db,org,worker.id,pending.id)).status,'PENDING');
+  assert.equal((await read(db,org,worker.id,pending.id)).steps.length,2);
+  assert.equal((await approvedWorkTime(db,org,'2026-10')).length,1);
+  const cancellation=await submit(db,org,worker.id,f.request({policyRevision:2,cancelsRequestId:approved.id}));assert.equal(cancellation.status,'APPROVED');assert.equal((await read(db,org,worker.id,approved.id)).status,'CANCELLED');
   await assert.rejects(db.$executeRawUnsafe('INSERT INTO "WorkTimeRequest" (id,"orgId","drafterId",status,policy) VALUES ($1,$2,$3,\'APPROVED\',\'{"approverIds":[],"noApprovalRequired":true}\'::jsonb)',randomUUID(),org,worker.id),/WORK_TIME_APPROVERS_REQUIRED/);
   assert.equal((await approvedWorkTime(db,org,'2026-10')).length,0);
+  const now=new Date('2026-10-10T00:00:00Z');
+  const file=await db.evidenceAttachment.create({data:{id:randomUUID(),orgId:org,createdByEmployeeId:worker.id,purpose:'SICK_LEAVE',status:'READY',readyAt:now,originalFileName:'hospital.pdf',contentType:'application/pdf',byteSize:1,sha256:'a'.repeat(64),storageRoot:'https://nas.invalid/company',storageKey:randomUUID()}});
+  const sickInput=f.request({policyRevision:2,kind:'SICK',startDate:'2026-10-07',endDate:'2026-10-07',attachmentIds:[file.id],medicalCertificate:{patientName:worker.name,hospital:'Hospital',issuedDate:'2026-10-07',confirmed:true}});
+  await assert.rejects(submitAt(db,org,worker.id,{...sickInput,attachmentIds:[]},now),/WORK_TIME_CERTIFICATE_REQUIRED/);
+  const sick=await submitAt(db,org,worker.id,sickInput,now);assert.equal(sick.status,'APPROVED');assert.equal(sick.files.length,1);assert.deepEqual(sick.steps,[]);
+  await grantEmployeeLeave(db,org,worker.id,p.admin.id,{year:2026,days:1,reason:'Limited allowance',clientKey:randomUUID()});
+  const excess=await submit(db,org,worker.id,f.request({policyRevision:2,kind:'ANNUAL',startDate:'2026-11-05',endDate:'2026-11-06'}));assert.equal(excess.status,'APPROVED');assert.equal(excess.policy.shortageRequested,true);assert.deepEqual(excess.steps,[]);
+  assert.equal(await workTimeAnnualBalance(db,org,worker.id,'2026'),-1);
+  await db.$executeRawUnsafe('INSERT INTO "EmployeeLeaveDay"(id,"orgId","employeeId","leaveDate",kind,reason,"clientKey","requestHash","createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',randomUUID(),org,worker.id,'2026-09-01','ANNUAL','Preserved legacy leave',randomUUID(),'legacy-hash',p.admin.id);
+  await require('../backend/dist/employees/employeeLeave').assertCompanyLeaveBalances(db,org);
  }finally{await f.close();}
 });
 

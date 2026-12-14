@@ -98,9 +98,10 @@ export async function assertCompanyLeaveBalances(db:any,orgId:number){
  const groups=await db.$queryRawUnsafe('SELECT DISTINCT "employeeId",left("leaveDate",4)::integer AS year FROM "EmployeeLeaveDay" WHERE "orgId"=$1 AND kind=$2 AND "cancelledAt" IS NULL',orgId,'ANNUAL');
  for(const group of groups){
   const balance=await employeeLeaveBalance(db,orgId,group.employeeId,group.year);if(balance.remaining>=0)continue;
-  // A calendar save must preserve explicitly admin-approved excess leave as well.
+  // Preserve excess leave authorized by a saved empty policy or an actual
+  // administrator decision; a later calendar save cannot undo that request.
   const approved=await db.workTimeDay.findMany({where:{orgId,workDate:{startsWith:group.year+'-'},request:{employeeId:group.employeeId,status:'APPROVED',cancelsRequestId:null,kind:{in:['ANNUAL','ANNUAL_AM','ANNUAL_PM']}}},include:{request:{include:{steps:true,decisions:true}}}});
-  const authorized=approved.filter((d:any)=>d.request.policy?.leavePolicyVersion==='20261129'&&d.request.decisions.some((decision:any)=>decision.decision==='APPROVED'&&d.request.steps.some((step:any)=>step.position===decision.position&&step.role==='ADMIN'&&step.employeeId===decision.actorId))).reduce((sum:number,d:any)=>sum+Number(d.portion),0);
+  const authorized=approved.filter((d:any)=>d.request.policy?.leavePolicyVersion==='20261129'&&(d.request.policy.noApprovalRequired===true&&Array.isArray(d.request.policy.approverIds)&&d.request.policy.approverIds.length===0||d.request.decisions.some((decision:any)=>decision.decision==='APPROVED'&&d.request.steps.some((step:any)=>step.position===decision.position&&step.role==='ADMIN'&&step.employeeId===decision.actorId)))).reduce((sum:number,d:any)=>sum+Number(d.portion),0);
   if(balance.remaining+authorized<0)fail('LEAVE_INSUFFICIENT_BALANCE',409);
  }
 }
