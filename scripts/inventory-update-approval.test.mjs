@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+const require=createRequire(import.meta.url);
+const {registerInventoryMovementRoutes}=require('../backend/dist/services/inventoryMovements');
+const {systemMaterialOptions,resolveSystemMaterialMaster}=require('../backend/dist/services/materialItems');
+
+test('inventory update keeps source pending, revalidates final receipt, rejects bypass and retries safely',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id,reviewer=s.people.admin.id;
+  const unit=await db.expenseUnit.create({data:{code:'INV',nameEn:'Each',nameKo:'개',nameVi:'Cái'}});
+  const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
+  await db.accountingCodeIndustry.upsert({where:{baseId_systemIndustryId:{baseId:base.id,systemIndustryId:base.serviceTypeId}},create:{baseId:base.id,systemIndustryId:base.serviceTypeId},update:{}});
+  const industry=await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{materialManagement:true,materialManagementRevision:{increment:1}}});
+  const configured=await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',color:'HIDDEN',type:'HIDDEN'}},materialRevision:{increment:1}}});
+  const [systemMaster]=await systemMaterialOptions(db,org);
+  assert.ok(systemMaster.id.startsWith('system:'));
+  assert.equal(await db.materialItem.count(),0,'reading system defaults never creates company data');
+  await assert.rejects(db.$transaction(tx=>resolveSystemMaterialMaster(tx,org,systemMaster.id,true,s.other.id+9999)),/ACTIVE_EMPLOYEE_REQUIRED/);
+  const master=await db.$transaction(tx=>resolveSystemMaterialMaster(tx,org,systemMaster.id,true,actor));
+  assert.equal(master.unitId,unit.id);
+  const routes=new Map();registerInventoryMovementRoutes({get:(p,h)=>routes.set('GET '+p,h),post:(p,h)=>routes.set('POST '+p,h)},db,async req=>({orgId:req.orgId??org,actorId:req.actorId??actor}));
+  const call=async(method,path,req={})=>{let result;await routes.get(method+' '+path)({query:{},params:{},...req},{status(){return this;},json(value){result=value;}});return result;};
+
+  for(const operation of ['CREATE','UPDATE','DELETE'])await db.systemSetting.create({data:{key:'APPROVAL_POLICY:INVENTORY:'+operation+':'+org,value:{revision:1,drafterRoles:['ADMIN','ACCOUNTANT'],approverIds:operation==='UPDATE'?[reviewer]:[]}}});
+  const created=await call('POST','/inventory-entry',{body:{clientKey:randomUUID(),masterId:master.id,ownerId:s.vendor.id,date:'2026-12-01',quantity:'10',remark:'Original',approvalRevision:1}});
+  let [source]=await call('GET','/inventory-entry/history');
+  const body={clientKey:randomUUID(),revision:source.revision,date:'2026-12-02',quantity:'15',remark:'Proposed',approvalRevision:1};
+  const submit=(value=body,id=created.id)=>call('POST','/inventory-entry/:id/update-request',{params:{id},body:value});
+  const submitted=await submit();assert.equal(submitted.status,'PENDING');
+  assert.deepEqual(await submit(),submitted);
+  assert.equal((await call('GET','/inventory-entry/history'))[0].remark,'Original');
+  assert.equal((await call('GET','/inventory-entry/stock'))[0].quantity,'10.0000');
+  await assert.rejects(submit({...body,clientKey:randomUUID()}),/INVENTORY_MOVEMENT_CHANGED/);
+  await assert.rejects(submit({...body,quantity:'16'}),/INVENTORY_RETRY_MISMATCH/);
+  await assert.rejects(submit({...body,clientKey:randomUUID(),variantId:'forged'}),/INVALID_INVENTORY_MOVEMENT/);
+  await assert.rejects(call('POST','/inventory-entry/:id/delete-request',{params:{id:created.id},body:{clientKey:randomUUID(),revision:source.revision,approvalRevision:1}}),/INVENTORY_MOVEMENT_CHANGED/);
+  await assert.rejects(db.$executeRaw`UPDATE "InventoryMovement" SET quantity=20,revision=revision+1 WHERE id=${created.id}`,/approval mismatch/);
+  const decide=(id,decision='APPROVED')=>call('POST','/inventory-entry/approvals/:id/decision',{actorId:reviewer,params:{id},body:{revision:1,decision}});
+  await decide(submitted.id);
+  assert.equal((await call('GET','/inventory-entry/stock'))[0].quantity,'15.0000');
+  [source]=await call('GET','/inventory-entry/history');assert.equal(source.remark,'Proposed');
+  assert.equal((await submit()).status,'APPROVED');
+  assert.deepEqual(await decide(submitted.id),{status:'APPROVED'});
+  const rejected=await submit({...body,clientKey:randomUUID(),revision:source.revision,quantity:'12',remark:'Rejected'});
+  await decide(rejected.id,'REJECTED');
+  assert.equal((await call('GET','/inventory-entry/history'))[0].remark,'Proposed');
+  await assert.rejects(submit({...body,clientKey:randomUUID(),revision:source.revision,quantity:'-1'}),/INVENTORY_MOVEMENT_CHANGED/);
+  await assert.rejects(submit({...body,clientKey:randomUUID(),revision:source.revision,date:'2026-02-31'}),/INVALID_INVENTORY_MOVEMENT/);
+  await assert.rejects(call('POST','/inventory-entry/:id/update-request',{orgId:s.other.id,params:{id:created.id},body:{...body,clientKey:randomUUID()}}),/INVENTORY_MOVEMENT_CHANGED/);
+  await db.systemSetting.update({where:{key:'APPROVAL_POLICY:INVENTORY:UPDATE:'+org},data:{value:{revision:2,version:2,drafterRoles:['ADMIN','ACCOUNTANT'],stages:[]}}});
+  const direct=await submit({...body,clientKey:randomUUID(),revision:source.revision,approvalRevision:2,quantity:'9999999999999999.9999'});assert.equal(direct.status,'APPROVED');
+  [source]=await call('GET','/inventory-entry/history');assert.equal(source.quantity,'9999999999999999.9999');
+  await db.systemSetting.update({where:{key:'APPROVAL_POLICY:INVENTORY:UPDATE:'+org},data:{value:{revision:3,version:2,drafterRoles:['ADMIN','ACCOUNTANT'],stages:[{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]}}});
+  const final=await call('POST','/inventory-entry/:id/update-request',{actorId:reviewer,params:{id:created.id},body:{...body,clientKey:randomUUID(),revision:source.revision,approvalRevision:3,quantity:'14'}});assert.equal(final.status,'APPROVED');
+  assert.equal((await call('GET','/inventory-entry/stock'))[0].quantity,'14.0000');
+  const sql=readFileSync('backend/prisma/migrations/20261214070000_inventory_update_approval/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
+ }finally{await f.close();}
+});

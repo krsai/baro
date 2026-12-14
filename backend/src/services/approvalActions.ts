@@ -7,7 +7,7 @@ import {saveWorkTimePolicyInTransaction,workTimePolicy,workTimeActor} from './wo
 import {inventoryApprovalPolicy,saveInventoryApprovalPolicy} from './inventoryApprovalPolicy';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
 import {saveMaterialRegistrationPolicy,materialRegistrationPolicy} from './materialRegistration';
-export const approvalActions=(menu:string)=>menu==='INVENTORY'?['CREATE','DELETE']:['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:['EXPENSE','BANK_LEDGER','INVOICE','SHIPPING'].includes(menu)?['CREATE','UPDATE','DELETE']:[];
+export const approvalActions=(menu:string)=>['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:['EXPENSE','BANK_LEDGER','INVOICE','SHIPPING','INVENTORY'].includes(menu)?['CREATE','UPDATE','DELETE']:[];
 export function approvalActionKey(orgId:number,menu='EXPENSE',operation='CREATE'){
  if(!approvalActions(menu).includes(operation))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
  return menu==='WORK_TIME'?`WORK_TIME_POLICY:${orgId}`:menu==='EXPENSE'&&operation==='CREATE'?`EXPENSE_APPROVAL_POLICY:${orgId}`:`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;

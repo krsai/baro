@@ -1,3 +1,4 @@
+import {applyInventoryUpdate,registerInventoryUpdateRoute} from './inventoryUpdates';
 import {randomUUID,createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {resolveInventoryApproval} from './inventoryApprovalPolicy';
@@ -5,20 +6,21 @@ import {validateInventoryPurchase} from './inventoryPurchase';
 import {noApprovalPolicy} from './approvalDefaults';
 const approvalHash=(operation:string,movementId:string,body:any)=>createHash('sha256').update(JSON.stringify(operation==='DELETE'?[movementId,body]:body)).digest('hex');
 
-export async function createInventoryApproval(tx:any,scope:any,movement:any,operation:string,body:any){
+export async function createInventoryApproval(tx:any,scope:any,movement:any,operation:string,body:any,update?:any){
  const {orgId,actorId}=scope;
  const resolved=await resolveInventoryApproval(tx,orgId,actorId,operation,body.approvalRevision,body.approvalSelection??{});
  if(!Number.isSafeInteger(body.approvalRevision))throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
- const id=operation==='CREATE'?movement.id:randomUUID(),hash=approvalHash(operation,movement.id,body);
+ const id=update?.id??(operation==='CREATE'?movement.id:randomUUID()),hash=update?.hash??approvalHash(operation,movement.id,body);
  const policy=!resolved.stages.length?{...resolved.policy,...noApprovalPolicy(resolved.policy,actorId),approverIds:[]}:resolved.policy.version===2?{...resolved.policy,...(('automatic' in resolved&&resolved.automatic)?{...resolved.authority,autoApproved:true,drafterId:actorId}:{}),config:resolved.policy,approverIds:resolved.stages.map((stage:any)=>stage.employeeId),resolvedStages:resolved.stages.map((stage:any)=>{const person=stage.candidates.find((p:any)=>p.id===stage.employeeId);return {employeeId:person.id,role:person.orgRole,gradeId:person.gradeId,grade:person.grade};})}:resolved.policy;
- await tx.$executeRaw`INSERT INTO "InventoryApprovalRequest" (id,"orgId","movementId",operation,"targetRevision","drafterId","clientKey","requestHash",policy)
- VALUES (${id},${orgId},${movement.id},${operation},${movement.revision},${actorId},${body.clientKey},${hash},${JSON.stringify(policy)}::jsonb)`;
+ await tx.$executeRaw`INSERT INTO "InventoryApprovalRequest" (id,"orgId","movementId",operation,"targetRevision","drafterId","clientKey","requestHash",policy,"beforeSnapshot","proposedSnapshot")
+ VALUES (${id},${orgId},${movement.id},${operation},${movement.revision},${actorId},${body.clientKey},${hash},${JSON.stringify(policy)}::jsonb,${update?JSON.stringify(update.before):null}::jsonb,${update?JSON.stringify(update.proposed):null}::jsonb)`;
  for(const [position,stage] of resolved.stages.entries())await tx.$executeRaw`INSERT INTO "InventoryApprovalStep" ("requestId","orgId",position,"employeeId","employeeName") VALUES (${id},${orgId},${position},${stage.employeeId},${stage.name})`;
  if(!resolved.stages.length||'automatic' in resolved&&resolved.automatic){
   if(operation==='CREATE')await validateInventoryPurchase(tx,orgId,movement.id);
   if('automatic' in resolved&&resolved.automatic)await tx.$executeRaw`UPDATE "InventoryApprovalStep" SET decision='APPROVED',"decidedAt"=now() WHERE "requestId"=${id} AND position=0`;
   await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status='APPROVED',revision=revision+1 WHERE id=${id}`;
-  if(operation==='CREATE')await tx.$executeRaw`UPDATE "InventoryMovement" SET status='APPROVED',revision=revision+1 WHERE id=${movement.id}`;
+  if(operation==='UPDATE')await applyInventoryUpdate(tx,orgId,id);
+  else if(operation==='CREATE')await tx.$executeRaw`UPDATE "InventoryMovement" SET status='APPROVED',revision=revision+1 WHERE id=${movement.id}`;
   else{
    await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status='CANCELLED',revision=revision+1 WHERE "movementId"=${movement.id} AND operation='CREATE' AND status='PENDING'`;
    await tx.$executeRaw`DELETE FROM "InventoryMovement" WHERE id=${movement.id} AND "orgId"=${orgId}`;
@@ -28,6 +30,7 @@ export async function createInventoryApproval(tx:any,scope:any,movement:any,oper
 }
 
 export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
+ registerInventoryUpdateRoute(app,db,access,createInventoryApproval);
  app.get('/inventory-entry/approval-preview',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
   let selection:any={};try{selection=req.query.selection?JSON.parse(String(req.query.selection)):{};}catch{throw createHttpError(400,'INVALID_EXPENSE_APPROVERS');}
@@ -35,7 +38,7 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
  });
  app.get('/inventory-entry/approvals',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
-  res.json(await db.$queryRaw`SELECT r.id,r.operation,r.revision,r."movementId",m."movementDate"::text AS date,m.quantity::text,m.remark,m."userSnapshot",m."purchaseSnapshot",i.data AS master,v.attributes,
+  res.json(await db.$queryRaw`SELECT r.id,r.operation,r.revision,r."beforeSnapshot",r."proposedSnapshot",r."movementId",m."movementDate"::text AS date,m.quantity::text,m.remark,m."userSnapshot",m."purchaseSnapshot",i.data AS master,v.attributes,
     jsonb_build_object('id',e.id,'name',e.name,'orgRole',e."orgRole",'gradeId',e."gradeId",'grade',(SELECT jsonb_build_object('id',g.id,'name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") FROM "EmployeeGrade" g WHERE g.id=e."gradeId" AND g."orgId"=e."orgId")) AS drafter,
     (SELECT jsonb_agg(jsonb_build_object('employeeId',s."employeeId",'name',s."employeeName",'decision',s.decision) ORDER BY s.position) FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id) AS stages,
     ((SELECT s."employeeId" FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id AND s.decision IS NULL ORDER BY s.position LIMIT 1)=${scope.actorId}
@@ -57,6 +60,7 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
    const [movement]=await tx.$queryRaw`SELECT id,revision,status FROM "InventoryMovement" WHERE id=${req.params.id} AND "orgId"=${scope.orgId} FOR UPDATE`;
    if(!movement||movement.revision!==body.revision)throw createHttpError(409,'INVENTORY_MOVEMENT_CHANGED');
    if((await tx.$queryRaw`SELECT id FROM "InventoryApprovalRequest" WHERE "movementId"=${movement.id} AND operation='DELETE' AND status='PENDING'`).length)throw createHttpError(409,'INVENTORY_DELETE_PENDING');
+   if((await tx.$queryRaw`SELECT id FROM "InventoryApprovalRequest" WHERE "movementId"=${movement.id} AND operation='UPDATE' AND status='PENDING'`).length)throw createHttpError(409,'INVENTORY_MOVEMENT_CHANGED');
    return {id:await createInventoryApproval(tx,scope,movement,'DELETE',body)};
   });res.status(201).json(result);
  });
@@ -88,8 +92,9 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
     await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET revision=revision+1 WHERE id=${request.id}`;
    }else{
     await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status=${status},revision=revision+1 WHERE id=${request.id}`;
-    if(request.operation==='CREATE')await tx.$executeRaw`UPDATE "InventoryMovement" SET status=${status},revision=revision+1 WHERE id=${movement.id}`;
-    else if(status==='APPROVED'){
+    if(request.operation==='UPDATE'&&status==='APPROVED')await applyInventoryUpdate(tx,scope.orgId,request.id);
+    else if(request.operation==='CREATE')await tx.$executeRaw`UPDATE "InventoryMovement" SET status=${status},revision=revision+1 WHERE id=${movement.id}`;
+    else if(request.operation==='DELETE'&&status==='APPROVED'){
      await tx.$executeRaw`UPDATE "InventoryApprovalRequest" SET status='CANCELLED',revision=revision+1 WHERE "movementId"=${movement.id} AND operation='CREATE' AND status='PENDING'`;
      await tx.$executeRaw`DELETE FROM "InventoryMovement" WHERE id=${movement.id} AND "orgId"=${scope.orgId}`;
     }

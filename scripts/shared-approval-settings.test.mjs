@@ -34,7 +34,9 @@ test('BARO, DEX and SYSTEM share all policies with scoped grade FKs, stale-write
   const isolatedBefore=await approvalActionSettings(db,s.other.id,'INVENTORY','CREATE');
   const routes=new Map();await db.systemUser.create({data:{email:'system@example.test',systemRole:'SYSTEM_ADMIN'}});
   registerSystemApprovalDefaults({get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)},db,{requireSystemAdmin:async()=>({requesterEmail:'system@example.test'}),requireOrgRole:async()=>({organization:{id:1}}),actorId:()=>s.people.admin.id});
-  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,16);
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261214060000_shipping_create_update_approval/migration.sql','utf8'));
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261214070000_inventory_update_approval/migration.sql','utf8'));
+  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,17);
   const input=(menu,revision,gradeId)=>['WORK_TIME','INVENTORY','MATERIAL','SHIPPING'].includes(menu)?{
    revision,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},...(menu==='WORK_TIME'?{proxyRoles:['ADMIN']}:{}),stages:[{role:menu==='MATERIAL'?'ADMIN':'ACCOUNTANT',gradeMatch:menu==='MATERIAL'?'ANY':'MINIMUM',gradeId:menu==='MATERIAL'?null:gradeId}]
   }:{revision,version:2,kind:menu==='BANK_LEDGER'?'BANK_LEDGER':'EXPENSE',limits:s.config.limits,drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},rules:[{id:'shared',name:'Shared',drafterRole:'ACCOUNTANT',drafterGradeId:gradeId,drafterGradeMatch:'MINIMUM',currency:'USD',min:'0',max:null,stages:[{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'}]}]};
@@ -97,8 +99,10 @@ test('all existing and new companies use BARO current system defaults and cannot
   await db.systemSetting.create({data:{key:'APPROVAL_POLICY:INVENTORY:CREATE:'+s.other.id,value:{revision:99,drafterRoles:['ADMIN'],stages:[]}}});
   await db.systemSetting.create({data:{key:'APPROVAL_MODE:INVENTORY:CREATE:'+s.other.id,value:{mode:'LOCAL'}}});
   const oldLocal=await db.systemSetting.findUnique({where:{key:'APPROVAL_POLICY:INVENTORY:CREATE:'+s.other.id}});
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261214060000_shipping_create_update_approval/migration.sql','utf8'));
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261214070000_inventory_update_approval/migration.sql','utf8'));
   const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation}))),before=new Map();
-  for(const {menu,operation} of subjects){const [row]=await db.$queryRaw`SELECT baro_approval_portable(baro_approval_effective(1,${menu}::text,${operation}::text,true),1) AS policy`;before.set(menu+operation,row.policy);}
+  for(const {menu,operation} of subjects){const [row]=await db.$queryRaw`SELECT baro_approval_portable(baro_approval_effective(1,${menu}::text,${operation}::text,true),1) AS policy`;before.set(menu+operation,menu==='INVENTORY'&&operation==='UPDATE'?(await db.systemSetting.findUnique({where:{key:'APPROVAL_DEFAULT:'+menu+':'+operation}})).value.policy:row.policy);}
   const globalSql=readFileSync('backend/prisma/migrations/20261210030000_all_company_approval_defaults/migration.sql','utf8');
   await f.pg.exec(globalSql);
   for(const {menu,operation} of subjects){

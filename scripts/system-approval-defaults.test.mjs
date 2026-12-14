@@ -24,7 +24,8 @@ test('all ten system policies bootstrap from BARO, preserve originals, resolve c
   const local={version:2,revision:7,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'}]};
   await db.systemSetting.create({data:{key:'APPROVAL_POLICY:INVENTORY:CREATE:1',value:local}});
   await f.pg.exec(sql);
-  assert.equal((await db.systemSetting.findMany({where:{key:{startsWith:'APPROVAL_DEFAULT:'}}})).length,10);
+  const originalSubjects=[...['EXPENSE','BANK_LEDGER'].flatMap(menu=>['CREATE','UPDATE','DELETE'].map(operation=>menu+':'+operation)),'INVOICE:DELETE','WORK_TIME:CREATE','INVENTORY:CREATE','INVENTORY:DELETE'];
+  assert.equal((await db.systemSetting.findMany({where:{key:{in:originalSubjects.map(subject=>'APPROVAL_DEFAULT:'+subject)}}})).length,10);
   assert.deepEqual((await db.systemSetting.findUnique({where:{key:'APPROVAL_POLICY:INVENTORY:CREATE:1'}})).value,local);
   const template=(await db.systemSetting.findUnique({where:{key:'APPROVAL_DEFAULT:INVENTORY:CREATE'}})).value;
   assert.deepEqual(template.policy.stages[0].gradeId,{_gradeRef:{setCode:'TEST',code:'CL2'}});

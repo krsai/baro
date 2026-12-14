@@ -147,6 +147,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
   const variantId=req.query.variantId??null;if(variantId!==null&&(typeof variantId!=='string'||!/^[\w-]{1,100}$/.test(variantId)))throw invalid();
   res.json(await db.$queryRaw`SELECT m.id,m.revision,m.status,m."movementDate"::text AS date,m.quantity::text,m.remark,m."userEmployeeId",m."userSnapshot",m."purchaseSnapshot",v.attributes,i.data AS master,
+   EXISTS(SELECT 1 FROM "InventoryApprovalRequest" r WHERE r."movementId"=m.id AND r.operation='UPDATE' AND r.status='PENDING') AS "updatePending",
    EXISTS(SELECT 1 FROM "InventoryApprovalRequest" r WHERE r."movementId"=m.id AND r.operation='DELETE' AND r.status='PENDING') AS "deletePending"
    FROM "InventoryMovement" m JOIN "InventoryVariant" v ON v.id=m."variantId"
    JOIN "MaterialItem" i ON i.id=v."masterId" WHERE m."orgId"=${scope.orgId} AND (${variantId}::text IS NULL OR m."variantId"=${variantId}::text) ORDER BY m."movementDate" DESC,m."createdAt" DESC`);
