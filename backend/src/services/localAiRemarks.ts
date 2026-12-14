@@ -1,3 +1,4 @@
+import {claimBillAnalysis,completeBillAnalysis} from './localAiBills';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
@@ -128,20 +129,34 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  });
  app.post('/local-ai/worker/claim',async(req:any,res:any)=>{
   await worker(req);
-  let job=await claimRemark(db,null,[]);
+  const job=await db.$transaction(async(tx:any)=>{
+   const [guard]=await tx.$queryRawUnsafe('SELECT pg_try_advisory_xact_lock(7140214) AS locked');
+   if(!guard.locked)return null;
+   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport") q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
+   if(active.busy)return null;
+  let job=await claimRemark(tx,null,[]);
   if(!job){
-   const companies=await db.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
+   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
    for(const company of companies){
     const features:string[]=[];
-    for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','WORK_TIME','INVENTORY_MOVEMENTS','INVENTORY_MATERIALS','FREIGHT'])try{await remarkCompanyAccess(db,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
-    if(features.length)job=await claimFinancialRemark(db,company.orgId,features)||await claimRemark(db,company.orgId,features);
+    for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','WORK_TIME','INVENTORY_MOVEMENTS','INVENTORY_MATERIALS','FREIGHT'])try{await remarkCompanyAccess(tx,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
+    if(features.length)job=await claimFinancialRemark(tx,company.orgId,features)||await claimRemark(tx,company.orgId,features)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_IMPORT')?await claimBillAnalysis(tx,company.orgId):null);
     if(job)break;
    }
   }
-  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,sourceText:job.sourceText,leaseToken:job.leaseToken}:null});
+   return job;
+  },{timeout:30000});
+  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(job.type==='BILL_IMPORT'?{mime:job.mime,base64:job.base64}: {})}:null});
  });
  app.post('/local-ai/worker/results/:id',async(req:any,res:any)=>{
   await worker(req);
+  if(req.params.id.startsWith('bill:')){
+   const id=req.params.id.slice(5);
+   const [row]=await db.$queryRawUnsafe('SELECT "orgId" FROM "LocalAiBillImport" WHERE id=$1',id);
+   if(!row)throw createHttpError(404,'LOCAL_AI_JOB_NOT_FOUND');
+   await remarkCompanyAccess(db,gates,row.orgId,'FREIGHT');
+   return res.json(await completeBillAnalysis(db,id,req.body));
+  }
   if(req.params.id.startsWith('financial:')){
    const id=req.params.id.slice('financial:'.length);
    const [row]=await db.$queryRawUnsafe('SELECT "orgId","invoiceDraftId","shippingChargeId","ledgerEntryId" FROM "LocalAiFinancialRemark" WHERE id=$1',id);
@@ -175,7 +190,7 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/connection',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);
-  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark") q GROUP BY status`);
+  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark" UNION ALL SELECT status FROM "LocalAiBillImport") q GROUP BY status`);
   const [test]=await db.$queryRawUnsafe(`SELECT status,translations,model,"errorCode",CASE WHEN "completedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("completedAt"-"createdAt"))::float END AS "elapsedSeconds" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
   res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});
  });

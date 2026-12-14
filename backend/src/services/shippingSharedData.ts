@@ -88,6 +88,7 @@ function allowed(bill:any,bills:any[],key:string){
 export async function syncBillsFromJob(tx:any,actorId:number,before:any,after:any,exclude?:string){
  const old=sharedBillSource({...before,billPorts:await billPortLabels(tx,before)}),next=sharedBillSource({...after,billPorts:await billPortLabels(tx,after)}),bills=await ownBills(tx,after);
  for(const bill of bills){
+  if(bill.data?.sourceImportId)continue;
   if(bill.id===exclude)continue;const data={...bill.data};let changed=false;
   for(const key of sharedFields){
    if(!allowed(bill,bills,key)||equal(old[key],next[key])||next[key]===undefined)continue;

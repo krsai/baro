@@ -1,3 +1,4 @@
+import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis} from './localAiBills';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {jobStagePartners,jobStagePartnerIds} from './jobStagePartners';
 import {syncJobFromBill} from './shippingSharedData';
@@ -47,6 +48,14 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   const masterId=remove?before.masterId:input.masterId==null||input.masterId===''?null:text(input.masterId,100);
 
   const data=remove?before.data:input.data===undefined?before?.data||{}:billData(input.data);
+  if(!remove){
+   if(before?.data?.sourceImportId&&data.sourceImportId!==before.data.sourceImportId)fail('FREIGHT_INVALID_INPUT');
+   if(data.sourceImportId){
+    const [source]=await tx.$queryRawUnsafe('SELECT id FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND kind=$4 AND status=\'READY\'',data.sourceImportId,orgId,before?.jobId||jobId,kind);
+    if(!source)fail('FREIGHT_INVALID_INPUT');
+    if(!number)fail('FREIGHT_REQUIRED');
+   }
+  }
   if(!remove&&before?.data?.cbmFormula&&input.data?.cbm!==undefined&&!Object.hasOwn(input.data,'cbmFormula'))data.cbmFormula='';
   if(!remove){
    const status=data.surrenderStatus||'NONE',oldStatus=before?.data?.surrenderStatus||'NONE';
@@ -83,10 +92,10 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
    if(previous){if(kind==='MASTER'&&previous.data?.logoDataUrl==='')data.logoDataUrl='';if(input.data?.logoDataUrl===undefined&&previous.data?.logoDataUrl!==undefined)data.logoDataUrl=previous.data.logoDataUrl;const sameData=(value:any)=>JSON.stringify(billData(Object.fromEntries(Object.entries(value).filter(([key])=>!['surrenderRecordedBy','surrenderRecordedAt'].includes(key)))));if(previous.orgId!==orgId||previous.jobId!==jobId||previous.kind!==kind||number&&previous.number!==number||previous.issuer!==issuer||previous.masterId!==masterId||sameData(previous.data||{})!==sameData(data)||previous.deletedAt)fail('FREIGHT_CHANGED',409);return previous;}
    const logo=kind==='MASTER'?'':(await billBranding(tx,orgId)).logoDataUrl;if(kind==='MASTER')data.logoDataUrl='';else if(data.logoDataUrl===undefined)data.logoDataUrl=logo;else if(data.logoDataUrl&&data.logoDataUrl!==logo)fail('FREIGHT_COMPANY_LOGO_REQUIRED');
    if(kind==='HOUSE')number=await houseBillNumber(tx,orgId,number);
-   rows=await tx.$queryRawUnsafe('INSERT INTO "FreightBill"(id,"orgId","jobId",kind,number,issuer,"masterId",data,"createdByEmployeeId","updatedByEmployeeId","houseNumberManaged") VALUES($1,$2,$3,$4,$5,$6,$7,$9::jsonb,$8,$8,$10) RETURNING *',billId,orgId,jobId,kind,number,issuer,masterId,actorId,JSON.stringify(data),kind==='HOUSE');
+   rows=await tx.$queryRawUnsafe('INSERT INTO "FreightBill"(id,"orgId","jobId",kind,number,issuer,"masterId",data,"createdByEmployeeId","updatedByEmployeeId","houseNumberManaged") VALUES($1,$2,$3,$4,$5,$6,$7,$9::jsonb,$8,$8,$10) RETURNING *',billId,orgId,jobId,kind,number,issuer,masterId,actorId,JSON.stringify(data),kind==='HOUSE'&&!data.sourceImportId);
   }
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'bills\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,billId,rows[0].version,actorId,before?JSON.stringify(before):null,JSON.stringify(rows[0]));
-  if(!remove)await syncJobFromBill(tx,actorId,current,before,rows[0]);
+  if(!remove&&!data.sourceImportId)await syncJobFromBill(tx,actorId,current,before,rows[0]);
   return rows[0];
  });
 }
@@ -117,6 +126,14 @@ export function registerJobRoutes(app:any,db:any,access:any){
  route('get','',({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,'jobs',req.query));
  route('put','/bill-branding',({orgId,actorId}:any,req:any)=>saveBillBranding(db,orgId,actorId,req.body));
  route('get','/options',({orgId,actorId}:any)=>jobOptions(db,orgId,actorId));
+ route('post','/:id/bl-imports',({orgId,actorId}:any,req:any)=>enqueueBillAnalysis(db,orgId,actorId,req.params.id,req.body));
+ route('get','/:id/bl-imports/:importId',async({orgId,actorId}:any,req:any)=>{
+  await readBillAnalyses(db,orgId,actorId,req.params.id);
+  const [row]=await db.$queryRawUnsafe('SELECT base64,mime FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3',req.params.importId,orgId,req.params.id);
+  if(!row)fail('FREIGHT_NOT_FOUND',404);return row;
+ });
+ route('get','/:id/bl-imports',({orgId,actorId}:any,req:any)=>readBillAnalyses(db,orgId,actorId,req.params.id));
+ route('post','/:id/bl-imports/:importId/retry',({orgId,actorId}:any,req:any)=>retryBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
  route('get','/:id/master-bills',({orgId,actorId}:any,req:any)=>searchJobMasters(db,orgId,actorId,req.params.id,req.query.q||''));
  route('post','/:id/master-links/:masterId',({orgId,actorId}:any,req:any)=>changeJobMasterLink(db,orgId,actorId,req.params.id,req.params.masterId,req.body));
  route('delete','/:id/master-links/:masterId',({orgId,actorId}:any,req:any)=>changeJobMasterLink(db,orgId,actorId,req.params.id,req.params.masterId,req.body,true));

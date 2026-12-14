@@ -4,8 +4,7 @@ import AddActionButton from './AddActionButton';
 import {RecordOpenButton,RecordText} from './RecordInteraction';
 import {billWorkflowText} from '../constants/billWorkflow';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,Stack,Typography} from '@mui/material';
-import AppDialog from './AppDialog';
+import {Box,Button,Stack,Typography} from '@mui/material';
 import EntityDetailSection from './EntityDetailSection';
 import ListDetailDialog from './ListDetailDialog';
 import DialogRecordList from './DialogRecordList';
@@ -23,10 +22,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
  const pending=useRef(null),lock=useRef(false),canEdit=job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED',masters=job.bills.filter(row=>row.kind==='MASTER'),houses=job.bills.filter(row=>row.kind==='HOUSE');
  const [panel,setPanel]=useState(null),hasBills=job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||job.bills.length>0;
- const [creating,setCreating]=useState(null),[houseAfterLink,setHouseAfterLink]=useState(false),[linkedHouseMaster,setLinkedHouseMaster]=useState(null);
- useEffect(()=>{if(linkedHouseMaster&&masters.some(row=>row.id===linkedHouseMaster)){setLinkedHouseMaster(null);onCreate('HOUSE',linkedHouseMaster);}},[job.bills,linkedHouseMaster]);
- const createMaster=mode=>{if(blocked||!canEdit)return;setCreating(null);onCreate('MASTER',null,{partyMode:mode,createHouse:mode==='FORWARDER'});};
- useEffect(()=>{setPanel(null);setCreating(null);setOpen(false);setLinkedHouseMaster(null);setHouseAfterLink(false);},[returnVersion,job.id]);
+ useEffect(()=>{setPanel(null);setOpen(false);},[returnVersion,job.id]);
  useEffect(()=>{onPanelChange?.(panel);},[panel,onPanelChange]);
  useEffect(()=>{if(editorKind)setPanel(editorKind);},[editorKind]);
  const selectPanel=async kind=>{if(blocked||onSelectPanel&&await onSelectPanel(kind)===false)return;setPanel(old=>editorKind?kind:old===kind?null:kind);};
@@ -35,11 +31,10 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  useEffect(()=>{if(!open)return;let live=true;setLoading(true);setLoadError(false);const timer=setTimeout(()=>{requestJSON('/freight/transport-jobs/'+job.id+'/master-bills'+buildQueryString({orgId,q:query}),{skipCache:true}).then(value=>{if(live)setRows(value.rows);}).catch(()=>live&&setLoadError(true)).finally(()=>live&&setLoading(false));},150);return()=>{live=false;clearTimeout(timer);};},[open,query,reload,job.id,orgId]);
  const act=async(row,remove=false)=>{
   if(lock.current||!canEdit||busy)return;
-  if(!remove&&houseAfterLink&&row.linked){setOpen(false);setHouseAfterLink(false);onCreate('HOUSE',row.id);return;}
   if(remove&&!pending.current&&!await dialogs.confirm(t.unlinkConfirm.replace('{number}',row.number)))return;
   pending.current=pending.current||{masterId:row.id,remove,body:{version:job.version,requestId:crypto.randomUUID()}};
   const value=pending.current;lock.current=true;setWorking(true);setError('');
-  try{await requestJSON('/freight/transport-jobs/'+job.id+'/master-links/'+encodeURIComponent(value.masterId)+buildQueryString({orgId}),{method:value.remove?'DELETE':'POST',body:JSON.stringify(value.body)});pending.current=null;setUncertain(false);setOpen(false);setSelected(null);if(!value.remove&&houseAfterLink){setLinkedHouseMaster(value.masterId);setHouseAfterLink(false);}onChanged?.();}
+  try{await requestJSON('/freight/transport-jobs/'+job.id+'/master-links/'+encodeURIComponent(value.masterId)+buildQueryString({orgId}),{method:value.remove?'DELETE':'POST',body:JSON.stringify(value.body)});pending.current=null;setUncertain(false);setOpen(false);setSelected(null);onChanged?.();}
   catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(e.message==='FREIGHT_MASTER_HAS_HOUSES'?t.unlinkHouses:e.message==='FREIGHT_BILL_HAS_CHARGES'?t.unlinkCharges:e.status===409?t.conflict:t.failed);}
   finally{lock.current=false;setWorking(false);}
  };
@@ -52,20 +47,21 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  return <Stack spacing={1.5} data-shipping-work-documents>
   {toolbar&&<Box data-shipping-work-actions sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:`repeat(${hasBills?5:3},minmax(0,1fr))`},gap:1}}>
    <Button type="button" variant={!panel&&!externalView?'contained':'outlined'} disabled={blocked} aria-current={!panel&&!externalView?'page':undefined} onClick={returnDetail}>{t.detail}</Button>
-   {hasBills&&['MASTER','HOUSE'].map(kind=><SplitActionTab key={kind} data-bl-tab={kind} selected={panel===kind&&!externalView} disabled={blocked} controls={`shipping-${job.id}-${kind}`} onClick={()=>selectPanel(kind)} addLabel={kind==='MASTER'?flow.addMaster:flow.addHouse} onAdd={canEdit&&!draftKinds.length?()=>setCreating(kind):undefined}>{job.mode==='AIR'?(kind==='MASTER'?'MAWB':'HAWB'):(kind==='MASTER'?flow.master:flow.house)} ({kind==='MASTER'?masters.length:houses.length})</SplitActionTab>)}
+   {hasBills&&['MASTER','HOUSE'].map(kind=><SplitActionTab key={kind} data-bl-tab={kind} selected={panel===kind&&!externalView} disabled={blocked} controls={`shipping-${job.id}-${kind}`} onClick={()=>selectPanel(kind)} addLabel={kind==='MASTER'?flow.addMaster:flow.addHouse} onAdd={canEdit&&!draftKinds.length?()=>onCreate(kind):undefined}>{job.mode==='AIR'?(kind==='MASTER'?'MAWB':'HAWB'):(kind==='MASTER'?flow.master:flow.house)} ({kind==='MASTER'?masters.length:houses.length})</SplitActionTab>)}
 
    {actions}
   </Box>}
+  {toolbar&&!panel&&!externalView&&hasBills&&canEdit&&!draftKinds.length&&<Button type="button" disabled={blocked} sx={{alignSelf:'flex-end'}} onClick={()=>{setError('');setOpen(true);}}>{t.linkMaster}</Button>}
   {error&&!open&&<AppNotice severity="error" action={uncertain?<Button onClick={()=>act({id:pending.current.masterId})}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
   {!editorKind&&!externalView&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:compact||toolbar?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'},gap:toolbar&&!panel?0:2}}>
-   {(!toolbar||panel==='MASTER')&&<Box id={`shipping-${job.id}-MASTER`}><EntityDetailSection title={t.masterSection} actions={canEdit&&!draftKinds.length&&<Stack direction="row" useFlexGap flexWrap="wrap" gap={1}><Button type="button" disabled={blocked} onClick={()=>{setError('');setHouseAfterLink(false);setOpen(true);}}>{t.linkMaster}</Button><Button type="button" disabled={blocked} onClick={()=>setCreating('MASTER')}>{t.newMaster}</Button></Stack>}>{masters.length?masters.map(row=><Box key={row.id}>{entry(row,'MASTER')}<Box sx={{pl:3}}>{houses.filter(house=>house.masterId===row.id).map(house=>entry(house,'HOUSE'))}</Box></Box>):<Typography variant="body2" color="text.secondary">{t.noMaster}</Typography>}</EntityDetailSection></Box>}
-   {(!toolbar||panel==='HOUSE')&&<Box id={`shipping-${job.id}-HOUSE`}><EntityDetailSection title={t.houseSection} actions={canEdit&&!draftKinds.length&&<Button type="button" disabled={blocked} onClick={()=>setCreating('HOUSE')}>{t.newHouse}</Button>}>{houses.length?houses.map(row=>entry(row,'HOUSE')):<Typography variant="body2" color="text.secondary">{t.noHouse}</Typography>}</EntityDetailSection></Box>}
+   {(!toolbar||panel==='MASTER')&&<Box id={`shipping-${job.id}-MASTER`}><EntityDetailSection title={t.masterSection} actions={canEdit&&!draftKinds.length&&<Stack direction="row" useFlexGap flexWrap="wrap" gap={1}><Button type="button" disabled={blocked} onClick={()=>{setError('');setOpen(true);}}>{t.linkMaster}</Button><Button type="button" disabled={blocked} onClick={()=>onCreate('MASTER')}>{t.newMaster}</Button></Stack>}>{masters.length?masters.map(row=><Box key={row.id}>{entry(row,'MASTER')}<Box sx={{pl:3}}>{houses.filter(house=>house.masterId===row.id).map(house=>entry(house,'HOUSE'))}</Box></Box>):<Typography variant="body2" color="text.secondary">{t.noMaster}</Typography>}</EntityDetailSection></Box>}
+   {(!toolbar||panel==='HOUSE')&&<Box id={`shipping-${job.id}-HOUSE`}><EntityDetailSection title={t.houseSection} actions={canEdit&&!draftKinds.length&&<Button type="button" disabled={blocked} onClick={()=>onCreate('HOUSE')}>{t.newHouse}</Button>}>{houses.length?houses.map(row=>entry(row,'HOUSE')):<Typography variant="body2" color="text.secondary">{t.noHouse}</Typography>}</EntityDetailSection></Box>}
   </Box>}
   {open&&<ListDetailDialog open maxWidth="lg" title={t.linkMaster} onClose={()=>{if(!working&&!uncertain)setOpen(false);}}
    search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} label={t.masterSearch}/>}
    list={<DialogRecordList rows={rows} columns={[{key:'number',label:job.mode==='AIR'?'MAWB':'MBL',value:row=>row.number},{key:'issuer',label:t.issuer,value:row=>row.issuer}]} selectedKey={selected?.id} onSelect={setSelected} disabled={blocked} loading={loading} error={loadError} onRetry={()=>setReload(n=>n+1)} languageCode={languageCode}/>}
    detail={<Stack spacing={2}>{selected&&<RecordDetails fields={[{key:'number',label:job.mode==='AIR'?'MAWB':'MBL',value:selected.number},{key:'issuer',label:t.issuer,value:selected.issuer},{key:'vessel',label:t.vessel,value:selected.data.vessel},{key:'voyage',label:t.voyage,value:selected.data.voyage},{key:'etd',label:t.etd,value:selected.data.etd},{key:'eta',label:t.eta,value:selected.data.eta}]}/ >}{error&&<AppNotice severity="error">{error}</AppNotice>}</Stack>}
-   actions={<PageActions secondary={<Button disabled={blocked} onClick={()=>setOpen(false)}>{labels.close}</Button>} primary={<Button variant="contained" disabled={working||loading||loadError||!selected||selected.linked&&!houseAfterLink&&!uncertain} onClick={()=>act(selected)}>{uncertain?t.retry:t.link}</Button>}/>}/ >}
-  {creating&&<AppDialog open maxWidth="sm" fullWidth onClose={()=>setCreating(null)}><DialogTitle>{creating==='MASTER'?flow.addMaster:flow.addHouse}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}><Button variant="outlined" onClick={()=>createMaster('DIRECT')}>{flow.direct}</Button><Button variant="outlined" onClick={()=>{if(creating==='HOUSE'){if(blocked||!canEdit)return;setCreating(null);onCreate('HOUSE');}else createMaster('FORWARDER');}}>{flow.combined}</Button>{error&&<AppNotice severity="error">{error}</AppNotice>}</Stack></DialogContent><DialogActions><PageActions secondary={<Button onClick={()=>setCreating(null)}>{labels.close}</Button>}/></DialogActions></AppDialog>}
+   actions={<PageActions secondary={<Button disabled={blocked} onClick={()=>setOpen(false)}>{labels.close}</Button>} primary={<Button variant="contained" disabled={working||loading||loadError||!selected||selected.linked&&!uncertain} onClick={()=>act(selected)}>{uncertain?t.retry:t.link}</Button>}/>}/ >}
+
  </Stack>;
 }

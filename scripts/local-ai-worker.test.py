@@ -187,5 +187,35 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(outbox.read_text(encoding='utf-8'), 'unsent')
 
 
+class BillImportTests(unittest.TestCase):
+    def test_extraction_uses_small_sequential_groups_and_preserves_unknowns(self):
+        import base64
+        requests = []
+        def local(url, payload, **kwargs):
+            self.assertEqual(url, 'http://127.0.0.1:11434/api/chat')
+            requests.append(payload)
+            values = {k: '' for k in payload['format']['required']}
+            if 'number' in values:
+                values['number'] = 'EXTERNAL-123'
+            if 'cargo' in values:
+                values['cargo'] = 'Fabric'
+            return {'message': {'content': json.dumps(values)}}
+        with patch.object(worker, 'request', side_effect=local):
+            result = worker.extract_bill({'mime': 'text/plain', 'base64': base64.b64encode(b'BL EXTERNAL-123 Fabric').decode()}, 'small-model')
+        self.assertEqual(len(requests), 3)
+        self.assertEqual(result, {'number': 'EXTERNAL-123', 'issuer': '', 'data': {'cargo': 'Fabric'}})
+        self.assertTrue(all(r['options']['num_ctx'] == 8192 for r in requests))
+
+    def test_truncated_or_oversized_documents_fail_without_partial_result(self):
+        import base64
+        with patch.object(worker, 'request', return_value={'done_reason': 'length'}):
+            with self.assertRaises(ValueError):
+                worker.extract_bill({'mime': 'text/plain', 'base64': base64.b64encode(b'BL data').decode()}, 'model')
+        with patch.object(worker, 'request') as request:
+            with self.assertRaises(ValueError):
+                worker.extract_bill({'mime': 'text/plain', 'base64': base64.b64encode(b'x' * 16001).decode()}, 'model')
+            request.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

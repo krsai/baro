@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Prepare', 'Setup', 'CheckConnection', 'InstallStartup', 'Run', 'Benchmark')]
+    [ValidateSet('Prepare', 'PrepareDocuments', 'Setup', 'CheckConnection', 'InstallStartup', 'Run', 'Benchmark')]
     [string]$Mode = 'Benchmark',
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_./:-]{0,99}$')]
     [string]$Model = 'hf.co/bartowski/nvidia_NVIDIA-Nemotron-Nano-9B-v2-GGUF:Q4_K_M',
@@ -15,7 +15,11 @@ if (-not (Test-Path -LiteralPath $python)) {
 $env:PYTHONUTF8 = '1'
 $env:PYTHONDONTWRITEBYTECODE = '1'
 
-if ($Mode -eq 'Prepare') {
+if ($Mode -in @('Prepare', 'PrepareDocuments')) {
+    & $python -m pip install 'PyMuPDF>=1.26,<2'
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Write-Output 'Scanned BLs also require local Tesseract OCR with English tessdata (TESSDATA_PREFIX).'
+    if ($Mode -eq 'PrepareDocuments') { exit 0 }
     $ollama = Join-Path $env:LOCALAPPDATA 'Programs/Ollama/ollama.exe'
     if ($Model -eq 'lineos-nemotron:4b') {
         & $ollama pull nemotron-3-nano:4b
