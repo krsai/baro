@@ -1,3 +1,4 @@
+import ApprovalRemarkField from '../../../components/ApprovalRemarkField';
 import React from 'react';
 import RemarkTranslations from '../../../components/RemarkTranslations';
 import GeneralInvoiceDocument from '../../../components/GeneralInvoiceDocument';
@@ -12,9 +13,9 @@ import {invoiceDocumentText} from '../../../constants/invoiceDocument';
 import {invoiceDetailText} from '../../../constants/invoiceDetail';
 import {cashScheduleText} from '../../../constants/cashSchedule';
 
-export default function InvoiceIssuedForm({invoice,languageCode,hideSettlementDate=false,preview=false}){
+export default function InvoiceIssuedForm({invoice,languageCode,hideSettlementDate=false,preview=false,approval}){
   const schedule=invoice.expectedCollectionDate??invoice.snapshot?.fields?.expectedCollectionDate;
-  return <>{!hideSettlementDate&&schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode} preview={preview}/>{!preview&&<RemarkTranslations kind="INVOICE" id={invoice.id} sourceTexts={[invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)]} languageCode={languageCode}/>}</>;
+  return <>{!hideSettlementDate&&schedule&&<Typography data-current-settlement-date variant="body2" sx={{mb:1}}>{(cashScheduleText[languageCode]||cashScheduleText.en).collection}: {schedule}</Typography>}<InvoiceIssuedDocument invoice={invoice} languageCode={languageCode} preview={preview}/>{approval&&[...new Set([invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)].filter(Boolean))].map(value=><ApprovalRemarkField key={value} multiline label="Remark" approval={approval} value={value} languageCode={languageCode}/>)}{!approval&&!preview&&<RemarkTranslations kind="INVOICE" id={invoice.id} sourceTexts={[invoice.snapshot?.fields?.notes,...(invoice.snapshot?.lines||[]).map(row=>row.remark)]} languageCode={languageCode}/>}</>;
 }
 function InvoiceIssuedDocument({invoice,languageCode,preview}){
   if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode} preview={preview}/>;

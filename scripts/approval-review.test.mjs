@@ -73,6 +73,13 @@ test('one approval list: legacy deletion, expense registration and changes share
   assert.ok(allMonths.rows.some(row=>row.id===historical.id&&row.requestDate==='2025-06-02'));
   assert.equal((await listApprovalReviews(db,org,s.people.junior.id,{...query,status:'UNAPPROVED'})).rows.some(row=>row.id===historical.id),false);
   assert.equal((await listApprovalReviews(db,org,s.people.junior.id,{status:'APPROVED',pageSize:50})).rows.some(row=>row.id===historical.id),false);
+  const draftRemark='Internal transfer remark before approval',draftKey=randomUUID();
+  const draftRow=await appLedgerRow(db,s,{accountId:s.account.id,transactionDate:'2026-04-02',direction:'OUT',amount:'100',purpose:draftRemark,remark:draftRemark,accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const drafted=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:draftKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.lead.id},reason:'',payload:{schemaVersion:2,documentVersion:1,accountingCodeVersion:1,clientKey:draftKey,evidenceFiles:[],rows:[{...draftRow,clientKey:randomUUID(),entryKind:'BANK'}]}});
+  assert.equal(drafted.status,'PENDING');
+  const draftTranslations=await db.$queryRawUnsafe('SELECT status FROM "LocalAiRemark" WHERE "orgId"=$1 AND "changeRequestId"=$2 AND "sourceText"=$3',org,drafted.id,draftRemark);
+  assert.equal(draftTranslations.length,1,'draft submission queues the actual ledger remark before approval or ledger posting');assert.equal(draftTranslations[0].status,'PENDING');
+  const draftView=await approvalReviewDetail(db,org,s.people.junior.id,'CHANGE_APPROVAL',drafted.id);assert.ok(draftView.before.rows.some(row=>row.remark===draftRemark));
   await db.employee.update({where:{id:admin},data:{status:'SUSPENDED'}});await assert.rejects(listApprovalReviews(db,org,admin,query),/ACTIVE_EMPLOYEE_REQUIRED/);
  }finally{await f.close();}
 });
