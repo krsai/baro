@@ -84,7 +84,7 @@ test('actual bootstrap renders summaries first, requests editable details once a
   const cards=[{id:'done',styleId:1},{id:'edit',styleId:2}],assignments=[{id:'a',cardId:'done',isCompleted:true},{id:'b',cardId:'edit',isCompleted:allCompleted}];
   const before=JSON.stringify({cards,assignments}),reads=[],states=[],notices=[];let styles=[],release;
   const gate=new Promise(resolve=>{release=resolve;});
-  const deps={cancelled:false,activeOrgId:1,normalizedOrgId:1,languageCode:'en',setQueryError:()=>{},setPersistReady:value=>states.push(['ready',value]),setLoading:value=>states.push(['loading',value]),detailStyleFetchAttemptRef:{current:null},
+  const deps={cancelled:false,activeOrgId:1,normalizedOrgId:1,languageCode:'en',setNoticeQueryErrorCause:()=>{},setQueryError:()=>{},setPersistReady:value=>states.push(['ready',value]),setLoading:value=>states.push(['loading',value]),detailStyleFetchAttemptRef:{current:null},
    buildQueryString:object=>'?'+new URLSearchParams(object).toString(),
    requestJSON:async path=>{reads.push(path);const url=new URL(path,'http://test');
     if(url.pathname==='/assignment-board-revision')return {editRevision:'before-read'};
