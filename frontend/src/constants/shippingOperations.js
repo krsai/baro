@@ -55,6 +55,6 @@ Object.assign(shippingOperationText.ko,{editSr:"운송의뢰 수정"});
 Object.assign(shippingOperationText.en,{editSr:"Edit Shipping Request"});
 Object.assign(shippingOperationText.vi,{editSr:"Sửa yêu cầu vận chuyển"});
 
-Object.assign(shippingOperationText.ko,{shipmentContents:'?? ??'});
+Object.assign(shippingOperationText.ko,{shipmentContents:'운송 내역'});
 Object.assign(shippingOperationText.en,{shipmentContents:'Shipment Information'});
-Object.assign(shippingOperationText.vi,{shipmentContents:'Th?ng Tin V?n Chuy?n'});
+Object.assign(shippingOperationText.vi,{shipmentContents:'Thông Tin Vận Chuyển'});
