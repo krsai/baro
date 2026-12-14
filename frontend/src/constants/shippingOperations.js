@@ -54,3 +54,7 @@ Object.assign(shippingOperationText.vi,{routeCompleted:'Đã Qua Ngày',routePen
 Object.assign(shippingOperationText.ko,{editSr:"운송의뢰 수정"});
 Object.assign(shippingOperationText.en,{editSr:"Edit Shipping Request"});
 Object.assign(shippingOperationText.vi,{editSr:"Sửa yêu cầu vận chuyển"});
+
+Object.assign(shippingOperationText.ko,{shipmentContents:'?? ??'});
+Object.assign(shippingOperationText.en,{shipmentContents:'Shipment Information'});
+Object.assign(shippingOperationText.vi,{shipmentContents:'Th?ng Tin V?n Chuy?n'});

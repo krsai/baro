@@ -46,7 +46,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  </Stack>;
  return <Stack spacing={1.5} data-shipping-work-documents>
   {toolbar&&<Box data-shipping-work-actions sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:`repeat(${hasBills?5:3},minmax(0,1fr))`},gap:1}}>
-   <Button type="button" variant={!panel&&!externalView?'contained':'outlined'} disabled={blocked} aria-current={!panel&&!externalView?'page':undefined} onClick={returnDetail}>{t.detail}</Button>
+   <Button type="button" variant={!panel&&!externalView?'contained':'outlined'} disabled={blocked} aria-current={!panel&&!externalView?'page':undefined} onClick={returnDetail}>{t.shipmentContents}</Button>
    {hasBills&&['MASTER','HOUSE'].map(kind=><SplitActionTab key={kind} data-bl-tab={kind} selected={panel===kind&&!externalView} disabled={blocked} controls={`shipping-${job.id}-${kind}`} onClick={()=>selectPanel(kind)} addLabel={kind==='MASTER'?flow.addMaster:flow.addHouse} onAdd={canEdit&&!draftKinds.length?()=>onCreate(kind):undefined}>{job.mode==='AIR'?(kind==='MASTER'?'MAWB':'HAWB'):(kind==='MASTER'?flow.master:flow.house)} ({kind==='MASTER'?masters.length:houses.length})</SplitActionTab>)}
 
    {actions}
