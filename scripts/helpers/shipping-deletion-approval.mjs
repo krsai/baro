@@ -15,5 +15,5 @@ export async function approveShippingDeletion(db,orgId,actorId,id,{version}){
  const current=(await approvalActionSettings(db,orgId,'SHIPPING','DELETE')).value;
  if(!current.stages?.length)await saveApprovalActionBatch(db,orgId,actorId,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:current.revision,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}}]);
  const request=await requestChangeApproval(db,orgId,actorId,{clientKey,menu:'SHIPPING',operation:'DELETE',sourceKind:'shipping',sourceId:id,version,reason:'Unused duplicate shipment',selection:{step1EmployeeId:approver.id}});
- return (await decideChangeApproval(db,orgId,approver.id,request.id,{decision:'APPROVED'})).result;
+ return request.status==='APPROVED'?request.result:(await decideChangeApproval(db,orgId,approver.id,request.id,{decision:'APPROVED'})).result;
 }

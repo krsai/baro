@@ -39,9 +39,9 @@ try{
   const notice=editor.locator('[data-approval-no-line]'),drafter=editor.locator('[data-approval-drafter-fields]');
   assert.equal(await notice.textContent(),changeApprovalText[lang].shippingAdminRequired);
   const position=await notice.evaluate(node=>{const fields=node.parentElement.querySelector('[data-approval-drafter-fields]');return Boolean(fields.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING);});
-  assert.equal(position,true,'mandatory administrator notice follows drafter');
+  assert.equal(position,true,'shared approval notice follows drafter');
   if(width===1440){const n=await notice.boundingBox(),d=await drafter.boundingBox();assert.ok(n.x>d.x+d.width);}
-  await save.click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
+  await Promise.all([page.waitForResponse(response=>response.url().includes(`/${endpoint}/batch?`)&&response.request().method()!=='OPTIONS'),save.click()]);
   assert.equal(writes.length,1);assert.deepEqual(writes[0].changes[0].settings.stages,[]);
   assert.deepEqual(writes[0].changes[0].settings.drafterScope,{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'});
   await page.reload();await notice.waitFor();assert.equal(await editor.locator('[data-inventory-stage]').count(),0);

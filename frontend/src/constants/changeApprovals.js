@@ -80,22 +80,22 @@ changeApprovalText.ko.SHIPPING_ADMIN_APPROVAL_REQUIRED="운송 삭제는 신청�
 
 changeApprovalText.ko.SHIPPING_DELETED="이미 삭제 승인된 운송입니다. 목록을 새로 조회해 주세요. 기존 BL·서류·변경 이력은 보존되며 수정할 수 없습니다.";
 
-changeApprovalText.ko.shippingDeletionPolicy="DN·CN이나 금융 연결이 없는 운송만 별도 관리자의 최종 승인 후 삭제됩니다. BL·서류·변경 이력은 보존됩니다.";
+changeApprovalText.ko.shippingDeletionPolicy="DN·CN이나 금융 연결이 없는 운송만 설정된 공통 결재 조건에 따라 삭제됩니다. BL·서류·변경 이력은 보존됩니다.";
 
-changeApprovalText.ko.shippingAdminRequired="운송 삭제에는 신청자와 다른 관리자의 최종 승인이 항상 필요합니다. 아래 결재 단계를 비워도 관리자 승인이 자동으로 추가됩니다.";
+changeApprovalText.ko.shippingAdminRequired="설정된 결재선을 적용합니다. 기안자가 최종 결재 조건을 충족하면 신청과 함께 승인되며, 결재선이 비어 있으면 결재 없이 처리됩니다.";
 
 changeApprovalText.en.SHIPPING_ADMIN_APPROVAL_REQUIRED="Transport deletion needs final approval by a different active administrator in the current company. Ask for an administrator assignment if none is eligible. Requests using the previous policy must be rejected and submitted again.";
 
 changeApprovalText.en.SHIPPING_DELETED="This transport was already approved for deletion. Reload the list. Existing BLs, documents and change history are retained and cannot be edited.";
 
-changeApprovalText.en.shippingDeletionPolicy="A transport without DN/CN or financial links can be deleted after final approval by a separate administrator. BLs, documents and change history are retained.";
+changeApprovalText.en.shippingDeletionPolicy="A transport without DN/CN or financial links can be deleted under the configured shared approval conditions. BLs, documents and change history are retained.";
 
-changeApprovalText.en.shippingAdminRequired="Transport deletion always requires a separate final administrator. An administrator stage is added automatically when the configured stages do not end with one.";
+changeApprovalText.en.shippingAdminRequired="The configured approval line applies. A drafter meeting the final approval conditions is approved on submission. An empty line is processed without approval.";
 
 changeApprovalText.vi.SHIPPING_ADMIN_APPROVAL_REQUIRED="Xóa vận chuyển cần quản trị viên đang hoạt động khác người đề nghị trong công ty hiện tại duyệt cuối. Nếu không có người đủ điều kiện, yêu cầu bố trí quản trị viên. Đề nghị theo chính sách cũ phải được từ chối rồi gửi lại.";
 
 changeApprovalText.vi.SHIPPING_DELETED="Vận chuyển này đã được duyệt xóa. Tải lại danh sách. BL, chứng từ và lịch sử thay đổi được giữ nguyên và không thể sửa.";
 
-changeApprovalText.vi.shippingDeletionPolicy="Vận chuyển chưa có DN/CN hoặc liên kết tài chính có thể xóa sau khi quản trị viên khác duyệt cuối. BL, chứng từ và lịch sử thay đổi được giữ nguyên.";
+changeApprovalText.vi.shippingDeletionPolicy="Vận chuyển chưa có DN/CN hoặc liên kết tài chính được xóa theo điều kiện phê duyệt chung đã thiết lập. BL, chứng từ và lịch sử thay đổi được giữ nguyên.";
 
-changeApprovalText.vi.shippingAdminRequired="Xóa vận chuyển luôn cần quản trị viên khác duyệt cuối. Bước quản trị viên được tự thêm nếu các bước đã thiết lập chưa kết thúc bằng quản trị viên.";
+changeApprovalText.vi.shippingAdminRequired="Áp dụng tuyến phê duyệt đã thiết lập. Người đề nghị đủ điều kiện duyệt cuối được duyệt khi gửi. Tuyến trống được xử lý không cần phê duyệt.";

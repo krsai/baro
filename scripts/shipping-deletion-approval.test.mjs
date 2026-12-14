@@ -14,22 +14,53 @@ const {changeJobMasterLink,searchJobMasters}=require('../backend/dist/services/f
 const {createJobDocument,saveJobProgress}=require('../backend/dist/services/freightJobWorkflow');
 const {shippingDeletionSource}=require('../backend/dist/services/shippingDeletionApproval');
 
-test('deletion requires a separate final administrator, retains operational originals, and hides active access',async()=>{
+test('shared final-drafter and empty-line authority apply to shipping without an added administrator',async()=>{
  const f=await changeApprovalFixture();try{
-  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=s.people.admin.id;
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,admin=s.people.admin.id;
+  const configure=async stages=>{const current=(await approvalActionSettings(db,org,'SHIPPING','DELETE')).value;await saveApprovalActionBatch(db,org,admin,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:current.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);};
+  const make=()=>saveFreight(db,org,admin,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'EXW'}});
+  const input=job=>({clientKey:randomUUID(),menu:'SHIPPING',operation:'DELETE',sourceKind:'shipping',sourceId:job.id,version:job.version,reason:'Duplicate'});
+  for(const stages of [[],[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}],[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'},{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]]){
+   await configure(stages);const job=await make(),body=input(job);
+   const preview=await previewChangeApproval(db,org,admin,body);
+   assert.equal(preview.preview.complete,true);
+   assert.equal(preview.policy.autoApproved,stages.length>0);
+   assert.equal(Boolean(preview.policy.noApprovalRequired),stages.length===0);
+   const result=await requestChangeApproval(db,org,admin,body);
+   assert.equal(result.status,'APPROVED');assert.equal(result.result.deleted,true);
+   assert.equal((await requestChangeApproval(db,org,admin,body)).id,result.id);
+   const decisions=await db.changeApprovalDecision.findMany({where:{requestId:result.id}});
+   assert.equal(decisions.length,stages.length?1:0);
+   if(stages.length)assert.equal(decisions[0].employeeId,admin);
+  }
+  await configure([{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'}]);
+  const job=await make(),body=input(job),pending=await requestChangeApproval(db,org,s.people.junior.id,{...body,selection:{step1EmployeeId:s.people.senior.id}});
+  assert.equal(pending.status,'PENDING');assert.equal(pending.policy.resolvedStages.length,1);
+  assert.equal((await decideChangeApproval(db,org,s.people.senior.id,pending.id,{decision:'APPROVED'})).status,'APPROVED');
+  // Direct DB insertion cannot turn a junior drafter into a final approver.
+  const forgedJob=await make(),forged=await previewChangeApproval(db,org,s.people.junior.id,input(forgedJob));
+  const policy={...forged.policy,autoApproved:true,exemptionReason:'FINAL_DRAFTER',finalDrafterStage:forged.policy.config.stages.at(-1),resolvedStages:[{employeeId:s.people.junior.id,role:'ACCOUNTANT',gradeId:s.people.junior.gradeId}]};
+  await assert.rejects(db.changeApprovalRequest.create({data:{orgId:org,clientKey:randomUUID(),requestHash:'forged',menu:'SHIPPING',operation:'DELETE',sourceKind:'shipping',sourceId:forgedJob.id,sourceVersion:forgedJob.version,revision:forged.source.revision,requestedByEmployeeId:s.people.junior.id,reason:'Forged authority',beforeSnapshot:forged.source.snapshot,payload:{},policy}}),/CHANGE_INVALID_REQUEST|SHIPPING_APPROVAL_REQUIRED/);
+ }finally{await f.close();}
+});
+
+test('deletion follows configured stages, retains operational originals, and hides active access',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=s.people.junior.id;
   const inputs=new Map();
   const make=async()=>{const body={clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'EXW',origin:'Factory',destination:'Buyer',shipperId:s.vendor.id,shipper:'Sender',consignee:'Receiver'}};const row=await saveFreight(db,org,drafter,'jobs',body);inputs.set(row.id,body);return row;};
   const input=job=>({clientKey:randomUUID(),menu:'SHIPPING',operation:'DELETE',sourceKind:'shipping',sourceId:job.id,version:job.version,reason:'Duplicate transport'});
-  const configure=async stages=>{const settings=(await approvalActionSettings(db,org,'SHIPPING','DELETE')).value;return saveApprovalActionBatch(db,org,drafter,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:settings.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);};
+  const configure=async stages=>{const settings=(await approvalActionSettings(db,org,'SHIPPING','DELETE')).value;return saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:settings.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);};
   let job=await make();
   await assert.rejects(deleteUnusedShippingRequest(db,org,drafter,job.id,{version:job.version}),/SHIPPING_APPROVAL_REQUIRED/);
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',job.id),/SHIPPING_APPROVAL_REQUIRED|SHIPPING_DELETE_BLOCKED/);
   await configure([]);
   let preview=await previewChangeApproval(db,org,drafter,input(job));
-  assert.equal(preview.preview.complete,false,'a sole administrator cannot approve own deletion');
-  assert.equal(preview.preview.stages[0].role,'ADMIN');
-  assert.equal(preview.preview.policy.noApprovalRequired,false);
-  const final=await db.employee.create({data:{orgId:org,name:'Final administrator',orgRole:'ADMIN',status:'ACTIVE',gradeId:s.people.admin.gradeId}});
+  assert.equal(preview.preview.complete,true,'a saved empty line uses the shared no-approval condition');
+  assert.equal(preview.preview.stages.length,0);
+  assert.equal(preview.preview.policy.noApprovalRequired,true);
+  await configure([{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);
+  const final=s.people.admin;
   preview=await previewChangeApproval(db,org,drafter,input(job));assert.equal(preview.preview.complete,true);
   const bill=await saveJobBill(db,org,drafter,job.id,{id:randomUUID(),kind:'MASTER',number:'MASTER-PRESERVED',data:{}});
   const doc=await createJobDocument(db,org,drafter,job.id,{clientKey:randomUUID(),version:job.version,kind:'AN'});
@@ -69,7 +100,7 @@ test('deletion requires a separate final administrator, retains operational orig
   await assert.rejects(saveShippingCharge(db,org,drafter,job.id,{id:randomUUID(),direction:'SALES',description:'Late DN',currencyCode:'USD',amount:'1'}),/SHIPPING_NOT_FOUND/);
   assert.equal((await requestChangeApproval(db,org,drafter,payload)).id,pending.id);
   assert.equal((await decideChangeApproval(db,org,final.id,pending.id,{decision:'APPROVED'})).id,pending.id);
-  const chainJob=await make();await configure([{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'}]);
+  const chainJob=await make();await configure([{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'},{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);
   const chain=await requestChangeApproval(db,org,drafter,{...input(chainJob),selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:final.id}});
   assert.equal(chain.policy.resolvedStages.length,2);
   assert.equal((await decideChangeApproval(db,org,s.people.senior.id,chain.id,{decision:'APPROVED'})).status,'PENDING');
@@ -92,7 +123,7 @@ test('deletion requires a separate final administrator, retains operational orig
   const [archive]=await db.$queryRawUnsafe('SELECT "billSnapshots" FROM "ShippingJobDeletion" WHERE "jobId"=$1',sharedOwner.id);
   assert.equal(archive.billSnapshots.find(row=>row.id===shared.id).data.vessel,'Original vessel');
   await changeJobMasterLink(db,org,drafter,sharedUser.id,shared.id,{version:link.version,requestId:randomUUID()},true);
-  const sql=readFileSync('backend/prisma/migrations/20261214040000_shipping_admin_deletion/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
+  const sql=readFileSync('backend/prisma/migrations/20261214050000_shared_approval_authority/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
  }finally{await f.close();}
 });
 
