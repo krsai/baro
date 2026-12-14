@@ -2,6 +2,15 @@ export function ledgerExpenseRows(rows){
  return rows.flatMap(row=>row.entryKind==='BANK'&&row.evidenceType==='EXPENSE'&&row.expenseItems?.length>1
   ?[...row.expenseItems].sort((a,b)=>(a.line||0)-(b.line||0)).map(item=>({row,item:{...item,accountingCode:item.accountingCode||row.document?.items?.find(cost=>cost.id===item.itemId)?.accountingCode}})):[{row,item:null}]);
 }
+
+// Alert identities are report allocation IDs, not accounting codes. A single
+// expense allocation stays collapsed, but must retain the same review identity.
+export function ledgerRowNeedsReview(row,item,reviewItemId,fees=[]){
+ if(reviewItemId==null||reviewItemId==='')return false;
+ const target=String(reviewItemId),same=id=>id!=null&&String(id)===target;
+ const allocation=item||(row.expenseItems?.length===1?row.expenseItems[0]:null);
+ return [row.id,row.itemId,allocation?.allocationId,allocation?.itemId].some(same)||fees.some(fee=>same(fee.id));
+}
 // The expanded expense rows are the editable allocations. Their sum must also
 // become the cash amount when a multi-item document replaces an earlier input.
 export function ledgerExpenseSelectionAmount(row,document){

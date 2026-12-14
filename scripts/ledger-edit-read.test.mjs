@@ -41,11 +41,11 @@ test('invoice edit resolves the same-company document and restores its own alloc
  db.invoice.findMany=async()=>[];await assert.rejects(readLedgerEdit(db,1,'entry'),/INVALID_EVIDENCE/);
 });
 test('expense edit resolves item IDs in the company and returns employee payee, version and partial allocations',async()=>{
- const {db,reads}=fixture('EXPENSE',[{expenseItemId:'cost',amount:'30'}]);
+ const {db,reads}=fixture('EXPENSE',[{id:'allocation',expenseItemId:'cost',amount:'30'}]);
  db.partnerTransactionCost.findMany=async({where,include})=>{validateInclude('PartnerTransactionCost',include);reads.push(where);return [{id:'cost',expenseRequestLine:1,description:'Travel',amount:'100',expenseRequest:{id:9,version:2,managementNumber:'EXP-2026-000009',partner:null,payeeEmployee:{name:'Employee'}}}];};
  db.bankLedgerEvidenceAllocation.findMany=async()=>[{expenseItemId:'cost',amount:'20'}];
  const result=await readLedgerEdit(db,1,'entry');
  assert.equal(result.document.remaining,'80.00');assert.equal(result.document.reference,'EXP-2026-000009');assert.equal(result.document.version,2);assert.equal(result.document.payee,'Employee');
- assert.deepEqual(result.expenseItems,[{itemId:'cost',subtotal:null,vatRate:null,vatAmount:null,amount:'30.00',label:'Travel',materialItemId:undefined,materialItemSnapshot:undefined,line:1,accountingCode:undefined}]);assert.deepEqual(reads[1],{orgId:1,id:{in:['cost']}});
+ assert.deepEqual(result.expenseItems,[{allocationId:'allocation',itemId:'cost',subtotal:null,vatRate:null,vatAmount:null,amount:'30.00',label:'Travel',materialItemId:undefined,materialItemSnapshot:undefined,line:1,accountingCode:undefined}]);assert.deepEqual(reads[1],{orgId:1,id:{in:['cost']}});
  db.partnerTransactionCost.findMany=async()=>[];await assert.rejects(readLedgerEdit(db,1,'entry'),/INVALID_EVIDENCE/);
 });
