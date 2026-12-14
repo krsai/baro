@@ -15,9 +15,9 @@ export const invoiceFamily = (invoice: any) => invoice.rootInvoiceId || invoice.
 // Prefer actual linked receipts for a family/currency; never add the two sources.
 export async function attachInvoiceBankReceipts(db:any,orgId:number,invoices:any[]){
   if(!invoices.length)return;
-  const cash=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:{in:invoices.map(row=>row.id)},entry:{voidedAt:null}},select:{invoiceId:true,amount:true,entry:{select:{account:{select:{currencyCode:true}}}}}});
+  const cash=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:{in:invoices.map(row=>row.id)},entry:{voidedAt:null}},select:{invoiceId:true,amount:true,entry:{select:{direction:true,account:{select:{currencyCode:true}}}}}});
   for(const invoice of invoices){
-    invoice.bankReceipts=cash.filter((row:any)=>row.invoiceId===invoice.id).map((row:any)=>({amount:row.amount,currencyCode:row.entry.account.currencyCode}));
+    invoice.bankReceipts=cash.filter((row:any)=>row.invoiceId===invoice.id).map((row:any)=>({amount:row.amount,direction:row.entry.direction,currencyCode:row.entry.account.currencyCode}));
   }
 }
 
@@ -44,7 +44,7 @@ export function invoiceFamilyBalance(invoices: any[], familyId: string):any {
     .reduce((sum: bigint, row: any) => sum + money4(row.amount), 0n);
   const historical = (current?.openingAdjustments || []).filter((row:any)=>!row.voidedAt).reduce((sum:bigint,row:any)=>sum+money4(row.amount),0n);
   const bankReceipts=family.flatMap(invoice=>(invoice.bankReceipts||[]).filter((row:any)=>row.currencyCode===invoice.currencyCode));
-  if(bankReceipts.length)received=bankReceipts.reduce((sum:bigint,row:any)=>sum+money4(row.amount),0n);
+  if(bankReceipts.length)received=bankReceipts.reduce((sum:bigint,row:any)=>sum+(row.direction==='OUT'?-1n:1n)*money4(row.amount),0n);
   else if (historical>0n) received=family.reduce((sum:bigint,row:any)=>sum+money4(row.ledgerReceivedAmount||'0'),0n);
   const debt = current ? money4(current.receivableAdded) - credit - historical : 0n;
   return { currentInvoiceId: current?.id ?? null, receivedAmount: decimal4(received),
