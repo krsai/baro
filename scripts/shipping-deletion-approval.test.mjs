@@ -9,7 +9,7 @@ const {deleteUnusedShippingRequest}=require('../backend/dist/services/shippingRe
 const {requestChangeApproval,previewChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {saveApprovalActionBatch,approvalActionSettings}=require('../backend/dist/services/approvalActions');
 
-test('shipment deletion requires a separate approval and preserves source, retry and linked-document protections',async()=>{
+test('shipment deletion uses the saved empty or separate line and preserves source, retry and linked-document protections',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=s.people.admin.id,approver=s.people.senior.id;
   const make=()=>saveFreight(db,org,drafter,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{origin:'Factory',destination:'Buyer'}});
@@ -19,9 +19,23 @@ test('shipment deletion requires a separate approval and preserves source, retry
   await assert.rejects(previewChangeApproval(db,org,drafter,input),/SHIPPING_APPROVAL_REQUIRED/);
   const configure=async stages=>{
    const settings=(await approvalActionSettings(db,org,'SHIPPING','DELETE')).value;
-   return saveApprovalActionBatch(db,org,drafter,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:settings.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],stages}}]);
+   return saveApprovalActionBatch(db,org,drafter,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:settings.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);
   };
-  await assert.rejects(configure([]),/SHIPPING_APPROVAL_REQUIRED/);
+  await configure([]);
+  await assert.rejects(deleteUnusedShippingRequest(db,org,drafter,job.id,{version:job.version}),/SHIPPING_APPROVAL_REQUIRED/,'empty settings alone cannot authorize direct deletion');
+  const empty=(await approvalActionSettings(db,org,'SHIPPING','DELETE')).value;
+  await saveApprovalActionBatch(db,org,drafter,[{menu:'SHIPPING',operation:'DELETE',settings:{revision:empty.revision,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'MINIMUM'},stages:[]}}]);
+  const automaticJob=await make(),automaticInput={...input,clientKey:randomUUID(),sourceId:automaticJob.id,version:automaticJob.version};
+  await assert.rejects(requestChangeApproval(db,org,s.people.junior.id,automaticInput),/EXPENSE_DRAFTER_NOT_ALLOWED/);
+  const operator=await db.employee.create({data:{orgId:org,name:'Different occupation',orgRole:'OPERATOR',status:'ACTIVE',gradeId:s.people.admin.gradeId}});
+  await assert.rejects(requestChangeApproval(db,org,operator.id,automaticInput),/EXPENSE_DRAFTER_NOT_ALLOWED/);
+  const automatic=await requestChangeApproval(db,org,s.people.lead.id,automaticInput);
+  assert.equal(automatic.status,'APPROVED');assert.equal(automatic.decidedByEmployeeId,s.people.lead.id);
+  assert.equal(automatic.policy.noApprovalRequired,true);assert.deepEqual(automatic.policy.resolvedStages,[]);
+  assert.equal(automatic.result.deleted,true);assert.equal(await db.freightJob.findUnique({where:{id:automaticJob.id}}),null);
+  assert.equal((await requestChangeApproval(db,org,s.people.lead.id,automaticInput)).id,automatic.id);
+  assert.equal(automatic.beforeSnapshot.shipping.id,automaticJob.id);
+
   await configure([{role:'ACCOUNTANT',gradeId:null,gradeMatch:'ANY'}]);
   input.selection={step1EmployeeId:approver};
   const preview=await previewChangeApproval(db,org,drafter,input);assert.equal(preview.preview.policy.autoApproved,false);assert.equal(preview.preview.policy.resolvedStages[0].employeeId,approver);
@@ -49,6 +63,6 @@ test('shipment deletion requires a separate approval and preserves source, retry
   const chained=await make(),chain=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:chained.id,version:chained.version,selection:{step1EmployeeId:approver,step2EmployeeId:final.id}});
   assert.equal((await decideChangeApproval(db,org,approver,chain.id,{decision:'APPROVED'})).status,'PENDING');assert.ok(await db.freightJob.findUnique({where:{id:chained.id}}));
   assert.equal((await decideChangeApproval(db,org,final.id,chain.id,{decision:'APPROVED'})).status,'APPROVED');assert.equal(await db.freightJob.findUnique({where:{id:chained.id}}),null);
-  const sql=require('node:fs').readFileSync('backend/prisma/migrations/20261208030000_shipping_deletion_approval/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
+  const sql=require('node:fs').readFileSync('backend/prisma/migrations/20261214030000_shipping_optional_approval/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
  }finally{await f.close();}
 });

@@ -27,7 +27,6 @@ export function registerSystemApprovalDefaults(app:any,db:any,gates:any){
    for(const change of changes){
     const key=approvalDefaultKey(change.menu,change.operation),row=await tx.systemSetting.findUnique({where:{key}});if(!row||row.value.revision!==change.settings?.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
     const orgId=row.value.sourceOrgId;let input=change.menu==='WORK_TIME'?{...change.settings,proxyRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER']}:change.settings,value:any;
-    if(change.menu==='SHIPPING'&&!input.stages?.length)throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
     if(change.menu==='WORK_TIME'&&!input.stages?.length)throw createHttpError(400,'WORK_TIME_APPROVERS_REQUIRED');
     const [previous]=await tx.$queryRaw`SELECT baro_approval_effective(${orgId}::integer,${change.menu}::text,${change.operation}::text,true) AS value`;
     if(['INVENTORY','WORK_TIME','MATERIAL','SHIPPING'].includes(change.menu)){

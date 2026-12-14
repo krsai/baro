@@ -11,10 +11,13 @@ export async function shippingDeletionSource(db:any,orgId:number,id:string,lock=
  return {row,snapshot:{shipping:{id:row.id,number:row.number,version:row.version,receiptStatus:row.receiptStatus,...transportSnapshot(row)}}};
 }
 
-// Non-financial deletion has no amount bands or drafter/self-approval exemption.
+// An explicitly saved empty line completes on submission by an eligible drafter.
+// A configured line still requires every separate approver.
 export async function shippingDeletionLine(db:any,orgId:number,drafter:any,config:any,selection:any={}){
  if(!await canDraftApprovalPolicy(db,orgId,drafter,config))throw createHttpError(403,'EXPENSE_DRAFTER_NOT_ALLOWED');
- if(!config.stages?.length)throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
+ if(!Array.isArray(config.stages))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
+ if(!config.stages.length&&!(config.revision>0))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
+ if(!config.stages.length)return {ids:[],stages:[],drafter,complete:true,policy:{config,exempt:false,noApprovalRequired:true,exemptionReason:'NO_APPROVAL_REQUIRED',autoApproved:false,highestSelfDeletion:false,menu:'SHIPPING',operation:'DELETE',requestedByRole:drafter.orgRole,requestedByGradeId:drafter.gradeId??null,resolvedStages:[]}};
  const stages=[],ids:number[]=[],resolvedStages=[];
  const candidatesDb=approvalCandidateDb(db);
  for(const [index,stage] of config.stages.entries()){

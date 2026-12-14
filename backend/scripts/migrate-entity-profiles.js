@@ -69,6 +69,7 @@ versions.push('20261214010000_local_ai_bill_import');
 versions.push('20261210040000_payroll_next_day_relock');
 versions.push('20261210040000_payroll_excluded_approvers');
 versions.push('20261214020000_material_optional_approval');
+versions.push('20261214030000_shipping_optional_approval');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');

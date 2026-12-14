@@ -154,7 +154,7 @@ export async function deleteUnusedShippingRequest(db:any,orgId:number,actorId:nu
  return retryEditTransaction(db,tx=>deleteUnusedShippingRequestTx(tx,orgId,actorId,id,input));
 }
 export async function deleteUnusedShippingRequestTx(tx:any,orgId:number,actorId:number,id:string,input:any){
-  const [approval]=await tx.$queryRawUnsafe('SELECT id FROM "ChangeApprovalRequest" WHERE id=current_setting(\'baro.change_request_id\',true) AND "orgId"=$1 AND menu=\'SHIPPING\' AND operation=\'DELETE\' AND "sourceId"=$2 AND "sourceVersion"=$3 AND status=\'APPROVED\' AND "decidedByEmployeeId"=$4 AND "requestedByEmployeeId"<>$4',orgId,id,input.version,actorId);
+  const [approval]=await tx.$queryRawUnsafe('SELECT id FROM "ChangeApprovalRequest" WHERE id=current_setting(\'baro.change_request_id\',true) AND "orgId"=$1 AND menu=\'SHIPPING\' AND operation=\'DELETE\' AND "sourceId"=$2 AND "sourceVersion"=$3 AND status=\'APPROVED\' AND "decidedByEmployeeId"=$4 AND ("requestedByEmployeeId"<>$4 OR baro_shipping_no_line(policy,"orgId",$4::integer))',orgId,id,input.version,actorId);
   if(!approval)fail('SHIPPING_APPROVAL_REQUIRED',409);
   await actor(tx,orgId,actorId);
   const matches=await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND ("orgId"=$2 OR "requesterOrgId"=$2) FOR UPDATE',id,orgId);

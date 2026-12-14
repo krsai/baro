@@ -42,7 +42,7 @@ test('approved unused deletion keeps the customer source owner and preserves acc
 test('approved deletion protects use, ownership, stale revisions and issued documents',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const create=()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer'}});
+  const create=()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'EXW',origin:'Hanoi',destination:'Seoul',shipper:'Sender',consignee:'Buyer'}});
   let job=await create();const second=await create();
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "FreightJob" WHERE id=$1',job.id),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
   await assert.rejects(actOnShippingRequest(db,org,actor,job.id,{action:'REJECT',version:job.version}),/SHIPPING_INVALID/);
