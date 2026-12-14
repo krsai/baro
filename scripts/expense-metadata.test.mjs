@@ -30,6 +30,15 @@ test('SYSTEM unit registration and editing accept PKG localized names through re
    assert.equal((await f.db.expenseUnit.findUnique({where:{id:saved.id}})).code,code);
   }
   for(const code of [undefined,null,true,NaN,'m m'])await assert.rejects(handlers.get('post/system-setting-defaults/expense-units')({system:true,body:{...body,code}},response()),/INVALID_EXPENSE_UNIT/);
+  const remove=handlers.get('delete/system-setting-defaults/expense-units/:id');
+  await remove({system:false,params:{id:String(saved.id)}},response());
+  assert.ok(await f.db.expenseUnit.findUnique({where:{id:saved.id}}),'company users cannot delete SYSTEM units');
+  await remove({system:true,params:{id:String(saved.id)}},response());
+  assert.equal(await f.db.expenseUnit.findUnique({where:{id:saved.id}}),null,'unused units can be deleted');
+  const used=await f.db.expenseUnit.create({data:{code:'USED_UNIT',nameEn:'Used unit',nameKo:'사용 단위',nameVi:'Đơn vị đã dùng'}});
+  await f.db.$executeRawUnsafe('INSERT INTO "RecordUsage"("tableName","recordKey","sourceTable") VALUES($1,$2::jsonb,$3)','ExpenseUnit',JSON.stringify({id:used.id}),'PartnerTransactionCost');
+  await assert.rejects(remove({system:true,params:{id:String(used.id)}},response()),error=>error.status===409&&error.message==='RECORD_DELETE_IN_USE');
+  assert.ok(await f.db.expenseUnit.findUnique({where:{id:used.id}}),'historically used units remain protected');
  }finally{await f.close();}
 });
 test('multiple order/style references validate every tenant and membership, preserve inactive retained units',async()=>{

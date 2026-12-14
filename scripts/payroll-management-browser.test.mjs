@@ -21,7 +21,7 @@ try{
     const month=new URL(req.url()).searchParams.get('month')||'2026-10';
     return route.fulfill({headers,json:{month,revision:'1:1',employees:[{id:1,employeeNo:'BRVN0024',name:'Uyen',status:'ACTIVE',alwaysFullAttendance:true,payrollExcluded:false,payrollManagementVersions:[{id:1,effectiveMonth:'2026-09',alwaysFullAttendance:true,payrollExcluded:false}]}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/payroll-management-acceptance.html?lang=${lang}`);
+  await page.route('**/text-acronyms',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/payroll-management-acceptance.html?lang=${lang}`);
   const month=page.locator('input[type=month]');await month.waitFor();
   await page.waitForFunction(()=>document.querySelector('input[type="month"]')?.value==='2026-10'&&!document.querySelector('input[type="month"]')?.disabled);
   const toolbar=page.locator('[data-employee-management-toolbar]'),query=toolbar.locator('input[type=text]'),date=page.locator('[data-employee-management-month]');

@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {randomUUID} from 'node:crypto';import {readFileSync} from 'node:fs';
 import {changeApprovalFixture,seedChangeApproval,seedStagedLedgerApproval} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url),{postLedgerSettlementBatch,readLedgerAccounts}=require('../backend/dist/services/bankLedger'),{readLedgerEdit,voidLedgerPairApproved,deleteLedgerEntry}=require('../backend/dist/services/bankLedgerEdit');
@@ -7,7 +8,7 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'BNF'}});
-  const main={entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'100',remark:'Original bank payment',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'proof.pdf',counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]};
+  const main=await appLedgerRow(db,s,{entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'100',remark:'Original bank payment',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]});
   const fee={entryKind:'BANK',clientKey:randomUUID(),feeForClientKey:main.clientKey,accountId:s.account.id,transactionDate:main.transactionDate,direction:'OUT',amount:'2',remark:'Original bank payment',evidenceType:'BANK_FEE',evidenceNumber:'',expenseItems:[]};
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[main,fee]};
   const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
@@ -53,7 +54,7 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
   const fxBase=await db.transactionCodeBase.create({data:{code:'FXC',...fxNames,entryMode:'GENERAL',serviceTypeId:feeBase.serviceTypeId}});
   const fxVariant=await db.settingTransactionCodeDefault.create({data:{code:'FXCE',...fxNames,serviceTypeId:feeBase.serviceTypeId,baseId:fxBase.id,taxTreatmentId:s.code.taxTreatmentId}});
   const fxCode=await db.transactionCode.create({data:{code:'FXCE',...fxNames,ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:fxBase.id,taxTreatmentId:s.code.taxTreatmentId,systemDefaultId:fxVariant.id}});
-  const fx={...main,accountingCodeId:fxCode.id,clientKey:randomUUID(),counterparty:{kind:'ACCOUNT',id:target.id},transferAmount:'2500000',transferCurrencyCode:'VND',evidenceNumber:''},fxFee={...fee,clientKey:randomUUID(),feeForClientKey:fx.clientKey};
+  const fx={...main,evidenceType:'FILE',expenseItems:[],accountingCodeId:fxCode.id,clientKey:randomUUID(),counterparty:{kind:'ACCOUNT',id:target.id},transferAmount:'2500000',transferCurrencyCode:'VND',evidenceNumber:''},fxFee={...fee,clientKey:randomUUID(),feeForClientKey:fx.clientKey};
   const fxPayload={...payload,clientKey:randomUUID(),rows:[fx,fxFee]};
   const fxRequest=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:fxPayload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:fxPayload});
   let fxResult;for(const stage of fxRequest.policy.resolvedStages)fxResult=await decideChangeApproval(db,org,stage.employeeId,fxRequest.id,{decision:'APPROVED'});

@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
@@ -93,7 +94,7 @@ test('input comparison uses selected instalment gross, preserves decimals and se
  assert.deepEqual(expensePaymentChecks([{...row,evidenceType:'FILE'}]),{vat:false,difference:false});
 });
 
-test('direct file evidence links the real variant and protects items referenced only by a ledger entry',async()=>{
+test('app expense evidence retains its authoritative variant, payment FK and deletion protection',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}}),unit=await db.expenseUnit.create({data:{code:'FILEBOX',nameEn:'Box',nameKo:'박스',nameVi:'Thùng'}});
@@ -101,19 +102,19 @@ test('direct file evidence links the real variant and protects items referenced 
   await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{materialManagement:true}});
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}}}});
   const [system]=await systemMaterialOptions(db,org,base.id),selection=await seedExpenseVariant(db,s,system.id);
-  const body={clientKey:randomUUID(),transactionDate:'2026-11-20',direction:'OUT',amount:'10',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'carton.pdf',counterparty:{kind:'PARTNER',id:s.vendor.id},...selection};
+  const body=await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-11-20',direction:'OUT',amount:'10',remark:'Material purchase',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},...selection});
   const entry=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,body);
-  assert.equal(entry.materialItemSnapshot.variantId,selection.materialVariantId);assert.equal(await db.partnerTransactionCost.count(),0);
-  assert.equal((await db.$queryRaw`SELECT "materialVariantId" FROM "BankLedgerEntry" WHERE id=${entry.id}`)[0].materialVariantId,selection.materialVariantId);
+  const cost=await db.partnerTransactionCost.findUnique({where:{id:body.expenseItems[0].itemId}});assert.equal(cost.materialItemSnapshot.variantId,selection.materialVariantId);assert.equal(await db.partnerTransactionCost.count(),1);assert.equal((await db.$queryRaw`SELECT count(*)::int AS n FROM "InventoryMovement"`)[0].n,0,'financial selection does not move stock');
+  assert.equal((await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:entry.id}})).expenseItemId,cost.id);assert.equal(entry.materialItemId,null);
   const {postLedgerSettlementBatch}=require('../backend/dist/services/bankLedger');
-  const approvedPayload={documentVersion:1,schemaVersion:2,accountingCodeVersion:1,clientKey:body.clientKey,evidenceFiles:[s.ledgerEvidence],rows:[{entryKind:'BANK',remark:'Ledger regression',...body,accountId:s.account.id}]};
+  const approvedPayload={documentVersion:1,schemaVersion:2,accountingCodeVersion:1,clientKey:body.clientKey,evidenceFiles:[s.ledgerEvidence],rows:[{entryKind:'BANK',...body,accountId:s.account.id}]};
   assert.deepEqual((await postLedgerSettlementBatch(db,org,s.people.admin.email,approvedPayload)).entryIds,[entry.id]);
-  await assert.rejects(postLedgerSettlementBatch(db,org,s.people.admin.email,{...approvedPayload,rows:approvedPayload.rows.map(row=>({...row,materialVariantRevision:999}))}),/LEDGER_RETRY_CONFLICT/);
-  await assert.rejects(postDocumentLedgerEntry(db,s,org,s.people.admin.email,s.account.id,{...body,clientKey:randomUUID(),materialVariantRevision:999}),/ACCOUNTING_INDUSTRY_CHANGED/);
+  await assert.rejects(postLedgerSettlementBatch(db,org,s.people.admin.email,{...approvedPayload,rows:approvedPayload.rows.map(row=>({...row,materialItemId:selection.materialItemId,materialVariantRevision:999}))}),/LEDGER_RETRY_CONFLICT/);
+  await assert.rejects(postDocumentLedgerEntry(db,s,org,s.people.admin.email,s.account.id,{...body,clientKey:randomUUID(),materialItemId:selection.materialItemId,materialVariantRevision:999}),/INVALID_MATERIAL_ITEM/);
   assert.equal(await db.bankLedgerEntry.count(),1,'invalid selections and changed retries leave the original entry alone');
   const routes=new Map();registerInventoryVariantRoutes(Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,h)=>routes.set(method+path,h)])),db,async()=>({orgId:org,actorId:actor}));
   await assert.rejects(routes.get('delete/material-items/variants/:id')({params:{id:selection.materialVariantId},body:{revision:1}},{json(){}}),/VARIANT_IN_USE/);
   await assert.rejects(db.$executeRaw`DELETE FROM "InventoryVariant" WHERE id=${selection.materialVariantId}`,/VARIANT_IN_USE/);
-  await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...body,materialVariantId:'forged'}),/ACCOUNTING_INDUSTRY_CHANGED/);
+  await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...body,clientKey:randomUUID(),materialItemId:selection.materialItemId,materialVariantId:'forged'}),/INVALID_MATERIAL_ITEM/);
  }finally{await f.close();}
 });

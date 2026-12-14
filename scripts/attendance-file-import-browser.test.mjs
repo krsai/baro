@@ -32,7 +32,7 @@ try {
     page.setDefaultNavigationTimeout(90000);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const mock = (pattern, body) => page.route(pattern, route => route.fulfill({ contentType: 'application/javascript', body }));
-    await mock('**/src/context/LanguageContext.jsx*', `export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`);
+    await mock('**/src/context/LanguageContext.jsx*', `import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`);
     await mock('**/src/context/AuthContext.jsx*', 'export const useAuth=()=>({activeOrgId:1,activeFactoryId:1});');
     await mock('**/src/context/AppContext.jsx*', 'const actions={navigateToPath:()=>{},showNotification:(...args)=>{window.notifications??=[];window.notifications.push(args)}};export const useAppActions=()=>actions;');
     await mock('**/src/components/AppPageContainer.jsx*', 'import React from "/node_modules/.vite/deps/react.js";export default ({children})=>React.createElement("main",{},children);');
@@ -40,11 +40,11 @@ try {
     await mock('**/src/hooks/useWorkspaceRefreshOnEvent*', 'export default ()=>{};');
     await mock('**/src/hooks/useHolidayCalendar*', 'const holidaySet=new Set();export default ()=>({holidaySet});');
     await mock('**/src/utils/apiClient.js*', `export const buildQueryString=o=>'?' + new URLSearchParams(o);export async function requestJSON(url,options={}){window.requests??=[];window.requests.push({url,method:options.method||'GET',body:options.body&&JSON.parse(options.body)});if(options.method){if(!url.startsWith('/attendance-entries/import')||options.method!=='POST')throw Error('Unexpected write');window.attempts=(window.attempts||0)+1;if(window.attempts===1)throw Error('Simulated interruption');const body=JSON.parse(options.body);return {dayCount:body.dailyEntries.length,entryCount:body.dailyEntries.reduce((n,d)=>n+d.entries.length,0)};}if(url.startsWith('/factories'))return [{id:1,name:'Hanoi',managementStartDate:'2026-04-01'}];if(url.startsWith('/employees'))return [{id:3,employeeNo:'BRVN0003',name:'Test Employee',factoryId:1,status:'ACTIVE'},{id:4,employeeNo:'BRVN0004',name:'Attendance exempt',factoryId:1,status:'ACTIVE',alwaysFullAttendance:true},{id:5,employeeNo:'BRVN0005',name:'Payroll excluded',factoryId:1,status:'ACTIVE',payrollExcluded:true},{id:6,employeeNo:'BRVN0006',name:'Versioned exemption',factoryId:1,status:'ACTIVE',payrollManagementVersions:[{id:1,effectiveMonth:'2026-01',alwaysFullAttendance:true,payrollExcluded:false}]}];return [];}`);
-    await page.goto(`http://127.0.0.1:${port}/attendance-file-import-acceptance.html`);
-    await page.waitForFunction(() => (window.requests || []).some(row => row.url.startsWith('/employees')));
+    await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/attendance-file-import-acceptance.html`);
+    await page.waitForFunction(() => (window.requests || []).some(row => row.url.startsWith('/employees'))).catch(async error=>{console.error('DIAGNOSTIC',JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,2400),requests:await page.evaluate(()=>window.requests)}));throw error;});
     const countHeading={ko:'\uAE30\uB85D \uC778\uC6D0 / \uAD00\uB9AC \uB300\uC0C1',en:'Recorded / attendance target',vi:'\u0110\u00E3 ghi / C\u1EA7n ch\u1EA5m c\u00F4ng'}[language];
     await page.getByRole('columnheader',{name:countHeading,exact:true}).waitFor();
-    const firstCount=page.locator('tbody tr').first().locator('td').nth(2);await page.waitForFunction(()=>document.querySelector('tbody tr td:nth-child(3)')?.textContent==='0/1');assert.equal(await firstCount.textContent(),'0/1','only managed employees belong in the denominator, including versioned exemptions');
+    const firstCount=page.locator('tbody tr').first().locator('td').nth(2);await page.waitForFunction(()=>document.querySelector('tbody tr td:nth-child(3)')?.textContent==='0/1').catch(async error=>{console.error('DIAGNOSTIC',JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,2400)}));throw error;});assert.equal(await firstCount.textContent(),'0/1','only managed employees belong in the denominator, including versioned exemptions');
     await page.locator('input[type=file]').setInputFiles(file('Manual correction'));
     const dialog = page.getByRole('dialog');
     const confirm = dialog.getByRole('button', { name: expected, exact: true });

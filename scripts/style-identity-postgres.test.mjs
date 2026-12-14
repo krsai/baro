@@ -1,3 +1,5 @@
+import {loadSourceBindings} from './helpers/source-bindings.mjs';
+import {currentStyle} from './helpers/current-style-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -8,13 +10,7 @@ import { PrismaClient, Prisma } from '../backend/node_modules/@prisma/client/def
 const require=createRequire(import.meta.url);
 const ts=require('../backend/node_modules/typescript');
 const source=readFileSync('backend/src/index.ts','utf8');
-const load=(names,deps)=>{
-  const ast=ts.createSourceFile('index.ts',source,ts.ScriptTarget.Latest,true),parts=[];
-  const visit=node=>{if(ts.isVariableDeclaration(node)&&names.includes(node.name.getText(ast))) parts.push(`const ${node.getText(ast)};`);ts.forEachChild(node,visit);};visit(ast);
-  assert.equal(parts.length,names.length);
-  const js=ts.transpileModule(parts.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  return new Function(...Object.keys(deps),`${js};return {${names.join(',')}};`)(...Object.values(deps));
-};
+const load=(names,deps)=>loadSourceBindings('backend/src/index.ts',names,deps);
 const {resolveStyleCategory,syncCategoryCopies}=require('../backend/dist/services/styleIdentity.js');
 const base=process.env.STYLE_IDENTITY_TEST_DATABASE_URL;
 if(!base) throw Error('STYLE_IDENTITY_TEST_DATABASE_URL is required (dedicated local PostgreSQL)');
@@ -42,7 +38,7 @@ try {
   buyer=await db.organization.create({data:{name:'Customer',type:'BRAND'}});
   category=await db.attrCategory.create({data:{orgId:seller.id,code:'JACKET',name:'Same name'}});
   copy=await db.attrCategory.create({data:{orgId:other.id,code:'JACKET',name:'Same name'}});
-  style=await db.style.create({data:{orgId:seller.id,customerOrgId:buyer.id,code:'S1',name:'Style',collection:category.name}});
+  style=await currentStyle(db,{orgId:seller.id,customerOrgId:buyer.id,code:'S1',name:'Style',collection:category.name});
   master=await db.processMasterOption.create({data:{type:'LOCATION',code:'FRONT',label:'Front'}});
   const target=await db.processMasterOption.create({data:{type:'TARGET',code:'HEM',label:'Hem'}});
   const action=await db.processMasterOption.create({data:{type:'ACTION',code:'SEW',label:'Sew'}});
@@ -115,7 +111,7 @@ try {
   await check('ambiguous and missing legacy categories abort migration atomically',async()=>{
     execute('DROP TRIGGER style_identity_category ON "Style";');
     const duplicate=await db.attrCategory.create({data:{orgId:seller.id,code:'DUP',name:'New name'}});
-    const bad=await db.style.create({data:{orgId:seller.id,customerOrgId:buyer.id,code:'BAD',name:'Bad',collection:'New name'}});
+    const bad=await currentStyle(db,{orgId:seller.id,customerOrgId:buyer.id,code:'BAD',name:'Bad',collection:'New name'});
     assert.throws(()=>migrate());assert.equal((await db.style.findUnique({where:{id:bad.id}})).categoryId,null);
     await db.attrCategory.delete({where:{id:duplicate.id}});
     await db.style.update({where:{id:bad.id},data:{collection:'Unknown'}});assert.throws(()=>migrate());

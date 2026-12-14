@@ -1,3 +1,4 @@
+import {approvalDefaultsText} from '../frontend/src/constants/approvalDefaults.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -13,15 +14,15 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[],t=materialRegistrationText[lang],a=approvalSettingsText[lang],b=approvalBandText[lang];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7});'}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const profile={entryType:"ORG",orgType:"MANUFACTURER",orgRole:"ADMIN"};const auth={isAuthenticated:true,activeOrgId:7,activeOrgType:"MANUFACTURER",activeOrgRole:"ADMIN",activeProfile:profile,accessProfile:profile};export const useAuth=()=>auth;'}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const n=()=>{};export const useAppActions=()=>({showNotification:n,setUnsavedChangesGuard:n,clearUnsavedChangesGuard:n});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   let policy={version:2,revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]};
   await page.route('**/approval-action-settings?*',r=>{const url=new URL(r.request().url());assert.equal(url.searchParams.get('menu'),'MATERIAL');assert.equal(url.searchParams.get('operation'),'CREATE');return r.fulfill({headers,json:{canEdit:true,settings:policy,grades:[],managers:[]}});});
   await page.route('**/approval-action-settings/batch?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers});const body=r.request().postDataJSON();writes.push(body);policy={...body.changes[0].settings,revision:1};return r.fulfill({headers,json:{saved:[{menu:'MATERIAL',operation:'CREATE',settings:policy}]}});});
-  await page.goto(`http://127.0.0.1:${port}/${file.split('/')[1]}`);await page.locator('[data-inventory-stage="0"]').waitFor();
-  assert.ok((await page.locator('[data-testid="approval-settings-page"]').innerText()).includes(t.title));
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/${file.split('/')[1]}`);await page.locator('[data-inventory-stage="0"]').waitFor().catch(async error=>{console.error('DIAGNOSTIC',JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,2400)}));throw error;});
+  assert.ok((await page.locator('[data-testid="approval-settings-page"]').innerText()).toLocaleLowerCase().includes(approvalDefaultsText[lang].material.toLocaleLowerCase()));
   const save=page.getByRole('button',{name:a.save,exact:true});assert.equal(await save.isDisabled(),true);
   await page.getByRole('button',{name:b.addMiddle,exact:true}).click();await page.locator('[data-inventory-stage="1"]').waitFor();await save.click();
   await page.waitForResponse(r=>r.url().includes('/approval-action-settings?')&&r.status()===200);assert.equal(writes.length,1);assert.equal(writes[0].changes.length,1);assert.equal(writes[0].changes[0].menu,'MATERIAL');assert.equal(writes[0].changes[0].settings.stages.at(-1).role,'ADMIN');

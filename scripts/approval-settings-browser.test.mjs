@@ -31,7 +31,7 @@ try{
   assert.equal(await summary.evaluate(node=>{const box=node.getBoundingClientRect();return [...node.querySelectorAll('span')].every(child=>{const rect=child.getBoundingClientRect();return rect.top>=box.top&&rect.bottom<=box.bottom&&rect.left>=box.left&&rect.right<=box.right;});}),true,'all three currencies must fit inside the condition button');
   await summary.click();let dialog=page.getByRole('dialog',{name:b.conditionDetails});await dialog.waitFor();const amount=()=>dialog.getByRole('textbox',{name:b.amount+' USD',exact:true});
   const amountsBox=await dialog.locator('[data-condition-amounts]').boundingBox(),lineBox=await dialog.locator('[data-condition-line]').boundingBox();if(width>=900){assert.ok(amountsBox.x+amountsBox.width<=lineBox.x);assert.ok(Math.abs(amountsBox.y-lineBox.y)<2);}else assert.ok(amountsBox.y+amountsBox.height<=lineBox.y);
-  if(lang==='ko'&&width===1440){await page.waitForTimeout(300);await page.screenshot({path:'logs/approval-conditions-preview.png'});}
+  if(process.argv.includes('--screenshots')&&lang==='ko'&&width===1440){await page.waitForTimeout(300);await page.screenshot({path:'logs/approval-conditions-preview.png'});}
   await amount().fill('1234');
   await page.keyboard.press('Escape');const discard=page.getByRole('dialog').filter({hasText:b.discardConditions});await discard.waitFor();await discard.getByRole('button').last().click();await dialog.waitFor({state:'hidden'});
   assert.match(await summary.innerText(),/1,000/);assert.equal(await save.isDisabled(),true);assert.equal(writes.length,0);

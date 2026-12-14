@@ -1,3 +1,4 @@
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import {evidenceInputText} from '../frontend/src/constants/evidenceInput.js';
 import {accountingDirectionText} from '../frontend/src/constants/accountingDirection.js';
 import {invoicePaymentAccountText} from '../frontend/src/constants/invoicePaymentAccount.js';
@@ -46,9 +47,12 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:1,activeProfile:{orgType:'${process.argv.includes('--service')?'SERVICE':'MANUFACTURER'}'}});`}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:(path,options)=>{window.issued=true;window.invoiceNav?.(path,options);},showNotification:message=>(window.testNotices??=[]).push(String(message)),setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
-  await page.route('**/src/components/PageDialogProvider.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const usePageDialogs=()=>({confirm:async()=>true,prompt:async()=>"Correction"});'}));
+  await page.route('**/src/components/PageDialogProvider.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const getDiscardChangesMessage=()=>"Discard changes?";export const usePageDialogs=()=>({confirm:async()=>true,prompt:async()=>"Correction"});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/text-acronyms',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));
+  await page.route('**/approval-action-settings?*',route=>route.fulfill({headers,json:{grades:[]}}));
+  await page.route('**/change-approval-preview?*',route=>route.fulfill({headers,json:{complete:true,policy:{autoApproved:true},stages:[],drafter:{id:1,name:'Admin'}}}));
+  await page.route('**/change-approval-requests?*',route=>{issues.push(route.request().postDataJSON());if(failure==='issue'&&!failed){failed=true;return route.abort('failed');}return route.fulfill({headers,json:{id:'approval',status:'APPROVED',result:{id:'issued'}}});});
   await page.route('**/invoices/**',route=>{
    const req=route.request(),url=new URL(req.url());if(req.method()==='OPTIONS')return route.fulfill({headers,status:204});
    if(url.pathname.endsWith('/payment-accounts'))return route.fulfill({headers,json:[{id:'default-bank',bankName:'Default Bank',accountNumber:'DEFAULT-001',accountHolder:'BARO',currency:{code:'VND'}},{id:'selected-bank',bankName:'Selected Bank',accountNumber:'CHOSEN-002',accountHolder:'BARO',swiftCode:'ASCBVNVX',updatedAt:'2026-11-25T00:00:00.000Z',currency:{code:'USD'}}]});
@@ -185,10 +189,12 @@ try{
   for(const value of ['Selected Bank','CHOSEN-002','BARO','USD','ASCBVNVX'])assert.ok((await accountGuide.innerText()).includes(value));
   const changeAccount=accountGuide.getByRole('button',{name:roleName(paymentText.change)});assert.ok((await changeAccount.getAttribute('class')).includes('MuiButton-text'));
   if(process.argv.includes('--layout-only')){const before=await accountGuide.innerText();await changeAccount.focus();await changeAccount.press('Enter');await bankDialog.waitFor();await bankDialog.getByRole('row').filter({hasText:'CHOSEN-002'}).getByRole('checkbox').uncheck();await page.keyboard.press('Escape');await bankDialog.waitFor({state:'hidden'});assert.equal(await accountGuide.innerText(),before,'cancel keeps selected account guide');assert.equal(saves.length,0);assert.equal(issues.length,0);}
+  if(!process.argv.includes('--layout-only')&&!process.argv.includes('--codes-only')){await page.getByTestId('document-entry-header').locator('[data-entry-field="schedule"]').getByRole('button').click();const calendar=page.getByRole('dialog');await calendar.getByRole('gridcell',{name:'15',exact:true}).click();if(await calendar.isVisible())await calendar.getByRole('button').last().click();await calendar.waitFor({state:'hidden'});}
   assert.equal(await page.getByRole('checkbox',{name:roleName(t.review)}).count(),0);const issue=page.getByRole('button',{name:roleName(u.issue)});await issue.click();
 
-  if(failure!=='none'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}
-  await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),issueDisabled:await issue.isDisabled()});throw error;});
+  if(failure==='save'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}
+  const approval=page.getByRole('dialog'),approvalText=changeApprovalText[lang];await approval.getByRole('button',{name:approvalText.request,exact:true}).click();if(failure==='issue')await approval.getByRole('button',{name:approvalText.retry,exact:true}).click();
+  await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),issuePresent:await issue.count()});throw error;});
   if(process.argv.includes('--layout-only'))assert.match(saves[0].fields.expectedCollectionDate,/^\d{4}-\d{2}-15$/);
   assert.equal(sourceReads.length,1);assert.equal(saves[0].fields.bankAccountId,'selected-bank');assert.match(saves[0].fields.bank,/CHOSEN-002/);assert.doesNotMatch(saves[0].fields.bank,/DEFAULT-001/);assert.equal(saves[0].fields.bankAccountSnapshot.swiftCode,'ASCBVNVX');assert.deepEqual(errors,[]);
   if(process.argv.includes('--tabs-only')){

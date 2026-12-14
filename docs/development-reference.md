@@ -1,5 +1,28 @@
 # 개발 세부 기준·과거 변경 기록
 
+## 모달 공통 구조와 화면 검증
+
+업무 Dialog·Drawer의 직접 선언과 검색·관리 래퍼는 공통 모달/워크스페이스 정책을 따른다. 화면별 네이티브 확인창이나 별도 오버레이를 추가하지 않는다. 공통 구현과 크기·행 역할의 기준은 [테마 README](../frontend/src/theme/README.md)를 따른다.
+
+| 용도 | 공통 구현·크기 | 확정 방식 |
+| --- | --- | --- |
+| 확인·짧은 입력 | `PageDialogProvider`, xs/sm | 실제 작업 이름의 확인 버튼 |
+| 목록 중심 검색 | `LookupSearchDialog`, 960px·내용 높이 | 클릭/탭 미리보기, 공통 선택 버튼·Enter·더블클릭 확정 |
+| 상세 비교 검색 | 명시적 상세가 있는 `LookupSearchDialog`, 1360px | 탐색·미리보기와 적용 분리 |
+| 분류별 복수 선택 | `ListDetailDialog` + 공통 복수 목록 | 체크/Space로 초안 선택, Enter·하단 확인으로 적용 |
+| 일반 폼·업무 관리 | `AppDialog` + 공통 제목, md 1120px / lg 1360px | 해당 업무의 기존 저장·권한·초안 보호 |
+| 저장 문서 미리보기 | `DocumentPreviewDialog`, xl 1600px | 저장 원문과 기존 인쇄 콜백 사용 |
+
+기초 잔액은 계좌 md·이력 lg·AR/AP xl을 사용한다. 닫기·새로고침은 미저장 확인을 공유하고 저장 중·결과 미확인에는 잠근다. 자재 후보 조회 실패 시에는 재시도를 먼저 제공하고 자동으로 선택 창을 열지 않는다. 공정 버전 확인 같은 필수 작업은 모달 안에 둔다. 결재 원문 이동에서 닫기 콜백이 초안을 보호하면 `closeGuardsDraft`로 중복 폐기 확인을 방지한다.
+
+제조사 ADMIN의 실제 회사 메뉴 30개는 [검증 범위 검사](../scripts/sewing-verification-coverage.test.mjs)가 현재 메뉴 원본·권한과 대조한다. 화면 실행 목록은 [통합 실행기](../scripts/run-sewing-flow-review.mjs), 실행 결과 집계는 [집계 도구](../scripts/summarize-sewing-flow-review.mjs)에서 관리한다. 범위에 등록됐다는 사실과 검사 통과를 구분하며 실패·미실행·실제 PostgreSQL 실행을 각각 집계한다. 브라우저는 임시 Vite 파일 충돌을 피하도록 순차 실행한다.
+
+실행기는 메모리 부담을 줄이도록 로직 검사도 기본 한 개씩 실행한다. 여유가 있을 때만 `--concurrency=2`를 지정한다. `--report-dir=<폴더>`는 실행 중인 검사와 완료 결과를 파일 교체 방식으로 보존하며, 같은 범위·브라우저 인수로 `--resume`을 붙이면 통과한 검사를 건너뛰고 실패·미실행부터 이어 간다. 소스 변경으로 재검증이 필요할 때는 새 결과 폴더를 사용한다.
+
+`test:modal-ux`는 한·영·베, standard/compact, 마우스·키보드/터치와 모달 틀·폭·높이·복수 선택을 검사한다. `test:modal-escape`와 `test:dialogs`는 닫기·중첩 초안·포커스 회복을 검사한다. 업무 로직과 화면 전체 검사는 `node scripts/run-sewing-flow-review.mjs` 및 `--browser-all`로 실행한다. Native PostgreSQL 검사는 별도의 로컬 DB만 사용한다. 비용 편집 native 검사는 전체 현행 스키마에서 실제 첨부·금융 FK·변경 결재·멱등 재시도·원자성·회사 격리를 검증하며 과거 생산 원문 보존 회귀는 `expense-request-editor.test.mjs`에도 유지한다.
+
+승인 번역은 원문 소유 자료다. `20261214010000_approval_translation_ownership`은 새 `LocalAiRemark`가 독립 업무 사용으로 잘못 기록되는 것을 막는다. 기존 번역·감사·`RecordUsage`는 바꾸지 않으며 과거 사용 영수증의 차단을 자동 해제하지 않는다. 운영 migration·배포와 실제 계정 인수는 로컬 검사와 구분해 todo에서 관리한다.
+
 ## 업종별 페이지 구현 점검
 
 현재 라우트와 프런트엔드 JS/JSX/MJS 전체를 구문 분석하고 업종·회사 유형 조건과 메뉴 연결을 대조한 구현 목록이다. 메뉴 제공 차이와 동일 업무 화면의 복제는 구분한다. 회사별 원본·조회 범위·실제 FK·결재/발행 snapshot을 화면 공통화와 함께 합치지 않는다.
@@ -5792,12 +5815,37 @@ runtime 조회값:
 
 공통 `PersonalDocumentDrafts`가 저장·목록·확인·이어 작성·삭제와 `RecordInteractionScope`/`RecordRow`를 소유한다. 기존 수정·발행 snapshot·DN/CN 공유 초안은 재작성하지 않는다. 검증 진입점은 `npm run test:personal-document-drafts`다.
 
+아래 결과는 중단 전에 완료한 로직·Native PostgreSQL 기록과 재개 후 완료한 화면·보강 검사를 합산한 것이다. 모든 검사를 재부팅 후 새로 실행한 것으로 해석하지 않는다. 개별 실행 시각과 재시도 이력은 결과 JSON과 로그에서 확인한다.
 
-### ?? BL ?? ?
+<!-- sewing-results:start -->
 
-- `Master BL +` / `House BL +`? ??? ?? ????. ? BL ??? ?? ?? ??? ???? ?? Master ??? ?? ??/ Master ??, House? Master ??? House ???? ?? ????.
-- `?? BL ? AI ??`? PDF/PNG/JPEG/TXT ??(?? 6MiB, PDF ?? 10?)? `LocalAiBillImport`? ????. ?? ??? ??? ??? ????. ?? ??? ?? BL ??? ???? ?? ??????? ????. 16,000?? ???? ?? ???? ??? ???? ?? ?? ????.
-- ?? worker? ??? ??? ?? lease/advisory lock?? ? ?? ??? ????. ????/?? ??? lease ?? ? ????? ?? outbox? ??? ?????. ??? worker? ?? ??? ???? ???.
-- ? worker? ???? ????? PDF ??? ??? ? ??. Windows??? `scripts/local-ai-windows.ps1 -Mode PrepareDocuments`? ?? ??/?? ?? ??? ?? PyMuPDF? ????. ?? ??? worker? Python?? `python -m pip install "PyMuPDF>=1.26,<2"`. ?????? PDF? ?? PC? Tesseract English tessdata? `TESSDATA_PREFIX` ??? ????. NAS? ??? AI? ????? ???.
-- ?? House ??? ?? ??? ???? ?? ?? ???? ???. `sourceImportId`? ?? ? ???? ?? ??? ????. ?? BL? ???BL ?? ????? ???? ?? ?? ??? ???? ????.
-- ??: `npm run test:bl-import`. ?? BL/?? ?? ?? ?? ?? ??? ?? ??? ??? ????.
+## Current verification results
+
+| Area | Checks | Passed | Failed |
+| --- | ---: | ---: | ---: |
+| setup | 269 | 269 | 0 |
+| production | 278 | 278 | 0 |
+| materials | 18 | 18 | 0 |
+| finance | 471 | 471 | 0 |
+| cash | 30 | 30 | 0 |
+| workspace | 75 | 75 | 0 |
+| finance-supplement | 8 | 8 | 0 |
+| Business logic | 1149 | 1149 | 0 |
+| Browser suites | 65 | 65 | 0 |
+| Native PostgreSQL suites | 4 | 4 | 0 |
+
+Missing browser suites: 0. Missing native suites: 0. All required checks passed: true.
+
+
+These are isolated local checks. Production deployment, migrations and real-account acceptance are separate. Exact results and logs: logs/sewing-fixes-20261214/final-logic/summary.json.
+
+<!-- sewing-results:end -->
+
+### 외부 BL 분석 큐
+
+- `Master BL +` / `House BL +`는 문서를 각각 작성한다. 새 BL 저장은 현재 운송 연결을 포함한다. 기존 Master 연결은 운송 상세와 Master 목록에서, House의 Master 연결은 House 편집에서 명시 저장한다.
+- 외부 BL 분석은 PDF/PNG/JPEG/TXT 원본(최대 6MiB, PDF 최대 10쪽)을 `LocalAiBillImport`에 보관한다. 화면을 닫아도 분석 상태는 유지한다. 결과 적용과 실제 BL 저장은 별도이며 원본 열기와 재시도를 제공한다. 추출 텍스트가 16,000자를 넘으면 잘라 저장하지 않고 실패 처리한다.
+- 로컬 worker는 번역과 분석을 공통 lease/advisory lock으로 한 번에 하나씩 실행한다. 프로세스나 통신 중단은 lease 만료 후 재시도하고 로컬 outbox로 결과를 재전송한다. 구버전 worker는 분석 작업을 가져가지 않는다.
+- 새 worker로 갱신하고 재시작해야 PDF 분석을 처리한다. Windows의 `scripts/local-ai-windows.ps1 -Mode PrepareDocuments`는 기존 모델과 연결 키를 바꾸지 않고 PyMuPDF만 설치한다. 별도 설치는 worker의 Python으로 `python -m pip install "PyMuPDF>=1.26,<2"`를 실행한다. 이미지와 스캔 PDF는 같은 PC의 Tesseract English tessdata 및 `TESSDATA_PREFIX` 설정이 필요하다. 중지된 NAS AI는 재가동하지 않는다.
+- 외부 House 번호는 수신 번호를 저장하고 내부 자동 채번하지 않는다. `sourceImportId`는 저장 후 불변이며 수신 원본과 연결된다. 외부 BL은 운송과 BL의 자동 동기화에서 제외하며 기존 내부 문서의 동기화는 유지한다.
+- 회귀는 `npm run test:bl-import`다. 실제 BL과 로컬 모델의 판독 품질 인수는 자동 회귀와 별도로 진행한다.

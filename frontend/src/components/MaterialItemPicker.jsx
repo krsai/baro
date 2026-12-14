@@ -19,7 +19,7 @@ export default function MaterialItemPicker({orgId,baseId,context='EXPENSE',value
   requestJSON('/material-items/options'+buildQueryString({orgId,baseId,context,...(selectVariants?{variants:'1'}:{})}),{skipCache:true}).then(rows=>{if(live){setState({key,rows,busy:false,error:false});onBusyChange?.(false);}}).catch(()=>{if(live){setState({key,rows:[],busy:false,error:true});onBusyChange?.(required&&!value);}});
   return()=>{live=false;onBusyChange?.(false);};
  },[key,reload,disabled,onBusyChange]);
- useEffect(()=>{if(selectVariants&&autoOpen&&!disabled&&state.key===key&&!state.busy&&!opened.current){opened.current=true;setOpen(true);}},[autoOpen,disabled,selectVariants,state.key,state.busy,key]);
+ useEffect(()=>{if(selectVariants&&autoOpen&&!disabled&&state.key===key&&!state.busy&&!state.error&&!opened.current){opened.current=true;setOpen(true);}},[autoOpen,disabled,selectVariants,state.key,state.busy,state.error,key]);
  const rows=state.key===key?state.rows:[],selected=rows.find(row=>row.id===value&&(!selectVariants||row.variantId===snapshot?.variantId))||(value&&snapshot?{id:value,variantId:snapshot.variantId,data:snapshot}:null);
  const label=row=>[materialItemName(row,languageCode),row.data?.itemOwnerSnapshot?.name,materialItemSpec(row)].filter(Boolean).join(' · ');
  const choose=row=>{setOpen(false);setState({key,rows:rows.some(item=>item.variantId===row.variantId)?rows:[...rows,row],busy:false,error:false});onBusyChange?.(false);onChange(row);};

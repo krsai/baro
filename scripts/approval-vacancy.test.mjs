@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,7 +72,7 @@ test('ledger deletion escalates a vacant intermediate grade, then skips only a r
   const config={...defaultApprovalSettings(),version:2,kind:'EXPENSE',revision:0,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'delete',name:'Delete approval',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.senior.gradeId,gradeMatch:'EXACT'},{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}]};
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'DELETE',settings:config}]);
   const key=`APPROVAL_POLICY:BANK_LEDGER:DELETE:${org}`,before=await db.systemSetting.findUnique({where:{key}});
-  const entry=await postDocumentLedgerEntry(db,org,'fixture',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},s.ledgerEvidence);
+  const entry=await postDocumentLedgerEntry(db,org,'fixture',s.account.id,await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}),s.ledgerEvidence);
   const input={menu:'BANK_LEDGER',operation:'DELETE',reason:'Cancel incorrect receipt',sourceKind:'ledger',sourceId:entry.id,clientKey:randomUUID()};
   await db.employee.update({where:{id:s.people.senior.id},data:{status:'SUSPENDED'}});
   const higher=await previewChangeApproval(db,org,s.people.junior.id,input);
@@ -101,7 +102,7 @@ test('older exact-grade policies escalate a vacant accountant grade for new ledg
   const config={...defaultApprovalSettings(),version:2,kind:'EXPENSE',revision:0,drafterScope:{role:'ALL',gradeId:null},rules:[{id:'legacy-final',name:'Legacy exact final',currency:'USD',min:'0',max:null,drafterRole:'ALL',drafterGradeId:null,stages:[{role:'ACCOUNTANT',gradeId:s.people.junior.gradeId,gradeMatch:'EXACT'}]}]};
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'UPDATE',settings:config}]);
   const key=`APPROVAL_POLICY:BANK_LEDGER:UPDATE:${org}`,before=await db.systemSetting.findUnique({where:{key}});
-  const body={clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'R1',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}};
+  const body=await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-11-06',direction:'IN',amount:'10',purpose:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const entry=await postDocumentLedgerEntry(db,org,'admin@example.test',s.account.id,body,s.ledgerEvidence),loaded=await readLedgerEdit(db,org,entry.id);
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{...body,clientKey:randomUUID(),amount:'15',entryKind:'BANK',accountId:s.account.id}]};
   const input={menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:entry.id,revision:loaded.revision,payload,clientKey:randomUUID()};
@@ -139,7 +140,7 @@ test('pending ledger and expense retain original slots, accept an eligible vacan
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,drafter=await lowestDrafter(db,s,'ADMIN');
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[{role:'ACCOUNTANT',gradeId:s.people.junior.gradeId,gradeMatch:'EXACT'},{role:'ACCOUNTANT',gradeId:s.people.lead.gradeId,gradeMatch:'MINIMUM'}]}}]);
-  const bank={entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',evidenceType:'FILE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()};
+  const bank=await appLedgerRow(db,s,{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'10',remark:'Received',purpose:'Received',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()});
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[bank]};
   const pending=await requestChangeApproval(db,org,drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
   await decideChangeApproval(db,org,s.people.junior.id,pending.id,{decision:'APPROVED'});

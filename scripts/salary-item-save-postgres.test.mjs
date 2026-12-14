@@ -8,7 +8,8 @@ const {PrismaClient}=require('../backend/node_modules/@prisma/client');
 const {assertSafeApplicationDatabaseEnv}=require('../backend/src/config/databaseTargetGuard');
 const revision=require('../backend/dist/utils/editRevision.js');
 const names=require('../backend/dist/utils/localizedName.js');
-const {validateSalaryFormula}=require('../backend/dist/employees/salaryFormula.js');
+const salaryFormula=require('../backend/dist/employees/salaryFormula.js');
+const {calendarSalaryFormula}=require('../backend/dist/employees/calendarSalaryFormula.js');
 const {normalizeCurrencyCode}=require('../backend/dist/currency.js');
 const {defaultVersionStartMonth,compareVersionStarts}=require('../backend/dist/utils/versionApplication.js');
 let input='';for await(const chunk of process.stdin)input+=chunk;
@@ -19,8 +20,8 @@ try {
  const handlers=new Map();let rolledBack=false;
  const router=Object.fromEntries(['get','post','put'].map(method=>[method,(path,handler)=>handlers.set(method+path,handler)]));
  const bindings=loadSourceBindings('backend/src/employees/salarySystem.routes.ts',['createSalarySystemRouter','PAY_TYPES','PAYMENT_MONTHS_BY_CYCLE','toJsonSnapshot'],{
-  Router:()=>router,prisma:db,getOrganizationByQuery:async()=>({id:1}),getRequesterEmail:()=> 'ROLLBACK:SALARY_SAVE_TEST',
-  ...names,...revision,validateSalaryFormula,normalizeCurrencyCode,defaultVersionStartMonth,compareVersionStarts,
+  Router:()=>router,prisma:db,getOrganizationByQuery:()=>db.organization.findUnique({where:{id:1}}),getRequesterEmail:()=> 'ROLLBACK:SALARY_SAVE_TEST',
+  ...names,...revision,...salaryFormula,calendarSalaryFormula,normalizeCurrencyCode,defaultVersionStartMonth,compareVersionStarts,
   editTransaction:async(_db,run)=>db.$transaction(async tx=>{
    const saved=await run(tx);
    const newCode=suppliedPayload?.items.at(-1).code||'draft-ROLLBACK-TEST';
@@ -42,7 +43,7 @@ try {
  req.body.rates.push(...['OUTPUT_FIXED','OUTPUT'].flatMap(payType=>gradeIds.map(gradeId=>({payType,gradeId,salaryItemCode:'draft-ROLLBACK-TEST',amount:20000}))));
  if(suppliedPayload)req.body={...suppliedPayload,expectedRevision};
  try{await handlers.get('put/salary-system')(req,res);}catch(error){if(error.message!=='EXPECTED_ROLLBACK')throw error;}
- if(!rolledBack)throw Error('VALIDATION_FAILED_'+res.code);
+ if(!rolledBack)throw Error('VALIDATION_FAILED_'+res.code+': '+JSON.stringify(result));
  assert.equal(await db.salaryItem.count({where:{orgId:1,factoryId:1,code:'draft-ROLLBACK-TEST'}}),0);
  console.log(JSON.stringify({rollbackVerified:true,newItemAndVersionSaved:true}));
 }catch(error){console.error(JSON.stringify({code:error.code,message:error.message?.split('\n').at(-1),meta:error.meta}));process.exitCode=1;}finally{await db.$disconnect();}

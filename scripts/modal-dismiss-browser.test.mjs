@@ -22,9 +22,9 @@ try{
   await page.goto('http://127.0.0.1:'+port+'/modal-dismiss-test.html?lang='+lang);
   const dialog=page.getByRole('dialog'),outside=()=>page.mouse.click(3,450);
   await page.getByRole('button',{name:'Open bank',exact:true}).click();await dialog.waitFor();assert.deepEqual(await dialog.locator('.MuiDialogActions-root button').allTextContents(),[ENTITY_TEXT[lang].save]);
-  const input=dialog.getByRole('textbox').first();await input.fill('Edited draft');assert.equal(await dialog.count(),1);
+  const input=dialog.getByRole('textbox').first();await input.fill('EDITED DRAFT');assert.equal(await dialog.count(),1);
   await outside();await dialog.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.saves?.length||0),0);assert.equal(await page.evaluate(()=>window.closes),1);
-  await page.getByRole('button',{name:'Open bank',exact:true}).click();await dialog.waitFor();assert.equal(await dialog.getByRole('textbox').first().inputValue(),'Edited draft');
+  await page.getByRole('button',{name:'Open bank',exact:true}).click();await dialog.waitFor();assert.equal(await dialog.getByRole('textbox').first().inputValue(),'EDITED DRAFT');
   await page.evaluate(()=>window.setBusy(true));await dialog.locator('button').last().waitFor();await page.waitForFunction(()=>document.querySelector('[role="dialog"] .MuiDialogActions-root button')?.disabled);
   await outside();await page.keyboard.press('Escape');assert.equal(await dialog.count(),1);assert.equal(await page.evaluate(()=>window.closes),1);
   await page.evaluate(()=>window.setBusy(false));await page.waitForFunction(()=>!document.querySelector('[role="dialog"] .MuiDialogActions-root button')?.disabled);await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});

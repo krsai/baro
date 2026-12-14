@@ -13,11 +13,12 @@ export async function enterRoutePort(page,node,code,lang,t,{retry=false,terminal
  const card=page.locator(`button[data-route-node="${node}"]`);await card.click();const dialog=page.locator('[data-lookup-dialog="true"]');
  if(page.viewportSize().width>=1000)assert.ok((await dialog.locator('.MuiDialog-paper').boundingBox()).width>=800);
  if(retry){await dialog.getByRole('textbox',{name:shippingLabel(t.locationSearch)}).fill('Ha');await dialog.locator('[data-table-status=error]').waitFor();await dialog.locator('[data-table-status=error]').getByRole('button').click();}
- if(terminal)await dialog.getByRole('textbox',{name:shippingLabel(t.terminalName)}).fill(terminal);
  await dialog.getByRole('textbox',{name:shippingLabel(t.locationSearch)}).fill(code);const row=dialog.getByRole('row').filter({hasText:code});await row.waitFor();
  const header=dialog.getByRole('columnheader',{name:shippingLabel(t.portCode)});assert.equal(await header.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return range.getClientRects().length;}),1,'UN/LOCODE must remain on one line');
  assert.equal(await dialog.locator('.MuiDialog-paper').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'only the table may scroll horizontally');
- await row.getByRole('button',{name:code,exact:true}).click();await dialog.getByRole('button',{name:shippingLabel(t.applyLocation)}).click();
+ await row.getByRole('button',{name:code,exact:true}).click();
+ if(terminal)await dialog.getByRole('textbox',{name:shippingLabel(t.terminalName)}).fill(terminal);
+ await dialog.getByRole('button',{name:shippingLabel(t.applyLocation)}).click();
  await dialog.waitFor({state:'hidden'});assert.equal(await card.getAttribute('data-complete'),'true');
 }
 

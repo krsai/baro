@@ -1,3 +1,4 @@
+import {currentStyle} from './helpers/current-style-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -37,15 +38,25 @@ try {
   const invoiceSql = migration.slice(migration.indexOf('-- 2026-09-22: immutable issued-invoice ledger foundation.'), migration.indexOf('-- Factory-owned rows must not point across organization boundaries.'));
   const migrate = () => execFileSync(process.execPath, [cli, 'db', 'execute', '--stdin', '--schema', 'prisma/schema.prisma'], { cwd: backend, env, input: invoiceSql, stdio: ['pipe', 'pipe', 'pipe'] });
   migrate(); migrate();
-  const seller = await db.organization.create({ data: { name: 'Invoice test seller', type: 'MANUFACTURER' } });
+  for(const version of ['20261129040000_company_document_numbers','20261129050000_document_number_continuity'])execFileSync(process.execPath,[cli,'db','execute','--stdin','--schema','prisma/schema.prisma'],{cwd:backend,env,input:readFileSync(`backend/prisma/migrations/${version}/migration.sql`,'utf8'),stdio:'pipe'});
+  const seller = await db.organization.create({ data: { name: 'Invoice test seller', code:'INVTEST', type: 'MANUFACTURER' } });
   const buyer = await db.organization.create({ data: { name: 'Invoice test buyer', type: 'BRAND' } });
   const scope = { manufacturerOrgId: seller.id, brandOrgId: buyer.id };
+  const codeNames={nameKo:'Manufacturing',nameEn:'Manufacturing',nameVi:'Manufacturing'};
+  const role=await db.partnerRole.create({data:{code:'PROCESS_OUTSOURCING',...codeNames}}),expenseType=await db.expenseType.create({data:{code:'GENERAL',entryMode:'GENERAL',...codeNames}});
+  const tax=await db.taxTreatment.create({data:{id:1,code:'EXEMPT',suffix:'E',...codeNames}});
+  const source=await db.settingServiceDefault.create({data:{code:'CMT',entryMode:'GENERAL',partnerRoleId:role.id,...codeNames}});
+  const baseCode=await db.transactionCodeBase.create({data:{code:'CMT',serviceTypeId:source.id,expenseTypeId:expenseType.id,cashDirection:'IN',entryMode:'GENERAL',...codeNames}});
+  const standard=await db.settingTransactionCodeDefault.create({data:{code:'CMTE',serviceTypeId:source.id,baseId:baseCode.id,taxTreatmentId:tax.id,...codeNames}});
+  const local=await db.outsourcingServiceType.create({data:{ownerOrgId:seller.id,systemDefaultId:source.id,code:'CMT',entryMode:'GENERAL',...codeNames}});
+  await db.transactionCode.create({data:{ownerOrgId:seller.id,serviceTypeId:local.id,baseId:baseCode.id,systemDefaultId:standard.id,taxTreatmentId:tax.id,code:'CMTE',vatEnabled:false,...codeNames}});
+
   const bucketSet = await db.quantityBucketSet.create({ data: { orgId: seller.id, name: 'Invoice test' } });
   const version = await db.quantityBucketSetVersion.create({ data: { orgId: seller.id, quantityBucketSetId: bucketSet.id, versionNumber: 1 } });
   const entry = await db.quantityBucketEntry.create({ data: { orgId: seller.id, quantityBucketSetVersionId: version.id, bucketQuantity: 1 } });
   const relationship = await db.orgRelationship.create({ data: { ...scope, salesBucketSetVersionId: version.id } });
   const currency = await db.currency.create({ data: { code: 'USD', name: 'USD' } });
-  const style = await db.style.create({ data: { customerOrgId: buyer.id, orgId: seller.id, code: 'TEST', name: '검증 Áo sơ mi' } });
+  const style = await currentStyle(db,{ customerOrgId: buyer.id, orgId: seller.id, code: 'TEST', name: '검증 Áo sơ mi' });
   const priceList = await db.customerSalesPriceList.create({ data: { ...scope, orgRelationshipId: relationship.id, styleId: style.id,
     currencyId: currency.id, quantityBucketSetVersionId: version.id, pricingBasis: 'MANUFACTURING_SERVICE_PRICE' } });
   await db.customerSalesPrice.create({ data: { salesPriceListId: priceList.id, quantityBucketEntryId: entry.id, quantityBucketSetVersionId: version.id, unitPrice: '100' } });
@@ -59,10 +70,12 @@ try {
     return saveInvoiceDraft(db, seller.id, 'test', { clientKey: key(), buyerOrgId: buyer.id,
       orders: rows.map(row => ({ orderId: row.orderId, sourceUpdatedAt: row.updatedAt.toISOString() })),
       basis: 'MANUFACTURING_SERVICE_PRICE', currency: 'USD', percentages: Object.fromEntries(rows.map(row => [row.orderId, percentage])),
-      fields: { number: key(), date: '2026-09-28', seller: { name: '판매자 Seller', address: 'Hồ Chí Minh' }, buyer: { name: 'Buyer' }, bank: 'TEST BANK', notes: '검증 ghi chú' },
+      fields: { number: key(), date: '2026-09-28', expectedCollectionDate:'2026-12-15', seller: { name: '판매자 Seller', address: 'Hồ Chí Minh' }, buyer: { name: 'Buyer' }, bank: 'TEST BANK', notes: '검증 ghi chú' },
       lines: rows.flatMap(row => buildInvoiceSource(row, [], [], null).lines.map(line => ({ ...line,
         key: JSON.stringify([row.orderId, line.key]), quantity: String(line.orderedQuantity) }))), ...changes });
   };
+  // Storage-path tests run cancellation inside an explicitly approved transaction; public guards are tested below.
+  const cancelApproved=(db,org,actor,id,reason)=>db.$transaction(tx=>cancelIssuedInvoice(tx,org,actor,id,reason,true));
   const issue = draft => issueInvoiceDraft(db, seller.id, 'test', draft.id, draft.revision);
   const pay = (invoice, amount, clientKey = key()) => recordInvoicePayment(db, seller.id, 'test', invoice.id,
     { clientKey, amount, receivedAt: '2026-09-28T00:00:00Z', reference: '', note: '' });
@@ -76,11 +89,11 @@ try {
       recognizedQuantity: row.lines.reduce((sum, line) => sum + line.orderedQuantity, 0), reason: 'final checked',
       lines: row.lines.map(line => ({ key: line.key, recognizedQuantity: line.orderedQuantity, reason: 'reviewed each item' })) })) };
   };
-  const o = await order(); let first, revised, second;
+  let o = await order(); let first, revised, second;
   await check('concurrent issue is atomic and retry returns exactly one invoice', async () => {
     const d = await draft([o], '50');
     const results = await Promise.allSettled([issue(d), issue(d)]);
-    assert.ok(results.some(row => row.status === 'fulfilled'));
+    if(!results.some(row => row.status === 'fulfilled'))throw results[0].reason;assert.ok(results.some(row => row.status === 'fulfilled'));
     first = await issue(d);
     assert.equal(await db.invoice.count({ where: { clientKey: `${d.id}:${d.revision}` } }), 1);
     assert.equal(String(first.receivableAdded), '5000');
@@ -90,28 +103,31 @@ try {
     await pay(first, '3000', k);
     assert.equal(await db.invoicePayment.count({ where: { invoiceId: first.id } }), 1);
   });
-  await check('revision replaces the same debt without deducting its original receipt again', async () => {
+  await check('payment history blocks revision; an unpaid invoice revision replaces the same debt once', async () => {
+    await assert.rejects(createInvoiceRevisionDraft(db,seller.id,'test',first.id,{clientKey:key(),reason:'address correction'}),/INVOICE_DELETE_PAYMENT_LINKED/);
+    await assert.rejects(cancelIssuedInvoice(db,seller.id,'test',first.id,'unapproved'),/CHANGE_APPROVAL_REQUIRED/);
+    const paid=first;const receipt=await db.invoicePayment.findFirst({where:{invoiceId:paid.id}});await voidInvoicePayment(db,seller.id,'test',receipt.id,'reverse receipt');await assert.rejects(createInvoiceRevisionDraft(db,seller.id,'test',paid.id,{clientKey:key(),reason:'preserve payment history'}),/INVOICE_DELETE_PAYMENT_LINKED/);o=await order();first=await issue(await draft([o],'50'));
     const d = await createInvoiceRevisionDraft(db, seller.id, 'test', first.id, { clientKey: key(), reason: 'address correction' });
     const results = await Promise.allSettled([issue(d), issue(d)]);
     assert.ok(results.some(row => row.status === 'fulfilled')); revised = await issue(d);
     assert.equal(String(revised.receivableAdded), '5000');
     assert.equal((await db.invoice.findUnique({ where: { id: first.id } })).status, 'SUPERSEDED');
-    assert.equal((await context(o.orderId)).priorReceivedAmount, '3000.0000');
+    assert.equal((await context(o.orderId)).priorReceivedAmount, '0.0000');
     assert.equal((await context(o.orderId)).priorBilledAmount, '5000.0000');
   });
   await check('subsequent installment adds only 5000 and earlier cancellation/revision is rejected', async () => {
     second = await issue(await draft([o]));
-    assert.equal(String(second.total), '7000'); assert.equal(String(second.receivableAdded), '5000');
+    assert.equal(String(second.total), '5000'); assert.equal(String(second.receivableAdded), '5000');
     assert.equal((await context(o.orderId)).priorBilledAmount, '10000.0000');
-    await assert.rejects(cancelIssuedInvoice(db, seller.id, 'test', revised.id, 'wrong order'), /REVERSE_ORDER/);
+    await assert.rejects(cancelApproved(db, seller.id, 'test', revised.id, 'wrong order'), /REVERSE_ORDER/);
     const d = await createInvoiceRevisionDraft(db, seller.id, 'test', revised.id, { clientKey: key(), reason: 'stale correction' });
     await assert.rejects(issue(d), /REVERSE_ORDER/);
   });
   await check('reverse cancellation preserves receipts as credit and never revives superseded debt', async () => {
-    await cancelIssuedInvoice(db, seller.id, 'test', second.id, 'cancel later');
-    await cancelIssuedInvoice(db, seller.id, 'test', revised.id, 'cancel installment');
+    await cancelApproved(db, seller.id, 'test', second.id, 'cancel later');
+    await cancelApproved(db, seller.id, 'test', revised.id, 'cancel installment');
     assert.equal((await context(o.orderId)).priorBilledAmount, '0.0000');
-    assert.equal((await context(o.orderId)).priorReceivedAmount, '3000.0000');
+    assert.equal((await context(o.orderId)).priorReceivedAmount, '0.0000');
     assert.equal((await db.invoice.findUnique({ where: { id: first.id } })).status, 'SUPERSEDED');
   });
   await check('unpaid previous debt is not subtracted twice and repeated SQL preserves zero new debt', async () => {
@@ -167,7 +183,7 @@ try {
     await approveInvoiceFinalLock(db, seller.id, 'test', i.id, good);
     assert.equal(await db.invoiceFinalLockEvent.count({ where: { invoiceId: i.id } }), 1);
     await assert.rejects(db.workOrderItem.updateMany({ where: { workOrderId: p.id }, data: { totalQuantity: 1 } }), /INVOICE_FINAL_LOCKED/);
-    await assert.rejects(cancelIssuedInvoice(db, seller.id, 'test', i.id, 'locked'), /UNLOCK_REQUIRED/);
+    await assert.rejects(cancelApproved(db, seller.id, 'test', i.id, 'locked'), /UNLOCK_REQUIRED/);
     const unlock = { clientKey: key(), reason: 'correction' };
     await Promise.allSettled([unlockInvoiceFinalLocksForInvoice(db, seller.id, 'test', i.id, unlock), unlockInvoiceFinalLocksForInvoice(db, seller.id, 'test', i.id, unlock)]);
     await unlockInvoiceFinalLocksForInvoice(db, seller.id, 'test', i.id, unlock);
@@ -193,7 +209,7 @@ try {
   await check('revision issuance racing source cancellation leaves one coherent terminal state', async () => {
     const source = await issue(await draft([await order()]));
     const revisionDraft = await createInvoiceRevisionDraft(db, seller.id, 'test', source.id, { clientKey: key(), reason: 'race correction' });
-    await Promise.allSettled([issue(revisionDraft), cancelIssuedInvoice(db, seller.id, 'test', source.id, 'race cancellation')]);
+    await Promise.allSettled([issue(revisionDraft), cancelApproved(db, seller.id, 'test', source.id, 'race cancellation')]);
     const original = await db.invoice.findUnique({ where: { id: source.id }, include: { revision: true } });
     assert.ok(original.status === 'CANCELLED' || (original.status === 'SUPERSEDED' && original.revision?.status === 'ISSUED'));
     assert.ok(!(original.status === 'CANCELLED' && original.revision));
@@ -235,7 +251,7 @@ try {
     const next = await issue(await draft([source], '80'));
     assert.equal(String(next.receivableAdded), '0');
     await assert.rejects(voidInvoiceCredit(db, seller.id, 'test', credits[0].id, 'correction'), /REVERSE_ORDER/);
-    await cancelIssuedInvoice(db, seller.id, 'test', next.id, 'reverse cancellation');
+    await cancelApproved(db, seller.id, 'test', next.id, 'reverse cancellation');
     await voidInvoiceCredit(db, seller.id, 'test', credits[0].id, 'correction');
     assert.equal((await context(source.orderId)).priorBilledAmount, '10000.0000');
     assert.equal(await db.invoiceCredit.count({ where: { invoiceId: invoice.id } }), 1);

@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
@@ -33,8 +34,8 @@ test('company recipients enforce actual roles on lists and acknowledgement; revi
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:industryId}});
   await db.$transaction(tx=>saveClassification(tx,org,s.vendor.id,admin,{revision:0,roleIds:[industry.partnerRoleId],industryIds:[industryId]}));
   const otherBase=await db.transactionCodeBase.create({data:{code:'OTHER_ITEM',nameEn:'Other item',nameKo:'Other',nameVi:'Other',serviceTypeId:industryId,entryMode:'GENERAL',industryLinks:{create:{systemIndustryId:industryId}}}});
-  await db.$transaction(tx=>registerExpenseRequest(tx,org,admin,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'DOC',evidenceFile:'proof.pdf'}}]})));
-  const ledger=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'10',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'DOC',counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const fixtureExpense=await db.$transaction(tx=>registerExpenseRequest(tx,org,admin,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-18',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{reference:'DOC',evidenceFile:'proof.pdf'}}]})));
+  const ledger=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-11-18',direction:'OUT',amount:'10',remark:'Supplier payment',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},{expense:fixtureExpense}));
   const routes=new Map();registerPartnerHandledItemRoutes({get:()=>{},put:(p,h)=>routes.set(p,h)},db,{requireSystemAdmin:async()=>true,requireOrgRole:async()=>({organization:s.company}),actorId:()=>admin});
   await routes.get('/system-setting-defaults/services/:id/handled-items')({params:{id:String(industryId)},body:{enabled:true,revision:0}},{json:()=>{}});
   await db.$transaction(tx=>saveHandledItems(tx,org,s.vendor.id,admin,{revision:0,industries:[{industryId,baseIds:[otherBase.id]}]}));

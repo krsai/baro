@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,12 +37,12 @@ test('own issued invoice and its actual buyer/code/currency-linked receipt are n
   const body={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],basis:null,currency:'USD',fields:{number:'SALE-TEST',date:'2026-11-25',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),transactionCodeId:s.code.id,currencyCode:'USD',quantity:'10',unitPrice:'2',vatRate:'0',unit:'Piece',description:'Purchased For Customer',remark:''}]};
   const draft=await saveInvoiceDraft(db,org,'actor',body),invoice=await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision);
   const receipt=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'10',accountingCodeId:s.code.id,evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Reimbursement'});
-  const free=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'1',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Same Number Without Invoice FK'});
+  await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-25',direction:'IN',amount:'1',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},remark:'Same Number Without Invoice FK'}),/LEDGER_INVALID_EVIDENCE/);
   const before=await db.invoice.findUnique({where:{id:invoice.id}}),cashBefore=await db.bankLedgerEntry.findUnique({where:{id:receipt.id}});
   const alerts=await accountingAlertCandidates(db,org,{ledger:true,expense:true,invoice:true});
   assert.equal(alerts.some(row=>row.sourceKind==='INVOICE'),false);
   assert.equal(alerts.some(row=>row.sourceId===receipt.id),false);
-  assert.deepEqual(alerts.filter(row=>row.sourceId===free.id).map(row=>row.kind).sort(),['DIRECTION','PARTNER_INDUSTRY']);
+  assert.equal(await db.bankLedgerEntry.count(),1,'a typed invoice number cannot bypass the app evidence requirement');
   assert.deepEqual(await db.invoice.findUnique({where:{id:invoice.id}}),before);assert.deepEqual(await db.bankLedgerEntry.findUnique({where:{id:receipt.id}}),cashBefore);
  }finally{await f.close();}
 });

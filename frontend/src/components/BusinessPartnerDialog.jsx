@@ -1,4 +1,5 @@
 import Dialog from './AppDialog';
+import AppDialogTitle from './AppDialogTitle';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {usePageDialogs} from './PageDialogProvider';
 import {partnerHandledItemsText} from '../constants/partnerHandledItems';
@@ -18,7 +19,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {partnerEditorText} from '../constants/partnerEditor';
 import {getSizeSetOptions,normalizeSizeSetCode} from '../constants/productAttributes';
 import {hasApparelBrandIndustry} from '../utils/orderDefaultsIndustry.mjs';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,LinearProgress,MenuItem,Slide,Stack,TextField,useMediaQuery} from '@mui/material';
+import {Box,Button,DialogActions,DialogContent,LinearProgress,MenuItem,Slide,Stack,TextField,useMediaQuery} from '@mui/material';
 import Alert from "./AppNotice";
 import { buildQueryString, requestJSON } from '../utils/apiClient';
 import { emitWorkspaceDataChanged } from '../utils/workspaceDataEvents';
@@ -202,7 +203,7 @@ function PartnerEditorState({
 
   return (
     <Dialog open={open} onClose={close} scroll="paper" fullWidth maxWidth={panelVisible?'lg':'md'} PaperProps={{sx:{m:{xs:1,sm:3},width:{xs:"calc(100% - 16px)",sm:"calc(100% - 48px)"},maxHeight:{xs:"calc(100dvh - 16px)",sm:"calc(100dvh - 48px)"},display:"flex",flexDirection:"column",overflow:"hidden",transition:reducedMotion?'none':'max-width 200ms ease'}}}>
-      <DialogTitle sx={{flexShrink:0}}><Stack direction="row" alignItems="center" justifyContent="space-between" gap={2}><Box component="span">{title || (isEdit ? labels.titleEdit : labels.titleCreate)}</Box><Box component="span" ref={setConnectionActionsTarget} sx={{display:'inline-flex',flexShrink:0}}/></Stack></DialogTitle>
+      <AppDialogTitle languageCode={languageCode} onClose={close} closeDisabled={saving} sx={{flexShrink:0}} actions={<Box component="span" ref={setConnectionActionsTarget} sx={{display:'inline-flex',flexShrink:0}}/>}>{title || (isEdit ? labels.titleEdit : labels.titleCreate)}</AppDialogTitle>
       {loadingProfile&&<LinearProgress/>}
       {profileFailed&&<Alert severity="error" sx={{mx:3,mb:1}} action={<Button onClick={()=>setProfileReload(value=>value+1)}>{editorText.retry}</Button>}>{editorText.loadError}</Alert>}
       {profileLocked&&<Alert severity="info" sx={{mx:3,mb:1}}>{editorText.private}</Alert>}

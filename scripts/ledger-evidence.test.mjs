@@ -12,9 +12,9 @@ const {replaceLedgerEntry:replaceEntry,deleteLedgerEntry}=require('../backend/di
 const attachment={id:'11111111-1111-4111-8111-111111111111',orgId:1,status:'READY',purpose:'BANK_LEDGER',originalFileName:'scan.pdf'};
 const proof={path:`/nas-evidence/${attachment.id}/scan.pdf`,reference:'Receipt'};
 const documentBatch=body=>({...body,schemaVersion:2,documentVersion:1,evidenceFiles:body.evidenceFiles??[proof],rows:body.rows.map(row=>({entryKind:'BANK',...row}))});
-const postLedgerBatch=(db,org,actor,body)=>postLedgerSettlementBatch(db,org,actor,documentBatch(body));
+const postLedgerBatch=async(db,org,actor,body)=>{await db.fixtureFinancialRows?.(body.rows);return postLedgerSettlementBatch(db,org,actor,documentBatch(body));};
 const postLedgerEntry=(db,org,actor,account,body)=>postDocumentLedgerEntry(db,org,actor,account,body,proof);
-const replaceLedgerEntry=(db,org,actor,id,body)=>replaceEntry(db,org,actor,id,documentBatch(body));
+const replaceLedgerEntry=async(db,org,actor,id,body)=>{await db.fixtureFinancialRows?.(body.rows);return replaceEntry(db,org,actor,id,documentBatch(body));};
 const {listApprovalOverview}=require('../backend/dist/services/approvalOverview.js');
 const {reconcileLedgerBalances}=require('../backend/dist/services/ledgerBalance.js');
 async function fixture(){
@@ -176,9 +176,10 @@ test('first transaction initializes an owned business account at zero without op
  tx.evidenceAttachment={findFirst:async({where})=>Object.entries(where).every(([key,value])=>attachment[key]===value)?attachment:null};
  tx.bankLedgerEntry.findFirst=async({where})=>row&&row.id===where.id&&row.orgId===where.orgId?row:null;
  tx.organization={findFirst:async()=>({id:3,name:'Vendor',ownerOrgId:1,isActive:true})};
- const body={clientKey:'11111111-1111-4111-8111-111111111111',transactionDate:'2026-01-02',direction:'IN',amount:'10',purpose:'Received',evidenceNumber:'/evidence/receipt.pdf',evidenceType:'FILE',bankFee:'0',counterparty:{kind:'PARTNER',id:3}};
+ tx.invoice={findFirst:async({where})=>where.sellerOrgId===1&&(!where.invoiceNumber||where.invoiceNumber==='INV-BOOT')?{id:'invoice-boot',sellerOrgId:1,buyerOrgId:3,status:'ISSUED',currencyCode:'USD',invoiceNumber:'INV-BOOT',total:'1000'}:null};tx.bankLedgerEvidenceAllocation={findMany:async()=>[]};
+ const body={clientKey:'11111111-1111-4111-8111-111111111111',transactionDate:'2026-01-02',direction:'IN',amount:'10',purpose:'Received',evidenceNumber:'INV-BOOT',evidenceType:'INVOICE',bankFee:'0',counterparty:{kind:'PARTNER',id:3}};
  await postLedgerEntry(tx,1,'actor','entity:master',body);await postLedgerEntry(tx,1,'actor','entity:master',body);assert.equal(creates,1);assert.equal(account.openingBalance,'0');
- await assert.rejects(postLedgerEntry(tx,2,'actor','entity:master',body),/EVIDENCE_FILE_NOT_FOUND/);
+ await assert.rejects(postLedgerEntry(tx,2,'actor','entity:master',body),/ACCOUNT_NOT_FOUND/);
  await assert.rejects(postLedgerEntry(tx,1,'actor','entity:master',{...body,evidenceNumber:'/evidence/different.pdf'}),/RETRY_CONFLICT/);
 });
 test('approval service uses active employee identity and only the designated next approver',async()=>{
@@ -203,11 +204,21 @@ function ledgerDatabase(pg){
   findFirst:async({where,include})=>{const args=[];const row=dates((await q(`SELECT *,"createdAt"::text AS "__createdAt" FROM "${table}" WHERE ${whereSql(where,args)} LIMIT 1`,args))[0]);if(row&&include?.ledgerDocument)row.ledgerDocument=row.documentId?await model('BankLedgerDocument').findFirst({where:{id:row.documentId,orgId:row.orgId}}):null;return row;},
   findUnique:async({where,include})=>{const row=await model(table).findFirst({where:Object.values(where)[0]});if(row&&include?.allocations)row.allocations=await q(`SELECT * FROM "BankLedgerEvidenceAllocation" WHERE "entryId"=$1`,[row.id]);return row;},
   findMany:async({where,orderBy=[],skip=0,take,include})=>{const args=[],order=orderBy.map(o=>{const [key,dir]=Object.entries(o)[0];return `"${key}" ${dir}`;}).join(',');return Promise.all((await q(`SELECT *,"createdAt"::text AS "__createdAt" FROM "${table}" WHERE ${whereSql(where,args)} ${order?'ORDER BY '+order:''} OFFSET ${skip} ${take?'LIMIT '+take:''}`,args)).map(dates).map(async row=>{if(table==='BankLedgerEntry'&&include?.allocations)row.allocations=await q('SELECT * FROM \"BankLedgerEvidenceAllocation\" WHERE \"entryId\"=$1',[row.id]);return row;}));},
-  create:async({data})=>{const {allocations,...fields}=data,row={id:randomUUID(),...fields},keys=Object.keys(row);const values=keys.map(key=>['entryIds','evidenceFiles'].includes(key)?JSON.stringify(row[key]):row[key]);const saved=(await q(`INSERT INTO "${table}"(${keys.map(k=>'"'+k+'"').join(',')}) VALUES(${keys.map((_,i)=>'$'+(i+1)).join(',')}) RETURNING *`,values))[0];for(const allocation of allocations?.create||[])await model('BankLedgerEvidenceAllocation').create({data:{...allocation,entryId:saved.id}});return saved;},
+  create:async({data})=>{const {allocations,...fields}=data,row={id:randomUUID(),...fields},keys=Object.keys(row);const values=keys.map(key=>['entryIds','evidenceFiles','expenseComparison'].includes(key)?JSON.stringify(row[key]):row[key]);const saved=(await q(`INSERT INTO "${table}"(${keys.map(k=>'"'+k+'"').join(',')}) VALUES(${keys.map((_,i)=>'$'+(i+1)).join(',')}) RETURNING *`,values))[0];for(const allocation of allocations?.create||[])await model('BankLedgerEvidenceAllocation').create({data:{...allocation,entryId:saved.id}});return saved;},
   update:async({where,data})=>{const values=Object.values(data),sets=Object.keys(data).map((key,index)=>`"${key}"=$${index+1}`).join(',');return (await q(`UPDATE "${table}" SET ${sets} WHERE ${whereSql(where,values)} RETURNING *`,values))[0];},
   groupBy:async({by,where})=>{const args=[],fields=by.map(k=>'"'+k+'"').join(',');return (await q(`SELECT ${fields},sum(amount)::text AS total FROM "${table}" WHERE ${whereSql(where,args)} GROUP BY ${fields}`,args)).map(({total,...row})=>({...row,_sum:{amount:total}}));}
  });
  const db={bankLedgerFeeLink:{findFirst:async()=>null,findMany:async()=>[]},partnerTransactionCost:model('PartnerTransactionCost'),accountingOpeningItem:{findMany:async()=>[]},expensePaymentSchedule:{findMany:async()=>[]},changeApprovalRequest:{findMany:async()=>[],findFirst:async()=>null},organization:model('Organization'),transactionCode:{findFirst:async args=>{const row=await model('TransactionCode').findFirst(args.where.base?{where:{ownerOrgId:args.where.ownerOrgId,code:'BNFE',isActive:true}}:args);return row?{...row,taxTreatment:{code:'VAT',suffix:'E'},base:{code:row.code.slice(0,3),nameEn:row.nameEn,isActive:true,expenseType:{nameEn:'Expense',isActive:true},variants:[{id:1,taxTreatmentId:row.taxTreatmentId,isActive:true,isEnabled:true}]}}:null;}},bankLedgerAccount:model('BankLedgerAccount'),bankLedgerEntry:model('BankLedgerEntry'),bankLedgerBatch:model('BankLedgerBatch'),bankLedgerSettlementLine:model('BankLedgerSettlementLine'),organizationBankAccount:{findMany:async()=>[]},$queryRawUnsafe:async(sql,...args)=>q(sql,args)};
+ // Financial evidence is real fixture data, including both approval decisions.
+ db.invoice={findFirst:async({where})=>(await q('SELECT * FROM "Invoice"')).find(row=>Object.entries(where).every(([k,v])=>k==='OR'?v.some(c=>c.currencyCode===row.currencyCode):row[k]===v))||null,findMany:async({where})=>(await q('SELECT * FROM "Invoice"')).filter(row=>row.sellerOrgId===where.sellerOrgId&&(!where.id?.in||where.id.in.includes(row.id)))};
+ db.partnerTransactionCost={findFirst:async({where})=>(await q('SELECT * FROM "PartnerTransactionCost"')).find(row=>row.id===where.id&&row.orgId===where.orgId)||null,findMany:async({where})=>(await q('SELECT * FROM "PartnerTransactionCost"')).filter(row=>row.orgId===where.orgId&&(!where.id?.in||where.id.in.includes(row.id)))};
+ db.expenseRequest={findFirst:async({where})=>{const row=(await q('SELECT * FROM "ExpenseRequest" WHERE id=$1 AND "orgId"=$2',[where.id,where.orgId]))[0];return row?{...row,approvalSteps:await q('SELECT * FROM "ExpenseRequestApprovalStep" WHERE "requestId"=$1 ORDER BY position',[row.id])}:null;}};
+ db.expenseApprovalDecision={findMany:async({where})=>q('SELECT * FROM "ExpenseApprovalDecision" WHERE "requestId"=$1 AND "orgId"=$2 AND version=$3',[where.requestId,where.orgId,where.version])};
+ db.bankLedgerEvidenceAllocation={findMany:async({where})=>{const values=[where.orgId],filters=['a."orgId"=$1','e."voidedAt" IS NULL'];for(const key of ['invoiceId','expenseItemId'])if(where[key]){values.push(where[key]);filters.push(`a."${key}"=$${values.length}`);}return q('SELECT a.* FROM "BankLedgerEvidenceAllocation" a JOIN "BankLedgerEntry" e ON e.id=a."entryId" WHERE '+filters.join(' AND '),values);}};
+ db.fixtureFinancialRows=async rows=>{for(const row of rows){
+  if(row.evidenceType==='INVOICE'&&row.evidenceNumber.startsWith('fixture:')){const account=(await q('SELECT "currencyCode" FROM "BankLedgerAccount" WHERE id=$1',[row.accountId]))[0];if(account)await q(`INSERT INTO "Invoice"(id,"sellerOrgId",status,"currencyCode",total,"invoiceNumber","buyerOrgId") VALUES($1,1,'ISSUED',$2,1000000,$1,3) ON CONFLICT DO NOTHING`,[row.evidenceNumber,account.currencyCode]);}
+  if(row.evidenceType==='EXPENSE'&&row.expenseItems?.[0]?.itemId.startsWith('fixture:')){const id=row.expenseItems[0].itemId;if((await q('SELECT id FROM "PartnerTransactionCost" WHERE id=$1',[id])).length)continue;const requestId=(await q('SELECT least(coalesce(min(id),0),0)-1 AS id FROM "ExpenseRequest"'))[0].id;await q('INSERT INTO "ExpenseRequest"(id,"orgId",version) VALUES($1,1,1)',[requestId]);for(const [position,employee] of [[1,10],[2,11]]){await q('INSERT INTO "ExpenseRequestApprovalStep"(id,"orgId","requestId",position,"employeeId") VALUES($1,1,$2,$3,$4)',[randomUUID(),requestId,position,employee]);await q('INSERT INTO "ExpenseApprovalDecision"(id,"orgId","requestId",version,position,"employeeId","createdAt") VALUES($1,1,$2,1,$3,$4,now())',[randomUUID(),requestId,position,employee]);}await q(`INSERT INTO "PartnerTransactionCost"(id,"orgId","expenseRequestId","expenseRequestLine",currency,amount,description,"partnerOrgId") VALUES($1,1,$2,1,'USD',$3,'Fixture payment',3)`,[id,requestId,row.amount]);}
+ }};
  // Identity enrichment is a boundary double in this historical minimal schema.
  db.bankLedgerDocument=model('BankLedgerDocument');
  db.evidenceAttachment={findFirst:async({where})=>Object.entries(where).every(([key,value])=>attachment[key]===value)?attachment:null};
@@ -223,7 +234,7 @@ function ledgerDatabase(pg){
  return db;
 }
 // Newly posted file evidence uses full paths; historical SQL fixtures below retain their originals.
-const batchRow=(extra={})=>({clientKey:randomUUID(),accountId:'a',transactionDate:'2026-01-02',direction:'IN',amount:'10',purpose:'Receipt',evidenceType:'FILE',counterparty:extra.evidenceType&&extra.evidenceType!=='FILE'?null:{kind:'PARTNER',id:3},evidenceNumber:'/evidence/scan.pdf',...extra});
+const batchRow=(extra={})=>{const clientKey=randomUUID(),out=extra.direction==='OUT';return {clientKey,accountId:'a',transactionDate:'2026-01-02',direction:'IN',amount:'10',purpose:'Receipt',remark:'Receipt',evidenceType:out?'EXPENSE':'INVOICE',counterparty:null,evidenceNumber:out?'':'fixture:'+clientKey,...(out?{expenseItems:[{itemId:'fixture:'+clientKey,amount:extra.amount||'10'}]}:{}),...extra};};
 
 test('target balance reconciliation appends exact differences atomically, including zero/negative targets and safe retries',async()=>{
  const pg=await fixture(),db=ledgerDatabase(pg);try{
@@ -391,7 +402,7 @@ test('expense fees are included in actual withdrawal, require current approval a
 });
 test('multi-row save is atomic, receipts prevent changed or duplicate retries, and foreign accounts roll back the whole save',async()=>{
  const pg=await fixture(),db=ledgerDatabase(pg);try{
-  await assert.rejects(postLedgerBatch(db,1,'actor',{clientKey:randomUUID(),evidenceFiles:[],rows:[batchRow(),batchRow()]}),/LEDGER_ROW:1:LEDGER_FILE_REQUIRED/);
+  await assert.rejects(postLedgerBatch(db,1,'actor',{clientKey:randomUUID(),evidenceFiles:[],rows:[batchRow({evidenceType:'FILE',counterparty:{kind:'PARTNER',id:3},evidenceNumber:'/evidence/scan.pdf'}),batchRow()]}),/LEDGER_ROW:1:LEDGER_FILE_REQUIRED/);
   await assert.rejects(postLedgerBatch(db,1,'actor',{clientKey:randomUUID(),rows:[batchRow(),batchRow({amount:'0'})]}),/LEDGER_ROW:2:LEDGER_INVALID_AMOUNT/);
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM "BankLedgerEntry"`)).rows[0].n,1);
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM "BankLedgerBatch"`)).rows[0].n,0);

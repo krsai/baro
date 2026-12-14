@@ -28,7 +28,7 @@ try{
   assert.equal(await page.locator('[data-search-panel]').getByRole('checkbox').count(),1);await page.getByRole('checkbox').check();await page.getByText('ARCHIVED-STYLE',{exact:true}).waitFor();
   const billed=page.locator('[data-billed-assignments]');
   assert.equal(await billed.getByText(new RegExp('^'+{ko:'청구 완료',en:'Fully billed',vi:'Đã lập đủ hóa đơn'}[lang]+'$','i')).count(),1,lang+': '+await billed.innerText());
-  assert.equal(await billed.locator('.MuiChip-colorDefault').count(),1);
+  assert.equal(await billed.locator('[data-assignment-review-id=closed]').count(),1);
   assert.equal(await billed.getByRole('progressbar').count(),0);
   assert.equal(await billed.getByText('UNBILLED-STYLE',{exact:true}).count(),0);
   await page.getByRole('checkbox').uncheck();assert.equal(await page.getByText('ARCHIVED-STYLE',{exact:true}).count(),0);

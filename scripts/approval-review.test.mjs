@@ -1,4 +1,5 @@
-import {postDocumentLedgerEntry} from './helpers/document-ledger-fixture.mjs';
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
+import {postDocumentLedgerEntry} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -35,9 +36,15 @@ test('one approval list: legacy deletion, expense registration and changes share
   await assert.rejects(approvalReviewDetail(db,s.other.id,admin,'CHANGE_APPROVAL',change.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   await decideExpenseDeletion(db,org,admin,legacy.id,{decision:'REJECTED',reason:'Keep original'});
   assert.equal((await listApprovalReviews(db,org,admin,{...query,status:'REJECTED'})).rows[0].id,legacy.id);
+  const translationsBefore=(await db.$queryRaw`SELECT count(*)::int AS n FROM "LocalAiRemark" WHERE "expenseRequestId"=${another.id}`)[0].n;assert.ok(translationsBefore>0,'real automatic translations must exist before deletion');
+  await db.$executeRawUnsafe('INSERT INTO "RecordUsage"("tableName","recordKey","sourceTable") VALUES($1,$2::jsonb,$3)','ExpenseRequest',JSON.stringify({id:original.id}),'LocalAiRemark');
+  await f.pg.exec(require('node:fs').readFileSync('backend/prisma/migrations/20261214010000_approval_translation_ownership/migration.sql','utf8'));
+  assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int n FROM "RecordUsage" WHERE "tableName"=$1 AND "recordKey"=$2::jsonb AND "sourceTable"=$3','ExpenseRequest',JSON.stringify({id:original.id}),'LocalAiRemark'))[0].n,1,'replaying ownership migration never removes historical usage receipts');
+  assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int n FROM "RecordUsage" WHERE "tableName"=$1 AND "recordKey"=$2::jsonb AND "sourceTable"=$3','ExpenseRequest',JSON.stringify({id:another.id}),'LocalAiRemark'))[0].n,0,'new translations do not invent independent business usage');
   await decideChangeApproval(db,org,admin,change.id,{decision:'APPROVED'});
+  assert.equal((await db.$queryRaw`SELECT count(*)::int AS n FROM "LocalAiRemark" WHERE "expenseRequestId"=${another.id}`)[0].n,translationsBefore,'approved soft deletion retains original translations');
   assert.equal((await approvalReviewDetail(db,org,admin,'CHANGE_APPROVAL',change.id)).canDecide,false);
-  const entry=await postDocumentLedgerEntry(db,org,'junior@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'LEDGER-REF',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}},s.ledgerEvidence);
+  const entry=await postDocumentLedgerEntry(db,s,org,'junior@example.test',s.account.id,await appLedgerRow(db,s,{clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'IN',amount:'100',purpose:'Receipt',evidenceType:'FILE',evidenceNumber:'LEDGER-REF',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}),s.ledgerEvidence);
   const ledgerChange=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:entry.id,payload:{},reason:'Duplicate',clientKey:randomUUID()});
   const ledger=await approvalReviewDetail(db,org,s.people.senior.id,'CHANGE_APPROVAL',ledgerChange.id);assert.equal(ledger.menu,'BANK_LEDGER');assert.equal(ledger.before.entry.amount,'100');assert.equal(ledger.canDecide,true);assert.equal(ledger.approvalLine[0].person.name,(await db.employee.findUnique({where:{id:s.people.senior.id}})).name);assert.equal(ledger.before.entry.accountingCode.id,s.code.id);assert.equal(ledger.before.entry.accountingCode.code,s.code.code);assert.equal((await db.changeApprovalRequest.findUnique({where:{id:ledgerChange.id}})).beforeSnapshot.entry.accountingCode,undefined,'read-only display enrichment never rewrites the approval snapshot');
   const savedLedgerDocument=await db.bankLedgerDocument.findUnique({where:{id:entry.documentId}});

@@ -1,3 +1,4 @@
+import {appLedgerRow} from './helpers/app-ledger-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -31,7 +32,7 @@ test('FX and a separate VND fee share approval and post three cash legs exactly 
   const vnd=await db.currency.upsert({where:{code:'VND'},create:{code:'VND',name:'Dong'},update:{}}),b=await ownAccount(db,s,{currencyId:vnd.id});
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'FXC',nameEn:'Currency exchange'}});
   const fx=transfer(s,b,{amount:'40',transferAmount:'1000000'});
-  const fee=transfer(s,b,{accountId:'entity:'+b.id,amount:'1000',counterparty:{kind:'PARTNER',id:s.vendor.id},evidenceNumber:'Bank fee receipt'});
+  const fee=await appLedgerRow(db,s,transfer(s,b,{accountId:'entity:'+b.id,amount:'1000',counterparty:{kind:'PARTNER',id:s.vendor.id},evidenceNumber:'Bank fee receipt'}),{currency:'VND'});
   const {request,done,value}=await approvedCreate(db,s,[fx,fee]);
   assert.deepEqual(Object.fromEntries(request.policy.totals.map(t=>[t.currency,t.amount])),{USD:'40',VND:'1001000'});
   assert.equal(done.result.entryIds.length,2);assert.equal(await db.bankLedgerEntry.count(),3);assert.equal(await db.bankLedgerSettlementLine.count(),0);
@@ -94,7 +95,7 @@ test('self, foreign, inactive accounts and incomplete or mismatched transfer amo
   await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,v,{transferAmount:'1000000'})])),/LEDGER_EXCHANGE_CODE_REQUIRED/);
   await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input([transfer(s,b,{transferAmount:'40'})])),/LEDGER_TRANSFER_AMOUNT_MISMATCH/);
   assert.equal(await db.bankLedgerEntry.count(),0);
-  const ordinary=transfer(s,b,{counterparty:{kind:'PARTNER',id:s.vendor.id},direction:'IN',evidenceNumber:'Receipt'});
+  const ordinary=await appLedgerRow(db,s,transfer(s,b,{counterparty:{kind:'PARTNER',id:s.vendor.id},direction:'IN',evidenceNumber:'Receipt'}));
   await approvedCreate(db,s,[ordinary]);assert.equal(await db.bankLedgerEntry.count(),1,'external receipt remains a single entry');
   // Deactivate the receiving account after approval begins: final approval must roll back the source leg too.
   const value=input([transfer(s,b)],{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}}),pending=await requestChangeApproval(db,org,s.people.drafter.id,value);
