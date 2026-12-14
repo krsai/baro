@@ -60,7 +60,7 @@ const CompactBoardCard = ({
   onContextMenu,
   onDisabledDragAttempt,
 }) => {
-  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } =
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } =
     useDraggable({
       id: draggableId,
       data: { draggableId },
@@ -80,9 +80,6 @@ const CompactBoardCard = ({
   );
 
   const style = {
-    transform: transform
-      ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
-      : undefined,
     opacity: isDragging ? 0.55 : 1,
   };
 
@@ -159,7 +156,7 @@ const CompactBoardCard = ({
             : 'none',
         cursor: disabled ? 'not-allowed' : 'grab',
         overflow: 'hidden',
-        transition: 'border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease',
+        transition: 'border-color 0.12s ease, box-shadow 0.12s ease',
         display: 'flex',
       }}
       style={style}

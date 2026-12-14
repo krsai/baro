@@ -10,6 +10,7 @@ import QueryFeedback from '../../../components/QueryFeedback';
 import useEditRevision, { isStaleEditError } from '../../../hooks/useEditRevision';
 import StaleEditNotice from '../../../components/StaleEditNotice';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {Box,Button,Chip,CircularProgress,Divider,DialogActions,DialogContent,DialogTitle,Drawer,IconButton,Menu,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import CloseIcon from '@mui/icons-material/Close';
@@ -6978,7 +6979,7 @@ const AssignBoard = () => {
           </AssignmentCancelDropZone>
         </Box>
 
-        <DragOverlay style={{ zIndex: 50 }} modifiers={[snapCenterToCursor]}>
+        {createPortal(<DragOverlay zIndex={2000} style={{ pointerEvents: 'none' }} modifiers={[snapCenterToCursor]}>
           {activeDrag ? (
             <Box
               sx={{
@@ -7011,7 +7012,7 @@ const AssignBoard = () => {
               )}
             </Box>
           ) : null}
-        </DragOverlay>
+        </DragOverlay>, document.body)}
 
         <Menu
           open={Boolean(contextMenuState)}
