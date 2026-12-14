@@ -15,6 +15,7 @@ const OrganizationBoard = () => {
   const {activeProfile,activeOrgId}=useAuth();
   const isService=activeProfile?.orgType==='SERVICE';
   const [headerActionsTarget,setHeaderActionsTarget] = useState(null);
+  const [factoryHeaderActionsTarget,setFactoryHeaderActionsTarget] = useState(null);
   const [currentTab, setCurrentTab] = useState('business');
   const [loadedTabs, setLoadedTabs] = useState({
     business: true,
@@ -49,7 +50,10 @@ const OrganizationBoard = () => {
   return (
     <AppPageContainer
       title={getUiMessage('menu.business', text.title, languageCode)}
-      titleActions={<Box ref={setHeaderActionsTarget} sx={{display:currentTab==='business'?'flex':'none'}} />}
+      titleActions={<>
+        <Box ref={setHeaderActionsTarget} sx={{display:currentTab==='business'?'flex':'none'}} />
+        <Box ref={setFactoryHeaderActionsTarget} sx={{display:currentTab==='factory'?'flex':'none'}} />
+      </>}
       toolbar={(
         <PageToolbar
           left={(
@@ -76,7 +80,7 @@ const OrganizationBoard = () => {
       {loadedTabs.factory && (
         <RequestScopeBoundary scopeId="factory" active={currentTab === 'factory'}>
           <Box sx={{ display: currentTab === 'factory' ? 'block' : 'none' }}>
-            {isService?<WorkplaceBoard/>:<FactoryBoard embedded />}
+            {isService?<WorkplaceBoard/>:<FactoryBoard embedded headerActionsTarget={factoryHeaderActionsTarget} />}
           </Box>
         </RequestScopeBoundary>
       )}

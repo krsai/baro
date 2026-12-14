@@ -6,6 +6,7 @@ import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '.
 
 import DeleteActionButton from '../../../components/DeleteActionButton';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
+import { createPortal } from 'react-dom';
 ﻿import React, { useEffect, useState, useRef } from 'react';
 import {Button, Chip, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -19,7 +20,7 @@ import { useLanguage } from '../../../context/LanguageContext';
 import { requestJSON } from '../../../utils/apiClient';
 import { normalizeFactoryManagementStartDateKey, resolveScopedFactoryManagementStartDateKey } from '../../../utils/factoryManagementStart';
 
-const FactoryList = ({ embedded = false }) => {
+const FactoryList = ({ embedded = false, headerActionsTarget = null }) => {
   const pageDialogs = usePageDialogs();
   const lifecycleBusy = useRef(false);
   const [queryFailed, setQueryFailed] = useState(false);
@@ -217,9 +218,21 @@ const FactoryList = ({ embedded = false }) => {
     finally { lifecycleBusy.current=false; setDeletingFactoryId(null); }
   };
 
+  const addFactoryAction = (
+    <Button
+      variant="contained"
+      startIcon={<AddIcon />}
+      onClick={handleAddClick}
+      disabled={!!deletingFactoryId || saving}
+    >
+      {text.addFactory}
+    </Button>
+  );
+
   return (
     <AppPageContainer
       title={embedded ? undefined : text.title}
+      titleActions={embedded ? null : addFactoryAction}
       sx={embedded ? {p:0} : undefined}
       toolbar={(
         <PageToolbar
@@ -237,19 +250,10 @@ const FactoryList = ({ embedded = false }) => {
               />
             </Stack>
           )}
-          right={(
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={handleAddClick}
-              disabled={!!deletingFactoryId || saving}
-            >
-              {text.addFactory}
-            </Button>
-          )}
         />
       )}
     >
+      {embedded && headerActionsTarget ? createPortal(addFactoryAction, headerActionsTarget) : null}
       <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden', borderRadius: 2 }}>
         <TableContainer>
           <Table data-table-kind="records" stickyHeader size="small">
