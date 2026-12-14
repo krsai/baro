@@ -37,12 +37,13 @@ try{
   const financial=await page.evaluate(async lang=>(await import('/src/constants/shippingFinancial.js')).shippingFinancialText[lang],lang);
   const pickStatement=async number=>{const picker=dialog.locator('[data-settlement-picker]').getByRole('combobox');await picker.focus();await picker.press('Enter');await page.getByRole('option',{name:new RegExp(number)}).click().catch(async error=>{console.error(JSON.stringify({number,rows,body:await page.locator('body').innerText()}));throw error;});};
  const selectCode=async(editor,index=0,code='FRTE')=>{const input=editor.locator('[data-settlement-code]').nth(index).getByRole('textbox');await input.fill(code);await input.press('Tab');};
+ const finishIssue=async()=>{const modal=page.getByRole('dialog');await modal.waitFor();await modal.getByRole('button',{name:financial.cancel,exact:true}).click();await modal.waitFor({state:'hidden'});};
  const registerNew=async()=>{await dialog.locator('[data-settlement-picker]').getByRole('combobox').click();await page.getByRole('option',{name:workflow.registerNew,exact:true}).click();};
  const selectBL=async text=>{await dialog.locator('[data-settlement-bill]').getByRole('combobox').click();await page.getByRole('option',{name:text,exact:true}).click();};
  const addEntry={ko:'등록 건 추가',en:'Add Entry',vi:'Thêm Hồ Sơ'}[lang];
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(await dialog.getByRole('button',{name:addEntry,exact:true}).count(),0);
   assert.equal(await dialog.locator('[data-document-entry-summary]').evaluate(node=>[...node.children].filter(child=>child.tagName!=='STYLE').length),2,'remark/translations and totals retain two summary columns');
-  await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-shipping-invoice-action]').isDisabled(),true,'save a numbered settlement before issuing its invoice');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).evaluate(node=>Boolean(node.closest('[data-settlement-controls]'))),true,'number and save share the right toolbar');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
+  await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-shipping-invoice-action]').isDisabled(),true,'incomplete input cannot be issued');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.locator('[data-save-settlement]').count(),0,'standalone save is removed');assert.equal(await dialog.locator('[data-settlement-controls] > .MuiStack-root > button').count(),2,'only issue and delete remain');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
   if(process.argv.includes('--partners-only')){
    await dialog.getByRole('tab',{name:t.ap,exact:true}).click();const editor=dialog.locator('[data-shipping-job-charge-editor]'),party=editor.getByRole('textbox',{name:t.party,exact:true});
    await party.fill('PARTY-B');await party.press('Enter');const lookup=page.getByRole('dialog');await lookup.waitFor();assert.equal(await lookup.getByText('Partner B',{exact:true}).count(),0);await page.keyboard.press('Escape');
@@ -58,7 +59,7 @@ try{
    await quantity.fill('1');await price.fill('12.5');await editor.locator('[name=description]').fill('Minimum one revenue ton');
    await unit.focus();await unit.press('ArrowDown');await page.getByRole('option',{name:'R.TON',exact:true}).click();assert.equal(await quantity.inputValue(),'1','reselecting the same unit retains the manual minimum');
    await price.fill('25');assert.equal(await quantity.inputValue(),'1');assert.match(await editor.locator('[data-shipping-charge-total]').innerText(),/25/);
-   await dialog.getByRole('button',{name:t.save,exact:true}).click();await dialog.getByRole('button',{name:t.retry,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-save-settlement]')?.disabled);
+   await dialog.locator('[data-shipping-invoice-action]').click();await dialog.getByRole('button',{name:t.retry,exact:true}).click();await finishIssue();
    assert.deepEqual(writes[0],writes[1]);assert.equal(writes[1].entryLines[0].quantity,'1');assert.equal(writes[1].entryLines[0].quantityUnit,'R.TON');assert.equal(writes[1].amount,'25.0000');
    await page.reload({waitUntil:'domcontentloaded'});await pickStatement('ST-000001');assert.equal(await editor.locator('[name=quantity]').inputValue(),'1','reloading does not recalculate a saved override');
    assert.deepEqual(errors,[]);console.log('PASS automatic R.TON 0.3, manual minimum 1, same-unit selection, price edit, retry and reload',lang,width,theme);await page.close();continue;
@@ -108,24 +109,24 @@ try{
     assert.ok(Math.abs(after.y-(await grid.boundingBox()).y-(await grid.boundingBox()).height)<5,'summary immediately follows the scrollable table');
     for(let i=0;i<16;i++)await editor.locator('[data-shipping-charge-line] [data-table-action="delete"]').last().click();
    }
-   await dialog.getByRole('button',{name:t.save,exact:true}).click();
+   await dialog.locator('[data-shipping-invoice-action]').click();
    if(direction==='SALES'){await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);await dialog.getByRole('button',{name:t.retry,exact:true}).click();}
-   await page.waitForFunction(()=>document.querySelector('[data-settlement-controls] [data-save-settlement]')?.disabled).catch(async error=>{console.error(JSON.stringify({writes,body:await page.locator('body').innerText()}));throw error;});
+   await finishIssue().catch(async error=>{console.error(JSON.stringify({writes,body:await page.locator('body').innerText()}));throw error;});
    await page.waitForFunction(value=>document.querySelector('[name=description]')?.value===value,direction==='SALES'?'Ocean Freight':'Trucking');
    const selectedNumber=direction==='SALES'?'ST-000001':'ST-000002';await pickStatement(selectedNumber);
-   await registerNew();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.getByRole('button',{name:t.save,exact:true}).isDisabled(),true);
+   await registerNew();assert.equal(await editor.locator('[name=description]').inputValue(),'');assert.equal(await dialog.locator('[data-shipping-invoice-action]').isDisabled(),true);
    await pickStatement(selectedNumber);
    await dialog.locator('[data-shipping-invoice-action]').click();const issueDialog=page.getByRole('dialog');await issueDialog.waitFor();assert.equal(await issueDialog.locator('input').count()>=1,true);assert.equal(await page.evaluate(()=>window.openedPath),undefined,'issuance stays on the transport document');await issueDialog.getByRole('button',{name:financial.cancel,exact:true}).click();
   }
   await registerNew();
   const newEditor=dialog.locator('[data-shipping-job-charge-editor]');await dialog.locator('[data-settlement-bill]').getByRole('combobox').click();await page.getByRole('option',{name:'House \u00b7 HBL-001',exact:true}).click();await selectCode(newEditor);const secondParty=newEditor.getByRole('textbox',{name:t.party,exact:true});await secondParty.fill('PARTY-B');await secondParty.press('Tab');
-  await newEditor.locator('[name=description]').fill('Overseas Partner');await newEditor.locator('[name=unitPrice]').fill('7');await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-settlement-controls] [data-save-settlement]')?.disabled);assert.equal(await newEditor.locator('[name=description]').inputValue(),'Overseas Partner');
+  await newEditor.locator('[name=description]').fill('Overseas Partner');await newEditor.locator('[name=unitPrice]').fill('7');await dialog.locator('[data-shipping-invoice-action]').click();await finishIssue();assert.equal(await newEditor.locator('[name=description]').inputValue(),'Overseas Partner');
   assert.equal(writes[0].targetBillId,'master-0001');assert.equal(writes[2].targetBillId,'house-0001');assert.equal(writes[3].targetBillId,'house-0001');assert.equal(writes[3].partyId,12);assert.notEqual(writes[2].id,writes[3].id);assert.equal(rows.filter(row=>row.direction==='PURCHASE').length,2);assert.ok(rows.some(row=>row.partyId===11));assert.ok(rows.some(row=>row.partyId===12));
   assert.equal(writes[0].partyId,11);assert.equal(writes[2].partyId,11);
   assert.deepEqual(writes[0],writes[1]);assert.deepEqual(writes[2].entryLines.map(row=>row.currencyCode),['USD','VND']);assert.equal(writes[2].direction,'PURCHASE');assert.equal(writes[2].entryLines.length,2);assert.equal(writes[2].amount,'25.0000');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await dialog.getByRole('tab',{name:t.ar,exact:true}).click();await registerNew();
   const saleEditor=dialog.locator('[data-shipping-job-charge-editor]');await selectCode(saleEditor);const saleParty=saleEditor.getByRole('textbox',{name:t.party,exact:true});await saleParty.fill('PARTY-B');await saleParty.press('Tab');
-  await saleEditor.locator('[name=description]').fill('Customer B Freight');await saleEditor.locator('[name=unitPrice]').fill('9');await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-settlement-controls] [data-save-settlement]')?.disabled);
+  await saleEditor.locator('[name=description]').fill('Customer B Freight');await saleEditor.locator('[name=unitPrice]').fill('9');await dialog.locator('[data-shipping-invoice-action]').click();await finishIssue();
   assert.equal(rows.filter(row=>row.direction==='SALES').length,2);assert.equal(rows.filter(row=>row.direction==='PURCHASE').length,2);
   await page.reload({waitUntil:'domcontentloaded'});
   for(const [tab,number,description,partyCode] of [[t.ar,'ST-000001','Ocean Freight','PARTY-A'],[t.ar,'ST-000004','Customer B Freight','PARTY-B'],[t.ap,'ST-000002','Trucking','PARTY-A'],[t.ap,'ST-000003','Overseas Partner','PARTY-B']]){
