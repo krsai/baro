@@ -78,8 +78,10 @@ test('dashboard originals and full pages resolve to the same financial route own
  const inlineForms=[];walk(ast,node=>{if(node.type==='JSXOpeningElement'&&['Table','table','TextField','Input','textarea','form','DocumentItemsSection','DocumentEntrySummary'].includes(node.name.name))inlineForms.push(node.loc.start.line);});
  assert.deepEqual(inlineForms,[],'the dashboard route host must not fork financial form JSX');
  for(const hub of [component('AccountingAlerts'),page('WorkspaceDashboard')]){
-  assertUses(hub,dashboard);
+  assertUses(hub,hub===component('AccountingAlerts')?component('AccountingAlertSource'):dashboard);
   for(const owner of [page('TransactionRequestEntry'),page('BankLedgerEntry'),page('invoice/GeneralInvoiceEditor'),page('invoice/InvoiceEditor')])assert.ok(![...load(hub).imports.values()].includes(owner),`${path.relative(root,hub)} opens originals through DashboardDocumentDialog instead of a local editor`);
  }
+ assertUses(component('AccountingAlertSource'),component('ApprovalFinancialSource'));
+ assertUses(component('AccountingAlertSource'),component('ApprovalDocumentPreview'));
  assertUses(page('WorkspaceDashboard'),component('AccountingAlerts'));
 });
