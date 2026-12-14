@@ -25,6 +25,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import AppPageContainer from '../../components/AppPageContainer';
+import {createPortal} from 'react-dom';
 import PageSettingsButton from '../../components/PageSettingsButton';
 import SaveButton from '../../components/SaveButton';
 import { currentVersionMonth, versionTimelineMonths } from '../../utils/versionApplication.mjs';
@@ -255,10 +256,11 @@ const FormulaCursorSlot = ({ position, active, onSelect, label }) => (
   />
 );
 
-const SalarySystem = () => {
+const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   const { activeOrgId, activeProfile } = useAuth();
   const isService=activeProfile?.orgType==='SERVICE', availablePayTypes=isService?['GENERAL']:PAY_TYPE_ORDER;
-  const isRouteActive = useLocation().pathname === '/salary-system';
+  const pathname=useLocation().pathname,embedded=headerActionsTarget!==undefined;
+  const isRouteActive = embedded?active:pathname === '/salary-system';
   const { showNotification } = useAppActions();
   const { languageCode } = useLanguage();
   const t = useCallback((text) => salaryText(text, languageCode), [languageCode]);
@@ -279,6 +281,7 @@ const SalarySystem = () => {
   const [versionBusy, setVersionBusy] = useState(false);
   const [versionDefaultMonth, setVersionDefaultMonth] = useState(currentVersionMonth);
   const [saving, setSaving] = useState(false);
+  useEffect(()=>{onBusyChange?.(saving||versionBusy);return()=>onBusyChange?.(false);},[saving,versionBusy,onBusyChange]);
   const [scheduleSettingsOpen, setScheduleSettingsOpen] = useState(false);
   const edit = useEditRevision({ scope: `${activeOrgId}:${factoryId}`, url: `/salary-system/revision${buildQueryString({ orgId: activeOrgId, factoryId })}`, enabled: isRouteActive && Boolean(activeOrgId && factoryId), busy: saving || versionBusy });
   const [draft, setDraft] = useState(DEFAULT_DRAFT);
@@ -521,12 +524,15 @@ const SalarySystem = () => {
     <NumericTextField size="small" label={t('상한값 (선택)')} value={value.capValue || ''} onChange={(e) => onChange('capValue', optionalMoney(e.target.value))} placeholder={t('계산 결과 최대 금액')} inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }} InputProps={{ startAdornment: <InputAdornment position="start">{currencySymbol(currencyCode)}</InputAdornment> }} />
   </>;
 
-  return <AppPageContainer title={t('급여 설정')} titleActions={
+  const Container=embedded?Box:AppPageContainer;
+  const saveAction=(<SaveButton onClick={saveDraft} loading={saving} disabled={!isDirty || edit.stale || !edit.revision || versionBusy}>{t('저장')}</SaveButton>);
+  const headerActions=(<>
     <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
       <Button variant="outlined" onClick={() => setEmployeePreviewOpen(true)}>{languageCode === 'ko' ? '직원별 예상 급여' : languageCode === 'vi' ? 'Lương dự kiến theo nhân viên' : 'Employee salary estimate'}</Button>
       <PageSettingsButton label={t('설정')} onClick={() => setScheduleSettingsOpen(true)} />
     </Stack>
-  }><Box sx={{ width: '100%' }}>
+{embedded&&factories.length>0&&saveAction}</>);
+  return <>{headerActionsTarget&&createPortal(headerActions,headerActionsTarget)}<Container {...(embedded?{sx:{minWidth:0,width:'100%'}}:{title:t('\uAE09\uC5EC \uC124\uC815'),titleActions:headerActions})}><Box sx={{ width: '100%' }}>
     <EmployeeSalaryPreview open={employeePreviewOpen} onClose={() => setEmployeePreviewOpen(false)} orgId={activeOrgId} languageCode={languageCode} />
     <StaleEditNotice stale={edit.stale && isRouteActive} dirty={isDirty || hasVersionBoundaryChanges || dialogOpen || formulaDialogOpen} busy={saving || versionBusy} languageCode={languageCode} onRefresh={async () => { const result = await load(); if (result) { setVersionDialogOpen(false); setDialogOpen(false); setFormulaDialogOpen(false); setVersionBoundaries({}); setSavedVersionBoundaries({}); } }} />
     {factories.length > 0 && <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'stretch', md: 'center' }} spacing={1} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
@@ -537,7 +543,7 @@ const SalarySystem = () => {
         <FormControl size="small" sx={{minWidth:100}}><InputLabel>{t('통화')}</InputLabel><Select label={t('통화')} value={currencyCode} onChange={event=>setCurrencyCode(event.target.value)} disabled={saving||versionBusy||edit.stale}>{CURRENCY_CODES.map(code=><MenuItem key={code} value={code}>{code}</MenuItem>)}</Select></FormControl>
         <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)}>{t('항목 추가')}</Button>
         <Button variant="outlined" startIcon={<HistoryIcon />} onClick={openVersionDialog}>{t('버전 관리')}</Button>
-        <SaveButton onClick={saveDraft} loading={saving} disabled={!isDirty || edit.stale || !edit.revision || versionBusy}>{t('저장')}</SaveButton>
+        {!embedded&&saveAction}
       </Stack>
     </Stack>}
     {message && <ActionNotice eventKey={message} severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 2 }}>{message.text}</ActionNotice>}
@@ -631,7 +637,7 @@ const SalarySystem = () => {
     </Stack></DialogContent><DialogActions><Button variant="contained" onClick={addItem} disabled={!hasValidPaymentMonths(draft) || !hasLocalizedName(draft)}>{t('추가')}</Button></DialogActions></Dialog>
 
     <PayTypeScheduleSettingsDialog open={scheduleSettingsOpen} onClose={() => setScheduleSettingsOpen(false)} orgId={activeOrgId} languageCode={languageCode} showNotification={showNotification} />
-  </Box></AppPageContainer>;
+  </Box></Container></>;
 };
 
 export default SalarySystem;

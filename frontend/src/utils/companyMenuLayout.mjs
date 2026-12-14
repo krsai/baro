@@ -7,7 +7,7 @@ const GROUPS = [
   ['ACCOUNTING', 'finance', ['/invoices', '/outsourcing-record', '/payroll', '/bank-ledger']],
   ['ADMIN', 'peoplePayroll', ['/employee', '/attendance', '/work-time', '/holiday']],
   ['OPERATIONS', 'managementAnalysis', ['/account-overview', '/revenue-analysis']],
-  ['SETTINGS', 'settings', ['/business', '/salary-system', '/approval-settings', '/personal-settings', '/app-settings', '/system-setting/access-policy']],
+  ['SETTINGS', 'settings', ['/business', '/approval-settings', '/personal-settings', '/app-settings', '/system-setting/access-policy']],
 ];
 
 export function organizeCompanyMenu(items, translate, orgType) {

@@ -11,7 +11,7 @@ export const PAGE_ROUTES = [
   ['/bank-ledger','bankLedger','list'],
   ['/dashboard','dashboard','page'], ['/business','business','page'],
   ['/employee','employee','list'], ['/employee-system','business','page'],
-  ['/salary-system','salarySystem','page'], ['/permission','permission','page'],
+  ['/salary-system','business','page'], ['/permission','permission','page'],
   ['/system-setting/entities','systemEntities','page'],
   ['/system-setting/shipping-ports','shippingPorts','page'],
   ['/system-setting/text-acronyms','textAcronyms','page'],

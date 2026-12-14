@@ -36,11 +36,12 @@ test('business contains employee structure in one menu while retaining independe
  const nodes=menus.flatMap(group=>group.children||[group]);
  assert.equal(nodes.filter(node=>node.path==='/employee-system').length,0);
  const business=nodes.find(node=>node.path==='/business');assert.ok(business.mergedEntry);
- for(const allowed of ['/business','/employee-system']){
+ assert.equal(nodes.filter(node=>node.path==='/salary-system').length,0);
+ for(const allowed of ['/business','/employee-system','/salary-system']){
   const visible=resolveMergedMenuAccess(business,path=>path===allowed);assert.equal(visible.path,allowed);assert.equal(visible.accessChildren.length,1);
  }
  assert.equal(resolveMergedMenuAccess(business,()=>false),null);
- for(const language of ['ko','en','vi'])for(const path of ['/business','/business?tab=employees','/employee-system']){
+ for(const language of ['ko','en','vi'])for(const path of ['/business','/business?tab=employees','/employee-system','/salary-system']){
   const naming=resolvePageNaming(path,language,()=> 'Business');assert.equal(naming.title,'Business');assert.equal(naming.menuLabel,'Business');assert.equal(naming.mode,'page');
  }
 });
