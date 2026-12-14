@@ -17,7 +17,8 @@ const day=(value:any,zone:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zon
 async function actor(db:any,orgId:number,actorId:number){const value=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}},include:{grade:{include:{set:true}}}});if(!value)fail('ACTIVE_EMPLOYEE_REQUIRED');return value;}
 export async function listApprovalReviews(db:any,orgId:number,actorId:number,query:any,menus:string[]=['EXPENSE','BANK_LEDGER','INVOICE','SHIPPING']){
  await actor(db,orgId,actorId);
- const base=await listApprovalOverview(db,orgId,actorId,query,{unpaged:true,submissionDates:true,allDates:query.start==null&&query.end==null,skipRows:!menus.includes('EXPENSE')});
+ const includeRejected=query.status==='UNAPPROVED'&&query.includeRejected==='1';
+ const base=await listApprovalOverview(db,orgId,actorId,includeRejected?{...query,status:'ALL'}:query,{unpaged:true,submissionDates:true,allDates:query.start==null&&query.end==null,skipRows:!menus.includes('EXPENSE')});
  const zone=companyBusinessTimeZone(await db.organization.findUnique({where:{id:orgId},select:{type:true,country:true}}));
  // Return list metadata only. Source snapshots are loaded after opening a row.
  const changes=await db.$queryRawUnsafe(`SELECT c.id,'CHANGE_APPROVAL' AS kind,c.menu,c.operation,
@@ -40,10 +41,10 @@ export async function listApprovalReviews(db:any,orgId:number,actorId:number,que
  FROM "ExpenseDeletionRequest" d JOIN "ExpenseRequest" r ON r.id=d."requestId" AND r."orgId"=d."orgId" JOIN "Employee" p ON p.id=d."requestedByEmployeeId" AND p."orgId"=d."orgId"
  JOIN "Employee" a ON a.id=$2 AND a."orgId"=d."orgId" LEFT JOIN "EmployeeGrade" g ON g.id=a."gradeId" AND g."orgId"=a."orgId" LEFT JOIN "EmployeeGradeSet" s ON s.id=g."setId"
  WHERE d."orgId"=$1 AND (d.status<>'PENDING' OR baro_expense_deletion_allowed(d."requestId",d."orgId",d.version)) AND (d."requestedByEmployeeId"=$2 OR (a."orgRole"='ADMIN' AND g."isActive" AND s."isActive" AND g."setId"=d."gradeSetId" AND ((a.id<>d."requestedByEmployeeId" AND g."sortOrder">d."finalGradeOrder") OR (g."sortOrder">=d."finalGradeOrder" AND baro_highest_company_approver(a.id,a."orgId",g."setId")))))`,orgId,actorId):[];
- const matches=(row:any)=>base.status==='ALL'||row.status===base.status||base.status==='UNAPPROVED'&&['REQUESTED','IN_REVIEW','UNKNOWN'].includes(row.status);
+ const matches=(row:any)=>includeRejected?['REQUESTED','IN_REVIEW','UNKNOWN','REJECTED'].includes(row.status):base.status==='ALL'||row.status===base.status||base.status==='UNAPPROVED'&&['REQUESTED','IN_REVIEW','UNKNOWN'].includes(row.status);
  const extras=[...changes,...legacy].map((row:any)=>({...row,requestDate:day(row.createdAt,zone)})).filter(row=>row.requestDate>=base.start&&row.requestDate<=base.end&&matches(row));
- const rows=[...base.rows.map((row:any)=>({...row,menu:'EXPENSE',operation:'CREATE'})),...extras].sort((a:any,b:any)=>b.requestDate.localeCompare(a.requestDate)||String(a.kind+':'+a.id).localeCompare(String(b.kind+':'+b.id)));
- return {...base,rows:await approvalProgressRows(db,orgId,actorId,rows.slice(base.page*base.pageSize,(base.page+1)*base.pageSize)),total:rows.length};
+ const rows=[...base.rows.map((row:any)=>({...row,menu:'EXPENSE',operation:'CREATE'})),...extras].filter(matches).sort((a:any,b:any)=>(includeRejected?Number(b.status==='REJECTED')-Number(a.status==='REJECTED'):0)||b.requestDate.localeCompare(a.requestDate)||String(a.kind+':'+a.id).localeCompare(String(b.kind+':'+b.id)));
+ return {...base,status:includeRejected?'UNAPPROVED':base.status,rows:await approvalProgressRows(db,orgId,actorId,rows.slice(base.page*base.pageSize,(base.page+1)*base.pageSize)),total:rows.length};
 }
 async function people(db:any,orgId:number,ids:number[]){
  const rows=await db.employee.findMany({where:{orgId,id:{in:ids}},select:{...personSelect,approvalExcluded:true}});

@@ -36,6 +36,9 @@ test('one approval list: legacy deletion, expense registration and changes share
   await assert.rejects(approvalReviewDetail(db,s.other.id,admin,'CHANGE_APPROVAL',change.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   await decideExpenseDeletion(db,org,admin,legacy.id,{decision:'REJECTED',reason:'Keep original'});
   assert.equal((await listApprovalReviews(db,org,admin,{...query,status:'REJECTED'})).rows[0].id,legacy.id);
+  const dashboard=await listApprovalReviews(db,org,admin,{...query,status:'UNAPPROVED',includeRejected:'1'});
+  assert.equal(dashboard.rows[0].id,legacy.id,'returned decisions stay visible ahead of pending approvals');
+  assert.equal(dashboard.rows[0].status,'REJECTED');assert.equal(dashboard.status,'UNAPPROVED');assert.ok(dashboard.rows.every(row=>row.status!=='APPROVED'));
   const translationsBefore=(await db.$queryRaw`SELECT count(*)::int AS n FROM "LocalAiRemark" WHERE "expenseRequestId"=${another.id}`)[0].n;assert.ok(translationsBefore>0,'real automatic translations must exist before deletion');
   await db.$executeRawUnsafe('INSERT INTO "RecordUsage"("tableName","recordKey","sourceTable") VALUES($1,$2::jsonb,$3)','ExpenseRequest',JSON.stringify({id:original.id}),'LocalAiRemark');
   await f.pg.exec(require('node:fs').readFileSync('backend/prisma/migrations/20261214010000_approval_translation_ownership/migration.sql','utf8'));
@@ -51,6 +54,14 @@ test('one approval list: legacy deletion, expense registration and changes share
   assert.equal((await listApprovalReviews(db,org,s.people.senior.id,query)).rows.find(r=>r.id===ledgerChange.id).managementNumber,savedLedgerDocument.managementNumber);
   const listedLedger=(await listApprovalReviews(db,org,s.people.senior.id,query)).rows.find(r=>r.id===ledgerChange.id);
   assert.equal(listedLedger.transactionDate,'2026-04-02');assert.equal(listedLedger.targetName,s.vendor.name);assert.equal(listedLedger.changeReason,'Duplicate');assert.deepEqual(listedLedger.changedFields,[]);
+  await decideChangeApproval(db,org,s.people.senior.id,ledgerChange.id,{decision:'REJECTED',reason:'Correct the evidence first'});
+  assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int n FROM "LocalAiRemark" WHERE "orgId"=$1 AND "changeRequestId"=$2 AND "sourceText"=$3',org,ledgerChange.id,'Correct the evidence first'))[0].n,1,'the saved rejection reason is queued once for translation');
+  const returned=await listApprovalReviews(db,org,s.people.junior.id,{...query,status:'UNAPPROVED',includeRejected:'1'},['BANK_LEDGER']);
+  assert.equal(returned.rows[0].id,ledgerChange.id,'the actual drafter receives the rejection on the default dashboard');
+  const returnedDetail=await approvalReviewDetail(db,org,s.people.junior.id,'CHANGE_APPROVAL',ledgerChange.id);
+  assert.equal(returnedDetail.canDecide,false);assert.equal(returnedDetail.approvalLine.find(stage=>stage.state==='REJECTED').reason,'Correct the evidence first');
+  assert.equal((await listApprovalReviews(db,org,s.people.lead.id,{...query,status:'UNAPPROVED',includeRejected:'1'},['BANK_LEDGER'])).rows.some(row=>row.id===ledgerChange.id),false,'unrelated employees never receive the source');
+  assert.equal((await listApprovalReviews(db,org,s.people.junior.id,{...query,status:'UNAPPROVED'},['BANK_LEDGER'])).rows.some(row=>row.id===ledgerChange.id),false,'the existing pending-only API keeps its contract');
   const authored=await create(s.people.junior.id),loaded=await loadExpenseEditorSource(db,org,'request',String(authored.id));
   const otherAdmin=await db.employee.create({data:{orgId:org,name:'Another admin',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
   const editor=await db.employee.create({data:{orgId:org,name:'Review editor',orgRole:'ADMIN',gradeId:s.people.lead.gradeId,status:'ACTIVE'}});
