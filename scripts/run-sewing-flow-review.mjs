@@ -29,7 +29,7 @@ const extraBrowsers=[
  'company-industries','approval-settings','menu-permission-parity','industry-menu','code-item-attributes',
  'material-registration-settings','material-variants','reference-settings-refresh','salary-rate-matrix','completion-filter',
  'keyboard-actions','process-version-protection','version-application','version-lifecycle','appearance',
- 'setting-inheritance','personal-settings','assignment-page','shipping-requests',
+ 'setting-inheritance','personal-settings','assignment-page','shipping-requests','business-employee-structure',
 ].map(name=>`scripts/${name}-browser.test.mjs`);
 const files=readdirSync('scripts').filter(name=>name.endsWith('.test.mjs')&&!name.includes('-browser')&&!external.has(name.slice(0,-9)));
 const selected=process.argv.find(arg=>arg.startsWith('--phase='))?.slice(8);

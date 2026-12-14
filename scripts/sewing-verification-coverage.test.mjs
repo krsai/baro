@@ -30,16 +30,12 @@ const coverage={
  '/attendance':['attendance-file-import'],
  '/work-time':['work-time-requests'],
  '/holiday':['holiday-leave'],
- '/my-feedback':['employee-feedback'],
  '/account-overview':['account-overview-layout','cash-plan'],
  '/revenue-analysis':['revenue-analysis'],
- '/business':['factory-lifecycle','company-industries'],
- '/employee-system':['employee-grade-deletion'],
- '/salary-system':['salary-rate-matrix','version-lifecycle'],
+ '/business':['factory-lifecycle','company-industries','employee-grade-deletion','salary-rate-matrix','version-lifecycle','business-employee-structure'],
  '/approval-settings':['approval-settings','menu-permission-parity'],
  '/personal-settings':['personal-settings','appearance'],
  '/app-settings':['setting-inheritance','reference-settings-refresh'],
- '/employee-system/feedback':['employee-feedback'],
 };
 
 test('every actual manufacturer company menu has an explicit review suite',()=>{
