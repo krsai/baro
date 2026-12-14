@@ -31,6 +31,20 @@ function source(system,profile={}) {
 }
 const flatten = items => items.flatMap(item => item.isParent ? flatten(item.children || []) : item.mergedEntry?flatten(item.accessChildren):[item]);
 
+test('business contains employee structure in one menu while retaining independent grants',()=>{
+ const menus=organizeCompanyMenu(source(false),key=>key,'MANUFACTURER');
+ const nodes=menus.flatMap(group=>group.children||[group]);
+ assert.equal(nodes.filter(node=>node.path==='/employee-system').length,0);
+ const business=nodes.find(node=>node.path==='/business');assert.ok(business.mergedEntry);
+ for(const allowed of ['/business','/employee-system']){
+  const visible=resolveMergedMenuAccess(business,path=>path===allowed);assert.equal(visible.path,allowed);assert.equal(visible.accessChildren.length,1);
+ }
+ assert.equal(resolveMergedMenuAccess(business,()=>false),null);
+ for(const language of ['ko','en','vi'])for(const path of ['/business','/business?tab=employees','/employee-system']){
+  const naming=resolvePageNaming(path,language,()=> 'Business');assert.equal(naming.title,'Business');assert.equal(naming.menuLabel,'Business');assert.equal(naming.mode,'page');
+ }
+});
+
 test('shared partner menu keeps the page identity across industries and languages',()=>{
  const messages=readFileSync('frontend/src/constants/uiMessages.js','utf8');
  const dictionary=vm.runInNewContext(messages.slice(messages.indexOf('export const UI_MESSAGES =')).replace('export const UI_MESSAGES =','const UI_MESSAGES =').split('\nexport ')[0]+'\nUI_MESSAGES.menu;', {rowActionsText:{},shippingNames});

@@ -770,6 +770,7 @@ const MainLayout = () => {
             label: getUiMessage('menu.business', '\uC0AC\uC5C5\uCCB4', languageCode),
             icon: <BusinessIcon />,
             path: '/business',
+            mergedEntry:true,accessChildren:[{path:'/business'},{path:'/employee-system'}],
           },
           {label:getUiMessage('menu.laborQuotation','Labor quotation',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/labor-quotation',notificationActive:missingSalesPriceCustomerCount>0},
           {label:getUiMessage('menu.freightQuotation','Freight quotation',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/freight-quotations'},
@@ -792,11 +793,6 @@ const MainLayout = () => {
             label: getUiMessage('menu.personalSettings', 'Personal Settings', languageCode),
             icon: <AccountCircleIcon />,
             path: '/personal-settings',
-          },
-          {
-            label: getUiMessage('menu.employeeSystem', '직원 체계', languageCode),
-            icon: <GroupIcon />,
-            path: '/employee-system',
           },
           {label:getUiMessage('menu.employeeFeedback','Warnings And Praise',languageCode),icon:<GroupIcon/>,path:'/employee-system/feedback'},
           {

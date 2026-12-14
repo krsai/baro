@@ -9,17 +9,26 @@ import { useLanguage } from '../../../context/LanguageContext';
 import { RequestScopeBoundary } from '../../../context/RequestScopeContext';
 import OrganizationDetail from './OrganizationDetail';
 import FactoryBoard from './FactoryBoard';
+import EmployeeSystem from '../EmployeeSystem';
+import {canAccessPath} from '../../../utils/accessControl';
+import {useLocation} from 'react-router-dom';
 
-const OrganizationBoard = () => {
+const OrganizationBoard = ({initialTab} = {}) => {
   const { languageCode } = useLanguage();
-  const {activeProfile,activeOrgId}=useAuth();
+  const auth=useAuth(),{activeProfile,activeOrgId}=auth;
+  const location=useLocation(),canViewBusiness=canAccessPath('/business',auth),canViewEmployees=canAccessPath('/employee-system',auth);
   const isService=activeProfile?.orgType==='SERVICE';
   const [headerActionsTarget,setHeaderActionsTarget] = useState(null);
   const [factoryHeaderActionsTarget,setFactoryHeaderActionsTarget] = useState(null);
-  const [currentTab, setCurrentTab] = useState('business');
+  const [employeeHeaderActionsTarget,setEmployeeHeaderActionsTarget] = useState(null);
+  const [employeeBusy,setEmployeeBusy]=useState(false);
+  const requestedTab=initialTab||new URLSearchParams(location.search).get('tab');
+  const firstTab=canViewEmployees&&(requestedTab==='employees'||!canViewBusiness)?'employees':'business';
+  const [currentTab, setCurrentTab] = useState(firstTab);
   const [loadedTabs, setLoadedTabs] = useState({
-    business: true,
+    business: firstTab==='business',
     factory: false,
+    employees:firstTab==='employees',
   });
 
   const text = {
@@ -53,6 +62,7 @@ const OrganizationBoard = () => {
       titleActions={<>
         <Box ref={setHeaderActionsTarget} sx={{display:currentTab==='business'?'flex':'none'}} />
         <Box ref={setFactoryHeaderActionsTarget} sx={{display:currentTab==='factory'?'flex':'none'}} />
+        <Box ref={setEmployeeHeaderActionsTarget} sx={{display:currentTab==='employees'?'flex':'none'}} />
       </>}
       toolbar={(
         <PageToolbar
@@ -60,30 +70,33 @@ const OrganizationBoard = () => {
             <ToggleButtonGroup data-focus-next="group"
               value={currentTab}
               exclusive
+              disabled={employeeBusy}
               onChange={handleChange}
               aria-label={text.toggleAriaLabel}
             >
-              <ToggleButton value="business">{text.tabBusiness}</ToggleButton>
-              <ToggleButton value="factory">{isService?({ko:'사업장',en:'Workplaces',vi:'Nơi làm việc'})[languageCode]||'Workplaces':text.tabFactory}</ToggleButton>
+              {canViewBusiness&&<ToggleButton value="business">{text.tabBusiness}</ToggleButton>}
+              {canViewBusiness&&<ToggleButton value="factory">{isService?({ko:'사업장',en:'Workplaces',vi:'Nơi làm việc'})[languageCode]||'Workplaces':text.tabFactory}</ToggleButton>}
+              {canViewEmployees&&<ToggleButton value="employees">{getUiMessage('menu.employeeSystem','Employee Structure',languageCode)}</ToggleButton>}
             </ToggleButtonGroup>
           )}
         />
       )}
     >
-      {loadedTabs.business && (
+      {canViewBusiness&&loadedTabs.business && (
         <RequestScopeBoundary scopeId="business" active={currentTab === 'business'}>
           <Box sx={{ display: currentTab === 'business' ? 'block' : 'none' }}>
             <OrganizationDetail key={activeOrgId} headerActionsTarget={headerActionsTarget} />
           </Box>
         </RequestScopeBoundary>
       )}
-      {loadedTabs.factory && (
+      {canViewBusiness&&loadedTabs.factory && (
         <RequestScopeBoundary scopeId="factory" active={currentTab === 'factory'}>
           <Box sx={{ display: currentTab === 'factory' ? 'block' : 'none' }}>
             {isService?<WorkplaceBoard/>:<FactoryBoard embedded headerActionsTarget={factoryHeaderActionsTarget} />}
           </Box>
         </RequestScopeBoundary>
       )}
+      {canViewEmployees&&loadedTabs.employees&&<RequestScopeBoundary scopeId="employees" active={currentTab==='employees'}><Box sx={{display:currentTab==='employees'?'block':'none'}}><EmployeeSystem headerActionsTarget={employeeHeaderActionsTarget} onBusyChange={setEmployeeBusy}/></Box></RequestScopeBoundary>}
     </AppPageContainer>
   );
 };

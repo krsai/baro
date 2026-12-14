@@ -26,7 +26,6 @@ const BankLedger = lazyImportWithRetry(() => import('./pages/App/BankLedger'));
 const SignUp = lazyImportWithRetry(() => import('./pages/Auth/SignUp'));
 const Organization = lazyImportWithRetry(() => import('./pages/App/Organization'));
 const Employee = lazyImportWithRetry(() => import('./pages/App/Employee'));
-const EmployeeSystem = lazyImportWithRetry(() => import('./pages/App/EmployeeSystem'));
 const EmployeeFeedback = lazyImportWithRetry(() => import('./pages/App/EmployeeFeedback'));
 const EmployeeFeedbackInbox = lazyImportWithRetry(() => import('./pages/App/EmployeeFeedbackInbox'));
 const SalarySystem = lazyImportWithRetry(() => import('./pages/App/SalarySystem'));
@@ -262,7 +261,7 @@ const router = createBrowserRouter([
           },
           {
             path: 'employee-system',
-            element: <EmployeeSystem />,
+            element: <Organization initialTab="employees" />,
           },
           { path: 'employee-system/feedback', element: <EmployeeFeedback /> },
           { path: 'my-feedback', element: <EmployeeFeedbackInbox /> },

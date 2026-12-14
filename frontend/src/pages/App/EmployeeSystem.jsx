@@ -9,6 +9,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {Box,Button,MenuItem,Paper,Stack,TextField,Tooltip,Typography} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import AppPageContainer from "../../components/AppPageContainer";
+import {createPortal} from 'react-dom';
+import {getUiMessage} from '../../constants/uiMessages';
+import SaveButton from '../../components/SaveButton';
 import { useAuth } from "../../context/AuthContext";
 import { buildQueryString, requestJSON } from "../../utils/apiClient";
 import { emitWorkspaceDataChanged, WORKSPACE_DATA_TOPICS } from "../../utils/workspaceDataEvents";
@@ -20,7 +23,7 @@ const toGradeDraft = (grade) => ({
   nameVi: grade.nameVi || "",
   sortOrder: String(grade.sortOrder ?? ""),
 });
-const EmployeeSystem = () => {
+const EmployeeSystem = ({headerActionsTarget,onBusyChange} = {}) => {
   const { activeOrgId } = useAuth();
   const { languageCode } = useLanguage();
   const gradeText=employeeGradeText[languageCode]||employeeGradeText.en,dialogs=usePageDialogs(),deleteLock=useRef(false);
@@ -28,6 +31,7 @@ const EmployeeSystem = () => {
   const [grades, setGrades] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  useEffect(()=>{onBusyChange?.(saving);return()=>onBusyChange?.(false);},[saving,onBusyChange]);
   const [newGrade, setNewGrade] = useState({
     setId: "",
     code: "",
@@ -148,12 +152,13 @@ const EmployeeSystem = () => {
     }
   };
 
-  return (
-    <AppPageContainer title="직원 체계" titleActions={
-          <Button variant="contained" disabled={!canSave || saving} onClick={save}>
-            {saving ? "저장 중" : "저장"}
-          </Button>
-    }>
+  const embedded=headerActionsTarget!==undefined,Container=embedded?Box:AppPageContainer;
+  const saveAction=(
+          <SaveButton disabled={!canSave || saving} loading={saving} onClick={save}/>
+  );
+  return (<>
+    {headerActionsTarget&&createPortal(saveAction,headerActionsTarget)}
+    <Container {...(embedded?{sx:{minWidth:0,width:'100%'}}:{title:getUiMessage('menu.employeeSystem','Employee Structure',languageCode),titleActions:saveAction})}>
       <Box sx={{ width: "100%" }}>
 
         {message && (
@@ -231,7 +236,7 @@ const EmployeeSystem = () => {
             )}
         </>
       </Box>
-    </AppPageContainer>
+    </Container></>
   );
 };
 export default EmployeeSystem;
