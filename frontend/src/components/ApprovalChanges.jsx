@@ -15,6 +15,10 @@ import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 import {approvalReviewText} from '../constants/approvalReview';
 import {ledgerFlowText} from '../constants/ledgerFlow';
 import {ledgerEntryText} from '../constants/ledgerEntry';
+import {freightJobEditorText} from '../constants/freightJobEditor';
+import {shippingEditorText} from '../constants/shippingEditor';
+import {routeScopeText} from '../constants/freightRouteScope';
+import {freightText} from '../constants/freight';
 
 const TEXT={
  ko:{title:'변경된 항목',field:'항목',code:'회계 코드',currency:'통화',same:'변경 없는 항목',hide:'접기',none:'변경된 항목이 없습니다.',item:'비용 항목',quantity:'수량',price:'단가',tax:'세율',fee:'은행 수수료',feeHelp:'은행에 지급하는 이체·처리 비용입니다.',writeoff:'대손 처리',writeoffHelp:'회수하지 못하는 채권을 손실로 처리하는 금액입니다. 은행에서 나가는 수수료와 다릅니다.'},
@@ -36,7 +40,17 @@ export default function ApprovalChanges({detail,languageCode}){
  const rows=[];let group='',groupLabel='';
  const v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const add=(key,label,before,after,beforeKey=before,afterKey=after,help)=>{if((before==null||before==='')&&(after==null||after===''))return;rows.push({key,label,group,groupLabel:groupLabel||group,before:before??'—',after:after??'—',changed:String(beforeKey??'')!==String(afterKey??''),help});};
- if(detail.menu==='INVOICE'){
+ if(detail.menu==='SHIPPING'){
+  const before=detail.before?.shipping||{},after=detail.after?.shipping||{};
+  const labels={...(freightText[languageCode]||freightText.en),...(freightJobEditorText[languageCode]||freightJobEditorText.en),...(shippingEditorText[languageCode]||shippingEditorText.en),...(routeScopeText[languageCode]||routeScopeText.en)};
+  const flatten=(value,path=[],result=new Map())=>{if(value&&typeof value==='object'){for(const [key,item] of Object.entries(value)){if(/(?:Id|Version)$/.test(key)||key==='id')continue;flatten(item,[...path,key],result);}}else result.set(path.join('.'),{path,value});return result;};
+  const oldFields=flatten({mode:before.mode,service:before.service,...before.data}),newFields=flatten({mode:after.mode,service:after.service,...after.data});
+  for(const key of new Set([...oldFields.keys(),...newFields.keys()])){
+   const field=newFields.get(key)||oldFields.get(key),label=field.path.map(part=>/^\d+$/.test(part)?String(Number(part)+1):labels[part]||x.field).join(' · ');
+   const display=value=>typeof value==='boolean'?(value?'✓':'—'):labels[value]||String(value??'');
+   add('shipping-'+key,label,display(oldFields.get(key)?.value),display(newFields.get(key)?.value));
+  }
+ }else if(detail.menu==='INVOICE'){
   const before=detail.before?.invoice?.snapshot||{},after=detail.after?.invoice?.snapshot||{};
   add('invoice-date',t.dateTransaction,before.fields?.date,after.fields?.date);
   add('invoice-notes',v.note,before.fields?.notes,after.fields?.notes);

@@ -10,7 +10,7 @@ const {approvalMenus,approvalOperations}=require('../backend/dist/services/appro
 const migration=readFileSync('backend/prisma/migrations/20261201010000_shared_approval_settings/migration.sql','utf8');
 const original=readFileSync('backend/prisma/migrations/20261120080000_system_approval_defaults/migration.sql','utf8');
 
-test('BARO, DEX and SYSTEM share all fourteen policies with scoped grade FKs, stale-write protection and atomic batches',async()=>{
+test('BARO, DEX and SYSTEM share all policies with scoped grade FKs, stale-write protection and atomic batches',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const {db}=f,s=await seedChangeApproval(db);
   await db.organization.update({where:{id:1},data:{name:'BARO GARMENT',type:'MANUFACTURER'}});
@@ -34,7 +34,7 @@ test('BARO, DEX and SYSTEM share all fourteen policies with scoped grade FKs, st
   const isolatedBefore=await approvalActionSettings(db,s.other.id,'INVENTORY','CREATE');
   const routes=new Map();await db.systemUser.create({data:{email:'system@example.test',systemRole:'SYSTEM_ADMIN'}});
   registerSystemApprovalDefaults({get:(p,h)=>routes.set('GET '+p,h),put:(p,h)=>routes.set('PUT '+p,h)},db,{requireSystemAdmin:async()=>({requesterEmail:'system@example.test'}),requireOrgRole:async()=>({organization:{id:1}}),actorId:()=>s.people.admin.id});
-  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,14);
+  const subjects=approvalMenus.flatMap(menu=>approvalOperations(menu).map(operation=>({menu,operation})));assert.equal(subjects.length,16);
   const input=(menu,revision,gradeId)=>['WORK_TIME','INVENTORY','MATERIAL','SHIPPING'].includes(menu)?{
    revision,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},...(menu==='WORK_TIME'?{proxyRoles:['ADMIN']}:{}),stages:[{role:menu==='MATERIAL'?'ADMIN':'ACCOUNTANT',gradeMatch:menu==='MATERIAL'?'ANY':'MINIMUM',gradeId:menu==='MATERIAL'?null:gradeId}]
   }:{revision,version:2,kind:menu==='BANK_LEDGER'?'BANK_LEDGER':'EXPENSE',limits:s.config.limits,drafterScope:{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'},rules:[{id:'shared',name:'Shared',drafterRole:'ACCOUNTANT',drafterGradeId:gradeId,drafterGradeMatch:'MINIMUM',currency:'USD',min:'0',max:null,stages:[{role:'ACCOUNTANT',gradeId,gradeMatch:'MINIMUM'}]}]};
@@ -103,7 +103,7 @@ test('all existing and new companies use BARO current system defaults and cannot
   await f.pg.exec(globalSql);
   for(const {menu,operation} of subjects){
    const stored=await db.systemSetting.findUnique({where:{key:'APPROVAL_DEFAULT:'+menu+':'+operation}});
-   assert.deepEqual(stored.value.policy,before.get(menu+operation));assert.equal(stored.value.sourceOrgId,1);
+   assert.deepEqual(stored.value.policy,before.get(menu+operation));if(menu!=='SHIPPING'||operation==='DELETE')assert.equal(stored.value.sourceOrgId,1);
    for(const orgId of [1,1845,s.other.id]){const effective=await approvalActionSettings(db,orgId,menu,operation);assert.equal(effective.value.source,'SYSTEM');assert.equal(effective.value.synchronized,true);assert.equal(effective.value.revision,stored.value.revision);}
   }
   assert.deepEqual(await db.systemSetting.findUnique({where:{key:oldLocal.key}}),oldLocal,'private originals remain intact but inactive');

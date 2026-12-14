@@ -7,11 +7,11 @@ import {flexibleApprovalStages} from './flexibleApprovalStages';
 
 export const inventoryPolicyKey=(orgId:number,operation:string,menu='INVENTORY')=>`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;
 export async function inventoryApprovalPolicy(db:any,orgId:number,operation:string,menu='INVENTORY'){
- if(!['CREATE','DELETE'].includes(operation))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
+ if(!(menu==='SHIPPING'?['CREATE','UPDATE','DELETE']:['CREATE','DELETE']).includes(operation))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
  return await effectiveApprovalDefault(db,orgId,menu,operation)||(await db.systemSetting.findUnique({where:{key:inventoryPolicyKey(orgId,operation,menu)}}))?.value||{version:2,revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT'],stages:[]};
 }
 export async function saveInventoryApprovalPolicy(tx:any,orgId:number,actorId:number,operation:string,input:any,menu='INVENTORY'){
- if(menu==='SHIPPING'&&operation!=='DELETE')throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
+ if(menu==='SHIPPING'&&!['CREATE','UPDATE','DELETE'].includes(operation))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
  const current=await inventoryApprovalPolicy(tx,orgId,operation,menu);
  if(input?.revision!==current.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
  if(current.version===2&&input.stages===undefined)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');

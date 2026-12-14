@@ -13,12 +13,13 @@ export async function shippingDeletionSource(db:any,orgId:number,id:string,lock=
 }
 
 // Use the same role/grade authority resolver as financial and inventory approvals.
-export async function shippingDeletionLine(db:any,orgId:number,drafter:any,config:any,selection:any={}){
+export async function shippingApprovalLine(db:any,orgId:number,drafter:any,config:any,selection:any={},operation='DELETE'){
  if(!await canDraftApprovalPolicy(db,orgId,drafter,config))throw createHttpError(403,'EXPENSE_DRAFTER_NOT_ALLOWED');
  if(!Array.isArray(config.stages))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
  if(!config.stages.length&&!(config.revision>0))throw createHttpError(400,'SHIPPING_APPROVAL_REQUIRED');
  const resolved=await flexibleApprovalStages(db,orgId,drafter,config.stages,selection,true);
  const automatic='exemptionReason' in resolved.policy&&resolved.policy.exemptionReason==='FINAL_DRAFTER';
  const stages=automatic?[{key:'final-self',role:drafter.orgRole,gradeId:drafter.gradeId,employeeId:drafter.id,name:drafter.name,candidates:[drafter]}]:resolved.stages;
- return {...resolved,ids:automatic?[drafter.id]:resolved.ids,stages,drafter,policy:{...resolved.policy,config,drafterId:drafter.id,exempt:false,autoApproved:automatic,highestSelfDeletion:false,menu:'SHIPPING',operation:'DELETE',requestedByRole:drafter.orgRole,requestedByGradeId:drafter.gradeId??null,resolvedStages:automatic?[{employeeId:drafter.id,role:drafter.orgRole,gradeId:drafter.gradeId}]:resolved.policy.resolvedStages}};
+ return {...resolved,ids:automatic?[drafter.id]:resolved.ids,stages,drafter,policy:{...resolved.policy,config,drafterId:drafter.id,exempt:false,autoApproved:automatic,highestSelfDeletion:false,menu:'SHIPPING',operation,requestedByRole:drafter.orgRole,requestedByGradeId:drafter.gradeId??null,resolvedStages:automatic?[{employeeId:drafter.id,role:drafter.orgRole,gradeId:drafter.gradeId}]:resolved.policy.resolvedStages}};
 }
+export const shippingDeletionLine=shippingApprovalLine;

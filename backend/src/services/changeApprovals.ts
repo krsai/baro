@@ -1,4 +1,5 @@
-import {shippingDeletionSource,shippingDeletionLine} from './shippingDeletionApproval';
+import {shippingDeletionSource,shippingApprovalLine} from './shippingDeletionApproval';
+import {shippingWriteSource,applyShippingWrite} from './shippingWriteApproval';
 import {deleteUnusedShippingRequestTx} from './shippingRequests';
 import {isDeepStrictEqual} from 'node:util';
 import {invoiceApprovalSource,invoiceApprovalTransaction} from './invoiceApproval';
@@ -40,6 +41,7 @@ async function source(db:any,orgId:number,input:any,lock=false,actorId?:number):
  const menu=String(input.menu),operation=String(input.operation),kind=String(input.sourceKind||'request'),id=String(input.sourceId||'');
  approvalActionKey(orgId,menu,operation);if(!/^[-\w]{1,100}$/.test(id))fail('CHANGE_INVALID_SOURCE',400);
  if(menu==='SHIPPING'){
+  if(operation!=='DELETE')return shippingWriteSource(db,orgId,actorId!,input,lock);
   if(operation!=='DELETE'||kind!=='shipping')fail('CHANGE_INVALID_SOURCE',400);
   const current=await shippingDeletionSource(db,orgId,id,lock);
   return {menu,operation,kind,id,version:current.row.version,revision:digest(current.row),snapshot:current.snapshot,items:[]};
@@ -117,8 +119,8 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
  const s=await source(db,orgId,input,lock,actorId);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
  if(s.menu==='SHIPPING'){
   if(input.version!=null&&input.version!==s.version||input.revision&&input.revision!==s.revision)fail('CHANGE_SOURCE_CHANGED');
-  const selected=await approvalActionSettings(db,orgId,'SHIPPING','DELETE');
-  const preview=await shippingDeletionLine(db,orgId,actor,selected.value,input.selection);
+  const selected=await approvalActionSettings(db,orgId,'SHIPPING',s.operation);
+  const preview=await shippingApprovalLine(db,orgId,actor,selected.value,input.selection,s.operation);
   return {source:s,preview,policy:preview.policy};
  }
  const evidenceChanged=s.menu==='EXPENSE'&&s.operation==='UPDATE'&&input.payload?.evidenceFiles!==undefined&&digest(normalizeDocumentEvidence(input.payload.evidenceFiles,storedDocumentEvidence(s.expense.document,s.expense.costs),true))!==digest(storedDocumentEvidence(s.expense.document,s.expense.costs));
@@ -191,7 +193,7 @@ export async function requestChangeApproval(db:any,orgId:number,actorId:number,i
 }
 async function applyChange(tx:any,db:any,orgId:number,actor:any,row:any,s:any,gates:any){
  await tx.$queryRawUnsafe("SELECT set_config('baro.change_request_id',$1,true),set_config('baro.change_approver',$2,true)",row.id,String(actor.id));
- if(row.menu==='SHIPPING')return deleteUnusedShippingRequestTx(tx,orgId,actor.id,row.sourceId,{version:s.version});
+ if(row.menu==='SHIPPING')return row.operation==='DELETE'?deleteUnusedShippingRequestTx(tx,orgId,actor.id,row.sourceId,{version:s.version}):applyShippingWrite(tx,orgId,row.requestedByEmployeeId,row,s);
  if(row.menu==='INVOICE'&&row.operation==='CREATE'){const requester=await tx.employee.findFirst({where:{id:row.requestedByEmployeeId,orgId,status:'ACTIVE'}});if(!requester)fail('ACTIVE_EMPLOYEE_REQUIRED',403);return issueInvoiceDraft(invoiceApprovalTransaction(tx),orgId,requester.email||String(requester.id),row.sourceId,row.payload.draftRevision);}
  if(row.menu==='INVOICE'&&row.operation==='UPDATE')return updateIssuedInvoice(invoiceApprovalTransaction(tx),orgId,row.requestedByEmployeeId,String(row.requestedByEmployeeId),row.sourceId,row.payload,{approvalId:row.id});
  if(row.menu==='INVOICE')return deleteIssuedInvoice(tx,orgId,actor.email||String(actor.id),s.id,row.reason,true);
@@ -228,7 +230,7 @@ export async function decideChangeApproval(db:any,orgId:number,actorId:number,id
 async function automaticResult(tx:any,db:any,orgId:number,actorId:number,row:any,gates:any){
  if(row.policy.noApprovalRequired){
   const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE'}});if(!actor)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
-  const current=await source(tx,orgId,row,true,row.requestedByEmployeeId);if(current.snapshot.proposedInvoice&&!isDeepStrictEqual(json(current.snapshot.proposedInvoice),row.beforeSnapshot.proposedInvoice))fail('CHANGE_SOURCE_CHANGED');if(current.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');
+  const current=await source(tx,orgId,row,true,row.requestedByEmployeeId);if(current.snapshot.proposedInvoice&&!isDeepStrictEqual(json(current.snapshot.proposedInvoice),row.beforeSnapshot.proposedInvoice))fail('CHANGE_SOURCE_CHANGED');if(current.snapshot.proposedShipping&&!isDeepStrictEqual(json(current.snapshot.proposedShipping),row.beforeSnapshot.proposedShipping))fail('CHANGE_SOURCE_CHANGED');if(current.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');
   const saved=await tx.changeApprovalRequest.update({where:{id:row.id},data:{status:'APPROVED',decidedByEmployeeId:actorId,decidedAt:new Date(),appliedAt:new Date()}});
   const result=json(await applyChange(tx,db,orgId,actor,saved,current,gates));await tx.changeApprovalRequest.update({where:{id:row.id},data:{result}});return {...saved,result};
  }
@@ -246,7 +248,7 @@ async function decideChangeApprovalTx(tx:any,db:any,orgId:number,actorId:number,
    if(rule.gradeMatch!=='ANY'){const grade=await tx.employeeGrade.findFirst({where:{id:rule.gradeId,orgId,isActive:true,set:{isActive:true}}});if(!grade||!actor.grade?.isActive||actor.grade.setId!==grade.setId||(rule.gradeMatch==='MINIMUM'?actor.grade.sortOrder<grade.sortOrder:actor.gradeId!==grade.id))fail('CHANGE_APPROVER_REQUIRED',403);}
   }
   if(row.menu==='SHIPPING'&&row.policy.shippingAdminApprovalRequired&&body.decision==='APPROVED'&&decisions.length+1===row.policy.resolvedStages.length&&actor.orgRole!=='ADMIN')fail('SHIPPING_ADMIN_APPROVAL_REQUIRED',409);
-  const s=body.decision==='APPROVED'?await source(tx,orgId,row,true,row.requestedByEmployeeId):null;if(s?.snapshot.proposedInvoice&&!isDeepStrictEqual(json(s.snapshot.proposedInvoice),row.beforeSnapshot.proposedInvoice))fail('CHANGE_SOURCE_CHANGED');if(s&&s.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');if(s&&row.beforeSnapshot.proposedAccounts&&JSON.stringify(s.snapshot.proposedAccounts?.map((a:any)=>[a.accountId,a.masterId,a.currency]))!==JSON.stringify(row.beforeSnapshot.proposedAccounts.map((a:any)=>[a.accountId,a.masterId,a.currency])))fail('CHANGE_SOURCE_CHANGED');
+  const s=body.decision==='APPROVED'?await source(tx,orgId,row,true,row.requestedByEmployeeId):null;if(s?.snapshot.proposedInvoice&&!isDeepStrictEqual(json(s.snapshot.proposedInvoice),row.beforeSnapshot.proposedInvoice))fail('CHANGE_SOURCE_CHANGED');if(s?.snapshot.proposedShipping&&!isDeepStrictEqual(json(s.snapshot.proposedShipping),row.beforeSnapshot.proposedShipping))fail('CHANGE_SOURCE_CHANGED');if(s&&s.revision!==row.revision)fail('CHANGE_SOURCE_CHANGED');if(s&&row.beforeSnapshot.proposedAccounts&&JSON.stringify(s.snapshot.proposedAccounts?.map((a:any)=>[a.accountId,a.masterId,a.currency]))!==JSON.stringify(row.beforeSnapshot.proposedAccounts.map((a:any)=>[a.accountId,a.masterId,a.currency])))fail('CHANGE_SOURCE_CHANGED');
   const requester=await tx.employee.findFirst({where:{id:row.requestedByEmployeeId,orgId,status:'ACTIVE'}});if(!requester||requester.orgRole!==row.policy.requestedByRole||(requester.gradeId??null)!==row.policy.requestedByGradeId)fail('CHANGE_SOURCE_CHANGED');
   await tx.changeApprovalDecision.create({data:{requestId:id,orgId,employeeId:next.employeeId,...delegationData(next.employeeId,actorId),position:decisions.length+1,decision:body.decision,reason:reason||null}});
   if(body.decision==='REJECTED')return tx.changeApprovalRequest.update({where:{id},data:{status:'REJECTED',decidedByEmployeeId:actorId,decisionReason:reason,decidedAt:new Date()}});

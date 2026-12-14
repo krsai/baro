@@ -2,7 +2,10 @@
 export function approvalSourcePath(detail,row={}) {
  if(!detail)return null;
  const segment=value=>encodeURIComponent(String(value));
- if(detail.menu==='SHIPPING')return detail.status==='APPROVED'?null:detail.sourceId?'/shipping/'+segment(detail.sourceId):null;
+ if(detail.menu==='SHIPPING'){
+  if(detail.operation==='CREATE')return detail.result?.id?'/shipping/'+segment(detail.result.id):null;
+  return (detail.operation||'DELETE')==='DELETE'&&detail.status==='APPROVED'?null:detail.sourceId?'/shipping/'+segment(detail.sourceId):null;
+ }
  if(detail.menu==='INVOICE'){
   if(detail.operation==='CREATE'){const id=detail.result?.id;return id?'/invoices/'+segment(id):null;}
   const id=detail.sourceId||detail.before?.invoice?.id;

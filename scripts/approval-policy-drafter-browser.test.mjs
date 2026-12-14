@@ -69,7 +69,7 @@ try{
   if(conflict){await page.getByRole('alert').waitFor();assert.equal(await grade.locator('..').locator('input').inputValue(),'MINIMUM:10');await save.click();}
   await page.waitForFunction(()=>window.writes.length>0&&[...document.querySelectorAll('button')].some(button=>button.disabled&&button.textContent));
   const changes=await page.evaluate(()=>window.writes.at(-1).changes);assert.equal(changes.length,1);assert.equal(changes[0].menu,menu);
-  if(menu==='INVOICE')assert.equal(changes[0].operation,'CREATE');if(menu==='SHIPPING')assert.equal(changes[0].operation,'DELETE');
+  if(menu==='INVOICE'||menu==='SHIPPING')assert.equal(changes[0].operation,'CREATE');
   assert.deepEqual(changes[0].settings.drafterScope,{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'});
   if(menu!=='INVOICE')assert.deepEqual(changes[0].settings.drafterRoles,['ADMIN','ACCOUNTANT']);
   if(menu==='WORK_TIME')assert.deepEqual(changes[0].settings.proxyRoles,['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],'drafter edits never change proxy authorization');

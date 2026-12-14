@@ -20,3 +20,4 @@ test('uncreated sources never link to a fabricated document or treat a batch key
 });
 
 test('transport deletion opens the actual source while pending and uses the retained snapshot after deletion',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'PENDING'}),'/shipping/job-1');assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'APPROVED'}),null);});
+test('transport registration never opens a virtual draft ID and approved edits retain the actual transport link',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'CREATE',sourceId:'client-key',status:'PENDING'}),null);assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'CREATE',sourceId:'client-key',status:'APPROVED',result:{id:'actual-job'}}),'/shipping/actual-job');assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'UPDATE',sourceId:'actual-job',status:'APPROVED'}),'/shipping/actual-job');});

@@ -26,7 +26,7 @@ export async function listApprovalReviews(db:any,orgId:number,actorId:number,que
  NULLIF(c."beforeSnapshot"->'entry'->>'managementNumber',''),
  (SELECT d."managementNumber" FROM "BankLedgerDocument" d WHERE d."orgId"=c."orgId" AND d."changeRequestId"=c.id LIMIT 1),
  (SELECT COALESCE(NULLIF(d."managementNumber",''),n."managementNumber") FROM "BankLedgerEntry" e LEFT JOIN "BankLedgerDocument" d ON d.id=e."documentId" AND d."orgId"=e."orgId" LEFT JOIN "BankLedgerManagementNumber" n ON n."entryId"=e.id AND n."orgId"=e."orgId" WHERE e."orgId"=c."orgId" AND e.id=c."ledgerEntryId" LIMIT 1)
- ) WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL ELSE COALESCE(c."beforeSnapshot"->'shipping'->>'number',c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."sourceId") END AS "managementNumber",
+ ) WHEN c.menu='INVOICE' AND c.operation='CREATE' THEN NULL WHEN c.menu='SHIPPING' AND c.operation='CREATE' THEN c.result->>'number' ELSE COALESCE(c."beforeSnapshot"->'shipping'->>'number',c."beforeSnapshot"->'invoice'->>'invoiceNumber',c."beforeSnapshot"->'document'->>'managementNumber',c."sourceId") END AS "managementNumber",
  COALESCE(c."beforeSnapshot"->'entry'->>'transactionDate',c."beforeSnapshot"->'document'->>'requestDate') AS "transactionDate",
  COALESCE(c."beforeSnapshot"->'entry'->>'counterpartyName',c."beforeSnapshot"->'document'->'partner'->>'name',c."beforeSnapshot"->'document'->'payeeEmployee'->>'name') AS "targetName",
  c.reason AS "changeReason",
@@ -74,6 +74,7 @@ export async function approvalReviewDetail(db:any,orgId:number,actorId:number,ki
   let after:any=row.payload;
   let before:any=row.beforeSnapshot;
   if(row.menu==='INVOICE'&&row.operation!=='DELETE'){after={invoice:before.proposedInvoice};if(row.operation==='CREATE')before=after;}
+  if(row.menu==='SHIPPING'&&row.operation!=='DELETE'){after={shipping:before.proposedShipping};if(row.operation==='CREATE')before=after;}
   if(row.menu==='BANK_LEDGER'){
    const ids=[...new Set<number>([before.entry?.accountingCodeId,...(before.entry?.bankFeeLinks||[]).map((link:any)=>link.fee?.accountingCodeId),...(before.proposedRows||[]).map((item:any)=>item.accountingCodeId),...(after?.rows||[]).map((item:any)=>item.accountingCodeId)].filter((id:any)=>Number.isSafeInteger(id)&&id>0))];
    const codes=ids.length?await db.transactionCode.findMany({where:{ownerOrgId:orgId,id:{in:ids}},include:{base:true}}):[];

@@ -21,19 +21,19 @@ try{
   await mock('**/src/context/AppContext.jsx*',"const noop=()=>{};export const useAppActions=()=>({showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop});");
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   const json=(route,value)=>route.fulfill({headers,json:value});
-  let settings={revision:1,synchronized:true,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'},stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]};
+  const settingsByOperation=Object.fromEntries(['CREATE','UPDATE','DELETE'].map(operation=>[operation,{revision:1,synchronized:true,drafterRoles:['ADMIN','ACCOUNTANT'],drafterScope:{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'},stages:[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]}]));
   await page.route('**/text-acronyms*',route=>json(route,{revision:0,entries:[]}));
   const endpoint=system?'system-approval-action-settings':'approval-action-settings';
-  await page.route(`**/${endpoint}?*`,route=>json(route,{canEdit:true,settings,grades:[{id:10,name:'Senior',nameKo:'Senior',nameEn:'Senior',nameVi:'Senior'}],managers:[]}));
+  await page.route(`**/${endpoint}?*`,route=>json(route,{canEdit:true,settings:settingsByOperation[new URL(route.request().url()).searchParams.get('operation')],grades:[{id:10,name:'Senior',nameKo:'Senior',nameEn:'Senior',nameVi:'Senior'}],managers:[]}));
   await page.route(`**/${endpoint}/batch?*`,route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({headers});
    const body=route.request().postDataJSON();writes.push(body);
-   settings={...body.changes[0].settings,revision:settings.revision+1,synchronized:true};
-   return json(route,{saved:[{menu:'SHIPPING',operation:'DELETE',settings}]});
+   return json(route,{saved:body.changes.map(change=>{const settings={...change.settings,revision:settingsByOperation[change.operation].revision+1,synchronized:true};settingsByOperation[change.operation]=settings;return {...change,settings};})});
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-optional-approval-test.html?${system?'system=1':''}`);
-  const editor=page.getByTestId('work-time-approval-settings'),save=page.getByRole('button',{name:approvalSettingsText[lang].save,exact:true});
+  const editor=page.locator('[data-approval-operation="DELETE"]').getByTestId('work-time-approval-settings'),save=page.getByRole('button',{name:approvalSettingsText[lang].save,exact:true});
   await editor.locator('[data-inventory-stage]').waitFor();
+  for(const operation of ['CREATE','UPDATE','DELETE'])assert.equal(await page.locator(`[data-approval-operation="${operation}"]`).count(),1);
   await editor.locator('[data-inventory-stage]').getByRole('button',{name:approvalBandText[lang].remove,exact:true}).click();
   assert.equal(await save.isEnabled(),true,'removing final approver allows saving an empty line');
   const notice=editor.locator('[data-approval-no-line]'),drafter=editor.locator('[data-approval-drafter-fields]');
@@ -45,6 +45,7 @@ try{
   assert.equal(writes.length,1);assert.deepEqual(writes[0].changes[0].settings.stages,[]);
   assert.deepEqual(writes[0].changes[0].settings.drafterScope,{role:'ACCOUNTANT',gradeId:10,gradeMatch:'MINIMUM'});
   await page.reload();await notice.waitFor();assert.equal(await editor.locator('[data-inventory-stage]').count(),0);
+  for(const operation of ['CREATE','UPDATE'])assert.equal(await page.locator(`[data-approval-operation="${operation}"] [data-inventory-stage]`).count(),1,'each action keeps its own saved line');
   assert.equal(await save.isDisabled(),true);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS company/SYSTEM empty shipping line save/reload, drafter minimum grade preserved, label right of drafter; ko/en/vi desktop/mobile');

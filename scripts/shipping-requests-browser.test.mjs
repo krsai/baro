@@ -12,6 +12,8 @@ import {freightText} from '../frontend/src/constants/freight.js';
 import {jobText} from '../frontend/src/constants/freightJobs.js';
 import {freightJobEditorText} from '../frontend/src/constants/freightJobEditor.js';
 import {routeScopeText} from '../frontend/src/constants/freightRouteScope.js';
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
+const submitApproval=async(page,lang)=>{const dialog=page.getByRole('dialog').last(),t=changeApprovalText[lang];await dialog.getByRole('textbox',{name:t.reason,exact:false}).fill('Register transport');await dialog.getByRole('button',{name:t.request,exact:true}).click();};
 const simpleSave=process.argv.includes('--terminal-save-only')||process.argv.includes('--optional-terminals-only');
 const file=path.resolve('frontend/shipping-requests-acceptance.html'),port=43433;
 assert.ok(!existsSync(file));writeFileSync(file,`<html><head><meta charset="UTF-8"></head><body><div id="root"></div><script type="module">
@@ -20,7 +22,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'].filter(value=>!process.argv.some(arg=>arg.startsWith('--lang='))||process.argv.includes('--lang='+value)))for(const width of [1440,390]){
+ for(const lang of ['ko','en','vi'].filter(value=>!process.argv.some(arg=>arg.startsWith('--lang='))||process.argv.includes('--lang='+value)))for(const width of [1440,390].filter(value=>!process.argv.some(arg=>arg.startsWith('--width='))||process.argv.includes('--width='+value))){
   let job=null,submits=0,accepts=0,clientKey=null,presets=[],presetAttempts=0,posted=[];const t={...freightText[lang],...shippingText[lang]},ownerText={...jobText[lang],...shippingText[lang]},errors=[];
   const makePage=async service=>{
    const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width<600});page.setDefaultTimeout(18000);page.setDefaultNavigationTimeout(60000);page.pending=new Set();page.on('request',r=>page.pending.add(r.url()));page.on('requestfinished',r=>page.pending.delete(r.url()));page.on('requestfailed',r=>page.pending.delete(r.url()));page.on('console',m=>{if(m.type()==='error')console.error('BROWSER_CONSOLE',m.text());});page.on('dialog',d=>d.accept());page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE_ERROR',e.message);});page.on('response',r=>{if(r.status()>=400&&r.url().includes('127.0.0.1'))console.error('LOAD_ERROR',r.status(),new URL(r.url()).pathname);});
@@ -29,8 +31,8 @@ try{
    await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={navigateToPath:path=>window.testNavigate(path),openTab:()=>{},closeTab:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},showNotification:(message,level)=>window.notices.push({message,level}),setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;'}));
    await page.route('**/src/utils/textAcronymLoader*',r=>r.fulfill({contentType:'application/javascript',body:'export const loadTextAcronyms=async()=>[];'}));
    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
-   await page.route(/\/shipping-requests(?:[/?]|$)/,async r=>{
-    const req=r.request(),p=new URL(req.url()).pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});let json;
+   const shippingRoute=async(r,overrideBody,overridePath)=>{
+    const req=r.request(),p=overridePath||new URL(req.url()).pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});let json;
     if(p.endsWith('/options'))json={self:{id:1,code:'BARO',name:'BARO',address:'Brand Pickup Address',contactName:'Brand Contact',phone:'+84 111'},forwarders:[{id:2,code:'DEXL',name:'DEX'}],customers:[{id:12,code:'BUYER',name:'Buyer',address:'Buyer Delivery Address',contactName:'Buyer Contact',phone:'+82 222'}]};
     else if(p.includes('/ports/')&&p.endsWith('/terminals'))json={rows:[]};
     else if(p.endsWith('/ports'))json={rows:[...(new URL(req.url()).searchParams.get('kind')==='AIR'?[{id:'RKSI',code:'ICN',name:'Incheon International Airport',country:'KR'}]:[]),{code:'VNHPH',name:'Haiphong',country:'VN'},{code:'KRPUS',name:'Busan',country:'KR'}].filter(row=>[row.code,row.name].join(' ').toLowerCase().includes((new URL(req.url()).searchParams.get('q')||'').toLowerCase())),hasMore:false};
@@ -38,20 +40,26 @@ try{
     else if(p.endsWith('/charges'))json={rows:[],currencies:[{code:'USD',name:'USD'}]};
     else if(req.method()==='GET')json=p.endsWith('/sr-1')?{id:job.id,number:job.number,ownerOrgId:2,company:'DEX',receiptStatus:job.receiptStatus,version:job.version,request:job.requestSnapshot,shared:job.sharedSnapshot,documents:[],...job.confirmedRoute}:job?[{id:job.id,number:job.number,company:'DEX',receiptStatus:job.receiptStatus}]:[];
     else if(p.endsWith('/sr-1')){const body=req.postDataJSON();if(body.action==='ACCEPT'){accepts++;assert.equal(body.version,job.version);job={...job,receiptStatus:'ACCEPTED',version:job.version+1};}else if(body.action==='PUBLISH'){job={...job,version:job.version+1,sharedSnapshot:{mode:'SEA',status:'BOOKED',data:{...job.data,eta:'2026-12-01'}}};}else throw Error('Unexpected action');json={id:job.id,version:job.version};}
-    else{const v=req.postDataJSON();submits++;posted.push(v);if(clientKey)assert.equal(v.clientKey,clientKey);clientKey=v.clientKey;assert.equal(v.forwarderOrgId,2);assert.equal(v.data.cargo,'Garments');if(process.argv.includes('--optional-terminals-only')){assert.ok(!v.data.routeLocationDetails.ORIGIN_TERMINAL);assert.ok(!v.data.routeLocationDetails.DESTINATION_TERMINAL);}else{assert.equal(v.data.routeLocationDetails.ORIGIN_TERMINAL.label,'Lach Huyen');assert.equal(v.data.routeLocationDetails.DESTINATION_TERMINAL.label,'');}if(submits===1&&!simpleSave)return r.fulfill({headers,status:409,json:{error:'SHIPPING_CUSTOMER_MAPPING_REQUIRED'}});job={customerId:11,requestCreatedByOrgId:1,id:'sr-1',number:'SR-001',version:1,receiptStatus:'PENDING',status:'DRAFT',mode:v.mode,requestSnapshot:{mode:v.mode,status:'DRAFT',data:v.data},sharedSnapshot:null,data:{...v.data,customer:{name:'BARO'}},bills:[]};if(submits===2&&!simpleSave)return r.fulfill({headers,status:500,json:{error:'FAILED_AFTER_COMMIT'}});json={id:job.id};}
+    else{const v=overrideBody||req.postDataJSON();submits++;posted.push(v);if(clientKey)assert.equal(v.clientKey,clientKey);clientKey=v.clientKey;assert.equal(v.forwarderOrgId,2);assert.equal(v.data.cargo,'Garments');if(process.argv.includes('--optional-terminals-only')){assert.ok(!v.data.routeLocationDetails.ORIGIN_TERMINAL);assert.ok(!v.data.routeLocationDetails.DESTINATION_TERMINAL);}else{assert.equal(v.data.routeLocationDetails.ORIGIN_TERMINAL.label,'Lach Huyen');assert.equal(v.data.routeLocationDetails.DESTINATION_TERMINAL.label,'');}if(submits===1&&!simpleSave)return r.fulfill({headers,status:409,json:{error:'SHIPPING_CUSTOMER_MAPPING_REQUIRED'}});job={customerId:11,requestCreatedByOrgId:1,id:'sr-1',number:'SR-001',version:1,receiptStatus:'PENDING',status:'DRAFT',mode:v.mode,requestSnapshot:{mode:v.mode,status:'DRAFT',data:v.data},sharedSnapshot:null,data:{...v.data,customer:{name:'BARO'}},bills:[]};if(submits===2&&!simpleSave)return r.fulfill({headers,status:500,json:{error:'FAILED_AFTER_COMMIT'}});json={id:job.id};}
     await r.fulfill({headers,json});
-   });
-   await page.route('**/freight/**',async r=>{
-    const req=r.request(),p=new URL(req.url()).pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});let json;
+   };
+   await page.route(/\/shipping-requests(?:[/?]|$)/,r=>shippingRoute(r));
+   const freightRoute=async(r,overrideBody,overridePath)=>{
+    const req=r.request(),p=overridePath||new URL(req.url()).pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});let json;
     if(p==='/freight/options')json=[{id:11,code:'BARO',name:'BARO',address:'Factory'},{id:12,code:'BUYER',name:'Buyer',address:'Warehouse'}];
     else if(p.endsWith('/options'))json={forwarder:{id:2,code:'DEXL',name:'DEX'},employees:[]};
     else if(p.endsWith('/operation-details')){job={...job,version:job.version+1,data:{...job.data,...req.postDataJSON().fields}};json=job;}
     else if(p.endsWith('/sr-1'))json=job;
-    else if(req.method()==='POST'){const v=req.postDataJSON();assert.equal(v.customerId,11);assert.ok(v.data.workScope);job={...v,id:'sr-2',number:'SR-002',receiptStatus:'ACCEPTED',version:1,bills:[],status:'DRAFT'};json=job;}
+    else if(req.method()==='POST'){const v=overrideBody||req.postDataJSON();assert.equal(v.customerId,11);assert.ok(v.data.workScope);job={...v,id:'sr-2',number:'SR-002',receiptStatus:'ACCEPTED',version:1,bills:[],status:'DRAFT'};json=job;}
     else if(p.endsWith('/sr-2'))json=job;
     else json={rows:job?[job]:[],total:job?1:0};
     await r.fulfill({headers,json});
-   });return page;
+   };
+   await page.route('**/freight/**',r=>freightRoute(r));
+   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{grades:[],settings:{}}}));
+   await page.route('**/change-approval-preview?*',r=>r.request().method()==='OPTIONS'?r.fulfill({headers,status:204}):r.fulfill({headers,json:{complete:true,drafter:{id:1,name:'Author'},stages:[],policy:{autoApproved:true,resolvedStages:[{employeeId:1,role:'ADMIN'}]}}}));
+   await page.route('**/change-approval-requests?*',async r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});const body=r.request().postDataJSON(),proxy={request:()=>r.request(),fulfill:response=>r.fulfill((response.status||200)>=400?response:{...response,json:{id:'approval-'+body.clientKey,status:'APPROVED',result:response.json}})};return body.payload.entry==='CUSTOMER'?shippingRoute(proxy,body.payload.input,'/shipping-requests'):freightRoute(proxy,body.payload.input,'/freight/transport-jobs');});
+   return page;
   };
   if(process.argv.includes('--audience-only')){
    job={id:'sr-1',number:'SR-001',receiptStatus:'ACCEPTED',version:3,requestCreatedByOrgId:2,mode:'ROAD',requestSnapshot:{mode:'ROAD',status:'DRAFT',data:{cargo:'Saved Cargo',shipper:'Saved Person',consignee:'Buyer',quantity:'1',unit:'PKG',weightKg:'2',cbm:'1'}},sharedSnapshot:{data:{cargo:'Internal Progress'}}};
@@ -133,7 +141,7 @@ try{
   assert.equal(submits,0);
   if(process.argv.includes('--optional-terminals-only')){
    const row=customer.locator('[data-container-row]');await selectContainer(customer,row,x,'20','DC');await row.getByRole('textbox',{name:textName(x.count)}).fill('1');
-   await dialog.getByRole('button',{name:textName(t.save)}).click();await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});
+   await dialog.getByRole('button',{name:textName(t.save)}).click();await submitApproval(customer,lang);await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});
    assert.equal(submits,1);assert.ok(!posted[0].data.originPortCode);assert.ok(!posted[0].data.destinationPortCode);assert.equal(posted[0].data.workScope.start,'ORIGIN_DOOR');assert.equal(posted[0].data.workScope.end,'DESTINATION_DOOR');
    assert.deepEqual(errors,[]);await customer.close();console.log('PASS FCL with unknown intermediate ports',lang,width);continue;
   }
@@ -146,14 +154,14 @@ try{
   }
   if(process.argv.includes('--terminal-save-only')){
    const container=dialog.locator('[data-container-row]').first();await selectContainer(customer,container,x,'20','DC');await container.getByRole('textbox',{name:textName(x.count)}).fill('1');
-   await dialog.getByRole('button',{name:textName(t.save)}).click();await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});assert.equal(submits,1);assert.equal(posted[0].data.originPortCode,'VNHPH');assert.equal(posted[0].data.destinationPortCode,'KRPUS');assert.deepEqual(errors,[]);console.log('PASS terminal and save validation',lang,width);await customer.close();continue;
+   await dialog.getByRole('button',{name:textName(t.save)}).click();await submitApproval(customer,lang);await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});assert.equal(submits,1);assert.equal(posted[0].data.originPortCode,'VNHPH');assert.equal(posted[0].data.destinationPortCode,'KRPUS');assert.deepEqual(errors,[]);console.log('PASS terminal and save validation',lang,width);await customer.close();continue;
   }
   await customer.locator('[data-route-node="ORIGIN_DOOR"]').click();let addressDialog=customer.getByTestId('route-address-dialog');
   assert.equal(await customer.getByRole('dialog').count(),1,'one visible address workspace above the SR editor');
   const listBounds=await addressDialog.locator('[data-address-list]').boundingBox(),detailBounds=await addressDialog.locator('[data-address-detail]').boundingBox();
   if(width>=600)assert.ok(listBounds.x+listBounds.width<detailBounds.x);else assert.ok(listBounds.y+listBounds.height<detailBounds.y);
   await addressDialog.getByRole('textbox',{name:textName(x.addressTitle)}).fill('MAIN FACTORY');await addressDialog.getByRole('textbox',{name:textName(x.addressContact)}).fill('Kim');await addressDialog.getByRole('textbox',{name:textName(x.addressPhone)}).fill('+84 123');
-  await addressDialog.getByRole('button',{name:textName(x.addToAddressBook)}).click();await customer.waitForFunction(message=>window.notices.some(n=>n.message===message),x.failed);assert.equal(await addressDialog.getByRole('textbox',{name:textName(x.addressContact)}).isDisabled(),true);await addressDialog.getByRole('button',{name:textName(x.retry)}).click();
+  await addressDialog.getByRole('button',{name:textName(x.addToAddressBook)}).click();await addressDialog.getByRole('button',{name:textName(x.retry)}).waitFor();assert.equal(await addressDialog.getByRole('textbox',{name:textName(x.addressContact)}).isDisabled(),true);await addressDialog.getByRole('button',{name:textName(x.retry)}).click();
   await addressDialog.locator('[data-address-list]').getByRole('row').filter({hasText:'MAIN FACTORY'}).waitFor();await addressDialog.getByRole('textbox',{name:textName(x.addressContact)}).fill('Lee');await addressDialog.getByRole('button',{name:textName(x.saveAddress)}).click();
   await customer.waitForFunction(()=>window.notices.length>=2);assert.equal(presets.length,1);assert.equal(presets[0].data.contactName,'Lee');
   await addressDialog.getByRole('textbox',{name:textName(x.addressSearch)}).fill('Lee');await addressDialog.locator('[data-address-list]').getByRole('row').filter({hasText:'MAIN FACTORY'}).waitFor();await addressDialog.getByRole('textbox',{name:textName(x.addressSearch)}).fill('');
@@ -164,8 +172,8 @@ try{
   assert.equal(await addressDialog.getByRole('textbox',{name:textName(x.addressContact)}).inputValue(),'Lee');await addressDialog.getByRole('button',{name:textName(x.applyLocation)}).click();assert.equal(presets.length,0);
   await customer.getByRole('button',{name:textName(x.seaLcl)}).click();assert.equal(await dialog.getByRole('button',{name:'LCL',exact:true}).count(),0);assert.equal(await dialog.locator('button[data-route-node][data-complete="true"]').count(),4);assert.equal(await dialog.getByRole('textbox',{name:textName(e.cargo)}).inputValue(),'Garments');
   await dialog.getByRole('textbox',{name:textName(e.quantity)}).fill('2');await dialog.getByRole('textbox',{name:textName(e.weightKg)}).fill('30');await dialog.getByRole('textbox',{name:textName(shippingEditorText[lang].cbm)}).fill('0.36');assert.equal(await dialog.getByRole('textbox',{name:textName(shippingEditorText[lang].cbm)}).inputValue(),'0.36');
-  const save=dialog.getByRole('button',{name:textName(t.save)});await save.evaluate(b=>{b.click();b.click();});await customer.waitForFunction(message=>window.notices.some(n=>n.message===message),t.mapping);assert.equal(submits,1);assert.equal(await dialog.getByRole('textbox',{name:textName(e.cargo)}).inputValue(),'Garments');
-  await save.click();await customer.waitForFunction(message=>window.notices.some(n=>n.message===message),t.failed);assert.equal(await dialog.getByRole('textbox',{name:textName(e.cargo)}).isDisabled(),true);await dialog.getByRole('button',{name:textName(x.retry)}).click();await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});await customer.getByText(/SR-001/).first().waitFor();assert.equal(submits,3);assert.deepEqual(posted[1],posted[2]);assert.equal(posted[2].data.originPortCode,'VNHPH');assert.equal(posted[2].data.destinationPortCode,'KRPUS');assert.deepEqual(posted[2].data.routeLocationDetails.ORIGIN_DOOR,{label:'MAIN FACTORY',contactName:'Lee',phone:'123'});
+  const save=dialog.getByRole('button',{name:textName(t.save)});await save.evaluate(b=>{b.click();b.click();});await submitApproval(customer,lang);await customer.waitForFunction(message=>window.notices.some(n=>n.message===message),t.mapping);assert.equal(submits,1);await customer.getByRole('dialog').last().getByRole('button',{name:changeApprovalText[lang].cancel,exact:true}).click();assert.equal(await dialog.getByRole('textbox',{name:textName(e.cargo)}).inputValue(),'Garments');
+  await save.click();await submitApproval(customer,lang);await customer.waitForFunction(message=>window.notices.some(n=>n.message===message),changeApprovalText[lang].uncertain);assert.equal(await customer.getByTestId('shipping-editor').getByRole('textbox',{name:textName(e.cargo),includeHidden:true}).isDisabled(),true);await customer.getByRole('dialog').last().getByRole('button',{name:changeApprovalText[lang].retry,exact:true}).click();await customer.getByTestId('shipping-editor').waitFor({state:'hidden'});await customer.getByText(/SR-001/).first().waitFor();assert.equal(submits,3);assert.deepEqual(posted[1],posted[2]);assert.equal(posted[2].data.originPortCode,'VNHPH');assert.equal(posted[2].data.destinationPortCode,'KRPUS');assert.deepEqual(posted[2].data.routeLocationDetails.ORIGIN_DOOR,{label:'MAIN FACTORY',contactName:'Lee',phone:'123'});
   const owner=await makePage(true);await owner.goto(`http://127.0.0.1:${port}/shipping-requests-acceptance.html`);await owner.getByRole('row').filter({hasText:'SR-001'}).dblclick();
 
   const accept=owner.getByRole('button',{name:textName(shippingBillText[lang].receiveTransport)});await accept.waitFor();await accept.evaluate(b=>{b.click();b.click();});await owner.locator('[data-shipping-work-documents]').waitFor();assert.equal(accepts,1);assert.equal(job.id,'sr-1');
@@ -176,7 +184,7 @@ try{
   await enterRoutePort(owner,'ORIGIN_TERMINAL','VNHPH',lang,x);await enterRoutePort(owner,'DESTINATION_TERMINAL','KRPUS',lang,x);await owner.getByRole('textbox',{name:textName(e.cargo)}).fill('Garments');
   await owner.getByRole('combobox',{name:'Incoterms',exact:true}).click();await owner.getByRole('option',{name:'EXW',exact:true}).click();
   const container=owner.locator('[data-container-row]');await selectContainer(owner,container,x,'20','DC');await container.getByRole('textbox',{name:textName(x.count)}).fill('1');
-  await owner.getByRole('button',{name:textName(ownerText.save)}).click();await owner.getByText(/SR-002/).first().waitFor();assert.equal(job.receiptStatus,'ACCEPTED');
+  await owner.getByRole('button',{name:textName(ownerText.save)}).click();await submitApproval(owner,lang);await owner.getByText(/SR-002/).first().waitFor();assert.equal(job.receiptStatus,'ACCEPTED');
   for(const page of [owner,customer])assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   assert.deepEqual(errors,[]);await customer.close();await owner.close();console.log('PASS unified shipping request',lang,width);
  }

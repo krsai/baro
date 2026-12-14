@@ -7,6 +7,7 @@ import {shippingOperationText} from '../frontend/src/constants/shippingOperation
 import {shippingBillText} from '../frontend/src/constants/shippingBills.js';
 import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 const html='frontend/shipping-work-layout-test.html',port=43563;
 assert.ok(!existsSync(html));
 writeFileSync(html,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
@@ -69,6 +70,9 @@ try{
   if(process.argv.includes('--route-colors-only'))Object.assign(job.data,{plannedDate:'2026-11-26',etd:'2026-11-27',routeDateDESTINATION_TERMINAL:'2026-11-28',routeDateDESTINATION_DOOR:''});
   const outputWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
+  await page.route('**/approval-action-settings?*',route=>route.fulfill({headers,json:{grades:[],settings:{}}}));
+  await page.route('**/change-approval-preview?*',route=>route.request().method()==='OPTIONS'?route.fulfill({headers}):route.fulfill({headers,json:{complete:true,drafter:{id:21,name:'Forwarder Operator'},stages:[],policy:{autoApproved:theme==='compact',resolvedStages:[{employeeId:21,role:'ADMIN'}]}}}));
+  await page.route('**/change-approval-requests?*',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({headers});const request=route.request().postDataJSON(),body=request.payload.input;assert.equal(request.menu,'SHIPPING');assert.equal(request.operation,'UPDATE');writes.push(body);if(theme!=='compact')return route.fulfill({headers,json:{id:'shipping-edit-approval',status:'PENDING'}});Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);return route.fulfill({headers,json:{id:'shipping-edit-approval',status:'APPROVED',result:job}});});
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
    if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'},...(process.argv.includes('--stage-partners-only')?partnerFixtures:process.argv.includes('--route-stops-only')?[pickupPartner]:[])];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',isLogisticsPartner:true,logisticsIndustries:[forwarding]},employees:[{id:21,name:'Forwarder Operator',employeeNo:'FW001'}],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
    else if(process.argv.includes('--inline-bl-only')&&key==='transport-jobs/job1/documents'){
@@ -93,16 +97,17 @@ try{
    console.log('PASS missing Incoterms stays visible, permitted view opens shared selector, foreign request stays read-only',lang,width,theme);await page.close();continue;
   }
   if(process.argv.includes('--shared-sr-only')){
+   const originalSnapshot=structuredClone(job.requestSnapshot);
    await page.getByRole('button',{name:opView(),exact:true}).click();
    function opView(){return t.viewSr+' \u00b7 '+job.number;}
    const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:t.editSr,exact:true}).click();
    const sr=dialog.getByTestId('shipping-detail-form');await sr.waitFor();await sr.getByLabel((await import('../frontend/src/constants/freightJobEditor.js')).freightJobEditorText[lang].cargo,{exact:true}).fill('SR Changed Cargo');
    const sliders=sr.getByRole('slider');assert.equal(await sliders.count(),2);await sliders.first().focus();await sliders.first().press('ArrowRight');assert.equal(await sr.locator('[data-route-node=ORIGIN_DOOR]').isDisabled(),true);
-   const stop=sr.locator('[data-route-node=DESTINATION_DOOR]');if(width===390)await stop.tap();else await stop.click();const address=page.getByTestId('route-address-dialog');await address.waitFor();await address.getByRole('button',{name:(await import('../frontend/src/constants/shippingEditor.js')).shippingEditorText[lang].close,exact:true}).click();
+   const stop=sr.locator('[data-route-node=DESTINATION_DOOR]');if(width===390)await stop.tap();else await stop.click();const address=page.getByTestId('route-address-dialog');await address.waitFor();await address.getByRole('button',{name:(await import('../frontend/src/constants/shippingEditor.js')).shippingEditorText[lang].close,exact:true}).last().click();
    const count=sr.locator('[data-container-row] input').first();await count.fill('3');assert.equal(writes.length,0);
-   await dialog.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(()=>window.notices?.some(n=>n.severity==='success'));
-   assert.equal(writes.length,1);assert.equal(writes[0].data.cargo,'SR Changed Cargo');assert.deepEqual(writes[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(writes[0].data.workScope,{start:'ORIGIN_TERMINAL',end:'DESTINATION_DOOR'});assert.equal(job.requestSnapshot.data.cargo,'SR Changed Cargo');
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await dialog.getByRole('button',{name:t.close,exact:true}).click();console.log('PASS current SR shared cargo/containers edit and save',lang,width);await page.close();continue;
+   await dialog.getByRole('button',{name:t.save,exact:true}).click();const approval=page.getByRole('dialog').last(),approvalText=changeApprovalText[lang];await approval.getByRole('textbox',{name:approvalText.reason,exact:false}).fill('Update shipping request');await approval.getByRole('button',{name:approvalText.request,exact:true}).click();await page.waitForFunction(()=>window.notices?.some(n=>n.severity==='success'));
+   assert.equal(writes.length,1);assert.equal(writes[0].data.cargo,'SR Changed Cargo');assert.deepEqual(writes[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(writes[0].data.workScope,{start:'ORIGIN_TERMINAL',end:'DESTINATION_DOOR'});if(theme==='compact')assert.equal(job.requestSnapshot.data.cargo,'SR Changed Cargo');else{assert.deepEqual(job.requestSnapshot,originalSnapshot);assert.equal(await dialog.locator('[data-sr-cargo-readonly-summary] textarea:not([aria-hidden="true"])').first().inputValue(),originalSnapshot.data.cargo);}
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await dialog.getByRole('button',{name:t.close,exact:true}).last().click();console.log('PASS current SR shared cargo/containers edit and save',lang,width);await page.close();continue;
   }
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
   if(process.argv.includes('--stage-partners-only')){
@@ -128,7 +133,7 @@ try{
    const cargo=form.locator('[name=cargo]');await cargo.fill('Preserved Request Draft');
    await summary.locator('..').getByRole('button',{name:t.viewSr,exact:true}).click();
    const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByText('Garment',{exact:true}).first().waitFor();
-   assert.equal(writes.length,0);await dialog.getByRole('button',{name:t.close,exact:true}).click();assert.equal(await cargo.inputValue(),'Preserved Request Draft');assert.deepEqual(errors,[]);
+   assert.equal(writes.length,0);await dialog.getByRole('button',{name:t.close,exact:true}).last().click();assert.equal(await cargo.inputValue(),'Preserved Request Draft');assert.deepEqual(errors,[]);
    console.log('PASS request modal, summary and required Incoterms',lang,width,mode);await page.close();continue;
   }
 

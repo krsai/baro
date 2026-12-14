@@ -121,6 +121,14 @@ export async function saveDocumentSetup(db:any,orgId:number,actorId:number,jobId
   return rows[0];
  });
 }
+export function prepareTransportJobInput(input:any,previous:any=null){
+ if(!['shipper','consignee'].every(role=>input?.data?.[role+'Id']||input?.data?.[role+'Party']?.name?.trim()))fail('FREIGHT_PARTIES_REQUIRED');
+ const general=input.service==='EXPRESS'&&input.data.generalCustomer===true;
+ const role=general?null:input.data.customerRole||(input.customerId===input.data.shipperId?'shipper':input.customerId===input.data.consigneeId?'consignee':null);
+ if(general?input.data.customerRole!=null:!role||!['shipper','consignee','notify'].includes(role)||input.data[role+'Id']!==input.customerId)fail('FREIGHT_CUSTOMER_ROLE');
+ if(!input.data.workScope)fail('FREIGHT_SCOPE_REQUIRED');
+ return {...input,data:{...input.data,customerRole:role},status:previous?.status??'DRAFT',masterId:previous?.masterId??null,houseStatus:previous?.houseStatus??'NONE',houseNumber:previous?.houseNumber??null};
+}
 export function registerJobRoutes(app:any,db:any,access:any){
  const route=(method:string,path:string,work:any)=>app[method]('/freight/transport-jobs'+path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await work(scope,req));});
  route('get','',({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,'jobs',req.query));
@@ -139,16 +147,8 @@ export function registerJobRoutes(app:any,db:any,access:any){
  route('delete','/:id/master-links/:masterId',({orgId,actorId}:any,req:any)=>changeJobMasterLink(db,orgId,actorId,req.params.id,req.params.masterId,req.body,true));
  route('get','/:id',({orgId,actorId}:any,req:any)=>jobDetail(db,orgId,actorId,req.params.id));
  const save=async({orgId,actorId}:any,req:any)=>{
-  const previous=req.params.id?await job(db,orgId,req.params.id):null;
-  // The new editor never writes legacy BL columns; preserve their historical values.
-  if(!['shipper','consignee'].every(role=>req.body?.data?.[role+'Id']||req.body?.data?.[role+'Party']?.name?.trim()))fail('FREIGHT_PARTIES_REQUIRED');
-  const general=req.body.service==='EXPRESS'&&req.body.data.generalCustomer===true;
-  const role=general?null:req.body.data.customerRole||(req.body.customerId===req.body.data.shipperId?'shipper':req.body.customerId===req.body.data.consigneeId?'consignee':null);
-  if(general?req.body.data.customerRole!=null:!role||!['shipper','consignee','notify'].includes(role)||req.body.data[role+'Id']!==req.body.customerId)fail('FREIGHT_CUSTOMER_ROLE');
-  if(!req.body.data.workScope)fail('FREIGHT_SCOPE_REQUIRED');
-  req.body={...req.body,data:{...req.body.data,customerRole:role}};
-  // Registration receives the job; progress is owned by operational workflows.
-  return saveFreight(db,orgId,actorId,'jobs',{...req.body,status:previous?.status??'DRAFT',masterId:previous?.masterId??null,houseStatus:previous?.houseStatus??'NONE',houseNumber:previous?.houseNumber??null},req.params.id,true);
+  const {submitShippingWrite}=await import('./shippingWriteApproval.js');
+  return submitShippingWrite(db,orgId,actorId,'FORWARDER',req.body,req.params.id);
  };
  route('post','',save);route('put','/:id',save);
  // Legacy documentSetup remains readable for old records; new composition writes are retired.

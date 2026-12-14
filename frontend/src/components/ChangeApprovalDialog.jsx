@@ -43,7 +43,7 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   <>{preview?.policy?.totals?.length>0&&<Typography variant="body2">{v.approvalAmount}: {preview.policy.totals.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>}</>
   {!input?.selectionOnly&&<TextField fullWidth size="small" multiline minRows={1} maxRows={3} label={t.reason} required={reasonRequired} value={reason} disabled={busy||uncertain} inputProps={{maxLength:1000}} onChange={e=>{setReason(e.target.value);if(error?.message==='CHANGE_REASON_REQUIRED')setError('');key.current=crypto.randomUUID();submitted.current=null;}}/>}
   </ApprovalRequestSummary>
-  {input?.menu==='SHIPPING'&&<Typography variant="body2" color="text.secondary">{t.shippingDeletionPolicy}</Typography>}
+  {input?.menu==='SHIPPING'&&input.operation==='DELETE'&&<Typography variant="body2" color="text.secondary">{t.shippingDeletionPolicy}</Typography>}
   {preview?.policy?.autoApproved&&<Typography variant="body2">{(approvalVacancyText[languageCode]||approvalVacancyText.en).automatic}</Typography>}
   {preview&&!preview.policy?.autoApproved&&<ApprovalSection title={(approvalReviewText[languageCode]||approvalReviewText.en).line}><ApprovalStageFlow compact drafter={preview?.drafter} stages={preview?.stages?.filter(s=>!s.vacant)||[]} grades={grades} languageCode={languageCode} value={selection} disabled={busy||uncertain||loading} onChange={(stageKey,id)=>{setSelection(current=>({...current,[stageKey+'EmployeeId']:id}));key.current=crypto.randomUUID();submitted.current=null;}}/></ApprovalSection>}
 

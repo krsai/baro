@@ -94,6 +94,23 @@ export async function shareShippingDocument(db:any,orgId:number,actorId:number,i
   return {id:shareId};
  });
 }
+export async function validateShippingRequestWrite(db:any,orgId:number,actorId:number,input:any,previous?:any){
+ const org=await actor(db,orgId,actorId);
+ if(!previous&&!['MANUFACTURER','BRAND'].includes(org.type))fail('SHIPPING_ACCESS_DENIED',403);
+ if(previous&&((previous.requesterOrgId!==orgId&&previous.orgId!==orgId)||previous.receiptStatus!=='PENDING'))fail('SHIPPING_ACCESS_DENIED',403);
+ const value=requestFields(input);
+ assertLogicalRouteStops(value.data.workScope?.stops,value.mode,previous?.data?.workScope?.stops);
+ assertShippingIncoterms(value.mode,value.data.incoterms);
+ assertShippingEnglishData(value.data,previous?.data);
+ validateOogTransition(value.data,previous?.data);
+ await validateShippingPorts(db,value.data,previous?.data);
+ if(!previous){
+  if(!(await transportPartners(db,orgId)).some((p:any)=>p.id===input.forwarderOrgId&&p.type==='SERVICE'))fail('TRANSPORT_PARTNER_REQUIRED',403);
+  const customers=await db.$queryRawUnsafe(`SELECT p.id FROM "Organization" p WHERE p."isActive" AND p.id<>$1 AND (p."ownerOrgId"=$1 OR p."dataOwnerOrgId"=$1 OR EXISTS(SELECT 1 FROM "OrgRelationship" r WHERE r."manufacturerOrgId"=$1 AND r."brandOrgId"=p.id)) AND baro_shipping_customer_org($1::integer,p.id)=$2 ORDER BY p.id LIMIT 2`,input.forwarderOrgId,orgId);
+  if(customers.length!==1)fail('SHIPPING_CUSTOMER_MAPPING_REQUIRED',409);
+ }
+ return value;
+}
 export async function submitShippingRequest(db:any,orgId:number,actorId:number,input:any){
  const value=requestFields(input);
  validateOogTransition(value.data);
@@ -101,6 +118,7 @@ export async function submitShippingRequest(db:any,orgId:number,actorId:number,i
  const digest=createHash('sha256').update(JSON.stringify({forwarder:input.forwarderOrgId,value})).digest('hex');
  return retryEditTransaction(db,async (tx:any)=>{
   const org=await actor(tx,orgId,actorId);if(!['MANUFACTURER','BRAND'].includes(org.type))fail('SHIPPING_ACCESS_DENIED',403);
+  await (await import('./shippingWriteApproval.js')).assertShippingWriteApproval(tx,orgId,actorId,'CREATE',input);
   await validateShippingPorts(tx,value.data);
   if(!(await transportPartners(tx,orgId)).some((p:any)=>p.id===input.forwarderOrgId&&p.type==='SERVICE'))fail('TRANSPORT_PARTNER_REQUIRED',403);
   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`shipping:${orgId}:${input.clientKey}`);
@@ -125,6 +143,7 @@ export async function actOnShippingRequest(db:any,orgId:number,actorId:number,id
  if(!['EDIT','ACCEPT','PUBLISH'].includes(input.action)||!Number.isSafeInteger(input.version)||Object.keys(input).some(key=>!['action','version','mode','data'].includes(key)))fail('SHIPPING_INVALID');
  return retryEditTransaction(db,async (tx:any)=>{
   await actor(tx,orgId,actorId);const row=await memberJob(tx,orgId,id,true),owner=row.orgId===orgId;
+  if(input.action==='EDIT')await (await import('./shippingWriteApproval.js')).assertShippingWriteApproval(tx,orgId,actorId,'UPDATE',input,id);
   if(input.action==='ACCEPT'&&owner&&row.receiptStatus==='ACCEPTED'&&row.version===input.version+1)return {id,version:row.version};
   if(row.version!==input.version)fail('SHIPPING_CHANGED',409);
   if(!owner&&(input.action!=='EDIT'||row.receiptStatus!=='PENDING'))fail('SHIPPING_ACCESS_DENIED',403);
@@ -291,8 +310,8 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  route('delete','/:id/charges/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return deleteShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
  route('post','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return saveShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.body);});
  route('post','/:id/documents/share',({orgId,actorId}:any,req:any)=>shareShippingDocument(db,orgId,actorId,req.params.id,req.body));
- route('post','',({orgId,actorId}:any,req:any)=>submitShippingRequest(db,orgId,actorId,req.body));
- route('post','/:id',({orgId,actorId}:any,req:any)=>actOnShippingRequest(db,orgId,actorId,req.params.id,req.body));
+ route('post','',async({orgId,actorId}:any,req:any)=>(await import('./shippingWriteApproval.js')).submitShippingWrite(db,orgId,actorId,'CUSTOMER',req.body));
+ route('post','/:id',async({orgId,actorId}:any,req:any)=>req.body?.action==='EDIT'?(await import('./shippingWriteApproval.js')).submitShippingWrite(db,orgId,actorId,'CUSTOMER',req.body,req.params.id):actOnShippingRequest(db,orgId,actorId,req.params.id,req.body));
 }
 
 // Compatibility import name; the same unused-only rules apply.

@@ -12,7 +12,7 @@ import {directoryShippingParty,recentShippingParties} from './shippingPartyDirec
 import {assertDistinctShippingParties} from './shippingParties';
 import {assertShippingEnglishData} from './shippingEnglish';
 import {shippingCargo,validateOogTransition} from './shippingCargo';
-import {generalCustomerFields,shippingGeneralCustomer,SHIPPING_GENERAL_CUSTOMER_CODE,SHIPPING_GENERAL_CUSTOMER_NAMES} from './shippingGeneralCustomer';
+import {generalCustomerFields,shippingGeneralCustomer,shippingGeneralCustomerId,SHIPPING_GENERAL_CUSTOMER_CODE,SHIPPING_GENERAL_CUSTOMER_NAMES} from './shippingGeneralCustomer';
 import {shippingRouteFields} from './shippingRoute';
 import {shippingServicePlan} from './shippingServicePlan';
 import {shippingPortFields,validateShippingPorts} from './shippingPorts';
@@ -68,7 +68,7 @@ async function get(tx:any,orgId:number,type:keyof typeof tables,id:string,lock=f
  const rows=await tx.$queryRawUnsafe(`SELECT * FROM "${tables[type]}" WHERE id=$1 AND "orgId"=$2${type==='jobs'?' AND baro_shipping_active(id)':''}${lock?' FOR UPDATE':''}`,id,orgId);
  if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];
 }
-async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,previous:any={},actorId?:number){
+async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,previous:any={},actorId?:number,prepareOnly=false){
  const d={...(input.data||{})},mode=member(input.mode||'AIR',['SEA','AIR','ROAD']);
  const data:any={origin:optional(d.origin,160),destination:optional(d.destination,160),etd:date(d.etd),eta:date(d.eta),vessel:optional(d.vessel,160),voyage:optional(d.voyage,100),remark:optional(d.remark,2000)};
  if(type==='masters'){
@@ -80,8 +80,10 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  }
  if(d.generalCustomer!==undefined&&typeof d.generalCustomer!=='boolean')fail('FREIGHT_INVALID_INPUT');
  if(d.generalCustomer===true)generalCustomerFields(d);
- const generalId=await shippingGeneralCustomer(tx,orgId,actorId!,input.customerId,d.generalCustomer===true);
- const customerId=generalId??Number(input.customerId);if(!Number.isSafeInteger(customerId)||customerId<=0)fail('FREIGHT_REQUIRED');data.customer=previous?.customer?.id===customerId?{...previous.customer}:await scopedParty(tx,orgId,customerId);
+ const pendingGeneral=prepareOnly&&d.generalCustomer===true&&!await shippingGeneralCustomerId(tx,orgId);
+ if(pendingGeneral&&input.customerId!=null)fail('FREIGHT_PARTY_SCOPE',403);
+ const generalId=pendingGeneral?-1:await shippingGeneralCustomer(tx,orgId,actorId!,input.customerId,d.generalCustomer===true);
+ const customerId=generalId??Number(input.customerId);if(!Number.isSafeInteger(customerId)||customerId<=0&&!pendingGeneral)fail('FREIGHT_REQUIRED');data.customer=pendingGeneral?{...SHIPPING_GENERAL_CUSTOMER_NAMES,isShippingGeneralCustomer:true}:previous?.customer?.id===customerId?{...previous.customer}:await scopedParty(tx,orgId,customerId);
  if(generalId){
   if(input.service!=='EXPRESS'||mode!=='AIR')fail('SHIPPING_GENERAL_CUSTOMER_INVALID');
   Object.assign(data,generalCustomerFields(d));
@@ -157,10 +159,18 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  for(const role of ['shipper','consignee','notify'])if(data[role+'Party'])data[role]=previous&&previous[role+'Id']===data[role+'Id']&&isDeepStrictEqual(previous[role+'Party'],data[role+'Party'])&&typeof previous[role]==='string'?previous[role]:[data[role+'Party'].name,data[role+'Party'].address,data[role+'Party'].contactName,data[role+'Party'].phone,data[role+'Party'].email].filter(Boolean).join('\n');
  return {customerId,masterId,mode,service:member(input.service||'GENERAL',['GENERAL','EXPRESS']),houseStatus,houseNumber,status:member(input.status||'DRAFT',['DRAFT','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED']),data};
 }
+export async function validateFreightJob(db:any,orgId:number,actorId:number,input:any,previous?:any){
+ await freightForwarder(db,orgId,actorId);
+ assertShippingIncoterms(input.mode,input.data?.incoterms);
+ const value=await normalize(db,orgId,'jobs',input,previous?.data,actorId,true);
+ if(value.status==='DELIVERED'&&(!value.data.deliveryDate||!value.data.recipient))fail('FREIGHT_DELIVERY_REQUIRED');
+ return value;
+}
 export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof typeof tables,input:any,id?:string,requireIncoterms=false){
  if(!tables[type])fail('FREIGHT_NOT_FOUND',404);await freightActor(db,orgId,actorId);
  return retryEditTransaction(db,async(tx:any)=>{
   await freightActor(tx,orgId,actorId);const clientKey=key(input.clientKey),requestHash=hash({id:id||null,input});
+  if(type==='jobs')await (await import('./shippingWriteApproval.js')).assertShippingWriteApproval(tx,orgId,actorId,id?'UPDATE':'CREATE',input,id);
   // Serialize retries before reading either the current row or the audit chain.
   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight:${orgId}:${type}:${clientKey}`);
   if(!id){const previous=await tx.$queryRawUnsafe(`SELECT * FROM "${tables[type]}" WHERE "orgId"=$1 AND "clientKey"=$2`,orgId,clientKey);if(previous.length){if(type==='jobs'&&!(await tx.$queryRawUnsafe('SELECT baro_shipping_active($1) AS active',previous[0].id))[0].active)fail('SHIPPING_DELETED',409);if(previous[0].requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous[0];}}
@@ -251,8 +261,8 @@ export function registerFreightRoutes(app:any,db:any,gates:any){
  for(const type of Object.keys(tables) as (keyof typeof tables)[]){
   route('get',`/freight/${type}`,({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,type,req.query));
   route('get',`/freight/${type}/:id`,({orgId,actorId}:any,req:any)=>freightDetail(db,orgId,actorId,type,req.params.id));
-  route('post',`/freight/${type}`,({orgId,actorId}:any,req:any)=>saveFreight(db,orgId,actorId,type,req.body,undefined,type==='jobs'));
-  route('put',`/freight/${type}/:id`,({orgId,actorId}:any,req:any)=>saveFreight(db,orgId,actorId,type,req.body,req.params.id,type==='jobs'));
+  route('post',`/freight/${type}`,async({orgId,actorId}:any,req:any)=>type==='jobs'?(await import('./shippingWriteApproval.js')).submitShippingWrite(db,orgId,actorId,'FORWARDER',req.body):saveFreight(db,orgId,actorId,type,req.body));
+  route('put',`/freight/${type}/:id`,async({orgId,actorId}:any,req:any)=>type==='jobs'?(await import('./shippingWriteApproval.js')).submitShippingWrite(db,orgId,actorId,'FORWARDER',req.body,req.params.id):saveFreight(db,orgId,actorId,type,req.body,req.params.id));
  }
  route('post','/freight/jobs/:id/packages',({orgId,actorId}:any,req:any)=>saveFreightPackage(db,orgId,actorId,req.params.id,req.body));
  for(const type of ['jobs','dispatches'] as const)route('post',`/freight/${type}/:id/documents`,({orgId,actorId}:any,req:any)=>issueFreightDocument(db,orgId,actorId,type,req.params.id,req.body));
