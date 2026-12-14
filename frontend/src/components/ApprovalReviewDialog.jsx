@@ -1,5 +1,4 @@
 import ApprovalDecisionReason from './ApprovalDecisionReason';
-import InlineAlert from '@mui/material/Alert';
 import {LedgerApprovalSource,ExpenseApprovalSource} from './ApprovalFinancialSource';
 import {approvalProgressText} from '../constants/approvalProgress';
 import {cashScheduleText} from '../constants/cashSchedule';
@@ -48,8 +47,6 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
  const person=p=>p?[(approvalBandText[languageCode]||approvalBandText.en)[p.orgRole],p.name,p.grade?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'nameEn']||p.grade?.name].filter(Boolean).join(' · '):'—';
  const approval={kind:row?.kind,id:row?.id,sourceVersion:detail};
  const evidenceIssue=error?.details?.ledgerEvidenceIssue;
- const issueRef=useRef(null);
- useEffect(()=>{if(evidenceIssue)issueRef.current?.scrollIntoView({block:'nearest'});},[evidenceIssue]);
  const content=source=>{
   if(detail.menu==='SHIPPING')return <FreightJobDetails job={source.shipping}/>;
   if(detail.menu==='INVOICE')return <InvoiceIssuedForm approval={approval} invoice={source.invoice||source.proposedInvoice} languageCode={languageCode} hideSettlementDate/>;
@@ -58,7 +55,7 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
   return null;
  };
  return <Dialog languageCode={languageCode} closeDisabled={busy} open={!!row} onClose={()=>{if(!busy)onClose();}} fullWidth maxWidth="lg" aria-labelledby="approval-review-title"><ApprovalDialogTitle titleProps={{id:"approval-review-title"}} languageCode={languageCode} sourcePath={approvalSourcePath(detail,row)} onNavigate={onNavigate} onClose={onClose} disabled={busy||!detail} dirty={!!reason.trim()}>{approvalCardTitle(row,languageCode)}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
- {error&&(evidenceIssue?<InlineAlert ref={issueRef} severity="error" data-ledger-evidence-issue sx={{whiteSpace:'pre-wrap'}}>{changeApprovalError(error,c)}</InlineAlert>:<Alert severity="error" action={!detail&&<Button onClick={()=>setReload(n=>n+1)}>{c.retry}</Button>}>{changeApprovalError(error,c)}</Alert>)}
+ {error&&<Alert severity="error" action={!detail&&<Button onClick={()=>setReload(n=>n+1)}>{c.retry}</Button>}>{changeApprovalError(error,c)}</Alert>}
  {!detail&&!error?<CircularProgress size={24}/>:detail&&<>
 <ApprovalTranslations kind={row.kind} id={row.id} sourceVersion={detail} languageCode={languageCode} renderReason={translatedReason=><ApprovalRequestSummary languageCode={languageCode} drafter={person(detail.drafter)} date={row.requestDate} reason={translatedReason} fields={detail.menu==='INVOICE'?[[ (cashScheduleText[languageCode]||cashScheduleText.en).collection,(detail.before?.invoice||detail.before?.proposedInvoice)?.expectedCollectionDate??(detail.before?.invoice||detail.before?.proposedInvoice)?.snapshot?.fields?.expectedCollectionDate]]:detail.menu==='EXPENSE'?[[(cashScheduleText[languageCode]||cashScheduleText.en).payment,detail.before?.document?.scheduledPaymentDate]]:[]}/>}/>
 

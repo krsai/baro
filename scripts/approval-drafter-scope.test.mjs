@@ -22,21 +22,22 @@ const db={employee:{findMany:async()=>[]},employeeGrade:{findFirst:async({where}
 const admin=gradeId=>({id:100,orgId:7,status:'ACTIVE',orgRole:'ADMIN',gradeId});
 
 test('administrator drafter migration is idempotent and rolls back without weakening other inventory guards',async()=>{
- let previous;
+ let previous,after;
  const version='20261201020000_admin_drafter_roles';
  const f=await changeApprovalFixture({beforeMigration:async(f,migration)=>{
   if(migration.version===version)previous=(await f.pg.query("SELECT pg_get_functiondef('baro_inventory_approval_guard()'::regprocedure) AS definition")).rows[0].definition;
+  else if(previous&&!after)after=(await f.pg.query("SELECT pg_get_functiondef('baro_inventory_approval_guard()'::regprocedure) AS definition")).rows[0].definition;
  }});
  try{
   const definition=async()=>(await f.pg.query("SELECT pg_get_functiondef('baro_inventory_approval_guard()'::regprocedure) AS definition")).rows[0].definition;
-  const after=await definition();
+  const latest=await definition();
   assert.ok(previous&&!previous.includes('baro_approval_role_allowed'));
   assert.ok(after.includes('baro_approval_role_allowed'));
   assert.equal(after.replaceAll('baro_approval_role_allowed(NEW.policy->\'config\'->\'drafterRoles\',"orgRole"::text)',`NEW.policy->'config'->'drafterRoles' ? "orgRole"::text`).replaceAll('baro_approval_role_allowed(NEW.policy->\'drafterRoles\',"orgRole"::text)',`NEW.policy->'drafterRoles' ? "orgRole"::text`),previous);
   const migration=readFileSync(`backend/prisma/migrations/${version}/migration.sql`,'utf8');
-  await f.pg.exec(migration);await f.pg.exec(migration);assert.equal(await definition(),after);
+  await f.pg.exec(migration);await f.pg.exec(migration);assert.equal(await definition(),latest,'replaying the old migration preserves later guards');
   await f.pg.exec('BEGIN');await f.pg.exec(previous);await f.pg.exec('DROP FUNCTION baro_approval_role_allowed(jsonb,text)');
-  assert.equal(await definition(),previous);await f.pg.exec('ROLLBACK');assert.equal(await definition(),after);
+  assert.equal(await definition(),previous);await f.pg.exec('ROLLBACK');assert.equal(await definition(),latest);
   const result=await f.pg.query(`SELECT baro_approval_role_allowed('["ACCOUNTANT"]','ADMIN') AS admin,baro_approval_role_allowed('["ACCOUNTANT"]','OPERATOR') AS operator`);
   assert.deepEqual(result.rows,[{admin:true,operator:false}]);
  }finally{await f.close();}
