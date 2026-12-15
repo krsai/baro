@@ -4,13 +4,14 @@ import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
 import {expenseHeaderActions} from '../frontend/src/constants/expenseHeaderActions.js';
+import {PARTY_KIND_TEXT} from '../frontend/src/constants/partyKind.js';
 import {ENTITY_TEXT} from '../frontend/src/constants/entityProfile.js';
 
 const fixture=path.resolve('frontend/expense-payee-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter} from 'react-router-dom';import {ThemeProvider,CssBaseline,Box} from '@mui/material';import theme from '/src/theme';import Picker from '/src/components/ExpensePayeePicker.jsx';
-const options=[{id:11,code:'P001',name:'Vendor',type:'PROCESS_OUTSOURCING',isActive:true},{id:'EMP:31',employeeId:31,code:'E031',name:'Employee One',type:'EMPLOYEE',isActive:true,bankName:'Payroll bank',bankAccountNumber:'old-payroll'},{id:'EMP:32',employeeId:32,code:null,name:'No Code Employee',type:'EMPLOYEE',isActive:true},{id:12,code:'DUP',name:'Duplicate Vendor',type:'MATERIAL_SUPPLIER',isActive:true},{id:'EMP:33',employeeId:33,code:'DUP',name:'Duplicate Employee',type:'EMPLOYEE',isActive:true}];
-function App(){const[value,setValue]=React.useState(null);window.currentPayee=value;return React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Box,{sx:{p:2,maxWidth:400}},React.createElement(Picker,{orgId:1,languageCode:new URLSearchParams(location.search).get('lang'),options,value,onChange:(row,accounts)=>{setValue(row);window.currentAccounts=accounts;},onSaved:()=>{}})));}createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(App)));</script></body></html>`);
+const options=[{id:14,code:null,name:'Individual Vendor',partyKind:'INDIVIDUAL',isActive:true},{id:15,code:null,name:'Corporate Vendor',partyKind:'CORPORATE',isActive:true},{id:11,code:'P001',name:'Vendor',type:'PROCESS_OUTSOURCING',isActive:true},{id:'EMP:31',employeeId:31,code:'E031',name:'Employee One',type:'EMPLOYEE',isActive:true,bankName:'Payroll bank',bankAccountNumber:'old-payroll'},{id:'EMP:32',employeeId:32,code:null,name:'No Code Employee',type:'EMPLOYEE',isActive:true},{id:12,code:'DUP',name:'Duplicate Vendor',type:'MATERIAL_SUPPLIER',isActive:true},{id:'EMP:33',employeeId:33,code:'DUP',name:'Duplicate Employee',type:'EMPLOYEE',isActive:true}];
+function App(){const[value,setValue]=React.useState(null);window.currentPayee=value;window.setPayee=setValue;window.payeeOptions=options;return React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Box,{sx:{p:2,maxWidth:400}},React.createElement(Picker,{orgId:1,languageCode:new URLSearchParams(location.search).get('lang'),options,value,onChange:(row,accounts)=>{setValue(row);window.currentAccounts=accounts;},onSaved:()=>{}})));}createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(App)));</script></body></html>`);
 const port=43271,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/expense-payee-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -37,7 +38,11 @@ try{
   const currency=bank.getByRole('combobox');await currency.click();await page.getByRole('option',{name:'USD',exact:true}).click();await bank.getByLabel(b.number,{exact:false}).fill('new-expense-account');await bank.getByRole('button',{name:({ko:'저장',en:'Save',vi:'Lưu'})[lang],exact:true}).click();
   await picker.getByText('new-expense-account',{exact:true}).waitFor();await picker.getByRole('row').filter({hasText:'E031'}).dblclick();await page.waitForFunction(()=>window.currentPayee?.employeeId===31);assert.equal(writes[0].currencyCode,'USD');assert.equal(writes[0].accountNumber,'new-expense-account');assert.equal(await page.evaluate(()=>window.currentPayee.bankAccountNumber),'old-payroll');
   await input.fill('No Code');await input.press('Enter');picker=page.getByRole('dialog');await picker.getByRole('row').filter({hasText:'No Code Employee'}).click();await picker.getByTestId('payee-details').getByText('No Code Employee',{exact:true}).waitFor();
-  await page.setViewportSize({width:390,height:844});assert.equal(await picker.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);assert.deepEqual(errors,[]);await page.close();
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>window.setPayee(window.payeeOptions.find(row=>row.id===14)));await page.waitForFunction(label=>document.querySelector('[data-testid="expense-payee-button"] input')?.value===label,PARTY_KIND_TEXT[lang].INDIVIDUAL);
+  await input.focus();await input.press('Tab');assert.equal(await page.evaluate(()=>window.currentPayee.id),14);assert.equal(await page.evaluate(()=>window.currentPayee.code),null);
+  await page.evaluate(()=>window.setPayee(window.payeeOptions.find(row=>row.id===15)));await page.waitForFunction(()=>document.querySelector('[data-testid="expense-payee-button"] input')?.value==='');
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Payee lookup passed ko/en/vi: empty detail fields, exact and duplicate codes, code-free employee search, missing-bank modal, explicit employee bank registration and payroll preservation.');
 }finally{await browser?.close();server.kill();unlinkSync(fixture);}
