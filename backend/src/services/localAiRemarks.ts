@@ -7,6 +7,7 @@ import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 import {approvalReviewDetail} from './approvalReview';
 import {approvalTranslationTargets,authorizeApprovalTranslation,readApprovalTranslations} from './approvalTranslations';
 import {freightForwarder} from './freightOperations';
+import {backfillRemarkTranslations} from './remarkTranslationBackfill';
 
 export const remarkTargets:any={EXPENSE:{column:'expenseRequestId',feature:'OUTSOURCING_RECORD'},INVOICE:{column:'invoiceId',feature:'INVOICE'},BANK_LEDGER:{column:'ledgerDocumentId',feature:'BANK_LEDGER'},CHANGE_REQUEST:{column:'changeRequestId',feature:null}};
 const financialTargets:any={INVOICE_DRAFT:{column:'invoiceDraftId',feature:'INVOICE'},SHIPPING_CHARGE:{column:'shippingChargeId',feature:'FREIGHT'},BANK_ENTRY:{column:'ledgerEntryId',feature:'BANK_LEDGER'}};
@@ -126,6 +127,18 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  };
  app.post('/local-ai/worker/heartbeat',async(req:any,res:any)=>{
   await worker(req);res.setHeader('Cache-Control','no-store');res.json({ok:true});
+ });
+ app.post('/local-ai/worker/backfill-remarks',async(req:any,res:any)=>{
+  await worker(req);
+  const companies=await db.organization.findMany({where:{isActive:true},select:{id:true}});
+  let queued=0;
+  for(const company of companies){
+   const features:string[]=[];
+   for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','FREIGHT'])try{await remarkCompanyAccess(db,gates,company.id,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
+   if(features.length)queued+=await db.$transaction((tx:any)=>backfillRemarkTranslations(tx,company.id,features),{timeout:60000});
+  }
+  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark") q GROUP BY status`);
+  res.setHeader('Cache-Control','no-store');res.json({queued,counts});
  });
  app.post('/local-ai/worker/claim',async(req:any,res:any)=>{
   await worker(req);

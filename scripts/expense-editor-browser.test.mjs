@@ -65,6 +65,7 @@ try {
       if(lang==='ko'&&profileWrites.length===1)return r.fulfill({headers,status:500,json:{error:'temporary profile error'}});
       return r.fulfill({headers,json:{...mocks['business-partners'][0],...body}});
     });
+    await page.route('**/local-ai/remarks/EXPENSE/18?*',r=>r.fulfill({headers,json:{status:'READY',sourceText:'Saved Expense',translations:{ko:'Saved KO',en:'Saved EN',vi:'Saved VI'}}}));
     await page.route('**/expense-request-editor/legacy/78?*',async r=>{
       if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
       if(r.request().method()==='PUT'){if(mode==='SAVED'){submitted=r.request().postDataJSON();return r.fulfill({headers,status:409,json:{error:'EXPENSE_REQUEST_CHANGED'}});}submitted=r.request().postDataJSON();attempts.push(submitted);if(mode==='BACKGROUND')await saveGate;if(mode==='PROCESS'&&lang==='ko'&&attempts.length===1)return r.fulfill({headers,status:500,json:{error:'internal server error'}});return r.fulfill({headers,json:{requestId:1}});}
@@ -132,7 +133,8 @@ try {
       assert.deepEqual(errors,[]);await page.close();continue;
     }
     if(remarkOnly){
-      const remark=page.getByRole('textbox',{name:/REMARK/});await remark.waitFor();assert.equal(await remark.getAttribute('placeholder'),accountingRemarkText[lang].hint);
+      if(mode==='SAVED')await page.getByText('EN: Saved EN',{exact:true}).waitFor();
+      const remark=page.locator('[data-testid="expense-summary"] textarea').first();await remark.waitFor();assert.equal(await remark.getAttribute('placeholder'),accountingRemarkText[lang].hint);
       if(locked){assert.equal(await remark.isDisabled(),true);await page.close();continue;}
       await page.waitForFunction(()=>!document.querySelector('textarea')?.disabled);
       const save=page.locator('button.MuiButton-contained').first();

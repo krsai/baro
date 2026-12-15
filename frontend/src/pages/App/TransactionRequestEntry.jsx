@@ -1,6 +1,7 @@
 import {explainUserNotice} from '../../utils/userNotice';
 import AccountingReviewNotes from '../../components/AccountingReviewNotes';
 import PersonalDocumentDrafts from '../../components/PersonalDocumentDrafts';
+import RemarkTranslations from '../../components/RemarkTranslations';
 import ExpenseEntryTable from '../../components/ExpenseEntryTable';
 import {uploadDeferredEvidence} from '../../utils/deferredEvidence.mjs';
 import DocumentEntryCard from '../../components/DocumentEntryCard';
@@ -311,7 +312,7 @@ export default function TransactionRequestEntry() {
           )}</Droppable>
         </DragDropContext></DocumentItemsSection>
         <DocumentEntrySummary remarkNotes={editing&&['request','cost'].includes(sourceKind)?<AccountingReviewNotes orgId={activeOrgId} path={formPath} languageCode={languageCode}/>:undefined} data-testid="expense-summary" totalsProps={{'data-testid':'expense-totals'}} totals={totals.map(total=><DocumentCurrencyTotal key={total.currency} currency={total.currency} rows={[{key:'subtotal',label:labels.subtotal,value:money(total.subtotal,total.currency)},{key:'vat',label:labels.tax,value:money(total.vatAmount,total.currency)}]} totalLabel={labels.total} total={money(total.amount,total.currency)}/>)}>
-          <TextField fullWidth multiline minRows={4} required={!form.paidCorrectionOnly} error={validationAttempt>0&&!form.paidCorrectionOnly&&!remarkValid} placeholder={(accountingRemarkText[languageCode]||accountingRemarkText.en).hint} label={header.remark} value={form.remark || ''} disabled={disabled||form.paidCorrectionOnly} inputProps={{maxLength:500}} onChange={event=>update({remark:event.target.value})} sx={{height:'100%','& .MuiInputBase-root':{height:'100%',alignItems:'flex-start'},'& textarea':{height:'100% !important',overflow:'auto !important'}}}/>
+          <Stack spacing={1} sx={{minWidth:0}}><TextField fullWidth multiline minRows={4} required={!form.paidCorrectionOnly} error={validationAttempt>0&&!form.paidCorrectionOnly&&!remarkValid} placeholder={(accountingRemarkText[languageCode]||accountingRemarkText.en).hint} label={header.remark} value={form.remark || ''} disabled={disabled||form.paidCorrectionOnly} inputProps={{maxLength:500}} onChange={event=>update({remark:event.target.value})} sx={{height:'100%','& .MuiInputBase-root':{height:'100%',alignItems:'flex-start'},'& textarea':{height:'100% !important',overflow:'auto !important'}}}/><RemarkTranslations kind="EXPENSE" id={editing&&form.canonicalSource?.kind==='request'?form.canonicalSource.id:null} sourceText={form.remark} languageCode={languageCode}/></Stack>
         </DocumentEntrySummary>
 
       </DocumentEntryCard>

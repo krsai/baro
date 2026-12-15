@@ -7,6 +7,7 @@ import {approvalTranslationFixture} from './helpers/approval-translation-fixture
 import {financialRemarkFixture} from './helpers/financial-remark-fixture.mjs';
 const require=createRequire(import.meta.url);
 const {claimFinancialRemark,completeFinancialRemark,currentRemarkSources}=require('../backend/dist/services/localAiRemarks');
+const {backfillRemarkTranslations}=require('../backend/dist/services/remarkTranslationBackfill');
 const sql=name=>readFileSync(`backend/prisma/migrations/${name}/migration.sql`,'utf8');
 test('all saved financial remarks queue offline, retain source scope and reject stale or incomplete translations',async()=>{
  const pg=new PGlite();await pg.waitReady;
@@ -78,5 +79,14 @@ test('all saved financial remarks queue offline, retain source scope and reject 
   assert.deepEqual(await currentRemarkSources(db,1,'SHIPPING_CHARGE','dn'),{header:'Immutable issued remark',texts:['Immutable issued remark']});
   await pg.exec(`UPDATE "ShippingSettlementIssue" SET snapshot='{}' WHERE "chargeId"='dn'`);
   assert.deepEqual(await currentRemarkSources(db,1,'SHIPPING_CHARGE','dn'),{header:'',texts:[]});
+  await pg.exec(`ALTER TABLE "ExpenseRequest" ADD COLUMN "deletedAt" timestamp;ALTER TABLE "ExpenseRequest" DISABLE TRIGGER USER;INSERT INTO "ExpenseRequest"(id,"orgId",remark) VALUES(7,1,'Legacy missing translation'),(8,2,'Other company missing');ALTER TABLE "ExpenseRequest" ENABLE TRIGGER USER;`);
+  const sourceBefore=(await pg.query('SELECT * FROM "ExpenseRequest" ORDER BY id')).rows;
+  const translationsBefore=(await pg.query('SELECT * FROM "LocalAiRemark" ORDER BY id')).rows;
+  assert.equal(await backfillRemarkTranslations(db,1,[]),0);
+  assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),1);
+  assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),0,'repeat repairs do not duplicate or reset translations');
+  assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "expenseRequestId"=8')).rows.length,0);
+  assert.deepEqual((await pg.query('SELECT * FROM "ExpenseRequest" ORDER BY id')).rows,sourceBefore);
+  for(const previous of translationsBefore)assert.deepEqual((await pg.query('SELECT * FROM "LocalAiRemark" WHERE id=$1',[previous.id])).rows[0],previous);
  }finally{await pg.close();}
 });
