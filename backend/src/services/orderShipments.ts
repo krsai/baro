@@ -72,7 +72,7 @@ export async function listOrderShipments(db:any,orgId:number,actorId:number,inpu
  if(from&&to&&from>to)fail('SHIPPING_INVALID_INPUT');
  const page=Number(input.page||0);if(!Number.isSafeInteger(page)||page<0||page>1000000)fail('SHIPPING_INVALID_INPUT');
  const status=input.status||'active';if(!['active','cancelled','all'].includes(status))fail('SHIPPING_INVALID_INPUT');
- const where=`FROM "OrderShipment" s JOIN "WorkOrder" w ON w.id=s."workOrderId" AND w."orgId"=s."orgId" LEFT JOIN "Organization" c ON c.id=w."customerId" JOIN "Employee" e ON e.id=s."createdByEmployeeId" WHERE s."orgId"=$1 AND (w."sellerOrgId"=$1 OR w."sellerOrgId" IS NULL) AND ($2='' OR s."shipmentDate">=$2) AND ($3='' OR s."shipmentDate"<=$3) AND ($4='' OR strpos(lower(concat_ws(' ',w."orderNumber",c.name,c."nameKo",c."nameVi",s.remark,s.lines::text)),lower($4))>0) AND ($5='all' OR ($5='active' AND s."cancelledAt" IS NULL) OR ($5='cancelled' AND s."cancelledAt" IS NOT NULL))`;
+ const where=`FROM "OrderShipment" s JOIN "WorkOrder" w ON w.id=s."workOrderId" AND w."orgId"=s."orgId" LEFT JOIN "Organization" c ON c.id=w."customerId" JOIN "Employee" e ON e.id=s."createdByEmployeeId" WHERE s."orgId"=$1 AND (w."sellerOrgId"=$1 OR w."sellerOrgId" IS NULL) AND ($2='' OR s."shipmentDate">=$2) AND ($3='' OR s."shipmentDate"<=$3) AND ($4='' OR strpos(lower(concat_ws(' ',w."orderNumber",c.name,c."nameKo",c."nameVi",s."transportReference",s.remark,s.lines::text)),lower($4))>0) AND ($5='all' OR ($5='active' AND s."cancelledAt" IS NULL) OR ($5='cancelled' AND s."cancelledAt" IS NOT NULL))`;
  const params=[orgId,from,to,q,status];
  const count=await db.$queryRawUnsafe('SELECT count(*)::integer AS total '+where,...params);
  const rows=await db.$queryRawUnsafe('SELECT s.*,w."orderNumber",c.name AS "customerName",c."nameKo" AS "customerNameKo",c."nameVi" AS "customerNameVi",e.name AS "createdByName" '+where+' ORDER BY s."shipmentDate" DESC,s."createdAt" DESC,s.id DESC LIMIT 50 OFFSET $6',...params,page*50);
@@ -94,10 +94,10 @@ export async function saveShippingPolicyInTransaction(db:any,orgId:number,actorI
   await tx.$executeRawUnsafe('INSERT INTO "OrderShippingPolicyEvent"(id,"orgId","workOrderId","clientKey","requestHash",snapshot,"actorId") VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)',randomUUID(),orgId,id,clientKey,requestHash,JSON.stringify({before,...snapshot}),actorId);return snapshot;
 }
 export async function createOrderShipment(db:any,orgId:number,actorId:number,id:number,input:any){
- await shippingActor(db,orgId,actorId);const clientKey=key(input?.clientKey),shipmentDate=text(input.shipmentDate,10),remark=text(input.remark||'',2000);
+ await shippingActor(db,orgId,actorId);const clientKey=key(input?.clientKey),shipmentDate=text(input.shipmentDate,10),remark=text(input.remark||'',2000),transportReference=text(input.transportReference||'',200);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(shipmentDate)||!Number.isFinite(Date.parse(shipmentDate+'T00:00:00Z'))||new Date(shipmentDate+'T00:00:00Z').toISOString().slice(0,10)!==shipmentDate||!Array.isArray(input.lines)||!input.lines.length||input.lines.length>2000)fail('SHIPPING_INVALID_INPUT');
  const lines=input.lines.map((c:any)=>{if(!Number.isSafeInteger(c?.itemId)||c.itemId<=0||!Number.isSafeInteger(c.quantity)||c.quantity<=0||c.quantity>2147483647||typeof c.size!=='string'||!c.size||c.size.length>80||(c.gender!==undefined&&!['M','W','U'].includes(c.gender)))fail('SHIPPING_INVALID_INPUT');return {itemId:c.itemId,size:c.size,quantity:c.quantity,...(c.gender!==undefined?{gender:c.gender}:{})};}).sort((a:any,b:any)=>a.itemId-b.itemId||a.size.localeCompare(b.size)||String(a.gender||'').localeCompare(String(b.gender||'')));
- if(new Set(lines.map((c:any)=>c.itemId+':'+(c.gender||'')+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');if(input.isFinal!==undefined&&typeof input.isFinal!=='boolean')fail('SHIPPING_INVALID_INPUT');const isFinal=input.isFinal===true;const requestHash=hash({id,shipmentDate,remark,lines,...(isFinal?{isFinal:true}:{})});
+ if(new Set(lines.map((c:any)=>c.itemId+':'+(c.gender||'')+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');if(input.isFinal!==undefined&&typeof input.isFinal!=='boolean')fail('SHIPPING_INVALID_INPUT');const isFinal=input.isFinal===true;const requestHash=hash({id,shipmentDate,remark,lines,...(isFinal?{isFinal:true}:{}),...(transportReference?{transportReference}:{})});
  return retryEditTransaction(db,async(tx:any)=>{
   await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
@@ -106,7 +106,26 @@ export async function createOrderShipment(db:any,orgId:number,actorId:number,id:
   const cells=shippingCells(row.workOrderItems,[],row.sizeSetCode);
   const snapshots=lines.map((line:any)=>{const gender=line.gender??row.workOrderItems.find((item:any)=>item.id===line.itemId)?.gender??'U';const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size&&c.gender===gender)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
   if(new Set(snapshots.map((c:any)=>JSON.stringify([c.style?.id??c.itemId,c.color?.id??c.itemId,c.gender,c.size]))).size!==snapshots.length)fail('SHIPPING_INVALID_INPUT');
-  return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId","isFinal") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId,isFinal))[0];
+  return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId","isFinal","transportReference") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId,isFinal,transportReference))[0];
+ });
+}
+export async function setOrderShipmentFinal(db:any,orgId:number,actorId:number,id:number,shipmentId:string,input:any){
+ await shippingActor(db,orgId,actorId);
+ if(typeof input?.isFinal!=='boolean'||!Number.isSafeInteger(input.version)||input.version<1)fail('SHIPPING_INVALID_INPUT');
+ const clientKey=key(input.clientKey),requestHash=hash({id,shipmentId,version:input.version,isFinal:input.isFinal});
+ return retryEditTransaction(db,async(tx:any)=>{
+  await shippingActor(tx,orgId,actorId);await order(tx,orgId,id,true);
+  const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipmentFinalEvent" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];
+  if(old){if(old.requestHash!==requestHash||old.actorId!==actorId)fail('SHIPPING_CHANGED',409);return {id:shipmentId,isFinal:old.afterFinal,version:old.sourceVersion+1};}
+  const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];
+  if(!before)fail('SHIPPING_NOT_FOUND',404);
+  if(before.cancelledAt||before.version!==input.version)fail('SHIPPING_CHANGED',409);
+  if(before.isFinal===input.isFinal)return before;
+  if(input.isFinal&&(await tx.$queryRawUnsafe('SELECT id FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND "isFinal" AND "cancelledAt" IS NULL AND id<>$3',orgId,id,shipmentId)).length)fail('SHIPPING_ALREADY_FINAL',409);
+  const eventId=randomUUID();
+  await tx.$executeRawUnsafe('INSERT INTO "OrderShipmentFinalEvent"(id,"orgId","workOrderId","shipmentId","clientKey","requestHash","sourceVersion","beforeFinal","afterFinal","actorId") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',eventId,orgId,id,shipmentId,clientKey,requestHash,before.version,before.isFinal,input.isFinal,actorId);
+  await tx.$queryRawUnsafe("SELECT set_config('baro.shipment_final_event',$1,true)",eventId);
+  return (await tx.$queryRawUnsafe('UPDATE "OrderShipment" SET "isFinal"=$1,version=version+1 WHERE id=$2 AND "orgId"=$3 RETURNING *',input.isFinal,shipmentId,orgId))[0];
  });
 }
 export async function cancelOrderShipment(db:any,orgId:number,actorId:number,id:number,shipmentId:string,input:any){
@@ -130,6 +149,7 @@ export function registerOrderShipmentRoutes(app:any,db:any,gates:any){
  route('get','/orders/shipment-history',(r:any,o:number,a:number)=>listOrderShipments(db,o,a,r.query));
  route('get','/orders/:orderId/shipments',(r:any,o:number,a:number)=>shippingDetail(db,o,a,Number(r.params.orderId)));
  route('post','/orders/:orderId/shipments',(r:any,o:number,a:number)=>createOrderShipment(db,o,a,Number(r.params.orderId),r.body));
+ route('put','/orders/:orderId/shipments/:shipmentId/final',(r:any,o:number,a:number)=>setOrderShipmentFinal(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
  route('put','/orders/:orderId/shipping-policy',()=>fail('SHIPPING_POLICY_RETIRED',410));
  route('post','/orders/:orderId/shipments/:shipmentId/cancel',(r:any,o:number,a:number)=>cancelOrderShipment(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
 }

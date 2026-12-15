@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
+import {rowActionsText} from '../frontend/src/constants/rowActions.js';
+import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace.js';
 import {PAGE_ROUTES,formatPageTitle,resolvePageNaming,applyPageMenuNames} from '../frontend/src/utils/pageNaming.mjs';
 import {shippingNames} from '../frontend/src/constants/shippingNames.js';
 import {shippingText} from '../frontend/src/constants/shippingRequests.js';
@@ -127,7 +130,9 @@ test('every application route has a naming policy and the policy covers actual m
   }
   assert.equal(new Set(PAGE_ROUTES.map(row=>row[0])).size,PAGE_ROUTES.length);
   const messages=fs.readFileSync('frontend/src/constants/uiMessages.js','utf8');
-  for(const [,key]of PAGE_ROUTES) assert.match(messages,new RegExp(`\\b${key}:`),`Missing menu translation: ${key}`);
+  const source=messages.slice(messages.indexOf('export const UI_MESSAGES'),messages.indexOf('const resolveMessageNode')).replace('export const UI_MESSAGES','const UI_MESSAGES');
+  const menu=vm.runInNewContext(source+'\nUI_MESSAGES.menu',{rowActionsText,shippingNames,personalWorkspaceText});
+  for(const [,key]of PAGE_ROUTES)for(const language of ['ko','en','vi'])assert.ok(menu[key]?.[language],`Missing menu translation: ${key}/${language}`);
 });
 
 test('ports and legacy airports share the unified screen identity',()=>{

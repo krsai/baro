@@ -19,6 +19,33 @@ async function seed(db){
 }
 const request=(item,quantity,extra={})=>({clientKey:randomUUID(),shipmentDate:'2026-11-30',remark:'Actual shipment',lines:[{itemId:item.id,size:'XL',quantity}],...extra});
 
+test('transport references and reversible final flags preserve quantities, scope, revisions and immutable audit',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seed(db),{setOrderShipmentFinal,listOrderShipments}=require('../backend/dist/services/orderShipments');
+  const input=request(s.item,8,{isFinal:true,transportReference:'DEX-BL-123456'});
+  const first=await createOrderShipment(db,s.org,s.actor.id,s.order.id,input);
+  assert.equal(first.transportReference,'DEX-BL-123456');
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{q:'DEX-BL-123456'})).total,1);
+  const change={clientKey:randomUUID(),version:first.version,isFinal:false};
+  const released=await setOrderShipmentFinal(db,s.org,s.actor.id,s.order.id,first.id,change);
+  assert.equal(released.isFinal,false);assert.equal(released.version,first.version+1);assert.deepEqual(released.lines,first.lines);
+  assert.equal((await setOrderShipmentFinal(db,s.org,s.actor.id,s.order.id,first.id,change)).version,released.version);
+  assert.equal((await shippingDetail(db,s.org,s.actor.id,s.order.id)).finalShipment,null);
+  const events=await db.$queryRawUnsafe('SELECT * FROM "OrderShipmentFinalEvent" WHERE "shipmentId"=$1',first.id);assert.equal(events.length,1);assert.equal(events[0].beforeFinal,true);assert.equal(events[0].afterFinal,false);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "OrderShipmentFinalEvent" SET "afterFinal"=true WHERE id=$1',events[0].id),/SHIPPING_HISTORY_IMMUTABLE/);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "OrderShipment" SET "isFinal"=true,version=version+1 WHERE id=$1',first.id),/SHIPPING_HISTORY_IMMUTABLE|SHIPPING_CHANGED/);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "OrderShipment" SET "transportReference"=$1 WHERE id=$2','OTHER',first.id),/SHIPPING_HISTORY_IMMUTABLE/);
+  await assert.rejects(setOrderShipmentFinal(db,s.org,s.actor.id,s.order.id,first.id,{...change,clientKey:randomUUID(),isFinal:true}),/SHIPPING_CHANGED/);
+  const second=await createOrderShipment(db,s.org,s.actor.id,s.order.id,request(s.item,1,{isFinal:true}));
+  await assert.rejects(setOrderShipmentFinal(db,s.org,s.actor.id,s.order.id,first.id,{clientKey:randomUUID(),version:released.version,isFinal:true}),/SHIPPING_ALREADY_FINAL/);
+  await assert.rejects(setOrderShipmentFinal(db,s.org+999,s.actor.id,s.order.id,first.id,change),/SHIPPING_ACCESS_DENIED/);
+  await setOrderShipmentFinal(db,s.org,s.actor.id,s.order.id,second.id,{clientKey:randomUUID(),version:second.version,isFinal:false});
+  const restored=await setOrderShipmentFinal(db,s.org,s.actor.id,s.order.id,first.id,{clientKey:randomUUID(),version:released.version,isFinal:true});assert.equal(restored.isFinal,true);
+  await f.pg.exec((await import('node:fs')).readFileSync('backend/prisma/migrations/20261215020000_order_shipment_controls/migration.sql','utf8'));
+  assert.equal((await shippingDetail(db,s.org,s.actor.id,s.order.id)).totals.shipped,9);
+ }finally{await f.close();}
+});
+
 test('shipment targets preserve history, reject new writes in API and DB, and restore independently of invoicing',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seed(db),{org,admin,actor,order,item}=s;

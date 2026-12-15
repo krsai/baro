@@ -7,7 +7,7 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 import {combineInvoiceSources,calculateInvoiceDraft,applyOrderBillingPercentages} from '../frontend/src/utils/invoiceDraft.mjs';
 import {buildIssuedInvoicePrintHtml} from '../frontend/src/utils/issuedInvoicePrint.mjs';
 const require=createRequire(import.meta.url);
-const {createOrderShipment,cancelOrderShipment,shippingDetail}=require('../backend/dist/services/orderShipments');
+const {createOrderShipment,cancelOrderShipment,shippingDetail,setOrderShipmentFinal}=require('../backend/dist/services/orderShipments');
 const {orderShipmentBasis,invoiceSourceWithShipments}=require('../backend/dist/services/orderShipmentSettlement');
 const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
 const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore');
@@ -82,6 +82,10 @@ test('50 + 50 installments settle excess and shortage once through common approv
     await assert.rejects(voidInvoiceCredit(db,org,String(actor),credits[0].id,'Wrong'),/INVOICE_FINAL_SETTLEMENT_IMMUTABLE/);
     await assert.rejects(db.invoiceCredit.update({where:{id:credits[0].id},data:{voidedAt:new Date()}}),/INVOICE_FINAL_SETTLEMENT_IMMUTABLE/);
    }
+   const released=await setOrderShipmentFinal(db,org,actor,order.id,shipment.id,{clientKey:randomUUID(),version:shipment.version,isFinal:false});
+   assert.equal((await shippingDetail(db,org,actor,order.id)).finalShipment,null);
+   assert.deepEqual((await db.invoice.findUnique({where:{id:final.id}})).snapshot,final.snapshot,'reopening shipment status must not rewrite financial documents');
+   await setOrderShipmentFinal(db,org,actor,order.id,shipment.id,{clientKey:randomUUID(),version:released.version,isFinal:true});
    const invoices=await db.invoice.findMany({where:{id:{in:[first.id,second.id]}},include:{credits:true,payments:true}});
    assert.equal(invoices.reduce((n,row)=>n+Number(invoiceFamilyBalance(invoices,row.id).debtAmount),0),Math.min(quantity*10,10000));
    await assert.rejects(cancelOrderShipment(db,org,actor,order.id,shipment.id,{version:shipment.version,reason:'Wrong'}),/SHIPPING_FINAL_INVOICE_LINKED/);
