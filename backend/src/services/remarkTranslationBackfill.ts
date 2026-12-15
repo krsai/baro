@@ -1,5 +1,5 @@
 // Read saved sources and enqueue missing translations only. Never resave documents.
-export async function backfillRemarkTranslations(db:any,orgId:number,features:string[]){
+export async function backfillRemarkTranslations(db:any,orgId:number,features:string[],retryFailed=false){
  const targets=[
   {feature:'OUTSOURCING_RECORD',table:'LocalAiRemark',column:'expenseRequestId',query:`SELECT id,"orgId",remark AS source FROM "ExpenseRequest" WHERE "orgId"=$1 AND "deletedAt" IS NULL`},
   {feature:'INVOICE',table:'LocalAiRemark',column:'invoiceId',query:`SELECT i.id,i."sellerOrgId" AS "orgId",s.source FROM "Invoice" i CROSS JOIN LATERAL baro_financial_remark_texts(i.snapshot) s(source) WHERE i."sellerOrgId"=$1 AND i."deletedAt" IS NULL`},
@@ -10,7 +10,7 @@ export async function backfillRemarkTranslations(db:any,orgId:number,features:st
  ];
  let queued=0;
  for(const target of targets.filter(row=>features.includes(row.feature))){
-  queued+=await db.$executeRawUnsafe(`INSERT INTO "${target.table}"("orgId","${target.column}","sourceText","sourceHash") SELECT DISTINCT "orgId",id,source,md5(source) FROM (${target.query}) saved WHERE length(btrim(source))>0 AND length(source)<=5000 ON CONFLICT DO NOTHING`,orgId);
+  queued+=await db.$executeRawUnsafe(`INSERT INTO "${target.table}"("orgId","${target.column}","sourceText","sourceHash") SELECT DISTINCT "orgId",id,source,md5(source) FROM (${target.query}) saved WHERE length(btrim(source))>0 AND length(source)<=5000 ON CONFLICT ("${target.column}","sourceHash") DO ${retryFailed?`UPDATE SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL,"completedAt"=NULL WHERE "${target.table}".status='FAILED'`:'NOTHING'}`,orgId);
  }
  return queued;
 }

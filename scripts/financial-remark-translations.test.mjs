@@ -85,6 +85,10 @@ test('all saved financial remarks queue offline, retain source scope and reject 
   assert.equal(await backfillRemarkTranslations(db,1,[]),0);
   assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),1);
   assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),0,'repeat repairs do not duplicate or reset translations');
+  await pg.exec(`UPDATE "LocalAiRemark" SET status='FAILED',attempts=5,"errorCode"='TRANSLATION_FAILED' WHERE "expenseRequestId"=7`);
+  assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),0);
+  assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD'],true),1);
+  assert.equal((await pg.query('SELECT status FROM "LocalAiRemark" WHERE "expenseRequestId"=7')).rows[0].status,'PENDING');
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "expenseRequestId"=8')).rows.length,0);
   assert.deepEqual((await pg.query('SELECT * FROM "ExpenseRequest" ORDER BY id')).rows,sourceBefore);
   for(const previous of translationsBefore)assert.deepEqual((await pg.query('SELECT * FROM "LocalAiRemark" WHERE id=$1',[previous.id])).rows[0],previous);

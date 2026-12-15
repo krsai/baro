@@ -135,7 +135,7 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   for(const company of companies){
    const features:string[]=[];
    for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','FREIGHT'])try{await remarkCompanyAccess(db,gates,company.id,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
-   if(features.length)queued+=await db.$transaction((tx:any)=>backfillRemarkTranslations(tx,company.id,features),{timeout:60000});
+   if(features.length)queued+=await db.$transaction((tx:any)=>backfillRemarkTranslations(tx,company.id,features,req.body?.retryFailed===true),{timeout:60000});
   }
   const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark") q GROUP BY status`);
   res.setHeader('Cache-Control','no-store');res.json({queued,counts});
