@@ -1,4 +1,6 @@
 import React from 'react';
+import ShippingTradeDirection from './ShippingTradeDirection';
+import {shippingTradeDirectionText} from '../utils/shippingTradeDirection.mjs';
 import {IconButton,MenuItem,Paper,Stack,Table,TableCell,TableContainer,TableHead,TableRow,TableSortLabel,TextField,Tooltip,Typography} from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AppPageContainer from './AppPageContainer';
@@ -30,7 +32,7 @@ export default function ShippingListPage({languageCode,list,title,titleActions,c
  </AppPageContainer>;
 }
 
-function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirection,onSortMode,search,source,status,onQuery,onReset,loading,busy,error,onRetry,onOpen,onPreview,onRemove,canDelete,name,customerView=false}){
+function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirection,onSortMode,search,source,status,onQuery,onReset,loading,busy,error,onRetry,onOpen,onPreview,onRemove,canDelete,name,companyCountry,customerView=false}){
  const t={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en)},w=freightWorkflowText[languageCode]||freightWorkflowText.en,op=shippingOperationText[languageCode]||shippingOperationText.en;
  const columns=Object.keys(widths),hasDetails=typeof onPreview==='function';
  return <>
@@ -41,11 +43,11 @@ function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirectio
   <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}><TableContainer>
    <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:960}}>
     <TableHead><TableRow>{columns.map(key=><TableActionsHeader key={key} languageCode={languageCode} when={key==='actions'} sx={{width:widths[key]}} sortDirection={key==='mode'&&sort==='mode'?sortDirection:false}>
-     {key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<TableSortLabel active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel>:t[key]}
+     {key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<Stack alignItems="flex-start"><TableSortLabel active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel><Typography variant="caption">{(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}</Typography></Stack>:t[key]}
     </TableActionsHeader>)}</TableRow></TableHead>
     <RecordInteractionScope>{rows.map(row=><RecordRow key={row.id} recordKey={row.id} hover openPresentation={hasDetails?'page':'modal'} openLabel={hasDetails?op.viewWaybill:op.viewSr} data-shipping-row={row.id} data-cancelled={row.status==='CANCELLED'||row.receiptStatus==='CANCELLED'} disabled={loading||busy} onOpen={()=>onOpen(row.id)}>
      <TableCell><Stack spacing={.5} alignItems="flex-start"><StatusLabel label={t[shippingState(row)]} tone={shippingStatusTone(shippingState(row))}/>{row.scopeChanged&&<Typography variant="caption" color="primary.main">{op.scopeUpdated}</Typography>}</Stack></TableCell>
-     <TableCell sx={{whiteSpace:'nowrap'}}>{shippingRequestDate(row)}</TableCell><TableCell><RecordText>{row.number}</RecordText></TableCell><TableCell sx={{whiteSpace:'nowrap'}}>{shippingModeLabel(row,languageCode)}</TableCell>
+     <TableCell sx={{whiteSpace:'nowrap'}}>{shippingRequestDate(row)}</TableCell><TableCell><RecordText>{row.number}</RecordText></TableCell><TableCell sx={{whiteSpace:'nowrap'}}><Stack alignItems="flex-start"><span>{shippingModeLabel(row,languageCode)}</span><ShippingTradeDirection job={row} companyCountry={companyCountry} languageCode={languageCode} caption/></Stack></TableCell>
      <TableCell><span data-truncate-text title={shippingListCargo(row,languageCode)}>{shippingListCargo(row,languageCode)}</span></TableCell>
      <TableCell><span data-truncate-text title={customerView?row.company:name(row.data?.customer)}>{customerView?row.company:name(row.data?.customer)}</span>{row.data?.generalCustomer&&<Typography variant="caption" component="span" data-truncate-text title={[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}>{[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}</Typography>}</TableCell>
      {['origin','destination'].map(key=><TableCell key={key}><span data-truncate-text title={row.data?.[key]||''}>{shippingEndpointLabel(row,key)}</span></TableCell>)}

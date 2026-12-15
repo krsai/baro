@@ -1,7 +1,7 @@
+import ShippingTradeDirection from './ShippingTradeDirection';
 import {explainUserNotice} from '../utils/userNotice';
 import {shippingPartnerText} from '../constants/shippingPartners';
 import ShippingStagePartnerField from './ShippingStagePartnerField';
-import {jobText as freightJobText} from '../constants/freightJobs';
 import {incotermsForMode} from '../utils/shippingIncoterms.mjs';
 import {freightText} from '../constants/freight';
 import useUnitCodes from '../hooks/useUnitCodes';
@@ -65,7 +65,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
   catch (noticeFailure){if(live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{if(live.current)setReloading(false);}
  };
  const forwarderName=forwarder?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||forwarder?.name||'';
- const f=freightText[languageCode]||freightText.en,j=freightJobText[languageCode]||freightJobText.en;
+ const f=freightText[languageCode]||freightText.en;
  const source=shippingWorkData(job.data),routeSteps=workRouteSteps({...job,data:{...job.data,workScope:value.workScope,routeLocations:value.routeLocations,routeLocationDetails:value.routeLocationDetails,origin:value.origin,destination:value.destination}});
  const detail=(label,text)=><Box sx={{minWidth:0}}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{text||'—'}</Typography></Box>;
  const field=(key,label,multiline=false,minRows=3)=><TextField fullWidth size="small" key={key} name={key==='voyage'?'voyageNumber':key} label={label} value={value[key]??''} disabled={blocked} multiline={multiline} minRows={multiline?minRows:undefined} required={['shipper','consignee','origin','destination'].includes(key)} slotProps={{htmlInput:{'aria-label':label,'data-text-case':key==='incoterms'?'preserve':undefined,maxLength:['cargo','remark'].includes(key)?4000:['shipper','consignee','notify','marks'].includes(key)?2000:['origin','destination','placeOfReceipt','placeOfDelivery'].includes(key)?1000:200}}} onChange={ev=>patch(key,ev.target.value)}/>;
@@ -126,7 +126,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
    <Stack spacing={2} data-shipping-work-side>
     <EntityDetailSection title={t.overview} actions={onViewRequest&&<Button type="button" size="small" disabled={busy||saving||uncertain} onClick={onViewRequest}>{t.viewSr}</Button>}><Box data-shipping-request-summary sx={grid}>
      {detail(e.shipmentType,source.shipmentType?(e[source.shipmentType]||source.shipmentType):e[job.mode])}
-     {detail(f.direction,j[source.jobType||source.direction]||source.jobType||source.direction)}
+     {detail(f.direction,<ShippingTradeDirection job={{...job,data:{...job.data,workDetails:value}}} companyCountry={forwarder?.country} languageCode={languageCode}/>)}
      {detail(f.service,f[job.service]||job.service)}
      {source.dangerousGoods&&detail(e.dangerousGoods,source.dangerousGoodsDetails||source.unNumber||'DG')}
      {source.outOfGauge&&detail(x.oog,source.oogDetails||'OOG')}
