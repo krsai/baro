@@ -191,6 +191,7 @@ import { registerTransactionSettingRoutes } from './services/transactionSettingR
 import { getCustomerUsage, deleteUnusedCustomer, deleteUnusedBusinessPartner, getBusinessPartnerUsage } from './services/businessPartnerDeletion';
 import { REQUEST_INCLUDE } from './services/transactionRequest';
 import {expensePaymentScheduleStatus} from './services/expensePaymentSchedule';
+import {registerBulkExpenseRequests} from './services/expenseBulk';
 import { EXPENSE_REQUEST_INCLUDE, registerExpenseRequest, expenseRequestTotals } from './services/expenseRequest';
 import {attachExpenseOrigins} from './services/financialDocumentOrigin';
 import {attachExpenseApprovalStates} from './services/bankEvidence';
@@ -19828,6 +19829,14 @@ app.get('/expense-requests', async (req, res) => {
   const approvedRows=await attachExpenseApprovalStates(prisma,orgId,rows);
   const deletableRows=await attachExpenseOrigins(prisma,orgId,await attachExpenseDeletionAvailability(prisma,orgId,approvedRows,access.employee));
   return res.json(await Promise.all(deletableRows.map(async row => ({ ...row,...(row.paymentSchedule?.length?{paymentSchedule:await expensePaymentScheduleStatus(prisma,orgId,row.id)}:{}),partner:row.partner||employeePayee(row.payeeEmployee), ...expenseRequestTotals(row.items) }))));
+});
+app.post('/expense-requests/bulk',async(req,res)=>{
+ const access=await requireOrgRole(req,res,{allowedRoles:ORG_MANAGEMENT_ROLES});if(!access)return;
+ const actorId=getCurrentRequestActorEmployeeId();if(!actorId)return res.status(403).json({error:'ACTIVE_EMPLOYEE_REQUIRED'});
+ const result=await retryEditTransaction(prisma,tx=>registerBulkExpenseRequests(tx,access.organization.id,actorId,req.body,appendWorkLogQuantityRemark),60000);
+ const assignmentPlanIds=[...new Set(result.documents.flatMap((document:any)=>document.items.flatMap((item:any)=>item.outsourcedWorkRecord?[item.outsourcedWorkRecord.assignmentPlanId]:[])))] as number[];
+ if(assignmentPlanIds.length)await trySyncAssignmentPlanSideEffectsAfterWorkLogMutation({orgId:access.organization.id,assignmentPlanIds,mode:'create'});
+ return res.status(201).json(result);
 });
 app.post('/expense-requests', async (req, res) => {
   const access = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES });

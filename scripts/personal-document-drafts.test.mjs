@@ -69,6 +69,9 @@ test('private drafts isolate owners, preserve incomplete input, reject stale edi
   assert.equal((await call('delete',{payload:removal})).revision,3);assert.equal((await call('delete',{payload:removal})).revision,3);
   assert.deepEqual((await list()).rows,[]);await assert.rejects(call('get'),/DRAFT_NOT_FOUND/);
   await assert.rejects(call('put',{payload:{...body,mutationId:randomUUID()}}),/DRAFT_REVISION_CONFLICT/);
+  const batchDraft=randomUUID(),batchContent={bulkMode:true,bulkPayeeIds:['EMP:31','EMP:32'],bulkApprovalSelections:{first:{seniorEmployeeId:20}},items:[{key:'first',payeeKey:'EMP:31',transactionCodeId:7,quantity:'1',unitPrice:'100'},{key:'second',payeeKey:'EMP:32',transactionCodeId:7,quantity:'1',unitPrice:''}],remark:'Payroll draft',evidenceFiles:[{pendingFile:{name:'payroll.pdf',data:'original file bytes'}}]};
+  await call('put',{kind:'EXPENSE',draft:batchDraft,payload:{revision:0,mutationId:randomUUID(),scope:'',content:batchContent}});
+  assert.deepEqual((await call('get',{kind:'EXPENSE',draft:batchDraft})).content,batchContent,'private restore preserves batch payees, row amounts, approval selections and original files');
   gates.allowed=false;await assert.rejects(list(),/DENIED/);
  }finally{await pg.close();}
 });

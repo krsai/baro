@@ -1,3 +1,5 @@
+import {expenseBulkText} from '../frontend/src/constants/expenseBulk.js';
+const bulkOnly=process.argv.includes('--bulk-only');
 import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import {documentEvidenceText} from '../frontend/src/utils/documentEvidence.mjs';
 const evidenceOnly=process.argv.includes('--evidence-only');
@@ -27,12 +29,12 @@ const fixture=path.resolve('frontend/expense-editor-acceptance.html');assert.ok(
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"></head><body><div id="root"></div><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter,Routes,Route,useNavigate,useOutlet} from 'react-router-dom';import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';import Entry from '/src/pages/App/TransactionRequestEntry.jsx';
 function RetainedWorkspace(){const outlet=useOutlet();const cached=React.useRef(outlet);const navigate=useNavigate();window.changeWorkspace=path=>{window.expenseBackground=path==='/dashboard';navigate(path);};return cached.current;}
-createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['/outsourcing-record/edit/legacy/78']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Routes,null,React.createElement(Route,{path:'/',element:React.createElement(RetainedWorkspace)},React.createElement(Route,{path:'/outsourcing-record/edit/:sourceKind/:sourceId',element:React.createElement(Entry)}),React.createElement(Route,{path:'/dashboard',element:React.createElement('div',null,'Dashboard')}))))));</script></body></html>`);
+createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:[location.search.includes('bulk')?'/outsourcing-record/new':'/outsourcing-record/edit/legacy/78']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Routes,null,React.createElement(Route,{path:'/',element:React.createElement(RetainedWorkspace)},React.createElement(Route,{path:'/outsourcing-record/new',element:React.createElement(Entry)}),React.createElement(Route,{path:'/outsourcing-record/edit/:sourceKind/:sourceId',element:React.createElement(Entry)}),React.createElement(Route,{path:'/dashboard',element:React.createElement('div',null,'Dashboard')}))))));</script></body></html>`);
 const port=43209,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try {
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/expense-editor-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({executablePath,headless:true});
-  for(const mode of (evidenceOnly?['SAVED']:layoutOnly?['GENERAL']:lookupOnly?['GENERAL','PROCESS']:((scheduleOnly?['SAVED']:process.env.EXPENSE_EDITOR_MODES?.split(','))||['GENERAL','PROCESS','SAVED','BACKGROUND','BANKLESS'])))for(const lang of mode==='BACKGROUND'?['ko']:['ko','en','vi'])for(const locked of layoutOnly||['SAVED','BACKGROUND','BANKLESS'].includes(mode)?[false]:[false,true]) {
+  for(const mode of (bulkOnly?['BULK']:evidenceOnly?['SAVED']:layoutOnly?['GENERAL']:lookupOnly?['GENERAL','PROCESS']:((scheduleOnly?['SAVED']:process.env.EXPENSE_EDITOR_MODES?.split(','))||['GENERAL','PROCESS','SAVED','BACKGROUND','BANKLESS'])))for(const lang of mode==='BACKGROUND'?['ko']:['ko','en','vi'])for(const locked of bulkOnly||layoutOnly||['SAVED','BACKGROUND','BANKLESS'].includes(mode)?[false]:[false,true]) {
     console.log('Checking expense editor',mode,lang,locked);
     const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[],requests=[],attempts=[];let submitted,releaseSave,registeredBanks=[];const saveGate=new Promise(resolve=>{releaseSave=resolve;});
     let releaseDocument,releaseCatalog,settingsReads=0;
@@ -46,10 +48,11 @@ try {
     await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:(path,options)=>{document.documentElement.dataset.saved="true";window.expenseNavigations=(window.expenseNavigations||[]).concat([{path,options}]);},markTabChanged:()=>{},clearTabChanged:()=>{},showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
     await page.route('**/src/context/RequestScopeContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useRequestScopeContext=()=>({active:!window.expenseBackground,scopeId:"/outsourcing-record/edit/legacy/78"});'}));
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
-    const service={isActive:true,entryMode:['SAVED','BACKGROUND'].includes(mode)?'GENERAL':mode,requiredFields:[],orderInput:mode==='PROCESS'?'REQUIRED':'HIDDEN',styleInput:mode==='PROCESS'?'REQUIRED':'HIDDEN',processInput:mode==='PROCESS'?'REQUIRED':'HIDDEN',expenseTypeId:1,serviceTypeId:4};
+    const service={isActive:true,entryMode:['BULK','SAVED','BACKGROUND'].includes(mode)?'GENERAL':mode,requiredFields:[],orderInput:mode==='PROCESS'?'REQUIRED':'HIDDEN',styleInput:mode==='PROCESS'?'REQUIRED':'HIDDEN',processInput:mode==='PROCESS'?'REQUIRED':'HIDDEN',expenseTypeId:1,serviceTypeId:4};
     const mocks={'expense-units':[{id:1,code:'PCS',nameKo:'개',nameEn:'Piece',nameVi:'Cái',isActive:true}], 'business-partners':[{id:11,partyKind:'CORPORATE',code:'VEND',businessNumber:'TAX-11',country:'VN',canEditProfile:true,localClassification:{revision:2,roleIds:[3],industryIds:[4]},name:'Selected vendor',type:'PROCESS_OUTSOURCING',contactName:'Accounts desk',contactPhone:'0901234567',isActive:true,partnerExpenseTypeId:1,serviceTypes:[{id:44,systemDefaultId:4,nameKo:'\uB2E8\uCD94\uAD6C\uBA4D',nameEn:'Buttonhole',nameVi:'Th\u00f9a khuy'}]}],
       'transaction-codes':[{id:7,code:'BTHE',nameKo:'Buttonhole',nameEn:'Buttonhole',nameVi:'Buttonhole',isActive:true,vatEnabled:false,serviceTypeId:4,base:service}],
       'orders':[{id:'public-30',dbId:30,ownerOrgId:1,orderNumber:'L17-1'}], 'app-settings':{defaultVatRate:'10'} };
+    if(bulkOnly)mocks['business-partners'].push({id:'EMP:31',employeeId:31,code:'BARO31',name:'Employee Two',type:'EMPLOYEE',isActive:true});
     await page.route('**/expense-payees?*',r=>r.fulfill({headers,json:mocks['business-partners']}));
     const role={id:3,code:'PROCESS_OUTSOURCING',nameEn:'Production outsourcing'},industry={id:4,code:'BUTTONHOLE',nameEn:'Buttonhole',partnerRoleId:3,partnerRole:role};
     await page.route('**/partner-editor/entity/11?*',r=>r.fulfill({headers,json:{...mocks['business-partners'][0],sourceKind:'BUSINESS',localClassification:{revision:2,roleIds:[3],industryIds:[4],industries:[industry]}}}));
@@ -83,7 +86,32 @@ try {
     await page.route('**/change-approval-requests?*',async r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});const envelope=r.request().postDataJSON();assert.equal(envelope.menu,'EXPENSE');assert.equal(envelope.operation,'UPDATE');submitted=envelope.payload;attempts.push(submitted);if(mode==='SAVED')return r.fulfill({headers,status:409,json:{error:'EXPENSE_REQUEST_CHANGED'}});if(mode==='BACKGROUND')await saveGate;if(mode==='PROCESS'&&lang==='ko'&&attempts.length===1)return r.fulfill({headers,status:500,json:{error:'internal server error'}});return r.fulfill({headers,json:{id:'expense-change',status:'APPROVED',result:{requestId:1}}});});
     await page.route('**/expense-requests/18/approval?*',r=>r.fulfill({headers,json:{version:3,exempt:true,exemptionReason:'SAVED_POLICY',steps:[]}}));
     await page.route('**/expense-approval-preview?*',r=>{const selection=r.request().postDataJSON()?.selection||{};return r.fulfill({headers,json:{complete:selection.seniorEmployeeId===21,ids:selection.seniorEmployeeId?[21]:[],drafter:{id:20,name:mode==='SAVED'?'Original author':'Current editor'},stages:[{key:'senior',employeeId:selection.seniorEmployeeId||null,name:selection.seniorEmployeeId?'First approver':null,candidates:[{id:21,name:'First approver'},{id:22,name:'Second approver'}]}],policy:{totals:[{currency:'VND',amount:'510000'}]}}});});
-    await page.goto(`http://127.0.0.1:${port}/expense-editor-acceptance.html`,{timeout:90000});
+    if(bulkOnly){
+      await page.route('**/expense-payees/employees/31/bank-accounts?*',r=>r.fulfill({headers,json:{accounts:[{id:'employee-bank',currencyCode:'VND'}]}}));
+      await page.route('**/evidence-attachments/status?*',r=>r.fulfill({headers,json:{configured:true,maxBytes:5242880}}));
+      await page.route('**/evidence-attachments?*',r=>r.fulfill({headers,json:{path:'/nas-evidence/12345678-1234-1234-1234-123456789012/payroll.pdf',reference:''}}));
+      await page.route('**/personal-document-drafts?*',r=>r.fulfill({headers,json:{rows:[]}}));
+      await page.route('**/expense-requests/bulk?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});submitted=r.request().postDataJSON();attempts.push(submitted);if(attempts.length===1)return r.fulfill({headers,status:503,json:{error:'internal server error'}});return r.fulfill({headers,json:{documents:[{id:1},{id:2}]}});});
+    }
+    await page.goto(`http://127.0.0.1:${port}/expense-editor-acceptance.html${bulkOnly?'?bulk':''}`,{timeout:90000});
+    if(bulkOnly){
+      const h=expenseHeaderActions[lang],b=expenseBulkText[lang],l=EXPENSE_REQUEST_TEXT[lang];
+      await page.getByRole('button',{name:h.choosePayee,exact:true}).click();const picker=page.getByRole('dialog');await picker.getByRole('switch',{name:b.multiple}).check();
+      await picker.getByRole('row').filter({hasText:'Selected vendor'}).getByRole('checkbox').check();await picker.getByRole('row').filter({hasText:'Employee Two'}).getByRole('checkbox').check();
+      await picker.locator('.MuiDialogActions-root button').last().click();await picker.waitFor({state:'hidden'});
+      const rows=page.getByTestId('expense-line');assert.equal(await rows.count(),2);await rows.first().getByRole('textbox').first().fill('BTHE');await rows.first().getByRole('textbox').first().press('Tab');
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid="expense-line"]')).every(row=>row.querySelector('input')?.value==='BTHE'));
+      assert.equal(await rows.nth(1).locator('input').first().isDisabled(),true);
+      await rows.first().getByRole('combobox',{name:l.unit,exact:false}).click();await page.getByRole('option').last().click();
+      await rows.first().getByRole('textbox',{name:l.price,exact:false}).fill('100');await rows.nth(1).getByRole('textbox',{name:l.price,exact:false}).fill('200');
+      await page.locator('[data-entry-field="schedule"]').getByRole('button').click();await page.getByRole('gridcell',{name:'20',exact:true}).click();await page.locator('[data-testid="expense-summary"] textarea').first().fill('Payroll November');
+      await page.locator('[data-evidence-input-action]').first().click();const fileChooser=page.waitForEvent('filechooser');await page.getByRole('menuitem').last().click();await (await fileChooser).setFiles({name:'payroll.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test payroll evidence')});await page.locator('[data-evidence-popover] button.MuiButton-contained').click();
+
+      for(const width of [390,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
+      await page.locator('button.MuiButton-contained').first().click({timeout:10000}).catch(async e=>{console.error((await page.locator('body').innerText()).slice(-4000));throw e;});
+      for(let i=0;i<2;i++){const approval=page.getByRole('dialog');await approval.locator('#expense-approval-title').waitFor();await approval.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();await approval.getByRole('button',{name:h.confirmSave,exact:true}).click();}
+      await page.getByRole('button',{name:EXPENSE_REQUEST_TEXT[lang].retry,exact:true}).waitFor();await page.locator('button[data-page-primary]').first().click();await page.waitForFunction(()=>Boolean(document.documentElement.dataset.saved));assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);assert.equal(submitted.entries.length,2);assert.deepEqual(submitted.entries.map(row=>row.item.unitPrice),['100','200']);assert.equal(submitted.entries[1].payeeEmployeeId,31);assert.ok(submitted.entries.every(row=>row.item.transactionCodeId===7));assert.equal(submitted.items,undefined);assert.deepEqual(errors,[]);await page.close();continue;
+    }
     if(mode==='SAVED'){
       const strip=page.getByTestId('expense-approval-stages');await strip.waitFor();
       assert.equal(await strip.locator('[data-approval-state]').count(),0,'No guessed author or self-approval before document response');
@@ -149,7 +177,7 @@ try {
       await code.fill('BTHE');await code.press('Tab');assert.equal(await picker.count(),0);assert.equal(await code.inputValue(),'BTHE');assert.equal(await page.getByLabel(l.description,{exact:false}).inputValue(),expenseCodeDescription(mocks['transaction-codes'][0],lang));await code.press('F2');await picker.waitFor();await picker.getByRole('row').filter({hasText:'BTHE'}).dblclick();await picker.waitFor({state:'hidden'});assert.equal(submitted,undefined);assert.deepEqual(errors,[]);console.log('PASS expense shared keyboard '+mode+' '+lang);await page.close();continue;
     }
 
-    await page.getByLabel('REMARK',{exact:false}).waitFor();
+    await page.getByLabel(/remark/i).waitFor();
     assert.equal(await page.getByTestId('expense-author-context').count(),0);
     const h=expenseHeaderActions[lang];
     assert.equal(await page.getByLabel(documentNumberText[lang].expense,{exact:true}).count(),1);
@@ -225,7 +253,7 @@ try {
       assert.deepEqual(errors,[]);await page.close();continue;
     }
     if(locked&&lookupOnly){assert.equal(await page.getByTestId('expense-line').getByRole('textbox',{name:new RegExp(l.code,'i')}).isDisabled(),true);assert.deepEqual(errors,[]);await page.close();continue;}
-    if(locked){assert.equal(await page.getByLabel('REMARK',{exact:false}).isDisabled(),true);assert.equal(await page.getByTestId('expense-line').getByLabel(l.price,{exact:false}).isDisabled(),true);}
+    if(locked){assert.equal(await page.getByLabel(/remark/i).isDisabled(),true);assert.equal(await page.getByTestId('expense-line').getByLabel(l.price,{exact:false}).isDisabled(),true);}
     else {
       const code=page.getByTestId('expense-line').getByRole('textbox',{name:new RegExp(l.code,'i')});
       await code.fill('BT');
@@ -255,7 +283,7 @@ try {
       assert.equal(await page.locator('.MuiAlert-standardWarning').count(),0,'Shared source FK must not produce an industry warning');
       const save=page.locator('button.MuiButton-contained').first();
       if(mode==='PROCESS'){
-        assert.equal(await page.getByLabel('REMARK',{exact:false}).inputValue(),'');await page.getByLabel('REMARK',{exact:false}).fill('Process Work Explanation');
+        assert.equal(await page.getByLabel(/remark/i).inputValue(),'');await page.getByLabel(/remark/i).fill('Process Work Explanation');
         assert.equal(await page.getByTestId('expense-line').first().getByLabel(l.price,{exact:false}).isDisabled(),true);
         await page.waitForFunction(()=>!document.querySelector('button.MuiButton-contained')?.disabled);
         if(lang==='ko'){
@@ -268,7 +296,7 @@ try {
 
         }
       }else{
-        await page.getByLabel('REMARK',{exact:false}).fill('Updated Request');
+        await page.getByLabel(/remark/i).fill('Updated Request');
         await page.getByLabel(l.price,{exact:false}).fill('5000');assert.equal(await page.getByLabel(l.price,{exact:false}).inputValue(),'5,000');
       }
       for(const reference of await page.getByRole('textbox',{name:({ko:'증빙·운송장 번호',en:'Document / tracking number',vi:'Số chứng từ / vận đơn'})[lang],exact:false}).all())if(!await reference.inputValue())await reference.fill('REF-002');

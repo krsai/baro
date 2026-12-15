@@ -1,3 +1,8 @@
+import {usePageDialogs} from '../../components/PageDialogProvider';
+import BulkExpenseApprovals from '../../components/BulkExpenseApprovals';
+import SearchableSelect from '../../components/SearchableSelect';
+import {expenseBulkText} from '../../constants/expenseBulk';
+import {bulkPayeeLines,bulkExpenseEntries} from '../../utils/expenseBulk.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
 import AccountingReviewNotes from '../../components/AccountingReviewNotes';
 import PersonalDocumentDrafts from '../../components/PersonalDocumentDrafts';
@@ -67,7 +72,7 @@ const FORM_TEXT={ko:{auto:'등록 시 자동 부여',required:'필수 입력 항
 export const REQUEST_FORM_TEXT = EXPENSE_REQUEST_TEXT;
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 const newDocument = () => { const date = today(); return { evidenceFiles:[], originalEvidenceFiles:[], managementNumber:'', scheduledPaymentDate:'', remark: '', approverEmployeeIds: [], approvalSelection:null, requestDate: date, partnerOrgId: '', clientKey: crypto.randomUUID(), items: [newExpenseLine()] }; };
-const documentSnapshot = form => JSON.stringify({evidenceFiles:form.evidenceFiles,managementNumber:form.managementNumber,scheduledPaymentDate:form.scheduledPaymentDate,remark:form.remark,approverEmployeeIds:form.approverEmployeeIds,approvalSelection:form.approvalSelection,requestDate:form.requestDate,partnerOrgId:form.partnerOrgId,payeeEmployeeId:form.payeeEmployeeId,items:form.items.map(expenseLinePayload)});
+const documentSnapshot = form => JSON.stringify({bulkMode:form.bulkMode,bulkPayeeIds:form.bulkPayeeIds,bulkApprovalSelections:form.bulkApprovalSelections,bulkRowPayees:form.items.map(line=>line.payeeKey),evidenceFiles:form.evidenceFiles,managementNumber:form.managementNumber,scheduledPaymentDate:form.scheduledPaymentDate,remark:form.remark,approverEmployeeIds:form.approverEmployeeIds,approvalSelection:form.approvalSelection,requestDate:form.requestDate,partnerOrgId:form.partnerOrgId,payeeEmployeeId:form.payeeEmployeeId,items:form.items.map(expenseLinePayload)});
 
 export default function TransactionRequestEntry() {
   const personalDraft=useRef(null),[personalDraftBusy,setPersonalDraftBusy]=useState(false);
@@ -89,6 +94,9 @@ export default function TransactionRequestEntry() {
   const bankText = ENTITY_TEXT[languageCode] || ENTITY_TEXT.en;
   const isServiceCompany=activeProfile?.orgType==='SERVICE';
   const canReadOrders = !isServiceCompany && canAccessFeature('ORDER', authState);
+  const dialogs=usePageDialogs();
+  const bulkApprovalRef=useRef(null);
+  const bulkText=expenseBulkText[languageCode]||expenseBulkText.en;
   const approvalRef=useRef(null),changeRef=useRef(null),saveLock=useRef(false);
   const [payeeBanks, setPayeeBanks] = useState({ entityId: null, accounts: [], loaded: false });
   const [bankReload,setBankReload] = useState(0);
@@ -137,7 +145,7 @@ export default function TransactionRequestEntry() {
   }, [activeOrgId, reload,editing,editorPath,canReadOrders,shippingChargeId]);
   const update = patch => {if(personalDraftBusy)return;setValidation('');setForm(current => ({ ...current, ...patch }));};
   const changeLine = useCallback((key, patch) => {setValidation('');setForm(current => ({ ...current,
-    items: current.items.map(line => line.key === key ? { ...line, ...patch } : line) }));}, []);
+    items: current.items.map(line => line.key === key || current.bulkMode&&(patch.transactionCodeId!==undefined||patch.unitId!==undefined) ? { ...line, ...patch } : line) }));}, []);
   const lineStatus = useCallback((key, valid) => setStatuses(current => current[key] === valid ? current : { ...current, [key]: valid }), []);
   const reorderLines = ({ source, destination }) => {
     if (disabled || !destination || source.index === destination.index) return;
@@ -155,6 +163,23 @@ export default function TransactionRequestEntry() {
   };
   const totals = useMemo(() => expenseTotalsByCurrency(form.items), [form.items]);
   const partner = data.partners.find(row => row.id === (form.payeeEmployeeId?`EMP:${form.payeeEmployeeId}`:form.partnerOrgId));
+  const bulkPayees=(form.bulkPayeeIds||[]).map(id=>data.partners.find(row=>row.id===id)).filter(Boolean);
+  const [bulkBanks,setBulkBanks]=useState(null);
+  const bulkScope=JSON.stringify([activeOrgId,form.bulkMode,form.bulkPayeeIds]);
+  useEffect(()=>{let alive=true;setBulkBanks(null);if(!form.bulkMode||!bulkPayees.length)return;
+   Promise.all(bulkPayees.map(payee=>requestJSON(payeeAccountPath(payee)+buildQueryString({orgId:activeOrgId}),{skipCache:true}).then(result=>({id:payee.id,accounts:result.accounts||[]})))).then(rows=>{if(alive)setBulkBanks({scope:bulkScope,rows});}).catch(()=>{if(alive)setBulkBanks({scope:bulkScope,rows:[]});});
+   return()=>{alive=false;};
+  },[bulkScope,bankReload]);
+  const bulkValid=form.bulkMode&&bulkPayees.length===form.bulkPayeeIds?.length&&form.items.length===bulkPayees.length&&new Set(form.items.map(line=>line.payeeKey)).size===form.items.length&&form.items.every(line=>bulkPayees.some(payee=>payee.id===line.payeeKey&&payee.isActive!==false))&&new Set(form.items.map(line=>line.transactionCodeId)).size===1;
+  const applyPayees=async(payees,accounts,multiple)=>{
+   const items=multiple?bulkPayeeLines(form,payees,partner):[{...(form.items.find(line=>line.payeeKey===payees[0]?.id)||form.items[0]),payeeKey:undefined}];
+   const removed=form.items.filter(line=>!items.some(next=>next.key===line.key));
+   if(removed.some(line=>line.unitPrice||line.transactionCodeId)&&!await dialogs.confirm(bulkText.discard))return false;
+   if(organizationRef.current!==activeOrgId||!mountedRef.current)return false;
+   const selected=payees[0];update({bulkMode:multiple,bulkPayeeIds:multiple?payees.map(row=>row.id):[],bulkApprovalSelections:{},items,partnerOrgId:selected?.employeeId?null:selected?.id||null,payeeEmployeeId:selected?.employeeId||null});
+   setPayeeBanks({entityId:selected?.id,accounts:accounts[selected?.id]||[],loaded:true});return true;
+  };
+
   useEffect(() => {
     let alive = true;
     setPayeeBanks({entityId:partner?.id,accounts:[],loaded:false});
@@ -162,19 +187,19 @@ export default function TransactionRequestEntry() {
       .then(result=>{if(alive)setPayeeBanks({entityId:partner.id,accounts:result.accounts,loaded:true});})
       .catch(()=>{if(alive)setPayeeBanks({entityId:partner.id,accounts:[],loaded:false,error:true});});
     return ()=>{alive=false;};
-  },[partner?.id,activeOrgId,bankReload]);
+  },[partner?.id,activeOrgId,bankReload,form.bulkMode]);
   const bankAccounts = payeeBanks.entityId === partner?.id ? payeeBanks.accounts : [];
-  const hasPayeeBank = bankAccounts.length>0;
+  const hasPayeeBank = form.bulkMode?bulkBanks?.scope===bulkScope&&bulkBanks.rows.length===bulkPayees.length&&bulkBanks.rows.every(row=>row.accounts.length>0):bankAccounts.length>0;
   const disabled = personalDraftBusy || loading || loadError || saving || Boolean(submission) || Boolean(form.readOnly);
   const remarkValid=Boolean(form.remark?.trim())&&(form.remark||'').length<=500;
   const evidenceOnly=editing&&expenseEvidenceOnlyChange(documentSnapshot(form),initialSnapshot);
   const evidenceValid=validDocumentEvidence(form.evidenceFiles||[],form.originalEvidenceFiles||[],true);
   const valid = evidenceValid && (evidenceOnly || hasPayeeBank && !period.loading && !period.error && (form.paidCorrectionOnly||remarkValid) && partner?.isActive &&
-    form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key]));
+    form.requestDate && (!period.startDate || form.requestDate >= period.startDate) && form.items.every(line => statuses[line.key])&&(!form.bulkMode||bulkValid));
   const money = (value, currency) => formatCurrency(value, { currencyCode: currency, languageCode });
   const close = () => navigateToPath('/outsourcing-record', { label: labels.document, closeTabId: formPath });
   const addLine = sourceKey => {
-    if(disabled)return;
+    if(disabled||form.bulkMode)return;
     if(form.items.length>=50){showNotification(labels.limit,'warning');return;}
     setForm(current=>{if(current.items.length>=50)return current;const index=current.items.findIndex(line=>line.key===sourceKey);return {...current,items:[...current.items.slice(0,index+1),newExpenseLine(),...current.items.slice(index+1)]};});
   };
@@ -196,6 +221,7 @@ export default function TransactionRequestEntry() {
     if(!submission&&!valid){
       setValidationAttempt(value=>value+1);
       const missing=[];
+      if(form.bulkMode&&!bulkValid)missing.push(bulkText.duplicate);
       if(!form.paidCorrectionOnly&&!remarkValid)missing.push(header.remark);
       if(!form.requestDate||period.startDate&&form.requestDate<period.startDate)missing.push(labels.date);
       if(!partner?.isActive)missing.push(labels.payee);
@@ -222,13 +248,15 @@ export default function TransactionRequestEntry() {
     }
     const scheduleLine=!evidenceOnly&&form.items.find(line=>paymentScheduleError(line.paymentSchedule,expenseTotalsByCurrency([line])));
     const scheduleError=scheduleLine?paymentScheduleError(scheduleLine.paymentSchedule,expenseTotalsByCurrency([scheduleLine])):null;
+    if(form.bulkMode&&(!bulkValid||form.evidenceFiles?.some(file=>file.sourceId))){setValidation(form.evidenceFiles?.some(file=>file.sourceId)?bulkText.source:bulkText.duplicate);return;}
     if(scheduleError){setValidation((expensePaymentText[languageCode]||expensePaymentText.en)[scheduleError]);return;}
     setValidation('');
     saveLock.current=true;
     try {
-    const selection=submission?submission.approvalSelection:editing?(form.approvalSelection||{}):await approvalRef.current?.prepare();
+    const selection=submission?(submission.entries?Object.fromEntries(form.items.map((line,index)=>[line.key,submission.entries[index]?.approvalSelection])):submission.approvalSelection):editing?(form.approvalSelection||{}):form.bulkMode?await bulkApprovalRef.current?.prepare():await approvalRef.current?.prepare();
     if(selection==null||organizationRef.current!==activeOrgId||!mountedRef.current)return;
     let body = submission || { ...(!editing&&shippingSource.current?{shippingChargeId:shippingSource.current.id,shippingChargeVersion:shippingSource.current.version}:{}),evidenceFiles:form.evidenceFiles||[], scheduledPaymentDate:form.scheduledPaymentDate||null, remark: form.remark, approverEmployeeIds: form.approverEmployeeIds, approvalSelection:selection, automaticRequestDate:true, partnerOrgId:form.partnerOrgId||null,...(form.payeeEmployeeId?{payeeEmployeeId:form.payeeEmployeeId}:{}), clientKey: form.clientKey, ...(editing ? {revision:form.revision,version:form.version} : {}), items: form.items.map(expenseLinePayload) };
+    if(!submission&&form.bulkMode)body={...body,items:undefined,partnerOrgId:undefined,payeeEmployeeId:undefined,approvalSelection:undefined,entries:bulkExpenseEntries(form.items,bulkPayees,selection)};
     if(!submission&&evidenceOnly)body={evidenceOnly:true,evidenceFiles:body.evidenceFiles,clientKey:body.clientKey,revision:body.revision,version:body.version};
     setSubmission(body); setSaving(true); setError('');
     try {
@@ -237,7 +265,7 @@ export default function TransactionRequestEntry() {
       });
       if(organizationRef.current!==activeOrgId||!mountedRef.current)return;
       body={...body,evidenceFiles};setSubmission(body);
-      if(editing){const request=await changeRef.current.prepare({menu:'EXPENSE',operation:'UPDATE',sourceKind,sourceId,revision:form.revision,version:form.version,payload:body});if(!request){setSubmission(null);return;}}else await requestJSON(`${editorPath}${buildQueryString({orgId:activeOrgId})}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(editing){const request=await changeRef.current.prepare({menu:'EXPENSE',operation:'UPDATE',sourceKind,sourceId,revision:form.revision,version:form.version,payload:body});if(!request){setSubmission(null);return;}}else await requestJSON(`${form.bulkMode?'/expense-requests/bulk':editorPath}${buildQueryString({orgId:activeOrgId})}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       emitWorkspaceDataChanged({ orgId: activeOrgId, topics: ['expense-approvals',WORKSPACE_DATA_TOPICS.ORDERS, WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD], source: 'transaction-request' });
       if (organizationRef.current !== activeOrgId || !mountedRef.current) return;
       await personalDraft.current?.clear().catch(()=>{});
@@ -247,7 +275,9 @@ export default function TransactionRequestEntry() {
       if (organizationRef.current !== activeOrgId || !mountedRef.current) return;
       if ([400,403,404,409,422].includes(failure.status)) {
         setSubmission(null);
-        const code=failure.details?.error || failure.message, line=String(code).match(/^EXPENSE_LINE:(\d+):(.+)$/);
+        const code=failure.details?.error || failure.message;
+        if(String(code).startsWith('BULK_EXPENSE_')){setError(code==='BULK_EXPENSE_INVALID_SOURCE'?bulkText.source:bulkText.duplicate);return;}
+        const line=String(code).match(/^EXPENSE_LINE:(\d+):(.+)$/);
         if(evidenceSplitError(code,languageCode)){setError(explainUserNotice(failure, evidenceSplitError(code,languageCode), languageCode));return;}
         if((line?.[2]||code)==='MATERIAL_ITEM_REQUIRED'){setError(explainUserNotice(failure, (materialItemText[languageCode]||materialItemText.en).required, languageCode));return;}
         if((line?.[2]||code)==='INVALID_MATERIAL_ITEM'){setError(explainUserNotice(failure, (materialItemText[languageCode]||materialItemText.en).changed, languageCode));return;}
@@ -272,7 +302,7 @@ export default function TransactionRequestEntry() {
   };
   return <AppPageContainer keyboardEntry
     title={(editing ? EDIT_TITLES : ENTRY_TITLES)[languageCode] || ENTRY_TITLES.en}
-    titleActions={<PageActions secondary={<>{!editing&&!shippingChargeId&&<PersonalDocumentDrafts key={activeOrgId} controller={personalDraft} orgId={activeOrgId} kind="EXPENSE" summary={{party:partner?.name}} languageCode={languageCode} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)} onBusy={setPersonalDraftBusy} value={form} onSaved={()=>setInitialSnapshot(documentSnapshot(form))} onRestore={value=>{setForm(value);setInitialSnapshot(documentSnapshot(value));}}/>}<Button disabled={saving||personalDraftBusy} onClick={close}>{labels.cancel}</Button></>}
+    titleActions={<PageActions secondary={<>{!editing&&!shippingChargeId&&<PersonalDocumentDrafts key={activeOrgId} controller={personalDraft} orgId={activeOrgId} kind="EXPENSE" summary={{party:form.bulkMode?bulkPayees.map(row=>row.name).join(', '):partner?.name}} languageCode={languageCode} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)} onBusy={setPersonalDraftBusy} value={form} onSaved={()=>setInitialSnapshot(documentSnapshot(form))} onRestore={value=>{setForm(value);setInitialSnapshot(documentSnapshot(value));}}/>}<Button disabled={saving||personalDraftBusy} onClick={close}>{labels.cancel}</Button></>}
       primary={<SaveButton loading={saving} disabled={personalDraftBusy || attachmentBusy || loading || loadError || form.readOnly || !form.evidenceFiles?.length || !submission && valid && editing && !dirty} onClick={save}>
         {submission ? labels.retry : getUiMessage('common.save', 'Save', languageCode)}
       </SaveButton>}/>}
@@ -285,13 +315,13 @@ export default function TransactionRequestEntry() {
       {form.readOnly && <Alert severity="info">{form.bankReconciled?(ledgerEvidenceErrors[languageCode]||ledgerEvidenceErrors.en).EXPENSE_ALREADY_RECONCILED:LOCKED_TEXT[languageCode] || LOCKED_TEXT.en}</Alert>}
       <DocumentEntryCard>
         <DocumentEvidenceFiles documentKey={form.clientKey} deferUpload orgId={activeOrgId} purpose="EXPENSE" onBusyChange={setAttachmentBusy} value={form.evidenceFiles||[]} previous={form.originalEvidenceFiles||[]} onChange={evidenceFiles=>update({evidenceFiles})} disabled={disabled} languageCode={languageCode} managementNumber={form.managementNumber} renderHeader={actions=><DocumentEntryHeader actions={actions} approval={<Stack spacing={1}>
-          <ExpenseApprovalSettings horizontalStages draftDirty={dirty} existingDocument={editing && (documentLoading || Boolean(form.version))} documentLoading={documentLoading} ref={approvalRef} orgId={activeOrgId} languageCode={languageCode} steps={form.approvalSteps} approvalStatus={approvalStatus} drafter={form.version?form.createdByEmployee:null} items={form.items.map(expenseLinePayload)} sourceKind={sourceKind} sourceId={sourceId} value={form.approvalSelection} onChange={approvalSelection=>update({approvalSelection})} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)}/>
+          <>{form.bulkMode?<BulkExpenseApprovals ref={bulkApprovalRef} orgId={activeOrgId} languageCode={languageCode} items={form.items} payees={bulkPayees} selections={form.bulkApprovalSelections} onChange={bulkApprovalSelections=>update({bulkApprovalSelections})} disabled={disabled}/>:<ExpenseApprovalSettings horizontalStages draftDirty={dirty} existingDocument={editing && (documentLoading || Boolean(form.version))} documentLoading={documentLoading} ref={approvalRef} orgId={activeOrgId} languageCode={languageCode} steps={form.approvalSteps} approvalStatus={approvalStatus} drafter={form.version?form.createdByEmployee:null} items={form.items.map(expenseLinePayload)} sourceKind={sourceKind} sourceId={sourceId} value={form.approvalSelection} onChange={approvalSelection=>update({approvalSelection})} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)}/>}</>
           <ExpenseApprovalActions compact requestId={!documentLoading&&form.canonicalSource?.kind==='request'?form.canonicalSource.id:null} version={form.version} orgId={activeOrgId} languageCode={languageCode} drafter={form.createdByEmployee} onState={setApprovalStatus} disabled={loading||loadError||saving||attachmentBusy||Boolean(submission)||dirty} dirty={dirty} onRefresh={()=>setReload(value=>value+1)}/>
         </Stack>}>
           <Stack spacing={1.5}>
           <ReadOnlyField data-entry-field="date" label={labels.date} value={form.requestDate||today()}/>
           <ReadOnlyField data-entry-field="number" label={(documentNumberText[languageCode]||documentNumberText.en).expense} value={form.managementNumber||(!editing?FORM_TEXT[languageCode]?.auto||FORM_TEXT.en.auto:'')}/>
-          <ExpensePayeePicker data-entry-field="payee" orgId={activeOrgId} languageCode={languageCode} options={data.partners} value={partner} disabled={disabled||form.paidCorrectionOnly} lockSelection={form.items.some(line=>line.productionLocked)}
+          <ExpensePayeePicker allowMultiple={!editing&&!shippingChargeId} multiple={Boolean(form.bulkMode)} values={bulkPayees} onSelectMany={applyPayees} data-entry-field="payee" orgId={activeOrgId} languageCode={languageCode} options={data.partners} value={partner} disabled={disabled||form.paidCorrectionOnly} lockSelection={form.items.some(line=>line.productionLocked)}
             onChange={(selected,accounts)=>{update({partnerOrgId:selected?.employeeId?null:selected?.id||null,payeeEmployeeId:selected?.employeeId||null});setPayeeBanks({entityId:selected?.id,accounts,loaded:true});}}
             onSaved={saved=>{if(organizationRef.current===activeOrgId&&mountedRef.current)setData(current=>({...current,partners:current.partners.map(row=>row.id===saved.id?saved:row)}));}}/>
           <LocalizedDateField required data-entry-field="schedule" fullWidth size="small" type="date" label={(cashScheduleText[languageCode]||cashScheduleText.en).payment} value={form.scheduledPaymentDate||''} disabled={disabled||form.paidCorrectionOnly} slotProps={{inputLabel:{shrink:true}}} onChange={event=>update({scheduledPaymentDate:event.target.value})}/>
@@ -301,10 +331,10 @@ export default function TransactionRequestEntry() {
           dragColumnWidths.current = Array.from(tableContainerRef.current?.querySelector('[data-testid="expense-line"]')?.cells || []).map(cell => cell.getBoundingClientRect().width);
         }} onDragEnd={reorderLines}>
           <Droppable droppableId="expense-items" isDropDisabled={disabled||form.paidCorrectionOnly}>{provided => (
-            <TableContainer ref={tableContainerRef}><ExpenseEntryTable labels={labels} languageCode={languageCode} data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps}>
+            <TableContainer ref={tableContainerRef}><ExpenseEntryTable payeeLabel={form.bulkMode?bulkText.payee:undefined} labels={labels} languageCode={languageCode} data-testid="expense-entry-table" data-table-layout="wide" ref={provided.innerRef} {...provided.droppableProps}>
               {form.items.map((line,index) => <Draggable key={line.key} draggableId={line.key} index={index} disableInteractiveElementBlocking isDragDisabled={disabled||form.paidCorrectionOnly}>{(drag,state) => (
                 <TableBody ref={drag.innerRef} {...drag.draggableProps} style={{...drag.draggableProps.style,...(state.isDragging ? {display:'table',tableLayout:'fixed'} : {})}} sx={{ bgcolor:'background.paper', boxShadow:state.isDragging ? 3 : 'none', ...(state.isDragging ? Object.fromEntries(dragColumnWidths.current.map((width,column)=>['& tr:first-of-type > td:nth-of-type('+(column+1)+')',{width}])) : {}) }}>
-                  <ExpenseRequestLine line={line} index={index} {...data} validationAttempt={validationAttempt} dragHandleProps={drag.dragHandleProps} partner={partner} orgId={activeOrgId} labels={labels} languageCode={languageCode} paidCorrectionOnly={form.paidCorrectionOnly} disabled={disabled||form.evidenceCorrectionOnly} onChange={changeLine} onRemove={removeLine} onStatus={lineStatus} onAdd={addLine} onAddProcess={addProcess} canAddProcess={!disabled} />
+                  <ExpenseRequestLine bulk={Boolean(form.bulkMode)} lockCode={form.bulkMode&&index>0} payeeField={form.bulkMode?<SearchableSelect label={bulkText.payee} options={bulkPayees} value={bulkPayees.find(row=>row.id===line.payeeKey)||null} disabled={disabled} getOptionLabel={row=>[row.name,row.code&&' ('+row.code+')'].filter(Boolean).join('')} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={(_,row)=>changeLine(line.key,{payeeKey:row?.id||null})}/>:undefined} line={line} index={index} {...data} validationAttempt={validationAttempt} dragHandleProps={drag.dragHandleProps} partner={partner} orgId={activeOrgId} labels={labels} languageCode={languageCode} paidCorrectionOnly={form.paidCorrectionOnly} disabled={disabled||form.evidenceCorrectionOnly} onChange={changeLine} onRemove={removeLine} onStatus={lineStatus} onAdd={addLine} onAddProcess={addProcess} canAddProcess={!disabled} />
                 </TableBody>
               )}</Draggable>)}
               {provided.placeholder}

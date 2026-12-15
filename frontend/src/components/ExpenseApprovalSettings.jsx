@@ -16,7 +16,7 @@ import {approvalSettingsText} from '../constants/approvalSettings';
 import {expenseHeaderActions} from '../constants/expenseHeaderActions';
 import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 
-export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,steps=[],drafter,items=[],sourceKind,sourceId,value=null,onChange,disabled,approvalStatus,documentLoading=false,draftDirty=false,existingDocument=Boolean(sourceKind&&sourceId)},ref){
+export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,steps=[],drafter,items=[],sourceKind,sourceId,value=null,onChange,disabled,approvalStatus,documentLoading=false,draftDirty=false,documentLabel,existingDocument=Boolean(sourceKind&&sourceId)},ref){
  disabled=disabled||documentLoading;
  const lineText=approvalLineText[languageCode]||approvalLineText.en,ruleText=approvalRuleText[languageCode]||approvalRuleText.en;
  const t=expenseHeaderActions[languageCode]||expenseHeaderActions.en,rules=approvalSettingsText[languageCode]||approvalSettingsText.en;
@@ -61,7 +61,7 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  return <>
   <ApprovalLineSummary cells={cells.map(cell=>({...cell,stateLabel:cell.key==='drafter'?stateLabels[drafterState]:stateLabels[cell.status]}))} languageCode={languageCode} disabled={disabled} onClick={()=>{setError('');setDraft(value||{});setViewOnly(false);setOpen(true);}} label={t.approval} testId="expense-approval-button" stagesTestId="expense-approval-stages"/>
   <Dialog open={open} onClose={close} maxWidth={false} slotProps={{paper:{sx:{width:Math.min(1440,flowCardCount*240+(flowCardCount-1)*24+50),maxWidth:'calc(100% - 32px)',m:2}}}} aria-labelledby="expense-approval-title">
-   <DialogTitle id="expense-approval-title"><Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}><Typography component="span" variant="inherit">{t.approval}</Typography><Typography component="span" variant="body2" data-testid="approval-modal-amount">{preview?.policy?.totals?.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography></Stack></DialogTitle>
+   <DialogTitle id="expense-approval-title"><Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}><Typography component="span" variant="inherit">{t.approval}{documentLabel?' ? '+documentLabel:''}</Typography><Typography component="span" variant="body2" data-testid="approval-modal-amount">{preview?.policy?.totals?.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography></Stack></DialogTitle>
    <DialogContent dividers><Stack spacing={1.5}>
     {busy&&<LinearProgress/>}
     {error&&<Alert severity="warning">{error}</Alert>}
