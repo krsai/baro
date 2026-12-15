@@ -5,7 +5,9 @@ export function materialItemRequirements(base:any){
  return {type:mode(inputs===undefined?base.attributeInputs?.type:inputs.type),color:mode(inputs===undefined?settings.colorInput:inputs.color)};
 }
 export function materialCodeSettings(value:any,inputs?:any){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['enabled','stockFields','colorInput','unitInput','masterInputs'].includes(key))||typeof value.enabled!=='boolean')throw createHttpError(400,'INVALID_INPUT_OPTION');
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['enabled','stockFields','colorInput','unitInput','masterInputs','unitIds'].includes(key))||typeof value.enabled!=='boolean')throw createHttpError(400,'INVALID_INPUT_OPTION');
+ const unitIds=value.unitIds;
+ if(unitIds!==undefined&&(!Array.isArray(unitIds)||!unitIds.length||unitIds.some((id:any)=>!Number.isSafeInteger(id)||id<=0)||new Set(unitIds).size!==unitIds.length))throw createHttpError(400,'MATERIAL_CODE_UNIT_REQUIRED');
  const masterInputs=value.masterInputs;
  if(masterInputs!==undefined&&(!masterInputs||typeof masterInputs!=='object'||Array.isArray(masterInputs)||Object.keys(masterInputs).some(key=>!['owner','customer','type','color','dimensions'].includes(key))||Object.values(masterInputs).some(mode=>!['REQUIRED','HIDDEN'].includes(mode as string))))throw createHttpError(400,'INVALID_INPUT_OPTION');
  const stockFields=value.stockFields??[],colorInput=value.colorInput??'HIDDEN',unitInput=value.unitInput??'REQUIRED';
@@ -14,7 +16,7 @@ export function materialCodeSettings(value:any,inputs?:any){
   if(!stockFields.includes('unit'))throw createHttpError(400,'INVALID_INPUT_OPTION');
   if(masterInputs===undefined&&inputs&&stockFields.some((key:string)=>key==='unit'?false:key==='color'?colorInput==='HIDDEN':key==='dimensions'?!inputs.requiredFields?.includes('length'):(inputs.attributeInputs?.[key]??'HIDDEN')==='HIDDEN'))throw createHttpError(400,'INVALID_INPUT_OPTION');
  }
- return {enabled:value.enabled,colorInput,unitInput,stockFields:MATERIAL_STOCK_FIELDS.filter(key=>stockFields.includes(key)),...(masterInputs===undefined?{}:{masterInputs})};
+ return {...(unitIds===undefined?{}:{unitIds}),enabled:value.enabled,colorInput,unitInput,stockFields:MATERIAL_STOCK_FIELDS.filter(key=>stockFields.includes(key)),...(masterInputs===undefined?{}:{masterInputs})};
 }
 
 // An absent masterInputs retains the meaning of already saved catalogue settings.

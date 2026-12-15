@@ -13,7 +13,7 @@ test('unit categories round trip, usage projection, and unused-only deletion',as
 
 test('code references in saved freight snapshots prevent deletion regardless of casing',async()=>{
  const {PGlite}=await import('@electric-sql/pglite');const pg=new PGlite();try{
- await pg.exec(`CREATE TABLE "ExpenseUnit"(id int,code text);INSERT INTO "ExpenseUnit" VALUES(1,'box');CREATE FUNCTION baro_record_delete_usage(regclass,jsonb) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;`);
+ await pg.exec(`CREATE TABLE "TransactionCodeBase"("materialSettings" jsonb);CREATE TABLE "ExpenseUnit"(id int,code text);INSERT INTO "ExpenseUnit" VALUES(1,'box');CREATE FUNCTION baro_record_delete_usage(regclass,jsonb) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;`);
  for(const name of ['FreightJob','FreightBill','ShippingChargeDraft','FreightDocument','ShippingSettlementIssue'])await pg.exec(`CREATE TABLE "${name}"(snapshot jsonb)`);
  const db={$queryRawUnsafe:async(sql,...params)=>(await pg.query(sql,params)).rows};const {expenseUnitUsed}=require('../backend/dist/services/expenseMetadata.js');
  assert.equal(await expenseUnitUsed(db,{id:1,code:'box'}),false);

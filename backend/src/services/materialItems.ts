@@ -70,7 +70,7 @@ export async function registerMaterialItem(tx:any,orgId:number,actorId:number,bo
  const dimensions=!sharedMaster&&code.base.requiredFields?.includes('length');
  if(dimensions){for(const key of ['length','width','height'])if(!/^\d{1,12}(\.\d{1,4})?$/.test(details[key]||'')||Number(details[key])<=0)fail('INVALID_MATERIAL_DIMENSIONS');}
  else if(Object.keys(details).length)fail('INVALID_MATERIAL_DIMENSIONS');
- if(sharedMaster&&base.materialUnitId!=null&&body.unitId!==base.materialUnitId)throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
+ if(sharedMaster&&base.materialUnitId!=null&&!(base.materialSettings?.unitIds??[base.materialUnitId]).includes(body.unitId))throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
  const unit=await tx.expenseUnit.findFirst({where:{id:body.unitId,isActive:true}});if(!unit)fail('INVALID_EXPENSE_UNIT');
  const data={...normalizeLocalizedName(base),...attributes,details,unit,color:null,...(sharedMaster?{sharedMaster}:{}),baseSnapshot:{id:base.id,code:base.code,nameKo:base.nameKo,nameEn:base.nameEn,nameVi:base.nameVi},industrySnapshot:{id:industry.id,nameKo:industry.nameKo,nameEn:industry.nameEn,nameVi:industry.nameVi},policyAuditId:policy?.auditId??null,inputSettings:{attributeInputs:code.base.attributeInputs??{},requiredFields:sharedMaster?[]:code.base.requiredFields,materialSettings:code.base.materialSettings},materialRevision:base.materialRevision,industryRevision:industry.materialManagementRevision};
  const identityDetails=Object.fromEntries(Object.entries(details).map(([key,value])=>[key,new Prisma.Decimal(value as string).toString()]));
@@ -82,18 +82,18 @@ export async function systemMaterialOptions(db:any,orgId:number,baseId?:number){
  const codes=await db.transactionCode.findMany({where:{ownerOrgId:orgId,isActive:true,...(baseId?{baseId}:{}),base:{isActive:true}},include:{base:{include:{industryLinks:{include:{industry:{include:{retirement:true}}}}}}}});
  const [units,existing]=await Promise.all([db.expenseUnit.findMany({where:{isActive:true}}),db.materialItem.findMany({where:{orgId,...(baseId?{baseId}:{})},orderBy:{createdAt:'asc'}})]);
  const seen=new Set();return codes.filter((code:any)=>!seen.has(code.baseId)&&seen.add(code.baseId)).flatMap((code:any)=>{
-  const base=code.base,industry=base.industryLinks.find((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)?.industry,unit=units.find((u:any)=>u.id===base.materialUnitId);
+  const base=code.base;return (base.materialSettings?.unitIds??[base.materialUnitId]).flatMap((unitId:number)=>{const industry=base.industryLinks.find((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)?.industry,unit=units.find((u:any)=>u.id===unitId);
   if(!base.materialSettings?.enabled||!industry||!unit)return [];
   const saved=existing.find((row:any)=>row.baseId===base.id&&row.unitId===unit.id&&row.data.sharedMaster)||existing.find((row:any)=>row.baseId===base.id&&row.unitId===unit.id);
-  return [saved||{id:`system:${base.id}:${unit.id}:${base.materialRevision}`,orgId,baseId:base.id,industryId:industry.id,unitId:unit.id,data:{...normalizeLocalizedName(base),sharedMaster:true,unit,details:{},baseSnapshot:{id:base.id,code:base.code,...normalizeLocalizedName(base)},materialRevision:base.materialRevision,industryRevision:industry.materialManagementRevision}}];
+  return [saved||{id:`system:${base.id}:${unit.id}:${base.materialRevision}`,orgId,baseId:base.id,industryId:industry.id,unitId:unit.id,data:{...normalizeLocalizedName(base),sharedMaster:true,unit,details:{},baseSnapshot:{id:base.id,code:base.code,...normalizeLocalizedName(base)},materialRevision:base.materialRevision,industryRevision:industry.materialManagementRevision}}];});
  });
 }
 export async function resolveSystemMaterialMaster(db:any,orgId:number,id:string,write=false,actorId?:number){
  const match=/^system:([1-9]\d*):([1-9]\d*):(\d+)$/.exec(id);if(!match)return fail('INVALID_MATERIAL_ITEM');
  if(write){if(!Number.isSafeInteger(actorId)||!await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}}))throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');await db.$queryRaw`SELECT id FROM "Organization" WHERE id=${orgId} FOR UPDATE`;}
- const [row]=await systemMaterialOptions(db,orgId,Number(match[1]));
+ const row=(await systemMaterialOptions(db,orgId,Number(match[1]))).find((item:any)=>item.unitId===Number(match[2]));
  const base=await db.transactionCodeBase.findFirst({where:{id:Number(match[1]),isActive:true}});
- if(!row||base?.materialUnitId!==Number(match[2])||base.materialRevision!==Number(match[3]))throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
+ if(!row||!(base?.materialSettings?.unitIds??[base?.materialUnitId]).includes(Number(match[2]))||base.materialRevision!==Number(match[3]))throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
  if(!write||!row.id.startsWith('system:'))return row;
  const policy=await db.expenseCodeLinkPolicy.findUnique({where:{orgId_baseId:{orgId,baseId:row.baseId}}});
  return registerMaterialItem(db,orgId,actorId!,{clientKey:randomUUID(),baseId:row.baseId,unitId:row.unitId,sharedMaster:true,details:{},policyAuditId:policy?.auditId??null,materialRevision:base.materialRevision,industryRevision:row.data.industryRevision},true);

@@ -39,6 +39,8 @@ export async function saveExpenseReferences(tx:any,cost:any,metadata:any){
 export async function expenseUnitUsed(db:any,unit:any){
  const [row]=await db.$queryRawUnsafe(`SELECT baro_record_delete_usage('"ExpenseUnit"'::regclass,to_jsonb(u)) AS used FROM "ExpenseUnit" u WHERE id=$1::integer`,unit.id);
  if(row?.used)return true;
+ const [configured]=await db.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM "TransactionCodeBase" WHERE "materialSettings"->'unitIds' @> $1::jsonb) AS used`,JSON.stringify([unit.id]));
+ if(configured?.used)return true;
  for(const table of ['FreightJob','FreightBill','ShippingChargeDraft','FreightDocument','ShippingSettlementIssue']){
   const [match]=await db.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM "${table}" d CROSS JOIN LATERAL jsonb_path_query(to_jsonb(d),'$.**.unit') v WHERE lower(v #>> '{}')=lower($1) UNION ALL SELECT 1 FROM "${table}" d CROSS JOIN LATERAL jsonb_path_query(to_jsonb(d),'$.**.quantityUnit') v WHERE lower(v #>> '{}')=lower($1)) AS used`,unit.code);
   if(match?.used)return true;

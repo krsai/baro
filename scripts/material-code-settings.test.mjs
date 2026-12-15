@@ -42,6 +42,17 @@ test('material defaults and company overrides persist with revision, DB guards a
   const migration=readFileSync('backend/prisma/migrations/20261117130000_material_code_settings/migration.sql','utf8');
   await f.pg.exec(migration);await f.pg.exec(migration);
   assert.deepEqual((await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings,enabled);
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261215030000_material_multiple_units/migration.sql','utf8'));
+  const secondUnit=await db.expenseUnit.create({data:{code:'YARD_TEST',nameEn:'Yard',nameKo:'Yard',nameVi:'Yard'}});
+  const multiple=await db.$transaction(tx=>saveCodeBase(tx,{...repeated,industryIds:[base.serviceTypeId],materialSettings:{...enabled,unitIds:[unit.id,secondUnit.id]}},base.id));
+  assert.deepEqual(multiple.materialSettings.unitIds,[unit.id,secondUnit.id]);
+  const {systemMaterialOptions}=require('../backend/dist/services/materialItems');
+  const {provisionSettingDefaults}=require('../backend/dist/services/settingDefaults');
+  await db.$transaction(tx=>provisionSettingDefaults(tx,s.company.id,true));
+  const options=await systemMaterialOptions(db,s.company.id,base.id);
+  assert.deepEqual(options.map(row=>row.unitId),[unit.id,secondUnit.id]);
+  assert.equal(await db.materialItem.count(),0,'reading multiple units creates no company material');
+  await assert.rejects(db.$transaction(tx=>saveCodeBase(tx,{...multiple,industryIds:[base.serviceTypeId],materialSettings:{...enabled,unitIds:[unit.id,unit.id]}},base.id)),/MATERIAL_CODE_UNIT_REQUIRED/);
   assert.equal(await db.partnerTransactionCost.count(),0,'configuration creates no transaction or stock');
  }finally{await f.close();}
 });

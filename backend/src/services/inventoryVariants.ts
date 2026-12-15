@@ -9,7 +9,8 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any){
  app.get('/material-items/variant-options',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
   const baseId=Number(req.query.baseId);if(!Number.isSafeInteger(baseId)||baseId<=0)fail('INVALID_MATERIAL_CODE');
-  let [master]=await systemMaterialOptions(db,scope.orgId,baseId);
+  const masters=await systemMaterialOptions(db,scope.orgId,baseId);
+  let [master]=masters;
   const base=await db.transactionCodeBase.findUnique({where:{id:baseId},include:{industryLinks:{include:{industry:{include:{retirement:true}}}}}});
   if(!master){
    const industry=base?.industryLinks.find((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)?.industry;
@@ -18,7 +19,7 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any){
    master={id:`system:${base.id}:${unit.id}:${base.materialRevision}`,baseId:base.id,unitId:unit.id,data:{unit}};
   }
   const fields=materialItemRequirements(base);
-  res.json({master,fields,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
+  res.json({master,masters,fields,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
  });
  for(const method of ['post','put','delete'])app[method]('/material-items/variants'+(method==='post'?'':'/:id'),async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
@@ -49,7 +50,7 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    const baseId=method==='put'?old.baseId:body.baseId;
    if(method==='post')await provisionSettingDefaults(tx,orgId,true);
    const [option]=await systemMaterialOptions(tx,orgId,baseId);if(!option)fail('INVALID_MATERIAL_CODE');
-   const master=method==='put'?await tx.materialItem.findFirst({where:{id:old.masterId,orgId}}):String(body.masterId).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,body.masterId,true,actorId):await tx.materialItem.findFirst({where:{id:body.masterId,orgId,baseId,unitId:option.unitId}});
+   const master=method==='put'?await tx.materialItem.findFirst({where:{id:old.masterId,orgId}}):String(body.masterId).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,body.masterId,true,actorId):await tx.materialItem.findFirst({where:{id:body.masterId,orgId,baseId,unitId:{in:(await systemMaterialOptions(tx,orgId,baseId)).map((item:any)=>item.unitId)}}});
    if(!master||master.baseId!==baseId)fail('VARIANT_CHANGED',409);
    const owner=Number.isSafeInteger(body.ownerId)?await tx.organization.findFirst({where:{AND:[materialOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT}):null;
    const type=body.typeId==null?null:await tx.codeItemType.findFirst({where:{id:body.typeId,orgId,baseId}}),color=body.colorId==null?null:await tx.attrColor.findUnique({where:{id:body.colorId}});
