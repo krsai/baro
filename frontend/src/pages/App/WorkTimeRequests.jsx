@@ -1,3 +1,5 @@
+import {personalWorkspaceText} from '../../constants/personalWorkspace';
+import LeaveBalanceManager from '../../components/LeaveBalanceManager';
 import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import {ApprovalDialogTitle,ApprovalRequestSummary} from '../../components/ApprovalDialogLayout';
@@ -41,7 +43,7 @@ const requestKindForChoice=value=>value==='HALF_DAY'?'ANNUAL_AM':value;
 const defaults=()=>({start:dayjs().startOf('month'),end:dayjs().endOf('month')});
 const tone={APPROVED:'success',REJECTED:'error',PENDING:'info',CANCELLED:'warning',WITHDRAWN:'default'};
 const errorText=(t,e)=>t.errors[e?.message]||t.error;
-export default function WorkTimeRequests(){const {activeOrgId}=useAuth();return <CompanyRequests key={activeOrgId} orgId={activeOrgId}/>;}
+export default function WorkTimeRequests({mode='personal'}={}){const {activeOrgId}=useAuth();return <CompanyRequests key={String(activeOrgId)+mode} orgId={activeOrgId} mode={mode}/>;}
 function leaveApprovalStages(detail){
  const next=detail.steps.find(step=>!detail.decisions.some(decision=>decision.position===step.position));
  const stopped=['REJECTED','WITHDRAWN','CANCELLED'].includes(detail.status);
@@ -51,8 +53,8 @@ function leaveApprovalStages(detail){
   return {key:String(step.position),role:step.role,employeeId:step.employeeId,candidates:[step.employee],status,reason:decision?.reason};
  });
 }
-function CompanyRequests({orgId}){
- const {languageCode}=useLanguage(),t=workTimeText[languageCode]||workTimeText.en,{showNotification,navigateToPath}=useAppActions(),dialogs=usePageDialogs();
+function CompanyRequests({orgId,mode}){
+ const {languageCode}=useLanguage(),t=workTimeText[languageCode]||workTimeText.en,personal=personalWorkspaceText[languageCode]||personalWorkspaceText.en,{showNotification,navigateToPath}=useAppActions(),dialogs=usePageDialogs();
  const [period,setPeriod]=useState(defaults),[query,setQuery]=useState(''),[serverQuery,setServerQuery]=useState(''),[status,setStatus]=useState(''),[catalog,setCatalog]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
  const [form,setForm]=useState(null),[initial,setInitial]=useState(''),[detail,setDetail]=useState(null),[detailId,setDetailId]=useState(null),[busy,setBusy]=useState(false),[minutes,setMinutes]=useState(''),[decisionReason,setDecisionReason]=useState(''),[balance,setBalance]=useState(null);
 
@@ -63,11 +65,11 @@ function CompanyRequests({orgId}){
  useEffect(()=>{const id=new URLSearchParams(location.search).get('requestId');if(id&&/^[-\w]{1,100}$/.test(id))setDetailId(id);},[location.search]);
  const detailHeading=useRef(null),lock=useRef(false),live=useRef(true),dirty=!!form&&JSON.stringify(form)!==initial;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);useUnsavedChanges(dirty);
- const api=useCallback((path,options={})=>requestJSON('/work-time'+path+(path.includes('?')?'&':'?')+'orgId='+encodeURIComponent(orgId),{...options,skipCache:true}),[orgId]);
+ const api=useCallback((path,options={})=>requestJSON('/work-time'+path+(path.includes('?')?'&':'?')+'orgId='+encodeURIComponent(orgId)+'&view='+mode,{...options,skipCache:true}),[orgId,mode]);
  useEffect(()=>{const timer=setTimeout(()=>setServerQuery(query),250);return()=>clearTimeout(timer);},[query]);
  const refresh=useCallback(()=>setReload(v=>v+1),[]);
  useWorkspaceRefreshOnEvent({orgId,topics:['work-time','work-time-policy','employees'],isBlocked:!!form||busy||!!detailId,onRefresh:refresh});
- useEffect(()=>{let alive=true;setLoading(true);setError('');Promise.all([api('/catalog'),api('/requests'+buildQueryString({start:period.start.format('YYYY-MM-DD'),end:period.end.format('YYYY-MM-DD'),q:serverQuery,status}))]).then(([c,r])=>{if(alive){setCatalog(c);setResult(r);}}).catch(e=>{if(alive){setResult(null);setError(explainUserNotice(e, errorText(t,e), languageCode));}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[api,period,reload,serverQuery,status]);
+ useEffect(()=>{let alive=true;setLoading(true);setError('');Promise.all([api('/catalog'),api('/requests'+buildQueryString({start:period.start.format('YYYY-MM-DD'),end:period.end.format('YYYY-MM-DD'),q:serverQuery,status}))]).then(([c,r])=>{if(alive){setCatalog(mode==='personal'?{...c,canProxy:false,employees:c.employees.filter(p=>p.id===c.actor.id)}:c);setResult(r);}}).catch(e=>{if(alive){setResult(null);setError(explainUserNotice(e, errorText(t,e), languageCode));}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[api,period,reload,serverQuery,status]);
  // api() appends company scope to paths that may already contain a query string.
  useEffect(()=>{if(!detailId)return;let alive=true;setDetail(current=>current?.id===detailId?current:null);api('/requests/'+detailId).then(d=>{if(alive){setDetail(d);setMinutes(String(d.requestedMinutes||''));setDecisionReason('');setCertificateReviewed(false);}}).catch(e=>{if(alive)setError(explainUserNotice(e, errorText(t,e), languageCode));});return()=>{alive=false;};},[api,detailId,reload]);
  useEffect(()=>{setBalance(null);if(!form?.employeeId||!form.startDate)return;let alive=true;api('/balance'+buildQueryString({employeeId:form.employeeId,year:form.startDate.slice(0,4)})).then(d=>{if(alive)setBalance(d.remaining);}).catch(e=>{if(alive)setError(explainUserNotice(e, errorText(t,e), languageCode));});return()=>{alive=false;};},[api,form?.employeeId,form?.startDate,reload]);
@@ -81,15 +83,16 @@ function CompanyRequests({orgId}){
  const rows=(result?.rows||[]).filter(r=>(!status||r.status===status)&&(!query||[r.employee.name,r.employee.employeeNo,r.drafter.name,r.reason].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())));
  const half=form&&['ANNUAL_AM','ANNUAL_PM'].includes(form.kind),single=half||form&&['OVERTIME','SPECIAL'].includes(form.kind);
  const layout={ko:{period:'신청 기간',approval:'결재선',reviewer:'추가 관리자'},en:{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'},vi:{period:'Thời gian nghỉ',approval:'Phê duyệt',reviewer:'Quản trị bổ sung'}}[languageCode]||{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'};
- return <AppPageContainer title={t.title} titleActions={<Stack direction="row" spacing={1}><Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
+ return <AppPageContainer header={mode==='inbox'?<></>:undefined} title={mode==='management'?personal.leaveManagement:mode==='inbox'?personal.leaveApprovals:t.title} titleActions={mode!=='inbox'&&<Stack direction="row" spacing={1}><Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
+  {mode==='management'&&catalog?.canManage&&<LeaveBalanceManager orgId={orgId} employees={catalog.employees} languageCode={languageCode}/> }
   {catalog?.approvalConfigured===false&&<Alert severity="warning">{t.noPolicy}</Alert>}
   <SearchPanel search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>} filters={<TextField select label={t.status} value={status} onChange={e=>setStatus(e.target.value)} sx={{minWidth:170}}><MenuItem value="">{t.all}</MenuItem>{Object.keys(tone).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>} dates={<DateRangeSelector startValue={period.start} endValue={period.end} onStartChange={value=>{if(value?.isValid())setPeriod(p=>({...p,start:value}));}} onEndChange={value=>{if(value?.isValid())setPeriod(p=>({...p,end:value}));}}/>} onReset={()=>{setPeriod(defaults());setQuery('');setStatus('');}}/>
   {error&&!form&&!detailId&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{error}</Alert>}{result?.hasMore&&<Alert severity="warning">{t.more}</Alert>}
   <Paper variant="outlined"><TableContainer><Table data-table-kind="records" size="small"><TableHead><TableRow>{[t.status,t.start,t.end,t.employee,t.kind,t.drafter].map(k=><TableCell key={k}>{k}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>{rows.map(r=><RecordRow openPresentation="modal" recordKey={r.id} onOpen={()=>{setError('');setDetailId(r.id);}} key={r.id} data-cancelled={r.status==='CANCELLED'}><TableCell><RequestStatus row={r} t={t}/></TableCell><TableCell>{r.startDate}</TableCell><TableCell>{r.endDate}</TableCell><TableCell>{r.employee.name}</TableCell><TableCell>{r.cancelsRequestId?t.cancelRequest+' · ':''}{t[r.kind]}</TableCell><TableCell>{r.drafter.name}</TableCell><TableActionsCell languageCode={languageCode}/></RecordRow>)}{!rows.length&&<TableStatusRow colSpan={7} languageCode={languageCode} loading={loading} error={Boolean(error)} loaded={Boolean(result)} onRetry={()=>setReload(v=>v+1)}/>}</RecordInteractionScope></Table></TableContainer></Paper>
-  <Dialog open={!!form} onClose={closeForm} fullWidth maxWidth="sm" data-testid="leave-request-form"><ApprovalDialogTitle closeGuardsDraft languageCode={languageCode} sourcePath={form?.cancelsRequestId?'/work-time?requestId='+encodeURIComponent(form.cancelsRequestId):null} disabled={busy||attachmentBusy} onClose={closeForm}>{form?.cancelsRequestId?t.cancel:t.new}</ApprovalDialogTitle><DialogContent><Stack spacing={2.5} sx={{pt:.5}}>
+  <Dialog open={!!form} onClose={closeForm} fullWidth maxWidth="sm" data-testid="leave-request-form"><ApprovalDialogTitle closeGuardsDraft languageCode={languageCode} sourcePath={form?.cancelsRequestId?(mode==='management'?'/leave-management':mode==='inbox'?'/approval-inbox':'/work-time')+'?requestId='+encodeURIComponent(form.cancelsRequestId):null} disabled={busy||attachmentBusy} onClose={closeForm}>{form?.cancelsRequestId?t.cancel:t.new}</ApprovalDialogTitle><DialogContent><Stack spacing={2.5} sx={{pt:.5}}>
    {error&&<Alert severity="error" action={<Button disabled={busy} onClick={reloadFormPolicy}>{t.refresh}</Button>}>{error}</Alert>}
    <Box data-leave-identity sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2}}>
-   <SearchableSelect label={t.employee} options={catalog?.employees||[]} value={catalog?.employees.find(p=>p.id===form?.employeeId)||null} onChange={(_,p)=>patch('employeeId',p?.id||null)} getOptionLabel={p=>p.name} isOptionEqualToValue={(a,b)=>a.id===b.id} getOptionDisabled={p=>p.id===catalog?.actor.id&&!canDraftSelf} disabled={busy||attachmentBusy||!!form?.cancelsRequestId||!catalog?.canProxy}/>
+   <SearchableSelect label={t.employee} options={catalog?.employees||[]} value={catalog?.employees.find(p=>p.id===form?.employeeId)||null} onChange={(_,p)=>patch('employeeId',p?.id||null)} getOptionLabel={p=>p.name} isOptionEqualToValue={(a,b)=>a.id===b.id} getOptionDisabled={p=>p.id===catalog?.actor.id&&!canDraftSelf} disabled={busy||attachmentBusy||!!form?.cancelsRequestId||mode==='personal'||!catalog?.canProxy}/>
    <TextField select label={t.kind} value={half?'HALF_DAY':form?.kind||initialChoice(kinds)} onChange={e=>patch('kind',requestKindForChoice(e.target.value))} disabled={busy||attachmentBusy||!!form?.cancelsRequestId}>{(form?.cancelsRequestId&&!half&&!kinds.includes(form.kind)?[form.kind]:kinds).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>
    </Box>
    <Paper variant="outlined" data-leave-period sx={{p:2,bgcolor:'action.hover'}}><Stack spacing={2}><Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}><Typography variant="subtitle2">{layout.period}</Typography>{form?.kind.startsWith('ANNUAL')&&balance!=null&&<StatusLabel tone={balance<0?'red':'blue'} label={`${t.remaining}: ${balance}`}/>}</Stack>

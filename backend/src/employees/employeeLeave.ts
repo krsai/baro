@@ -46,7 +46,7 @@ export async function grantEmployeeLeave(db:any,orgId:number,id:number,actorId:n
  if(!Number.isInteger(input?.year)||input.year<1900||input.year>2200||!Number.isInteger(input?.days)||!input.days||Math.abs(input.days)>366||!reason(input.reason)||!client(input.clientKey))fail('LEAVE_INVALID_INPUT');
  return db.$transaction(async(tx:any)=>{
   await lock(tx,orgId,id);await employee(tx,orgId,id);
-  const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true}});if(!actor)fail('LEAVE_ACCESS_DENIED',403);
+  const actor=await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT']}},select:{id:true}});if(!actor)fail('LEAVE_ACCESS_DENIED',403);
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "EmployeeLeaveGrant" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,input.clientKey))[0];
   if(previous){if(previous.employeeId!==id||previous.year!==input.year||previous.days!==input.days||previous.reason!==input.reason.trim()||previous.createdByEmployeeId!==actorId)fail('LEAVE_RETRY_CONFLICT',409);return employeeLeaveBalance(tx,orgId,id,input.year);}
   const balance=await employeeLeaveBalance(tx,orgId,id,input.year);

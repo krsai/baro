@@ -176,7 +176,7 @@ const canAccessFeatureByContext = (featureKey, context) => {
     case FEATURE_KEYS.INVOICE:
       return isOrgMember&&hasOrgRole(context,'ADMIN','ACCOUNTANT','OPERATOR')&&[ORG_TYPES.MANUFACTURER,'SERVICE'].includes(context.orgType)&&featureSet.has(featureKey);
     case FEATURE_KEYS.PROFILE:
-      return isOrgMember&&featureSet.has(featureKey);
+      return isOrgMember;
     case FEATURE_KEYS.SUBSCRIPTION:
     case FEATURE_KEYS.SYSTEM_SETTING:
     case FEATURE_KEYS.SYSTEM_ONBOARDING:
@@ -196,7 +196,7 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if (path.startsWith('/freight')) return FEATURE_KEYS.FREIGHT;
   if (path.startsWith('/account-overview')) return FEATURE_KEYS.ACCOUNT_OVERVIEW;
   if (path.startsWith('/bank-ledger')) return FEATURE_KEYS.BANK_LEDGER;
-  if (path.startsWith('/approval-inbox')) return FEATURE_KEYS.OUTSOURCING_RECORD;
+  if (path.startsWith('/approval-inbox')) return FEATURE_KEYS.DASHBOARD;
   if (path.startsWith('/approval-settings')) return FEATURE_KEYS.APPROVAL_SETTINGS;
   if (path === '/invoices' || path.startsWith('/invoices/')) return FEATURE_KEYS.INVOICE;
   if (path === '/') return null;
@@ -216,6 +216,7 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if (path.startsWith('/inventory/movements')) return FEATURE_KEYS.INVENTORY_MOVEMENTS;
   if (path.startsWith('/inventory/settings')) return FEATURE_KEYS.INVENTORY_SETTINGS;
   if (path.startsWith('/inventory')) return FEATURE_KEYS.INVENTORY_STOCK;
+  if (path.startsWith('/leave-management')) return FEATURE_KEYS.WORK_TIME;
   if (path.startsWith('/work-time')) return FEATURE_KEYS.WORK_TIME;
   if (path.startsWith('/attendance')) return FEATURE_KEYS.ATTENDANCE;
   if (path.startsWith('/work-history')) return FEATURE_KEYS.WORK_HISTORY;
@@ -245,6 +246,8 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
+  if(path.startsWith('/approval-inbox'))return context?.entryType==='ORG'&&(canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context)||canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context));
+  if(path.startsWith('/leave-management'))return context?.entryType==='ORG'&&hasOrgRole(context,'ADMIN','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context);
   // Temporarily withdrawn menus: also reject restored tabs and direct URLs.
   if (['/my-feedback', '/employee-system/feedback'].some(base => path === base || path.startsWith(`${base}/`))) return false;
   if(path==='/shipping'||path.startsWith('/shipping/'))return context?.entryType==='ORG'&&['SERVICE','MANUFACTURER','BRAND'].includes(context.orgType)&&hasOrgRole(context,'ADMIN','OPERATOR','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.SHIPPING_REQUEST,context);

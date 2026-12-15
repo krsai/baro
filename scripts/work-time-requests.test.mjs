@@ -11,6 +11,43 @@ const {resolveSalaryAttendanceParameters:attendance}=require('../backend/dist/em
 const {loadPayrollLeaves,grantEmployeeLeave}=require('../backend/dist/employees/employeeLeave');
 const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
 
+test('personal, management and inbox leave views enforce separate server scopes and preserve approval permissions',async()=>{
+ const f=await fixture();try{
+  const {db,org,p,worker,request}=f;
+  const mine=await submit(db,org,worker.id,request());
+  const colleague=await submit(db,org,worker.id,request({employeeId:p.junior.id}));
+  let actorId=worker.id;
+  const handlers={},app=Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>{handlers[method+path]=handler;}]));
+  registerWorkTimeRoutes(app,db,{requireOrgRole:async()=>({organization:{id:org}}),actorId:()=>actorId});
+  const call=async(method,path,{query={},params={},body={}}={})=>{let result;await handlers[method+'/work-time'+path]({method:method.toUpperCase(),query,params,body},{json:value=>{result=value;}});return result;};
+  const period={start:'2026-10-01',end:'2026-10-31'};
+  const catalog=await call('get','/catalog',{query:{view:'personal'}});
+  assert.deepEqual(catalog.employees.map(row=>row.id),[worker.id]);assert.equal(catalog.canProxy,false);
+  assert.deepEqual((await call('get','/requests',{query:{...period,view:'personal'}})).rows.map(row=>row.id),[mine.id]);
+  await assert.rejects(call('get','/requests/:id',{query:{view:'personal'},params:{id:colleague.id}}),/WORK_TIME_NOT_FOUND/);
+  await assert.rejects(call('get','/balance',{query:{view:'personal',employeeId:p.junior.id,year:2026}}),/WORK_TIME_ACCESS_DENIED/);
+  await assert.rejects(call('post','/requests',{query:{view:'personal'},body:request({employeeId:p.junior.id})}),/WORK_TIME_ACCESS_DENIED/);
+  for(const method of ['get','post'])await assert.rejects(call(method,method==='get'?'/catalog':'/leave-grants',{query:{view:'management'}}),/WORK_TIME_ACCESS_DENIED/);
+  actorId=p.admin.id;
+  assert.equal((await call('get','/requests',{query:{...period,view:'personal'}})).rows.length,0,'administrator personal view is still own leave only');
+  actorId=p.junior.id;
+  const rows=(await call('get','/requests',{query:{...period,view:'management'}})).rows;
+  assert.equal(rows.length,2,'accountant management view includes company requests');
+  const detail=await call('get','/requests/:id',{query:{view:'management'},params:{id:mine.id}});
+  assert.equal(detail.canDecide,false,'management access does not grant approval authority');
+  await assert.rejects(call('post','/requests/:id/decision',{query:{view:'management'},params:{id:mine.id},body:{decision:'APPROVED',revision:0,approvedMinutes:120}}),/WORK_TIME_ACCESS_DENIED|WORK_TIME_NOT_FOUND/);
+  const original=await call('get','/leave-balance',{query:{view:'management',employeeId:worker.id,year:2026}});
+  const body={employeeId:worker.id,year:2026,days:1,reason:'Reviewed entitlement adjustment',expectedGranted:original.granted,clientKey:randomUUID()};
+  const saved=await call('post','/leave-grants',{query:{view:'management'},body});
+  assert.equal(saved.granted,original.granted+1);
+  assert.equal((await call('post','/leave-grants',{query:{view:'management'},body})).granted,saved.granted,'same receipt cannot grant twice');
+  assert.equal((await call('get','/requests',{query:{...period,view:'inbox'}})).rows.length,0);
+  actorId=p.senior.id;
+  assert.equal((await call('get','/requests',{query:{...period,view:'inbox'}})).rows.length,2);
+  assert.equal((await call('get','/requests/:id',{query:{view:'inbox'},params:{id:mine.id}})).canCancel,false);
+ }finally{await f.close();}
+});
+
 test('leave API allows annual, half days and evidenced sick leave while preserving historical cancellation',async()=>{
  const f=await fixture();try{
   const handlers={};const app=Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>{handlers[method+path]=handler;}]));

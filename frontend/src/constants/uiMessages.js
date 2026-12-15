@@ -1,3 +1,4 @@
+import {personalWorkspaceText} from './personalWorkspace';
 import {shippingNames} from './shippingNames.js';
 import {rowActionsText} from './rowActions';
 import { getCurrentLanguageCode, normalizeLanguageCode } from '../utils/appLanguage';
@@ -126,6 +127,7 @@ export const UI_MESSAGES = {
     employee: { ko: '직원', en: 'Employee', vi: 'Nhân viên' },
     customer: { ko: '고객사', en: 'Customer', vi: 'Khách hàng' },
     misc: { ko: '기타 관리', en: 'Miscellaneous', vi: 'Quản lý khác' },
+    ...Object.fromEntries(['myWork','leaveManagement','managementSettings'].map(key=>[key,Object.fromEntries(Object.entries(personalWorkspaceText).map(([lang,value])=>[lang,value[key]]))])),
     workTime: { ko: '휴가 신청', en: 'Leave requests', vi: 'Đề nghị nghỉ phép' },
     holiday: { ko: '휴일', en: 'Holiday', vi: 'Ngày nghỉ' },
     profile: { ko: '개인 정보', en: 'Profile', vi: 'Hồ sơ cá nhân' },
@@ -133,7 +135,7 @@ export const UI_MESSAGES = {
     system: { ko: '시스템 설정', en: 'System', vi: 'Hệ thống' },
     transactionMasters: { ko: '취급 코드 관리', en: 'Business codes', vi: 'Mã nghiệp vụ' },
     expenseUnits: { ko: '단위 관리', en: 'Units', vi: 'Quản lý đơn vị' },
-    approvalInbox: { ko: '결재함', en: 'Approval inbox', vi: 'Hộp phê duyệt' },
+    approvalInbox:Object.fromEntries(Object.entries(personalWorkspaceText).map(([lang,value])=>[lang,value.myApprovals])),
     partnerIndustries: { ko: '업종 구분 관리', en: 'Industry categories', vi: 'Phân nhóm ngành nghề' },
     accessPolicy: { ko: '접근 권한', en: 'Access Policy', vi: 'Chính sách truy cap' },
     industryMenus: {ko:'업종별 메뉴 관리',en:'Industry menu management',vi:'Quản lý menu theo ngành'},

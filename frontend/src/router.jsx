@@ -49,6 +49,7 @@ const Assign = lazyImportWithRetry(() => import('./pages/App/Assign'));
 const AssignDetail = lazyImportWithRetry(() => import('./pages/App/assign/AssignDetail'));
 const Work = lazyImportWithRetry(() => import('./pages/App/Work'));
 const Attendance = lazyImportWithRetry(() => import('./pages/App/Attendance'));
+const MyApprovals = lazyImportWithRetry(() => import('./pages/App/MyApprovals'));
 const WorkTimeRequests = lazyImportWithRetry(() => import('./pages/App/WorkTimeRequests'));
 const AttendanceEntry = lazyImportWithRetry(() => import('./pages/App/attendance/AttendanceEntry'));
 const WorkEntry = lazyImportWithRetry(() => import('./pages/App/work/WorkEntry'));
@@ -286,7 +287,7 @@ const router = createBrowserRouter([
           { path: 'system-setting/approval-defaults', element: <ApprovalSettings systemDefaults /> },
           { path: 'app-settings', element: <ApplicationSettings />,
           },
-          { path: 'approval-inbox', element: <Navigate to="/" replace /> },
+          { path: 'approval-inbox', element: <MyApprovals /> },
           { path: 'approval-settings', element: <ApprovalSettings /> },
           { path: 'system-setting/expense-units', element: <ExpenseMasterSettings units /> },
           { path: 'system-setting/expense-types', element: <Navigate to="/system-setting/transaction-codes" replace /> },
@@ -420,6 +421,10 @@ const router = createBrowserRouter([
           {
             path: 'outsourcing-record/:workLogId',
             element: <Navigate to="/outsourcing-record" replace />,
+          },
+          {
+            path: 'leave-management',
+            element: <WorkTimeRequests mode="management" />,
           },
           {
             path: 'work-time',

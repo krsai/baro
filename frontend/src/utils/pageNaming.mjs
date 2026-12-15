@@ -42,7 +42,7 @@ export const PAGE_ROUTES = [
   ['/work-history','workHistory','list','detail'],
   ['/outsourcing-record','outsourcingRecord','list','detail'],
   ['/attendance','attendance','list','detail'],
-  ['/work-time','workTime','page'],
+  ['/work-time','workTime','page'], ['/leave-management','leaveManagement','page'],
   ['/inventory/stock','inventoryStock','page'],
   ['/inventory/movements','inventoryHistory','list'],
   ['/inventory/materials','materials','list'], ['/inventory/settings','materialSettings','page'],

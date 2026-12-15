@@ -158,9 +158,9 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
   return readWorkTimeRequest(tx,orgId,actorId,row.id);
  },60000);
 }
-export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:string){
+export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:string,management=false){
  const actor=await workTimeActor(db,orgId,actorId);const row=await db.workTimeRequest.findFirst({where:{id,orgId},include:workTimeInclude});
- if(!row||actor.orgRole!=='ADMIN'&&row.drafterId!==actorId&&row.employeeId!==actorId&&!row.steps.some((s:any)=>s.employeeId===actorId))fail('WORK_TIME_NOT_FOUND',404);
+ if(!row||!(management&&['ADMIN','ACCOUNTANT'].includes(actor.orgRole))&&actor.orgRole!=='ADMIN'&&row.drafterId!==actorId&&row.employeeId!==actorId&&!row.steps.some((s:any)=>s.employeeId===actorId))fail('WORK_TIME_NOT_FOUND',404);
  const config=await workTimePolicy(db,orgId);
  const canRequest=row.employeeId===actorId?await canDraftApprovalPolicy(db,orgId,actor,config):roles.includes(actor.orgRole);
  const next=row.steps.find((s:any)=>!row.decisions.some((d:any)=>d.position===s.position));
@@ -201,33 +201,34 @@ export async function approvedWorkTime(db:any,orgId:number,month:string){
  const rows=await db.workTimeDay.findMany({orderBy:[{workDate:'asc'},{requestId:'asc'}],where:{orgId,workDate:{gte:month+'-01',lte:month+'-31'},request:{status:'APPROVED',cancelsRequestId:null}},include:{request:{select:{id:true,employeeId:true,kind:true,approvedMinutes:true}}}});
  return rows.map((d:any)=>({requestId:d.request.id,employeeId:d.request.employeeId,workDate:d.workDate,kind:d.request.kind,approvedMinutes:d.request.approvedMinutes||0,portion:Number(d.portion)}));
 }
+const workTimeView=(req:any,actor:any)=>{const view=req.query?.view;if(view!==undefined&&!['personal','management','inbox'].includes(view))fail('WORK_TIME_INVALID_INPUT');if(view==='management'&&!['ADMIN','ACCOUNTANT'].includes(actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);return view;};
 export function registerWorkTimeRoutes(app:any,db:any,gates:any){
  const route=(method:string,path:string,action:any)=>app[method]('/work-time'+path,async(req:any,res:any)=>{
-  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:roles,allowSystemAdmin:false});if(!ctx)return;const actorId=gates.actorId();await workTimeActor(db,ctx.organization.id,actorId);res.json(await action(ctx.organization.id,actorId,req));
+  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:roles,allowSystemAdmin:false});if(!ctx)return;const actorId=gates.actorId();const actor=await workTimeActor(db,ctx.organization.id,actorId);const view=workTimeView(req,actor);if(view==='personal'&&req.query?.employeeId!==undefined&&Number(req.query.employeeId)!==actorId)fail('WORK_TIME_ACCESS_DENIED',403);if(view==='personal'&&req.params?.id&&!await db.workTimeRequest.findFirst({where:{id:req.params.id,orgId:ctx.organization.id,employeeId:actorId},select:{id:true}}))fail('WORK_TIME_NOT_FOUND',404);if(view==='personal'&&req.method==='POST'&&req.body?.employeeId!==undefined&&req.body.employeeId!==actorId)fail('WORK_TIME_ACCESS_DENIED',403);res.json(await action(ctx.organization.id,actorId,req));
  });
- route('get','/catalog',async(orgId:number,actorId:number)=>{
-  const actor=await workTimeActor(db,orgId,actorId),config=await workTimePolicy(db,orgId),canDraft=await canDraftApprovalPolicy(db,orgId,actor,config),proxy=roles.includes(actor.orgRole);
-  const employees=await db.employee.findMany({where:{orgId,...(actor.orgRole==='ADMIN'||proxy?{status:{notIn:['PENDING','REJECTED']}}:{id:actorId})},select:{id:true,name:true,employeeNo:true,orgRole:true,status:true},orderBy:{name:'asc'}});
+ route('get','/catalog',async(orgId:number,actorId:number,req:any)=>{
+  const actor=await workTimeActor(db,orgId,actorId),config=await workTimePolicy(db,orgId),canDraft=await canDraftApprovalPolicy(db,orgId,actor,config),proxy=req.query?.view!=='personal'&&roles.includes(actor.orgRole);
+  const employees=await db.employee.findMany({where:{orgId,...(req.query?.view==='personal'?{id:actorId}:actor.orgRole==='ADMIN'||proxy?{status:{notIn:['PENDING','REJECTED']}}:{id:actorId})},select:{id:true,name:true,employeeNo:true,orgRole:true,status:true},orderBy:{name:'asc'}});
   const managers=actor.orgRole==='ADMIN'?await db.employee.findMany({where:{orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}},select:{id:true,name:true,employeeNo:true,orgRole:true},orderBy:{name:'asc'}}):[];
   const approvers=await db.employee.findMany({where:{orgId,id:{in:config.approverIds},status:'ACTIVE'},select:{id:true,name:true,orgRole:true}});
   const reviewers=await approvalCandidateDb(db).employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true},orderBy:{name:'asc'}});
-  return {today:leaveToday(),approvalRequired:config.approverIds.length>0,approvalConfigured:config.revision>0,reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canDraft,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy};
+  return {today:leaveToday(),approvalRequired:config.approverIds.length>0,approvalConfigured:config.revision>0,reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canDraft,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy,canManage:['ADMIN','ACCOUNTANT'].includes(actor.orgRole)};
  });
  route('get','/requests',async(orgId:number,actorId:number,req:any)=>{
   if(!validDate(req.query.start)||!validDate(req.query.end)||req.query.start>req.query.end)fail('WORK_TIME_INVALID_INPUT');const actor=await workTimeActor(db,orgId,actorId);
   const search=typeof req.query.q==='string'?req.query.q.trim().slice(0,200):'',status=typeof req.query.status==='string'?req.query.status:'';if(status&&!['PENDING','APPROVED','REJECTED','CANCELLED','WITHDRAWN'].includes(status))fail('WORK_TIME_INVALID_INPUT');
-  const rows=await db.workTimeRequest.findMany({where:{orgId,...(status?{status}:{}),...(search?{AND:[{OR:[{reason:{contains:search,mode:'insensitive'}},{employee:{name:{contains:search,mode:'insensitive'}}},{employee:{employeeNo:{contains:search,mode:'insensitive'}}},{drafter:{name:{contains:search,mode:'insensitive'}}}]}]}:{}),startDate:{lte:req.query.end},endDate:{gte:req.query.start},...(actor.orgRole==='ADMIN'?{}:{OR:[{employeeId:actorId},{drafterId:actorId},{steps:{some:{employeeId:actorId}}}]})},include:workTimeInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:201});
+  const rows=await db.workTimeRequest.findMany({where:{orgId,...(status?{status}:{}),...(search?{AND:[{OR:[{reason:{contains:search,mode:'insensitive'}},{employee:{name:{contains:search,mode:'insensitive'}}},{employee:{employeeNo:{contains:search,mode:'insensitive'}}},{drafter:{name:{contains:search,mode:'insensitive'}}}]}]}:{}),startDate:{lte:req.query.end},endDate:{gte:req.query.start},...(req.query?.view==='personal'?{employeeId:actorId}:req.query?.view==='inbox'?{steps:{some:{employeeId:actorId}}}:req.query?.view==='management'||actor.orgRole==='ADMIN'?{}:{OR:[{employeeId:actorId},{drafterId:actorId},{steps:{some:{employeeId:actorId}}}]})},include:workTimeInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:201});
   return {rows:rows.slice(0,200).map((r:any)=>({...r,days:r.days.map((d:any)=>({...d,portion:Number(d.portion)}))})),hasMore:rows.length>200};
  });
  route('get','/balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a),config=await workTimePolicy(db,o),id=Number(r.query.employeeId),year=String(r.query.year);if(!Number.isSafeInteger(id)||!/^20\d{2}$/.test(year))fail('WORK_TIME_INVALID_INPUT');if(id!==a&&actor.orgRole!=='ADMIN'&&!hasApprovalRole(config.proxyRoles,actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);if(!await db.employee.findFirst({where:{id,orgId:o}}))fail('WORK_TIME_NOT_FOUND',404);return {remaining:await workTimeAnnualBalance(db,o,id,year)};});
  route('put','/policy',(o:number,a:number,r:any)=>saveWorkTimePolicy(db,o,a,r.body));
- route('get','/leave-balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a);if(actor.orgRole!=='ADMIN')fail('WORK_TIME_ACCESS_DENIED',403);const id=Number(r.query.employeeId),year=Number(r.query.year);if(!Number.isSafeInteger(id)||!Number.isInteger(year)||year<1900||year>2200)fail('WORK_TIME_INVALID_INPUT');return employeeLeaveBalance(db,o,id,year);});
- route('post','/leave-grants',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a);if(actor.orgRole!=='ADMIN')fail('WORK_TIME_ACCESS_DENIED',403);if(!Number.isInteger(r.body?.expectedGranted))fail('WORK_TIME_INVALID_INPUT');return grantEmployeeLeave(db,o,Number(r.body.employeeId),a,r.body);});
+ route('get','/leave-balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a);if(!['ADMIN','ACCOUNTANT'].includes(actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);const id=Number(r.query.employeeId),year=Number(r.query.year);if(!Number.isSafeInteger(id)||!Number.isInteger(year)||year<1900||year>2200)fail('WORK_TIME_INVALID_INPUT');return employeeLeaveBalance(db,o,id,year);});
+ route('post','/leave-grants',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a);if(!['ADMIN','ACCOUNTANT'].includes(actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);if(!Number.isInteger(r.body?.expectedGranted))fail('WORK_TIME_INVALID_INPUT');return grantEmployeeLeave(db,o,Number(r.body.employeeId),a,r.body);});
  route('post','/requests',(o:number,a:number,r:any)=>{
   // Historical kinds remain cancellable; annual, half-day and medical leave are newly offered.
   if(!r.body?.cancelsRequestId&&!['ANNUAL','ANNUAL_AM','ANNUAL_PM','SICK'].includes(r.body?.kind))fail('WORK_TIME_INVALID_INPUT');
   return submitWorkTimeRequest(db,o,a,r.body);
  });
- route('get','/requests/:id',(o:number,a:number,r:any)=>readWorkTimeRequest(db,o,a,r.params.id));
+ route('get','/requests/:id',async(o:number,a:number,r:any)=>{const row=await readWorkTimeRequest(db,o,a,r.params.id,r.query?.view==='management');if(r.query?.view==='personal'&&row.employeeId!==a)fail('WORK_TIME_NOT_FOUND',404);return r.query?.view==='inbox'?{...row,canCancel:false,canWithdraw:false}:row;});
  route('post','/requests/:id/decision',(o:number,a:number,r:any)=>decideWorkTimeRequest(db,o,a,r.params.id,r.body));
 }

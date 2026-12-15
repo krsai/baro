@@ -46,7 +46,7 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
       AND NOT (r.operation='CREATE' AND EXISTS(SELECT 1 FROM "InventoryApprovalRequest" deletion WHERE deletion."movementId"=r."movementId" AND deletion.operation='DELETE' AND deletion.status='PENDING'))) AS "canDecide"
    FROM "InventoryApprovalRequest" r JOIN "InventoryMovement" m ON m.id=r."movementId" AND m."orgId"=r."orgId"
    JOIN "InventoryVariant" v ON v.id=m."variantId" JOIN "MaterialItem" i ON i.id=v."masterId" JOIN "Employee" e ON e.id=r."drafterId" AND e."orgId"=r."orgId"
-   WHERE r."orgId"=${scope.orgId} AND r.status='PENDING' ORDER BY r."createdAt",r.id`);
+   WHERE r."orgId"=${scope.orgId} AND r.status='PENDING' AND (${req.query?.view!=='personal'} OR r."drafterId"=${scope.actorId} OR EXISTS(SELECT 1 FROM "InventoryApprovalStep" mine WHERE mine."requestId"=r.id AND mine."employeeId"=${scope.actorId})) ORDER BY r."createdAt",r.id`);
  });
  app.post('/inventory-entry/:id/delete-request',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;

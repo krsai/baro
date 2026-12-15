@@ -22,6 +22,8 @@ import { useLanguage } from '../context/LanguageContext';
 import {
   AppBar,
   Toolbar,
+  Menu,
+  MenuItem,
   Tooltip,
   Button,
   Box,
@@ -103,6 +105,7 @@ const EMPTY_WORKSPACE_HINT = {
 };
 const ORG_MEMBERSHIPS_UPDATED_EVENT = 'baro:org-memberships-updated';
 const MENU_GROUP_KEYS = {
+  MY_WORK: 'MY_WORK',
   ORDER: 'ORDER',
   PARTNERS: 'PARTNERS',
   RECORDS: 'RECORDS',
@@ -394,6 +397,9 @@ const MainLayout = () => {
   const [processMasterOpen, setProcessMasterOpen] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [myWorkOpen,setMyWorkOpen]=useState(false);
+  const [userMenuAnchor,setUserMenuAnchor]=useState(null);
+  useEffect(()=>{setUserMenuAnchor(null);},[activeOrgId]);
   const [pendingEmployeeCount, setPendingEmployeeCount] = useState(0);
   const [pendingOnboardingCount, setPendingOnboardingCount] = useState(0);
   const [missingSalesPriceCustomerCount, setMissingSalesPriceCustomerCount] = useState(0);
@@ -414,6 +420,7 @@ const MainLayout = () => {
   const headerOffset = `${Math.max(56, Math.round(headerHeight || 64))}px`;
 
   const setExpandedMenuGroup = React.useCallback((menuGroupKey) => {
+    setMyWorkOpen(menuGroupKey===MENU_GROUP_KEYS.MY_WORK);
     setOrderOpen(menuGroupKey === MENU_GROUP_KEYS.ORDER);
     setRecordsOpen(menuGroupKey === MENU_GROUP_KEYS.RECORDS);
     setInventoryOpen(menuGroupKey === MENU_GROUP_KEYS.INVENTORY);
@@ -614,6 +621,11 @@ const MainLayout = () => {
         notificationActive: pendingApprovalCount>0,
       },
       {
+        label:getUiMessage('menu.myWork','myWork',languageCode),
+        icon:<AccountCircleIcon/>,isParent:true,menuGroupKey:MENU_GROUP_KEYS.MY_WORK,isOpen:myWorkOpen,
+        children:[{label:getUiMessage('menu.workTime','Leave requests',languageCode),icon:<CalendarMonthIcon/>,path:'/work-time'},{label:getUiMessage('menu.approvalInbox','approvalInbox',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/approval-inbox',notificationActive:pendingApprovalCount>0}],
+      },
+      {
         label: getUiMessage('menu.operations', '\uC6B4\uC601 \uAD00\uB9AC', languageCode),
         icon: <TrendingUpIcon />,
         isParent: true,
@@ -750,7 +762,7 @@ const MainLayout = () => {
             icon: <CalendarMonthIcon />,
             path: '/holiday',
           },
-          {label:getUiMessage('menu.workTime','Work and leave requests',languageCode),icon:<CalendarMonthIcon/>,path:'/work-time'},
+          {label:getUiMessage('menu.leaveManagement','leaveManagement',languageCode),icon:<CalendarMonthIcon/>,path:'/leave-management'},
           ...(isSystemAdminProfile
             ? [
                 {
@@ -782,17 +794,12 @@ const MainLayout = () => {
         ],
       },
       {
-        label: getUiMessage('menu.settings', '설정', languageCode),
+        label: getUiMessage('menu.managementSettings', '설정', languageCode),
         icon: <TuneIcon />,
         isParent: true,
         menuGroupKey: MENU_GROUP_KEYS.SETTINGS,
         isOpen: settingsOpen,
         children: [
-          {
-            label: getUiMessage('menu.personalSettings', 'Personal Settings', languageCode),
-            icon: <AccountCircleIcon />,
-            path: '/personal-settings',
-          },
           { label: getUiMessage('menu.appSettings', '앱 설정', languageCode), icon: <TuneIcon />, path: '/app-settings' },
           { label: getUiMessage('menu.approvalSettings', '결재선 설정', languageCode), icon: <TuneIcon />, path: '/approval-settings' },
         ],
@@ -922,6 +929,7 @@ const MainLayout = () => {
     isSystemProfile,
     systemOpen,
     settingsOpen,
+    myWorkOpen,
   ]);
 
   const navigationOrder = useNavigationOrder(isAuthenticated, `${activeProfile?.entryType}:${activeOrgId}:${user?.id}`, activeProfile?.entryType==='SYSTEM');
@@ -1812,11 +1820,7 @@ const MainLayout = () => {
           <Button
             color="inherit"
             disabled={!hasPathAccess('/personal-settings')}
-            onClick={() =>
-              handleNavigation('/personal-settings', {
-                label: getUiMessage('menu.personalSettings', 'Personal Settings', languageCode),
-              })
-            }
+            onClick={event=>setUserMenuAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(userMenuAnchor)}
             startIcon={<AccountCircleIcon fontSize="small" />}
             sx={{
               mr: 1,
@@ -1837,6 +1841,10 @@ const MainLayout = () => {
             {activeUserSummary}
           </Button>
 
+          <Menu anchorEl={userMenuAnchor} open={Boolean(userMenuAnchor)} onClose={()=>setUserMenuAnchor(null)}>
+            <MenuItem disabled={!hasPathAccess('/personal-settings')} onClick={()=>{setUserMenuAnchor(null);handleNavigation('/personal-settings',{label:getUiMessage('menu.personalSettings','Personal settings',languageCode)});}}>{getUiMessage('menu.personalSettings','Personal settings',languageCode)}</MenuItem>
+            <Divider/><MenuItem onClick={()=>{setUserMenuAnchor(null);handleLogout();}}>{getUiMessage('menu.logout','Logout',languageCode)}</MenuItem>
+          </Menu>
           <LanguageSwitcher
             languageCode={languageCode}
             onChange={handleLanguageButtonClick}

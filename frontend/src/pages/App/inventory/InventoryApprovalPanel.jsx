@@ -21,7 +21,7 @@ import {emitWorkspaceDataChanged} from '../../../utils/workspaceDataEvents';
 import {inventoryApprovalText,inventoryApprovalError} from '../../../constants/inventoryApproval';
 import {materialItemName,materialItemText} from '../../../constants/materialItems';
 
-const request=(path,orgId,options)=>requestJSON('/inventory-entry'+path+buildQueryString({orgId}),{skipCache:true,...options});
+const request=(path,orgId,options,query={})=>requestJSON('/inventory-entry'+path+buildQueryString({orgId,...query}),{skipCache:true,...options});
 const stagesFor=stages=>stages.map((stage,index)=>({...stage,key:stage.key||'step'+(index+1),candidates:stage.candidates||[{id:stage.employeeId,name:stage.name}]}));
 const changed=orgId=>emitWorkspaceDataChanged({orgId,topics:['inventory-movements','inventory-stock','inventory-approvals']});
 
@@ -47,13 +47,13 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
  </Stack></DialogContent><DialogActions><Button variant="outlined" disabled={busy||Boolean(pending.current)} onClick={onClose}>{t.cancel}</Button><SaveButton loading={busy} disabled={!preview||preview.stages.some(stage=>!stage.employeeId)} onClick={save}>{t.submit}</SaveButton></DialogActions></Dialog>;
 }
 
-export default function InventoryApprovalPanel({onChanged}){
+export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnly=false}){
  const {activeOrgId:orgId}=useAuth(),{languageCode}=useLanguage(),{showNotification}=useAppActions();
  const t=inventoryApprovalText[languageCode]||inventoryApprovalText.en,m=materialItemText[languageCode]||materialItemText.en;
  const [rows,setRows]=useState([]),[error,setError]=useState(''),[reload,setReload]=useState(0),[busy,setBusy]=useState(false);
  const pending=useRef(null),locked=useRef(false),live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{let active=true;setError('');request('/approvals',orgId).then(value=>{if(active)setRows(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed]);
+ useEffect(()=>{let active=true;setError('');request('/approvals',orgId,undefined,{view:personalOnly?'personal':undefined}).then(value=>{if(active)setRows(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed,personalOnly]);
  useWorkspaceRefreshOnEvent({orgId,topics:['inventory-movements','inventory-approvals'],isBlocked:busy||Boolean(pending.current),onRefresh:()=>setReload(n=>n+1)});
  const decide=async(row,decision)=>{
   if(locked.current)return;locked.current=true;setBusy(true);setError('');pending.current??={id:row.id,revision:row.revision,decision};
@@ -62,7 +62,7 @@ export default function InventoryApprovalPanel({onChanged}){
   catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));}}
   finally{locked.current=false;if(live.current)setBusy(false);}
  };
- return <Stack spacing={2}>{error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}{rows.map(row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>
+ return <Stack spacing={2}>{emptyLabel&&!rows.length&&!error&&<Typography color="text.secondary">{emptyLabel}</Typography>}{error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}{rows.map(row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>
   <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {formatNumericValue(row.quantity)} {materialItemName(row.master.unit,languageCode)}</Typography>
   {row.userSnapshot&&<Typography variant="body2">{(inventoryEntryText[languageCode]||inventoryEntryText.en).user} ? {[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / ')}</Typography>}
   {row.purchaseSnapshot&&<Typography variant="body2">{t.purchase} · {row.purchaseSnapshot.managementNumber||row.purchaseSnapshot.requestId} / {row.purchaseSnapshot.line} · {row.purchaseSnapshot.description}</Typography>}

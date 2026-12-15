@@ -1,3 +1,4 @@
+import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -13,7 +14,7 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const profile={entryType:'ORG',orgId:7,orgType:'MANUFACTURER',orgRole:'ADMIN',orgName:'Test company',employeeName:'Admin',employeeId:1};export const useAuth=()=>({activeOrgId:7,activeProfile:profile,accessProfile:profile,isAuthenticated:true,user:{},signOut:()=>{}});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const actions=new Proxy({},{get:()=>()=>{}}),state={sidebarOpen:false,openTabs:[{id:'/dashboard',path:'/dashboard',label:'Dashboard'}],notification:null};export const useAppActions=()=>actions;export const useAppState=()=>state;`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}',setLanguageCode:()=>{}});`}));
-  await page.route('**/src/utils/accessControl*',r=>r.fulfill({contentType:'application/javascript',body:`export const canAccessPath=()=>true;export const resolveFirstAccessiblePath=()=>'/dashboard';`}));
+  await page.route('**/src/utils/accessControl*',r=>r.fulfill({contentType:'application/javascript',body:`export const resolveFeatureByPath=()=>null;export const canAccessPath=()=>true;export const resolveFirstAccessiblePath=()=>'/dashboard';`}));
   const headers={'Access-Control-Allow-Origin':'*'};
   await page.route('**/expense-approval-overview?*',r=>r.fulfill({headers,json:{total:pending}}));
   for(const path of ['expense-deletion-requests','change-approval-requests','customers'])await page.route('**/'+path+'?*',r=>r.fulfill({headers,json:[]}));
@@ -21,6 +22,9 @@ try{
   await page.route('**/system/onboarding-requests',r=>r.fulfill({headers,json:{pendingCompanyRequests:[]}}));
   await page.goto('http://127.0.0.1:43377/'+fixture.split('/').pop(),{timeout:90000});await page.getByRole('heading',{name:'Dashboard content',exact:true}).waitFor();
   const label={ko:'미처리 결재',en:'Pending approvals',vi:'Chờ duyệt'}[lang];await page.getByLabel(label+': 2',{exact:true}).waitFor({state:'attached'});assert.deepEqual(errors,[]);
-  pending=0;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByLabel(label+': 2',{exact:true}).waitFor({state:'detached'});assert.deepEqual(errors,[]);await page.close();console.log('PASS actual MainLayout badges',lang,width);
+  const personal=personalWorkspaceText[lang];
+  if(width===1440){await page.getByRole('button',{name:new RegExp(personal.myWork,'i')}).click();await page.getByRole('button',{name:new RegExp(personal.myApprovals,'i')}).waitFor();}
+  await page.getByRole('button',{name:'Admin',exact:true}).click();assert.equal(await page.getByRole('menuitem').count(),2);await page.keyboard.press('Escape');
+  pending=0;await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:7,topics:['change-approvals']}})));await page.getByLabel(label+': 2',{exact:true}).waitFor({state:'detached'});assert.deepEqual(errors,[]);await page.close();console.log('PASS actual MainLayout badges',lang,width);
  }
 }finally{await browser?.close();server.kill();unlinkSync(fixture);}

@@ -1,3 +1,6 @@
+import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace.js';
+import {canAccessPath} from '../frontend/src/utils/accessControl.js';
+import {ROLE_ACCESS_POLICY_SCHEMA_VERSION} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +14,22 @@ import { organizeSystemMenu, findMenuGroupForPath } from '../frontend/src/utils/
 const require = createRequire(import.meta.url);
 const ts = require('../backend/node_modules/typescript');
 const layout = readFileSync('frontend/src/layouts/MainLayout.jsx', 'utf8');
+
+test('personal work and profile remain personal while leave management requires an actual manager role',()=>{
+ for(const role of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER']){
+  const accessPolicy={__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,SERVICE:Object.fromEntries(['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].map(value=>[value,['WORK_TIME','DASHBOARD']]))};
+  const auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:role,accessPolicy}};
+  assert.equal(canAccessPath('/work-time',auth),true);
+  assert.equal(canAccessPath('/approval-inbox',auth),true);
+  assert.equal(canAccessPath('/personal-settings',auth),true);
+  assert.equal(canAccessPath('/leave-management',auth),['ADMIN','ACCOUNTANT'].includes(role));
+ }
+ assert.equal(canAccessPath('/approval-inbox',{isAuthenticated:true,accessProfile:{entryType:'SYSTEM',systemRole:'SYSTEM_ADMIN'}}),false);
+ const menu=organizeCompanyMenu(source(false),key=>key,'MANUFACTURER');
+ assert.deepEqual(menu.find(node=>node.menuGroupKey==='MY_WORK').children.map(node=>node.path),['/work-time','/approval-inbox']);
+ assert.ok(menu.find(node=>node.menuGroupKey==='ADMIN').children.some(node=>node.path==='/leave-management'));
+ assert.equal(flatten(menu).some(node=>node.path==='/personal-settings'),false);
+});
 const start = layout.indexOf('return applyPageMenuNames([');
 const end = layout.indexOf('\n  }, [', start);
 const body = layout.slice(start, end);
@@ -48,7 +67,7 @@ test('business contains employee structure in one menu while retaining independe
 
 test('shared partner menu keeps the page identity across industries and languages',()=>{
  const messages=readFileSync('frontend/src/constants/uiMessages.js','utf8');
- const dictionary=vm.runInNewContext(messages.slice(messages.indexOf('export const UI_MESSAGES =')).replace('export const UI_MESSAGES =','const UI_MESSAGES =').split('\nexport ')[0]+'\nUI_MESSAGES.menu;', {rowActionsText:{},shippingNames});
+ const dictionary=vm.runInNewContext(messages.slice(messages.indexOf('export const UI_MESSAGES =')).replace('export const UI_MESSAGES =','const UI_MESSAGES =').split('\nexport ')[0]+'\nUI_MESSAGES.menu;', {rowActionsText:{},shippingNames,personalWorkspaceText});
  for(const language of ['ko','en','vi']){
   const translate=key=>dictionary[key.replace('menu.','')]?.[language]||key;
   const menus=['MANUFACTURER','SERVICE'].map(type=>organizeCompanyMenu(applyPageMenuNames(source(false),language,translate),translate,type));
@@ -105,7 +124,7 @@ test('canonical company menus omit withdrawn feedback under every profile',()=>{
 });
 test('sewing brands expose their existing business menus and shipping without manufacturer or accounting entries',()=>{
  const menu=organizeCompanyMenu(source(false),key=>key,'BRAND');
- assert.deepEqual(flatten(menu).map(row=>row.path),['/style','/order','/customer-production-report','/shipping']);
+ assert.deepEqual(flatten(menu).map(row=>row.path),['/work-time','/approval-inbox','/style','/order','/customer-production-report','/shipping','/business','/employee-system','/salary-system','/approval-settings','/app-settings']);
  assert.equal(findMenuGroupForPath(menu,'/shipping'),'LOGISTICS');
  assert.equal(menu.find(row=>row.menuGroupKey==='LOGISTICS').label,'menu.logistics');
 });
@@ -141,7 +160,7 @@ for (const system of [false, true]) {
 test('company groups, direct entry, partner scopes and notifications follow the new workflow', () => {
   const menu = organizeCompanyMenu(source(false), key => key);
   assert.deepEqual(menu.filter(item => item.isParent).map(item => item.menuGroupKey),
-    ['ORDER', 'RECORDS', 'INVENTORY', 'LOGISTICS', 'ACCOUNTING', 'ADMIN', 'OPERATIONS', 'SETTINGS', 'SYSTEM']);
+    ['MY_WORK','ORDER', 'RECORDS', 'INVENTORY', 'LOGISTICS', 'ACCOUNTING', 'ADMIN', 'OPERATIONS', 'SETTINGS', 'SYSTEM']);
   for (const [path, group] of [
     ['/account-overview', 'OPERATIONS'], ['/bank-ledger/new', 'ACCOUNTING'], ['/approval-settings', 'SETTINGS'],
     ['/attendance', 'ADMIN'], ['/payroll', 'ACCOUNTING'], ['/payroll/2026-11', 'ACCOUNTING'], ['/employee-system', 'SETTINGS'],
