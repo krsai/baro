@@ -1,3 +1,4 @@
+import {invoiceModernCss} from './invoiceModernStyle.mjs';
 // Shared compact app and PDF tone; print uses stored values only.
 export const invoiceDocumentCss = `
 .invoice-sheet{box-sizing:border-box;width:100%;max-width:100%;min-width:0;background:#fff;color:#182b3d;font:13px Arial,sans-serif}
@@ -65,6 +66,7 @@ export const invoiceDocumentCss = `
 .invoice-sheet .invoice-status{text-align:right;font-weight:700;color:#a33939;padding-bottom:12px}
 @media print{html,body{width:auto!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important}.invoice-sheet{width:100%;max-width:100%;min-width:0}.invoice-sheet .invoice-bank-lines{overflow:visible}.invoice-sheet .invoice-bank-line{white-space:pre-wrap;overflow-wrap:anywhere}.invoice-sheet .invoice-total{flex-wrap:wrap}.invoice-sheet th,.invoice-sheet td{padding-left:6px;padding-right:6px}}
 @media(max-width:600px){.invoice-sheet .invoice-document-top{display:block}.invoice-sheet .invoice-document-identifiers{width:100%;margin-top:12px;grid-template-columns:1fr}.invoice-sheet .invoice-metadata,.invoice-sheet .invoice-parties,.invoice-sheet .invoice-summary,.invoice-sheet .invoice-party-main,.invoice-sheet .invoice-party-contacts{grid-template-columns:1fr}.invoice-sheet .invoice-summary{padding:16px;gap:16px}.invoice-sheet .invoice-bank-section{grid-column:1}.invoice-sheet th,.invoice-sheet td{padding:6px 8px}}
+${invoiceModernCss}
 `;
 
 // Document output has one fixed layout for both native print and canvas PDF.
@@ -128,4 +130,5 @@ html,body{box-sizing:border-box;margin:0;padding:0;background:#fff}
 .invoice-print .invoice-settlement{margin-bottom:8px}
 .invoice-print .invoice-amount-row{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
 .invoice-print .invoice-amount-row>span:last-child{text-align:right}
+${invoiceModernCss}
 `;

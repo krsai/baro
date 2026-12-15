@@ -1,5 +1,9 @@
 import InvoicePdfAction from './InvoicePdfAction';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
+import ChangeApprovalDialog from './ChangeApprovalDialog';
+import DeleteActionButton from './DeleteActionButton';
+import {changeApprovalText} from '../constants/changeApprovals';
+import {useAppActions} from '../context/AppContext';
 import {Button,CircularProgress,Stack,Typography} from '@mui/material';
 import ListDetailDialog from './ListDetailDialog';
 import DialogRecordList from './DialogRecordList';
@@ -14,6 +18,21 @@ import {formatCurrency} from '../utils/currencyFormat';
 
 // Read issued snapshots in place; opening a preview never starts a revision.
 export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose,onCreate,canCreate=false}){
+ return <ScopedOrderInvoicesDialog key={`${orgId}:${orderId}`} {...{orgId,orderId,languageCode,onClose,onCreate,canCreate}}/>;
+}
+function ScopedOrderInvoicesDialog({orgId,orderId,languageCode,onClose,onCreate,canCreate}){
+ const approval=useRef(null),active=useRef(true),[requesting,setRequesting]=useState(false);
+ const {showNotification}=useAppActions(),change=changeApprovalText[languageCode]||changeApprovalText.en;
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ const close=()=>{if(!requesting)onClose();};
+ const deleteInvoice=async()=>{
+  if(requesting||loading||detailLoading||detailFailed||!detail||detail.id!==selected||!['ISSUED','CANCELLED'].includes(detail.status))return;
+  setRequesting(true);
+  try{
+   const response=await approval.current.prepare({menu:'INVOICE',operation:'DELETE',sourceKind:'invoice',sourceId:detail.id});
+   if(response&&active.current){setReload(value=>value+1);showNotification(change.submitted);}
+  }finally{if(active.current)setRequesting(false);}
+ };
  const t=invoiceMessages[languageCode]||invoiceMessages.en,u=invoiceUi[languageCode]||invoiceUi.en;
  const [page,setPage]=useState(0),[reload,setReload]=useState(0),[result,setResult]=useState({rows:[],hasMore:false});
  const [selected,setSelected]=useState(null),[detail,setDetail]=useState(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false);
@@ -33,20 +52,21 @@ export default function OrderInvoicesDialog({orgId,orderId,languageCode,onClose,
    .then(value=>{if(alive)setDetail(value);}).catch((noticeFailure)=>{if(alive)(setNoticeDetailFailedCause(noticeFailure), setDetailFailed(true));}).finally(()=>{if(alive)setDetailLoading(false);});
   return()=>{alive=false;};
  },[orgId,selected,detailRetry]);
- const choose=row=>{if(row.id!==selected){setDetail(null);setSelected(row.id);}};
- return <ListDetailDialog open onClose={onClose} maxWidth="xl" documentLayout
+ const choose=row=>{if(!requesting&&row.id!==selected){setDetail(null);setSelected(row.id);}};
+ return <><ListDetailDialog open onClose={close} closeDisabled={requesting} maxWidth="xl" documentLayout
   title={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).view}
-  onNew={onCreate?()=>{if(canCreate&&!loading&&!failed)onCreate('/invoices/new/order/'+encodeURIComponent(orderId));}:undefined}
+  onNew={onCreate?()=>{if(canCreate&&!loading&&!failed&&!requesting)onCreate('/invoices/new/order/'+encodeURIComponent(orderId));}:undefined}
   newLabel={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).additional}
-  newDisabled={!canCreate||loading||failed}
+  newDisabled={!canCreate||loading||failed||requesting}
   layoutProps={{listWidth:'minmax(240px,1fr)',detailWidth:'minmax(0,3fr)'}}
   listProps={{sx:{height:{md:'100%'}}}}
   list={<Stack spacing={1} sx={{height:{md:'100%'},minHeight:0,'& > [data-dialog-record-list]':{maxHeight:{md:'none'},minHeight:0,flex:{md:'1 1 0'}},'& > [data-list-pagination]':{flexShrink:0}}}><DialogRecordList errorCause={noticeFailedCause} rows={result.rows} selectedKey={selected} onSelect={choose} onPreview={choose}
    loading={loading} error={failed} onRetry={()=>setReload(v=>v+1)} languageCode={languageCode}
    columns={[{key:'number',label:t.invoiceNumber,value:row=>row.invoiceNumber},{key:'status',label:t.invoiceStatus,value:row=>({ISSUED:u.issued,CANCELLED:u.cancelled,SUPERSEDED:u.superseded}[row.status]||row.status)},{key:'amount',label:t.invoiceAmount,value:row=>formatCurrency(row.total,{currencyCode:row.currencyCode,languageCode})}]}/>
-   <ListPagination languageCode={languageCode} previousDisabled={!page||loading} nextDisabled={!result.hasMore||loading} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)}><Typography variant="caption">{page+1}</Typography></ListPagination>
+   <ListPagination languageCode={languageCode} previousDisabled={!page||loading||requesting} nextDisabled={!result.hasMore||loading||requesting} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)}><Typography variant="caption">{page+1}</Typography></ListPagination>
   </Stack>}
-  frameDetail detailTitle={detail?.invoiceNumber} detailActions={detail&&<InvoicePdfAction key={detail.id} orgId={orgId} invoiceId={detail.id} languageCode={languageCode} disabled={detailLoading||detailFailed}/>}
+  frameDetail detailTitle={detail?.invoiceNumber} detailActions={detail&&<><DeleteActionButton title={change.requestDelete} disabled={requesting||loading||detailLoading||detailFailed||detail.id!==selected||!['ISSUED','CANCELLED'].includes(detail.status)} onClick={deleteInvoice}/><InvoicePdfAction key={detail.id} orgId={orgId} invoiceId={detail.id} languageCode={languageCode} disabled={requesting||detailLoading||detailFailed}/></>}
   detail={detailLoading?<CircularProgress size={22}/>:detailFailed?<AppNotice cause={noticeDetailFailedCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setDetailRetry(v=>v+1)}>{t.retry}</Button>}>{u.failed}</AppNotice>:detail?<InvoiceIssuedForm invoice={detail} languageCode={languageCode}/>:<Typography color="text.secondary">{loading?'…':failed?u.failed:u.empty}</Typography>}
-  actions={<Button onClick={onClose}>{languageCode==='ko'?'닫기':languageCode==='vi'?'Đóng':'Close'}</Button>}/>;
+  actions={<Button disabled={requesting} onClick={close}>{languageCode==='ko'?'닫기':languageCode==='vi'?'Đóng':'Close'}</Button>}/>
+  <ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/></>;
 }

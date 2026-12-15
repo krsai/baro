@@ -24,7 +24,7 @@ function InvoiceIssuedDocument({invoice,languageCode,preview}){
   const ui=invoiceUi[languageCode]||invoiceUi.en,text=invoiceDocumentText[languageCode]||invoiceDocumentText.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const rows=invoiceStyleRows(snapshot.lines.filter(line=>line.quantity>0));
   const orders=new Map(snapshot.orders.map(order=>[order.sourceOrderId,order.sourceOrderNumber]));
-  return <InvoiceSheet>
+  return <InvoiceSheet readOnly>
     <InvoiceFormHeader fields={fields} languageCode={languageCode} readOnly/>
     <Typography className="invoice-section-title">{ui.details} · {invoiceNumber(rows.length)}{!preview&&invoice.status!=='ISSUED'&&<Box component="span" sx={{float:'right',color:'error.main'}}>{invoice.status==='CANCELLED'?ui.cancelled:ui.superseded}</Box>}</Typography>
     <Box sx={{overflowX:'auto'}}><Table data-table-kind="summary" data-table-layout="document" className="invoice-lines" size="small" sx={{minWidth:760}}><colgroup>{[40,110,null,120,130,160].map((width,index)=><col key={index} style={width?{width}:undefined}/>)}</colgroup>

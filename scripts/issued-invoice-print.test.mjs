@@ -1,3 +1,4 @@
+import {invoiceNativePrintScript} from '../frontend/src/utils/invoiceNativePrint.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildIssuedInvoicePrintHtml } from '../frontend/src/utils/issuedInvoicePrint.mjs';
@@ -16,8 +17,8 @@ test('print uses inline order descriptions, compact empty remarks and paired pay
   const invoice=fixture();invoice.snapshot.documentKind=kind;invoice.snapshot.fields.notes='';
   const html=buildIssuedInvoicePrintHtml(invoice);
   assert.match(html,/invoice-remark-empty/);
-  assert.match(html,/<h3 class="invoice-cell-label invoice-summary-title">Invoice Amount Summary<\/h3>/);
-  assert.match(html,/<p class="invoice-cell-label invoice-summary-title">Bank \/ Payment instructions<\/p>/);
+  assert.match(html,/<h3 class="invoice-cell-label invoice-summary-title">Amount summary<\/h3>/);
+  assert.match(html,/<p class="invoice-cell-label invoice-summary-title">Bank details<\/p>/);
   if(kind==='ORDER')assert.match(html,/<td>ORDER-1 &middot; Jacket<\/td>/);
   invoice.snapshot.fields.notes='Saved note\nSecond line';
   const withNote=buildIssuedInvoicePrintHtml(invoice);
@@ -33,8 +34,8 @@ test('order print omits duplicate settlement table and preserves totals while ge
  const general=fixture();general.snapshot.documentKind='GENERAL';
  general.snapshot.lines=[{description:'Office items',unit:'Pcs',quantity:'2',unitPrice:'10',vatRate:'10',vatAmount:'2',amount:'22'}];
  const output=buildIssuedInvoicePrintHtml(general),table=output.match(/<table class="invoice-lines">[\s\S]*?<\/table>/)[0];
- assert.match(table,/>Item<\/th>/);assert.ok(table.indexOf('>Quantity</th>')<table.indexOf('>Unit</th>'));
- assert.match(table,/>VAT \(%\)<\/th>/);assert.doesNotMatch(table,/Order number|Order qty|Style|Billing %/);
+ assert.match(table,/>Item<\/th>/);assert.ok(table.indexOf('>Qty</th>')<table.indexOf('>Unit</th>'));
+ assert.match(table,/>VAT<\/th>/);assert.doesNotMatch(table,/Order number|Order qty|Style|Billing %/);
 });
 
 test('all invoice kinds share three company rows, hide internal codes, and preserve stored address case',()=>{
@@ -62,7 +63,7 @@ test('issued HTML renders frozen document fields, public order numbers and settl
   const invoice = fixture(), before = structuredClone(invoice), html = buildIssuedInvoicePrintHtml(invoice);
   for (const text of ['COMMERCIAL INVOICE', 'Frozen seller', 'Frozen address', 'Frozen buyer', 'TAX123', 'frozen@example.com', 'PHONE123', 'Frozen bank', 'ORDER-1', '80%', 'Jacket', '$80.00']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html,/2026-10-28|FOB|30 days/);
-  assert.doesNotMatch(html, /CURRENT MASTER|internal-order-id|INTERNAL REASON|DRAFT|<script>/);
+  assert.doesNotMatch(html.replace(invoiceNativePrintScript,''), /CURRENT MASTER|internal-order-id|INTERNAL REASON|DRAFT|<script>/);assert.equal(html.split(invoiceNativePrintScript).length,2,'only the trusted print layout script is present');
   assert.doesNotMatch(html,/STYLE123|Warehouse|Customer remark|HS123|Vietnam|Color \/ Gender \/ Size/);
   assert.match(html,/Authorized signature \/ Company seal/);
   assert.doesNotMatch(html,/<footer[^>]*>2026/);

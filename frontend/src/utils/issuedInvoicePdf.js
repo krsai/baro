@@ -24,8 +24,9 @@ export async function buildIssuedInvoicePdfBlob(invoice,languageCode='en'){
   signature.style.display='flex';signature.style.marginTop='0';
   const signatureHeight=signature.getBoundingClientRect().height;
   let last=pages.at(-1);
-  const amountBottom=doc.querySelector('.invoice-summary-details').getBoundingClientRect().bottom-doc.body.getBoundingClientRect().top;
-  if(Math.max(last.start,amountBottom)+28+signatureHeight>last.start+pageHeight){last={start:last.end,end:last.end};pages.push(last);}
+  // Remarks and multiple bank accounts can extend below the amount summary.
+  // Reserve signing space after all business content, including on long invoices.
+  if(Math.max(last.start,total)+28+signatureHeight>last.start+pageHeight){last={start:last.end,end:last.end};pages.push(last);}
   const signatureTop=last.start+pageHeight-signatureHeight;
   Object.assign(signature.style,{position:'absolute',top:signatureTop+'px',right:'0',left:'0'});
   doc.body.style.position='relative';doc.body.style.height=(last.start+pageHeight)+'px';

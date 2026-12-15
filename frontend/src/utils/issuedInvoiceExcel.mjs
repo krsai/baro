@@ -3,7 +3,7 @@ import {buildIssuedInvoicePrintHtml} from './issuedInvoicePrint.mjs';
 import {invoiceStyleRows} from './invoiceStyleRows.mjs';
 import {paymentAccountRows,paymentAccountSelections} from './invoicePaymentAccount.mjs';
 
-const ink='182B3D',muted='667085',rule='E7ECF2';
+const ink='24445E',muted='69798A',rule='C5D2DC';
 // Excel supports 15 significant digits. Keep larger stored decimals as text.
 export function invoiceExcelNumber(value){
  const text=String(value??'');
@@ -21,10 +21,10 @@ export async function buildIssuedInvoiceExcel(invoice){
  const sheet=book.addWorksheet('Invoice',{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.55,right:0.55,top:0.55,bottom:0.55,header:0,footer:0}}});
  sheet.columns=Array.from({length:12},()=>({width:9}));
  sheet.properties.defaultRowHeight=16;
- const cell=(row,first,last,value,{size=10,bold=false,color=ink,align='left',format,bottom,fill}={})=>{
+ const cell=(row,first,last,value,{size=9,bold=false,color=ink,align='left',format,bottom,fill}={})=>{
   if(last>first)sheet.mergeCells(row,first,row,last);
   const c=sheet.getCell(row,first);c.value=value??'';
-  c.font={name:'Arial',size,bold,color:{argb:color}};
+  c.font={name:'Segoe UI',size,bold,color:{argb:color}};
   c.alignment={vertical:'middle',horizontal:align,wrapText:true,indent:0};
   if(format)c.numFmt=format;
   if(bottom)c.border={bottom:{style:bottom,color:{argb:bottom==='medium'?ink:rule}}};
@@ -44,10 +44,10 @@ export async function buildIssuedInvoiceExcel(invoice){
   }
   sheet.addImage(id,{tl:{col:0,row:0.2},ext:{width,height},editAs:'oneCell'});
  }
- cell(2,logo?4:1,6,'INVOICE',{size:21,bold:true});
+ cell(2,logo?4:1,6,'INVOICE',{size:19,bold:true});
  sheet.getRow(2).height=30;
- label(1,7,9,'Invoice number');label(1,10,12,'Invoice date');
- cell(2,7,9,f.number,{bottom:'thin'});cell(2,10,12,f.date,{bottom:'thin'});
+ label(1,8,10,'Invoice number');label(1,11,12,'Invoice date');
+ cell(2,8,10,f.number);cell(2,11,12,f.date,{align:'right'});
  for(let col=1;col<=12;col++)sheet.getCell(4,col).border={bottom:{style:'medium',color:{argb:ink}}};
  const addressHeight=Math.max(28,...[f.buyer,f.seller].map(p=>linesIn(p?.address,54)*13));
  for(const [offset,title,party] of invoicePartyOrder.map((key,index)=>[index*6,key==='seller'?'SUPPLIER':'BILL TO',f[key]||{}])){
@@ -62,9 +62,9 @@ export async function buildIssuedInvoiceExcel(invoice){
  sheet.getRow(8).height=Math.max(24,...[f.buyer,f.seller].map(p=>linesIn(p?.name,34)*13));
  sheet.getRow(10).height=addressHeight;
  sheet.getRow(12).height=Math.max(28,...[f.buyer,f.seller].flatMap(p=>['contactName','phone','email'].map(k=>linesIn(p?.[k],20)*12)));
- const columns=general?[[1,1,'#'],[2,4,'Item'],[5,5,'Quantity'],[6,6,'Unit'],[7,7,'Currency'],[8,8,'Unit price'],[9,9,'VAT (%)'],[10,10,'Tax'],[11,12,'Total']]:[[1,1,'No.'],[2,6,'Description'],[7,8,'Quantity'],[9,10,'Unit price'],[11,12,'Invoice amount']];
+ const columns=general?[[1,1,'#'],[2,4,'Item'],[5,5,'Qty'],[6,6,'Unit'],[7,7,'CCY'],[8,8,'Unit price'],[9,9,'VAT'],[10,10,'VAT amt.'],[11,12,'Amount']]:[[1,1,'No.'],[2,6,'Description'],[7,8,'Qty'],[9,10,'Unit price'],[11,12,'Invoice amount']];
  const header=14;
- for(const [first,last,title] of columns)cell(header,first,last,title,{size:8,bold:true,color:muted,fill:'F7F9FC',align:first>=5?'right':'left',bottom:'thin'});
+ for(const [first,last,title] of columns)cell(header,first,last,title,{size:8,bold:true,color:muted,fill:'EDF2F6',align:first>=5?'right':'left',bottom:'thin'});
  sheet.getRow(header).height=26;sheet.pageSetup.printTitlesRow=`${header}:${header}`;
  let row=header+1;
  const orderNumbers=new Map(s.orders.map(o=>[o.sourceOrderId,o.sourceOrderNumber]));
@@ -82,7 +82,7 @@ export async function buildIssuedInvoiceExcel(invoice){
  row+=1;
  if(invoice.status&&invoice.status!=='ISSUED'){cell(row,1,12,invoice.status,{bold:true,color:'A33939'});row++;}
  label(row++,1,12,'REMARK');cell(row,1,12,f.notes,{bottom:'thin'});sheet.getRow(row).height=Math.max(28,linesIn(f.notes,110)*13);row+=2;
- label(row,1,6,'Bank / Payment instructions');
+ label(row,1,6,'BANK DETAILS');
  let bankRow=row+1;
  const accounts=paymentAccountSelections(f);
  if(accounts.length){
@@ -96,8 +96,8 @@ export async function buildIssuedInvoiceExcel(invoice){
  }else{cell(bankRow,1,6,f.bank||'—',{size:9});sheet.getRow(bankRow).height=Math.max(28,linesIn(f.bank,52)*12);bankRow++;}
  let amountRow=row;
  const amount=(label,value,currency=s.currencyCode,total=false,format)=>{
-  cell(amountRow,7,10,label,{bold:total,size:total?12:9,bottom:total?'medium':undefined});
-  cell(amountRow,11,12,invoiceExcelNumber(value),{bold:total,size:total?12:9,align:'right',format:format||moneyFormat(currency),bottom:total?'medium':undefined});
+  cell(amountRow,7,10,label,{bold:total,size:total?11:9,bottom:total?'medium':undefined});
+  cell(amountRow,11,12,invoiceExcelNumber(value),{bold:total,size:total?11:9,align:'right',format:format||moneyFormat(currency),bottom:total?'medium':undefined});
   sheet.getRow(amountRow).height=Math.max(sheet.getRow(amountRow).height||16,total?30:20);amountRow++;
  };
  if(general){
