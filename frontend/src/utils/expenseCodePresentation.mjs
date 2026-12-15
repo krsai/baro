@@ -12,6 +12,16 @@ export function expenseLineDescription(line, language = 'ko', codes = []) {
   return [code ? expenseCodeDescription(code,language) : line?.description || '',...(line.materialItemSnapshot?[]:[customer,type]),materialItemName(line.materialItemSnapshot,language),materialItemSpec(line.materialItemSnapshot)].filter(Boolean).join(' · ');
 }
 
+export function expenseLineListDescription(line, language = 'ko', codes = []) {
+  if (!line?.materialItemSnapshot) return expenseLineDescription(line,language,codes);
+  const code=codes.find(row=>row.id===line.transactionCodeId)
+    || (line.transactionCode?.id===line.transactionCodeId?line.transactionCode:null);
+  return (code&&expenseCodeDescription(code,language))
+    || materialItemName(line.materialItemSnapshot.baseSnapshot,language)
+    || materialItemName(line.materialItemSnapshot,language)
+    || line.description || '';
+}
+
 export function expenseRequestSummary(document, language = 'ko', codes = []) {
   const items = document?.items || [];
   if (!items.length) return '';

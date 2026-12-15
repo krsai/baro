@@ -14,7 +14,7 @@ import FinancialDocumentStatus from '../../components/FinancialDocumentStatus';
 import {approvalWorkflowText} from '../../constants/approvalWorkflow';
 import SearchPanel from '../../components/SearchPanel';
 import SearchInput from '../../components/SearchInput';
-import { expenseLineDescription, expenseRequestSummary } from '../../utils/expenseCodePresentation.mjs';
+import { expenseLineDescription, expenseLineListDescription, expenseRequestSummary } from '../../utils/expenseCodePresentation.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {Button,CircularProgress} from '@mui/material';
 import Alert from "../../components/AppNotice";
@@ -150,7 +150,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
   };
   const uniqueText=values=>[...new Set(values.filter(Boolean))].join(', ')||'\u2014';
   const codeSummary=items=>accountingSummary(items.map(item=>item.transactionCode?.code),languageCode);
-  const descriptionSummary=items=>accountingSummary(items.map(item=>expenseLineDescription(item,languageCode)),languageCode);
+  const descriptionSummary=items=>accountingSummary(items.map(item=>expenseLineListDescription(item,languageCode)),languageCode);
   return <AppPageContainer title={labels.costs} titleActions={<div className="cc-actions">
       <Button variant="contained" disableElevation className="cc-primary" disabled={canDraft!==true || loading || Boolean(errors.items) || !onNewRequest} onClick={onNewRequest}>{labels.addCost}</Button>
     </div>}><div className="compact-costs cc-live">
