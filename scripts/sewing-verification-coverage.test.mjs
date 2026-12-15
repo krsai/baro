@@ -16,6 +16,7 @@ const coverage={
  '/customer-production-report':['completion-filter','keyboard-actions'],
  '/style':['style-packaging','process-version-protection'],
  '/order':['order-read','order-shipments'],
+ '/shipment-history':['order-shipment-history'],
  '/assignment':['assignment-page','keyboard-actions'],
  '/work-history':['work-entry-save','work-log-ct-loading'],
  '/inventory/movements':['inventory-movements','inventory-approval'],
@@ -29,12 +30,13 @@ const coverage={
  '/employee':['employee-validation'],
  '/attendance':['attendance-file-import'],
  '/work-time':['work-time-requests'],
+ '/leave-management':['work-time-requests'],
+ '/approval-inbox':['approval-inbox','main-layout-approval-badge'],
  '/holiday':['holiday-leave'],
  '/account-overview':['account-overview-layout','cash-plan'],
  '/revenue-analysis':['revenue-analysis'],
  '/business':['factory-lifecycle','company-industries','employee-grade-deletion','salary-rate-matrix','version-lifecycle','business-employee-structure'],
  '/approval-settings':['approval-settings','menu-permission-parity'],
- '/personal-settings':['personal-settings','appearance'],
  '/app-settings':['setting-inheritance','reference-settings-refresh'],
 };
 

@@ -21,12 +21,17 @@ test('company login defaults to an empty workspace without industry-specific men
  }
 });
 
-test('every visible company menu has disjoint permission keys and split policies retain explicit denials',()=>{
+test('company menu permissions remain disjoint except for documented views of the same workflow',()=>{
  const paths=[...new Set([...readFileSync('frontend/src/utils/companyMenuLayout.mjs','utf8').split('export function')[0].matchAll(/'(\/[^']+)'/g)].map(match=>match[1]))].filter(path=>!path.startsWith('/system-'));
  const {buildMenuTree}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['buildMenuTree'],{resolveFeatureByPath,NON_EDITABLE_FEATURE_KEYS:new Set()});
  for(const orgType of ['MANUFACTURER','SERVICE']){
   const rows=buildMenuTree(paths.map(path=>({path,label:path,...(path==='/business-partner'?{accessChildren:['/customer','/outsourcing-partner','/material-supplier','/logistics-partner'].map(path=>({path,label:path}))}:{})})),'root',orgType);
-  for(const row of rows)for(const other of rows)if(row.path!==other.path)assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),[],`${orgType}: ${row.path} overlaps ${other.path}`);
+  const shared=new Map([
+   [['/work-time','/leave-management'].sort().join('|'),['WORK_TIME']],
+   [['/order','/shipment-history'].sort().join('|'),['ORDER']],
+   [['/dashboard','/approval-inbox'].sort().join('|'),['DASHBOARD']],
+  ]);
+  for(const row of rows)for(const other of rows)if(row.path!==other.path)assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),shared.get([row.path,other.path].sort().join('|'))||[],`${orgType}: ${row.path} overlaps ${other.path}`);
  }
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:18,MANUFACTURER:{ACCOUNTANT:['ORDER','INVENTORY','CUSTOMER','REVENUE_ANALYSIS'],WORKER:[]},SERVICE:{ACCOUNTANT:['FREIGHT']}});
  assert.ok(['PRODUCTION_STATUS','ORDER_SHIPMENTS','INVENTORY_STOCK','INVENTORY_MATERIALS','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','SHIPPING_REQUEST','REVENUE_FORECAST'].every(key=>legacy.MANUFACTURER.ACCOUNTANT.includes(key)));
@@ -48,7 +53,8 @@ test('withdrawn feedback denies access while preserving saved grants and persona
  for(const [path,key] of Object.entries(paths))assert.deepEqual(buildMenuTree([{path,label:path}])[0].featureKeys,[key]);
  for(const orgType of ['MANUFACTURER','SERVICE'])for(const orgRole of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER'])for(const feature of ['DASHBOARD','EMPLOYEE_SYSTEM',...Object.values(paths)]){
   const state={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy:withCurrentPolicyVersion({[orgType]:{[orgRole]:[feature]}})}};
-  for(const [path,key] of Object.entries(paths))assert.equal(canAccessPath(path,state),path==='/personal-settings'&&feature===key,orgType+' '+orgRole+' '+path+' '+feature);
+  for(const path of Object.keys(paths))assert.equal(canAccessPath(path,state),path==='/personal-settings',orgType+' '+orgRole+' '+path+' '+feature);
+  if(feature==='PROFILE')assert.equal(canAccessPath('/leave-management',state),false,'personal settings must not grant company leave management');
  }
  const legacy=sanitizeRoleAccessPolicy({__schemaVersion:20,MANUFACTURER:{ADMIN:['DASHBOARD','EMPLOYEE_SYSTEM'],OPERATOR:['DASHBOARD'],WORKER:[]}});
  assert.ok(legacy.MANUFACTURER.ADMIN.includes('EMPLOYEE_FEEDBACK'));assert.ok(legacy.MANUFACTURER.OPERATOR.includes('FEEDBACK_INBOX'));assert.deepEqual(legacy.MANUFACTURER.WORKER,['PROFILE']);

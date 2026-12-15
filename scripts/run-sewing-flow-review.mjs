@@ -16,11 +16,11 @@ const phases=[
 ];
 const browsers=[
  'business-partner','labor-quotation-customers','employee-validation','employee-salary-preview','holiday-leave','work-time-requests',
- 'style-packaging','order-read','order-style-lookup','order-layout-drag','order-shipments','work-entry-save','work-log-ct-loading',
+ 'style-packaging','order-read','order-style-lookup','order-layout-drag','order-shipments','order-shipment-history','work-entry-save','work-log-ct-loading',
  'production-excess','missing-process-records','work-style-overview','revenue-analysis','payroll-management','payroll-payables',
  'inventory-variant-management','inventory-movements','inventory-approval','expense-material-payment',
  'invoice-workflow','order-invoice-entry','invoice-list-detail','general-invoice','expense-editor','expense-payment-schedule',
- 'ledger-registration','ledger-workspace','linked-ledger-evidence','approval-review','personal-document-drafts',
+ 'ledger-registration','ledger-workspace','linked-ledger-evidence','approval-review','approval-inbox','main-layout-approval-badge','personal-document-drafts',
  'account-overview-layout','cash-plan-layout','account-balance-chart','cash-plan',
  'dashboard-document-load','dashboard-widgets','workspace-refresh-recovery',
 ].map(name=>`scripts/${name}-browser.test.mjs`);
