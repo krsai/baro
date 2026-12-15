@@ -57,7 +57,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line`);
   const codeField=page.locator('[data-testid="expense-line"]').getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[lang].code,exact:true});await codeField.fill('CTNV');await codeField.press('Enter');
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
-  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));
+  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));assert.equal(await page.getByRole('dialog').count(),0,'material selection returns directly to the expense table');
   }
   fail=false;
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line&legacy`);
