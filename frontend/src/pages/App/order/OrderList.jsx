@@ -3080,6 +3080,7 @@ const OrderList = () => {
         title={orderPageText.listTitle}
         titleActions={(
           <Stack direction="row" spacing={1} alignItems="center">
+          {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&<Button variant="outlined" onClick={()=>navigateToPath('/order/shipment-history')}>{({ko:'전체 출고 이력',en:'Shipment History',vi:'Lịch sử xuất hàng'})[languageCode]||'Shipment History'}</Button>}
           {canManageInvoiceTargets && <ManagementTargetSettingsButton key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} kinds={['INVOICE','SHIPPING']} />}
           <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
             {orderPageText.addOrder}

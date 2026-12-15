@@ -65,6 +65,19 @@ export async function shippingDetail(db:any,orgId:number,actorId:number,id:numbe
  const cells=shippingCells(row.workOrderItems,shipments,shippingSizeSet(row.workOrderItems));
  return {order:{...row,sizeSetCode:shippingSizeSet(row.workOrderItems)},policy:await policy(db,orgId,id),shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
 }
+export async function listOrderShipments(db:any,orgId:number,actorId:number,input:any={}){
+ await shippingActor(db,orgId,actorId);
+ const from=text(input.from||'',10),to=text(input.to||'',10),q=text(input.q||'',200);
+ for(const date of [from,to])if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date))fail('SHIPPING_INVALID_INPUT');
+ if(from&&to&&from>to)fail('SHIPPING_INVALID_INPUT');
+ const page=Number(input.page||0);if(!Number.isSafeInteger(page)||page<0||page>1000000)fail('SHIPPING_INVALID_INPUT');
+ const status=input.status||'active';if(!['active','cancelled','all'].includes(status))fail('SHIPPING_INVALID_INPUT');
+ const where=`FROM "OrderShipment" s JOIN "WorkOrder" w ON w.id=s."workOrderId" AND w."orgId"=s."orgId" LEFT JOIN "Organization" c ON c.id=w."customerId" JOIN "Employee" e ON e.id=s."createdByEmployeeId" WHERE s."orgId"=$1 AND (w."sellerOrgId"=$1 OR w."sellerOrgId" IS NULL) AND ($2='' OR s."shipmentDate">=$2) AND ($3='' OR s."shipmentDate"<=$3) AND ($4='' OR strpos(lower(concat_ws(' ',w."orderNumber",c.name,c."nameKo",c."nameVi",s.remark,s.lines::text)),lower($4))>0) AND ($5='all' OR ($5='active' AND s."cancelledAt" IS NULL) OR ($5='cancelled' AND s."cancelledAt" IS NOT NULL))`;
+ const params=[orgId,from,to,q,status];
+ const count=await db.$queryRawUnsafe('SELECT count(*)::integer AS total '+where,...params);
+ const rows=await db.$queryRawUnsafe('SELECT s.*,w."orderNumber",c.name AS "customerName",c."nameKo" AS "customerNameKo",c."nameVi" AS "customerNameVi",e.name AS "createdByName" '+where+' ORDER BY s."shipmentDate" DESC,s."createdAt" DESC,s.id DESC LIMIT 50 OFFSET $6',...params,page*50);
+ return {rows,total:count[0].total};
+}
 export async function saveShippingPolicy(db:any,orgId:number,actorId:number,id:number,input:any){
  return retryEditTransaction(db,tx=>saveShippingPolicyInTransaction(tx,orgId,actorId,id,input));
 }
@@ -112,6 +125,7 @@ export function registerOrderShipmentRoutes(app:any,db:any,gates:any){
   if(!await gates.canAccess({orgType:access.organization.type,orgRole:actor.orgRole,feature:'ORDER'}))fail('SHIPPING_ACCESS_DENIED',403);
   res.json(await action(req,orgId,actorId));
  });
+ route('get','/orders/shipment-history',(r:any,o:number,a:number)=>listOrderShipments(db,o,a,r.query));
  route('get','/orders/:orderId/shipments',(r:any,o:number,a:number)=>shippingDetail(db,o,a,Number(r.params.orderId)));
  route('post','/orders/:orderId/shipments',(r:any,o:number,a:number)=>createOrderShipment(db,o,a,Number(r.params.orderId),r.body));
  route('put','/orders/:orderId/shipping-policy',()=>fail('SHIPPING_POLICY_RETIRED',410));

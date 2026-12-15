@@ -164,3 +164,26 @@ test('balance grouping uses real style/color FKs and preserves historical source
  const numeric=shippingCells([{...source,gender:'U',sizeQuantities:{'100':5}}],[]);assert.equal(numeric.length,11);assert.ok(numeric.every(c=>c.gender==='U'));assert.equal(numeric.find(c=>c.size==='100').remaining,5);
  const legacy=shippingCells([{...source,gender:null}],[]);assert.equal(legacy.find(c=>c.gender==='U'&&c.size==='S').ordered,10);
 });
+
+test('company shipment history filters stored shipments and isolates other companies',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seed(db),other=await seed(db);
+  const {listOrderShipments}=require('../backend/dist/services/orderShipments');
+  const first=await createOrderShipment(db,s.org,s.actor.id,s.order.id,request(s.item,3));
+  await createOrderShipment(db,s.org,s.actor.id,s.order.id,request(s.item,5,{shipmentDate:'2026-12-01'}));
+  await createOrderShipment(db,other.org,other.actor.id,other.order.id,request(other.item,9));
+  let result=await listOrderShipments(db,s.org,s.actor.id,{});
+  assert.equal(result.total,2);assert.equal(result.rows[0].shipmentDate,'2026-12-01');
+  assert.equal(result.rows[0].orderNumber,s.order.orderNumber);
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{from:'2026-12-01'})).total,1);
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{q:'Shirt'})).total,2);
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{q:'missing'})).total,0);
+  await cancelOrderShipment(db,s.org,s.actor.id,s.order.id,first.id,{version:first.version,reason:'Returned'});
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{})).total,1);
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{status:'all'})).total,2);
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{status:'cancelled'})).rows[0].cancellationReason,'Returned');
+  assert.equal((await listOrderShipments(db,s.org,s.actor.id,{page:1})).rows.length,0);
+  await assert.rejects(listOrderShipments(db,s.org,other.actor.id,{}),/SHIPPING_ACCESS_DENIED/);
+  await assert.rejects(listOrderShipments(db,s.org,s.actor.id,{from:'2026-02-30'}),/SHIPPING_INVALID_INPUT/);
+ }finally{await f.close();}
+});

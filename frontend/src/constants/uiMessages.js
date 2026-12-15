@@ -99,6 +99,7 @@ export const UI_MESSAGES = {
     outsourcingRecord: { ko: '비용 신청', en: 'Payment Request', vi: 'Đề nghị thanh toán' },
     appSettings: { ko: '앱 설정', en: 'App settings', vi: 'Cài đặt ứng dụng' },
     transactionCodes: { ko: '취급 코드·입력 옵션', en: 'Business codes and inputs', vi: 'Mã nghiệp vụ và thông tin nhập' },
+    orderShipmentHistory: { ko: '전체 출고 이력', en: 'Shipment History', vi: 'Lịch sử xuất hàng' },
     orderShipmentStatus: { ko: '출고 현황', en: 'Shipment Status', vi: 'Tình Hình Xuất Hàng' },
     orderShipments: { ko: '출고 등록', en: 'Register Shipment', vi: 'Đăng Ký Xuất Hàng' },
     shipmentReview: { ko: '수량 정산', en: 'Quantity Settlement', vi: 'Đối chiếu số lượng' },

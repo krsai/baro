@@ -35,6 +35,7 @@ export const PAGE_ROUTES = [
   ['/outsourcing-partner','partners','list'], ['/material-supplier','partners','list'], ['/logistics-partner','partners','list'],
   ['/customer-pricing','laborQuotation','page'],
   ['/labor-quotation','laborQuotation','page'], ['/freight-quotations','freightQuotation','page'],
+  ['/order/shipment-history','orderShipmentHistory','page'],
   ['/order','order','list','detail'], ['/style','style','list','detail'],
   ['/customer-production-report','customerProductionReport','page'],
   ['/st-review','standardReview','page'], ['/shipment-review','shipmentReview','page'],
