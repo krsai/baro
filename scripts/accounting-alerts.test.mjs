@@ -74,7 +74,7 @@ test('current financial links retain the exception in both helpers while directi
  }
 });
 
-test('actual company-scoped sources, personal acknowledgement, current-state revisions, immutable ledger and active membership',async()=>{
+test('actual company-scoped sources, company-wide acknowledgement, current-state revisions, immutable ledger and active membership',async()=>{
  const f=await changeApprovalFixture({registration:true}),db=f.db;try{
   const s=await seedChangeApproval(db),org=s.company.id;
   const peer=await db.employee.create({data:{orgId:org,name:'Peer administrator',orgRole:'ADMIN',gradeId:s.people.admin.gradeId,status:'ACTIVE'}});
@@ -101,26 +101,29 @@ test('actual company-scoped sources, personal acknowledgement, current-state rev
   assert.ok((await listAccountingAlerts(db,org,s.people.admin.id,{ledger:true,expense:false})).rows.every(item=>item.sourceKind==='LEDGER'));
   const alert=initial.rows.find(item=>item.sourceId===alertSourceId&&item.kind==='DIRECTION');
   await assert.rejects(acknowledgeAccountingAlert(db,s.other.id,s.people.admin.id,permissions,alert.signature),/ACCESS_DENIED/);
+  await acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,alert.signature);
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,3,'an individual review receipt closes the alert company-wide without a legacy receipt');
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions,{status:'ALL'})).rows.find(row=>row.signature===alert.signature).confirmed,true);
   const legacyKey='ACCOUNTING_ALERT_ACK:'+org+':'+alert.signature;
-  await db.systemSetting.create({data:{key:legacyKey,value:{signature:alert.signature,orgId:org,actorId:s.people.admin.id}}});
+  await db.systemSetting.create({data:{key:legacyKey,value:{signature:alert.signature,orgId:org,actorId:s.people.admin.id,decision:'NO_ISSUE'}}});
   assert.equal((await listAccountingAlerts(db,org,s.people.admin.id,permissions)).total,3,'the original signer keeps their own historical acknowledgement');
-  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,4,'old company receipts do not hide other employees alerts');
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,3,'historical company reviews also hide the alert for peers');
   const acknowledged=await acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,alert.signature);
-  assert.equal(acknowledged.review.actorName,s.people.admin.name);assert.equal(acknowledged.review.decision,'NO_ISSUE');
+  assert.equal(acknowledged.review.actorName,s.people.admin.name);assert.equal(acknowledged.review.decision,'NO_ISSUE');assert.equal(acknowledged.review.finding.expectedDirection,alert.expectedDirection);assert.equal(acknowledged.review.finding.actualDirection,alert.actualDirection);assert.equal(acknowledged.review.finding.partyName,alert.partyName);
   const repeated=await acknowledgeAccountingAlert(db,org,s.people.admin.id,permissions,alert.signature);
   assert.equal(repeated.review.acknowledgedAt,acknowledged.review.acknowledgedAt,'a retry preserves the actual review time');
   let reviews=await accountingAlertReviews(db,org,permissions,alert.path);
-  assert.equal(reviews.reviews.length,1);assert.equal(reviews.reviews[0].actorName,s.people.admin.name);
+  assert.equal(reviews.reviews.length,1);assert.equal(reviews.reviews[0].actorName,s.people.admin.name);assert.deepEqual(reviews.reviews[0].finding,acknowledged.review.finding);
   await assert.rejects(accountingAlertReviews(db,s.other.id,permissions,alert.path),/SOURCE_NOT_FOUND/);
   await assert.rejects(accountingAlertReviews(db,org,{ledger:false,expense:false,invoice:false},alert.path),/SOURCE_NOT_FOUND/);
   assert.equal((await listAccountingAlerts(db,org,s.people.admin.id,permissions)).total,3);
-  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,4,'another employee must still review the alert');
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,3,'a review closes the alert for every employee in the company');
   await acknowledgeAccountingAlert(db,org,peer.id,permissions,alert.signature);
   reviews=await accountingAlertReviews(db,org,permissions,alert.path);assert.equal(reviews.reviews.length,2,'retain each reviewer separately');
   await db.employee.update({where:{id:peer.id},data:{name:'Renamed employee'}});
   assert.equal((await accountingAlertReviews(db,org,permissions,alert.path)).reviews.find(review=>review.actorId===peer.id).actorName,peer.name,'review keeps the name recorded at review time');
   assert.equal((await listAccountingAlerts(db,org,peer.id,permissions)).total,3);
-  assert.equal((await listAccountingAlerts(db,org,peer2.id,permissions)).total,4);
+  assert.equal((await listAccountingAlerts(db,org,peer2.id,permissions)).total,3);
   assert.equal(await db.systemSetting.count({where:{key:{startsWith:'ACCOUNTING_ALERT_ACK_USER:'+org+':'}}}),2);assert.ok(await db.systemSetting.findUnique({where:{key:legacyKey}}),'retain historical company receipt');
   await db.transactionCodeBase.update({where:{id:base.id},data:{cashDirection:'BOTH'}});assert.equal((await listAccountingAlerts(db,org,s.people.admin.id,permissions)).total,2);
   assert.equal((await accountingAlertReviews(db,org,permissions,alert.path)).reviews.length,2,'source corrections do not erase previous reviews');

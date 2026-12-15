@@ -29,7 +29,7 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const variant=await db.settingTransactionCodeDefault.create({data:{code:'FIXE',...names,serviceTypeId:base.serviceTypeId,baseId:correctedBase.id,taxTreatmentId:s.code.taxTreatmentId}});
   const correctedCode=await db.transactionCode.create({data:{code:'FIXE',...names,ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:correctedBase.id,taxTreatmentId:s.code.taxTreatmentId,systemDefaultId:variant.id}});
   const newProof=await readyEvidence(db,org,editor.id);
-  const payload={...expenseEditorForm(source),evidenceFiles:[newProof],clientKey:randomUUID(),items:expenseEditorForm(source).items.map(i=>({...i,transactionCodeId:correctedCode.id,details:{...i.details}}))};
+  const payload={...expenseEditorForm(source),evidenceFiles:[newProof],clientKey:randomUUID(),items:expenseEditorForm(source).items.map(i=>({...i,transactionCodeId:correctedCode.id,quantity:'2',unitPrice:'50',details:{...i.details}}))};
   const change=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Correct evidence',clientKey:randomUUID(),payload,selection:{changeAdminEmployeeId:approver.id}});
   // Existing pending edits must remain approvable when a payment arrives later.
   // Use the real approved registration flow for the payment.
@@ -56,7 +56,7 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const done=await decideChangeApproval(db,org,approver.id,change.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');
   assert.ok((await require('../backend/dist/services/approvalTranslations').readApprovalTranslations(db,org,'CHANGE_APPROVAL',change.id)).length);
   assert.equal((await db.$queryRawUnsafe('SELECT "expenseComparison" IS NULL AS absent FROM "BankLedgerEntry" WHERE "revisesEntryId"=$1',original.id))[0].absent,true);
-  const after=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(after.document.version,2);assert.deepEqual(after.document.evidenceFiles,[newProof]);assert.equal(String(after.costs[0].amount),'100');
+  const after=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(after.document.version,2);assert.deepEqual(after.document.evidenceFiles,[newProof]);assert.equal(String(after.costs[0].amount),'100');assert.equal(String(after.costs[0].quantity),'2');assert.equal(String(after.costs[0].unitPrice),'50');
   const replacement=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.ok(original.documentId);assert.equal(replacement.documentId,original.documentId);assert.equal(replacement.documentPosition,original.documentPosition);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(replacement.revisesEntryId,original.id);assert.equal(String(replacement.amount),'40');assert.equal(replacement.accountId,original.accountId);assert.equal(replacement.transactionDate,original.transactionDate);assert.equal(replacement.accountingCodeId,correctedCode.id);assert.equal(after.costs[0].transactionCodeId,correctedCode.id);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:original.id}})).accountingCodeId,s.code.id);
   assert.equal((await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:replacement.id}})).paymentScheduleId,installment);
   assert.ok((await db.bankLedgerEntry.findUnique({where:{id:original.id}})).voidedAt);assert.equal((await db.$queryRawUnsafe('SELECT * FROM "PaidExpenseCorrection"')).length,1);
@@ -132,17 +132,26 @@ test('highest admin code correction follows allocated expense FKs for every part
   // A payment spanning two newly different codes has no unique representative.
   // Reject it atomically rather than silently copying the first item's code.
   const mixed=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor.id,currentExpenseInput(s,{remark:'Expense purpose',partnerOrgId:s.vendor.id,automaticRequestDate:true,clientKey:randomUUID(),items:[1,2].map(()=>({transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'50',vatRate:'0',details:{reference:'MIX',evidenceFile:'receipt.pdf'}}))})));
-  const mixedBank={schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',remark:'Expense payment',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-16',direction:'OUT',amount:'100',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseItems:mixed.items.map(i=>({itemId:i.id,amount:'50'})),counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
+  const mixedBank={schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',remark:'Expense payment',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-16',direction:'OUT',amount:'60',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseItems:mixed.items.map(i=>({itemId:i.id,amount:'30'})),counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
   await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:mixedBank.clientKey,payload:mixedBank,clientKey:randomUUID()});
   const mixedSource=await loadExpenseEditorSource(db,org,'request',String(mixed.id)),mixedForm=expenseEditorForm(mixedSource);
   await assert.rejects(requestChangeApproval(db,org,actor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(mixed.id),reason:'Ambiguous codes',clientKey:randomUUID(),payload:{...mixedForm,clientKey:randomUUID(),items:mixedForm.items.map((i,index)=>({...i,transactionCodeId:codes[index].id}))}}),/PAID_EXPENSE_CORRECTION_COMPLEX/);
   assert.equal((await db.expenseRequest.findUnique({where:{id:mixed.id}})).version,1);
   assert.equal(await db.bankLedgerEntry.count({where:{orgId:org,voidedAt:null}}),3);
   assert.equal((await db.$queryRawUnsafe('SELECT * FROM "PaidExpenseCorrection"')).length,2);
+  const redistributed={...mixedForm,clientKey:randomUUID(),items:mixedForm.items.map((line,index)=>({...line,quantity:'2',unitPrice:index?'30':'20'}))};
+  const edit={menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(mixed.id),reason:'Correct quantities and distribute amounts',clientKey:randomUUID(),payload:redistributed};
+  await assert.rejects(requestChangeApproval(db,org,actor.id,{...edit,clientKey:randomUUID(),payload:{...redistributed,items:redistributed.items.map((line,index)=>({...line,unitPrice:index?'40':'10'}))}}),/PAID_EXPENSE_CORRECTION_MISMATCH/);
+  const adjusted=await requestChangeApproval(db,org,actor.id,edit);assert.equal(adjusted.status,'APPROVED');
+  const adjustedSource=await loadExpenseEditorSource(db,org,'request',String(mixed.id));
+  assert.deepEqual(adjustedSource.costs.map(c=>String(c.amount)),['40','60']);
+  const adjustedPayment=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null,allocations:{some:{expenseItemId:mixed.items[0].id}}},include:{allocations:true}});
+  assert.equal(String(adjustedPayment.amount),'60');assert.deepEqual(adjustedPayment.allocations.map(a=>String(a.amount)),['30','30']);
+  assert.equal((await requestChangeApproval(db,org,actor.id,edit)).id,adjusted.id);
  }finally{await f.close();}
 });
 
-test('dashboard correction explicitly links a registered material to a paid legacy cost without changing money',async()=>{
+for(const existingUnit of [false,true])test(`paid material correction applies the selected unit without changing money (existing unit: ${existingUnit})`,async()=>{
  const f=await changeApprovalFixture({registration:true}),db=f.db;
  try{
   const s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin;
@@ -150,7 +159,8 @@ test('dashboard correction explicitly links a registered material to a paid lega
   const {systemMaterialOptions}=require('../backend/dist/services/materialItems');
   const {ledgerEntryRevision}=require('../backend/dist/services/bankLedgerEdit');
   await saveApprovalActionBatch(db,org,actor.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]}}]);
-  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor.id,currentExpenseInput(s,{remark:'Expense purpose',partnerOrgId:s.vendor.id,requestDate:'2026-11-20',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'10',unitPrice:'10',vatRate:'0',details:{evidenceFile:'carton.pdf'}}]})));
+  const oldUnit=existingUnit?await db.expenseUnit.create({data:{code:'OLDPC',nameEn:'Piece',nameKo:'Piece',nameVi:'Piece'}}):null;
+  const doc=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor.id,currentExpenseInput(s,{remark:'Expense purpose',partnerOrgId:s.vendor.id,requestDate:'2026-11-20',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'10',unitPrice:'10',vatRate:'0',unitId:oldUnit?.id,details:{evidenceFile:'carton.pdf'}}]})));
   const bank={schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',remark:'Expense payment',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-20',direction:'OUT',amount:'100',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseRequestId:doc.id,expenseVersion:doc.version,expenseItems:[{itemId:doc.items[0].id,amount:'100'}],counterparty:{kind:'PARTNER',id:s.vendor.id}}]};
   const payment=await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:bank.clientKey,payload:bank,clientKey:randomUUID()});assert.equal(payment.status,'APPROVED');
   const original=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});
@@ -167,11 +177,12 @@ test('dashboard correction explicitly links a registered material to a paid lega
   const material={...master,data:{...master.data,variantId:variant.id,variantRevision:variant.revision,itemOwnerOrgId:a.owner.id,itemOwnerSnapshot:a.owner,itemTypeId:null,itemAttributeSnapshot:{type:null},color:null,details:{}}};
   const form=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));
   const input=expenseCodeCorrectionInput(form,doc.items[0].id,correctedCode.id,randomUUID(),{entryId:original.id,revision:ledgerEntryRevision(original)},material);
+  input.payload.items[0].quantity='20';input.payload.items[0].unitPrice='5';
   const result=await requestChangeApproval(db,org,actor.id,{...input,clientKey:randomUUID(),reason:'Link the selected carton item'});assert.equal(result.status,'APPROVED');
   const cost=await db.partnerTransactionCost.findUnique({where:{id:doc.items[0].id}});
-  assert.equal(cost.materialItemSnapshot.variantId,variant.id);assert.equal(cost.unitId,unit.id);assert.equal(String(cost.quantity),'10');assert.equal(String(cost.unitPrice),'10');assert.equal(String(cost.amount),'100');assert.equal(String(cost.vatRate),'0');
+  assert.equal(cost.materialItemSnapshot.variantId,variant.id);assert.equal(cost.unitId,unit.id);assert.equal(String(cost.quantity),'20');assert.equal(String(cost.unitPrice),'5');assert.equal(String(cost.amount),'100');assert.equal(String(cost.vatRate),'0');
   const replacement=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.equal(replacement.revisesEntryId,original.id);assert.equal(String(replacement.amount),'100');assert.deepEqual(replacement.expenseComparison,original.expenseComparison);
-  const audit=await db.changeApprovalRequest.findUnique({where:{id:result.id}});assert.equal(audit.beforeSnapshot.costs[0].materialItemId??null,null);assert.equal(audit.beforeSnapshot.costs[0].unitId,null);
+  const audit=await db.changeApprovalRequest.findUnique({where:{id:result.id}});assert.equal(audit.beforeSnapshot.costs[0].materialItemId??null,null);assert.equal(audit.beforeSnapshot.costs[0].unitId,oldUnit?.id??null);
   const latest=expenseEditorForm(await loadExpenseEditorSource(db,org,'request',String(doc.id)));
   for(const patch of [{quantity:'11'},{unitId:unit.id+999},{materialVariantId:'forged-variant'},{itemOwnerOrgId:s.other.id}]){
    const invalid={...latest,clientKey:randomUUID(),items:latest.items.map(line=>({...line,...patch}))};
@@ -179,4 +190,26 @@ test('dashboard correction explicitly links a registered material to a paid lega
   }
   assert.equal(await db.bankLedgerEntry.count({where:{orgId:org}}),2);
  }finally{await f.close();}
+});
+
+const {assertPaidExpenseCorrection}=require('../backend/dist/services/paidExpenseCorrection');
+function amountFixture(currency='USD'){
+ const costs=[1,2].map(id=>({id:String(id),transactionCodeId:1,currency,amount:'100',quantity:'1',unitPrice:'100',vatRate:'0',details:{}}));
+ const source={document:{orgId:1},costs};
+ const body={items:costs.map(c=>({...c,itemId:c.id}))};
+ const allocations=[{expenseItemId:'1',amount:'40'},{expenseItemId:'2',amount:'60'}];
+ return {source,body,db:{bankLedgerEvidenceAllocation:{findMany:async()=>allocations}}};
+}
+test('paid edits preserve per-currency totals, rounded VAT and each partial allocation',async()=>{
+ const {source,body,db}=amountFixture();
+ body.items[0]={...body.items[0],quantity:'2',unitPrice:'25',vatRate:'20'};
+ body.items[1]={...body.items[1],quantity:'2',unitPrice:'70'};
+ await assertPaidExpenseCorrection(source,body,db);
+ body.items[0].unitPrice='24';await assert.rejects(assertPaidExpenseCorrection(source,body,db),/PAID_EXPENSE_CORRECTION_ONLY/);
+ body.items[0]={...body.items[0],quantity:'1',unitPrice:'30',vatRate:'0'};body.items[1].unitPrice='85';
+ await assert.rejects(assertPaidExpenseCorrection(source,body,db),/PAID_EXPENSE_CORRECTION_MISMATCH/);
+ body.items[0]={...body.items[0],unitPrice:'100',currency:'VND'};body.items[1].unitPrice='50';
+ await assert.rejects(assertPaidExpenseCorrection(source,body,db),/PAID_EXPENSE_CORRECTION_ONLY/);
+ const vnd=amountFixture('VND');vnd.body.items[0]={...vnd.body.items[0],quantity:'1',unitPrice:'90.9091',vatRate:'10'};
+ await assertPaidExpenseCorrection(vnd.source,vnd.body,vnd.db);
 });

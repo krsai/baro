@@ -1,3 +1,4 @@
+import {EXPENSE_REQUEST_TEXT} from '../frontend/src/constants/expenseRequest.js';
 import {materialRegistrationText} from '../frontend/src/constants/materialRegistration.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -65,6 +66,11 @@ try{
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line&legacy`);
   const paidCode=page.locator('[data-testid="expense-line"] input').first();await paidCode.fill('CTNV');await paidCode.press('Enter');await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>window.expenseTestLine.transactionCodeId),1);
   await page.reload();await paidCode.fill('CTNV');await paidCode.press('Enter');await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate]),['1','100','0']);
+  const paidLabels=EXPENSE_REQUEST_TEXT[lang],paidLine=page.getByTestId('expense-line');
+  await paidLine.getByLabel(paidLabels.quantity,{exact:false}).fill('2');
+  await paidLine.getByLabel(paidLabels.price,{exact:false}).fill('50');
+  await paidLine.getByLabel(paidLabels.vat,{exact:false}).fill('0');
+  assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate]),['2','50','0']);
   assert.equal(await page.locator('[data-testid="expense-line-links"]').count(),0);
   assert.equal(await page.evaluate(()=>window.expenseTestLine.details.evidenceFile),'proof.pdf');
   if(paidOnly){assert.deepEqual(errors,[]);await page.close();console.log('PASS paid correction preserves evidence without opening evidence dialog',lang,width);continue;}

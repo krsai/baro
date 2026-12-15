@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {createHttpError} from '../utils/http';
+import {calculateRequestAmounts} from './transactionRequest';
 import {prepareMaterialSelection} from './materialItems';
 const fail=(code='PAID_EXPENSE_CORRECTION_ONLY'):never=>{throw createHttpError(409,code);};
 const scalar=(value:any)=>value==null||value===''?null:value;
@@ -10,10 +11,15 @@ export async function assertPaidExpenseCorrection(source:any,body:any,db:any){
  for(const key of ['partnerOrgId','payeeEmployeeId'])if(scalar(body[key])!==scalar(doc[key]))fail();
  for(const key of ['remark','requestDate','scheduledPaymentDate'])if(body[key]!==undefined&&scalar(body[key])!==scalar(doc[key]))fail();
  const seen=new Set();
+ const totals=new Map<string,Prisma.Decimal>();
+ const allocations=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId:doc.orgId,expenseItemId:{in:source.costs.map((c:any)=>c.id)},entry:{voidedAt:null}}});
  for(const [index,item] of body.items.entries()){
   if(!item||typeof item!=='object'||Array.isArray(item))fail();
   const cost=source.costs.find((c:any)=>c.id===item.itemId);if(!cost||seen.has(cost.id)||source.costs[index]?.id!==cost.id)fail();seen.add(cost.id);
-  for(const key of ['quantity','unitPrice','vatRate']){try{if(!new Prisma.Decimal(String(item[key]??cost[key])).eq(cost[key]))fail();}catch{fail();}}
+  const amounts=calculateRequestAmounts(item.unitPrice,item.quantity,item.currency,item.vatRate);
+  totals.set(item.currency,(totals.get(item.currency)||new Prisma.Decimal(0)).add(amounts.amount).sub(cost.amount));
+  const allocated=allocations.filter((a:any)=>a.expenseItemId===cost.id).reduce((sum:Prisma.Decimal,a:any)=>sum.add(a.amount),new Prisma.Decimal(0));
+  if(amounts.amount.lt(allocated))fail('PAID_EXPENSE_CORRECTION_MISMATCH');
   if(item.currency!==cost.currency)fail();
   const materialChanged=['materialItemId','itemCustomerId','itemTypeId','itemOwnerOrgId','unitId'].some(key=>item[key]!==undefined&&scalar(item[key])!==scalar(cost[key]))||item.materialVariantId!==undefined&&scalar(item.materialVariantId)!==scalar(cost.materialItemSnapshot?.variantId);
   const codeChanged=item.transactionCodeId!==cost.transactionCodeId;
@@ -24,7 +30,6 @@ export async function assertPaidExpenseCorrection(source:any,body:any,db:any){
    const selection=await prepareMaterialSelection(db,doc.orgId,code,{...item,materialVariantRequired:true},cost);
    const data=selection.materialItemSnapshot;
    if(!data?.variantId)fail('MATERIAL_ITEM_REQUIRED');
-   if(cost.unitId!=null&&data.unitId!==cost.unitId)fail('PAID_MATERIAL_UNIT_MISMATCH');
    for(const key of ['itemCustomerId','itemTypeId','itemOwnerOrgId','unitId'])if(scalar(item[key])!==scalar(data[key]))fail();
    for(const key of ['length','width','height'])if(scalar(item.details?.[key])!==scalar(data.details?.[key]))fail();
    if((await db.$queryRaw`SELECT id FROM "InventoryMovement" WHERE "orgId"=${doc.orgId} AND "expenseItemId"=${cost.id} AND "variantId"<>${data.variantId} LIMIT 1`).length)fail('VARIANT_IN_USE');
@@ -38,6 +43,7 @@ export async function assertPaidExpenseCorrection(source:any,body:any,db:any){
   const old=(doc.paymentSchedule||[]).filter((r:any)=>r.expenseItemId===cost.id);
   if(item.paymentSchedule!==undefined&&(!Array.isArray(item.paymentSchedule)||!same(schedule(item.paymentSchedule),schedule(old))))fail();
  }
+ if([...totals.values()].some(total=>!total.isZero()))fail();
  return true;
 }
 export async function paidExpenseEntries(tx:any,orgId:number,source:any){

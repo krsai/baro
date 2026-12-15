@@ -170,3 +170,8 @@ test('durable change revisions increment atomically and remain separated by comp
  assert.deepEqual(versions,{'WORKSPACE_CHANGE:ORG:1:orders':'2','WORKSPACE_CHANGE:ORG:1:styles':'1','WORKSPACE_CHANGE:ORG:2:orders':'1','WORKSPACE_CHANGE:SYSTEM:accounting-codes':'1','WORKSPACE_CHANGE:SYSTEM_USAGE:accounting-codes':'1'});
  }finally{await sql.close();}
 });
+
+test('shared accounting reviews notify company dashboards while personal read receipts stay local',()=>{
+ assert.deepEqual(workspaceTopics('/dashboard/accounting-alerts/acknowledge'),['accounting-alerts']);
+ assert.deepEqual(workspaceTopics('/dashboard/notifications/read-receipt'),[]);
+});

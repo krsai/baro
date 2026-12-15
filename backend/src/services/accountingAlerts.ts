@@ -105,9 +105,10 @@ export async function listAccountingAlerts(db:any,orgId:number,actorId:number,pe
  const page=Number(query.page||0);if(!Number.isSafeInteger(page)||page<0||page>10000)throw createHttpError(400,'ACCOUNTING_ALERT_INVALID');
  const kinds=String(query.kinds||'DIRECTION,PARTNER_INDUSTRY,PARTNER_HANDLED_ITEM,PARTNER_HANDLED_SETTINGS,RETIRED_EMPLOYEE,UNCODED_LEDGER,EXPENSE_PAYMENT_DIFFERENCE').split(',');if(kinds.some(kind=>!['DIRECTION','PARTNER_INDUSTRY','PARTNER_HANDLED_ITEM','PARTNER_HANDLED_SETTINGS','RETIRED_EMPLOYEE','UNCODED_LEDGER','EXPENSE_PAYMENT_DIFFERENCE'].includes(kind)))throw createHttpError(400,'ACCOUNTING_ALERT_INVALID');
  const candidates=await accountingAlertCandidates(db,orgId,permissions),legacyPrefix=`ACCOUNTING_ALERT_ACK:${orgId}:`;
- const receipts=await db.systemSetting.findMany({where:{OR:[{key:{startsWith:prefix(orgId,actorId)}},{key:{startsWith:legacyPrefix}}]},select:{key:true,value:true}});
- // Historical company receipts retain their original signer, never hide peers' alerts.
- const acknowledged=new Set(receipts.flatMap((row:any)=>row.key.startsWith(prefix(orgId,actorId))?[row.key.slice(prefix(orgId,actorId).length)]:row.value?.actorId===actorId&&row.value?.orgId===orgId?[row.key.slice(legacyPrefix.length)]:[]));
+ const receipts=await db.systemSetting.findMany({where:{OR:[{key:{startsWith:`ACCOUNTING_ALERT_ACK_USER:${orgId}:`}},{key:{startsWith:legacyPrefix}}]},select:{key:true,value:true}});
+ // A valid review closes this exact source signature for the whole company.
+ // Keep individual receipts unchanged so every original reviewer remains auditable.
+ const acknowledged=new Set(receipts.filter((row:any)=>row.value?.orgId===orgId&&row.value?.decision==='NO_ISSUE').map((row:any)=>row.value.signature));
  const rows=candidates.filter((row:any)=>receivesAccountingAlert(row.kind,actor.orgRole,recipients)&&kinds.includes(row.kind)&&(query.status==='ALL'||!acknowledged.has(row.signature)));return {rows:rows.slice(page*10,page*10+10).map((row:any)=>({...row,confirmed:acknowledged.has(row.signature)})),total:rows.length,page};
 }
 export async function acknowledgeAccountingAlert(db:any,orgId:number,actorId:number,permissions:any,signature:unknown){
@@ -121,7 +122,7 @@ export async function acknowledgeAccountingAlert(db:any,orgId:number,actorId:num
   if(!current)throw createHttpError(409,'ACCOUNTING_ALERT_CHANGED');
   if(!receivesAccountingAlert(current.kind,actor.orgRole,recipients))throw createHttpError(403,'ACCOUNTING_ALERT_ACCESS_DENIED');
   if(current.pendingOperation)throw createHttpError(409,'ACCOUNTING_ALERT_PENDING');
-  const value={signature,orgId,actorId,actorName:actor.name,acknowledgedAt:new Date().toISOString(),decision:'NO_ISSUE',path:current.path,kind:current.kind,sourceKind:current.sourceKind,sourceId:current.sourceId,code:current.code,description:current.description};
+  const value={signature,orgId,actorId,actorName:actor.name,acknowledgedAt:new Date().toISOString(),decision:'NO_ISSUE',path:current.path,kind:current.kind,sourceKind:current.sourceKind,sourceId:current.sourceId,code:current.code,description:current.description,finding:{partyName:current.partyName,expectedDirection:current.expectedDirection||null,actualDirection:current.actualDirection||null,comparison:current.comparison||null}};
   const receipt=await tx.systemSetting.upsert({where:{key:prefix(orgId,actorId)+signature},create:{key:prefix(orgId,actorId)+signature,value,updatedByEmployeeId:actorId},update:{}});
   return {acknowledged:true,review:receipt.value};
  });
@@ -136,8 +137,8 @@ export async function accountingAlertReviews(db:any,orgId:number,permissions:any
  }else if(ledger&&permissions.ledger)found=Boolean(await db.bankLedgerEntry.findFirst({where:{id:ledger[1],orgId}}));
  else if(invoice&&permissions.invoice)found=Boolean(await db.invoice.findFirst({where:{id:invoice[1],sellerOrgId:orgId}}));
  if(!found)throw createHttpError(404,'ACCOUNTING_ALERT_SOURCE_NOT_FOUND');
- const records=await db.systemSetting.findMany({where:{key:{startsWith:`ACCOUNTING_ALERT_ACK_USER:${orgId}:`},value:{path:['path'],equals:path}},select:{value:true}});
- return {reviews:records.map((row:any)=>row.value).filter((value:any)=>value.orgId===orgId&&value.path===path&&value.decision==='NO_ISSUE').sort((a:any,b:any)=>a.acknowledgedAt.localeCompare(b.acknowledgedAt)).map((value:any)=>({signature:value.signature,actorId:value.actorId,actorName:value.actorName,reviewedAt:value.acknowledgedAt,decision:value.decision,kind:value.kind,sourceId:value.sourceId,code:value.code,description:value.description}))};
+ const records=await db.systemSetting.findMany({where:{OR:[{key:{startsWith:`ACCOUNTING_ALERT_ACK_USER:${orgId}:`}},{key:{startsWith:`ACCOUNTING_ALERT_ACK:${orgId}:`}}],value:{path:['path'],equals:path}},select:{value:true}});
+ return {reviews:records.map((row:any)=>row.value).filter((value:any)=>value.orgId===orgId&&value.path===path&&value.decision==='NO_ISSUE').sort((a:any,b:any)=>a.acknowledgedAt.localeCompare(b.acknowledgedAt)).map((value:any)=>({signature:value.signature,actorId:value.actorId,actorName:value.actorName,reviewedAt:value.acknowledgedAt,decision:value.decision,kind:value.kind,sourceId:value.sourceId,code:value.code,description:value.description,finding:value.finding||null}))};
 }
 export function registerAccountingAlertRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any,scopeOnly=false)=>{

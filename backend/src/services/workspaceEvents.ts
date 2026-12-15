@@ -32,6 +32,7 @@ export const workspaceTopics=(path:string):string[]=>{
  if(/^\/system\/(access-policy|industry-menu-policy|navigation-order)(?:\?|$)/.test(path))return ['navigation-policy'];
  if(path.split('?')[0]==='/system/text-acronyms')return ['text-acronyms'];
  const route=path.split('?')[0]||'';
+ if(route==='/dashboard/accounting-alerts/acknowledge')return ['accounting-alerts'];
  if(/\/(?:acknowledge|read-receipt)(?:\/|$)/.test(route))return [];
   if(route==='/dashboard/alert-recipients'||route==='/dashboard/widget-policy')return ['accounting-alerts'];
  if(isReferencePath(route))return ['partner-classifications','accounting-codes'];
