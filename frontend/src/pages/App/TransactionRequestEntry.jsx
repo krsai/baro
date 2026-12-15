@@ -2,7 +2,7 @@ import {usePageDialogs} from '../../components/PageDialogProvider';
 import BulkExpenseApprovals from '../../components/BulkExpenseApprovals';
 import SearchableSelect from '../../components/SearchableSelect';
 import {expenseBulkText} from '../../constants/expenseBulk';
-import {bulkPayeeLines,bulkExpenseEntries} from '../../utils/expenseBulk.mjs';
+import {bulkPayeeLines,bulkExpenseEntries,changeExpenseLines} from '../../utils/expenseBulk.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
 import AccountingReviewNotes from '../../components/AccountingReviewNotes';
 import PersonalDocumentDrafts from '../../components/PersonalDocumentDrafts';
@@ -145,7 +145,7 @@ export default function TransactionRequestEntry() {
   }, [activeOrgId, reload,editing,editorPath,canReadOrders,shippingChargeId]);
   const update = patch => {if(personalDraftBusy)return;setValidation('');setForm(current => ({ ...current, ...patch }));};
   const changeLine = useCallback((key, patch) => {setValidation('');setForm(current => ({ ...current,
-    items: current.items.map(line => line.key === key || current.bulkMode&&(patch.transactionCodeId!==undefined||patch.unitId!==undefined) ? { ...line, ...patch } : line) }));}, []);
+    items:changeExpenseLines(current.items,key,patch,current.bulkMode) }));}, []);
   const lineStatus = useCallback((key, valid) => setStatuses(current => current[key] === valid ? current : { ...current, [key]: valid }), []);
   const reorderLines = ({ source, destination }) => {
     if (disabled || !destination || source.index === destination.index) return;

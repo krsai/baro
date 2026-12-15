@@ -4,8 +4,19 @@ import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 import {currentExpenseInput} from './helpers/ready-evidence.mjs';
-import {bulkPayeeLines,bulkExpenseEntries} from '../frontend/src/utils/expenseBulk.mjs';
+import {bulkPayeeLines,bulkExpenseEntries,changeExpenseLines} from '../frontend/src/utils/expenseBulk.mjs';
 const require=createRequire(import.meta.url),{registerBulkExpenseRequests}=require('../backend/dist/services/expenseBulk');
+
+test('batch unit defaults preserve each payee’s own details and explicit units',()=>{
+ const rows=[{key:'a',unitId:'',details:{reference:'First'}},{key:'b',unitId:'',details:{reference:'Second'}},{key:'c',unitId:9,details:{reference:'Third',quantityUnit:'MONTH'}}];
+ const changed=changeExpenseLines(rows,'a',{unitId:1,details:{reference:'First',quantityUnit:'PCS'}},true);
+ assert.deepEqual(changed[1],{key:'b',unitId:1,details:{reference:'Second',quantityUnit:'PCS'}});
+ assert.deepEqual(changed[2],rows[2]);
+ const individual=changeExpenseLines(changed,'b',{unitId:2,details:{reference:'Second',quantityUnit:'DAY'}},true);
+ assert.equal(individual[0].unitId,1);assert.equal(individual[2].unitId,9);
+ assert.ok(changeExpenseLines(rows,'a',{transactionCodeId:7},true).every(line=>line.transactionCodeId===7));
+ assert.deepEqual(changeExpenseLines(rows,'a',{unitId:1},false)[1],rows[1]);
+});
 
 test('changing the selected payees preserves their own amounts and creates blank amount rows for new payees',()=>{
  const form={items:[{key:'one',payeeKey:'EMP:1',transactionCodeId:7,currency:'VND',unitId:1,quantity:'1',unitPrice:'123',vatRate:'0'}]};

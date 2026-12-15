@@ -1,5 +1,14 @@
 import {newExpenseLine,expenseLinePayload} from './expenseRequest.mjs';
 
+export function changeExpenseLines(items,key,patch,bulk=false){
+ return items.map(line=>{
+  if(line.key===key||bulk&&patch.transactionCodeId!==undefined)return {...line,...patch};
+  // The first row can provide an initial unit; preserve each payee's own inputs.
+  if(bulk&&items[0]?.key===key&&patch.unitId!==undefined&&!line.unitId)return {...line,unitId:patch.unitId,details:{...line.details,quantityUnit:patch.details?.quantityUnit||''}};
+  return line;
+ });
+}
+
 export function bulkPayeeLines(form,payees,currentPayee){
  const first=form.items[0]||newExpenseLine();
  return payees.map(payee=>form.items.find(line=>(line.payeeKey??currentPayee?.id)===payee.id)

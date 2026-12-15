@@ -39,6 +39,8 @@ try {
     const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[],requests=[],attempts=[];let submitted,releaseSave,registeredBanks=[];const saveGate=new Promise(resolve=>{releaseSave=resolve;});
     let releaseDocument,releaseCatalog,settingsReads=0;
     const documentGate=new Promise(resolve=>{releaseDocument=resolve;}),catalogGate=new Promise(resolve=>{releaseCatalog=resolve;});
+    // Isolate this fixture from Vite reloads caused by other workspace tasks.
+    await page.routeWebSocket('ws://127.0.0.1:'+port+'/**',socket=>socket.close());
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});page.on('dialog',dialog=>dialog.accept());
     page.on('request',r=>{if(r.url().includes('/work-logs'))requests.push(r.url());});
     await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const profile={entryType:"ORG",orgType:"MANUFACTURER",orgRole:"ADMIN",orgName:"BARO",employeeId:20,employeeName:"Current editor"};export const useAuth=()=>({isAuthenticated:true,activeOrgId:1,activeOrgType:"MANUFACTURER",activeOrgRole:"ADMIN",activeProfile:profile,accessProfile:profile});'}));
@@ -109,7 +111,7 @@ try {
 
       for(const width of [390,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       await page.locator('button.MuiButton-contained').first().click({timeout:10000}).catch(async e=>{console.error((await page.locator('body').innerText()).slice(-4000));throw e;});
-      for(let i=0;i<2;i++){const approval=page.getByRole('dialog');await approval.locator('#expense-approval-title').waitFor();await approval.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();await approval.getByRole('button',{name:h.confirmSave,exact:true}).click();}
+      for(let i=0;i<2;i++){const approval=page.getByRole('dialog').filter({has:page.locator('#expense-approval-title').filter({hasText:i===0?'Selected vendor':'Employee Two'})});await approval.locator('#expense-approval-title').waitFor();await approval.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();await approval.getByRole('button',{name:h.confirmSave,exact:true}).click();}
       await page.getByRole('button',{name:EXPENSE_REQUEST_TEXT[lang].retry,exact:true}).waitFor();await page.locator('button[data-page-primary]').first().click();await page.waitForFunction(()=>Boolean(document.documentElement.dataset.saved));assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);assert.equal(submitted.entries.length,2);assert.deepEqual(submitted.entries.map(row=>row.item.unitPrice),['100','200']);assert.equal(submitted.entries[1].payeeEmployeeId,31);assert.ok(submitted.entries.every(row=>row.item.transactionCodeId===7));assert.equal(submitted.items,undefined);assert.deepEqual(errors,[]);await page.close();continue;
     }
     if(mode==='SAVED'){

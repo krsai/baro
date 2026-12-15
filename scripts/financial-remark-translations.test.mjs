@@ -89,6 +89,10 @@ test('all saved financial remarks queue offline, retain source scope and reject 
   assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),0);
   assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD'],true),1);
   assert.equal((await pg.query('SELECT status FROM "LocalAiRemark" WHERE "expenseRequestId"=7')).rows[0].status,'PENDING');
+  // Old READY rows could predate the three-language constraint (NOT VALID).
+  await pg.exec(`ALTER TABLE "LocalAiRemark" DROP CONSTRAINT "LocalAiRemark_complete_languages";UPDATE "LocalAiRemark" SET status='READY',translations='{"ko":"Legacy partial"}' WHERE "expenseRequestId"=7;ALTER TABLE "LocalAiRemark" ADD CONSTRAINT "LocalAiRemark_complete_languages" CHECK(status<>'READY' OR baro_remark_translations_valid(translations)) NOT VALID;`);
+  assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD']),0);
+  assert.equal(await backfillRemarkTranslations(db,1,['OUTSOURCING_RECORD'],true),1,'incomplete legacy READY results can be repaired without resetting complete translations');
   assert.equal((await pg.query('SELECT * FROM "LocalAiRemark" WHERE "expenseRequestId"=8')).rows.length,0);
   assert.deepEqual((await pg.query('SELECT * FROM "ExpenseRequest" ORDER BY id')).rows,sourceBefore);
   for(const previous of translationsBefore)assert.deepEqual((await pg.query('SELECT * FROM "LocalAiRemark" WHERE id=$1',[previous.id])).rows[0],previous);

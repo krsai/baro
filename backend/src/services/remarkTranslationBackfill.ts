@@ -10,7 +10,7 @@ export async function backfillRemarkTranslations(db:any,orgId:number,features:st
  ];
  let queued=0;
  for(const target of targets.filter(row=>features.includes(row.feature))){
-  queued+=await db.$executeRawUnsafe(`INSERT INTO "${target.table}"("orgId","${target.column}","sourceText","sourceHash") SELECT DISTINCT "orgId",id,source,md5(source) FROM (${target.query}) saved WHERE length(btrim(source))>0 AND length(source)<=5000 ON CONFLICT ("${target.column}","sourceHash") DO ${retryFailed?`UPDATE SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL,"completedAt"=NULL WHERE "${target.table}".status='FAILED'`:'NOTHING'}`,orgId);
+  queued+=await db.$executeRawUnsafe(`INSERT INTO "${target.table}"("orgId","${target.column}","sourceText","sourceHash") SELECT DISTINCT "orgId",id,source,md5(source) FROM (${target.query}) saved WHERE length(btrim(source))>0 AND length(source)<=5000 ON CONFLICT ("${target.column}","sourceHash") DO ${retryFailed?`UPDATE SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL,"completedAt"=NULL WHERE "${target.table}".status='FAILED' OR ("${target.table}".status='READY' AND NOT baro_remark_translations_valid("${target.table}".translations))`:'NOTHING'}`,orgId);
  }
  return queued;
 }
