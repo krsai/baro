@@ -647,6 +647,7 @@ const MainLayout = () => {
         menuGroupKey: MENU_GROUP_KEYS.ORDER,
         isOpen: orderOpen,
         children: [
+          {label:getUiMessage('menu.orderShipmentHistory','Shipment History',languageCode),icon:<LocalShippingIcon/>,path:'/shipment-history'},
           {
             label: getUiMessage('menu.style', '\uC2A4\uD0C0\uC77C', languageCode),
             icon: <StyleIcon />,

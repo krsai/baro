@@ -336,8 +336,12 @@ const router = createBrowserRouter([
             element: <SewingBrandPage mode="orders"><Order /></SewingBrandPage>,
           },
           {
-            path: 'order/shipment-history',
+            path: 'shipment-history',
             element: <OrderShipmentHistory />,
+          },
+          {
+            path: 'order/shipment-history',
+            element: <Navigate to="/shipment-history" replace />,
           },
           {
             path: 'order/:orderId',

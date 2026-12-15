@@ -189,6 +189,7 @@ const canAccessFeatureByContext = (featureKey, context) => {
 
 export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   const path = normalizePathname(pathname);
+  if(path==='/shipment-history'||path==='/order/shipment-history')return FEATURE_KEYS.ORDER;
   if(path==='/shipping'||path.startsWith('/shipping/'))return FEATURE_KEYS.SHIPPING_REQUEST;
   if (path.replace(/\/+$/,'') === '/business-partner') return null; // Composite of existing partner permissions.
   if (path.startsWith('/transport-exchange')) return FEATURE_KEYS.CUSTOMER;
@@ -246,6 +247,7 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
+  if(path==='/shipment-history'||path==='/order/shipment-history')return context?.entryType==='ORG'&&context.orgType==='MANUFACTURER'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(context.orgRole)&&canAccessFeatureByContext(FEATURE_KEYS.ORDER,context);
   if(path.startsWith('/approval-inbox'))return context?.entryType==='ORG'&&(canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context)||canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context));
   if(path.startsWith('/leave-management'))return context?.entryType==='ORG'&&hasOrgRole(context,'ADMIN','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context);
   // Temporarily withdrawn menus: also reject restored tabs and direct URLs.

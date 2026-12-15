@@ -1,43 +1,65 @@
-import {orderFinalSettlementText} from '../../constants/orderFinalSettlement';
 import React,{useEffect,useState} from 'react';
-import {Button,Chip,LinearProgress,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TablePagination,TableRow,TextField,Typography} from '@mui/material';
+import {Button,MenuItem,Paper,Table,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import AppPageContainer from '../../components/AppPageContainer';
+import PageContentStack from '../../components/PageContentStack';
+import SearchPanel from '../../components/SearchPanel';
+import SearchInput from '../../components/SearchInput';
+import DateRangeSelector from '../../components/DateRangeSelector';
+import ListPagination from '../../components/ListPagination';
 import Alert from '../../components/AppNotice';
-import LocalizedDateField from '../../components/LocalizedDateField';
 import {TableActionsHeader,TableActionsCell} from '../../components/TableActions';
+import {RecordInteractionScope,RecordRow,RecordText} from '../../components/RecordInteraction';
 import TableStatusRow from '../../components/TableStatusRow';
+import OrderShipmentHistoryDetail,{ShipmentHistoryStatus} from '../../components/OrderShipmentHistoryDetail';
+import {shipmentStyleLabel,shipmentNumber} from '../../components/OrderShipmentGrid';
+import {orderShipmentHistoryText} from '../../constants/orderShipmentHistory';
+import {shipmentHistoryMonth,shipmentHistoryItems} from '../../utils/orderShipmentHistory.mjs';
 import {useAuth} from '../../context/AuthContext';
 import {useLanguage} from '../../context/LanguageContext';
-import {useAppActions} from '../../context/AppContext';
 import {useRequestScopeContext} from '../../context/RequestScopeContext';
 import useWorkspaceRefreshOnEvent from '../../hooks/useWorkspaceRefreshOnEvent';
 import {requestJSON,buildQueryString} from '../../utils/apiClient';
-import {explainUserNotice} from '../../utils/userNotice';
-import {shipmentLabel,shipmentStyleLabel,shipmentNumber} from '../../components/OrderShipmentGrid';
-const labels={
- ko:['전체 출고 이력','시작일','종료일','주문 · 고객 · 품목 검색','정상','취소됨','전체','출고일','주문번호','고객','출고 품목 / 색상 / 성별 / 사이즈 · 수량','총 수량','비고','등록자','상태','출고 현황','주문 목록','출고 이력을 불러오지 못했습니다.','다시 시도'],
- en:['Shipment History','From','To','Search order, customer, item','Active','Cancelled','All','Shipment date','Order number','Customer','Item / Color / Gender / Size · Quantity','Total quantity','Remark','Created by','Status','Shipment status','Orders','Unable to load shipment history.','Retry'],
- vi:['Lịch sử xuất hàng','Từ ngày','Đến ngày','Tìm đơn hàng, khách hàng, sản phẩm','Hiệu lực','Đã hủy','Tất cả','Ngày xuất','Số đơn hàng','Khách hàng','Sản phẩm / Màu / Giới tính / Cỡ · Số lượng','Tổng số lượng','Ghi chú','Người tạo','Trạng thái','Tình hình xuất hàng','Đơn hàng','Không thể tải lịch sử xuất hàng.','Thử lại']};
+
 export default function OrderShipmentHistory(){const {activeOrgId}=useAuth();return <History key={activeOrgId} orgId={activeOrgId}/>;}
 function History({orgId}){
- const {languageCode}=useLanguage(),{navigateToPath}=useAppActions(),{active:isActive}=useRequestScopeContext();
- const t=labels[languageCode]||labels.en;
- const [from,setFrom]=useState(''),[to,setTo]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState('active'),[page,setPage]=useState(0),[data,setData]=useState({rows:[],total:0}),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0);
- useEffect(()=>{let live=true;const controller=new AbortController();setLoading(true);setData({rows:[],total:0});setError('');const timer=setTimeout(()=>{requestJSON('/orders/shipment-history'+buildQueryString({orgId,from,to,q,status,page}),{skipCache:true,signal:controller.signal}).then(result=>{if(live)setData(result);}).catch(e=>{if(live&&e.name!=='AbortError')setError(explainUserNotice(e,t[17],languageCode));}).finally(()=>{if(live)setLoading(false);});},200);return()=>{live=false;clearTimeout(timer);controller.abort();};},[orgId,from,to,q,status,page,reload,languageCode]);
- useWorkspaceRefreshOnEvent({orgId,topics:['orders','order-shipments'],isActive,onRefresh:()=>setReload(n=>n+1)});
+ const {languageCode}=useLanguage(),{active:isActive}=useRequestScopeContext(),t=orderShipmentHistoryText[languageCode]||orderShipmentHistoryText.en;
+ const [range,setRange]=useState(shipmentHistoryMonth),[q,setQ]=useState(''),[status,setStatus]=useState('active'),[page,setPage]=useState(0);
+ const [data,setData]=useState({rows:[],total:0}),[loading,setLoading]=useState(true),[failure,setFailure]=useState(null),[reload,setReload]=useState(0),[selected,setSelected]=useState(null);
+ const from=range.from?.format('YYYY-MM-DD')||'',to=range.to?.format('YYYY-MM-DD')||'';
+ useEffect(()=>{
+  if(!orgId||!isActive)return;
+  let live=true;const controller=new AbortController();setLoading(true);setData({rows:[],total:0});setFailure(null);
+  const timer=setTimeout(()=>requestJSON('/orders/shipment-history'+buildQueryString({orgId,from,to,q,status,page}),{skipCache:true,signal:controller.signal})
+   .then(result=>{if(live)setData(result);}).catch(error=>{if(live&&error.name!=='AbortError')setFailure(error);}).finally(()=>{if(live)setLoading(false);}),200);
+  return()=>{live=false;clearTimeout(timer);controller.abort();};
+ },[orgId,isActive,from,to,q,status,page,reload]);
+ useWorkspaceRefreshOnEvent({orgId,topics:['orders','order-shipments'],isActive,onRefresh:()=>setReload(value=>value+1)});
  const change=(setter,value)=>{setter(value);setPage(0);};
- return <AppPageContainer title={t[0]} titleActions={<Button onClick={()=>navigateToPath('/order')}>{t[16]}</Button>}>
- <Stack spacing={2}>
- <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
- <LocalizedDateField label={t[1]} value={from} onChange={e=>change(setFrom,e.target.value)}/><LocalizedDateField label={t[2]} value={to} onChange={e=>change(setTo,e.target.value)}/>
- <TextField size="small" label={t[3]} value={q} onChange={e=>change(setQ,e.target.value)} inputProps={{maxLength:200}} sx={{minWidth:240}}/>
- <TextField select size="small" label={t[14]} value={status} onChange={e=>change(setStatus,e.target.value)} sx={{minWidth:120}}>{['active','cancelled','all'].map((value,i)=><MenuItem key={value} value={value}>{t[4+i]}</MenuItem>)}</TextField>
- </Stack>
- {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t[18]}</Button>}>{error}</Alert>}
- <TableContainer><Table size="small" data-table-kind="records"><TableHead><TableRow>{[7,8,9,10,11,12,13,14].map(i=><TableCell key={i} align={i===11?'right':'left'}>{t[i]}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><TableBody>
- {data.rows.map(row=><TableRow key={row.id}><TableCell sx={{whiteSpace:'nowrap'}}>{row.shipmentDate}</TableCell><TableCell>{row.orderNumber}</TableCell><TableCell>{(languageCode==='ko'?row.customerNameKo:languageCode==='vi'?row.customerNameVi:row.customerName)||row.customerName}</TableCell><TableCell>{row.lines.map((line,i)=><Typography key={i} variant="body2">{shipmentStyleLabel(line.style)} / {shipmentLabel(line.color,languageCode)} / {line.gender} / {line.size} · {shipmentNumber(line.quantity)}</Typography>)}</TableCell><TableCell align="right">{shipmentNumber(row.lines.reduce((n,line)=>n+line.quantity,0))}</TableCell><TableCell sx={{whiteSpace:'pre-wrap'}}>{row.remark}{row.cancelledAt&&<Typography variant="body2" color="text.secondary">{row.cancellationReason}</Typography>}</TableCell><TableCell>{row.createdByName}</TableCell><TableCell><Chip size="small" label={row.cancelledAt?t[5]:row.isFinal?(orderFinalSettlementText[languageCode]||orderFinalSettlementText.en).finalClosed:t[4]}/></TableCell><TableActionsCell showOpen={false}><Button onClick={()=>navigateToPath('/order/'+row.workOrderId+'/shipment-status')}>{t[15]}</Button></TableActionsCell></TableRow>)}
- {!data.rows.length&&!error&&<TableStatusRow colSpan={9} languageCode={languageCode} state={loading?'loading':'empty'}/>}
- </TableBody></Table></TableContainer>
- <TablePagination component="div" count={data.total} page={page} rowsPerPage={50} rowsPerPageOptions={[50]} onPageChange={(_,value)=>setPage(value)}/>
- </Stack></AppPageContainer>;
+ const reset=()=>{setRange(shipmentHistoryMonth());setQ('');setStatus('active');setPage(0);};
+ const itemSummary=row=>{const items=shipmentHistoryItems(row.lines);return items.length?shipmentStyleLabel(items[0])+(items.length>1?' '+t.more(items.length-1):''):'—';};
+ return <AppPageContainer title={t.title}><PageContentStack>
+  <SearchPanel search={<SearchInput value={q} placeholder={t.search} onChange={event=>change(setQ,event.target.value)} inputProps={{maxLength:200}}/>}
+   controls={<TextField select size="small" label={t.status} value={status} onChange={event=>change(setStatus,event.target.value)}>{['active','cancelled','all'].map(value=><MenuItem key={value} value={value}>{t[value]}</MenuItem>)}</TextField>}
+   dates={<DateRangeSelector independentDateBounds languageCode={languageCode} startValue={range.from} endValue={range.to} onStartChange={date=>{if(!date||date.isValid())change(setRange,current=>({...current,from:date}));}} onEndChange={date=>{if(!date||date.isValid())change(setRange,current=>({...current,to:date}));}}/>} onReset={reset}/>
+  {failure&&<Alert cause={failure} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}
+  <Paper variant="outlined" sx={{overflow:'hidden'}}><TableContainer><Table data-table-kind="records" data-table-layout="fixed" size="small" sx={{minWidth:1180,tableLayout:'fixed'}}>
+   <colgroup>{[110,112,130,150,220,100,190,120,64].map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
+   <TableHead><TableRow>{[t.status,t.date,t.order,t.customer,t.items,t.quantity,t.reference,t.creator].map((label,index)=><TableCell key={index} align={index===5?'right':'left'}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
+   <RecordInteractionScope>
+    {!data.rows.length&&<TableStatusRow colSpan={9} languageCode={languageCode} state={loading?'loading':failure?'error':'empty'}/>}
+    {data.rows.map(row=><RecordRow key={row.id} recordKey={row.id} onOpen={()=>setSelected(row)} openPresentation="modal" openLabel={t.detail} disabled={loading}>
+     <TableCell><ShipmentHistoryStatus shipment={row} languageCode={languageCode}/></TableCell><TableCell>{row.shipmentDate}</TableCell>
+     <TableCell><RecordText>{row.orderNumber}</RecordText></TableCell>
+     <TableCell><RecordText>{(languageCode==='ko'?row.customerNameKo:languageCode==='vi'?row.customerNameVi:row.customerName)||row.customerName}</RecordText></TableCell>
+     <TableCell><RecordText>{itemSummary(row)}</RecordText></TableCell>
+     <TableCell align="right">{shipmentNumber(row.lines.reduce((total,line)=>total+line.quantity,0))}</TableCell>
+     <TableCell><RecordText>{row.transportReference||'—'}</RecordText></TableCell><TableCell><RecordText>{row.createdByName}</RecordText></TableCell>
+     <TableActionsCell languageCode={languageCode}/>
+    </RecordRow>)}
+   </RecordInteractionScope>
+  </Table></TableContainer>
+  <ListPagination languageCode={languageCode} previousDisabled={!page||loading} nextDisabled={(page+1)*50>=data.total||loading} onPrevious={()=>setPage(value=>value-1)} onNext={()=>setPage(value=>value+1)}><Typography variant="caption">{page+1} / {Math.max(1,Math.ceil(data.total/50))}</Typography></ListPagination>
+  </Paper>
+  {isActive&&selected&&<OrderShipmentHistoryDetail key={orgId+':'+selected.id} orgId={orgId} shipment={selected} languageCode={languageCode} onClose={()=>setSelected(null)}/>}
+ </PageContentStack></AppPageContainer>;
 }
