@@ -107,6 +107,7 @@ export async function buildIssuedInvoiceExcel(invoice){
  }else{
   for(const order of s.orders){
    amount('Full amount',order.basisAmount);amount('Previously received',order.priorReceivedAmount||'0');amount('Billing',order.billingPercentage,s.currencyCode,false,'0.##"%"');
+   if(s.fields?.billingMode){amount('Previously billed',order.priorBilledAmount);amount(s.fields.billingMode==='FINAL_SHIPMENT'?'Final amount':'Cumulative billed',order.billedAmount);}
    if(Number(order.appliedDeductionAmount))amount('Deduction',order.appliedDeductionAmount);
    if(order.vatRate!==undefined)amount(`VAT ${order.vatRate}%`,order.vatAmount);
   }amount('TOTAL',s.total,s.currencyCode,true);

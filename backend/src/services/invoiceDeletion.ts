@@ -12,6 +12,8 @@ export async function assertInvoiceDeletable(db:any,orgId:number,id:string,{forE
   EXISTS(SELECT 1 FROM "InvoicePayment" WHERE "invoiceId"=$1) OR
   EXISTS(SELECT 1 FROM "BankLedgerEvidenceAllocation" WHERE "invoiceId"=$1) OR
   EXISTS(SELECT 1 FROM "InvoiceCredit" WHERE "invoiceId"=$1) OR
+  EXISTS(SELECT 1 FROM "InvoiceSettlementCredit" WHERE "invoiceId"=$1 AND "orgId"=$2) OR
+  EXISTS(SELECT 1 FROM "Invoice" WHERE id=$1 AND "sellerOrgId"=$2 AND snapshot->'fields'->>'billingMode'='FINAL_SHIPMENT') OR
   EXISTS(SELECT 1 FROM "LocalAiRemark" WHERE "invoiceId"=$1 AND "orgId"=$2 AND NOT $3::boolean) OR
   NOT baro_invoice_opening_purgeable($1::text,$2::integer) OR
   EXISTS(SELECT 1 FROM "InvoiceFinalLockEvent" WHERE "invoiceId"=$1) OR

@@ -11,7 +11,7 @@ export async function invoiceFinalReview(db: any, sellerOrgId: number, invoiceId
   if (orders.length !== orderIds.length) throw createHttpError(409, 'INVOICE_FINAL_LOCK_SOURCE_CHANGED');
   const issuedLines = await db.invoiceLine.findMany({ where: {
     invoice: { sellerOrgId, status: 'ISSUED' }, invoiceOrder: { sourceOrderId: { in: orderIds } },
-  }, include: { invoiceOrder: { select: { sourceOrderId: true } } }, orderBy: { id: 'asc' } });
+  }, include: { invoiceOrder: { select: { sourceOrderId: true } },invoice:{select:{sequenceNumber:true}} }, orderBy: { id: 'asc' } });
   const reviews = orders.map((order: any) => {
     const map = new Map<string, any>();
     for (const line of buildInvoiceSource(order, [], [], null).lines) {
@@ -19,10 +19,12 @@ export async function invoiceFinalReview(db: any, sellerOrgId: number, invoiceId
       map.set(key, { key, style: line.description || line.styleCode, color: line.color, gender: line.gender, size: line.size,
         orderedQuantity: line.orderedQuantity, invoicedQuantity: 0, currentInvoiceQuantity: 0 });
     }
-    for (const line of issuedLines.filter((row: any) => row.invoiceOrder.sourceOrderId === order.orderId)) {
+    const related=issuedLines.filter((row:any)=>row.invoiceOrder.sourceOrderId===order.orderId);
+    const latest=related.reduce((best:any,line:any)=>!best||(line.invoice?.sequenceNumber||0)>(best.invoice?.sequenceNumber||0)?line:best,null);
+    for (const line of related.filter((row:any)=>row.invoiceId===(latest?.invoiceId||invoiceId))) {
       const row = map.get(line.lineKey) || { key: line.lineKey, style: line.styleName || line.styleCode,
         color: line.color, gender: line.gender, size: line.size, orderedQuantity: 0, invoicedQuantity: 0, currentInvoiceQuantity: 0 };
-      row.invoicedQuantity += line.quantity;
+      row.invoicedQuantity = line.quantity;
       if (line.invoiceId === invoiceId) row.currentInvoiceQuantity += line.quantity;
       map.set(line.lineKey, row);
     }

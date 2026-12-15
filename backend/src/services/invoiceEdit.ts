@@ -1,3 +1,4 @@
+import {orderShipmentBasis,invoiceSourceWithShipments} from './orderShipmentSettlement';
 import {cashScheduleDate} from './cashSchedule';
 import {isFormerDocumentNumber} from './documentNumber';
 import {randomUUID} from 'node:crypto';
@@ -25,6 +26,7 @@ export async function invoiceReceivedTotals(db:any,orgId:number,id:string){
  ) receipts GROUP BY "currencyCode" ORDER BY "currencyCode"`,id,orgId);
 }
 export async function invoiceEditLock(db:any,row:any,approvalId?:string){
+ if(row.snapshot?.fields?.billingMode==='FINAL_SHIPMENT')return 'INVOICE_FINAL_SETTLEMENT_IMMUTABLE';
  try{await assertInvoiceDeletable(db,row.sellerOrgId,row.id,{forEdit:true});}catch(error:any){if(error.status===409)return error.message;throw error;}
  if(row.status!=='ISSUED')return 'INVOICE_EDIT_LOCKED';
  if(await db.changeApprovalRequest.findFirst({where:{orgId:row.sellerOrgId,sourceId:row.id,menu:'INVOICE',status:'PENDING',...(approvalId?{id:{not:approvalId}}:{})},select:{id:true}}))return 'CHANGE_ALREADY_PENDING';
@@ -66,7 +68,7 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
    for(const order of orders){await tx.$queryRawUnsafe('SELECT id FROM "WorkOrder" WHERE id=$1 FOR UPDATE',order.id);if(content.orders.find((r:any)=>r.orderId===order.orderId)?.sourceUpdatedAt!==order.updatedAt.toISOString())fail('INVOICE_SOURCE_CHANGED');}
    const styleIds=[...new Set(orders.flatMap((r:any)=>r.workOrderItems.map((i:any)=>i.styleId).filter(Boolean)))];
    const relationship=await tx.orgRelationship.findFirst({where:{manufacturerOrgId:orgId,brandOrgId:original.buyerOrgId},include:{salesBucketSetVersion:{include:{entries:true}},salesBucketOverrides:{include:{quantityBucketSetVersion:{include:{entries:true}}}},salesPriceLists:{where:{styleId:{in:styleIds}},include:{currency:true,prices:true}}}});
-   const sources=orders.map((order:any)=>({...buildInvoiceSource(order,[],[],relationship),workOrderId:order.id})),contexts:any={};
+   const sources=await Promise.all(orders.map(async(order:any)=>({... (content.fields?.billingMode?invoiceSourceWithShipments(order,[],[],relationship,await orderShipmentBasis(tx,orgId,order)):buildInvoiceSource(order,[],[],relationship)),workOrderId:order.id}))),contexts:any={};
    for(const source of sources){
     const previous=await tx.invoiceOrder.findMany({where:{sourceOrderId:source.orderId,invoice:{sellerOrgId:orgId,currencyCode:content.currency}},include:{invoice:{include:{credits:true,payments:{where:{voidedAt:null},include:{allocations:{where:{voidedAt:null},select:{invoiceOrderId:true,amount:true}}}},orders:{select:{id:true}}}}}});
     contexts[source.orderId]=invoiceSettlement(previous,invoiceFamily(original));

@@ -1,3 +1,4 @@
+import {orderShipmentBasis,invoiceSourceWithShipments} from './services/orderShipmentSettlement';
 import { scheduledPayrollRelocks } from './services/payrollPaymentLock';
 import {saveWorkRecordEdits} from './services/workRecordEditing';
 import {expenseEvidenceSource} from './services/expenseEvidenceSource';
@@ -21723,13 +21724,13 @@ app.get("/invoices/orders", async (req, res) => {
   }) : [];
   const progress = plans.length ? await buildAssignmentPlanProgressRows(access.organization.id, plans.map(plan => plan.externalId)) : [];
   const issuedRows = visible.length ? await prisma.invoiceOrder.findMany({ where: { workOrderId: { in: visible.map(order => order.id) },
-    invoice: { sellerOrgId: access.organization.id, buyerOrgId, status: "ISSUED" } }, select: { workOrderId: true, receivableAdded: true, billingPercentage: true,
-      invoice: { select: { currencyCode: true } } } }) : [];
+    invoice: { sellerOrgId: access.organization.id, buyerOrgId, status: "ISSUED" } }, select: { workOrderId: true, receivableAdded: true, billingPercentage: true,basisAmount:true,billedAmount:true,
+      invoice: { select: { currencyCode: true,snapshot:true } } } }) : [];
   const billingByOrder = new Map<number, Record<string, bigint>>();
   const billingPercentByOrder = new Map<number, number>();
   for (const row of issuedRows) {
     if (!row.workOrderId) continue;
-    billingPercentByOrder.set(row.workOrderId, Math.max(billingPercentByOrder.get(row.workOrderId) || 0, Number(row.billingPercentage) || 0));
+    billingPercentByOrder.set(row.workOrderId, Math.max(billingPercentByOrder.get(row.workOrderId) || 0, (row.invoice.snapshot as any)?.fields?.billingMode==='INSTALLMENT'&&Number(row.basisAmount)>0?Math.round(Number(row.billedAmount)/(Number(row.basisAmount)*(1+Number((row.invoice.snapshot as any)?.fields?.vatRate||0)/100))*10000)/100:Number(row.billingPercentage) || 0));
     const byCurrency = billingByOrder.get(row.workOrderId) || {};
     const [whole, fraction = ""] = String(row.receivableAdded).split(".");
     byCurrency[row.invoice.currencyCode] = (byCurrency[row.invoice.currencyCode] || 0n) + BigInt(whole || "0") * 10000n + BigInt(fraction.padEnd(4, "0").slice(0, 4));
@@ -21794,7 +21795,9 @@ app.get(["/invoices/order-source/:orderId", "/orders/:orderId/invoice-source"], 
         billedAmount: String(row.netAmount ?? row.billedAmount), status: row.invoice.status })) }];
   }));
   const documentBuyer=order.buyerOrg?(await attachLinkedCompanies(prisma,organization.id,[{...order.buyerOrg,entityId:order.buyerOrgId}]))[0]:null;
-  return res.json({ ...buildInvoiceSource({...order,buyerOrg:documentBuyer}, plans, progress, relationship), settlementsByCurrency, currencies: currencies.map((row) => row.code) });
+  const invoiceSource=invoiceSourceWithShipments({...order,buyerOrg:documentBuyer},plans,progress,relationship,await orderShipmentBasis(prisma,organization.id,order));
+  if(!['INSTALLMENT','FINAL_SHIPMENT'].includes(String(req.query.billingMode)))invoiceSource.lines=invoiceSource.lines.filter((line:any)=>buildInvoiceSource(order,[],[],null).lines.some((original:any)=>original.key===line.key));
+  return res.json({ ...invoiceSource, settlementsByCurrency, currencies: currencies.map((row) => row.code) });
 });
 
 app.post("/orders/:orderId/modification-lock", async (req, res) => {

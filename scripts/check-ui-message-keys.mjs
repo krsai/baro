@@ -3,6 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {rowActionsText} from '../frontend/src/constants/rowActions.js';
 import {shippingNames} from '../frontend/src/constants/shippingNames.js';
+import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace.js';
 
 const root = process.cwd();
 const messagesPath = path.join(root, 'frontend/src/constants/uiMessages.js');
@@ -10,7 +11,7 @@ let source = fs.readFileSync(messagesPath, 'utf8');
 source = source
   .slice(source.indexOf('export const UI_MESSAGES'), source.indexOf('const resolveMessageNode'))
   .replace('export const UI_MESSAGES', 'UI_MESSAGES');
-const context = {rowActionsText,shippingNames};
+const context = {rowActionsText,shippingNames,personalWorkspaceText};
 vm.createContext(context);
 vm.runInContext(source, context);
 

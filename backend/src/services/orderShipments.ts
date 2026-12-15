@@ -63,7 +63,7 @@ export async function shippingDetail(db:any,orgId:number,actorId:number,id:numbe
  await shippingActor(db,orgId,actorId);const row=await order(db,orgId,id);
  const shipments=await db.$queryRawUnsafe('SELECT s.*,e.name AS "createdByName",c.name AS "cancelledByName" FROM "OrderShipment" s JOIN "Employee" e ON e.id=s."createdByEmployeeId" LEFT JOIN "Employee" c ON c.id=s."cancelledByEmployeeId" WHERE s."orgId"=$1 AND s."workOrderId"=$2 ORDER BY s."shipmentDate" DESC,s."createdAt" DESC',orgId,id);
  const cells=shippingCells(row.workOrderItems,shipments,shippingSizeSet(row.workOrderItems));
- return {order:{...row,sizeSetCode:shippingSizeSet(row.workOrderItems)},policy:await policy(db,orgId,id),shipments,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
+ return {order:{...row,sizeSetCode:shippingSizeSet(row.workOrderItems)},policy:await policy(db,orgId,id),shipments,finalShipment:shipments.find((shipment:any)=>shipment.isFinal&&!shipment.cancelledAt)||null,cells,totals:{ordered:cells.reduce((n,c)=>n+c.ordered,0),shipped:cells.reduce((n,c)=>n+c.shipped,0),remaining:cells.reduce((n,c)=>n+c.remaining,0),excess:cells.reduce((n,c)=>n+c.excess,0)}};
 }
 export async function listOrderShipments(db:any,orgId:number,actorId:number,input:any={}){
  await shippingActor(db,orgId,actorId);
@@ -97,15 +97,16 @@ export async function createOrderShipment(db:any,orgId:number,actorId:number,id:
  await shippingActor(db,orgId,actorId);const clientKey=key(input?.clientKey),shipmentDate=text(input.shipmentDate,10),remark=text(input.remark||'',2000);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(shipmentDate)||!Number.isFinite(Date.parse(shipmentDate+'T00:00:00Z'))||new Date(shipmentDate+'T00:00:00Z').toISOString().slice(0,10)!==shipmentDate||!Array.isArray(input.lines)||!input.lines.length||input.lines.length>2000)fail('SHIPPING_INVALID_INPUT');
  const lines=input.lines.map((c:any)=>{if(!Number.isSafeInteger(c?.itemId)||c.itemId<=0||!Number.isSafeInteger(c.quantity)||c.quantity<=0||c.quantity>2147483647||typeof c.size!=='string'||!c.size||c.size.length>80||(c.gender!==undefined&&!['M','W','U'].includes(c.gender)))fail('SHIPPING_INVALID_INPUT');return {itemId:c.itemId,size:c.size,quantity:c.quantity,...(c.gender!==undefined?{gender:c.gender}:{})};}).sort((a:any,b:any)=>a.itemId-b.itemId||a.size.localeCompare(b.size)||String(a.gender||'').localeCompare(String(b.gender||'')));
- if(new Set(lines.map((c:any)=>c.itemId+':'+(c.gender||'')+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');const requestHash=hash({id,shipmentDate,remark,lines});
+ if(new Set(lines.map((c:any)=>c.itemId+':'+(c.gender||'')+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');if(input.isFinal!==undefined&&typeof input.isFinal!=='boolean')fail('SHIPPING_INVALID_INPUT');const isFinal=input.isFinal===true;const requestHash=hash({id,shipmentDate,remark,lines,...(isFinal?{isFinal:true}:{})});
  return retryEditTransaction(db,async(tx:any)=>{
   await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
+  if((await tx.$queryRawUnsafe('SELECT id FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND "isFinal" AND "cancelledAt" IS NULL',orgId,id)).length)fail('SHIPPING_ALREADY_FINAL',409);
   if((await policy(tx,orgId,id)).excluded)fail('SHIPPING_MANAGEMENT_EXCLUDED',409);
   const cells=shippingCells(row.workOrderItems,[],row.sizeSetCode);
   const snapshots=lines.map((line:any)=>{const gender=line.gender??row.workOrderItems.find((item:any)=>item.id===line.itemId)?.gender??'U';const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size&&c.gender===gender)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
   if(new Set(snapshots.map((c:any)=>JSON.stringify([c.style?.id??c.itemId,c.color?.id??c.itemId,c.gender,c.size]))).size!==snapshots.length)fail('SHIPPING_INVALID_INPUT');
-  return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId))[0];
+  return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId","isFinal") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId,isFinal))[0];
  });
 }
 export async function cancelOrderShipment(db:any,orgId:number,actorId:number,id:number,shipmentId:string,input:any){
@@ -114,6 +115,7 @@ export async function cancelOrderShipment(db:any,orgId:number,actorId:number,id:
   await shippingActor(tx,orgId,actorId);await order(tx,orgId,id,true);
   const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];if(!before)fail('SHIPPING_NOT_FOUND',404);
   if(before.cancelledAt){if(before.cancellationReason===reason)return before;fail('SHIPPING_CHANGED',409);}
+  if((await tx.$queryRawUnsafe(`SELECT i.id FROM "Invoice" i JOIN "InvoiceOrder" o ON o."invoiceId"=i.id WHERE i."sellerOrgId"=$1 AND o."workOrderId"=$2 AND i.status='ISSUED' AND i.snapshot->'fields'->>'billingMode'='FINAL_SHIPMENT'`,orgId,id)).length)fail('SHIPPING_FINAL_INVOICE_LINKED',409);
   if(before.version!==input.version)fail('SHIPPING_CHANGED',409);
   return (await tx.$queryRawUnsafe('UPDATE "OrderShipment" SET "cancelledAt"=CURRENT_TIMESTAMP,"cancelledByEmployeeId"=$1,"cancellationReason"=$2,version=version+1 WHERE id=$3 AND "orgId"=$4 RETURNING *',actorId,reason,shipmentId,orgId))[0];
  });

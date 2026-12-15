@@ -20,7 +20,7 @@ export function combineInvoiceSources(sources) {
     ...first, orderId: sources.length === 1 ? first.orderId : null,
     sourceUpdatedAt: sources.length === 1 ? first.sourceUpdatedAt : null,
     orderNumber: sources.map(s => s.orderNumber).join(', '),
-    orders: sources.map(s => ({ orderId: s.orderId, orderNumber: s.orderNumber, sourceUpdatedAt: s.sourceUpdatedAt, settlementsByCurrency: s.settlementsByCurrency || {} })),
+    orders: sources.map(s => ({ orderId: s.orderId, orderNumber: s.orderNumber, sourceUpdatedAt: s.sourceUpdatedAt, shipping:s.shipping, settlementsByCurrency: s.settlementsByCurrency || {} })),
     ready: sources.every(s => s.ready),
     currencies: [...new Set(sources.flatMap(s => s.currencies || []))],
     styles: sources.flatMap(s => s.styles.map(style => ({ ...style, orderId: s.orderId,
@@ -109,7 +109,7 @@ export function applyOrderBillingPercentages(source, calculation, percentages = 
   };
   // Partial shipment / advance review does not require the whole order to be
   // completed. Keep production uncertainty visible and require user review.
-  const issues = calculation.issues.filter(issue => issue !== 'PRODUCTION');
+  const issues = calculation.issues.filter(issue => issue !== 'PRODUCTION' && !(tax.billingMode==='FINAL_SHIPMENT'&&issue==='EMPTY'));
   let total = 0n;
   let receivableAddedTotal = 0n;
   const orders = (source.orders || [source]).map(order => {
@@ -131,21 +131,23 @@ export function applyOrderBillingPercentages(source, calculation, percentages = 
     const validTax=/^\d+(\.\d{1,2})?$/.test(rateText)&&Number(rateText)<=100&&((tax.vatTreatment||'E')==='V'||Number(rateText)===0);
     if(!validTax)issues.push('VAT');
     const vatAmount=validTax?(supplyAmount*BigInt(Math.round(Number(rateText)*100))+5000n)/10000n:0n;
-    const amount = supplyAmount+vatAmount;
-    if (amount < 0n) issues.push('ADJUSTMENT');
+    const finalShipment=tax.billingMode==='FINAL_SHIPMENT';
     const settlementContext = order.settlementsByCurrency?.[currencyCode] || {};
-    const defaultText = String(settlementContext.defaultDeductionAmount || '0');
-    const input = String(settlements[order.orderId]?.deduction ?? '').trim() || defaultText;
+    const priorBilled = deductionMinor(settlementContext.priorBilledAmount || '0') ?? 0n;
+    const amount = supplyAmount+vatAmount+(tax.billingMode==='INSTALLMENT'?priorBilled:0n);
+    if(tax.billingMode==='INSTALLMENT'&&validTax&&amount>subtotal+(subtotal*BigInt(Math.round(Number(rateText)*100))+5000n)/10000n+adjustment+1n)issues.push('INSTALLMENT_EXCEEDS_TOTAL');
+    if (amount < 0n) issues.push('ADJUSTMENT');
+    const defaultText = String((finalShipment?settlementContext.priorBilledAmount:settlementContext.defaultDeductionAmount) || '0');
+    const input = finalShipment?defaultText:String(settlements[order.orderId]?.deduction ?? '').trim() || defaultText;
     const parsedDeduction = deductionMinor(input), parsedDefault = deductionMinor(defaultText);
     const validDeduction = parsedDeduction != null;
     const deduction = parsedDeduction ?? 0n, defaultDeduction = parsedDefault ?? 0n;
-    const priorBilled = deductionMinor(settlementContext.priorBilledAmount || '0') ?? 0n;
     const priorReceived = deductionMinor(settlementContext.priorReceivedAmount || '0') ?? 0n;
-    if (!validDeduction || deduction > amount) issues.push('DEDUCTION');
+    if (!validDeduction || !finalShipment&&deduction > amount) issues.push('DEDUCTION');
     if (deduction !== defaultDeduction && !String(settlements[order.orderId]?.reason || '').trim()) issues.push('DEDUCTION_REASON');
-    const netAmount = amount >= deduction ? amount - deduction : 0n;
+    const netAmount = finalShipment||amount >= deduction ? amount - deduction : 0n;
     const priorOutstanding = priorBilled > priorReceived ? priorBilled - priorReceived : 0n;
-    if (amount < priorBilled) issues.push('CREDIT_REVIEW');
+    if (!finalShipment&&amount < priorBilled) issues.push('CREDIT_REVIEW');
     const receivableAdded = amount >= priorBilled ? amount - priorBilled : 0n;
     total += netAmount;
     receivableAddedTotal += receivableAdded;
@@ -156,9 +158,9 @@ export function applyOrderBillingPercentages(source, calculation, percentages = 
       amount: known && valid ? formatMinor(amount, digits) : null, priorBilledAmount: settlementContext.priorBilledAmount || '0',
       priorReceivedAmount: settlementContext.priorReceivedAmount || '0', defaultDeductionAmount: defaultText,
       appliedDeductionAmount: validDeduction ? formatMinor(deduction, digits) : null,
-      netAmount: known && valid && validDeduction && deduction <= amount ? formatMinor(netAmount, digits) : null,
+      netAmount: known && valid && validDeduction && (finalShipment||deduction <= amount) ? formatMinor(netAmount, digits) : null,
       priorOutstandingAmount: formatMinor(priorOutstanding, digits),
-      receivableAdded: known && valid && validDeduction && deduction <= amount ? formatMinor(receivableAdded, digits) : null,
+      receivableAdded: known && valid && validDeduction && (finalShipment||deduction <= amount) ? formatMinor(receivableAdded, digits) : null,
       hasUnallocatedPayments: Boolean(settlementContext.hasUnallocatedPayments),
       difference: known && valid ? formatMinor(subtotal - amount, digits) : null };
   });

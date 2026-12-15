@@ -1,3 +1,5 @@
+import {orderShipmentBasis,invoiceSourceWithShipments,assertFinalShipmentContent} from './orderShipmentSettlement';
+import {money4,decimal4} from './invoiceSettlement';
 import {invoiceCollectionDate} from './invoiceCashSchedule';
 import {requiredCashScheduleDate} from './cashSchedule';
 import {companyBranding} from './companyBranding';
@@ -98,7 +100,8 @@ export const calculateInvoiceIssueSnapshot = (content: any, sources: any[], sett
       bucketVersionId: list?.versionId ?? null, remark: input.remark || "", adjustmentReason: input.adjustmentReason || "",
       hsCode: input.hsCode || "", origin: input.origin || "" };
   });
-  if (!lines.some((line: any) => line.quantity > 0)) fail("INVOICE_ISSUE_EMPTY");
+  const finalShipment=content.fields?.billingMode==='FINAL_SHIPMENT';
+  if (!finalShipment&&!lines.some((line: any) => line.quantity > 0)) fail("INVOICE_ISSUE_EMPTY");
   let totalMinor = 0n;
   let receivableAddedMinor = 0n;
   const orders = content.orders.map((input: any) => {
@@ -110,33 +113,36 @@ export const calculateInvoiceIssueSnapshot = (content: any, sources: any[], sett
     if (adjustmentScale4 === null) fail("INVOICE_ISSUE_INVALID_ADJUSTMENT");
     const adjustmentMinor = (adjustmentText.startsWith('-') ? -1n : 1n) * ((adjustmentScale4! + divisor / 2n) / divisor);
     if (adjustmentMinor !== 0n && !String(content.fields?.notes || '').trim()) fail("INVOICE_ISSUE_ADJUSTMENT_REASON_REQUIRED");
+    const context = settlementContext[input.orderId] || {};
+    const priorBilledMinor = ((parseMoneyScale4(context.priorBilledAmount) ?? 0n) + divisor / 2n) / divisor;
     const supplyMinor = (basisMinor * percent.basisPoints + 5000n) / 10000n + adjustmentMinor;
     const vatMinor = (supplyMinor * rate + 5000n) / 10000n;
-    const billedMinor = supplyMinor + vatMinor;
+    const billedMinor = supplyMinor + vatMinor + (content.fields?.billingMode==='INSTALLMENT'?priorBilledMinor:0n);
+    if(content.fields?.billingMode==='INSTALLMENT'&&billedMinor>basisMinor+(basisMinor*rate+5000n)/10000n+adjustmentMinor+1n)fail('INVOICE_INSTALLMENT_EXCEEDS_TOTAL');
     if (billedMinor < 0n) fail("INVOICE_ISSUE_INVALID_ADJUSTMENT");
-    const context = settlementContext[input.orderId] || {};
-    const defaultScale4 = parseMoneyScale4(context.defaultDeductionAmount) ?? 0n;
+    const defaultScale4 = parseMoneyScale4(finalShipment?context.priorBilledAmount:context.defaultDeductionAmount) ?? 0n;
     const defaultMinor = (defaultScale4 + divisor / 2n) / divisor;
     const deductionText = String(content.settlements?.[input.orderId]?.deduction ?? "").trim();
-    const appliedScale4 = deductionText ? parseMoneyScale4(deductionText) : defaultScale4;
+    const appliedScale4 = finalShipment?defaultScale4:deductionText ? parseMoneyScale4(deductionText) : defaultScale4;
     if (appliedScale4 === null) throw createHttpError(409, "INVOICE_ISSUE_INVALID_DEDUCTION");
     const appliedMinor = (appliedScale4 + divisor / 2n) / divisor;
     const deductionReason = String(content.settlements?.[input.orderId]?.reason || "").trim();
     if (appliedMinor !== defaultMinor && !deductionReason) fail("INVOICE_ISSUE_DEDUCTION_REASON_REQUIRED");
-    if (appliedMinor > billedMinor) fail("INVOICE_ISSUE_EXCESS_DEDUCTION_REVIEW");
+    if (!finalShipment&&appliedMinor > billedMinor) fail("INVOICE_ISSUE_EXCESS_DEDUCTION_REVIEW");
     const netMinor = billedMinor - appliedMinor;
-    const priorBilledMinor = ((parseMoneyScale4(context.priorBilledAmount) ?? 0n) + divisor / 2n) / divisor;
     const priorReceivedMinor = ((parseMoneyScale4(context.priorReceivedAmount) ?? 0n) + divisor / 2n) / divisor;
     const priorOutstandingMinor = priorBilledMinor > priorReceivedMinor ? priorBilledMinor - priorReceivedMinor : 0n;
     // The statement deduction must not change the debt incurred. Existing debt
     // is subtracted exactly once, regardless of whether it has been paid.
-    if (billedMinor < priorBilledMinor) fail("INVOICE_CREDIT_REVIEW_REQUIRED");
-    const newReceivableMinor = billedMinor - priorBilledMinor;
+    if (!finalShipment&&billedMinor < priorBilledMinor) fail("INVOICE_CREDIT_REVIEW_REQUIRED");
+    const differenceMinor = billedMinor - priorBilledMinor;
+    const newReceivableMinor = differenceMinor>0n?differenceMinor:0n;
     totalMinor += netMinor;
     receivableAddedMinor += newReceivableMinor;
     return { workOrderId: source.workOrderId, sourceOrderId: source.orderId, sourceOrderNumber: source.orderNumber,
       sourceUpdatedAt: source.sourceUpdatedAt, billingPercentage: percent.raw, billingComplete:input.billingComplete===true,
       vatRate:rateText,vatAmount:decimal(vatMinor,digits),supplyAmount:decimal(supplyMinor,digits),
+      ...(finalShipment?{creditAmount:decimal(differenceMinor<0n?-differenceMinor:0n,digits)}:{}),
       adjustmentAmount: decimal(adjustmentMinor, digits),
       basisAmount: decimal(basisMinor, digits), billedAmount: decimal(billedMinor, digits),
       priorBilledAmount: String(context.priorBilledAmount || "0"), priorReceivedAmount: String(context.priorReceivedAmount || "0"),
@@ -147,6 +153,7 @@ export const calculateInvoiceIssueSnapshot = (content: any, sources: any[], sett
   const subtotalMinor = [...orderMinor.values()].reduce((sum, value) => sum + value, 0n);
   return { pricingBasis: content.basis, currencyCode: content.currency, subtotal: decimal(subtotalMinor, digits),
     total: decimal(totalMinor, digits), receivableAdded: decimal(receivableAddedMinor, digits), orders, lines, snapshot: { version: 3,
+      ...(finalShipment?{shippingFinal:structuredClone(sources[0].shipping)}:{}),
       templateVersion: INVOICE_TEMPLATE_VERSION,
       rendering: { format: "HTML_PRINT", originalPdfStored: false },
       fields: structuredClone(content.fields),
@@ -209,7 +216,9 @@ export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: str
       include: { salesBucketSetVersion: { include: { entries: true } },
         salesBucketOverrides: { include: { quantityBucketSetVersion: { include: { entries: true } } } },
         salesPriceLists: { where: { styleId: { in: styleIds } }, include: { currency: true, prices: true } } } });
-    const sources = orders.map((order: any) => ({ ...buildInvoiceSource(order, [], [], relationship), workOrderId: order.id }));
+    const sources = await Promise.all(orders.map(async(order: any) => ({ ...(content.fields?.billingMode?invoiceSourceWithShipments(order,[],[],relationship,await orderShipmentBasis(tx,sellerOrgId,order)):buildInvoiceSource(order, [], [], relationship)), workOrderId: order.id })));
+    assertFinalShipmentContent(content,sources);
+    if(content.fields?.billingMode==='FINAL_SHIPMENT'&&revisedFrom)fail('INVOICE_FINAL_SETTLEMENT_IMMUTABLE');
     const settlementContext: Record<string, any> = {};
     for (const source of sources) {
       const previous = await tx.invoiceOrder.findMany({ where: { sourceOrderId: source.orderId,
@@ -243,12 +252,28 @@ export async function issueInvoiceDraft(db: any, sellerOrgId: number, actor: str
       rootInvoiceId: revisedFrom ? (revisedFrom.rootInvoiceId || revisedFrom.id) : null,
       revisionNumber: revisedFrom ? revisedFrom.revisionNumber + 1 : 1, revisionReason } });
     for (const order of calculated.orders) {
-      const { adjustmentAmount: _adjustmentAmount, vatRate:_vatRate,vatAmount:_vatAmount,supplyAmount:_supplyAmount, ...storedOrder } = order;
+      const { creditAmount:_creditAmount, adjustmentAmount: _adjustmentAmount, vatRate:_vatRate,vatAmount:_vatAmount,supplyAmount:_supplyAmount, ...storedOrder } = order;
       const orderRow = await tx.invoiceOrder.create({ data: { invoiceId: invoice.id, ...storedOrder } });
       const related = calculated.lines.filter((line: any) => line.orderId === order.sourceOrderId);
       if (related.length) await tx.invoiceLine.createMany({ data: related.map(({ orderId: _orderId, ...line }: any) => ({
         ...line, invoiceId: invoice.id, invoiceOrderId: orderRow.id,
       })) });
+    }
+    if(content.fields?.billingMode==='FINAL_SHIPMENT'){
+      for(const finalOrder of calculated.orders){
+        let remaining=money4((finalOrder as any).creditAmount||'0');
+        const prior=await tx.invoiceOrder.findMany({where:{sourceOrderId:finalOrder.sourceOrderId,invoice:{sellerOrgId,currencyCode:content.currency,status:'ISSUED',id:{not:invoice.id}}},include:{invoice:{include:{credits:true}}},orderBy:{installmentNumber:'desc'}});
+        for(const row of prior){
+          if(remaining===0n)break;
+          const credited=row.invoice.credits.filter((credit:any)=>credit.invoiceOrderId===row.id&&!credit.voidedAt).reduce((sum:bigint,credit:any)=>sum+money4(credit.amount),0n);
+          const available=money4(row.receivableAdded)-credited,amount=remaining<available?remaining:available;
+          if(amount<=0n)continue;
+          const credit=await tx.invoiceCredit.create({data:{invoiceId:row.invoiceId,invoiceOrderId:row.id,clientKey:`settlement-${invoice.id}`,amount:decimal4(amount),reason:content.fields.notes,createdBy:actor,snapshot:{version:1,settlementInvoiceId:invoice.id,invoiceNumber:row.invoice.invoiceNumber,sourceOrderId:row.sourceOrderId,sourceOrderNumber:row.sourceOrderNumber,currencyCode:content.currency,amount:decimal4(amount),reason:content.fields.notes,seller:content.fields.seller,buyer:content.fields.buyer}}});
+          await tx.$executeRawUnsafe('INSERT INTO "InvoiceSettlementCredit"("invoiceId","orgId","creditId") VALUES($1,$2,$3)',invoice.id,sellerOrgId,credit.id);
+          remaining-=amount;
+        }
+        if(remaining!==0n)fail('INVOICE_CREDIT_EXCEEDS_DEBT');
+      }
     }
     if (revisedFrom) {
       await rebaseInvoiceFinalLocks(tx, sellerOrgId, actor, revisedFrom.id, invoice.id);
@@ -268,6 +293,7 @@ export async function cancelIssuedInvoice(db: any, sellerOrgId: number, actor: s
     const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, sellerOrgId }, include: { orders: true } });
     if (!invoice) throw createHttpError(404, "INVOICE_NOT_FOUND");
     if (invoice.status === "CANCELLED") return invoice;
+    if(invoice.snapshot?.fields?.billingMode==='FINAL_SHIPMENT')fail("INVOICE_FINAL_SETTLEMENT_IMMUTABLE");
     const lockedOrder = await tx.workOrder.findFirst({
       where: { sellerOrgId, invoiceFinalLockInvoiceId: invoice.id },
       select: { id: true },

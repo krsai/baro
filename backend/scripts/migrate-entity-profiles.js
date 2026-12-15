@@ -25,6 +25,7 @@ versions.push('20261130040000_factory_lifecycle');
 versions.push('20261130050000_unused_record_deletion');
 versions.push('20261130060000_order_shipment_dimensions');
 versions.push('20261202010000_order_shipping_targets');
+versions.push('20261215010000_order_final_shipment_settlement');
 versions.push('20261202020000_shipping_port_audit_ownership');
 versions.push('20261203010000_shipping_party_references');
 versions.push('20261203020000_shipping_contact_snapshots');

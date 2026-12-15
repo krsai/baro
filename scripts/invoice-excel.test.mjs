@@ -5,6 +5,15 @@ import {buildIssuedInvoiceExcel,invoiceExcelNumber} from '../frontend/src/utils/
 const require=createRequire(new URL('../frontend/package.json',import.meta.url)),ExcelJS=require('exceljs');
 export const invoiceExcelFixture=kind=>({invoiceNumber:'INV-2026-000005',status:'ISSUED',snapshot:{templateVersion:'BARO_INVOICE_V1',documentKind:kind,currencyCode:'USD',subtotal:'780',vatAmount:'0',total:'780',fields:{number:'INV-2026-000005',date:'2026-11-27',seller:{name:'BARO GARMENT',address:'Saved Hanoi Address',taxId:'0109423500'},buyer:{name:'Frozen Buyer',address:'Room 547, Geumgang Penterium Ix Tower Knowledge Industry Center, Republic Of Korea',taxId:'0012345678'},notes:'=HYPERLINK("https://example.test","unsafe")',bankAccounts:[1,2,3].map(n=>({snapshot:{bankName:'Mb',accountNumber:'001234567890123456789'+n,accountHolder:'Frozen Holder',currencyCode:'USD',swiftCode:'MSCBVNVX'}}))},orders:kind==='GENERAL'?[]:[{sourceOrderId:'o1',sourceOrderNumber:'26AW2',basisAmount:'780',priorReceivedAmount:'0',billingPercentage:'100',vatRate:'0',vatAmount:'0'}],lines:[{lineKey:'line1',orderId:'o1',description:'Frozen shirt',quantity:'600',unit:'Pcs',unitPrice:'1.3',amount:'780',vatRate:'0',vatAmount:'0',currencyCode:'USD'}]}});
 
+test('final shipment credit workbook preserves signed difference and prior/final amounts',async()=>{
+ const invoice=invoiceExcelFixture('ORDER');invoice.snapshot.fields.billingMode='FINAL_SHIPMENT';invoice.snapshot.total='-20';
+ Object.assign(invoice.snapshot.orders[0],{priorBilledAmount:'780',billedAmount:'760',netAmount:'-20'});
+ const before=structuredClone(invoice),workbook=await buildIssuedInvoiceExcel(invoice),values=[];
+ workbook.getWorksheet('Invoice').eachRow(row=>row.eachCell(cell=>{if(!cell.isMerged||cell.master.address===cell.address)values.push(cell.value);}));
+ assert.ok(values.includes(-20));assert.ok(values.includes(760));assert.ok(values.includes('Previously billed'));assert.ok(values.includes('Final amount'));
+ assert.deepEqual(invoice,before);
+});
+
 for(const kind of ['ORDER','GENERAL'])test(`${kind} workbook roundtrip preserves issued values, alignment, literal text and A4 print layout`,async()=>{
  const invoice=invoiceExcelFixture(kind),before=structuredClone(invoice);
  const source=await buildIssuedInvoiceExcel(invoice),bytes=await source.xlsx.writeBuffer(),loaded=new ExcelJS.Workbook();await loaded.xlsx.load(bytes);

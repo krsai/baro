@@ -53,6 +53,7 @@ export async function voidInvoiceCredit(db: any, sellerOrgId: number, actor: str
   return retryEditTransaction(db, async (tx: any) => {
     const credit = await tx.invoiceCredit.findFirst({ where: { id, invoice: { sellerOrgId } }, include: { invoice: { include: { orders: true } } } });
     if (!credit) throw createHttpError(404, 'INVOICE_CREDIT_NOT_FOUND');
+    if(credit.snapshot?.settlementInvoiceId)fail('INVOICE_FINAL_SETTLEMENT_IMMUTABLE');
     if (credit.voidedAt) {
       if (credit.voidReason !== reason) fail('INVOICE_CREDIT_RETRY_MISMATCH');
       return credit;

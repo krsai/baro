@@ -15,6 +15,6 @@ export async function invoiceApprovalSource(db:any,orgId:number,actorId:number,i
  if(create&&await db.invoice.findFirst({where:{sellerOrgId:orgId,clientKey:`${id}:${original.revision}`}}))throw createHttpError(409,'CHANGE_SOURCE_CHANGED');
  const proposed=create?await issueInvoiceDraft(tx,orgId,String(actorId),id,input.payload?.draftRevision,true):await updateIssuedInvoice(tx,orgId,actorId,String(actorId),id,input.payload,{preview:true,approvalId:input.id});
  const invoice={...proposed,snapshot:proposed.snapshot};
- const items=(row:any)=>invoiceCurrencyTotals(row).map((total:any)=>({currency:total.currencyCode,unitPrice:String(total.total),quantity:'1',vatRate:'0'}));
+ const items=(row:any)=>invoiceCurrencyTotals(row).map((total:any)=>({currency:total.currencyCode,unitPrice:String(Number(total.total)===0&&row.snapshot?.fields?.billingMode==='FINAL_SHIPMENT'?row.snapshot.orders[0].billedAmount:total.total).replace(/^-/,''),quantity:'1',vatRate:'0'}));
  return {menu:'INVOICE',operation:input.operation,kind:create?'invoiceDraft':'invoice',id,revision:create?createHash('sha256').update(JSON.stringify([id,original.revision,original.content])).digest('hex'):createHash('sha256').update(JSON.stringify([original.id,original.snapshot,original.status,original.cashScheduleEvents])).digest('hex'),version:null,snapshot:{...(create?{}:{invoice:original}),proposedInvoice:invoice},items:create?items(invoice):items(original),proposedItems:items(invoice)};
 }

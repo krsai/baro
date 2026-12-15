@@ -1,4 +1,5 @@
 export function restoreInvoiceDraftLines(content, source) {
+  if(content.fields?.billingMode==='FINAL_SHIPMENT'&&content.orders.some(order=>order.shippingRevision!==source.orders.find(row=>row.orderId===order.orderId)?.shipping?.revision))throw new Error('INVOICE_SHIPPING_CHANGED');
   if (![1, 2].includes(content?.version) || content.buyerOrgId !== source.buyerOrgId ||
     content.orders.length !== source.orders.length ||
     content.orders.some(row => !source.orders.some(current => current.orderId === row.orderId &&

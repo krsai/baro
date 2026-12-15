@@ -1,3 +1,4 @@
+import {orderShipmentBasis,invoiceSourceWithShipments} from './orderShipmentSettlement';
 import {assertUnusedRecord} from './deletionPolicy';
 import {shippingChargeReference,linkShippingCharge} from './shippingChargeDocuments';
 import {requiredCashScheduleDate} from './cashSchedule';
@@ -34,7 +35,8 @@ export const normalizeInvoiceDraftContent = (body: any) => {
     const orderId = text(row.orderId, 200), sourceUpdatedAt = text(row.sourceUpdatedAt, 40);
     if (!orderId || !Number.isFinite(Date.parse(sourceUpdatedAt))) return bad();
     if(row.billingComplete!==undefined&&typeof row.billingComplete!=='boolean')return bad();
-    return { orderId, sourceUpdatedAt: new Date(sourceUpdatedAt).toISOString(), billingComplete:row.billingComplete===true };
+    if(row.shippingRevision!==undefined&&!/^[a-f0-9]{64}$/.test(row.shippingRevision))return bad();
+    return { ...(row.shippingRevision?{shippingRevision:row.shippingRevision}:{}), orderId, sourceUpdatedAt: new Date(sourceUpdatedAt).toISOString(), billingComplete:row.billingComplete===true };
   });
   if (new Set(orders.map((row: any) => row.orderId)).size !== orders.length) return bad();
   if (!general&&!["MANUFACTURING_SERVICE_PRICE", "FINISHED_GOODS_PRICE"].includes(body.basis)) return bad();
@@ -49,7 +51,8 @@ export const normalizeInvoiceDraftContent = (body: any) => {
   }));
   if (new Set(lines.map((row: any) => row.key)).size !== lines.length) return bad();
   const expectedCollectionDate=requiredCashScheduleDate(body.fields?.expectedCollectionDate);
-  const fields:any = { ...(body.fields?.vatTreatment!==undefined?{vatTreatment:text(body.fields.vatTreatment,1),vatRate:text(body.fields.vatRate??'0',8)}:{}), ...(expectedCollectionDate?{expectedCollectionDate}:{}), ...pickText(body.fields, ["number", "date", "shipTo", "shipmentDate", "dueDate", "incoterm", "paymentTerms", "bank", "notes", "bankAccountRevision"], 5000),
+  if(body.fields?.billingMode!==undefined&&(general||!['INSTALLMENT','FINAL_SHIPMENT'].includes(body.fields.billingMode)))return bad();
+  const fields:any = { ...(body.fields?.billingMode?{billingMode:body.fields.billingMode}:{}), ...(body.fields?.vatTreatment!==undefined?{vatTreatment:text(body.fields.vatTreatment,1),vatRate:text(body.fields.vatRate??'0',8)}:{}), ...(expectedCollectionDate?{expectedCollectionDate}:{}), ...pickText(body.fields, ["number", "date", "shipTo", "shipmentDate", "dueDate", "incoterm", "paymentTerms", "bank", "notes", "bankAccountRevision"], 5000),
     seller: { ...pickText(body.fields.seller, ["name", "address", "country", "taxId", "email", "phone"]),
       address:normalizeStoredAddress(text(body.fields.seller.address??'')),
       ...(body.fields.seller.contactName!==undefined?{contactName:text(body.fields.seller.contactName,200)}:{}),
@@ -108,7 +111,7 @@ export async function saveInvoiceDraft(db: any, sellerOrgId: number, actor: stri
       const row = matches[0];
       if (row.updatedAt.toISOString() !== requested.sourceUpdatedAt) throw createHttpError(409, "INVOICE_SOURCE_CHANGED");
       orderLinks.push({ workOrderId: row.id, sourceOrderId: row.orderId, sourceUpdatedAt: row.updatedAt });
-      for (const line of buildInvoiceSource(row, [], [], null).lines) {
+      for (const line of (content.fields.billingMode?invoiceSourceWithShipments(row,[],[],null,await orderShipmentBasis(tx,sellerOrgId,row)):buildInvoiceSource(row, [], [], null)).lines) {
         expectedLines.set(JSON.stringify([row.orderId, line.key]), line.itemId);
         labels.set(JSON.stringify([row.orderId, line.key]), [row.orderNumber, line.styleCode, line.description,
           line.color, line.gender, line.size].filter(Boolean).join(" / "));
