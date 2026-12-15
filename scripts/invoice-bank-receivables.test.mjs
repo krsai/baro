@@ -48,10 +48,17 @@ test('issued list reads actual company-scoped bank evidence including receipts b
   const duplicate=await receipt('100000');
   const deletion=await requestChangeApproval(db,orgId,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:duplicate.id,payload:{},reason:'Duplicate',clientKey:randomUUID()});
   for(const stage of deletion.policy.resolvedStages)await decideChangeApproval(db,orgId,stage.employeeId,deletion.id,{decision:'APPROVED'});
-  await receipt('150000');await receipt('440000');
   const routes=new Map(),app={get:(path,fn)=>routes.set(path,fn),post(){},put(){},delete(){}};
   registerInvoiceDraftRoutes(app,{db,requireAccess:async()=>({organization:s.company,employee:s.people.admin}),actor:()=> 'test'});
   let result;await routes.get('/invoices/issued')({query:{}},{setHeader(){},json(value){result=value;return this;}});
+  assert.equal(result.rows[0].bankReconciled,false,'voided bank links do not count');
+  await receipt('150000');
+  await routes.get('/invoices/issued')({query:{}},{setHeader(){},json(value){result=value;return this;}});
+  assert.equal(result.rows[0].bankReconciled,true,'a partial real receipt is linked');
+  assert.equal(result.rows[0].receivedAmount,'150000.0000');
+  await receipt('440000');
+  await routes.get('/invoices/issued')({query:{}},{setHeader(){},json(value){result=value;return this;}});
+  assert.equal(result.rows[0].bankReconciled,true);
   assert.equal(result.rows[0].receivedAmount,'590000.0000');
   assert.equal(result.rows[0].familyBalanceAmount,'0.0000');
   assert.equal(result.rows[0].familyBalanceKind,'SETTLED');

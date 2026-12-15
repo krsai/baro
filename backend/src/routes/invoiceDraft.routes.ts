@@ -141,6 +141,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
     await attachInvoiceBankReceipts(db,access.organization.id,familyInvoices);
     res.setHeader("Cache-Control", "no-store");
     const issuedRows=visible.map((row: any) => { const familyBalance = invoiceFamilyBalance(familyInvoices, invoiceFamily(row)); return ({ id: row.id,documentKind:row.documentKind||'ORDER', invoiceNumber: row.invoiceNumber,
+      bankReconciled:familyInvoices.some((invoice:any)=>invoiceFamily(invoice)===invoiceFamily(row)&&invoice.bankReceipts?.length>0),
       expectedCollectionDate:invoiceCollectionDate(row), status: row.status,buyerOrgId:row.buyerOrgId,buyerDisplayNames:buyerNames.get(row.buyerOrgId)||null, buyerName: (row.snapshot as any)?.fields?.buyer?.name ?? row.buyer.name, currencyCode: row.currencyCode, total: row.currencyCode==='MIX'?null:String(row.total),
       receivableAdded: row.currencyCode==='MIX'?null:String(row.receivableAdded),currencyTotals:(row.snapshot as any)?.currencyTotals,currencyBalances:familyBalance.currencyBalances,
       issuedAt: row.issuedAt, issuedBy: row.issuedBy, issuedByName:actors.find((actor:any)=>actor.id===row.id)?.createdByName||null, orders: row.orders,

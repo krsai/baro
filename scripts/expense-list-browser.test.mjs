@@ -1,3 +1,4 @@
+import {financialDocumentStatusText} from '../frontend/src/constants/financialDocumentStatus.js';
 import assert from 'node:assert/strict';
 import {expenseDeletionText} from '../frontend/src/constants/expenseDeletion.js';
 import { spawn } from 'node:child_process';
@@ -18,13 +19,15 @@ try {
   browser=await chromium.launch({executablePath,headless:true});
   for(const lang of ['ko','en','vi']) {
     const text=EXPENSE_LIST_TEXT[lang],doc=EXPENSE_REQUEST_TEXT[lang],errors=[],page=await browser.newPage({viewport:{width:1440,height:1000}});
-    page.on('pageerror',error=>errors.push(error.message));
+    page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
     page.on('console',message=>{if(/Encountered two children with the same key/.test(message.text()))errors.push(message.text());});
     await page.clock.install({time:new Date('2026-10-17T12:00:00+07:00')});await page.clock.resume();page.setDefaultTimeout(15000);
+    await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification:()=>{},navigateToPath:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;export const useOptionalAppActions=()=>a;export const useAppState=()=>({});'}));
     await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
-    await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+    await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'${lang}'});`}));
     await page.route('**/src/context/ManagementPeriodContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useManagementPeriod=()=>({startDate:"2026-04-01",loading:false,factories:[]});'}));
     const headers={'Access-Control-Allow-Origin':'*'},service={id:4,nameKo:'물류',nameEn:'Logistics',nameVi:'Vận chuyển'};
+    await page.route('**/shipping-financial-documents/expenses?*',r=>r.fulfill({headers,json:[]}));
     let paymentLinked=false;
     const rows=[
       {id:'old',sourceKind:'HISTORICAL_WORK_RECORD',partnerOrgId:11,partner:{id:11,name:'Old Vendor'},workLogId:77,outsourcedWorkRecordId:78,transactionDate:'2026-09-20',description:'Legacy work',style:{id:40,name:'Legacy shirt',code:'OLD-40'},styleProcess:{id:50,processName:'Buttonhole'},createdByEmployee:{name:'Former Worker'},quantity:3,unitPrice:'1.2345',amount:'3.7035',currency:'VND'},
@@ -39,8 +42,10 @@ try {
     await page.goto(`http://127.0.0.1:${port}/expense-list-acceptance.html`);
     await page.locator('[data-expense-row="cost"]').waitFor();assert.equal(await page.locator('tbody tr').count(),2);
     assert.equal(await page.locator('[data-expense-request="1"]').getByRole('button',{name:expenseDeletionText[lang].request,exact:true}).isDisabled(),false);
+    const documentStatus=page.locator('[data-expense-request="1"] [data-financial-document-status]');assert.equal(await documentStatus.locator('[data-approval-status]').textContent(),financialDocumentStatusText[lang].approved);assert.equal(await documentStatus.locator('[data-ledger-linked]').getAttribute('data-ledger-linked'),'false');
     paymentLinked=true;await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['bank-ledger']}})));
     await page.waitForFunction(()=>document.querySelector('[data-expense-request="1"] .MuiIconButton-root')?.disabled===true);
+    assert.equal(await documentStatus.locator('[data-ledger-linked]').getAttribute('data-ledger-linked'),'true');
     paymentLinked=false;await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['bank-ledger']}})));
     await page.waitForFunction(()=>document.querySelector('[data-expense-request="1"] .MuiIconButton-root')?.disabled===false);
     const completionText={ko:['지급 완료','포함','제외'],en:['Paid','Include','Exclude'],vi:['Đã Thanh Toán','Bao Gồm','Loại Trừ']}[lang];
