@@ -1,7 +1,7 @@
 import {approvalConditionWarning,approvalAmountWarning} from '../utils/warningDetails.mjs';
 import Dialog from './AppDialog';
 import ApprovalDrafterFields from './ApprovalDrafterFields';
-import {approvalDefaultsText} from '../constants/approvalDefaults';
+import ApprovalEmptyState from './ApprovalEmptyState';
 import React,{forwardRef,useImperativeHandle,useRef,useState} from 'react';
 import {Box,Button,DialogActions,DialogContent,DialogTitle,IconButton,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 import Alert from "./AppNotice";
@@ -98,7 +98,7 @@ export default forwardRef(function ApprovalRuleEditor({rules,settings,grades=[],
     </Box>
     <Stack direction="row" alignItems="center" spacing={0} sx={{px:1,py:.75,overflowX:'auto',minWidth:0}}>
      {drafterCard}
-     {!row.stages.length&&<Stack direction="row" alignItems="center" spacing={1} sx={{px:1}}><Typography variant="body2" color="text.secondary">{(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval}</Typography><Button disabled={disabled} startIcon={<Add/>} onClick={()=>addMiddle(row,0)}>{t.final}</Button></Stack>}
+     {!row.stages.length&&<Stack direction="row" alignItems="center" spacing={1} sx={{px:1}}><ApprovalEmptyState policy languageCode={languageCode}/><Button disabled={disabled} startIcon={<Add/>} onClick={()=>addMiddle(row,0)}>{t.final}</Button></Stack>}
      <Droppable droppableId={'approval-stages:'+row.key} type={'STAGES:'+row.key} direction="horizontal">{stagesProvided=><Stack ref={stagesProvided.innerRef} {...stagesProvided.droppableProps} direction="row" sx={{minWidth:0,flexShrink:0}}>
      {row.stages.map((stage,position)=>{const final=position===row.stages.length-1,key=stageKey(stage);return <Draggable key={key} draggableId={row.key+':'+key} index={position} isDragDisabled={disabled}>{stageDrag=><Stack ref={stageDrag.innerRef} {...stageDrag.draggableProps} direction="row" alignItems="center" sx={{flexShrink:0}}>
       <Box data-band-connector sx={approvalPolicyConnectorSx}><ArrowForward sx={{color:'text.disabled',fontSize:16}}/><IconButton data-add-middle={index} size="small" title={t.addMiddle} aria-label={t.addMiddle} disabled={disabled||row.stages.length>=10} color="primary" sx={{position:'absolute',top:44,p:.25}} onClick={()=>addMiddle(row,position)}><Add sx={{fontSize:16}}/></IconButton></Box>

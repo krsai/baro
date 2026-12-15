@@ -21,7 +21,6 @@ import ApprovalStageFlow from '../../components/ApprovalStageFlow';
 import ApprovalLineSummary from '../../components/ApprovalLineSummary';
 import ApprovalPersonSelect from '../../components/ApprovalPersonSelect';
 import {approvalBandText} from '../../constants/approvalBands';
-import {approvalDefaultsText} from '../../constants/approvalDefaults';
 import {usePageDialogs} from '../../components/PageDialogProvider';
 import {useAuth} from '../../context/AuthContext';
 import {useLanguage} from '../../context/LanguageContext';
@@ -126,7 +125,6 @@ function LeaveRequestApprovalSummary({catalog,languageCode}){
  const labels=approvalBandText[languageCode]||approvalBandText.en,ids=catalog?.policy.approverIds||[];
  const cells=[{key:'drafter',label:labels.drafter,name:catalog?.actor?.name||'—',status:'drafter'},...ids.map((id,index)=>({key:String(index),label:index===ids.length-1?labels.final:`${labels.middle} ${index+1}`,name:catalog?.approvers?.find(person=>person.id===id)?.name||'—',status:'unconfirmed'}))];
  return <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" gap={1}>
-  <Box sx={{maxWidth:'100%',overflowX:'auto'}}><Box sx={{minWidth:cells.length*120}}><ApprovalLineSummary cells={cells} languageCode={languageCode} readOnly testId="leave-request-approval-summary"/></Box></Box>
-  {!ids.length&&<Typography variant="caption" color="text.secondary">{(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval}</Typography>}
+  <Box sx={{maxWidth:'100%',overflowX:'auto',width:ids.length?undefined:'100%'}}><Box sx={{minWidth:ids.length?cells.length*120:0,width:ids.length?undefined:'100%'}}><ApprovalLineSummary cells={cells} languageCode={languageCode} noApproval={!ids.length} readOnly testId="leave-request-approval-summary"/></Box></Box>
  </Stack>;
 }
