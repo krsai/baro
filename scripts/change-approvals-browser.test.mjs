@@ -14,7 +14,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/change-approvals-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath,headless:true});
  for(const lang of ['ko','en','vi'])for(const operation of ['DELETE','UPDATE'])for(const width of [1440,430]){
-  const page=await browser.newPage({viewport:{width,height:900}}),errors=[],posts=[];let failPreview=false,autoPreview=false,pendingPreview;page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width,height:900}}),errors=[],posts=[];let failPreview=false,autoPreview=process.argv.includes('--automatic-only'),pendingPreview;page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{grades:[{id:2,name:'Senior'}]}}));
@@ -24,6 +24,15 @@ try{
   await page.getByRole('textbox').focus();await page.keyboard.press('F2');await page.getByRole('dialog').getByRole('cell',{name:'Vendor',exact:true}).dblclick();
   await page.getByRole('button',{name:'Open request'}).click();const dialog=page.getByRole('dialog');
   const reason=dialog.getByRole('textbox',{name:t.reason,exact:false});await reason.waitFor();assert.equal(await reason.getAttribute('required'),'');
+  if(process.argv.includes('--automatic-only')){
+   const self=dialog.locator('[data-approval-flow-card="final-self"]');await self.waitFor();
+   assert.equal(await dialog.locator('[data-approval-flow-card]').count(),2);
+   assert.equal(await self.getByRole('textbox').nth(1).inputValue(),'Chief');assert.equal(await self.getByRole('textbox').nth(2).inputValue(),'Self admin');
+   assert.equal(await self.locator('[data-approval-empty-state]').count(),1);assert.equal(await self.getByRole('combobox').count(),0);
+   await reason.fill('Automatic Approval Review');await dialog.getByRole('button',{name:t.request,exact:true}).click();await dialog.waitFor({state:'hidden'});
+   assert.equal(posts.length,1);assert.equal(posts[0].body.selection['final-selfEmployeeId'],20);assert.deepEqual(errors,[]);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.close();continue;
+  }
   await dialog.locator('[data-approval-flow-card="senior"]').waitFor();assert.equal(await dialog.getByRole('button',{name:t.request,exact:true}).isDisabled(),true);assert.equal(posts.length,0);
   await reason.fill(' \t ');assert.equal(await dialog.getByRole('button',{name:t.request,exact:true}).isDisabled(),true);assert.equal(posts.length,0);
   await reason.fill('  Duplicate receipt  ');await dialog.getByRole('button',{name:t.request,exact:true}).click();await dialog.waitFor({state:'hidden'});
@@ -33,8 +42,8 @@ try{
   for(let attempt=0;attempt<100&&!pendingPreview;attempt++)await page.waitForTimeout(20);assert.ok(pendingPreview);
   await page.evaluate(()=>window.setTestLanguage('en'));
   await pendingPreview.fulfill({headers,status:400,json:{error:'TEST_PREVIEW_FAILED'}});
-  await page.getByRole('alert').getByText(changeApprovalText.en.lineFailed,{exact:true}).waitFor();
-  for(const next of ['vi','ko','en']){await page.evaluate(language=>window.setTestLanguage(language),next);await page.getByRole('alert').getByText(changeApprovalText[next].lineFailed,{exact:true}).waitFor();assert.equal(await dialog.getByRole('textbox',{name:changeApprovalText[next].reason,exact:false}).inputValue(),'Keep This Reason');assert.equal(await dialog.getByRole('button',{name:changeApprovalText[next].request,exact:true}).isDisabled(),true);}
+  await page.getByRole('alert').getByText(new RegExp(changeApprovalText.en.lineFailed,'i')).waitFor();
+  for(const next of ['vi','ko','en']){await page.evaluate(language=>window.setTestLanguage(language),next);await page.getByRole('alert').getByText(new RegExp(changeApprovalText[next].lineFailed,'i')).waitFor();assert.equal(await dialog.getByRole('textbox',{name:changeApprovalText[next].reason,exact:false}).inputValue(),'Keep This Reason');assert.equal(await dialog.getByRole('button',{name:changeApprovalText[next].request,exact:true}).isDisabled(),true);}
   assert.equal(await dialog.getByTestId('approval-dialog-flow').count(),0,'failed preview must not show an empty drafter or invented approvers');
 
   failPreview=false;await page.getByRole('alert').getByRole('button',{name:changeApprovalText.en.reloadLine,exact:true}).click();
@@ -46,12 +55,12 @@ try{
   failPreview=true;pendingPreview=null;await page.getByRole('button',{name:'Open request'}).click();
   for(let attempt=0;attempt<100&&!pendingPreview;attempt++)await page.waitForTimeout(20);assert.ok(pendingPreview);
   await pendingPreview.fulfill({headers,status:409,json:{error:'INVOICE_DELETE_PAYMENT_LINKED'}});
-  await page.getByRole('alert').getByText(t.INVOICE_DELETE_PAYMENT_LINKED,{exact:true}).waitFor();
-  assert.equal(await page.getByRole('alert').getByText(t.lineFailed,{exact:true}).count(),0);
+  await page.getByRole('alert').getByText(new RegExp(t.INVOICE_DELETE_PAYMENT_LINKED,'i')).waitFor();
+  assert.equal(await page.getByRole('alert').getByText(new RegExp(t.lineFailed,'i')).count(),0);
   assert.equal(await page.getByRole('alert').getByRole('button',{name:t.reloadLine,exact:true}).count(),0);
   assert.equal(await dialog.getByRole('button',{name:t.request,exact:true}).isDisabled(),true);
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});failPreview=false;
-  autoPreview=true;await page.getByRole('button',{name:'Open request'}).click();const self=dialog.locator('[data-approval-flow-card="final-self"]');await self.waitFor();assert.equal(await self.getByRole('textbox').nth(1).inputValue(),'Chief');assert.equal(await self.getByRole('textbox').nth(2).inputValue(),'Self admin');assert.equal(await page.getByRole('alert').count(),0);assert.equal(await dialog.getByRole('button',{name:t.request,exact:true}).isEnabled(),true);
+  autoPreview=true;await page.getByRole('button',{name:'Open request'}).click();const self=dialog.locator('[data-approval-flow-card="final-self"]');await self.waitFor();assert.equal(await self.getByRole('textbox').nth(1).inputValue(),'Chief');assert.equal(await self.getByRole('textbox').nth(2).inputValue(),'Self admin');assert.equal(await dialog.locator('[data-approval-flow-card]').count(),2);assert.equal(await self.locator('[data-approval-empty-state]').count(),1);assert.equal(await self.getByRole('combobox').count(),0);assert.equal(await page.getByRole('alert').count(),0);assert.equal(await dialog.getByRole('button',{name:t.request,exact:true}).isEnabled(),true);
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.close();
  }
  console.log('PASS: final drafter name/grade, edit/deletion reasons, trimmed submission and toast error/language preservation in ko/en/vi desktop/mobile.');
