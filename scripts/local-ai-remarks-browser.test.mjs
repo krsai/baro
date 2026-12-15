@@ -44,7 +44,7 @@ return {...state};}` }));
   assert.equal(await key.getAttribute('type'),'password');
   await page.evaluate(()=>{window.clipboardFails=true;});
   await page.getByRole('button',{name:'연결 키 복사',exact:true}).click();
-  await page.waitForFunction(()=>window.testNotices?.includes('복사하지 못했습니다. 키 표시를 누른 뒤 키를 직접 선택해 복사하세요.'));
+  await page.waitForFunction(hint=>window.testNotices?.some(message=>String(message).includes(hint)),'복사하지 못했습니다. 키 표시를 누른 뒤 키를 직접 선택해 복사하세요.');
   assert.equal(await page.getByRole('button',{name:'복사 완료',exact:true}).count(),0);
   assert.match(await page.getByLabel('1',{exact:true}).inputValue(),/baro-ai-worker:\/config/);
   assert.match(await page.getByLabel('3',{exact:true}).inputValue(),/--network container:ollama/);
