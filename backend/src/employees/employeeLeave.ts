@@ -28,7 +28,7 @@ export function defaultAnnualLeaveDays(joinedAt:any,year:number){
  const joined=employmentDateKey(joinedAt);
  if(!joined)return 12;
  const joinedYear=Number(joined.slice(0,4));
- return year<joinedYear?0:year===joinedYear?12-Number(joined.slice(5,7)):12;
+ return year<joinedYear?0:12;
 }
 export async function employeeLeaveBalance(db:any,orgId:number,id:number,year:number){
  const row=await employee(db,orgId,id),schedule=await calendar(db,orgId,row,year);
