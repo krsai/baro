@@ -43,3 +43,41 @@ test('SYSTEM setting checks authorization and rejects stale revision',async()=>{
  const db={$transaction:async fn=>fn({$queryRawUnsafe:async()=>[],settingServiceDefault:{findFirst:async()=>({...industry,noEvidenceRevision:2})}})};
  registerNoEvidenceIndustryRoutes({put:(_,h)=>handler=h},db,{requireSystemAdmin:async()=>true});await assert.rejects(handler({params:{id:'3'},body:{enabled:false,revision:1}},{}),/ACCOUNTING_INDUSTRY_CHANGED/);
 });
+
+
+test('real no-approval registration persists permitted no-evidence entries once and keeps immutable policy',async()=>{
+ const {changeApprovalFixture,seedChangeApproval}=await import('./helpers/change-approval-fixture.mjs');
+ const {randomUUID}=await import('node:crypto');
+ const require=createRequire(import.meta.url);
+ const {requestChangeApproval}=require('../backend/dist/services/changeApprovals');
+ const {saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
+ const f=await changeApprovalFixture({registration:true});try{
+  const db=f.db,s=await seedChangeApproval(db),orgId=s.company.id;
+  const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
+  await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{noEvidenceAllowed:true,noEvidenceRevision:1}});
+  await db.partnerClassification.create({data:{orgId,entityId:s.vendor.id,updatedByEmployeeId:s.people.admin.id,industries:{create:{systemIndustryId:base.serviceTypeId}}}});
+  await saveApprovalActionBatch(db,orgId,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{revision:0,drafterScope:{role:'ALL',gradeId:null},registrationStages:[]}}]);
+  const clientKey=randomUUID(),rowKey=randomUUID();
+  const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:clientKey,clientKey:randomUUID(),payload:{documentVersion:1,evidenceFiles:[],schemaVersion:2,accountingCodeVersion:1,clientKey,rows:[{...body,clientKey:rowKey,entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-12-12',remark:'Bank interest',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id}}]}};
+  const historical=readFileSync(new URL('../backend/prisma/migrations/20261111060000_payroll_payables/migration.sql',import.meta.url),'utf8');
+  await f.pg.exec(historical.slice(historical.indexOf('CREATE OR REPLACE FUNCTION baro_ledger_evidence_entry_guard()'),historical.indexOf('CREATE OR REPLACE FUNCTION baro_ledger_counterparty_guard()')));
+  await assert.rejects(requestChangeApproval(db,orgId,s.people.junior.id,input),/LEDGER_INVALID_EVIDENCE/);
+  assert.equal(await db.bankLedgerEntry.count(),0);assert.equal(await db.changeApprovalRequest.count(),0,'failed registration rolls back its approval receipt too');
+  const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261216030000_ledger_no_evidence_entry_guard');
+  await f.pg.exec(migration.sql);
+  const result=await requestChangeApproval(db,orgId,s.people.junior.id,input);
+  assert.equal(result.status,'APPROVED');assert.equal(result.policy.noApprovalRequired,true);
+  const entry=await db.bankLedgerEntry.findFirstOrThrow({where:{clientKey:rowKey}});
+  assert.equal(entry.evidenceType,'NONE');assert.equal(entry.noEvidencePolicy.partyId,s.vendor.id);assert.equal(entry.noEvidencePolicy.industries[0].revision,1);
+  for(const policy of [null,{...entry.noEvidencePolicy,partyId:s.other.id},{...entry.noEvidencePolicy,reason:'tampered'},{...entry.noEvidencePolicy,industries:[]},{...entry.noEvidencePolicy,industries:{}}]){
+   const [valid]=await db.$queryRawUnsafe('SELECT baro_ledger_no_evidence_policy_valid(jsonb_populate_record(NULL::"BankLedgerEntry",$1::jsonb)) AS valid',JSON.stringify({counterpartyOrgId:s.vendor.id,evidenceNumber:entry.evidenceNumber,noEvidencePolicy:policy}));
+   assert.equal(valid.valid,false,'database refuses missing or mismatched no-evidence snapshots');
+  }
+
+  assert.equal((await requestChangeApproval(db,orgId,s.people.junior.id,input)).id,result.id);
+  assert.equal(await db.bankLedgerEntry.count(),1);
+  await assert.rejects(db.bankLedgerEntry.update({where:{id:entry.id},data:{purpose:'changed'}}),/LEDGER_ENTRY_IMMUTABLE/);
+  await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);
+  assert.deepEqual((await db.bankLedgerEntry.findUnique({where:{id:entry.id}})).noEvidencePolicy,entry.noEvidencePolicy);
+ }finally{await f.close();}
+});
