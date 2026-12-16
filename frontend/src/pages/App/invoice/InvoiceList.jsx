@@ -110,7 +110,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     let timer;
     try {
       const invoice = await requestJSON(`/invoices/issued/${encodeURIComponent(row.id)}${buildQueryString({ orgId })}`, { skipCache: true });
-      const blob=await Promise.race([buildIssuedInvoicePdfBlob(invoice,languageCode),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('PDF_TIMEOUT')),45000);})]);showInvoicePdf(popup,blob);
+      const blob=await Promise.race([buildIssuedInvoicePdfBlob(invoice,languageCode),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('PDF_TIMEOUT')),45000);})]);showInvoicePdf(popup,blob,invoice.invoiceNumber);
     } catch (noticeFailure) { if(!popup.closed)popup.document.body.textContent=ui.failed; setError(explainUserNotice(noticeFailure, ui.failed, languageCode)); }finally{clearTimeout(timer);setPdfBusy(false);}
   };
   const amount=(value,currencyCode)=>value==null?'—':formatCurrency(value,{currencyCode,languageCode});

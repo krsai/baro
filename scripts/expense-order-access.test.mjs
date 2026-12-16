@@ -24,7 +24,7 @@ async function load({allowOrders=false,industryAllows=true,editing=false,failPat
  const calls=[],errors=[],loading=[],data=[],forms=[];
  const linked={version:2,items:[{workOrderId:42,preservedReferences:{order:{dbId:42}}}]};
  const deps={canReadOrders,activeOrgId:1,editing,shippingChargeId:null,editorPath:'/expense-request-editor/request/7',documentScope:'scope',
-  setLoading:v=>loading.push(v),setLoadError:v=>errors.push(v),setData:v=>data.push(v),setForm:v=>forms.push(v),setInitialSnapshot(){},setLoadedDocumentScope(){},documentSnapshot:JSON.stringify,newExpenseLine:()=>({}),crypto:{randomUUID:()=> 'key'},buildQueryString:()=> '?orgId=1',
+  setLoading:v=>loading.push(v),setLoadError:v=>errors.push(v),setNoticeLoadErrorCause(){},setData:v=>data.push(v),setForm:v=>forms.push(v),setInitialSnapshot(){},setLoadedDocumentScope(){},documentSnapshot:JSON.stringify,newExpenseLine:()=>({}),crypto:{randomUUID:()=> 'key'},buildQueryString:()=> '?orgId=1',
   requestJSON:async path=>{calls.push(path);if(path.startsWith(failPath||'NEVER'))throw Object.assign(Error('failed'),{status:403});if(path.startsWith('/orders'))return [{dbId:42,ownerOrgId:1},{dbId:99,ownerOrgId:2}];if(path.startsWith('/expense-request-editor'))return linked;return [];}};
  vm.runInNewContext('('+loader+')',deps)();
  await new Promise(resolve=>setImmediate(resolve));

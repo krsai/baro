@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url),ts=require('../backend/node_modules
 function callback(file,name,dependencies){
  const source=readFileSync('frontend/src/'+file,'utf8'),tree=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JSX);let target;
  const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(tree)===name&&ts.isCallExpression(node.initializer)&&node.initializer.expression.getText(tree).endsWith('useCallback'))target=node.initializer.arguments[0];ts.forEachChild(node,visit);};visit(tree);assert.ok(target,file+': '+name);
- return vm.runInNewContext('('+target.getText(tree)+')',dependencies);
+ return vm.runInNewContext('('+target.getText(tree)+')',{explainUserNotice:(_error,fallback)=>fallback,languageCode:'en',setNoticeQueryErrorCause(){},setNoticeLoadErrorCause(){},...dependencies});
 }
 const offline=async()=>{throw Error('offline');};
 test('order background refresh preserves rows and reports failure instead of acknowledging it',async()=>{

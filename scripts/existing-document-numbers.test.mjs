@@ -67,7 +67,7 @@ test('issued original number survives renumbering and later content edits from e
   const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
   const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore');
   const {updateIssuedInvoice,invoiceEditRevision}=require('../backend/dist/services/invoiceEdit');
-  const content={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],currency:'USD',fields:{date:'2026-11-27',seller:{name:'Seller'},buyer:{name:'Buyer'},notes:'Original'},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Service',unit:'pcs',quantity:'1',unitPrice:'100',vatRate:'0'}]};
+  const content={clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,orders:[],currency:'USD',fields:{date:'2026-11-27',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'},notes:'Original'},lines:[{key:randomUUID(),transactionCodeId:s.code.id,description:'Service',unit:'pcs',quantity:'1',unitPrice:'100',vatRate:'0'}]};
   const draft=await saveInvoiceDraft(db,org,'actor',content);
   // Seed a genuinely issued pre-change document through the ordinary issue
   // transaction, with only its historical number allocator represented here.

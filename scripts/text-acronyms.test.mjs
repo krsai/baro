@@ -82,13 +82,13 @@ test('shipping party dictionary migration adds missing entries once and preserve
 test('dictionary revisions, exact mixed spelling, empty expansions, audit, retry and rollback use Railway-compatible transactions',async()=>{
  const f=await changeApprovalFixture(),db=f.db;
  try{
-  const initial=await readTextAcronyms(db);assert.equal(initial.revision,0);assert.ok(initial.entries.find(row=>row.acronym==='CT'&&row.expansion==='Contract Time'));assert.equal(await db.systemSetting.count(),0);
+  const initial=await readTextAcronyms(db);assert.equal(initial.revision,0);assert.ok(initial.entries.find(row=>row.acronym==='CT'&&row.expansion==='Contract Time'));assert.equal(await db.systemSetting.count({where:{key:{startsWith:'TEXT_ACRONYMS'}}}),0);
   const input={revision:0,clientKey:randomUUID(),entries:[{acronym:'iOS',expansion:'',meaning:''},{acronym:'BOM',expansion:'Bill Of Materials',meaning:'자재 명세서'}]};
   const saved=await saveTextAcronyms(db,input,'system@test');assert.equal(saved.revision,1);assert.equal((await readTextAcronyms(db)).entries.find(row=>row.acronym==='iOS').expansion,'');
   const legacyHash=createHash('sha256').update(JSON.stringify(validateTextAcronyms(input).map(({acronym,expansion,meaning})=>({acronym,expansion,meaning})))).digest('hex');
   const oldReceipt=await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS_AUDIT:'+input.clientKey}});
   await db.systemSetting.update({where:{key:oldReceipt.key},data:{value:{...oldReceipt.value,hash:legacyHash}}});
-  assert.deepEqual(await saveTextAcronyms(db,input,'system@test'),saved);assert.equal(await db.systemSetting.count(),2);
+  assert.deepEqual(await saveTextAcronyms(db,input,'system@test'),saved);assert.equal(await db.systemSetting.count({where:{key:{startsWith:'TEXT_ACRONYMS'}}}),2);
   await assert.rejects(saveTextAcronyms(db,{...input,clientKey:randomUUID()},'system@test'),/TEXT_ACRONYMS_CHANGED/);
   await assert.rejects(saveTextAcronyms(db,{...input,entries:[]},'system@test'),/TEXT_ACRONYMS_RETRY_MISMATCH/);
   await assert.rejects(saveTextAcronyms(db,input,'other@test'),/TEXT_ACRONYMS_RETRY_MISMATCH/);
@@ -97,7 +97,7 @@ test('dictionary revisions, exact mixed spelling, empty expansions, audit, retry
   await createHumanTextCaseInput(db)(req,{},error=>{assert.equal(error,undefined);called++;});assert.equal(called,1);assert.equal(req.body.remark,'iOS iOS iOS BOM BOM Cotton');
   const receipt=await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS_AUDIT:'+input.clientKey}});assert.equal(receipt.value.actor,'system@test');assert.equal(receipt.value.before.revision,0);assert.equal(receipt.value.after.revision,1);
   await f.pg.exec(`CREATE FUNCTION reject_acronym_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.key LIKE 'TEXT_ACRONYMS_AUDIT:%' THEN RAISE EXCEPTION 'FORCED_AUDIT_FAILURE'; END IF; RETURN NEW; END $$; CREATE TRIGGER test_acronym_audit BEFORE INSERT ON "SystemSetting" FOR EACH ROW EXECUTE FUNCTION reject_acronym_audit();`);
-  await assert.rejects(saveTextAcronyms(db,{revision:1,clientKey:randomUUID(),entries:[]},'system@test'),/FORCED_AUDIT_FAILURE/);assert.deepEqual(await readTextAcronyms(db),saved);assert.equal(await db.systemSetting.count(),2);
+  await assert.rejects(saveTextAcronyms(db,{revision:1,clientKey:randomUUID(),entries:[]},'system@test'),/FORCED_AUDIT_FAILURE/);assert.deepEqual(await readTextAcronyms(db),saved);assert.equal(await db.systemSetting.count({where:{key:{startsWith:'TEXT_ACRONYMS'}}}),2);
   assert.equal(titleCaseWords('BOM iOS'),'BOM iOS');
  }finally{setTextAcronyms(defaultTextAcronyms);await f.close();}
 });
@@ -121,7 +121,7 @@ test('existing meanings gain three languages once while custom entries, original
   const sql=readFileSync('backend/prisma/migrations/20261127030000_text_acronym_meanings/migration.sql','utf8');await f.pg.exec(sql);await f.pg.exec(sql);
   const read=await readTextAcronyms(db);assert.equal(read.revision,8);assert.equal(read.entries[0].meaningVi,'Hóa Đơn Thương Mại');assert.equal(read.entries[1].meaningKo,'응용 프로그램 인터페이스');
   assert.equal(read.entries[2].meaningKo,'직접 작성한 의미');assert.equal(read.entries[2].meaningEn,'');assert.equal(read.entries[2].expansion,'Local Expansion');assert.equal(read.entries[3].meaningKo,'사용자 의미');
-  const receipt=await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS_AUDIT:meanings-v1'}});assert.deepEqual(receipt.value.before,original);assert.equal(await db.systemSetting.count(),2);
+  const receipt=await db.systemSetting.findUnique({where:{key:'TEXT_ACRONYMS_AUDIT:meanings-v1'}});assert.deepEqual(receipt.value.before,original);assert.equal(await db.systemSetting.count({where:{key:{startsWith:'TEXT_ACRONYMS'}}}),2);
   const input={revision:8,clientKey:randomUUID(),entries:read.entries.map(row=>({...row,meaningKo:row.meaningKo,meaningEn:row.acronym==='CI'?'Custom English':row.meaningEn,meaningVi:row.acronym==='CI'?'':row.meaningVi}))};
   const saved=await saveTextAcronyms(db,input,'system@test');assert.equal(saved.entries.find(row=>row.acronym==='CI').meaningEn,'Custom English');assert.equal(saved.entries.find(row=>row.acronym==='CI').meaningVi,'');
   const legacy={revision:saved.revision,clientKey:randomUUID(),entries:saved.entries.map(({acronym,expansion,meaning})=>({acronym,expansion,meaning}))};
@@ -142,12 +142,12 @@ test('real management-code and tax FKs protect prose identifiers without exposin
     await db.settingTransactionCodeDefault.create({data:{code:code+suffix,...names,serviceTypeId:original.serviceTypeId,baseId:base.id,taxTreatmentId:tax.id}});
    }
   }
-  const count=await db.systemSetting.count(),value=await readTextNormalizationSettings(db);
+  const count=await db.systemSetting.count({where:{key:{startsWith:'TEXT_ACRONYMS'}}}),value=await readTextNormalizationSettings(db);
   for(const code of ['RMT','RMTE','RMTV','RMTZ','SUP','SUPE'])assert.ok(value.protectedCodes.includes(code),code);
   assert.ok(!value.protectedCodes.includes('SUPZ'),'an undefined tax variant is not guessed');
   const req={method:'POST',path:'/change-approval-requests',is:()=>true,body:{reason:'UPDATING ACC CODE SUPE > RMTE',snapshot:{reason:'Original Supe > Rmte'}}};
   await createHumanTextCaseInput(db)(req,{},error=>assert.equal(error,undefined));
   assert.equal(req.body.reason,'Updating Acc Code SUPE > RMTE');assert.equal(req.body.snapshot.reason,'Original Supe > Rmte');
-  assert.equal(await db.systemSetting.count(),count,'reading spellings never edits the dictionary');
+  assert.equal(await db.systemSetting.count({where:{key:{startsWith:'TEXT_ACRONYMS'}}}),count,'reading spellings never edits the dictionary');
  }finally{setProtectedTextCodes([]);await f.close();}
 });

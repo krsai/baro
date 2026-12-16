@@ -38,19 +38,14 @@ try{
   await page.locator('[name=billNumber]').waitFor();assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(await page.getByText('등록 방식 다시 선택',{exact:true}).count(),0);assert.equal(writes.length,0);
   await page.getByRole('button',{name:'House BL 추가',exact:true}).click();
-  await page.getByRole('button',{name:'외부 BL · AI 분석',exact:true}).click();
-  await page.locator('input[type=file]').setInputFiles({name:'received.txt',mimeType:'text/plain',buffer:Buffer.from('HBL EXTERNAL-123 Fabric')});
-  await page.getByText('received.txt · 분석 대기',{exact:true}).waitFor();assert.equal(writes.length,0);
-  queue[0].status='READY';queue[0].result={number:'EXTERNAL-123',issuer:'Received issuer',data:{cargo:'Received Fabric',quantity:'13',weightKg:'168.5'}};
-  await page.getByRole('button',{name:'입력에 적용',exact:true}).waitFor({timeout:12000});
-  await page.getByRole('button',{name:'입력에 적용',exact:true}).click();
-  await page.getByRole('dialog').waitFor({state:'hidden'});
-  assert.equal(await page.locator('[name=billNumber]').inputValue(),'EXTERNAL-123');
-  assert.equal(await page.locator('[name=cargo]').inputValue(),'Received Fabric');assert.equal(writes.length,0);
+  assert.equal(await page.getByRole('button',{name:'외부 BL · AI 분석',exact:true}).count(),0,'deferred AI import is not an editor action');
+  assert.equal(await page.locator('[name=billNumber]').inputValue(),'');
+  assert.equal(await page.locator('[name=billNumber]').getAttribute('readonly'),'');
+  await page.locator('[name=cargo]').fill('Independent House Cargo');assert.equal(writes.length,0);
   await page.getByRole('button',{name:'저장',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('[data-shipping-bills]'));
-  assert.equal(writes.length,1);assert.equal(writes[0].kind,'HOUSE');assert.equal(writes[0].number,'EXTERNAL-123');assert.equal(writes[0].masterId,null);assert.equal(writes[0].data.sourceImportId,queue[0].id);
+  assert.equal(writes.length,1);assert.equal(writes[0].kind,'HOUSE');assert.equal(writes[0].number,'');assert.equal(writes[0].masterId,null);assert.equal(writes[0].data.cargo,'Independent House Cargo');assert.equal(queue.length,0);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Independent Master/House creation and queued import review passed on desktop/mobile.');
+ console.log('Independent Master/House creation and explicit save passed on desktop/mobile.');
 }finally{await browser?.close();server.kill();unlinkSync(file);}

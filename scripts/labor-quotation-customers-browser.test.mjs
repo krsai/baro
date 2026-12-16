@@ -36,7 +36,7 @@ try {
   const back=page.getByRole('button',{name:language==='ko'?'고객 목록':language==='vi'?'Danh sách khách hàng':'Customers',exact:true});
   await back.click();await rows.first().waitFor();await rows.nth(1).locator('[data-record-action=open]').click();await page.getByText('Style 22',{exact:true}).waitFor();
   const price=page.locator('input[inputmode="decimal"]').first();await price.fill('4');await price.blur();await back.click();
-  assert.equal(await rows.count(),0,'dirty prices block returning to a different customer');assert.equal(await price.inputValue(),language==='vi'?'4,00':'4.00');
+  assert.equal(await rows.count(),0,'dirty prices block returning to a different customer');assert.equal(await price.inputValue(),'4.00','all UI languages retain the shared decimal-point format');
   assert.equal(writes.length,0,'opening and switching customers never saves');assert.deepEqual(errors,[]);
   console.log(`${language}/${mobile?'touch':'keyboard'} customer list and unsaved protection passed`);await page.close();
  }

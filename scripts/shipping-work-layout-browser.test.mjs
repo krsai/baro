@@ -177,7 +177,7 @@ try{
    const partnerDialog=page.getByRole('dialog');await partnerDialog.waitFor();
    assert.match(await partnerDialog.innerText(),/DEX LOGIS/);assert.match(await partnerDialog.innerText(),/Korean Pickup Forwarder/);assert.doesNotMatch(await partnerDialog.innerText(),/NEW CUSTOMER/);
    await partnerDialog.getByRole('textbox').first().press('Escape');await partnerDialog.waitFor({state:'hidden'});
-   const choosePartner=async(field,name)=>{await field.getByRole('button').last().click();const dialog=page.getByRole('dialog');while(await dialog.locator('.MuiChip-deleteIcon').count())await dialog.locator('.MuiChip-deleteIcon').first().click();await dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:name}).click();await dialog.locator('[data-page-primary]').click();};
+   const choosePartner=async(field,name)=>{await field.getByRole('button').last().click();const dialog=page.getByRole('dialog');while(await dialog.locator('.MuiChip-deleteIcon').count())await dialog.locator('.MuiChip-deleteIcon').first().click();await dialog.locator('[data-stage-companies] [data-record-row]').filter({hasText:name}).getByRole('checkbox').check();await dialog.locator('[data-page-primary]').click();};
    for(const field of await form.locator('[data-stage-partner]').all())await choosePartner(field,'DEX LOGIS');
    assert.equal(await form.locator('[data-stage-partner=exportCustoms],[data-stage-partner=importCustoms]').count(),0);
    const rightGaps=await form.locator('[data-shipping-route-step],[data-carriage-step]').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().right-node.querySelector('[data-stage-partner]')?.getBoundingClientRect().right));

@@ -26,10 +26,17 @@ test('administrator menu access inherits other company roles without changing th
 });
 
 test('administrator approval candidates retain actual role snapshots and the same company grade threshold in server and SQL',async()=>{
- const previous={};const version='20261201030000_admin_role_inheritance';
+ const previous={};let migrationChecked=false;const version='20261201030000_admin_role_inheritance';
  const signatures=['baro_inventory_stage_eligible(integer,integer,jsonb)','baro_final_drafter_allowed(jsonb,integer,integer)','baro_approval_effective(integer,text,text,boolean)'];
  const f=await changeApprovalFixture({registration:true,beforeMigration:async(f,m)=>{
   if(m.version===version)for(const signature of signatures)previous[signature]=(await f.pg.query('SELECT pg_get_functiondef($1::regprocedure) AS definition',[signature])).rows[0].definition;
+  else if(Object.keys(previous).length&&!migrationChecked){
+   const definitions=async()=>Object.fromEntries(await Promise.all(signatures.map(async signature=>[signature,(await f.pg.query('SELECT pg_get_functiondef($1::regprocedure) AS definition',[signature])).rows[0].definition])));
+   const after=await definitions(),migration=readFileSync(`backend/prisma/migrations/${version}/migration.sql`,'utf8');
+   await f.pg.exec(migration);await f.pg.exec(migration);assert.deepEqual(await definitions(),after);
+   await f.pg.exec('BEGIN');for(const definition of Object.values(previous))await f.pg.exec(definition);await f.pg.exec('DROP FUNCTION baro_company_role_matches(text,text)');assert.deepEqual(await definitions(),previous);await f.pg.exec('ROLLBACK');assert.deepEqual(await definitions(),after);
+   migrationChecked=true;
+  }
  }});
  try{
   const {db}=f,s=await seedChangeApproval(db),org=s.company.id;
@@ -56,7 +63,10 @@ test('administrator approval candidates retain actual role snapshots and the sam
   const result=await resolveApprovalRules(db,org,actor,new Map([['USD',new Prisma.Decimal(100)]]),config,{step1EmployeeId:inherited.id,step2EmployeeId:s.people.admin.id},false);
   assert.deepEqual(result.ids,[inherited.id,s.people.admin.id]);assert.equal(result.policy.resolvedStages[0].role,'ADMIN');assert.equal(result.policy.config.rules[0].stages[0].role,'ACCOUNTANT');
   await saveApprovalActionBatch(db,org,s.people.admin.id,[{menu:'BANK_LEDGER',operation:'CREATE',settings:{...config,kind:'BANK_LEDGER',revision:0,drafterScope:{role:'ALL',gradeId:null}}}]);
-  const key=randomUUID(),payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'100',remark:'Inherited role test',purpose:'Inherited role test',evidenceType:'FILE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()}]};
+  const base=await db.transactionCodeBase.findUniqueOrThrow({where:{id:s.code.baseId}});
+  await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{noEvidenceAllowed:true,noEvidenceRevision:1}});
+  await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
+  const key=randomUUID(),payload={documentVersion:1,evidenceFiles:[],schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'100',remark:'Inherited role test',purpose:'Inherited role test',evidenceType:'NONE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()}]};
   const request=await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),payload,selection:{step1EmployeeId:inherited.id,step2EmployeeId:s.people.admin.id}});
   assert.equal(request.policy.resolvedStages[0].role,'ADMIN');assert.equal(await db.bankLedgerEntry.count(),0);
   await assert.rejects(decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/);
@@ -72,9 +82,6 @@ test('administrator approval candidates retain actual role snapshots and the sam
   await db.employee.update({where:{id:self.id},data:{gradeId:s.people.junior.gradeId}});assert.ok(!await finalAllowed());
   policy.vacancy={reason:'NO_ACTIVE_AT_OR_ABOVE'};assert.ok(!await finalAllowed(),'inherited role cannot downgrade the administrator grade through vacancy');
 
-  const definitions=async()=>Object.fromEntries(await Promise.all(signatures.map(async signature=>[signature,(await f.pg.query('SELECT pg_get_functiondef($1::regprocedure) AS definition',[signature])).rows[0].definition])));
-  const after=await definitions(),migration=readFileSync(`backend/prisma/migrations/${version}/migration.sql`,'utf8');
-  await f.pg.exec(migration);await f.pg.exec(migration);assert.deepEqual(await definitions(),after);
-  await f.pg.exec('BEGIN');for(const definition of Object.values(previous))await f.pg.exec(definition);await f.pg.exec('DROP FUNCTION baro_company_role_matches(text,text)');assert.deepEqual(await definitions(),previous);await f.pg.exec('ROLLBACK');assert.deepEqual(await definitions(),after);
+  assert.equal(migrationChecked,true,'migration retry and rollback are checked before later migrations replace its functions');
  }finally{await f.close();}
 });

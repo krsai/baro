@@ -14,6 +14,10 @@ test('every corporate or individual entity uses English document contacts and pr
   const old={representative:'과거 이름',address:'과거 주소',phone:'OLD'};
   assert.equal(partnerProfilePatch({contactName:old.representative,address:old.address},old).representative,old.representative);
   assert.equal(partnerProfilePatch({contactName:'x'.repeat(201)},{representative:'x'.repeat(201)}).representative,'x'.repeat(201));
+  for(const field of ['representative','contactName','manager']){
+   assert.equal(partnerProfilePatch({[field]:'x'.repeat(201)},{representative:'x'.repeat(201)}).representative,'x'.repeat(201),'an unchanged legacy contact above the current limit is preserved');
+   assert.equal(partnerProfilePatch({[field]:'jane smith'},{representative:'Old Contact'}).representative,'Jane Smith','an actual contact change follows the common input policy');
+  }
   assert.equal('phone' in partnerProfilePatch({nameKo:'새 표시명'},old),false);
  }
  const {entityDocumentContactUpdate,entityDocumentContactBaseline}=require('../backend/dist/services/companyDocumentContact');

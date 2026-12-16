@@ -26,8 +26,8 @@ test('moving a used product code and vendor preserves historical industry and fi
   const selection=id=>({roleIds:[old.partnerRoleId],industryIds:[id]});
   await db.$transaction(tx=>saveClassification(tx,org,s.vendor.id,actor,{revision:0,...selection(old.id)}));
   const expense=()=>db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{partnerOrgId:s.vendor.id,requestDate:'2026-11-17',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'12',vatRate:'0',details:{reference:'POLYBAG',evidenceFile:'original.pdf'}}]})),{timeout:30000});
-  await expense();
-  await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-17',direction:'OUT',amount:'12',remark:'Original polybag payment',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'POLYBAG',counterparty:{kind:'PARTNER',id:s.vendor.id}});
+  const registered=await expense();
+  await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-11-17',direction:'OUT',amount:'12',remark:'Original polybag payment',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseRequestId:registered.id,expenseVersion:registered.version,expenseItems:registered.items.map(item=>({itemId:item.id,amount:'12'})),counterparty:{kind:'PARTNER',id:s.vendor.id}});
   const costs=await db.partnerTransactionCost.findMany({where:{orgId:org}}),ledger=await db.bankLedgerEntry.findMany({where:{orgId:org}}),request=await db.expenseRequest.findMany({where:{orgId:org}});
   const usage=()=>db.settingServiceDefault.findUnique({where:{id:old.id},include:SYSTEM_INDUSTRY_USAGE_INCLUDE});
   assert.equal(systemIndustryInUse(await usage()),true);

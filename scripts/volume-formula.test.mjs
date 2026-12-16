@@ -37,7 +37,7 @@ test('exact arithmetic preserves the entered formula without quantity inference 
 test('SR formula edits synchronize current shared values and preserve original snapshots and company boundaries',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id;
-  const input={clientKey:randomUUID(),mode:'AIR',customerId:s.vendor.id,data:{cargoSchemaVersion:1,cargo:'Goods',shipmentType:'AIR',quantity:'2',unit:'PKG',weightKg:'3',cbm:'0.075',cbmFormula:'=0.5*0.5*0.3',customerRole:'shipper',shipperId:s.vendor.id,consigneeParty:{name:'Buyer'}}};
+  const input={clientKey:randomUUID(),mode:'AIR',customerId:s.vendor.id,data:{incoterms:'FCA',cargoSchemaVersion:1,cargo:'Goods',shipmentType:'AIR',quantity:'2',unit:'PKG',weightKg:'3',cbm:'0.075',cbmFormula:'=0.5*0.5*0.3',customerRole:'shipper',shipperId:s.vendor.id,consigneeParty:{name:'Buyer'}}};
   const job=await saveFreight(db,orgId,actorId,'jobs',input);assert.equal(job.data.cbm,'0.075');assert.equal(job.data.cbmFormula,input.data.cbmFormula);
   const original=job.requestSnapshot;
   const auditBefore=await db.freightAudit.findMany({where:{orgId,sourceId:job.id}});

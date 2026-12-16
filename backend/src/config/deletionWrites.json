@@ -449,20 +449,6 @@
   },
   {
     "file": "backend/src/services/shippingRequests.ts",
-    "target": "FreightAudit",
-    "kind": "sql",
-    "signature": "576958ef2d1a839d18b6",
-    "policy": "domain-exception"
-  },
-  {
-    "file": "backend/src/services/shippingRequests.ts",
-    "target": "FreightJob",
-    "kind": "sql",
-    "signature": "9b29da7a1db4e7c850d6",
-    "policy": "domain-exception"
-  },
-  {
-    "file": "backend/src/services/shippingRequests.ts",
     "target": "ShippingChargeDraft",
     "kind": "sql",
     "signature": "4e2342ca607da89f8431",
@@ -473,13 +459,6 @@
     "target": "ShippingChargeSettlement",
     "kind": "sql",
     "signature": "4756a42253f171f63ca7",
-    "policy": "domain-exception"
-  },
-  {
-    "file": "backend/src/services/shippingRequests.ts",
-    "target": "ShippingRequestEvent",
-    "kind": "sql",
-    "signature": "66adda8f85f29e5e5c62",
     "policy": "domain-exception"
   },
   {

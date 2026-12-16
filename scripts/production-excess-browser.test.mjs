@@ -36,7 +36,7 @@ try{
   assert.equal(await dialog.getByRole('button',{name:t.previous,exact:true}).isDisabled(),true);assert.equal(await dialog.getByRole('button',{name:t.next,exact:true}).isDisabled(),true);
   assert.equal(await dialog.getByText('Paging 21',{exact:true}).count(),0);await dialog.getByRole('button',{name:t.close,exact:true}).click();await dialog.waitFor({state:'hidden'});
   resolved=true;const refresh=()=>page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:7,topics:['payroll-sources'],source:'test'}})));await refresh();await card.getByText(t.empty,{exact:true}).waitFor();
-  failed=true;await refresh();await page.getByText(t.failed,{exact:true}).waitFor();assert.equal(await card.getByText(t.empty,{exact:true}).count(),0);failed=false;await page.getByRole('button',{name:t.retry,exact:true}).click();await card.getByText(t.empty,{exact:true}).waitFor();
+  failed=true;await refresh();await page.getByRole('alert').filter({hasText:t.failed}).waitFor();assert.equal(await card.getByText(t.empty,{exact:true}).count(),0);failed=false;await page.getByRole('button',{name:t.retry,exact:true}).click();await card.getByText(t.empty,{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Production excess UI passed ko/en/vi desktop/mobile: visible cumulative excess, employee/vendor source links, correction refresh, error/retry and viewport fit.');

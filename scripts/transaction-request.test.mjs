@@ -261,8 +261,8 @@ test('repeatable SQL preserves old records and enforces production linkage, tota
 });
 
 
-test('new expense lines require document evidence and cannot inject a legacy filename/path',async()=>{
- const bare=store();await assert.rejects(registerTransactionRequest(bare,1,20,input()),/REQUIRED_TRANSACTION_FIELD:evidenceFile/);assert.equal(bare.writes.length,0);
+test('standalone line parsing permits missing document context but cannot inject a legacy filename/path',async()=>{
+ const bare=store();const parsed=await registerTransactionRequest(bare,1,20,input());assert.deepEqual(parsed.details,{reference:'REF-001'});
  const db=store(),saved=await register(db,1,20,input());assert.deepEqual(saved.details,{reference:'REF-001'});
  for(const evidenceFile of ['server/MJ/INV-001.pdf','/receipts/new.pdf','bad\npath','bad\u0000path']){const rejected=store();await assert.rejects(register(rejected,1,20,{...input(),details:{reference:'MJ-001',evidenceFile}}),/LEGACY_EVIDENCE_READ_ONLY/);assert.equal(rejected.writes.length,0);}
  for(const evidenceFile of ['x'.repeat(501)])await assert.rejects(register(store(),1,20,{...input(),details:{reference:'MJ-001',evidenceFile}}),/INVALID_TRANSACTION_DETAILS/);

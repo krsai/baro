@@ -58,7 +58,7 @@ test('SYSTEM-only state management: filtered search, revision/retry, referenced-
   assert.equal((await searchShippingPorts(db,'NLRTM')).rows.length,0);assert.equal((await db.$queryRawUnsafe('SELECT code FROM "ShippingPort" WHERE code=$1','NLRTM')).length,1);
   const restored=await call('NLRTM','RESTORE',2);assert.equal(restored.deletedAt,null);assert.equal(restored.isActive,true);await call('NLRTM','ACTIVATE',3);assert.equal((await searchShippingPorts(db,'NLRTM')).rows.length,0);
   const ownership=require('../backend/scripts/migrate-entity-profiles').migrations().find(row=>row.version==='20261202020000_shipping_port_audit_ownership');
-  const subsequentOwnership=require('../backend/scripts/migrate-entity-profiles').migrations().filter(row=>row.version>ownership.version&&row.version.endsWith('_audit_ownership'));
+  const subsequentOwnership=require('../backend/scripts/migrate-entity-profiles').migrations().filter(row=>row.version>ownership.version&&(/CREATE OR REPLACE FUNCTION (?:public\.)?baro_delete_owned\(/.test(row.sql)));
   const replayOwnership=()=>f.pg.exec([ownership,...subsequentOwnership].map(row=>row.sql).join('\n'));
   const definition=async()=>(await db.$queryRawUnsafe("SELECT pg_get_functiondef('baro_delete_owned(text,text)'::regprocedure) AS definition"))[0].definition;
   const savedDefinition=await definition();await replayOwnership();await replayOwnership();assert.equal(await definition(),savedDefinition);

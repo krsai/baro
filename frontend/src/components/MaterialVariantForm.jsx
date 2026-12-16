@@ -17,6 +17,7 @@ import {titleCaseWords} from '../utils/humanTextCase.mjs';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {isWindingUnit,validWindingLength} from '../utils/materialWinding.mjs';
 import {materialWindingText,windingError} from '../constants/materialWinding';
+import DecimalAmountField from './DecimalAmountField';
 const normalized=value=>titleCaseWords(String(value||'').normalize('NFKC').trim());
 
 // The same fields and save request serve inline creation and existing-item edits.
@@ -75,7 +76,10 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
     {options&&typeEnabled&&<Autocomplete freeSolo disabled={isLocked||!attributes} options={attributes?.types||[]} getOptionLabel={value=>typeof value==='string'?value:materialItemName(value,languageCode)} inputValue={typeText} onInputChange={(_,value)=>{createdType.current=null;setTypeText(value);}} onChange={(_,value)=>{createdType.current=null;setTypeText(typeof value==='string'?value:materialItemName(value,languageCode));}} renderInput={params=><TextField {...params} label={t.variant} required={options.fields.type==='REQUIRED'} slotProps={{htmlInput:{...params.inputProps,maxLength:100}}}/>}/>}
     {options&&options.fields.color!=='HIDDEN'&&<ExpenseLookupField label={t.color} required={options.fields.color==='REQUIRED'} disabled={isLocked||Boolean(row?.used)} options={options.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>[value.code,materialItemName(value,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.color,value:value=>materialItemName(value,languageCode)}]}/>}
     <TextField label={unitCategoryFieldLabel(languageCode)} value={materialUnitCategories({materialSettings:options?.materialSettings},(options?.masters||[]).map(value=>value.data.unit)).map(category=>unitCategoryLabel(category,languageCode)).join(', ')} slotProps={{input:{readOnly:true}}}/>
-    {requiresWinding&&<Autocomplete freeSolo disabled={isLocked||Boolean(row?.used)} options={windingOptions} inputValue={windingLength} onInputChange={(_,value)=>setWindingLength(value)} onChange={(_,value)=>setWindingLength(value||'')} renderInput={params=><TextField {...params} label={w.length} required helperText={!row?.used?w.hint:undefined} error={Boolean(windingLength)&&!validWindingLength(windingLength)} slotProps={{htmlInput:{...params.inputProps,inputMode:'decimal',maxLength:17}}}/>}/>}
+    {requiresWinding&&<Autocomplete freeSolo disabled={isLocked||Boolean(row?.used)} options={windingOptions} inputValue={windingLength} onInputChange={(_,value,reason)=>{if(reason!=='input')setWindingLength(value);}} onChange={(_,value)=>setWindingLength(value||'')} renderInput={params=>{
+     const {value:inputValue,onChange:inputChange,...htmlInput}=params.inputProps;
+     return <DecimalAmountField {...params} inputProps={htmlInput} value={windingLength} onValueChange={(next,event)=>{inputChange?.({...event,target:{value:next}});setWindingLength(next);}} decimalScale={4} maxIntegerDigits={12} label={w.length} required helperText={!row?.used?w.hint:undefined} error={Boolean(windingLength)&&!validWindingLength(windingLength)}/>;
+    }}/>}
    </Box>
   </Stack>
  </DialogDetailPanel>;

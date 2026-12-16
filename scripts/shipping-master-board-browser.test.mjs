@@ -3,6 +3,7 @@ import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright-core';
 import {shippingOperationText} from '../frontend/src/constants/shippingOperations.js';
+import {billWorkflowText} from '../frontend/src/constants/billWorkflow.js';
 const html='frontend/shipping-master-board-test.html',jsx='frontend/shipping-master-board-test.jsx',port=43561;
 assert.ok(!existsSync(html)&&!existsSync(jsx));
 writeFileSync(html,'<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/shipping-master-board-test.jsx"></script></html>');
@@ -27,8 +28,9 @@ try{
   await dialog.getByRole('button',{name:t.retry,exact:true}).click();await dialog.waitFor({state:'hidden'});
   assert.deepEqual(writes[0],writes[1]);assert.ok(writes[0].path.endsWith('/two/master-links/master-a'));
   await page.getByText('SHARED VESSEL · 0230W',{exact:true}).waitFor();await page.getByText(t.sharedCount.replace('{count}',2),{exact:false}).waitFor();
-  await page.getByRole('button',{name:'HOUSE C',exact:true}).click();assert.equal(await page.evaluate(()=>window.openedBill),'house-c');
-  await page.getByRole('button',{name:t.newHouse,exact:true}).click();assert.deepEqual(await page.evaluate(()=>window.createdBill),{kind:'HOUSE',id:'master-a'});
+  await page.locator('#shipping-two-HOUSE').getByRole('button',{name:t.openDocument,exact:true}).click();assert.equal(await page.evaluate(()=>window.openedBill),'house-c');
+  await page.getByRole('button',{name:t.newHouse,exact:true}).click();assert.deepEqual(await page.evaluate(()=>window.createdBill),{kind:'HOUSE',id:undefined});
+  await page.getByRole('button',{name:billWorkflowText[lang].addHouse,exact:true}).click();assert.deepEqual(await page.evaluate(()=>window.createdBill),{kind:'HOUSE',id:'master-a'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);
   console.log('PASS shared master board, explicit link and exact uncertain retry, own HBL actions',lang,width);await page.close();
  }

@@ -91,7 +91,7 @@ test('opening an unsaved access policy only reads the server policy and does not
   let saved,draft;
   const {loadRoles}=loadSourceBindings('frontend/src/pages/App/system/AccessPolicyBoard.jsx',['loadRoles'],{
     React:{useCallback:fn=>fn},setLoadingPolicy(){}, fetchRoleAccessPolicy:api.fetchRoleAccessPolicy, cancelled:false, toEditablePolicy:value=>value,
-    roleState:{current:{dirty:false,saving:false}},setRoleError(){},setOriginal:value=>{saved=value;},setPolicy:value=>{draft=value;},showNotification(){throw Error('Unexpected policy error');},
+    roleState:{current:{dirty:false,saving:false}},setRoleError(){},setNoticeRoleErrorCause(){},setOriginal:value=>{saved=value;},setPolicy:value=>{draft=value;},showNotification(){throw Error('Unexpected policy error');},
   });
   await loadRoles();
   assert.ok(saved); assert.equal(saved,draft); assert.equal(calls.length,1); assert.equal(calls[0].path,'/system/access-policy');

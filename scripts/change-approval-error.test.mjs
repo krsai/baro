@@ -12,7 +12,9 @@ test('approval failures preserve the failed ledger row and localized validation 
   assert.ok(excess.includes('1: '));assert.ok(excess.includes(bankLedgerMessages[language].errors.LEDGER_EXCEEDS_DOCUMENT));assert.notEqual(excess,t.error);
   assert.ok(changeApprovalError({message:'LEDGER_ROW:11:LEDGER_INVALID_VAT'},t).includes(t.LEDGER_INVALID_VAT));
   assert.equal(changeApprovalError({message:'CHANGE_SOURCE_CHANGED'},t),t.changed);
-  assert.equal(changeApprovalError({message:'unrecognized internal details'},t),t.error);
+  const unknown=changeApprovalError({message:'unrecognized internal details'},t);
+  assert.ok(unknown.startsWith(t.error));assert.equal(unknown.includes('unrecognized internal details'),false,'internal details are not exposed');
+  assert.ok(unknown.length>t.error.length,'unknown errors explain that no supported reason was provided');
  }
 });
 

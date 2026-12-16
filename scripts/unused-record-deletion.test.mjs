@@ -97,12 +97,14 @@ test('shared unused-only policy protects actual records and preserves scoped shi
    const events=await db.$queryRawUnsafe('SELECT * FROM "ShippingRequestEvent" WHERE "jobId"=$1',job.id);
    await assert.rejects(actOnShippingRequest(db,org,s.people.admin.id,job.id,{action:'REJECT',version:job.version}),/SHIPPING_INVALID/);
    await deleteRejectedShippingRequest(db,org,s.people.admin.id,job.id,{version:job.version});
-   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE id=$1',job.id)).length,0);
+   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE id=$1',job.id)).length,1);
+   assert.ok(await db.shippingJobDeletion.findUnique({where:{jobId:job.id}}));
    assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "FreightAudit" WHERE "sourceId"=$1',job.id),before);
-   const retained=await db.$queryRawUnsafe('SELECT * FROM "ShippingRequestEvent" WHERE "sourceJobId"=$1',job.id);
-   assert.equal(retained.length,events.length);for(const row of retained){assert.equal(row.jobId,null);assert.deepEqual(row.snapshot,events.find(e=>e.id===row.id).snapshot);}
+   const retained=await db.$queryRawUnsafe('SELECT * FROM "ShippingRequestEvent" WHERE "jobId"=$1',job.id);
+   assert.deepEqual(retained,events);
    const withBill=await make();await saveJobBill(db,org,s.people.admin.id,withBill.id,{id:randomUUID(),kind:'MASTER',number:'IN-USE'});
-   await assert.rejects(deleteRejectedShippingRequest(db,org,s.people.admin.id,withBill.id,{version:withBill.version}),/SHIPPING_DELETE_BLOCKED|SHIPPING_APPROVAL_REQUIRED/);
+   await deleteRejectedShippingRequest(db,org,s.people.admin.id,withBill.id,{version:withBill.version});
+   const deletedWithBill=await db.shippingJobDeletion.findUniqueOrThrow({where:{jobId:withBill.id}});assert.equal(deletedWithBill.billSnapshots.length,1);
    const foreignJob=await make();await assert.rejects(deleteRejectedShippingRequest(db,s.other.id,s.people.admin.id,foreignJob.id,{version:foreignJob.version}),/FREIGHT_ACCESS_DENIED|SHIPPING_ACCESS_DENIED|FREIGHT_ACTOR_REQUIRED|ACTIVE_EMPLOYEE_REQUIRED/);
   });
   await t.test('migration retry preserves immutable usage receipts and all business identities',async()=>{

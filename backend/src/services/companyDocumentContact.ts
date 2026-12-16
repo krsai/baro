@@ -12,6 +12,8 @@ export function companyDocumentContactUpdate(input:any,current:any){
   if(input[key]===undefined)continue;
   const value=input[key];
   if(value!==null&&(typeof value!=='string'||value.length>max&&value!==current[key]))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_INVALID');
+  // A grandfathered name is allowed only unchanged; recasing would create a new over-limit value.
+  if(key==='representative'&&typeof value==='string'&&value.length>max&&value===current[key]){result[key]=value;continue;}
   const text=typeof value==='string'?value.trim():null;
   // Keep legacy language valid; an explicitly saved address still uses canonical casing.
   if(['representative','address'].includes(key)&&text&&text!==(current[key]??'')&&[...text].some(char=>/\p{L}/u.test(char)&&!/\p{Script=Latin}/u.test(char)))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_ENGLISH_REQUIRED');
@@ -24,7 +26,7 @@ export function entityDocumentContactUpdate(input:any,previous:any={}){
  const first=(keys:string[])=>{const key=keys.find(key=>input?.[key]!==undefined);return key?input[key]:undefined;};
  const name=first(['representative','contactName','manager']);
  const result=companyDocumentContactUpdate({...(input?.representative!==undefined?{representative:name}:{}),phone:first(['phone','contactPhone','phoneNumber']),email:input?.email,address:input?.address},previous||{});
- if(input?.representative===undefined&&name!==undefined){if(name!==null&&(typeof name!=='string'||name.length>200&&name!==previous?.representative))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_INVALID');result.representative=typeof name==='string'?normalizeTextField(name.trim(),'contactName')||null:null;}
+ if(input?.representative===undefined&&name!==undefined){if(name!==null&&(typeof name!=='string'||name.length>200&&name!==previous?.representative))throw createHttpError(400,'COMPANY_DOCUMENT_CONTACT_INVALID');result.representative=typeof name==='string'&&name.length>200&&name===previous?.representative?name:typeof name==='string'?normalizeTextField(name.trim(),'contactName')||null:null;}
  return result;
 }
 // A confirmed common identity owns its address; only a real subscriber also

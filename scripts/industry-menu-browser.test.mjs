@@ -36,17 +36,17 @@ export const requestJSON=async(url,options={})=>{
   assert.equal(await page.getByRole('columnheader',{name:l.provided,exact:true}).count(),0,'menu-use columns are removed');
   assert.equal(await row('/bank-ledger').getByRole('checkbox').count(),8);assert.equal(await row('/style').locator('[data-menu-role^="SERVICE:"] input').count(),0);
   assert.equal(await page.evaluate(()=>window.called.some(path=>path.includes('industry-menu-policy'))),false,'retired configuration is never read');
-  for(const [index,toggle] of (await row('/personal-settings').getByRole('checkbox').all()).entries()){assert.equal(await toggle.isChecked(),true);assert.equal(await toggle.isDisabled(),index%4===0);}
-  await role('/personal-settings',2).tap();await role('/employee-system/feedback',2).check();
+  for(const [index,toggle] of (await row('/personal-settings').getByRole('checkbox').all()).entries()){assert.equal(await toggle.isChecked(),true);assert.equal(await toggle.isDisabled(),true);}
+  assert.equal(await role('/employee-system/feedback',2).isChecked(),false);assert.equal(await role('/employee-system/feedback',2).isDisabled(),true);
   await role('/outsourcing-record',2).uncheck();await role('/approval-settings',2).uncheck();await role('/outsourcing-record',2).check();assert.equal(await role('/approval-settings',2).isChecked(),false);
   await role('/approval-settings',2).check();await role('/outsourcing-record',2).uncheck();assert.equal(await role('/style',0).isDisabled(),true);await role('/style',1).uncheck();await role('/style',2).uncheck();await role('/style',0).uncheck();assert.equal(await role('/bank-ledger',0,'SERVICE').isDisabled(),true);await role('/bank-ledger',2,'SERVICE').uncheck();await role('/bank-ledger',0,'SERVICE').uncheck();
   const save=page.getByRole('button',{name:new RegExp('^'+RegExp.escape(l.save)+'$','i')});await save.click();await page.waitForFunction(()=>Boolean(window.lastRoles));
   assert.equal(await page.evaluate(()=>window.lastRoles.policy.MANUFACTURER.ADMIN.includes('STYLE')),false);assert.equal(await page.evaluate(()=>window.lastRoles.policy.SERVICE.ADMIN.includes('BANK_LEDGER')),false);assert.equal(await page.evaluate(()=>window.lastRoles.policy.MANUFACTURER.ADMIN.includes('BANK_LEDGER')),true);
   assert.equal(await page.evaluate(()=>window.lastMenus),undefined,'role edits never create menu-use settings');
   await page.reload();await row('/style').waitFor();await page.waitForFunction(()=>!document.querySelector('[data-menu-path="/style"] [data-menu-drag-handle]').disabled);
-  assert.equal(await role('/personal-settings',2).isChecked(),false);assert.equal(await role('/employee-system/feedback',2).isChecked(),true);
+  assert.equal(await role('/personal-settings',2).isChecked(),true);assert.equal(await role('/employee-system/feedback',2).isChecked(),false);
   assert.equal(await role('/style',0).isChecked(),false);assert.equal(await role('/outsourcing-record',2).isChecked(),false);assert.equal(await role('/approval-settings',2).isChecked(),true);
-  await role('/style',0).tap();await page.evaluate(()=>window.failRoles=true);await save.click();await page.waitForFunction(message=>window.notice===message,l.partial);assert.equal(await role('/style',0).isChecked(),true,'failed save retains permission input');
+  await role('/style',0).tap();await page.evaluate(()=>window.failRoles=true);await save.click();await page.waitForFunction(message=>window.notice?.startsWith(message),l.partial);assert.equal(await role('/style',0).isChecked(),true,'failed save retains permission input');
   await page.evaluate(()=>window.failRoles=false);await save.click();await page.waitForFunction(()=>window.roles.MANUFACTURER.ADMIN.includes('STYLE'));
   assert.equal(await page.evaluate(()=>window.called.some(path=>path.includes('industry-menu-policy'))),false);
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await page.close();

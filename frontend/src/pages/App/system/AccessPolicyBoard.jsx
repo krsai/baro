@@ -80,7 +80,7 @@ const buildMenuTree = (nodes = [], parentId = 'root', orgType = 'SERVICE') =>
         featureKey,
         featureKeys,
         permissionOptions,
-        fixedAccess: featureKeys.length === 0,
+        fixedAccess: featureKeys.length === 0 || featureKeys.every(key=>key==='PROFILE'),
         disabled: Boolean(node?.disabled),
       };
     })

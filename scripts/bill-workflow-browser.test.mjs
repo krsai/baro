@@ -55,20 +55,25 @@ try{
   }
   for(const kind of ['MASTER','HOUSE']){
    const tab=page.locator('[data-bl-tab='+kind+']'),title=tab.locator('button').first(),add=tab.locator('button').last();await title.focus();await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'true');await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'false');
-   if(width===390)await add.tap();else{await add.focus();await add.press('Enter');}await page.getByRole('dialog').waitFor();const choices=page.getByRole('dialog');assert.equal(await choices.getByRole('button').count(),3);await choices.getByRole('button',{name:t.direct,exact:true}).waitFor();await choices.getByRole('button',{name:t.combined,exact:true}).waitFor();assert.equal(await title.getAttribute('aria-expanded'),'false');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+   if(width===390)await add.tap();else{await add.focus();await add.press('Enter');}await page.locator('input[name="billNumber"]').waitFor();assert.equal(await page.getByRole('button',{name:t.direct,exact:true}).count(),0,'BLs are created independently');assert.equal(await title.getAttribute('aria-expanded'),'false');await page.getByRole('button',{name:'Return',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
   }
   if(process.argv.includes('--tabs-only')){console.log('PASS BL split tabs '+lang+' '+theme+' '+width);await page.close();continue;}
   await page.getByRole('button',{name:'Master BL (2)',exact:true}).click();
-  if(process.argv.includes('--shared-containers-only')){await page.getByRole('button',{name:'M-1',exact:true}).click();const dialog=page.getByRole('dialog');const container=dialog.locator('[data-bl-region=containers] [data-container-row]');await container.waitFor();await checkCargoLayout(page,width,{containers:true});const count=container.locator('input').first();assert.equal(await count.inputValue(),'1');await count.fill('3');await dialog.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForTimeout(300);assert.equal(saves.length,1);assert.deepEqual(saves[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(errors,[]);console.log('PASS BL shared container edit',lang,theme,width);await page.close();continue;}
-  await page.getByRole('button',{name:'M-1',exact:true}).waitFor();await page.getByRole('button',{name:'H-1',exact:true}).waitFor();assert.equal(saves.length,0);
-  await page.getByRole('button',{name:t.addMaster,exact:true}).click();await page.getByRole('button',{name:t.direct,exact:true}).click();
-  const number=page.locator('input[name="billNumber"]');await number.fill('WRONG DRAFT');
-  await page.getByRole('button',{name:t.restart,exact:true}).click();await page.getByRole('button',{name:t.combined,exact:true}).click();
-  assert.equal(await number.inputValue(),'');assert.match(await page.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),/DEX LOGIS/);
+  if(process.argv.includes('--shared-containers-only')){await page.getByTitle('M-1',{exact:true}).locator('..').locator('..').getByRole('button').first().click();const dialog=page.getByRole('dialog');const container=dialog.locator('[data-bl-region=containers] [data-container-row]');await container.waitFor();await checkCargoLayout(page,width,{containers:true});const count=container.locator('input').first();assert.equal(await count.inputValue(),'1');await count.fill('3');await dialog.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForTimeout(300);assert.equal(saves.length,1);assert.deepEqual(saves[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(errors,[]);console.log('PASS BL shared container edit',lang,theme,width);await page.close();continue;}
+  await page.getByTitle('M-1',{exact:true}).waitFor();assert.equal(saves.length,0);
+  await page.getByRole('button',{name:t.addMaster,exact:true}).click();
+  const number=page.locator('input[name="billNumber"]');
+  assert.equal(await number.inputValue(),'');assert.equal(await page.getByRole('button',{name:t.restart,exact:true}).count(),0);
   await number.fill('M-NEW');await page.getByRole('button',{name:bt.save,exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('input[name="billNumber"]')?.readOnly===true);
+  await page.waitForFunction(()=>document.querySelector('input[name="billNumber"]')?.value==='M-NEW'&&document.querySelector('input[name="billNumber"]')?.readOnly===false);
+  await page.waitForFunction(()=>document.querySelector('[data-shipping-bills] button')!==null);
   assert.equal(saves.length,1);assert.equal(saves[0].kind,'MASTER');
-  assert.match(await page.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),/SHIPPER ORIGINAL/);
+  await page.getByRole('button',{name:'Return',exact:true}).click();
+  await page.locator('[data-bl-tab=HOUSE]').getByRole('button',{name:t.addHouse,exact:true}).click();
+  assert.equal(await number.inputValue(),'');
+  const masterField=page.getByRole('textbox',{name:t.master,exact:true});
+  await masterField.fill('M-NEW');await masterField.press('Enter');
+  assert.match(await page.getByRole('textbox',{name:'SHPR',exact:true}).inputValue(),/SHIPPER ORIGINAL/);
   await page.getByRole('textbox',{name:'Description Of Packages And Goods',exact:true}).fill('House Cargo');
   assert.equal(await page.locator('[data-bl-onboard-mark]').getByText('SURRENDERED',{exact:true}).count(),0);
   await page.getByRole('combobox',{name:/^Surrender/}).click();await page.getByRole('option',{name:t.confirmed,exact:true}).click();
@@ -89,16 +94,16 @@ try{
   const border=await number.evaluate(n=>getComputedStyle(n.closest('.MuiOutlinedInput-root').querySelector('fieldset')).borderTopStyle);assert.equal(border,'solid');
   const sizes=await page.locator('[data-bl-identity] input').evaluateAll(nodes=>nodes.map(n=>n.closest('.MuiInputBase-root').getBoundingClientRect().height));assert.ok(Math.max(...sizes)-Math.min(...sizes)<2,JSON.stringify(sizes));
   const logoArea=page.locator('[data-bl-logo]');await logoArea.getByRole('button',{name:t.removeLogo,exact:true}).click();assert.equal(await logoArea.locator('img').count(),0);const choose=logoArea.getByRole('button',{name:t.logo,exact:true});if(width===390)await choose.tap();else{await choose.focus();await choose.press('Enter');}assert.equal(await logoArea.locator('img').count(),1);assert.equal(await page.getByRole('button',{name:t.saveLogo,exact:true}).count(),0);assert.equal(logos.length,0);assert.equal(saves.length,2);
-  await page.getByRole('textbox',{name:'Shipper',exact:true}).fill('Incorrect Party');
+  await page.getByRole('textbox',{name:'SHPR',exact:true}).fill('Incorrect Party');
   assert.equal(await page.getByRole('button',{name:t.reapply,exact:true}).count(),0);
-  assert.equal(await page.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),'Incorrect Party');
+  assert.equal(await page.getByRole('textbox',{name:'SHPR',exact:true}).inputValue(),'Incorrect Party');
   assert.equal(await number.inputValue(),'DEXL2611001');
   if(process.argv.includes('--screenshots')&&lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');mkdirSync(dir,{recursive:true});await page.locator('.MuiDialogContent-root').first().evaluate(n=>n.scrollTop=0);await page.screenshot({path:path.join(dir,'editor-'+width+'.png')});}
   await page.getByRole('button',{name:'Return',exact:true}).click();await page.getByRole('button',{name:'House BL (2)',exact:true}).click();
-  await page.getByRole('button',{name:'DEXL2611001',exact:true}).waitFor();
-  await page.getByRole('button',{name:t.addHouse,exact:true}).click();const method=page.getByRole('dialog');assert.equal(await method.getByRole('button').count(),3);await method.getByRole('button',{name:t.direct,exact:true}).waitFor();await method.getByRole('button',{name:t.combined,exact:true}).click();
+  await page.getByText('DEXL2611001',{exact:true}).waitFor();
+  await page.locator('[data-bl-tab=HOUSE]').getByRole('button',{name:t.addHouse,exact:true}).click();
   assert.equal(await number.inputValue(),'');await page.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('input[name=\"billNumber\"]')?.value==='DEXL2611002');assert.equal(saves.at(-1).masterId,null);
-  job.bills=[];await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:t.addMaster,exact:true}).click();await page.getByRole('button',{name:t.direct,exact:true}).click();
+  job.bills=[];await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:t.addMaster,exact:true}).click();
   assert.equal(await page.locator('[data-shipping-bills] [data-list-detail-list]').count(),0,'first BL uses the full form without a dummy empty list');
   await page.locator('[data-bl-document-layout]').waitFor();
   if(process.argv.includes('--screenshots')&&lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');await page.screenshot({path:path.join(dir,'editor-new-'+width+'.png')});}

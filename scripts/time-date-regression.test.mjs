@@ -145,11 +145,11 @@ test('payroll save rejects current month, missing factory and locked snapshots b
   for (const scenario of ['future', 'missing-factory', 'locked', 'incomplete']) {
     let calculated = false;
     const { savePayrollSnapshotInTransaction:savePayrollSnapshot } = loadSourceBindings('backend/src/payroll/payroll.service.ts', ['savePayrollSnapshotInTransaction'], {
-      assertPayrollMonth: () => {},
+      assertPayrollMonth: () => {},getCurrentRequestActorEmployeeId:()=>1,requirePayrollActor:async()=>{},
       toPositiveIntOrNull: value => Number(value) > 0 ? Number(value) : null,
       createHttpError: (status, message) => Object.assign(new Error(message), { status }),
       resolveCurrentPayrollMonthKey: () => '2026-09',
-      prisma: { payrollSnapshot: { findUnique: async ({ where }) => {
+      prisma: { $queryRawUnsafe:async()=>[], payrollSnapshot: { findUnique: async ({ where }) => {
         assert.deepEqual(where, { orgId_month_factoryId: { orgId: 1, month: '2026-08', factoryId: 2 } });
         return scenario === 'locked' ? { isProvisional: false } : null;
       } } },
