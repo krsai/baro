@@ -35,7 +35,7 @@ export default function LedgerActivityTable({rows=[],loading,text:t,labels:l,cur
      {['IN','OUT'].map(direction=><TableCell key={direction} data-ledger-amount={direction} align="right" sx={{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>{row.direction===direction?formatLedgerAmount(row.amount,row.currencyCode):'—'}</TableCell>)}
 
      <NameCell>{row.createdByName||'—'}</NameCell>
-     <TableActionsCell languageCode={languageCode} data-table-actions onDoubleClick={event=>event.stopPropagation()}>{!row.voidedAt&&<DeleteActionButton stopPropagation disabled={row.changePending} aria-label={change.requestDelete} title={row.changePending?change.pendingDeletionBlocked:change.requestDelete} onDoubleClick={event=>event.stopPropagation()} onClick={()=>onDelete(row)}/>}</TableActionsCell>
+     <TableActionsCell languageCode={languageCode} data-table-actions onDoubleClick={event=>event.stopPropagation()}>{!row.voidedAt&&onDelete&&<DeleteActionButton stopPropagation disabled={row.changePending} aria-label={change.requestDelete} title={row.changePending?change.pendingDeletionBlocked:change.requestDelete} onDoubleClick={event=>event.stopPropagation()} onClick={()=>onDelete(row)}/>}</TableActionsCell>
     </RecordRow>
     {row.settlementLines?.map(detail=><RecordRow openPresentation="page" key={detail.id} recordKey={row.id} onOpen={()=>onEdit(row)} {...interaction(row)} sx={{...interaction(row).sx,bgcolor:'action.hover'}}>
      <TableCell>{'↳'}</TableCell><TableCell>{row.accountName}</TableCell><TableCell>{row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell>
