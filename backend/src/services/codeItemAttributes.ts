@@ -8,6 +8,7 @@ import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 import {prepareMaterialOwner,materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
 import {materialRegistrationPolicy} from './materialRegistration';
 import {canDraftApprovalPolicy} from './approvalDrafterScope';
+import {sharedMaterialTypeSuggestions} from './materialTypeSuggestions';
 const fail=(message:string):never=>{throw createHttpError(400,message);};
 const names={id:true,code:true,name:true,nameKo:true,nameVi:true};
 export async function prepareCodeItemAttributes(tx:any,orgId:number,body:any,code:any,previous?:any){
@@ -51,7 +52,8 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
   if(req.query?.context!=='MATERIAL'&&!await db.transactionCode.findFirst({where:{ownerOrgId:orgId,baseId,isActive:true}}))fail('INVALID_EXPENSE_CODE_BASE');
   const [links,types]=await Promise.all([db.orgRelationship.findMany({where:{OR:[{manufacturerOrgId:orgId},{brandOrgId:orgId}]},include:{manufacturer:{select:names},brand:{select:names}}}),db.codeItemType.findMany({where:{orgId,baseId},orderBy:{id:'asc'}})]);
   const owners=await db.organization.findMany({where:materialOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:[{name:'asc'},{id:'asc'}]});
-  res.json({customers:[...new Map(links.map((link:any)=>{const entity=link.manufacturerOrgId===orgId?link.brand:link.manufacturer;return [entity.id,entity];})).values()],owners,types});
+  const sharedTypes=req.query?.context==='MATERIAL'?await sharedMaterialTypeSuggestions(db,baseId,types):undefined;
+  res.json({customers:[...new Map(links.map((link:any)=>{const entity=link.manufacturerOrgId===orgId?link.brand:link.manufacturer;return [entity.id,entity];})).values()],owners,types,...(sharedTypes?{sharedTypes}:{})});
  });
  app.post('/code-item-types',async(req:any,res:any)=>{
   const scope=await access(req,res);if(!scope)return;
