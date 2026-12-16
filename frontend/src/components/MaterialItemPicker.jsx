@@ -4,13 +4,11 @@ import ExpenseLookupField from './ExpenseLookupField';
 import LookupInput from './LookupInput';
 import MaterialItemDialog from './MaterialItemDialog';
 import AppNotice from './AppNotice';
-import {useAuth} from '../context/AuthContext';
-import {canAccessPath} from '../utils/accessControl';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {materialItemText,materialItemName,materialItemSpec} from '../constants/materialItems';
 
 export default function MaterialItemPicker({orgId,baseId,context='EXPENSE',value,snapshot,onChange,languageCode,disabled=false,required=true,onBusyChange,selectVariants=false,autoOpen=false,searchOnly=false,onCancel,allowRegistration=true}){
- const auth=useAuth(),canRegister=allowRegistration&&selectVariants&&canAccessPath('/inventory/materials',auth),t=materialItemText[languageCode]||materialItemText.en;
+ const canRegister=allowRegistration&&selectVariants,t=materialItemText[languageCode]||materialItemText.en;
  const [open,setOpen]=useState(false),[state,setState]=useState({key:'',rows:[],busy:false,error:false}),[reload,setReload]=useState(0),key=String(orgId)+':'+baseId+':'+context+':'+selectVariants;
  const currentKey=useRef(key),opened=useRef(false);currentKey.current=key;
  useEffect(()=>{currentKey.current=key;opened.current=false;setOpen(false);return()=>{currentKey.current=null;};},[key]);

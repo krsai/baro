@@ -5,7 +5,7 @@ import {provisionSettingDefaults} from './settingDefaults';
 import {materialItemRequirements} from './materialCodeSettings';
 import {materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
-export function registerInventoryVariantRoutes(app:any,db:any,access:any){
+export function registerInventoryVariantRoutes(app:any,db:any,access:any,registerCreate=true){
  app.get('/material-items/variant-options',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
   const baseId=Number(req.query.baseId);if(!Number.isSafeInteger(baseId)||baseId<=0)fail('INVALID_MATERIAL_CODE');
@@ -21,7 +21,7 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any){
   const fields=materialItemRequirements(base);
   res.json({master,masters,fields,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
  });
- for(const method of ['post','put','delete'])app[method]('/material-items/variants'+(method==='post'?'':'/:id'),async(req:any,res:any)=>{
+ for(const method of (registerCreate?['post','put','delete']:['put','delete']))app[method]('/material-items/variants'+(method==='post'?'':'/:id'),async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
   const {orgId,actorId}=scope,body=req.body||{},id=method==='post'?body.clientKey:String(req.params.id);
   if(typeof id!=='string'||!/^[\w-]{8,100}$/.test(id)||method!=='post'&&(!Number.isSafeInteger(body.revision)||body.revision<1)||method==='post'&&(!Number.isSafeInteger(body.baseId)||body.baseId<=0)||method!=='delete'&&(!Number.isSafeInteger(body.ownerId)||body.ownerId<=0||['typeId','colorId'].some(key=>body[key]!=null&&(!Number.isSafeInteger(body[key])||body[key]<=0))))fail('VARIANT_INVALID');

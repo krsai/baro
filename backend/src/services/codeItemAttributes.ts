@@ -6,6 +6,8 @@ import {Prisma} from '@prisma/client';
 import {normalizeLocalizedName,validLocalizedName} from '../utils/localizedName';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 import {prepareMaterialOwner,materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
+import {materialRegistrationPolicy} from './materialRegistration';
+import {canDraftApprovalPolicy} from './approvalDrafterScope';
 const fail=(message:string):never=>{throw createHttpError(400,message);};
 const names={id:true,code:true,name:true,nameKo:true,nameVi:true};
 export async function prepareCodeItemAttributes(tx:any,orgId:number,body:any,code:any,previous?:any){
@@ -33,8 +35,9 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{
   const scope=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!scope)return null;
   const feature=req.query?.context==='MATERIAL'?'INVENTORY_MATERIALS':'OUTSOURCING_RECORD';
-  const employee=await db.employee.findFirst({where:{id:gates.actorId(),orgId:scope.organization.id,status:'ACTIVE'},select:{orgRole:true}});
-  if(!employee||!gates.canAccessCodeItems||!(await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type)).includes(feature)||!await gates.canAccessCodeItems({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))throw createHttpError(403,'ITEM_ATTRIBUTE_ACCESS_DENIED');
+  const employee=await db.employee.findFirst({where:{id:gates.actorId(),orgId:scope.organization.id,status:'ACTIVE'}});
+  const registrationRead=feature==='INVENTORY_MATERIALS'&&req.method==='GET'&&await canDraftApprovalPolicy(db,scope.organization.id,employee,await materialRegistrationPolicy(db,scope.organization.id));
+  if(!employee||!gates.canAccessCodeItems||!(await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type)).includes(feature)||!registrationRead&&!await gates.canAccessCodeItems({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))throw createHttpError(403,'ITEM_ATTRIBUTE_ACCESS_DENIED');
   if(feature==='INVENTORY_MATERIALS'){
    const baseId=Number(req.query?.baseId??req.body?.baseId);
    if(!Number.isSafeInteger(baseId)||baseId<=0||!await db.transactionCodeBase.findFirst({where:{id:baseId,isActive:true,materialSettings:{path:['enabled'],equals:true}},select:{id:true}}))throw createHttpError(400,'INVALID_ITEM_BASE');

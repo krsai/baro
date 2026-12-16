@@ -72,3 +72,20 @@ test('nearby sizes are suggestions without merging identities',()=>{
  const rows=[60,50,49.9].map((n,i)=>({id:i,attributes:{owner:{id:1},type:{nameEn:String(n)}}}));
  assert.deepEqual(rankMaterialCandidates(rows,'49.9',1).map(r=>r.id),[2,1,0]);assert.equal(rows.length,3);
 });
+
+
+test('production registration routes allow configured accountants without material page access',async()=>{
+ const {registerMaterialItemRoutes}=require('../backend/dist/services/materialItems');
+ const routes=new Map(),registrations=[];
+ const app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,handler)=>{registrations.push(method+path);routes.set(method+path,handler);} ]));
+ const employee={id:7,orgId:1,status:'ACTIVE',orgRole:'ACCOUNTANT'};
+ const db={employee:{findFirst:async()=>employee},systemSetting:{findUnique:async()=>null},$queryRaw:async()=>[]};
+ registerMaterialItemRoutes(app,db,{requireOrgRole:async()=>({organization:{id:1,type:'MANUFACTURER'}}),actorId:()=>7,canAccessCodeItems:async()=>false});
+ assert.equal(registrations.filter(path=>path==='post/material-items/variants').length,1,'production must not retain a direct-create handler bypassing approval');
+ let result;
+ await routes.get('get/material-items/registration-preview')({path:'/material-items/registration-preview',method:'GET',query:{}},{json:value=>{result=value;}});
+ assert.equal(result.drafter.id,7);
+ assert.equal(result.policy.drafterRoles.includes('ACCOUNTANT'),true);
+ employee.status='TERMINATED';db.employee.findFirst=async()=>null;
+ await assert.rejects(routes.get('get/material-items/registration-preview')({path:'/material-items/registration-preview',method:'GET',query:{}},{json(){}}),/INVENTORY_DRAFTER_NOT_ALLOWED/);
+});

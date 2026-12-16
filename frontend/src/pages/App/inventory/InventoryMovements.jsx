@@ -4,7 +4,7 @@ import NumericTextField from '../../../components/NumericTextField';
 import {ApprovalDialogTitle} from '../../../components/ApprovalDialogLayout';
 import MaterialItemDialog from '../../../components/MaterialItemDialog';
 import LookupInput from '../../../components/LookupInput';
-import {canAccessPath} from '../../../utils/accessControl';
+import useMaterialRegistrationAccess from '../../../hooks/useMaterialRegistrationAccess';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {inventoryColorText} from '../../../constants/inventoryColors';
@@ -62,7 +62,7 @@ export function InventoryEntry({onClose,onSaved}){
 }
 
 function MovementForm({orgId,onClose,onSaved}){
- const auth=useAuth(),canRegister=canAccessPath('/inventory/materials',auth);
+ const canRegister=useMaterialRegistrationAccess(orgId);
  const [itemDialog,setItemDialog]=useState(null);
  const {languageCode}=useLanguage(),{showNotification,navigateToPath}=useAppActions(),navigate=useNavigate(),dialogs=usePageDialogs();
  const a=inventoryApprovalText[languageCode]||inventoryApprovalText.en;
