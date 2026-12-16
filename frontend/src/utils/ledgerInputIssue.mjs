@@ -1,3 +1,4 @@
+import {allowsPartyNoEvidence} from './ledgerNoEvidence.mjs';
 import {validDocumentEvidence} from './documentEvidence.mjs';
 import {validEvidencePath} from './evidenceReference.mjs';
 import {ledgerTransferCurrency} from './ledgerFlow.mjs';
@@ -16,7 +17,7 @@ export function ledgerInputIssue(rows,accounts,parties,evidenceFiles,previousEvi
    if(!account)field='account';
    else if(row.counterparty?.kind==='ACCOUNT'&&ledgerTransferCurrency(row,accounts,parties)!==account.currencyCode&&!row.transferAmount?.trim())field='transferAmount';
    else if(['FILE','NONE'].includes(row.evidenceType)&&!row.counterparty)field='counterparty';
-   else if(row.evidenceType==='NONE')field='document';
+   else if(row.evidenceType==='NONE'&&(!allowsPartyNoEvidence(parties.find(p=>p.kind===row.counterparty?.kind&&p.id===row.counterparty?.id))||!row.evidenceNumber?.trim()||row.evidenceNumber.trim().length>500||/[\r\n]/.test(row.evidenceNumber)))field='noEvidence';
    else if(row.evidenceType==='FILE'&&row.counterparty?.kind!=='ACCOUNT'&&(evidenceFiles===undefined?!validEvidencePath(row.evidenceNumber):!evidenceFiles.length||!validDocumentEvidence(evidenceFiles,previousEvidence)))field='evidence';
    else if(['INVOICE','EXPENSE','OPENING','PAYROLL'].includes(row.evidenceType)&&!row.document?.id)field='document';
    else if(row.evidenceType==='EXPENSE'&&!row.expenseItems?.length)field='allocation';

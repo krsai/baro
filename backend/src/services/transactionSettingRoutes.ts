@@ -1,3 +1,4 @@
+import {registerNoEvidenceIndustryRoutes} from './ledgerNoEvidence';
 import {registerMaterialItemRoutes} from './materialItems';
 import {registerPartnerHandledItemRoutes} from './partnerHandledItems';
 import {registerMaterialIndustryRoutes} from './materialIndustry';
@@ -50,6 +51,7 @@ export function registerTransactionSettingRoutes(app: any, db: any, gates: any) 
   registerMaterialItemRoutes(app,db,gates);
   registerPartnerHandledItemRoutes(app,db,gates);
   registerMaterialIndustryRoutes(app,db,gates);
+  registerNoEvidenceIndustryRoutes(app,db,gates);
   registerCodeItemAttributeRoutes(app,db,gates);
   registerCodeBaseRoutes(app,db,gates);
   registerExpenseCodeLinkPolicyRoutes(app,db,gates);

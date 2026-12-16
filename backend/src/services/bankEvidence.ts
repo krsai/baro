@@ -120,9 +120,9 @@ export async function resolveEvidence(tx:any,orgId:number,account:any,body:any,v
  if(ledgerScale4(fee)<0n||ledgerScale4(writeOff)<0n||type!=='INVOICE'&&ledgerScale4(writeOff)!==0n)return fail('LEDGER_INVALID_AMOUNT');
  const amount=ledgerScale4(body.amount),bankFee=ledgerScale4(fee),loss=ledgerScale4(writeOff);
  let reference=typeof body.evidenceNumber==='string'?body.evidenceNumber.trim():'';
- const allocations:any[]=[];let comparison:any=null;
+ const allocations:any[]=[];let comparison:any=null;let noEvidencePolicy:any;
  if(type==='NONE'){
-  await validateNoEvidenceCode(tx,orgId,body);
+  noEvidencePolicy=await validateNoEvidenceCode(tx,orgId,body);
   if(bankFee||loss)return fail('LEDGER_INVALID_EVIDENCE');
  }else if(type==='PAYROLL'){
   if(bankFee||loss)return fail('LEDGER_INVALID_EVIDENCE');
@@ -189,5 +189,5 @@ export async function resolveEvidence(tx:any,orgId:number,account:any,body:any,v
   }
   if(allocated+bankFee!==amount)return fail('LEDGER_ALLOCATION_MISMATCH');reference=refs.join(', ');
  }
- return {evidenceType:type,evidenceNumber:reference,bankFee:fee,writeOffAmount:writeOff,allocations,...(comparison?{expenseComparison:comparison}:{})};
+ return {evidenceType:type,evidenceNumber:reference,bankFee:fee,writeOffAmount:writeOff,allocations,...(noEvidencePolicy?{noEvidencePolicy}:{}),...(comparison?{expenseComparison:comparison}:{})};
 }

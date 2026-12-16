@@ -832,6 +832,7 @@ model BankLedgerEntry {
   replacementEntries BankLedgerEntry[] @relation("LedgerRevision")
   changeAcknowledgement LedgerChangeAcknowledgement?
   evidenceNumber String
+  noEvidencePolicy Json?
   evidenceType String @default("FILE")
   bankFee Decimal @default(0) @db.Decimal(24, 4)
   writeOffAmount Decimal @default(0) @db.Decimal(24, 4)
@@ -3511,6 +3512,8 @@ model InvoiceLine {
 }
 
 model SettingServiceDefault {
+  noEvidenceAllowed Boolean @default(false)
+  noEvidenceRevision Int @default(0)
   materialManagement Boolean @default(false)
   materialManagementRevision Int @default(0)
   handledItemSelection Boolean @default(false)
