@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import { requestJSON, setRequestContext } from '../utils/apiClient';
+import { loadAccountAccess } from '../utils/loadAccountAccess.mjs';
 import {
   canUseWorkspaceForOrganizationSubscriptionStatus,
   normalizeOrganizationSubscriptionStatus,
@@ -226,6 +227,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
   const [accessLoading, setAccessLoading] = useState(false);
   const [accessError, setAccessError] = useState('');
+  const [accessErrorCause, setAccessErrorCause] = useState(null);
   const [accessLookupEmail, setAccessLookupEmail] = useState('');
   const [loading, setLoading] = useState(() => isSupabaseConfigured);
 
@@ -325,12 +327,9 @@ export const AuthProvider = ({ children }) => {
       setAccessLookupEmail(normalizedCurrentUserEmail);
       setAccessLoading(true);
       setAccessError('');
-      let abortTimeoutId = null;
+      setAccessErrorCause(null);
       try {
         accessProfileAbortController = new AbortController();
-        abortTimeoutId = setTimeout(() => {
-          accessProfileAbortController?.abort();
-        }, ACCESS_PROFILE_TIMEOUT_MS);
 
         const selectedKey=workspaceSelection?.email===normalizedCurrentUserEmail?workspaceSelection.key:null;
         const orgId=selectedKey?.startsWith('org:')?Number(selectedKey.slice(4)):null;
@@ -339,11 +338,14 @@ export const AuthProvider = ({ children }) => {
           skipCache: true,
           signal: accessProfileAbortController.signal,
           headers: {
-            Authorization: `Bearer ${accessToken}`,
             'x-org-id': orgId ? String(orgId) : '',
           },
         };
-        const choices=await requestJSON('/auth/workspaces',options);
+        const readAccess = path => loadAccountAccess(
+          signal => requestJSON(path, { ...options, signal }),
+          { signal: options.signal, timeoutMs: ACCESS_PROFILE_TIMEOUT_MS }
+        );
+        const choices=await readAccess('/auth/workspaces');
         if(cancelled)return;
         setWorkspaces(choices.workspaces || []);setCanCreateCompany(!!choices.canCreateCompany);
         const requestedCompany=readLoginCompany();
@@ -361,7 +363,7 @@ export const AuthProvider = ({ children }) => {
         if(selectedKey && !choices.workspaces.some(row=>row.key===selectedKey)){
           sessionStorage.removeItem(WORKSPACE_SELECTION_KEY);setWorkspaceSelection(null);setAccessProfile(null);return;
         }
-        const data=await requestJSON(`/auth/context${orgId?`?orgId=${orgId}`:''}`,options);
+        const data=await readAccess(`/auth/context${orgId?`?orgId=${orgId}`:''}`);
         if (cancelled) return;
         if(orgId && (data.entryType!=='ORG' || Number(data.orgId)!==orgId))throw new Error('COMPANY_CONTEXT_MISMATCH');
         if(selectedKey==='system' && (data.entryType!=='SYSTEM' || data.systemRole!=='SYSTEM_ADMIN'))throw new Error('SYSTEM_CONTEXT_MISMATCH');
@@ -379,10 +381,8 @@ export const AuthProvider = ({ children }) => {
           return previousEmail === normalizedCurrentUserEmail ? previous : null;
         });
         setAccessError(explainUserNotice(_error, 'Failed to load account access context.'));
+        setAccessErrorCause(_error);
       } finally {
-        if (abortTimeoutId !== null) {
-          clearTimeout(abortTimeoutId);
-        }
         if (!cancelled) {
           setAccessLoading(false);
         }
@@ -541,6 +541,7 @@ export const AuthProvider = ({ children }) => {
       activeFactoryId,
       activeProfile: effectiveProfile,
       accessError,
+      accessErrorCause,
       loading: loadingState,
       hasWorkspaceAccess,
       workspaces,canCreateCompany,requiresWorkspaceSelection,selectWorkspace,clearWorkspaceSelection,reloadWorkspaces,
@@ -559,6 +560,7 @@ export const AuthProvider = ({ children }) => {
       activeOrgRole,
       activeOrgType,
       accessError,
+      accessErrorCause,
       effectiveProfile,
       enableDevBypass,
       hasWorkspaceAccess,

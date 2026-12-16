@@ -38,6 +38,7 @@ const Login = () => {
     isSupabaseConfigured,
     accessProfile,
     accessError,
+    accessErrorCause,
     signOut,
   } = useAuth();
 
@@ -143,9 +144,14 @@ const Login = () => {
   };
 
   const handleRestartSession = async () => {
-    await signOut();
-    setIsNavigatingAfterAuth(false);
-    setIsSubmitting(false);
+    try {
+      await signOut();
+      setIsNavigatingAfterAuth(false);
+      setIsSubmitting(false);
+    } catch (error) {
+      setNoticeLoginErrorCause(error);
+      setLoginError(true);
+    }
   };
 
   const isLoginLocked =
@@ -194,7 +200,7 @@ const Login = () => {
           </Button>
           {!isSupabaseConfigured && <GlobalNotice severity="error">{loginCopy.supabaseRequired}</GlobalNotice>}
           {loginError && <GlobalNotice cause={noticeLoginErrorCause} languageCode={languageCode} severity="error">{loginCopy.loginError}</GlobalNotice>}
-          {isAuthenticated && accessError && <GlobalNotice severity="error" action={<Button onClick={handleRestartSession}>{loginCopy.restartSession}</Button>}>{loginCopy.authContextError}</GlobalNotice>}
+          {isAuthenticated && accessError && <GlobalNotice cause={accessErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={handleRestartSession}>{loginCopy.restartSession}</Button>}>{loginCopy.authContextError}</GlobalNotice>}
           <p className="lineos-login-destination">{loginCopy.destination}</p>
           {isAuthenticated && requiresWorkspaceSelection && <Box sx={{mt:2}}><CompanyChooser languageCode={languageCode} managementOnly/></Box>}
         </section>
