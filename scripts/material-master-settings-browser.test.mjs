@@ -31,13 +31,13 @@ try{
   assert.ok(compactHeight<(width===1440?650:850));
   assert.ok(await dialog.getByRole('button',{name:save,exact:true}).isDisabled());
   const categoryLabel={ko:'단위 속성',en:'Unit categories',vi:'Thuộc tính đơn vị'}[lang],lengthLabel={ko:'길이',en:'Length',vi:'Chiều dài'}[lang],windingLabel={ko:'권취',en:'Winding',vi:'Cuộn sợi'}[lang],applyLabel={ko:'적용',en:'Apply',vi:'Áp dụng'}[lang],cancelLabel={ko:'취소',en:'Cancel',vi:'Hủy'}[lang];
-  const unit=dialog.getByRole('textbox',{name:categoryLabel,exact:false});await unit.click();let picker=page.getByRole('dialog').last();
+  const unit=dialog.locator('[data-unit-category-field]').getByRole('button');await unit.click();let picker=page.getByRole('dialog').last();
   await picker.locator('[data-record-key="WINDING"]').click();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();assert.equal(await picker.getByRole('checkbox',{name:windingLabel,exact:true}).isChecked(),false,'previewing member units never selects the category');
   await picker.locator('[data-record-key="LENGTH"]').click();await picker.getByRole('cell',{name:'yard',exact:true}).waitFor();assert.equal(await picker.getByRole('cell',{name:'cone',exact:true}).count(),0);
   const panes=picker.locator('[data-list-detail]');if(width===1440){const left=await panes.locator('[data-list-detail-list]').boundingBox(),right=await panes.locator('[data-list-detail-content]').boundingBox();assert.ok(left.x+left.width<=right.x+1,'categories and units use a left/right layout');}
   assert.equal(await picker.locator('[data-list-detail-content]').getByRole('checkbox').count(),0,'units are read-only members, not individually selectable');
-  await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:cancelLabel,exact:true}).click();assert.equal(await unit.inputValue(),'');assert.equal(writes.length,0);
-  await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:applyLabel,exact:true}).click();assert.equal(await unit.inputValue(),lengthLabel);assert.equal(writes.length,0,'applying the selection only changes the code draft');
+  await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:cancelLabel,exact:true}).click();assert.equal(await dialog.locator('[data-unit-category-field] .MuiChip-root').count(),0);assert.equal(writes.length,0);
+  await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:applyLabel,exact:true}).click();assert.equal(await dialog.locator('[data-unit-category-field] .MuiChip-root').innerText(),lengthLabel);assert.equal(writes.length,0,'applying the selection only changes the code draft');
   for(const kind of ['subtypes','inputs','master'])assert.ok((await dialog.locator(`[data-accounting-summary="${kind}"]`).boundingBox()).height<=(width===1440?56:140));
   await dialog.locator('#accounting-master-toggle').click();const panel=dialog.locator('#accounting-input-panel');
   assert.equal(await panel.getByRole('combobox').count(),0);assert.equal(await panel.getByRole('table').count(),0);
@@ -54,7 +54,7 @@ try{
   await page.getByRole('row').filter({hasText:'CTN'}).getByRole('button',{name:edit,exact:true}).click();await dialog.locator('#accounting-master-toggle').click();assert.equal(await panel.getByRole('checkbox',{name:t.type,exact:true}).isChecked(),true);
   await panel.press('Escape');await panel.waitFor({state:'hidden'});await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await page.getByTestId('hierarchy-panel').getByRole('button',{name:/Garment accessories/}).click();await page.getByRole('button',{name:{ko:'기본 코드 등록',en:'Add base code',vi:'Thêm mã gốc'}[lang],exact:true}).click();
-  await dialog.getByRole('textbox',{name:{ko:'기본 코드',en:'Base code',vi:'Mã gốc'}[lang],exact:false}).fill('THR');await dialog.getByRole('textbox').nth(2).fill('Thread');
+  await dialog.getByRole('textbox',{name:{ko:'기본 코드',en:'Base code',vi:'Mã gốc'}[lang],exact:false}).fill('THR');await dialog.getByRole('textbox').nth(1).fill('Thread');
   await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:windingLabel,exact:true}).check();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();await picker.getByRole('button',{name:applyLabel,exact:true}).click();
   await dialog.getByRole('button',{name:save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.deepEqual(writes.at(-1).materialSettings.unitCategories,['WINDING']);assert.equal(writes.at(-1).materialSettings.unitIds,undefined);assert.equal(writes.at(-1).materialUnitId,undefined);
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.close();console.log('PASS separate material master requirements/save/retry/reload',lang,width);

@@ -1,7 +1,8 @@
 import React,{useState} from 'react';
-import {Button,IconButton,InputAdornment,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Button,Chip,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ListDetailDialog from './ListDetailDialog';
+import SelectionSummaryRow from './SelectionSummaryRow';
 import DialogRecordList from './DialogRecordList';
 import SearchInput from './SearchInput';
 import TableStatusRow from './TableStatusRow';
@@ -18,7 +19,10 @@ export default function UnitCategoryField({units=[],value=[],onChange,disabled=f
  const [open,setOpen]=useState(false),t=unitCategoryPickerText[languageCode]||unitCategoryPickerText.en;
  const show=()=>{if(!disabled)setOpen(true);};
  return <>
-  <TextField fullWidth required size="small" label={unitCategoryFieldLabel(languageCode)} value={value.map(category=>unitCategoryLabel(category,languageCode)).join(' · ')} disabled={disabled} onClick={show} onKeyDown={event=>{if(['Enter',' ','ArrowDown'].includes(event.key)){event.preventDefault();event.stopPropagation();show();}}} slotProps={{input:{readOnly:true,endAdornment:<InputAdornment position="end"><IconButton size="small" disabled={disabled} aria-label={t.select} onClick={event=>{event.stopPropagation();show();}}><SearchIcon fontSize="small"/></IconButton></InputAdornment>},htmlInput:{'aria-haspopup':'dialog','aria-expanded':open}}}/>
+  <SelectionSummaryRow compact data-unit-category-field title={unitCategoryFieldLabel(languageCode)+' *'} action={<Button size="small" disabled={disabled} aria-label={t.select} aria-haspopup="dialog" aria-expanded={open} startIcon={<SearchIcon fontSize="small"/>} onClick={show}>{t.check}</Button>}>
+   {value.map(category=><Chip key={category} size="small" variant="outlined" label={unitCategoryLabel(category,languageCode)} sx={{height:28,borderRadius:1}}/>)}
+   {!value.length&&<Typography variant="body2" color="text.secondary">&mdash;</Typography>}
+  </SelectionSummaryRow>
   {open&&<UnitCategoryDialog units={units} value={value} languageCode={languageCode} onClose={()=>setOpen(false)} onApply={categories=>{onChange(categories);setOpen(false);}}/>}
  </>;
 }
