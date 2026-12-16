@@ -1,3 +1,4 @@
+import ResultViewport from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {deletionErrorMessage} from '../../../constants/deletionPolicy';
@@ -720,7 +721,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
         </Stack>
       </Paper> : null}
       <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
-        <Box sx={{ display: { xs: 'block', sm: 'none' }, p: 1.25 }}>
+        <ResultViewport sx={{ display: { xs: 'block', sm: 'none' }, p: 1.25 }}>
           {loading || loadingFactories ? (
             <Typography variant="body2" color="text.secondary">
               {resolveText(TEXT.loading, languageCode, '기록을 불러오는 중입니다.')}
@@ -810,7 +811,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
               ))}
             </RecordInteractionScope>
           )}
-        </Box>
+        </ResultViewport>
         <TableContainer sx={{ display: { xs: 'none', sm: 'block' } }}>
           <Table data-table-kind="records" size="small">
             <TableHead>

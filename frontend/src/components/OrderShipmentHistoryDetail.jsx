@@ -44,7 +44,7 @@ export default function OrderShipmentHistoryDetail({orgId,shipment,languageCode,
      {key:'remark',label:t.remark,value:source.remark},
      ...(source.cancelledAt?[{key:'cancelReason',label:t.cancelReason,value:source.cancellationReason},{key:'cancelledBy',label:t.cancelledBy,value:source.cancelledByName},{key:'cancelledAt',label:t.cancelledAt,value:timestamp(source.cancelledAt)}]:[]),
     ]}/>
-    <TableContainer><Table data-table-kind="records" data-table-layout="fixed" size="small" sx={{minWidth:650,tableLayout:'fixed'}}>
+    <TableContainer><Table data-table-kind="summary" data-table-layout="fixed" size="small" sx={{minWidth:650,tableLayout:'fixed'}}>
      <colgroup>{[260,140,90,90,100].map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
      <TableHead><TableRow>{[t.style,t.color,t.gender,t.size,t.lineQuantity].map((label,index)=><TableCell key={index} align={index===4?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>
      <TableBody>{source.lines.map((line,index)=><TableRow key={index}>

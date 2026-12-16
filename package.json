@@ -208,7 +208,7 @@
     "check:ui-notices": "node scripts/check-ui-notices.mjs",
     "test:warning-details": "npm --prefix backend run build && node --test scripts/warning-details.test.mjs scripts/notice-reasons.test.mjs && node scripts/warning-details-browser.test.mjs && node scripts/check-ui-notices.mjs",
     "test:notice-reasons": "npm --prefix backend run build && node --test scripts/notice-reasons.test.mjs scripts/shipping-deletion-approval.test.mjs scripts/shipping-rejection.test.mjs && node scripts/notice-reasons-browser.test.mjs && node scripts/global-notices-browser.test.mjs",
-    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test --test-concurrency=1 scripts/sewing-review-resume.test.mjs scripts/sewing-verification-coverage.test.mjs scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/record-preview-policy.test.mjs scripts/table-structure-policy.test.mjs scripts/initial-choice-policy.test.mjs",
+    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test --test-concurrency=1 scripts/sewing-review-resume.test.mjs scripts/sewing-verification-coverage.test.mjs scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/record-preview-policy.test.mjs scripts/table-structure-policy.test.mjs scripts/initial-choice-policy.test.mjs && node --test scripts/result-layout-policy.test.mjs",
     "test:ui-consistency": "node scripts/ui-consistency.test.mjs && node scripts/ui-status-browser.test.mjs",
     "test:access-policy": "node --test scripts/access-policy-regression.test.mjs",
     "test:security-boundaries": "node --test scripts/security-boundaries-regression.test.mjs",
@@ -363,7 +363,7 @@
     "test:frontend-server": "node --test scripts/frontend-server.test.mjs",
     "test:legacy-cost-access": "npm --prefix backend run build && node --test scripts/industry-menu-policy.test.mjs scripts/legacy-cost-route.test.mjs",
     "test:frontend-bundle": "npm --prefix frontend run build && node scripts/frontend-bundle-browser.test.mjs",
-    "test:mutation-recovery": "node --test scripts/request-failure.test.mjs scripts/api-cache-races.test.mjs && node scripts/inventory-approval-browser.test.mjs && node scripts/shipping-error-retry-browser.test.mjs && node scripts/task-reports-browser.test.mjs",
+    "test:mutation-recovery": "node --test scripts/request-failure.test.mjs scripts/api-cache-races.test.mjs scripts/account-access-recovery.test.mjs && node scripts/inventory-approval-browser.test.mjs && node scripts/shipping-error-retry-browser.test.mjs && node scripts/task-reports-browser.test.mjs",
     "test:sewing-flow": "npm --prefix backend run build && node scripts/run-sewing-flow-review.mjs",
     "test:sewing-flow-browser": "node scripts/run-sewing-flow-review.mjs --browser",
     "test:sewing-financial-flow": "npm --prefix backend run build && node --test scripts/sewing-financial-flow.test.mjs",
@@ -373,7 +373,8 @@
     "test:invoice-settlement-dates": "npm --prefix backend run build && node --test scripts/invoice-cash-schedule.test.mjs scripts/railway-schema-preflight.test.mjs scripts/invoice-bank-receivables.test.mjs scripts/invoice-cancellation-approval.test.mjs && node scripts/invoice-editor-browser.test.mjs --schedule-only",
     "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/industry-page-structure.test.mjs scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only",
     "test:shipping-sea-work-boundary": "npm --prefix backend run build && node --test scripts/shipping-work-route.test.mjs scripts/shipping-unified-scope.test.mjs scripts/shipping-service-plan.test.mjs scripts/shipping-requests.test.mjs && node scripts/shipping-service-plan-browser.test.mjs --sea-drop-only",
-    "test:personal-document-drafts": "npm --prefix backend run build && node --test scripts/personal-document-drafts.test.mjs && node scripts/personal-document-drafts-browser.test.mjs"
+    "test:personal-document-drafts": "npm --prefix backend run build && node --test scripts/personal-document-drafts.test.mjs && node scripts/personal-document-drafts-browser.test.mjs",
+    "test:result-layout": "node --test scripts/result-layout-policy.test.mjs && node scripts/result-layout-browser.test.mjs && node scripts/lookup-height-browser.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

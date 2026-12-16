@@ -3,6 +3,7 @@ import FieldFeedback from '../components/FieldFeedback';
 import ActionTextRoot from '../components/ActionTextRoot';
 import BusinessTextInput,{BusinessInputLabel} from '../components/BusinessTextInput';
 import {responsiveTableStyles} from './tableLayout';
+import {resultTableContainerSx} from '../components/ResultViewport';
 import { getLabelPalette, LABEL_PALETTE } from './labelPalette';
 import { createTheme } from '@mui/material/styles';
 import { createAutocompleteFilterOptions } from '../utils/autocompleteSearch';
@@ -477,7 +478,7 @@ const theme = createTheme(baseTheme, {
       sizeLarge: { width: ui.control.iconLargeHeight, height: ui.control.iconLargeHeight, padding: 8 },
     } },
     MuiTable: {styleOverrides:{root:responsiveTableStyles}},
-    MuiTableContainer: { styleOverrides: { root: { backgroundColor: ui.color.surface, borderRadius: ui.radius.control } } },
+    MuiTableContainer: { styleOverrides: { root: { backgroundColor: ui.color.surface, borderRadius: ui.radius.control,...resultTableContainerSx } } },
     MuiTableCell: { styleOverrides: {
       root: { padding: ui.table.cellPadding, borderBottom: '1px solid ' + ui.color.border, fontSize: ui.table.fontSize, lineHeight: ui.control.lineHeight, verticalAlign:'middle', fontVariantNumeric: 'tabular-nums' },
       sizeSmall: { padding: ui.table.compactPadding },

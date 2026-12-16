@@ -10,7 +10,7 @@
 | --- | --- |
 | 확인·짧은 입력 | `PageDialogProvider` 또는 `AppDialog`의 xs/sm. 실행할 작업을 제목·버튼으로 표시 |
 | 일반 폼·이력 | `AppDialog` + `AppDialogTitle`, md. 많은 입력·3단 정보는 lg |
-| 단순 검색 | `LookupSearchDialog`, 목록 중심 960px. 검색창 높이는 내용에 맞춤 |
+| 단순 검색 | `LookupSearchDialog`, 목록 중심 960px·높이 640px. 검색 결과는 내부 스크롤 |
 | 상세 비교 선택 | `LookupSearchDialog`의 명시적 상세, 1360px·기본 높이 640px. 미리보기와 적용을 분리하고 조회 중·짧은/긴 상세 전환에도 창 높이를 유지하며 내부에서 스크롤 |
 | 목록·상세 관리 | `ListDetailDialog`, 기본 높이 640px. 각 패널 내부 스크롤 |
 | 분류별 복수 선택 | `ListDetailDialog` + `DialogRecordList multiple`. 분류 전환에도 체크 초안 유지 |
@@ -458,3 +458,6 @@ Dialog의 크기·내부 스크롤은 공통 테마가, 업무 Drawer의 작업 
 - Issued invoices and similar documents follow the approved A-modern presentation in `invoiceModernStyle.mjs` and `invoiceDocumentStyle.mjs`. React originals use `InvoiceSheet readOnly`. Order invoices, general invoices, shipping DN financial invoices and app-authored shipping CI/PL share typography, alignment and section spacing while retaining their own titles, line items, currency totals and required notices. Uploaded originals remain unchanged.
 - Keep compact invoice number/date fields at the right edge. Labels align left; only the date value aligns right. Align descriptions left and numbers/amounts right. Do not break short labels, units, currencies or identifiers inside words. Document body text is approximately 10-11px, section labels 9.5px and TOTAL 15px. Preserve editing controls and their accessibility separately.
 - Place the seal once at the bottom of the last printable A4 page, after all content including long remarks and multiple bank accounts. Reuse `issuedInvoicePdf.js` and `invoiceNativePrint.mjs` without changing stored snapshots, amounts or account details. Regressions: `issued-invoice-print.test.mjs`, `invoice-excel.test.mjs`, and `invoice-pdf-layout-browser.test.mjs`. Do not retain preview PDFs/images unless requested.
+
+- 검색 결과는 `ResultViewport` 또는 records/lookup 역할의 공통 `TableContainer` 안에 표시한다. 로딩·빈 결과·적은 결과·많은 결과 모두 같은 영역을 사용하고 페이지 이동은 스크롤 영역 밖에 둔다. 최초 로딩에 표가 없는 검색 모달은 `resultLayout="list"`를 명시한다. 문서·단순 확인창은 고유 크기를 유지한다.
+- 모달 내부 `AppNotice`의 재시도 등 알림 작업은 해당 모달 paper 안에 표시해 기존 포커스 제한 안에서 키보드로 실행할 수 있게 한다. 알림의 회사·화면 전환 격리와 공통 큐는 유지한다.

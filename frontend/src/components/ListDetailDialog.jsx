@@ -11,9 +11,9 @@ import {keyboardAction} from '../utils/keyboardPolicy.mjs';
 import {RECORD_ACTION_SELECTOR} from '../utils/recordInteraction.mjs';
 
 // Shared presentation for lookup/preview and record managers. No implicit selection or save.
-export default function ListDetailDialog({title,titleActions,onNew,newLabel,newDisabled=false,search,tools,list,detail,detailTitle,detailActions,detailFooter,frameDetail=false,actions,contentRef,contentProps={},layoutProps={},listProps={},detailProps={},paperRef,slotProps={},maxWidth=false,documentLayout=false,fitContent=false,languageCode=getCurrentLanguageCode(),closeDisabled=false,...props}){
+export default function ListDetailDialog({title,titleActions,onNew,newLabel,newDisabled=false,search,tools,list,detail,detailTitle,detailActions,detailFooter,frameDetail=false,actions,contentRef,contentProps={},layoutProps={},listProps={},detailProps={},paperRef,slotProps={},maxWidth=false,documentLayout=false,languageCode=getCurrentLanguageCode(),closeDisabled=false,...props}){
  const split=detail!==null&&detail!==undefined&&detail!==false;
- const paperSlot=ownerState=>{const paper=(typeof slotProps.paper==='function'?slotProps.paper(ownerState):slotProps.paper)||{};return {...paper,ref:paperRef||paper.ref,sx:[{width:maxWidth?undefined:split?ui.dialog.lookupDetailsWidth:ui.dialog.lookupWidth,height:documentLayout?ui.dialog.documentHeight:fitContent?'auto':ui.dialog.lookupHeight,maxWidth:maxWidth?undefined:'calc(100% - 32px)'},...(Array.isArray(paper.sx)?paper.sx:[paper.sx])]};};
+ const paperSlot=ownerState=>{const paper=(typeof slotProps.paper==='function'?slotProps.paper(ownerState):slotProps.paper)||{};return {...paper,ref:paperRef||paper.ref,sx:[{width:maxWidth?undefined:split?ui.dialog.lookupDetailsWidth:ui.dialog.lookupWidth,height:documentLayout?ui.dialog.documentHeight:ui.dialog.lookupHeight,maxWidth:maxWidth?undefined:'calc(100% - 32px)'},...(Array.isArray(paper.sx)?paper.sx:[paper.sx])]};};
  const navigateRecords=event=>{
   props.onKeyDownCapture?.(event);
   if(event.defaultPrevented||!event.currentTarget.contains(event.target))return;
@@ -31,11 +31,11 @@ export default function ListDetailDialog({title,titleActions,onNew,newLabel,newD
   const primary=root.querySelector('[data-record-actions] [data-page-primary]');
   if(primary&&!primary.disabled&&primary.getAttribute('aria-disabled')!=='true')primary.click();
  };
- return <AppDialog {...props} onKeyDownCapture={navigateRecords} fullWidth maxWidth={maxWidth} data-list-detail-dialog="true" slotProps={{...slotProps,paper:paperSlot}}>
+ return <AppDialog {...props} onKeyDownCapture={navigateRecords} fullWidth maxWidth={maxWidth} data-list-detail-dialog="true" data-result-dialog={documentLayout?'document':'list'} slotProps={{...slotProps,paper:paperSlot}}>
   <AppDialogTitle languageCode={languageCode} onClose={props.onClose} closeDisabled={closeDisabled} actions={<>{titleActions}{onNew&&<AddActionButton showLabel title={newLabel} disabled={newDisabled} onClick={onNew}/>}</>}>{title}</AppDialogTitle>
-  <DialogContent {...contentProps} ref={contentRef} dividers sx={[{display:'flex',flexDirection:'column',minHeight:0,overflowY:fitContent?'auto':{xs:'auto',md:'hidden'}},...(Array.isArray(contentProps.sx)?contentProps.sx:[contentProps.sx])]}><Stack spacing={2} sx={{flex:fitContent?'0 0 auto':'1 1 auto',minHeight:0,width:'100%','& > :not([data-list-detail])':{flexShrink:0}}}>
+  <DialogContent {...contentProps} ref={contentRef} dividers sx={[{display:'flex',flexDirection:'column',minHeight:0,overflowY:{xs:'auto',md:'hidden'},scrollbarGutter:'stable'},...(Array.isArray(contentProps.sx)?contentProps.sx:[contentProps.sx])]}><Stack spacing={2} sx={{flex:'1 1 auto',minHeight:0,width:'100%','& > :not([data-list-detail])':{flexShrink:0}}}>
    {tools}{search&&<div data-record-search data-initial-focus-search>{search}</div>}
-   <ListDetailLayout fillHeight={!fitContent} {...layoutProps} list={list==null?null:<Box {...listProps}>{list}</Box>} detail={split?<Box {...detailProps} sx={[{display:'flex',flexDirection:'column',minHeight:0,height:{md:'100%'},'& > [data-dialog-detail]':{maxHeight:{md:'none'},flex:{md:'1 1 auto'},minHeight:0}},...(Array.isArray(detailProps.sx)?detailProps.sx:[detailProps.sx])]}>{frameDetail?<DialogDetailPanel title={detailTitle} actions={detailActions} footer={detailFooter}>{detail}</DialogDetailPanel>:detail}</Box>:null}/>
+   <ListDetailLayout fillHeight {...layoutProps} list={list==null?null:<Box {...listProps}>{list}</Box>} detail={split?<Box {...detailProps} sx={[{display:'flex',flexDirection:'column',minHeight:0,height:{md:'100%'},'& > [data-dialog-detail]':{maxHeight:{md:'none'},flex:{md:'1 1 auto'},minHeight:0}},...(Array.isArray(detailProps.sx)?detailProps.sx:[detailProps.sx])]}>{frameDetail?<DialogDetailPanel title={detailTitle} actions={detailActions} footer={detailFooter}>{detail}</DialogDetailPanel>:detail}</Box>:null}/>
   </Stack></DialogContent>
   {actions&&<DialogActions data-record-actions>{actions}</DialogActions>}
  </AppDialog>;

@@ -1,3 +1,4 @@
+import ResultViewport from '../../components/ResultViewport';
 import {formatNumericValue} from '../../utils/numericPresentation.mjs';
 import FinancialOrigin from '../../components/FinancialOrigin';
 import ShippingFinancialDraftRows from '../../components/ShippingFinancialDraftRows';
@@ -167,7 +168,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
     <div className="cc-totals cc-results-summary"><span>{text.results} <b>{loading || error ? '—' : visibleRows.length}</b> {text.items}</span><i /><span>{text.partners} <b>{loading || error ? '—' : partnerCount}</b> {text.companies}</span>
       <div className="cc-total-amount"><span>{text.total}</span>{loading || error || !totals.length ? <strong>—</strong> : totals.map(total=><strong key={total.currency}>{money(total.amount,total.currency)}</strong>)}</div>
     </div>
-      {loading ? <div className="cc-loading"><CircularProgress size={24} /></div> : error ? <Alert severity="error" action={<button className="cc-button" onClick={load}>{text.retry}</button>}>{error}</Alert> : <div className="cc-table-scroll is-dense">
+      <ResultViewport className="cc-table-scroll is-dense">{loading ? <div className="cc-loading"><CircularProgress size={24} /></div> : error ? <Alert severity="error" action={<button className="cc-button" onClick={load}>{text.retry}</button>}>{error}</Alert> : <>
         {['items','documents'].includes(view) ? <table data-table-kind="records" key={view}><thead><tr><FinancialRecordHeaders as="th" languageCode={languageCode} columns={[workflow.status,labels.date,docText.payee,docText.description,(ACCOUNTING_CODE_TEXT[languageCode]||ACCOUNTING_CODE_TEXT.en).code,labels.currency,docText.total,labels.creator,''].map((label,index)=>({label,numeric:index===6,className:index===6?'cc-number':undefined}))}/></tr></thead><RecordInteractionScope as="tbody"><ShippingFinancialDraftRows orgId={activeOrgId} kind="expenses" onCount={setShippingDraftCount} languageCode={languageCode} search={search} start={dateFrom?.format('YYYY-MM-DD')} end={dateTo?.format('YYYY-MM-DD')} currency={currency} partyId={partner} enabled={!industry}/>
           {(view==='items'?requests.map(group=>({key:group.key,row:group.row,items:group.items,currencyTotals:group.currencyTotals,document:documentsById.get(group.row.expenseRequestId)})):filteredDocuments.map(document=>({key:document.id,row:{...document,transactionDate:document.requestDate,expenseRequestId:document.id},items:document.items,currencyTotals:document.currencyTotals||expenseCurrencyTotals(document.items),document}))).map(({key,row,items,currencyTotals,document},index)=><RecordRow openPresentation="page" as="tr" key={key} recordKey={key} data-expense-row={row.id} data-expense-request={row.expenseRequestId} onOpen={()=>editRow(row)}><td><FinancialDocumentStatus kind="expense" status={document?.approval?.status||(row.expenseRequestId?'UNKNOWN':'NOT_REQUESTED')} bankReconciled={document?.bankReconciled} languageCode={languageCode}/></td>
             <td>{row.transactionDate}</td><td><RecordText   >{row.partner?.name||row.payeeEmployee?.name||'\u2014'}</RecordText></td>
@@ -176,7 +177,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
         </RecordInteractionScope></table> : <table data-table-kind="summary" key={view} className="cc-summary"><thead><tr><th>{view==='partner'?labels.partner:labels.industry}</th><th>{labels.currency}</th><th className="cc-number">{text.count}</th><th className="cc-number">{labels.amount}</th><th>{text.share}</th></tr></thead><tbody>
           {groups.map(group=><tr key={group.key}><td>{group.name}</td><td>{group.currency}</td><td className="cc-number">{formatNumericValue(group.count)}</td><td className="cc-number cc-amount">{money(group.amount,group.currency)}</td><td><div className="cc-share"><span><i style={{width:`${group.share}%`}} /></span>{formatNumericValue(group.share.toFixed(1))}%</div></td></tr>)}{!groups.length && <tr><td colSpan={5} className="cc-empty">{text.empty}</td></tr>}
         </tbody></table>}
-      </div>}
+      </>}</ResultViewport>
       <div className="cc-footer"><span>{text.results}: {loading || error ? '—' : view==='items'?requests.length+shippingDraftCount:view==='documents'?filteredDocuments.length+shippingDraftCount:groups.length} · {text.fullRange}</span></div>
     </section>
   </div></AppPageContainer>;

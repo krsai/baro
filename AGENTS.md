@@ -378,7 +378,7 @@
 
 - 회계 코드 검색은 왼쪽 업종 분류와 오른쪽 코드 목록을 사용하며 검색 결과는 페이지 구분 없이 표시한다. 한 코드의 복수 업종 연결과 과거 서비스 분류·미분류 fallback을 유지한다. 검색·분류 변경은 선택 확정이 아니며 실제 코드 ID와 Enter/더블클릭의 명시 선택을 유지한다.
 
-- 단순 검색 선택 창은 `LookupSearchDialog`와 `ListDetailDialog.fitContent`를 사용해 내용에 맞는 높이로 표시한다. 긴 목록은 창 안에서 스크롤하며 검색·선택·하단 작업을 유지한다. 목록/상세 분할 창의 기존 높이 정책은 유지한다. 회귀는 `node scripts/lookup-height-browser.test.mjs`다.
+- 검색 결과는 공통 `ResultViewport` 또는 records/lookup 역할의 `TableContainer` 안에서 스크롤한다. 검색 선택 창은 `LookupSearchDialog`·`ListDetailDialog`의 일정한 높이를 사용하고 빈 결과·로딩·검색 결과 개수로 창이나 페이지 작업 영역을 줄이거나 늘리지 않는다. 입력 문서·단순 확인창은 고유 레이아웃을 유지한다. 회귀는 `node scripts/lookup-height-browser.test.mjs`와 `node scripts/result-layout-browser.test.mjs`다.
 
 - 자재 마스터는 모든 봉제공장이 공통으로 사용하는 SYSTEM 기본 코드·품명·단위·필수/선택 속성 기준이다. 기존 TransactionCodeBase를 재사용하며 회사별 마스터를 중복 생성하거나 회사 override로 공용 목록을 바꾸지 않는다. 목록은 실제 품목이 없어도 표시하고 상세의 소속 자재 품목은 현재 회사만 조회한다. 자재 품목은 해당 기준의 필수 소유자·타입·색상을 입력한 회사별 실제 수량 관리 대상이며 비용신청·입출고·마스터 상세에서 MaterialItemDialog / MaterialVariantForm로 동일하게 직접 등록/재사용한다. 등록은 수불·비용·결재를 생성하지 않으며 기존 권한·회사/FK·revision·중복/동일 요청 재시도·감사를 유지한다. 새 필수 색상은 품목 등록에서 받으며 모든 색상 조합을 선생성하지 않는다. 과거 무색상 정의·InventoryStockItem·색상 분류·금융/수불 snapshot은 자동 병합·재작성하지 않는다. 기존 불완전 품목은 새 금융 선택에서 제외하되 과거 연결은 보존한다. `20261209010000_material_item_requirements`를 공통 실행기·preflight·읽기 전용 시작 검사에 등록한다. 상세 기준은 개발 참고 자료의 자재 구매 비용·지급 확인 절, 회귀는 material-master-reusable.test.mjs·material-master-reusable-browser.test.mjs다.
 

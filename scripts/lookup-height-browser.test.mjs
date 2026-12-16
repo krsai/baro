@@ -18,18 +18,18 @@ try{
  const dialog=page.getByRole('dialog');await dialog.waitFor();
  for(const lang of ['ko','en','vi']){
   await page.evaluate(l=>window.configure(6,l),lang);await page.waitForTimeout(100);
-  const compact=await dialog.evaluate(el=>{const r=el.getBoundingClientRect(),f=el.querySelector('[data-list-pagination]').getBoundingClientRect(),content=el.querySelector('.MuiDialogContent-root').getBoundingClientRect();return {height:r.height,gap:content.bottom-f.bottom};});
+  const compact=await dialog.evaluate(el=>{const r=el.getBoundingClientRect(),f=el.querySelector('[data-list-pagination]').getBoundingClientRect(),content=el.querySelector('.MuiDialogContent-root').getBoundingClientRect();return {height:r.height,footerTop:f.top,gap:content.bottom-f.bottom};});
   // The footer contains the explicit selection action. Measure unused content
   // space above that footer, rather than counting the footer as a blank gap.
-  assert.ok(compact.height<640,JSON.stringify(compact));assert.ok(compact.gap<40,JSON.stringify(compact));
-  await page.evaluate(l=>window.configure(45,l),lang);await page.waitForTimeout(100);assert.equal(await dialog.locator('tbody tr').count(),20);
+  assert.ok(Math.abs(compact.height-640)<2,JSON.stringify(compact));
+  await page.evaluate(l=>window.configure(45,l),lang);await page.waitForTimeout(100);assert.equal(await dialog.locator('tbody tr').count(),20);assert.ok(Math.abs((await dialog.locator('[data-list-pagination]').boundingBox()).y-compact.footerTop)<2);
   const table=dialog.locator('.MuiTableContainer-root');assert.ok(await table.evaluate(el=>el.scrollHeight>el.clientHeight));
   await dialog.locator('[data-list-pagination] button').last().click();assert.equal(await dialog.locator('tbody tr').first().locator('td').first().innerText(),'20');
-  await dialog.getByRole('textbox').fill('missing');assert.equal(await dialog.locator('tbody tr').count(),1);assert.ok(await dialog.evaluate(el=>el.getBoundingClientRect().height<450));
+  await dialog.getByRole('textbox').fill('missing');assert.equal(await dialog.locator('tbody tr').count(),1);assert.ok(Math.abs((await dialog.evaluate(el=>el.getBoundingClientRect().height))-compact.height)<2);assert.ok(Math.abs((await dialog.locator('[data-list-pagination]').boundingBox()).y-compact.footerTop)<2);
   await page.evaluate(l=>window.configure(45,l),lang);await page.setViewportSize({width:390,height:600});await page.waitForTimeout(100);
   assert.ok(await dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&el.scrollWidth<=el.clientWidth+1;}));
   await dialog.locator('[data-list-pagination] button').last().scrollIntoViewIfNeeded();assert.ok(await dialog.locator('[data-list-pagination] button').last().isVisible());
   await page.setViewportSize({width:1280,height:900});
  }
- console.log('Lookup content height: six rows, empty search, long list scrolling, pagination and ko/en/vi mobile passed.');
+ console.log('Stable lookup frame: short/empty/long results, scrolling, pagination and ko/en/vi mobile passed.');
 }finally{await browser?.close();server.kill();unlinkSync(fixture);if(existsSync(source))unlinkSync(source);}
