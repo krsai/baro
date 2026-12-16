@@ -17,7 +17,7 @@ export default function AppNotice({severity='success',children,action,onClose,ev
   let shown=false;
   const sync=()=>{
    const visible=noticeIsVisible(anchor.current);
-   if(visible&&!shown&&message){shown=true;showNotification(latest.current.children,severity,{source:id,dedupeKey:!latest.current.action&&!latest.current.onClose?severity+':'+message:undefined,action:latest.current.action,interactive:hasInteractive(latest.current.children),onClose:()=>latest.current.onClose?.()});}
+   if(visible&&!shown&&message){shown=true;showNotification(latest.current.children,severity,{source:id,dedupeKey:!latest.current.action&&!latest.current.onClose?severity+':'+message:undefined,action:latest.current.action,container:()=>anchor.current?.closest('.MuiDialog-paper,.MuiPopover-paper,.MuiDrawer-paper')||document.body,interactive:hasInteractive(latest.current.children),onClose:()=>latest.current.onClose?.()});}
    else if(!visible&&shown){shown=false;removeNotification?.(id);}
   };
   sync();const unsubscribe=subscribeNoticeVisibility(sync);

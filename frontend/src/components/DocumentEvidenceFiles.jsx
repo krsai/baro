@@ -49,7 +49,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
  const choose=event=>{
   const files=Array.from(event.target.files||[]);event.target.value='';
   if(!files.length||disabled||busy||splitBusy||pending||fileSelectionScope.current!==live.current)return;
-  if(files.some(file=>!/\.(pdf|jpe?g|png|webp)$/i.test(file.name)||!file.size||file.size>5*1024*1024)){setError(a.invalid);return;}
+  if(files.some(file=>!/\.(pdf|jpe?g|png|webp|xlsx|xls)$/i.test(file.name)||!file.size||file.size>5*1024*1024)){setError(a.invalid);return;}
   if(deferUpload){if(values.current.length+files.length>50){setError(a.tooMany);return;}setError('');onChange([...values.current,...files.map(file=>stageEvidenceFile(file))]);return;}
   upload({file:files[0],clientKey:crypto.randomUUID()});
  };
@@ -89,7 +89,7 @@ export default function DocumentEvidenceFiles({value=[],previous=[],onChange,dis
   </Stack>;})}
  </Stack>;
  const actions=<Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"><Typography fontWeight={600} sx={{display:onChange||expensePopover?'none':undefined,flex:renderHeader?'0 0 auto':1}}>{title||t.title}{!renderHeader&&managementNumber?' · '+managementNumber:''}</Typography>{reviewAction}{expensePopover&&!onChange&&<EvidenceInputAction scope={scope} languageCode={languageCode} reviewDialog={Boolean(reviewContent)} content={reviewContent||expenseList} registered={registered||value.length>0} buttonLabel={reviewContent?title||t.title:`${title||t.title} (${value.length})`}/>}{onChange&&<>
-   {orgId&&purpose&&<><input ref={input} type="file" multiple={deferUpload} accept=".pdf,.jpg,.jpeg,.png,.webp" hidden onChange={choose}/><EvidenceInputAction closeDisabled={splitBusy||Boolean(pending)} content={expensePopover?expenseList:undefined} buttonLabel={expensePopover&&displayedFiles.length?`${t.title} (${displayedFiles.length})`:undefined} scope={scope} languageCode={languageCode} registered={registered||(expensePopover?displayedFiles.length:value.length)>0} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={purpose==='BANK_LEDGER'?onOpenAppEvidence:undefined} onFile={directInput?()=>{fileSelectionScope.current=live.current;input.current.click();}:undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
+   {orgId&&purpose&&<><input ref={input} type="file" multiple={deferUpload} accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls" hidden onChange={choose}/><EvidenceInputAction closeDisabled={splitBusy||Boolean(pending)} content={expensePopover?expenseList:undefined} buttonLabel={expensePopover&&displayedFiles.length?`${t.title} (${displayedFiles.length})`:undefined} scope={scope} languageCode={languageCode} registered={registered||(expensePopover?displayedFiles.length:value.length)>0} disabled={disabled||busy||splitBusy||Boolean(pending)||value.length>=50} onApp={purpose==='BANK_LEDGER'?onOpenAppEvidence:undefined} onFile={directInput?()=>{fileSelectionScope.current=live.current;input.current.click();}:undefined} fileDisabled={!storage?.configured} fileStatus={!storage?a.loading:storage.failed?a.failed:storage.configured?undefined:a.notConfigured}/>
     {!expensePopover&&storage?.failed&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>{a.retry}</Button>}>{a.failed}</AppNotice>}</>}
   </>}</Stack>;
  const evidenceContent=<Stack spacing={1.5} sx={{p:2,borderBottom:1,borderColor:'divider'}} data-document-evidence>

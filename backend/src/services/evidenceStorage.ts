@@ -52,25 +52,25 @@ export function evidenceStorageForRoot(config:NonNullable<ReturnType<typeof evid
 export function evidenceUploadInput(input:any){
  if(!uuid.test(input?.clientKey||'')||typeof input.fileName!=='string'||!input.fileName.trim()||input.fileName.length>180||/[\\/\u0000-\u001f\u007f]/.test(input.fileName)||['.','..'].includes(input.fileName)||attachmentPath(input.clientKey,input.fileName).length>500)fail('EVIDENCE_FILE_INVALID');
  const name=input.fileName,extension=name.split('.').pop()?.toLowerCase();
- const types:Record<string,string>={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
+ const types:Record<string,string>={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
  if(!extension||!types[extension])fail('EVIDENCE_FILE_TYPE');
  const raw=input.contentBase64;
  if(typeof raw!=='string'||!raw.length||raw.length>Math.ceil(EVIDENCE_MAX_BYTES/3)*4||raw.length%4||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))fail('EVIDENCE_FILE_SIZE');
  const bytes=Buffer.from(raw,'base64');if(!bytes.length||bytes.length>EVIDENCE_MAX_BYTES||bytes.toString('base64')!==raw)fail('EVIDENCE_FILE_SIZE');
- const matches=extension==='pdf'?bytes.subarray(0,5).toString()==='%PDF-':extension==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):extension==='webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+ const matches=extension==='xls'?bytes.subarray(0,8).equals(Buffer.from([208,207,17,224,161,177,26,225])):extension==='xlsx'?bytes.subarray(0,4).equals(Buffer.from([80,75,3,4]))&&bytes.includes(Buffer.from('[Content_Types].xml'))&&bytes.includes(Buffer.from('xl/workbook.xml')):extension==='pdf'?bytes.subarray(0,5).toString()==='%PDF-':extension==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):extension==='webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
  if(!matches)fail('EVIDENCE_FILE_TYPE');
  return {id:input.clientKey.toLowerCase(),fileName:name,extension,contentType:types[extension],byteSize:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),bytes};
 }
 export function attachmentEvidence(row:any){return {path:attachmentPath(row.id,row.originalFileName),reference:''};}
 export function evidenceHistoryKey(row:any){
- const match=/^(\d{4}\/\d{2})\/(?:\.history\/)?[A-Za-z0-9_-]+\.(pdf|png|jpe?g|webp)$/.exec(row.storageKey);
+ const match=/^(\d{4}\/\d{2})\/(?:\.history\/)?[A-Za-z0-9_-]+\.(pdf|png|jpe?g|webp|xlsx|xls)$/.exec(row.storageKey);
  if(!match||!uuid.test(row.id))return fail('EVIDENCE_FILE_INVALID');
  return `${match[1]}/.history/${row.id}.${match[2]}`;
 }
 export async function readOptionalStoredEvidence(row:any,store:any):Promise<Buffer|null>{
  // Named legacy files may have moved out of the active folder. Never return
  // the replacement bytes now occupying the same human-readable filename.
- const named=/^\d{4}\/\d{2}\/[A-Za-z0-9_-]+\.(pdf|png|jpe?g|webp)$/.test(row.storageKey);
+ const named=/^\d{4}\/\d{2}\/[A-Za-z0-9_-]+\.(pdf|png|jpe?g|webp|xlsx|xls)$/.test(row.storageKey);
  const archived=named&&store.readOptional?await store.readOptional(evidenceHistoryKey(row)):null;
  const bytes=archived??(store.readOptional?await store.readOptional(row.storageKey):await store.read(row.storageKey));
  if(bytes===null)return null;
@@ -90,7 +90,7 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
   headers['CF-Access-Client-Secret']=config.cloudflareAccess.clientSecret;
  }
  const request=async(key:string,method:string,bytes?:Buffer)=>{
-  if(!/^\d{4}\/\d{2}\/(?:\.history\/)?[A-Za-z0-9_-]{1,220}\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
+  if(!/^\d{4}\/\d{2}\/(?:\.history\/)?[A-Za-z0-9_-]{1,220}\.(pdf|png|jpe?g|webp|xlsx|xls)$/.test(key))fail('EVIDENCE_FILE_INVALID');
   try{return await fetcher(new URL(key,config.baseUrl),{method,headers:{...headers,...(method==='PUT'?{'If-None-Match':'*','Content-Type':'application/octet-stream'}:{})},body:bytes as any,redirect:'error',signal:AbortSignal.timeout(25000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
  };
  const readOptional=async(key:string)=>{
@@ -108,7 +108,7 @@ export function webdavEvidenceStore(config:NonNullable<ReturnType<typeof evidenc
   const response=await request(key,'DELETE');if(!response.ok&&response.status!==404)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);
   if(await readOptional(key)!==null)fail('EVIDENCE_STORAGE_MISMATCH',409);
  },async write(key:string,bytes:Buffer){
-  if(!/^\d{4}\/\d{2}\/(?:\.history\/)?[A-Za-z0-9_-]{1,220}\.(pdf|png|jpe?g|webp)$/.test(key))fail('EVIDENCE_FILE_INVALID');
+  if(!/^\d{4}\/\d{2}\/(?:\.history\/)?[A-Za-z0-9_-]{1,220}\.(pdf|png|jpe?g|webp|xlsx|xls)$/.test(key))fail('EVIDENCE_FILE_INVALID');
   if(config.sharedBaseUrl){
    let r:Response;try{r=await fetcher(config.baseUrl,{method:'MKCOL',headers:{...headers},redirect:'error',signal:AbortSignal.timeout(10000)});}catch{return fail('EVIDENCE_STORAGE_UNAVAILABLE',503);}
    if(!r.ok&&r.status!==405)fail('EVIDENCE_STORAGE_UNAVAILABLE',503);

@@ -14,6 +14,19 @@ const {normalizeDocumentEvidence,evidenceDisplayFilename}=require('../backend/di
 const {validEvidencePath}=require('../backend/dist/utils/evidencePath');
 const bytes=Buffer.from('%PDF-1.7\nTest Evidence\n%%EOF');
 const input=(extra={})=>({clientKey:randomUUID(),fileName:'11월 운송비 영수증.pdf',contentBase64:bytes.toString('base64'),...extra});
+test('Excel evidence uses matching signatures and supports NAS history paths',async()=>{
+ const {evidenceHistoryKey}=require('../backend/dist/services/evidenceStorage');
+ const samples=[['xls',Buffer.from([208,207,17,224,161,177,26,225]),'application/vnd.ms-excel'],['xlsx',Buffer.concat([Buffer.from([80,75,3,4]),Buffer.from('[Content_Types].xml xl/workbook.xml')]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']];
+ for(const [extension,content,contentType] of samples){
+  const file=evidenceUploadInput(input({fileName:'Evidence.'+extension.toUpperCase(),contentBase64:content.toString('base64')}));
+  assert.equal(file.contentType,contentType);
+  assert.equal(evidenceHistoryKey({id:file.id,storageKey:'2026/12/ENTRY-1.'+extension}),'2026/12/.history/'+file.id+'.'+extension);
+  assert.throws(()=>evidenceUploadInput(input({fileName:'wrong.'+extension})),/EVIDENCE_FILE_TYPE/);
+  const calls=[],store=webdavEvidenceStore(evidenceStorageConfig(1,envFor(1)),async(url,options)=>{calls.push(options.method);return options.method==='GET'?new Response(content,{status:200}):new Response(null,{status:201});});
+  await store.write('2026/12/'+file.id+'.'+extension,content);assert.ok(calls.includes('PUT'));
+ }
+ assert.throws(()=>evidenceUploadInput(input({fileName:'archive.xlsx',contentBase64:Buffer.from('PK\x03\x04ordinary zip').toString('base64')})),/EVIDENCE_FILE_TYPE/);
+});
 const envFor=org=>({EVIDENCE_NAS_COMPANIES_JSON:JSON.stringify({[org]:{baseUrl:'https://nas.example.test/DEX_EVIDENCE/',username:'dex_app',password:'test-only'}})});
 const sharedEnv={EVIDENCE_NAS_SHARED_JSON:JSON.stringify({baseUrl:'https://nas.example.test/lineos/',username:'lineos_app',password:'test-only',cloudflareAccess:{clientId:'test-client.access',clientSecret:'test-secret'}})};
 
