@@ -23,6 +23,7 @@ window.cases={
  bank:{row:alert('bank'),source:base,expected:[0]},
  expense:{row:alert('cost-b','/outsourcing-record/edit/request/2','EXPENSE'),source:{document:{id:2,requestDate:'2026-11-26',currencyTotals:[]},costs:[{id:'cost-a',transactionCode:code,currency:'USD',quantity:'1',unitPrice:'40',subtotal:'40',vatAmount:'0',amount:'40'},{id:'cost-b',transactionCode:code,currency:'USD',quantity:'1',unitPrice:'60',subtotal:'60',vatAmount:'0',amount:'60'}]},expected:[1]}
 };
+window.cases.expenseGroup={...window.cases.expense,row:{...window.cases.expense.row,findings:[{sourceId:'cost-a'},{sourceId:'cost-b'}]},expected:[0,1]};
 window.reads=[];window.pick=name=>{};
 function Demo(){const [name,setName]=React.useState('expanded');window.pick=name=>setName(name);window.fixture=window.cases[name];return <ThemeProvider theme={createAppTheme(query.get('theme'))}><CssBaseline/><Box sx={{p:2}}><Source key={name} row={window.fixture.row} orgId={2} languageCode={query.get('lang')}/></Box></ThemeProvider>;}createRoot(document.getElementById('root')).render(<Demo/>);`},bundle:true,write:false,format:'esm',define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'fixture-api',setup(builder){
  builder.onResolve({filter:/\/context\/AppContext$/},()=>({path:'context',namespace:'fixture-context'}));
@@ -38,9 +39,9 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?'+new URLSearchParams({lang,theme}));
   const before=await page.evaluate(()=>JSON.stringify(window.cases));
-  for(const name of ['expanded','repeated','collapsed','document','fee','settlement','missing','bank','expense']){
+  for(const name of (process.argv.includes('--expense-only')?['expense','expenseGroup']:['expanded','repeated','collapsed','document','fee','settlement','missing','bank','expense','expenseGroup'])){
    await page.evaluate(name=>window.pick(name),name);
-   await page.waitForFunction(name=>window.fixture===window.cases[name]&&document.querySelector(name==='expense'?'[data-approval-expense-source]':'[data-approval-ledger-source]'),name);
+   await page.waitForFunction(name=>window.fixture===window.cases[name]&&document.querySelector(name.startsWith('expense')?'[data-approval-expense-source]':'[data-approval-ledger-source]'),name);
    const actual=await page.locator('[data-ledger-entry-row],[data-expense-source-line]').evaluateAll(rows=>rows.flatMap((row,index)=>row.dataset.reviewHighlight?[index]:[]));
    const expected=await page.evaluate(name=>window.cases[name].expected,name);assert.deepEqual(actual,expected,JSON.stringify({lang,theme,width,name}));
    if(name==='expanded'){
@@ -56,5 +57,5 @@ try{
   }
   assert.equal(await page.evaluate(()=>JSON.stringify(window.cases)),before,'review does not rewrite source or allocations');assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS exact review highlighting: expanded/single expense allocations, same-code rows, document entries, fee redirects, settlement lines, missing IDs and expense originals; ko/en/vi, both themes, desktop/touch.');
+ console.log(process.argv.includes('--expense-only')?'PASS expense single/group highlights: all target rows; ko/en/vi, both themes, desktop/touch.':'PASS exact review highlighting: expanded/single expense allocations, same-code rows, document entries, fee redirects, settlement lines, missing IDs and expense originals; ko/en/vi, both themes, desktop/touch.');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

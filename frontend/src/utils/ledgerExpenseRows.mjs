@@ -6,6 +6,7 @@ export function ledgerExpenseRows(rows){
 // Alert identities are report allocation IDs, not accounting codes. A single
 // expense allocation stays collapsed, but must retain the same review identity.
 export function ledgerRowNeedsReview(row,item,reviewItemId,fees=[]){
+ if(Array.isArray(reviewItemId))return reviewItemId.some(id=>ledgerRowNeedsReview(row,item,id,fees));
  if(reviewItemId==null||reviewItemId==='')return false;
  const target=String(reviewItemId),same=id=>id!=null&&String(id)===target;
  const allocation=item||(row.expenseItems?.length===1?row.expenseItems[0]:null);
