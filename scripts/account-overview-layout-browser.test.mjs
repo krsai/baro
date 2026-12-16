@@ -92,8 +92,9 @@ try{
    await list.hover();await page.waitForTimeout(750);assert.ok(await list.isVisible());
    await list.evaluate(el=>{el.scrollTop=el.scrollHeight;});await list.hover();await page.waitForTimeout(100);assert.ok(await list.evaluate(el=>el.scrollTop)>0);
    assert.ok(Math.abs((await charts.boundingBox()).height-before.height)<2);
-   await list.evaluate(el=>{el.scrollTop=0;});await list.getByRole('button').first().click();const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('button',{name:t.close,exact:true}).click();
+   await list.evaluate(el=>{el.scrollTop=0;});await list.getByRole('button').first().click();const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('button',{name:t.close,exact:true}).click();await dialog.waitFor({state:'hidden'});await page.keyboard.press('Escape');
   }
+  await page.getByRole('button',{name:t.capture,exact:true}).focus();await page.mouse.move(0,0);await page.waitForTimeout(750);
   await charts.locator('[data-cashflow-chart="in"]').hover();
   const financeName={ko:'재무 · 금융기관',en:'Finance · Financial Institution',vi:'Tài chính · Tổ chức tài chính'}[lang];
   await charts.locator('[data-cashflow-list="IN"]').getByRole('button',{name:financeName,exact:true}).click();

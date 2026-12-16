@@ -1,70 +1,45 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {existsSync,writeFileSync,unlinkSync,readFileSync} from 'node:fs';
-import {transformSync} from '../frontend/node_modules/esbuild/lib/main.js';
+import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 import {materialItemText} from '../frontend/src/constants/materialItems.js';
-import {EXPENSE_TEXT} from '../frontend/src/constants/expenseTypes.js';
 const file='frontend/material-items-acceptance.html',port=43542;assert.ok(!existsSync(file));
-writeFileSync(file,`<html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
-import{MemoryRouter}from'react-router-dom';import React from 'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline,Table,TableBody,Button}from'@mui/material';import theme from'/src/theme';import Master from'/src/components/MaterialMasterList';import Line from'/src/components/ExpenseRequestLine';import Grid from'/src/components/LedgerEntryGrid';import{newExpenseLine}from'/src/utils/expenseRequest.mjs';import{EXPENSE_REQUEST_TEXT}from'/src/constants/expenseRequest';
-const lang=new URLSearchParams(location.search).get('lang'),base={id:1,code:'TST',nameEn:'TEST BOX',nameKo:'테스트 박스',nameVi:'Hộp thử',entryMode:'GENERAL',orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN',attributeInputs:{},requiredFields:['length','width'],materialRevision:1,materialSettings:{enabled:true,stockFields:['unit','dimensions'],colorInput:'HIDDEN',unitInput:'REQUIRED'},industryLinks:[{industry:{id:5,isActive:true,materialManagement:true,materialManagementRevision:1}}]},code={id:7,baseId:1,code:'TSTE',vatEnabled:false,isActive:true,base};window.testCode=code;
-function App(){const[view,setView]=React.useState('MASTER'),[open,setOpen]=React.useState(false),[line,setLine]=React.useState({...newExpenseLine(),transactionCodeId:7,currency:'USD',quantity:'1',unitPrice:'10',details:{evidenceFile:'proof.pdf'}}),[rows,setRows]=React.useState([{clientKey:'bank',entryKind:'BANK',accountId:'a',accountingCodeId:7,transactionDate:'2026-11-19',direction:'OUT',amount:'10',purpose:'Purchase',evidenceType:'FILE',evidenceNumber:'proof.pdf',counterparty:{kind:'PARTNER',id:11,name:'Vendor'},expenseItems:[]}]);window.expenseLine=line;window.ledgerRows=rows;const change=React.useCallback((key,patch)=>setLine(old=>({...old,...patch})),[]),status=React.useCallback((key,valid)=>{window.expenseValid=valid;},[]);return <ThemeProvider theme={theme}><CssBaseline/>{['MASTER','EXPENSE','LEDGER'].map(name=><Button key={name} onClick={()=>setView(name)}>{name}</Button>)}{view==='MASTER'?<><Button onClick={()=>setOpen(true)}>ADD</Button><Master open={open} onClose={()=>setOpen(false)}/></>:view==='EXPENSE'?<Table><TableBody><Line line={line} index={0} codes={[code]} orders={[]} units={[{id:1,code:'EA',nameEn:'Each',isActive:true}]} settings={{defaultVatRate:'0'}} orgId={1} languageCode={lang} labels={EXPENSE_REQUEST_TEXT[lang]} onChange={change} onStatus={status} onRemove={()=>{}}/></TableBody></Table>:<Grid rows={rows} accounts={[{id:'a',currencyCode:'USD',bankName:'Bank',accountNumber:'001',openingDate:'2026-01-01'}]} codes={[code]} parties={[]} languageCode={lang} orgId={1} locked={false} expanded={{}} setExpanded={()=>{}} edit={(key,patch)=>setRows(old=>old.map(row=>row.clientKey===key?{...row,...patch}:row))} resetEvidence={()=>{}} selectDocument={()=>{}} addChild={()=>{}} mutate={setRows}/>}</ThemeProvider>;}createRoot(document.getElementById('root')).render(<MemoryRouter><App/></MemoryRouter>);
-</script></html>`);
-writeFileSync(file,readFileSync(file,'utf8').replace(/<script type="module">([\s\S]*?)<\/script>/,(_,source)=>'<script type="module">'+transformSync(source,{loader:'jsx',format:'esm'}).code+'</script>'));
+writeFileSync(file,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
+import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline,Button}from'@mui/material';import theme from'/src/theme';import Master from'/src/components/MaterialMasterList';import Picker from'/src/components/MaterialItemPicker';
+function App(){const[view,setView]=React.useState('MASTER'),[selected,setSelected]=React.useState(null),lang=new URLSearchParams(location.search).get('lang');return <ThemeProvider theme={theme}><CssBaseline/>{['MASTER','EXPENSE','LEDGER'].map(name=><Button key={name} onClick={()=>{setSelected(null);setView(name)}}>{name}</Button>)}{view==='MASTER'?<Master/>:<Picker key={view} orgId={1} baseId={1} context={view} selectVariants autoOpen languageCode={lang} value={selected?.id} snapshot={selected?.data} onChange={row=>{window.selectedMaterial=row;setSelected(row)}}/>}<output>{selected?.variantId||''}</output></ThemeProvider>;}createRoot(document.getElementById('root')).render(<MemoryRouter><App/></MemoryRouter>);
+</script>`);
+// Inline JSX is transformed before the fixture is served.
+const {transformSync}=await import('../frontend/node_modules/esbuild/lib/main.js');
+const {readFileSync}=await import('node:fs');writeFileSync(file,readFileSync(file,'utf8').replace(/<script type="module">([\s\S]*?)<\/script>/,(_,source)=>'<script type="module">'+transformSync(source,{loader:'jsx',format:'esm'}).code+'</script>'));
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:'+port+'/material-items-acceptance.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
-  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[],items=[],unit={id:1,code:'EA',nameEn:'Each',nameKo:'개',nameVi:'Cái',isActive:true,sortOrder:0},t=materialItemText[lang],d=EXPENSE_TEXT[lang];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:'+JSON.stringify(lang)+'});'}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const showNotification=message=>{let node=document.querySelector('[role=alert]');if(!node){node=document.createElement('div');node.setAttribute('role','alert');document.body.appendChild(node);}node.textContent=message;};export const useAppActions=()=>({markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},showNotification,removeNotification:()=>document.querySelector('[role=alert]')?.remove()});`}));
+  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[],t=materialItemText[lang];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
+  const mock=(pattern,body)=>page.route(pattern,r=>r.fulfill({contentType:'application/javascript',body}));
+  await mock('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');
+  await mock('**/src/context/LanguageContext.jsx*',`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:${JSON.stringify(lang)}});`);
+  await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop});');
+  const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,code:'EA',...names('Each'),isActive:true,categories:['QUANTITY']},owner={id:11,code:'OWNER',name:'Owner'};
+  const base={id:1,code:'TST',...names('TEST BOX'),materialSettings:{enabled:true,unitCategories:['QUANTITY'],masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}}},code={baseId:1,base},master={id:'material-1',baseId:1,unitId:1,data:{...names('TEST BOX'),unit,baseSnapshot:base}};
+  const variant={id:'variant-1',masterId:master.id,baseId:1,unit,revision:1,used:false,attributes:{owner,type:null,color:null,dimensions:{}}};
+  const selected={...master,variantId:variant.id,data:{...master.data,variantId:variant.id,variantRevision:1,itemOwnerOrgId:owner.id,itemOwnerSnapshot:owner,itemAttributeSnapshot:{type:null},details:{}}};
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
-  await page.route('**/material-items**',async r=>{
-   const req=r.request(),url=new URL(req.url());if(url.pathname.endsWith('material-items-acceptance.html'))return r.continue();assert.equal(url.searchParams.get('orgId'),'1');
-   if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
-   if(req.method()==='POST'){
-    const body=req.postDataJSON();writes.push(body);if(writes.length===1)return r.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
-    const source=(await page.evaluate(()=>window.testCode)).base;assert.equal(body.nameEn,undefined);const item={id:'material-1',orgId:1,baseId:1,industryId:5,unitId:1,data:{nameEn:source.nameEn,nameKo:source.nameKo,nameVi:source.nameVi,unit,details:body.details,inputSettings:{requiredFields:['length','width']}}};items.push(item);return r.fulfill({headers,status:201,json:item});
-   }
-   if(url.pathname.endsWith('/variants'))return r.fulfill({headers,json:[]});
-   if(url.pathname.endsWith('/catalogue'))return r.fulfill({headers,json:{codes:[await page.evaluate(()=>{
-    const code=window.testCode;
-    return {...code,base:{...code.base,materialUnitId:1,materialSettings:{...code.base.materialSettings,colorInput:'REQUIRED'}}};
-   }),{id:8,baseId:2,base:{id:2,code:'NEW',nameEn:'New product'}}],units:[unit]}});
-   return r.fulfill({headers,json:items});
+  await page.route(/\/(material-items|code-item-options|text-acronyms)(\/|\?|$)/,r=>{
+   const req=r.request(),url=new URL(req.url()),path=url.pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});assert.ok(['GET','HEAD'].includes(req.method()),'browsing and selecting must not mutate material records');
+   if(path==='/text-acronyms')return r.fulfill({headers,json:{revision:0,entries:[]}});assert.equal(url.searchParams.get('orgId'),'1');
+   let result;if(path==='/material-items/catalogue')result={codes:[code],units:[unit]};else if(path==='/material-items/variants')result=[variant];else if(path==='/material-items/options')result=[selected];else if(path==='/material-items/variant-options')result={master,masters:[master],fields:{type:'HIDDEN',color:'HIDDEN'},colors:[]};else if(path==='/material-items/registration-preview')result={complete:true,policy:{revision:0},stages:[]};else if(path==='/code-item-options')result={owners:[owner],types:[],colors:[]};else {writes.push(path);throw Error('Unexpected material request '+path)}return r.fulfill({headers,json:result});
   });
-  await page.goto('http://127.0.0.1:'+port+'/material-items-acceptance.html?lang='+lang);await page.getByRole('button',{name:new RegExp(t.viewItems+' .*TST')}).waitFor().catch(async e=>{throw Error(errors.join(' | ')||await page.locator('body').innerText()||e.message)});await page.getByRole('button',{name:'ADD',exact:true}).click();
-  const dialog=page.getByRole('dialog'),code=dialog.getByRole('textbox',{name:t.productSearch,exact:false});await code.fill('TST');await code.press('Enter');
-  const names={ko:['이름 (영어 · 대표)','이름 (한국어)','이름 (베트남어)'],en:['Name (English · primary)','Name (Korean)','Name (Vietnamese)'],vi:['Tên (tiếng Anh · chính)','Tên (tiếng Hàn)','Tên (tiếng Việt)']}[lang];
-  for(const [i,value] of ['TEST BOX','테스트 박스','Hộp thử'].entries())await dialog.getByLabel(names[i],{exact:true}).evaluate((input,expected)=>{if(!input.readOnly||input.value!==expected)throw Error('Expected read-only SYSTEM name');},value);
-  const unitField=dialog.getByRole('textbox',{name:t.unit,exact:false});assert.ok(await unitField.evaluate(input=>input.readOnly));assert.ok(await unitField.inputValue());
-  assert.equal(await dialog.getByRole('textbox',{name:t.color,exact:false}).count(),0);
-  for(const key of ['length','width','height'])assert.equal(await dialog.getByRole('textbox',{name:d[key],exact:false}).count(),0);
-  await dialog.getByRole('button',{name:t.save,exact:true}).click();
-  await page.getByRole('alert').filter({hasText:t.failed}).waitFor();
-  assert.ok(await unitField.inputValue());
-  assert.equal(writes[0].sharedMaster,true);
-  assert.equal(writes[0].unitId,1);
-  assert.deepEqual(writes[0].details,{});
-  await dialog.getByRole('button',{name:t.save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.deepEqual(writes[0],writes[1],'retry retains the exact identity and draft');await page.getByRole('cell',{name:'TEST BOX',exact:true}).or(page.getByRole('cell',{name:'테스트 박스',exact:true})).or(page.getByRole('cell',{name:'Hộp thử',exact:true})).waitFor();
-  await page.getByRole('button',{name:'ADD',exact:true}).click();
-  await dialog.getByRole('button',{name:new RegExp(t.productSearch)}).click();
-  const productLookup=page.getByRole('dialog').last();
-  await productLookup.getByRole('cell',{name:'NEW',exact:true}).waitFor();
-  assert.equal(await productLookup.getByRole('cell',{name:'TST',exact:true}).count(),0);
-  await page.keyboard.press('Escape');
-  await dialog.getByRole('button',{name:t.cancel,exact:true}).click();
-  for(const view of ['EXPENSE','LEDGER']){
-   await page.getByRole('button',{name:view,exact:true}).click();await page.locator('button[title="proof.pdf"]').click();
-   const evidence=page.getByRole('dialog'),picker=evidence.getByRole('textbox',{name:t.title,exact:false});await picker.fill('TEST BOX');await picker.press('Enter');
-   if(view==='EXPENSE'){await page.waitForFunction(()=>window.expenseLine.materialItemId==='material-1'&&window.expenseValid);assert.equal(await page.evaluate(()=>window.expenseLine.details.height),undefined);}
-   else {await page.waitForFunction(()=>window.ledgerRows[0].materialItemId==='material-1');assert.equal(await page.locator('[data-ledger-entry-row]').count(),1,'no auxiliary material row');}
-   for(const key of ['length','width','height'])assert.equal(await evidence.getByRole('textbox',{name:d[key],exact:false}).count(),0,'specifications come from the selected master');
-   await page.keyboard.press('Escape');await evidence.waitFor({state:'hidden'});
+  await page.goto('http://127.0.0.1:'+port+'/material-items-acceptance.html?lang='+lang);
+  await page.getByRole('cell',{name:'TST',exact:true}).dblclick();let dialog=page.getByRole('dialog');await dialog.getByRole('cell',{name:'Owner',exact:true}).waitFor();
+  assert.equal(await page.locator('[data-material-item-form]').count(),0);await dialog.getByRole('cell',{name:'Owner',exact:true}).click();assert.equal(await page.locator('[data-material-item-form]').count(),0,'row preview never starts registration');await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:t.add,exact:true}).click();await page.locator('[data-material-item-form]').waitFor();assert.equal(await page.getByRole('dialog').count(),1,'registration uses the common item dialog');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  for(const context of ['EXPENSE','LEDGER']){
+   await page.getByRole('button',{name:context,exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByRole('cell',{name:'Owner',exact:true}).waitFor();assert.equal(await page.locator('output').textContent(),'');
+   await dialog.getByRole('cell',{name:'Owner',exact:true}).click();assert.equal(await page.locator('output').textContent(),'','preview never applies the item');
+   await dialog.getByRole('row').filter({has:page.getByRole('cell',{name:'Owner',exact:true})}).getByRole('button',{name:t.select,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(await page.locator('output').textContent(),'variant-1');assert.equal((await page.evaluate(()=>window.selectedMaterial)).data.unit.id,1);
   }
-  assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.close();console.log('PASS material master registration/retry and expense/bank selection',lang,width);
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();console.log('PASS material catalogue, common registration dialog and explicit expense/ledger selection',lang,width);
  }
-}finally{await browser?.close();server.kill();unlinkSync(file);}
+}finally{await browser?.close();server.kill();if(existsSync(file))unlinkSync(file);}

@@ -26,7 +26,7 @@ try{
   const save=page.getByRole('button',{name:a.save,exact:true});assert.equal(await save.isDisabled(),true);
   await page.getByRole('button',{name:b.addMiddle,exact:true}).click();await page.locator('[data-inventory-stage="1"]').waitFor();await save.click();
   await page.waitForResponse(r=>r.url().includes('/approval-action-settings?')&&r.status()===200);assert.equal(writes.length,1);assert.equal(writes[0].changes.length,1);assert.equal(writes[0].changes[0].menu,'MATERIAL');assert.equal(writes[0].changes[0].settings.stages.at(-1).role,'ADMIN');
-  await page.locator('[data-inventory-stage="1"]').getByRole('button',{name:b.remove,exact:true}).click();assert.equal(await save.isDisabled(),true,'a non-admin final stage cannot be saved');assert.deepEqual(errors,[]);await page.close();
+  await page.locator('[data-inventory-stage="1"]').getByRole('button',{name:b.remove,exact:true}).click();assert.equal(await save.isDisabled(),false,'the configured final role is saved without an injected administrator');const configuredRole=writes[0].changes[0].settings.stages[0].role;await Promise.all([page.waitForResponse(r=>r.url().includes('/approval-action-settings/batch?')&&r.status()===200),save.click()]);assert.equal(writes.length,2);assert.equal(writes[1].changes[0].settings.stages.length,1);assert.equal(writes[1].changes[0].settings.stages[0].role,configuredRole);assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS central material approval settings/save/final-admin validation ko/en/vi desktop/mobile');
+ console.log('PASS central material approval settings/save/configured-final-role validation ko/en/vi desktop/mobile');
 }finally{await browser?.close();server.kill();if(existsSync(file))unlinkSync(file);}

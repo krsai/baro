@@ -208,7 +208,7 @@
     "check:ui-notices": "node scripts/check-ui-notices.mjs",
     "test:warning-details": "npm --prefix backend run build && node --test scripts/warning-details.test.mjs scripts/notice-reasons.test.mjs && node scripts/warning-details-browser.test.mjs && node scripts/check-ui-notices.mjs",
     "test:notice-reasons": "npm --prefix backend run build && node --test scripts/notice-reasons.test.mjs scripts/shipping-deletion-approval.test.mjs scripts/shipping-rejection.test.mjs && node scripts/notice-reasons-browser.test.mjs && node scripts/global-notices-browser.test.mjs",
-    "check:ui-consistency": "node scripts/check-ui-consistency.mjs && node --test --test-concurrency=1 scripts/sewing-review-resume.test.mjs scripts/sewing-verification-coverage.test.mjs scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/record-preview-policy.test.mjs scripts/table-structure-policy.test.mjs scripts/initial-choice-policy.test.mjs && node --test scripts/result-layout-policy.test.mjs",
+    "check:ui-consistency": "node --test scripts/jsx-component-bindings.test.mjs && node scripts/check-ui-consistency.mjs && node --test --test-concurrency=1 scripts/sewing-review-resume.test.mjs scripts/sewing-verification-coverage.test.mjs scripts/industry-page-structure.test.mjs scripts/record-interaction-policy.test.mjs scripts/record-preview-policy.test.mjs scripts/table-structure-policy.test.mjs scripts/initial-choice-policy.test.mjs && node --test scripts/result-layout-policy.test.mjs",
     "test:ui-consistency": "node scripts/ui-consistency.test.mjs && node scripts/ui-status-browser.test.mjs",
     "test:access-policy": "node --test scripts/access-policy-regression.test.mjs",
     "test:security-boundaries": "node --test scripts/security-boundaries-regression.test.mjs",
@@ -375,7 +375,7 @@
     "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/industry-page-structure.test.mjs scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only",
     "test:shipping-sea-work-boundary": "npm --prefix backend run build && node --test scripts/shipping-work-route.test.mjs scripts/shipping-unified-scope.test.mjs scripts/shipping-service-plan.test.mjs scripts/shipping-requests.test.mjs && node scripts/shipping-service-plan-browser.test.mjs --sea-drop-only",
     "test:personal-document-drafts": "npm --prefix backend run build && node --test scripts/personal-document-drafts.test.mjs && node scripts/personal-document-drafts-browser.test.mjs",
-    "test:result-layout": "node --test scripts/result-layout-policy.test.mjs && node scripts/result-layout-browser.test.mjs && node scripts/lookup-height-browser.test.mjs && node scripts/work-list-layout-browser.test.mjs"
+    "test:result-layout": "node --test scripts/result-layout-policy.test.mjs && node scripts/result-layout-browser.test.mjs && node scripts/lookup-height-browser.test.mjs && node scripts/work-list-layout-browser.test.mjs && node scripts/bank-ledger-layout-browser.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

@@ -32,6 +32,7 @@ try{
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route(/\/(material-items|code-item-options|code-item-types)(\/|\?)/,r=>{
    const req=r.request(),url=new URL(req.url()),path=url.pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
+   if(path==='/material-items/registration-preview')return r.fulfill({headers,json:{policy:{revision:0},complete:true,stages:[]}});
    if(path==='/material-items/options')return r.fulfill({headers,json:rows.map(row=>({id:row.masterId,variantId:row.id,variantRevision:row.revision,data:{...names('Carton Box'),variantId:row.id,itemOwnerSnapshot:row.attributes.owner,itemAttributeSnapshot:{type:row.attributes.type},unit}}))});
    if(path==='/material-items/catalogue')return r.fulfill({headers,json:{codes:[code,{...code,baseId:2,base:{...code.base,id:2,code:'MPP'}}],units:[unit]}});
    if(path==='/material-items/variants'&&req.method()==='GET')return r.fulfill({headers,json:rows});
@@ -41,7 +42,7 @@ try{
    const body=req.postDataJSON();writes.push({method:req.method(),body});
    if(req.method()==='PUT'&&path.endsWith('/used-item')){rows[0]={...rows[0],revision:2,attributes:{...rows[0].attributes,type:types.find(type=>type.id===body.typeId)}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!=='new-item');return r.fulfill({headers,json:{deleted:true}});}
    if(req.method()==='POST'&&++attempt===1)return r.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
-   const row={id:'new-item',baseId:1,masterId:'master',ownerId:body.ownerId,revision:req.method()==='PUT'?2:1,managed:true,used:false,unit,attributes:{owner:owners.find(o=>o.id===body.ownerId),type:types.find(type=>type.id===body.typeId),color:null,dimensions:{}}};rows=[rows[0],row];return r.fulfill({headers,json:{id:row.id,revision:row.revision}});
+   const row={id:'new-item',baseId:1,masterId:'master',ownerId:body.ownerId,revision:req.method()==='PUT'?2:1,managed:true,used:false,unit,attributes:{owner:owners.find(o=>o.id===body.ownerId),type:body.typeText?{id:11,...names(body.typeText)}:types.find(type=>type.id===body.typeId),color:null,dimensions:{}}};rows=[rows[0],row];return r.fulfill({headers,json:{id:row.id,revision:row.revision}});
   });
   await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?theme=${variant}`);
@@ -83,7 +84,7 @@ try{
   assert.equal(await editor.getByRole('textbox',{name:exactLabel(a.owner)}).inputValue(),'THE SAN');
   await editor.getByRole('button',{name:exactLabel(t.retry)}).click();
   await editor.waitFor({state:'hidden'});
-  assert.deepEqual(writes[0].body,writes[1].body);assert.equal(typeWrites,1,'direct registration creates its type once across retries');assert.equal(writes[1].body.quantity,undefined);
+  assert.deepEqual(writes[0].body,writes[1].body);assert.equal(typeWrites,0,'new registration submits the proposed type through approval instead of creating it separately');assert.equal(writes[1].body.typeText,'10x10x10');assert.equal(writes[1].body.quantity,undefined);
   assert.equal(await page.locator('header').getByRole('button',{name:exactLabel(reg.requests)}).count(),0);
   await page.getByRole('cell',{name:'10x10x10',exact:true}).waitFor();assert.equal(rows.length,2);assert.equal(writes.at(-1).method,'POST');assert.deepEqual(errors,[]);await page.close();
 

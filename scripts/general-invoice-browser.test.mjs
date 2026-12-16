@@ -63,6 +63,8 @@ try{
    if(req.method()==='POST'&&url.pathname.endsWith('/drafts')){const body=req.postDataJSON();saves.push(body);assert.equal(body.documentKind,'GENERAL');assert.deepEqual(body.orders,[]);assert.equal(body.basis,null);if(!process.argv.includes('--currencies-only'))assert.equal(calculateGeneralInvoiceDraft(body.lines,body.currency).amount,'1375000');else {assert.equal(calculateGeneralInvoiceDraft(body.lines,body.currency).currencyTotals.length,2);assert.deepEqual(body.lines.map(row=>row.currencyCode),['USD','VND']);}if(failure==='save'&&!failed){failed=true;return route.abort('failed');}return route.fulfill({headers,json:{id:'draft',revision:1,clientKey:body.clientKey}});}
    throw new Error('Unexpected invoice request: '+req.method()+' '+url.pathname);
   });
+  await page.route('**/material-items/catalogue?*',route=>route.fulfill({headers,json:{codes:[{baseId:20,base:{id:20,code:'PBG',nameEn:'Poly Bag Material',nameKo:'Poly Bag Material',nameVi:'Poly Bag Material'}}],units:[]}}));
+  await page.route('**/material-items/registration-preview?*',route=>route.fulfill({headers,json:{complete:true,policy:{revision:0},stages:[]}}));
   await page.route('**/material-items/options?*',route=>route.fulfill({headers,json:[{id:'material-master',baseId:20,unitId:9,variantId:'material-variant',variantRevision:2,data:{nameEn:'Poly Bag Material',nameKo:'Poly Bag Material',nameVi:'Poly Bag Material',details:{length:30,width:40,height:0.08},unit:{id:9,nameEn:'Pcs',nameKo:'\uAC1C',nameVi:'C\u00e1i'},variantId:'material-variant',variantRevision:2}}]}));
   if(process.argv.includes('--shipping-resume-only'))await page.route('**/invoices/drafts/draft-shipping?*',route=>route.fulfill({headers,json:{id:'draft-shipping',revision:4,clientKey:'draft-client-key',buyerOrgId:2,content:{documentKind:'GENERAL',shippingChargeId:'charge-source-ar',shippingChargeVersion:3,currency:'KRW',fields:{date:'2026-12-06',expectedCollectionDate:'2026-12-15',seller:{name:'Edited Seller'},buyer:{name:'Customer'},notes:'Edited remark'},lines:[{key:'edited-line',transactionCodeId:6,description:'Edited Freight',quantity:'7',unitPrice:'99',vatRate:'0',currencyCode:'KRW',unit:''}]}}}));
   if(process.argv.includes('--shipping-source-only'))await page.route('**/shipping-requests/charge-sources/*',route=>route.fulfill({json:{id:'charge-source-ar',version:3,jobId:'job2',jobNumber:'JOB-000002',direction:'SALES',partyId:2,settlementNumber:'ST-000042',billNumber:'HBL-42',remark:'Settlement remark',description:'Imported Freight',currencyCode:'USD',quantity:null,unitPrice:null,amount:'85',items:[{transactionCodeId:11,code:'INVE',description:'Imported Freight',currencyCode:'USD',quantity:'2',unitPrice:'42.5'},{description:'Local Handling',currencyCode:'VND',quantity:'3',unitPrice:'10000'}]}}));
@@ -82,7 +84,7 @@ try{
    const disabledOutline=page.getByTestId('general-invoice-line').first().locator('.MuiOutlinedInput-root.Mui-disabled fieldset').first();
    assert.equal(await disabledOutline.evaluate(el=>getComputedStyle(el).borderTopColor),expected,'disabled text and picker borders match');
   }
-  const initialRow=page.getByTestId('general-invoice-line').first();await initialRow.waitFor();assert.equal(await page.locator('[data-document-entry-summary]').count(),1,'a new invoice shows its complete form before recipient selection');assert.equal(await initialRow.getByRole('textbox',{name:roleName(t.price)}).isDisabled(),true);assert.equal(sourceReads.length,0);assert.equal(saves.length,0);assert.equal(issues.length,0);
+  const initialRow=page.getByTestId('general-invoice-line').first();await initialRow.waitFor().catch(async e=>{throw Error(e.message+' ERRORS '+errors.join('; ')+' BODY '+await page.locator('body').innerText());});assert.equal(await page.locator('[data-document-entry-summary]').count(),1,'a new invoice shows its complete form before recipient selection');assert.equal(await initialRow.getByRole('textbox',{name:roleName(t.price)}).isDisabled(),true);assert.equal(sourceReads.length,0);assert.equal(saves.length,0);assert.equal(issues.length,0);
   if(process.argv.includes('--customer-only')){
    await customer.fill('THE');await customer.press('Enter');const partial=page.getByRole('dialog');await partial.waitFor();assert.equal(await partial.getByText('THE SAN',{exact:true}).count(),1);assert.equal(await page.getByTestId('general-invoice-line').count(),1);await page.keyboard.press('Escape');await partial.waitFor({state:'hidden'});await customer.fill('');
    await customer.press('F2');const dialog=page.getByRole('dialog'),lookup=EXPENSE_LOOKUP_TEXT[lang];await dialog.getByText('CUST-001',{exact:true}).click();const details=dialog.getByTestId('payee-details');await details.getByText('0123456789',{exact:true}).waitFor();assert.equal(await details.getByText('TAX-123',{exact:true}).count(),1);assert.equal(await details.getByTestId('payee-accounts').count(),0);
@@ -133,15 +135,15 @@ try{
     await code.fill('PBG');await code.press('Enter');const codeDialog=page.getByRole('dialog').filter({has:page.getByRole('cell',{name:'PBGV',exact:true})});await codeDialog.waitFor();await codeDialog.getByRole('row').filter({has:page.getByRole('cell',{name:'PBGV',exact:true})}).dblclick();await codeDialog.waitFor({state:'hidden'});
    }else{await code.fill('PBGV');await code.press('Enter');}
    const materialDialog=page.getByRole('dialog');await materialDialog.waitFor();
-   await materialDialog.getByRole('row').filter({hasText:'Poly Bag Material'}).getByRole('button').click();await materialDialog.waitFor({state:'hidden'});
+   await materialDialog.getByRole('row').filter({hasText:'30 \u00d7 40 \u00d7 0.08'}).getByRole('button',{name:materialItemText[lang].select,exact:true}).click();await materialDialog.waitFor({state:'hidden'});
    if(process.argv.includes('--focus-only'))await row.getByRole('textbox',{name:roleName(t.description)}).and(page.locator(':focus')).waitFor({timeout:3000});
-   assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).inputValue(),'Poly Bag Material / 30 × 40 × 0.08 Mm');
+   assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).inputValue(),'Poly Bag Material / 30 × 40 × 0.08 mm');
    const materialButton=row.getByRole('button',{name:materialItemText[lang].select,exact:true});
    assert.equal(await materialButton.innerText(),'','Material selection uses an icon without repeating the description');
    const positions=await row.locator('.MuiInputBase-root').evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)));
    assert.equal(new Set(positions).size,1,'Material selection keeps item inputs in one aligned row');
    await materialButton.click();await materialDialog.waitFor();await page.keyboard.press('Escape');await materialDialog.waitFor({state:'hidden'});
-   assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).inputValue(),'Poly Bag Material / 30 × 40 × 0.08 Mm');
+   assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).inputValue(),'Poly Bag Material / 30 × 40 × 0.08 mm');
    assert.equal(await row.getByRole('textbox',{name:roleName(t.unit)}).inputValue(),({ko:'\uAC1C',en:'Pcs',vi:'C\u00e1i'})[lang]);
    if(process.argv.includes('--focus-only')){
     const description=row.getByRole('textbox',{name:roleName(t.description)}),qty=row.getByRole('textbox',{name:roleName(t.quantity)}),currency=row.getByRole('combobox',{name:roleName(t.currency)}),price=row.getByRole('textbox',{name:roleName(t.price)}),vat=row.getByRole('textbox',{name:roleName(t.vat)}),add=row.getByRole('button',{name:roleName(t.add)});
@@ -149,7 +151,7 @@ try{
     await description.dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,bubbles:true});await focused(description);
     await focused(description);await description.press('Tab');await focused(qty);await qty.press('Shift+Tab');await focused(description);await description.press('Enter');await focused(qty);
     await qty.press('Enter');await focused(currency);await currency.press('Shift+Tab');await focused(qty);
-    await description.focus();await description.press('F2');await materialDialog.waitFor();await materialDialog.getByRole('row').filter({hasText:'Poly Bag Material'}).getByRole('button').click();await materialDialog.waitFor({state:'hidden'});await focused(qty);
+    await description.focus();await description.press('F2');await materialDialog.waitFor();await materialDialog.getByRole('row').filter({hasText:'30 \u00d7 40 \u00d7 0.08'}).getByRole('button',{name:materialItemText[lang].select,exact:true}).click();await materialDialog.waitFor({state:'hidden'});await focused(qty);
     await qty.press('Tab');await focused(currency);await currency.press('Enter');await page.getByRole('option',{name:'USD',exact:true}).click();await focused(price);
     await price.press('Shift+Tab');await focused(currency);await currency.press('Enter');await page.getByRole('option',{name:'VND',exact:true}).click();await focused(price);
     await price.press('Enter');await focused(vat);await vat.press('Enter');await focused(add);await add.press('Enter');

@@ -163,7 +163,6 @@ tax:(line,index)=>(<>{formatInvoiceMoney(calculation.lines[index]?.vatAmount,lin
 total:(line,index)=>(<>{formatInvoiceMoney(calculation.lines[index]?.amount,line.currencyCode||currency)}</>),
 actions:(line,index)=>(<><Stack direction="row"><AddActionButton aria-label={t.add} disabled={entryLocked||lines.length>=50} onClick={event=>addLine(line,event.currentTarget)}/><DeleteActionButton aria-label={t.remove} disabled={entryLocked||lines.length===1} onClick={event=>removeLine(line,event.currentTarget)}/></Stack></>)}}/>
     </GeneralInvoiceBody>
-    <RemarkTranslations kind={editInvoice?'INVOICE':'INVOICE_DRAFT'} id={editInvoice?revisionInvoice?.id:draft.current?.id} sourceTexts={[entryFields.notes,...lines.map(row=>row.remark)]} languageCode={languageCode}/>
    </Box>
   </Stack></DocumentEntryCard>
  </AppPageContainer>;

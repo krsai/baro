@@ -25,6 +25,8 @@ test('winding arithmetic is exact and invalid lengths are rejected',()=>{
  assert.equal(windingUnitLabel({code:'cone'},{},'Cone'),'Cone');
  assert.equal(windingUnitLabel({code:'m'},{},'Meter'),'Meter');
  const selected=materialLineSelection({details:{}},{id:'master',unitId:7,data:{unit:{id:7,code:'cone'},winding:{lengthMeters:'100'}}});assert.equal(selected.details.quantityUnit,'cone(100m)');assert.equal(selected.unitId,7);assert.equal(selected.materialItemSnapshot.unit.code,'cone');
+ const paid=materialLineSelection({itemId:'paid',details:{quantityUnit:'Saved unit'}},{id:'master',unitId:7,data:{unit:{id:7,code:'cone'},winding:{lengthMeters:'100'}}});assert.equal(paid.details.quantityUnit,'Saved unit');
+ assert.equal(materialLineSelection({...selected,details:selected.details},{id:'other',unitId:8,data:{unit:{id:8,code:'pcs'}}}).details.quantityUnit,undefined);
  for(const lengthMeters of ['0','-1','1e3','Infinity','1000000000000','0.00001','',1])assert.throws(()=>winding.windingSpec({lengthMeters},true),/INVALID_WINDING_SPEC/);
  assert.throws(()=>winding.windingSpec(null,true),/WINDING_SPEC_REQUIRED/);
 });
