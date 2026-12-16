@@ -468,4 +468,4 @@ Dialog의 크기·내부 스크롤은 공통 테마가, 업무 Drawer의 작업 
 - 검색 결과는 `ResultViewport` 또는 records/lookup 역할의 공통 `TableContainer` 안에 표시한다. 로딩·빈 결과·적은 결과·많은 결과 모두 같은 영역을 사용하고 페이지 이동은 스크롤 영역 밖에 둔다. 최초 로딩에 표가 없는 검색 모달은 `resultLayout="list"`를 명시한다. 문서·단순 확인창은 고유 크기를 유지한다.
 - 모달 내부 `AppNotice`의 재시도 등 알림 작업은 해당 모달 paper 안에 표시해 기존 포커스 제한 안에서 키보드로 실행할 수 있게 한다. 알림의 회사·화면 전환 격리와 공통 큐는 유지한다.
 
-- ? ?? ??/??? ??? ??? `ListDetailLayout viewportBound`? ????. ?? ?? ??? ?? ??? ?? ? ??? ?? ?????, ?? ????? ?? ??? 40dvh ??? ????. `HierarchyPanel`? ?? ?? ????. ??? ??? ??? ?? `fillHeight`? ????. ??/??/?? ??? ??? ????. ??: `node scripts/hierarchy-scroll-browser.test.mjs`.
+- Use `ListDetailLayout viewportBound` for category and detail panels that must scroll independently within the remaining viewport height. On narrow screens, limit the category list to 40dvh and let the detail content keep its natural height. `HierarchyPanel` uses this shared behavior; layouts constrained by their parent may use `fillHeight`. Preserve selection, drafts and save guards. Regression: `node scripts/hierarchy-scroll-browser.test.mjs`.

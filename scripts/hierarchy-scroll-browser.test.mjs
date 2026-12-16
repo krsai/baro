@@ -26,6 +26,7 @@ try{
   await page.getByRole('button',{name:lang+' Category 78',exact:true}).focus();await page.keyboard.press('Enter');assert.equal(await page.locator('[data-detail-top]').textContent(),'78');
   await page.evaluate(()=>window.configure({long:true}));await page.waitForTimeout(80);
   if(viewport.width>600){assert.ok(await page.locator('[data-list-detail-content]').evaluate(el=>el.scrollHeight>el.clientHeight));assert.ok((await page.locator('[data-detail-top]').boundingBox()).y<180);assert.equal(await page.locator('[data-workspace]').evaluate(el=>el.scrollTop),0);}
+  else assert.ok(await page.locator('[data-list-detail-content]').evaluate(el=>el.getBoundingClientRect().width-el.clientWidth<=1),'unbounded mobile details retain their full available width without an empty scrollbar gutter');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Independent category/detail scrolling, selection by mouse/keyboard/touch; both themes and ko/en/vi passed.');

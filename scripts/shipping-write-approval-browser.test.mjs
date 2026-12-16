@@ -38,8 +38,9 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/').at(-1)}?lang=${lang}&theme=${theme}&operation=${operation}&customer=${customer?1:0}`);
   const editor=page.locator('[data-testid="shipping-editor"],[data-testid="shipping-detail-form"]'),remark=editor.getByRole('textbox',{name:new RegExp('^'+t.remark+'$','iu')});await remark.fill('First Proposal');
   const save=editor.getByRole('button',{name:t.save,exact:true}),activate=async target=>width===390?target.tap():theme==='compact'?(await target.focus(),target.press('Enter')):target.click();
-  await activate(save);let dialog=page.getByRole('dialog').last();await dialog.getByRole('button',{name:c.cancel,exact:true}).click();assert.equal(writes.length,0);assert.equal(await remark.inputValue(),'First Proposal');
-  await remark.fill('Changed After Cancel');await activate(save);dialog=page.getByRole('dialog').last();
+  const approvalDialog=()=>page.getByRole('dialog').filter({has:page.getByRole('textbox',{name:c.reason,exact:false})});
+  await activate(save);let dialog=approvalDialog();await dialog.waitFor();await dialog.getByRole('button',{name:c.cancel,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes.length,0);assert.equal(await remark.inputValue(),'First Proposal');
+  await remark.fill('Changed After Cancel');await activate(save);dialog=approvalDialog();await dialog.waitFor();
   if(automatic)await dialog.getByText(approvalVacancyText[lang].automatic,{exact:true}).waitFor();
   await dialog.getByRole('textbox',{name:c.reason,exact:false}).fill('Reviewed transport change');await dialog.getByRole('button',{name:c.request,exact:true}).click();
   await dialog.getByRole('button',{name:c.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('button',{name:c.cancel,exact:true}).isDisabled(),true);

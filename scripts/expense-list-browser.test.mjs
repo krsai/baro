@@ -73,9 +73,9 @@ try {
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontSize),'20px');
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontWeight),'600');
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(52, 64, 84)');
-    const dates=()=>page.locator('[data-search-controls] input').evaluateAll(els=>els.map(el=>el.value));
-    const left=page.locator('[data-search-controls] [data-testid="ChevronLeftIcon"]').locator('..');
-    const right=page.locator('[data-search-controls] [data-testid="ChevronRightIcon"]').locator('..');
+    const dates=()=>page.locator('[data-search-dates] input').evaluateAll(els=>els.map(el=>el.value));
+    const left=page.locator('[data-search-dates] [data-testid="ChevronLeftIcon"]').locator('..');
+    const right=page.locator('[data-search-dates] [data-testid="ChevronRightIcon"]').locator('..');
     const resetToAll=async()=>{await page.getByRole('button',{name:text.reset,exact:true}).click();await left.click();};
     assert.deepEqual(await dates(),['2026-10-01','2026-10-31']);
     await left.click();assert.deepEqual(await dates(),['2026-09-01','2026-10-31']);
@@ -91,27 +91,27 @@ try {
     await page.getByRole('button',{name:text.reset,exact:true}).click();
     await left.click();assert.equal(await page.locator('tbody tr').count(),3);
     const headings=await page.locator('thead th').allTextContents();
-    assert.equal(headings.length,9);assert.equal(await page.locator('[data-search-filters]').count(),1);assert.equal(await page.getByText('SEARCH',{exact:true}).count(),0);
-    assert.equal(await page.getByText('EXP-2026-000041',{exact:true}).count(),0);assert.equal(await page.locator('[data-expense-row="cost"] td').nth(2).textContent(),'TRKV');
-    const grouped=page.locator('[data-expense-request="1"]');assert.equal(await grouped.count(),1);assert.match(await grouped.locator('td').nth(5).innerText(),/30[.,]75/);
-    await page.getByRole('textbox',{name:text.search}).fill('NEW-42');assert.match(await grouped.locator('td').nth(5).innerText(),/30[.,]75/);await page.getByRole('textbox',{name:text.search}).fill('');
+    assert.equal(headings.length,9);assert.equal(await page.locator('[data-search-filters]').count(),1);assert.equal(await page.getByText('SEARCH',{exact:true}).count(),1);
+    assert.equal(await page.getByText('EXP-2026-000041',{exact:true}).count(),0);assert.equal(await page.locator('[data-expense-row="cost"]').getByRole('cell',{name:'TRKV',exact:true}).count(),1);
+    const grouped=page.locator('[data-expense-request="1"]');assert.equal(await grouped.count(),1);assert.match(await grouped.locator('.cc-amount').innerText(),/30[.,]75/);
+    await page.getByRole('textbox',{name:text.search}).fill('NEW-42');assert.match(await grouped.locator('.cc-amount').innerText(),/30[.,]75/);await page.getByRole('textbox',{name:text.search}).fill('');
     const historicalRow=page.locator('[data-expense-row="old"]');
     await historicalRow.locator('td').nth(2).dblclick();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.destination),'legacy:78');
     assert.equal(await page.getByRole('dialog').count(),0);
     await page.evaluate(()=>delete document.documentElement.dataset.destination);
-    await page.locator('[data-expense-row="old"] .cc-cell-link[aria-label]').dblclick();
+    await historicalRow.locator('[data-record-action="open"]').dblclick();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.destination),'legacy:78');
     assert.equal(await page.getByRole('dialog').count(),0);
     assert.equal(await page.locator('.cc-total-amount strong').count(),2);
     assert.ok((await page.locator('tbody .cc-amount, .cc-total-amount strong').evaluateAll(elements=>elements.map(element=>getComputedStyle(element).fontWeight))).every(weight=>weight==='400'),'Amounts use normal weight');
-    assert.deepEqual(await page.locator('[data-search-controls] .MuiPickersInputBase-root').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height)),[36,36]);
+    assert.deepEqual(await page.locator('[data-search-dates] .MuiPickersInputBase-root').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height)),[36,36]);
     assert.equal((await page.getByRole('button',{name:'M+',exact:true}).boundingBox()).height,17);
     assert.equal(await page.getByRole('button',{name:'M+',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'11px');
     for(const selector of ['.cc-primary','[data-search-panel] input[type="text"]','tbody td']) {
       assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).fontSize),'13px',selector+' uses global text size');
     }
-    assert.equal((await page.locator('[data-search-controls] [data-testid="ChevronLeftIcon"]').boundingBox()).width,16);
+    assert.equal((await page.locator('[data-search-dates] [data-testid="ChevronLeftIcon"]').boundingBox()).width,16);
     // Exercise the real HTML table's token bridge, not just an isolated MUI preview.
     assert.equal(await page.locator('th').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 250, 252)');
     assert.equal(await page.locator('tbody [data-approval-status]').count(),3);
@@ -119,7 +119,7 @@ try {
     assert.equal(await page.locator('th').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 242, 243)');
     await page.evaluate(()=>document.documentElement.style.removeProperty('--color-background-dark'));
     await page.getByRole('textbox',{name:text.search}).fill('OLD-40');assert.equal(await page.locator('tbody tr').count(),1);
-    await page.locator('[data-expense-row="old"] .cc-cell-link[aria-label]').click();
+    await historicalRow.locator('[data-record-action="open"]').click();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.destination),'legacy:78');
     await resetToAll();
     assert.equal(await page.getByRole('tab').count(),0);

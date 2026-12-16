@@ -41,7 +41,7 @@ test('500m and 1000m cones register, select, move and purchase independently; hi
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',unitCategories:['WINDING'],masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}}}});
   const scope={orgId:org,actorId:actor},[master]=await materials.systemMaterialOptions(db,org,base.id);
   const register=(lengthMeters,ownerId=s.vendor.id)=>db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:master.id,ownerId,typeText:'',...(lengthMeters===undefined?{}:{winding:{lengthMeters}})},randomUUID()));
-  await assert.rejects(register(undefined),/WINDING_SPEC_REQUIRED/);
+  await assert.rejects(register(undefined),/BUNDLE_SPEC_REQUIRED/,'all package units now require the common content specification');
   const five=await register('500'),thousand=await register('1000');assert.notEqual(five.id,thousand.id);
   await assert.rejects(register('0500.0000'),/VARIANT_DUPLICATE/);
   const handlers=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>handlers.set(method+path,fn)]));
@@ -74,7 +74,7 @@ test('500m and 1000m cones register, select, move and purchase independently; hi
   assert.deepEqual((await get(approved.variantId)).attributes.winding,{lengthMeters:'750'},'approval uses the saved proposal, not a forged decision value');
   const retried=await call('post','/material-items/variants',{body:pendingInput});assert.equal(retried.variantId,approved.variantId);
   await assert.rejects(call('post','/material-items/variants',{body:{...pendingInput,winding:{lengthMeters:'751'}}}),/VARIANT_CHANGED/);
-  await assert.rejects(db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actor)},true)`;await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId",attributes,identity) VALUES(${randomUUID()},${org},${fiveRow.masterId},${base.id},${s.vendor.id},${JSON.stringify({...fiveRow.attributes,winding:undefined})}::jsonb,${randomUUID()})`;}),/WINDING_SPEC_REQUIRED/);
+  await assert.rejects(db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actor)},true)`;await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId",attributes,identity) VALUES(${randomUUID()},${org},${fiveRow.masterId},${base.id},${s.vendor.id},${JSON.stringify({...fiveRow.attributes,winding:undefined})}::jsonb,${randomUUID()})`;}),/BUNDLE_SPEC_REQUIRED/);
   const configured=await db.transactionCodeBase.findUnique({where:{id:base.id}});
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialSettings:{...configured.materialSettings,colorInput:'REQUIRED',masterInputs:{...configured.materialSettings.masterInputs,color:'REQUIRED'}}}});
   const white=await db.attrColor.create({data:{code:'WIND_WHITE',name:'White',nameEn:'White',nameKo:'White',nameVi:'White'}});

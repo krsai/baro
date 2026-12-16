@@ -49,7 +49,7 @@ try{
    await dialog.getByRole('textbox').first().fill(code);
    if(code==='cone'){
     await dialog.getByRole('combobox').click();
-    await page.getByRole('option',{name:{ko:'권취',en:'Winding',vi:'Cuộn sợi'}[language],exact:true}).click();
+    await page.getByRole('option',{name:{ko:'포장',en:'Packaging',vi:'Đóng gói'}[language],exact:true}).click();
     await page.keyboard.press('Escape');
    }
    const save=dialog.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Luu'}[language],exact:true});
@@ -59,8 +59,8 @@ try{
    assert.equal(await dialog.isVisible(),false);await page.reload({waitUntil:'domcontentloaded'});await page.locator('tbody').getByText(code,{exact:true}).waitFor();
    assert.equal(writes.at(-1).id,42);assert.equal(writes.at(-1).code,code);
    if(code==='cone'){
-    assert.deepEqual(writes.at(-1).categories,['WINDING']);
-    await page.locator('tbody').getByText({ko:'권취',en:'Winding',vi:'Cuộn sợi'}[language],{exact:true}).waitFor();
+    assert.deepEqual(writes.at(-1).categories,['PACKAGING']);
+    await page.locator('tbody').getByText({ko:'포장',en:'Packaging',vi:'Đóng gói'}[language],{exact:true}).waitFor();
    }
   }
   assert.deepEqual(errors,[]);await page.close();

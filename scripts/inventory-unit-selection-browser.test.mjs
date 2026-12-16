@@ -24,7 +24,7 @@ try{
   await mock('**/src/context/LanguageContext.jsx*',`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:${JSON.stringify(lang)}});export const useLanguage=()=>({languageCode:${JSON.stringify(lang)}});`);
   await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop});');
   const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,code:'m',categories:['LENGTH'],...names('Meter')},yard={id:2,code:'yd',categories:['LENGTH'],...names('Yard'),masterId:'system:1:2:1'},owner={id:2,code:'VENDOR',name:'Vendor'};
-  const base={id:1,code:'LIN',...names('Lining'),materialSettings:{enabled:true,unitCategories:['LENGTH'],masterInputs:{type:'HIDDEN',color:'HIDDEN'}}},master={id:'lining-master',baseId:1,unitId:1,data:{...names('Lining'),unit,baseSnapshot:base}};
+  const base={id:1,code:'LIN',...names('Lining'),materialSettings:{enabled:true,representativeUnitId:1,masterInputs:{type:'HIDDEN',color:'HIDDEN'}}},master={id:'lining-master',baseId:1,unitId:1,data:{...names('Lining'),unit,baseSnapshot:base}};
   const rows=[{id:'lining',masterId:master.id,baseId:1,revision:1,unit,attributes:{owner,type:null,color:null,dimensions:{}},master:master.data,materialSettings:base.materialSettings}];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route(/\/(material-items|inventory-entry|code-item-options|text-acronyms)(\/|\?|$)/,r=>{
@@ -32,7 +32,7 @@ try{
    if(path==='/text-acronyms')result={revision:0,entries:[]};
    else if(path==='/material-items/catalogue')result={codes:[{baseId:1,base}],units:[unit]};
    else if(path==='/material-items/registration-preview')result={policy:{revision:0},complete:true,stages:[]};
-   else if(path==='/material-items/variant-options')result={master,masters:[master],materialSettings:base.materialSettings,fields:{type:'HIDDEN',color:'HIDDEN'},colors:[],windingOptions:[]};
+   else if(path==='/material-items/variant-options')result={master,masters:[master],units:[unit,yard],reportingUnit:unit,measureUnits:[unit,yard],materialSettings:base.materialSettings,fields:{type:'HIDDEN',color:'HIDDEN'},colors:[],windingOptions:[]};
    else if(path==='/code-item-options')result={owners:[owner],types:[],customers:[]};
    else if(path==='/inventory-entry/items'||path==='/material-items/variants'&&req.method()==='GET')result=rows;
    else if(path==='/inventory-entry/employees')result={currentEmployeeId:1,employees:[{id:1,name:'Warehouse user'}]};
@@ -44,13 +44,14 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?theme=${width===390?'compact':'standard'}`);
   const lines=page.getByTestId('inventory-entry-lines');await lines.locator('tbody td').nth(2).getByRole('button').click().catch(async error=>{console.error(JSON.stringify({errors,text:(await page.locator('body').innerText()).slice(0,2000)}));throw error;});
-  const dialog=page.getByRole('dialog'),category=unitCategoryFieldLabel(lang),length=unitCategoryLabel('LENGTH',lang);
-  await dialog.getByRole('columnheader',{name:category,exact:true}).waitFor();await dialog.getByRole('cell',{name:length,exact:true}).waitFor();
+  const dialog=page.getByRole('dialog'),category=unitCategoryFieldLabel(lang);
+  await dialog.getByRole('columnheader',{name:t.unit,exact:true}).waitFor();await dialog.getByRole('cell',{name:'Meter',exact:true}).waitFor();
+  assert.equal(await dialog.getByRole('columnheader',{name:category,exact:true}).count(),0);
   assert.equal(moves.length,0);
   await dialog.getByRole('button',{name:t.add,exact:true}).click();
-  const form=page.locator('[data-material-item-form]');await form.getByRole('textbox',{name:new RegExp('^'+category+'$','i')}).waitFor().catch(async e=>{console.error(JSON.stringify({lang,errors,body:await page.locator('body').innerText()}));throw e;});
-  assert.equal(await form.getByRole('textbox',{name:new RegExp('^'+category+'$','i')}).inputValue(),length);
-  assert.equal(await form.getByRole('textbox',{name:t.unit,exact:true}).count(),0);
+  const form=page.locator('[data-material-item-form]'),registeredUnit=form.getByRole('textbox',{name:t.unit,exact:true});await registeredUnit.waitFor();
+  assert.equal(await registeredUnit.inputValue(),'Meter');assert.equal(await registeredUnit.isEditable(),true);
+  assert.equal(await form.getByRole('textbox',{name:new RegExp('^'+category+'$','i')}).count(),0);
   await form.getByRole('button',{name:t.cancel,exact:true}).click();
   await dialog.getByRole('button',{name:t.select,exact:true}).click();await dialog.waitFor({state:'hidden'});
   const unitField=lines.getByRole('textbox',{name:t.unit,exact:true});await unitField.fill('yd');await unitField.press('Enter');
@@ -59,6 +60,6 @@ try{
   await page.getByRole('dialog').getByRole('button',{name:a.submit,exact:true}).click();await page.getByText('Movement saved',{exact:true}).waitFor();
   assert.equal(moves.length,1);assert.equal(moves[0].variantId,'lining');assert.equal(moves[0].unitId,2);assert.equal(moves[0].quantity,'7');assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  await page.close();console.log('PASS material categories and explicit inventory unit selection',lang,width);
+  await page.close();console.log('PASS representative material units and explicit inventory unit selection',lang,width);
  }
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

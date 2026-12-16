@@ -18,6 +18,7 @@ if (!baseUrl) {
 
 const schemaName = `relationship_bucket_test_${randomUUID().replaceAll("-", "")}`;
 const testUrl = new URL(baseUrl);
+assert.ok(['127.0.0.1','localhost','[::1]'].includes(testUrl.hostname), 'dedicated local PostgreSQL is required');
 testUrl.searchParams.set("schema", schemaName);
 const testDatabaseUrl = testUrl.toString();
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -174,8 +175,10 @@ try {
       timeBucketSetVersionId: versionB.id,
     },
   });
+  const product = await db.styleProduct.create({data:{ownerOrgId:brand.id,fields:{code:'SHARED_STYLE',name:'Shared Style'}}});
+  await db.styleProductRevision.create({data:{productId:product.id,revision:1,ownerOrgId:brand.id,actorOrgId:brand.id,fields:product.fields}});
   const style = await db.style.create({
-    data: { customerOrgId: brand.id, orgId: manufacturerA.id, code: "SHARED_STYLE", name: "Shared Style" },
+    data: { customerOrgId: brand.id, orgId: manufacturerA.id, code: "SHARED_STYLE", name: "Shared Style", productStyleId:product.id,productOwnerOrgId:brand.id,appliedProductRevision:1 },
   });
 
   for (const [manufacturer, version, baseSeconds] of [

@@ -99,8 +99,7 @@ try{
  await stages.first().getByRole('button',{name:approvalBandText.en.remove,exact:true}).click();assert.equal(await stages.count(),2);
  await stages.first().getByRole('button',{name:approvalBandText.en.reorderStage+' 1',exact:true}).focus();
  await page.keyboard.press('Space');await page.keyboard.press('ArrowRight');await page.keyboard.press('Space');await page.waitForTimeout(350);
- await page.getByRole('button',{name:approvalSettingsText.en.save,exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('[data-testid="approval-settings-page"]'));
+ await Promise.all([page.waitForResponse(response=>response.url().includes('/approval-action-settings/batch')&&response.request().method()==='PUT'),page.getByRole('button',{name:approvalSettingsText.en.save,exact:true}).click()]);
  assert.equal(writes.length,1);assert.equal(writes[0].changes.length,1);assert.equal(writes[0].changes[0].menu,'INVENTORY');assert.equal(writes[0].changes[0].operation,'CREATE');assert.equal(writes[0].changes[0].settings.rules,undefined);assert.deepEqual(writes[0].changes[0].settings.drafterRoles,['ADMIN','OPERATOR','ACCOUNTANT']);assert.deepEqual(writes[0].changes[0].settings.stages.map(stage=>stage.role),['ADMIN','ACCOUNTANT']);assert.equal(writes[0].changes[0].settings.stages[1].gradeId,1);
  await page.getByRole('button',{name:approvalSettingsText.en.save,exact:true}).waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('button.MuiLoadingButton-loading'));
@@ -108,8 +107,7 @@ try{
  await editor.getByText(approvalDefaultsText.en.noApproval,{exact:true}).waitFor();
  await editor.getByRole('button',{name:workTimeText.en.add,exact:true}).click();assert.equal(await stages.count(),1);
  await stages.first().getByRole('button',{name:approvalBandText.en.remove,exact:true}).click();
- await page.getByRole('button',{name:approvalSettingsText.en.save,exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('[data-testid="approval-settings-page"]'));
+ await Promise.all([page.waitForResponse(response=>response.url().includes('/approval-action-settings/batch')&&response.request().method()==='PUT'),page.getByRole('button',{name:approvalSettingsText.en.save,exact:true}).click()]);
  assert.deepEqual(writes.at(-1).changes[0].settings.stages,[],'last final card can be removed and empty line saved');
  await page.close();
  const system=await browser.newPage({viewport:{width:1440,height:1000}}),systemWrites=[];

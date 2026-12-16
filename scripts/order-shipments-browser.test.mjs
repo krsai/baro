@@ -66,7 +66,9 @@ if(width===430)await page.getByRole('button',{name:t.summary,exact:true}).tap();
   assert.equal(await quantity.isDisabled(),true);
   await page.getByRole('checkbox',{name:orderFinalSettlementText[lang].finalShipment,exact:true}).uncheck();
   await page.getByRole('button',{name:t.register,exact:true}).click();
-  await page.getByRole('button',{name:t.retry,exact:true}).waitFor();await page.getByRole('button',{name:t.retry,exact:true}).click();assert.deepEqual(writes.at(-1).input,writes.at(-2).input);
+  const retry=page.getByRole('button',{name:t.retry,exact:true});await retry.waitFor();const finalAttempt=writes.at(-1);assert.match(finalAttempt.path,/\/final$/);
+  await Promise.all([page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/final')&&response.request().method()==='PUT'),retry.click()]);
+  assert.equal(writes.at(-1).path,finalAttempt.path);assert.deepEqual(writes.at(-1).input,finalAttempt.input);assert.equal(finalRequests.size,1,'retry reuses the committed final-status request');
   await quantity.waitFor();await page.waitForFunction(label=>[...document.querySelectorAll('input')].some(input=>input.getAttribute('aria-label')===label&&!input.disabled),await quantity.getAttribute('aria-label'));assert.equal(await quantity.isEnabled(),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(theme==='standard'&&width===1440){

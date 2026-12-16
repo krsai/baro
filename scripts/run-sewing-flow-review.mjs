@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 
 // Isolated regressions only. Operational scripts and dedicated PostgreSQL tests
 // must not inherit an application's database URL from a developer shell.
-const external=new Set(['invoice-postgres-integration','expense-editor-postgres','style-identity-postgres','salary-item-save-postgres']);
+const external=new Set(['invoice-postgres-integration','expense-editor-postgres','style-identity-postgres','salary-item-save-postgres','relationship-time-bucket-integration']);
 const phases=[
  ['setup',/^(?:factory-|employee-|attendance-|salary-|payroll-|calendar-payroll|holiday-|work-time-|tenure-|partner-|business-|company-|process-version|style-)/],
  ['production',/^(?:order-|assignment-|production-|daily-work-|work-record-|work-log-|outsourced-work-|prior-production-|sewing-|missing-process-|customer-production-|revenue-|sales-price-|management-targets|reconcile-assignment)/],

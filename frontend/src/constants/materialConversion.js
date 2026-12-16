@@ -10,6 +10,12 @@ export const usesLegacyWinding=(unit,winding,bundle)=>Boolean(isBundleUnit(unit)
 export const validCompositeNumber=value=>typeof value==='string'&&/^\d{1,12}(\.\d{1,4})?$/.test(value)&&Number(value)>0;
 export const validBundle=bundle=>Boolean(bundle?.unitId&&validCompositeNumber(bundle.quantity)&&(!bundle.unit||materialUnitDimension(bundle.unit)!=='count'||/^\d+$/.test(bundle.quantity)));
 export const validWinding=winding=>Boolean(winding?.unitId?validCompositeNumber(winding.length):validCompositeNumber(winding?.lengthMeters));
+export const materialMeasurePresetValues=(presets,unit)=>[...new Set(presets.flatMap(preset=>{
+ if(!unit)return [];
+ if(typeof preset==='string')return String(unit.code).toLowerCase()==='m'?[preset]:[];
+ if(preset?.unitId===unit.id)return [preset.quantity??preset.length];
+ return String(unit.code).toLowerCase()==='m'?[preset?.lengthMeters]:[];
+}).filter(validCompositeNumber))];
 export const bundleSpecLabel=(attributes,language='en')=>{
  const b=attributes?.bundle;
  return b?`${b.quantity}${b.unit?.[language==='ko'?'nameKo':language==='vi'?'nameVi':'nameEn']||b.unit?.code||''}`:'';

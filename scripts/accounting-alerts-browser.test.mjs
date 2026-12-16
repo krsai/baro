@@ -70,7 +70,8 @@ try{
    const dialog=page.getByRole('dialog').filter({has:page.locator('#accounting-alert-review-title')}),notes=dialog.locator('[data-document-entry-summary] [data-accounting-review-record]');
    await notes.getByText(/Recorded review partner/).waitFor();await notes.getByText(/Reviewer Name.*2026/).waitFor();
    const content=await notes.innerText();assert.ok(content.includes(text.PARTNER_INDUSTRY));assert.ok(content.includes(reviewText.note));
-   assert.ok(content.includes(new Date('2026-12-14T02:00:00.000Z').toLocaleString(lang==='ko'?'ko-KR':lang==='vi'?'vi-VN':'en-GB',{timeZone:'Asia/Ho_Chi_Minh'})));
+   const reviewedAt=await page.evaluate(language=>new Date('2026-12-14T02:00:00.000Z').toLocaleString(language==='ko'?'ko-KR':language==='vi'?'vi-VN':'en-GB',{timeZone:'Asia/Ho_Chi_Minh'}),lang);
+   assert.ok(content.includes(reviewedAt),'review date uses the browser locale and Vietnam time');
    assert.equal(await notes.locator('input,textarea,button').count(),0);assert.equal(acks.length,0);assert.deepEqual(errors,[]);await page.close();console.log('PASS remark review finding, reviewer and Vietnam time',lang,width);continue;
   }
   await direction.getByRole('button').first().click();await page.getByRole('dialog').waitFor();await page.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.destination),undefined);await page.locator('.MuiSnackbar-root .MuiIconButton-root').click();await page.getByRole('dialog').locator('[data-approval-source]').click();assert.equal(await page.evaluate(()=>window.destination),'/bank-ledger/edit/1');await page.getByRole('dialog').waitFor({state:'hidden'});failSource=false;

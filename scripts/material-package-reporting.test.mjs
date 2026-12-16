@@ -10,6 +10,7 @@ import units from '../backend/dist/services/materialUnits.js';
 import movements from '../backend/dist/services/inventoryMovements.js';
 import metadata from '../backend/dist/services/expenseMetadata.js';
 import winding from '../backend/dist/services/materialWinding.js';
+import {materialMeasurePresetValues} from '../frontend/src/constants/materialConversion.js';
 
 test('package content uses compatible measurement units; legacy count snapshots remain counts',async()=>{
  const m={id:2,code:'m',categories:['LENGTH']},pcs={id:1,code:'PCS',categories:['PACKAGING']},cone={id:3,code:'cone',categories:['PACKAGING']},bundle={id:4,code:'bundle',categories:['PACKAGING']},kg={id:5,code:'kg',categories:['WEIGHT']};
@@ -23,6 +24,13 @@ test('package content uses compatible measurement units; legacy count snapshots 
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'10',unitId:3}}),/INVALID_BUNDLE_SPEC/);
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'10',unitId:2},winding:{lengthMeters:'10'}}),/INVALID_BUNDLE_SPEC/);
  assert.deepEqual(units.materialUnits({materialSettings:{representativeUnitId:2}},[m,pcs,cone,bundle,kg]).map(u=>u.id),[2,3,4]);
+});
+
+test('legacy winding presets remain available in the common package field without assigning lengths to counts or yards',()=>{
+ const presets=[{lengthMeters:'500'},{quantity:'100',unitId:2},{length:'10',unitId:3,lengthMeters:'9.144'},'700'];
+ assert.deepEqual(materialMeasurePresetValues(presets,{id:2,code:'m'}),['500','100','9.144','700']);
+ assert.deepEqual(materialMeasurePresetValues(presets,{id:3,code:'yard'}),['10']);
+ assert.deepEqual(materialMeasurePresetValues(presets,{id:1,code:'pcs'}),[]);
 });
 
 test('shipping keeps individual pieces available while material settings stop asking for unit categories',async()=>{

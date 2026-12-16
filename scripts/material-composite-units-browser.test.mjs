@@ -50,13 +50,13 @@ try{
   const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:t.select,exact:true}).click();await dialog.waitFor({state:'hidden'});
   const unitField=lines.getByRole('textbox',{name:t.unit,exact:true});await unitField.fill(composite.code);await unitField.press('Enter');
   const measure=page.locator('[data-material-measure-fields]'),text=materialConversionText[lang];
-  const quantity=measure.getByRole('combobox',{name:new RegExp(kind==='winding'?text.length:text.bundleQuantity,'i')});await quantity.fill('100');
-  const inner=measure.getByRole('textbox',{name:new RegExp(kind==='winding'?text.lengthUnit:text.bundleUnit,'i')});await inner.fill(kind==='winding'?'yd':'PCS');await inner.press('Enter');
-  await measure.getByText(kind==='winding'?'cone(100yd)':'Bundle(100Pieces)',{exact:true}).waitFor();assert.equal(moves.length,0);
+  const quantity=measure.getByRole('combobox',{name:new RegExp(text.bundleQuantity,'i')});await quantity.fill('100');
+  const inner=measure.getByRole('textbox',{name:new RegExp(text.bundleUnit,'i')});await inner.fill(kind==='winding'?'yd':'PCS');await inner.press('Enter');
+  await measure.getByText(kind==='winding'?'Cone(100Yard)':'Bundle(100Pieces)',{exact:true}).waitFor();assert.equal(moves.length,0);
   await lines.locator('tbody td').nth(3).getByRole('textbox').fill('2');
   await page.getByRole('button',{name:t.save,exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:a.submit,exact:true}).click();await page.getByText('Movement saved',{exact:true}).waitFor();
-  assert.equal(moves.length,1);assert.equal(moves[0].variantId,'material');assert.equal(moves[0].unitId,3);assert.equal(moves[0].quantity,'2');assert.deepEqual(moves[0][kind],kind==='winding'?{length:'100',unitId:2}:{quantity:'100',unitId:1});assert.deepEqual(errors,[]);
+  assert.equal(moves.length,1);assert.equal(moves[0].variantId,'material');assert.equal(moves[0].unitId,3);assert.equal(moves[0].quantity,'2');assert.equal(moves[0].bundle.quantity,'100');assert.equal(moves[0].bundle.unitId,kind==='winding'?2:1);assert.equal(moves[0].winding,undefined);assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?stock=1`);
   await page.getByRole('cell',{name:kind==='winding'?'192.7944':'300',exact:true}).waitFor();await page.getByRole('cell',{name:kind==='winding'?'Meter':'Pieces',exact:true}).waitFor();assert.equal(moves.length,1);assert.deepEqual(errors,[]);

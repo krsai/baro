@@ -29,7 +29,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  const [selectedUnitId,setSelectedUnitId]=useState(row?.unit?.id??null);
  const selectedMaster=options?.masters?.find(master=>master.unitId===(selectedUnitId??options?.master?.unitId))||options?.master;
  const unit=row?.unit||options?.units?.find(unit=>unit.id===selectedMaster?.unitId)||selectedMaster?.data?.unit,requiresWinding=usesLegacyWinding(unit,winding,bundle);
- const windingOptions=(options?.windingOptions||[]).filter(option=>option.unitId===unit?.id).map(option=>requiresWinding?option.winding:option.bundle).filter(Boolean);
+ const windingOptions=(options?.windingOptions||[]).filter(option=>option.unitId===unit?.id).map(option=>requiresWinding?option.winding:option.bundle||option.winding).filter(Boolean);
  const initial=useRef(JSON.stringify([owner,typeText,color,winding,bundle])),pending=useRef(null),createdType=useRef(null),clientKey=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false);
  const changed=JSON.stringify([owner,typeText,color,winding,bundle])!==initial.current||!row&&selectedUnitId!==null||Object.keys(approvalSelection).length>0,readOnly=row?.editable===false;
  const locked=busy||Boolean(pending.current),isLocked=locked||readOnly;

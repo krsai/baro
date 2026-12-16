@@ -14,7 +14,7 @@ test('read-only registration options expose every classified unit before company
  const handlers=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>handlers.set(method+path,fn)]));
  const base={id:1,isActive:true,materialRevision:3,materialSettings:{enabled:true,unitCategories:['LENGTH']},industryLinks:[{industry:{isActive:true,materialManagement:true}}]};
  const units=[{id:1,isActive:true,categories:['LENGTH']},{id:2,isActive:true,categories:['LENGTH']},{id:3,isActive:true,categories:['WEIGHT']}];
- const db={transactionCode:{findMany:async()=>[]},materialItem:{findMany:async()=>[]},transactionCodeBase:{findUnique:async()=>base},expenseUnit:{findMany:async()=>units},attrColor:{findMany:async()=>[]}};
+ const db={transactionCode:{findMany:async()=>[]},materialItem:{findMany:async()=>[]},transactionCodeBase:{findUnique:async()=>base},expenseUnit:{findMany:async()=>units},attrColor:{findMany:async()=>[]},$queryRaw:async(_sql,...values)=>{assert.deepEqual(values,[10,1],'specification presets stay in the requested company and code');return [];}};
  variants.registerInventoryVariantRoutes(app,db,async()=>({orgId:10,actorId:2}));
  const res={json(value){this.body=value;}};await handlers.get('get/material-items/variant-options')({query:{baseId:'1'}},res);
  assert.deepEqual(res.body.masters.map(row=>row.unitId),[1,2]);assert.equal(res.body.master.id,'system:1:1:3');
