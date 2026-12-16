@@ -56,10 +56,10 @@ export async function saveCodeBase(tx: any, body: any, id?: number) {
   Object.assign(data,accountingInputs(data));
   data.attributeInputs=accountingInputs({...data,attributeInputs:body.attributeInputs??previous?.attributeInputs??{}}).attributeInputs??{};
   const materialSettings=selection.rows.some((row:any)=>row.materialManagement!==undefined)||body.materialSettings!==undefined||previous?.materialSettings!==undefined?industryMaterialSettings(body.materialSettings??previous?.materialSettings,selection.rows.some((row:any)=>row.isActive&&row.materialManagement),data):undefined;
-  const allowedUnits=materialSettings?.unitCategories===undefined?null:materialUnits({materialSettings},await tx.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
+  const allowedUnits=materialSettings?.unitCategories===undefined&&materialSettings?.representativeUnitId===undefined?null:materialUnits({materialSettings},await tx.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
   if(materialSettings?.representativeUnitId!==undefined){
     const representative=await tx.expenseUnit.findFirst({where:{id:materialSettings.representativeUnitId,isActive:true}});
-    if(!representative||!physicalUnitMeasure(representative)||!materialUnits({materialSettings},[representative]).length)throw createHttpError(400,'MATERIAL_REPRESENTATIVE_UNIT_REQUIRED');
+    if(!representative||!['length','area','weight','volume','count'].includes(physicalUnitMeasure(representative)?.dimension||'')||!materialUnits({materialSettings},[representative]).length)throw createHttpError(400,'MATERIAL_REPRESENTATIVE_UNIT_REQUIRED');
   }
   const unitIds=allowedUnits?.map((unit:any)=>unit.id)??materialSettings?.unitIds??[body.materialUnitId??previous?.materialUnitId].filter(Boolean);
   // Keep the compatibility FK stable whenever its unit still belongs to the selected categories.

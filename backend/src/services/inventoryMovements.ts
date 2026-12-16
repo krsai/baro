@@ -1,4 +1,4 @@
-import {representativeStock} from './materialConversion';
+import {representativeStock,prepareCompositeSpecs,isBundleUnit,assertMaterialReportingUnit} from './materialConversion';
 import {inventoryUnitVariant} from './inventoryUnitSelection';
 import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
 import {stockColorVariant,registerStockColorRoutes} from './inventoryStockColors';
@@ -85,7 +85,9 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
    fields.type!=='HIDDEN'?db.codeItemType.findMany({where:{orgId,baseId:master.baseId},orderBy:{id:'asc'}}):[],
   ]);
   const measurePresets=await db.$queryRaw`SELECT DISTINCT attributes->'winding' AS winding,attributes->'bundle' AS bundle FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "baseId"=${master.baseId} AND (attributes ? 'winding' OR attributes ? 'bundle')`;
-  res.json({fields,variants,owners,colors,types,measurePresets,measureUnits:await db.expenseUnit.findMany({where:{isActive:true,categories:{hasSome:['LENGTH','PACKAGING']}}}),units:(await systemMaterialOptions(db,orgId,master.baseId)).map((row:any)=>({masterId:row.id,...row.data.unit}))});
+  const base=await db.transactionCodeBase.findUnique({where:{id:master.baseId}});
+  const reportingUnit=base.materialSettings?.representativeUnitId?await db.expenseUnit.findUnique({where:{id:base.materialSettings.representativeUnitId}}):null;
+  res.json({fields,variants,owners,colors,types,measurePresets,reportingUnit,measureUnits:await db.expenseUnit.findMany({where:{isActive:true,categories:{hasSome:['LENGTH','AREA','WEIGHT','VOLUME','COUNT','PACKAGING']}}}),units:(await systemMaterialOptions(db,orgId,master.baseId)).map((row:any)=>({masterId:row.id,...row.data.unit}))});
  });
  app.post('/inventory-entry',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
@@ -115,7 +117,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     if(typeof variantId!=='string')throw invalid();
     const [selected]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${variantId} AND "orgId"=${orgId} AND "masterId"=${master.id} FOR UPDATE`;
     if(!selected)throw invalid();
-    windingSpec(selected.attributes.winding,isWindingUnit(master.data.unit));
+    windingSpec(selected.attributes.winding,isWindingUnit(master.data.unit)&&!selected.attributes.bundle);
     if(body.variantRevision!==undefined&&(!Number.isSafeInteger(body.variantRevision)||selected.revision!==body.variantRevision))throw createHttpError(409,'VARIANT_CHANGED');
     const coloredId=await stockColorVariant(tx,orgId,selected,body.colorId,fields);
     const [colored]=coloredId===selected.id?[selected]:await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${coloredId} AND "orgId"=${orgId}`;
@@ -139,13 +141,17 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
      if(typeof value!=='string'||!/^\d{1,12}(\.\d{1,4})?$/.test(value)||Number(value)<=0)throw invalid();
      dimensions[axis]=new Prisma.Decimal(value).toString();
     }
-    const winding=windingSpec(body.winding,isWindingUnit(master.data.unit));
+    const specs=await prepareCompositeSpecs(tx,body),bundle=specs.bundle;
+    const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)&&!bundle);
+    if(isBundleUnit(master.data.unit)&&!winding&&!bundle)throw createHttpError(400,'BUNDLE_SPEC_REQUIRED');
+    if(bundle&&!isBundleUnit(master.data.unit))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
+    await assertMaterialReportingUnit(tx,await tx.transactionCodeBase.findUnique({where:{id:master.baseId}}),master.data.unit,{winding,bundle});
     if(!isWindingUnit(master.data.unit)&&winding)throw invalid();
-    const identity=inventoryVariantIdentity(owner.id,colorId,typeId,dimensions,winding);
+    const identity=inventoryVariantIdentity(owner.id,colorId,typeId,dimensions,winding,bundle);
     const [existing]=await tx.$queryRaw`SELECT id FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${master.id} AND identity=${identity}`;
     variantId=existing?.id??randomUUID();
     if(!existing)await tx.$executeRaw`INSERT INTO "InventoryVariant" (id,"orgId","masterId","baseId","ownerId","colorId","typeId",attributes,identity)
-     VALUES (${variantId},${orgId},${master.id},${master.baseId},${owner.id},${colorId},${typeId},${JSON.stringify({owner,color,type,dimensions,...(winding?{winding}:{})})}::jsonb,${identity})`;
+     VALUES (${variantId},${orgId},${master.id},${master.baseId},${owner.id},${colorId},${typeId},${JSON.stringify({owner,color,type,dimensions,...(winding?{winding}:{}),...(bundle?{bundle}:{})})}::jsonb,${identity})`;
    }
    const purchase=await prepareInventoryPurchase(tx,orgId,master.id,variantId,body.quantity,body);
    const id=randomUUID();

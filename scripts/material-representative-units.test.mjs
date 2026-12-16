@@ -67,7 +67,7 @@ test('representative stock converts yards, measured cones and packaging bundles 
   assert.equal(stock.find(row=>row.representative).quantity,'300');assert.equal(stock.find(row=>row.representative).master.unit.id,pcs.id);
   assert.ok(stock.some(row=>row.conversionUnavailable),'incompatible historical length stock remains visible, never relabelled as pieces');
   await assert.rejects(call('post','/inventory-entry',{body:{...pack,clientKey:randomUUID(),bundle:{quantity:'1.5',unitId:pcs.id}}}),/INVALID_BUNDLE_SPEC/);
-  await assert.rejects(call('post','/inventory-entry',{body:{...pack,clientKey:randomUUID(),bundle:{quantity:'100',unitId:box.id}}}),/MATERIAL_UNIT_INCOMPATIBLE/);
+  await assert.rejects(call('post','/inventory-entry',{body:{...pack,clientKey:randomUUID(),bundle:{quantity:'100',unitId:box.id}}}),/INVALID_BUNDLE_SPEC/,'nested packaging requires a direct measurement amount');
   const bundleMaster=(await materials.systemMaterialOptions(db,org,base.id)).find(row=>row.unitId===bundle.id);
   const registered=await db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:bundleMaster.id,ownerId:org,typeText:'',bundle:{quantity:'100',unitId:pcs.id}},randomUUID()));
   const secondBundle=await db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:bundleMaster.id,ownerId:org,typeText:'',bundle:{quantity:'200',unitId:pcs.id}},randomUUID()));assert.notEqual(registered.id,secondBundle.id);

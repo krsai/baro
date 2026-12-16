@@ -1,4 +1,4 @@
-import {prepareCompositeSpecs,isBundleUnit} from './materialConversion';
+import {prepareCompositeSpecs,isBundleUnit,assertMaterialReportingUnit} from './materialConversion';
 import {canDraftApprovalPolicy,approvalPolicyDrafterFields,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -50,10 +50,11 @@ async function candidate(tx:any,scope:any,input:any){
  const color=input.colorId==null?null:await tx.attrColor.findUnique({where:{id:input.colorId}});
  if(!owner||input.colorId!=null&&!color||fields.type==='REQUIRED'&&!typeText||fields.color==='REQUIRED'&&!color||fields.type==='HIDDEN'&&typeText||fields.color==='HIDDEN'&&color)fail('VARIANT_INVALID',400);
  const specs=await prepareCompositeSpecs(tx,input),bundle=specs.bundle;
- if(isBundleUnit(master.data.unit)&&!bundle)fail('BUNDLE_SPEC_REQUIRED',400);
+ if(isBundleUnit(master.data.unit)&&!bundle&&!specs.winding)fail('BUNDLE_SPEC_REQUIRED',400);
  if(bundle&&!isBundleUnit(master.data.unit))fail('INVALID_BUNDLE_SPEC',400);
- const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit));
+ const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)&&!bundle);
  if(!isWindingUnit(master.data.unit)&&winding)fail('INVALID_WINDING_SPEC',400);
+ await assertMaterialReportingUnit(tx,base,master.data.unit,{winding,bundle});
  return {baseId,masterId:master.id,ownerId,typeText,colorId:color?.id??null,...(winding?{winding}:{}),...(bundle?{bundle}:{}),snapshot:{base:master.data,owner,color,unit:master.data?.unit,typeText,...(winding?{winding}:{}),...(bundle?{bundle}:{})}};
 }
 export async function approveMaterialCandidate(tx:any,scope:any,payload:any,id:string,typeText?:string){

@@ -1,4 +1,5 @@
 import {materialUnits} from './materialUnits';
+import {assertMaterialReportingUnit} from './materialConversion';
 import {isWindingUnit,windingSpec} from './materialWinding';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -31,8 +32,9 @@ export async function prepareMaterialSelection(tx:any,orgId:number,code:any,body
   if(typeof variantId!=='string'||!Number.isSafeInteger(body.materialVariantRevision))fail('MATERIAL_ITEM_REQUIRED');
   const [variant]=await tx.$queryRaw`SELECT id,revision,attributes FROM "InventoryVariant" WHERE id=${variantId} AND "orgId"=${orgId} AND "masterId"=${row.id} AND "baseId"=${code.baseId} FOR SHARE`;
   if(!variant||variant.revision!==body.materialVariantRevision)throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
-  windingSpec(variant.attributes.winding,isWindingUnit(row.data.unit));
+  windingSpec(variant.attributes.winding,isWindingUnit(row.data.unit)&&!variant.attributes.bundle);
   const base=await tx.transactionCodeBase.findUnique({where:{id:code.baseId}}),fields=materialItemRequirements(base);
+  await assertMaterialReportingUnit(tx,base,row.data.unit,variant.attributes);
   if(fields.type==='REQUIRED'&&!variant.attributes.type||fields.color==='REQUIRED'&&!variant.attributes.color)fail('MATERIAL_ITEM_REQUIRED');
   const a=variant.attributes;
   return {materialItemId:row.id,materialItemSnapshot:{...materialSnapshot(row),variantId:variant.id,variantRevision:variant.revision,itemOwnerOrgId:a.owner.id,itemOwnerSnapshot:a.owner,itemTypeId:a.type?.id??null,itemAttributeSnapshot:{type:a.type??null},color:a.color??null,details:a.dimensions??{},...(a.winding?{winding:a.winding}:{}),...(a.bundle?{bundle:a.bundle}:{})}};

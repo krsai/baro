@@ -17,10 +17,14 @@ export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,se
  if(input.winding!==undefined&&!isWindingUnit(master.data.unit))throw createHttpError(400,'INVALID_WINDING_SPEC');
  if(input.bundle!==undefined&&!isBundleUnit(master.data.unit))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
  const provided=await prepareCompositeSpecs(tx,input);
- const specs={winding:input.winding===undefined?selected.attributes.winding:provided.winding,bundle:input.bundle===undefined?selected.attributes.bundle:provided.bundle};
- const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)),bundle=specs.bundle;
- if(isBundleUnit(master.data.unit)&&!bundle)throw createHttpError(400,'BUNDLE_SPEC_REQUIRED');
- const attributes={...selected.attributes,...(winding?{winding}:{}),...(bundle?{bundle}:{})};
+ const sameUnit=unitId===source.unitId;
+ const specs={winding:input.winding===undefined?(sameUnit?selected.attributes.winding:null):provided.winding,bundle:input.bundle===undefined?(sameUnit?selected.attributes.bundle:null):provided.bundle};
+ // A catalogue reclassification must not rewrite an already stored package snapshot.
+ if(sameUnit&&specs.bundle&&selected.attributes.bundle&&specs.bundle.quantity===selected.attributes.bundle.quantity&&specs.bundle.unitId===selected.attributes.bundle.unitId)specs.bundle=selected.attributes.bundle;
+ const bundle=specs.bundle,winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)&&!bundle);
+ if(isBundleUnit(master.data.unit)&&!bundle&&!winding)throw createHttpError(400,'BUNDLE_SPEC_REQUIRED');
+ const {winding:oldWinding,bundle:oldBundle,...plain}=selected.attributes;
+ const attributes={...plain,...(winding?{winding}:{}),...(bundle?{bundle}:{})};
  const base=await tx.transactionCodeBase.findUnique({where:{id:selected.baseId}});
  if(base.materialSettings?.representativeUnitId){
   const target=await tx.expenseUnit.findUnique({where:{id:base.materialSettings.representativeUnitId}});

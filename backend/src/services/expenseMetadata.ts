@@ -51,7 +51,10 @@ export async function expenseUnitUsed(db:any,unit:any){
 export function registerExpenseUnitRoutes(app:any,db:any,gates:any){
   app.get('/expense-units',async(req:any,res:any)=>{
     if(!await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT']}))return;
-    res.json(await db.expenseUnit.findMany({where:req.query.category?{isActive:true,categories:{has:String(req.query.category)}}:{},orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
+    const category=String(req.query.category||'');
+    // Shipping still accepts individual pieces after PCS becomes a count unit.
+    const where=category==='PACKAGING'?{isActive:true,OR:[{categories:{has:category}},{code:{in:['PCS','PC','EA','PIECE'],mode:'insensitive'}}]}:category?{isActive:true,categories:{has:category}}:{};
+    res.json(await db.expenseUnit.findMany({where,orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
   });
   const path='/system-setting-defaults/expense-units';
   app.get(path,async(req:any,res:any)=>{

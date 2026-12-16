@@ -51,7 +51,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const newItem=async()=>{if(await discard())setForm({key:crypto.randomUUID(),row:null});};
  const cancelForm=async()=>{if(await discard()){setForm(null);setGuardState({dirty:false,locked:false});}};
  const edit=async row=>{if(await discard())setForm({key:crypto.randomUUID(),row});};
- const pick=async row=>{if(!await discard())return;if(isWindingUnit(row.unit)&&!validWinding(row.attributes?.winding)){setError((materialWindingText[languageCode]||materialWindingText.en).legacy);return;}onSelect(row.source||row);};
+ const pick=async row=>{if(!await discard())return;if(isWindingUnit(row.unit)&&!row.attributes?.bundle&&!validWinding(row.attributes?.winding)){setError((materialWindingText[languageCode]||materialWindingText.en).legacy);return;}onSelect(row.source||row);};
  const saved=async result=>{setRegistrationNotice(result.pending?(materialRegistrationText[languageCode]||materialRegistrationText.en).submitted:'');setForm(null);setGuardState({dirty:false,locked:false});emitWorkspaceDataChanged({orgId,topics:['inventory-stock','inventory-movements']});onRegistered?.(result);await load();};
  const remove=async row=>{
   if(deleting||!deletion.current&&!await discard())return;

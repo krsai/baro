@@ -28,8 +28,9 @@ const SaveButton = ({
         ...sx,
       }}
       {...rest}
+      {...(rest.type==='submit'?{component:'button'}:{})}
     >
-      {loading ? <CircularProgress size={16} color="inherit" /> : label}
+      {loading ? <CircularProgress size={16} color="inherit" /> : rest.type==='submit'&&(typeof label==='string'||typeof label==='number')?<span data-action-text title={String(label)}>{label}</span>:label}
     </Button>
   );
 };

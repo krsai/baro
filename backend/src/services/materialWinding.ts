@@ -15,4 +15,4 @@ export function inventoryVariantIdentity(ownerId:number,colorId:any,typeId:any,d
  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
 
-export const windingUnitLabel=(unit:any,attributes:any,fallback='')=>(unit?.categories?.includes('BUNDLE')||String(unit?.code||'').toUpperCase()==='BUNDLE')&&attributes?.bundle?`${unit.code}(${attributes.bundle.quantity}${attributes.bundle.unit?.code||''})`:isWindingUnit(unit)&&attributes?.winding?.lengthMeters?`${unit.code}(${new Prisma.Decimal(attributes.winding.length??attributes.winding.lengthMeters).toString()}${attributes.winding.unit?.code||'m'})`:fallback;
+export const windingUnitLabel=(unit:any,attributes:any,fallback='')=>attributes?.bundle?`${unit.code}(${attributes.bundle.quantity}${attributes.bundle.unit?.code||''})`:isWindingUnit(unit)&&attributes?.winding?.lengthMeters?`${unit.code}(${new Prisma.Decimal(attributes.winding.length??attributes.winding.lengthMeters).toString()}${attributes.winding.unit?.code||'m'})`:fallback;

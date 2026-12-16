@@ -31,18 +31,11 @@ try{
   const compactHeight=(await dialog.boundingBox()).height;
   assert.ok(compactHeight<=953);
   assert.ok(await dialog.getByRole('button',{name:save,exact:true}).isDisabled());
-  const categoryLabel={ko:'단위 속성',en:'Unit categories',vi:'Thuộc tính đơn vị'}[lang],lengthLabel={ko:'길이',en:'Length',vi:'Chiều dài'}[lang],windingLabel={ko:'권취',en:'Winding',vi:'Cuộn sợi'}[lang],applyLabel={ko:'적용',en:'Apply',vi:'Áp dụng'}[lang],cancelLabel={ko:'취소',en:'Cancel',vi:'Hủy'}[lang];
-  const unitField=dialog.locator('[data-unit-category-field]');
-  const categoryBounds=await unitField.locator('.MuiInputBase-root').boundingBox(),codeBounds=await dialog.locator('input').first().locator('..').boundingBox();
-  assert.ok(Math.abs(categoryBounds.height-codeBounds.height)<=1,'unit categories match the standard input height');
-  if(width===1440)assert.ok(Math.abs(categoryBounds.y-codeBounds.y)<=1,'unit categories align with the code field');
-  const unit=unitField.getByRole('button');await unit.click();let picker=page.getByRole('dialog').last();
-  await picker.locator('[data-record-key="WINDING"]').click();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();assert.equal(await picker.getByRole('checkbox',{name:windingLabel,exact:true}).isChecked(),false,'previewing member units never selects the category');
-  await picker.locator('[data-record-key="LENGTH"]').click();await picker.getByRole('cell',{name:'yard',exact:true}).waitFor();assert.equal(await picker.getByRole('cell',{name:'cone',exact:true}).count(),0);
-  const panes=picker.locator('[data-list-detail]');if(width===1440){const left=await panes.locator('[data-list-detail-list]').boundingBox(),right=await panes.locator('[data-list-detail-content]').boundingBox();assert.ok(left.x+left.width<=right.x+1,'categories and units use a left/right layout');}
-  assert.equal(await picker.locator('[data-list-detail-content]').getByRole('checkbox').count(),0,'units are read-only members, not individually selectable');
-  await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:cancelLabel,exact:true}).click();assert.equal(await dialog.locator('[data-unit-category-field] .MuiChip-root').count(),0);assert.equal(writes.length,0);
-  await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:applyLabel,exact:true}).click();assert.equal(await dialog.locator('[data-unit-category-field] .MuiChip-root').innerText(),lengthLabel);assert.equal(writes.length,0,'applying the selection only changes the code draft');
+  assert.equal(await dialog.locator('[data-unit-category-field]').count(),0,'base codes no longer ask users to classify units');
+  const unitInput=dialog.getByRole('textbox',{name:new RegExp(materialConversionText[lang].representative,'i')});
+  const categoryBounds=await unitInput.locator('..').boundingBox(),codeBounds=await dialog.locator('input').first().locator('..').boundingBox();
+  assert.ok(Math.abs(categoryBounds.height-codeBounds.height)<=1,'reporting unit matches the standard input height');
+  if(width===1440)assert.ok(Math.abs(categoryBounds.y-codeBounds.y)<=1,'reporting unit aligns with the code field');
   const representative=dialog.getByRole('textbox',{name:new RegExp(materialConversionText[lang].representative,'i')});await representative.fill('m');await representative.press('Enter');assert.equal(writes.length,0);
   for(const kind of ['subtypes','inputs','master'])assert.ok((await dialog.locator(`[data-accounting-summary="${kind}"]`).boundingBox()).height<=(width===1440?56:140));
   await dialog.locator('#accounting-master-toggle').click();const panel=dialog.locator('#accounting-input-panel');
@@ -56,14 +49,13 @@ try{
   await panel.getByRole('checkbox',{name:d.transportDate,exact:true}).check();await panel.press('Escape');await panel.waitFor({state:'hidden'});
   await Promise.all([page.waitForResponse(r=>r.status()===400),dialog.getByRole('button',{name:save,exact:true}).click()]);assert.equal(writes.length,1);await dialog.locator('#accounting-master-toggle').click();assert.equal(await panel.getByRole('checkbox',{name:t.owner,exact:true}).isChecked(),true);await panel.press('Escape');await panel.waitFor({state:'hidden'});
   await dialog.getByRole('button',{name:save,exact:true}).click();await dialog.waitFor({state:'hidden'});
-  assert.deepEqual(writes[0],writes[1]);assert.deepEqual(saved.attributeInputs,{});assert.deepEqual(saved.requiredFields,['transportDate']);assert.deepEqual(saved.materialSettings.unitCategories,['LENGTH']);assert.equal(saved.materialSettings.representativeUnitId,42);assert.equal(saved.materialSettings.unitIds,undefined);assert.equal(saved.materialSettings.masterInputs.dimensions,undefined);assert.deepEqual(saved.materialSettings.stockFields,['unit']);
+  assert.deepEqual(writes[0],writes[1]);assert.deepEqual(saved.attributeInputs,{});assert.deepEqual(saved.requiredFields,['transportDate']);assert.equal(saved.materialSettings.unitCategories,undefined);assert.equal(saved.materialSettings.representativeUnitId,42);assert.equal(saved.materialSettings.unitIds,undefined);assert.equal(saved.materialSettings.masterInputs.dimensions,undefined);assert.deepEqual(saved.materialSettings.stockFields,['unit']);
   await page.getByRole('row').filter({hasText:'CTN'}).getByRole('button',{name:edit,exact:true}).click().catch(async e=>{console.error(JSON.stringify({errors,body:await page.locator('body').innerText()}));throw e;});await dialog.locator('#accounting-master-toggle').click();assert.equal(await panel.getByRole('checkbox',{name:t.type,exact:true}).isChecked(),true);
   await panel.press('Escape');await panel.waitFor({state:'hidden'});await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await page.getByTestId('hierarchy-panel').getByRole('button',{name:/Garment accessories/}).click();await page.getByRole('button',{name:{ko:'기본 코드 등록',en:'Add base code',vi:'Thêm mã gốc'}[lang],exact:true}).click();
   await dialog.getByRole('textbox',{name:{ko:'기본 코드',en:'Base code',vi:'Mã gốc'}[lang],exact:false}).fill('THR');await dialog.getByRole('textbox').nth(2).fill('Thread');
-  await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:windingLabel,exact:true}).check();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();await picker.getByRole('button',{name:applyLabel,exact:true}).click();
   await representative.fill('m');await representative.press('Enter');
-  await dialog.getByRole('button',{name:save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.deepEqual(writes.at(-1).materialSettings.unitCategories,['WINDING']);assert.equal(writes.at(-1).materialSettings.unitIds,undefined);assert.equal(writes.at(-1).materialUnitId,undefined);
+  await dialog.getByRole('button',{name:save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes.at(-1).materialSettings.unitCategories,undefined);assert.equal(writes.at(-1).materialSettings.unitIds,undefined);assert.equal(writes.at(-1).materialUnitId,undefined);
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.close();console.log('PASS representative unit selection and preserved settings drafts',lang,width);
  }
 }finally{await browser?.close();server.kill();unlinkSync(file);}

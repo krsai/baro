@@ -11,23 +11,29 @@ const factors:Record<string,[string,string]>={
  M3:['volume','1'],CBM:['volume','1'],L:['volume','.001'],LITER:['volume','.001'],ML:['volume','.000001'],
  PCS:['count','1'],PC:['count','1'],EA:['count','1'],PIECE:['count','1'],
 };
-export const isBundleUnit=(unit:any)=>unit?.categories?.includes('BUNDLE')||String(unit?.code||'').toUpperCase()==='BUNDLE';
+// Count units retain their physical meaning even in legacy PACKAGING snapshots.
+export const isBundleUnit=(unit:any)=>!factors[String(unit?.code||'').toUpperCase()]&&(unit?.categories?.some((c:string)=>['PACKAGING','BUNDLE','WINDING'].includes(c))||['CONE','BUNDLE'].includes(String(unit?.code||'').toUpperCase()));
 export function physicalUnitMeasure(unit:any):{dimension:string;factor:Prisma.Decimal}|null{
- if(!unit||isWindingUnit(unit)||isBundleUnit(unit))return null;
+ if(!unit||isBundleUnit(unit))return null;
  const known=factors[String(unit.code).toUpperCase()];
  return {dimension:known?.[0]||'unit:'+unit.id,factor:new ExactDecimal(known?.[1]||'1')};
 }
 export function unitMeasure(unit:any,attributes:any){
+ if(attributes?.bundle&&isBundleUnit(unit)){
+  const b=attributes.bundle,inner=physicalUnitMeasure(b.unit);
+  return inner&&positive(b.quantity)?{dimension:inner.dimension,factor:inner.factor.mul(b.quantity)}:null;
+ }
  if(isWindingUnit(unit))return typeof attributes?.winding?.lengthMeters==='string'&&/^\d{1,16}(\.\d{1,12})?$/.test(attributes.winding.lengthMeters)&&new ExactDecimal(attributes.winding.lengthMeters).gt(0)?{dimension:'length',factor:new ExactDecimal(attributes.winding.lengthMeters)}:null;
  if(isBundleUnit(unit)){
   const b=attributes?.bundle,inner=physicalUnitMeasure(b?.unit);
-  return b&&inner&&typeof b.quantity==='string'&&/^[1-9]\d{0,11}$/.test(b.quantity)?{dimension:inner.dimension,factor:inner.factor.mul(b.quantity)}:null;
+  return b&&inner&&positive(b.quantity)?{dimension:inner.dimension,factor:inner.factor.mul(b.quantity)}:null;
  }
  return physicalUnitMeasure(unit);
 }
 const positive=(value:any)=>typeof value==='string'&&/^\d{1,12}(\.\d{1,4})?$/.test(value)&&new ExactDecimal(value).gt(0);
 export async function prepareCompositeSpecs(db:any,input:any){
  let winding=input.winding??null,bundle=input.bundle??null;
+ if(winding&&bundle)throw createHttpError(400,'INVALID_BUNDLE_SPEC');
  if(winding?.unitId!==undefined){
   if(!Number.isSafeInteger(winding.unitId)||winding.unitId<=0)throw createHttpError(400,'INVALID_WINDING_SPEC');
   const unit=await db.expenseUnit.findFirst({where:{id:winding.unitId,isActive:true}}),measure=physicalUnitMeasure(unit);
@@ -35,12 +41,20 @@ export async function prepareCompositeSpecs(db:any,input:any){
   winding={lengthMeters:new ExactDecimal(winding.length).mul(measure.factor).toFixed(),length:new ExactDecimal(winding.length).toFixed(),unitId:unit.id,unit};
  }
  if(bundle){
-  if(!Number.isSafeInteger(bundle.unitId)||!positive(bundle.quantity)||!new ExactDecimal(bundle.quantity).isInteger())throw createHttpError(400,'INVALID_BUNDLE_SPEC');
+  if(!Number.isSafeInteger(bundle.unitId)||!positive(bundle.quantity))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
   const unit=await db.expenseUnit.findFirst({where:{id:bundle.unitId,isActive:true}});
-  if(!unit?.categories.includes('PACKAGING')||!physicalUnitMeasure(unit))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
+  const measure=physicalUnitMeasure(unit);
+  if(!measure||!['length','area','weight','volume','count'].includes(measure.dimension)||measure.dimension==='count'&&!new ExactDecimal(bundle.quantity).isInteger())throw createHttpError(400,'INVALID_BUNDLE_SPEC');
   bundle={quantity:new ExactDecimal(bundle.quantity).toFixed(),unitId:unit.id,unit};
  }
  return {winding,bundle};
+}
+
+export async function assertMaterialReportingUnit(db:any,base:any,unit:any,attributes:any){
+ if(!base?.materialSettings?.representativeUnitId)return;
+ const target=await db.expenseUnit.findUnique({where:{id:base.materialSettings.representativeUnitId}});
+ const from=unitMeasure(unit,attributes),to=physicalUnitMeasure(target);
+ if(!from||!to||from.dimension!==to.dimension)throw createHttpError(400,'MATERIAL_UNIT_INCOMPATIBLE');
 }
 
 // The current representative changes the read projection only. Original unit,
