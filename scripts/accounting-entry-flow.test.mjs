@@ -25,9 +25,11 @@ test('internal FX resolves one source account and preserves actual amounts only 
  const cleared=choose(changed,'from',null);assert.equal(cleared.accountId,'');assert.equal(cleared.flowFrom,null);assert.deepEqual(cleared.flowTo,party);
 });
 
-test('non-exchange codes reject different company currencies but allow external parties',()=>{
+test('accounts can be selected before the code; explicit non-exchange codes reject different currencies',()=>{
  const row=choose({},'from',usd);
- assert.equal(selectLedgerFlowEndpoint(row,accounts,'to',vnd),null);
+ const draft=selectLedgerFlowEndpoint(row,accounts,'to',vnd);
+ assert.equal(draft.accountId,'usd');assert.equal(draft.direction,'OUT');assert.deepEqual(draft.counterparty,vnd);
+ const reverse=selectLedgerFlowEndpoint(choose({},'to',vnd),accounts,'from',usd);assert.equal(reverse.accountId,'usd');assert.deepEqual(reverse.counterparty,vnd);
  assert.ok(selectLedgerFlowEndpoint(row,accounts,'to',party));
  assert.ok(selectLedgerFlowEndpoint({...row,accountingCodeId:1},accounts,'to',vnd,[{id:1,base:{code:'FXC'}}]));
  assert.equal(selectLedgerFlowEndpoint({...row,accountingCodeId:1},accounts,'to',vnd,[{id:1,base:{code:'ARF'}}]),null);

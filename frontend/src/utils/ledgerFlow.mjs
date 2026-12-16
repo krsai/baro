@@ -16,7 +16,7 @@ export function ledgerFlowEndpoints(row,account){
 export function selectLedgerFlowEndpoint(row,accounts,side,value,codes=[]){
  const previousAccount=accounts.find(a=>a.id===row.accountId),flow={...ledgerFlowEndpoints(row,previousAccount),[side]:value};
  if(flow.from&&flow.to&&(flow.from.kind!=='ACCOUNT'&&flow.to.kind!=='ACCOUNT'||flow.from.kind===flow.to.kind&&flow.from.id===flow.to.id))return null;
- if(flow.from?.kind==='ACCOUNT'&&flow.to?.kind==='ACCOUNT'&&flow.from.currencyCode!==flow.to.currencyCode&&!ledgerIsExchangeCode(codes.find(code=>code.id===row.accountingCodeId)))return null;
+ if(flow.from?.kind==='ACCOUNT'&&flow.to?.kind==='ACCOUNT'&&flow.from.currencyCode!==flow.to.currencyCode&&row.accountingCodeId&&!ledgerIsExchangeCode(codes.find(code=>code.id===row.accountingCodeId)))return null;
  const endpoint=flow.from?.kind==='ACCOUNT'?flow.from:flow.to?.kind==='ACCOUNT'?flow.to:null;
  const account=endpoint?accounts.find(a=>(a.entityAccountId||String(a.id).replace(/^entity:/,''))===endpoint.id):null;
  if(endpoint&&!account)return null;
