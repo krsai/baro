@@ -1,3 +1,4 @@
+import {ledgerExpenseCodeSnapshot} from './ledgerExpenseCodeSnapshot';
 import {approvalProgressRows} from './approvalProgress';
 import {approvalParticipant,payrollExcludedApprovers} from './approvalParticipation';
 import {dashboardApprovalMenus} from './dashboardAccess';
@@ -76,6 +77,13 @@ export async function approvalReviewDetail(db:any,orgId:number,actorId:number,ki
   if(row.menu==='INVOICE'&&row.operation!=='DELETE'){after={invoice:before.proposedInvoice};if(row.operation==='CREATE')before=after;}
   if(row.menu==='SHIPPING'&&row.operation!=='DELETE'){after={shipping:before.proposedShipping};if(row.operation==='CREATE')before=after;}
   if(row.menu==='BANK_LEDGER'){
+   // Older pending requests lack per-allocation code metadata. Enrich only the
+   // response from company/version-matched expense IDs, keeping stored JSON intact.
+   if(before.entry){const [entry]=await ledgerExpenseCodeSnapshot(db,orgId,[before.entry]);before={...before,entry:{...entry,...(entry.documentEntries?{documentEntries:await ledgerExpenseCodeSnapshot(db,orgId,entry.documentEntries)}:{})}};}
+   if(before.rows)before={...before,rows:await ledgerExpenseCodeSnapshot(db,orgId,before.rows)};
+   if(before.proposedRows)before={...before,proposedRows:await ledgerExpenseCodeSnapshot(db,orgId,before.proposedRows)};
+   if(after.rows)after={...after,rows:await ledgerExpenseCodeSnapshot(db,orgId,after.rows)};
+
    const ids=[...new Set<number>([before.entry?.accountingCodeId,...(before.entry?.bankFeeLinks||[]).map((link:any)=>link.fee?.accountingCodeId),...(before.proposedRows||[]).map((item:any)=>item.accountingCodeId),...(after?.rows||[]).map((item:any)=>item.accountingCodeId)].filter((id:any)=>Number.isSafeInteger(id)&&id>0))];
    const codes=ids.length?await db.transactionCode.findMany({where:{ownerOrgId:orgId,id:{in:ids}},include:{base:true}}):[];
    if(before.entry)before={...before,entry:{...before.entry,accountingCode:before.entry.accountingCode||codes.find((code:any)=>code.id===before.entry.accountingCodeId)||null}};

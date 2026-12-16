@@ -2,7 +2,7 @@
 // Never fetch current documents, mutate snapshots or synthesize business defaults.
 export function ledgerApprovalSource(source={},payload={}){
  const saved=source.entry?null:source.rows||source.proposedRows;
- const originals=saved?.length?(payload.rows?.length?payload.rows.map(row=>({...row,...saved.find(item=>item.clientKey===row.clientKey)})):saved):source.entry?.documentEntries||[source.entry].filter(Boolean);
+ const originals=saved?.length?(payload.rows?.length?payload.rows.map(row=>({...row,...saved.find(item=>row.clientKey!=null&&item.clientKey===row.clientKey)})):saved):source.entry?.documentEntries||[source.entry].filter(Boolean);
  const feeIds=new Set(originals.flatMap(row=>(row.bankFeeLinks||[]).map(link=>link.fee?.id)).filter(Boolean));
  const entries=originals.filter(row=>!row.internalTransferSourceId&&!feeIds.has(row.id));
  const accounts=(source.entry?[]:source.accounts||source.proposedAccounts||[]).map(row=>({...row,id:row.accountId??row.id,entityAccountId:row.masterId??row.entityAccountId,currencyCode:row.currency??row.currencyCode,displayName:row.name??row.displayName}));
@@ -13,7 +13,7 @@ export function ledgerApprovalSource(source={},payload={}){
   const key=entry.clientKey||entry.id||`saved-${index}`;
   const party=entry.counterparty||((entry.counterpartyAccountId||entry.counterpartyOrgId||entry.counterpartyEmployeeId)?{kind:entry.counterpartyAccountId?'ACCOUNT':entry.counterpartyOrgId?'PARTNER':'EMPLOYEE',id:entry.counterpartyAccountId||entry.counterpartyOrgId||entry.counterpartyEmployeeId,name:entry.counterpartyName,currencyCode:source.transfer?.currencyCode}:entry.counterpartyName?{name:entry.counterpartyName}:null);
   addAccount(entry,entry.account||(!parent?source.account:null));addCode(entry.accountingCode);
-  const allocations=entry.expenseItems||entry.evidenceAllocations?.filter(row=>row.expenseItemId).map(row=>({...row,itemId:row.expenseItemId}))||(!parent&&entry.id===source.entry?.id?source.taxAllocations?.map(row=>({...row,itemId:row.expenseItemId})):null)||[];
+  const allocations=entry.expenseItems||(entry.evidenceAllocations||entry.allocations)?.filter(row=>row.expenseItemId).map(row=>({...row,itemId:row.expenseItemId}))||(!parent&&entry.id===source.entry?.id?source.taxAllocations?.map(row=>({...row,itemId:row.expenseItemId})):null)||[];
   allocations.forEach(item=>addCode(item.accountingCode));
   rows.push({...entry,clientKey:key,entryKind:entry.entryKind||'BANK',expenseItems:allocations,counterparty:party,...(parent?{feeForClientKey:parent,evidenceType:'BANK_FEE'}:{}),...(entry.transferCurrencyCode||!source.transfer?{}:{transferCurrencyCode:source.transfer.currencyCode,transferAmount:source.transfer.amount})});
   (entry.bankFeeLinks||[]).forEach((link,i)=>{if(link.fee)add(link.fee,index+'-fee-'+i,key);});

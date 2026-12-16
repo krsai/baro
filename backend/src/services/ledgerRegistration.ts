@@ -1,3 +1,4 @@
+import {ledgerExpenseCodeSnapshot} from './ledgerExpenseCodeSnapshot';
 import {approvalCandidateDb} from './approvalParticipation';
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
 import {approvalRoleFilter,automaticApprovalCandidate} from './approvalDrafterScope';
@@ -102,7 +103,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   rows.push({...row,...material,...transfer,counterparty:entryCounterparty(party),...(evidenceItems.length?{expenseItems:row.expenseItems.map((item:any)=>({...item,label:evidenceItems.find((cost:any)=>cost.id===item.itemId)?.description}))}:{})});
  }
  const first=accountSources[0]!,account={id:first.accountId,entityAccountId:first.masterId,currencyCode:first.currency};
- const snapshot={...(evidenceFiles===undefined?{}:{documentVersion:1,evidenceFiles}),account:{name:first.name,currencyCode:first.currency},accounts:accountSources,rows};
+ const snapshot={...(evidenceFiles===undefined?{}:{documentVersion:1,evidenceFiles}),account:{name:first.name,currencyCode:first.currency},accounts:accountSources,rows:await ledgerExpenseCodeSnapshot(db,orgId,rows,true)};
  const revisionAccounts=new Set(accountSources.map(a=>a.accountId)).size===1?{accountId:first.accountId,masterId:first.masterId,currency:first.currency}:{accounts:accountSources.map(({accountId,masterId,currency})=>({accountId,masterId,currency}))};
  const revision=createHash('sha256').update(JSON.stringify({...revisionAccounts,...(transferTargets.length?{transferTargets}:{})})).digest('hex');
  return {menu:'BANK_LEDGER',operation:'CREATE',kind:'batch',id:input.sourceId,version:null,revision,snapshot,entry:{account,evidenceType:'FILE'},items};
