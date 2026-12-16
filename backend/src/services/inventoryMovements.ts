@@ -1,3 +1,4 @@
+import {inventoryUnitVariant} from './inventoryUnitSelection';
 import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
 import {stockColorVariant,registerStockColorRoutes} from './inventoryStockColors';
 import {negativeInventoryBalances} from './inventoryBalanceAlerts';
@@ -47,7 +48,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   if(!ids.length){res.json([]);return;}
   res.json(await db.$queryRaw`SELECT v.id,v."masterId",v."baseId",v.revision,v.attributes,i.data AS master,b."materialSettings" AS "materialSettings"
    FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId"
-   JOIN "TransactionCodeBase" b ON b.id=v."baseId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=ANY(${ids}::integer[]) ORDER BY i.data->'baseSnapshot'->>'code',v.id`);
+   JOIN "TransactionCodeBase" b ON b.id=v."baseId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=ANY(${ids}::integer[]) AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock JOIN "InventoryVariant" definition ON definition.id=stock."definitionId" AND definition."orgId"=stock."orgId" WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id AND definition."masterId"<>v."masterId") ORDER BY i.data->'baseSnapshot'->>'code',v.id`);
  });
  app.get('/inventory-entry/purchase-expenses',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
@@ -82,7 +83,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
    fields.color!=='HIDDEN'?db.attrColor.findMany({orderBy:{code:'asc'}}):[],
    fields.type!=='HIDDEN'?db.codeItemType.findMany({where:{orgId,baseId:master.baseId},orderBy:{id:'asc'}}):[],
   ]);
-  res.json({fields,variants,owners,colors,types});
+  res.json({fields,variants,owners,colors,types,units:(await systemMaterialOptions(db,orgId,master.baseId)).map((row:any)=>({masterId:row.id,...row.data.unit}))});
  });
  app.post('/inventory-entry',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
@@ -106,7 +107,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
    if(!Number.isSafeInteger(userEmployeeId)||userEmployeeId<=0)throw invalid();
    const user=await tx.employee.findFirst({where:{id:userEmployeeId,orgId,status:'ACTIVE'},select:{id:true,name:true,employeeNo:true}});
    if(!user)throw createHttpError(400,'INVALID_INVENTORY_USER');
-   const {master,fields}=await readMaster(tx,orgId,body.masterId,actorId);
+   let {master,fields}=await readMaster(tx,orgId,body.masterId,actorId);
    let variantId=body.variantId;
    if(variantId){
     if(typeof variantId!=='string')throw invalid();
@@ -114,8 +115,13 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     if(!selected)throw invalid();
     windingSpec(selected.attributes.winding,isWindingUnit(master.data.unit));
     if(body.variantRevision!==undefined&&(!Number.isSafeInteger(body.variantRevision)||selected.revision!==body.variantRevision))throw createHttpError(409,'VARIANT_CHANGED');
-    variantId=await stockColorVariant(tx,orgId,selected,body.colorId,fields);
+    const coloredId=await stockColorVariant(tx,orgId,selected,body.colorId,fields);
+    const [colored]=coloredId===selected.id?[selected]:await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${coloredId} AND "orgId"=${orgId}`;
+    const stocked=await inventoryUnitVariant(tx,orgId,actorId,colored,body.unitId);
+    master=stocked.master;
+    variantId=stocked.variant.id;
    }else{
+    if(body.unitId!==undefined&&body.unitId!==master.unitId)throw createHttpError(400,'INVALID_EXPENSE_UNIT');
     if(!Number.isSafeInteger(body.ownerId)||body.ownerId<=0)throw invalid();
     const owner=await tx.organization.findFirst({where:{AND:[materialOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT});
     if(!owner)throw invalid();
@@ -139,7 +145,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     if(!existing)await tx.$executeRaw`INSERT INTO "InventoryVariant" (id,"orgId","masterId","baseId","ownerId","colorId","typeId",attributes,identity)
      VALUES (${variantId},${orgId},${master.id},${master.baseId},${owner.id},${colorId},${typeId},${JSON.stringify({owner,color,type,dimensions,...(winding?{winding}:{})})}::jsonb,${identity})`;
    }
-   const purchase=await prepareInventoryPurchase(tx,orgId,master.id,body.variantId||variantId,body.quantity,body);
+   const purchase=await prepareInventoryPurchase(tx,orgId,master.id,variantId,body.quantity,body);
    const id=randomUUID();
    await tx.$executeRaw`INSERT INTO "InventoryMovement" (id,"orgId","variantId","actorId","userEmployeeId","userSnapshot","clientKey","requestHash","movementDate",quantity,remark,status,"purchaseRequired","expenseItemId","expenseRequestId","expenseRequestVersion","purchaseSnapshot")
     VALUES (${id},${orgId},${variantId},${actorId},${user.id},${JSON.stringify(user)}::jsonb,${body.clientKey},${hash},${body.date}::date,${body.quantity}::numeric,${body.remark.trim()},'PENDING',${purchase.required},${purchase.source?.expenseItemId??null},${purchase.source?.requestId??null},${purchase.source?.version??null},${purchase.source?JSON.stringify(purchase.source):null}::jsonb)`;

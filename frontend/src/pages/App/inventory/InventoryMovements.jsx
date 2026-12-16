@@ -73,23 +73,25 @@ function MovementForm({orgId,onClose,onSaved}){
  const w=materialWindingText[languageCode]||materialWindingText.en;
  const [receipt,issue,itemLabel,add,ownerLabel,typeLabel,qty,dateLabel,remarkLabel,saved,directionLabel]=labels[languageCode]||labels.en;
  const [items,setItems]=useState(null),[employees,setEmployees]=useState(null),[user,setUser]=useState(null),[selectedItem,setSelectedItem]=useState(null);
- const master=selectedItem?{id:selectedItem.masterId,data:selectedItem.master}:null,variant=selectedItem;
+ const [selectedUnit,setSelectedUnit]=useState(null);
+ const master=selectedItem?{id:selectedItem.masterId,data:{...selectedItem.master,unit:selectedUnit||selectedItem.master.unit}}:null,variant=selectedItem;
  const [stockOptions,setStockOptions]=useState(null),[color,setColor]=useState(null),[colorError,setColorError]=useState(false),[colorReload,setColorReload]=useState(0);
  const [noticeColorErrorCause,setNoticeColorErrorCause]=useState(null);
  const colorMode=selectedItem?.attributes.color?'HIDDEN':selectedItem?.materialSettings?.masterInputs?.color??selectedItem?.materialSettings?.colorInput??'HIDDEN';
- useEffect(()=>{let active=true;setStockOptions(null);setColor(selectedItem?.attributes.color||null);(setNoticeColorErrorCause(null), setColorError(false));if(selectedItem&&colorMode!=='HIDDEN')requestJSON('/inventory-entry/options'+buildQueryString({orgId,masterId:selectedItem.masterId}),{skipCache:true}).then(data=>{if(active)setStockOptions(data);}).catch((noticeFailure)=>{if(active)(setNoticeColorErrorCause(noticeFailure), setColorError(true));});return()=>{active=false;};},[selectedItem?.id,colorMode,orgId,colorReload]);
+ useEffect(()=>{setSelectedUnit(selectedItem?.master.unit||null);setColor(selectedItem?.attributes.color||null);},[selectedItem?.id]);
+ useEffect(()=>{let active=true;setStockOptions(null);(setNoticeColorErrorCause(null), setColorError(false));if(selectedItem)requestJSON('/inventory-entry/options'+buildQueryString({orgId,masterId:selectedItem.masterId}),{skipCache:true}).then(data=>{if(active)setStockOptions(data);}).catch((noticeFailure)=>{if(active)(setNoticeColorErrorCause(noticeFailure), setColorError(true));});return()=>{active=false;};},[selectedItem?.id,colorMode,orgId,colorReload]);
  const [direction,setDirection]=useState('IN'),[date,setDate]=useState(today),[quantity,setQuantity]=useState(''),[remark,setRemark]=useState('');
  const [purchase,setPurchase]=useState(null),[purchaseRows,setPurchaseRows]=useState(null),[purchaseError,setPurchaseError]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const pending=useRef(null),locked=useRef(false),live=useRef(true);
  const initialUser=useRef(null),initialDate=useRef(date),dirty=Boolean(selectedItem||quantity||remark||direction!=='IN'||date!==initialDate.current||user&&user.id!==initialUser.current);
  const needsPurchase=direction==='IN'&&Number(variant?.attributes.owner?.id)===Number(orgId);
- useEffect(()=>{setPurchase(null);},[master?.id,variant?.id,needsPurchase]);
+ useEffect(()=>{setPurchase(null);},[master?.id,variant?.id,selectedUnit?.id,needsPurchase]);
  useEffect(()=>{
   let active=true;setPurchaseRows(null);setPurchaseError('');
-  if(needsPurchase&&master)requestJSON('/inventory-entry/purchase-expenses'+buildQueryString({orgId,masterId:master.id,variantId:variant?.id}),{skipCache:true}).then(rows=>{if(active){setPurchaseRows(rows);setPurchase(current=>rows.find(row=>row.expenseItemId===current?.expenseItemId&&row.version===current?.version)||null);}}).catch((noticeFailure)=>{if(active)setPurchaseError(explainUserNotice(noticeFailure, t.failed, languageCode));});
+  if(needsPurchase&&master)requestJSON('/inventory-entry/purchase-expenses'+buildQueryString({orgId,masterId:selectedUnit?.masterId||master.id,variantId:variant?.id}),{skipCache:true}).then(rows=>{if(active){setPurchaseRows(rows);setPurchase(current=>rows.find(row=>row.expenseItemId===current?.expenseItemId&&row.version===current?.version)||null);}}).catch((noticeFailure)=>{if(active)setPurchaseError(explainUserNotice(noticeFailure, t.failed, languageCode));});
   return()=>{active=false;};
- },[needsPurchase,master?.id,variant?.id,orgId,reload,t.failed]);
+ },[needsPurchase,master?.id,variant?.id,selectedUnit?.id,orgId,reload,t.failed]);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useUnsavedChanges(dirty);
  const close=async()=>{if(busy||pending.current)return;if(!dirty||await dialogs.confirm('',{purpose:'discard'})){if(onClose)onClose();else if(navigateToPath)navigateToPath('/inventory/movements',{closeTabId:'/inventory/movements/new',skipUnsavedChangesCheck:true});else navigate('/inventory/movements');}};
@@ -99,11 +101,11 @@ function MovementForm({orgId,onClose,onSaved}){
  const unavailable=busy||Boolean(pending.current),positive=/^\d{1,16}(\.\d{1,4})?$/;
  const validQuantity=positive.test(quantity)&&Number(quantity)>0;
  const missingWinding=Boolean(variant&&isWindingUnit(master?.data.unit)&&!validWindingLength(variant.attributes?.winding?.lengthMeters));
- const validVariant=Boolean(variant&&!missingWinding&&(colorMode==='HIDDEN'||stockOptions&&!colorError&&(colorMode!=='REQUIRED'||color)));
+ const validVariant=Boolean(variant&&selectedUnit&&stockOptions&&(!stockOptions.units||stockOptions.units.some(unit=>unit.id===selectedUnit.id))&&!colorError&&!missingWinding&&(colorMode==='HIDDEN'||stockOptions&&!colorError&&(colorMode!=='REQUIRED'||color)));
  const save=async()=>{
   if(locked.current||!user||!master||!validQuantity||!validVariant||!approval||approval.stages.some(stage=>!stage.employeeId)||needsPurchase&&(!purchase||!purchaseRows||purchaseError))return;
   locked.current=true;setBusy(true);setError('');
-  const payload=pending.current||{clientKey:crypto.randomUUID(),masterId:master.id,variantId:variant?.id??null,variantRevision:variant?.revision,colorId:colorMode!=='HIDDEN'?color?.id??null:null,userEmployeeId:user.id,expenseItemId:needsPurchase?purchase.expenseItemId:null,expenseRequestVersion:needsPurchase?purchase.version:null,approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId])),date,quantity:(direction==='OUT'?'-':'')+quantity,remark};
+  const payload=pending.current||{clientKey:crypto.randomUUID(),masterId:master.id,unitId:selectedUnit?.id,variantId:variant?.id??null,variantRevision:variant?.revision,colorId:colorMode!=='HIDDEN'?color?.id??null:null,userEmployeeId:user.id,expenseItemId:needsPurchase?purchase.expenseItemId:null,expenseRequestVersion:needsPurchase?purchase.version:null,approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId])),date,quantity:(direction==='OUT'?'-':'')+quantity,remark};
   pending.current=payload;
   try{
    await request('',orgId,{method:'POST',body:JSON.stringify(payload)});
@@ -140,7 +142,7 @@ function MovementForm({orgId,onClose,onSaved}){
     <TableCell><LookupInput label={e.material} hideLabel required disabled={unavailable||!items} options={items||[]} value={selectedItem} onChange={setSelectedItem} onSearch={()=>setItemDialog({})} searchLabel={t.select} getCode={row=>row.master.baseSnapshot.code} getLabel={row=>[materialItemName(row.master,languageCode),variantName(row.attributes,languageCode)].filter(Boolean).join(' / ')}/></TableCell>
     {colorMode!=='HIDDEN'&&<TableCell><ExpenseLookupField label={t.color} hideLabel required={colorMode==='REQUIRED'} disabled={unavailable||!stockOptions} options={stockOptions?.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={row=>row.code} getOptionLabel={row=>[row.code,materialItemName(row,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:row=>row.code},{key:'name',label:t.color,value:row=>materialItemName(row,languageCode)}]}/>{colorError&&<AppNotice cause={noticeColorErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setColorReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}</TableCell>}
     <TableCell align="right"><NumericTextField required fullWidth size="small" value={quantity} disabled={unavailable} slotProps={{htmlInput:{inputMode:'decimal','aria-label':qty}}} onChange={event=>setQuantity(event.target.value)}/></TableCell>
-    <TableCell><TextField fullWidth size="small" value={master?materialUnitLabel(master.data.unit,variant?.attributes,languageCode):''} slotProps={{input:{readOnly:true},htmlInput:{'aria-label':t.unit}}}/></TableCell>
+    <TableCell>{lookup(t.unit,stockOptions?.units||[selectedItem?.master.unit].filter(Boolean),selectedUnit,setSelectedUnit,languageCode,row=>materialItemName(row,languageCode),{hideLabel:true,required:true,disabled:unavailable||!stockOptions,getCode:row=>row.code})}{colorError&&colorMode==='HIDDEN'&&<AppNotice cause={noticeColorErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setColorReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}</TableCell>
    </TableRow></TableBody>
   </Table></TableContainer>
   {missingWinding&&<AppNotice severity="info" action={canRegister?<Button disabled={unavailable} onClick={()=>setItemDialog({startNew:true})}>{t.add}</Button>:undefined}>{w.legacy}</AppNotice>}

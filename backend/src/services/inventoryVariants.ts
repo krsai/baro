@@ -22,7 +22,7 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any,registe
   }
   const fields=materialItemRequirements(base);
   const windingOptions=masters.some((row:any)=>isWindingUnit(row.data.unit))?await db.$queryRaw`SELECT DISTINCT i."unitId",v.attributes->'winding' AS winding FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} AND v.attributes->'winding' IS NOT NULL ORDER BY i."unitId",winding`:[];
-  res.json({master,masters,fields,windingOptions,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
+  res.json({master,masters,fields,materialSettings:base.materialSettings,windingOptions,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
  });
  for(const method of (registerCreate?['post','put','delete']:['put','delete']))app[method]('/material-items/variants'+(method==='post'?'':'/:id'),async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;

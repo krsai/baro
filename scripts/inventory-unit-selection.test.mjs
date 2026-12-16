@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import materials from '../backend/dist/services/materialItems.js';
+import registration from '../backend/dist/services/materialRegistration.js';
+import movements from '../backend/dist/services/inventoryMovements.js';
+
+test('one material definition receives and issues in separate units without rewriting historical stock',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
+  await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
+  await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{materialManagement:true}});
+  const unit=code=>db.expenseUnit.create({data:{code,nameEn:code,nameKo:code,nameVi:code,categories:['LENGTH']}});
+  const meter=await unit('TEST_M'),yard=await unit('TEST_YD');
+  const kilogram=await db.expenseUnit.create({data:{code:'TEST_KG',nameEn:'KG',nameKo:'KG',nameVi:'KG',categories:['WEIGHT']}});
+  await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:meter.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',unitCategories:['LENGTH'],masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}}}});
+  const scope={orgId:org,actorId:actor},master=(await materials.systemMaterialOptions(db,org,base.id)).find(row=>row.unitId===meter.id);
+  const result=await db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:master.id,ownerId:s.vendor.id,typeText:''},randomUUID()));
+  const [definition]=await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${result.id}`;
+  const handlers=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>handlers.set(method+path,fn)]));
+  movements.registerInventoryMovementRoutes(app,db,async()=>scope);
+  const call=async(method,path,req={})=>{let value;await handlers.get(method+path)({query:{},...req},{json(data){value=data;},status(){return this;}});return value;};
+  const options=await call('get','/inventory-entry/options',{query:{masterId:definition.masterId}});
+  assert.ok(options.units.some(row=>row.id===meter.id));assert.ok(options.units.some(row=>row.id===yard.id));assert.ok(!options.units.some(row=>row.id===kilogram.id));
+  const input=(unitId,quantity)=>({clientKey:randomUUID(),masterId:definition.masterId,variantId:definition.id,variantRevision:definition.revision,unitId,date:'2026-12-16',quantity,remark:'Unit selection',approvalRevision:0});
+  await call('post','/inventory-entry',{body:input(meter.id,'10')});
+  const yards=input(yard.id,'7'),saved=await call('post','/inventory-entry',{body:yards});
+  assert.deepEqual(await call('post','/inventory-entry',{body:yards}),saved);
+  await call('post','/inventory-entry',{body:input(yard.id,'-2')});
+  let stock=await call('get','/inventory-entry/stock');
+  assert.equal(stock.find(row=>row.master.unit.id===meter.id).quantity,'10.0000');
+  assert.equal(stock.find(row=>row.master.unit.id===yard.id).quantity,'5.0000');
+  assert.deepEqual((await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${definition.id}`)[0],definition);
+  assert.equal((await call('get','/inventory-entry/items')).length,1,'stock variants do not become duplicate material definitions');
+  await assert.rejects(call('post','/inventory-entry',{body:input(kilogram.id,'3')}),/INVALID_EXPENSE_UNIT/);
+  await assert.rejects(call('post','/inventory-entry',{body:{...yards,quantity:'8'}}),/INVENTORY_RETRY_MISMATCH/);
+  await db.expenseUnit.update({where:{id:yard.id},data:{isActive:false}});
+  await assert.rejects(call('post','/inventory-entry',{body:input(yard.id,'1')}),/INVALID_EXPENSE_UNIT/);
+  await db.expenseUnit.update({where:{id:yard.id},data:{isActive:true}});
+  const configured=await db.transactionCodeBase.findUnique({where:{id:base.id}});
+  await db.transactionCodeBase.update({where:{id:base.id},data:{materialSettings:{...configured.materialSettings,colorInput:'REQUIRED',masterInputs:{...configured.materialSettings.masterInputs,color:'REQUIRED'}}}});
+  const white=await db.attrColor.create({data:{code:'UNIT_WHITE',name:'White',nameEn:'White',nameKo:'White',nameVi:'White'}});
+  await call('post','/inventory-entry',{body:{...input(yard.id,'3'),colorId:white.id}});
+  stock=await call('get','/inventory-entry/stock');
+  assert.equal(stock.find(row=>row.master.unit.id===yard.id&&row.attributes.color?.id===white.id).quantity,'3.0000');
+  assert.equal(stock.find(row=>row.master.unit.id===yard.id&&!row.attributes.color).quantity,'5.0000');
+  const before=await call('get','/inventory-entry/history');
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261216060000_inventory_unit_selection/migration.sql','utf8'));
+  assert.deepEqual(await call('get','/inventory-entry/history'),before);
+  assert.deepEqual(await call('get','/inventory-entry/stock'),stock);
+ }finally{await f.close();}
+});

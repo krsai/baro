@@ -84,6 +84,7 @@ versions.push('20261216030000_ledger_no_evidence_entry_guard');
 versions.push('20261216020000_cone_winding_category');
 versions.push('20261216040000_material_unit_categories');
 versions.push('20261216050000_material_winding_specs');
+versions.push('20261216060000_inventory_unit_selection');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');
