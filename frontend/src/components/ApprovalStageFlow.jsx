@@ -1,6 +1,7 @@
 import {approvalVacancyText} from '../constants/approvalVacancy';
 import ApprovalEmptyState from './ApprovalEmptyState';
 import React from 'react';
+import {approvalStageDisplay} from '../utils/approvalStageDisplay.mjs';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import {Paper,Stack,Typography} from '@mui/material';
 import ApprovalStagePerson from './ApprovalStagePerson';
@@ -14,9 +15,8 @@ export default function ApprovalStageFlow({drafter,stages=[],grades=[],languageC
  if(readOnly){
   const labels=approvalStepLabels[languageCode]||approvalStepLabels.en;
   const cells=[{key:'drafter',label:t.drafter,name:drafter?.name||'\u2014',status:'drafter',stateLabel:labels.submitted},...stages.map((stage,index)=>{
-   const selected=stage.candidates?.find(person=>person.id===(value?.[stage.key+'EmployeeId']??stage.employeeId));
    const status=stage.status||({APPROVED:'approved',REJECTED:'rejected',STOPPED:'stopped',WAITING:'waiting',PENDING:'pending',REQUESTED:'pending'})[stage.decision||stage.state]||'unconfirmed';
-   return {key:stage.key||index,label:index===stages.length-1?t.final:t.middle+' '+(index+1),name:selected?.name||stage.name||stage.candidates?.map(person=>person.name).filter(Boolean).join(' / ')||'\u2014',status,stateLabel:renderStatus?.(stage,index)||labels[status],description:[stage.reason,stage.vacancy?(approvalVacancyText[languageCode]||approvalVacancyText.en).fallback:null].filter(Boolean).join(' / ')};
+   return {key:stage.key||index,label:index===stages.length-1?t.final:t.middle+' '+(index+1),name:approvalStageDisplay({...stage,employeeId:value?.[stage.key+'EmployeeId']??stage.employeeId},languageCode,grades),status,stateLabel:renderStatus?.(stage,index)||labels[status],description:[stage.reason,stage.vacancy?(approvalVacancyText[languageCode]||approvalVacancyText.en).fallback:null].filter(Boolean).join(' / ')};
   })];
   return <Stack spacing={1} data-testid="approval-dialog-flow"><ApprovalLineSummary readOnly cells={cells} languageCode={languageCode} noApproval={!stages.length}/></Stack>;
  }
