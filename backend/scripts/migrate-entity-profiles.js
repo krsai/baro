@@ -78,6 +78,7 @@ versions.push('20261214050000_shared_approval_authority');
 versions.push('20261214060000_shipping_create_update_approval');
 versions.push('20261214070000_inventory_update_approval');
 versions.push('20261214080000_leave_configured_approval');
+versions.push('20261216010000_leave_request_actions');
 versions.push('20261216020000_ledger_industry_no_evidence');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {

@@ -7,17 +7,17 @@ import {saveWorkTimePolicyInTransaction,workTimePolicy,workTimeActor} from './wo
 import {inventoryApprovalPolicy,saveInventoryApprovalPolicy} from './inventoryApprovalPolicy';
 import {effectiveApprovalDefault,localApprovalMode} from './approvalDefaults';
 import {saveMaterialRegistrationPolicy,materialRegistrationPolicy} from './materialRegistration';
-export const approvalActions=(menu:string)=>['WORK_TIME','MATERIAL'].includes(menu)?['CREATE']:['EXPENSE','BANK_LEDGER','INVOICE','SHIPPING','INVENTORY'].includes(menu)?['CREATE','UPDATE','DELETE']:[];
+export const approvalActions=(menu:string)=>menu==='MATERIAL'?['CREATE']:['EXPENSE','BANK_LEDGER','INVOICE','SHIPPING','INVENTORY','WORK_TIME'].includes(menu)?['CREATE','UPDATE','DELETE']:[];
 export function approvalActionKey(orgId:number,menu='EXPENSE',operation='CREATE'){
  if(!approvalActions(menu).includes(operation))throw createHttpError(400,'INVALID_APPROVAL_SUBJECT');
- return menu==='WORK_TIME'?`WORK_TIME_POLICY:${orgId}`:menu==='EXPENSE'&&operation==='CREATE'?`EXPENSE_APPROVAL_POLICY:${orgId}`:`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;
+ return menu==='WORK_TIME'&&operation==='CREATE'?`WORK_TIME_POLICY:${orgId}`:menu==='EXPENSE'&&operation==='CREATE'?`EXPENSE_APPROVAL_POLICY:${orgId}`:`APPROVAL_POLICY:${menu}:${operation}:${orgId}`;
 }
 export async function approvalActionSettings(db:any,orgId:number,menu:string,operation:string){
  const key=approvalActionKey(orgId,menu,operation),stored=await db.systemSetting.findUnique({where:{key}});
  const inherited=await effectiveApprovalDefault(db,orgId,menu,operation);
  if(inherited)return {key,stored,value:inherited,inherited:true};
  if(menu==='MATERIAL')return {key,stored,value:await materialRegistrationPolicy(db,orgId),inherited:false};
- if(menu==='WORK_TIME')return {key,stored,value:await workTimePolicy(db,orgId),inherited:false};
+ if(menu==='WORK_TIME')return {key,stored,value:await workTimePolicy(db,orgId,operation),inherited:false};
  if(menu==='SHIPPING')return {key,stored,value:await inventoryApprovalPolicy(db,orgId,operation,'SHIPPING'),inherited:false};
  if(menu==='INVENTORY')return {key,stored,value:await inventoryApprovalPolicy(db,orgId,operation),inherited:false};
  if(menu==='BANK_LEDGER'&&operation==='CREATE')return {key,stored,value:stored?.value||await defaultLedgerRegistration(db,orgId),inherited:false};
@@ -40,7 +40,7 @@ export async function saveApprovalActionBatch(db:any,orgId:number,actorId:number
    if(change.menu==='MATERIAL'){saved.push({menu:change.menu,operation:change.operation,settings:await saveMaterialRegistrationPolicy(tx,orgId,actorId,change.settings)});continue;}
    if(change.menu==='SHIPPING'){saved.push({menu:change.menu,operation:change.operation,settings:await saveInventoryApprovalPolicy(tx,orgId,actorId,change.operation,change.settings,'SHIPPING')});continue;}
    if(change.menu==='INVENTORY'){saved.push({menu:change.menu,operation:change.operation,settings:await saveInventoryApprovalPolicy(tx,orgId,actorId,change.operation,change.settings)});continue;}
-   if(change.menu==='WORK_TIME'){saved.push({menu:change.menu,operation:change.operation,settings:await saveWorkTimePolicyInTransaction(tx,orgId,actorId,change.settings)});continue;}
+   if(change.menu==='WORK_TIME'){saved.push({menu:change.menu,operation:change.operation,settings:await saveWorkTimePolicyInTransaction(tx,orgId,actorId,change.settings,change.operation)});continue;}
    const revision=change.settings?.revision,current=selected[index]!;
    if(!Number.isSafeInteger(revision)||revision<0||revision!==(current.inherited?current.value.revision:current.stored?.value?.revision||0))throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
    const value:any=change.menu==='BANK_LEDGER'&&change.operation==='CREATE'?await validateLedgerRegistration(tx,orgId,change.settings):await validateApprovalSettings(tx,orgId,change.settings);

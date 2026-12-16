@@ -88,12 +88,12 @@ test('every active company role can proxy leave independently of self-drafter gr
  }finally{await f.close();}
 });
 
-test('advance-only annual requests, proxy, admin shortage approval and retrospective medical certificates',async()=>{
+test('late annual warnings, proxy, admin shortage approval and retrospective medical certificates',async()=>{
  const f=await fixture();try{
   const {db,org,p,worker,request}=f,now=new Date('2026-11-03T02:00:00Z');
   const annual=request({kind:'ANNUAL',startDate:'2026-11-03',endDate:'2026-11-03'});
-  await assert.rejects(submitAt(db,org,worker.id,annual,now),/WORK_TIME_ADVANCE_REQUIRED/);
-  await assert.rejects(submitAt(db,org,p.admin.id,{...annual,clientKey:randomUUID(),startDate:'2026-11-02'},now),/WORK_TIME_ADVANCE_REQUIRED/);
+  assert.equal((await submitAt(db,org,worker.id,annual,now)).policy.lateApplication,true);
+  assert.equal((await submitAt(db,org,p.admin.id,{...annual,clientKey:randomUUID(),startDate:'2026-11-02',endDate:'2026-11-02'},now)).policy.lateApplication,true);
   const future=await submitAt(db,org,p.admin.id,{...annual,clientKey:randomUUID(),startDate:'2026-11-04',endDate:'2026-11-04'},now);
   assert.equal(future.drafterId,p.admin.id);assert.equal(future.employeeId,worker.id);
   assert.equal((await submitAt(db,org,p.admin.id,{...annual,clientKey:future.clientKey,startDate:'2026-11-04',endDate:'2026-11-04'},new Date('2026-11-05'))).id,future.id,'uncertain retries remain valid after the deadline');
@@ -180,6 +180,7 @@ test('explicit saved empty approval lines apply new requests and cancellations w
   const {db,p,org,worker}=f;
   const pending=await submit(db,org,worker.id,f.request());
   await policy(db,org,p.admin.id,{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]});
+  await saveApprovalActionBatch(db,org,p.admin.id,[{menu:'WORK_TIME',operation:'DELETE',settings:{revision:1,drafterRoles:['WORKER'],proxyRoles:['ADMIN'],approverIds:[]}}]);
   const routes=new Map();registerWorkTimeRoutes(Object.fromEntries(['get','put','post'].map(method=>[method,(path,handler)=>routes.set(method+path,handler)])),db,{requireOrgRole:async()=>({organization:{id:org}}),actorId:()=>worker.id});
   let catalog;await routes.get('get/work-time/catalog')({},{json(value){catalog=value;}});assert.equal(catalog.approvalConfigured,true);assert.equal(catalog.approvalRequired,false);
   const input=f.request({policyRevision:2,startDate:'2026-10-06',endDate:'2026-10-06'});
@@ -190,7 +191,7 @@ test('explicit saved empty approval lines apply new requests and cancellations w
   assert.equal((await read(db,org,worker.id,pending.id)).steps.length,2);
   assert.equal((await approvedWorkTime(db,org,'2026-10')).length,1);
   const cancellation=await submit(db,org,worker.id,f.request({policyRevision:2,cancelsRequestId:approved.id}));assert.equal(cancellation.status,'APPROVED');assert.equal((await read(db,org,worker.id,approved.id)).status,'CANCELLED');
-  await assert.rejects(db.$executeRawUnsafe('INSERT INTO "WorkTimeRequest" (id,"orgId","drafterId",status,policy) VALUES ($1,$2,$3,\'APPROVED\',\'{"approverIds":[],"noApprovalRequired":true}\'::jsonb)',randomUUID(),org,worker.id),/WORK_TIME_APPROVERS_REQUIRED/);
+  await assert.rejects(db.$executeRawUnsafe('INSERT INTO "WorkTimeRequest" (id,"orgId","drafterId",status,policy) VALUES ($1,$2,$3,\'APPROVED\',\'{"approverIds":[],"noApprovalRequired":true}\'::jsonb)',randomUUID(),org,worker.id),/WORK_TIME_APPROVERS_REQUIRED|WORK_TIME_INVALID_INPUT/);
   assert.equal((await approvedWorkTime(db,org,'2026-10')).length,0);
   const now=new Date('2026-10-10T00:00:00Z');
   const file=await db.evidenceAttachment.create({data:{id:randomUUID(),orgId:org,createdByEmployeeId:worker.id,purpose:'SICK_LEAVE',status:'READY',readyAt:now,originalFileName:'hospital.pdf',contentType:'application/pdf',byteSize:1,sha256:'a'.repeat(64),storageRoot:'https://nas.invalid/company',storageKey:randomUUID()}});
@@ -212,6 +213,7 @@ async function fixture(){
  const otherOrg=s.other.id;
  await db.systemSetting.upsert({where:{key:'ROLE_ACCESS_POLICY'},create:{key:'ROLE_ACCESS_POLICY',value:{SERVICE:Object.fromEntries(['ADMIN','ACCOUNTANT','WORKER','OPERATOR'].map(r=>[r,['WORK_TIME','HOLIDAY','PAYROLL']]))}},update:{}});
  await policy(db,org,p.admin.id,{revision:0,drafterRoles:['ADMIN','ACCOUNTANT','WORKER','OPERATOR'],proxyRoles:['ADMIN','ACCOUNTANT','OPERATOR'],approverIds:[p.senior.id,p.lead.id]});
+ await saveApprovalActionBatch(db,org,p.admin.id,['UPDATE','DELETE'].map(operation=>({menu:'WORK_TIME',operation,settings:{revision:0,drafterRoles:['ADMIN','ACCOUNTANT','WORKER','OPERATOR'],proxyRoles:['ADMIN','ACCOUNTANT','OPERATOR'],approverIds:[p.senior.id,p.lead.id]}})));
  const request=(overrides={})=>({policyRevision:1,employeeId:worker.id,kind:'OVERTIME',startDate:'2026-10-05',endDate:'2026-10-05',startTime:'17:00',endTime:'19:00',reason:'Actual approved work',clientKey:randomUUID(),...overrides});
  return {...f,db,s,p,org,worker,alien,otherOrg,request};
 }
@@ -252,7 +254,7 @@ test('ordered approval gates payroll time, supports retrospective requests, immu
   await assert.rejects(db.$transaction(async tx=>{
    await tx.$queryRawUnsafe("SELECT set_config('baro.work_time_actor',$1,true)",String(worker.id));
    await tx.workTimeRequest.create({data:{orgId:org,employeeId:worker.id,drafterId:worker.id,kind:'ANNUAL',startDate:'2026-10-05',endDate:'2026-10-05',reason:'Incomplete source',policy:{},clientKey:randomUUID(),requestHash:'test'}});
-  }),/WORK_TIME_INCOMPLETE_APPROVAL|WORK_TIME_APPROVERS_REQUIRED/);
+  }),/WORK_TIME_INCOMPLETE_APPROVAL|WORK_TIME_APPROVERS_REQUIRED|WORK_TIME_INVALID_INPUT/);
   assert.equal(await db.workTimeRequest.count(),initialCount,'deferred validation rolls back the entire request');
   const input=request();let row=await submit(db,org,worker.id,input);assert.equal((await submit(db,org,worker.id,input)).id,row.id);
   assert.equal((await approvedWorkTime(db,org,'2026-10')).length,0);

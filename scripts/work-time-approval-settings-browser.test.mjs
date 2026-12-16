@@ -30,7 +30,8 @@ try{
    settings={...body.changes[0].settings,...(mode==='SHARED'?{synchronized:true}:{}),revision:body.changes[0].settings.revision+1};return r.fulfill({headers,json:{saved:[{menu:'WORK_TIME',operation:'CREATE',settings}]}});
   });
   await page.goto(`http://127.0.0.1:${port}/work-time-settings-test.html`);
-  const editor=page.getByTestId('work-time-approval-settings');await editor.getByText(approvalBandText[lang].line,{exact:true}).waitFor();
+  const editor=page.locator('[data-approval-operation="CREATE"]').getByTestId('work-time-approval-settings');await editor.getByText(approvalBandText[lang].line,{exact:true}).waitFor();
+  for(const operation of ['CREATE','UPDATE','DELETE'])await page.locator('[data-approval-operation="'+operation+'"]').waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.getByRole('button',{name:a.save,exact:true}).count(),1);
   const condition=editor.locator('[data-work-time-condition]');assert.equal((await condition.innerText()).trim(),approvalBandText[lang].noAmountCondition);assert.equal(await condition.locator('[data-approval-drafter-fields]').count(),0);assert.equal(await editor.locator('[data-approval-drafter-fields]').count(),1);
   const stages=editor.locator(mode==='SHARED'?'[data-inventory-stage]':'[data-work-time-stage]');assert.equal(await stages.count(),1);
