@@ -30,7 +30,7 @@ export default function InvoicePdfAction({orgId,invoiceId,languageCode,disabled=
    const invoice=await requestJSON('/invoices/issued/'+encodeURIComponent(invoiceId)+buildQueryString({orgId}),{skipCache:true});
    if(!current()){popup.close();return;}
    const blob=await Promise.race([buildIssuedInvoicePdfBlob(invoice,languageCode),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('PDF_TIMEOUT')),45000);})]);
-   if(current())showInvoicePdf(popup,blob);else popup.close();
+   if(current())showInvoicePdf(popup,blob,invoice.invoiceNumber);else popup.close();
   }catch (noticeFailure){
    if(current()){(setNoticeErrorCause(noticeFailure), setError(true));if(!popup.closed)popup.document.body.textContent=u.failed;}else popup.close();
   }finally{clearTimeout(timer);if(current()){lock.current=false;setBusy(false);}}

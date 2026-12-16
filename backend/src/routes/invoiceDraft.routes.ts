@@ -161,9 +161,14 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       isCurrentRevision: familyBalance.currentInvoiceId === row.id,
       directReceivedAmount: row.currencyCode==='MIX'?null:invoicePaymentMoney(row.payments, payment => [payment.amount]),
       allocatedAmount: row.currencyCode==='MIX'?null:invoicePaymentMoney(row.payments, payment => payment.allocations.map((allocation: any) => allocation.amount)) }); });
+    const summaryOrders=orderScope&&!workspace?await db.invoiceOrder.findMany({where:{workOrderId:orderScope.id,sourceOrderId:orderScope.orderId,invoice:{sellerOrgId:access.organization.id,status:'ISSUED'}},include:{invoice:{select:{id:true,invoiceNumber:true,currencyCode:true,issuedAt:true}}},orderBy:{invoice:{issuedAt:'desc'}}}):[];
+    const orderSummary=[...new Set<string>(summaryOrders.map((row:any)=>row.invoice.currencyCode))].map(currencyCode=>{
+      const entries=summaryOrders.filter((row:any)=>row.invoice.currencyCode===currencyCode);
+      return {currencyCode,orderAmount:String(entries[0].basisAmount),billedAmount:invoicePaymentMoney(entries,row=>[row.billedAmount]),invoices:entries.map((row:any)=>({id:row.invoice.id,invoiceNumber:row.invoice.invoiceNumber,amount:String(row.billedAmount)}))};
+    });
     const scopeInfo=orderScope?{orderId:orderScope.orderId,orderNumber:orderScope.orderNumber}:null;
     if(workspace){const selected=workflowEntries.slice(0,30),pending=await invoiceWorkflowPendingRows(db,access.organization.id,selected);const combined=selected.map((entry:any)=>entry.kind==='ISSUED'?{...issuedRows.find((row:any)=>row.id===entry.id),rowKind:'ISSUED',origin:workflowOrigin(entry)}:pending.find((row:any)=>row.id===entry.id&&row.rowKind===entry.kind)).filter((row:any)=>row?.id);return res.json({orderScope:scopeInfo,rows:combined,hasMore:workflowEntries.length>30});}
-    return res.json({orderScope:scopeInfo,rows:issuedRows,hasMore:rows.length>30});
+    return res.json({orderScope:scopeInfo,rows:issuedRows,orderSummary,hasMore:rows.length>30});
   });
   app.get("/invoices/issued/:id", async (req: any, res: any) => {
     const access = await requireAccess(req, res); if (!access) return;

@@ -40,9 +40,20 @@ export async function buildIssuedInvoicePdfBlob(invoice,languageCode='en'){
  }finally{frame.remove();}
 }
 
-export function showInvoicePdf(popup,blob){
+export function showInvoicePdf(popup,blob,invoiceNumber='Invoice'){
  if(popup.closed)return;
- const url=URL.createObjectURL(blob);popup.location.replace(url);
+ const filename=String(invoiceNumber||'Invoice').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_')+'.pdf';
+ const url=URL.createObjectURL(blob),doc=popup.document;
+ doc.title=invoiceNumber||'Invoice';
+ doc.body.replaceChildren();
+ doc.body.style.cssText='margin:0;height:100vh;display:flex;flex-direction:column;background:#323639;color:white;font:14px sans-serif';
+ const toolbar=doc.createElement('div');toolbar.style.cssText='display:flex;align-items:center;gap:20px;padding:12px 20px';
+ const title=doc.createElement('span');title.textContent=filename;title.style.flex='1';
+ const download=doc.createElement('a');download.textContent='Download PDF';download.href=url;download.download=filename;download.style.cssText='color:white;padding:8px';
+ const print=doc.createElement('button');print.textContent='Print';print.style.cssText='padding:8px 16px;cursor:pointer';
+ const viewer=doc.createElement('iframe');viewer.title=invoiceNumber||'Invoice';viewer.src=url+'#toolbar=0';viewer.style.cssText='width:100%;flex:1;border:0';
+ print.onclick=()=>{viewer.contentWindow.focus();viewer.contentWindow.print();};
+ toolbar.append(title,download,print);doc.body.append(toolbar,viewer);
  // Keep the URL alive for the PDF viewer's later download button.
  const timer=window.setInterval(()=>{if(popup.closed){URL.revokeObjectURL(url);window.clearInterval(timer);}},2000);
 }
