@@ -27,7 +27,7 @@ const selectEvidence=async(dialog,reference)=>{
  else{await option.focus();await option.press('Enter');}
  await dialog.waitFor({state:'hidden'});
 };
-const port=43283,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
+const port=43283,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/ledger-registration-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
@@ -52,6 +52,7 @@ try{
   await page.route('**/change-approval-requests?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers});requests.push(r.request().postDataJSON());return r.fulfill({headers,json:{id:'pending'}});});
   await page.route('**/bank-ledger/entries/batch?*',r=>{direct.push(r.request().method());return r.fulfill({headers,status:409,json:{error:'CHANGE_APPROVAL_REQUIRED'}});});
   if(process.argv.includes('--expense-vat-only'))await reply('**/bank-ledger/evidence/search?*',{documents:[{id:22,version:3,reference:'EXP-2026-000004',remark:'Electricity and water October',amount:'7050950',remaining:'7050950',counterparty:{kind:'PARTNER',id:11,name:'BARO'},items:[{id:'electricity',description:'Electricity',amount:'6775950',remaining:'6775950',vatRate:'0',accountingCode:{id:7,code:'ELEE'}},{id:'water',description:'Water',amount:'275000',remaining:'275000',vatRate:'0',accountingCode:{id:8,code:'WTRE'}}]}]});
+  if(process.argv.includes('--expense-balance-only'))await reply('**/bank-ledger/evidence/search?*',{documents:[{id:22,version:3,selectionKey:'EXPENSE:22:VND',currencyCode:'VND',direction:'OUT',reference:'EXP-2026-000004',remark:'Two distinct equal-price costs',amount:'200',remaining:'200',counterparty:{kind:'PARTNER',id:11,name:'BARO'},items:[{id:'cic',description:'CIC cost',amount:'100',remaining:'100',vatRate:'0',accountingCode:{id:7,code:'GENE'}},{id:'thc',description:'THC cost',amount:'100',remaining:'100',vatRate:'0',accountingCode:{id:7,code:'GENE'}}]}]});
   if(!process.argv.includes('--partners-only')){
   await page.goto(`http://127.0.0.1:${port}/ledger-registration-acceptance.html?theme=${themeName}`);const t=bankLedgerMessages[lang],e=ledgerEvidenceText[lang],w=ledgerWorkspaceText[lang],l=ledgerEntryText[lang],c=changeApprovalText[lang];
   if(process.argv.includes('--no-evidence-only')){
@@ -65,14 +66,32 @@ try{
    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
    assert.deepEqual(errors,[]);console.log('PASS no evidence option and information dialog',lang,width);await page.close();continue;
   }
-  if(process.argv.includes('--expense-vat-only')){
+  if(process.argv.includes('--expense-vat-only')||process.argv.includes('--expense-balance-only')){
 
    const row=page.locator('[data-ledger-entry-row="0"]');
+   if(!process.argv.includes('--expense-balance-only')){
    const from=row.getByRole('textbox',{name:roleName(ledgerFlowText[lang].from)});await from.fill('Bank VND');await from.press('Enter');
    const to=row.getByRole('textbox',{name:roleName(ledgerFlowText[lang].to)});await to.fill('BARO');await to.press('Enter');
+   }
    if(process.argv.includes('--prefilled-amount'))await row.getByRole('textbox',{name:roleName(t.amount)}).fill('6775950');
+   if(process.argv.includes('--expense-balance-only')){
+    const u=evidenceInputText[lang];await page.getByTestId('document-entry-header').getByRole('button',{name:u.add,exact:true}).click();
+    const menu=page.getByRole('menu',{name:u.title,exact:true});await menu.getByRole('menuitem',{name:u.appAction,exact:true}).click();
+    await selectEvidence(page.locator('[data-lookup-dialog]'),'EXP-2026-000004');
+   }else{
    await row.getByRole('combobox',{name:roleName(l.evidenceKind)}).click();await page.getByRole('option',{name:roleName(l.app)}).click();
    await row.getByRole('button',{name:roleName(l.unlinked)}).click();const proof=page.getByRole('dialog');await selectEvidence(proof,'EXP-2026-000004');
+   }
+   if(process.argv.includes('--expense-balance-only')){
+    assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);
+    const first=page.locator('[data-ledger-entry-row]').first(),amount=first.getByRole('textbox',{name:roleName(t.amount)});
+    const own=first.getByRole('textbox',{name:roleName(ledgerFlowText[lang].from)});await own.fill('Bank VND');await own.press('Enter');
+    await amount.fill('101');await page.getByRole('button',{name:roleName(t.save)}).click();
+    await page.getByText(w.inputIssues.allocationBalance,{exact:false}).first().waitFor();assert.equal(requests.length,0);assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await amount.inputValue(),'101');
+    await amount.fill('100');await page.getByRole('button',{name:roleName(t.save)}).click();
+    const approval=page.getByRole('dialog');await approval.getByRole('button',{name:roleName(c.request)}).click();await approval.waitFor({state:'hidden'});
+    assert.equal(requests.length,1);assert.deepEqual(requests[0].payload.rows[0].expenseItems.map(item=>[item.itemId,item.amount]),[['cic','100'],['thc','100']]);assert.deepEqual(errors,[]);await page.close();console.log('PASS early expense balance rejection preserves inputs and equal-price distinct IDs',lang,width);continue;
+   }
    assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);assert.equal((await page.getByTestId('ledger-totals').innerText()).match(/7,050,950/g)?.length,2);
    await page.getByRole('button',{name:roleName(t.save)}).click();const approval=page.getByRole('dialog');await approval.getByRole('button',{name:roleName(c.request)}).click();await approval.waitFor({state:'hidden'});
    assert.equal(requests.length,1);const payment=requests[0].payload.rows[0];assert.equal(payment.amount,'7050950');assert.equal(payment.expenseRequestId,22);assert.equal('subtotal' in payment,false);assert.equal('vatRate' in payment,false);assert.equal('vatAmount' in payment,false);

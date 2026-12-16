@@ -7,6 +7,8 @@ import {ledgerTransferCurrency} from './ledgerFlow.mjs';
 // resolves its company-owned BNFE code again before creating the ledger entry.
 export function ledgerInputIssue(rows,accounts,parties,evidenceFiles,previousEvidence=[]){
  if(evidenceFiles!==undefined&&!validDocumentEvidence(evidenceFiles,previousEvidence))return {field:'evidence',index:0,rowNumber:1,fee:false};
+ const expenseAmounts=new Map();
+ const scale=value=>{const match=/^(\d+)(?:\.(\d{1,4}))?$/.exec(String(value??''));return match?BigInt(match[1])*10000n+BigInt((match[2]||'').padEnd(4,'0')):null;};
  for(const [index,row] of rows.entries()){
   let field;
   if(!String(row.amount??'').trim())field='amount';
@@ -22,6 +24,16 @@ export function ledgerInputIssue(rows,accounts,parties,evidenceFiles,previousEvi
    else if(['INVOICE','EXPENSE','OPENING','PAYROLL'].includes(row.evidenceType)&&!row.document?.id)field='document';
    else if(row.evidenceType==='EXPENSE'&&!row.expenseItems?.length)field='allocation';
    else if(row.evidenceType==='EXPENSE'&&row.document?.paymentSchedule?.some(schedule=>row.expenseItems.some(item=>item.itemId===schedule.expenseItemId))&&!row.paymentScheduleId)field='schedule';
+  }
+  if(!field&&row.entryKind==='BANK'&&row.evidenceType==='EXPENSE'){
+   for(const item of row.expenseItems||[]){
+    const source=row.document?.items?.find(source=>source.id===item.itemId),amount=scale(item.amount);
+    const schedule=row.paymentScheduleId?row.document?.paymentSchedule?.find(schedule=>schedule.id===row.paymentScheduleId):null;
+    const available=scale(schedule?.remaining??source?.remaining),key=row.paymentScheduleId?'schedule:'+row.paymentScheduleId:'expense:'+item.itemId;
+    if(amount==null)continue;
+    const total=(expenseAmounts.get(key)||0n)+amount;expenseAmounts.set(key,total);
+    if(available!=null&&total>available){field='allocationBalance';break;}
+   }
   }
   if(field){
    const parentKey=row.feeForClientKey||row.parentClientKey;

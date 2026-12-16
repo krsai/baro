@@ -1,3 +1,4 @@
+import {assertLedgerExpenseAvailable} from './ledgerExpenseAvailability';
 import {ledgerExpenseCodeSnapshot} from './ledgerExpenseCodeSnapshot';
 import {approvalCandidateDb} from './approvalParticipation';
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
@@ -56,6 +57,8 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   await validateAttachmentEvidence(db,orgId,evidenceFiles,'BANK_LEDGER');
  if(payload.documentVersion!==undefined&&payload.documentVersion!==1)fail('LEDGER_INVALID_BATCH');
  const rows=[],items=[],transferTargets=[],accountSources=[];
+ const expenseReservations=new Map<string,bigint>();
+ const excludedEntryIds=previousEntry?(previousEntry.documentEntries||[previousEntry]).map((entry:any)=>entry.id).filter(Boolean):[];
  for(const [parentIndex,suppliedRow] of parents.entries()){
  let row=suppliedRow.evidenceType==='BANK_FEE'?{...suppliedRow,accountingCodeId:(await bankFeeAccountingCode(db,orgId)).id}:suppliedRow;
  if(!input.allowIncomplete&&row.evidenceType!=='BANK_FEE'&&(typeof (row.remark??row.purpose)!=='string'||!(row.remark??row.purpose).trim()||(row.remark??row.purpose).length>1000))fail('LEDGER_REMARK_REQUIRED');
@@ -72,6 +75,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
  row=await invoiceEvidenceAccounting(db,orgId,row,account.currencyCode);
  accountSources.push({accountId,masterId:master.id,currency:account.currencyCode,name:master.displayName||[master.bankName,master.accountNumber].filter(Boolean).join(' / ')});
   const allocations:any[]=[];
+  if(!input.allowIncomplete)await assertLedgerExpenseAvailable(db,orgId,row,account.currencyCode,expenseReservations,excludedEntryIds);
   if(!input.allowIncomplete)await expensePaymentComparison(db,orgId,row,account.currencyCode,parentIndex===0?previousEntry?.id:undefined);
   if(!input.allowIncomplete){if(row.evidenceType==='EXPENSE'&&Object.keys(ledgerTaxInput(row)).length)fail('LEDGER_INVALID_VAT');await ledgerTaxSnapshot(db,orgId,row.accountingCodeId,row,account.currencyCode);for(const item of row.expenseItems||[]){if(item.subtotal!=null||item.vatRate!=null){const cost=await db.partnerTransactionCost.findFirst({where:{id:item.itemId,orgId},select:{transactionCodeId:true}});if(!cost)fail('LEDGER_INVALID_EVIDENCE');await ledgerTaxSnapshot(db,orgId,cost.transactionCodeId,item,account.currencyCode);}}}
   if(row.evidenceType==='INVOICE'){const invoice=await invoiceByManagementNumber(db,orgId,row.evidenceNumber,{select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND');allocations.push({invoiceId:invoice.id});}

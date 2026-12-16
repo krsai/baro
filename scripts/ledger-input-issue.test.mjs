@@ -17,3 +17,15 @@ test('inline bank fee requires amount and code, without recipient or evidence; r
  assert.equal(ledgerInputIssue([main,fee,{...main,clientKey:'second',amount:''}],accounts,[]).rowNumber,2);
  assert.equal(ledgerInputIssue([main,{...fee,accountId:'foreign'}],accounts,[]).field,'account');
 });
+
+test('expense input checks use item IDs, preserve equal-price distinct items and catch repeated selections before submitting',()=>{
+ const accounts=[{id:'bank',currencyCode:'VND'}];
+ const doc={id:1,items:[{id:'cic',remaining:'141642'},{id:'thc',remaining:'141642'}]};
+ const row={clientKey:'one',entryKind:'BANK',accountId:'bank',direction:'OUT',amount:'283284',accountingCodeId:7,evidenceType:'EXPENSE',document:doc,expenseItems:doc.items.map(item=>({itemId:item.id,amount:item.remaining}))};
+ const original=structuredClone(row);assert.equal(ledgerInputIssue([row],accounts,[]),null);assert.deepEqual(row,original);
+ const repeated={...row,clientKey:'two',amount:'141642',expenseItems:[{itemId:'cic',amount:'141642'}]};
+ const issue=ledgerInputIssue([row,repeated],accounts,[]);assert.equal(issue.field,'allocationBalance');assert.equal(issue.index,1);
+ assert.equal(ledgerInputIssue([{...row,document:{...doc,items:doc.items.map(item=>({...item,remaining:item.id==='cic'?'0':item.remaining}))}}],accounts,[]).field,'allocationBalance');
+ const first={...row,expenseItems:[{itemId:'cic',amount:'70000'}]},second={...repeated,expenseItems:[{itemId:'cic',amount:'71642'}]};
+ assert.equal(ledgerInputIssue([first,second],accounts,[]),null);
+});

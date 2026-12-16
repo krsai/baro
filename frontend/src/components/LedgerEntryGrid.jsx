@@ -60,7 +60,7 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  const inheritedTax=taxItem&&sourceTax?.vatRate!=null?splitLedgerGross(taxItem.amount,sourceTax.vatRate,code):null;
  const itemCode=taxItem?.accountingCode||sourceTax?.accountingCode||codes.find(code=>code.id===taxItem?.accountingCodeId);
  const taxCode=itemCode||(!taxItem?codes.find(code=>code.id===row.accountingCodeId):null),taxSubject=taxItem?{...taxItem,...(taxItem.vatRate==null?inheritedTax||{}:{})}:row;
- const vatEnabled=locked&&(taxSubject.vatRate!=null||taxSubject.vatAmount!=null)?true:vatEnabled;
+ const vatEnabled=locked&&(taxSubject.vatRate!=null||taxSubject.vatAmount!=null)?true:ledgerVatEnabled(taxCode);
  const noEvidenceParty=parties.find(p=>p.kind===row.counterparty?.kind&&p.id===row.counterparty?.id);
  const canNoEvidence=allowsPartyNoEvidence(noEvidenceParty);
  const canTax=isBank&&!['ADJUSTMENT','BANK_FEE'].includes(row.evidenceType);

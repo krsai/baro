@@ -13,3 +13,7 @@ ledgerWorkspaceText.vi.inputIssues={amount:'Nhập số tiền.',code:'Chọn m�
 ledgerWorkspaceText.ko.inputIssues.noEvidence='무증빙 허용 업종의 거래처를 선택하고 무증빙 사유를 입력해 주세요.';
 ledgerWorkspaceText.en.inputIssues.noEvidence='Select a counterparty whose industry allows no evidence and enter a reason.';
 ledgerWorkspaceText.vi.inputIssues.noEvidence='Chọn đối tác có ngành cho phép không có chứng từ và nhập lý do.';
+
+ledgerWorkspaceText.ko.inputIssues.allocationBalance='선택한 비용 항목의 요청액이 연결 가능한 잔액을 초과합니다. 같은 비용 항목의 중복 선택과 기존 지급 내역을 확인해 주세요.';
+ledgerWorkspaceText.en.inputIssues.allocationBalance='The selected expense item exceeds its available balance. Check repeated selections of the same item and existing payments.';
+ledgerWorkspaceText.vi.inputIssues.allocationBalance='Số tiền khoản chi đã chọn vượt số dư còn lại. Kiểm tra việc chọn trùng cùng khoản chi và các thanh toán đã liên kết.';
