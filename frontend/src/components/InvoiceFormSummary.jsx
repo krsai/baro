@@ -1,3 +1,4 @@
+import TranslatedRemarkField from './TranslatedRemarkField';
 import DocumentEntrySummary,{DocumentCurrencyTotal} from './DocumentEntrySummary';
 import {invoiceBillingCompletionText} from '../constants/invoiceBillingCompletion';
 import React from 'react';
@@ -8,18 +9,18 @@ import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 import InvoicePaymentAccount from './InvoicePaymentAccount';
 import {orderFinalSettlementText} from '../constants/orderFinalSettlement';
 
-export default function InvoiceFormSummary({orgId,fields,total,currencyTotals,orders=[],currencyCode,languageCode,onRemark,readOnly=false,bankAccounts,onBankChange,disabled=false,orderControls,subtotals,receivedTotals,entryLayout=false}){
+export default function InvoiceFormSummary({remarkTranslation,orgId,fields,total,currencyTotals,orders=[],currencyCode,languageCode,onRemark,readOnly=false,bankAccounts,onBankChange,disabled=false,orderControls,subtotals,receivedTotals,entryLayout=false}){
   const ui=invoiceUi[languageCode]||invoiceUi.en;
   const edit=invoiceEditText[languageCode]||invoiceEditText.en;
   const finalText=orderFinalSettlementText[languageCode]||orderFinalSettlementText.en;
   if(entryLayout)return <DocumentEntrySummary className="invoice-summary invoice-form-summary" totals={(currencyTotals||[{currencyCode,amount:total}]).map(row=><DocumentCurrencyTotal key={row.currencyCode} currency={row.currencyCode} rows={[{key:'subtotal',label:edit.supply,value:formatInvoiceMoney(row.subtotal,row.currencyCode)},{key:'vat',label:'VAT',value:formatInvoiceMoney(row.vatAmount,row.currencyCode)}]} totalLabel={ui.summary} total={formatInvoiceMoney(row.amount??row.total,row.currencyCode)}/>)}>
    <Stack spacing={1.5} sx={{minWidth:0}} data-invoice-entry-notes>
-    <TextField className="invoice-remark" fullWidth multiline minRows={4} label={ui.notes} disabled={disabled} value={fields.notes||''} onChange={event=>onRemark?.(event.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
+    <TranslatedRemarkField {...remarkTranslation} languageCode={languageCode} className="invoice-remark" fullWidth multiline minRows={4} label={ui.notes} disabled={disabled} value={fields.notes||''} onChange={event=>onRemark?.(event.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
     <InvoicePaymentAccount compact orgId={orgId} fields={fields} accounts={bankAccounts} languageCode={languageCode} onChange={onBankChange} readOnly={readOnly} disabled={disabled}/>
    </Stack>
   </DocumentEntrySummary>;
   return <Box className="invoice-summary invoice-form-summary">
-    <TextField className="invoice-remark" fullWidth multiline minRows={3} label={ui.notes} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
+    <TranslatedRemarkField {...remarkTranslation} languageCode={languageCode} className="invoice-remark" fullWidth multiline minRows={3} label={ui.notes} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
     <Stack className="invoice-summary-section" sx={{minWidth:0}}>
     <Stack direction="row" alignItems="center" sx={{mb:1.5}}><Typography variant="caption" color="text.secondary">{ui.amountSummary}</Typography></Stack>
     <Stack className="invoice-summary-details" spacing={1.5} sx={{minWidth:0,flex:1}}>
