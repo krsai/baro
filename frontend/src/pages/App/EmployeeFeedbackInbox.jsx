@@ -44,7 +44,7 @@ function FeedbackInboxBody({adminView=false,embedded=false}){
  const body=<Stack spacing={2}>
   {embedded&&refresh}
   <QueryFeedback errorCause={noticeErrorCause} error={error} onRetry={()=>setRetry(value=>value+1)}/>
-  <ListDetailLayout listWidth="minmax(0,1fr)" detailWidth="minmax(0,1fr)" list={<>
+  <ListDetailLayout viewportBound listWidth="minmax(0,1fr)" detailWidth="minmax(0,1fr)" list={<>
    <DialogRecordList errorCause={noticeErrorCause} rows={data?.rows||[]} columns={[{key:'subject',label:t.subject,value:row=>row.subject},{key:'kind',label:t.kind,value:row=>t[row.kind]},...(adminView?[{key:'employee',label:t.employee,value:row=>row.employeeName}]:[]),{key:'read',label:t.read,value:row=>row.readAt?t.read:t.unread}]} selectedKey={selected?.id} onPreview={()=>{}} onSelect={setSelected} disabled={reading} loading={loading} error={error} loaded={Boolean(data)} onRetry={()=>setRetry(value=>value+1)} languageCode={languageCode}/>
    <ListPagination languageCode={languageCode} previousDisabled={loading||reading||page===0} nextDisabled={loading||reading||error||!data?.hasMore} onPrevious={()=>{setSelected(null);setPage(value=>value-1);}} onNext={()=>{setSelected(null);setPage(value=>value+1);}}/>
   </>} detail={selected&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>

@@ -17,3 +17,9 @@ test('query tables use a shared result frame and do not restore count-dependent 
   }});
  }}scan('frontend/src');assert.deepEqual(failures,[]);
 });
+
+test('category and list/detail workspaces retain shared independent scrolling',()=>{
+ for(const file of ['components/HierarchyPanel.jsx','components/ShippingBills.jsx','pages/App/FreightQuotations.jsx','pages/App/EmployeeFeedback.jsx','pages/App/EmployeeFeedbackInbox.jsx','pages/App/system/SystemTextAcronyms.jsx']){
+  assert.match(readFileSync('frontend/src/'+file,'utf8'),/<ListDetailLayout viewportBound /,file);
+ }
+});
