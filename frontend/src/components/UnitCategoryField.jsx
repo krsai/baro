@@ -1,8 +1,7 @@
 import React,{useState} from 'react';
-import {Button,Chip,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
+import {Box,Button,Chip,InputAdornment,Stack,TextField,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ListDetailDialog from './ListDetailDialog';
-import SelectionSummaryRow from './SelectionSummaryRow';
 import DialogRecordList from './DialogRecordList';
 import SearchInput from './SearchInput';
 import TableStatusRow from './TableStatusRow';
@@ -19,10 +18,11 @@ export default function UnitCategoryField({units=[],value=[],onChange,disabled=f
  const [open,setOpen]=useState(false),t=unitCategoryPickerText[languageCode]||unitCategoryPickerText.en;
  const show=()=>{if(!disabled)setOpen(true);};
  return <>
-  <SelectionSummaryRow compact data-unit-category-field title={unitCategoryFieldLabel(languageCode)+' *'} action={<Button size="small" disabled={disabled} aria-label={t.select} aria-haspopup="dialog" aria-expanded={open} startIcon={<SearchIcon fontSize="small"/>} onClick={show}>{t.check}</Button>}>
-   {value.map(category=><Chip key={category} size="small" variant="outlined" label={unitCategoryLabel(category,languageCode)} sx={{height:28,borderRadius:1}}/>)}
-   {!value.length&&<Typography variant="body2" color="text.secondary">&mdash;</Typography>}
-  </SelectionSummaryRow>
+  <TextField data-unit-category-field fullWidth size="small" required disabled={disabled} label={unitCategoryFieldLabel(languageCode)} value=""
+   slotProps={{inputLabel:{shrink:true},htmlInput:{readOnly:true,tabIndex:-1,'aria-hidden':true,sx:{width:0,minWidth:0,p:0}},input:{
+    startAdornment:<InputAdornment position="start" sx={{flex:1,minWidth:0,maxWidth:'none',height:'auto',maxHeight:'none',mr:0}}><Box sx={{display:'flex',gap:.5,minWidth:0,overflowX:'auto'}}>{value.map(category=><Chip key={category} size="small" variant="outlined" label={unitCategoryLabel(category,languageCode)} sx={{height:24,borderRadius:1,flexShrink:0}}/>)}</Box></InputAdornment>,
+    endAdornment:<InputAdornment position="end"><Button size="small" disabled={disabled} aria-label={t.select} aria-haspopup="dialog" aria-expanded={open} startIcon={<SearchIcon fontSize="small"/>} onClick={show}>{t.check}</Button></InputAdornment>
+   }}}/>
   {open&&<UnitCategoryDialog units={units} value={value} languageCode={languageCode} onClose={()=>setOpen(false)} onApply={categories=>{onChange(categories);setOpen(false);}}/>}
  </>;
 }

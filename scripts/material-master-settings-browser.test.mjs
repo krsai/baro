@@ -32,7 +32,11 @@ try{
   assert.ok(compactHeight<=953);
   assert.ok(await dialog.getByRole('button',{name:save,exact:true}).isDisabled());
   const categoryLabel={ko:'단위 속성',en:'Unit categories',vi:'Thuộc tính đơn vị'}[lang],lengthLabel={ko:'길이',en:'Length',vi:'Chiều dài'}[lang],windingLabel={ko:'권취',en:'Winding',vi:'Cuộn sợi'}[lang],applyLabel={ko:'적용',en:'Apply',vi:'Áp dụng'}[lang],cancelLabel={ko:'취소',en:'Cancel',vi:'Hủy'}[lang];
-  const unit=dialog.locator('[data-unit-category-field]').getByRole('button');await unit.click();let picker=page.getByRole('dialog').last();
+  const unitField=dialog.locator('[data-unit-category-field]');
+  const categoryBounds=await unitField.locator('.MuiInputBase-root').boundingBox(),codeBounds=await dialog.locator('input').first().locator('..').boundingBox();
+  assert.ok(Math.abs(categoryBounds.height-codeBounds.height)<=1,'unit categories match the standard input height');
+  if(width===1440)assert.ok(Math.abs(categoryBounds.y-codeBounds.y)<=1,'unit categories align with the code field');
+  const unit=unitField.getByRole('button');await unit.click();let picker=page.getByRole('dialog').last();
   await picker.locator('[data-record-key="WINDING"]').click();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();assert.equal(await picker.getByRole('checkbox',{name:windingLabel,exact:true}).isChecked(),false,'previewing member units never selects the category');
   await picker.locator('[data-record-key="LENGTH"]').click();await picker.getByRole('cell',{name:'yard',exact:true}).waitFor();assert.equal(await picker.getByRole('cell',{name:'cone',exact:true}).count(),0);
   const panes=picker.locator('[data-list-detail]');if(width===1440){const left=await panes.locator('[data-list-detail-list]').boundingBox(),right=await panes.locator('[data-list-detail-content]').boundingBox();assert.ok(left.x+left.width<=right.x+1,'categories and units use a left/right layout');}
