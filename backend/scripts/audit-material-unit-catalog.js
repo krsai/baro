@@ -1,4 +1,4 @@
-// Read-only by default. --apply runs only the registered package migration,
+// Read-only by default. --apply runs only the registered package/reporting migration,
 // verifies immutable business rows in the same transaction, and rolls back on drift.
 const path = require('node:path');
 require('dotenv').config({path:path.join(__dirname,'../.env'),quiet:true});
@@ -22,7 +22,7 @@ async function apply(){
  const {Client}=require('pg'),client=new Client({connectionString:process.env.DIRECT_URL||process.env.DATABASE_URL});
  await client.connect();try{
   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ; SET LOCAL lock_timeout='15s'; SET LOCAL statement_timeout='60s'; SELECT pg_advisory_xact_lock(2026102002)");
-  const migrations=require('./migrate-entity-profiles').migrations(),version='20261216090000_material_package_reporting',target=migrations.find(m=>m.version===version);
+  const migrations=require('./migrate-entity-profiles').migrations(),version=process.argv.includes('--metric')?'20261216100000_material_metric_reporting':'20261216090000_material_package_reporting',target=migrations.find(m=>m.version===version);
   const rows=(await client.query('SELECT version,checksum FROM "EntitySchemaMigration"')).rows;
   if(migrations.some(m=>m.version!==version&&!rows.some(r=>r.version===m.version&&r.checksum===m.checksum)))throw Error('Other migrations are pending or mismatched; use the common migration runner first.');
   const prior=rows.find(r=>r.version===version);if(prior&&prior.checksum!==target.checksum)throw Error('Migration checksum mismatch');
