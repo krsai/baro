@@ -57,4 +57,11 @@ test('server resolves material from actual company and code, checks revision, an
  await assert.rejects(validateGeneralInvoiceCodes(db,1,[{...line,materialItemId:'foreign'}]),/INVALID_MATERIAL_ITEM/);
  await assert.rejects(validateGeneralInvoiceCodes(db,1,[{...line,materialVariantRevision:1}]),/ACCOUNTING_INDUSTRY_CHANGED/);
  await assert.rejects(validateGeneralInvoiceCodes(db,1,[{...line,unitId:10}]),/INVALID_MATERIAL_ITEM/);
+ const cone={id:9,isActive:true,code:'cone',nameEn:'Cone',categories:['WINDING']};
+ db.expenseUnit.findFirst=async()=>cone;db.materialItem.findFirst=async()=>({id:'master',baseId:20,orgId:1,unitId:9,data:{unit:cone}});
+ db.$queryRaw=async()=>[{id:'variant',revision:2,attributes:{owner:{id:1,name:'BARO'},winding:{lengthMeters:'100'}}}];
+ const coneLine={...line};const coneCodes=await validateGeneralInvoiceCodes(db,1,[coneLine]);
+ assert.equal(coneLine.unit,'cone(100m)');assert.equal(coneLine.unitId,9);
+ const coneInvoice=calculateGeneralInvoice({currency:'USD',fields:{date:'2026-11-25',expectedCollectionDate:'2026-12-15'},lines:[coneLine]},coneCodes);
+ assert.equal(coneInvoice.snapshot.lines[0].unit,'cone(100m)');assert.equal(coneInvoice.snapshot.lines[0].quantity,'2');
 });

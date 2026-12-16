@@ -13,3 +13,5 @@ export function inventoryVariantIdentity(ownerId:number,colorId:any,typeId:any,d
  if(winding)values.push(winding);
  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
+
+export const windingUnitLabel=(unit:any,attributes:any,fallback='')=>isWindingUnit(unit)&&attributes?.winding?.lengthMeters?`${unit.code}(${new Prisma.Decimal(attributes.winding.lengthMeters).toString()}m)`:fallback;

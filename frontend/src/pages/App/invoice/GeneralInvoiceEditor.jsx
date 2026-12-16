@@ -28,7 +28,7 @@ import GeneralInvoiceEntryHeader from '../../../components/GeneralInvoiceEntryHe
 import MaterialSelectionDialog from '../../../components/MaterialSelectionDialog';
 import ReadOnlyField from '../../../components/ReadOnlyField';
 import {accountingCodeDescription} from '../../../utils/accountingCode.mjs';
-import {materialItemName,materialItemSpec,materialItemText} from '../../../constants/materialItems';
+import {materialUnitLabel,materialItemName,materialItemSpec,materialItemText} from '../../../constants/materialItems';
 import AccountingCodeField from '../../../components/AccountingCodeField';
 import DecimalAmountField from '../../../components/DecimalAmountField';
 import DeleteActionButton from '../../../components/DeleteActionButton';
@@ -104,7 +104,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    selectionBusy.current=true;setSelectingMaterial(true);
    try{const item=await materialRef.current.prepare({baseId:code.baseId,value:line.materialItemId,snapshot:line.materialItemSnapshot,context:'INVOICE'});
     if(!item||!mounted.current||scope.current!==company)return;selected=true;
-    changeLine(line.key,{transactionCodeId:code.id,description:[materialItemName(item,languageCode),materialItemSpec(item)].filter(Boolean).join(' / ')||accountingCodeDescription(code,languageCode),vatRate:code.vatEnabled?line.vatRate:'0',materialItemId:item.id,materialVariantId:item.variantId,materialVariantRevision:item.variantRevision,materialItemSnapshot:{id:item.id,baseId:item.baseId,unitId:item.unitId,...item.data},unitId:item.unitId,unit:materialItemName(item.data?.unit,languageCode)});
+    changeLine(line.key,{transactionCodeId:code.id,description:[materialItemName(item,languageCode),materialItemSpec(item)].filter(Boolean).join(' / ')||accountingCodeDescription(code,languageCode),vatRate:code.vatEnabled?line.vatRate:'0',materialItemId:item.id,materialVariantId:item.variantId,materialVariantRevision:item.variantRevision,materialItemSnapshot:{id:item.id,baseId:item.baseId,unitId:item.unitId,...item.data},unitId:item.unitId,unit:materialUnitLabel(item.data?.unit,item.data,languageCode)});
    }finally{selectionBusy.current=false;if(mounted.current&&scope.current===company){setSelectingMaterial(false);setCodeRevision(value=>value+1);advanceAfterSelection(origin,{restoreOnly:!selected});}}
    return;
   }

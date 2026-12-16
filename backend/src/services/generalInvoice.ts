@@ -1,3 +1,4 @@
+import {windingUnitLabel} from './materialWinding';
 import {companyBranding} from './companyBranding';
 import {assertInvoicePaymentUnlinked} from './invoiceDeletion';
 import {invoiceCurrencyTotals,totalGeneralInvoiceCurrencies} from './invoiceCurrencies';
@@ -54,7 +55,7 @@ export async function validateGeneralInvoiceCodes(db:any,orgId:number,lines:any[
    if(line.unitId!=null&&line.unitId!==selected.materialItemSnapshot?.unitId)return invalid('INVALID_MATERIAL_ITEM');
    line.materialItemId=selected.materialItemId;line.materialItemSnapshot=selected.materialItemSnapshot;line.unitId=selected.materialItemSnapshot.unitId;
   }
-  if(line.unitId!=null){const unit=await db.expenseUnit.findFirst({where:{id:line.unitId,isActive:true}});if(!unit)return invalid();line.unit=unit.nameEn||unit.nameKo||unit.nameVi;}
+  if(line.unitId!=null){const unit=await db.expenseUnit.findFirst({where:{id:line.unitId,isActive:true}});if(!unit)return invalid();line.unit=windingUnitLabel(unit,line.materialItemSnapshot,unit.nameEn||unit.nameKo||unit.nameVi);}
  }
  return codes;
 }

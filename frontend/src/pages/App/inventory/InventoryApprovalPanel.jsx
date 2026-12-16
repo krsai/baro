@@ -20,7 +20,7 @@ import useWorkspaceRefreshOnEvent from '../../../hooks/useWorkspaceRefreshOnEven
 import {requestJSON,buildQueryString} from '../../../utils/apiClient';
 import {emitWorkspaceDataChanged} from '../../../utils/workspaceDataEvents';
 import {inventoryApprovalText,inventoryApprovalError} from '../../../constants/inventoryApproval';
-import {materialItemName,materialItemText} from '../../../constants/materialItems';
+import {materialUnitLabel,materialItemName,materialItemText} from '../../../constants/materialItems';
 
 const request=(path,orgId,options,query={})=>requestJSON('/inventory-entry'+path+buildQueryString({orgId,...query}),{skipCache:true,...options});
 const stagesFor=stages=>stages.map((stage,index)=>({...stage,key:stage.key||'step'+(index+1),candidates:stage.candidates||[{id:stage.employeeId,name:stage.name}]}));
@@ -42,7 +42,7 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
   finally{lock.current=false;if(live.current)setBusy(false);}
  };
  return <Dialog open fullWidth maxWidth="md" onClose={()=>!busy&&!pending.current&&onClose()}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={onClose} disabled={busy||Boolean(pending.current)}>{t.deleteTitle}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
-  <Typography>{[row.date,materialItemName(row.master,languageCode),row.quantity,materialItemName(row.master.unit,languageCode)].join(' · ')}</Typography><Typography>{t.deleteConfirm}</Typography>
+  <Typography>{[row.date,materialItemName(row.master,languageCode),row.quantity,materialUnitLabel(row.master.unit,row.attributes,languageCode)].join(' · ')}</Typography><Typography>{t.deleteConfirm}</Typography>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?save():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}
   {preview?<ApprovalStageFlow drafter={preview.drafter} stages={stagesFor(preview.stages)} languageCode={languageCode} value={selection} onChange={(key,id)=>setSelection(current=>({...current,[key+'EmployeeId']:id}))} disabled={busy||Boolean(pending.current)}/>:<Button onClick={()=>navigate('/approval-settings?menu=INVENTORY')}>{t.settings}</Button>}
  </Stack></DialogContent><DialogActions><Button variant="outlined" disabled={busy||Boolean(pending.current)} onClick={onClose}>{t.cancel}</Button><SaveButton loading={busy} disabled={!preview||preview.stages.some(stage=>!stage.employeeId)} onClick={save}>{t.submit}</SaveButton></DialogActions></Dialog>;
@@ -64,7 +64,7 @@ export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnl
   finally{locked.current=false;if(live.current)setBusy(false);}
  };
  return <Stack spacing={2}>{emptyLabel&&!rows.length&&!error&&<Typography color="text.secondary">{emptyLabel}</Typography>}{error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}{rows.map(row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>
-  <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {formatNumericValue(row.quantity)} {materialItemName(row.master.unit,languageCode)}</Typography>
+  <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {formatNumericValue(row.quantity)} {materialUnitLabel(row.master.unit,row.attributes,languageCode)}</Typography>
   {row.attributes?.winding&&<Typography variant="body2">{windingSpecLabel(row.attributes,materialItemName(row.master.unit,languageCode))} · {windingTotalMeters(row.attributes,row.quantity)} m</Typography>}
   {row.userSnapshot&&<Typography variant="body2">{(inventoryEntryText[languageCode]||inventoryEntryText.en).user} ? {[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / ')}</Typography>}
   {row.purchaseSnapshot&&<Typography variant="body2">{t.purchase} · {row.purchaseSnapshot.managementNumber||row.purchaseSnapshot.requestId} / {row.purchaseSnapshot.line} · {row.purchaseSnapshot.description}</Typography>}

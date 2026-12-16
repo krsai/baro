@@ -12,3 +12,5 @@ export function windingTotalMeters(attributes,quantity){
  const whole=scale?digits.slice(0,-scale):digits,fraction=scale?digits.slice(-scale).replace(/0+$/,''):'';
  return (negative?'-':'')+grouped(whole)+(fraction?'.'+fraction:'');
 }
+
+export const windingUnitLabel=(unit,attributes,fallback='')=>validWindingLength(attributes?.winding?.lengthMeters)&&isWindingUnit(unit)?`${unit.code}(${String(attributes.winding.lengthMeters).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')}m)`:fallback;

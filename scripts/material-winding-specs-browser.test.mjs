@@ -47,7 +47,7 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?theme=${width===390?'compact':'standard'}`);
   const lines=page.getByTestId('inventory-entry-lines');await lines.locator('tbody td').nth(2).getByRole('button').click().catch(async error=>{console.error(JSON.stringify({errors,text:(await page.locator('body').innerText()).slice(0,2000)}));throw error;});
-  const dialog=page.getByRole('dialog');await dialog.getByRole('cell',{name:'1 Cone = 500 m',exact:true}).waitFor();assert.equal(writes.length,0);
+  const dialog=page.getByRole('dialog');await dialog.getByRole('cell',{name:'1 Cone = 500 m',exact:true}).waitFor();await dialog.getByRole('cell',{name:'cone(500m)',exact:true}).waitFor();assert.equal(writes.length,0);
   await dialog.getByRole('button',{name:t.add,exact:true}).click();
   const form=page.locator('[data-material-item-form]'),length=form.getByRole('combobox',{name:w.length,exact:false});
   const ownerField=form.getByRole('textbox',{name:t.owner,exact:false});await ownerField.fill('VENDOR');await ownerField.press('Enter');
@@ -59,6 +59,7 @@ try{
   await form.getByRole('button',{name:t.retry,exact:true}).click();await form.waitFor({state:'hidden'});
   assert.deepEqual(writes[0],writes[1]);assert.deepEqual(writes[1].winding,{lengthMeters:'1000'});assert.equal(moves.length,0);
   const selected=dialog.getByRole('row').filter({has:page.getByRole('cell',{name:'1 Cone = 1,000 m',exact:true})});await selected.getByRole('button',{name:t.select,exact:true}).click();await dialog.waitFor({state:'hidden'});
+  assert.equal(await lines.getByRole('textbox',{name:t.unit,exact:true}).inputValue(),'cone(1000m)');
   await lines.locator('tbody td').nth(3).getByRole('textbox').fill('3');await page.getByText(new RegExp(w.total+': 3,000 m')).waitFor();
   await page.getByRole('button',{name:t.save,exact:true}).click();await page.getByRole('dialog').getByText(/1 cone = 1,000 m/).waitFor();
   await page.getByRole('dialog').getByRole('button',{name:a.submit,exact:true}).click();await page.getByText('Movement saved',{exact:true}).waitFor();

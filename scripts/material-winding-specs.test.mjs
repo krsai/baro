@@ -1,3 +1,4 @@
+import {materialLineSelection} from '../frontend/src/utils/materialLineSelection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,7 +11,7 @@ import materials from '../backend/dist/services/materialItems.js';
 import registration from '../backend/dist/services/materialRegistration.js';
 import expenses from '../backend/dist/services/expenseRequest.js';
 import winding from '../backend/dist/services/materialWinding.js';
-import {windingTotalMeters,windingSpecLabel} from '../frontend/src/utils/materialWinding.mjs';
+import {windingTotalMeters,windingSpecLabel,windingUnitLabel} from '../frontend/src/utils/materialWinding.mjs';
 
 test('winding arithmetic is exact and invalid lengths are rejected',()=>{
  assert.equal(windingTotalMeters({winding:{lengthMeters:'1000'}},'3'),'3,000');
@@ -19,6 +20,11 @@ test('winding arithmetic is exact and invalid lengths are rejected',()=>{
  assert.equal(windingTotalMeters({winding:{lengthMeters:'1000'}},'9007199254740993.0001'),'9,007,199,254,740,993,000.1');
  assert.equal(windingSpecLabel({winding:{lengthMeters:'1000.0001'}}),'1 cone = 1,000.0001 m');
  assert.deepEqual(winding.windingSpec({lengthMeters:'0500.0000'},true),{lengthMeters:'500'});
+ for(const length of ['100','500','1000.0001']){const unit={code:'cone',categories:['WINDING']},attributes={winding:{lengthMeters:length}};assert.equal(windingUnitLabel(unit,attributes),`cone(${length}m)`);assert.equal(winding.windingUnitLabel(unit,attributes),`cone(${length}m)`);}
+ assert.equal(windingUnitLabel({code:'cone'},{winding:{lengthMeters:'100.0000'}}),'cone(100m)');
+ assert.equal(windingUnitLabel({code:'cone'},{},'Cone'),'Cone');
+ assert.equal(windingUnitLabel({code:'m'},{},'Meter'),'Meter');
+ const selected=materialLineSelection({details:{}},{id:'master',unitId:7,data:{unit:{id:7,code:'cone'},winding:{lengthMeters:'100'}}});assert.equal(selected.details.quantityUnit,'cone(100m)');assert.equal(selected.unitId,7);assert.equal(selected.materialItemSnapshot.unit.code,'cone');
  for(const lengthMeters of ['0','-1','1e3','Infinity','1000000000000','0.00001','',1])assert.throws(()=>winding.windingSpec({lengthMeters},true),/INVALID_WINDING_SPEC/);
  assert.throws(()=>winding.windingSpec(null,true),/WINDING_SPEC_REQUIRED/);
 });

@@ -6,7 +6,7 @@ import {RecordInteractionScope,RecordRow,RecordOpenButton} from './RecordInterac
 import TableStatusRow from './TableStatusRow';
 import DeleteActionButton from './DeleteActionButton';
 import {materialVariantManagementText} from '../constants/materialVariantManagement';
-import {materialItemName,materialItemText} from '../constants/materialItems';
+import {materialUnitLabel,materialItemName,materialItemText} from '../constants/materialItems';
 import {isWindingUnit,windingSpecLabel} from '../utils/materialWinding.mjs';
 import {materialWindingText} from '../constants/materialWinding';
 export const materialVariantOwner=(row,language)=>materialItemName(row.attributes?.owner,language)||row.attributes?.owner?.name||'';
@@ -20,7 +20,7 @@ export default function MaterialVariantRows({rows,languageCode,onEdit,onDelete,o
   <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,t.unit,...(hasWinding?[(materialWindingText[languageCode]||materialWindingText.en).spec]:[])].map(label=><TableCell key={label}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
   <RecordInteractionScope>{!loading&&!error&&rows.map(row=><React.Fragment key={row.id}><RecordRow recordKey={row.id} disabled={disabled} openPresentation="inline" openLabel={onPick?t.select:m.edit} onOpen={interactive?()=>onPick?onPick(row):onEdit(row):undefined}>
    {showCode&&<TableCell>{row.base?.code}</TableCell>}{(showName||showCode)&&<TableCell>{materialItemName(row.base||row.baseSnapshot,languageCode)||'—'}</TableCell>}
-   <TableCell>{materialVariantOwner(row,languageCode)||'—'}</TableCell><TableCell>{materialVariantType(row,languageCode)||'—'}</TableCell><TableCell>{[row.attributes?.color?.code,materialItemName(row.attributes?.color,languageCode)].filter(Boolean).join(' / ')||'—'}</TableCell><TableCell>{materialItemName(row.unit,languageCode)||'—'}</TableCell>
+   <TableCell>{materialVariantOwner(row,languageCode)||'—'}</TableCell><TableCell>{materialVariantType(row,languageCode)||'—'}</TableCell><TableCell>{[row.attributes?.color?.code,materialItemName(row.attributes?.color,languageCode)].filter(Boolean).join(' / ')||'—'}</TableCell><TableCell>{materialUnitLabel(row.unit,row.attributes,languageCode)||'—'}</TableCell>
    {hasWinding&&<TableCell>{windingSpecLabel(row.attributes,materialItemName(row.unit,languageCode)||'cone')||'—'}</TableCell>}
    <TableActionsCell languageCode={languageCode} showOpen={false} title={row.used?m.inUse:undefined}>
     {onEdit&&<RecordOpenButton iconOnly actionIcon="edit" aria-label={m.edit} disabled={disabled} onOpen={()=>onEdit(row)}/>}{onPick?<IconButton size="small" aria-label={t.select} disabled={disabled} onClick={()=>onPick(row)}><CheckCircleOutlineIcon fontSize="small"/></IconButton>:onDelete&&<DeleteActionButton aria-label={m.remove} disabled={disabled||row.used} onClick={()=>onDelete(row)}/>}

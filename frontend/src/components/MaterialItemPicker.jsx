@@ -5,7 +5,7 @@ import LookupInput from './LookupInput';
 import MaterialItemDialog from './MaterialItemDialog';
 import AppNotice from './AppNotice';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
-import {materialItemText,materialItemName,materialItemSpec} from '../constants/materialItems';
+import {materialUnitLabel,materialItemText,materialItemName,materialItemSpec} from '../constants/materialItems';
 
 export default function MaterialItemPicker({orgId,baseId,context='EXPENSE',value,snapshot,onChange,languageCode,disabled=false,required=true,onBusyChange,selectVariants=false,autoOpen=false,searchOnly=false,onCancel,allowRegistration=true}){
  const canRegister=allowRegistration&&selectVariants,t=materialItemText[languageCode]||materialItemText.en;
@@ -25,7 +25,7 @@ export default function MaterialItemPicker({orgId,baseId,context='EXPENSE',value
  return <Stack spacing={1}>
   {selectVariants?<>{!searchOnly&&<LookupInput label={t.title} required={required} disabled={disabled||state.busy||state.error||state.key!==key} options={rows} value={selected} getLabel={label} getCode={row=>row.data?.baseSnapshot?.code} getOptionKey={row=>row.variantId||row.id} onChange={onChange} onSearch={()=>setOpen(true)} searchLabel={t.select}/>}
    {open&&<MaterialItemDialog {...{orgId,baseId,context,languageCode,canRegister}} onClose={close} onSelect={choose} onRegistered={()=>setReload(n=>n+1)}/>}
-  </>:<ExpenseLookupField searchOnly={searchOnly} onSearchClose={onCancel} autoOpen={autoOpen&&state.key===key&&!state.busy&&!state.error} getOptionKey={row=>row.id} label={t.title} required={required} languageCode={languageCode} disabled={disabled||state.busy||state.error||state.key!==key} options={rows} value={selected} getOptionLabel={row=>materialItemName(row,languageCode)} getCode={row=>row.data?.nameEn} columns={[{key:'owner',label:t.owner,value:row=>row.data?.itemOwnerSnapshot?.name||''},{key:'name',label:t.name,value:row=>materialItemName(row,languageCode)},{key:'spec',label:t.spec,value:materialItemSpec},{key:'unit',label:t.unit,value:row=>materialItemName(row.data?.unit,languageCode)}]} onChange={onChange}/>}
+  </>:<ExpenseLookupField searchOnly={searchOnly} onSearchClose={onCancel} autoOpen={autoOpen&&state.key===key&&!state.busy&&!state.error} getOptionKey={row=>row.id} label={t.title} required={required} languageCode={languageCode} disabled={disabled||state.busy||state.error||state.key!==key} options={rows} value={selected} getOptionLabel={row=>materialItemName(row,languageCode)} getCode={row=>row.data?.nameEn} columns={[{key:'owner',label:t.owner,value:row=>row.data?.itemOwnerSnapshot?.name||''},{key:'name',label:t.name,value:row=>materialItemName(row,languageCode)},{key:'spec',label:t.spec,value:materialItemSpec},{key:'unit',label:t.unit,value:row=>materialUnitLabel(row.data?.unit,row.data,languageCode)}]} onChange={onChange}/>}
   {state.error&&!open&&<AppNotice severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}
  </Stack>;
 }

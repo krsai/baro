@@ -16,7 +16,7 @@ import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {emitWorkspaceDataChanged} from '../../../utils/workspaceDataEvents';
 import {inventoryApprovalText,inventoryApprovalError} from '../../../constants/inventoryApproval';
-import {materialItemName,materialItemText} from '../../../constants/materialItems';
+import {materialUnitLabel,materialItemName,materialItemText} from '../../../constants/materialItems';
 import {inventoryEntryText} from '../../../constants/inventoryEntry';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import {windingSpecLabel,windingTotalMeters} from '../../../utils/materialWinding.mjs';
@@ -43,7 +43,7 @@ export default function InventoryUpdateDialog({row,onClose,onSaved}){
   finally{lock.current=false;if(live.current)setBusy(false);}
  };
  return <Dialog open fullWidth maxWidth="md" onClose={close}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={close} disabled={locked}>{t.UPDATE}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
-  <Typography>{[materialItemName(row.master,languageCode),row.userSnapshot?.name,row.quantity,materialItemName(row.master.unit,languageCode)].filter(Boolean).join(' / ')}</Typography>
+  <Typography>{[materialItemName(row.master,languageCode),row.userSnapshot?.name,row.quantity,materialUnitLabel(row.master.unit,row.attributes,languageCode)].filter(Boolean).join(' / ')}</Typography>
   {row.attributes?.winding&&<Typography variant="body2">{windingSpecLabel(row.attributes,materialItemName(row.master.unit,languageCode))} · {windingTotalMeters(row.attributes,quantity)} m</Typography>}
   <CustomDatePicker label={t.date} value={date} adapterLocale={languageCode} disabled={locked} onChange={(value,context)=>{if(value?.isValid()&&!context?.validationError)setDate(value.format('YYYY-MM-DD'));}}/>
   <NumericTextField label={t.quantity} value={quantity} disabled={locked} onChange={event=>setQuantity(event.target.value)}/>
