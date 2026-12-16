@@ -1,3 +1,4 @@
+import {prepareCompositeSpecs,isBundleUnit} from './materialConversion';
 import {canDraftApprovalPolicy,approvalPolicyDrafterFields,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -48,9 +49,12 @@ async function candidate(tx:any,scope:any,input:any){
  const owner=await tx.organization.findFirst({where:{AND:[materialOwnerScope(scope.orgId),{id:ownerId}]},select:MATERIAL_OWNER_SELECT});
  const color=input.colorId==null?null:await tx.attrColor.findUnique({where:{id:input.colorId}});
  if(!owner||input.colorId!=null&&!color||fields.type==='REQUIRED'&&!typeText||fields.color==='REQUIRED'&&!color||fields.type==='HIDDEN'&&typeText||fields.color==='HIDDEN'&&color)fail('VARIANT_INVALID',400);
- const winding=windingSpec(input.winding,isWindingUnit(master.data.unit));
+ const specs=await prepareCompositeSpecs(tx,input),bundle=specs.bundle;
+ if(isBundleUnit(master.data.unit)&&!bundle)fail('BUNDLE_SPEC_REQUIRED',400);
+ if(bundle&&!isBundleUnit(master.data.unit))fail('INVALID_BUNDLE_SPEC',400);
+ const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit));
  if(!isWindingUnit(master.data.unit)&&winding)fail('INVALID_WINDING_SPEC',400);
- return {baseId,masterId:master.id,ownerId,typeText,colorId:color?.id??null,...(winding?{winding}:{}),snapshot:{base:master.data,owner,color,unit:master.data?.unit,typeText,...(winding?{winding}:{})}};
+ return {baseId,masterId:master.id,ownerId,typeText,colorId:color?.id??null,...(winding?{winding}:{}),...(bundle?{bundle}:{}),snapshot:{base:master.data,owner,color,unit:master.data?.unit,typeText,...(winding?{winding}:{}),...(bundle?{bundle}:{})}};
 }
 export async function approveMaterialCandidate(tx:any,scope:any,payload:any,id:string,typeText?:string){
  const data=await candidate(tx,scope,{...payload,...(typeText===undefined?{}:{typeText})});
@@ -61,7 +65,7 @@ export async function approveMaterialCandidate(tx:any,scope:any,payload:any,id:s
   if(!type)type=await tx.codeItemType.create({data:{orgId:scope.orgId,baseId:data.baseId,nameKey,nameEn:data.typeText,nameKo:data.typeText,nameVi:data.typeText,createdByEmployeeId:scope.actorId}});
   typeId=type.id;
  }
- const duplicate=await tx.$queryRaw`SELECT v.id FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${data.baseId} AND i."unitId"=${data.snapshot.unit.id} AND v."ownerId"=${data.ownerId} AND v."typeId" IS NOT DISTINCT FROM ${typeId}::integer AND v."colorId" IS NOT DISTINCT FROM ${data.colorId}::integer AND coalesce(v.attributes->'dimensions','{}'::jsonb)='{}'::jsonb AND coalesce(v.attributes->'winding','null'::jsonb)=${JSON.stringify(data.winding??null)}::jsonb LIMIT 1`;
+ const duplicate=await tx.$queryRaw`SELECT v.id FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${data.baseId} AND i."unitId"=${data.snapshot.unit.id} AND v."ownerId"=${data.ownerId} AND v."typeId" IS NOT DISTINCT FROM ${typeId}::integer AND v."colorId" IS NOT DISTINCT FROM ${data.colorId}::integer AND coalesce(v.attributes->'dimensions','{}'::jsonb)='{}'::jsonb AND coalesce(v.attributes->'winding','null'::jsonb)=${JSON.stringify(data.winding??null)}::jsonb AND coalesce(v.attributes->'bundle','null'::jsonb)=${JSON.stringify(data.bundle??null)}::jsonb LIMIT 1`;
  if(duplicate.length)fail('VARIANT_DUPLICATE');
  return writeInventoryVariant(tx,scope,{...data,clientKey:id,typeId},'post',id);
 }
@@ -121,7 +125,7 @@ export function registerMaterialRegistrationRoutes(app:any,db:any,access:any){
    if(body.action!=='REJECT'&&!next){
     if(body.action==='EXISTING'){
      const requested=await candidate(tx,scope,r.payload);
-     const [variant]=await tx.$queryRaw`SELECT v.id,v.revision FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v.id=${String(body.variantId||'')} AND v."orgId"=${scope.orgId} AND v."baseId"=${r.baseId} AND v.managed AND i."unitId"=${requested.snapshot.unit.id} AND coalesce(v.attributes->'winding','null'::jsonb)=${JSON.stringify(requested.winding??null)}::jsonb`;
+     const [variant]=await tx.$queryRaw`SELECT v.id,v.revision FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v.id=${String(body.variantId||'')} AND v."orgId"=${scope.orgId} AND v."baseId"=${r.baseId} AND v.managed AND i."unitId"=${requested.snapshot.unit.id} AND coalesce(v.attributes->'winding','null'::jsonb)=${JSON.stringify(requested.winding??null)}::jsonb AND coalesce(v.attributes->'bundle','null'::jsonb)=${JSON.stringify(requested.bundle??null)}::jsonb`;
      if(!variant||variant.revision!==body.variantRevision)fail('VARIANT_CHANGED');resultId=variant.id;
     }else resultId=String((await approveMaterialCandidate(tx,scope,r.payload,r.id,body.typeText)).id);
    }

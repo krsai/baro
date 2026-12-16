@@ -1,3 +1,5 @@
+import MaterialMeasureFields from './MaterialMeasureFields';
+import {isBundleUnit,validWinding,validBundle,materialConversionError} from '../constants/materialConversion';
 import {unitCategoryLabel,unitCategoryFieldLabel,materialUnitCategories} from '../constants/unitCategories';
 import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
@@ -15,9 +17,8 @@ import {materialVariantManagementText,variantManagementError} from '../constants
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {titleCaseWords} from '../utils/humanTextCase.mjs';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
-import {isWindingUnit,validWindingLength} from '../utils/materialWinding.mjs';
-import {materialWindingText,windingError} from '../constants/materialWinding';
-import DecimalAmountField from './DecimalAmountField';
+import {isWindingUnit} from '../utils/materialWinding.mjs';
+import {windingError} from '../constants/materialWinding';
 const normalized=value=>titleCaseWords(String(value||'').normalize('NFKC').trim());
 
 // The same fields and save request serve inline creation and existing-item edits.
@@ -26,13 +27,11 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  const [approval,setApproval]=useState(null),[approvalSelection,setApprovalSelection]=useState({});
  const [options,setOptions]=useState(null),[attributes,setAttributes]=useState(null),[reload,setReload]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [owner,setOwner]=useState(row?.attributes.owner||null),[typeText,setTypeText]=useState(materialItemName(row?.attributes.type,languageCode)),[color,setColor]=useState(row?.attributes.color||null);
- const [selectedMaster,setSelectedMaster]=useState(null);
- const w=materialWindingText[languageCode]||materialWindingText.en;
- const [windingLength,setWindingLength]=useState(row?.attributes.winding?.lengthMeters||'');
- const unit=row?.unit||(selectedMaster||options?.master)?.data?.unit,requiresWinding=isWindingUnit(unit);
- const windingOptions=(options?.windingOptions||[]).filter(option=>option.unitId===unit?.id).map(option=>option.winding.lengthMeters);
- const initial=useRef(JSON.stringify([owner,typeText,color,null,windingLength])),pending=useRef(null),createdType=useRef(null),clientKey=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false);
- const changed=JSON.stringify([owner,typeText,color,selectedMaster,windingLength])!==initial.current||Object.keys(approvalSelection).length>0,readOnly=row?.editable===false;
+ const [winding,setWinding]=useState(row?.attributes.winding||null),[bundle,setBundle]=useState(row?.attributes.bundle||null);
+ const unit=row?.unit||options?.master?.data?.unit,requiresWinding=isWindingUnit(unit);
+ const windingOptions=(options?.windingOptions||[]).filter(option=>option.unitId===unit?.id).map(option=>option.winding);
+ const initial=useRef(JSON.stringify([owner,typeText,color,winding,bundle])),pending=useRef(null),createdType=useRef(null),clientKey=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false);
+ const changed=JSON.stringify([owner,typeText,color,winding,bundle])!==initial.current||Object.keys(approvalSelection).length>0,readOnly=row?.editable===false;
  const locked=busy||Boolean(pending.current),isLocked=locked||readOnly;
  if(guard)guard.current={dirty:changed,locked};
  useUnsavedChanges(changed);
@@ -45,7 +44,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  },[orgId,baseId,reload,m.failed]);
  useEffect(()=>{if(row)return;let active=true;setApproval(null);requestJSON('/material-items/registration-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(data=>{if(active)setApproval(data);}).catch(e=>{if(active)setError(explainUserNotice(e,m.failed,languageCode));});return()=>{active=false;};},[orgId,row,approvalSelection,reload]);
  const typeEnabled=options?.fields.type!=='HIDDEN';
- const invalid=(!row&&(!approval||!approval.complete))||!options||!attributes||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&!row?.used||requiresWinding&&!row?.used&&!validWindingLength(windingLength);
+ const invalid=(!row&&(!approval||!approval.complete))||!options||!attributes||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&!row?.used||(requiresWinding&&!row?.used&&!validWinding(winding)||isBundleUnit(unit)&&!row?.used&&!validBundle(bundle));
  const save=async()=>{
   if(readOnly||lock.current||!pending.current&&invalid)return;
   lock.current=true;if(guard)guard.current.locked=true;setBusy(true);setError('');
@@ -58,11 +57,11 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
      if(text&&!type){type=await requestJSON('/code-item-types'+buildQueryString({orgId,context:'MATERIAL'}),{method:'POST',body:JSON.stringify({baseId,nameEn:text,nameKo:text,nameVi:text})});createdType.current=type;}
      if(!live.current)return;typeId=type?.id??null;
     }
-    pending.current={...(!row?{typeText:typeText.trim(),approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))}:{}),clientKey:clientKey.current,baseId,masterId:row?.masterId||selectedMaster?.id||options.master.id,revision:row?.revision,ownerId:owner.id,typeId,colorId:color?.id??null,...(requiresWinding&&windingLength?{winding:{lengthMeters:windingLength}}:{})};
+    pending.current={...(!row?{typeText:typeText.trim(),approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))}:{}),clientKey:clientKey.current,baseId,masterId:row?.masterId||options.master.id,revision:row?.revision,ownerId:owner.id,typeId,colorId:color?.id??null,...(requiresWinding&&!row?.used&&winding?{winding}:{}),...(isBundleUnit(unit)&&!row?.used&&bundle?{bundle}:{})};
    }
    const saved=await requestJSON('/material-items/variants'+(row?'/'+row.id:'')+buildQueryString({orgId}),{method:row?'PUT':'POST',body:JSON.stringify(pending.current)});
    if(live.current){pending.current=null;if(guard)guard.current={dirty:false,locked:false};onSaved(saved);}
-  }catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, windingError(e,languageCode,variantManagementError(e,m)), languageCode));}}
+  }catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, materialConversionError(e,languageCode,windingError(e,languageCode,variantManagementError(e,m))), languageCode));}}
   finally{lock.current=false;if(live.current){if(guard)guard.current.locked=Boolean(pending.current);setBusy(false);}}
  };
  const actions=<Stack direction="row" spacing={1} justifyContent="flex-end"><Button disabled={locked} onClick={onCancel}>{t.cancel}</Button>{!readOnly&&<SaveButton type="submit" loading={busy} disabled={busy||!pending.current&&(invalid||Boolean(row&&!changed))}>{pending.current&&error?t.retry:t.save}</SaveButton>}</Stack>;
@@ -76,10 +75,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
     {options&&typeEnabled&&<Autocomplete freeSolo disabled={isLocked||!attributes} options={attributes?.types||[]} getOptionLabel={value=>typeof value==='string'?value:materialItemName(value,languageCode)} inputValue={typeText} onInputChange={(_,value)=>{createdType.current=null;setTypeText(value);}} onChange={(_,value)=>{createdType.current=null;setTypeText(typeof value==='string'?value:materialItemName(value,languageCode));}} renderInput={params=><TextField {...params} label={t.variant} required={options.fields.type==='REQUIRED'} slotProps={{htmlInput:{...params.inputProps,maxLength:100}}}/>}/>}
     {options&&options.fields.color!=='HIDDEN'&&<ExpenseLookupField label={t.color} required={options.fields.color==='REQUIRED'} disabled={isLocked||Boolean(row?.used)} options={options.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>[value.code,materialItemName(value,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.color,value:value=>materialItemName(value,languageCode)}]}/>}
     <TextField label={unitCategoryFieldLabel(languageCode)} value={materialUnitCategories({materialSettings:options?.materialSettings},(options?.masters||[]).map(value=>value.data.unit)).map(category=>unitCategoryLabel(category,languageCode)).join(', ')} slotProps={{input:{readOnly:true}}}/>
-    {requiresWinding&&<Autocomplete freeSolo disabled={isLocked||Boolean(row?.used)} options={windingOptions} inputValue={windingLength} onInputChange={(_,value,reason)=>{if(reason!=='input')setWindingLength(value);}} onChange={(_,value)=>setWindingLength(value||'')} renderInput={params=>{
-     const {value:inputValue,onChange:inputChange,...htmlInput}=params.inputProps;
-     return <DecimalAmountField {...params} inputProps={htmlInput} value={windingLength} onValueChange={(next,event)=>{inputChange?.({...event,target:{value:next}});setWindingLength(next);}} decimalScale={4} maxIntegerDigits={12} label={w.length} required helperText={!row?.used?w.hint:undefined} error={Boolean(windingLength)&&!validWindingLength(windingLength)}/>;
-    }}/>}
+    {(requiresWinding||isBundleUnit(unit))&&<Box sx={{gridColumn:'1 / -1'}}><MaterialMeasureFields unit={unit} winding={winding} bundle={bundle} onWindingChange={setWinding} onBundleChange={setBundle} units={options?.measureUnits||[]} presets={windingOptions} disabled={isLocked||Boolean(row?.used)} languageCode={languageCode}/></Box>}
    </Box>
   </Stack>
  </DialogDetailPanel>;

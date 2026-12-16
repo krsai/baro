@@ -1,3 +1,4 @@
+import {representativeStock} from './materialConversion';
 import {inventoryUnitVariant} from './inventoryUnitSelection';
 import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
 import {stockColorVariant,registerStockColorRoutes} from './inventoryStockColors';
@@ -83,7 +84,8 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
    fields.color!=='HIDDEN'?db.attrColor.findMany({orderBy:{code:'asc'}}):[],
    fields.type!=='HIDDEN'?db.codeItemType.findMany({where:{orgId,baseId:master.baseId},orderBy:{id:'asc'}}):[],
   ]);
-  res.json({fields,variants,owners,colors,types,units:(await systemMaterialOptions(db,orgId,master.baseId)).map((row:any)=>({masterId:row.id,...row.data.unit}))});
+  const measurePresets=await db.$queryRaw`SELECT DISTINCT attributes->'winding' AS winding,attributes->'bundle' AS bundle FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "baseId"=${master.baseId} AND (attributes ? 'winding' OR attributes ? 'bundle')`;
+  res.json({fields,variants,owners,colors,types,measurePresets,measureUnits:await db.expenseUnit.findMany({where:{isActive:true,categories:{hasSome:['LENGTH','PACKAGING']}}}),units:(await systemMaterialOptions(db,orgId,master.baseId)).map((row:any)=>({masterId:row.id,...row.data.unit}))});
  });
  app.post('/inventory-entry',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
@@ -117,7 +119,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     if(body.variantRevision!==undefined&&(!Number.isSafeInteger(body.variantRevision)||selected.revision!==body.variantRevision))throw createHttpError(409,'VARIANT_CHANGED');
     const coloredId=await stockColorVariant(tx,orgId,selected,body.colorId,fields);
     const [colored]=coloredId===selected.id?[selected]:await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${coloredId} AND "orgId"=${orgId}`;
-    const stocked=await inventoryUnitVariant(tx,orgId,actorId,colored,body.unitId);
+    const stocked=await inventoryUnitVariant(tx,orgId,actorId,colored,body.unitId,body);
     master=stocked.master;
     variantId=stocked.variant.id;
    }else{
@@ -165,10 +167,11 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
  });
  app.get('/inventory-entry/stock',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_STOCK');if(!scope)return;
-  res.json(await db.$queryRaw`SELECT v.id,v.revision,v."masterId",v.attributes,i.data AS master,balance.quantity::text AS quantity,
+  const rows=await db.$queryRaw`SELECT v.id,v.revision,v."baseId",v."masterId",v.attributes,i.data AS master,balance.quantity::text AS quantity,
     (v."colorId" IS NULL AND balance.quantity>0 AND b."isActive" AND b."materialSettings"->>'enabled'='true' AND coalesce(b."materialSettings"->'masterInputs'->>'color',b."materialSettings"->>'colorInput','HIDDEN')<>'HIDDEN') AS "colorMissing"
    FROM baro_inventory_stock_balances(${scope.orgId}::integer) balance JOIN "InventoryVariant" v ON v.id=balance.id AND v."orgId"=${scope.orgId}
    JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" JOIN "TransactionCodeBase" b ON b.id=v."baseId"
-   WHERE balance.quantity<>0 ORDER BY v.id`);
+   WHERE balance.quantity<>0 ORDER BY v.id`;
+  res.json((await representativeStock(db,scope.orgId,rows)).filter((row:any)=>Number(row.quantity)!==0));
  });
 }

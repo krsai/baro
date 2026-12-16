@@ -1,3 +1,4 @@
+import {physicalUnitMeasure} from './materialConversion';
 import {SYSTEM_INDUSTRY_USAGE_INCLUDE,systemIndustryInUse,industryHasHistoricalReferences} from './systemIndustryUsage';
 import {isDeepStrictEqual} from 'node:util';
 import {industryMaterialSettings} from './materialIndustry';
@@ -56,9 +57,13 @@ export async function saveCodeBase(tx: any, body: any, id?: number) {
   data.attributeInputs=accountingInputs({...data,attributeInputs:body.attributeInputs??previous?.attributeInputs??{}}).attributeInputs??{};
   const materialSettings=selection.rows.some((row:any)=>row.materialManagement!==undefined)||body.materialSettings!==undefined||previous?.materialSettings!==undefined?industryMaterialSettings(body.materialSettings??previous?.materialSettings,selection.rows.some((row:any)=>row.isActive&&row.materialManagement),data):undefined;
   const allowedUnits=materialSettings?.unitCategories===undefined?null:materialUnits({materialSettings},await tx.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
+  if(materialSettings?.representativeUnitId!==undefined){
+    const representative=await tx.expenseUnit.findFirst({where:{id:materialSettings.representativeUnitId,isActive:true}});
+    if(!representative||!physicalUnitMeasure(representative)||!materialUnits({materialSettings},[representative]).length)throw createHttpError(400,'MATERIAL_REPRESENTATIVE_UNIT_REQUIRED');
+  }
   const unitIds=allowedUnits?.map((unit:any)=>unit.id)??materialSettings?.unitIds??[body.materialUnitId??previous?.materialUnitId].filter(Boolean);
   // Keep the compatibility FK stable whenever its unit still belongs to the selected categories.
-  const materialUnitId=unitIds.includes(previous?.materialUnitId)?previous.materialUnitId:unitIds[0]??null;
+  const materialUnitId=materialSettings?.representativeUnitId??(unitIds.includes(previous?.materialUnitId)?previous.materialUnitId:unitIds[0]??null);
   if(materialSettings?.enabled){
     if(!Number.isSafeInteger(materialUnitId)||!await tx.expenseUnit.findFirst({where:{id:materialUnitId,isActive:true},select:{id:true}}))throw createHttpError(400,'MATERIAL_CODE_UNIT_REQUIRED');
     for(const unitId of unitIds)if(!await tx.expenseUnit.findFirst({where:{id:unitId,isActive:true},select:{id:true}}))throw createHttpError(400,'MATERIAL_CODE_UNIT_REQUIRED');

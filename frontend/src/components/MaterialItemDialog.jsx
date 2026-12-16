@@ -1,3 +1,4 @@
+import {validWinding} from '../constants/materialConversion';
 import {explainUserNotice} from '../utils/userNotice';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Button,Stack} from '@mui/material';
@@ -18,7 +19,7 @@ import {materialRegistrationText} from '../constants/materialRegistration';
 import useMaterialRegistrationAccess from '../hooks/useMaterialRegistrationAccess';
 import {materialItemName,materialItemText} from '../constants/materialItems';
 import {materialVariantManagementText,variantManagementError} from '../constants/materialVariantManagement';
-import {isWindingUnit,validWindingLength} from '../utils/materialWinding.mjs';
+import {isWindingUnit} from '../utils/materialWinding.mjs';
 import {materialWindingText} from '../constants/materialWinding';
 
 export default function MaterialItemDialog(props){return <ItemDialog key={props.orgId+':'+props.context+':'+(props.baseId||'all')} {...props}/>;}
@@ -50,7 +51,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const newItem=async()=>{if(await discard())setForm({key:crypto.randomUUID(),row:null});};
  const cancelForm=async()=>{if(await discard()){setForm(null);setGuardState({dirty:false,locked:false});}};
  const edit=async row=>{if(await discard())setForm({key:crypto.randomUUID(),row});};
- const pick=async row=>{if(!await discard())return;if(isWindingUnit(row.unit)&&!validWindingLength(row.attributes?.winding?.lengthMeters)){setError((materialWindingText[languageCode]||materialWindingText.en).legacy);return;}onSelect(row.source||row);};
+ const pick=async row=>{if(!await discard())return;if(isWindingUnit(row.unit)&&!validWinding(row.attributes?.winding)){setError((materialWindingText[languageCode]||materialWindingText.en).legacy);return;}onSelect(row.source||row);};
  const saved=async result=>{setRegistrationNotice(result.pending?(materialRegistrationText[languageCode]||materialRegistrationText.en).submitted:'');setForm(null);setGuardState({dirty:false,locked:false});emitWorkspaceDataChanged({orgId,topics:['inventory-stock','inventory-movements']});onRegistered?.(result);await load();};
  const remove=async row=>{
   if(deleting||!deletion.current&&!await discard())return;
@@ -62,7 +63,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const selected=catalogue?.find(code=>code.baseId===selectedBaseId),term=query.trim().toLocaleLowerCase();
  const rows=items.map(source=>{
   const data=source.data||source.master||{},id=source.variantId||source.id,base=catalogue?.find(code=>code.baseId===source.baseId)?.base||source.baseSnapshot||data.baseSnapshot||{};
-  return {...source,id,source,base,masterId:source.masterId||source.id,unit:source.unit||data.unit,attributes:source.attributes||{owner:data.itemOwnerSnapshot,type:data.itemAttributeSnapshot?.type,color:data.color,dimensions:data.details,...(data.winding?{winding:data.winding}:{})}};
+  return {...source,id,source,base,masterId:source.masterId||source.id,unit:source.unit||data.unit,attributes:source.attributes||{owner:data.itemOwnerSnapshot,type:data.itemAttributeSnapshot?.type,color:data.color,dimensions:data.details,...(data.winding?{winding:data.winding}:{}),...(data.bundle?{bundle:data.bundle}:{})}};
  });
  const nameMatches=base=>[base?.code,materialItemName(base,languageCode)].join(' ').toLocaleLowerCase().includes(term);
  const masters=(catalogue||[]).filter(code=>!term||nameMatches(code.base)||rows.some(row=>row.baseId===code.baseId&&materialVariantSearch(row).includes(term)));

@@ -9,7 +9,7 @@ export async function stockColorVariant(tx:any,orgId:number,selected:any,colorId
  if(selected.colorId===colorId)return selected.id;
  if(selected.colorId!=null)fail('STOCK_COLOR_INVALID');
  const attributes={...selected.attributes,color};
- const identity=inventoryVariantIdentity(selected.ownerId,colorId,selected.typeId,selected.attributes.dimensions,selected.attributes.winding);
+ const identity=inventoryVariantIdentity(selected.ownerId,colorId,selected.typeId,selected.attributes.dimensions,selected.attributes.winding,selected.attributes.bundle);
  const [existing]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${selected.masterId} AND identity=${identity} FOR UPDATE`;
  const id=existing?.id||randomUUID();
  if(!existing)await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId","typeId","colorId",attributes,identity) VALUES(${id},${orgId},${selected.masterId},${selected.baseId},${selected.ownerId},${selected.typeId},${colorId},${JSON.stringify(attributes)}::jsonb,${identity})`;

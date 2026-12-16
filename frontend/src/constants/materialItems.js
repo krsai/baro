@@ -1,3 +1,4 @@
+import {isBundleUnit,bundleSpecLabel} from './materialConversion.js';
 import {rowActionsText} from './rowActions.js';
 import {windingSpecLabel,windingUnitLabel} from '../utils/materialWinding.mjs';
 export const materialItemText={
@@ -17,4 +18,4 @@ Object.assign(materialItemText.en,{type:'Type',items:'Material items',viewItems:
 Object.assign(materialItemText.vi,{type:'Loại',items:'Mặt hàng vật tư',viewItems:'Xem chi tiết',actions:rowActionsText.vi,close:'Đóng',noItems:'Chưa có mặt hàng vật tư được đăng ký.'});
 export const materialItemSpec=item=>{const data=item?.data||item||{},d=data.details||{};return [data.itemAttributeSnapshot?.type?.nameEn,data.color?.code,[d.length,d.width,d.height].filter(Boolean).length?[d.length,d.width,d.height].filter(Boolean).join(' × ')+' mm':'',windingSpecLabel(data,data.unit?.code||'cone')].filter(Boolean).join(' / ');};
 
-export const materialUnitLabel=(unit,attributes,language)=>windingUnitLabel(unit,attributes,materialItemName(unit,language));
+export const materialUnitLabel=(unit,attributes,language)=>isBundleUnit(unit)&&attributes?.bundle?`${materialItemName(unit,language)}(${bundleSpecLabel(attributes,language)})`:windingUnitLabel(unit,attributes,materialItemName(unit,language));

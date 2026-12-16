@@ -6,7 +6,8 @@ export function materialItemRequirements(base:any){
  return {type:mode(inputs===undefined?base.attributeInputs?.type:inputs.type),color:mode(inputs===undefined?settings.colorInput:inputs.color)};
 }
 export function materialCodeSettings(value:any,inputs?:any){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['enabled','stockFields','colorInput','unitInput','masterInputs','unitIds','unitCategories'].includes(key))||typeof value.enabled!=='boolean')throw createHttpError(400,'INVALID_INPUT_OPTION');
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['enabled','stockFields','colorInput','unitInput','masterInputs','unitIds','unitCategories','representativeUnitId'].includes(key))||typeof value.enabled!=='boolean')throw createHttpError(400,'INVALID_INPUT_OPTION');
+ if(value.representativeUnitId!==undefined&&(!Number.isSafeInteger(value.representativeUnitId)||value.representativeUnitId<=0))throw createHttpError(400,'MATERIAL_REPRESENTATIVE_UNIT_REQUIRED');
  const unitCategories=value.unitCategories;
  if(unitCategories!==undefined&&(!Array.isArray(unitCategories)||!unitCategories.length||unitCategories.some((category:any)=>!UNIT_CATEGORIES.includes(category))||new Set(unitCategories).size!==unitCategories.length||value.unitIds!==undefined))throw createHttpError(400,'MATERIAL_CODE_UNIT_REQUIRED');
  const unitIds=value.unitIds;
@@ -19,7 +20,7 @@ export function materialCodeSettings(value:any,inputs?:any){
   if(!stockFields.includes('unit'))throw createHttpError(400,'INVALID_INPUT_OPTION');
   if(masterInputs===undefined&&inputs&&stockFields.some((key:string)=>key==='unit'?false:key==='color'?colorInput==='HIDDEN':key==='dimensions'?!inputs.requiredFields?.includes('length'):(inputs.attributeInputs?.[key]??'HIDDEN')==='HIDDEN'))throw createHttpError(400,'INVALID_INPUT_OPTION');
  }
- return {...(unitCategories===undefined?{}:{unitCategories:UNIT_CATEGORIES.filter(category=>unitCategories.includes(category))}),...(unitIds===undefined?{}:{unitIds}),enabled:value.enabled,colorInput,unitInput,stockFields:MATERIAL_STOCK_FIELDS.filter(key=>stockFields.includes(key)),...(masterInputs===undefined?{}:{masterInputs})};
+ return {...(value.representativeUnitId===undefined?{}:{representativeUnitId:value.representativeUnitId}),...(unitCategories===undefined?{}:{unitCategories:UNIT_CATEGORIES.filter(category=>unitCategories.includes(category))}),...(unitIds===undefined?{}:{unitIds}),enabled:value.enabled,colorInput,unitInput,stockFields:MATERIAL_STOCK_FIELDS.filter(key=>stockFields.includes(key)),...(masterInputs===undefined?{}:{masterInputs})};
 }
 
 // An absent masterInputs retains the meaning of already saved catalogue settings.

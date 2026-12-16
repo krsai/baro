@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {prepareCompositeSpecs,isBundleUnit} from './materialConversion';
 import {materialUnits} from './materialUnits';
 import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
 import {createHttpError} from '../utils/http';
@@ -22,7 +24,7 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any,registe
   }
   const fields=materialItemRequirements(base);
   const windingOptions=masters.some((row:any)=>isWindingUnit(row.data.unit))?await db.$queryRaw`SELECT DISTINCT i."unitId",v.attributes->'winding' AS winding FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} AND v.attributes->'winding' IS NOT NULL ORDER BY i."unitId",winding`:[];
-  res.json({master,masters,fields,materialSettings:base.materialSettings,windingOptions,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
+  res.json({master,masters,fields,materialSettings:base.materialSettings,measureUnits:await db.expenseUnit.findMany({where:{isActive:true,categories:{hasSome:['LENGTH','PACKAGING']}},orderBy:[{sortOrder:'asc'},{id:'asc'}]}),windingOptions,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
  });
  for(const method of (registerCreate?['post','put','delete']:['put','delete']))app[method]('/material-items/variants'+(method==='post'?'':'/:id'),async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
@@ -62,11 +64,16 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    if(fields.type==='REQUIRED'&&!type||fields.color==='REQUIRED'&&!color&&!(inUse&&!old.colorId))fail('VARIANT_INVALID');
    if(fields.type==='HIDDEN'&&type&&type.id!==old?.attributes?.type?.id||fields.color==='HIDDEN'&&color&&color.id!==old?.attributes?.color?.id)fail('VARIANT_INVALID');
    const oldWinding=old?.attributes?.winding??null;
-   const winding=windingSpec(body.winding===undefined?oldWinding:body.winding,isWindingUnit(master.data.unit)&&(!old||!inUse));
-   if(!isWindingUnit(master.data.unit)&&winding)fail('INVALID_WINDING_SPEC');
-   if(inUse&&JSON.stringify(winding)!==JSON.stringify(oldWinding))fail('VARIANT_IN_USE',409);
-   const dimensions=old?.attributes?.dimensions||{},attributes={owner:inUse?old.attributes.owner:owner,type,color:inUse?old.attributes.color:color,dimensions,...(winding?{winding}:{})};
-   const identity=inventoryVariantIdentity(owner.id,color?.id,type?.id,dimensions,winding);
+   const specs=await prepareCompositeSpecs(tx,{winding:body.winding,bundle:body.bundle});
+   const bundle=body.bundle===undefined?old?.attributes?.bundle??null:specs.bundle;
+   if(isBundleUnit(master.data.unit)&&!bundle)fail('BUNDLE_SPEC_REQUIRED');
+   if(body.bundle!==undefined&&bundle&&!isBundleUnit(master.data.unit))fail('INVALID_BUNDLE_SPEC');
+   if(inUse&&!isDeepStrictEqual(bundle,old?.attributes?.bundle??null))fail('VARIANT_IN_USE',409);
+   const winding=windingSpec(body.winding===undefined?oldWinding:specs.winding,isWindingUnit(master.data.unit)&&(!old||!inUse));
+   if(!isWindingUnit(master.data.unit)&&!master.data.unit.categories?.includes('LENGTH')&&winding)fail('INVALID_WINDING_SPEC');
+   if(inUse&&!isDeepStrictEqual(winding,oldWinding))fail('VARIANT_IN_USE',409);
+   const dimensions=old?.attributes?.dimensions||{},attributes={owner:inUse?old.attributes.owner:owner,type,color:inUse?old.attributes.color:color,dimensions,...(winding?{winding}:{}),...(bundle?{bundle}:{})};
+   const identity=inventoryVariantIdentity(owner.id,color?.id,type?.id,dimensions,winding,bundle);
    if(old){
     if(old.identity===identity&&(method==='post'||old.revision===body.revision+1)&&old.managed)return {id,revision:old.revision};
     if(method==='post'||old.revision!==body.revision)fail('VARIANT_CHANGED',409);
