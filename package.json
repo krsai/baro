@@ -374,7 +374,7 @@
     "test:shipping-request-audience": "npm --prefix backend run build && node --test scripts/industry-page-structure.test.mjs scripts/shipping-requests.test.mjs scripts/record-interaction-policy.test.mjs scripts/table-structure-policy.test.mjs && node scripts/shipping-requests-browser.test.mjs --audience-only",
     "test:shipping-sea-work-boundary": "npm --prefix backend run build && node --test scripts/shipping-work-route.test.mjs scripts/shipping-unified-scope.test.mjs scripts/shipping-service-plan.test.mjs scripts/shipping-requests.test.mjs && node scripts/shipping-service-plan-browser.test.mjs --sea-drop-only",
     "test:personal-document-drafts": "npm --prefix backend run build && node --test scripts/personal-document-drafts.test.mjs && node scripts/personal-document-drafts-browser.test.mjs",
-    "test:result-layout": "node --test scripts/result-layout-policy.test.mjs && node scripts/result-layout-browser.test.mjs && node scripts/lookup-height-browser.test.mjs"
+    "test:result-layout": "node --test scripts/result-layout-policy.test.mjs && node scripts/result-layout-browser.test.mjs && node scripts/lookup-height-browser.test.mjs && node scripts/work-list-layout-browser.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

@@ -720,7 +720,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           <Button disabled={importing} onClick={() => setQuantityReviewDraft(null)}>{languageCode === 'ko' ? '가져오기 취소' : languageCode === 'vi' ? 'Hủy nhập' : 'Cancel import'}</Button>
         </Stack>
       </Paper> : null}
-      <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+      <Paper component={ResultViewport} fillAvailable variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
         <ResultViewport sx={{ display: { xs: 'block', sm: 'none' }, p: 1.25 }}>
           {loading || loadingFactories ? (
             <Typography variant="body2" color="text.secondary">
