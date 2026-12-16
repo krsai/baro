@@ -133,7 +133,7 @@ function Entry({orgId,entryId}){
   if(!remark.trim()){setError((accountingRemarkText[languageCode]||accountingRemarkText.en).required);return;}
   const invalidTax=rows.findIndex(row=>{if(row.entryKind!=='BANK')return false;const currency=accounts.find(account=>account.id===row.accountId)?.currencyCode||row.document?.currencyCode;return !validLedgerTax(row,codes.find(code=>code.id===row.accountingCodeId),currency)||(row.expenseItems||[]).some(item=>!validLedgerTax(item,item.accountingCode||codes.find(code=>code.id===row.accountingCodeId),currency));});
   if(invalidTax>=0){setErrorRow(rows[invalidTax].clientKey);setError(t.errors.LEDGER_INVALID_VAT);return;}
-  const issue=ledgerInputIssue(rows,accounts,parties,evidenceFiles,originalEvidenceFiles);
+  const issue=ledgerInputIssue(rows,accounts,parties,evidenceFiles,originalEvidenceFiles,codes);
   if(issue){setErrorRow(rows[issue.index].clientKey);setError(issue);return;}
   const wrongParty=rows.findIndex(ledgerDocumentPartyMismatch);
   if(wrongParty>=0){setErrorRow(rows[wrongParty].clientKey);setError(w.row+' '+(wrongParty+1)+': '+t.errors.LEDGER_COUNTERPARTY_MISMATCH);document.querySelector('[data-ledger-entry-row="'+wrongParty+'"]')?.scrollIntoView({block:'center',behavior:'smooth'});return;}

@@ -9,6 +9,7 @@ import { validateTransactionCode } from './transactionRequest';
 import { loadAppSettings, saveAppSettings } from './applicationSettings';
 import { createHttpError } from '../utils/http';
 import { resolveAccountingCode, ACCOUNTING_CODE_INCLUDE } from './accountingCode';
+import {LEDGER_NO_EVIDENCE_CODE_INCLUDE} from './ledgerNoEvidence';
 import { registerCodeBaseRoutes, deleteSetting } from './codeBaseManagement';
 import {partnerIndustryOption, saveSystemIndustry} from './partnerIndustry';
 import {registerExpenseUnitRoutes} from './expenseMetadata';
@@ -115,7 +116,7 @@ export function registerTransactionSettingRoutes(app: any, db: any, gates: any) 
         return res.json(rows.map((row:any)=>partnerIndustryOption(row,partnerType)).filter(Boolean).sort((a:any,b:any)=>a.sortOrder-b.sortOrder||a.systemDefaultId-b.systemDefaultId));
       }
       if (!service && (req.query.forExpenseRequest === '1'||req.query.forAccounting==='1')) {
-        const candidates = await locals.findMany({ where: {ownerOrgId:access.organization.id,isActive:true}, include: ACCOUNTING_CODE_INCLUDE, orderBy: {code:'asc'} });
+        const candidates = await locals.findMany({ where: {ownerOrgId:access.organization.id,isActive:true}, include: req.query.forAccounting==='1'?LEDGER_NO_EVIDENCE_CODE_INCLUDE:ACCOUNTING_CODE_INCLUDE, orderBy: {code:'asc'} });
         if(req.query.forAccounting==='1')return res.json(candidates.map(resolveAccountingCode).filter(Boolean));
         const policies = await db.expenseCodeLinkPolicy.findMany({where:{orgId:access.organization.id}});
         return res.json(candidates.map(resolveAccountingCode).filter(Boolean).map((code:any)=>effectiveExpenseCode(code,policies.find((row:any)=>row.baseId===code.baseId),access.organization.type)));

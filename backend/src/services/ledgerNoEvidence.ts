@@ -1,5 +1,6 @@
 import {createHttpError} from '../utils/http';
-import {attachPartnerClassifications} from './partnerClassification';
+import {ACCOUNTING_CODE_INCLUDE,resolveAccountingCode} from './accountingCode';
+export const LEDGER_NO_EVIDENCE_CODE_INCLUDE={...ACCOUNTING_CODE_INCLUDE,base:{include:{...ACCOUNTING_CODE_INCLUDE.base.include,industryLinks:{include:{industry:{include:{retirement:true}}}}}}};
 export async function validateNoEvidenceCode(db:any,orgId:number,body:any){
  const invalid=()=>{throw createHttpError(400,'LEDGER_INVALID_EVIDENCE');};
  if(body.counterparty?.kind!=='PARTNER'||!Number.isSafeInteger(body.counterparty.id)||body.expenseItems?.length||body.expenseRequestId||body.openingItemId||body.payrollItemId||body.document?.id)invalid();
@@ -8,14 +9,15 @@ export async function validateNoEvidenceCode(db:any,orgId:number,body:any){
  const partner=await db.organization.findFirst({where:{id:body.counterparty.id,isActive:true}});
  if(!partner||partner.id===orgId)invalid();
  if(partner.ownerOrgId!==orgId&&!await db.orgRelationship.findFirst({where:{OR:[{manufacturerOrgId:orgId,brandOrgId:partner.id},{brandOrgId:orgId,manufacturerOrgId:partner.id}]}}))invalid();
- const [party]=await attachPartnerClassifications(db,orgId,[{...partner,entityId:partner.id}]);
- const classification=party.linkedCompany&&party.officialClassification?.industryIds?.length?party.officialClassification:party.classification;
- const ids=classification?.industryIds||[];
+ if(!Number.isSafeInteger(body.accountingCodeId)||body.accountingCodeId<=0)invalid();
+ const code=resolveAccountingCode(await db.transactionCode.findFirst({where:{id:body.accountingCodeId,ownerOrgId:orgId,isActive:true},include:LEDGER_NO_EVIDENCE_CODE_INCLUDE}));
+ if(!code)invalid();
+ const ids=(code.base.industryLinks||[]).map((link:any)=>link.systemIndustryId);
  if(!ids.length)invalid();
  await db.$queryRawUnsafe('SELECT id FROM "SettingServiceDefault" WHERE id=ANY($1::int[]) ORDER BY id FOR SHARE',ids);
  const industries=await db.settingServiceDefault.findMany({where:{id:{in:ids},isActive:true,retirement:null,noEvidenceAllowed:true},orderBy:{id:'asc'}});
  if(!industries.length)invalid();
- return {partyId:partner.id,classificationRevision:classification.revision,reason,industries:industries.map((row:any)=>({id:row.id,code:row.code,nameKo:row.nameKo,nameEn:row.nameEn,nameVi:row.nameVi,revision:row.noEvidenceRevision,noEvidenceAllowed:true}))};
+ return {partyId:partner.id,accountingCodeId:code.id,baseId:code.base.id,industryRevision:code.base.industryRevision,reason,industries:industries.map((row:any)=>({id:row.id,code:row.code,nameKo:row.nameKo,nameEn:row.nameEn,nameVi:row.nameVi,revision:row.noEvidenceRevision,noEvidenceAllowed:true}))};
 }
 
 export function registerNoEvidenceIndustryRoutes(app:any,db:any,gates:any){

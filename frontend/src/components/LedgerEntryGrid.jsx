@@ -1,6 +1,6 @@
 import NumericTextField from './NumericTextField';
 import {reviewRowStyles} from '../theme/tableLayout';
-import {allowsPartyNoEvidence,noEvidenceText} from '../utils/ledgerNoEvidence.mjs';
+import {allowsCodeNoEvidence,noEvidenceText} from '../utils/ledgerNoEvidence.mjs';
 import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import Dialog from './AppDialog';
@@ -61,8 +61,7 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  const itemCode=taxItem?.accountingCode||sourceTax?.accountingCode||codes.find(code=>code.id===taxItem?.accountingCodeId);
  const taxCode=itemCode||(!taxItem?codes.find(code=>code.id===row.accountingCodeId):null),taxSubject=taxItem?{...taxItem,...(taxItem.vatRate==null?inheritedTax||{}:{})}:row;
  const vatEnabled=locked&&(taxSubject.vatRate!=null||taxSubject.vatAmount!=null)?true:ledgerVatEnabled(taxCode);
- const noEvidenceParty=parties.find(p=>p.kind===row.counterparty?.kind&&p.id===row.counterparty?.id);
- const canNoEvidence=allowsPartyNoEvidence(noEvidenceParty);
+ const canNoEvidence=allowsCodeNoEvidence(codes.find(option=>option.id===row.accountingCodeId),row.counterparty);
  const canTax=isBank&&!['ADJUSTMENT','BANK_FEE'].includes(row.evidenceType);
  const changeTax=patch=>{if(!taxItem){edit(key,patch);return;}const next=updateLedgerVat(taxSubject,patch,taxCode,code,sourceTax?.vatRate??defaultVatRate),changed=changeLedgerExpenseItem(row,taxItem.itemId,next.amount,rows.filter(child=>child.parentClientKey===row.clientKey&&child.entryKind==='FEE').map(child=>child.amount));edit(key,{...changed,expenseItems:changed.expenseItems.map(cost=>cost.itemId===taxItem.itemId?{...cost,...next}:cost)});};
  const amountLabel=isBank&&row.evidenceType==='ADJUSTMENT'?w.adjustAmount:t.amount;
