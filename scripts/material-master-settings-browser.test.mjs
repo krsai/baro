@@ -17,19 +17,27 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:()=>{},removeNotification:()=>{}});'}));
   const roles=[{id:1,nameEn:'Distribution'}],industries=[{id:3,partnerRoleId:1,nameEn:'Garment accessories',isActive:true,materialManagement:true}],original={id:7,code:'CTN',nameEn:'Carton box',nameKo:'카톤 박스',nameVi:'Thùng carton',isActive:true,industryIds:[3],industries,industryRevision:1,materialRevision:2,attributeInputs:{},requiredFields:[],orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN',materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN'}};
   let saved=original,reject=true;const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:0,entries:[]}}));
   await page.route('**/system-setting-defaults/**',r=>{
    const req=r.request(),url=new URL(req.url());if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
-   if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);if(reject){reject=false;return r.fulfill({headers,status:400,json:{error:'UNAVAILABLE'}});}saved={...original,...body};return r.fulfill({headers,json:saved});}
-   return r.fulfill({headers,json:url.pathname.endsWith('/code-bases')?[saved]:url.pathname.endsWith('/partner-roles')?roles:url.pathname.endsWith('/expense-units')?[{id:42,code:'EA',nameEn:'Each',isActive:true}]:industries});
+   if(['PUT','POST'].includes(req.method())){const body=req.postDataJSON();writes.push(body);if(reject){reject=false;return r.fulfill({headers,status:400,json:{error:'UNAVAILABLE'}});}saved={...original,...body,id:req.method()==='POST'?8:original.id};return r.fulfill({headers,json:saved});}
+   return r.fulfill({headers,json:url.pathname.endsWith('/code-bases')?[saved]:url.pathname.endsWith('/partner-roles')?roles:url.pathname.endsWith('/expense-units')?[{id:42,code:'m',nameEn:'Meter',isActive:true,categories:['LENGTH']},{id:43,code:'yard',nameEn:'Yard',isActive:true,categories:['LENGTH']},{id:44,code:'cone',nameEn:'Cone',isActive:true,categories:['WINDING']},{id:45,code:'kg',nameEn:'Kilogram',isActive:true,categories:['WEIGHT']}]:industries});
   });
   await page.goto(`http://127.0.0.1:${port}/material-master-settings-test.html?lang=${lang}`);
-  const edit={ko:'수정',en:'Edit',vi:'Sửa'}[lang],save={ko:'저장',en:'Save',vi:'Lưu'}[lang];
+  const edit={ko:'상세',en:'Details',vi:'Chi tiết'}[lang],save={ko:'저장',en:'Save',vi:'Lưu'}[lang];
   await page.getByRole('row').filter({hasText:'CTN'}).getByRole('button',{name:edit,exact:true}).click();const dialog=page.getByRole('dialog');
   const t=await page.evaluate(()=>window.labels),d=await page.evaluate(()=>window.inputs);
   const compactHeight=(await dialog.boundingBox()).height;
   assert.ok(compactHeight<(width===1440?650:850));
   assert.ok(await dialog.getByRole('button',{name:save,exact:true}).isDisabled());
-  const unit=dialog.getByRole('textbox',{name:t.unit,exact:false});await unit.fill('EA');await unit.press('Enter');
+  const categoryLabel={ko:'단위 속성',en:'Unit categories',vi:'Thuộc tính đơn vị'}[lang],lengthLabel={ko:'길이',en:'Length',vi:'Chiều dài'}[lang],windingLabel={ko:'권취',en:'Winding',vi:'Cuộn sợi'}[lang],applyLabel={ko:'적용',en:'Apply',vi:'Áp dụng'}[lang],cancelLabel={ko:'취소',en:'Cancel',vi:'Hủy'}[lang];
+  const unit=dialog.getByRole('textbox',{name:categoryLabel,exact:false});await unit.click();let picker=page.getByRole('dialog').last();
+  await picker.locator('[data-record-key="WINDING"]').click();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();assert.equal(await picker.getByRole('checkbox',{name:windingLabel,exact:true}).isChecked(),false,'previewing member units never selects the category');
+  await picker.locator('[data-record-key="LENGTH"]').click();await picker.getByRole('cell',{name:'yard',exact:true}).waitFor();assert.equal(await picker.getByRole('cell',{name:'cone',exact:true}).count(),0);
+  const panes=picker.locator('[data-list-detail]');if(width===1440){const left=await panes.locator('[data-list-detail-list]').boundingBox(),right=await panes.locator('[data-list-detail-content]').boundingBox();assert.ok(left.x+left.width<=right.x+1,'categories and units use a left/right layout');}
+  assert.equal(await picker.locator('[data-list-detail-content]').getByRole('checkbox').count(),0,'units are read-only members, not individually selectable');
+  await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:cancelLabel,exact:true}).click();assert.equal(await unit.inputValue(),'');assert.equal(writes.length,0);
+  await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:lengthLabel,exact:true}).check();await picker.getByRole('button',{name:applyLabel,exact:true}).click();assert.equal(await unit.inputValue(),lengthLabel);assert.equal(writes.length,0,'applying the selection only changes the code draft');
   for(const kind of ['subtypes','inputs','master'])assert.ok((await dialog.locator(`[data-accounting-summary="${kind}"]`).boundingBox()).height<=(width===1440?56:140));
   await dialog.locator('#accounting-master-toggle').click();const panel=dialog.locator('#accounting-input-panel');
   assert.equal(await panel.getByRole('combobox').count(),0);assert.equal(await panel.getByRole('table').count(),0);
@@ -40,10 +48,15 @@ try{
   await dialog.locator('#accounting-input-toggle').click();
   assert.equal(await panel.getByRole('checkbox',{name:t.owner,exact:true}).count(),0);assert.equal(await panel.getByRole('checkbox',{name:t.dimensions,exact:true}).count(),0);
   await panel.getByRole('checkbox',{name:d.transportDate,exact:true}).check();await panel.press('Escape');await panel.waitFor({state:'hidden'});
-  await Promise.all([page.waitForResponse(r=>r.status()===400),dialog.getByRole('button',{name:save,exact:true}).click()]);await dialog.locator('#accounting-master-toggle').click();assert.equal(await panel.getByRole('checkbox',{name:t.owner,exact:true}).isChecked(),true);await panel.press('Escape');await panel.waitFor({state:'hidden'});
+  await Promise.all([page.waitForResponse(r=>r.status()===400),dialog.getByRole('button',{name:save,exact:true}).click()]);assert.equal(writes.length,1);await dialog.locator('#accounting-master-toggle').click();assert.equal(await panel.getByRole('checkbox',{name:t.owner,exact:true}).isChecked(),true);await panel.press('Escape');await panel.waitFor({state:'hidden'});
   await dialog.getByRole('button',{name:save,exact:true}).click();await dialog.waitFor({state:'hidden'});
-  assert.deepEqual(writes[0],writes[1]);assert.deepEqual(saved.attributeInputs,{});assert.deepEqual(saved.requiredFields,['transportDate']);assert.equal(saved.materialUnitId,42);assert.equal(saved.materialSettings.masterInputs.dimensions,undefined);assert.deepEqual(saved.materialSettings.stockFields,['unit']);
+  assert.deepEqual(writes[0],writes[1]);assert.deepEqual(saved.attributeInputs,{});assert.deepEqual(saved.requiredFields,['transportDate']);assert.deepEqual(saved.materialSettings.unitCategories,['LENGTH']);assert.equal(saved.materialSettings.unitIds,undefined);assert.equal(saved.materialSettings.masterInputs.dimensions,undefined);assert.deepEqual(saved.materialSettings.stockFields,['unit']);
   await page.getByRole('row').filter({hasText:'CTN'}).getByRole('button',{name:edit,exact:true}).click();await dialog.locator('#accounting-master-toggle').click();assert.equal(await panel.getByRole('checkbox',{name:t.type,exact:true}).isChecked(),true);
+  await panel.press('Escape');await panel.waitFor({state:'hidden'});await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.getByTestId('hierarchy-panel').getByRole('button',{name:/Garment accessories/}).click();await page.getByRole('button',{name:{ko:'기본 코드 등록',en:'Add base code',vi:'Thêm mã gốc'}[lang],exact:true}).click();
+  await dialog.getByRole('textbox',{name:{ko:'기본 코드',en:'Base code',vi:'Mã gốc'}[lang],exact:false}).fill('THR');await dialog.getByRole('textbox').nth(2).fill('Thread');
+  await unit.click();picker=page.getByRole('dialog').last();await picker.getByRole('checkbox',{name:windingLabel,exact:true}).check();await picker.getByRole('cell',{name:'cone',exact:true}).waitFor();await picker.getByRole('button',{name:applyLabel,exact:true}).click();
+  await dialog.getByRole('button',{name:save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.deepEqual(writes.at(-1).materialSettings.unitCategories,['WINDING']);assert.equal(writes.at(-1).materialSettings.unitIds,undefined);assert.equal(writes.at(-1).materialUnitId,undefined);
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.close();console.log('PASS separate material master requirements/save/retry/reload',lang,width);
  }
 }finally{await browser?.close();server.kill();unlinkSync(file);}

@@ -19,6 +19,7 @@ import {inventoryApprovalText,inventoryApprovalError} from '../../../constants/i
 import {materialItemName,materialItemText} from '../../../constants/materialItems';
 import {inventoryEntryText} from '../../../constants/inventoryEntry';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
+import {windingSpecLabel,windingTotalMeters} from '../../../utils/materialWinding.mjs';
 
 const magnitude=value=>String(value).replace(/^-/,'').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
 
@@ -43,6 +44,7 @@ export default function InventoryUpdateDialog({row,onClose,onSaved}){
  };
  return <Dialog open fullWidth maxWidth="md" onClose={close}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={close} disabled={locked}>{t.UPDATE}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
   <Typography>{[materialItemName(row.master,languageCode),row.userSnapshot?.name,row.quantity,materialItemName(row.master.unit,languageCode)].filter(Boolean).join(' / ')}</Typography>
+  {row.attributes?.winding&&<Typography variant="body2">{windingSpecLabel(row.attributes,materialItemName(row.master.unit,languageCode))} · {windingTotalMeters(row.attributes,quantity)} m</Typography>}
   <CustomDatePicker label={t.date} value={date} adapterLocale={languageCode} disabled={locked} onChange={(value,context)=>{if(value?.isValid()&&!context?.validationError)setDate(value.format('YYYY-MM-DD'));}}/>
   <NumericTextField label={t.quantity} value={quantity} disabled={locked} onChange={event=>setQuantity(event.target.value)}/>
   <TextField label={e.remark} value={remark} disabled={locked} onChange={event=>setRemark(event.target.value)} multiline minRows={2} slotProps={{htmlInput:{maxLength:500}}}/>

@@ -7,17 +7,21 @@ import TableStatusRow from './TableStatusRow';
 import DeleteActionButton from './DeleteActionButton';
 import {materialVariantManagementText} from '../constants/materialVariantManagement';
 import {materialItemName,materialItemText} from '../constants/materialItems';
+import {isWindingUnit,windingSpecLabel} from '../utils/materialWinding.mjs';
+import {materialWindingText} from '../constants/materialWinding';
 export const materialVariantOwner=(row,language)=>materialItemName(row.attributes?.owner,language)||row.attributes?.owner?.name||'';
 export const materialVariantType=(row,language)=>[materialItemName(row.attributes?.type,language),['length','width','height'].map(axis=>row.attributes?.dimensions?.[axis]).filter(Boolean).join(' × ')].filter(Boolean).join(' · ');
-export const materialVariantSearch=row=>[row.attributes?.owner?.name,...['owner','type','color'].flatMap(key=>['nameEn','nameKo','nameVi','code'].map(field=>row.attributes?.[key]?.[field])),...Object.values(row.attributes?.dimensions||{})].filter(Boolean).join(' ').toLocaleLowerCase();
+export const materialVariantSearch=row=>[row.attributes?.owner?.name,...['owner','type','color'].flatMap(key=>['nameEn','nameKo','nameVi','code'].map(field=>row.attributes?.[key]?.[field])),...Object.values(row.attributes?.dimensions||{}),windingSpecLabel(row.attributes)].filter(Boolean).join(' ').toLocaleLowerCase();
 export default function MaterialVariantRows({rows,languageCode,onEdit,onDelete,onPick,disabled,showCode=false,showName=false,loading=false,error=false,onRetry,editingId,renderEditor}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en;
- const interactive=Boolean(onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5;
+ const hasWinding=rows.some(row=>row.attributes?.winding||isWindingUnit(row.unit));
+ const interactive=Boolean(onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5+(hasWinding?1:0);
  return <TableContainer sx={{minHeight:0,overflow:'auto',border:1,borderColor:'divider',borderRadius:1}}><Table data-table-kind="records" data-table-layout="fixed" size="small" stickyHeader sx={{width:'100%',tableLayout:'fixed',minWidth:showCode?820:showName?720:580}} aria-label={t.items}>
-  <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,t.unit].map(label=><TableCell key={label}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
+  <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,t.unit,...(hasWinding?[(materialWindingText[languageCode]||materialWindingText.en).spec]:[])].map(label=><TableCell key={label}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
   <RecordInteractionScope>{!loading&&!error&&rows.map(row=><React.Fragment key={row.id}><RecordRow recordKey={row.id} disabled={disabled} openPresentation="inline" openLabel={onPick?t.select:m.edit} onOpen={interactive?()=>onPick?onPick(row):onEdit(row):undefined}>
    {showCode&&<TableCell>{row.base?.code}</TableCell>}{(showName||showCode)&&<TableCell>{materialItemName(row.base||row.baseSnapshot,languageCode)||'—'}</TableCell>}
    <TableCell>{materialVariantOwner(row,languageCode)||'—'}</TableCell><TableCell>{materialVariantType(row,languageCode)||'—'}</TableCell><TableCell>{[row.attributes?.color?.code,materialItemName(row.attributes?.color,languageCode)].filter(Boolean).join(' / ')||'—'}</TableCell><TableCell>{materialItemName(row.unit,languageCode)||'—'}</TableCell>
+   {hasWinding&&<TableCell>{windingSpecLabel(row.attributes,materialItemName(row.unit,languageCode)||'cone')||'—'}</TableCell>}
    <TableActionsCell languageCode={languageCode} showOpen={false} title={row.used?m.inUse:undefined}>
     {onEdit&&<RecordOpenButton iconOnly actionIcon="edit" aria-label={m.edit} disabled={disabled} onOpen={()=>onEdit(row)}/>}{onPick?<IconButton size="small" aria-label={t.select} disabled={disabled} onClick={()=>onPick(row)}><CheckCircleOutlineIcon fontSize="small"/></IconButton>:onDelete&&<DeleteActionButton aria-label={m.remove} disabled={disabled||row.used} onClick={()=>onDelete(row)}/>}
    </TableActionsCell>

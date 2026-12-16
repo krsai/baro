@@ -67,14 +67,14 @@ test('material expense selects a real registered variant; VAT payments require d
   await assert.rejects(listAccountingAlerts(db,s.other.id,actor,permissions,query),/ACCESS_DENIED/);
   await acknowledgeAccountingAlert(db,org,actor,permissions,alerts.rows[0].signature);
   assert.equal((await listAccountingAlerts(db,org,actor,permissions,query)).total,0);
-  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions,query)).total,1);
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions,query)).total,0,'the existing company-wide review also closes the finding for peers');
   const rest=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...payment('54'),remark:'Remaining payment'});
   assert.equal(rest.expenseComparison.differs,false);assert.equal(rest.expenseComparison.expected,'54');
   const correction=await expensePaymentComparison(db,org,{...payment('54'),remark:'Original partial payment'},'USD',partial.id);
   assert.equal(correction.expected,'108','an edit retains the original comparison even after subsequent payments');
   assert.equal(correction.differs,true);
   await assert.rejects(db.bankLedgerEntry.update({where:{id:partial.id},data:{expenseComparison:{...partial.expenseComparison,reason:'Forged'}}}),/immutable/i);
-  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions,query)).total,1,'later payments do not rewrite the original difference');
+  assert.equal((await listAccountingAlerts(db,org,peer.id,permissions,{...query,status:'ALL'})).rows.find(row=>row.sourceId===partial.id).comparison.differs,true,'later payments do not rewrite the reviewed original difference');
   await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,{...payment('1'),remark:'Excess'}),error=>{
    assert.match(error.message,/LEDGER_EXCEEDS_DOCUMENT/);
    const issue=error.ledgerEvidenceIssue;

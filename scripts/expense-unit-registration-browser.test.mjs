@@ -44,15 +44,24 @@ try{
   await dialog.getByRole('button').last().click();await dialog.waitFor({state:'hidden'});
   await page.locator('tbody').getByText('PKG',{exact:true}).waitFor();
   assert.equal(writes.length,3);assert.deepEqual(writes[0],writes[2]);assert.equal(writes[2].nameVi,'Kiện');assert.equal(writes[2].name,undefined);
-  for(const code of ['R.TON','R/TON','mm','cm','kg']){
-   await page.locator('tbody tr').first().getByRole('button').click();
+  for(const code of ['R.TON','R/TON','mm','cm','kg','cone']){
+   await page.locator('tbody tr').first().getByRole('button',{name:{ko:'상세',en:'Details',vi:'Chi tiết'}[language],exact:true}).click();
    await dialog.getByRole('textbox').first().fill(code);
+   if(code==='cone'){
+    await dialog.getByRole('combobox').click();
+    await page.getByRole('option',{name:{ko:'권취',en:'Winding',vi:'Cuộn sợi'}[language],exact:true}).click();
+    await page.keyboard.press('Escape');
+   }
    const save=dialog.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Luu'}[language],exact:true});
    assert.equal(await save.isEnabled(),true,'punctuated unit codes can be edited');
    await save.click();await dialog.waitFor({state:'hidden'});
    await page.locator('tbody').getByText(code,{exact:true}).waitFor();
    assert.equal(await dialog.isVisible(),false);await page.reload({waitUntil:'domcontentloaded'});await page.locator('tbody').getByText(code,{exact:true}).waitFor();
    assert.equal(writes.at(-1).id,42);assert.equal(writes.at(-1).code,code);
+   if(code==='cone'){
+    assert.deepEqual(writes.at(-1).categories,['WINDING']);
+    await page.locator('tbody').getByText({ko:'권취',en:'Winding',vi:'Cuộn sợi'}[language],{exact:true}).waitFor();
+   }
   }
   assert.deepEqual(errors,[]);await page.close();
  }

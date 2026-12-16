@@ -1,4 +1,5 @@
-import {createHash} from 'node:crypto';
+import {materialUnits} from './materialUnits';
+import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
 import {createHttpError} from '../utils/http';
 import {systemMaterialOptions,resolveSystemMaterialMaster} from './materialItems';
 import {provisionSettingDefaults} from './settingDefaults';
@@ -9,17 +10,19 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any,registe
  app.get('/material-items/variant-options',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
   const baseId=Number(req.query.baseId);if(!Number.isSafeInteger(baseId)||baseId<=0)fail('INVALID_MATERIAL_CODE');
-  const masters=await systemMaterialOptions(db,scope.orgId,baseId);
+  let masters=await systemMaterialOptions(db,scope.orgId,baseId);
   let [master]=masters;
   const base=await db.transactionCodeBase.findUnique({where:{id:baseId},include:{industryLinks:{include:{industry:{include:{retirement:true}}}}}});
   if(!master){
    const industry=base?.industryLinks.find((link:any)=>link.industry.isActive&&!link.industry.retirement&&link.industry.materialManagement)?.industry;
-   const unit=base?.materialUnitId?await db.expenseUnit.findFirst({where:{id:base.materialUnitId,isActive:true}}):null;
-   if(!base?.isActive||!base.materialSettings?.enabled||!industry||!unit)fail('INVALID_MATERIAL_CODE');
-   master={id:`system:${base.id}:${unit.id}:${base.materialRevision}`,baseId:base.id,unitId:unit.id,data:{unit}};
+   const units=materialUnits(base,await db.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{id:'asc'}]}));
+   if(!base?.isActive||!base.materialSettings?.enabled||!industry||!units.length)fail('INVALID_MATERIAL_CODE');
+   masters=units.map((unit:any)=>({id:`system:${base.id}:${unit.id}:${base.materialRevision}`,baseId:base.id,unitId:unit.id,data:{unit}}));
+   [master]=masters;
   }
   const fields=materialItemRequirements(base);
-  res.json({master,masters,fields,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
+  const windingOptions=masters.some((row:any)=>isWindingUnit(row.data.unit))?await db.$queryRaw`SELECT DISTINCT i."unitId",v.attributes->'winding' AS winding FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} AND v.attributes->'winding' IS NOT NULL ORDER BY i."unitId",winding`:[];
+  res.json({master,masters,fields,windingOptions,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
  });
  for(const method of (registerCreate?['post','put','delete']:['put','delete']))app[method]('/material-items/variants'+(method==='post'?'':'/:id'),async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
@@ -58,8 +61,12 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    const base=await tx.transactionCodeBase.findUnique({where:{id:baseId}}),fields=materialItemRequirements(base);
    if(fields.type==='REQUIRED'&&!type||fields.color==='REQUIRED'&&!color&&!(inUse&&!old.colorId))fail('VARIANT_INVALID');
    if(fields.type==='HIDDEN'&&type&&type.id!==old?.attributes?.type?.id||fields.color==='HIDDEN'&&color&&color.id!==old?.attributes?.color?.id)fail('VARIANT_INVALID');
-   const dimensions=old?.attributes?.dimensions||{},attributes={owner:inUse?old.attributes.owner:owner,type,color:inUse?old.attributes.color:color,dimensions};
-   const identity=createHash('sha256').update(JSON.stringify([owner.id,color?.id??null,type?.id??null,dimensions])).digest('hex');
+   const oldWinding=old?.attributes?.winding??null;
+   const winding=windingSpec(body.winding===undefined?oldWinding:body.winding,isWindingUnit(master.data.unit)&&(!old||!inUse));
+   if(!isWindingUnit(master.data.unit)&&winding)fail('INVALID_WINDING_SPEC');
+   if(inUse&&JSON.stringify(winding)!==JSON.stringify(oldWinding))fail('VARIANT_IN_USE',409);
+   const dimensions=old?.attributes?.dimensions||{},attributes={owner:inUse?old.attributes.owner:owner,type,color:inUse?old.attributes.color:color,dimensions,...(winding?{winding}:{})};
+   const identity=inventoryVariantIdentity(owner.id,color?.id,type?.id,dimensions,winding);
    if(old){
     if(old.identity===identity&&(method==='post'||old.revision===body.revision+1)&&old.managed)return {id,revision:old.revision};
     if(method==='post'||old.revision!==body.revision)fail('VARIANT_CHANGED',409);

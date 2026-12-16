@@ -1,3 +1,4 @@
+import UnitCategoryField from '../../components/UnitCategoryField';
 import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell} from '../../components/TableActions';
 import {getRowActionsLabel} from '../../constants/rowActions';
@@ -27,8 +28,7 @@ import AccountingInputPanel from '../../components/AccountingInputPanel';
 import {EXPENSE_TEXT} from '../../constants/expenseTypes';
 import LocalizedNameFields from '../../components/LocalizedNameFields';
 import SettingDeleteButton from '../../components/SettingDeleteButton';
-import ExpenseLookupField from '../../components/ExpenseLookupField';
-import {materialItemName} from '../../constants/materialItems';
+import {unitCategoryRequiredMessage,materialUnitCategories} from '../../constants/unitCategories';
 import SaveButton from '../../components/SaveButton';
 import {hasLocalizedName} from '../../utils/localizedName.mjs';
 import {classificationName} from '../../utils/partnerClassification.mjs';
@@ -96,15 +96,16 @@ export default function AccountingCodeSettings(){
    .catch((noticeFailure)=>{if(active)(setNoticeUnitErrorCause(noticeFailure), setUnitError(true));});
   return()=>{active=false;};
  },[materialEnabled,unitRetry]);
- const materialUnits=units?.filter(row=>(form?.materialSettings?.unitIds??[form?.materialUnitId]).includes(row.id))||[];
+ const selectedUnitCategories=materialUnitCategories(form,units||[]);
+ const categorySettings=(settings,categories)=>{const {unitIds,...rest}=settings||{};return {enabled:false,stockFields:[],unitInput:'REQUIRED',colorInput:'HIDDEN',...rest,unitCategories:categories};};
  const materialForm=form?{...form,materialSettings:{colorInput:'HIDDEN',unitInput:'REQUIRED',...form.materialSettings,enabled:materialEnabled,stockFields:materialEnabled?[...new Set([...(form.materialSettings?.stockFields||[]),'unit'])]:form.materialSettings?.stockFields||[]}}:null;
  const closePicker=()=>{setPickerExiting(true);setPickerOpen(false);};
  const save=async()=>{
   setSaving(true);setError('');
   try{
    const {expenseTypeId,expenseType,industryLinks,industries:oldIndustries,variants,isActive,isAvailable,...body}=form;
-   await requestJSON(path+(form.id?'/'+form.id:''),{method:form.id?'PUT':'POST',body:JSON.stringify({...body,taxTreatmentIds:[1,2,3]})});setForm(null);await load();
-  }catch(failure){setError(explainUserNotice(failure, failure?.message==='MATERIAL_ITEMS_IN_USE'?(materialIndustryText[languageCode]||materialIndustryText.en).inUse:failure?.message==='CODE_RENAME_CONFLICT'?text.conflict:failure?.message==='ACCOUNTING_INDUSTRY_CHANGED'?text.stale:text.error, languageCode));}finally{setSaving(false);}
+   await requestJSON(path+(form.id?'/'+form.id:''),{method:form.id?'PUT':'POST',body:JSON.stringify({...body,...(materialEnabled?{materialSettings:categorySettings(body.materialSettings,selectedUnitCategories)}:{}),taxTreatmentIds:[1,2,3]})});setForm(null);await load();
+  }catch(failure){setError(explainUserNotice(failure, failure?.message==='MATERIAL_CODE_UNIT_REQUIRED'?unitCategoryRequiredMessage(languageCode):failure?.message==='MATERIAL_ITEMS_IN_USE'?(materialIndustryText[languageCode]||materialIndustryText.en).inUse:failure?.message==='CODE_RENAME_CONFLICT'?text.conflict:failure?.message==='ACCOUNTING_INDUSTRY_CHANGED'?text.stale:text.error, languageCode));}finally{setSaving(false);}
  };
  const options=sourceRows.filter(row=>row.isActive||form?.industryIds.includes(row.id)).sort((a,b)=>(roles.findIndex(row=>row.id===a.partnerRoleId)-roles.findIndex(row=>row.id===b.partnerRoleId))||a.id-b.id);
  return <AppPageContainer title={text.title} titleActions={<Button variant="contained" disabled={loading||saving} onClick={openCreate}>{text.add}</Button>}>
@@ -128,7 +129,7 @@ export default function AccountingCodeSettings(){
    <DialogContent dividers>{form&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:pickerOpen?'minmax(0,1fr) 380px':'minmax(0,1fr) 0px'},columnGap:{xs:0,md:pickerOpen?2.5:0},rowGap:2.5,alignItems:'start',overflowX:'clip',transition:theme=>theme.transitions.create(['grid-template-columns','column-gap'],{duration:panelDuration,easing:theme.transitions.easing.easeInOut})}}>{error&&<Alert severity="error" sx={{gridColumn:'1 / -1'}}>{error}</Alert>}<Stack spacing={1.5} sx={{py:1,minWidth:0,display:{xs:showPicker?'none':'flex',md:'flex'}}}>
     <Stack direction={{xs:'column',sm:'row'}} spacing={2}>
     <TextField required label={text.code} sx={{width:180}} value={form.code} disabled={saving} onChange={event=>setForm({...form,code:event.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)})}/>
-    {materialEnabled&&<Box sx={{width:{xs:'100%',sm:250}}}><ExpenseLookupField multiple label={materialText.unit} required disabled={saving||!units} languageCode={languageCode} options={units||[]} value={materialUnits} getCode={row=>row.code} getOptionLabel={row=>materialItemName(row,languageCode)} columns={[{key:'code',label:text.code,value:row=>row.code},{key:'unit',label:materialText.unit,value:row=>materialItemName(row,languageCode)}]} onChange={rows=>setForm(current=>({...current,materialUnitId:rows[0]?.id??null,materialSettings:{...current.materialSettings,unitIds:rows.map(row=>row.id)}}))}/>{unitError&&<Alert cause={noticeUnitErrorCause} languageCode={languageCode} severity="error">{text.error}</Alert>}{unitError&&<Button onClick={()=>setUnitRetry(n=>n+1)}>{({ko:'\uc7ac\uc2dc\ub3c4',vi:'Th\u1eed l\u1ea1i'})[languageCode]||'Retry'}</Button>}</Box>}
+    {materialEnabled&&<Box sx={{width:{xs:'100%',sm:250}}}><UnitCategoryField units={units||[]} value={selectedUnitCategories} disabled={saving||!units} languageCode={languageCode} onChange={categories=>setForm(current=>({...current,materialSettings:categorySettings(current.materialSettings,categories)}))}/>{unitError&&<Alert cause={noticeUnitErrorCause} languageCode={languageCode} severity="error">{text.error}</Alert>}{unitError&&<Button onClick={()=>setUnitRetry(n=>n+1)}>{({ko:'\uc7ac\uc2dc\ub3c4',vi:'Th\u1eed l\u1ea1i'})[languageCode]||'Retry'}</Button>}</Box>}
     </Stack>
     {form.legacyUsageDisabled&&<Typography variant="caption" color="text.secondary">{languageCode==='ko'?'기존 사용 중지 설정 유지':languageCode==='vi'?'Giữ cài đặt ngừng sử dụng hiện có':'Existing disabled setting preserved'}</Typography>}
     <LocalizedNameFields value={form} languageCode={languageCode} disabled={saving} onChange={(key,value)=>setForm(current=>({...current,[key]:value}))}/>
@@ -137,7 +138,7 @@ export default function AccountingCodeSettings(){
     <SelectionSummaryRow compact data-accounting-summary="inputs" title={inputsText.inputs} action={<Button id="accounting-input-toggle" size="small" startIcon={<ViewSidebarOutlinedIcon/>} disabled={saving} aria-label={inputsText.inputs} aria-expanded={pickerOpen&&panelKind==='INPUT'} aria-controls={pickerOpen&&panelKind==='INPUT'?'accounting-input-panel':undefined} onClick={()=>togglePanel('INPUT')}>{subtypePicker.select}</Button>}>{activeInputs.map(key=><Chip key={key} size="small" variant="outlined" sx={{height:28,borderRadius:1}} label={((ITEM_ATTRIBUTE_TEXT[languageCode]||ITEM_ATTRIBUTE_TEXT.en)[key]||inputsText[key]).replace(/ \uC785\uB825$| input$|^Nh\u1EADp /g,'')+' \u00b7 '+inputsText.REQUIRED}/>)}{!activeInputs.length&&<Typography variant="body2" color="text.secondary">{inputsText.HIDDEN}</Typography>}</SelectionSummaryRow>
     {materialEnabled&&<SelectionSummaryRow compact data-accounting-summary="master" title={materialText.title} action={<Button id="accounting-master-toggle" size="small" startIcon={<ViewSidebarOutlinedIcon/>} disabled={saving} aria-label={materialText.title} aria-expanded={pickerOpen&&panelKind==='MASTER'} onClick={()=>togglePanel('MASTER')}>{subtypePicker.select}</Button>}>{Object.entries(masterInputModes(materialForm)).filter(([,mode])=>mode==='REQUIRED').map(([key])=><Chip key={key} size="small" variant="outlined" sx={{height:28,borderRadius:1}} label={materialText[key]}/>)}<Chip size="small" variant="outlined" sx={{height:28,borderRadius:1}} label={materialText.unit}/></SelectionSummaryRow>}
    </Stack><Slide direction="left" in={pickerOpen} timeout={panelDuration} mountOnEnter unmountOnExit onExited={()=>{setPickerExiting(false);document.getElementById(panelKind==='SUBTYPE'?'accounting-subtype-toggle':panelKind==='MASTER'?'accounting-master-toggle':'accounting-input-toggle')?.focus();}}><Box sx={{position:{md:'sticky'},top:0,minWidth:0,width:'100%',overflow:'hidden'}}>{panelKind!=='SUBTYPE'?<AccountingInputPanel masterOnly={panelKind==='MASTER'} materialEligibilityControlled value={materialForm} onChange={setForm} onClose={closePicker} disabled={saving} languageCode={languageCode}/>:<AccountingSubtypePanel options={options} roles={roles} value={form.industryIds} onChange={industryIds=>setForm(current=>({...current,industryIds}))} onClose={closePicker} disabled={saving} languageCode={languageCode}/>}</Box></Slide></Box>}</DialogContent>
-   <DialogActions sx={{px:3,py:2}}><SaveButton loading={saving} onClick={save} disabled={saving||!form||!/^[A-Z]{3}$/.test(form.code)||(!form.industryIds.length&&(!form.id||form.isActive))||!hasLocalizedName(form)||(materialEnabled&&!materialUnits.length)}>{text.save}</SaveButton></DialogActions>
+   <DialogActions sx={{px:3,py:2}}><SaveButton loading={saving} onClick={save} disabled={saving||!form||!/^[A-Z]{3}$/.test(form.code)||(!form.industryIds.length&&(!form.id||form.isActive))||!hasLocalizedName(form)||(materialEnabled&&(!units||!selectedUnitCategories.length))}>{text.save}</SaveButton></DialogActions>
   </Dialog>
  </AppPageContainer>;
 }

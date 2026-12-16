@@ -1,3 +1,4 @@
+import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
 import {stockColorVariant,registerStockColorRoutes} from './inventoryStockColors';
 import {negativeInventoryBalances} from './inventoryBalanceAlerts';
 import {createHash,randomUUID} from 'node:crypto';
@@ -53,7 +54,8 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   const {master}=await readMaster(db,scope.orgId,String(req.query.masterId||''));
   const rows=await db.$queryRaw`SELECT baro_inventory_purchase_source(${scope.orgId}::integer,${master.id}::text,c.id,r.version) AS source
    FROM "PartnerTransactionCost" c JOIN "ExpenseRequest" r ON r.id=c."expenseRequestId" AND r."orgId"=c."orgId"
-   WHERE c."orgId"=${scope.orgId} AND c."materialItemId"=${master.id} AND r."deletedAt" IS NULL AND (c."materialVariantId" IS NULL OR c."materialVariantId"=${String(req.query.variantId||'')} OR EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=c."orgId" AND stock."variantId"=${String(req.query.variantId||'')} AND stock."definitionId"=c."materialVariantId")) ORDER BY r."requestDate" DESC,r.id DESC,c."expenseRequestLine"`;
+   WHERE c."orgId"=${scope.orgId} AND c."materialItemId"=${master.id} AND r."deletedAt" IS NULL AND (c."materialVariantId" IS NULL OR c."materialVariantId"=${String(req.query.variantId||'')} OR EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=c."orgId" AND stock."variantId"=${String(req.query.variantId||'')} AND stock."definitionId"=c."materialVariantId"))
+   AND NOT EXISTS(SELECT 1 FROM "InventoryVariant" selected WHERE selected.id=${String(req.query.variantId||'')} AND selected."orgId"=${scope.orgId} AND selected.attributes ? 'winding' AND c."materialItemSnapshot"->'winding' IS DISTINCT FROM selected.attributes->'winding') ORDER BY r."requestDate" DESC,r.id DESC,c."expenseRequestLine"`;
   res.json(rows.map((row:any)=>row.source).filter(Boolean));
  });
  app.get('/inventory-entry/masters',async(req:any,res:any)=>{
@@ -110,6 +112,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     if(typeof variantId!=='string')throw invalid();
     const [selected]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${variantId} AND "orgId"=${orgId} AND "masterId"=${master.id} FOR UPDATE`;
     if(!selected)throw invalid();
+    windingSpec(selected.attributes.winding,isWindingUnit(master.data.unit));
     if(body.variantRevision!==undefined&&(!Number.isSafeInteger(body.variantRevision)||selected.revision!==body.variantRevision))throw createHttpError(409,'VARIANT_CHANGED');
     variantId=await stockColorVariant(tx,orgId,selected,body.colorId,fields);
    }else{
@@ -128,11 +131,13 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
      if(typeof value!=='string'||!/^\d{1,12}(\.\d{1,4})?$/.test(value)||Number(value)<=0)throw invalid();
      dimensions[axis]=new Prisma.Decimal(value).toString();
     }
-    const identity=digest([owner.id,colorId,typeId,dimensions]);
+    const winding=windingSpec(body.winding,isWindingUnit(master.data.unit));
+    if(!isWindingUnit(master.data.unit)&&winding)throw invalid();
+    const identity=inventoryVariantIdentity(owner.id,colorId,typeId,dimensions,winding);
     const [existing]=await tx.$queryRaw`SELECT id FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${master.id} AND identity=${identity}`;
     variantId=existing?.id??randomUUID();
     if(!existing)await tx.$executeRaw`INSERT INTO "InventoryVariant" (id,"orgId","masterId","baseId","ownerId","colorId","typeId",attributes,identity)
-     VALUES (${variantId},${orgId},${master.id},${master.baseId},${owner.id},${colorId},${typeId},${JSON.stringify({owner,color,type,dimensions})}::jsonb,${identity})`;
+     VALUES (${variantId},${orgId},${master.id},${master.baseId},${owner.id},${colorId},${typeId},${JSON.stringify({owner,color,type,dimensions,...(winding?{winding}:{})})}::jsonb,${identity})`;
    }
    const purchase=await prepareInventoryPurchase(tx,orgId,master.id,body.variantId||variantId,body.quantity,body);
    const id=randomUUID();

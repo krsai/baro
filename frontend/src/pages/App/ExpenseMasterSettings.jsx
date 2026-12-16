@@ -1,3 +1,4 @@
+import {UNIT_CATEGORY_LABELS,unitCategoryLabel} from '../../constants/unitCategories';
 import {noEvidenceText} from '../../utils/ledgerNoEvidence.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
@@ -43,8 +44,6 @@ const unitErrors={
   vi:{save:'Không thể lưu đơn vị. Nội dung đã nhập được giữ lại.',duplicate:'Mã đơn vị này đã được đăng ký.'},
 };
 
-const UNIT_CATEGORY_LABELS={PACKAGING:['포장','Packaging','Đóng gói'],LENGTH:['길이','Length','Chiều dài'],AREA:['면적','Area','Diện tích'],WEIGHT:['중량','Weight','Khối lượng'],VOLUME:['부피','Volume','Thể tích'],COUNT:['수량','Count','Số lượng'],TIME:['시간','Time','Thời gian'],SERVICE:['서비스','Service','Dịch vụ']};
-const unitCategoryLabel=(key,language)=>UNIT_CATEGORY_LABELS[key]?.[language==='ko'?0:language==='vi'?2:1]||key;
 
 export default function ExpenseMasterSettings({ units = false }) {
   const industries=!units;

@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
+import {inventoryVariantIdentity} from './materialWinding';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 export async function stockColorVariant(tx:any,orgId:number,selected:any,colorId:any,fields:any){
  if(colorId==null){if(fields.color==='REQUIRED'&&!selected.colorId)fail('STOCK_COLOR_REQUIRED');return selected.id;}
@@ -8,7 +9,7 @@ export async function stockColorVariant(tx:any,orgId:number,selected:any,colorId
  if(selected.colorId===colorId)return selected.id;
  if(selected.colorId!=null)fail('STOCK_COLOR_INVALID');
  const attributes={...selected.attributes,color};
- const identity=createHash('sha256').update(JSON.stringify([selected.ownerId,colorId,selected.typeId,selected.attributes.dimensions||{}])).digest('hex');
+ const identity=inventoryVariantIdentity(selected.ownerId,colorId,selected.typeId,selected.attributes.dimensions,selected.attributes.winding);
  const [existing]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${selected.masterId} AND identity=${identity} FOR UPDATE`;
  const id=existing?.id||randomUUID();
  if(!existing)await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId","typeId","colorId",attributes,identity) VALUES(${id},${orgId},${selected.masterId},${selected.baseId},${selected.ownerId},${selected.typeId},${colorId},${JSON.stringify(attributes)}::jsonb,${identity})`;

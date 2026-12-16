@@ -1,3 +1,4 @@
+import {UNIT_CATEGORIES} from './materialUnits';
 import {assertUnusedRecord,deletionBlockedCode} from './deletionPolicy';
 import {createHttpError} from '../utils/http';
 import {normalizeLocalizedName,validLocalizedName} from '../utils/localizedName';
@@ -75,7 +76,7 @@ export function registerExpenseUnitRoutes(app:any,db:any,gates:any){
     // ExpenseUnit has localized columns only; the common normalizer also emits
     // `name` for other catalogues, which Prisma rejects for this model.
     const {nameEn,nameKo,nameVi}=normalizeLocalizedName(body);
-    if(body.categories!==undefined&&(!Array.isArray(body.categories)||body.categories.some((value:any)=>!['PACKAGING','LENGTH','AREA','WEIGHT','VOLUME','COUNT','TIME','SERVICE'].includes(value))))fail('INVALID_EXPENSE_UNIT');
+    if(body.categories!==undefined&&(!Array.isArray(body.categories)||body.categories.some((value:any)=>!UNIT_CATEGORIES.includes(value))))fail('INVALID_EXPENSE_UNIT');
     const data={...(body.categories!==undefined?{categories:[...new Set(body.categories)]}:{}),nameEn,nameKo,nameVi,code:body.code,isActive:body.isActive!==false,sortOrder:body.sortOrder??0};
     if(update&&!positive(Number(req.params.id)))fail('INVALID_EXPENSE_UNIT');
     try{res.json(update?await db.expenseUnit.update({where:{id:Number(req.params.id)},data}):await db.expenseUnit.create({data}));}

@@ -1,0 +1,6 @@
+export const materialWindingText={
+ ko:{length:'1개당 길이 (m)',spec:'권취 규격',hint:'기존 길이를 선택하거나 새 길이를 입력하세요. 품목 저장 시 규격도 등록됩니다.',required:'권취 자재의 1개당 길이(m)를 입력해 주세요.',invalid:'1개당 길이(m)는 소수 넷째 자리까지의 양수로 입력해 주세요.',legacy:'길이 규격이 있는 자재 품목을 선택하거나 새로 등록해 주세요.',total:'환산 길이'},
+ en:{length:'Length per unit (m)',spec:'Winding specification',hint:'Select an existing length or enter a new one. Saving the item registers the specification.',required:'Enter the length per winding unit in meters.',invalid:'Enter a positive length in meters with up to four decimal places.',legacy:'Select or register a material item with a length specification.',total:'Converted length'},
+ vi:{length:'Chiều dài mỗi đơn vị (m)',spec:'Quy cách cuộn',hint:'Chọn chiều dài có sẵn hoặc nhập chiều dài mới. Quy cách được đăng ký khi lưu mặt hàng.',required:'Nhập chiều dài mỗi cuộn theo mét.',invalid:'Nhập chiều dài dương theo mét với tối đa bốn chữ số thập phân.',legacy:'Chọn hoặc đăng ký mặt hàng có quy cách chiều dài.',total:'Chiều dài quy đổi'}
+};
+export const windingError=(error,language,fallback)=>{const t=materialWindingText[language]||materialWindingText.en;return error?.message==='WINDING_SPEC_REQUIRED'?t.required:error?.message==='INVALID_WINDING_SPEC'?t.invalid:fallback;};
