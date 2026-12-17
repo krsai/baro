@@ -22,12 +22,20 @@ try{
   await page.route('**/system-setting-defaults/**',r=>{
    const req=r.request(),url=new URL(req.url());if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
    if(['PUT','POST'].includes(req.method())){const body=req.postDataJSON();writes.push(body);if(reject){reject=false;return r.fulfill({headers,status:400,json:{error:'UNAVAILABLE'}});}saved={...original,...body,id:req.method()==='POST'?8:original.id};return r.fulfill({headers,json:saved});}
-   return r.fulfill({headers,json:url.pathname.endsWith('/code-bases')?[saved]:url.pathname.endsWith('/partner-roles')?roles:url.pathname.endsWith('/expense-units')?[{id:42,code:'m',nameEn:'Meter',isActive:true,categories:['LENGTH']},{id:43,code:'yard',nameEn:'Yard',isActive:true,categories:['LENGTH']},{id:44,code:'cone',nameEn:'Cone',isActive:true,categories:['WINDING']},{id:45,code:'kg',nameEn:'Kilogram',isActive:true,categories:['WEIGHT']}]:industries});
+   return r.fulfill({headers,json:url.pathname.endsWith('/code-bases')?[saved,{...original,id:9,code:'PTG',nameEn:'Pocketing'}]:url.pathname.endsWith('/partner-roles')?roles:url.pathname.endsWith('/expense-units')?[{id:42,code:'m',nameEn:'Meter',isActive:true,categories:['LENGTH']},{id:43,code:'yard',nameEn:'Yard',isActive:true,categories:['LENGTH']},{id:44,code:'cone',nameEn:'Cone',isActive:true,categories:['WINDING']},{id:45,code:'kg',nameEn:'Kilogram',isActive:true,categories:['WEIGHT']}]:industries});
   });
   await page.goto(`http://127.0.0.1:${port}/material-master-settings-test.html?lang=${lang}`);
   const edit={ko:'상세',en:'Details',vi:'Chi tiết'}[lang],save={ko:'저장',en:'Save',vi:'Lưu'}[lang];
   await page.getByRole('row').filter({hasText:'CTN'}).getByRole('button',{name:edit,exact:true}).click().catch(async e=>{console.error(JSON.stringify({errors,body:await page.locator('body').innerText()}));throw e;});const dialog=page.getByRole('dialog');
   const t=await page.evaluate(()=>window.labels),d=await page.evaluate(()=>window.inputs);
+  const arrows=dialog.locator('[data-accounting-navigation] button'),codeInput=dialog.locator('[data-accounting-identity-row] input').first();
+  assert.equal(await arrows.nth(0).isDisabled(),true);await arrows.nth(1).click();assert.equal(await codeInput.inputValue(),'PTG');assert.equal(await arrows.nth(1).isDisabled(),true);
+  await arrows.nth(0).focus();await page.keyboard.press('ArrowLeft');assert.equal(await codeInput.inputValue(),'CTN');
+  await arrows.nth(1).focus();await page.keyboard.press('ArrowRight');assert.equal(await codeInput.inputValue(),'PTG');
+  await arrows.nth(0).click();await codeInput.focus();await page.keyboard.press('ArrowRight');assert.equal(await codeInput.inputValue(),'CTN','typing arrows do not change the record');
+  await codeInput.fill('CTM');await arrows.nth(1).click();assert.equal(await codeInput.inputValue(),'CTM','navigation preserves unsaved edits');assert.equal(await dialog.getByRole('status').count(),1);assert.equal(writes.length,0);
+  await codeInput.fill('CTN');
+
   const compactHeight=(await dialog.boundingBox()).height;
   assert.ok(compactHeight<=953);
   assert.ok(await dialog.getByRole('button',{name:save,exact:true}).isDisabled());

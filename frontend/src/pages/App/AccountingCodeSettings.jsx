@@ -20,6 +20,8 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Box,Button,Chip,DialogActions,DialogContent,DialogTitle,IconButton,MenuItem,Slide,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Tooltip,Typography,useMediaQuery} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import EditIcon from '@mui/icons-material/VisibilityOutlined';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import AccountingSubtypePanel,{SUBTYPE_PICKER_TEXT} from '../../components/AccountingSubtypePanel';
 import AppPageContainer from '../../components/AppPageContainer';
@@ -58,6 +60,11 @@ export default function AccountingCodeSettings(){
  const [rows,setRows]=useState([]),[industries,setIndustries]=useState([]),[roles,setRoles]=useState([]),[selected,setSelected]=useState('ALL');
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[form,setForm]=useState(null);
  const [pickerOpen,setPickerOpen]=useState(false),[pickerExiting,setPickerExiting]=useState(false);
+ const initialForm=useRef(null),[navigationNotice,setNavigationNotice]=useState('');
+ const navigationText=({ko:{previous:'?? ??',next:'?? ??',saveFirst:'??? ??? ??? ? ?? ??? ??? ???.'},en:{previous:'Previous code',next:'Next code',saveFirst:'Save your changes before moving to another code.'},vi:{previous:'M? tr??c',next:'M? ti?p theo',saveFirst:'L?u thay ??i tr??c khi chuy?n sang m? kh?c.'}})[languageCode]||{previous:'Previous code',next:'Next code',saveFirst:'Save your changes before moving to another code.'};
+ const showForm=value=>{initialForm.current=JSON.stringify(value);setNavigationNotice('');setError('');setPickerOpen(false);setPickerExiting(false);setForm(value);};
+ const openRow=row=>showForm({...row,isActive:row.isAvailable??row.isActive,industryIds:linkedIds(row)});
+ useEffect(()=>setNavigationNotice(''),[form]);
  const reducedMotion=useMediaQuery('(prefers-reduced-motion: reduce)'),panelDuration=reducedMotion?0:240,showPicker=pickerOpen||pickerExiting;
  useEffect(()=>{if(!form){setPickerOpen(false);setPickerExiting(false);}},[form]);
  const loadSequence=useRef(0);
@@ -82,7 +89,18 @@ export default function AccountingCodeSettings(){
  const visible=selected==='ALL'?rows:rows.filter(row=>kind==='role'?inRole(row,selectedId):inIndustry(row,selectedId));
  const openCreate=()=>{
   const initial=kind==='industry'?sourceRows.find(row=>row.id===selectedId):null;
-  setForm({cashDirection:'BOTH',code:'',nameKo:'',nameEn:'',nameVi:'',industryIds:initial?[initial.id]:[],entryMode:'GENERAL',requiredFields:[],orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN',isActive:true});
+  showForm({cashDirection:'BOTH',code:'',nameKo:'',nameEn:'',nameVi:'',industryIds:initial?[initial.id]:[],entryMode:'GENERAL',requiredFields:[],orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN',isActive:true});
+ };
+ const currentIndex=form?.id?visible.findIndex(row=>row.id===form.id):-1;
+ const navigate=offset=>{
+  if(saving||loading||showPicker||currentIndex<0||!visible[currentIndex+offset])return;
+  if(JSON.stringify(form)!==initialForm.current){setNavigationNotice(navigationText.saveFirst);return;}
+  openRow(visible[currentIndex+offset]);
+ };
+ const navigationKeyDown=event=>{
+  if(event.defaultPrevented||event.repeat||event.nativeEvent.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!['ArrowLeft','ArrowRight'].includes(event.key)||event.target.closest('[data-app-dialog]')!==event.currentTarget||event.target.closest('input,textarea,select,[contenteditable="true"],[role="combobox"],[role="listbox"],[role="menu"],[role="slider"],[role="spinbutton"]'))return;
+  if(saving||loading||showPicker||currentIndex<0)return;
+  event.preventDefault();event.stopPropagation();navigate(event.key==='ArrowRight'?1:-1);
  };
  const togglePanel=kind=>{if(pickerOpen&&panelKind===kind){closePicker();return;}setPanelKind(kind);setPickerExiting(false);setPickerOpen(true);};
  const activeInputs=form?['customer','order','style','process','transportDate','origin','destination'].filter(key=>['owner','customer','type'].includes(key)?form.attributeInputs?.[key]&&form.attributeInputs[key]!=='HIDDEN':['order','style','process'].includes(key)?form[key+'Input']&&form[key+'Input']!=='HIDDEN':form.requiredFields?.includes(key==='dimensions'?'length':key)):[];
@@ -120,16 +138,20 @@ export default function AccountingCodeSettings(){
       <TableCell><Typography fontWeight={700}>{row.code}</Typography></TableCell><TableCell>{name(row)}</TableCell>
       <TableCell>{(row.industries||[]).map(industry=>[name(industry.partnerRole),name(industry)].filter(Boolean).join(' > ')).join(', ')||'—'}</TableCell>
       <TableCell>{row.materialSettings?.enabled?<Chip size="small" color="primary" label={materialText.enabled}/>:'—'}</TableCell><TableCell>{directionText[row.cashDirection||'BOTH']}</TableCell><TableCell>{row.transactionUsage&&<Chip component="button" type="button" onClick={()=>setUsageRow(row)} aria-label={row.code+' · '+usageText.column+' · '+usageCountLabel(row.transactionUsage.current,languageCode)} size="small" variant="outlined" color={row.transactionUsage.current?'primary':'default'} label={usageCountLabel(row.transactionUsage.current,languageCode)}/>} </TableCell><TableActionsCell showOpen={false}><Stack direction="row">
-       <IconButton aria-label={text.edit} color="primary" size="small" disabled={loading||saving} onClick={()=>setForm({...row,isActive:row.isAvailable??row.isActive,industryIds:linkedIds(row)})}><EditIcon fontSize="small"/></IconButton>
+       <IconButton aria-label={text.edit} color="primary" size="small" disabled={loading||saving} onClick={()=>openRow(row)}><EditIcon fontSize="small"/></IconButton>
        <SettingDeleteButton path={path} id={row.id} name={row.code} used={row.hasUsageHistory!==false} usedReason={usageTitle(row)||(!row.transactionUsage?usageText.unavailable:undefined)} disabled={loading||saving} languageCode={languageCode} onDeleted={load} onError={async message=>{await load();setError(message);}}/>
       </Stack></TableActionsCell></TableRow>)}{!loading&&!visible.length&&<TableStatusRow colSpan={7} languageCode={languageCode} state="empty"/>}</TableBody>
     </Table></TableContainer>
    </HierarchyPanel>
   </PageContentStack>
   <Dialog open={Boolean(usageRow)} onClose={()=>setUsageRow(null)} fullWidth maxWidth="xs"><DialogTitle>{usageRow?.code} · {usageText.details}</DialogTitle><DialogContent>{usageRow?.transactionUsage?<Table data-table-kind="summary" size="small"><TableBody>{usageEntries(usageRow).map(item=><TableRow key={item.key}><TableCell>{item.label}</TableCell><TableCell align="right">{usageCountLabel(item.count,languageCode)}</TableCell></TableRow>)}</TableBody></Table>:<Typography>{usageText.unavailable}</Typography>}</DialogContent><DialogActions><Button onClick={()=>setUsageRow(null)}>{(accountingCompactText[languageCode]||accountingCompactText.en).close}</Button></DialogActions></Dialog>
-  <Dialog open={Boolean(form)} onClose={(event,reason)=>{if(reason==='escapeKeyDown'&&pickerOpen){closePicker();return;}if(!saving)setForm(null);}} fullWidth maxWidth={pickerOpen?'xl':'md'} slotProps={{paper:{sx:{maxHeight:'calc(100dvh - 48px)',transition:theme=>theme.transitions.create('max-width',{duration:panelDuration,easing:theme.transitions.easing.easeInOut})}}}}>
-   <DialogTitle>{form?.id?dialogTitle('baseCodeEdit',languageCode):text.add}</DialogTitle>
-   <DialogContent dividers>{form&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:pickerOpen?'minmax(0,1fr) 380px':'minmax(0,1fr) 0px'},columnGap:{xs:0,md:pickerOpen?2.5:0},rowGap:2.5,alignItems:'start',overflowX:'clip',transition:theme=>theme.transitions.create(['grid-template-columns','column-gap'],{duration:panelDuration,easing:theme.transitions.easing.easeInOut})}}>{error&&<Alert severity="error" sx={{gridColumn:'1 / -1'}}>{error}</Alert>}<Stack spacing={1.5} sx={{py:1,minWidth:0,display:{xs:showPicker?'none':'flex',md:'flex'}}}>
+  <Dialog open={Boolean(form)} onKeyDown={navigationKeyDown} onClose={(event,reason)=>{if(reason==='escapeKeyDown'&&pickerOpen){closePicker();return;}if(!saving)setForm(null);}} fullWidth maxWidth={pickerOpen?'xl':'md'} slotProps={{paper:{sx:{maxHeight:'calc(100dvh - 48px)',transition:theme=>theme.transitions.create('max-width',{duration:panelDuration,easing:theme.transitions.easing.easeInOut})}}}}>
+   <DialogTitle sx={{display:'flex',alignItems:'center',gap:1}}><Box sx={{flex:1,minWidth:0}}>{form?.id?dialogTitle('baseCodeEdit',languageCode):text.add}</Box>{form?.id&&<Stack direction="row" alignItems="center" spacing={.5} data-accounting-navigation>
+    <IconButton aria-label={navigationText.previous} title={navigationText.previous+' (?)'} disabled={saving||loading||showPicker||currentIndex<=0} onClick={()=>navigate(-1)}><ChevronLeftIcon/></IconButton>
+    <Typography variant="caption" sx={{whiteSpace:'nowrap'}}>{currentIndex>=0?`${currentIndex+1} / ${visible.length}`:''}</Typography>
+    <IconButton aria-label={navigationText.next} title={navigationText.next+' (?)'} disabled={saving||loading||showPicker||currentIndex<0||currentIndex>=visible.length-1} onClick={()=>navigate(1)}><ChevronRightIcon/></IconButton>
+   </Stack>}</DialogTitle>
+   <DialogContent dividers>{navigationNotice&&<Typography role="status" color="warning.main" sx={{mb:2}}>{navigationNotice}</Typography>}{form&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:pickerOpen?'minmax(0,1fr) 380px':'minmax(0,1fr) 0px'},columnGap:{xs:0,md:pickerOpen?2.5:0},rowGap:2.5,alignItems:'start',overflowX:'clip',transition:theme=>theme.transitions.create(['grid-template-columns','column-gap'],{duration:panelDuration,easing:theme.transitions.easing.easeInOut})}}>{error&&<Alert severity="error" sx={{gridColumn:'1 / -1'}}>{error}</Alert>}<Stack spacing={1.5} sx={{py:1,minWidth:0,display:{xs:showPicker?'none':'flex',md:'flex'}}}>
     <Box data-accounting-identity-row sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'120px minmax(0,1fr)'},gap:1.5,alignItems:'start'}}>
     <TextField required label={text.code} fullWidth value={form.code} disabled={saving} onChange={event=>setForm({...form,code:event.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)})}/>
     <LocalizedNameFields value={form} languageCode={languageCode} disabled={saving} onChange={(key,value)=>setForm(current=>({...current,[key]:value}))}/>
