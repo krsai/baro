@@ -51,8 +51,8 @@ try{
   const unitField=lines.getByRole('textbox',{name:t.unit,exact:true});await unitField.fill(composite.code);await unitField.press('Enter');
   const measure=page.locator('[data-material-measure-fields]'),text=materialConversionText[lang];
   const quantity=measure.getByRole('combobox',{name:new RegExp(text.bundleQuantity,'i')});await quantity.fill('100');
-  const inner=measure.getByRole('textbox',{name:new RegExp(text.bundleUnit,'i')});await inner.fill(kind==='winding'?'yd':'PCS');await inner.press('Enter');
-  await measure.getByText(kind==='winding'?'Cone(100Yard)':'Bundle(100Pieces)',{exact:true}).waitFor();assert.equal(moves.length,0);
+  const inner=measure.locator('[data-material-conversion-unit]').getByRole('combobox');await inner.click();await page.getByRole('option').filter({hasText:kind==='winding'?'(yd)':'(PCS)'}).click();
+  assert.equal(await quantity.inputValue(),'100');assert.ok((await inner.innerText()).includes(kind==='winding'?'yd':'PCS'));assert.equal(moves.length,0);
   await lines.locator('tbody td').nth(3).getByRole('textbox').fill('2');
   await page.getByRole('button',{name:t.save,exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:a.submit,exact:true}).click();await page.getByText('Movement saved',{exact:true}).waitFor();

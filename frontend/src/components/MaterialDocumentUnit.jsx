@@ -43,7 +43,7 @@ export default function MaterialDocumentUnit({line,units,reportingUnit,languageC
   {total&&<Typography variant="caption" data-material-reporting-total>{t.total}: {formatNumericValue(total)} {reportingUnit.code}</Typography>}
   <Dialog open={Boolean(editor)} onClose={()=>setEditor(null)} onKeyDown={event=>{if(keyboardAction(event,'lookup')==='confirm')event.stopPropagation();}} fullWidth maxWidth="sm" data-material-conversion-dialog>
    <DialogTitle>{t.title}</DialogTitle>
-   <DialogContent>{editor&&<Stack spacing={2.5} sx={{pt:1,minWidth:0}}>
+   <DialogContent sx={{px:{xs:2,sm:3}}}>{editor&&<Stack spacing={2.5} sx={{pt:1,minWidth:0}}>
     <Stack spacing={.5}><Typography>{t.input}: <strong>{materialItemName(editor.unit,languageCode)} ({editor.unit.code})</strong></Typography><Typography>{t.stock}: <strong>{materialItemName(reportingUnit,languageCode)} ({reportingUnit.code})</strong></Typography></Stack>
     <Typography variant="body2" color="text.secondary">{t.help}</Typography>
     <MaterialMeasureFields expanded unit={editor.unit} reportingUnit={reportingUnit} units={units} bundle={editor.specs.bundle} winding={editor.specs.winding} onBundleChange={bundle=>setEditor(current=>({...current,specs:{bundle,winding:null}}))} onWindingChange={winding=>setEditor(current=>({...current,specs:{winding:winding?.unitId?{...winding,unit:units.find(value=>value.id===winding.unitId)}:winding,bundle:null}}))} disabled={disabled} languageCode={languageCode}/>

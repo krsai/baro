@@ -25,7 +25,7 @@ try{
   await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop});');
   const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,code:'cone',categories:['PACKAGING'],...names('Cone')},owner={id:2,code:'VENDOR',name:'Vendor'};
   const meter={id:2,code:'m',categories:['LENGTH'],...names('Meter')};
-  const base={id:1,code:'THR',...names('Sewing thread'),materialSettings:{enabled:true,representativeUnitId:2,masterInputs:{type:'HIDDEN',color:'HIDDEN'}}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Sewing thread'),unit,baseSnapshot:base}};
+  const base={id:1,code:'THR',...names('Sewing thread'),materialSettings:{enabled:true,masterInputs:{type:'HIDDEN',color:'HIDDEN'}}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Sewing thread'),unit,baseSnapshot:base}};
   const row=(id,length,bundle)=>({id,masterId:'thread-master',baseId:1,revision:1,used:true,unit,attributes:{owner,type:null,color:null,dimensions:{},...(bundle?{bundle}:{winding:{lengthMeters:length}})},master:master.data,materialSettings:base.materialSettings});
   let rows=[row('five','500')],attempt=0;
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
@@ -34,7 +34,8 @@ try{
    if(path==='/text-acronyms')result={revision:0,entries:[]};
    else if(path==='/material-items/catalogue')result={codes:[{baseId:1,base}],units:[unit]};
    else if(path==='/material-items/registration-preview')result={policy:{revision:0},complete:true,stages:[]};
-   else if(path==='/material-items/variant-options')result={master,masters:[master],reportingUnit:meter,fields:{type:'HIDDEN',color:'HIDDEN'},measureUnits:[meter],colors:[],windingOptions:rows.map(row=>({unitId:1,winding:row.attributes.winding,bundle:row.attributes.bundle}))};
+   // Legacy unconfigured materials retain package editing; reporting-unit registration has its own suite.
+   else if(path==='/material-items/variant-options')result={master,masters:[master],reportingUnit:null,fields:{type:'HIDDEN',color:'HIDDEN'},measureUnits:[meter],colors:[],windingOptions:rows.map(row=>({unitId:1,winding:row.attributes.winding,bundle:row.attributes.bundle}))};
    else if(path==='/code-item-options')result={owners:[owner],types:[],customers:[]};
    else if(path==='/inventory-entry/items'||path==='/material-items/variants'&&req.method()==='GET')result=rows;
    else if(path==='/inventory-entry/options')result={units:[unit],reportingUnit:meter,measureUnits:[meter],colors:[]};
@@ -63,7 +64,7 @@ try{
   assert.deepEqual(writes[0],writes[1]);assert.deepEqual(writes[1].bundle,{quantity:'1000',unitId:2,unit:meter});assert.equal(writes[1].winding,undefined);assert.deepEqual(rows[0].attributes.winding,{lengthMeters:'500'});assert.equal(moves.length,0);
   const selected=dialog.getByRole('row').filter({has:page.getByRole('cell',{name:'1000Meter',exact:true})});await selected.getByRole('button',{name:t.select,exact:true}).click();await dialog.waitFor({state:'hidden'});
   assert.equal(await lines.getByRole('textbox',{name:t.unit,exact:true}).inputValue(),'Cone');
-  await lines.locator('tbody td').nth(3).getByRole('textbox').fill('3');await page.locator('[data-material-measure-fields]').getByText('Cone(1000Meter)',{exact:true}).waitFor();
+  await lines.locator('tbody td').nth(3).getByRole('textbox').fill('3');assert.equal(await page.locator('[data-material-conversion-amount] input').first().inputValue(),'1,000');
   await page.getByRole('button',{name:t.save,exact:true}).click();await page.getByRole('dialog').getByText(/1000Meter/).first().waitFor();
   await page.getByRole('dialog').getByRole('button',{name:a.submit,exact:true}).click();await page.getByText('Movement saved',{exact:true}).waitFor();
   assert.equal(moves.length,1);assert.equal(moves[0].variantId,writes[1].clientKey);assert.equal(moves[0].quantity,'3');assert.deepEqual(errors,[]);
