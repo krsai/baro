@@ -1,6 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
 import {isWindingUnit} from './materialWinding';
-import {isBundleUnit} from './materialConversion';
 import {createHttpError} from '../utils/http';
 
 export async function prepareInventoryPurchase(tx:any,orgId:number,masterId:string,variantId:string,quantity:string,body:any){
@@ -13,7 +12,7 @@ export async function prepareInventoryPurchase(tx:any,orgId:number,masterId:stri
  }
  if(typeof body.expenseItemId!=='string'||!body.expenseItemId||body.expenseItemId.length>100||!Number.isSafeInteger(body.expenseRequestVersion))throw createHttpError(400,'INVENTORY_PURCHASE_REQUIRED');
  const cost=await tx.partnerTransactionCost.findFirst({where:{id:body.expenseItemId,orgId},select:{materialItemSnapshot:true}});
- if(isBundleUnit(cost?.materialItemSnapshot?.unit)&&variant.attributes?.bundle&&!isDeepStrictEqual(variant.attributes.bundle,cost?.materialItemSnapshot?.bundle))throw createHttpError(400,'INVALID_INVENTORY_PURCHASE');
+ if(variant.attributes?.bundle&&!isDeepStrictEqual(variant.attributes.bundle,cost?.materialItemSnapshot?.bundle))throw createHttpError(400,'INVALID_INVENTORY_PURCHASE');
  if(isWindingUnit(cost?.materialItemSnapshot?.unit)&&variant.attributes?.winding&&!isDeepStrictEqual(variant.attributes.winding,cost?.materialItemSnapshot?.winding))throw createHttpError(400,'INVALID_INVENTORY_PURCHASE');
  if(cost?.materialItemSnapshot?.variantId&&cost.materialItemSnapshot.variantId!==variantId){
   const [match]=await tx.$queryRaw`SELECT baro_inventory_purchase_variant_matches(${orgId}::integer,${variantId}::text,${cost.materialItemSnapshot.variantId}::text) AS allowed`;

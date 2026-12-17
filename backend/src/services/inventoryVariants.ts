@@ -68,7 +68,6 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    const specs=await prepareCompositeSpecs(tx,{winding:body.winding,bundle:body.bundle});
    const bundle=body.bundle===undefined?old?.attributes?.bundle??null:specs.bundle;
    if(isBundleUnit(master.data.unit)&&!bundle&&!old?.attributes?.winding&&!body.winding&&(!old||!inUse))fail('BUNDLE_SPEC_REQUIRED');
-   if(body.bundle!==undefined&&bundle&&!isBundleUnit(master.data.unit))fail('INVALID_BUNDLE_SPEC');
    if(inUse&&!isDeepStrictEqual(bundle,old?.attributes?.bundle??null))fail('VARIANT_IN_USE',409);
    const winding=windingSpec(body.winding===undefined?oldWinding:specs.winding,isWindingUnit(master.data.unit)&&!bundle&&(!old||!inUse));
    if(!isWindingUnit(master.data.unit)&&!master.data.unit.categories?.includes('LENGTH')&&winding)fail('INVALID_WINDING_SPEC');

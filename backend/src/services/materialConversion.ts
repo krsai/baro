@@ -19,7 +19,7 @@ export function physicalUnitMeasure(unit:any):{dimension:string;factor:Prisma.De
  return {dimension:known?.[0]||'unit:'+unit.id,factor:new ExactDecimal(known?.[1]||'1')};
 }
 export function unitMeasure(unit:any,attributes:any){
- if(attributes?.bundle&&isBundleUnit(unit)){
+ if(attributes?.bundle){
   const b=attributes.bundle,inner=physicalUnitMeasure(b.unit);
   return inner&&positive(b.quantity)?{dimension:inner.dimension,factor:inner.factor.mul(b.quantity)}:null;
  }

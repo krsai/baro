@@ -1,5 +1,5 @@
 import MaterialMeasureFields from '../../../components/MaterialMeasureFields';
-import {usesLegacyWinding,isBundleUnit,validWinding,validBundle,materialConversionText,materialConversionError,bundleSpecLabel} from '../../../constants/materialConversion';
+import {usesLegacyWinding,requiresMaterialMeasure,validWinding,validBundle,materialConversionText,materialConversionError,bundleSpecLabel} from '../../../constants/materialConversion';
 import InventoryUpdateDialog from './InventoryUpdateDialog';
 import {explainUserNotice} from '../../../utils/userNotice';
 import NumericTextField from '../../../components/NumericTextField';
@@ -103,11 +103,11 @@ function MovementForm({orgId,onClose,onSaved}){
  const unavailable=busy||Boolean(pending.current),positive=/^\d{1,16}(\.\d{1,4})?$/;
  const validQuantity=positive.test(quantity)&&Number(quantity)>0;
  const missingWinding=Boolean(variant&&usesLegacyWinding(selectedUnit,winding,bundle)&&!validWinding(winding));
- const validVariant=Boolean(variant&&selectedUnit&&stockOptions&&(!stockOptions.units||stockOptions.units.some(unit=>unit.id===selectedUnit.id))&&!colorError&&!missingWinding&&(!isBundleUnit(selectedUnit)||usesLegacyWinding(selectedUnit,winding,bundle)||validBundle(bundle))&&(colorMode==='HIDDEN'||stockOptions&&!colorError&&(colorMode!=='REQUIRED'||color)));
+ const validVariant=Boolean(variant&&selectedUnit&&stockOptions&&(!stockOptions.units||stockOptions.units.some(unit=>unit.id===selectedUnit.id))&&!colorError&&!missingWinding&&(!requiresMaterialMeasure(selectedUnit,stockOptions?.reportingUnit)||usesLegacyWinding(selectedUnit,winding,bundle)||validBundle(bundle))&&(colorMode==='HIDDEN'||stockOptions&&!colorError&&(colorMode!=='REQUIRED'||color)));
  const save=async()=>{
   if(locked.current||!user||!master||!validQuantity||!validVariant||!approval||approval.stages.some(stage=>!stage.employeeId)||needsPurchase&&(!purchase||!purchaseRows||purchaseError))return;
   locked.current=true;setBusy(true);setError('');
-  const payload=pending.current||{clientKey:crypto.randomUUID(),masterId:master.id,unitId:selectedUnit?.id,...(usesLegacyWinding(selectedUnit,winding,bundle)&&winding?{winding}:{}),...(isBundleUnit(selectedUnit)&&!usesLegacyWinding(selectedUnit,winding,bundle)&&bundle?{bundle}:{}),variantId:variant?.id??null,variantRevision:variant?.revision,colorId:colorMode!=='HIDDEN'?color?.id??null:null,userEmployeeId:user.id,expenseItemId:needsPurchase?purchase.expenseItemId:null,expenseRequestVersion:needsPurchase?purchase.version:null,approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId])),date,quantity:(direction==='OUT'?'-':'')+quantity,remark};
+  const payload=pending.current||{clientKey:crypto.randomUUID(),masterId:master.id,unitId:selectedUnit?.id,...(usesLegacyWinding(selectedUnit,winding,bundle)&&winding?{winding}:{}),...(requiresMaterialMeasure(selectedUnit,stockOptions?.reportingUnit)&&!usesLegacyWinding(selectedUnit,winding,bundle)&&bundle?{bundle}:{}),variantId:variant?.id??null,variantRevision:variant?.revision,colorId:colorMode!=='HIDDEN'?color?.id??null:null,userEmployeeId:user.id,expenseItemId:needsPurchase?purchase.expenseItemId:null,expenseRequestVersion:needsPurchase?purchase.version:null,approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId])),date,quantity:(direction==='OUT'?'-':'')+quantity,remark};
   pending.current=payload;
   try{
    await request('',orgId,{method:'POST',body:JSON.stringify(payload)});
@@ -122,7 +122,7 @@ function MovementForm({orgId,onClose,onSaved}){
    if(live.current){if(isDefinitiveRequestError(error))pending.current=null;setError(explainUserNotice(error, materialConversionError(error,languageCode,windingError(error,languageCode,error.message==='INVALID_INVENTORY_USER'?e.invalidUser:error.message==='VARIANT_CHANGED'?e.changedItem:inventoryApprovalError(error,a,t.failed))), languageCode));}
   }finally{locked.current=false;if(live.current)setBusy(false);}
  };
- const entryAttributes={...variant?.attributes,...(isWindingUnit(selectedUnit)?{winding:winding?{...winding,unit:stockOptions?.measureUnits?.find(unit=>unit.id===winding.unitId)||winding.unit}:null}:{}),...(isBundleUnit(selectedUnit)?{bundle:bundle?{...bundle,unit:stockOptions?.measureUnits?.find(unit=>unit.id===bundle.unitId)||bundle.unit}:null}:{})};
+ const entryAttributes={...variant?.attributes,...(isWindingUnit(selectedUnit)?{winding:winding?{...winding,unit:stockOptions?.measureUnits?.find(unit=>unit.id===winding.unitId)||winding.unit}:null}:{}),...(requiresMaterialMeasure(selectedUnit,stockOptions?.reportingUnit)?{bundle:bundle?{...bundle,unit:stockOptions?.measureUnits?.find(unit=>unit.id===bundle.unitId)||bundle.unit}:null}:{})};
  const b=approvalBandText[languageCode]||approvalBandText.en;
  const canSave=Boolean(user&&items&&employees&&master&&validQuantity&&validVariant&&date&&(!needsPurchase||purchase&&purchaseRows&&!purchaseError));
  const summary=[{key:'drafter',label:b.drafter,name:approval?.drafter?.name||'—',status:'drafter'},...(approval?.stages||[]).map((stage,index,all)=>({key:stage.key,label:index===all.length-1?b.final:b.middle,name:stage.name||b[stage.role]||'—',status:stage.employeeId?'draft':'unconfirmed'}))];

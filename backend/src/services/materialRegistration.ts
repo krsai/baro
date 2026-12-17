@@ -51,7 +51,6 @@ async function candidate(tx:any,scope:any,input:any){
  if(!owner||input.colorId!=null&&!color||fields.type==='REQUIRED'&&!typeText||fields.color==='REQUIRED'&&!color||fields.type==='HIDDEN'&&typeText||fields.color==='HIDDEN'&&color)fail('VARIANT_INVALID',400);
  const specs=await prepareCompositeSpecs(tx,input),bundle=specs.bundle;
  if(isBundleUnit(master.data.unit)&&!bundle&&!specs.winding)fail('BUNDLE_SPEC_REQUIRED',400);
- if(bundle&&!isBundleUnit(master.data.unit))fail('INVALID_BUNDLE_SPEC',400);
  const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)&&!bundle);
  if(!isWindingUnit(master.data.unit)&&winding)fail('INVALID_WINDING_SPEC',400);
  await assertMaterialReportingUnit(tx,base,master.data.unit,{winding,bundle});

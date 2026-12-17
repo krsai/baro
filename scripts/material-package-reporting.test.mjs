@@ -23,7 +23,7 @@ test('package content uses compatible measurement units; legacy count snapshots 
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'2.5',unitId:1}}),/INVALID_BUNDLE_SPEC/);
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'10',unitId:3}}),/INVALID_BUNDLE_SPEC/);
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'10',unitId:2},winding:{lengthMeters:'10'}}),/INVALID_BUNDLE_SPEC/);
- assert.deepEqual(units.materialUnits({materialSettings:{representativeUnitId:2}},[m,pcs,cone,bundle,kg]).map(u=>u.id),[2,3,4]);
+ assert.deepEqual(units.materialUnits({materialSettings:{representativeUnitId:2}},[m,pcs,cone,bundle,kg]).map(u=>u.id),[2,1,3,4,5]);
 });
 
 test('legacy winding presets remain available in the common package field without assigning lengths to counts or yards',()=>{
@@ -53,7 +53,7 @@ test('common package specs persist through registration, enforce DB guards and a
   const m=await ensure('m',['LENGTH']),pcs=await ensure('PCS',['COUNT']),cone=await ensure('cone',['PACKAGING']),bundle=await ensure('bundle',['PACKAGING']),kg=await ensure('kg',['WEIGHT']);
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:m.id,materialSettings:{enabled:true,stockFields:['unit'],unitInput:'REQUIRED',colorInput:'HIDDEN',representativeUnitId:m.id,masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}}}});
   const options=await materials.systemMaterialOptions(db,org,base.id);
-  assert.ok(options.some(row=>row.unitId===cone.id));assert.ok(!options.some(row=>row.unitId===kg.id));
+  assert.ok(options.some(row=>row.unitId===cone.id));assert.ok(options.some(row=>row.unitId===kg.id));
   const register=async(unit,quantity,inner=m)=>db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:options.find(o=>o.unitId===unit.id).id,ownerId:s.vendor.id,typeText:'',bundle:{quantity,unitId:inner.id}},randomUUID()));
   const a=await register(cone,'100'),b=await register(cone,'200'),c=await register(bundle,'10.5');
   await assert.rejects(register(bundle,'100',pcs),/MATERIAL_UNIT_INCOMPATIBLE/);
@@ -74,7 +74,23 @@ test('common package specs persist through registration, enforce DB guards and a
   const [existing]=rows.filter(r=>r.id===a.id);
   await assert.rejects(db.$executeRawUnsafe('INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId",attributes,identity) SELECT $1,"orgId","masterId","baseId","ownerId",attributes-\'bundle\',$2 FROM "InventoryVariant" WHERE id=$3',randomUUID(),randomUUID(),a.id),/BUNDLE_SPEC_REQUIRED/);
   assert.equal(existing.attributes.bundle.quantity,'100');
+  const cross=await register(kg,'3');
+
+  const crossRows=await db.$queryRaw`SELECT v.id,v."masterId",v."baseId",v.attributes,i.data AS master FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" WHERE v.id=${cross.id}`;
+  assert.equal((await conversion.representativeStock(db,org,crossRows.map(row=>({...row,quantity:'5'}))))[0].quantity,'15','5kg at 3m/kg reports 15m');
+  assert.equal(crossRows[0].master.unit.id,kg.id,'purchase unit remains kg');
+  const crossMove={...move(a,'5'),masterId:crossRows[0].masterId,variantId:cross.id,variantRevision:cross.revision};
+  await call('post','/inventory-entry',crossMove);await call('post','/inventory-entry',crossMove);
+  assert.equal((await call('get','/inventory-entry/stock')).find(row=>row.representative).quantity,'49915','cross-unit movement and retry keep 5kg as 15m');
+
+  const mm=await ensure('mm',['LENGTH']);
+  await db.transactionCodeBase.update({where:{id:base.id},data:{materialSettings:{...(await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings,representativeUnitId:kg.id}}});
+  const reverseOptions=await materials.systemMaterialOptions(db,org,base.id);
+  const reverse=await db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:reverseOptions.find(o=>o.unitId===mm.id).id,ownerId:s.vendor.id,typeText:'',bundle:{quantity:'0.002',unitId:kg.id}},randomUUID()));
+  const reverseRows=await db.$queryRaw`SELECT v.id,v."masterId",v."baseId",v.attributes,i.data AS master FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" WHERE v.id=${reverse.id}`;
+  assert.equal((await conversion.representativeStock(db,org,reverseRows.map(row=>({...row,quantity:'5000'}))))[0].quantity,'10','5000mm at .002kg/mm reports 10kg');
+  await assert.rejects(db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:reverseOptions.find(o=>o.unitId===mm.id).id,ownerId:s.vendor.id,typeText:''},randomUUID())),/MATERIAL_UNIT_INCOMPATIBLE/);
   const migration=readFileSync('backend/prisma/migrations/20261216090000_material_package_reporting/migration.sql','utf8');
-  const settings=await db.transactionCodeBase.findUnique({where:{id:base.id}});await f.pg.exec(migration);assert.deepEqual((await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings,settings.materialSettings,'rerunning does not overwrite subsequent settings');
+  const settings=await db.transactionCodeBase.findUnique({where:{id:base.id}});await f.pg.exec(migration);await f.pg.exec(readFileSync('backend/prisma/migrations/20261217010000_material_cross_measure_reporting/migration.sql','utf8'));assert.deepEqual((await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings,settings.materialSettings,'rerunning does not overwrite subsequent settings');
  }finally{await f.close();}
 });

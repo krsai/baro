@@ -144,7 +144,6 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     const specs=await prepareCompositeSpecs(tx,body),bundle=specs.bundle;
     const winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)&&!bundle);
     if(isBundleUnit(master.data.unit)&&!winding&&!bundle)throw createHttpError(400,'BUNDLE_SPEC_REQUIRED');
-    if(bundle&&!isBundleUnit(master.data.unit))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
     await assertMaterialReportingUnit(tx,await tx.transactionCodeBase.findUnique({where:{id:master.baseId}}),master.data.unit,{winding,bundle});
     if(!isWindingUnit(master.data.unit)&&winding)throw invalid();
     const identity=inventoryVariantIdentity(owner.id,colorId,typeId,dimensions,winding,bundle);

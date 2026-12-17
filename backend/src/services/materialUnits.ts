@@ -5,7 +5,7 @@ export function materialUnits(base:any,units:any[]){
  const representative=units.find(unit=>unit.id===base?.materialSettings?.representativeUnitId);
  if(representative){
   const target=physicalUnitMeasure(representative);
-  return units.filter(unit=>unit.isActive!==false&&(isBundleUnit(unit)||target&&physicalUnitMeasure(unit)?.dimension===target.dimension));
+  return units.filter(unit=>unit.isActive!==false&&(isBundleUnit(unit)||target&&['length','weight','area','volume','count'].includes(physicalUnitMeasure(unit)?.dimension||'')));
  }
  const categories=base?.materialSettings?.unitCategories;
  const ids=base?.materialSettings?.unitIds??[base?.materialUnitId];

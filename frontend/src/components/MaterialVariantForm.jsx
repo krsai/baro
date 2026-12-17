@@ -1,5 +1,5 @@
 import MaterialMeasureFields from './MaterialMeasureFields';
-import {isBundleUnit,validWinding,validBundle,materialConversionError,materialConversionText,usesLegacyWinding} from '../constants/materialConversion';
+import {requiresMaterialMeasure,validWinding,validBundle,materialConversionError,materialConversionText,usesLegacyWinding} from '../constants/materialConversion';
 import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,LinearProgress,Stack,TextField,Typography} from '@mui/material';
@@ -44,7 +44,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  },[orgId,baseId,reload,m.failed]);
  useEffect(()=>{if(row)return;let active=true;setApproval(null);requestJSON('/material-items/registration-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(data=>{if(active)setApproval(data);}).catch(e=>{if(active)setError(explainUserNotice(e,m.failed,languageCode));});return()=>{active=false;};},[orgId,row,approvalSelection,reload]);
  const typeEnabled=options?.fields.type!=='HIDDEN';
- const invalid=(!row&&(!approval||!approval.complete))||!options||!attributes||!unit||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&!row?.used||(requiresWinding&&!row?.used&&!validWinding(winding)||isBundleUnit(unit)&&!requiresWinding&&!row?.used&&!validBundle(bundle));
+ const invalid=(!row&&(!approval||!approval.complete))||!options||!attributes||!unit||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&!row?.used||(requiresWinding&&!row?.used&&!validWinding(winding)||requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&!row?.used&&!validBundle(bundle));
  const save=async()=>{
   if(readOnly||lock.current||!pending.current&&invalid)return;
   lock.current=true;if(guard)guard.current.locked=true;setBusy(true);setError('');
@@ -57,7 +57,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
      if(text&&!type){type=await requestJSON('/code-item-types'+buildQueryString({orgId,context:'MATERIAL'}),{method:'POST',body:JSON.stringify({baseId,nameEn:text,nameKo:text,nameVi:text})});createdType.current=type;}
      if(!live.current)return;typeId=type?.id??null;
     }
-    pending.current={...(!row?{typeText:typeText.trim(),approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))}:{}),clientKey:clientKey.current,baseId,masterId:row?.masterId||selectedMaster.id,revision:row?.revision,ownerId:owner.id,typeId,colorId:color?.id??null,...(requiresWinding&&!row?.used&&winding?{winding}:{}),...(isBundleUnit(unit)&&!requiresWinding&&!row?.used&&bundle?{bundle}:{})};
+    pending.current={...(!row?{typeText:typeText.trim(),approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))}:{}),clientKey:clientKey.current,baseId,masterId:row?.masterId||selectedMaster.id,revision:row?.revision,ownerId:owner.id,typeId,colorId:color?.id??null,...(requiresWinding&&!row?.used&&winding?{winding}:{}),...(requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&!row?.used&&bundle?{bundle}:{})};
    }
    const saved=await requestJSON('/material-items/variants'+(row?'/'+row.id:'')+buildQueryString({orgId}),{method:row?'PUT':'POST',body:JSON.stringify(pending.current)});
    if(live.current){pending.current=null;if(guard)guard.current={dirty:false,locked:false};onSaved(saved);}
@@ -76,7 +76,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
     {options&&options.fields.color!=='HIDDEN'&&<ExpenseLookupField label={t.color} required={options.fields.color==='REQUIRED'} disabled={isLocked||Boolean(row?.used)} options={options.colors||[]} value={color} onChange={setColor} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>[value.code,materialItemName(value,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.color,value:value=>materialItemName(value,languageCode)}]}/>}
     <ExpenseLookupField label={t.unit} required options={options?.units||(options?.masters||[]).map(master=>master.data.unit)} value={unit||null} onChange={next=>{if(next?.id!==unit?.id){setSelectedUnitId(next?.id??null);setWinding(null);setBundle(null);}}} disabled={isLocked||Boolean(row)} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>materialItemName(value,languageCode)} columns={[{key:'unit',label:t.unit,value:value=>materialItemName(value,languageCode)}]}/>
     {options?.reportingUnit&&<Typography variant="body2" color="text.secondary">{(materialConversionText[languageCode]||materialConversionText.en).representative}: {materialItemName(options.reportingUnit,languageCode)}</Typography>}
-    {(requiresWinding||isBundleUnit(unit))&&<Box sx={{gridColumn:'1 / -1'}}><MaterialMeasureFields unit={unit} winding={winding} bundle={bundle} onWindingChange={setWinding} onBundleChange={setBundle} units={options?.measureUnits||[]} reportingUnit={options?.reportingUnit} presets={windingOptions} disabled={isLocked||Boolean(row?.used)} languageCode={languageCode}/></Box>}
+    {(requiresWinding||requiresMaterialMeasure(unit,options?.reportingUnit))&&<Box sx={{gridColumn:'1 / -1'}}><MaterialMeasureFields unit={unit} winding={winding} bundle={bundle} onWindingChange={setWinding} onBundleChange={setBundle} units={options?.measureUnits||[]} reportingUnit={options?.reportingUnit} presets={windingOptions} disabled={isLocked||Boolean(row?.used)} languageCode={languageCode}/></Box>}
    </Box>
   </Stack>
  </DialogDetailPanel>;

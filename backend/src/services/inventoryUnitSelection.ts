@@ -15,7 +15,6 @@ export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,se
  if(!option)throw createHttpError(400,'INVALID_EXPENSE_UNIT');
  const master=String(option.id).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,option.id,true,actorId):option;
  if(input.winding!==undefined&&!isWindingUnit(master.data.unit))throw createHttpError(400,'INVALID_WINDING_SPEC');
- if(input.bundle!==undefined&&!isBundleUnit(master.data.unit))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
  const provided=await prepareCompositeSpecs(tx,input);
  const sameUnit=unitId===source.unitId;
  const specs={winding:input.winding===undefined?(sameUnit?selected.attributes.winding:null):provided.winding,bundle:input.bundle===undefined?(sameUnit?selected.attributes.bundle:null):provided.bundle};

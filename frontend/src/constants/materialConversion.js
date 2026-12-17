@@ -21,3 +21,5 @@ export const bundleSpecLabel=(attributes,language='en')=>{
  return b?`${b.quantity}${b.unit?.[language==='ko'?'nameKo':language==='vi'?'nameVi':'nameEn']||b.unit?.code||''}`:'';
 };
 export const materialConversionError=(error,language,fallback)=>{const t=materialConversionText[language]||materialConversionText.en;return ['INVALID_WINDING_SPEC','WINDING_SPEC_REQUIRED'].includes(error?.message)?t.invalidWinding:['INVALID_BUNDLE_SPEC','BUNDLE_SPEC_REQUIRED'].includes(error?.message)?t.invalidBundle:error?.message==='MATERIAL_REPRESENTATIVE_UNIT_REQUIRED'?t.representativeRequired:error?.message==='MATERIAL_UNIT_INCOMPATIBLE'?t.incompatible:fallback;};
+
+export const requiresMaterialMeasure=(unit,reportingUnit)=>Boolean(unit&&(isBundleUnit(unit)||reportingUnit&&materialUnitDimension(unit)!==materialUnitDimension(reportingUnit)));
