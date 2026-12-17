@@ -1,3 +1,4 @@
+import {materialUnitChangeHash,replaceMaterialVariantUnit} from './materialVariantUnitChange';
 import {isDeepStrictEqual} from 'node:util';
 import {prepareCompositeSpecs,isBundleUnit,assertMaterialReportingUnit} from './materialConversion';
 import {materialUnits} from './materialUnits';
@@ -43,8 +44,12 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    if(!await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}}))fail('ACTIVE_EMPLOYEE_REQUIRED',403);
    await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actorId)},true)`;
    const [old]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${id} AND "orgId"=${orgId} FOR UPDATE`;
-   const inUse=Boolean(old&&(await tx.$queryRaw`SELECT "variantId" AS id FROM "InventoryStockItem" WHERE "orgId"=${orgId} AND ("variantId"=${id} OR "definitionId"=${id}) UNION ALL SELECT id FROM "PartnerTransactionCost" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "MaterialRegistrationRequest" WHERE "orgId"=${orgId} AND "resultVariantId"=${id} UNION ALL SELECT id FROM "BankLedgerEntry" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InvoiceGeneralLine" WHERE "sellerOrgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "variantId"=${id} LIMIT 1`).length);
-   if(inUse&&(method==='delete'||(body.colorId??null)!==old.colorId))fail('VARIANT_IN_USE',409);
+   if(old&&method==='put'){
+    const [prior]=await tx.$queryRaw`SELECT * FROM "MaterialVariantUnitChange" WHERE "orgId"=${orgId} AND "oldVariantId"=${id}`;
+    if(prior){if(prior.actorId===actorId&&prior.clientKey===body.clientKey&&prior.requestHash===materialUnitChangeHash(body))return {id:prior.newVariantId,revision:1,previousId:id};fail('VARIANT_CHANGED',409);}
+   }
+   const inUse=Boolean(old&&(await tx.$queryRaw`SELECT "variantId" AS id FROM "InventoryStockItem" WHERE "orgId"=${orgId} AND ("variantId"=${id} OR "definitionId"=${id}) UNION ALL SELECT id FROM "PartnerTransactionCost" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "MaterialRegistrationRequest" WHERE "orgId"=${orgId} AND "resultVariantId"=${id} UNION ALL SELECT id FROM "BankLedgerEntry" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InvoiceGeneralLine" WHERE "sellerOrgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "variantId"=${id} UNION ALL SELECT "newVariantId" AS id FROM "MaterialVariantUnitChange" WHERE "orgId"=${orgId} AND ("oldVariantId"=${id} OR "newVariantId"=${id}) LIMIT 1`).length);
+   if(inUse&&method==='delete')fail('VARIANT_IN_USE',409);
    if(method==='delete'){
     if(!old){const [prior]=await tx.$queryRaw`SELECT id FROM "InventoryVariantEvent" WHERE "orgId"=${orgId} AND "originalId"=${id} AND action='DELETE' AND "actorId"=${actorId} AND revision=${body.revision+1}`;if(prior)return {deleted:true};fail('VARIANT_NOT_FOUND',404);}
     if(old.revision!==body.revision)fail('VARIANT_CHANGED',409);
@@ -56,33 +61,50 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    const baseId=method==='put'?old.baseId:body.baseId;
    if(method==='post')await provisionSettingDefaults(tx,orgId,true);
    const [option]=await systemMaterialOptions(tx,orgId,baseId);if(!option)fail('INVALID_MATERIAL_CODE');
-   const master=method==='put'?await tx.materialItem.findFirst({where:{id:old.masterId,orgId}}):String(body.masterId).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,body.masterId,true,actorId):await tx.materialItem.findFirst({where:{id:body.masterId,orgId,baseId,unitId:{in:(await systemMaterialOptions(tx,orgId,baseId)).map((item:any)=>item.unitId)}}});
+   const originalMaster=method==='put'?await tx.materialItem.findFirst({where:{id:old.masterId,orgId}}):null;
+   const unitChanged=Boolean(old&&body.unitId!=null&&body.unitId!==originalMaster?.unitId);
+   const targetOption=unitChanged?(await systemMaterialOptions(tx,orgId,baseId)).find((row:any)=>row.unitId===body.unitId):null;
+   if(unitChanged&&!targetOption)fail('INVALID_EXPENSE_UNIT');
+   const master=unitChanged?(String(targetOption.id).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,targetOption.id,true,actorId):targetOption):method==='put'?originalMaster:String(body.masterId).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,body.masterId,true,actorId):await tx.materialItem.findFirst({where:{id:body.masterId,orgId,baseId,unitId:{in:(await systemMaterialOptions(tx,orgId,baseId)).map((item:any)=>item.unitId)}}});
    if(!master||master.baseId!==baseId)fail('VARIANT_CHANGED',409);
    const owner=old&&body.ownerId===old.ownerId?old.attributes.owner:Number.isSafeInteger(body.ownerId)?await tx.organization.findFirst({where:{AND:[materialItemOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT}):null;
    const type=body.typeId==null?null:await tx.codeItemType.findFirst({where:{id:body.typeId,orgId,baseId}}),color=body.colorId==null?null:await tx.attrColor.findUnique({where:{id:body.colorId}});
    if(!owner||body.typeId!=null&&!type||body.colorId!=null&&!color)fail('VARIANT_INVALID');
    const base=await tx.transactionCodeBase.findUnique({where:{id:baseId}}),fields=materialItemRequirements(base);
-   if(fields.type==='REQUIRED'&&!type||fields.color==='REQUIRED'&&!color&&!(inUse&&!old.colorId))fail('VARIANT_INVALID');
+   if(fields.type==='REQUIRED'&&!type||fields.color==='REQUIRED'&&!color&&!(inUse&&!unitChanged&&!old.colorId))fail('VARIANT_INVALID');
    if(fields.type==='HIDDEN'&&type&&type.id!==old?.attributes?.type?.id||fields.color==='HIDDEN'&&color&&color.id!==old?.attributes?.color?.id)fail('VARIANT_INVALID');
-   const oldWinding=old?.attributes?.winding??null;
+   const oldWinding=unitChanged?null:old?.attributes?.winding??null;
    const specs=await prepareCompositeSpecs(tx,{winding:body.winding,bundle:body.bundle});
-   const bundle=body.bundle===undefined?old?.attributes?.bundle??null:specs.bundle;
+   const bundle=body.bundle===undefined?(unitChanged?null:old?.attributes?.bundle??null):specs.bundle;
    if(isBundleUnit(master.data.unit)&&!bundle&&!old?.attributes?.winding&&!body.winding&&(!old||!inUse))fail('BUNDLE_SPEC_REQUIRED');
-   if(inUse&&!isDeepStrictEqual(bundle,old?.attributes?.bundle??null))fail('VARIANT_IN_USE',409);
+   if(inUse&&!unitChanged&&!isDeepStrictEqual(bundle,old?.attributes?.bundle??null))fail('VARIANT_IN_USE',409);
    const winding=windingSpec(body.winding===undefined?oldWinding:specs.winding,isWindingUnit(master.data.unit)&&!bundle&&(!old||!inUse));
    if(!isWindingUnit(master.data.unit)&&!master.data.unit.categories?.includes('LENGTH')&&winding)fail('INVALID_WINDING_SPEC');
-   if(inUse&&!isDeepStrictEqual(winding,oldWinding))fail('VARIANT_IN_USE',409);
-   const dimensions=old?.attributes?.dimensions||{},attributes={owner:inUse?old.attributes.owner:owner,type,color:inUse?old.attributes.color:color,dimensions,...(winding?{winding}:{}),...(bundle?{bundle}:{})};
-   if(!old||!inUse)await assertMaterialReportingUnit(tx,base,master.data.unit,attributes);
+   if(inUse&&!unitChanged&&!isDeepStrictEqual(winding,oldWinding))fail('VARIANT_IN_USE',409);
+   const dimensions=old?.attributes?.dimensions||{},attributes={owner:inUse?old.attributes.owner:owner,type,color,dimensions,...(winding?{winding}:{}),...(bundle?{bundle}:{})};
+   if(!old||!inUse||unitChanged)await assertMaterialReportingUnit(tx,base,master.data.unit,attributes);
    const identity=inventoryVariantIdentity(owner.id,color?.id,type?.id,dimensions,winding,bundle);
+   if(old&&unitChanged){
+    if(old.revision!==body.revision)fail('VARIANT_CHANGED',409);
+    if(owner.id!==old.ownerId)fail('MATERIAL_OWNER_CORRECTION_ONLY',409);
+    let source=old;
+    if(!isDeepStrictEqual(type,old.attributes.type)||!isDeepStrictEqual(color,old.attributes.color)){
+     const sourceAttributes={...old.attributes,type,color};
+     const sourceIdentity=inventoryVariantIdentity(old.ownerId,color?.id,type?.id,old.attributes.dimensions,old.attributes.winding,old.attributes.bundle);
+     await tx.$queryRaw`SELECT set_config('baro.variant_attribute_correction',${id},true)`;
+     await tx.$executeRaw`UPDATE "InventoryVariant" SET "typeId"=${type?.id??null},"colorId"=${color?.id??null},attributes=${JSON.stringify(sourceAttributes)}::jsonb,identity=${sourceIdentity},managed=true,revision=revision+1 WHERE id=${id} AND "orgId"=${orgId}`;
+     [source]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${id} AND "orgId"=${orgId}`;
+    }
+    return replaceMaterialVariantUnit(tx,scope,source,master,{...attributes,owner},body);
+   }
    if(old){
     if(old.identity===identity&&(method==='post'||old.revision===body.revision+1)&&old.managed)return {id,revision:old.revision};
     if(method==='post'||old.revision!==body.revision)fail('VARIANT_CHANGED',409);
     if(inUse&&owner.id!==old.ownerId){
-     if((type?.id??null)!==old.typeId)fail('MATERIAL_OWNER_CORRECTION_ONLY',409);
+     if((type?.id??null)!==old.typeId||(color?.id??null)!==old.colorId)fail('MATERIAL_OWNER_CORRECTION_ONLY',409);
      return correctMaterialVariantOwner(tx,orgId,actorId,old,owner);
     }
-    if(inUse)await tx.$queryRaw`SELECT set_config('baro.variant_type_correction',${id},true)`;
+    if(inUse)await tx.$queryRaw`SELECT set_config('baro.variant_attribute_correction',${id},true)`;
     await tx.$executeRaw`UPDATE "InventoryVariant" SET "ownerId"=${owner.id},"typeId"=${type?.id??null},"colorId"=${color?.id??null},attributes=${JSON.stringify(attributes)}::jsonb,identity=${identity},managed=true,revision=revision+1 WHERE id=${id} AND "orgId"=${orgId}`;
     return {id,revision:old.revision+1};
    }

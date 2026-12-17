@@ -1,4 +1,5 @@
 import {inventoryVariantIdentity} from './materialWinding';
+import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {Prisma} from '@prisma/client';
 import {expensePartnerScope} from './expensePayee';
@@ -28,9 +29,12 @@ export async function correctMaterialVariantOwner(tx:any,orgId:number,actorId:nu
   FROM family f JOIN "InventoryStockItem" link ON link."orgId"=${orgId} AND (link."variantId"=f.id OR link."definitionId"=f.id)
  ) SELECT v.* FROM "InventoryVariant" v JOIN family f ON f.id=v.id WHERE v."orgId"=${orgId} ORDER BY v.id FOR UPDATE OF v`;
  if(family.some((row:any)=>row.ownerId!==old.ownerId))throw createHttpError(409,'MATERIAL_OWNER_FAMILY_CHANGED');
+ const retiredRows=await tx.$queryRaw`SELECT "oldVariantId" FROM "MaterialVariantUnitChange" WHERE "orgId"=${orgId} AND "oldVariantId"=ANY(${family.map((row:any)=>row.id)}::text[])`;
+ const retired=new Set(retiredRows.map((row:any)=>row.oldVariantId));
  let revision=old.revision;
  for(const row of family){
-  const a=row.attributes,attributes={...a,owner},identity=inventoryVariantIdentity(owner.id,row.colorId,row.typeId,a.dimensions,a.winding,a.bundle);
+  const a=row.attributes,attributes={...a,owner},canonicalIdentity=inventoryVariantIdentity(owner.id,row.colorId,row.typeId,a.dimensions,a.winding,a.bundle);
+  const identity=retired.has(row.id)?createHash('sha256').update('retired-unit:'+row.id+':'+canonicalIdentity).digest('hex'):canonicalIdentity;
   await tx.$queryRaw`SELECT set_config('baro.variant_owner_correction',${row.id},true)`;
   await tx.$executeRaw`UPDATE "InventoryVariant" SET "ownerId"=${owner.id},attributes=${JSON.stringify(attributes)}::jsonb,identity=${identity},managed=true,revision=revision+1 WHERE id=${row.id} AND "orgId"=${orgId}`;
   if(row.id===old.id)revision=row.revision+1;

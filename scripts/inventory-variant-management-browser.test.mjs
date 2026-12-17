@@ -25,7 +25,8 @@ try{
   await mock('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');
   await mock('**/src/context/LanguageContext.jsx*',`export const useLanguage=()=>({languageCode:${JSON.stringify(lang)}});`);
   await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:message=>{window.notice=message;},setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop});');
-  const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,...names('Each')},owners=[{id:1,code:'BARO',name:'BARO'},{id:2,code:'TSAN',name:'THE SAN'}];
+  const colorUnit=process.argv.includes('--color-unit-only');
+  const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,code:'m',categories:['LENGTH'],...names('Each')},alternate={id:3,code:'yd',categories:['LENGTH'],...names('Yard')},black={id:22,code:'BLK',name:'Black',...names('Black')},owners=[{id:1,code:'BARO',name:'BARO'},{id:2,code:'TSAN',name:'THE SAN'}];
   const code={baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Carton Box'),unit}};
   const casing=process.argv.includes('--unit-case');
   let types=casing?[{id:9,...names('35 x 25 Cm')}]:[],rows=[{id:'used-item',baseId:1,masterId:'master',revision:1,used:true,unit,ownerId:1,attributes:{owner:owners[0],type:{id:9,...names(casing?'35 x 25 Cm':'Used item')}}}],attempt=0,typeWrites=0;
@@ -36,11 +37,11 @@ try{
    if(path==='/material-items/options')return r.fulfill({headers,json:rows.map(row=>({id:row.masterId,variantId:row.id,variantRevision:row.revision,data:{...names('Carton Box'),variantId:row.id,itemOwnerSnapshot:row.attributes.owner,itemAttributeSnapshot:{type:row.attributes.type},unit}}))});
    if(path==='/material-items/catalogue')return r.fulfill({headers,json:{codes:[code,{...code,baseId:2,base:{...code.base,id:2,code:'MPP'}}],units:[unit]}});
    if(path==='/material-items/variants'&&req.method()==='GET')return r.fulfill({headers,json:rows});
-   if(path==='/material-items/variant-options')return r.fulfill({headers,json:{master,fields:{type:url.searchParams.get('baseId')==='2'?'HIDDEN':'REQUIRED',color:'HIDDEN'},colors:[]}});
+   if(path==='/material-items/variant-options')return r.fulfill({headers,json:{master,masters:[master,{...master,id:'yard-master',unitId:3,data:{...master.data,unit:alternate}}],units:[unit,alternate],reportingUnit:unit,fields:{type:url.searchParams.get('baseId')==='2'?'HIDDEN':'REQUIRED',color:colorUnit?'REQUIRED':'HIDDEN'},colors:colorUnit?[black]:[]}});
    if(path==='/code-item-options')return r.fulfill({headers,json:{owners,types,customers:[]}});
    if(path==='/code-item-types'){typeWrites++;const body=req.postDataJSON(),type={id:11,...body};types=[type];return r.fulfill({headers,json:type});}
    const body=req.postDataJSON();writes.push({method:req.method(),body});
-   if(req.method()==='PUT'&&path.endsWith('/used-item')){rows[0]={...rows[0],revision:2,ownerId:body.ownerId,attributes:{...rows[0].attributes,owner:owners.find(owner=>owner.id===body.ownerId),type:types.find(type=>type.id===body.typeId)||rows[0].attributes.type}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!=='new-item');return r.fulfill({headers,json:{deleted:true}});}
+   if(req.method()==='PUT'&&path.endsWith('/used-item')){if(body.unitId===3){rows[0]={...rows[0],id:'changed-unit',masterId:'yard-master',unit:alternate,revision:1,attributes:{...rows[0].attributes,color:black}};return r.fulfill({headers,json:{id:'changed-unit',revision:1,previousId:'used-item'}});}rows[0]={...rows[0],revision:2,ownerId:body.ownerId,attributes:{...rows[0].attributes,owner:owners.find(owner=>owner.id===body.ownerId),color:body.colorId===black.id?black:rows[0].attributes.color,type:types.find(type=>type.id===body.typeId)||rows[0].attributes.type}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!=='new-item');return r.fulfill({headers,json:{deleted:true}});}
    if(req.method()==='POST'&&++attempt===1)return r.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
    const row={id:'new-item',baseId:1,masterId:'master',ownerId:body.ownerId,revision:req.method()==='PUT'?2:1,managed:true,used:false,unit,attributes:{owner:owners.find(o=>o.id===body.ownerId),type:body.typeText?{id:11,...names(body.typeText)}:types.find(type=>type.id===body.typeId),color:null,dimensions:{}}};rows=[rows[0],row];return r.fulfill({headers,json:{id:row.id,revision:row.revision}});
   });
@@ -57,6 +58,16 @@ try{
   assert.equal(await used.locator('xpath=following-sibling::tr[1]').locator('[data-material-item-form]').count(),1);await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
   assert.equal(await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).isDisabled(),false);
   assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),false);assert.equal(writes.length,0);
+  if(colorUnit){
+   const colorField=readOnlyDetail.getByRole('textbox',{name:exactLabel(t.color)});assert.equal(await colorField.isDisabled(),false);
+   const unitField=readOnlyDetail.getByRole('textbox',{name:exactLabel(t.unit)});assert.equal(await unitField.isDisabled(),false);
+   await colorField.fill('BLK');await colorField.press('Enter');await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).click();await readOnlyDetail.waitFor({state:'hidden'});
+   assert.equal(writes[0].body.colorId,22);assert.equal(writes[0].body.unitId,1);assert.equal(rows[0].attributes.color.id,22);
+   await used.getByRole('button',{name:exactLabel(m.edit)}).click();const editor=page.locator('[data-material-item-form]');
+   const editedUnit=editor.getByRole('textbox',{name:exactLabel(t.unit)});await editedUnit.fill('Yard');await editedUnit.press('Enter');assert.equal(await editedUnit.inputValue(),'Yard');
+   await editor.getByRole('button',{name:exactLabel(t.save)}).click();await editor.waitFor({state:'hidden'});await page.getByRole('cell',{name:'Yard',exact:true}).waitFor();
+   assert.equal(writes.length,2);assert.equal(writes[1].body.unitId,3);assert.equal(writes[1].body.colorId,22);assert.equal(writes[1].body.revision,2);assert.equal(rows[0].id,'changed-unit');assert.equal(typeWrites,0);assert.deepEqual(errors,[]);await page.close();continue;
+  }
   if(process.argv.includes('--owner-only')){
    const ownerField=readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)});await ownerField.fill('TSAN');await ownerField.press('Enter');
    await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).click();await readOnlyDetail.waitFor({state:'hidden'});
@@ -95,5 +106,5 @@ try{
   await page.getByRole('cell',{name:'10x10x10',exact:true}).waitFor();assert.equal(rows.length,2);assert.equal(writes.at(-1).method,'POST');assert.deepEqual(errors,[]);await page.close();
 
  }
- console.log(process.argv.includes('--owner-only')?'PASS used material owning-company correction, preserved type and revision in ko/en/vi desktop/mobile':process.argv.includes('--used-only')?'PASS used material type correction, owner correction, same ID/revision and lowercase x ko/en/vi desktop/mobile':'PASS direct code search and material registration/retry ko/en/vi desktop/mobile');
+ console.log(process.argv.includes('--color-unit-only')?'PASS used material required-color and unit editing in ko/en/vi desktop/mobile':process.argv.includes('--owner-only')?'PASS used material owning-company correction, preserved type and revision in ko/en/vi desktop/mobile':process.argv.includes('--used-only')?'PASS used material type correction, owner correction, same ID/revision and lowercase x ko/en/vi desktop/mobile':'PASS direct code search and material registration/retry ko/en/vi desktop/mobile');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

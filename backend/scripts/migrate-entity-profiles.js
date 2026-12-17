@@ -92,6 +92,7 @@ versions.push('20261217010000_material_cross_measure_reporting');
 versions.push('20261217020000_material_conversion_direction');
 versions.push('20261217030000_material_document_input_units');
 versions.push('20261217040000_material_owner_correction');
+versions.push('20261217050000_material_variant_color_unit_edit');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');
