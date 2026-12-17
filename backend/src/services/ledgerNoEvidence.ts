@@ -1,6 +1,6 @@
 import {createHttpError} from '../utils/http';
 import {ACCOUNTING_CODE_INCLUDE,resolveAccountingCode} from './accountingCode';
-export const LEDGER_NO_EVIDENCE_CODE_INCLUDE={...ACCOUNTING_CODE_INCLUDE,base:{include:{...ACCOUNTING_CODE_INCLUDE.base.include,industryLinks:{include:{industry:{include:{retirement:true}}}}}}};
+export const LEDGER_NO_EVIDENCE_CODE_INCLUDE={...ACCOUNTING_CODE_INCLUDE,base:{include:{...ACCOUNTING_CODE_INCLUDE.base.include,industryLinks:{include:{industry:{include:{retirement:true,partnerRole:true}}}}}}};
 export async function validateNoEvidenceCode(db:any,orgId:number,body:any){
  const invalid=()=>{throw createHttpError(400,'LEDGER_INVALID_EVIDENCE');};
  if(body.counterparty?.kind!=='PARTNER'||!Number.isSafeInteger(body.counterparty.id)||body.expenseItems?.length||body.expenseRequestId||body.openingItemId||body.payrollItemId||body.document?.id)invalid();

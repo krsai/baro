@@ -7,7 +7,7 @@ import {readClassification,saveClassification} from './partnerClassification';
 import {resolveAccountingCode,ACCOUNTING_CODE_INCLUDE} from './accountingCode';
 
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
-const include={...ACCOUNTING_CODE_INCLUDE,base:{include:{...ACCOUNTING_CODE_INCLUDE.base.include,industryLinks:true}}};
+const include=ACCOUNTING_CODE_INCLUDE;
 async function actor(db:any,orgId:number,actorId:number,write=false){const value=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:write?['ADMIN']:['ADMIN','OPERATOR','ACCOUNTANT']}}});if(!value)fail('COMPANY_INDUSTRY_ADMIN_REQUIRED',403);return value;}
 export async function readCompanyIndustries(db:any,orgId:number,actorId:number){
  const user=await actor(db,orgId,actorId),classification=await readClassification(db,orgId,orgId);

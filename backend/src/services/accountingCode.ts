@@ -1,7 +1,7 @@
 import {createHttpError} from '../utils/http';
 
 // Accounting classification is shared by requests and bank transactions. IDs remain unchanged.
-export const ACCOUNTING_CODE_INCLUDE={serviceType:true,taxTreatment:true,base:{include:{expenseType:true,variants:true}}};
+export const ACCOUNTING_CODE_INCLUDE={serviceType:{include:{systemDefault:{include:{partnerRole:true}}}},taxTreatment:true,base:{include:{expenseType:true,variants:true,serviceType:{include:{partnerRole:true}},industryLinks:{include:{industry:{include:{partnerRole:true}}}}}}};
 export function resolveAccountingCode(row:any){
  const base=row?.base,tax=row?.taxTreatment;
  const source=base?.variants?.find((variant:any)=>variant.taxTreatmentId===row.taxTreatmentId&&variant.isActive&&variant.isEnabled);
