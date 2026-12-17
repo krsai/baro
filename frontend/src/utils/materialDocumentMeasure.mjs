@@ -19,6 +19,9 @@ export function materialDocumentTotal(quantity,unit,target,specs={}){
   if(!validBundle(specs.bundle))return '';
   inner=specs.bundle.unit;[n,d]=fraction(specs.bundle.quantity);
   if(specs.bundle.direction==='INVERSE')[n,d]=[d,n];
+ }else if(specs.winding?.length&&specs.winding.unit){
+  if(!validWinding(specs.winding))return '';
+  inner=specs.winding.unit;[n,d]=fraction(specs.winding.length);
  }else if(specs.winding?.lengthMeters){inner={code:'m'};[n,d]=fraction(specs.winding.lengthMeters);}
  else [n,d]=[1n,1n];
  if(materialUnitDimension(inner)!==materialUnitDimension(target)||!factors[String(inner?.code).toUpperCase()]||!factors[String(target.code).toUpperCase()])return '';

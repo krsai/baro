@@ -1,3 +1,4 @@
+import {financialDocumentStatusInformation} from '../frontend/src/constants/financialDocumentStatusInformation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -38,6 +39,8 @@ function harness(search = '', params = {}) {
   vm.runInNewContext(ts.transpileModule(messages, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: messageExports });
   const dependencies = {
     '../../../components/AppDialog': {default:'Dialog'},
+    '../../../components/InformationButton': {default:'InformationButton'},
+    '../../../constants/financialDocumentStatusInformation': {financialDocumentStatusInformation},
     '../../../components/AppNotice': {default:'Alert'},
     '../../../components/SearchPanel': {default:'SearchPanel'},
     '../../../components/SearchInput': {default:'SearchInput'},
@@ -88,6 +91,8 @@ test('invoice menu opens on issued history and enters a separate creation screen
   assert.equal(app.find(tree, 'CustomerSelect').length, 0);
   assert.equal(app.requests.length, 0);
   assert.equal(app.find(tree, 'InvoiceList').length, 1);
+  assert.equal(tree.props.context.type, 'InformationButton');
+  assert.equal(tree.props.context.props.content, financialDocumentStatusInformation);
   const create = app.find(tree.props.titleActions, 'Button')[0];
   create.props.onClick();
   assert.equal(app.navigations.at(-1), '/invoices/new');

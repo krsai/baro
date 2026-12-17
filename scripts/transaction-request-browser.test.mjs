@@ -1,3 +1,6 @@
+import {expenseHeaderActions} from '../frontend/src/constants/expenseHeaderActions.js';
+import {evidenceInputText} from '../frontend/src/constants/evidenceInput.js';
+import {accountingCompactText} from '../frontend/src/constants/accountingCompact.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -16,15 +19,24 @@ try {
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/transaction-request-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({executablePath,headless:true});
   for(const lang of ['ko','en','vi'])for(const kind of ['LOGISTICS','PROCESS']) {
-    if(process.argv.includes('--shipping-source-only')&&kind!=='LOGISTICS')continue;
+    if(process.argv.includes('--list-only')||process.argv.includes('--shipping-source-only')&&kind!=='LOGISTICS')continue;
     const page=await browser.newPage({viewport:{width:1920,height:1080}}),errors=[];let payload;const attempts=[];
     page.setDefaultTimeout(15000);console.log('Checking',lang,kind);
     page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
-    await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeOrgRole:"ADMIN"});'}));
+    await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"const profile={entryType:'ORG',orgType:'MANUFACTURER',orgRole:'ADMIN',employeeId:1};export const useAuth=()=>({isAuthenticated:true,activeOrgId:1,activeOrgRole:'ADMIN',activeProfile:profile,accessProfile:profile});"}));
     await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
-    await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:()=>document.documentElement.dataset.saved="true",showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
+    await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:()=>document.documentElement.dataset.saved="true",showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
-    const service={id:4,entryMode:kind,orderInput:'OPTIONAL',styleInput:'HIDDEN',processInput:'HIDDEN',requiredFields:[],isActive:true};
+    await page.route('**/src/context/ManagementPeriodContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useManagementPeriod=()=>({startDate:'2026-01-01',loading:false});"}));
+    await page.route('**/expense-payees?*',r=>r.fulfill({headers,json:[{id:11,name:kind==='PROCESS'?'QQ':'Trucking Partner',isActive:true,partnerExpenseTypeId:1,serviceTypes:[]}]}));
+    await page.route('**/entities/11/bank-accounts?*',r=>r.fulfill({headers,json:{accounts:[{id:'payee-account',currencyCode:'VND',bankName:'Bank',accountNumber:'123',accountHolder:'Vendor'}]}}));
+    await page.route('**/expense-units?*',r=>r.fulfill({headers,json:[{id:1,code:'pcs',nameEn:'Piece',nameKo:'Piece',nameVi:'Piece',isActive:true}]}));
+    await page.route('**/expense-approval-settings?*',r=>r.fulfill({headers,json:{settings:{rules:[]},employees:[],grades:[],drafter:{id:1,name:'Admin',orgRole:'ADMIN'}}}));
+    await page.route('**/expense-approval-preview?*',r=>r.request().method()==='OPTIONS'?r.fulfill({headers,status:204}):r.fulfill({headers,json:{complete:true,policy:{revision:0,autoApproved:true},drafter:{id:1,name:'Admin'},stages:[]}}));
+    await page.route('**/evidence-attachments/status?*',r=>r.fulfill({headers,json:{configured:true,maxBytes:5242880}}));
+    await page.route('**/evidence-attachments?*',r=>r.request().method()==='OPTIONS'?r.fulfill({headers,status:204}):r.fulfill({headers,json:{path:'/nas-evidence/12345678-1234-1234-1234-123456789012/test.pdf',reference:''}}));
+    await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
+    const service={id:4,entryMode:kind,orderInput:kind==='PROCESS'?'REQUIRED':'OPTIONAL',styleInput:kind==='PROCESS'?'REQUIRED':'HIDDEN',processInput:kind==='PROCESS'?'REQUIRED':'HIDDEN',requiredFields:[],isActive:true};
     await page.route('**/business-partners?*',route=>route.fulfill({headers,json:[{id:11,name:kind==='PROCESS'?'QQ':'Trucking Partner',isActive:true,partnerExpenseTypeId:1,serviceTypes:[]}]}));
     await page.route('**/transaction-codes?*',route=>route.fulfill({headers,json:[{id:7,code:kind==='PROCESS'?'BTH':'TRKV',nameKo:'서비스',nameEn:'Service',nameVi:'Dịch vụ',serviceTypeId:4,base:{...service,expenseTypeId:2,expenseType:{id:2,nameKo:"Logistics",nameEn:"Logistics",nameVi:"Logistics"}},serviceType:service,vatEnabled:kind!=='PROCESS'}]}));
     await page.route('**/app-settings?*',route=>route.fulfill({headers,json:{defaultVatRate:'8'}}));
@@ -43,17 +55,18 @@ try {
     assert.ok(headerPosition.y<120,'Save belongs in the common top header');
     assert.equal(await page.locator('.cc-entry').count(),0,'Entry uses the shared page layout');
     assert.equal(await page.getByTestId('expense-line').first().getByRole('button',{name:l.remove,exact:true}).isDisabled(),true);
-    await page.getByLabel(l.title,{exact:false}).fill('Factory expenses');
+    await page.locator('textarea[required]').fill('Factory expenses');
+    await page.locator('[data-entry-field="schedule"]').getByRole('button').click();await page.getByRole('gridcell',{name:'20',exact:true}).click();
     const fieldSizes=await page.locator('.MuiOutlinedInput-root:not(.MuiInputBase-multiline), .MuiPickersOutlinedInput-root').evaluateAll(els=>els.map(el=>({height:el.getBoundingClientRect().height,font:getComputedStyle(el).fontSize})));
     assert.ok(fieldSizes.length>=8);
     assert.ok(fieldSizes.every(size=>size.height===36&&size.font==='13px'),JSON.stringify(fieldSizes));
-    const outlineSizes=await page.locator('.MuiOutlinedInput-root fieldset, .MuiPickersOutlinedInput-root fieldset').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));
+    const outlineSizes=await page.locator('.MuiOutlinedInput-root:not(.MuiInputBase-multiline) fieldset, .MuiPickersOutlinedInput-root fieldset').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));
     assert.ok(Math.max(...outlineSizes)-Math.min(...outlineSizes)<=1,'Visible field borders share the same height: '+JSON.stringify(outlineSizes));
     assert.equal(await page.getByRole('columnheader',{name:l.useDate,exact:true}).count(),0);
-    await page.getByRole('combobox',{name:labels.code,exact:false}).fill(kind==='PROCESS'?'BT':'TRK');
-    await page.getByRole('combobox',{name:labels.code,exact:false}).press('Enter');
-    await page.getByRole('textbox',{name:labels.partner,exact:false}).click();await page.getByRole('dialog').locator('tbody tr').first().dblclick();
-    await page.getByRole('alert').filter({hasText:lang==='ko'?'지급 대상':lang==='en'?'payee':'đối tác'}).waitFor();
+    await page.getByRole('textbox',{name:labels.code,exact:false}).fill(kind==='PROCESS'?'BTH':'TRKV');
+    await page.getByRole('textbox',{name:labels.code,exact:false}).press('Enter');
+    const payee=page.getByTestId('expense-payee-button').locator('input');await payee.fill(kind==='PROCESS'?'QQ':'Trucking Partner');await payee.press('Enter');await page.waitForFunction(name=>document.querySelector('[data-testid="expense-payee-name"] input')?.value===name,kind==='PROCESS'?'QQ':'Trucking Partner');
+    await page.waitForFunction(value=>document.querySelector('[data-testid="expense-line"] input')?.value===value,kind==='PROCESS'?'BTH':'TRKV');
     assert.equal(await page.getByLabel('VAT (%)',{exact:true}).isDisabled(),kind==='PROCESS');
     assert.equal(await page.getByLabel('VAT (%)',{exact:true}).inputValue(),kind==='PROCESS'?'0':'8');
     const priceInput=page.getByLabel(labels.price,{exact:false});
@@ -64,35 +77,35 @@ try {
     await priceInput.fill('100000');await page.getByLabel(labels.qty,{exact:false}).fill('2');
     assert.equal(await page.getByLabel(labels.price,{exact:false}).inputValue(),'100,000');
     assert.equal(await page.getByText(l.hint,{exact:true}).count(),0);
-    if(kind==='LOGISTICS'){await page.getByRole('button',{name:l.detail,exact:true}).click();await page.getByRole('checkbox',{name:labels.order,exact:true}).check();}
-    await page.getByRole('combobox',{name:labels.order,exact:false}).click();await page.getByRole('option',{name:'L18-1',exact:true}).click();
+    if(kind==='LOGISTICS'){await page.getByRole('button',{name:({ko:'\uD56D\uBAA9 \uCD94\uAC00',en:'Add fields',vi:'Th\u00EAm tr\u01B0\u1EDDng'})[lang],exact:true}).click();await page.getByRole('menuitem',{name:labels.order,exact:true}).click();}else await page.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).click();
+    const orderField=page.getByTestId('expense-line-links').getByRole('textbox',{name:labels.order,exact:false}).last();await orderField.fill('L18-1');await orderField.press('Enter');
     if(kind==='PROCESS') {
-      await page.getByRole('combobox',{name:labels.style,exact:false}).click();await page.getByRole('option',{name:'Shirt (S40)'}).click();
-      await page.getByRole('combobox',{name:labels.process,exact:false}).click();await page.getByRole('option',{name:'Buttonhole (BH)'}).click();
-      assert.equal(await page.getByRole('button',{name:labels.submit,exact:true}).isEnabled(),false);
-      await page.getByRole('combobox',{name:labels.assignment,exact:false}).click();await page.getByRole('option',{name:'Factory B · #61'}).click();
+      const styleField=page.getByTestId('expense-line-links').getByRole('textbox',{name:labels.style,exact:false}).last();await styleField.fill('Shirt');await styleField.press('Enter');
+      const processField=page.getByRole('textbox',{name:labels.process,exact:false});await processField.fill('BH');await processField.press('Enter');
+      assert.equal(await page.getByRole('textbox',{name:labels.assignment,exact:false}).getAttribute('required'),'');
+      const assignment=page.getByRole('textbox',{name:labels.assignment,exact:false});await assignment.fill('Factory B #61');await assignment.press('Enter');
     }
-    assert.equal(await page.getByRole('dialog').count(),0);
+    await page.getByRole('dialog').getByRole('button',{name:accountingCompactText[lang].close,exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(await page.getByRole('dialog').count(),0);
     if(kind==='LOGISTICS') {
-      await page.getByRole('button',{name:l.add,exact:true}).click();
+      await page.getByRole('button',{name:l.add,exact:true}).last().click();
       const second=page.getByTestId('expense-line').nth(1);
       const firstDelete=page.getByTestId('expense-line').first().getByRole('button',{name:l.remove,exact:true}),secondDelete=second.getByRole('button',{name:l.remove,exact:true});
       assert.equal(await firstDelete.isDisabled(),true);assert.equal(await secondDelete.isEnabled(),true);
       assert.equal(await secondDelete.evaluate(el=>getComputedStyle(el).color),'rgb(196, 50, 50)');
       assert.notEqual(await firstDelete.evaluate(el=>getComputedStyle(el).color),await secondDelete.evaluate(el=>getComputedStyle(el).color));
-      await second.getByRole('combobox',{name:labels.code,exact:false}).fill('TRKV');await second.getByRole('combobox',{name:labels.code,exact:false}).press('Tab');
+      await second.getByRole('textbox',{name:labels.code,exact:false}).fill('TRKV');await second.getByRole('textbox',{name:labels.code,exact:false}).press('Tab');
       await second.getByLabel(labels.price,{exact:false}).fill('50000');await second.getByLabel(labels.qty,{exact:false}).fill('1');
-      await page.getByRole('button',{name:l.add,exact:true}).click();await page.getByTestId('expense-line').nth(2).getByRole('button',{name:l.remove,exact:true}).click();
+      await page.getByRole('button',{name:l.add,exact:true}).last().click();await page.getByTestId('expense-line').nth(2).getByRole('button',{name:l.remove,exact:true}).click();
       assert.equal(await page.getByTestId('expense-line').count(),2);
       assert.match(await page.getByTestId('expense-totals').textContent(),/270/);
       const first=page.getByTestId('expense-line').nth(0);
-      await first.getByLabel(l.description,{exact:false}).fill('First expense');
-      await second.getByLabel(l.description,{exact:false}).fill('Second expense');
-      assert.ok((await first.getByRole('combobox',{name:labels.code,exact:false}).boundingBox()).width<=128);
+      assert.equal(await first.getByLabel(l.description,{exact:false}).getAttribute('readonly'),'');
+      assert.equal(await second.getByLabel(l.description,{exact:false}).getAttribute('readonly'),'');
+      assert.ok((await first.getByRole('textbox',{name:labels.code,exact:false}).boundingBox()).width<=128);
       const secondHandle=second.getByRole('button',{name:l.reorder+' 2',exact:true});
       await secondHandle.focus();await page.keyboard.press('Space');await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
       await page.waitForFunction(()=>document.querySelector('[data-testid="expense-line"] input')!=null);
-      assert.equal(await page.getByTestId('expense-line').first().getByLabel(l.description,{exact:false}).inputValue(),'Second expense');
+      assert.equal(await page.getByTestId('expense-line').first().getByLabel(labels.price,{exact:false}).inputValue(),'50,000');
       if(lang==='ko') {
         const source=await page.getByTestId('expense-line').first().getByRole('button',{name:l.reorder+' 1',exact:true}).boundingBox();
         const target=await page.locator('tbody[data-rfd-draggable-id]').nth(1).boundingBox();
@@ -100,7 +113,7 @@ try {
         await page.mouse.move(source.x+source.width/2,source.y+source.height/2+10,{steps:5});
         await page.mouse.move(source.x+source.width/2,target.y+target.height-10,{steps:20});
         await page.mouse.up();
-        await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid="expense-line"]')).at(0).querySelectorAll('input')[1].value==='First expense');
+        await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid="expense-line"]')).at(0).querySelector('input[inputmode="decimal"]')?.value==='2');
         const restore=page.getByTestId('expense-line').nth(1).getByRole('button',{name:l.reorder+' 2',exact:true});
         await restore.focus();await page.keyboard.press('Space');await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
       }
@@ -112,9 +125,10 @@ try {
       await mixed.getByLabel(labels.price,{exact:false}).fill('1.25');
       const totalText=await page.getByTestId('expense-totals').innerText();assert.match(totalText,/USD/);assert.match(totalText,/VND/);assert.match(totalText,/1[.,]35/);
     }
-    console.log('Submitting',lang,kind);await page.getByRole('button',{name:labels.submit,exact:true}).click();if(kind==='LOGISTICS'){await page.getByRole('button',{name:l.retry,exact:true}).click();assert.deepEqual(attempts[0],attempts[1]);}await page.waitForFunction(()=>document.documentElement.dataset.saved==='true');
-    assert.equal(payload.items.length,kind==='LOGISTICS'?2:1);assert.equal(payload.partnerOrgId,11);assert.match(payload.requestDate,/^\d{4}-\d{2}-\d{2}$/);
-    if(kind==='LOGISTICS'){assert.deepEqual(payload.items.map(row=>row.description),['Second expense','First expense']);assert.deepEqual(payload.items.map(row=>row.currency),['USD','VND']);}assert.ok(!('currency' in payload));
+    const evidence=evidenceInputText[lang];await page.locator('[data-evidence-input-action]').click();const chooserPromise=page.waitForEvent('filechooser');await page.getByRole('menuitem',{name:evidence.nasAction,exact:true}).click();await (await chooserPromise).setFiles({name:'test.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test proof')});await page.getByRole('dialog',{name:evidence.add,exact:true}).getByRole('button',{name:evidence.confirm,exact:true}).click();
+    console.log('Submitting',lang,kind);await page.getByRole('button',{name:labels.submit,exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:expenseHeaderActions[lang].confirmSave,exact:true}).click().catch(async error=>{console.error(await page.locator('body').innerText());throw error;});if(kind==='LOGISTICS'){await page.getByRole('button',{name:l.retry,exact:true}).click();assert.deepEqual(attempts[0],attempts[1]);}await page.waitForFunction(()=>document.documentElement.dataset.saved==='true');
+    assert.equal(payload.items.length,kind==='LOGISTICS'?2:1);assert.equal(payload.partnerOrgId,11);assert.equal(payload.automaticRequestDate,true);
+    if(kind==='LOGISTICS'){assert.deepEqual(payload.items.map(row=>row.unitPrice),['1.25','100000']);assert.ok(payload.items.every(row=>row.transactionCodeId===7));assert.deepEqual(payload.items.map(row=>row.currency),['USD','VND']);}assert.ok(!('currency' in payload));
     payload=payload.items[kind==='LOGISTICS'?1:0];
     assert.ok(!('transactionDate' in payload));assert.equal(payload.transactionCodeId,7);assert.equal(payload.workOrderId,30);assert.equal(payload.unitPrice,'100000');assert.equal(payload.quantity,'2');
     assert.equal(payload.styleProcessId,kind==='PROCESS'?50:null);assert.equal(payload.assignmentPlanId,kind==='PROCESS'?61:null);
@@ -125,16 +139,19 @@ try {
   const list=await browser.newPage({viewport:{width:1440,height:1000}}),listErrors=[];
   list.on('pageerror',error=>listErrors.push(error.message));
   await list.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
-  await list.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:"ko"});'}));
+  await list.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'ko'});"}));
+  await list.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification:()=>{},navigateToPath:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;export const useOptionalAppActions=()=>a;export const useAppState=()=>({});'}));
   const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}),headers={'Access-Control-Allow-Origin':'*'};
   const items=[{id:'one',transactionDate:date,description:'Transport',quantity:'2',unitPrice:'100000',subtotal:'200000',vatRate:'10',vatAmount:'20000',amount:'220000',transactionCode:{code:'TRKV'}},{id:'two',transactionDate:date,description:'Packing',quantity:'1',unitPrice:'50000',subtotal:'50000',vatRate:'10',vatAmount:'5000',amount:'55000',transactionCode:{code:'TRKV'}}];
   await list.route('**/expense-requests?*',route=>route.fulfill({headers,json:[{id:1,title:'Factory expenses',requestDate:date,partner:{name:'Trucking Partner'},createdByEmployee:{name:'Applicant'},currency:'VND',subtotal:'250000',vatAmount:'25000',amount:'275000',items}]}));
-  await list.route('**/outsourcing-requests?*',route=>route.fulfill({headers,json:[{id:'old',transactionDate:date,description:'Legacy cost',currency:'VND',amount:'100'}]}));
+  await list.route('**/outsourcing-requests?*',route=>route.fulfill({headers,json:[...items.map(item=>({...item,expenseRequestId:1,currency:'VND'})),{id:'old',transactionDate:date,description:'Legacy cost',currency:'VND',amount:'100'}]}));
+  await list.route('**/src/context/ManagementPeriodContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useManagementPeriod=()=>({startDate:null,loading:false});'}));
+  await list.route('**/expense-approval-settings?*',route=>route.fulfill({headers,json:{canDraft:true}}));
+  await list.route('**/shipping-financial-documents/expenses?*',route=>route.fulfill({headers,json:[]}));
   await list.goto('http://127.0.0.1:'+port+'/transaction-request-acceptance.html?list');
-  await list.getByRole('tab',{name:EXPENSE_REQUEST_TEXT.ko.documentList,exact:true}).click();
-  await list.getByRole('button',{name:'EXP-000001',exact:true}).click();
+  await list.locator('[data-expense-request="1"]').locator('td').nth(2).dblclick();
   assert.equal(await list.evaluate(()=>document.documentElement.dataset.destination),'request:1');
-  await list.getByRole('tab',{name:EXPENSE_REQUEST_TEXT.ko.all,exact:true}).click();await list.getByText('Legacy cost',{exact:true}).waitFor();
+  await list.locator('[data-expense-row="old"]').waitFor();
   assert.deepEqual(listErrors,[]);await list.close();
   console.log('Expense document UI passed: ko/en/vi, multiple rows, add/remove, totals, same-body retry, code defaults and process FK payloads.');
   }

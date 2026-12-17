@@ -65,6 +65,8 @@ test('expense purchase unit is explicit: automatic lengths, both rate directions
 test('document preview uses automatic metric factors and exact arithmetic for manual inverse rates',()=>{
  const m={id:1,code:'m'},kg={id:2,code:'kg'},yard={id:3,code:'yd'};
  assert.equal(materialDocumentTotal('5',yard,m),'4.572');
+ assert.equal(materialDocumentTotal('5',{code:'cone'},m,{winding:{length:'3',unitId:3,unit:yard}}),'13.716','edited winding previews use the selected length unit before server normalization');
+ assert.equal(materialDocumentTotal('5',{code:'cone'},m,{winding:{length:'',unitId:3,unit:yard}}),'');
  assert.equal(materialDocumentTotal('6',kg,m,{bundle:{quantity:'3',unitId:1,unit:m,direction:'INVERSE'}}),'2');
  assert.equal(materialDocumentTotal('9007199254740993',m,m),'9007199254740993');
  assert.equal(validMaterialDocumentMeasure({materialItemId:'source',unit:kg,unitId:2,materialReportingUnit:m,materialItemSnapshot:{unit:m,unitId:1},materialMeasure:{bundle:null,winding:null}}),false);
