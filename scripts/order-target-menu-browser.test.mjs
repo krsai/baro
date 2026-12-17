@@ -1,3 +1,4 @@
+const informationOnly=process.argv.includes('--information-only');
 import {invoiceListDescription,invoiceListPresentationText} from '../frontend/src/utils/invoiceListPresentation.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -135,10 +136,11 @@ try {
     await orderStatus('RECEIVED').waitFor();
     assert.equal(orderQueries[0].excludeClosed,'true');assert.deepEqual(editorReads,[],'list does not preload editor catalogs');
     async function filter(value){await page.getByRole('combobox').click();await page.locator('[role=option][data-value="'+value+'"]').click();}
+    const shippingText=orderShipmentText[language];
+    if(!informationOnly){
     await filter('ALL');
     assert.equal(await page.getByRole('columnheader',{name:rowActionsText[language],exact:true}).count(),1);
     assert.equal(await page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true}).isDisabled(),true);
-    const shippingText=orderShipmentText[language];
     const excludedShipping=page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:shippingText.title,exact:true});
     assert.equal(await excludedShipping.isDisabled(),true);
     assert.equal(await excludedShipping.textContent(),'📦');
@@ -146,6 +148,7 @@ try {
     assert.equal(await invoiceButton.textContent(),'🧾');await invoiceButton.hover();await page.getByRole('tooltip',{name:orderInvoiceNavigationText[language].view,exact:true}).waitFor();
     const activeShipping=page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:shippingText.title,exact:true});
     assert.equal(await activeShipping.isEnabled(),true);await activeShipping.hover();await page.getByRole('tooltip',{name:shippingText.title,exact:true}).waitFor();
+    }
     const tableTone=await orderStatus('RECEIVED').evaluate(el=>getComputedStyle(el.closest('.MuiChip-root')).backgroundColor);
     const information=page.getByRole('button',{name:new RegExp('^'+orderWorkflowInformation[language].title+' ·')});
     await information.focus();await page.keyboard.press('Enter');
@@ -159,6 +162,7 @@ try {
     const explanationTone=await explanation.locator('[data-order-workflow-explanation="RECEIVED"] .MuiChip-root').evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(explanationTone,tableTone);
 
     await page.keyboard.press('Escape');await explanation.waitFor({state:'hidden'});assert.equal(await information.evaluate(el=>document.activeElement===el),true);
+    if(informationOnly){assert.equal(await explanation.count(),0);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();console.log('PASS order information labels and focus return',language,width);continue;}
     async function changeTarget(kind, excluded = true) {
       const gear = settingsButton();
       assert.equal((await gear.textContent()).trim(), '', 'settings trigger displays only the gear');
@@ -238,7 +242,7 @@ try {
     await page.close();
   }
 
-  for (const [orgType, orgRole] of [['MANUFACTURER', 'OPERATOR'], ['SERVICE', 'ADMIN']]) {
+  for (const [orgType, orgRole] of (informationOnly?[]:[['MANUFACTURER', 'OPERATOR'], ['SERVICE', 'ADMIN']])) {
     const page = await browser.newPage();
     const { reads, writes } = await configurePage(page, 'en', orgType, orgRole);
     await page.goto(origin + '/' + filename);
@@ -253,7 +257,7 @@ try {
     assert.deepEqual(writes, []);
     await page.close();
   }
-  console.log('PASS order target settings and shipment/invoice menus: ko/en/vi desktop/mobile, scoped saves, refreshed order status and manufacturer admin access.');
+  if(!informationOnly)console.log('PASS order target settings and shipment/invoice menus: ko/en/vi desktop/mobile, scoped saves, refreshed order status and manufacturer admin access.');
 } finally {
   await browser?.close();
   server.kill();

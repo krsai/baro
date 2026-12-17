@@ -19,7 +19,7 @@ try{
  await page.getByRole('button',{name:'Customer · 검색',exact:true}).click();
  const lookup=page.locator('[data-lookup-dialog] > .MuiDialog-container > .MuiDialog-paper');await lookup.waitFor();
  assert.ok(Math.abs((await lookup.boundingBox()).height-520)<2);
- const help=lookup.getByRole('button',{name:/클릭·방향키/});await help.hover();await page.getByRole('tooltip').waitFor();
+ const help=lookup.locator('[data-information-button]');await help.click();const guide=page.locator('[data-information-dialog]').filter({has:page.getByRole('heading',{name:'검색·선택 안내',exact:true})});await guide.waitFor();await guide.locator('[data-information-summary]').waitFor();assert.equal(await guide.locator('[data-information-summary] p').evaluate(node=>getComputedStyle(node).fontSize),'14px');assert.equal(await page.evaluate(()=>window.selected),undefined);await page.setViewportSize({width:390,height:900});assert.equal(await guide.locator('.MuiDialogContent-root').evaluate(node=>node.scrollWidth<=node.clientWidth),true);await page.keyboard.press('Escape');await guide.waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-information-button'));await page.setViewportSize({width:1440,height:900});await help.click();await guide.waitFor();await guide.locator('[data-dialog-close]').click();await guide.waitFor({state:'hidden'});await lookup.waitFor();
  assert.equal(await lookup.getByText('클릭·방향키: 미리보기 · 선택 버튼/더블클릭/Enter: 선택',{exact:true}).count(),0);
  await lookup.getByRole('button',{name:'거래처 등록',exact:true}).click();
  const registration=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'거래처 등록',exact:true})});await registration.waitFor();
