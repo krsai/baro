@@ -37,7 +37,15 @@ export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,se
  if(linkStock&&variant?.managed)throw createHttpError(409,'STOCK_COLOR_EXISTING_ITEM');
  if(!variant){
   const id=randomUUID();
-  await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId","typeId","colorId",attributes,identity) VALUES(${id},${orgId},${master.id},${selected.baseId},${selected.ownerId},${selected.typeId},${selected.colorId},${JSON.stringify(attributes)}::jsonb,${identity})`;
+  // Deriving a unit preserves the registered owner; it is not a new owner selection.
+  await tx.$queryRaw`SELECT set_config('baro.variant_unit_source',${selected.id},true),set_config('baro.variant_actor',${String(actorId)},true)`;
+  try {
+   await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId","typeId","colorId",attributes,identity) VALUES(${id},${orgId},${master.id},${selected.baseId},${selected.ownerId},${selected.typeId},${selected.colorId},${JSON.stringify(attributes)}::jsonb,${identity})`;
+  } catch(error:any) {
+   if(error?.meta?.code==='P0001'&&String(error?.meta?.message).includes('INVALID_ITEM_OWNER'))throw createHttpError(409,'MATERIAL_UNIT_OWNER_UNAVAILABLE');
+   throw error;
+  }
+  await tx.$queryRaw`SELECT set_config('baro.variant_unit_source','',true)`;
   variant={...selected,id,masterId:master.id,attributes,managed:false,revision:1};
  }
  if(!linkStock)return {master,variant};

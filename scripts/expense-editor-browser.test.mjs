@@ -1,5 +1,7 @@
+import {expenseOwnerFailureText} from '../frontend/src/constants/expenseOwnerFailure.js';
+const ownerFailureOnly=process.argv.includes('--owner-failure-only');
 import {expenseBulkText} from '../frontend/src/constants/expenseBulk.js';
-const bulkOnly=process.argv.includes('--bulk-only');
+const bulkOnly=process.argv.includes('--bulk-only')||ownerFailureOnly;
 import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import {documentEvidenceText} from '../frontend/src/utils/documentEvidence.mjs';
 const evidenceOnly=process.argv.includes('--evidence-only');
@@ -93,7 +95,7 @@ try {
       await page.route('**/evidence-attachments/status?*',r=>r.fulfill({headers,json:{configured:true,maxBytes:5242880}}));
       await page.route('**/evidence-attachments?*',r=>r.fulfill({headers,json:{path:'/nas-evidence/12345678-1234-1234-1234-123456789012/payroll.pdf',reference:''}}));
       await page.route('**/personal-document-drafts?*',r=>r.fulfill({headers,json:{rows:[]}}));
-      await page.route('**/expense-requests/bulk?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});submitted=r.request().postDataJSON();attempts.push(submitted);if(attempts.length===1)return r.fulfill({headers,status:503,json:{error:'internal server error'}});return r.fulfill({headers,json:{documents:[{id:1},{id:2}]}});});
+      await page.route('**/expense-requests/bulk?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});submitted=r.request().postDataJSON();attempts.push(submitted);if(attempts.length===1)return r.fulfill({headers,status:ownerFailureOnly?409:503,json:{error:ownerFailureOnly?'EXPENSE_LINE:1:MATERIAL_UNIT_OWNER_UNAVAILABLE':'internal server error'}});return r.fulfill({headers,json:{documents:[{id:1},{id:2}]}});});
     }
     await page.goto(`http://127.0.0.1:${port}/expense-editor-acceptance.html${bulkOnly?'?bulk':''}`,{timeout:90000});
     if(bulkOnly){
@@ -112,6 +114,7 @@ try {
       for(const width of [390,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       await page.locator('button.MuiButton-contained').first().click({timeout:10000}).catch(async e=>{console.error((await page.locator('body').innerText()).slice(-4000));throw e;});
       for(let i=0;i<2;i++){const approval=page.getByRole('dialog').filter({has:page.locator('#expense-approval-title').filter({hasText:i===0?'Selected vendor':'Employee Two'})});await approval.locator('#expense-approval-title').waitFor();await approval.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();await approval.getByRole('button',{name:h.confirmSave,exact:true}).click();}
+      if(ownerFailureOnly){await page.getByText(expenseOwnerFailureText[lang],{exact:false}).waitFor();assert.equal(await rows.first().getByRole('textbox',{name:l.price,exact:false}).isDisabled(),false);assert.equal(await rows.first().getByRole('textbox',{name:l.price,exact:false}).inputValue(),'100');assert.equal(await rows.nth(1).getByRole('textbox',{name:l.price,exact:false}).inputValue(),'200');assert.equal(await page.getByRole('button',{name:l.retry,exact:true}).count(),0);assert.equal(attempts.length,1);assert.deepEqual(errors,[]);await page.close();continue;}
       await page.getByRole('button',{name:EXPENSE_REQUEST_TEXT[lang].retry,exact:true}).waitFor();await page.locator('button[data-page-primary]').first().click();await page.waitForFunction(()=>Boolean(document.documentElement.dataset.saved));assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);assert.equal(submitted.entries.length,2);assert.deepEqual(submitted.entries.map(row=>row.item.unitPrice),['100','200']);assert.equal(submitted.entries[1].payeeEmployeeId,31);assert.ok(submitted.entries.every(row=>row.item.transactionCodeId===7));assert.equal(submitted.items,undefined);assert.deepEqual(errors,[]);await page.close();continue;
     }
     if(mode==='SAVED'){

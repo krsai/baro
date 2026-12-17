@@ -1,3 +1,4 @@
+import {expenseOwnerFailureText} from '../../constants/expenseOwnerFailure';
 import {usePageDialogs} from '../../components/PageDialogProvider';
 import BulkExpenseApprovals from '../../components/BulkExpenseApprovals';
 import SearchableSelect from '../../components/SearchableSelect';
@@ -279,6 +280,7 @@ export default function TransactionRequestEntry() {
         if(String(code).startsWith('BULK_EXPENSE_')){setError(code==='BULK_EXPENSE_INVALID_SOURCE'?bulkText.source:bulkText.duplicate);return;}
         const line=String(code).match(/^EXPENSE_LINE:(\d+):(.+)$/);
         if(evidenceSplitError(code,languageCode)){setError(explainUserNotice(failure, evidenceSplitError(code,languageCode), languageCode));return;}
+        if((line?.[2]||code)==='MATERIAL_UNIT_OWNER_UNAVAILABLE'){setError(explainUserNotice(failure, expenseOwnerFailureText[languageCode]||expenseOwnerFailureText.en, languageCode));return;}
         if((line?.[2]||code)==='MATERIAL_ITEM_REQUIRED'){setError(explainUserNotice(failure, (materialItemText[languageCode]||materialItemText.en).required, languageCode));return;}
         if((line?.[2]||code)==='INVALID_MATERIAL_ITEM'){setError(explainUserNotice(failure, (materialItemText[languageCode]||materialItemText.en).changed, languageCode));return;}
         if((changeApprovalText[languageCode]||changeApprovalText.en)[code]){setError(explainUserNotice(failure, (changeApprovalText[languageCode]||changeApprovalText.en)[code], languageCode));return;}
