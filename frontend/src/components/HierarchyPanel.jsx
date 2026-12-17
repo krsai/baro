@@ -9,7 +9,7 @@ import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 // Shared category → detail layout. Selection and relationship identifiers stay
 // with the caller; this component owns spacing, hierarchy cues and boundaries.
 export default function HierarchyPanel({label,items,selectedId,onSelect,children,contentKey,onReorder,reorderDisabled=false}){
- const renderItems=provided=><List ref={provided?.innerRef} {...provided?.droppableProps} disablePadding sx={{position:'relative',pl:1.5,'&::before':{content:'""',position:'absolute',left:theme=>theme.spacing(.5),top:18,bottom:18,width:'1px',bgcolor:'#dce4ef'}}}>
+ const renderItems=provided=><List ref={provided?.innerRef} {...provided?.droppableProps} disablePadding sx={{position:'relative'}}>
   {items.map((item,index)=>{
    const selected=item.id===selectedId;
    const depth=Math.max(0,Number(item.depth)||0),center=theme=>`calc(50% - ${theme.spacing(.25)})`;
@@ -19,11 +19,11 @@ export default function HierarchyPanel({label,items,selectedId,onSelect,children
    };
    const hasChildren=(Number(items[index+1]?.depth)||0)>depth;
    const lineSx={position:'absolute',width:'1px',bgcolor:'#dce4ef',pointerEvents:'none'};
-   const renderRow=drag=><Box ref={drag?.innerRef} {...drag?.draggableProps} data-hierarchy-depth={depth} sx={{position:'relative',display:'flex',alignItems:'center',pl:depth*2}}>
-    {!onReorder&&Array.from({length:depth},(_,offset)=>offset+1).map(level=>(level===depth||hasFollowingSibling(level))&&<Box key={level} aria-hidden data-hierarchy-stem={level} sx={{...lineSx,left:theme=>theme.spacing(level*2-1),top:0,...(level===depth&&!hasFollowingSibling(level)?{height:center}:{bottom:0})}}/>)}
-    {!onReorder&&hasChildren&&<Box aria-hidden data-hierarchy-descend sx={{...lineSx,left:theme=>theme.spacing(depth*2+1),top:center,bottom:0}}/>}
+   const renderRow=drag=><Box ref={drag?.innerRef} {...drag?.draggableProps} data-hierarchy-depth={depth} sx={{position:'relative',display:'flex',alignItems:'center',pl:depth*4}}>
+    {!onReorder&&Array.from({length:depth},(_,offset)=>offset+1).map(level=>(level===depth||hasFollowingSibling(level))&&<Box key={level} aria-hidden data-hierarchy-stem={level} sx={{...lineSx,left:theme=>theme.spacing(level*4-1),top:0,...(level===depth&&!hasFollowingSibling(level)?{height:center}:{bottom:0})}}/>)}
+    {!onReorder&&hasChildren&&<Box aria-hidden data-hierarchy-descend sx={{...lineSx,left:theme=>theme.spacing(depth*4+3),top:'calc(100% - 4px)',bottom:0}}/>}
     {onReorder&&<Box {...drag?.dragHandleProps} aria-label={item.label} sx={{display:'flex',alignItems:'center',color:'text.disabled',touchAction:'none',px:.25}}><DragIndicator fontSize="small"/></Box>}
-    <ListItemButton disabled={reorderDisabled} selected={selected} aria-current={selected?'true':undefined} onClick={()=>onSelect(item.id)} sx={{position:'relative',flex:1,minWidth:0,borderRadius:1,mb:.5,minHeight:36,px:1.5,'&::before':{content:'""',position:'absolute',left:theme=>theme.spacing(-1),top:'50%',width:theme=>theme.spacing(1),height:'1px',bgcolor:'#dce4ef'},'&.Mui-selected':{bgcolor:'#eaf1ff',color:'primary.main',boxShadow:'inset 3px 0 0 #2f75ed'},'&.Mui-selected:hover':{bgcolor:'#e3edff'}}}>
+    <ListItemButton disabled={reorderDisabled} selected={selected} aria-current={selected?'true':undefined} onClick={()=>onSelect(item.id)} sx={{position:'relative',flex:1,minWidth:0,borderRadius:1,mb:.5,minHeight:36,px:1.5,'&::before':{display:depth?'block':'none',content:'""',position:'absolute',left:theme=>theme.spacing(-1),top:'50%',width:theme=>theme.spacing(1),height:'1px',bgcolor:'#dce4ef'},'&.Mui-selected':{bgcolor:'#eaf1ff',color:'primary.main',boxShadow:'inset 3px 0 0 #2f75ed'},'&.Mui-selected:hover':{bgcolor:'#e3edff'}}}>
      <Typography sx={{flex:1,fontWeight:selected?600:400}}>{item.label}</Typography>
      {item.count!=null&&<Typography align="right" variant="caption" color="text.secondary" sx={{ml:1}}>{formatNumericValue(item.count)}</Typography>}
      <ChevronRight sx={{fontSize:18,ml:.5,color:selected?'primary.main':'#98a5b8'}}/>
@@ -33,7 +33,7 @@ export default function HierarchyPanel({label,items,selectedId,onSelect,children
   })}{provided?.placeholder}
  </List>;
  return <Paper variant="outlined" data-testid="hierarchy-panel" sx={{overflow:'hidden'}}>
-  <ListDetailLayout viewportBound listWidth="240px" sx={{gap:0,alignItems:'stretch'}} listSx={{display:'flex',flexDirection:'column'}} list={<Box component="nav" aria-label={label} sx={{flex:1,p:2,bgcolor:'#f8fafc',borderRight:{xs:0,md:'1px solid #e5eaf2'},borderBottom:{xs:'1px solid #e5eaf2',md:0}}}>
+  <ListDetailLayout viewportBound listWidth="360px" sx={{gap:0,alignItems:'stretch'}} listSx={{display:'flex',flexDirection:'column'}} list={<Box component="nav" aria-label={label} sx={{flex:1,p:2,bgcolor:'#f8fafc',borderRight:{xs:0,md:'1px solid #e5eaf2'},borderBottom:{xs:'1px solid #e5eaf2',md:0}}}>
    <Typography variant="subtitle2" color="text.secondary" sx={{mb:1.5}}>{label}</Typography>
    {onReorder?<DragDropContext onDragEnd={({source,destination})=>{if(!reorderDisabled&&destination&&source.index!==destination.index)onReorder(source.index,destination.index);}}><Droppable droppableId="hierarchy-categories">{renderItems}</Droppable></DragDropContext>:renderItems()}
   </Box>} detail={<Box key={contentKey} sx={{p:{xs:2,md:2.5},minWidth:0}}>{children}</Box>}/>

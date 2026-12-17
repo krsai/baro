@@ -28,7 +28,7 @@ try{
   });
   const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=1,message+': '+a+' / '+b);
   near(geometry.parent.left,geometry.first.left,'child trunk starts at its parent');
-  near(geometry.parent.top,geometry.parentButton.top+geometry.parentButton.height/2,'parent connector uses the actual wrapped row height');
+  near(geometry.parent.top,geometry.parentButton.bottom,'parent connector starts below the category row');
   near(geometry.parent.bottom,geometry.firstRow.top,'parent and first child connect without a gap');
   near(geometry.first.bottom,geometry.nested.top,'ancestor line continues through nested children');
   near(geometry.nested.bottom,geometry.last.top,'ancestor line reaches the following sibling');
