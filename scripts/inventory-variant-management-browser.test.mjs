@@ -63,6 +63,7 @@ try{
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).locator('[data-testid="EditOutlinedIcon"]').count(),1);
   assert.equal(await used.locator('xpath=following-sibling::tr[1]').getAttribute('data-material-item-editor'),'true');
   assert.equal(await used.locator('xpath=following-sibling::tr[1]').locator('[data-material-item-form]').count(),1);await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
+  if(colorUnit){const boxes=await readOnlyDetail.locator('[data-material-attribute-fields] > *').evaluateAll(nodes=>nodes.slice(0,4).map(node=>{const box=node.getBoundingClientRect();return {top:box.top,left:box.left,right:box.right,width:box.width};}));assert.equal(boxes.length,4);if(width===1440)assert.ok(boxes.every(box=>Math.abs(box.top-boxes[0].top)<2),'all four material attributes share one desktop row');assert.ok(boxes.every(box=>box.width>=170),'attribute fields retain readable widths: '+JSON.stringify(boxes));}
   assert.equal(await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).isDisabled(),false);
   assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),false);assert.equal(writes.length,0);
   if(colorUnit){
