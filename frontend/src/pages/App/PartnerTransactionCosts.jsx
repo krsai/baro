@@ -1,3 +1,4 @@
+import FinancialDocumentStatusGuide from '../../components/FinancialDocumentStatusGuide';
 import InformationButton from '../../components/InformationButton';
 import {financialDocumentStatusInformation} from '../../constants/financialDocumentStatusInformation';
 import ResultViewport from '../../components/ResultViewport';
@@ -154,7 +155,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
   const uniqueText=values=>[...new Set(values.filter(Boolean))].join(', ')||'\u2014';
   const codeSummary=items=>accountingSummary(items.map(item=>item.transactionCode?.code),languageCode);
   const descriptionSummary=items=>accountingSummary(items.map(item=>expenseLineListDescription(item,languageCode)),languageCode);
-  return <AppPageContainer title={labels.costs} context={<InformationButton content={financialDocumentStatusInformation} languageCode={languageCode}/>} titleActions={<div className="cc-actions">
+  return <AppPageContainer title={labels.costs} context={<InformationButton content={financialDocumentStatusInformation} languageCode={languageCode} renderContent={text=><FinancialDocumentStatusGuide text={text} languageCode={languageCode}/>}/>} titleActions={<div className="cc-actions">
       <Button variant="contained" disableElevation className="cc-primary" disabled={canDraft!==true || loading || Boolean(errors.items) || !onNewRequest} onClick={onNewRequest}>{labels.addCost}</Button>
     </div>}><div className="compact-costs cc-live">
     {canDraft===false&&<Alert severity="info">{(expenseDeletionText[languageCode]||expenseDeletionText.en).notAllowed}</Alert>}

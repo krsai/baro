@@ -39,6 +39,7 @@ function harness(search = '', params = {}) {
   vm.runInNewContext(ts.transpileModule(messages, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: messageExports });
   const dependencies = {
     '../../../components/AppDialog': {default:'Dialog'},
+    '../../../components/FinancialDocumentStatusGuide': {default:'FinancialDocumentStatusGuide'},
     '../../../components/InformationButton': {default:'InformationButton'},
     '../../../constants/financialDocumentStatusInformation': {financialDocumentStatusInformation},
     '../../../components/AppNotice': {default:'Alert'},

@@ -1,3 +1,4 @@
+import FinancialDocumentStatusGuide from '../../../components/FinancialDocumentStatusGuide';
 import InformationButton from '../../../components/InformationButton';
 import {financialDocumentStatusInformation} from '../../../constants/financialDocumentStatusInformation';
 import React, { useEffect, useState } from 'react';
@@ -40,7 +41,7 @@ function InvoiceMenuWorkspace({ activeOrgId, view = 'list' }) {
       <Button variant="contained" disabled={!activeOrgId} onClick={() => navigateToPath('/invoices/new')}>{t.newInvoice}</Button>
     </Stack>
   );
-  return <AppPageContainer title={t.title} context={<InformationButton content={financialDocumentStatusInformation} languageCode={languageCode}/>} titleActions={actions}>
+  return <AppPageContainer title={t.title} context={<InformationButton content={financialDocumentStatusInformation} languageCode={languageCode} renderContent={text=><FinancialDocumentStatusGuide text={text} languageCode={languageCode}/>}/>} titleActions={actions}>
     <InvoiceList key={sourceOrderId||'all'} orgId={activeOrgId} languageCode={languageCode} sourceOrderId={sourceOrderId}/>
   </AppPageContainer>;
 }
