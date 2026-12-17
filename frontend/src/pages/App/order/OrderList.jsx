@@ -3120,7 +3120,7 @@ const OrderList = () => {
       >
         <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden' }}>
           <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
-            <Table data-table-kind="records" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: 980 }}>
+            <Table data-table-kind="records" data-table-layout="fixed" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: 980 }}>
               <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                 <TableRow>
                   <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.progress }}>

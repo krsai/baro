@@ -139,13 +139,22 @@ try {
     const shippingText=orderShipmentText[language];
     if(!informationOnly){
     await filter('ALL');
+    const table=page.getByRole('table').first();
+    assert.ok(await table.locator('thead').evaluate(head=>head.getBoundingClientRect().height<head.closest('.MuiTableContainer-root').clientHeight),'the sticky header must leave room for actionable rows on mobile');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'wide order columns scroll inside the table');
     assert.equal(await page.getByRole('columnheader',{name:rowActionsText[language],exact:true}).count(),1);
-    assert.equal(await page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true}).isDisabled(),true);
+    const createInvoice=page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:orderInvoiceNavigationText[language].create,exact:true});
+    assert.equal(await createInvoice.isEnabled(),true,'an unbilled order owned by this company permits invoice creation');
+    assert.ok((await createInvoice.textContent()).includes('+'));
     const excludedShipping=page.getByRole('row',{name:/EMPTY-ORDER/}).getByRole('button',{name:shippingText.title,exact:true});
     assert.equal(await excludedShipping.isDisabled(),true);
     assert.equal(await excludedShipping.textContent(),'📦');
     const invoiceButton=page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:orderInvoiceNavigationText[language].view,exact:true});
-    assert.equal(await invoiceButton.textContent(),'🧾');await invoiceButton.hover();await page.getByRole('tooltip',{name:orderInvoiceNavigationText[language].view,exact:true}).waitFor();
+    assert.equal(await invoiceButton.textContent(),'🧾');await invoiceButton.hover().catch(async error=>{
+      console.error('Order invoice pointer diagnostic',language,width,await invoiceButton.evaluate(el=>{
+        const rect=el.getBoundingClientRect();return {button:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},hit:document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.outerHTML,ancestors:Array.from((function*(node){while(node){yield node;node=node.parentElement;}})(el)).map(node=>({tag:node.tagName,class:node.className,scrollTop:node.scrollTop,scrollLeft:node.scrollLeft,clientHeight:node.clientHeight,scrollHeight:node.scrollHeight,rect:{x:node.getBoundingClientRect().x,y:node.getBoundingClientRect().y,height:node.getBoundingClientRect().height}}))};
+      }));throw error;
+    });await page.getByRole('tooltip',{name:orderInvoiceNavigationText[language].view,exact:true}).waitFor();
     const activeShipping=page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:shippingText.title,exact:true});
     assert.equal(await activeShipping.isEnabled(),true);await activeShipping.hover();await page.getByRole('tooltip',{name:shippingText.title,exact:true}).waitFor();
     }
