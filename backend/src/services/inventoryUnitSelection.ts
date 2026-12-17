@@ -7,14 +7,14 @@ import {prepareCompositeSpecs,isBundleUnit,unitMeasure,physicalUnitMeasure} from
 
 // A definition can be stocked in several units. Each unit retains its own
 // immutable master and balance. Representative-unit totals are a read projection.
-export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,selected:any,unitId:any,input:any={}){
+export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,selected:any,unitId:any,input:any={},linkStock=true){
  const source=await tx.materialItem.findFirst({where:{id:selected.masterId,orgId}});
  if(unitId===undefined)unitId=source?.unitId;
  if(!source||!Number.isSafeInteger(unitId))throw createHttpError(400,'INVALID_EXPENSE_UNIT');
  const option=(await systemMaterialOptions(tx,orgId,selected.baseId)).find((row:any)=>row.unitId===unitId);
  if(!option)throw createHttpError(400,'INVALID_EXPENSE_UNIT');
  const master=String(option.id).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,option.id,true,actorId):option;
- if(input.winding!==undefined&&!isWindingUnit(master.data.unit))throw createHttpError(400,'INVALID_WINDING_SPEC');
+ if(input.winding!=null&&!isWindingUnit(master.data.unit))throw createHttpError(400,'INVALID_WINDING_SPEC');
  const provided=await prepareCompositeSpecs(tx,input);
  const sameUnit=unitId===source.unitId;
  const specs={winding:input.winding===undefined?(sameUnit?selected.attributes.winding:null):provided.winding,bundle:input.bundle===undefined?(sameUnit?selected.attributes.bundle:null):provided.bundle};
@@ -34,12 +34,13 @@ export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,se
  const identity=inventoryVariantIdentity(selected.ownerId,selected.colorId,selected.typeId,selected.attributes.dimensions,winding,bundle);
  let [variant]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${master.id} AND identity=${identity} FOR UPDATE`;
  if(variant?.id===selected.id)return {master,variant:selected};
- if(variant?.managed)throw createHttpError(409,'STOCK_COLOR_EXISTING_ITEM');
+ if(linkStock&&variant?.managed)throw createHttpError(409,'STOCK_COLOR_EXISTING_ITEM');
  if(!variant){
   const id=randomUUID();
   await tx.$executeRaw`INSERT INTO "InventoryVariant"(id,"orgId","masterId","baseId","ownerId","typeId","colorId",attributes,identity) VALUES(${id},${orgId},${master.id},${selected.baseId},${selected.ownerId},${selected.typeId},${selected.colorId},${JSON.stringify(attributes)}::jsonb,${identity})`;
   variant={...selected,id,masterId:master.id,attributes,managed:false,revision:1};
  }
+ if(!linkStock)return {master,variant};
  const [link]=await tx.$queryRaw`SELECT "definitionId" FROM "InventoryStockItem" WHERE "orgId"=${orgId} AND "variantId"=${variant.id}`;
  if(link&&link.definitionId!==selected.id)throw createHttpError(409,'STOCK_COLOR_EXISTING_ITEM');
  if(!link)await tx.$executeRaw`INSERT INTO "InventoryStockItem"("orgId","variantId","definitionId") VALUES(${orgId},${variant.id},${selected.id})`;

@@ -1,3 +1,4 @@
+import {validMaterialDocumentMeasure} from './materialDocumentMeasure.mjs';
 import { parseDecimalUnits, formatDecimalUnits } from './invoiceBilling.mjs';
 
 export const newExpenseLine = () => ({ key: crypto.randomUUID(), transactionCodeId: '',
@@ -48,7 +49,7 @@ export function expenseDocumentTotals(lines, currency) {
 }
 export function validExpenseLine(line, code, currency) {
   code = expenseCodeForLine(line,code);
-  if (!code || !expenseLineAmounts(line, currency)) return false;
+  if (!code || !expenseLineAmounts(line, currency)||!validMaterialDocumentMeasure(line)) return false;
   if(line.materialSelectionRequired&&!line.materialItemSnapshot?.variantId)return false;
   if(code.base?.materialSettings?.enabled&&!line.materialItemId&&(!line.itemId||line.materialItemWasRequired))return false;
   if(['customer','type','owner'].some(key=>code.base?.attributeInputs?.[key]==='REQUIRED'&&!line[key==='owner'?'itemOwnerOrgId':key==='customer'?'itemCustomerId':'itemTypeId']))return false;
@@ -61,7 +62,7 @@ export function validExpenseLine(line, code, currency) {
   return ['order','style','process'].every(key => inputMode(code,key) !== 'REQUIRED' || Boolean(key==='process' ? line.styleProcessId || line.styleProcessIds?.length : line[{order:'workOrderId',style:'styleId'}[key]])) &&
     (code.base?.requiredFields || []).filter(key=>!['reference','evidenceFile'].includes(key)).every(key => line.details[key]?.trim());
 }
-export const expenseLinePayload = line => ({ ...(line.itemId ? {itemId:line.itemId} : {}), ...(line.sourceRecordId ? {sourceRecordId:line.sourceRecordId} : {}), transactionCodeId: line.transactionCodeId,materialItemId:line.materialItemId||null, materialVariantId:line.materialItemSnapshot?.variantId??null,materialVariantRevision:line.materialItemSnapshot?.variantRevision??null,currency: line.currency, paymentSchedule:line.paymentSchedule||[],
+export const expenseLinePayload = line => ({ ...(line.itemId ? {itemId:line.itemId} : {}), ...(line.sourceRecordId ? {sourceRecordId:line.sourceRecordId} : {}), ...(line.materialMeasure===undefined?{}:{materialMeasure:line.materialMeasure}),transactionCodeId: line.transactionCodeId,materialItemId:line.materialItemId||null, materialVariantId:line.materialItemSnapshot?.variantId??null,materialVariantRevision:line.materialItemSnapshot?.variantRevision??null,currency: line.currency, paymentSchedule:line.paymentSchedule||[],
   itemOwnerOrgId:line.itemOwnerOrgId||null,itemCustomerId:line.itemCustomerId||null,itemTypeId:line.itemTypeId||null,unitId:line.unitId||null,linkedOrderIds:line.linkedOrderIds??(line.workOrderId?[line.workOrderId]:[]),linkedStyles:line.linkedStyles??(line.styleId?[{workOrderId:line.workOrderId,styleId:line.styleId}]:[]),quantity: line.quantity, unitPrice: line.unitPrice, vatRate: line.vatRate,
   workOrderId: line.workOrderId || null, styleId: line.styleId || null, styleProcessId: line.styleProcessId || null,
   ...(line.styleProcessIds===undefined?{}:{styleProcessIds:line.styleProcessIds}),

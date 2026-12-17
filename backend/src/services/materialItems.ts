@@ -1,5 +1,6 @@
+import {inventoryUnitVariant} from './inventoryUnitSelection';
 import {materialUnits} from './materialUnits';
-import {assertMaterialReportingUnit} from './materialConversion';
+import {assertMaterialReportingUnit,physicalUnitMeasure} from './materialConversion';
 import {isWindingUnit,windingSpec} from './materialWinding';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -40,6 +41,25 @@ export async function prepareMaterialSelection(tx:any,orgId:number,code:any,body
   return {materialItemId:row.id,materialItemSnapshot:{...materialSnapshot(row),variantId:variant.id,variantRevision:variant.revision,itemOwnerOrgId:a.owner.id,itemOwnerSnapshot:a.owner,itemTypeId:a.type?.id??null,itemAttributeSnapshot:{type:a.type??null},color:a.color??null,details:a.dimensions??{},...(a.winding?{winding:a.winding}:{}),...(a.bundle?{bundle:a.bundle}:{})}};
  }
  return {materialItemId:row.id,materialItemSnapshot:materialSnapshot(row)};
+}
+// Resolve a document's explicit purchase unit without changing its selected definition.
+export async function prepareMaterialInputSelection(tx:any,orgId:number,code:any,body:any,previous?:any,actorId?:number){
+ const selection:any=await prepareMaterialSelection(tx,orgId,code,body,previous,actorId),snapshot=selection.materialItemSnapshot;
+ if(!snapshot||body.materialMeasure===undefined&&(body.unitId==null||body.unitId===snapshot.unitId))return selection;
+ if(!Number.isSafeInteger(actorId)||!await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}}))throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
+ if(body.materialMeasure!==undefined&&(!body.materialMeasure||typeof body.materialMeasure!=='object'||Array.isArray(body.materialMeasure)||Object.keys(body.materialMeasure).some(key=>!['bundle','winding'].includes(key))))fail('INVALID_BUNDLE_SPEC');
+ if(body.materialMeasure?.bundle||body.materialMeasure?.winding){
+  const base=await tx.transactionCodeBase.findUnique({where:{id:code.baseId}});
+  const target=base.materialSettings?.representativeUnitId?await tx.expenseUnit.findUnique({where:{id:base.materialSettings.representativeUnitId}}):null;
+  const inputUnit=await tx.expenseUnit.findUnique({where:{id:body.unitId??snapshot.unitId}});
+  if(target&&physicalUnitMeasure(inputUnit)?.dimension===physicalUnitMeasure(target)?.dimension)fail('MATERIAL_UNIT_INCOMPATIBLE');
+ }
+ const [source]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${snapshot.variantId} AND "orgId"=${orgId} AND "masterId"=${selection.materialItemId} FOR SHARE`;
+ if(!source||source.revision!==snapshot.variantRevision)throw createHttpError(409,'ACCOUNTING_INDUSTRY_CHANGED');
+ await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actorId)},true)`;
+ const {master,variant}=await inventoryUnitVariant(tx,orgId,actorId!,source,body.unitId??snapshot.unitId,body.materialMeasure??{},false);
+ const a=variant.attributes;
+ return {materialItemId:master.id,materialItemSnapshot:{...materialSnapshot(master),variantId:variant.id,variantRevision:variant.revision,itemOwnerOrgId:a.owner.id,itemOwnerSnapshot:a.owner,itemTypeId:a.type?.id??null,itemAttributeSnapshot:{type:a.type??null},color:a.color??null,details:a.dimensions??{},...(a.winding?{winding:a.winding}:{}),...(a.bundle?{bundle:a.bundle}:{})}};
 }
 export async function prepareLedgerMaterial(tx:any,orgId:number,body:any,previous?:any){
  if((body.evidenceType||'FILE')!=='FILE'||body.counterparty?.kind==='ACCOUNT'){

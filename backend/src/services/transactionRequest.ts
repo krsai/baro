@@ -1,5 +1,5 @@
 import {preserveLegacyLineEvidence} from './documentEvidence';
-import {prepareMaterialSelection} from './materialItems';
+import {prepareMaterialInputSelection} from './materialItems';
 import {prepareCodeItemAttributes} from './codeItemAttributes';
 import {expensePayeeIds,requireEmployeePayee,expensePartnerScope} from './expensePayee';
 import { normalizeExpenseProcessIds, storedExpenseProcessIds, validateExpenseProcessLinks } from './expenseProcessLinks';
@@ -72,6 +72,8 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
   const previous = edit ? null : await tx.partnerTransactionCost.findUnique({ where: { orgId_clientKey: { orgId, clientKey: body.clientKey } }, include: REQUEST_INCLUDE });
   const metadata=await prepareExpenseMetadata(tx,orgId,body,edit?.cost||previous||(edit?.record?{workOrderId:edit.record.assignmentPlan?.workOrderId,styleId:edit.record.styleId}:null));
   if (previous) {
+    const retryCode=body.materialMeasure!==undefined||previous.materialItemId&&body.unitId!=null&&body.unitId!==previous.unitId?await tx.transactionCode.findFirst({where:{id:transactionCodeId,ownerOrgId:orgId},include:{base:true}}):null;
+    const retryMaterial=retryCode?await prepareMaterialInputSelection(tx,orgId,retryCode,{...body,materialVariantRequired:true},undefined,actorId):null;
     if(previous.materialItemId){
       for(const key of ['length','width','height']){delete details[key];if(previous.materialItemSnapshot?.details?.[key])details[key]=previous.materialItemSnapshot.details[key];}
       metadata.unitId=previous.unitId;
@@ -82,8 +84,8 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
       const oldLinks=previous.referenceLinks||[];
       if(keys(metadata.orderIds,metadata.styles)!==keys(oldLinks.filter((row:any)=>!row.styleId).map((row:any)=>row.workOrderId),oldLinks.filter((row:any)=>row.styleId)))throw createHttpError(409,'TRANSACTION_RETRY_MISMATCH');
     }
-    if((body.materialItemId||null)!==(previous.materialItemId??null))throw createHttpError(409,'TRANSACTION_RETRY_MISMATCH');
-    if((body.materialVariantId??null)!==(previous.materialItemSnapshot?.variantId??null))throw createHttpError(409,'TRANSACTION_RETRY_MISMATCH');
+    if((retryMaterial?.materialItemId??body.materialItemId??null)!==(previous.materialItemId??null))throw createHttpError(409,'TRANSACTION_RETRY_MISMATCH');
+    if((retryMaterial?.materialItemSnapshot?.variantId??body.materialVariantId??null)!==(previous.materialItemSnapshot?.variantId??null))throw createHttpError(409,'TRANSACTION_RETRY_MISMATCH');
     for(const field of ['itemCustomerId','itemTypeId','itemOwnerOrgId'])if(body[field]!==undefined&&(body[field]||null)!==(previous[field]??null))throw createHttpError(409,'TRANSACTION_RETRY_MISMATCH');
     if(useSystemMaster)description=previous.description;
     const amounts = calculateRequestAmounts(body.unitPrice, body.quantity, body.currency, body.vatRate ?? previous.vatRate.toString());
@@ -96,7 +98,7 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
   const rawCode = useSystemMaster ? resolveAccountingCode(localCode) : localCode;
   const code = await resolveExpenseCodeLink(tx,orgId,rawCode,edit,orgType);
   if (!code || !code.taxTreatmentId || !code.baseId) return invalid('INVALID_TRANSACTION_CODE');
-  const material=await prepareMaterialSelection(tx,orgId,code,{...body,materialVariantRequired:true},edit?.cost,actorId);
+  const material=await prepareMaterialInputSelection(tx,orgId,code,{...body,materialVariantRequired:true},edit?.cost,actorId);
   const materialData=material.materialItemSnapshot;
   if(materialData){for(const key of ['length','width','height']){delete details[key];if(materialData.details?.[key])details[key]=materialData.details[key];}}
   const itemAttributes=materialData?{itemOwnerOrgId:materialData.itemOwnerOrgId??null,itemOwnerSnapshot:materialData.itemOwnerSnapshot??null,itemCustomerId:materialData.itemCustomerId??null,itemTypeId:materialData.itemTypeId??null,itemAttributeSnapshot:materialData.itemAttributeSnapshot??null}:await prepareCodeItemAttributes(tx,orgId,body,code,edit?.cost);

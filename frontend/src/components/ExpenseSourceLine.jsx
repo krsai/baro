@@ -1,4 +1,4 @@
-import {materialItemName,materialItemSpec,materialItemText} from '../constants/materialItems';
+import {materialItemName,materialItemSpec,materialItemText,materialUnitLabel} from '../constants/materialItems';
 import React,{useState} from 'react';
 import {Box,Button,DialogTitle,DialogContent,DialogActions,TableCell,TableRow,Typography,Stack} from '@mui/material';
 import AppDialog from './AppDialog';
@@ -18,7 +18,7 @@ export default function ExpenseSourceLine({line,index,labels,languageCode,review
  const [open,setOpen]=useState(false),t=accountingCompactText[languageCode]||accountingCompactText.en,p=expensePaymentText[languageCode]||expensePaymentText.en,c=TRANSACTION_TEXT[languageCode]||TRANSACTION_TEXT.en;
  const mt=materialItemText[languageCode]||materialItemText.en;
  const currency=line.currency,money=value=>value==null?'—':formatCurrency(value,{currencyCode:currency,languageCode});
- const cells=[[labels.code,line.transactionCode?.code],[labels.description,line.description||expenseLineDescription(line,languageCode)],[labels.currency,currency],[labels.quantity,line.quantity],[labels.unit,line.details?.quantityUnit||(line.unit?serviceName(line.unit,languageCode):null)],[labels.price,line.unitPrice],[labels.vat,line.vatRate]];
+ const cells=[[labels.code,line.transactionCode?.code],[labels.description,line.description||expenseLineDescription(line,languageCode)],[labels.currency,currency],[labels.quantity,line.quantity],[labels.unit,line.materialItemSnapshot?.bundle?materialUnitLabel(line.materialItemSnapshot.unit,line.materialItemSnapshot,languageCode):line.details?.quantityUnit||(line.unit?serviceName(line.unit,languageCode):null)],[labels.price,line.unitPrice],[labels.vat,line.vatRate]];
  const refs=[line.workOrder?.orderNumber,...(line.referenceLinks||[]).map(row=>row.workOrder?.orderNumber),line.style?.name,...(line.referenceLinks||[]).map(row=>row.style?.name),line.styleProcess?.processName,...(line.processLinks||[]).map(row=>row.styleProcess?.processName)].filter(Boolean);
  return <><TableRow data-testid="expense-line" data-expense-source-line={line.id||line.itemId||index} data-review-highlight={review||undefined} sx={review?reviewRowStyles:undefined}>
   <TableCell>{index+1}</TableCell>{cells.map(([label,value],i)=>{const numeric=[3,5,6].includes(i);return <TableCell key={i} align={numeric?'right':undefined}><ReadOnlyField numeric={numeric} hideLabel multiline={i===1} label={label} value={value==null?'':String(value)}/></TableCell>;})}

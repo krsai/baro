@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:material-document-units": "npm --prefix backend run build && node --test scripts/material-document-units.test.mjs scripts/expense-material-payment.test.mjs scripts/material-package-reporting.test.mjs scripts/inventory-unit-selection.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/material-document-units-browser.test.mjs",
     "test:material-shared-types": "npm --prefix backend run build && node --test scripts/material-shared-types.test.mjs && node scripts/material-package-reporting-browser.test.mjs",
     "test:material-metric-reporting": "node --test scripts/material-metric-reporting.test.mjs scripts/railway-schema-preflight.test.mjs",
     "test:material-package-reporting": "npm --prefix backend run build && node --test scripts/material-package-reporting.test.mjs scripts/material-representative-units.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/material-master-settings-browser.test.mjs && node scripts/material-package-reporting-browser.test.mjs",
