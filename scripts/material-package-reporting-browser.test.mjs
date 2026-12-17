@@ -41,10 +41,16 @@ try{
    if(unitId===20){await type.fill('7');const option=page.getByRole('option',{name:'7mm',exact:true});if(theme==='touch')await option.tap();else await option.click();}else await type.fill('8mm');
    const unit=page.getByRole('textbox',{name:t.unit,exact:true});await unit.fill(name);await unit.press('Enter');
    const amount=unitId===4||unitId===6?page.locator('[data-material-measure-fields] input').first():page.getByRole('combobox',{name:new RegExp(c.bundleQuantity,'i')});await amount.fill(quantity).catch(async e=>{console.error(JSON.stringify({errors,body:await page.locator('body').innerText()}));throw e;});
+   if(unitId===4||unitId===6){
+    const direction=page.locator('[data-material-measure-fields] .MuiToggleButton-root');
+    await direction.nth(1).click();
+    assert.equal(await direction.nth(1).getAttribute('aria-pressed'),'true');
+    assert.equal(await amount.inputValue(),quantity,'changing direction preserves the entered number');
+   }
    const contentUnit=page.getByRole('textbox',{name:new RegExp(c.bundleUnit,'i')});assert.equal(await contentUnit.inputValue(),unitId===6?'Kilogram':'Meter');
    const save=page.getByRole('button',{name:t.save,exact:true});await save.waitFor();assert.equal(await save.isEnabled(),true);
    if(theme==='touch')await save.tap();else if(theme==='compact')await save.press('Enter');else await save.click();
-   await page.getByText('Saved',{exact:true}).waitFor().catch(async e=>{console.error(JSON.stringify({errors,writes,body:await page.locator('body').innerText()}));throw e;});const body=writes.at(-1);assert.equal(body.masterId,`system:52:${unitId}:9`);assert.equal(body.bundle.quantity,quantity);assert.equal(body.bundle.unitId,unitId===6?4:2);assert.equal(body.winding,undefined);assert.equal(body.typeText,unitId===20?'7mm':'8mm');assert.equal(body.typeId,null,'shared suggestions never supply another company type ID');
+   await page.getByText('Saved',{exact:true}).waitFor().catch(async e=>{console.error(JSON.stringify({errors,writes,body:await page.locator('body').innerText()}));throw e;});const body=writes.at(-1);assert.equal(body.masterId,`system:52:${unitId}:9`);assert.equal(body.bundle.quantity,quantity);assert.equal(body.bundle.unitId,unitId===6?4:2);assert.equal(body.bundle.direction,unitId===4||unitId===6?'INVERSE':undefined);assert.equal(body.winding,undefined);assert.equal(body.typeText,unitId===20?'7mm':'8mm');assert.equal(body.typeId,null,'shared suggestions never supply another company type ID');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   }
   assert.deepEqual(errors,[]);await page.close();console.log('PASS common package registration',lang,theme);

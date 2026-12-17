@@ -11,8 +11,8 @@ export function windingSpec(value:any,required=false){
 export function inventoryVariantIdentity(ownerId:number,colorId:any,typeId:any,dimensions:any,winding?:any,bundle?:any){
  const values:any[]=[ownerId,colorId??null,typeId??null,dimensions||{}];
  if(winding)values.push({lengthMeters:winding.lengthMeters});
- if(bundle)values.push({bundle:{quantity:bundle.quantity,unitId:bundle.unitId}});
+ if(bundle)values.push({bundle:{quantity:bundle.quantity,unitId:bundle.unitId,...(bundle.direction?{direction:bundle.direction}:{})}});
  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
 
-export const windingUnitLabel=(unit:any,attributes:any,fallback='')=>attributes?.bundle?`${unit.code}(${attributes.bundle.quantity}${attributes.bundle.unit?.code||''})`:isWindingUnit(unit)&&attributes?.winding?.lengthMeters?`${unit.code}(${new Prisma.Decimal(attributes.winding.length??attributes.winding.lengthMeters).toString()}${attributes.winding.unit?.code||'m'})`:fallback;
+export const windingUnitLabel=(unit:any,attributes:any,fallback='')=>attributes?.bundle?(attributes.bundle.direction==='INVERSE'?`${unit.code}(1 ${attributes.bundle.unit?.code||''} ≈ ${attributes.bundle.quantity} ${unit.code})`:`${unit.code}(${attributes.bundle.quantity}${attributes.bundle.unit?.code||''})`):isWindingUnit(unit)&&attributes?.winding?.lengthMeters?`${unit.code}(${new Prisma.Decimal(attributes.winding.length??attributes.winding.lengthMeters).toString()}${attributes.winding.unit?.code||'m'})`:fallback;

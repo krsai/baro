@@ -8,7 +8,7 @@ export const materialUnitDimension=unit=>Object.keys(physicalCodes).find(key=>ph
 export const isBundleUnit=unit=>!materialUnitDimension(unit)&&(unit?.categories?.some(category=>['PACKAGING','WINDING','BUNDLE'].includes(category))||['CONE','BUNDLE'].includes(String(unit?.code||'').toUpperCase()));
 export const usesLegacyWinding=(unit,winding,bundle)=>Boolean(isBundleUnit(unit)&&winding&&!bundle);
 export const validCompositeNumber=value=>typeof value==='string'&&/^\d{1,12}(\.\d{1,4})?$/.test(value)&&Number(value)>0;
-export const validBundle=bundle=>Boolean(bundle?.unitId&&validCompositeNumber(bundle.quantity)&&(!bundle.unit||materialUnitDimension(bundle.unit)!=='count'||/^\d+$/.test(bundle.quantity)));
+export const validBundle=bundle=>Boolean(bundle?.unitId&&validCompositeNumber(bundle.quantity)&&(!bundle.unit||materialUnitDimension(bundle.unit)!=='count'||bundle.direction==='INVERSE'||/^\d+$/.test(bundle.quantity)));
 export const validWinding=winding=>Boolean(winding?.unitId?validCompositeNumber(winding.length):validCompositeNumber(winding?.lengthMeters));
 export const materialMeasurePresetValues=(presets,unit)=>[...new Set(presets.flatMap(preset=>{
  if(!unit)return [];
@@ -18,7 +18,7 @@ export const materialMeasurePresetValues=(presets,unit)=>[...new Set(presets.fla
 }).filter(validCompositeNumber))];
 export const bundleSpecLabel=(attributes,language='en')=>{
  const b=attributes?.bundle;
- return b?`${b.quantity}${b.unit?.[language==='ko'?'nameKo':language==='vi'?'nameVi':'nameEn']||b.unit?.code||''}`:'';
+ return b?`${b.quantity}${b.direction==='INVERSE'?' / ':''}${b.unit?.[language==='ko'?'nameKo':language==='vi'?'nameVi':'nameEn']||b.unit?.code||''}`:'';
 };
 export const materialConversionError=(error,language,fallback)=>{const t=materialConversionText[language]||materialConversionText.en;return ['INVALID_WINDING_SPEC','WINDING_SPEC_REQUIRED'].includes(error?.message)?t.invalidWinding:['INVALID_BUNDLE_SPEC','BUNDLE_SPEC_REQUIRED'].includes(error?.message)?t.invalidBundle:error?.message==='MATERIAL_REPRESENTATIVE_UNIT_REQUIRED'?t.representativeRequired:error?.message==='MATERIAL_UNIT_INCOMPATIBLE'?t.incompatible:fallback;};
 

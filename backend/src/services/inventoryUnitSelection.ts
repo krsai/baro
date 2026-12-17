@@ -19,7 +19,7 @@ export async function inventoryUnitVariant(tx:any,orgId:number,actorId:number,se
  const sameUnit=unitId===source.unitId;
  const specs={winding:input.winding===undefined?(sameUnit?selected.attributes.winding:null):provided.winding,bundle:input.bundle===undefined?(sameUnit?selected.attributes.bundle:null):provided.bundle};
  // A catalogue reclassification must not rewrite an already stored package snapshot.
- if(sameUnit&&specs.bundle&&selected.attributes.bundle&&specs.bundle.quantity===selected.attributes.bundle.quantity&&specs.bundle.unitId===selected.attributes.bundle.unitId)specs.bundle=selected.attributes.bundle;
+ if(sameUnit&&specs.bundle&&selected.attributes.bundle&&specs.bundle.quantity===selected.attributes.bundle.quantity&&specs.bundle.unitId===selected.attributes.bundle.unitId&&specs.bundle.direction===selected.attributes.bundle.direction)specs.bundle=selected.attributes.bundle;
  const bundle=specs.bundle,winding=windingSpec(specs.winding,isWindingUnit(master.data.unit)&&!bundle);
  if(isBundleUnit(master.data.unit)&&!bundle&&!winding)throw createHttpError(400,'BUNDLE_SPEC_REQUIRED');
  const {winding:oldWinding,bundle:oldBundle,...plain}=selected.attributes;

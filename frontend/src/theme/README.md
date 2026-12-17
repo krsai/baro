@@ -1,5 +1,7 @@
 # 공통 UI 사용 기준
 
+- 서로 다른 측정 종류의 자재 환산은 입력 단위당 집계량 또는 집계 단위당 입력량을 선택한다. 역방향은 `bundle.direction=INVERSE`와 실제 입력값을 보존하고 집계에서 나눗셈으로 계산한다. 방향 전환으로 입력값을 지우거나 기존 원문을 재작성하지 않는다. `20261217020000_material_conversion_direction`을 실행기·preflight·시작 검사에 등록한다.
+
 - 자재 품목 타입은 같은 SYSTEM 기본 코드 안에서 모든 회사의 타입 이름을 공통 자동완성 후보로 제공한다. `sharedMaterialTypeSuggestions`는 명칭만 공유하며 다른 회사의 타입 ID·직원·소유자·품목·재고·거래 정보는 반환하지 않는다. 조회와 미리보기로 현재 회사의 타입을 생성하지 않으며 명시 저장·기존 결재 확정에서 현재 회사의 타입 FK를 재사용/생성한다. 일반 회계 타입 후보의 회사 범위는 유지한다. 회귀는 `test:material-shared-types`다.
 
 - 자재 재고 집계의 길이는 m, 중량은 kg을 기준으로 한다. 구매·입출고의 원래 단위·수량·규격과 금융/결재 snapshot은 유지하고 조회 집계에서 환산한다. `20261216100000_material_metric_reporting`은 기존 집계 설정만 한 번 정정하고 전후 revision·감사를 남긴다. 회귀는 `test:material-metric-reporting`이다.

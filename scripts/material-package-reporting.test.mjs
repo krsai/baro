@@ -19,6 +19,11 @@ test('package content uses compatible measurement units; legacy count snapshots 
  assert.equal(winding.windingUnitLabel(cone,{bundle:{quantity:'100',unit:m}},'Cone'),'cone(100m)','new financial line labels retain package content');
  const db={expenseUnit:{findFirst:async({where})=>[m,pcs,cone,bundle,kg].find(u=>u.id===where.id)}};
  const spec=await conversion.prepareCompositeSpecs(db,{bundle:{quantity:'2.5',unitId:5}});
+ const inverse=await conversion.prepareCompositeSpecs(db,{bundle:{quantity:'3',unitId:2,direction:'INVERSE'}});
+ assert.equal(conversion.unitMeasure(kg,inverse).factor.mul(6).toString(),'2','6kg with 3kg per meter reports 2m');
+ await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'0',unitId:2,direction:'INVERSE'}}),/INVALID_BUNDLE_SPEC/);
+ await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'3',unitId:2,direction:'OTHER'}}),/INVALID_BUNDLE_SPEC/);
+
  assert.equal(conversion.unitMeasure(bundle,spec).factor.toString(),'2.5');
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'2.5',unitId:1}}),/INVALID_BUNDLE_SPEC/);
  await assert.rejects(conversion.prepareCompositeSpecs(db,{bundle:{quantity:'10',unitId:3}}),/INVALID_BUNDLE_SPEC/);
@@ -83,6 +88,11 @@ test('common package specs persist through registration, enforce DB guards and a
   await call('post','/inventory-entry',crossMove);await call('post','/inventory-entry',crossMove);
   assert.equal((await call('get','/inventory-entry/stock')).find(row=>row.representative).quantity,'49915','cross-unit movement and retry keep 5kg as 15m');
 
+  const inverse=await db.$transaction(tx=>registration.approveMaterialCandidate(tx,scope,{baseId:base.id,masterId:options.find(o=>o.unitId===kg.id).id,ownerId:s.vendor.id,typeText:'',bundle:{quantity:'3',unitId:m.id,direction:'INVERSE'}},randomUUID()));
+  assert.notEqual(inverse.id,cross.id,'same number and units in opposite directions have distinct identities');
+  const inverseRows=await db.$queryRaw`SELECT v.id,v."baseId",v.attributes,i.data AS master FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" WHERE v.id=${inverse.id}`;
+  assert.equal(inverseRows[0].attributes.bundle.direction,'INVERSE');
+  assert.equal((await conversion.representativeStock(db,org,inverseRows.map(row=>({...row,quantity:'6'}))))[0].quantity,'2');
   const mm=await ensure('mm',['LENGTH']);
   await db.transactionCodeBase.update({where:{id:base.id},data:{materialSettings:{...(await db.transactionCodeBase.findUnique({where:{id:base.id}})).materialSettings,representativeUnitId:kg.id}}});
   const reverseOptions=await materials.systemMaterialOptions(db,org,base.id);

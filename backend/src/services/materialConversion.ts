@@ -21,12 +21,12 @@ export function physicalUnitMeasure(unit:any):{dimension:string;factor:Prisma.De
 export function unitMeasure(unit:any,attributes:any){
  if(attributes?.bundle){
   const b=attributes.bundle,inner=physicalUnitMeasure(b.unit);
-  return inner&&positive(b.quantity)?{dimension:inner.dimension,factor:inner.factor.mul(b.quantity)}:null;
+  return inner&&positive(b.quantity)?{dimension:inner.dimension,factor:b.direction==='INVERSE'?inner.factor.div(b.quantity):inner.factor.mul(b.quantity)}:null;
  }
  if(isWindingUnit(unit))return typeof attributes?.winding?.lengthMeters==='string'&&/^\d{1,16}(\.\d{1,12})?$/.test(attributes.winding.lengthMeters)&&new ExactDecimal(attributes.winding.lengthMeters).gt(0)?{dimension:'length',factor:new ExactDecimal(attributes.winding.lengthMeters)}:null;
  if(isBundleUnit(unit)){
   const b=attributes?.bundle,inner=physicalUnitMeasure(b?.unit);
-  return b&&inner&&positive(b.quantity)?{dimension:inner.dimension,factor:inner.factor.mul(b.quantity)}:null;
+  return b&&inner&&positive(b.quantity)?{dimension:inner.dimension,factor:b.direction==='INVERSE'?inner.factor.div(b.quantity):inner.factor.mul(b.quantity)}:null;
  }
  return physicalUnitMeasure(unit);
 }
@@ -41,11 +41,11 @@ export async function prepareCompositeSpecs(db:any,input:any){
   winding={lengthMeters:new ExactDecimal(winding.length).mul(measure.factor).toFixed(),length:new ExactDecimal(winding.length).toFixed(),unitId:unit.id,unit};
  }
  if(bundle){
-  if(!Number.isSafeInteger(bundle.unitId)||!positive(bundle.quantity))throw createHttpError(400,'INVALID_BUNDLE_SPEC');
+  if(!Number.isSafeInteger(bundle.unitId)||!positive(bundle.quantity)||bundle.direction!==undefined&&bundle.direction!=='INVERSE')throw createHttpError(400,'INVALID_BUNDLE_SPEC');
   const unit=await db.expenseUnit.findFirst({where:{id:bundle.unitId,isActive:true}});
   const measure=physicalUnitMeasure(unit);
-  if(!measure||!['length','area','weight','volume','count'].includes(measure.dimension)||measure.dimension==='count'&&!new ExactDecimal(bundle.quantity).isInteger())throw createHttpError(400,'INVALID_BUNDLE_SPEC');
-  bundle={quantity:new ExactDecimal(bundle.quantity).toFixed(),unitId:unit.id,unit};
+  if(!measure||!['length','area','weight','volume','count'].includes(measure.dimension)||measure.dimension==='count'&&bundle.direction!=='INVERSE'&&!new ExactDecimal(bundle.quantity).isInteger())throw createHttpError(400,'INVALID_BUNDLE_SPEC');
+  bundle={quantity:new ExactDecimal(bundle.quantity).toFixed(),unitId:unit.id,unit,...(bundle.direction?{direction:bundle.direction}:{})};
  }
  return {winding,bundle};
 }
