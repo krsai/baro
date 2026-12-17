@@ -10,6 +10,7 @@ import {expensePaymentChecksText} from '../frontend/src/constants/expensePayment
 import {ledgerEntryText} from '../frontend/src/constants/ledgerEntry.js';
 import {ACCOUNTING_CODE_TEXT} from '../frontend/src/constants/accountingCode.js';
 import {accountingCompactText} from '../frontend/src/constants/accountingCompact.js';
+import {materialItemInformation} from '../frontend/src/constants/materialItemInformation.js';
 const file='frontend/expense-material-payment-test.html',port=43562;
 const paidOnly=process.argv.includes('--paid-correction-only');
 assert.ok(!existsSync(file));
@@ -50,6 +51,9 @@ try{
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html`);
   if(fail){await page.getByRole('alert').waitFor();fail=false;await page.getByRole('alert').getByRole('button').first().click();}
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
+  const info=materialItemInformation[lang];await page.getByRole('button',{name:new RegExp(info.title)}).click();
+  const explanation=page.getByRole('dialog',{name:info.title,exact:true});await explanation.waitFor();for(const paragraph of info.paragraphs)await explanation.getByText(paragraph,{exact:true}).waitFor();
+  assert.equal(writes.length,0,'opening ownership guidance does not save or select a material');await page.keyboard.press('Escape');await explanation.waitFor({state:'hidden'});assert.equal(await page.getByRole('dialog').count(),1,'closing guidance returns to the material list');
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();
   await page.locator('output').filter({hasText:'variant-existing'}).waitFor();
   options=[];await page.getByRole('button',{name:'Reset picker'}).click();

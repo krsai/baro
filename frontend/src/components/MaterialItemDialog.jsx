@@ -1,7 +1,9 @@
 import {validWinding} from '../constants/materialConversion';
 import {explainUserNotice} from '../utils/userNotice';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Button,Stack} from '@mui/material';
+import {Box,Button,Stack} from '@mui/material';
+import InformationButton from './InformationButton';
+import {materialItemInformation} from '../constants/materialItemInformation';
 import AddIcon from '@mui/icons-material/Add';
 import ListDetailDialog from './ListDetailDialog';
 import DialogRecordList from './DialogRecordList';
@@ -70,7 +72,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const filtered=rows.filter(row=>row.baseId===selectedBaseId&&(row.id===form?.row?.id||!term||nameMatches(selected?.base)||materialVariantSearch(row).includes(term)));
  const locked=guardState.locked||deleting||Boolean(deletion.current);
  const editor=form&&selected&&<MaterialVariantForm key={form.key} orgId={orgId} baseId={selectedBaseId} row={form.row} defaultOwnerId={context==='EXPENSE'?orgId:undefined} languageCode={languageCode} guard={guard} onGuardChange={updateGuard} onValuesChange={updateValues} onCancel={cancelForm} onSaved={saved}/>;
- return <ListDetailDialog open title={selected?`${materialItemName(selected.base,languageCode)} · ${t.items}`:t.items} onClose={close} slotProps={{paper:{'aria-label':t.items,'aria-labelledby':undefined}}}
+ return <ListDetailDialog open title={<Box component="span" sx={{display:'inline-flex',alignItems:'center',gap:.5,minWidth:0,maxWidth:'100%','& > .MuiIconButton-root':{flexShrink:0}}}><Box component="span" title={selected?`${materialItemName(selected.base,languageCode)} · ${t.items}`:t.items} sx={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{selected?`${materialItemName(selected.base,languageCode)} · ${t.items}`:t.items}</Box><InformationButton content={materialItemInformation} languageCode={languageCode}/></Box>} onClose={close} slotProps={{paper:{'aria-label':t.items,'aria-labelledby':undefined}}}
   layoutProps={{listWidth:'minmax(160px,220px)',detailWidth:'minmax(0,1fr)'}}
   titleActions={canRegister&&registrationAllowed&&<Button variant="contained" startIcon={<AddIcon/>} disabled={loading||!selected||locked} onClick={newItem}>{t.add}</Button>}
   search={<SearchInput value={query} onChange={event=>setQuery(event.target.value)} disabled={locked}/>}
