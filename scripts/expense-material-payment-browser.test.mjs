@@ -9,6 +9,7 @@ import {materialVariantManagementText} from '../frontend/src/constants/materialV
 import {expensePaymentChecksText} from '../frontend/src/constants/expensePaymentChecks.js';
 import {ledgerEntryText} from '../frontend/src/constants/ledgerEntry.js';
 import {ACCOUNTING_CODE_TEXT} from '../frontend/src/constants/accountingCode.js';
+import {accountingCompactText} from '../frontend/src/constants/accountingCompact.js';
 const file='frontend/expense-material-payment-test.html',port=43562;
 const paidOnly=process.argv.includes('--paid-correction-only');
 assert.ok(!existsSync(file));
@@ -17,7 +18,7 @@ import React from 'react';import{createRoot}from'react-dom/client';import{Memory
 window.testReact=React;
 function Material(){const{languageCode}=useLanguage();const[selected,setSelected]=React.useState(null);const[revision,setRevision]=React.useState(0);return React.createElement(React.Fragment,null,React.createElement('button',{onClick:()=>{setSelected(null);setRevision(n=>n+1);}},'Reset picker'),React.createElement(Picker,{key:revision,orgId:1,baseId:8,languageCode,selectVariants:true,autoOpen:!selected,value:selected?.id,snapshot:selected?.data,onChange:setSelected}),React.createElement('output',null,selected?.data.variantId||''));}
 const noop=()=>{};const codes=[{id:1,code:'EQPV',vatEnabled:true,isActive:true,base:{entryMode:'GENERAL',requiredFields:[],materialSettings:{enabled:false},orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN'}},{id:2,baseId:8,code:'CTNV',vatEnabled:true,isActive:true,taxTreatment:{suffix:'V'},base:{id:8,code:'CTN',nameEn:'Carton Box',entryMode:'GENERAL',requiredFields:[],attributeInputs:{},materialSettings:{enabled:true},orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN'}}];
-function Expense(){const{languageCode}=useLanguage();const[line,setLine]=React.useState(()=>({...newExpenseLine(),currency:'USD',...(location.search.includes('legacy')?{itemId:'legacy-cost',transactionCodeId:1,quantity:'1',unitPrice:'100',vatRate:'0',unitId:1,details:{evidenceFile:'proof.pdf'}}:{})}));window.expenseTestLine=line;const change=React.useCallback((key,patch)=>setLine(value=>({...value,...patch})),[]);return React.createElement(React.Fragment,null,React.createElement(Table,null,React.createElement(TableBody,null,React.createElement(Line,{line,paidCorrectionOnly:location.search.includes('legacy'),index:0,codes,orders:[],units:[],settings:{defaultVatRate:8},orgId:1,labels:EXPENSE_REQUEST_TEXT[languageCode],languageCode,onChange:change,onStatus:noop,onRemove:noop,onAdd:noop}))),React.createElement('output',null,line.materialItemSnapshot?.variantId||''));}
+function Expense(){const{languageCode}=useLanguage();const[line,setLine]=React.useState(()=>({...newExpenseLine(),currency:'USD',...(location.search.includes('legacy')?{itemId:'legacy-cost',transactionCodeId:1,quantity:'1',unitPrice:'100',vatRate:'0',unitId:1,details:{evidenceFile:'proof.pdf'}}:{})}));window.expenseTestLine=line;window.expenseTestShowExtra=()=>{codes[1]={...codes[1],base:{...codes[1].base,requiredFields:['transportDate']}};setLine(value=>({...value}));};const change=React.useCallback((key,patch)=>setLine(value=>({...value,...patch})),[]);return React.createElement(React.Fragment,null,React.createElement(Table,null,React.createElement(TableBody,null,React.createElement(Line,{line,paidCorrectionOnly:location.search.includes('legacy'),index:0,codes,orders:[],units:[],settings:{defaultVatRate:8},orgId:1,labels:EXPENSE_REQUEST_TEXT[languageCode],languageCode,onChange:change,onStatus:noop,onRemove:noop,onAdd:noop}))),React.createElement('output',null,line.materialItemSnapshot?.variantId||''));}
 const ledger=location.search.includes('ledger'),lineMode=location.search.includes('line');createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,{initialEntries:[ledger?'/bank-ledger/edit/source':'/test']},ledger?React.createElement(Routes,null,React.createElement(Route,{path:'/bank-ledger/edit/:entryId',element:React.createElement(Entry)})):React.createElement(lineMode?Expense:Material))));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 const names=name=>({nameEn:name,nameKo:name,nameVi:name});
@@ -61,6 +62,11 @@ try{
   const codeField=page.locator('[data-testid="expense-line"]').getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[lang].code,exact:true});await codeField.fill('CTNV');await codeField.press('Enter');
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.waitForFunction(()=>Boolean(document.querySelector('output')?.textContent));assert.equal(await page.getByRole('dialog').count(),0,'material selection returns directly to the expense table');
+  const beforeDetails=await page.evaluate(()=>JSON.stringify(window.expenseTestLine));
+  await page.getByTestId('expense-line').getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).click();
+  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();
+  assert.equal(await page.getByRole('dialog').count(),1);assert.equal(await page.locator('[data-testid="expense-line-links"]').count(),0,'material-only details skip the intermediate dialog');
+  await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>JSON.stringify(window.expenseTestLine)),beforeDetails,'cancel does not change the row');
   }
   fail=false;
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line&legacy`);
@@ -73,6 +79,12 @@ try{
   assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate]),['2','50','0']);
   assert.equal(await page.locator('[data-testid="expense-line-links"]').count(),0);
   assert.equal(await page.evaluate(()=>window.expenseTestLine.details.evidenceFile),'proof.pdf');
+  await paidLine.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).click();
+  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).waitFor();assert.equal(await page.getByRole('dialog').count(),1);assert.equal(await page.locator('[data-testid="expense-line-links"]').count(),0);
+  await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate,window.expenseTestLine.details.evidenceFile]),['2','50','0','proof.pdf'],'direct material selection preserves financial and evidence inputs');
+  await page.evaluate(()=>window.expenseTestShowExtra());await paidLine.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).click();
+  await page.locator('[data-testid="expense-line-links"] input[type="date"]').waitFor();assert.equal(await page.getByRole('dialog').count(),1,'actual additional details retain their editor');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
   if(paidOnly){assert.deepEqual(errors,[]);await page.close();console.log('PASS paid correction preserves evidence without opening evidence dialog',lang,width);continue;}
   const reply=(pattern,json)=>page.route(pattern,r=>r.fulfill({headers,json}));
   const code={id:2,code:'CTNV',taxTreatment:{suffix:'V'},base:{nameEn:'Cartons',entryMode:'GENERAL',cashDirection:'OUT'}};
