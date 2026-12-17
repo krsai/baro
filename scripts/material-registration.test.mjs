@@ -42,7 +42,7 @@ test('material policies support ordered approvals and immediate drafter registra
   await assert.rejects(decision(rejected.id,{revision:1,action:'REJECT'}),/CHANGE_REASON_REQUIRED/);
   assert.equal((await decision(rejected.id,{revision:1,action:'REJECT',reason:'Use the standard item'})).status,'REJECTED');
   await assert.rejects(decision(rejected.id,{revision:1,action:'APPROVE'}),/VARIANT_CHANGED/);
-  await assert.rejects(call('put','/material-items/variants/:id',{actor:admin,params:{id:variant.id},body:{revision:1,ownerId:s.other.id,typeId:variant.typeId}}),/VARIANT_IN_USE/);
+  await assert.rejects(call('put','/material-items/variants/:id',{actor:admin,params:{id:variant.id},body:{revision:1,ownerId:s.other.id,typeId:variant.typeId}}),/VARIANT_INVALID/);
   await assert.rejects(db.$executeRaw`DELETE FROM "MaterialRegistrationRequest" WHERE id=${pending.id}`,/MATERIAL_REGISTRATION_AUDIT_IMMUTABLE/);
   await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:0,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null},{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]}}]);
   assert.equal((await call('get','/material-items/registration-preview',{actor:admin})).policy.revision,1,'administrator inherits drafter permission without changing the required approval stages');
@@ -65,6 +65,12 @@ test('material policies support ordered approvals and immediate drafter registra
   await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:2,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null}]}}]);
   const nonAdmin=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'80',approvalRevision:3,approvalSelection:{step1EmployeeId:s.people.senior.id}}});
   assert.equal((await decision(nonAdmin.id,{revision:1,action:'APPROVE'},s.people.senior.id)).status,'APPROVED');
+  const registrationBefore=(await db.$queryRaw`SELECT * FROM "MaterialRegistrationRequest" WHERE id=${direct.id}`)[0];
+  const [directVariant]=await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${direct.variantId}`;
+  await call('put','/material-items/variants/:id',{actor:admin,params:{id:direct.variantId},body:{revision:directVariant.revision,ownerId:s.vendor.id,typeId:directVariant.typeId}});
+  assert.equal((await db.$queryRaw`SELECT "ownerId" FROM "InventoryVariant" WHERE id=${direct.variantId}`)[0].ownerId,s.vendor.id,'registration use alone does not lock owning-company correction');
+  assert.deepEqual((await db.$queryRaw`SELECT * FROM "MaterialRegistrationRequest" WHERE id=${direct.id}`)[0],registrationBefore);
+  assert.deepEqual(await call('post','/material-items/variants',{body:directInput}),direct,'registration retry keeps the original receipt after a correction');
   const migration=readFileSync('backend/prisma/migrations/20261214020000_material_optional_approval/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
  }finally{await f.close();}
 });

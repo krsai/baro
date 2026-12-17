@@ -3,7 +3,7 @@ import {canDraftApprovalPolicy,approvalPolicyDrafterFields,automaticApprovalCand
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {validateApprovalRules} from './approvalRules';
-import {materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
+import {materialItemOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
 import {systemMaterialOptions,resolveSystemMaterialMaster} from './materialItems';
 import {writeInventoryVariant} from './inventoryVariants';
 import {isWindingUnit,windingSpec} from './materialWinding';
@@ -46,7 +46,7 @@ async function candidate(tx:any,scope:any,input:any){
  const master=input.masterId===undefined?options[0]:typeof input.masterId==='string'&&input.masterId.startsWith('system:')?await resolveSystemMaterialMaster(tx,scope.orgId,input.masterId):options.find((row:any)=>row.id===input.masterId);
  if(!master||master.baseId!==baseId||!options.some((row:any)=>row.unitId===master.unitId))fail('INVALID_MATERIAL_CODE',400);
  const base=await tx.transactionCodeBase.findUnique({where:{id:baseId}}),settings=base.materialSettings||{},fields=settings.masterInputs||{type:base.attributeInputs?.type||'HIDDEN',color:settings.colorInput||'HIDDEN'};
- const owner=await tx.organization.findFirst({where:{AND:[materialOwnerScope(scope.orgId),{id:ownerId}]},select:MATERIAL_OWNER_SELECT});
+ const owner=await tx.organization.findFirst({where:{AND:[materialItemOwnerScope(scope.orgId),{id:ownerId}]},select:MATERIAL_OWNER_SELECT});
  const color=input.colorId==null?null:await tx.attrColor.findUnique({where:{id:input.colorId}});
  if(!owner||input.colorId!=null&&!color||fields.type==='REQUIRED'&&!typeText||fields.color==='REQUIRED'&&!color||fields.type==='HIDDEN'&&typeText||fields.color==='HIDDEN'&&color)fail('VARIANT_INVALID',400);
  const specs=await prepareCompositeSpecs(tx,input),bundle=specs.bundle;

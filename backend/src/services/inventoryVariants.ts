@@ -6,7 +6,7 @@ import {createHttpError} from '../utils/http';
 import {systemMaterialOptions,resolveSystemMaterialMaster} from './materialItems';
 import {provisionSettingDefaults} from './settingDefaults';
 import {materialItemRequirements} from './materialCodeSettings';
-import {materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
+import {materialItemOwnerScope,correctMaterialVariantOwner,MATERIAL_OWNER_SELECT} from './materialOwner';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 export function registerInventoryVariantRoutes(app:any,db:any,access:any,registerCreate=true){
  app.get('/material-items/variant-options',async(req:any,res:any)=>{
@@ -37,14 +37,14 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any,registe
  });
 }
 
-export async function writeInventoryVariant(tx:any,scope:any,body:any,method:string,id:string){
+export async function writeInventoryVariant(tx:any,scope:any,body:any,method:string,id:string):Promise<any>{
  const {orgId,actorId}=scope;
    await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${orgId} FOR UPDATE`;
    if(!await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}}))fail('ACTIVE_EMPLOYEE_REQUIRED',403);
    await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actorId)},true)`;
    const [old]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${id} AND "orgId"=${orgId} FOR UPDATE`;
    const inUse=Boolean(old&&(await tx.$queryRaw`SELECT "variantId" AS id FROM "InventoryStockItem" WHERE "orgId"=${orgId} AND ("variantId"=${id} OR "definitionId"=${id}) UNION ALL SELECT id FROM "PartnerTransactionCost" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "MaterialRegistrationRequest" WHERE "orgId"=${orgId} AND "resultVariantId"=${id} UNION ALL SELECT id FROM "BankLedgerEntry" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InvoiceGeneralLine" WHERE "sellerOrgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "variantId"=${id} LIMIT 1`).length);
-   if(inUse&&(method==='delete'||body.ownerId!==old.ownerId||(body.colorId??null)!==old.colorId))fail('VARIANT_IN_USE',409);
+   if(inUse&&(method==='delete'||(body.colorId??null)!==old.colorId))fail('VARIANT_IN_USE',409);
    if(method==='delete'){
     if(!old){const [prior]=await tx.$queryRaw`SELECT id FROM "InventoryVariantEvent" WHERE "orgId"=${orgId} AND "originalId"=${id} AND action='DELETE' AND "actorId"=${actorId} AND revision=${body.revision+1}`;if(prior)return {deleted:true};fail('VARIANT_NOT_FOUND',404);}
     if(old.revision!==body.revision)fail('VARIANT_CHANGED',409);
@@ -58,7 +58,7 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    const [option]=await systemMaterialOptions(tx,orgId,baseId);if(!option)fail('INVALID_MATERIAL_CODE');
    const master=method==='put'?await tx.materialItem.findFirst({where:{id:old.masterId,orgId}}):String(body.masterId).startsWith('system:')?await resolveSystemMaterialMaster(tx,orgId,body.masterId,true,actorId):await tx.materialItem.findFirst({where:{id:body.masterId,orgId,baseId,unitId:{in:(await systemMaterialOptions(tx,orgId,baseId)).map((item:any)=>item.unitId)}}});
    if(!master||master.baseId!==baseId)fail('VARIANT_CHANGED',409);
-   const owner=Number.isSafeInteger(body.ownerId)?await tx.organization.findFirst({where:{AND:[materialOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT}):null;
+   const owner=old&&body.ownerId===old.ownerId?old.attributes.owner:Number.isSafeInteger(body.ownerId)?await tx.organization.findFirst({where:{AND:[materialItemOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT}):null;
    const type=body.typeId==null?null:await tx.codeItemType.findFirst({where:{id:body.typeId,orgId,baseId}}),color=body.colorId==null?null:await tx.attrColor.findUnique({where:{id:body.colorId}});
    if(!owner||body.typeId!=null&&!type||body.colorId!=null&&!color)fail('VARIANT_INVALID');
    const base=await tx.transactionCodeBase.findUnique({where:{id:baseId}}),fields=materialItemRequirements(base);
@@ -78,6 +78,10 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    if(old){
     if(old.identity===identity&&(method==='post'||old.revision===body.revision+1)&&old.managed)return {id,revision:old.revision};
     if(method==='post'||old.revision!==body.revision)fail('VARIANT_CHANGED',409);
+    if(inUse&&owner.id!==old.ownerId){
+     if((type?.id??null)!==old.typeId)fail('MATERIAL_OWNER_CORRECTION_ONLY',409);
+     return correctMaterialVariantOwner(tx,orgId,actorId,old,owner);
+    }
     if(inUse)await tx.$queryRaw`SELECT set_config('baro.variant_type_correction',${id},true)`;
     await tx.$executeRaw`UPDATE "InventoryVariant" SET "ownerId"=${owner.id},"typeId"=${type?.id??null},"colorId"=${color?.id??null},attributes=${JSON.stringify(attributes)}::jsonb,identity=${identity},managed=true,revision=revision+1 WHERE id=${id} AND "orgId"=${orgId}`;
     return {id,revision:old.revision+1};

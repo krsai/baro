@@ -79,7 +79,7 @@ test('stock item CRUD shares inventory identities, keeps managed definitions, pr
   const userMigration=readFileSync('backend/prisma/migrations/20261120110000_inventory_movement_user/migration.sql','utf8');await f.pg.exec(userMigration);await f.pg.exec(userMigration);
   await assert.rejects(db.$executeRaw`UPDATE "InventoryMovement" SET "userEmployeeId"=${actor} WHERE id=${movement.id}`,/INVENTORY_USER_IMMUTABLE|inventory movement approval mismatch/);
 
-  await assert.rejects(call('put','/material-items/variants/:id',{params:{id:retained.id},body:{...body,revision:1,ownerId:org}}),/VARIANT_IN_USE/);
+  await assert.rejects(call('put','/material-items/variants/:id',{params:{id:retained.id},body:{...body,revision:1,colorId:99999}}),/VARIANT_IN_USE/);
   await assert.rejects(call('delete','/material-items/variants/:id',{params:{id:retained.id},body:{revision:1}}),/VARIANT_IN_USE/);
   await assert.rejects(db.$executeRaw`UPDATE "InventoryVariant" SET revision=revision+1 WHERE id=${retained.id}`,/VARIANT_ACTOR_REQUIRED/);
   await assert.rejects(db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actor)},true)`;await tx.$executeRaw`UPDATE "InventoryVariant" SET revision=revision+1 WHERE id=${retained.id}`;}),/VARIANT_IN_USE/);

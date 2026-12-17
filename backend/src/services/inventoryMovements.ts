@@ -6,7 +6,7 @@ import {negativeInventoryBalances} from './inventoryBalanceAlerts';
 import {createHash,randomUUID} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {createHttpError} from '../utils/http';
-import {materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
+import {materialItemOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
 import {createInventoryApproval,registerInventoryApprovalRoutes} from './inventoryApprovals';
 import {prepareInventoryPurchase} from './inventoryPurchase';
 import {systemMaterialOptions,resolveSystemMaterialMaster} from './materialItems';
@@ -80,7 +80,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   const {orgId}=scope,{master,fields}=await readMaster(db,orgId,String(req.query.masterId||''));
   const [variants,owners,colors,types]=await Promise.all([
    db.$queryRaw`SELECT id,attributes FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${master.id} ORDER BY id`,
-   db.organization.findMany({where:materialOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:{name:'asc'}}),
+   db.organization.findMany({where:materialItemOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:{name:'asc'}}),
    fields.color!=='HIDDEN'?db.attrColor.findMany({orderBy:{code:'asc'}}):[],
    fields.type!=='HIDDEN'?db.codeItemType.findMany({where:{orgId,baseId:master.baseId},orderBy:{id:'asc'}}):[],
   ]);
@@ -127,7 +127,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
    }else{
     if(body.unitId!==undefined&&body.unitId!==master.unitId)throw createHttpError(400,'INVALID_EXPENSE_UNIT');
     if(!Number.isSafeInteger(body.ownerId)||body.ownerId<=0)throw invalid();
-    const owner=await tx.organization.findFirst({where:{AND:[materialOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT});
+    const owner=await tx.organization.findFirst({where:{AND:[materialItemOwnerScope(orgId),{id:body.ownerId}]},select:MATERIAL_OWNER_SELECT});
     if(!owner)throw invalid();
     const colorId=body.colorId??null,typeId=body.typeId??null;
     if((fields.color==='REQUIRED'&&!colorId)||(fields.color==='HIDDEN'&&colorId)||(fields.type==='REQUIRED'&&!typeId)||(fields.type==='HIDDEN'&&typeId))throw invalid();

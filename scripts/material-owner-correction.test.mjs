@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+import {currentExpenseInput} from './helpers/ready-evidence.mjs';
+import variants from '../backend/dist/services/inventoryVariants.js';
+import materials from '../backend/dist/services/materialItems.js';
+import movements from '../backend/dist/services/inventoryMovements.js';
+import expenses from '../backend/dist/services/expenseRequest.js';
+import stockUnits from '../backend/dist/services/inventoryUnitSelection.js';
+import winding from '../backend/dist/services/materialWinding.js';
+import owners from '../backend/dist/services/materialOwner.js';
+
+test('owning company corrections keep stock-unit families coherent, audit revisions and preserve historical sources',async()=>{
+ const f=await changeApprovalFixture({registration:true});try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id,scope={orgId:org,actorId:actor};
+  const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
+  await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
+  await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{materialManagement:true}});
+  const unit=await db.expenseUnit.findFirst({where:{code:'m'}})||await db.expenseUnit.create({data:{code:'m',nameEn:'Meter',nameKo:'미터',nameVi:'Mét',categories:['LENGTH']}});
+  const yard=await db.expenseUnit.findFirst({where:{code:'yd'}})||await db.expenseUnit.create({data:{code:'yd',nameEn:'Yard',nameKo:'야드',nameVi:'Yard',categories:['LENGTH']}});
+  await db.transactionCodeBase.update({where:{id:base.id},data:{materialUnitId:unit.id,materialSettings:{enabled:true,stockFields:['unit'],representativeUnitId:unit.id,unitInput:'REQUIRED',colorInput:'HIDDEN',masterInputs:{owner:'REQUIRED',type:'HIDDEN',color:'HIDDEN'}}}});
+  const master=(await materials.systemMaterialOptions(db,org,base.id)).find(row=>row.unitId===unit.id);
+  const body={clientKey:randomUUID(),masterId:master.id,baseId:base.id,ownerId:s.vendor.id,typeId:null,colorId:null};
+  const created=await db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,body,'post',body.clientKey));
+  let [source]=await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${created.id}`;
+  const document=await db.$transaction(tx=>expenses.registerExpenseRequest(tx,org,actor,currentExpenseInput(s,{clientKey:randomUUID(),partnerOrgId:s.vendor.id,requestDate:'2026-12-17',items:[{transactionCodeId:s.code.id,materialItemId:source.masterId,materialVariantId:source.id,materialVariantRevision:source.revision,unitId:unit.id,currency:'USD',quantity:'10',unitPrice:'2',vatRate:'0',details:{}}]})));
+  const financialBefore=await db.partnerTransactionCost.findFirst({where:{expenseRequestId:document.id}});
+  const handlers=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>handlers.set(method+path,fn)]));
+  movements.registerInventoryMovementRoutes(app,db,async()=>scope);
+  const call=async(method,path,body)=>{let result;await handlers.get(method+path)({query:{},body},{json(value){result=value;},status(){return this;}});return result;};
+  await call('post','/inventory-entry',{clientKey:randomUUID(),masterId:source.masterId,variantId:source.id,variantRevision:1,date:'2026-12-17',quantity:'10',remark:'Legacy custody receipt',approvalRevision:0});
+  const derived=await db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT set_config('baro.inventory_actor',${String(actor)},true)`;
+   return stockUnits.inventoryUnitVariant(tx,org,actor,source,yard.id,{});
+  });
+  // Simulate a pre-existing individual party that was mistakenly used as an owner.
+  await db.organization.update({where:{id:s.vendor.id},data:{partyKind:'INDIVIDUAL'}});
+  const candidates=await db.organization.findMany({where:owners.materialItemOwnerScope(org)});
+  assert.ok(candidates.some(row=>row.id===org));assert.ok(!candidates.some(row=>row.id===s.vendor.id));
+  await assert.rejects(db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,{...body,clientKey:randomUUID()},'post',randomUUID())),/VARIANT_INVALID/);
+  const movementBefore=await db.$queryRaw`SELECT * FROM "InventoryMovement" WHERE "orgId"=${org}`;
+  const linksBefore=await db.$queryRaw`SELECT * FROM "InventoryStockItem" WHERE "orgId"=${org}`;
+  const correction={...body,ownerId:org,revision:1};
+  assert.equal((await db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,correction,'put',source.id))).revision,2);
+  assert.equal((await db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,correction,'put',source.id))).revision,2,'same correction retry adds no audit or revision');
+  const family=await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${org} ORDER BY id`;
+  assert.equal(family.length,2);assert.ok(family.every(row=>row.ownerId===org&&row.attributes.owner.id===org&&row.revision===2));
+  assert.ok(family.some(row=>row.id===derived.variant.id));
+  assert.deepEqual(await db.$queryRaw`SELECT * FROM "InventoryMovement" WHERE "orgId"=${org}`,movementBefore);
+  assert.deepEqual(await db.$queryRaw`SELECT * FROM "InventoryStockItem" WHERE "orgId"=${org}`,linksBefore);
+  assert.deepEqual(await db.partnerTransactionCost.findUnique({where:{id:financialBefore.id}}),financialBefore);
+  const events=await db.$queryRaw`SELECT * FROM "InventoryVariantEvent" WHERE "orgId"=${org} AND revision=2`;
+  assert.equal(events.length,2);assert.ok(events.every(row=>row.actorId===actor&&row.beforeSnapshot.ownerId===s.vendor.id&&row.afterSnapshot.ownerId===org));
+  assert.equal((await call('get','/inventory-entry/stock')).find(row=>row.representative).quantity,'10');
+  const customer=await db.organization.create({data:{name:'Customer company',ownerOrgId:org,type:'BRAND'}});
+  await assert.rejects(db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,{...correction,ownerId:customer.id},'put',source.id)),/VARIANT_CHANGED/);
+  await assert.rejects(db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,{...correction,revision:2,ownerId:s.other.id},'put',source.id)),/VARIANT_INVALID/);
+  await assert.rejects(db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,{...correction,revision:2,ownerId:s.vendor.id},'put',source.id)),/VARIANT_INVALID/);
+  await assert.rejects(db.$transaction(tx=>variants.writeInventoryVariant(tx,{orgId:s.other.id,actorId:actor},{...correction,revision:2,ownerId:customer.id},'put',source.id)),/ACTIVE_EMPLOYEE_REQUIRED/);
+  const owner=await db.organization.findUnique({where:{id:customer.id},select:owners.MATERIAL_OWNER_SELECT});
+  source=family.find(row=>row.id===source.id);const attributes={...source.attributes,owner},identity=winding.inventoryVariantIdentity(customer.id,source.colorId,source.typeId,attributes.dimensions,attributes.winding,attributes.bundle);
+  const direct=async(flag=false)=>db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actor)},true)`;
+   if(flag)await tx.$queryRaw`SELECT set_config('baro.variant_owner_correction',${source.id},true)`;
+   await tx.$executeRaw`UPDATE "InventoryVariant" SET "ownerId"=${customer.id},attributes=${JSON.stringify(attributes)}::jsonb,identity=${identity},revision=revision+1 WHERE id=${source.id}`;
+  });
+  await assert.rejects(direct(),/VARIANT_IN_USE/);
+  await assert.rejects(direct(true),/MATERIAL_OWNER_FAMILY_CHANGED/,'partial family updates cannot commit, even with a correction marker');
+  assert.deepEqual(await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${org} ORDER BY id`,family);
+  const duplicate={...body,clientKey:randomUUID(),ownerId:customer.id};
+  await db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,duplicate,'post',duplicate.clientKey));
+  await assert.rejects(db.$transaction(tx=>variants.writeInventoryVariant(tx,scope,{...correction,revision:2,ownerId:customer.id},'put',source.id)),/23505|unique/i,'an existing identity is never merged or overwritten');
+  assert.deepEqual((await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${source.id}`)[0],source);
+  assert.equal((await db.$queryRaw`SELECT "ownerId" FROM "InventoryVariant" WHERE id=${derived.variant.id}`)[0].ownerId,org,'a collision rolls the entire family correction back');
+  const migration=readFileSync('backend/prisma/migrations/20261217040000_material_owner_correction/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
+  assert.deepEqual(await db.partnerTransactionCost.findUnique({where:{id:financialBefore.id}}),financialBefore);
+ }finally{await f.close();}
+});

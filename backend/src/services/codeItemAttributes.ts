@@ -5,7 +5,7 @@ import {createHttpError} from '../utils/http';
 import {Prisma} from '@prisma/client';
 import {normalizeLocalizedName,validLocalizedName} from '../utils/localizedName';
 import {companyIndustryMenuFeatures} from './industryMenuPolicy';
-import {prepareMaterialOwner,materialOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
+import {prepareMaterialOwner,materialOwnerScope,materialItemOwnerScope,MATERIAL_OWNER_SELECT} from './materialOwner';
 import {materialRegistrationPolicy} from './materialRegistration';
 import {canDraftApprovalPolicy} from './approvalDrafterScope';
 import {sharedMaterialTypeSuggestions} from './materialTypeSuggestions';
@@ -51,7 +51,7 @@ export function registerCodeItemAttributeRoutes(app:any,db:any,gates:any){
   if(!Number.isSafeInteger(baseId)||baseId<=0)fail('INVALID_EXPENSE_CODE_BASE');
   if(req.query?.context!=='MATERIAL'&&!await db.transactionCode.findFirst({where:{ownerOrgId:orgId,baseId,isActive:true}}))fail('INVALID_EXPENSE_CODE_BASE');
   const [links,types]=await Promise.all([db.orgRelationship.findMany({where:{OR:[{manufacturerOrgId:orgId},{brandOrgId:orgId}]},include:{manufacturer:{select:names},brand:{select:names}}}),db.codeItemType.findMany({where:{orgId,baseId},orderBy:{id:'asc'}})]);
-  const owners=await db.organization.findMany({where:materialOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:[{name:'asc'},{id:'asc'}]});
+  const owners=await db.organization.findMany({where:req.query?.context==='MATERIAL'?materialItemOwnerScope(orgId):materialOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:[{name:'asc'},{id:'asc'}]});
   const sharedTypes=req.query?.context==='MATERIAL'?await sharedMaterialTypeSuggestions(db,baseId,types):undefined;
   res.json({customers:[...new Map(links.map((link:any)=>{const entity=link.manufacturerOrgId===orgId?link.brand:link.manufacturer;return [entity.id,entity];})).values()],owners,types,...(sharedTypes?{sharedTypes}:{})});
  });

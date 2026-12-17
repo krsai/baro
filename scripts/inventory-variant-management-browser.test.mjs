@@ -40,7 +40,7 @@ try{
    if(path==='/code-item-options')return r.fulfill({headers,json:{owners,types,customers:[]}});
    if(path==='/code-item-types'){typeWrites++;const body=req.postDataJSON(),type={id:11,...body};types=[type];return r.fulfill({headers,json:type});}
    const body=req.postDataJSON();writes.push({method:req.method(),body});
-   if(req.method()==='PUT'&&path.endsWith('/used-item')){rows[0]={...rows[0],revision:2,attributes:{...rows[0].attributes,type:types.find(type=>type.id===body.typeId)}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!=='new-item');return r.fulfill({headers,json:{deleted:true}});}
+   if(req.method()==='PUT'&&path.endsWith('/used-item')){rows[0]={...rows[0],revision:2,ownerId:body.ownerId,attributes:{...rows[0].attributes,owner:owners.find(owner=>owner.id===body.ownerId),type:types.find(type=>type.id===body.typeId)||rows[0].attributes.type}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!=='new-item');return r.fulfill({headers,json:{deleted:true}});}
    if(req.method()==='POST'&&++attempt===1)return r.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
    const row={id:'new-item',baseId:1,masterId:'master',ownerId:body.ownerId,revision:req.method()==='PUT'?2:1,managed:true,used:false,unit,attributes:{owner:owners.find(o=>o.id===body.ownerId),type:body.typeText?{id:11,...names(body.typeText)}:types.find(type=>type.id===body.typeId),color:null,dimensions:{}}};rows=[rows[0],row];return r.fulfill({headers,json:{id:row.id,revision:row.revision}});
   });
@@ -56,7 +56,13 @@ try{
   assert.equal(await used.locator('xpath=following-sibling::tr[1]').getAttribute('data-material-item-editor'),'true');
   assert.equal(await used.locator('xpath=following-sibling::tr[1]').locator('[data-material-item-form]').count(),1);await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).waitFor();
   assert.equal(await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).isDisabled(),false);
-  assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),true);assert.equal(writes.length,0);
+  assert.equal(await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).isDisabled(),true);assert.equal(await readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)}).isDisabled(),false);assert.equal(writes.length,0);
+  if(process.argv.includes('--owner-only')){
+   const ownerField=readOnlyDetail.getByRole('textbox',{name:exactLabel(t.owner)});await ownerField.fill('TSAN');await ownerField.press('Enter');
+   await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).click();await readOnlyDetail.waitFor({state:'hidden'});
+   assert.equal(writes.length,1);assert.equal(writes[0].body.ownerId,2);assert.equal(writes[0].body.typeId,9);assert.equal(typeWrites,0,'owner-only correction does not recreate the saved type');
+   assert.equal(rows[0].attributes.owner.id,2);assert.equal(rows[0].id,'used-item');assert.equal(rows[0].revision,2);assert.deepEqual(errors,[]);await page.close();continue;
+  }
   if(process.argv.includes('--used-only')||casing){
    await readOnlyDetail.getByRole('combobox',{name:exactLabel(t.variant)}).fill(casing?'35 x 25 cm':'35 x 26');
    await readOnlyDetail.getByRole('button',{name:exactLabel(t.save)}).click();await readOnlyDetail.waitFor({state:'hidden'});
@@ -89,5 +95,5 @@ try{
   await page.getByRole('cell',{name:'10x10x10',exact:true}).waitFor();assert.equal(rows.length,2);assert.equal(writes.at(-1).method,'POST');assert.deepEqual(errors,[]);await page.close();
 
  }
- console.log(process.argv.includes('--used-only')?'PASS used material type correction, owner lock, same ID/revision and lowercase x ko/en/vi desktop/mobile':'PASS direct code search and material registration/retry ko/en/vi desktop/mobile');
+ console.log(process.argv.includes('--owner-only')?'PASS used material owning-company correction, preserved type and revision in ko/en/vi desktop/mobile':process.argv.includes('--used-only')?'PASS used material type correction, owner correction, same ID/revision and lowercase x ko/en/vi desktop/mobile':'PASS direct code search and material registration/retry ko/en/vi desktop/mobile');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}
