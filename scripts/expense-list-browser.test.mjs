@@ -42,10 +42,11 @@ try {
     await page.goto(`http://127.0.0.1:${port}/expense-list-acceptance.html`);
     await page.locator('[data-expense-row="cost"]').waitFor();assert.equal(await page.locator('tbody tr').count(),2);
     assert.equal(await page.locator('[data-expense-request="1"]').getByRole('button',{name:expenseDeletionText[lang].request,exact:true}).isDisabled(),false);
+    assert.equal(await page.locator('[data-expense-row="cost"] [data-financial-document-status]').innerText(),financialDocumentStatusText[lang].unapproved);
     const documentStatus=page.locator('[data-expense-request="1"] [data-financial-document-status]');assert.equal(await documentStatus.locator('[data-approval-status]').textContent(),financialDocumentStatusText[lang].approved);assert.equal(await documentStatus.locator('[data-ledger-linked]').getAttribute('data-ledger-linked'),'false');
     paymentLinked=true;await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['bank-ledger']}})));
     await page.waitForFunction(()=>document.querySelector('[data-expense-request="1"] .MuiIconButton-root')?.disabled===true);
-    assert.equal(await documentStatus.locator('[data-ledger-linked]').getAttribute('data-ledger-linked'),'true');
+    assert.equal(await documentStatus.locator('[data-ledger-linked]').getAttribute('data-ledger-linked'),'true');assert.equal(await documentStatus.innerText(),financialDocumentStatusText[lang].completed);assert.equal(await documentStatus.locator('[data-approval-status]').count(),1);
     paymentLinked=false;await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['bank-ledger']}})));
     await page.waitForFunction(()=>document.querySelector('[data-expense-request="1"] .MuiIconButton-root')?.disabled===false);
     const completionText={ko:['지급 완료','포함','제외'],en:['Paid','Include','Exclude'],vi:['Đã Thanh Toán','Bao Gồm','Loại Trừ']}[lang];

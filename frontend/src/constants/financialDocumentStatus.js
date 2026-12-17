@@ -1,5 +1,5 @@
 export const financialDocumentStatusText={
- ko:{approved:'승인',linked:'연결',unlinked:'미연결',ledger:'실제 입출금 연결'},
- en:{approved:'Approved',linked:'Linked',unlinked:'Unlinked',ledger:'Actual bank ledger link'},
- vi:{approved:'Đã duyệt',linked:'Đã liên kết',unlinked:'Chưa liên kết',ledger:'Liên kết thu chi thực tế'},
+ ko:{unapproved:'미승인',approved:'승인',completed:'완료',ledger:'입출금 연결 완료'},
+ en:{unapproved:'Unapproved',approved:'Approved',completed:'Completed',ledger:'Linked to bank ledger'},
+ vi:{unapproved:'Chưa duyệt',approved:'Đã duyệt',completed:'Hoàn tất',ledger:'Đã liên kết thu chi'},
 };
