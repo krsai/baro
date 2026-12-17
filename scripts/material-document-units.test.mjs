@@ -10,6 +10,7 @@ import conversion from '../backend/dist/services/materialConversion.js';
 import movements from '../backend/dist/services/inventoryMovements.js';
 import transaction from '../backend/dist/services/transactionRequest.js';
 import {materialDocumentTotal,validMaterialDocumentMeasure} from '../frontend/src/utils/materialDocumentMeasure.mjs';
+import {materialExpenseLineSelection} from '../frontend/src/utils/materialLineSelection.mjs';
 
 test('expense purchase unit is explicit: automatic lengths, both rate directions, custom packages and unchanged source',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
@@ -67,4 +68,17 @@ test('document preview uses automatic metric factors and exact arithmetic for ma
  assert.equal(materialDocumentTotal('6',kg,m,{bundle:{quantity:'3',unitId:1,unit:m,direction:'INVERSE'}}),'2');
  assert.equal(materialDocumentTotal('9007199254740993',m,m),'9007199254740993');
  assert.equal(validMaterialDocumentMeasure({materialItemId:'source',unit:kg,unitId:2,materialReportingUnit:m,materialItemSnapshot:{unit:m,unitId:1},materialMeasure:{bundle:null,winding:null}}),false);
+});
+
+test('explicit material selection defaults to the base reporting unit and preserves a later manual choice',()=>{
+ const m={id:1,code:'m',nameEn:'Meter'},kg={id:2,code:'kg',nameEn:'Kilogram'};
+ const row={id:'kg-master',unitId:2,data:{variantId:'kg-source',unit:kg,bundle:{quantity:'3',unitId:1,unit:m}}};
+ const selected=materialExpenseLineSelection({details:{}},row,m);
+ assert.equal(selected.unitId,1);assert.equal(selected.unit,m);assert.equal(selected.materialItemSnapshot.unitId,2);
+ assert.deepEqual(selected.materialMeasure,{bundle:null,winding:null});assert.equal(selected.details.quantityUnit,'Meter');
+ assert.equal(validMaterialDocumentMeasure(selected),true,'default meter input needs no cross-dimension rate');
+ const custom={...selected,unitId:2,unit:kg,materialMeasure:{bundle:row.data.bundle,winding:null}};
+ const reselected=materialExpenseLineSelection(custom,row,m);
+ assert.equal(reselected.unitId,2);assert.deepEqual(reselected.materialMeasure,custom.materialMeasure);
+ assert.equal(materialExpenseLineSelection({details:{}},row,kg).unitId,2,'a kilogram representative defaults to kilograms');
 });

@@ -5,7 +5,7 @@ export function validMaterialDocumentMeasure(line){
  if(!line.materialItemId)return true;
  const unit=line.unit||line.materialItemSnapshot?.unit,target=line.materialReportingUnit;
  const specs=materialDocumentSpecs(line);
- if(target&&requiresMaterialMeasure(unit,target))return usesLegacyWinding(unit,specs.winding,specs.bundle)?validWinding(specs.winding):validBundle(specs.bundle);
+ if(target)return !requiresMaterialMeasure(unit,target)||(usesLegacyWinding(unit,specs.winding,specs.bundle)?validWinding(specs.winding):validBundle(specs.bundle));
  if(line.unitId!==line.materialItemSnapshot?.unitId&&(!materialUnitDimension(unit)||materialUnitDimension(unit)!==materialUnitDimension(line.materialItemSnapshot?.unit)))return validBundle(specs.bundle);
  return true;
 }
