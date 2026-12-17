@@ -1,3 +1,4 @@
+import {financialDocumentStatusInformation} from '../frontend/src/constants/financialDocumentStatusInformation.js';
 import {financialDocumentStatusText} from '../frontend/src/constants/financialDocumentStatus.js';
 import assert from 'node:assert/strict';
 import {expenseDeletionText} from '../frontend/src/constants/expenseDeletion.js';
@@ -40,7 +41,9 @@ try {
     await page.route('**/expense-approval-settings?*',route=>route.fulfill({headers,json:{canDraft:true}}));
     await page.route('**/expense-requests?*',route=>route.fulfill({headers,json:[{id:1,version:1,canRequestDeletion:!paymentLinked,bankReconciled:paymentLinked,bankPaymentComplete:rows[2].bankPaymentComplete===true&&rows[3].bankPaymentComplete===true,approval:{approved:true,status:'APPROVED'},managementNumber:'EXP-2026-000041',partnerOrgId:12,partner:{id:12,name:'New Vendor'},title:'Document title',remark:'Delivery note',requestDate:'2026-10-17',createdByEmployee:{name:'Applicant'},currency:null,subtotal:null,vatAmount:null,amount:null,currencyTotals:[{currency:'USD',subtotal:'10.25',vatAmount:'0',amount:'10.25'},{currency:'VND',subtotal:'200',vatAmount:'0',amount:'200'}],items:[rows[2],rows[1]]}]}));
     await page.goto(`http://127.0.0.1:${port}/expense-list-acceptance.html`);
-    await page.locator('[data-expense-row="cost"]').waitFor();assert.equal(await page.locator('tbody tr').count(),2);
+    await page.locator('[data-expense-row="cost"]').waitFor();
+    const guide=financialDocumentStatusInformation[lang];await page.locator('.app-page-header').getByRole('button',{name:new RegExp(guide.title)}).click();const guideDialog=page.getByRole('dialog',{name:guide.title});await guideDialog.waitFor();for(const paragraph of guide.paragraphs)await guideDialog.getByText(paragraph,{exact:true}).waitFor();await page.keyboard.press('Escape');await guideDialog.waitFor({state:'hidden'});
+assert.equal(await page.locator('tbody tr').count(),2);
     assert.equal(await page.locator('[data-expense-request="1"]').getByRole('button',{name:expenseDeletionText[lang].request,exact:true}).isDisabled(),false);
     assert.equal(await page.locator('[data-expense-row="cost"] [data-financial-document-status]').innerText(),financialDocumentStatusText[lang].unapproved);
     const documentStatus=page.locator('[data-expense-request="1"] [data-financial-document-status]');assert.equal(await documentStatus.locator('[data-approval-status]').textContent(),financialDocumentStatusText[lang].approved);assert.equal(await documentStatus.locator('[data-ledger-linked]').getAttribute('data-ledger-linked'),'false');
