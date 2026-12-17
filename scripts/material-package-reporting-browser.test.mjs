@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
-import {materialItemText} from '../frontend/src/constants/materialItems.js';
+import {materialRepresentativeUnitText,materialItemText} from '../frontend/src/constants/materialItems.js';
 import {materialConversionText} from '../frontend/src/constants/materialConversion.js';
 const fixture='frontend/material-package-reporting-test.html',port=43617;
 assert.ok(!existsSync(fixture));
@@ -33,26 +33,19 @@ try{
    else throw Error('Unexpected request '+url.pathname);
    return r.fulfill({headers,json});
   });
-  for(const [name,quantity,unitId]of [['Cone','100',20],['Bundle','10.5',35],['Kilogram','3',4],['Millimeter','0.002',6]]){
-   reportingUnit=unitId===6?kg:m;
+  for(const target of [m,kg]){
+   reportingUnit=target;
    await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?lang=${lang}&theme=${theme}`);
-   const owner=page.getByRole('textbox',{name:new RegExp(t.owner)});await owner.fill('Vendor').catch(async e=>{console.error(JSON.stringify({errors,body:await page.locator('body').innerText()}));throw e;});await owner.press('Enter');
+   const owner=page.getByRole('textbox',{name:new RegExp(t.owner)});await owner.fill('Vendor');await owner.press('Enter');
    const type=page.getByRole('combobox',{name:new RegExp(t.variant,'i')});
-   if(unitId===20){await type.fill('7');const option=page.getByRole('option',{name:'7mm',exact:true});if(theme==='touch')await option.tap();else await option.click();}else await type.fill('8mm');
-   const unit=page.getByRole('textbox',{name:t.unit,exact:true});await unit.fill(name);await unit.press('Enter');
-   const amount=unitId===4||unitId===6?page.locator('[data-material-measure-fields] input').first():page.getByRole('combobox',{name:new RegExp(c.bundleQuantity,'i')});await amount.fill(quantity).catch(async e=>{console.error(JSON.stringify({errors,body:await page.locator('body').innerText()}));throw e;});
-   if(unitId===4||unitId===6){
-    const direction=page.locator('[data-material-measure-fields] .MuiToggleButton-root');
-    await direction.nth(1).click();
-    assert.equal(await direction.nth(1).getAttribute('aria-pressed'),'true');
-    assert.equal(await amount.inputValue(),quantity,'changing direction preserves the entered number');
-   }
-   const contentUnit=page.getByRole('textbox',{name:new RegExp(c.bundleUnit,'i')});assert.equal(await contentUnit.inputValue(),unitId===6?'Kilogram':'Meter');
-   const save=page.getByRole('button',{name:t.save,exact:true});await save.waitFor();assert.equal(await save.isEnabled(),true);
+   if(target.id===m.id){await type.fill('7');const option=page.getByRole('option',{name:'7mm',exact:true});if(theme==='touch')await option.tap();else await option.click();}else await type.fill('8mm');
+   const unit=page.getByRole('textbox',{name:materialRepresentativeUnitText[lang],exact:true});assert.equal(await unit.inputValue(),target.nameEn);assert.equal(await unit.getAttribute('readonly'),'');
+   assert.equal(await page.locator('[data-material-measure-fields]').count(),0,'registering a material does not request a purchase package conversion');
+   const save=page.getByRole('button',{name:t.save,exact:true});assert.equal(await save.isEnabled(),true);
    if(theme==='touch')await save.tap();else if(theme==='compact')await save.press('Enter');else await save.click();
-   await page.getByText('Saved',{exact:true}).waitFor().catch(async e=>{console.error(JSON.stringify({errors,writes,body:await page.locator('body').innerText()}));throw e;});const body=writes.at(-1);assert.equal(body.masterId,`system:52:${unitId}:9`);assert.equal(body.bundle.quantity,quantity);assert.equal(body.bundle.unitId,unitId===6?4:2);assert.equal(body.bundle.direction,unitId===4||unitId===6?'INVERSE':undefined);assert.equal(body.winding,undefined);assert.equal(body.typeText,unitId===20?'7mm':'8mm');assert.equal(body.typeId,null,'shared suggestions never supply another company type ID');
+   await page.getByText('Saved',{exact:true}).waitFor();const body=writes.at(-1);assert.equal(body.masterId,`system:52:${target.id}:9`);assert.equal(body.unitId,target.id);assert.equal(body.bundle,undefined);assert.equal(body.winding,undefined);assert.equal(body.typeText,target.id===m.id?'7mm':'8mm');assert.equal(body.typeId,null,'shared suggestions never supply another company type ID');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   }
-  assert.deepEqual(errors,[]);await page.close();console.log('PASS common package registration',lang,theme);
+  assert.deepEqual(errors,[]);await page.close();console.log('PASS representative unit registration without purchase conversion',lang,theme);
  }
 }finally{await browser?.close();server.kill();unlinkSync(fixture);}

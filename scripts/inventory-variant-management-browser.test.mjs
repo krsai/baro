@@ -1,9 +1,10 @@
+const representativeOnly=process.argv.includes('--representative-only');
 import {materialRegistrationText} from '../frontend/src/constants/materialRegistration.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
-import {materialItemText} from '../frontend/src/constants/materialItems.js';
+import {materialRepresentativeUnitText,materialItemText} from '../frontend/src/constants/materialItems.js';
 import {materialVariantManagementText} from '../frontend/src/constants/materialVariantManagement.js';
 import {ITEM_ATTRIBUTE_TEXT} from '../frontend/src/constants/itemAttributes.js';
 const exactLabel=value=>new RegExp('^'+RegExp.escape(value)+'$','i');
@@ -27,15 +28,17 @@ try{
   await mock('**/src/context/AppContext.jsx*','const noop=()=>{};export const useAppActions=()=>({showNotification:message=>{window.notice=message;},setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop});');
   const colorUnit=process.argv.includes('--color-unit-only');
   const names=name=>({nameEn:name,nameKo:name,nameVi:name}),unit={id:1,code:'m',categories:['LENGTH'],...names('Each')},alternate={id:3,code:'yd',categories:['LENGTH'],...names('Yard')},black={id:22,code:'BLK',name:'Black',...names('Black')},owners=[{id:1,code:'BARO',name:'BARO'},{id:2,code:'TSAN',name:'THE SAN'}];
-  const code={baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Carton Box'),unit}};
+  const reportingKg={id:4,code:'kg',categories:['WEIGHT'],...names('Kilogram')};
+  const code={baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1,materialSettings:{representativeUnitId:representativeOnly?4:1}}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Carton Box'),unit}};
   const casing=process.argv.includes('--unit-case');
   let types=casing?[{id:9,...names('35 x 25 Cm')}]:[],rows=[{id:'used-item',baseId:1,masterId:'master',revision:1,used:true,unit,ownerId:1,attributes:{owner:owners[0],type:{id:9,...names(casing?'35 x 25 Cm':'Used item')}}}],attempt=0,typeWrites=0;
+  if(representativeOnly)rows[0].unit={id:35,code:'pkg',categories:['PACKAGING'],...names('Package')};
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route(/\/(material-items|code-item-options|code-item-types)(\/|\?)/,r=>{
    const req=r.request(),url=new URL(req.url()),path=url.pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
    if(path==='/material-items/registration-preview')return r.fulfill({headers,json:{policy:{revision:0},complete:true,stages:[]}});
    if(path==='/material-items/options')return r.fulfill({headers,json:rows.map(row=>({id:row.masterId,variantId:row.id,variantRevision:row.revision,data:{...names('Carton Box'),variantId:row.id,itemOwnerSnapshot:row.attributes.owner,itemAttributeSnapshot:{type:row.attributes.type},unit}}))});
-   if(path==='/material-items/catalogue')return r.fulfill({headers,json:{codes:[code,{...code,baseId:2,base:{...code.base,id:2,code:'MPP'}}],units:[unit]}});
+   if(path==='/material-items/catalogue')return r.fulfill({headers,json:{codes:[code,{...code,baseId:2,base:{...code.base,id:2,code:'MPP'}}],units:[unit,reportingKg]}});
    if(path==='/material-items/variants'&&req.method()==='GET')return r.fulfill({headers,json:rows});
    if(path==='/material-items/variant-options')return r.fulfill({headers,json:{master,masters:[master,{...master,id:'yard-master',unitId:3,data:{...master.data,unit:alternate}}],units:[unit,alternate],reportingUnit:unit,fields:{type:url.searchParams.get('baseId')==='2'?'HIDDEN':'REQUIRED',color:colorUnit?'REQUIRED':'HIDDEN'},colors:colorUnit?[black]:[]}});
    if(path==='/code-item-options')return r.fulfill({headers,json:{owners,types,customers:[]}});
@@ -49,6 +52,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?theme=${variant}`);
   await page.getByRole('cell',{name:'CTN',exact:true}).dblclick();
   const used=page.getByRole('row').filter({has:page.getByRole('cell',{name:casing?'35 x 25 Cm':'Used item',exact:true})});await used.waitFor();
+  if(representativeOnly){assert.equal(await page.getByRole('columnheader',{name:materialRepresentativeUnitText[lang],exact:true}).count(),1);assert.equal(await used.getByRole('cell',{name:'Kilogram',exact:true}).count(),1);assert.equal(await used.getByRole('cell',{name:'Package',exact:true}).count(),0);assert.equal(writes.length,0);assert.deepEqual(errors,[]);await page.close();console.log('PASS reporting kg display preserves stored package source',lang,width,variant);continue;}
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).isDisabled(),false);assert.equal(await used.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);
   await used.click();assert.equal(await page.locator('[data-material-item-form]').count(),0,'single click only selects');
   if(width===390)await used.getByRole('button',{name:exactLabel(m.edit)}).tap();else {await used.focus();await used.press('Enter');}
@@ -65,7 +69,7 @@ try{
    assert.equal(writes[0].body.colorId,22);assert.equal(writes[0].body.unitId,1);assert.equal(rows[0].attributes.color.id,22);
    await used.getByRole('button',{name:exactLabel(m.edit)}).click();const editor=page.locator('[data-material-item-form]');
    const editedUnit=editor.getByRole('textbox',{name:exactLabel(t.unit)});await editedUnit.fill('Yard');await editedUnit.press('Enter');assert.equal(await editedUnit.inputValue(),'Yard');
-   await editor.getByRole('button',{name:exactLabel(t.save)}).click();await editor.waitFor({state:'hidden'});await page.getByRole('cell',{name:'Yard',exact:true}).waitFor();
+   await editor.getByRole('button',{name:exactLabel(t.save)}).click();await editor.waitFor({state:'hidden'});await page.getByRole('cell',{name:'Each',exact:true}).waitFor();assert.equal(await page.getByRole('cell',{name:'Yard',exact:true}).count(),0,'the list retains its reporting unit after a stored source-unit correction');assert.equal(rows[0].unit.id,3);
    assert.equal(writes.length,2);assert.equal(writes[1].body.unitId,3);assert.equal(writes[1].body.colorId,22);assert.equal(writes[1].body.revision,2);assert.equal(rows[0].id,'changed-unit');assert.equal(typeWrites,0);assert.deepEqual(errors,[]);await page.close();continue;
   }
   if(process.argv.includes('--owner-only')){
@@ -95,7 +99,7 @@ try{
   assert.equal(writes.length,0,'single-clicking an existing item never saves or replaces the new draft');
   assert.equal(await editor.getByRole('combobox',{name:exactLabel(t.variant)}).inputValue(),'10x10x10');
   assert.equal(await editor.getByRole('button',{name:exactLabel(t.addVariant)}).count(),0);
-  editor=page.locator('[data-material-item-form]');assert.equal(await editor.getByRole('textbox',{name:exactLabel(t.unit)}).inputValue(),'Each');
+  editor=page.locator('[data-material-item-form]');assert.equal(await editor.getByRole('textbox',{name:exactLabel(materialRepresentativeUnitText[lang])}).inputValue(),'Each');
   assert.equal(await editor.getByRole('textbox',{name:exactLabel(t.color)}).count(),0);
   await editor.getByRole('button',{name:exactLabel(t.save)}).click();await page.getByRole('button',{name:exactLabel(t.retry)}).waitFor();
   assert.equal(await editor.getByRole('textbox',{name:exactLabel(a.owner)}).inputValue(),'THE SAN');

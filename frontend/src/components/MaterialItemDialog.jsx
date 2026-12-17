@@ -25,9 +25,10 @@ import {isWindingUnit} from '../utils/materialWinding.mjs';
 import {materialWindingText} from '../constants/materialWinding';
 
 export default function MaterialItemDialog(props){return <ItemDialog key={props.orgId+':'+props.context+':'+(props.baseId||'all')} {...props}/>;}
-function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,onSelect,onRegistered,canRegister=true,startNew=false}){
+function ItemDialog({orgId,baseId,codes,units,context='MATERIAL',languageCode,onClose,onSelect,onRegistered,canRegister=true,startNew=false}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en,dialogs=usePageDialogs();
  const [registrationNotice,setRegistrationNotice]=useState('');
+ const [reportingUnits,setReportingUnits]=useState(units||[]);
  const registrationAllowed=useMaterialRegistrationAccess(orgId,canRegister);
  const [catalogue,setCatalogue]=useState(codes||null),[items,setItems]=useState([]),[selectedBaseId,setSelectedBaseId]=useState(baseId||null),[query,setQuery]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[form,setForm]=useState(null),[guardState,setGuardState]=useState({dirty:false,locked:false}),[deleting,setDeleting]=useState(false);
@@ -37,14 +38,14 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const load=useCallback(async()=>{
   const token=++sequence.current;setLoading(true);setError('');
   try{
-   const catalogueRequest=codes?Promise.resolve({codes}):requestJSON('/material-items/catalogue'+buildQueryString({orgId,context,baseId:financial?baseId:undefined}),{skipCache:true});
+   const catalogueRequest=codes?Promise.resolve({codes,units:units||[]}):requestJSON('/material-items/catalogue'+buildQueryString({orgId,context,baseId:financial?baseId:undefined}),{skipCache:true});
    const path=financial?'/material-items/options'+buildQueryString({orgId,baseId,context,variants:'1'}):context==='INVENTORY'?'/inventory-entry/items'+buildQueryString({orgId}):'/material-items/variants'+buildQueryString({orgId});
    const [masters,rows]=await Promise.all([catalogueRequest,requestJSON(path,{skipCache:true})]);
    if(token!==sequence.current||!live.current)return;
    const available=financial?masters.codes.filter(code=>code.baseId===baseId):masters.codes;
-   setCatalogue(available);setItems(rows);setSelectedBaseId(current=>initialChoice(available,{requested:current||baseId,getValue:code=>code.baseId}));
+   setCatalogue(available);setReportingUnits(masters.units||[]);setItems(rows);setSelectedBaseId(current=>initialChoice(available,{requested:current||baseId,getValue:code=>code.baseId}));
   }catch (noticeFailure){if(token===sequence.current&&live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{if(token===sequence.current&&live.current)setLoading(false);}
- },[orgId,baseId,codes,context,financial,t.failed]);
+ },[orgId,baseId,codes,units,context,financial,t.failed]);
  useEffect(()=>{live.current=true;load();return()=>{live.current=false;sequence.current++;};},[load]);
  useEffect(()=>{if(initialForm.current&&registrationAllowed&&catalogue?.length){initialForm.current=false;setForm({key:crypto.randomUUID(),row:null});}},[registrationAllowed,catalogue]);
  const discard=async()=>{if(guard.current.locked||deleting||deletion.current)return false;return !guard.current.dirty||await dialogs.confirm('',{purpose:'discard'});};
@@ -65,7 +66,9 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const selected=catalogue?.find(code=>code.baseId===selectedBaseId),term=query.trim().toLocaleLowerCase();
  const rows=items.map(source=>{
   const data=source.data||source.master||{},id=source.variantId||source.id,base=catalogue?.find(code=>code.baseId===source.baseId)?.base||source.baseSnapshot||data.baseSnapshot||{};
-  return {...source,id,source,base,masterId:source.masterId||source.id,unit:source.unit||data.unit,attributes:source.attributes||{owner:data.itemOwnerSnapshot,type:data.itemAttributeSnapshot?.type,color:data.color,dimensions:data.details,...(data.winding?{winding:data.winding}:{}),...(data.bundle?{bundle:data.bundle}:{})}};
+  const reportingId=base.materialSettings?.representativeUnitId||source.materialSettings?.representativeUnitId;
+  const reportingUnit=reportingUnits.find(unit=>unit.id===reportingId)||(source.unit?.id===reportingId?source.unit:data.unit?.id===reportingId?data.unit:null);
+  return {...source,id,source,base,reportingUnit,masterId:source.masterId||source.id,unit:source.unit||data.unit,attributes:source.attributes||{owner:data.itemOwnerSnapshot,type:data.itemAttributeSnapshot?.type,color:data.color,dimensions:data.details,...(data.winding?{winding:data.winding}:{}),...(data.bundle?{bundle:data.bundle}:{})}};
  });
  const nameMatches=base=>[base?.code,materialItemName(base,languageCode)].join(' ').toLocaleLowerCase().includes(term);
  const masters=(catalogue||[]).filter(code=>!term||nameMatches(code.base)||rows.some(row=>row.baseId===code.baseId&&materialVariantSearch(row).includes(term)));
@@ -81,7 +84,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
    {registrationNotice&&<AppNotice severity="success">{registrationNotice}</AppNotice>}
    {error&&<AppNotice severity="error" action={<Button disabled={deleting||guardState.locked} onClick={()=>deletion.current?remove(deletion.current):load()}>{t.retry}</Button>}>{error}</AppNotice>}
    {form&&!form.row&&editor}
-   <MaterialVariantRows showUnitCategories={!financial} editingId={form?.row?.id} renderEditor={()=>editor} rows={form&&!form.row?rankMaterialCandidates(filtered,values.typeText,values.ownerId):filtered} showName languageCode={languageCode} onPick={onSelect?pick:undefined} onEdit={!onSelect&&canRegister?edit:undefined} onDelete={!onSelect&&canRegister?remove:undefined} disabled={locked} loading={loading} error={Boolean(error)&&!items.length} onRetry={load}/>
+   <MaterialVariantRows showRepresentativeUnit showUnitCategories={!financial} editingId={form?.row?.id} renderEditor={()=>editor} rows={form&&!form.row?rankMaterialCandidates(filtered,values.typeText,values.ownerId):filtered} showName languageCode={languageCode} onPick={onSelect?pick:undefined} onEdit={!onSelect&&canRegister?edit:undefined} onDelete={!onSelect&&canRegister?remove:undefined} disabled={locked} loading={loading} error={Boolean(error)&&!items.length} onRetry={load}/>
   </Stack>}
   actions={<Button disabled={locked} onClick={close}>{t.close}</Button>}/>;
 }

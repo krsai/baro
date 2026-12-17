@@ -1,4 +1,5 @@
 import {bundleSpecLabel} from './materialConversion.js';
+export const materialRepresentativeUnitText={ko:'대표 단위',en:'Reporting unit',vi:'Đơn vị tổng hợp'};
 import {rowActionsText} from './rowActions.js';
 import {windingSpecLabel,windingUnitLabel} from '../utils/materialWinding.mjs';
 export const materialItemText={
