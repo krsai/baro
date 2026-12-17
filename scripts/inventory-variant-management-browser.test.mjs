@@ -1,3 +1,4 @@
+const unusedRegisteredOnly=process.argv.includes('--unused-registered-only');
 const representativeOnly=process.argv.includes('--representative-only');
 import {materialRegistrationText} from '../frontend/src/constants/materialRegistration.js';
 import assert from 'node:assert/strict';
@@ -32,6 +33,7 @@ try{
   const code={baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1,materialSettings:{representativeUnitId:representativeOnly?4:1}}},master={id:'system:1:1:1',baseId:1,unitId:1,data:{...names('Carton Box'),unit}};
   const casing=process.argv.includes('--unit-case');
   let types=casing?[{id:9,...names('35 x 25 Cm')}]:[],rows=[{id:'used-item',baseId:1,masterId:'master',revision:1,used:true,unit,ownerId:1,attributes:{owner:owners[0],type:{id:9,...names(casing?'35 x 25 Cm':'Used item')}}}],attempt=0,typeWrites=0;
+  if(unusedRegisteredOnly){rows[0].canDelete=true;rows.push({...rows[0],id:'business-item',canDelete:false,attributes:{...rows[0].attributes,type:{id:10,...names('Stock-used item')}}});}
   if(representativeOnly)rows[0].unit={id:35,code:'pkg',categories:['PACKAGING'],...names('Package')};
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route(/\/(material-items|code-item-options|code-item-types)(\/|\?)/,r=>{
@@ -44,7 +46,7 @@ try{
    if(path==='/code-item-options')return r.fulfill({headers,json:{owners,types,customers:[]}});
    if(path==='/code-item-types'){typeWrites++;const body=req.postDataJSON(),type={id:11,...body};types=[type];return r.fulfill({headers,json:type});}
    const body=req.postDataJSON();writes.push({method:req.method(),body});
-   if(req.method()==='PUT'&&path.endsWith('/used-item')){if(body.unitId===3){rows[0]={...rows[0],id:'changed-unit',masterId:'yard-master',unit:alternate,revision:1,attributes:{...rows[0].attributes,color:black}};return r.fulfill({headers,json:{id:'changed-unit',revision:1,previousId:'used-item'}});}rows[0]={...rows[0],revision:2,ownerId:body.ownerId,attributes:{...rows[0].attributes,owner:owners.find(owner=>owner.id===body.ownerId),color:body.colorId===black.id?black:rows[0].attributes.color,type:types.find(type=>type.id===body.typeId)||rows[0].attributes.type}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!=='new-item');return r.fulfill({headers,json:{deleted:true}});}
+   if(req.method()==='PUT'&&path.endsWith('/used-item')){if(body.unitId===3){rows[0]={...rows[0],id:'changed-unit',masterId:'yard-master',unit:alternate,revision:1,attributes:{...rows[0].attributes,color:black}};return r.fulfill({headers,json:{id:'changed-unit',revision:1,previousId:'used-item'}});}rows[0]={...rows[0],revision:2,ownerId:body.ownerId,attributes:{...rows[0].attributes,owner:owners.find(owner=>owner.id===body.ownerId),color:body.colorId===black.id?black:rows[0].attributes.color,type:types.find(type=>type.id===body.typeId)||rows[0].attributes.type}};return r.fulfill({headers,json:{id:'used-item',revision:2}});}if(req.method()==='DELETE'){rows=rows.filter(row=>row.id!==path.split('/').at(-1));return r.fulfill({headers,json:{deleted:true}});}
    if(req.method()==='POST'&&++attempt===1)return r.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
    const row={id:'new-item',baseId:1,masterId:'master',ownerId:body.ownerId,revision:req.method()==='PUT'?2:1,managed:true,used:false,unit,attributes:{owner:owners.find(o=>o.id===body.ownerId),type:body.typeText?{id:11,...names(body.typeText)}:types.find(type=>type.id===body.typeId),color:null,dimensions:{}}};rows=[rows[0],row];return r.fulfill({headers,json:{id:row.id,revision:row.revision}});
   });
@@ -52,6 +54,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/')[1]}?theme=${variant}`);
   await page.getByRole('cell',{name:'CTN',exact:true}).dblclick();
   const used=page.getByRole('row').filter({has:page.getByRole('cell',{name:casing?'35 x 25 Cm':'Used item',exact:true})});await used.waitFor();
+  if(unusedRegisteredOnly){const business=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Stock-used item',exact:true})});assert.equal(await business.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);const remove=used.getByRole('button',{name:exactLabel(m.remove)});assert.equal(await remove.isEnabled(),true);await remove.click();await used.waitFor({state:'hidden'});assert.equal(writes.length,1);assert.equal(writes[0].method,'DELETE');assert.equal(writes[0].body.revision,1);assert.equal(rows.length,1);assert.equal(rows[0].id,'business-item');assert.deepEqual(errors,[]);await page.close();console.log('PASS unused registered item deletion and actual-use protection',lang,width,variant);continue;}
   if(representativeOnly){assert.equal(await page.getByRole('columnheader',{name:materialRepresentativeUnitText[lang],exact:true}).count(),1);assert.equal(await used.getByRole('cell',{name:'Kilogram',exact:true}).count(),1);assert.equal(await used.getByRole('cell',{name:'Package',exact:true}).count(),0);assert.equal(writes.length,0);assert.deepEqual(errors,[]);await page.close();console.log('PASS reporting kg display preserves stored package source',lang,width,variant);continue;}
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).isDisabled(),false);assert.equal(await used.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);
   await used.click();assert.equal(await page.locator('[data-material-item-form]').count(),0,'single click only selects');

@@ -32,7 +32,7 @@ export function registerStockColorRoutes(app:any,db:any,access:any){
    await tx.$queryRaw`SELECT set_config('baro.inventory_actor',${String(actorId)},true)`;
    const [prior]=await tx.$queryRaw`SELECT id,"requestHash","actorId" FROM "InventoryColorTransfer" WHERE "orgId"=${orgId} AND "clientKey"=${b.clientKey}`;
    if(prior){if(prior.requestHash!==hash||prior.actorId!==actorId)fail('INVENTORY_RETRY_MISMATCH',409);return {id:prior.id};}
-   const [source]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${orgId} AND id=${b.sourceId} FOR UPDATE`;
+   const [source]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" v WHERE "orgId"=${orgId} AND id=${b.sourceId} AND NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) FOR UPDATE`;
    if(!source||source.revision!==b.revision||source.colorId!=null)fail('VARIANT_CHANGED',409);
    const base=await tx.transactionCodeBase.findFirst({where:{id:source.baseId,isActive:true}});
    if(!base?.materialSettings?.enabled)fail('STOCK_COLOR_INVALID');

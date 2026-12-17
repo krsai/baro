@@ -1,4 +1,5 @@
 import {materialUnitChangeHash,replaceMaterialVariantUnit} from './materialVariantUnitChange';
+import {deleteUnusedRegisteredVariant} from './materialVariantDeletion';
 import {isDeepStrictEqual} from 'node:util';
 import {prepareCompositeSpecs,isBundleUnit,assertMaterialReportingUnit} from './materialConversion';
 import {materialUnits} from './materialUnits';
@@ -24,7 +25,7 @@ export function registerInventoryVariantRoutes(app:any,db:any,access:any,registe
    [master]=masters;
   }
   const fields=materialItemRequirements(base);
-  const windingOptions=await db.$queryRaw`SELECT DISTINCT i."unitId",v.attributes->'winding' AS winding,v.attributes->'bundle' AS bundle FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} AND (v.attributes ? 'winding' OR v.attributes ? 'bundle') ORDER BY i."unitId",winding,bundle`;
+  const windingOptions=await db.$queryRaw`SELECT DISTINCT i."unitId",v.attributes->'winding' AS winding,v.attributes->'bundle' AS bundle FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=${baseId} AND NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) AND (v.attributes ? 'winding' OR v.attributes ? 'bundle') ORDER BY i."unitId",winding,bundle`;
   const units=await db.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{id:'asc'}]});
   res.json({master,masters,units:materialUnits(base,units),fields,materialSettings:base.materialSettings,reportingUnit:units.find((unit:any)=>unit.id===base.materialSettings?.representativeUnitId)||null,measureUnits:units,windingOptions,colors:fields.color==='HIDDEN'?[]:await db.attrColor.findMany({orderBy:{code:'asc'}})});
  });
@@ -44,15 +45,22 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    if(!await tx.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','OPERATOR','ACCOUNTANT']}}}))fail('ACTIVE_EMPLOYEE_REQUIRED',403);
    await tx.$queryRaw`SELECT set_config('baro.variant_actor',${String(actorId)},true)`;
    const [old]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${id} AND "orgId"=${orgId} FOR UPDATE`;
+   const [deletion]=await tx.$queryRaw`SELECT "sourceRevision","actorId" FROM "MaterialVariantDeletion" WHERE "orgId"=${orgId} AND "variantId"=${id}`;
+   if(deletion){
+    if(method==='delete'&&deletion.sourceRevision===body.revision&&deletion.actorId===actorId)return {deleted:true};
+    fail('VARIANT_CHANGED',409);
+   }
    if(old&&method==='put'){
     const [prior]=await tx.$queryRaw`SELECT * FROM "MaterialVariantUnitChange" WHERE "orgId"=${orgId} AND "oldVariantId"=${id}`;
     if(prior){if(prior.actorId===actorId&&prior.clientKey===body.clientKey&&prior.requestHash===materialUnitChangeHash(body))return {id:prior.newVariantId,revision:1,previousId:id};fail('VARIANT_CHANGED',409);}
    }
    const inUse=Boolean(old&&(await tx.$queryRaw`SELECT "variantId" AS id FROM "InventoryStockItem" WHERE "orgId"=${orgId} AND ("variantId"=${id} OR "definitionId"=${id}) UNION ALL SELECT id FROM "PartnerTransactionCost" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "MaterialRegistrationRequest" WHERE "orgId"=${orgId} AND "resultVariantId"=${id} UNION ALL SELECT id FROM "BankLedgerEntry" WHERE "orgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InvoiceGeneralLine" WHERE "sellerOrgId"=${orgId} AND "materialVariantId"=${id} UNION ALL SELECT id FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "variantId"=${id} UNION ALL SELECT "newVariantId" AS id FROM "MaterialVariantUnitChange" WHERE "orgId"=${orgId} AND ("oldVariantId"=${id} OR "newVariantId"=${id}) LIMIT 1`).length);
-   if(inUse&&method==='delete')fail('VARIANT_IN_USE',409);
    if(method==='delete'){
     if(!old){const [prior]=await tx.$queryRaw`SELECT id FROM "InventoryVariantEvent" WHERE "orgId"=${orgId} AND "originalId"=${id} AND action='DELETE' AND "actorId"=${actorId} AND revision=${body.revision+1}`;if(prior)return {deleted:true};fail('VARIANT_NOT_FOUND',404);}
     if(old.revision!==body.revision)fail('VARIANT_CHANGED',409);
+    const [usage]=await tx.$queryRaw`SELECT baro_material_variant_business_used(${orgId}::integer,${id}::text) AS used`;
+    if(usage.used)fail('VARIANT_IN_USE',409);
+    if(inUse)return deleteUnusedRegisteredVariant(tx,scope,old);
     if((await tx.$queryRaw`SELECT id FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "variantId"=${id} LIMIT 1`).length)fail('VARIANT_IN_USE',409);
     await tx.$executeRaw`DELETE FROM "InventoryVariant" WHERE id=${id} AND "orgId"=${orgId}`;return {deleted:true};
    }

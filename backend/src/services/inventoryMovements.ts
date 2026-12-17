@@ -49,7 +49,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   if(!ids.length){res.json([]);return;}
   res.json(await db.$queryRaw`SELECT v.id,v."masterId",v."baseId",v.revision,v.attributes,i.data AS master,b."materialSettings" AS "materialSettings"
    FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId"
-   JOIN "TransactionCodeBase" b ON b.id=v."baseId" WHERE v."orgId"=${scope.orgId} AND v."baseId"=ANY(${ids}::integer[]) AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock JOIN "InventoryVariant" definition ON definition.id=stock."definitionId" AND definition."orgId"=stock."orgId" WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id AND definition."masterId"<>v."masterId") ORDER BY i.data->'baseSnapshot'->>'code',v.id`);
+   JOIN "TransactionCodeBase" b ON b.id=v."baseId" WHERE NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) AND v."orgId"=${scope.orgId} AND v."baseId"=ANY(${ids}::integer[]) AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock JOIN "InventoryVariant" definition ON definition.id=stock."definitionId" AND definition."orgId"=stock."orgId" WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id AND definition."masterId"<>v."masterId") ORDER BY i.data->'baseSnapshot'->>'code',v.id`);
  });
  app.get('/inventory-entry/purchase-expenses',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
@@ -79,12 +79,12 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
   const {orgId}=scope,{master,fields}=await readMaster(db,orgId,String(req.query.masterId||''));
   const [variants,owners,colors,types]=await Promise.all([
-   db.$queryRaw`SELECT id,attributes FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "masterId"=${master.id} ORDER BY id`,
+   db.$queryRaw`SELECT id,attributes FROM "InventoryVariant" v WHERE "orgId"=${orgId} AND "masterId"=${master.id} AND NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) ORDER BY id`,
    db.organization.findMany({where:materialItemOwnerScope(orgId),select:MATERIAL_OWNER_SELECT,orderBy:{name:'asc'}}),
    fields.color!=='HIDDEN'?db.attrColor.findMany({orderBy:{code:'asc'}}):[],
    fields.type!=='HIDDEN'?db.codeItemType.findMany({where:{orgId,baseId:master.baseId},orderBy:{id:'asc'}}):[],
   ]);
-  const measurePresets=await db.$queryRaw`SELECT DISTINCT attributes->'winding' AS winding,attributes->'bundle' AS bundle FROM "InventoryVariant" WHERE "orgId"=${orgId} AND "baseId"=${master.baseId} AND (attributes ? 'winding' OR attributes ? 'bundle')`;
+  const measurePresets=await db.$queryRaw`SELECT DISTINCT attributes->'winding' AS winding,attributes->'bundle' AS bundle FROM "InventoryVariant" v WHERE "orgId"=${orgId} AND "baseId"=${master.baseId} AND NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) AND (attributes ? 'winding' OR attributes ? 'bundle')`;
   const base=await db.transactionCodeBase.findUnique({where:{id:master.baseId}});
   const reportingUnit=base.materialSettings?.representativeUnitId?await db.expenseUnit.findUnique({where:{id:base.materialSettings.representativeUnitId}}):null;
   res.json({fields,variants,owners,colors,types,measurePresets,reportingUnit,measureUnits:await db.expenseUnit.findMany({where:{isActive:true,categories:{hasSome:['LENGTH','AREA','WEIGHT','VOLUME','COUNT','PACKAGING']}}}),units:(await systemMaterialOptions(db,orgId,master.baseId)).map((row:any)=>({masterId:row.id,...row.data.unit}))});
@@ -115,7 +115,7 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
    let variantId=body.variantId;
    if(variantId){
     if(typeof variantId!=='string')throw invalid();
-    const [selected]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${variantId} AND "orgId"=${orgId} AND "masterId"=${master.id} FOR UPDATE`;
+    const [selected]=await tx.$queryRaw`SELECT * FROM "InventoryVariant" v WHERE NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) AND id=${variantId} AND "orgId"=${orgId} AND "masterId"=${master.id} FOR UPDATE`;
     if(!selected)throw invalid();
     windingSpec(selected.attributes.winding,isWindingUnit(master.data.unit)&&!selected.attributes.bundle);
     if(body.variantRevision!==undefined&&(!Number.isSafeInteger(body.variantRevision)||selected.revision!==body.variantRevision))throw createHttpError(409,'VARIANT_CHANGED');
