@@ -20,7 +20,7 @@ import {windingError} from '../constants/materialWinding';
 const normalized=value=>titleCaseWords(String(value||'').normalize('NFKC').trim());
 
 // The same fields and save request serve inline creation and existing-item edits.
-export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSaved,onCancel,guard,onGuardChange,onValuesChange}){
+export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,languageCode,onSaved,onCancel,guard,onGuardChange,onValuesChange}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en;
  const [approval,setApproval]=useState(null),[approvalSelection,setApprovalSelection]=useState({});
  const [options,setOptions]=useState(null),[attributes,setAttributes]=useState(null),[reload,setReload]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -30,7 +30,7 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  const selectedMaster=options?.masters?.find(master=>master.unitId===(selectedUnitId??options?.master?.unitId))||options?.master;
  const unit=row?.unit||options?.units?.find(unit=>unit.id===selectedMaster?.unitId)||selectedMaster?.data?.unit,requiresWinding=usesLegacyWinding(unit,winding,bundle);
  const windingOptions=(options?.windingOptions||[]).filter(option=>option.unitId===unit?.id).map(option=>requiresWinding?option.winding:option.bundle||option.winding).filter(Boolean);
- const initial=useRef(JSON.stringify([owner,typeText,color,winding,bundle])),pending=useRef(null),createdType=useRef(null),clientKey=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false);
+ const initial=useRef(JSON.stringify([owner,typeText,color,winding,bundle])),defaultOwnerInitialized=useRef(false),pending=useRef(null),createdType=useRef(null),clientKey=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false);
  const changed=JSON.stringify([owner,typeText,color,winding,bundle])!==initial.current||!row&&selectedUnitId!==null||Object.keys(approvalSelection).length>0,readOnly=row?.editable===false;
  const locked=busy||Boolean(pending.current),isLocked=locked||readOnly;
  if(guard)guard.current={dirty:changed,locked};
@@ -39,7 +39,17 @@ export default function MaterialVariantForm({orgId,baseId,row,languageCode,onSav
  useEffect(()=>{onValuesChange?.({typeText,ownerId:owner?.id});},[typeText,owner?.id,onValuesChange]);
  useEffect(()=>{live.current=true;return()=>{live.current=false;if(guard)guard.current={dirty:false,locked:false};};},[guard]);
  useEffect(()=>{let active=true;setError('');setOptions(null);setAttributes(null);
-  Promise.all([requestJSON('/material-items/variant-options'+buildQueryString({orgId,baseId}),{skipCache:true}),requestJSON('/code-item-options'+buildQueryString({orgId,baseId,context:'MATERIAL'}),{skipCache:true})]).then(([data,attrs])=>{if(active){setOptions(data);setAttributes(attrs);}}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, m.failed, languageCode));});
+  Promise.all([requestJSON('/material-items/variant-options'+buildQueryString({orgId,baseId}),{skipCache:true}),requestJSON('/code-item-options'+buildQueryString({orgId,baseId,context:'MATERIAL'}),{skipCache:true})]).then(([data,attrs])=>{if(active){
+   if(!row&&defaultOwnerId&&!defaultOwnerInitialized.current){
+    defaultOwnerInitialized.current=true;
+    const ownCompany=attrs.owners.find(value=>value.id===defaultOwnerId);
+    if(ownCompany&&!owner){
+     if(initial.current===JSON.stringify([owner,typeText,color,winding,bundle]))initial.current=JSON.stringify([ownCompany,typeText,color,winding,bundle]);
+     setOwner(current=>current||ownCompany);
+    }
+   }
+   setOptions(data);setAttributes(attrs);
+  }}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, m.failed, languageCode));});
   return()=>{active=false;};
  },[orgId,baseId,reload,m.failed]);
  useEffect(()=>{if(row)return;let active=true;setApproval(null);requestJSON('/material-items/registration-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(data=>{if(active)setApproval(data);}).catch(e=>{if(active)setError(explainUserNotice(e,m.failed,languageCode));});return()=>{active=false;};},[orgId,row,approvalSelection,reload]);

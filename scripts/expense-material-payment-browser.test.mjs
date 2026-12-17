@@ -45,7 +45,7 @@ try{
    if(url.pathname.endsWith('/variants')&&req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.ownerId,1);assert.equal(body.baseId,8);return r.fulfill({headers,json:{id:body.clientKey,pending:true}});}
    assert.equal(url.searchParams.get('variants'),'1');return r.fulfill({headers,status:fail?503:200,json:fail?{error:'TEMPORARY'}:options});
   });
-  await page.route('**/code-item-options?*',r=>r.fulfill({headers,json:{owners:[{id:1,code:'BARO',name:'BARO'}],types:[]}}));
+  await page.route('**/code-item-options?*',r=>r.fulfill({headers,json:{owners:[{id:1,code:'BARO',name:'BARO'},{id:2,code:'TSAN',name:'THE SAN'}],types:[]}}));
   if(!paidOnly){
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html`);
   if(fail){await page.getByRole('alert').waitFor();fail=false;await page.getByRole('alert').getByRole('button').first().click();}
@@ -55,7 +55,9 @@ try{
   options=[];await page.getByRole('button',{name:'Reset picker'}).click();
   await page.getByRole('dialog').getByRole('button',{name:t.add,exact:true}).click();
   const editor=page.locator('[data-material-item-form]');await editor.waitFor();
-  const owner=editor.getByRole('textbox',{name:new RegExp(t.owner)});await owner.fill('BARO');await owner.press('Enter');
+  const owner=editor.getByRole('textbox',{name:new RegExp(t.owner)});await page.waitForFunction(()=>document.querySelector('[data-material-item-form] input')?.value==='BARO');assert.equal(await owner.inputValue(),'BARO','expense registration defaults to the actual current company');assert.equal(writes.length,0,'default selection is not a save');
+  await owner.fill('TSAN');await owner.press('Enter');assert.equal(await owner.inputValue(),'THE SAN','the customer company remains an explicit choice');
+  await owner.fill('BARO');await owner.press('Enter');
   await editor.getByRole('button',{name:t.save,exact:true}).click();
   await editor.waitFor({state:'hidden'});assert.equal(await page.locator('output').textContent(),'');assert.equal(writes.length,1);assert.equal(await page.getByRole('dialog').count(),1,'registering a material does not apply it to the document');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});options=[option];
   await page.goto(`http://127.0.0.1:${port}/expense-material-payment-test.html?line`);

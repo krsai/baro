@@ -69,7 +69,7 @@ function ItemDialog({orgId,baseId,codes,context='MATERIAL',languageCode,onClose,
  const masters=(catalogue||[]).filter(code=>!term||nameMatches(code.base)||rows.some(row=>row.baseId===code.baseId&&materialVariantSearch(row).includes(term)));
  const filtered=rows.filter(row=>row.baseId===selectedBaseId&&(row.id===form?.row?.id||!term||nameMatches(selected?.base)||materialVariantSearch(row).includes(term)));
  const locked=guardState.locked||deleting||Boolean(deletion.current);
- const editor=form&&selected&&<MaterialVariantForm key={form.key} orgId={orgId} baseId={selectedBaseId} row={form.row} languageCode={languageCode} guard={guard} onGuardChange={updateGuard} onValuesChange={updateValues} onCancel={cancelForm} onSaved={saved}/>;
+ const editor=form&&selected&&<MaterialVariantForm key={form.key} orgId={orgId} baseId={selectedBaseId} row={form.row} defaultOwnerId={context==='EXPENSE'?orgId:undefined} languageCode={languageCode} guard={guard} onGuardChange={updateGuard} onValuesChange={updateValues} onCancel={cancelForm} onSaved={saved}/>;
  return <ListDetailDialog open title={selected?`${materialItemName(selected.base,languageCode)} · ${t.items}`:t.items} onClose={close} slotProps={{paper:{'aria-label':t.items,'aria-labelledby':undefined}}}
   layoutProps={{listWidth:'minmax(160px,220px)',detailWidth:'minmax(0,1fr)'}}
   titleActions={canRegister&&registrationAllowed&&<Button variant="contained" startIcon={<AddIcon/>} disabled={loading||!selected||locked} onClick={newItem}>{t.add}</Button>}
