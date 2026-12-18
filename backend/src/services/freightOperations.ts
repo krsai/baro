@@ -56,7 +56,7 @@ async function freightParties(db:any,orgId:number,rows:any[]){
  const logistics=await logisticsIndustryAssignments(db,orgId,rows.map(row=>row.id));
  const logisticsIds=new Set(logistics.map((row:any)=>row.entityId));
  const general=(await db.$queryRawUnsafe('SELECT "customerId" FROM "ShippingGeneralCustomer" WHERE "orgId"=$1',orgId))[0];
- return values.map(row=>({id:row.id,logisticsIndustries:logistics.filter((industry:any)=>industry.entityId===row.id).map(({entityId,...industry}:any)=>industry),isLogisticsPartner:logisticsIds.has(row.id),code:row.linkedCompany?.code||row.code||(general?.customerId===row.id?SHIPPING_GENERAL_CUSTOMER_CODE:null),name:row.name,nameKo:row.nameKo,nameVi:row.nameVi,...(general?.customerId===row.id?{...SHIPPING_GENERAL_CUSTOMER_NAMES,isShippingGeneralCustomer:true}:{}),address:row.address,country:row.country,businessNumber:row.businessNumber,contactName:row.representative,phone:row.phone,email:row.email}));
+ return values.map(row=>({id:row.id,logisticsIndustries:logistics.filter((industry:any)=>industry.entityId===row.id).map(({entityId,...industry}:any)=>industry),isForwarder:logistics.some((industry:any)=>industry.entityId===row.id&&industry.stageKeys.includes('mainCarriage:*')),isLogisticsPartner:logisticsIds.has(row.id),code:row.linkedCompany?.code||row.code||(general?.customerId===row.id?SHIPPING_GENERAL_CUSTOMER_CODE:null),name:row.name,nameKo:row.nameKo,nameVi:row.nameVi,...(general?.customerId===row.id?{...SHIPPING_GENERAL_CUSTOMER_NAMES,isShippingGeneralCustomer:true}:{}),address:row.address,country:row.country,businessNumber:row.businessNumber,contactName:row.representative,phone:row.phone,email:row.email}));
 }
 export async function freightOptions(db:any,orgId:number,actorId:number){
  await freightActor(db,orgId,actorId);
@@ -124,8 +124,8 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
  assertShippingEnglishData({...d,...data},previous||{});
  assertDistinctShippingParties(data.shipperParty,data.consigneeParty);
  if(d.customerRole!=null){
-  data.customerRole=member(d.customerRole,['shipper','consignee','notify']);
-  if(data[data.customerRole+'Id']!==customerId)fail('FREIGHT_CUSTOMER_ROLE');
+  data.customerRole=member(d.customerRole,['shipper','consignee','forwarder',...(previous?.customerRole==='notify'?['notify']:[])]);
+  if(data.customerRole!=='forwarder'&&data[data.customerRole+'Id']!==customerId)fail('FREIGHT_CUSTOMER_ROLE');
  }
  if(d.workScope!==undefined&&d.workScope!==null){
   const nodes=mode==='ROAD'?['ORIGIN_DOOR','DESTINATION_DOOR']:['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR'];

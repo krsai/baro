@@ -33,8 +33,9 @@ test('job registration validates scoped parties, preserves cargo details and sta
   await assert.rejects(create({...body,clientKey:randomUUID(),data:{...body.data,customerRole:'consignee',consigneeId:receiver.id}}),/FREIGHT_CUSTOMER_ROLE/);
   const consignee=await create({...body,clientKey:randomUUID(),customerId:receiver.id,data:{...body.data,customerRole:'consignee',consigneeId:receiver.id,incoterms:'DDP',workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'},pickupRequired:false}});
   assert.equal(consignee.data.customerRole,'consignee');assert.deepEqual(consignee.data.workScope,{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'});assert.equal(consignee.data.billTo,'Destination forwarder');
-  const notify=await create({...body,clientKey:randomUUID(),data:{...body.data,customerRole:'notify',notifyId:s.vendor.id,notifySameAsConsignee:false}});
-  assert.equal(notify.data.customerRole,'notify');assert.equal(notify.data.notifyId,s.vendor.id);
+  await assert.rejects(create({...body,clientKey:randomUUID(),data:{...body.data,customerRole:'notify',notifyId:s.vendor.id,notifySameAsConsignee:false}}),/FREIGHT_CUSTOMER_ROLE/);
+  const forwarder=await create({...body,clientKey:randomUUID(),customerId:receiver.id,data:{...body.data,customerRole:'forwarder'}});
+  assert.equal(forwarder.data.customerRole,'forwarder');assert.equal(forwarder.customerId,receiver.id);assert.equal(forwarder.data.shipperId,s.vendor.id);assert.equal(forwarder.data.notifyId,undefined);
   const sameInput={...body,clientKey:randomUUID(),data:{...body.data,origin:'Hanoi',destination:'Seoul',consigneeId:receiver.id,notifyId:s.other.id,notifySameAsConsignee:true,consigneeParty:{id:s.other.id,name:'Receiver on B/L',address:'Shipping document address',phone:'+84 123',email:'receiver@example.test',contactName:'Document contact',privateMemo:'never store'},notifyParty:{name:'Ignored'}}};
   const same=await create(sameInput);
   assert.equal(same.data.notifyId,receiver.id);assert.deepEqual(same.data.notifyParty,same.data.consigneeParty);

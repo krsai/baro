@@ -125,7 +125,7 @@ export function prepareTransportJobInput(input:any,previous:any=null){
  if(!['shipper','consignee'].every(role=>input?.data?.[role+'Id']||input?.data?.[role+'Party']?.name?.trim()))fail('FREIGHT_PARTIES_REQUIRED');
  const general=input.service==='EXPRESS'&&input.data.generalCustomer===true;
  const role=general?null:input.data.customerRole||(input.customerId===input.data.shipperId?'shipper':input.customerId===input.data.consigneeId?'consignee':null);
- if(general?input.data.customerRole!=null:!role||!['shipper','consignee','notify'].includes(role)||input.data[role+'Id']!==input.customerId)fail('FREIGHT_CUSTOMER_ROLE');
+ if(general?input.data.customerRole!=null:!role||!['shipper','consignee','forwarder',...(previous?.data?.customerRole==='notify'?['notify']:[])].includes(role)||role!=='forwarder'&&input.data[role+'Id']!==input.customerId)fail('FREIGHT_CUSTOMER_ROLE');
  if(!input.data.workScope)fail('FREIGHT_SCOPE_REQUIRED');
  return {...input,data:{...input.data,customerRole:role},status:previous?.status??'DRAFT',masterId:previous?.masterId??null,houseStatus:previous?.houseStatus??'NONE',houseNumber:previous?.houseNumber??null};
 }
