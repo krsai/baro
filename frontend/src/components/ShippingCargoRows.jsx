@@ -1,6 +1,6 @@
 import DecimalAmountField from './DecimalAmountField';
-import React,{useRef} from 'react';
-import {Box,MenuItem,Stack,TextField,Tooltip} from '@mui/material';
+import React,{useRef,useState} from 'react';
+import {Autocomplete,Box,Stack,TextField,Tooltip} from '@mui/material';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 import AddActionButton from './AddActionButton';
@@ -8,6 +8,10 @@ import DeleteActionButton from './DeleteActionButton';
 export const containerOptions=['20DC','40DC','40HQ','45HQ','20RF','40RF','40RH','20OT','40OT','40OH','20FR','40FR','40FH','20TK'];
 export const dgClasses=['1.1','1.2','1.3','1.4','1.5','1.6','2.1','2.2','2.3','3','4.1','4.2','4.3','5.1','5.2','6.1','6.2','7','8','9'];
 export const containerLabel=code=>`${code.slice(0,2)}'${code.slice(2)}`;
+function ContainerOptionField({label,value,options,onChange,disabled,numeric=false,getOptionLabel=value=>value}){
+ const [typed,setTyped]=useState(false);
+ return <Autocomplete fullWidth size="small" autoHighlight autoSelect={typed} onInputChange={(_,text,reason)=>{if(reason==='input')setTyped(Boolean(text.trim()));else if(reason==='reset'||reason==='clear')setTyped(false);}} selectOnFocus clearOnBlur openOnFocus options={options} value={value||null} disabled={disabled} getOptionLabel={getOptionLabel} onChange={(_,next)=>onChange(next||'')} renderInput={params=><TextField {...params} required label={label} inputProps={{...params.inputProps,'aria-label':label,'data-text-case':'preserve',...(numeric?{inputMode:'numeric'}:{})}}/>}/>;
+}
 export default function ShippingCargoRows({rows,onChange,containers=false,disabled,t}){
  const ids=useRef([]);while(ids.current.length<rows.length)ids.current.push(crypto.randomUUID());ids.current.length=rows.length;
  if(!containers)return null;
@@ -16,7 +20,7 @@ export default function ShippingCargoRows({rows,onChange,containers=false,disabl
  <Tooltip title={t.reorder}><Box component="span" {...drag.dragHandleProps} aria-disabled={disabled} aria-label={t.reorder+' '+(index+1)} sx={{display:'flex',cursor:disabled?'default':'grab',color:'text.secondary',touchAction:'none'}}><DragIndicatorIcon fontSize="small"/></Box></Tooltip>
  <Box sx={{display:'grid',gridTemplateColumns:{xs:'repeat(3,minmax(0,1fr))',sm:'repeat(3,minmax(0,1fr))'},gap:1,minWidth:0}}>
  <DecimalAmountField size="small" fullWidth required disabled={disabled} integerOnly maxIntegerDigits={6} label={t.count} value={row.count||''} onValueChange={count=>update(index,{count})}/>
- <TextField size="small" select fullWidth required label={t.containerSize} disabled={disabled} value={row.size||''} slotProps={{select:{SelectDisplayProps:{'aria-label':t.containerSize,'aria-labelledby':undefined}}}} onChange={ev=>update(index,{size:ev.target.value,type:containerOptions.includes(ev.target.value+row.type)?row.type:''})}>{['20','40','45'].map(size=><MenuItem key={size} value={size}>{size}'</MenuItem>)}</TextField>
- <TextField size="small" select fullWidth required label={t.containerType} disabled={disabled||!row.size} value={row.type||''} slotProps={{select:{SelectDisplayProps:{'aria-label':t.containerType,'aria-labelledby':undefined}}}} onChange={ev=>update(index,{type:ev.target.value})}>{row.type&&!containerOptions.includes(row.size+row.type)&&<MenuItem value={row.type}>{row.type}</MenuItem>}{containerOptions.filter(code=>code.startsWith(row.size)).map(code=><MenuItem key={code} value={code.slice(2)}>{code.slice(2)}</MenuItem>)}</TextField>
+ <ContainerOptionField label={t.containerSize} numeric disabled={disabled} value={row.size} options={['20','40','45']} getOptionLabel={size=>size+"'"} onChange={size=>update(index,{size,type:containerOptions.includes(size+row.type)?row.type:''})}/>
+ <ContainerOptionField label={t.containerType} disabled={disabled||!row.size} value={row.type} options={[...(row.type&&!containerOptions.includes(row.size+row.type)?[row.type]:[]),...containerOptions.filter(code=>code.startsWith(row.size)).map(code=>code.slice(2))]} onChange={type=>update(index,{type})}/>
  </Box><Stack direction={{xs:'column',sm:'row'}} gap={.25}><AddActionButton disabled={disabled||rows.length>=50} title={t.add} onClick={()=>{const next=[...rows];next.splice(index+1,0,{size:'',type:'',count:''});ids.current.splice(index+1,0,crypto.randomUUID());onChange(next);}}/><DeleteActionButton disabled={disabled||rows.length===1} title={t.remove} onClick={()=>{ids.current.splice(index,1);onChange(rows.filter((_,i)=>i!==index));}}/></Stack></Box>}</Draggable>)}{provided.placeholder}</Stack>}</Droppable></DragDropContext>;
 }
