@@ -90,7 +90,6 @@ function patch(body:any,previous:any){
  if(Object.hasOwn(body,'isActive')){if(typeof body.isActive!=='boolean')fail('INVALID_ENTITY_PROFILE');data.isActive=body.isActive;}
  if(Object.hasOwn(body,'code')){data.code=normalizePartnerCode(body.code);if(data.code!==previous.code&&(data.partyKind??previous.partyKind)==='CORPORATE'&&(!data.code||!/^[A-Z0-9]{4}$/.test(data.code)))fail('CORPORATE_PARTNER_CODE_INVALID');}
  if(['representative','phone','email','address'].some(key=>data[key]!==undefined&&data[key]!==previous[key]))data.representativeEmployeeId=null;
- if((data.partyKind??previous.partyKind)==='CORPORATE'&&(previous.partyKind!=='CORPORATE'||!!previous.businessNumber)&&!(data.businessNumber===undefined?previous.businessNumber:data.businessNumber))fail('PARTNER_BUSINESS_NUMBER_REQUIRED');
  return data;
 }
 async function saveIndustries(tx:any,scope:any,body:any,user:any){

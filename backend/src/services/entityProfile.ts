@@ -28,7 +28,7 @@ export const resolvePartnerIdentity=(body:any,englishName:unknown,previous?:any,
     const code=normalizePartnerCode(linkedCompany?linkedCompany.code:value);
     if(!code||!linkedCompany&&!/^[A-Z0-9]{4}$/.test(code))throw Object.assign(new Error('CORPORATE_PARTNER_CODE_INVALID'),{status:400});
     const number=body?.businessNumber===undefined?previous?.businessNumber:body.businessNumber;
-    if(typeof number!=='string'||!number.trim()||number.trim().length>100)throw Object.assign(new Error('PARTNER_BUSINESS_NUMBER_REQUIRED'),{status:400});
+    if(number!=null&&(typeof number!=='string'||number.trim().length>100))throw Object.assign(new Error('INVALID_ENTITY_PROFILE'),{status:400});
     return {partyKind,code:linkedCompany?previous?.code??null:code};
   }
   if(linkedCompany)return {partyKind,code:previous?.code??null};

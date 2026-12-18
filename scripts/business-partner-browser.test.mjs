@@ -69,9 +69,12 @@ try {
   try{await page.getByRole('alert').filter({ hasText: '사용 이력이 있는 거래처는 삭제할 수 없습니다.' }).waitFor();}catch(error){console.error({errors,partners,body:(await page.locator('body').innerText()).slice(-2800)});throw error;}
   assert.equal(await concurrent.getByRole('button', { name: '삭제', exact: true }).isDisabled(), true);
   await used.getByRole('button', { name: recordDetailsText.ko, exact: true }).click();
+  const taxNumber=page.getByRole('dialog').locator('input[name=businessNumber]');
+  assert.equal(await taxNumber.getAttribute('required'),null);
+  await taxNumber.fill('');
   await page.getByRole('dialog').locator('input[name=name]').fill('Renamed Partner');
   await page.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click();
   await page.locator('#costs').getByText('RENAMED PARTNER', { exact: true }).waitFor();
-  assert.equal(partners[0].id, 11);assert.equal(partners[0].name,'RENAMED PARTNER');assert.deepEqual(errors, []);
+  assert.equal(partners[0].id, 11);assert.equal(partners[0].name,'RENAMED PARTNER');assert.ok(!partners[0].businessNumber);assert.deepEqual(errors, []);
   console.log('Partner browser checks passed: used deletion disabled, unused deletion confirmed, used partner editable, existing costs refresh with current FK name.');
 } finally { await browser?.close(); vite.kill(); unlinkSync(fixture); }

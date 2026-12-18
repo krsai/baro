@@ -162,7 +162,6 @@ function PartnerEditorState({
      finally{saveLock.current=false;if(live.current)setSaving(false);}return;
     }
     if (!hasLocalizedName(form, 'name')) return setError(labels.required);
-    if(form.partyKind==='CORPORATE'&&!form.businessNumber.trim())return setError((PARTY_KIND_TEXT[languageCode]||PARTY_KIND_TEXT.en).businessRequired);
     if(!classificationLoaded||!optionsReady||!classificationComplete(displayedClassification))return setError(classificationText.required);
     saveLock.current=true;setSaving(true);
     setError('');

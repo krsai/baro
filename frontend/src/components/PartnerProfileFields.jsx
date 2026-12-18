@@ -34,7 +34,7 @@ export default function PartnerProfileFields({value,onChange,disabled=false,lang
   <EntityDetailSection title={common.identity} actions={onUseDefaults?<Button size="small" disabled={disabled} onClick={value.contactMode==='DEFAULT'&&onUseLocal?onUseLocal:onUseDefaults}>{value.contactMode==='DEFAULT'&&onUseLocal?contact.local:defaultSourceKind==='REGISTRATION'?contact.registration:contact.defaults}</Button>:null}>
    <Box sx={grid}>
     {field('partyKind',party.label,{select:true,InputLabelProps:{shrink:true},SelectProps:{displayEmpty:true,renderValue:kind=>party[kind]||party.legacy},children:['INDIVIDUAL','CORPORATE'].map(kind=><MenuItem key={kind} value={kind}>{party[kind]}</MenuItem>)})}
-    {field('businessNumber',common.businessNumber,{required:value.partyKind==='CORPORATE'})}
+    {field('businessNumber',common.businessNumber)}
     {value.linkedCompany?<TextField fullWidth size="small" label={party.codeLabel} value={value.linkedCompany.code||''} InputProps={{readOnly:true}}/>:field('code',value.partyKind==='CORPORATE'?party.codeLabel:text.code,{required:value.partyKind==='CORPORATE',helperText:hideGuidance?undefined:value.partyKind==='INDIVIDUAL'?party.codeHelp:value.partyKind==='CORPORATE'?party.corporateCodeHelp:(ENTITY_CODE_TEXT[languageCode]||ENTITY_CODE_TEXT.en).help,inputProps:{maxLength:value.partyKind==='CORPORATE'?4:40}})}
     <Box sx={{gridColumn:'1 / -1',display:'grid',gap:2,gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'}}}>{field('name',text.name)}{field('nameKo',text.nameKo)}{field('nameVi',text.nameVi)}</Box>
    </Box>
