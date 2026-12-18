@@ -7,7 +7,9 @@ import {selectedPort,portChoices,addressChoices} from '../frontend/src/utils/shi
 const require=createRequire(import.meta.url);
 const {assertLogicalRouteStops}=require('../backend/dist/services/shippingRouteStops');
 const {shippingPortTerminals}=require('../backend/dist/services/shippingPorts');
-const {saveFreight}=require('../backend/dist/services/freightOperations');
+const {validateFreightJob}=require('../backend/dist/services/freightOperations');
+const {submitShippingWrite}=require('../backend/dist/services/shippingWriteApproval');
+const {approvalActionSettings,saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
 const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
 const {transportSnapshot}=require('../backend/dist/services/transportExchange');
 
@@ -34,10 +36,14 @@ test('sea ground facilities cannot be inserted after the departure port; legacy 
 test('saved terminal names are reusable per port and company, retain prior operation names, and never rewrite document snapshots',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  await db.shippingPort.createMany({data:[['KRINC','Incheon'],['VNHPH','Haiphong']].map(([code,name])=>({code,name,country:code.slice(0,2),asciiName:name,subdivision:'',functions:'1',status:'AI',iata:'',coordinates:'',sourceVersion:'TEST'})),skipDuplicates:true});
   const data={origin:'Factory',destination:'Buyer',shipper:'Seller',consignee:'Buyer',cargo:'Goods',incoterms:'FOB',originPortCode:'KRINC',destinationPortCode:'VNHPH',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'Factory',ORIGIN_TERMINAL:'Incheon (KRINC)',DESTINATION_TERMINAL:'Haiphong (VNHPH)',DESTINATION_DOOR:'Buyer'},routeLocationDetails:{DESTINATION_TERMINAL:{label:'Green Port'}}};
+  const settings=(await approvalActionSettings(db,org,'SHIPPING','CREATE')).value;
+  await saveApprovalActionBatch(db,org,actor,[{menu:'SHIPPING',operation:'CREATE',settings:{revision:settings.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages:[]}}]);
+  Object.assign(data,{customerRole:'shipper',shipperId:s.vendor.id,consigneeParty:{name:'Buyer'}});
   const create={clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data};
-  const job=await saveFreight(db,org,actor,'jobs',create);
-  await assert.rejects(saveFreight(db,org,actor,'jobs',{...create,clientKey:randomUUID(),data:{...data,workScope:{...data.workScope,stops:[{id:'invalid',after:'ORIGIN_TERMINAL',kind:'CFS',place:'Invalid ground stop'}]}}}),/TRANSPORT_INVALID/);
+  const job=await submitShippingWrite(db,org,actor,'FORWARDER',create);
+  await assert.rejects(validateFreightJob(db,org,actor,{...create,clientKey:randomUUID(),data:{...data,workScope:{...data.workScope,stops:[{id:'invalid',after:'ORIGIN_TERMINAL',kind:'CFS',place:'Invalid ground stop'}]}}}),/TRANSPORT_INVALID/);
   await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),fields:{routeStops:[{id:'invalid',after:'ORIGIN_TERMINAL',kind:'PACKING_CENTER',place:'Invalid ground stop'}]}}),/TRANSPORT_INVALID/);
   const updated=await saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),fields:{routeLocationDetails:{DESTINATION_TERMINAL:{label:'Tan Vu'}}}});
   const saved=await db.freightJob.findUnique({where:{id:job.id}}),auditCount=(await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "FreightAudit" WHERE "orgId"=$1',org))[0].count;
@@ -56,4 +62,23 @@ test('address display collapses identical snapshots while retaining different co
  const different={...structuredClone(stored),id:'other-contact',data:{...stored.data,contactName:'Another Contact'}};
  const rows=[first,stored,different],before=structuredClone(rows);
  assert.deepEqual(addressChoices(rows).map(row=>row.id),['current-location','other-contact']);assert.deepEqual(rows,before);
+});
+
+test('terminal reuse includes base and partial work snapshots, all names beyond 100, and only the viewer company sources',async()=>{
+ const {PGlite}=await import('@electric-sql/pglite');const pg=new PGlite();
+ try{
+  await pg.exec(`CREATE TABLE "FreightJob"(id TEXT PRIMARY KEY,"orgId" INT,"requesterOrgId" INT,mode TEXT,data JSONB,"requestSnapshot" JSONB);
+   CREATE TABLE "FreightAudit"("orgId" INT,"sourceId" TEXT,entity TEXT,"before" JSONB,"after" JSONB);
+   CREATE FUNCTION baro_shipping_active(id TEXT) RETURNS BOOLEAN LANGUAGE SQL AS $$ SELECT true $$;`);
+  const data={originPortCode:'KRINC',destinationPortCode:'VNHPH',routeLocationDetails:{ORIGIN_TERMINAL:{label:'Origin Base'},DESTINATION_TERMINAL:{label:'Destination Base'}},workDetails:{originPortCode:'CNDAL',routeLocationDetails:{DESTINATION_TERMINAL:{label:'Destination Work'}}}};
+  await pg.query('INSERT INTO "FreightJob" VALUES($1,1,NULL,\'SEA\',$2::jsonb,NULL)',['own',JSON.stringify(data)]);
+  await pg.query('INSERT INTO "FreightJob" VALUES($1,2,1,\'SEA\',$2::jsonb,$3::jsonb)',['foreign',JSON.stringify({...data,routeLocationDetails:{DESTINATION_TERMINAL:{label:'Private Other Terminal'}}}),JSON.stringify({data:{destinationPortCode:'VNHPH',routeLocationDetails:{DESTINATION_TERMINAL:{label:'Public Request Terminal'}}}})]);
+  await pg.exec(`INSERT INTO "FreightJob" SELECT 'many-'||n,1,NULL,'SEA',jsonb_build_object('destinationPortCode','VNHPH','routeLocationDetails',jsonb_build_object('DESTINATION_TERMINAL',jsonb_build_object('label','Terminal '||n))),NULL FROM generate_series(1,105) n;`);
+  const db={$queryRawUnsafe:async(sql,...args)=>(await pg.query(sql,args)).rows};
+  assert.deepEqual((await shippingPortTerminals(db,1,'KRINC')).rows,[{name:'Origin Base'}]);
+  assert.deepEqual((await shippingPortTerminals(db,1,'CNDAL')).rows,[],'a port change alone must not assign the old terminal to the new port');
+  const names=(await shippingPortTerminals(db,1,'VNHPH')).rows.map(row=>row.name);
+  assert.equal(names.length,108);for(const name of ['Destination Base','Destination Work','Public Request Terminal','Terminal 105'])assert.ok(names.includes(name));
+  assert.ok(!names.includes('Private Other Terminal'));assert.deepEqual((await shippingPortTerminals(db,3,'VNHPH')).rows,[]);
+ }finally{await pg.close();}
 });

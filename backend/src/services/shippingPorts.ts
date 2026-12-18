@@ -14,10 +14,11 @@ export async function shippingPortTerminals(db:any,orgId:number,code:unknown){
  CROSS JOIN LATERAL (VALUES (a."before"),(a."after")) history(snapshot)
  WHERE a."orgId"=$1 AND a.entity IN ('jobs','operation-details') AND j.mode='SEA'
  ), names AS (
- SELECT trim((r.data||coalesce(r.data->'workDetails','{}'::jsonb))->'routeLocationDetails'->node->>'label') AS name
- FROM records r CROSS JOIN (VALUES ('originPortCode','ORIGIN_TERMINAL'),('destinationPortCode','DESTINATION_TERMINAL')) nodes(port,node)
- WHERE (r.data||coalesce(r.data->'workDetails','{}'::jsonb))->>port=$2
- ) SELECT DISTINCT name FROM names WHERE length(name) BETWEEN 1 AND 200 ORDER BY name LIMIT 100`,orgId,code);
+ SELECT trim(saved.data->'routeLocationDetails'->node->>'label') AS name
+ FROM records r CROSS JOIN LATERAL (VALUES (r.data,false),(r.data||coalesce(r.data->'workDetails','{}'::jsonb),true)) saved(data,working)
+ CROSS JOIN (VALUES ('originPortCode','ORIGIN_TERMINAL'),('destinationPortCode','DESTINATION_TERMINAL')) nodes(port,node)
+ WHERE saved.data->>port=$2 AND (NOT saved.working OR r.data->'workDetails'->'routeLocationDetails'->node->>'label' IS NOT NULL)
+ ) SELECT DISTINCT name FROM names WHERE length(name) BETWEEN 1 AND 200 ORDER BY name`,orgId,code);
  return {rows:rows.map((row:any)=>({name:row.name}))};
 }
 export async function searchShippingPorts(db:any,query:unknown){

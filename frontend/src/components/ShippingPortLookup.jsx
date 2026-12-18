@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Button,IconButton,Stack,TableCell,TableRow,TextField} from '@mui/material';
+import {Autocomplete,Button,IconButton,Stack,TableCell,TableRow,TextField} from '@mui/material';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
@@ -30,7 +30,7 @@ export default function ShippingPortLookup({label,onChange,onClose,orgId,languag
  useEffect(()=>{let alive=true;setLoading(true);(setNoticeErrorCause(null), setError(false));const timer=setTimeout(()=>{
   requestJSON('/shipping-requests/ports'+buildQueryString({orgId,q:query,kind}),{skipCache:true}).then(result=>{if(alive)setRows(result.rows);}).catch((noticeFailure)=>{if(alive){setRows([]);(setNoticeErrorCause(noticeFailure), setError(true));}}).finally(()=>alive&&setLoading(false));
  },180);return()=>{alive=false;clearTimeout(timer);};},[orgId,query,reload,kind]);
- const choose=row=>{setSelected(row);setTerminalName(drafts.current.get(row.code)||'');};
+ const choose=row=>{setSelected(row);setTerminalName(drafts.current.get(row.code)||'');if(optionalTerminal){setExpanded(old=>new Set([...old,row.code]));loadTerminals(row.code);}};
  const chooseTerminal=(row,name)=>{drafts.current.set(row.code,name);setSelected(row);setTerminalName(name);};
  const toggle=row=>{setExpanded(old=>{const next=new Set(old);if(next.has(row.code))next.delete(row.code);else next.add(row.code);return next;});loadTerminals(row.code);};
  const fields=[{key:'code',width:115,label:kind==='AIR'?t.airportCode:t.portCode,value:row=>row.code},{key:'name',label:kind==='AIR'?t.airportName:t.portName,value:row=>row.name},{key:'country',width:65,label:t.country,value:row=>row.country}];
@@ -50,6 +50,6 @@ export default function ShippingPortLookup({label,onChange,onClose,orgId,languag
   search={<SearchInput sx={{width:'100%'}} value={query} onChange={event=>setQuery(event.target.value)} label={t.locationSearch}/>}
   list={<DialogRecordList errorCause={noticeErrorCause} sx={{'& table':{minWidth:480}}} rows={choices} columns={columns} selectedKey={selected?.id} onSelect={choose} loading={loading&&!current} error={error} onRetry={()=>setReload(v=>v+1)} languageCode={languageCode} disabled={disabled}
    renderAfterRow={renderTerminals}/> }
-  frameDetail detailTitle={label} detail={<Stack spacing={2}><RecordDetails framed={false} fields={fields.map(column=>({key:column.key,label:column.label,value:selected?column.value(selected):''}))}/>{optionalTerminal&&<TextField fullWidth label={t.terminalName} value={terminalName} disabled={disabled||!selected} slotProps={{htmlInput:{maxLength:200,'data-text-case':'preserve'}}} onChange={event=>{setTerminalName(event.target.value);drafts.current.set(selected.code,event.target.value);}}/>}</Stack>}
+  frameDetail detailTitle={label} detail={<Stack spacing={2}><RecordDetails framed={false} fields={fields.map(column=>({key:column.key,label:column.label,value:selected?column.value(selected):''}))}/>{optionalTerminal&&<Autocomplete freeSolo fullWidth disabled={disabled||!selected} options={[...new Set([...(selected?.code===current?.code&&details?.label?[details.label]:[]),...(history[selected?.code]?.rows||[]).map(row=>row.name)])]} inputValue={terminalName} value={terminalName||null} onInputChange={(_,name,reason)=>{if(reason==='input'||reason==='clear'){setTerminalName(name);if(selected)drafts.current.set(selected.code,name);}}} onChange={(_,name)=>{if(selected)chooseTerminal(selected,name||'');}} renderInput={params=><TextField {...params} label={t.terminalName} autoComplete="off" inputProps={{...params.inputProps,maxLength:200,'data-text-case':'preserve'}}/>}/>}</Stack>}
   actions={<PageActions secondary={<Button onClick={onClose}>{t.close}</Button>} primary={<Button variant="contained" disabled={disabled||loading||error||!selected} onClick={()=>{onChange(selected.code===current?.code?value:selected.name+' ('+selected.code+')',selected.code,optionalTerminal?{...(selected.code===current?.code?details:{}),label:terminalName.trim()}:undefined);onClose();}}>{t.applyLocation}</Button>}/>}/>;
 }
