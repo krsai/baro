@@ -17,9 +17,9 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
  const t=changeApprovalText[languageCode]||changeApprovalText.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const [input,setInput]=useState(null),[selection,setSelection]=useState({}),[reason,setReason]=useState(''),[preview,setPreview]=useState(null),[grades,setGrades]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
  const [reload,setReload]=useState(0);
- const resolver=useRef(null),key=useRef(''),submitted=useRef(null),locked=useRef(false),scope=useRef(orgId);scope.current=orgId;
+ const resolver=useRef(null),key=useRef(''),submitted=useRef(null),locked=useRef(false),automaticAttempt=useRef(false),scope=useRef(orgId);scope.current=orgId;
  const finish=value=>{setInput(null);resolver.current?.(value);resolver.current=null;};
- useImperativeHandle(ref,()=>({prepare:value=>new Promise(resolve=>{resolver.current?.(null);resolver.current=resolve;key.current=crypto.randomUUID();submitted.current=null;setSelection(value.selection||{});setReason(value.reason||'');setError('');setUncertain(false);setPreview(null);setInput(JSON.parse(JSON.stringify(value)));})}),[]);
+ useImperativeHandle(ref,()=>({prepare:value=>new Promise(resolve=>{resolver.current?.(null);resolver.current=resolve;key.current=crypto.randomUUID();submitted.current=null;automaticAttempt.current=false;setSelection(value.selection||{});setReason(value.reason||'');setError('');setUncertain(false);setPreview(null);setInput(JSON.parse(JSON.stringify(value)));})}),[]);
  useEffect(()=>{finish(null);setGrades([]);return()=>{resolver.current?.(null);resolver.current=null;};},[orgId]);
  useEffect(()=>{if(!input)return;let alive=true;requestJSON('/approval-action-settings'+buildQueryString({orgId,menu:input.menu,operation:input.operation}),{skipCache:true}).then(data=>{if(alive)setGrades(data.grades);}).catch(e=>{if(alive)setError({cause:e,phase:'settings'});});return()=>{alive=false;};},[orgId,input?.menu,input?.operation,reload]);
  const selected=JSON.stringify(selection);
@@ -33,10 +33,13 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   catch(e){if(scope.current===company){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
   finally{locked.current=false;if(scope.current===company)setBusy(false);}
  };
+ const invoiceRegistration=input?.menu==='INVOICE'&&input.operation==='CREATE'&&!input.selectionOnly;
+ const withoutApproval=preview?.complete===true&&preview.policy?.noApprovalRequired===true;
+ useEffect(()=>{if(invoiceRegistration&&withoutApproval&&!loading&&!error&&!uncertain&&!automaticAttempt.current){automaticAttempt.current=true;void send();}},[input,preview,loading,error,uncertain]);
  const errorText=changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&!errorText.includes(t.error);
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError;
- return <Dialog open={!!input} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
+ return <Dialog open={!!input&&(!invoiceRegistration||!!error||uncertain||!!preview&&!withoutApproval)} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
   <ApprovalRequestSummary languageCode={languageCode} drafter={preview?.drafter?.name} target={summary||undefined}>
   <>{preview?.policy?.totals?.length>0&&<Typography variant="body2">{v.approvalAmount}: {preview.policy.totals.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>}</>
