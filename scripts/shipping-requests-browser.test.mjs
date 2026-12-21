@@ -127,6 +127,7 @@ try{
    const booking=dialog.locator('[data-sr-fcl-booking]'),modeSection=dialog.locator('[data-sr-transport-mode]');
    assert.equal(await modeSection.locator('[data-sr-fcl-booking]').count(),1,'FCL booking belongs directly below the mode selector');
    const toggle=await modeSection.locator('[role=group]').first().boundingBox(),bounds=await booking.boundingBox();assert.ok(bounds.y>=toggle.y+toggle.height);
+   assert.equal(await dialog.getByRole('checkbox',{name:textName(x.oog)}).count(),0);
    assert.equal(await dialog.getByRole('checkbox',{name:'DG',exact:true}).count(),0);assert.equal(await dialog.getByRole('combobox',{name:textName(x.dgClass)}).count(),0);assert.equal(await dialog.getByRole('textbox',{name:textName(x.unNumber)}).count(),0);
    await booking.getByRole('textbox',{name:textName(x.count)}).fill('3');
    const memo=dialog.getByRole('textbox',{name:textName(t.remark)});assert.ok(await memo.evaluate(node=>node.clientHeight>=parseFloat(getComputedStyle(node).lineHeight)*5),'memo initially provides at least five lines');await memo.fill('Keep This Memo');
