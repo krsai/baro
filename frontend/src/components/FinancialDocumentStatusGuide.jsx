@@ -3,10 +3,12 @@ import {Box,Stack,Typography} from '@mui/material';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import FinancialDocumentStatus from './FinancialDocumentStatus';
 
-const steps=[{status:'NOT_REQUESTED'},{status:'APPROVED'},{status:'APPROVED',bankReconciled:true}];
+const expenseSteps=[{status:'NOT_REQUESTED'},{status:'APPROVED'},{status:'APPROVED',bankReconciled:true}];
+const invoiceSteps=[{status:'DRAFT'},{status:'ISSUED'},{status:'ISSUED',bankReconciled:true}];
 
-export default function FinancialDocumentStatusGuide({text,languageCode}){
- const label=step=><FinancialDocumentStatus kind="expense" {...step} languageCode={languageCode}/>;
+export default function FinancialDocumentStatusGuide({text,languageCode,kind='expense'}){
+ const steps=kind==='invoice'?invoiceSteps:expenseSteps;
+ const label=step=><FinancialDocumentStatus kind={kind} {...step} languageCode={languageCode}/>;
  return <Stack spacing={2.5} data-financial-status-guide>
   <Stack direction={{xs:'column',sm:'row'}} alignItems="center" justifyContent="center" spacing={{xs:1,sm:2}} aria-label={text.paragraphs[0]} sx={{bgcolor:'action.hover',borderRadius:2,px:2,py:2}}>
    {steps.map((step,index)=><React.Fragment key={index}>{index>0&&<ArrowForward aria-hidden sx={{fontSize:18,color:'text.disabled',transform:{xs:'rotate(90deg)',sm:'none'}}}/>}{label(step)}</React.Fragment>)}

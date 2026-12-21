@@ -133,7 +133,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS,WORKSPACE_DATA_TOPICS.ISSUED_INVOICES]});
    if(!mounted.current||scope.current!==orgId)return;
    await personalDraft.current?.clear().catch(()=>{});
-   setDirty(false);setUncertain(false);showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');(onIssued||onClose)?.();
+   setDirty(false);setUncertain(false);showNotification(approved.status==='APPROVED'?storage.issued:(changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');(onIssued||onClose)?.();
   }catch(failure){
    if(!mounted.current||scope.current!==orgId)return;
    const unknown=!isDefinitiveRequestError(failure);setUncertain(unknown);

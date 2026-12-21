@@ -12,7 +12,7 @@ import path from 'node:path';
 import {chromium} from 'playwright-core';
 import {generalInvoiceText} from '../frontend/src/constants/generalInvoice.js';
 import {invoiceMessages} from '../frontend/src/constants/invoiceMessages.js';
-import {invoiceUi} from '../frontend/src/constants/invoiceUi.js';
+import {invoiceUi,invoiceSubmissionUi} from '../frontend/src/constants/invoiceUi.js';
 import {ACCOUNTING_CODE_TEXT} from '../frontend/src/constants/accountingCode.js';
 import {INVOICE_BANK_TEXT} from '../frontend/src/constants/invoiceBankConfirmation.js';
 import {calculateGeneralInvoiceDraft} from '../frontend/src/utils/generalInvoice.mjs';
@@ -197,6 +197,7 @@ try{
   if(failure==='save'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}
   const approval=page.getByRole('dialog'),approvalText=changeApprovalText[lang];await approval.getByRole('button',{name:approvalText.request,exact:true}).click();if(failure==='issue')await approval.getByRole('button',{name:approvalText.retry,exact:true}).click();
   await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),issuePresent:await issue.count()});throw error;});
+  assert.equal(await page.evaluate(message=>(window.testNotices||[]).includes(message),invoiceSubmissionUi[lang].issued),true,'successful invoice issuance reports issuance');
   if(process.argv.includes('--layout-only'))assert.match(saves[0].fields.expectedCollectionDate,/^\d{4}-\d{2}-15$/);
   assert.equal(sourceReads.length,1);assert.equal(saves[0].fields.bankAccountId,'selected-bank');assert.match(saves[0].fields.bank,/CHOSEN-002/);assert.doesNotMatch(saves[0].fields.bank,/DEFAULT-001/);assert.equal(saves[0].fields.bankAccountSnapshot.swiftCode,'ASCBVNVX');assert.deepEqual(errors,[]);
   if(process.argv.includes('--tabs-only')){

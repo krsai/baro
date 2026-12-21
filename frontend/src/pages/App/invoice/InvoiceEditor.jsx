@@ -267,7 +267,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
       const approved=await invoiceApproval.current.prepare({menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:current.id,payload:{draftRevision:current.revision}});if(!approved)return;
       emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.INVOICE_DRAFTS, WORKSPACE_DATA_TOPICS.ISSUED_INVOICES], orgId });
       await personalDraft.current?.clear().catch(()=>{});setDirty(false); setUncertain(false); setSavedDraft(null);
-      showNotification((changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success'); (onIssued || onClose)();
+      showNotification(approved.status==='APPROVED'?storageText.issued:(changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success'); (onIssued || onClose)();
     } catch (e) {
       const unknown = !isDefinitiveRequestError(e);
       setUncertain(unknown);

@@ -40,7 +40,6 @@ import {useAppActions} from '../../../context/AppContext';
 import {invoiceUi,invoiceListUi} from '../../../constants/invoiceUi';
 import SearchInput from '../../../components/SearchInput';
 import FinancialDocumentStatus from '../../../components/FinancialDocumentStatus';
-import {financialDocumentStatusText} from '../../../constants/financialDocumentStatus';
 import {formatCurrency} from '../../../utils/currencyFormat';
 import InvoiceIssuedForm from './InvoiceIssuedForm';
 import InvoiceEditor from './InvoiceEditor';
@@ -59,7 +58,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   const ui=invoiceUi[languageCode]||invoiceUi.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const [start,setStart]=useState(()=>sourceOrderId?null:dayjs().startOf('month')),[end,setEnd]=useState(()=>sourceOrderId?null:dayjs());
   const entry=ledgerEntryText[languageCode]||ledgerEntryText.en,bank=bankLedgerMessages[languageCode]||bankLedgerMessages.en,workspace=ledgerWorkspaceText[languageCode]||ledgerWorkspaceText.en;
-  const [search,setSearch]=useState(''),[status,setStatus]=useState(''),[detail,setDetail]=useState(null),[pdfBusy,setPdfBusy]=useState(false);
+  const [search,setSearch]=useState(''),[status,setStatus]=useState('ISSUED'),[detail,setDetail]=useState(null),[pdfBusy,setPdfBusy]=useState(false);
   const labels=invoiceListUi[languageCode]||invoiceListUi.en;
   const presentation=invoiceListPresentationText[languageCode]||invoiceListPresentationText.en;
   const types=generalInvoiceText[languageCode]||generalInvoiceText.en;
@@ -72,6 +71,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   const [issued, setIssued] = useState({ rows: [], hasMore: false });
   const [page, setPage] = useState(0), [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false), [error, setError] = useState('');
+  const loadedQuery=useRef(null);
   const [excelBusy,setExcelBusy]=useState(false),excelRequest=useRef(0);
   useEffect(()=>()=>{excelRequest.current++;},[orgId,invoiceId]);
   const downloadExcel=async row=>{
@@ -92,9 +92,12 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
-    setLoading(true); setError(''); setIssued({rows:[],hasMore:false}); setDetail(null);
+    const queryKey=JSON.stringify({orgId,invoiceId,sourceOrderId,page,search,status,origin,start:start?.format('YYYY-MM-DD'),end:end?.format('YYYY-MM-DD'),languageCode});
+    const background=loadedQuery.current===queryKey;
+    setError('');
+    if(!background){setLoading(true);setIssued({rows:[],hasMore:false});setDetail(null);}
     const timer=setTimeout(()=>requestJSON(`/invoices/issued${invoiceId?'/'+encodeURIComponent(invoiceId):''}${buildQueryString({ orgId, ...(!invoiceId?{page, search, status,includeDrafts:'1',origin,orderId:sourceOrderId||undefined,start:start?.format('YYYY-MM-DD'),end:end?.format('YYYY-MM-DD')}:{}) })}`, { skipCache:true })
-      .then(invoices=>{if(!cancelled){if(invoiceId)setDetail({...invoices,isFinalLocked:invoices.orders?.some(order=>order.workOrder?.invoiceFinalLockedAt&&order.workOrder.invoiceFinalLockInvoiceId===invoices.id)});else setIssued(invoices);}})
+      .then(invoices=>{if(!cancelled){loadedQuery.current=queryKey;if(invoiceId)setDetail({...invoices,isFinalLocked:invoices.orders?.some(order=>order.workOrder?.invoiceFinalLockedAt&&order.workOrder.invoiceFinalLockInvoiceId===invoices.id)});else setIssued(invoices);}})
       .catch((noticeFailure)=>{if(!cancelled)setError(explainUserNotice(noticeFailure, ui.failed, languageCode));})
       .finally(()=>{if(!cancelled)setLoading(false);}),200);
     return () => { cancelled = true; clearTimeout(timer); };
@@ -116,7 +119,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   const amount=(value,currencyCode)=>value==null?'—':formatCurrency(value,{currencyCode,languageCode});
   return <PageContentStack>
     {!invoiceId&&<>
-    <SearchPanel search={<SearchInput value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={ui.search}/>} controls={<Stack direction="row" spacing={1}>{sourceOrderId&&<Chip label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).order+(issued.orderScope?.orderNumber?': '+issued.orderScope.orderNumber:'')} onDelete={()=>navigateToPath('/invoices')}/>}<TextField select size="small" label={common.invoiceStatus} value={status} onChange={event=>{setStatus(event.target.value);setPage(0);}}><MenuItem value="">{w.all}</MenuItem>{['DRAFT','PENDING','REJECTED','ISSUED','CANCELLED','SUPERSEDED'].map(value=><MenuItem key={value} value={value}>{value==='ISSUED'?(financialDocumentStatusText[languageCode]||financialDocumentStatusText.en).approved:w[value]}</MenuItem>)}</TextField><TextField select size="small" label={w.origin} value={origin} onChange={event=>{setOrigin(event.target.value);setPage(0);}}><MenuItem value="">{w.allOrigins}</MenuItem>{['ORDER','GENERAL','SHIPPING_DN'].map(value=><MenuItem key={value} value={value}>{w[value]}</MenuItem>)}</TextField></Stack>} dates={<DateRangeSelector independentDateBounds languageCode={languageCode} startValue={start} endValue={end} onStartChange={date=>{if(date?.isValid()){setStart(date);setPage(0);}}} onEndChange={date=>{if(date?.isValid()){setEnd(date);setPage(0);}}}/>} onReset={()=>{setSearch('');setStatus('');setOrigin('');setStart(sourceOrderId?null:dayjs().startOf('month'));setEnd(sourceOrderId?null:dayjs());setPage(0);}} />
+    <SearchPanel search={<SearchInput value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={ui.search}/>} controls={<Stack direction="row" spacing={1}>{sourceOrderId&&<Chip label={(orderInvoiceNavigationText[languageCode]||orderInvoiceNavigationText.en).order+(issued.orderScope?.orderNumber?': '+issued.orderScope.orderNumber:'')} onDelete={()=>navigateToPath('/invoices')}/>}<TextField select size="small" label={common.invoiceStatus} value={status} onChange={event=>{setStatus(event.target.value);setPage(0);}}><MenuItem value="">{w.all}</MenuItem>{['DRAFT','PENDING','REJECTED','ISSUED','CANCELLED','SUPERSEDED'].map(value=><MenuItem key={value} value={value}>{w[value]}</MenuItem>)}</TextField><TextField select size="small" label={w.origin} value={origin} onChange={event=>{setOrigin(event.target.value);setPage(0);}}><MenuItem value="">{w.allOrigins}</MenuItem>{['ORDER','GENERAL','SHIPPING_DN'].map(value=><MenuItem key={value} value={value}>{w[value]}</MenuItem>)}</TextField></Stack>} dates={<DateRangeSelector independentDateBounds languageCode={languageCode} startValue={start} endValue={end} onStartChange={date=>{if(date?.isValid()){setStart(date);setPage(0);}}} onEndChange={date=>{if(date?.isValid()){setEnd(date);setPage(0);}}}/>} onReset={()=>{setSearch('');setStatus('ISSUED');setOrigin('');setStart(sourceOrderId?null:dayjs().startOf('month'));setEnd(sourceOrderId?null:dayjs());setPage(0);}} />
     <Paper data-search-results variant="outlined" sx={{borderRadius:2,overflow:'hidden'}}>
     {error&&<Alert severity="error" action={<Button onClick={()=>setReload(v=>v+1)}>{common.retry}</Button>}>{error}</Alert>}
     <ResultViewport sx={{overflowX:'auto'}}><Table data-table-kind="records" data-table-layout="wide" size="small" sx={{minWidth:1340}}><TableHead><TableRow>
