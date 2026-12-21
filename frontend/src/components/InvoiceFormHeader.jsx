@@ -1,9 +1,10 @@
 import {cashScheduleText} from '../constants/cashSchedule';
 import React,{useId,useState} from 'react';
-import {Box,Button,Collapse,Stack,Tooltip,Typography} from '@mui/material';
+import {Box,Button,Collapse,Stack,TextField,Tooltip,Typography} from '@mui/material';
 import DocumentEntryHeader from './DocumentEntryHeader';
 import LocalizedDateField from './LocalizedDateField';
 import InvoiceDocumentField from './InvoiceDocumentField';
+import ReadOnlyField from './ReadOnlyField';
 import {invoiceUi} from '../constants/invoiceUi';
 import {invoiceDocumentText} from '../constants/invoiceDocument';
 import {invoicePartyLabels,invoicePartyRows,invoicePartyOrder} from '../utils/invoicePartyLayout.mjs';
@@ -18,7 +19,7 @@ export default function InvoiceFormHeader({fields,languageCode,onChange,readOnly
   if(!readOnly)return <Box data-invoice-form-header="editing">
     {!hideIdentifiers&&<DocumentEntryHeader><Stack>
       <Box data-entry-field="date"><LocalizedDateField fullWidth size="small" label={dateLabel||ui.date} value={fields.date} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={e=>onChange('date',e.target.value)}/></Box>
-      {!hideNumber&&<Box data-entry-field="number"><InvoiceDocumentField name="number" appearance="form" label={numberLabel||text.number} value={fields.number} placeholder={numberPlaceholder??labels.automatic} readOnly={numberReadOnly} disabled={disabled} onChange={e=>onChange('number',e.target.value)} maxLength={200}/></Box>}
+      {!hideNumber&&<Box data-entry-field="number">{numberReadOnly?<ReadOnlyField name="number" label={numberLabel||text.number} value={fields.number||(numberPlaceholder??labels.automatic)} disabled={disabled}/>:<TextField fullWidth size="small" name="number" label={numberLabel||text.number} value={fields.number??''} placeholder={numberPlaceholder??labels.automatic} disabled={disabled} onChange={e=>onChange('number',e.target.value)} slotProps={{inputLabel:{shrink:true},htmlInput:{maxLength:200}}}/>}</Box>}
       <Box data-entry-field="date"><LocalizedDateField required fullWidth size="small" label={(cashScheduleText[languageCode]||cashScheduleText.en).collection} value={fields.expectedCollectionDate||''} disabled={disabled} onChange={e=>onChange('expectedCollectionDate',e.target.value)}/></Box>
       {currencyControl}
     </Stack></DocumentEntryHeader>}
