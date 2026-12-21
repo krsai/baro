@@ -26,6 +26,7 @@ try{
   let job=null,submits=0,accepts=0,clientKey=null,presets=[],presetAttempts=0,posted=[];const t={...freightText[lang],...shippingText[lang]},ownerText={...jobText[lang],...shippingText[lang]},errors=[];
   const makePage=async service=>{
    const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width<600});page.setDefaultTimeout(18000);page.setDefaultNavigationTimeout(60000);page.pending=new Set();page.on('request',r=>page.pending.add(r.url()));page.on('requestfinished',r=>page.pending.delete(r.url()));page.on('requestfailed',r=>page.pending.delete(r.url()));page.on('console',m=>{if(m.type()==='error')console.error('BROWSER_CONSOLE',m.text());});page.on('dialog',d=>d.accept());page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE_ERROR',e.message);});page.on('response',r=>{if(r.status()>=400&&r.url().includes('127.0.0.1'))console.error('LOAD_ERROR',r.status(),new URL(r.url()).pathname);});
+   await page.routeWebSocket('ws://127.0.0.1:'+port+'/**',socket=>socket.close());
    await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:${service?2:1},activeOrgType:'${service?'SERVICE':(lang==='vi'?'BRAND':'MANUFACTURER')}'});`}));
    await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
    await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={navigateToPath:path=>window.testNavigate(path),openTab:()=>{},closeTab:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},showNotification:(message,level)=>window.notices.push({message,level}),setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;'}));
@@ -121,6 +122,18 @@ try{
   const emptyNotice=customer.locator('[data-table-status=empty]').getByRole('status');await emptyNotice.waitFor();assert.ok((await emptyNotice.locator('xpath=ancestor::td').boundingBox()).height>=80);assert.equal(await customer.getByRole('columnheader').count(),9);
   await customer.getByRole('button',{name:textName(t.new)}).click();const dialog=customer.getByRole('dialog');
   const e=freightJobEditorText[lang],x=shippingEditorText[lang];
+  if(process.argv.includes('--cargo-layout-only')){
+   await dialog.getByRole('button',{name:textName(x.seaFcl)}).click();
+   const booking=dialog.locator('[data-sr-fcl-booking]'),modeSection=dialog.locator('[data-sr-transport-mode]');
+   assert.equal(await modeSection.locator('[data-sr-fcl-booking]').count(),1,'FCL booking belongs directly below the mode selector');
+   const toggle=await modeSection.locator('[role=group]').first().boundingBox(),bounds=await booking.boundingBox();assert.ok(bounds.y>=toggle.y+toggle.height);
+   assert.equal(await dialog.getByRole('checkbox',{name:'DG',exact:true}).count(),0);assert.equal(await dialog.getByRole('combobox',{name:textName(x.dgClass)}).count(),0);assert.equal(await dialog.getByRole('textbox',{name:textName(x.unNumber)}).count(),0);
+   await booking.getByRole('textbox',{name:textName(x.count)}).fill('3');
+   const memo=dialog.getByRole('textbox',{name:textName(t.remark)});assert.ok(await memo.evaluate(node=>node.clientHeight>=parseFloat(getComputedStyle(node).lineHeight)*5),'memo initially provides at least five lines');await memo.fill('Keep This Memo');
+   for(const label of [x.seaLcl,x.air,x.road,e.EXPRESS]){await dialog.getByRole('button',{name:textName(label)}).click();assert.equal(await booking.count(),0);assert.equal(await memo.inputValue(),'Keep This Memo');}
+   await dialog.getByRole('button',{name:textName(x.seaFcl)}).click();assert.equal(await booking.getByRole('textbox',{name:textName(x.count)}).inputValue(),'3');
+   assert.equal(await customer.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.equal(posted.length,0);assert.deepEqual(errors,[]);await customer.close();console.log('PASS FCL-only booking below mode, hidden DG inputs, five-line memo and retained drafts',lang,width);continue;
+  }
   const partner=dialog.getByRole('textbox',{name:textName(e.forwarderCompany)});await partner.fill('DEXL');await partner.press('Enter');assert.equal(await partner.inputValue(),'DEX');
   assert.equal(await dialog.getByRole('textbox',{name:textName(t.customer)}).inputValue(),'BARO');assert.equal(await dialog.getByRole('textbox',{name:textName(t.customer)}).getAttribute('readonly'),'');
   const cnee=customer.getByTestId('freight-party-consignee').getByRole('textbox');await cnee.focus();await cnee.press('F2');const companyLookup=customer.getByTestId('shipping-party-book');await companyLookup.getByRole('textbox',{name:textName(x.partyName)}).fill('Buyer');await companyLookup.getByRole('textbox',{name:textName(x.savedAddress)}).fill('Buyer Delivery Address');await companyLookup.getByRole('textbox',{name:textName(x.addressContact)}).fill('Buyer Contact');await companyLookup.getByRole('textbox',{name:textName(x.addressPhone)}).fill('82222');await companyLookup.getByRole('button',{name:textName(x.loadPreset)}).click();assert.equal(await cnee.inputValue(),'Buyer');
