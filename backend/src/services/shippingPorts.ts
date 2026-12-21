@@ -19,7 +19,9 @@ export async function shippingPortTerminals(db:any,orgId:number,code:unknown){
  CROSS JOIN (VALUES ('originPortCode','ORIGIN_TERMINAL'),('destinationPortCode','DESTINATION_TERMINAL')) nodes(port,node)
  WHERE saved.data->>port=$2 AND (NOT saved.working OR r.data->'workDetails'->'routeLocationDetails'->node->>'label' IS NOT NULL)
  ) SELECT DISTINCT name FROM names WHERE length(name) BETWEEN 1 AND 200 ORDER BY name`,orgId,code);
- return {rows:rows.map((row:any)=>({name:row.name}))};
+ const catalog=await db.$queryRawUnsafe('SELECT id,name,data FROM "ShippingPortTerminal" WHERE "orgId"=$1 AND "portCode"=$2 ORDER BY name,id',orgId,code);
+ const named=new Set(catalog.map((row:any)=>row.name));
+ return {rows:[...catalog,...rows.filter((row:any)=>!named.has(row.name)).map((row:any)=>({name:row.name}))]};
 }
 export async function searchShippingPorts(db:any,query:unknown){
  if(typeof query!=='string'||query.length>160)throw createHttpError(400,'SHIPPING_INVALID');

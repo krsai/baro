@@ -31,6 +31,7 @@ export function shippingRouteFields(data:any,mode:string){
     const value=source[key]??'';if(typeof value!=='string'||value.length>max)fail();contact[key]=value.trim();
    }
    if(source.country){if(!['KR','VN'].includes(source.country))fail();contact.country=source.country;}
+   if(source.address!==undefined){if(typeof source.address!=='string'||source.address.length>1000)fail();contact.address=source.address.trim();}
    details[node]=contact;
   }
  }

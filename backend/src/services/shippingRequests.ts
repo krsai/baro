@@ -21,6 +21,7 @@ import {listShippingPresets,saveShippingPreset} from './shippingPresets';
 import {shippingGeneralCustomer} from './shippingGeneralCustomer';
 import {validateOogTransition} from './shippingCargo';
 import {searchShippingPorts,validateShippingPorts,shippingPortTerminals} from './shippingPorts';
+import {saveShippingTerminal} from './shippingTerminalCatalog';
 import {searchShippingAirports} from './shippingAirports';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -294,6 +295,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
   return retryEditTransaction(db,async(tx:any)=>({id:await shippingGeneralCustomer(tx,orgId,actorId,null,true)}));
  });
  route('get','/ports/:code/terminals',({orgId}:any,req:any)=>shippingPortTerminals(db,orgId,req.params.code));
+ route('post','/ports/:code/terminals',(scope:any,req:any)=>saveShippingTerminal(db,scope,req.params.code,req.body));
  route('get','/ports',(_scope:any,req:any)=>{
   if(req.query.kind==='AIR')return searchShippingAirports(req.query.q??'');
   if(req.query.kind!==undefined&&req.query.kind!=='SEA')fail('SHIPPING_INVALID');

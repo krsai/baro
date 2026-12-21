@@ -11,7 +11,7 @@ export function assertShippingEnglishData(data:any,previous:any={}){
  assertShippingEnglish(data,previous,['actualRequesterName','actualRequesterAddress','origin','destination']);
  for(const role of ['shipper','consignee','notify'])assertShippingEnglish(data[role+'Party'],previous[role+'Party']);
  for(const node of ['ORIGIN_DOOR','ORIGIN_TERMINAL','DESTINATION_TERMINAL','DESTINATION_DOOR']){
-  assertShippingEnglish(data.routeLocationDetails?.[node],previous.routeLocationDetails?.[node],['label','contactName']);
+  assertShippingEnglish(data.routeLocationDetails?.[node],previous.routeLocationDetails?.[node],['label','address','contactName']);
   assertShippingEnglish({address:data.routeLocations?.[node]},{address:previous.routeLocations?.[node]});
  }
 }

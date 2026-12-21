@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 import {selectedPort,portChoices,addressChoices} from '../frontend/src/utils/shippingLocationChoices.mjs';
 const require=createRequire(import.meta.url);
@@ -12,6 +13,39 @@ const {submitShippingWrite}=require('../backend/dist/services/shippingWriteAppro
 const {approvalActionSettings,saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
 const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
 const {transportSnapshot}=require('../backend/dist/services/transportExchange');
+const {saveShippingTerminal}=require('../backend/dist/services/shippingTerminalCatalog');
+const {saveShippingPreset,listShippingPresets}=require('../backend/dist/services/shippingPresets');
+
+test('independent facilities and terminal catalog save before a shipment, preserve parties and reuse only within scope',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),scope={orgId:s.company.id,actorId:s.people.admin.id,org:s.company};
+  const code='VNHPH';await db.shippingPort.createMany({data:[{code,name:'Haiphong',asciiName:'Haiphong',country:'VN',subdivision:'',functions:'1',status:'AI',iata:'',coordinates:'',sourceVersion:'TEST'}],skipDuplicates:true});
+  const before=await db.organization.findUnique({where:{id:s.vendor.id}}),jobs=await db.freightJob.count();
+  const facility={id:randomUUID(),customerId:s.vendor.id,kind:'LOCATION',label:'ACTUAL FACTORY',data:{address:'25 Factory Road',contactName:'Factory Contact',phone:'1234'}};
+  const place=await saveShippingPreset(db,scope,facility);
+  assert.equal((await listShippingPresets(db,scope,s.vendor.id,'LOCATION'))[0].id,place.id);
+  assert.equal((await saveShippingPreset(db,scope,{...facility,id:randomUUID()})).id,place.id);
+  const input={id:randomUUID(),name:'Tan Vu',data:{address:'1 Terminal Road',contactName:'Terminal Contact',phone:'5678'}};
+  const terminal=await saveShippingTerminal(db,scope,code,input);
+  assert.equal((await saveShippingTerminal(db,scope,code,input)).id,terminal.id);
+  assert.equal((await saveShippingTerminal(db,scope,code,{...input,id:randomUUID()})).id,terminal.id);
+  const contactVariant=await saveShippingTerminal(db,scope,code,{...input,id:randomUUID(),data:{...input.data,contactName:'Another Contact'}});
+  assert.notEqual(contactVariant.id,terminal.id,'contacts that differ remain separate reusable terminals');
+  await assert.rejects(saveShippingTerminal(db,scope,code,{...input,id:randomUUID(),data:[]}),/SHIPPING_INVALID/);
+  await assert.rejects(saveShippingTerminal(db,scope,code,{...input,name:'Changed'}),/SHIPPING_CHANGED/);
+  await assert.rejects(saveShippingTerminal(db,{...scope,orgId:s.other.id},code,input),/SHIPPING_ACCESS_DENIED/);
+  await assert.rejects(saveShippingTerminal(db,scope,'ZZZZZ',{...input,id:randomUUID()}),/SHIPPING_PORT_UNAVAILABLE/);
+  await assert.rejects(saveShippingTerminal(db,scope,code,{...input,id:randomUUID(),name:'터미널'}),/SHIPPING_ENGLISH_REQUIRED/);
+  const selected=(await shippingPortTerminals(db,scope.orgId,code)).rows.find(row=>row.id===terminal.id);
+  assert.equal(selected.data.address,input.data.address);
+  assert.deepEqual((await shippingPortTerminals(db,s.other.id,code)).rows,[]);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingPortTerminal" SET name=$1 WHERE id=$2','Rewritten',terminal.id),/SHIPPING_HISTORY_IMMUTABLE/);
+  assert.deepEqual(await db.organization.findUnique({where:{id:s.vendor.id}}),before);
+  assert.equal(await db.freightJob.count(),jobs,'saving reusable places does not create or save a shipment');
+  const migration=readFileSync('backend/prisma/migrations/20261221010000_shipping_terminal_catalog/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
+  assert.equal((await shippingPortTerminals(db,scope.orgId,code)).rows.find(row=>row.id===terminal.id).data.address,input.data.address);
+ }finally{await f.close();}
+});
 
 test('current port is pinned without inferring identities or changing stored names',()=>{
  const current=selectedPort('Haiphong (VNHPH)','VNHPH'),rows=[{code:'CNDAL',name:'Dalian',country:'CN'},{code:'VNHPH',name:'Updated master name',country:'VN'}],before=structuredClone(rows);
@@ -69,6 +103,7 @@ test('terminal reuse includes base and partial work snapshots, all names beyond 
  try{
   await pg.exec(`CREATE TABLE "FreightJob"(id TEXT PRIMARY KEY,"orgId" INT,"requesterOrgId" INT,mode TEXT,data JSONB,"requestSnapshot" JSONB);
    CREATE TABLE "FreightAudit"("orgId" INT,"sourceId" TEXT,entity TEXT,"before" JSONB,"after" JSONB);
+   CREATE TABLE "ShippingPortTerminal"(id TEXT,"orgId" INT,"portCode" TEXT,name TEXT,data JSONB);
    CREATE FUNCTION baro_shipping_active(id TEXT) RETURNS BOOLEAN LANGUAGE SQL AS $$ SELECT true $$;`);
   const data={originPortCode:'KRINC',destinationPortCode:'VNHPH',routeLocationDetails:{ORIGIN_TERMINAL:{label:'Origin Base'},DESTINATION_TERMINAL:{label:'Destination Base'}},workDetails:{originPortCode:'CNDAL',routeLocationDetails:{DESTINATION_TERMINAL:{label:'Destination Work'}}}};
   await pg.query('INSERT INTO "FreightJob" VALUES($1,1,NULL,\'SEA\',$2::jsonb,NULL)',['own',JSON.stringify(data)]);
