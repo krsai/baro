@@ -85,6 +85,9 @@ try{
   await terminalDialog.locator('[data-dialog-record-list]').getByRole('button',{name:'VNHPH',exact:true}).click();
   await terminalDialog.getByRole('combobox').first().fill('New Terminal');await terminalDialog.getByRole('textbox',{name:new RegExp('^'+t.savedAddress+'$','i')}).fill('1 Terminal Road');
   await terminalDialog.getByRole('textbox',{name:new RegExp('^'+t.addressContact+'$','i')}).fill('Terminal Contact');
+  await terminalDialog.getByRole('combobox').first().press('Enter');
+  assert.equal(await terminalDialog.getByRole('textbox',{name:new RegExp('^'+t.savedAddress+'$','i')}).inputValue(),'1 Terminal Road','confirming a typed terminal name preserves contact drafts');
+  assert.equal(await terminalDialog.getByRole('textbox',{name:new RegExp('^'+t.addressContact+'$','i')}).inputValue(),'Terminal Contact');
   await page.evaluate(()=>{window.allowDiscard=false;});await terminalDialog.locator('[data-dialog-close]').click();assert.equal(await terminalDialog.getByRole('textbox',{name:new RegExp('^'+t.savedAddress+'$','i')}).inputValue(),'1 Terminal Road');await page.evaluate(()=>{window.allowDiscard=true;});
   const terminalApplied=await page.evaluate(()=>window.applied.length);await page.evaluate(()=>{window.failTerminalSave=true;});
   await terminalDialog.getByRole('button',{name:ct.save,exact:true}).click();await terminalDialog.getByRole('button',{name:t.retry,exact:true}).waitFor();

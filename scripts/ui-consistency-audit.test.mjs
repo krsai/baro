@@ -15,8 +15,9 @@ test('UI audit distinguishes preview actions and free-text suggestions from pagi
     <Stack><Button disabled={first} aria-label={t.previousPage}><ArrowBack/></Button><Button disabled={last} onClick={goNextPage}><ArrowForward/></Button></Stack>
     <Autocomplete freeSolo/><Autocomplete freeSolo={true}/><Autocomplete freeSolo={false}/><Autocomplete/>
    </>;}`);
+  writeFileSync(join(directory,'ShippingCargoRows.jsx'),`import {Autocomplete} from '@mui/material';function ContainerOptionField(){return <Autocomplete options={['20','40']}/>;}export function OtherRecordPicker(){return <Autocomplete/>;} `);
   const result=auditUi(directory);
   assert.equal(result.inlinePagination.length,2,'text and icon previous/next buttons remain detected');
-  assert.equal(result.muiAutocomplete.length,2,'record pickers remain detected, including freeSolo=false');
+  assert.equal(result.muiAutocomplete.length,3,'record pickers remain detected, including freeSolo=false and unrelated pickers in the container module');
  }finally{rmSync(directory,{recursive:true,force:true});}
 });

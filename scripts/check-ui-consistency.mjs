@@ -23,7 +23,9 @@ export function auditUi(root='frontend/src'){
     if(name==='select')add('nativeSelects',n);
     // Free-text suggestions (such as settlement units) are not record lookups.
     const freeSolo=n.openingElement.attributes.some(a=>a.name?.name==='freeSolo'&&(!a.value||a.value.type==='JSXExpressionContainer'&&a.value.expression.value===true));
-    if(rawAutocomplete.has(name)&&!freeSolo&&!['/SearchableSelect.jsx','/ApprovalPersonSelect.jsx'].some(owner=>file.endsWith(owner)))add('muiAutocomplete',n);
+    // Container sizes/equipment are local enum values, not company record lookups.
+    const containerEnum=file.endsWith('/ShippingCargoRows.jsx')&&p.getFunctionParent()?.node.id?.name==='ContainerOptionField';
+    if(rawAutocomplete.has(name)&&!freeSolo&&!containerEnum&&!['/SearchableSelect.jsx','/ApprovalPersonSelect.jsx'].some(owner=>file.endsWith(owner)))add('muiAutocomplete',n);
     // Month navigation and version application are domain controls, not result paging.
     if(name==='Stack'&&!/\/(ListPagination|MonthSelector|MonthRangeSelector|VersionApplicationStart)\.jsx$/.test(file)){
      const buttons=n.children.filter(child=>child.type==='JSXElement'&&child.openingElement.name.name==='Button');

@@ -17,9 +17,13 @@ export async function enterRoutePort(page,node,code,lang,t,{retry=false,terminal
  const header=dialog.getByRole('columnheader',{name:shippingLabel(t.portCode)});assert.equal(await header.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return range.getClientRects().length;}),1,'UN/LOCODE must remain on one line');
  assert.equal(await dialog.locator('.MuiDialog-paper').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'only the table may scroll horizontally');
  await row.getByRole('button',{name:code,exact:true}).click();
- if(terminal)await dialog.getByRole('textbox',{name:shippingLabel(t.terminalName)}).fill(terminal);
+ if(terminal)await dialog.getByRole('combobox',{name:shippingLabel(t.terminalName)}).fill(terminal);
  await dialog.getByRole('button',{name:shippingLabel(t.applyLocation)}).click();
  await dialog.waitFor({state:'hidden'});assert.equal(await card.getAttribute('data-complete'),'true');
 }
 
-export async function selectContainer(page,row,t,size,type){await row.getByRole('combobox',{name:shippingLabel(t.containerSize)}).click();await page.getByRole('option',{name:size+"'",exact:true}).click();await row.getByRole('combobox',{name:shippingLabel(t.containerType)}).click();await page.getByRole('option',{name:type,exact:true}).click();}
+export async function selectContainer(page,row,t,size,type){
+ const sizeField=row.getByRole('combobox',{name:shippingLabel(t.containerSize)}),typeField=row.getByRole('combobox',{name:shippingLabel(t.containerType)});
+ await sizeField.fill(size);await sizeField.press('Enter');await typeField.fill(type);await typeField.press('Enter');
+ assert.equal(await sizeField.inputValue(),size+"'");assert.equal(await typeField.inputValue(),type);
+}

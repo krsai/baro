@@ -1,3 +1,4 @@
+import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -16,20 +17,32 @@ try{
  for(let n=0;n<100;n++){try{if((await fetch(`http://127.0.0.1:${port}/${path.basename(file)}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const kind of ['ORDER','GENERAL'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
+  if(process.argv.includes('--smoke')&&(lang!=='ko'||width!==1440))continue;
   if(process.argv.includes('--general-only')&&kind!=='GENERAL')continue;
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];let paid=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},navigateToPath:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from'/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
-  const combined=combineInvoiceSources([orderSource]),fields={number:'INV-001',date:'2026-11-27',seller:party('Seller'),buyer:party('Buyer'),bankAccounts:[],bank:'',notes:'Original'};
+  const combined=combineInvoiceSources([orderSource]),fields={number:'INV-001',date:'2026-11-27',expectedCollectionDate:'2026-12-15',seller:party('Seller'),buyer:party('Buyer'),bankAccounts:[],bank:'',notes:'Original'};
   const orders=kind==='ORDER'?[{sourceOrderId:'o1',sourceOrderNumber:'PO-1',sourceUpdatedAt:orderSource.sourceUpdatedAt,billingPercentage:'100',basisAmount:'20',billedAmount:'20',netAmount:'20',priorReceivedAmount:'0',appliedDeductionAmount:'0',vatRate:'0',vatAmount:'0'}]:[];
   const lines=kind==='ORDER'?combined.lines.map(row=>({...row,lineKey:row.key,quantity:10,unitPrice:'2',amount:'20'})):[{lineKey:'general-line-1',transactionCodeId:3,description:'Service',unit:'Pcs',quantity:'1',unitPrice:'20',vatRate:'0',vatAmount:'0',subtotal:'20',amount:'20',currencyCode:'USD'}];
   const invoice={id:'i1',documentKind:kind,status:'ISSUED',invoiceNumber:'INV-001',buyerOrgId:2,currencyCode:'USD',pricingBasis:'MANUFACTURING_SERVICE_PRICE',orders,payments:[],editRevision:'revision-1',snapshot:{version:5,templateVersion:'BARO_INVOICE_V1',documentKind:kind,fields,orders,lines,currencyCode:'USD',subtotal:'20',total:'20',currencyTotals:kind==='GENERAL'?[{currencyCode:'USD',subtotal:'20',vatAmount:'0',total:'20'}]:undefined}};
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:1,entries:[]},headers:{'Access-Control-Allow-Origin':'*'}}));
+  const approvalHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+  await page.route('**/app-settings?*',r=>r.fulfill({headers:approvalHeaders,json:{defaultVatRate:'0'}}));
+  await page.route('**/approval-action-settings?*',r=>r.fulfill({headers:approvalHeaders,json:{grades:[]}}));
+  await page.route('**/change-approval-preview?*',r=>r.fulfill({headers:approvalHeaders,json:{complete:true,policy:{autoApproved:true},stages:[],drafter:{id:1,name:'Admin'}}}));
+  await page.route('**/change-approval-requests?*',r=>{
+   if(r.request().method()==='OPTIONS')return r.fulfill({headers:approvalHeaders});
+   const request=r.request().postDataJSON();assert.equal(request.menu,'INVOICE');assert.equal(request.operation,'UPDATE');assert.equal(request.sourceId,'i1');
+   writes.push(request.payload);invoice.snapshot.fields=request.payload.fields;invoice.editRevision='revision-2';
+   return r.fulfill({headers:approvalHeaders,json:{id:'change-1',status:'APPROVED',result:{id:'i1'}}});
+  });
   await page.route('**/invoices/**',r=>{const u=new URL(r.request().url()),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
    if(r.request().method()==='OPTIONS')return r.fulfill({headers});
    if(u.pathname==='/invoices/issued/i1'){
-    if(r.request().method()==='PUT'){writes.push(r.request().postDataJSON());invoice.snapshot.fields=writes.at(-1).fields;invoice.editRevision='revision-2';return r.fulfill({headers,json:{id:'i1',editRevision:'revision-2'}});}
+    assert.equal(r.request().method(),'GET','issued invoices change through the common approval request');
     return r.fulfill({headers,json:{...invoice,editLockedReason:paid?'INVOICE_DELETE_PAYMENT_LINKED':null}});
    }
    if(u.pathname==='/invoices/order-source/o1')return r.fulfill({headers,json:orderSource});
@@ -38,17 +51,24 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/${path.basename(file)}?lang=${lang}`);
   const save=page.getByRole('button',{name:invoiceEditText[lang].save,exact:true});await save.waitFor();assert.equal(await save.isDisabled(),true);
-  const remark=page.locator('.invoice-remark textarea').first();await remark.fill('Corrected');
-  if(kind==='GENERAL')await page.getByRole('checkbox').check();
-  await save.click();await page.waitForFunction(()=>!!document.querySelector('.invoice-summary'));
+  const remark=page.locator('.invoice-remark textarea').first();await remark.fill('Corrected').catch(async failure=>{console.error(JSON.stringify({kind,lang,errors,body:await page.locator('body').innerText()}));throw failure;});
+  const header=page.getByTestId('document-entry-header').first(),number=header.locator('[data-entry-field="number"] input');
+  assert.equal(await number.inputValue(),'INV-001');assert.equal(await number.getAttribute('readonly'),'');
+  const numberBox=await header.locator('[data-entry-field="number"] .MuiInputBase-root').boundingBox(),dateBox=await header.locator('[data-entry-field="date"] .MuiPickersInputBase-root').first().boundingBox();
+  assert.ok(Math.abs(numberBox.height-dateBox.height)<=1,'number and date use the same control height');if(width>600)assert.ok(Math.abs(numberBox.y-dateBox.y)<=1,'number and date align in the header');
+  await save.click();const approval=page.getByRole('dialog');await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct invoice remark');
+  assert.equal(writes.length,0);assert.equal(invoice.snapshot.fields.notes,'Original','opening the approval request preserves the issued source');
+  await approval.getByRole('button',{name:changeApprovalText[lang].request,exact:true}).click();await approval.waitFor({state:'hidden'});
   for(let n=0;n<100&&!writes.length;n++)await page.waitForTimeout(30);
   assert.equal(writes.length,1);assert.equal(writes[0].fields.number,'INV-001');assert.equal(writes[0].editRevision,'revision-1');
   await page.locator('.invoice-summary').waitFor();
   assert.equal(await page.locator('table [data-invoice-order-controls]').count(),0);
-  const geometry=await page.locator('.invoice-summary').evaluate(el=>{const r=el.querySelector('.invoice-remark').getBoundingClientRect(),a=el.querySelector('.invoice-summary-details').getBoundingClientRect(),b=el.querySelector('.invoice-bank-section').getBoundingClientRect();return {above:r.bottom<=a.top+1,same:Math.abs(a.height-b.height)<2,side:a.right<=b.left+1,remarkLeft:r.right<=a.left+1,bankBelow:b.top>=Math.max(r.bottom,a.bottom)-1};});
-  if(kind==='GENERAL'){if(width>600)assert.equal(geometry.remarkLeft,true);else assert.equal(geometry.above,true);assert.equal(geometry.bankBelow,true);}else{assert.equal(geometry.above,true);if(width>600){assert.equal(geometry.same,true);assert.equal(geometry.side,true);}}assert.equal(await page.locator('[data-invoice-bank-card]').count(),1);
+  if(kind==='GENERAL'){
+   const summary=page.locator('[data-document-entry-summary]'),notes=await summary.locator('[data-invoice-entry-notes]').boundingBox(),totals=await summary.locator('[data-document-entry-totals]').boundingBox();
+   assert.ok(width>600?notes.x+notes.width<=totals.x+1:notes.y+notes.height<=totals.y+1,'shared summary keeps remarks beside totals on desktop and above them on mobile');
+  }
+  assert.equal(await remark.inputValue(),'Corrected');assert.equal(await page.getByTestId('invoice-payment-account').count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  if(lang==='ko'&&kind==='ORDER'&&width===1440)await page.screenshot({path:'logs/invoice-detail-layout-preview.png',fullPage:true});
   paid=true;await page.reload();await page.getByText(invoiceEditText[lang].locked,{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:invoiceEditText[lang].save,exact:true}).count(),0);assert.deepEqual(errors,[]);
   await page.close();console.log('PASS invoice detail',kind,lang,width);
  }

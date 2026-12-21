@@ -19,7 +19,8 @@ test('missing subscriber kind accepts selection and preserves the local identity
  assert.deepEqual(selected,{partyKind:'CORPORATE',code:'DEXL'});
  assert.deepEqual(resolvePartnerIdentity({},'DEX',{...previous,...selected},company),selected);
  assert.equal(company.partyKind,null);
- assert.throws(()=>resolvePartnerIdentity({partyKind:'CORPORATE',businessNumber:''},'DEX',previous,company),/PARTNER_BUSINESS_NUMBER_REQUIRED/);
+ assert.deepEqual(resolvePartnerIdentity({partyKind:'CORPORATE',businessNumber:''},'DEX',previous,company),selected,'business number is optional without changing the linked identity');
+ assert.equal(previous.businessNumber,'123','identity resolution does not rewrite the saved business number');
 });
 test('subscriber status is resolved from the current real active organization, not technical type alone',async()=>{
  let active=false;

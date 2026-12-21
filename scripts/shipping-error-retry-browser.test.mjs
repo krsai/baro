@@ -47,7 +47,7 @@ try{
   await status.getByRole('alert').filter({hasText:q.error}).waitFor();
   assert.equal(await dialog.locator('[data-table-status=empty]').count(),0);
   assert.equal(reads,1);
-  const address=kind==='PORT'?dialog.getByRole('textbox',{name:label(t.terminalName),exact:true}):dialog.getByRole('textbox',{name:label(t.savedAddress),exact:true});
+  const address=kind==='PORT'?dialog.getByRole('combobox',{name:label(t.terminalName),exact:true}):dialog.getByRole('textbox',{name:label(t.savedAddress),exact:true});
   await address.fill(kind==='PORT'?'Keep Terminal':'Keep Draft Address');await address.press('Tab');
   await page.waitForTimeout(350);assert.equal(reads,1,'failed read must not retry automatically');
   const before=await address.inputValue();
@@ -60,7 +60,7 @@ try{
    assert.equal(await dialog.getByRole('button',{name:label(t.applyLocation),exact:true}).isDisabled(),true);assert.equal(await address.inputValue(),before);
    const portRetry=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/ports'));await status.getByRole('button',{name:label(q.retry),exact:true}).click();await portRetry;await dialog.getByRole('button',{name:'VNHPH',exact:true}).waitFor();assert.equal(await search.inputValue(),'Ha');assert.equal(reads,4);assert.deepEqual(requests[2],requests[3]);
    await dialog.getByRole('button',{name:label(t.applyLocation),exact:true}).click();await page.getByTestId('closed').waitFor();
-   assert.deepEqual(await page.evaluate(()=>window.applied),['Haiphong (VNHPH)','VNHPH',{label:before}]);
+   assert.deepEqual(await page.evaluate(()=>window.applied),['Haiphong (VNHPH)','VNHPH',{label:before,address:'',contactName:'',phone:''}]);
   }else{
    if(kind==='ADDRESS'){await dialog.getByRole('textbox',{name:label(t.addressTitle),exact:true}).fill('Saved Draft');await dialog.getByRole('textbox',{name:label(t.addressContact),exact:true}).fill('Keep Contact');}
    const saveLabel=kind==='ADDRESS'?t.addToAddressBook:t.savePreset;
