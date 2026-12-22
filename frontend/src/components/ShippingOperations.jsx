@@ -11,7 +11,7 @@ import ShippingLocationField from './ShippingLocationField';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {servicePlanText} from '../constants/shippingServicePlan';
 import FreightRouteScope from './FreightRouteScope';
-import {hasNamedOriginPickup,routePatch,terminalWorkIncluded} from '../utils/shippingRoute.mjs';
+import {hasNamedOriginPickup,mainCarriageScope,routePatch,terminalWorkIncluded} from '../utils/shippingRoute.mjs';
 import ShippingTruckRows,{truckText} from './ShippingTruckRows';
 import DecimalAmountField from './DecimalAmountField';
 import LocalizedDateField from './LocalizedDateField';
@@ -24,7 +24,7 @@ import SearchableSelect from './SearchableSelect';
 import AppNotice from './AppNotice';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {shippingOperationText} from '../constants/shippingOperations';
-import {workRouteSteps,routeStopText,routeDateComplete} from '../utils/shippingWorkPresentation.mjs';
+import {workRouteEntrySteps,routeStopName,routeStopText,routeDateComplete} from '../utils/shippingWorkPresentation.mjs';
 import {shippingWorkValues as values,shippingWorkData} from '../utils/shippingWorkData.mjs';
 import ShippingCargoRows from './ShippingCargoRows';
 import {freightJobEditorText} from '../constants/freightJobEditor';
@@ -32,17 +32,17 @@ import {shippingWorkbenchText} from '../constants/shippingWorkbench';
 import {shippingRequestDate} from '../utils/shippingPresentation';
 import {shippingEditorText} from '../constants/shippingEditor';
 
-function RouteAddress({routeName,routeNode,value,onChange,...props}){
- const [editing,setEditing]=useState(false);
- return <TextField {...props} value={editing?value:routeStopText(routeName,value,routeNode)} onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onChange={onChange}/>;
+function RouteAddress({routeName,routeNode,value,...props}){
+ return <TextField {...props} value={routeStopName(routeName,value,routeNode)} title={routeStopText(routeName,value,routeNode)} slotProps={{...props.slotProps,input:{...props.slotProps?.input,readOnly:true},htmlInput:{...props.slotProps?.htmlInput,style:{textOverflow:'ellipsis'}}}}/>;
 }
+
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
 export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange,documents,billConnections}){
  const packagingUnits=useUnitCodes('PACKAGING');
  const t=shippingOperationText[languageCode]||shippingOperationText.en,e=freightJobEditorText[languageCode]||freightJobEditorText.en,w=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,x=shippingEditorText[languageCode]||shippingEditorText.en;
  const [value,setValue]=useState(()=>values(job)),baseline=useRef(values(job)),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),pending=useRef(null),lock=useRef(false),live=useRef(true);
- const [locationNode,setLocationNode]=useState(null);
+ const [locationNode,setLocationNode]=useState(null),formRef=useRef(null);
  const [today,setToday]=useState(localToday);
  useEffect(()=>{const refresh=()=>setToday(localToday()),timer=setInterval(refresh,30000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[]);
  const version=useRef(job.version),[conflict,setConflict]=useState(false),[reloading,setReloading]=useState(false);
@@ -67,7 +67,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
  };
  const forwarderName=forwarder?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||forwarder?.name||'';
  const f=freightText[languageCode]||freightText.en;
- const source=shippingWorkData(job.data),routeSteps=workRouteSteps({...job,data:{...job.data,workScope:value.workScope,routeLocations:value.routeLocations,routeLocationDetails:value.routeLocationDetails,origin:value.origin,destination:value.destination}});
+ const source=shippingWorkData(job.data),routeSteps=workRouteEntrySteps({...job,data:{...job.data,workScope:value.workScope,routeLocations:value.routeLocations,routeLocationDetails:value.routeLocationDetails,origin:value.origin,destination:value.destination}});
  const detail=(label,text)=><Box sx={{minWidth:0}}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{text||'—'}</Typography></Box>;
  const field=(key,label,multiline=false,minRows=3)=><TextField fullWidth size="small" key={key} name={key==='voyage'?'voyageNumber':key} label={label} value={value[key]??''} disabled={blocked} multiline={multiline} minRows={multiline?minRows:undefined} required={['shipper','consignee','origin','destination'].includes(key)} slotProps={{htmlInput:{'aria-label':label,'data-text-case':key==='incoterms'?'preserve':undefined,maxLength:['cargo','remark'].includes(key)?4000:['shipper','consignee','notify','marks'].includes(key)?2000:['origin','destination','placeOfReceipt','placeOfDelivery'].includes(key)?1000:200}}} onChange={ev=>patch(key,ev.target.value)}/>;
  const date=(key,label,scheduleKey)=><LocalizedDateField fullWidth size="small" key={key} name={key} type="date" label={label||(key==='plannedDate'?e.plannedDate:t[key])} value={value[key]||value[scheduleKey]||''} disabled={blocked} slotProps={{inputLabel:{shrink:true}}} onChange={ev=>setValue(old=>({...old,[key]:ev.target.value,...(scheduleKey?{[scheduleKey]:ev.target.value}:{})}))}/>;
@@ -84,7 +84,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
   else delete updated[stage];
   patch('stagePartnerIds',updated);
  };
- const stageIncluded=stage=>terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
+ const stageIncluded=stage=>stage==='mainCarriage'?mainCarriageScope(job.mode,job.service,value.workScope)!=='EXCLUDED':terminalWorkIncluded(value.workScope,stage==='originHandling'?'ORIGIN_TERMINAL':stage==='destinationHandling'?'DESTINATION_TERMINAL':'');
  const partnerField=(stage,label)=><Box key={stage} data-stage-partner={stage} data-work-included={stageIncluded(stage)}>
   <ShippingStagePartnerField orgId={job.orgId} stage={stage} mode={job.mode} service={job.service} label={label} languageCode={languageCode} disabled={blocked||!stageIncluded(stage)} placeholder={stageIncluded(stage)?t.selectPartner:t.scopeExcluded}
    options={partnerOptions}
@@ -95,20 +95,21 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
  const routePartnerStages=node=>({ORIGIN_DOOR:['pickup',...((job.mode==='ROAD'||job.service==='EXPRESS')?['mainCarriage']:[]),...(scope.packing?['packing']:[])],ORIGIN_TERMINAL:['exportCustoms','originHandling'],MAIN_CARRIAGE:['mainCarriage'],DESTINATION_TERMINAL:['destinationHandling','importCustoms'],DESTINATION_DOOR:['delivery']})[node]?.filter(stage=>!['exportCustoms','importCustoms'].includes(stage))||[];
  const fcl=job.mode==='SEA'&&source.shipmentType==='FCL';
 
- return <Box component="form" id={formId} onSubmit={save} data-testid="shipping-operations-form">
+ return <Box ref={formRef} component="form" id={formId} onSubmit={save} data-testid="shipping-operations-form">
   {error&&<AppNotice severity={error===t.review?'info':'error'} action={conflict&&onReload?<Button disabled={reloading} onClick={reload}>{t.refresh}</Button>:undefined}>{error}</AppNotice>}
   <Box data-shipping-work-columns sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'minmax(0,2fr) minmax(300px,1fr)'},gap:2,alignItems:'start'}}>
    <Stack spacing={2} data-shipping-work-main sx={{minWidth:0}}>
     <EntityDetailSection title={t.parties}><Stack spacing={2} data-shipping-work-parties>{field('shipper',t.shipper,true)}{field('consignee',t.consignee,true)}{field('notify',t.notify,true)}</Stack></EntityDetailSection>
     <EntityDetailSection title={t.route} actions={<ShippingIncotermsField required mode={job.mode} value={value.incoterms} disabled={blocked} onChange={event=>patch('incoterms',event.target.value)}/>}><Stack spacing={2} data-shipping-work-route>
-     <FreightRouteScope incoterms={value.incoterms} namedPlace={source.incotermsPlace} mode={job.mode} service={job.service} languageCode={languageCode} value={scope} locations={value.routeLocations} details={value.routeLocationDetails} disabled={blocked} onNodeClick={setLocationNode} onChange={next=>setValue(old=>({...old,...routePatch(old,job.mode,next,old.routeLocations)}))}/>
+     <FreightRouteScope incoterms={value.incoterms} namedPlace={source.incotermsPlace} mode={job.mode} service={job.service} languageCode={languageCode} value={scope} locations={value.routeLocations} details={value.routeLocationDetails} disabled={blocked} onMainCarriageClick={()=>{const input=formRef.current?.querySelector('[data-carriage-step] input[name=vessel]');input?.scrollIntoView({block:'nearest',inline:'nearest'});input?.focus({preventScroll:true});}} onNodeClick={setLocationNode} onChange={next=>setValue(old=>({...old,...routePatch(old,job.mode,next,old.routeLocations)}))}/>
      {locationNode&&<ShippingLocationField locationParty={['ORIGIN_DOOR','DESTINATION_DOOR'].includes(locationNode)?{...job.data[locationNode==='ORIGIN_DOOR'?'shipperParty':'consigneeParty'],id:job.data[locationNode==='ORIGIN_DOOR'?'shipperId':'consigneeId']??null}:undefined} key={locationNode} label={t[({ORIGIN_DOOR:'pickup',ORIGIN_TERMINAL:job.mode==='AIR'?'originAirport':'loadingPort',DESTINATION_TERMINAL:job.mode==='AIR'?'destinationAirport':'dischargePort',DESTINATION_DOOR:'delivery'})[locationNode]]} value={value.routeLocations[locationNode]} portCode={value[locationNode==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']} details={value.routeLocationDetails[locationNode]} disabled={blocked} orgId={job.orgId} customerId={value.customerId} languageCode={languageCode} allowTerminals={job.mode==='ROAD'} allowPorts={job.mode==='SEA'&&locationNode.endsWith('TERMINAL')} onClose={()=>setLocationNode(null)} onChange={(address,portCode,contact)=>setValue(old=>({...old,...routePatch(old,job.mode,old.workScope,{...old.routeLocations,[locationNode]:address}),...(contact?{routeLocationDetails:{...old.routeLocationDetails,[locationNode]:contact}}:{}),...(locationNode.endsWith('TERMINAL')?{[locationNode==='ORIGIN_TERMINAL'?'originPortCode':'destinationPortCode']:portCode}:{})}))}/>}
-     <Box data-shipping-route-steps sx={{minWidth:0,overflowX:'auto',pt:1.5,pb:.5}}><Box data-shipping-route-step-grid sx={{display:'grid',gridTemplateColumns:'minmax(880px,1fr)',gap:1.5,alignItems:'start'}}>
-     {routeSteps.flatMap(step=>step.node==='ORIGIN_TERMINAL'&&routeSteps.some(row=>row.node==='DESTINATION_TERMINAL')?[step,{node:'MAIN_CARRIAGE',label:'mainCarriage'}]:[step]).map((step,index)=>{const complete=step.node!=='MAIN_CARRIAGE'&&routeDateComplete(value[step.node==='ORIGIN_DOOR'?'plannedDate':'routeDate'+step.node]||value[step.node==='ORIGIN_TERMINAL'?'etd':step.node==='DESTINATION_TERMINAL'?'eta':''],today);return <Box key={step.node} data-shipping-route-step={step.node==='MAIN_CARRIAGE'?undefined:step.node} data-carriage-step={step.node==='MAIN_CARRIAGE'||undefined} sx={{display:'grid',gridTemplateColumns:'24px minmax(280px,1fr) 150px '+(Math.max(1,routePartnerStages(step.node).length)*168-8)+'px',gap:1,alignItems:'center',minWidth:0}}>
+     <Box data-shipping-route-steps sx={{minWidth:0,overflowX:'auto',pt:1.5,pb:.5}}><Box data-shipping-route-step-grid sx={{display:'grid',gridTemplateColumns:'max-content',gap:1.5,alignItems:'start'}}>
+     {routeSteps.map((step,index)=>{const complete=step.node!=='MAIN_CARRIAGE'&&routeDateComplete(value[step.node==='ORIGIN_DOOR'?'plannedDate':'routeDate'+step.node]||value[step.node==='ORIGIN_TERMINAL'?'etd':step.node==='DESTINATION_TERMINAL'?'eta':''],today);return <Box key={step.node} data-shipping-route-step={step.node==='MAIN_CARRIAGE'?undefined:step.node} data-carriage-step={step.node==='MAIN_CARRIAGE'||undefined} sx={{display:'grid',width:'max-content',gridTemplateColumns:'24px 240px 150px '+(Math.max(1,routePartnerStages(step.node).length)*168-8)+'px',gap:1,alignItems:'center',minWidth:0}}>
       <Box data-route-complete={step.node==='MAIN_CARRIAGE'?undefined:complete}><Box sx={{width:24,height:24,border:1,borderColor:complete?'primary.main':'divider',bgcolor:complete?'primary.main':'background.paper',color:complete?'primary.contrastText':'text.secondary',borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'0.75rem'}}>{index+1}</Box></Box>
       <Box sx={{display:'contents'}}>
        {step.node==='MAIN_CARRIAGE'?<><Box sx={{display:'contents'}}>{field('vessel',job.mode==='AIR'?t.flight:t.vessel)}{field('voyage',job.mode==='AIR'?t.flightNumber:t.voyage)}</Box></>:<>
-        {step.field?<RouteAddress fullWidth size="small" routeNode={step.node} routeName={value.routeLocationDetails[step.node]?.label||step.name} name={step.field} required={step.field!=='origin'||!optionalOrigin} label={t[step.label]} value={value[step.field]||''} disabled={blocked} slotProps={{htmlInput:{'aria-label':t[step.label],maxLength:1000,'data-text-case':'preserve'}}} onChange={ev=>setValue(old=>({...old,[step.field]:ev.target.value,routeLocations:{...old.routeLocations,[step.node]:ev.target.value}}))}/>:<TextField fullWidth size="small" label={t[step.label]} value={routeStopText(step.name,step.value,step.node)||t.notSpecified} slotProps={{input:{readOnly:true},htmlInput:{tabIndex:-1},inputLabel:{shrink:true}}}/>}
+        <RouteAddress fullWidth size="small" routeNode={step.node} routeName={value.routeLocationDetails[step.node]?.label||step.name} name={step.field||undefined} label={t[step.label]} value={step.field?value[step.field]||'':step.value||''} disabled={blocked} onClick={()=>{if(!blocked)setLocationNode(step.node);}} onKeyDown={event=>{if(!blocked&&['Enter',' '].includes(event.key)){event.preventDefault();setLocationNode(step.node);}}} slotProps={{htmlInput:{'aria-label':t[step.label],'data-text-case':'preserve'}}}/>
+
         {date(step.node==='ORIGIN_DOOR'?'plannedDate':'routeDate'+step.node,({ORIGIN_DOOR:'CARGO READY',ORIGIN_TERMINAL:'ETD/ATD',DESTINATION_TERMINAL:'ETA/ATA',DESTINATION_DOOR:'DELIVERY'})[step.node],step.node==='ORIGIN_TERMINAL'?'etd':step.node==='DESTINATION_TERMINAL'?'eta':null)}
        </>}
        <Box sx={{display:'grid',gridAutoFlow:'column',gridAutoColumns:'160px',gap:1,minWidth:0}}>{routePartnerStages(step.node).map(stage=>partnerField(stage,stageText[stage]||stage))}</Box>

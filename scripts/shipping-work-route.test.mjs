@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workRouteSteps,routeStopText,routeDateComplete} from '../frontend/src/utils/shippingWorkPresentation.mjs';
+import {workRouteSteps,workRouteEntrySteps,routeStopName,routeStopText,routeDateComplete} from '../frontend/src/utils/shippingWorkPresentation.mjs';
 import {seaScopeRange,seaScopeFromRange,terminalWorkIncluded} from '../frontend/src/utils/shippingRoute.mjs';
 
 test('ocean drop point selects work boundaries independently of ports and Incoterms',()=>{
@@ -51,4 +51,16 @@ test('terminal display puts saved port and code before the terminal name',()=>{
   assert.equal(routeStopText('Haiphong (VNHPH)','Haiphong (VNHPH)',node),'Haiphong (VNHPH)');
  }
  assert.equal(routeStopText('THE SAN','Seoul','ORIGIN_DOOR'),'THE SAN (Seoul)');
+});
+
+
+test('documentary carriage remains available outside execution scope and compact names preserve full sources',()=>{
+ for(const incoterms of ['EXW','FOB','CIF','DDP']){
+  const job={mode:'SEA',data:{incoterms,workScope:{start:'DESTINATION_TERMINAL',end:'DESTINATION_DOOR'},origin:'Haiphong (VNHPH)',destination:'Full warehouse address'}},before=structuredClone(job);
+  assert.deepEqual(workRouteEntrySteps(job).map(row=>row.node),['MAIN_CARRIAGE','DESTINATION_TERMINAL','DESTINATION_DOOR']);assert.deepEqual(job,before);
+ }
+ assert.equal(routeStopName('Green Terminal','Haiphong (VNHPH)','DESTINATION_TERMINAL'),'Haiphong');
+ assert.equal(routeStopName('Factory A','Full warehouse address','DESTINATION_DOOR'),'Factory A');
+ assert.equal(routeStopText('Factory A','Full warehouse address','DESTINATION_DOOR'),'Factory A (Full warehouse address)');
+ assert.deepEqual(workRouteEntrySteps({mode:'ROAD',data:{origin:'A',destination:'B'}}).map(row=>row.node),['ORIGIN_DOOR','DESTINATION_DOOR']);
 });

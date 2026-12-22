@@ -16,6 +16,18 @@ export function workRouteSteps(job){
  const selected=start>=0&&end>start?nodes.slice(start,end+1):nodes.filter(node=>node.endsWith('DOOR')||values[node]);
  return selected.map((node,index)=>({node,label:labels[node],field:index===0?'origin':index===selected.length-1?'destination':null,value:locations[node]||values[node],name:data.routeLocationDetails?.[node]?.label?.trim()||''}));
 }
+export function workRouteEntrySteps(job){
+ const steps=workRouteSteps(job);
+ if(job.service==='EXPRESS'||!['SEA','AIR'].includes(job.mode))return steps;
+ const destination=steps.findIndex(step=>step.node.startsWith('DESTINATION'));
+ const index=destination<0?steps.length:destination;
+ return [...steps.slice(0,index),{node:'MAIN_CARRIAGE',label:'mainCarriage'},...steps.slice(index)];
+}
+export function routeStopName(name,address,node){
+ const label=String(name||'').trim(),value=String(address||'').trim();
+ if(['ORIGIN_TERMINAL','DESTINATION_TERMINAL'].includes(node))return value.replace(/\s*\([A-Z]{2}[A-Z0-9]{3}\)(?:\s*-.*)?$/,'').trim()||label;
+ return label||value;
+}
 export function routeStopText(name,address,node){
  const label=String(name||'').trim(),value=String(address||'').trim();
  if(label&&value&&label!==value&&['ORIGIN_TERMINAL','DESTINATION_TERMINAL'].includes(node))return `${value} - ${label}`;

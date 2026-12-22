@@ -37,6 +37,7 @@ try{
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
+  if(process.argv.includes('--sea-details-only')){job.data.workScope={start:'DESTINATION_TERMINAL',end:'DESTINATION_DOOR'};job.data.origin='Haiphong (VNHPH)';job.data.destination='Full warehouse address';job.data.routeLocations={DESTINATION_TERMINAL:'Haiphong (VNHPH)',DESTINATION_DOOR:'Full warehouse address'};job.data.routeLocationDetails={DESTINATION_TERMINAL:{label:'Green Terminal',country:'VN'},DESTINATION_DOOR:{label:'Factory A',country:'VN'}};}
   const analyses=[],importWrites=[],reviews=[],reviewWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
@@ -52,6 +53,12 @@ try{
   const sourceBefore=structuredClone(job.data);
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
+  if(process.argv.includes('--sea-details-only')){
+   const carriage=form.locator('[data-carriage-step]');await carriage.locator('[name=vessel]').waitFor();assert.equal(await carriage.locator('[name=vessel]').isEnabled(),true);assert.equal(await carriage.locator('[data-stage-partner=mainCarriage] button').isDisabled(),true);
+   const port=form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first(),door=form.locator('[data-shipping-route-step=DESTINATION_DOOR] input').first();assert.equal(await port.inputValue(),'Haiphong');assert.equal(await door.inputValue(),'Factory A');assert.ok((await port.locator('..').locator('..').getAttribute('title')).includes('VNHPH'));assert.equal(await port.evaluate(node=>Math.round(node.closest('.MuiFormControl-root').getBoundingClientRect().width)),240);
+   await form.locator('[data-main-carriage=SEA]').click();assert.equal(await carriage.locator('[name=vessel]').evaluate(node=>node===document.activeElement),true);await carriage.locator('[name=vessel]').fill('Document Vessel');await carriage.locator('[name=voyageNumber]').fill('V-2026');await page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('.app-page-header button:disabled'));
+   assert.equal(writes.length,1);assert.deepEqual(writes[0].fields,{vessel:'Document Vessel',voyage:'V-2026'});assert.deepEqual(job.data.workScope,sourceBefore.workScope);assert.equal(job.data.incoterms,'CIF');assert.equal(job.data.destination,'Full warehouse address');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log('PASS excluded sea documentation and compact location names',lang,width);await page.close();continue;
+  }
   assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(await page.locator('[data-shipping-bill-connections]').count(),0);assert.equal((await page.getByRole('button',{name:t.viewSr,exact:true}).textContent()).trim(),'');
   const checklist=page.locator('[data-shipping-document-checklist]');assert.equal(await checklist.getByRole('table').count(),1);assert.equal(await checklist.locator('tbody tr').count(),8);assert.equal(await checklist.getByText(shippingDocumentReviewText[lang].hint,{exact:true}).count(),0);assert.ok(await checklist.locator('tbody tr').evaluateAll(rows=>rows.every(row=>row.getBoundingClientRect().height<=48)));assert.equal(await checklist.getByRole('img',{name:shippingDocumentEntryText[lang].empty,exact:true}).count(),8);
