@@ -39,7 +39,7 @@ import {
   resolveScopedFactoryManagementStartDateKey,
 } from '../../../utils/factoryManagementStart';
 import { deleteWorkLog, loadWorkLogs } from './workLogStorage';
-import { downloadWorkLogs, resolveWorkLogExportRange } from './workLogExport';
+import { downloadWorkLogs, resolveWorkLogExportRange, loadMonthlyWorkLogDetails } from './workLogExport';
 import QuantityImportReviewTable from './QuantityImportReviewTable';
 import {
   extractWorkLogImportIssueRows,
@@ -311,6 +311,11 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
   const [importIssueRows, setImportIssueRows] = useState([]);
   const [importIssueDialogOpen, setImportIssueDialogOpen] = useState(false);
   const importInputRef = useRef(null);
+  const exportActiveRef = useRef(false);
+  useEffect(() => {
+    exportActiveRef.current = true;
+    return () => { exportActiveRef.current = false; };
+  }, []);
 
   const selectedFactoryIdNumber = useMemo(() => {
     const parsed = Number(selectedFactoryId);
@@ -463,18 +468,20 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
   const handleExport = async () => {
     if (exporting || !activeOrgId) return;
+    const exportQueryKey = refreshQueryKey;
+    const isCurrentExport = () => exportActiveRef.current && refreshQueryRef.current === exportQueryKey;
     const exportRange = resolveWorkLogExportRange(dateFrom, dateTo);
     setExporting(true);
     try {
-      const rows = await loadWorkLogs({
+      const rows = await loadMonthlyWorkLogDetails(loadWorkLogs, {
         orgId: activeOrgId, factoryId: selectedFactoryIdNumber, ...exportRange,
-        recordKind, includeRecords: true, skipCache: true, forceRefresh: true,
       });
-      downloadWorkLogs(rows, exportRange.dateFrom, exportRange.dateTo);
+      if (!isCurrentExport()) return;
+      await downloadWorkLogs(rows, exportRange.dateFrom, exportRange.dateTo, languageCode, isCurrentExport);
     } catch (noticeFailure) {
-      showNotification(explainUserNotice(noticeFailure, resolveText(TEXT.exportError, languageCode), languageCode), 'error');
+      if (isCurrentExport()) showNotification(explainUserNotice(noticeFailure, resolveText(TEXT.exportError, languageCode), languageCode), 'error');
     } finally {
-      setExporting(false);
+      if (exportActiveRef.current) setExporting(false);
     }
   };
 
@@ -528,14 +535,14 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
   );
 
   const handleImportClick = useCallback(() => {
-    importInputRef.current?.click?.();
-  }, []);
+    if (!isOutsourcingMode) importInputRef.current?.click?.();
+  }, [isOutsourcingMode]);
 
   const handleImportFileChange = useCallback(
     async (event) => {
       const input = event?.target;
       const [file] = Array.from(input?.files || []);
-      if (!file || importing) {
+      if (!file || importing || isOutsourcingMode) {
         if (input) input.value = '';
         return;
       }
@@ -605,11 +612,11 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
         if (input) input.value = '';
       }
     },
-    [activeOrgId, draftKey, importing, languageCode, showNotification, workHistoryOperationStartDateKey]
+    [activeOrgId, draftKey, importing, isOutsourcingMode, languageCode, showNotification, workHistoryOperationStartDateKey]
   );
 
   const saveReviewedImport = async () => {
-    if (!quantityReviewDraft || importing) return;
+    if (!quantityReviewDraft || importing || isOutsourcingMode) return;
     setImporting(true);
     try {
       const result = await importWorkLogRows(quantityReviewDraft);
@@ -652,14 +659,14 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                 >
                   {resolveText(TEXT.export, languageCode)}
                 </Button>
-                <Button
+                {!isOutsourcingMode && <Button
                   variant="outlined"
                   startIcon={<UploadFileIcon />}
                   onClick={handleImportClick}
                   disabled={isOutsourcingMode || importing || Boolean(quantityReviewDraft)}
                 >
                   {resolveText(TEXT.import, languageCode, 'Import File')}
-                </Button>
+                </Button>}
                 <WorkRecordCreateActions onCreate={handleAdd} disabled={importing || Boolean(quantityReviewDraft)} />
               </Stack>
             )}
@@ -815,7 +822,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           )}
         </ResultViewport>
         <TableContainer sx={{ display: { xs: 'none', sm: 'block' } }}>
-          <Table data-table-kind="records" size="small">
+          <Table data-table-kind="records" size="small" sx={{ '& th, & td': { border: '1px solid', borderColor: 'divider' } }}>
             <TableHead>
               <TableRow>
                 <TableCell>{resolveText(TEXT.workDate, languageCode, '작업일자')}</TableCell>

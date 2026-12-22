@@ -672,6 +672,11 @@ export const parseWorkLogImportWorkbook = async (file) => {
 
     dataRows.forEach((row, index) => {
       const rowNumber = index + 2;
+      const kindColumn = headerRow.findIndex(value => ['WORK TYPE', 'RECORDKIND', 'RECORD KIND', '구분', '작업 구분'].includes(normalizeHeader(value)));
+      const kind = kindColumn < 0 ? '' : normalizeHeader(row[kindColumn]);
+      if (kind && !['EMPLOYEE', 'IN-HOUSE', 'IN-HOUSE WORK', '자체', '자체 작업', '직원 작업', 'NỘI BỘ', 'CÔNG VIỆC NỘI BỘ'].includes(kind)) {
+        throw new Error('File upload is for in-house work only. Enter outsourced work manually.');
+      }
       parsedRows.push({
         sheetName,
         rowNumber,
@@ -717,6 +722,7 @@ export const importWorkLogRows = async ({ orgId, fileName, rows, approvedQuantit
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      recordKind: 'EMPLOYEE',
       fileName: toText(fileName),
       rows: Array.isArray(rows) ? rows : [],
       approvedQuantityKeys,

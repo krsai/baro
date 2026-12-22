@@ -1,6 +1,7 @@
 import {loadReferenceExchangeRates} from './services/referenceExchangeRates';
 import {assertOutsourcedAssignmentScope,assertOutsourcedAssignmentChanges} from './work-records/outsourcedAssignment';
 import {saveOutsourcedRecordEdits} from './work-records/outsourcedRecordEditing';
+import {isEmployeeWorkLogImport} from './work-records/workLogImportKind';
 import {orderShipmentBasis,invoiceSourceWithShipments} from './services/orderShipmentSettlement';
 import { scheduledPayrollRelocks } from './services/payrollPaymentLock';
 import {saveWorkRecordEdits} from './services/workRecordEditing';
@@ -16712,6 +16713,7 @@ app.get("/work-logs/:id", async (req, res) => {
 app.post("/work-logs/import", async (req, res) => {
   const accessContext = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES });
   if (!accessContext) return;
+  if (!isEmployeeWorkLogImport(req.body)) return res.status(400).json({ ok: false, error: 'File upload is for in-house work only. Enter outsourced work manually.' });
   const { organization } = accessContext;
   const managementPeriod = await loadManagementPeriod(prisma,organization.id);
   const managementStartForFactory = (id: number) => managementPeriod.factories.find(factory => factory.id === id)?.startDate || managementPeriod.startDate;
