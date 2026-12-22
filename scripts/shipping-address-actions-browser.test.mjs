@@ -39,8 +39,10 @@ try{
   assert.equal(await input.inputValue(),'JEONG DONGWON');assert.equal(await update.isDisabled(),true);
   await input.focus();await input.press('Tab');assert.equal(await update.isDisabled(),true);assert.equal(writes.length,0);
   await input.fill('NGUYEN VAN AN');await input.press('Tab');assert.equal(await input.inputValue(),'Nguyen Van An');
+  if(kind==='PARTY')await page.locator('input[name=businessNumber]').fill('001-23-45678');
   await update.click();await page.waitForFunction(()=>!document.querySelector('[data-dialog-record-actions] button:last-child:not(:disabled)'));
   assert.equal(writes.length,1);assert.equal(writes[0].id,'saved-row');assert.equal(writes[0].version,1);assert.equal(writes[0].data[kind==='REQUESTER'?'name':'contactName'],'Nguyen Van An');
+  if(kind==='PARTY'){assert.equal(writes[0].data.businessNumber,'001-23-45678');assert.equal(await page.locator('input[name=businessNumber]').inputValue(),'001-23-45678');assert.equal(rows.length,1);}
   await page.getByRole('button',{name:exact(kind==='LOCATION'?t.newAddress:kind==='PARTY'?t.newPreset:t.newRequester)}).click();
   assert.equal(await page.getByRole('button',{name:exact(kind==='LOCATION'?t.addToAddressBook:kind==='PARTY'?t.savePreset:t.addRequester)}).count(),1);
   assert.equal(await page.getByRole('button',{name:exact(kind==='LOCATION'?t.deleteAddress:t.deletePreset)}).count(),0);
