@@ -119,13 +119,13 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      const optionalOrigin=node==='ORIGIN_DOOR'&&hasNamedOriginPickup(value);
      const detail=details[node]||{},entered=optionalOrigin&&!locations[node]?false:completed[node]??Boolean(locations[node]);
      const info=[label(node),detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n');
-     const secondary=locations[node]||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
-     const mobileSecondary=locations[node]||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');
+     const secondary=locations[node]||(!included&&edits&&onNodeClick?r.clickLocation:null)||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
+     const mobileSecondary=locations[node]||(!included&&edits&&onNodeClick?compact.enter:null)||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');
      return <Stack key={node} data-route-card={node} data-work-included={included} sx={{minWidth:0,border:1,borderColor:included?'primary.main':'divider',borderRadius:1.5,bgcolor:'background.paper',overflow:'hidden'}}>
       <Tooltip describeChild title={info}>
        <Box component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={entered}
         aria-label={onNodeClick?label(node):undefined} tabIndex={!onNodeClick&&info?0:undefined}
-        disabled={onNodeClick?(!edits||!active(index)):undefined} onClick={onNodeClick?()=>onNodeClick(node):undefined}
+        disabled={onNodeClick?!edits:undefined} onClick={onNodeClick?()=>onNodeClick(node):undefined}
         sx={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'1.5em auto',fontSize:'0.75rem',rowGap:.5,alignContent:'start',px:{xs:.625,sm:1.25},py:1,flex:1,minWidth:0,textAlign:'center',opacity:included?1:.56,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main',outlineOffset:-2}}}>
         <Icon aria-hidden="true" sx={{position:'absolute',right:4,bottom:0,fontSize:48,opacity:.07,color:'primary.main',pointerEvents:'none'}}/>
         <Typography data-card-title noWrap variant="caption" fontWeight={650} sx={{gridColumn:1,gridRow:1,lineHeight:1.5,minWidth:0,textAlign:'center'}}>
@@ -134,7 +134,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
         <Typography data-card-address noWrap variant="caption" color="text.secondary" sx={{gridColumn:1,gridRow:2,lineHeight:1.5,minWidth:0,textAlign:'center'}}>
          <Box component="span" sx={{display:{xs:'none',sm:'inline'}}}>{secondary}</Box><Box component="span" sx={{display:{xs:'inline',sm:'none'}}}>{mobileSecondary}</Box>
         </Typography>
-        {entered&&included&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{position:'absolute',top:3,right:3,fontSize:11}}/>}
+        {entered&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{position:'absolute',top:3,right:3,fontSize:11}}/>}
        </Box>
       </Tooltip>
      </Stack>;
