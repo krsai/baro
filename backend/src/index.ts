@@ -1,4 +1,5 @@
 import {loadReferenceExchangeRates} from './services/referenceExchangeRates';
+import {assertOutsourcedAssignmentScope,assertOutsourcedAssignmentChanges} from './work-records/outsourcedAssignment';
 import {orderShipmentBasis,invoiceSourceWithShipments} from './services/orderShipmentSettlement';
 import { scheduledPayrollRelocks } from './services/payrollPaymentLock';
 import {saveWorkRecordEdits} from './services/workRecordEditing';
@@ -17663,6 +17664,7 @@ const handleCreateOutsourcedWorkLog = async ({
       ),
     });
   }
+  if (!toPositiveIntOrNull(normalized.factoryId)) return res.status(400).json({ ok: false, error: translateWorkLogErrorMessage("factoryId is required") });
   let validatedFactory: any = null;
   if (normalized.factoryId !== null) {
     validatedFactory = await prisma.factory.findFirst({
@@ -17730,6 +17732,12 @@ const handleCreateOutsourcedWorkLog = async ({
   updateWorkLogMutationTrace(trace, "refs-synced", {
     payload: summarizeWorkLogPayloadForDebug(normalized),
   });
+  const assignmentScope = {
+    orgId: organization.id, factoryId: normalized.factoryId, records: normalized.records,
+    workDate: normalized.displayDate,
+    resolveSnapshot: (plan: any, workDate: string) => toWorkLogContextAssignmentResponse({ ...plan, _workLogContextDateKey: workDate }).assignmentCtSnapshot,
+  };
+  await assertOutsourcedAssignmentScope({ ...assignmentScope, db: prisma, existingRecords: [] });
   const updatedBy = await resolveWorkLogUpdatedBy(organization.id, req);
 
   const {
@@ -17740,6 +17748,7 @@ const handleCreateOutsourcedWorkLog = async ({
   } = normalized;
   const createWorkLogTransaction = async (includeCoverage: boolean) =>
     prisma.$transaction(async (tx) => {
+      await assertOutsourcedAssignmentScope({ ...assignmentScope, db: tx, lock: true });
       workLogData.note = await reviewWorkLogQuantityBeforeSave({ db: tx, orgId: organization.id, records, note: workLogData.note }, req);
       const next = await tx.workLog.create({
         data: {
@@ -17815,7 +17824,7 @@ const handleUpdateOutsourcedWorkLog = async ({
     select: {
       id: true,
       displayDate: true,
-      outsourcedWorkRecords: { select: { assignmentPlanId: true } },
+      outsourcedWorkRecords: { select: { assignmentPlanId: true, styleId: true, styleProcessId: true, outsourcingPartnerId: true } },
     },
   });
   if (!existing) {
@@ -17838,6 +17847,7 @@ const handleUpdateOutsourcedWorkLog = async ({
       ),
     });
   }
+  if (!toPositiveIntOrNull(normalized.factoryId)) return res.status(400).json({ ok: false, error: translateWorkLogErrorMessage("factoryId is required") });
   let validatedFactory: any = null;
   if (normalized.factoryId !== null) {
     validatedFactory = await prisma.factory.findFirst({
@@ -17909,6 +17919,12 @@ const handleUpdateOutsourcedWorkLog = async ({
   updateWorkLogMutationTrace(trace, "refs-synced", {
     payload: summarizeWorkLogPayloadForDebug(normalized),
   });
+  const assignmentScope = {
+    orgId: organization.id, factoryId: normalized.factoryId, records: normalized.records,
+    workDate: normalized.displayDate,
+    resolveSnapshot: (plan: any, workDate: string) => toWorkLogContextAssignmentResponse({ ...plan, _workLogContextDateKey: workDate }).assignmentCtSnapshot,
+  };
+  await assertOutsourcedAssignmentScope({ ...assignmentScope, db: prisma, existingRecords: existing.outsourcedWorkRecords });
   const updatedBy = await resolveWorkLogUpdatedBy(organization.id, req);
 
   const {
@@ -17919,6 +17935,9 @@ const handleUpdateOutsourcedWorkLog = async ({
   } = normalized;
   const updateWorkLogTransaction = async (includeCoverage: boolean) =>
     prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "WorkLog" WHERE id=${existing.id} AND "orgId"=${organization.id} FOR UPDATE`;
+      const currentRecords = await tx.outsourcedWorkRecord.findMany({ where: { orgId: organization.id, workLogId: existing.id } });
+      await assertOutsourcedAssignmentScope({ ...assignmentScope, db: tx, existingRecords: currentRecords, lock: true });
       workLogData.note = await reviewWorkLogQuantityBeforeSave({ db: tx, orgId: organization.id, records, note: workLogData.note, excludedWorkLogId: existing.id }, req);
       const next = await tx.workLog.update({
         where: { id: existing.id },
@@ -19662,6 +19681,8 @@ app.put("/assignment-board-state", async (req, res) => {
         }) as Prisma.AssignmentPlanCreateManyInput[],
       });
     }
+    await assertOutsourcedAssignmentChanges({ db: tx, orgId: organization.id,
+      changes: updatePlanRows.map(row => ({ id: row.id, data: toAssignmentPlanWriteData(row.item, cardIdToAssignmentCardId) })) });
     for (const row of updatePlanRows) {
       const updateResult = await tx.assignmentPlan.updateMany({
         where: { id: row.id, isCompleted: false },

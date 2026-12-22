@@ -1,4 +1,5 @@
 import {preserveLegacyLineEvidence} from './documentEvidence';
+import {assertOutsourcedAssignmentScope} from '../work-records/outsourcedAssignment';
 import {prepareMaterialInputSelection} from './materialItems';
 import {prepareCodeItemAttributes} from './codeItemAttributes';
 import {expensePayeeIds,requireEmployeePayee,expensePartnerScope} from './expensePayee';
@@ -180,6 +181,9 @@ export async function registerTransactionRequest(tx: any, orgId: number, actorId
     const eligible = plans.filter((plan: any) => !plan.isCompleted && !plan.ctReviewRequired && hasValidAssignmentProcessRefs(plan, false) && snapshotProcessIds(plan.assignmentCtSnapshot)?.includes(styleProcessId!));
     if (eligible.length !== 1) throw createHttpError(409, eligible.length ? 'SELECT_ASSIGNMENT_PLAN' : 'ELIGIBLE_ASSIGNMENT_REQUIRED');
     const plan = eligible[0];
+    await assertOutsourcedAssignmentScope({ db: tx, orgId, factoryId: plan.factoryId,
+      records: [{ assignmentPlanId: plan.id, workOrderId, styleId, styleProcessId, outsourcingPartnerId: partnerOrgId }],
+      workDate: body.transactionDate, resolveSnapshot: current => current.assignmentCtSnapshot, lock: true });
     const factoryPeriod = await loadManagementPeriod(tx,orgId,plan.factoryId);
     assertManagedDate(transactionDate,factoryPeriod.startDate);
     await tx.$queryRaw`SELECT id FROM "AssignmentPlan" WHERE id=${plan.id} AND "orgId"=${orgId} FOR UPDATE`;

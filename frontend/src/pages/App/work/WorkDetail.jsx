@@ -1586,8 +1586,10 @@ const WorkDetail = ({
     return map;
   }, [rowResolvedMetaById, rows]);
   const sortedAssignmentOptionsByFactoryScope = useMemo(
-    () => sortAssignmentOptionsByFactoryScopeContext(assignmentOptions, selectedFactoryId),
-    [assignmentOptions, selectedFactoryId]
+    () => sortAssignmentOptionsByFactoryScopeContext(isOutsourcingMode
+      ? assignmentOptions.filter(plan => toPositiveIdOrNull(plan?.factoryId) === selectedFactoryId && !plan?.closedAt)
+      : assignmentOptions, selectedFactoryId),
+    [assignmentOptions, selectedFactoryId, isOutsourcingMode]
   );
   const filteredRows = useMemo(() => {
     const keyword = toText(deferredSearchTerm).toLowerCase();

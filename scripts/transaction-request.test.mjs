@@ -184,6 +184,15 @@ test('process request writes one dated production record and linked cost, never 
   assert.equal(db.writes[1][1].quantity,12); assert.equal(db.writes[1][1].styleProcessId,50);
   assert.equal(db.writes[1][1].assignmentPlanId,60); assert.equal(row.outsourcedWorkRecordId,90);
 });
+
+test('production request rechecks a changed assignment before creating either production or cost',async()=>{
+  for(const change of [{factoryId:2},{workOrderId:31},{styleId:41},{isCompleted:true},{assignmentCtSnapshot:{processes:[{styleProcessId:51}]}}]){
+    const db=store(true),body={...input(),vatRate:'0',styleId:40,styleProcessId:50};let reads=0;
+    db.assignmentPlan.findMany=async()=>++reads===1?[db.plan]:[{...db.plan,...change}];
+    await assert.rejects(()=>register(db,1,20,body),error=>error.status===409);
+    assert.equal(db.writes.length,0);
+  }
+});
 test('process rejects missing references, fractional quantities, completed/ambiguous assignment and final lock before writes', async () => {
   const body = { ...input(), vatRate: '0', styleId: 40, styleProcessId: 50 };
   for (const patch of [{ styleId: null }, { workOrderId: null }, { styleProcessId: null }, { quantity: '1.5' }, { currency: 'USD' }]) { const db = store(true); await assert.rejects(register(db,1,20,{ ...body,...patch })); assert.equal(db.writes.length,0); }

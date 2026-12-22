@@ -10,7 +10,7 @@ import React from 'react';import{createRoot}from'react-dom/client';import{Memory
 const factory={id:1,name:'HANOI',wagePerSecond:0};
 const plan={id:10,dbId:10,styleId:1,styleRefId:1,styleCode:'STYLE-A',styleName:'STYLE-A',factoryId:1,assignmentQuantity:100,assignmentCtSnapshot:{quantity:100,pieceCtTotalSeconds:10,assignmentCtTotalSeconds:1000,processes:[{styleProcessId:20,processCode:'SEW',name:'Partial sewing',pieceCtSeconds:10}]}};
 const log={id:50,recordKind:'OUTSOURCING',factoryId:1,factoryName:'HANOI',workDate:'2026-12-21',coverageStartDate:'2026-12-21',coverageEndDate:'2026-12-21',records:[{id:60,isOutsourced:true,outsourcingPartnerId:7,outsourceVendorName:'Vendor A',outsourceUnitPrice:2500,styleId:1,styleCode:'STYLE-A',styleProcessId:20,processCode:'SEW',processName:'Partial sewing',quantity:12,assignmentPlanId:10}]};
-const context={factory,workers:[{id:'partner:7',partnerId:7,name:'Vendor A',vendorName:'Vendor A',isOutsourced:true}],assignments:[plan]};window.fixtureContext=context;
+const context={factory,workers:[{id:'partner:7',partnerId:7,name:'Vendor A',vendorName:'Vendor A',isOutsourced:true}],assignments:[plan,{...plan,id:11,dbId:11,factoryId:2,styleId:2,styleCode:'OTHER-FACTORY',styleName:'OTHER-FACTORY'}],styleOverview:[{workOrderId:2,styleId:2,styleCode:'UNASSIGNED',styleName:'UNASSIGNED',isAssigned:false,assignmentIds:[],orderedQuantity:100}]};window.fixtureContext=context;
 createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Work,{recordKind:'OUTSOURCING',initialLog:new URLSearchParams(location.search).has('new')?null:log,initialContext:context,onSave:async payload=>{window.savedPayload=payload;return{id:50};}}))));
 </script>`);
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: 'frontend', stdio: 'ignore', windowsHide: true });
@@ -55,6 +55,13 @@ try {
     assert.equal(await page.evaluate(()=>window.savedPayload===undefined),true,'a blank vendor price must not be silently saved as zero');
     if(width===390){
       await page.goto(`http://127.0.0.1:${port}/outsourced-work-entry-test.html?new=1`);
+      const vendor=page.getByRole('textbox',{name:'Outsourcing Partner',exact:true});await vendor.fill('Vendor A');await vendor.press('Enter');
+      const style=page.getByRole('textbox',{name:'Style',exact:true});await style.press('F2');
+      const lookup=page.getByRole('dialog');await lookup.waitFor();
+      assert.equal(await lookup.getByText('OTHER-FACTORY',{exact:true}).count(),0,'another factory assignment cannot be selected');
+      const unassigned=lookup.getByRole('row').filter({hasText:'UNASSIGNED'});assert.equal(await unassigned.getAttribute('aria-disabled'),'true');
+      await unassigned.dispatchEvent('dblclick');assert.equal(await lookup.isVisible(),true,'unassigned style cannot be confirmed');
+      await page.keyboard.press('Escape');await lookup.waitFor({state:'hidden'});
       for(const [label,value] of [['Outsourcing Partner','Vendor A'],['Style','STYLE-A'],['Process','SEW']]){
         const input=page.getByRole('textbox',{name:label,exact:true});await input.fill(value);await input.press('Enter');
       }
