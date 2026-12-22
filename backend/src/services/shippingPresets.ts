@@ -23,6 +23,7 @@ export function presetFields(kind:string,value:any,partyId:number|null=null){
  if(kind==='REQUESTER'&&value.address!==undefined)data.address=clean(value.address,1000);
  if(typeof data.address==='string')data.address=normalizeStoredAddress(data.address);
  if(typeof data.contactName==='string')data.contactName=normalizeTextField(data.contactName,'contactName');
+ if(kind==='PARTY'&&partyId==null)data.name=data.name.toUpperCase();
  if(kind==='REQUESTER')data.name=normalizeTextField(data.name,'contactName');
  return data;
 }
@@ -42,7 +43,7 @@ export async function saveShippingPreset(db:any,scope:any,input:any,remove=false
   if(remove&&old.deletedAt)return {id:old.id,version:old.version};
   const partyId=remove?old.partyId:input.partyId??null;
   if(partyId!=null){if(!Number.isSafeInteger(partyId))fail();if(partyId!==scope.orgId)await scopedParty(tx,scope.orgId,partyId);}
-  const kind=remove?old.kind:input.kind,data=remove?old.data:presetFields(kind,input.data,partyId),rawLabel=remove?old.label:clean(input.label,200),label=!remove&&kind==='REQUESTER'?normalizeTextField(rawLabel,'contactName'):rawLabel;
+  const kind=remove?old.kind:input.kind,data=remove?old.data:presetFields(kind,input.data,partyId),rawLabel=remove?old.label:clean(input.label,200),label=!remove&&kind==='REQUESTER'?normalizeTextField(rawLabel,'contactName'):!remove&&kind==='PARTY'&&partyId==null?data.name:rawLabel;
   if(kind==='REQUESTER'&&(scope.org.type!=='SERVICE'||await shippingGeneralCustomerId(tx,scope.orgId)!==input.customerId))fail('SHIPPING_ACCESS_DENIED',403);
   if(!label)fail();
   if(!remove){assertShippingEnglish(data,old?.data);assertShippingEnglish({label},{label:old?.label},['label']);}
