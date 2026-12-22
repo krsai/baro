@@ -53,6 +53,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
+  const checklist=page.locator('[data-shipping-document-checklist]');assert.equal(await checklist.getByRole('table').count(),1);assert.equal(await checklist.locator('tbody tr').count(),8);assert.equal(await checklist.getByText(shippingDocumentReviewText[lang].hint,{exact:true}).count(),0);assert.ok(await checklist.locator('tbody tr').evaluateAll(rows=>rows.every(row=>row.getBoundingClientRect().height<=48)));assert.equal(await checklist.getByRole('img',{name:shippingDocumentEntryText[lang].empty,exact:true}).count(),8);
   assert.ok((await page.locator('.app-page-header').innerText()).includes(t.title));
   const masterButton=()=>page.locator('[data-bl-tab=MASTER]').getByRole('button').first(),houseButton=()=>page.locator('[data-bl-tab=HOUSE]').getByRole('button').first();
   await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();
@@ -78,7 +79,7 @@ try{
    await ai.getByText(new RegExp(labels.registered)).waitFor();await ai.getByRole('button',{name:labels.open,exact:true}).click();
    editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();assert.equal(await editor.locator('[name=billNumber]').inputValue(),'AI-MBL');assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),'FILE SENDER');
    await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await form.waitFor();
-   const masterStatus=page.locator('[data-shipping-document-kind=MASTER]');await masterStatus.getByText(new RegExp(labels.file)).waitFor();assert.ok((await masterStatus.innerText()).includes(labels.complete));
+   const masterStatus=page.locator('[data-shipping-document-kind=MASTER]');await masterStatus.getByRole('img',{name:new RegExp(labels.file)}).waitFor();assert.ok((await masterStatus.getByRole('img').getAttribute('aria-label')).includes(labels.complete));
    await page.locator('[data-bl-tab=HOUSE]').getByRole('button').last().click();await page.getByRole('button',{name:labels.ai,exact:true}).click();ai=page.getByRole('dialog');await ai.locator('input[type=file]').setInputFiles({name:'incomplete-house.txt',mimeType:'text/plain',buffer:Buffer.from('PARTIAL HBL')});await ai.getByText(/incomplete-house.txt/).waitFor();
    const partial=analyses.find(row=>row.kind==='HOUSE');assert.equal(partial.autoRegister,true);partial.status='READY';partial.registrationError='BL_REGISTRATION_FAILED';partial.result={number:'',issuer:'File issuer',data:{cargo:'Partial file cargo'}};
    await ai.getByRole('button',{name:labels.manual,exact:true}).waitFor();await ai.getByRole('button',{name:labels.manual,exact:true}).click();editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();
@@ -88,7 +89,7 @@ try{
    const reviewText=shippingDocumentReviewText[lang],savedBillCount=billWrites.length;
    await page.getByRole('button',{name:reviewText.request,exact:true}).click();
    await page.locator('[data-shipping-document-checklist]').getByRole('button',{name:reviewText.retry,exact:true}).click();
-   const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.deepEqual(reviewWrites,[{},{}]);
+   await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.PENDING)}).click();const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.deepEqual(reviewWrites,[{},{}]);
    reviews[0].status='PROCESSING';await reviewRow.getByText(new RegExp(reviewText.PROCESSING)).waitFor();
    reviews[0].status='READY';reviews[0].result={findings:[{field:'consignee',source:'TRANSPORT',expected:'THAI HIEN ORIGINAL',actual:'DIFFERENT BUYER',severity:'WARNING',messages:{ko:'CNEE differs',en:'CNEE differs',vi:'CNEE differs'}}]};
    await reviewRow.locator('summary').filter({hasText:reviewText.issues}).click();await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));assert.equal(billWrites.length,savedBillCount);

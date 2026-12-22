@@ -1,9 +1,13 @@
+import {DocumentStatus,DocumentReviewStatus} from './ShippingDocumentStatus';
+import UploadIcon from '@mui/icons-material/UploadFileOutlined';
+import OpenIcon from '@mui/icons-material/VisibilityOutlined';
+import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
 import ShippingDocumentReview from './ShippingDocumentReview';
 import {shippingDocumentReviewText} from '../constants/shippingDocumentReview';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,Stack,Typography} from '@mui/material';
+import {Box,Button,IconButton,Popover,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Tooltip} from '@mui/material';
 import EntityDetailSection from './EntityDetailSection';
 import AppNotice from './AppNotice';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
@@ -16,7 +20,9 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en,trade=shippingTradeText[languageCode]||shippingTradeText.en,f=freightText[languageCode]||freightText.en;
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
+ const [reviewAnchor,setReviewAnchor]=useState(null);
  const billRevision=(job.bills||[]).map(row=>row.id+':'+row.version).join(',');
+ useEffect(()=>{if(reviewAnchor&&(!(job.bills||[]).some(row=>row.kind===reviewAnchor.kind)||!reviewAnchor.el.isConnected))setReviewAnchor(null);},[billRevision,reviewAnchor]);
  useUnsavedChanges(reviewBusy||reviewUncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{onStateChange?.({busy:reviewBusy,uncertain:reviewUncertain});},[reviewBusy,reviewUncertain,onStateChange]);
@@ -33,12 +39,24 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
  },[orgId,job.id,job.version,refreshKey,reload,billRevision]);
  const label=kind=>kind==='MASTER'?(job.mode==='AIR'?'MAWB':'MBL'):kind==='HOUSE'?(job.mode==='AIR'?'HAWB':'HBL'):trade[kind]||f[kind]||kind;
  return <EntityDetailSection title={t.title} actions={(job.bills||[]).length>0&&<Button type="button" size="small" disabled={reviewBusy||disabled&&!reviewUncertain} onClick={requestReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
-  <Typography variant="caption" color="text.secondary">{reviewText.hint}</Typography>
   {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={requestReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
   {error&&<AppNotice severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
-  {shippingDocumentRows(job,imports).filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{
-   const states=[['files','file'],['complete','complete'],['drafts','draft'],['pending','pending'],['processing','processing'],['failed','failed'],['registrationFailed','registerFailed'],['generated','generated']].filter(([key])=>row[key]).map(([key,text])=>t[text]+(row[key]>1?' '+row[key]:''));
-   return <Box key={row.kind} data-shipping-document-kind={row.kind} sx={{pb:1,borderBottom:1,borderColor:'divider'}}><Stack direction="row" alignItems="center" gap={1}><Typography variant="body2" fontWeight={600} sx={{flex:1}}>{label(row.kind)}</Typography>{row.files>0&&['MASTER','HOUSE'].includes(row.kind)&&<Button type="button" size="small" disabled={disabled} onClick={()=>onCreateBill(row.kind,'AI')}>{t.original}</Button>}<Button type="button" size="small" disabled={disabled||!canCreateBills&&['MASTER','HOUSE'].includes(row.kind)&&!row.bills.length} onClick={()=>row.bills.length?onOpenBill(row.bills[0].id):['MASTER','HOUSE'].includes(row.kind)?onCreateBill(row.kind,row.analyses.length?'AI':undefined):onManage(row.kind)}>{row.bills.length||row.documents.length||row.analyses.length?t.open:t.add}</Button></Stack><Typography variant="caption" color="text.secondary">{states.join(' · ')||t.empty}</Typography><ShippingDocumentReview rows={reviews.filter(item=>item.kind===row.kind)} bills={row.bills} languageCode={languageCode}/></Box>;
-  })}
+  <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed','& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>
+   <TableHead><TableRow><TableCell>{t.document}</TableCell><TableCell align="center" sx={{width:44}}>{t.status}</TableCell><TableCell align="center" sx={{width:44}}>{t.review}</TableCell><TableCell align="right" sx={{width:104}}>{t.actions}</TableCell></TableRow></TableHead>
+   <TableBody>{shippingDocumentRows(job,imports).filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{
+    const isBill=['MASTER','HOUSE'].includes(row.kind),exists=row.bills.length||row.documents.length||row.analyses.length;
+    return <TableRow key={row.kind} data-shipping-document-kind={row.kind} sx={{height:40}}>
+     <TableCell component="th" scope="row"><Box component="span" title={label(row.kind)} sx={{display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:600}}>{label(row.kind)}</Box></TableCell>
+     <TableCell align="center"><DocumentStatus row={row} t={t}/></TableCell>
+     <TableCell align="center"><DocumentReviewStatus rows={reviews.filter(item=>item.kind===row.kind)} bills={row.bills} t={reviewText} label={label(row.kind)+' \u00b7 '+t.review} onOpen={event=>setReviewAnchor({el:event.currentTarget,kind:row.kind})}/></TableCell>
+     <TableCell align="right" sx={{whiteSpace:'nowrap'}}>
+      {row.files>0&&isBill&&<Tooltip title={t.original}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.original} onClick={()=>onCreateBill(row.kind,'AI')}><OriginalIcon fontSize="small"/></IconButton></span></Tooltip>}
+      {!!exists&&<Tooltip title={t.open}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.open} onClick={()=>row.bills.length?onOpenBill(row.bills[0].id):isBill?onCreateBill(row.kind,'AI'):onManage(row.kind)}><OpenIcon fontSize="small"/></IconButton></span></Tooltip>}
+      <Tooltip title={t.add}><span><IconButton size="small" sx={{p:.5}} color="primary" disabled={disabled||!canCreateBills&&isBill} aria-label={label(row.kind)+' \u00b7 '+t.add} onClick={()=>isBill?onCreateBill(row.kind):onManage(row.kind)}><UploadIcon fontSize="small"/></IconButton></span></Tooltip>
+     </TableCell>
+    </TableRow>;
+   })}</TableBody>
+  </Table></TableContainer>
+  <Popover open={Boolean(reviewAnchor)} anchorEl={reviewAnchor?.el} onClose={()=>setReviewAnchor(null)} anchorOrigin={{vertical:'bottom',horizontal:'right'}} transformOrigin={{vertical:'top',horizontal:'right'}} slotProps={{paper:{sx:{p:2,width:400,maxWidth:'calc(100vw - 32px)',maxHeight:480,overflowY:'auto'}}}}>{reviewAnchor&&<ShippingDocumentReview rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={(job.bills||[]).filter(row=>row.kind===reviewAnchor.kind)} languageCode={languageCode}/>}</Popover>
  </Stack></EntityDetailSection>;
 }
