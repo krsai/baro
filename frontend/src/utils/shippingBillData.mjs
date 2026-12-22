@@ -5,7 +5,7 @@ export const requiresBillHierarchy=job=>job?.service!=='EXPRESS'&&['SEA','AIR'].
 export const usesForwarderParties=(job,bill)=>bill.kind==='MASTER'&&(bill.partyMode==='FORWARDER'||bill.partyMode!=='DIRECT'&&job.bills?.some(row=>row.kind==='HOUSE'&&!row.deletedAt));
 const routeFields=['vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','etd','eta'];
 export function initialBillData(job,bill,parent,forwarder){
- if(bill.version&&bill.data?.sourceImportId)return {...bill.data};
+ if(bill.data?.sourceImportId)return {...bill.data};
  if(bill.version){const containers=shippingWorkData(job.data||{}).containers;return {...bill.data,...(bill.data?.containers===undefined&&containers&&!(bill.kind==='MASTER'&&bill.linkedJobCount>1)?{containers:structuredClone(containers)}:{})};}
  const source={...shippingWorkData(job.data||{}),...shippingWorkValues(job)},result=Object.fromEntries(billFields.map(key=>[key,String(source[key]??(['quantity','weightKg','cbm'].includes(key)?'0':key==='unit'?'PKG':''))]));
  if(job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)){

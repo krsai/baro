@@ -1,4 +1,4 @@
-import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis} from './localAiBills';
+import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis,registerBillAnalysis} from './localAiBills';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {jobStagePartners,jobStagePartnerIds} from './jobStagePartners';
 import {syncJobFromBill} from './shippingSharedData';
@@ -51,8 +51,9 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   if(!remove){
    if(before?.data?.sourceImportId&&data.sourceImportId!==before.data.sourceImportId)fail('FREIGHT_INVALID_INPUT');
    if(data.sourceImportId){
-    const [source]=await tx.$queryRawUnsafe('SELECT id FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND kind=$4 AND status=\'READY\'',data.sourceImportId,orgId,before?.jobId||jobId,kind);
+    const [source]=await tx.$queryRawUnsafe('SELECT id,registration,"registeredBillId" FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND kind=$4 AND status=\'READY\' FOR UPDATE',data.sourceImportId,orgId,before?.jobId||jobId,kind);
     if(!source)fail('FREIGHT_INVALID_INPUT');
+    if(source.registration?.autoRegister&&source.registeredBillId&&source.registeredBillId!==(before?.id||input.id))fail('FREIGHT_CHANGED',409);
     if(!number)fail('FREIGHT_REQUIRED');
    }
   }
@@ -95,6 +96,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
    rows=await tx.$queryRawUnsafe('INSERT INTO "FreightBill"(id,"orgId","jobId",kind,number,issuer,"masterId",data,"createdByEmployeeId","updatedByEmployeeId","houseNumberManaged") VALUES($1,$2,$3,$4,$5,$6,$7,$9::jsonb,$8,$8,$10) RETURNING *',billId,orgId,jobId,kind,number,issuer,masterId,actorId,JSON.stringify(data),kind==='HOUSE'&&!data.sourceImportId);
   }
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'bills\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,billId,rows[0].version,actorId,before?JSON.stringify(before):null,JSON.stringify(rows[0]));
+  if(!remove&&data.sourceImportId)await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registeredBillId"=$2,"registrationError"=NULL WHERE id=$1 AND registration->>\'autoRegister\'=\'true\' AND "registeredBillId" IS NULL',data.sourceImportId,billId);
   if(!remove&&!data.sourceImportId)await syncJobFromBill(tx,actorId,current,before,rows[0]);
   return rows[0];
  });
@@ -141,6 +143,7 @@ export function registerJobRoutes(app:any,db:any,access:any){
   if(!row)fail('FREIGHT_NOT_FOUND',404);return row;
  });
  route('get','/:id/bl-imports',({orgId,actorId}:any,req:any)=>readBillAnalyses(db,orgId,actorId,req.params.id));
+ route('post','/:id/bl-imports/:importId/register',({orgId,actorId}:any,req:any)=>registerBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
  route('post','/:id/bl-imports/:importId/retry',({orgId,actorId}:any,req:any)=>retryBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
  route('get','/:id/master-bills',({orgId,actorId}:any,req:any)=>searchJobMasters(db,orgId,actorId,req.params.id,req.query.q||''));
  route('post','/:id/master-links/:masterId',({orgId,actorId}:any,req:any)=>changeJobMasterLink(db,orgId,actorId,req.params.id,req.params.masterId,req.body));

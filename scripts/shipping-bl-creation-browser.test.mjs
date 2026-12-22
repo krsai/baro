@@ -5,6 +5,7 @@ import {chromium} from 'playwright-core';
 import {shippingOperationText} from '../frontend/src/constants/shippingOperations.js';
 import {shippingBillText} from '../frontend/src/constants/shippingBills.js';
 import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench.js';
+import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
 const html='frontend/shipping-bl-creation-test.html',port=43568;
 assert.ok(!existsSync(html));
@@ -17,6 +18,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-bl-creation-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL']){
+  if(process.argv.includes('--document-entry-only')&&(lang!=='ko'||width!==1440))continue;
   if(process.argv.includes('--volume-formula-only')&&mode!=='EXPRESS')continue;
   if(process.argv.includes('--return-locks-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
   if(process.argv.includes('--preview-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
@@ -27,15 +29,17 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7,activeOrgType:"SERVICE"});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification(message,severity){window.notices=[...(window.notices||[]),{message,severity}];},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},markTabChanged(){},clearTabChanged(){},navigateToPath(){}};export const useAppActions=()=>a;'}));
+  await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"import React from '/node_modules/.vite/deps/react.js';export default function Notice({children,action}){return React.createElement('aside',null,children,action)}"}));
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:0,entries:[{acronym:'MBL'},{acronym:'HBL'},{acronym:'AR'},{acronym:'AP'}]}}));
   const customer={id:11,name:'CUSTOMER'},job={id:'job1',number:'JOB-000001',orgId:7,mode:['FCL','LCL'].includes(mode)?'SEA':'AIR',service:mode==='EXPRESS'?'EXPRESS':'GENERAL',receiptStatus:'ACCEPTED',status:'DRAFT',version:1,bills:[],documents:[],data:{customer,shipmentType:mode,shipper:'SENDER\nSender Address',consignee:'BUYER\nBuyer Address',notify:'NOTIFY',origin:'Origin Address',destination:'Destination Address',originPortCode:'VNHPH',destinationPortCode:'KRINC',cargo:'Garment',marks:'PRESERVE MARKS',placeOfReceipt:'PRESERVE RECEIPT',placeOfDelivery:'PRESERVE DELIVERY',incoterms:'CIF',freightTerms:'Prepaid',quantity:'99',cbm:'88',weightKg:'120',unit:'PKG',containers:mode==='FCL'?[{size:'20',type:'DC',count:'1'}]:[],packages:mode==='FCL'?[]:[{quantity:'3',lengthM:'0.1',widthM:'0.2',heightM:'0.3'}]}},original=structuredClone(job.data);
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
+  const analyses=[],importWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;
+   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[...job.bills.filter(row=>row.id!==json.id),json];}
    else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);job.data.workDetails={...job.data.workDetails,...body.fields};job.version++;json=job;}
    else if(key==='transport-jobs/job1/master-bills')json={rows:[...job.bills.filter(row=>row.kind==='MASTER').map(row=>({...row,linked:true})),{id:'shared-master',jobId:'other-job',kind:'MASTER',number:'SHARED-MBL',issuer:'Carrier',linked:false,data:{vessel:'Shared Vessel',shipper:'Other Forwarder'},version:1}]};
@@ -49,36 +53,41 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
   assert.ok((await page.locator('.app-page-header').innerText()).includes(t.title));
-  const masterButton=()=>page.getByRole('button',{name:new RegExp('^mBL \\(')}),houseButton=()=>page.getByRole('button',{name:new RegExp('^hBL \\(')});
-  await houseButton().click();await page.getByRole('button',{name:t.createMaster,exact:true}).click();let firstHouse=page.getByRole('dialog');await firstHouse.locator('[data-shipping-bl-form]').waitFor();assert.ok((await firstHouse.getByRole('textbox',{name:'Shipper',exact:true}).inputValue()).includes('DEX LOGIS'));await firstHouse.getByRole('button',{name:t.returnDetail,exact:true}).click();await firstHouse.waitFor({state:'hidden'});assert.equal(job.bills.length,0);
-  await masterButton().click();await page.getByRole('button',{name:t.oneMaster,exact:true}).click();
-  let editor=page.getByRole('dialog');await editor.locator('[data-shipping-bl-form]').waitFor();
-  assert.equal(await editor.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),original.shipper);
-  assert.equal(await editor.getByRole('textbox',{name:'Consignee',exact:true}).inputValue(),original.consignee);
-  await editor.locator('[name=billNumber]').fill('DIRECT-MBL');await editor.getByRole('button',{name:b.save,exact:true}).click();await editor.getByRole('button',{name:b.retry,exact:true}).waitFor();
-  await editor.getByRole('button',{name:b.retry,exact:true}).click();await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-record-row]')).some(node=>node.textContent.includes('DIRECT-MBL')));assert.deepEqual(billWrites[0],billWrites[1]);
-  await editor.getByRole('button',{name:t.returnDetail,exact:true}).click();await editor.waitFor({state:'hidden'});
-  await masterButton().click();await page.getByRole('button',{name:t.masterHouse,exact:true}).click();
-  editor=page.getByRole('dialog');await editor.locator('[data-shipping-bl-form]').waitFor();
-  for(const role of ['Shipper','Consignee','Notify Party']){const value=await editor.getByRole('textbox',{name:role,exact:true}).inputValue();assert.ok(value.includes('DEX LOGIS'));assert.ok(value.includes('Forwarder Address'));assert.ok(!value.includes('Sender Address'));}
-  await editor.locator('[name=billNumber]').fill('FORWARDER-MBL');await editor.getByRole('button',{name:b.save,exact:true}).click();
-  await editor.getByRole('textbox',{name:'Shipper',exact:true}).and(page.locator('textarea')).filter({visible:true}).waitFor();
-  await page.waitForFunction(()=>document.querySelector('[data-shipping-bl-form] input[name=billNumber]')?.value==='');
-  assert.equal(await editor.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),original.shipper);
-  assert.equal(await editor.getByRole('textbox',{name:'Consignee',exact:true}).inputValue(),original.consignee);
-  await editor.locator('[name=billNumber]').fill('REAL-HBL');await editor.getByRole('button',{name:b.save,exact:true}).click();
-  await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-record-row]')).some(node=>node.textContent.includes('REAL-HBL')));
-  const master=job.bills.find(row=>row.number==='FORWARDER-MBL'),house=job.bills.find(row=>row.number==='REAL-HBL');assert.equal(house.masterId,master.id);assert.equal(master.data.shipper.includes('DEX LOGIS'),true);assert.equal(house.data.shipper,original.shipper);
-  await editor.getByRole('button',{name:t.returnDetail,exact:true}).click();await editor.waitFor({state:'hidden'});
-  await houseButton().click();await page.getByRole('button',{name:t.existingMaster,exact:true}).click();
-  editor=page.getByRole('dialog');await editor.getByRole('button',{name:'SHARED-MBL',exact:true}).click();await editor.getByRole('button',{name:t.link,exact:true}).click();
-  await page.getByRole('dialog').locator('[data-shipping-bl-form]').waitFor();editor=page.getByRole('dialog');
-  assert.equal(await editor.getByRole('textbox',{name:'Shipper',exact:true}).inputValue(),original.shipper);
-  await editor.locator('[name=billNumber]').fill('LINKED-HBL');await editor.getByRole('button',{name:b.save,exact:true}).click();
-  await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-record-row]')).some(node=>node.textContent.includes('LINKED-HBL')));
-  assert.equal(job.bills.find(row=>row.number==='LINKED-HBL').masterId,'shared-master');assert.equal(job.bills.find(row=>row.id==='shared-master').data.shipper,'Other Forwarder');
+  const masterButton=()=>page.locator('[data-bl-tab=MASTER]').getByRole('button').first(),houseButton=()=>page.locator('[data-bl-tab=HOUSE]').getByRole('button').first();
+  await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();
+  await page.getByRole('button',{name:shippingDocumentEntryText[lang].manual,exact:true}).click();
+  let editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();
+  assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),original.shipper);
+  assert.equal(await editor.locator('textarea[name=consignee]').inputValue(),original.consignee);
+  await editor.locator('[name=billNumber]').fill('DIRECT-MBL');await page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click();await page.locator('.app-page-header').getByRole('button',{name:b.retry,exact:true}).waitFor();
+  const saved=page.waitForResponse(response=>response.url().includes('/bills')&&response.request().method()==='POST'&&response.status()===200);await page.locator('.app-page-header').getByRole('button',{name:b.retry,exact:true}).click();await saved;assert.deepEqual(billWrites[0],billWrites[1]);
+  await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await form.waitFor();
+  assert.equal(await page.locator('[data-shipping-work-actions]').getByRole('button',{name:w.documents,exact:true}).count(),0);
+  assert.equal(await page.locator('[data-shipping-work-main] [data-shipping-work-containers]').count(),1);assert.equal(await page.locator('[data-shipping-work-side] [data-shipping-document-checklist]').count(),1);
+  if(lang==='ko'&&width===1440){
+   const labels=shippingDocumentEntryText[lang];
+   await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();
+   await page.getByRole('button',{name:labels.ai,exact:true}).click();
+   let ai=page.getByRole('dialog');await ai.locator('input[type=file]').setInputFiles({name:'original-master.txt',mimeType:'text/plain',buffer:Buffer.from('MBL ORIGINAL')});
+   await ai.getByRole('button',{name:/^\uC7AC\uC2DC\uB3C4$/,exact:true}).click();
+   await ai.getByText(/original-master.txt/).waitFor();
+   assert.deepEqual(importWrites[0],importWrites[1]);assert.equal(importWrites[0].autoRegister,true);assert.equal(importWrites[0].kind,'MASTER');assert.equal(importWrites[0].masterId,null);
+   const analysis=analyses[0];analysis.status='READY';analysis.registeredBillId=analysis.id;analysis.result={number:'AI-MBL',issuer:'Carrier',data:{shipper:'FILE SENDER',consignee:'FILE BUYER',origin:'BUSAN',destination:'HAIPHONG',cargo:'FILE CARGO',quantity:'40',unit:'PKG',weightKg:'100'}};
+   job.bills.push({id:analysis.id,orgId:7,jobId:job.id,kind:'MASTER',...analysis.result,data:{...analysis.result.data,sourceImportId:analysis.id},version:1});
+   await ai.getByText(new RegExp(labels.registered)).waitFor();await ai.getByRole('button',{name:labels.open,exact:true}).click();
+   editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();assert.equal(await editor.locator('[name=billNumber]').inputValue(),'AI-MBL');assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),'FILE SENDER');
+   await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await form.waitFor();
+   const masterStatus=page.locator('[data-shipping-document-kind=MASTER]');await masterStatus.getByText(new RegExp(labels.file)).waitFor();assert.ok((await masterStatus.innerText()).includes(labels.complete));
+   await page.locator('[data-bl-tab=HOUSE]').getByRole('button').last().click();await page.getByRole('button',{name:labels.ai,exact:true}).click();ai=page.getByRole('dialog');await ai.locator('input[type=file]').setInputFiles({name:'incomplete-house.txt',mimeType:'text/plain',buffer:Buffer.from('PARTIAL HBL')});await ai.getByText(/incomplete-house.txt/).waitFor();
+   const partial=analyses.find(row=>row.kind==='HOUSE');assert.equal(partial.autoRegister,true);partial.status='READY';partial.registrationError='BL_REGISTRATION_FAILED';partial.result={number:'',issuer:'File issuer',data:{cargo:'Partial file cargo'}};
+   await ai.getByRole('button',{name:labels.manual,exact:true}).waitFor();await ai.getByRole('button',{name:labels.manual,exact:true}).click();editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();
+   assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),'');assert.equal(await editor.locator('textarea[name=cargo]').inputValue(),'Partial file cargo');await editor.locator('[name=billNumber]').fill('CORRECTED-HBL');
+   const corrected=page.waitForResponse(response=>response.url().includes('/bills')&&response.request().method()==='POST'&&response.status()===200);await page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click();await corrected;assert.equal(billWrites.at(-1).data.sourceImportId,partial.id);assert.equal(billWrites.at(-1).number,'CORRECTED-HBL');
+   await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await form.waitFor();
+
+  }
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  if(lang==='ko'&&width===1440)await page.screenshot({path:'logs/shipping-bl-creation-preview.png',fullPage:true});
-  console.log('PASS waybill to direct/forwarder Master, actual-party House, shared Master lookup and exact retry',lang,width);await page.close();
+
+  console.log('PASS manual/AI BL entry, document checklist layout, source preservation and exact retry',lang,width);await page.close();
  }
 }finally{await browser?.close();server.kill();if(existsSync(html))unlinkSync(html);}

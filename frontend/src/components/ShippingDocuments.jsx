@@ -21,10 +21,10 @@ import {freightWorkflowText} from '../constants/freightWorkflow';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 
 const documentKinds=['MASTER_DRAFT','HOUSE_DRAFT','AN','DO','POD','MANIFEST'];
-export default function ShippingDocuments({job,orgId,languageCode,busy,onDirtyChange}){
+export default function ShippingDocuments({job,orgId,languageCode,busy,onDirtyChange,initialKind,onChanged}){
  const t=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,f=freightText[languageCode]||freightText.en,w=freightWorkflowText[languageCode]||freightWorkflowText.en;
  const [fields,setFields]=useState(()=>Object.fromEntries(['vessel','voyage','etd','eta','marks','freightTerms'].map(key=>[key,'']))),fieldBaseline=useRef(JSON.stringify(fields)),fieldsDirty=JSON.stringify(fields)!==fieldBaseline.current;
- const [kind,setKind]=useState(()=>initialChoice(documentKinds)),[billId,setBillId]=useState(null),[copies,setCopies]=useState((job.documents||[]).filter(row=>!['COMMERCIAL_INVOICE','PACKING_LIST'].includes(row.kind))),[preview,setPreview]=useState(null),[error,setError]=useState(false),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),pending=useRef(null),lock=useRef(false),alive=useRef(true);
+ const [kind,setKind]=useState(()=>documentKinds.includes(initialKind)?initialKind:initialChoice(documentKinds)),[billId,setBillId]=useState(null),[copies,setCopies]=useState((job.documents||[]).filter(row=>!['COMMERCIAL_INVOICE','PACKING_LIST'].includes(row.kind))),[preview,setPreview]=useState(null),[error,setError]=useState(false),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),pending=useRef(null),lock=useRef(false),alive=useRef(true);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useUnsavedChanges(fieldsDirty||uncertain);useEffect(()=>{onDirtyChange?.(fieldsDirty||working||uncertain||!!preview);return()=>onDirtyChange?.(false);},[fieldsDirty,working,uncertain,preview,onDirtyChange]);
@@ -34,7 +34,7 @@ export default function ShippingDocuments({job,orgId,languageCode,busy,onDirtyCh
  const create=async()=>{if(lock.current)return;lock.current=true;setWorking(true);(setNoticeErrorCause(null), setError(false));try{
   pending.current=pending.current||{clientKey:crypto.randomUUID(),version:job.version,kind,billId,fields:Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==''))};
   const saved=await requestJSON('/freight/transport-jobs/'+encodeURIComponent(job.id)+'/documents'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});
-  if(alive.current){setCopies(old=>[saved,...old.filter(row=>row.id!==saved.id)]);setPreview(saved);fieldBaseline.current=JSON.stringify(fields);setUncertain(false);}pending.current=null;
+  if(alive.current){setCopies(old=>[saved,...old.filter(row=>row.id!==saved.id)]);setPreview(saved);fieldBaseline.current=JSON.stringify(fields);setUncertain(false);onChanged?.();}pending.current=null;
  }catch(e){if(alive.current){(setNoticeErrorCause(e), setError(true));setUncertain(!isDefinitiveRequestError(e));}if(isDefinitiveRequestError(e))pending.current=null;}finally{lock.current=false;if(alive.current)setWorking(false);}};
  const load=async id=>{if(working)return;setWorking(true);(setNoticeErrorCause(null), setError(false));try{const saved=await requestJSON('/freight/documents/'+encodeURIComponent(id)+buildQueryString({orgId}),{skipCache:true});if(alive.current)setPreview(saved);}catch (noticeFailure){if(alive.current)(setNoticeErrorCause(noticeFailure), setError(true));}finally{if(alive.current)setWorking(false);}};
  return <Stack spacing={1}>

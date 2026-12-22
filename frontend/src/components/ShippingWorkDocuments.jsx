@@ -47,7 +47,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
   <RecordOpenButton disabled={blocked} onOpen={()=>onOpen(row.id)}>{t.openDocument}</RecordOpenButton>{kind==='MASTER'&&canEdit&&!draftKinds.length&&<AddActionButton disabled={blocked} showLabel title={flow.addHouse} onClick={()=>onCreate('HOUSE',row.id)}/>}{kind==='MASTER'&&canEdit&&<Button type="button" size="small" disabled={blocked} onClick={()=>act(row,true)}>{t.unlink}</Button>}
  </Stack>;
  return <Stack spacing={1.5} data-shipping-work-documents>
-  {toolbar&&<Box data-shipping-work-actions sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:`repeat(${hasBills?5:3},minmax(0,1fr))`},gap:1}}>
+  {toolbar&&<Box data-shipping-work-actions sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:`repeat(${hasBills?4:2},minmax(0,1fr))`},gap:1}}>
    <Button type="button" variant={!panel&&!externalView?'contained':'outlined'} disabled={blocked} aria-current={!panel&&!externalView?'page':undefined} onClick={returnDetail}>{t.shipmentContents}</Button>
    {hasBills&&['MASTER','HOUSE'].map(kind=><SplitActionTab key={kind} data-bl-tab={kind} selected={panel===kind&&!externalView} disabled={blocked} controls={`shipping-${job.id}-${kind}`} onClick={()=>selectPanel(kind)} addLabel={kind==='MASTER'?flow.addMaster:flow.addHouse} addDisabled={draftKinds.length>0} onAdd={canEdit?()=>onCreate(kind):undefined}>{job.mode==='AIR'?(kind==='MASTER'?'MAWB':'HAWB'):(kind==='MASTER'?flow.master:flow.house)} ({kind==='MASTER'?masters.length:houses.length})</SplitActionTab>)}
 

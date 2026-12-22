@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {freightForwarder} from './freightOperations';
 import {billData} from './freightBillData';
+import {retryEditTransaction} from '../utils/editRevision';
 
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 export const extractedBillKeys=['shipper','consignee','notify','vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','issueDate','issuePlace','marks','cargo','quantity','unit','weightKg','cbm','freightTerms','preCarriage','finalDestination','onBoardDate'];
@@ -23,15 +24,37 @@ export async function enqueueBillAnalysis(db:any,orgId:number,actorId:number,job
  if(!bytes.length||bytes.length>6*1024*1024)fail('BL_ANALYSIS_TOO_LARGE',413);
  const magic=bytes.subarray(0,8).toString('hex');
  if(input.mime==='application/pdf'&&!bytes.subarray(0,5).equals(Buffer.from('%PDF-'))||input.mime==='image/png'&&magic!=='89504e470d0a1a0a'||input.mime==='image/jpeg'&&!magic.startsWith('ffd8ff'))fail('BL_ANALYSIS_INVALID');
+ const registration=input.autoRegister===true?{autoRegister:true,masterId:input.masterId??null}:null;
+ if(input.autoRegister!==undefined&&typeof input.autoRegister!=='boolean'||registration?.masterId!=null&&(input.kind!=='HOUSE'||typeof registration.masterId!=='string'||registration.masterId.length>100))fail('BL_ANALYSIS_INVALID');
+ if(registration?.masterId){const rows=await db.$queryRawUnsafe('SELECT b.id FROM "FreightBill" b JOIN "FreightJobMaster" l ON l."masterBillId"=b.id AND l."jobId"=$3 AND l."orgId"=$2 WHERE b.id=$1 AND b."orgId"=$2 AND b.kind=\'MASTER\' AND b."deletedAt" IS NULL AND l."deletedAt" IS NULL',registration.masterId,orgId,jobId);if(!rows.length)fail('FREIGHT_INVALID_INPUT');}
  const hash=createHash('sha256').update(input.kind).update(input.mime).update(bytes).digest('hex');
- await db.$executeRawUnsafe(`INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING`,input.id,orgId,jobId,input.kind,input.fileName,input.mime,input.base64,hash,actorId);
- const [row]=await db.$queryRawUnsafe('SELECT id,"sourceHash","orgId","jobId",status FROM "LocalAiBillImport" WHERE id=$1',input.id);
- if(row.orgId!==orgId||row.jobId!==jobId||row.sourceHash!==hash)fail('FREIGHT_CHANGED',409);
+ await db.$executeRawUnsafe(`INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId",registration) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT(id) DO NOTHING`,input.id,orgId,jobId,input.kind,input.fileName,input.mime,input.base64,hash,actorId,registration?JSON.stringify(registration):null);
+ const [row]=await db.$queryRawUnsafe('SELECT id,"sourceHash","orgId","jobId",status,registration FROM "LocalAiBillImport" WHERE id=$1',input.id);
+ if(row.orgId!==orgId||row.jobId!==jobId||row.sourceHash!==hash||Boolean(row.registration?.autoRegister)!==Boolean(registration?.autoRegister)||(row.registration?.masterId??null)!==(registration?.masterId??null))fail('FREIGHT_CHANGED',409);
  return {id:row.id,status:row.status};
 }
 export async function readBillAnalyses(db:any,orgId:number,actorId:number,jobId:string){
  await scope(db,orgId,actorId,jobId);
- return {rows:await db.$queryRawUnsafe(`SELECT id,kind,"fileName",mime,status,result,"errorCode","createdAt" FROM "LocalAiBillImport" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY "createdAt" DESC,id DESC LIMIT 50`,orgId,jobId)};
+ return {rows:await db.$queryRawUnsafe(`SELECT id,kind,"fileName",mime,status,result,"errorCode","createdAt",registration,"registeredBillId","registrationError" FROM "LocalAiBillImport" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY "createdAt" DESC,id DESC LIMIT 50`,orgId,jobId)};
+}
+async function registerAnalysis(tx:any,row:any){
+ if(row.registeredBillId)return {id:row.registeredBillId};
+ await scope(tx,row.orgId,row.createdByEmployeeId,row.jobId);
+ const {saveJobBill}=await import('./freightJobs.js');
+ const transaction=new Proxy(tx,{get(target,key){return key==='$transaction'?async(run:any)=>run(tx):target[key];}});
+ const existing=await tx.$queryRawUnsafe('SELECT id,data,"deletedAt" FROM "FreightBill" WHERE id=$1 AND "orgId"=$2',row.id,row.orgId);
+ if(existing.length&&(existing[0].deletedAt||existing[0].data?.sourceImportId!==row.id))fail('FREIGHT_CHANGED',409);
+ const bill=existing[0]||await saveJobBill(transaction,row.orgId,row.createdByEmployeeId,row.jobId,{id:row.id,kind:row.kind,masterId:row.registration?.masterId??null,...validateBillExtraction(row.result),data:{...row.result.data,sourceImportId:row.id}});
+ await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registeredBillId"=$2,"registrationError"=NULL WHERE id=$1',row.id,bill.id);
+ return bill;
+}
+export async function registerBillAnalysis(db:any,orgId:number,actorId:number,jobId:string,id:string){
+ await scope(db,orgId,actorId,jobId);
+ return retryEditTransaction(db,async(tx:any)=>{
+  const [row]=await tx.$queryRawUnsafe('SELECT * FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 FOR UPDATE',id,orgId,jobId);
+  if(!row||row.status!=='READY'||row.registration?.autoRegister!==true)fail('BL_ANALYSIS_INVALID');
+  return registerAnalysis(tx,row);
+ });
 }
 export async function retryBillAnalysis(db:any,orgId:number,actorId:number,jobId:string,id:string){
  await scope(db,orgId,actorId,jobId);
@@ -46,7 +69,16 @@ export async function claimBillAnalysis(db:any,orgId:number){
 export async function completeBillAnalysis(db:any,id:string,input:any){
  if(typeof input?.leaseToken!=='string')fail('LOCAL_AI_LEASE_REQUIRED');
  const failed=Boolean(input.errorCode),result=failed?null:validateBillExtraction(input.result);
- const count=await db.$executeRawUnsafe(`UPDATE "LocalAiBillImport" SET status=$3,result=$4::jsonb,"errorCode"=$5,model=$6,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP`,id,input.leaseToken,failed?'FAILED':'READY',result?JSON.stringify(result):null,failed?'BL_ANALYSIS_FAILED':null,String(input.model||'').slice(0,100));
- if(count!==1)fail('LOCAL_AI_LEASE_EXPIRED',409);
- return {ok:true};
+ return retryEditTransaction(db,async(tx:any)=>{
+  const rows=await tx.$queryRawUnsafe(`UPDATE "LocalAiBillImport" SET status=$3,result=$4::jsonb,"errorCode"=$5,model=$6,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP RETURNING *`,id,input.leaseToken,failed?'FAILED':'READY',result?JSON.stringify(result):null,failed?'BL_ANALYSIS_FAILED':null,String(input.model||'').slice(0,100));
+  if(!rows.length)fail('LOCAL_AI_LEASE_EXPIRED',409);
+  const row=rows[0];
+  if(!failed&&row.registration?.autoRegister===true){
+   await tx.$executeRawUnsafe('SAVEPOINT bill_registration');
+   try{await registerAnalysis(tx,row);}
+   catch{await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT bill_registration');await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registrationError"=\'BL_REGISTRATION_FAILED\' WHERE id=$1',row.id);}
+   await tx.$executeRawUnsafe('RELEASE SAVEPOINT bill_registration');
+  }
+  return {ok:true};
+ });
 }

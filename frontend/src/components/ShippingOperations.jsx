@@ -37,7 +37,7 @@ function RouteAddress({routeName,routeNode,value,onChange,...props}){
 }
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
-export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange}){
+export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange,documents}){
  const packagingUnits=useUnitCodes('PACKAGING');
  const t=shippingOperationText[languageCode]||shippingOperationText.en,e=freightJobEditorText[languageCode]||freightJobEditorText.en,w=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,x=shippingEditorText[languageCode]||shippingEditorText.en;
  const [value,setValue]=useState(()=>values(job)),baseline=useRef(values(job)),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),pending=useRef(null),lock=useRef(false),live=useRef(true);
@@ -122,6 +122,9 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
      {source.hsCode&&detail(x.hsCode,source.hsCode)}{source.dangerousGoods&&detail(e.dangerousGoods,[source.dgClass,source.unNumber,source.dangerousGoodsDetails].filter(Boolean).join(' · '))}
      {source.outOfGauge&&<Stack spacing={1}>{detail(x.oog,source.oogDetails)}{source.oogPackages?.map((row,index)=><Box key={index}>{detail(x.oogDimensions,`${row.quantity} × ${row.lengthM} × ${row.widthM} × ${row.heightM} m`)}</Box>)}</Stack>}
     </Stack></EntityDetailSection>
+    {fcl&&<EntityDetailSection title={x.containerSpec}><Stack spacing={2}>
+     {fcl&&<Box data-shipping-work-containers>{value.containers.length?<ShippingCargoRows rows={value.containers} containers disabled={blocked} onChange={rows=>patch('containers',rows)} t={x} e={e}/>:<Button type="button" variant="outlined" disabled={blocked} onClick={()=>patch('containers',[{size:'',type:'',count:''}])}>{x.add}</Button>}</Box>}
+    </Stack></EntityDetailSection>}
    </Stack>
    <Stack spacing={2} data-shipping-work-side>
     <EntityDetailSection title={t.overview} actions={onViewRequest&&<Button type="button" size="small" disabled={busy||saving||uncertain} onClick={onViewRequest}>{t.viewSr}</Button>}><Box data-shipping-request-summary sx={grid}>
@@ -133,9 +136,8 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
     </Box></EntityDetailSection>
     {job.mode==='ROAD'&&<EntityDetailSection title={(truckText[languageCode]||truckText.en).title}><ShippingTruckRows rows={value.trucks} onChange={rows=>patch('trucks',rows)} disabled={blocked} languageCode={languageCode}/></EntityDetailSection>}
     <EntityDetailSection title={t.assignment}><Stack spacing={2}><Box data-shipping-work-summary sx={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 112px',gap:2,alignItems:'start'}}><Box data-shipping-work-forwarder sx={{minWidth:0}}>{detail(e.forwarderCompany,forwarderName)}</Box>{<TextField fullWidth size="small" label={w.summaryDate} value={shippingRequestDate(job)} slotProps={{input:{readOnly:true},htmlInput:{readOnly:true,tabIndex:-1,'data-text-case':'preserve'},inputLabel:{shrink:true}}}/>}</Box><Box data-shipping-work-assignee><SearchableSelect textFieldProps={{variant:'outlined',size:'small',fullWidth:true,slotProps:{inputLabel:{shrink:true}}}} hideCode label={e.forwarderAssignee} languageCode={languageCode} options={employees} value={employees.find(row=>row.id===value.assigneeId)||(job.assignee?.id===value.assigneeId?job.assignee:null)} getOptionLabel={row=>row.name} getLookupCode={row=>row.employeeNo||''} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={blocked} onChange={(_,row)=>patch('assigneeId',row?.id??null)}/></Box></Stack></EntityDetailSection>
-    {fcl&&<EntityDetailSection title={x.containerSpec}><Stack spacing={2}>
-     {fcl&&<Box data-shipping-work-containers>{value.containers.length?<ShippingCargoRows rows={value.containers} containers disabled={blocked} onChange={rows=>patch('containers',rows)} t={x} e={e}/>:<Button type="button" variant="outlined" disabled={blocked} onClick={()=>patch('containers',[{size:'',type:'',count:''}])}>{x.add}</Button>}</Box>}
-    </Stack></EntityDetailSection>}
+    {documents}
+
    </Stack>
   </Box>
  </Box>;
