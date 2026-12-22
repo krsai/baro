@@ -127,7 +127,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
     <EntityDetailSection title={t.overview} actions={onViewRequest&&<Button type="button" size="small" disabled={busy||saving||uncertain} onClick={onViewRequest}>{t.viewSr}</Button>}><Box data-shipping-request-summary sx={grid}>
      {detail(e.shipmentType,source.shipmentType?(e[source.shipmentType]||source.shipmentType):e[job.mode])}
      {detail(f.direction,<ShippingTradeDirection job={{...job,data:{...job.data,workDetails:value}}} companyCountry={forwarder?.country} languageCode={languageCode}/>)}
-     {detail(f.service,f[job.service]||job.service)}
+     {job.service==='EXPRESS'&&detail(f.service,f.EXPRESS)}
      {source.dangerousGoods&&detail(e.dangerousGoods,source.dangerousGoodsDetails||source.unNumber||'DG')}
      {source.outOfGauge&&detail(x.oog,source.oogDetails||'OOG')}
     </Box></EntityDetailSection>
