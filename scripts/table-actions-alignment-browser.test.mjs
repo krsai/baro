@@ -24,8 +24,9 @@ try{
    const buttons=cell.getByRole('button');assert.equal(await buttons.count(),2);
    const geometry=await buttons.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {y:r.y+r.height/2,height:r.height,width:r.width,delete:node.dataset.tableAction==='delete'};}));
    assert.ok(Math.abs(geometry[0].y-geometry[1].y)<1,JSON.stringify(geometry));
-   assert.equal(geometry[0].height,geometry[1].height);assert.equal(geometry[0].width,geometry[1].width);assert.equal(geometry[0].delete,true);
+   assert.equal(geometry[0].height,geometry[1].height);assert.equal(geometry[0].width,geometry[1].width);assert.equal(geometry.at(-1).delete,true);
   }
+  for(const cell of await page.locator('[data-row-actions]').all()){const buttons=await cell.locator('button').evaluateAll(nodes=>nodes.map(node=>node.dataset.tableAction));if(buttons.includes('delete'))assert.equal(buttons.at(-1),'delete');}
   for(const header of await page.locator('thead tr > th:last-child:not([data-table-content])').all())assert.equal(await header.evaluate(el=>getComputedStyle(el).textAlign),'right');
   const lookup=page.locator('[data-dialog-record-list]');for(const cell of await lookup.locator('th,td').all()){assert.equal(await cell.evaluate(el=>getComputedStyle(el).textAlign),'left');if(await cell.evaluate(el=>el.tagName==='TD'))assert.notEqual(await cell.evaluate(el=>getComputedStyle(el).position),'sticky');}const name=lookup.getByRole('button',{name:'Carton box',exact:true});if(width===390)await name.tap();else{await name.focus();await page.keyboard.press('Enter');}assert.equal(await page.evaluate(()=>window.selectedMaterial),2);const shared=page.locator('table[data-table-kind=records] tbody tr').first();assert.equal(await shared.getByRole('button',{name:'Disabled',exact:true}).isDisabled(),true);
   await shared.getByRole('button',{name:'Open',exact:true}).click();await shared.getByRole('button',{name:'Delete',exact:true}).click();assert.deepEqual(await page.evaluate(()=>window.counts),{open:1,deleted:1});

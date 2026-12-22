@@ -1,9 +1,10 @@
+import {usePageDialogs} from '../../../components/PageDialogProvider';
 import ResultViewport from '../../../components/ResultViewport';
 import {orderFinalSettlementText} from '../../../constants/orderFinalSettlement';
 import {explainUserNotice} from '../../../utils/userNotice';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import FinancialOrigin from '../../../components/FinancialOrigin';
-import {financialWorkflowText} from '../../../constants/financialWorkflow';
+import {financialWorkflowText,invoiceDraftDeletionText} from '../../../constants/financialWorkflow';
 import ShippingFinancialIssue from '../../../components/ShippingFinancialIssue';
 import ListDetailDialog from '../../../components/ListDetailDialog';
 import InvoicePdfAction from '../../../components/InvoicePdfAction';
@@ -54,6 +55,21 @@ import { WORKSPACE_DATA_TOPICS } from '../../../utils/workspaceDataEvents';
 
 export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrderId }) {
   const {navigateToPath,showNotification}=useAppActions();const approval=useRef(null),[requesting,setRequesting]=useState(false);const change=changeApprovalText[languageCode]||changeApprovalText.en;
+  const dialogs=usePageDialogs(),draftDeletion=invoiceDraftDeletionText[languageCode]||invoiceDraftDeletionText.en;
+  const draftDeleteScope=useRef(orgId);
+  useEffect(()=>{draftDeleteScope.current=orgId;return()=>{draftDeleteScope.current=null;};},[orgId]);
+  const deleteDraft=async row=>{
+    if(requesting)return;
+    setRequesting(true);
+    try{
+      if(!await dialogs.confirm(draftDeletion.confirm))return;
+      if(draftDeleteScope.current!==orgId)return;
+      await requestJSON(`/invoices/drafts/${encodeURIComponent(row.id)}${buildQueryString({orgId})}`,{method:'DELETE',body:JSON.stringify({revision:row.revision})});
+      if(draftDeleteScope.current!==orgId)return;
+      setReload(n=>n+1);showNotification(draftDeletion.deleted);
+    }catch(failure){if(draftDeleteScope.current===orgId)setError(explainUserNotice(failure,ui.failed,languageCode));}
+    finally{setRequesting(false);}
+  };
   const deleteInvoice=async row=>{setRequesting(true);try{const result=await approval.current.prepare({menu:'INVOICE',operation:'DELETE',sourceKind:'invoice',sourceId:row.id});if(result){setReload(n=>n+1);showNotification(change.submitted);}}finally{setRequesting(false);}};
   const ui=invoiceUi[languageCode]||invoiceUi.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const [start,setStart]=useState(()=>sourceOrderId?null:dayjs().startOf('month')),[end,setEnd]=useState(()=>sourceOrderId?null:dayjs());
@@ -132,7 +148,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
         <TableCell align="right">{row.currencyBalances?row.currencyBalances.map(total=><div key={total.currencyCode}>{amount(total.receivedAmount,total.currencyCode)}</div>):amount(row.receivedAmount,row.currencyCode)}</TableCell>
         <TableCell align="right" title={row.openingSettlementKind?`${(accountingOpeningText[languageCode]||accountingOpeningText.en)[row.openingSettlementKind]}: ${amount(row.openingSettlementAmount,row.currencyCode)}`:''}>{row.currencyBalances?row.currencyBalances.map(total=><div key={total.currencyCode}>{amount(total.balanceAmount,total.currencyCode)}</div>):amount(row.familyBalanceAmount,row.currencyCode)}{row.familyBalanceKind==='CREDIT'&&<Typography variant="caption" color="warning.main" display="block">{labels.credit}</Typography>}</TableCell>
         <TableCell>{row.issuedByName||'\u2014'}</TableCell>
-        <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}>{(!row.rowKind||row.rowKind==='ISSUED')&&<><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><IconButton size="small" aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></IconButton><IconButton size="small" aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:20}}/></IconButton></>}</TableActionsCell>
+        <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}>{row.rowKind==='DRAFT'&&row.status!=='PENDING'&&<DeleteActionButton disabled={loading||requesting} onClick={event=>{event.stopPropagation();deleteDraft(row);}}/>}{(!row.rowKind||row.rowKind==='ISSUED')&&<><DeleteActionButton aria-label={change.requestDelete} disabled={loading||requesting||!['ISSUED','CANCELLED'].includes(row.status)} onClick={event=>{event.stopPropagation();deleteInvoice(row);}}/><IconButton size="small" aria-label={d.pdf} disabled={pdfBusy} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();printIssued(row);}}><InvoicePdfIcon/></IconButton><IconButton size="small" aria-label={d.excel} title={d.excel} disabled={excelBusy||loading||requesting} onClick={()=>downloadExcel(row)}><FileDownloadOutlined sx={{color:'#217346',fontSize:20}}/></IconButton></>}</TableActionsCell>
       </RecordRow>)}
     </RecordInteractionScope></Table></ResultViewport>
     <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{p:1.5}}><Typography variant="caption" color="text.secondary">{ui.count}: {issued.rows.length}</Typography><ListPagination languageCode={languageCode} onPrevious={()=>setPage(v=>v-1)} onNext={()=>setPage(v=>v+1)} previousDisabled={!page||loading} nextDisabled={!issued.hasMore||loading} previousLabel={common.previous} nextLabel={common.next}><Typography variant="caption">{page+1}</Typography></ListPagination></Stack>

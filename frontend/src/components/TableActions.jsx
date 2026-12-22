@@ -5,7 +5,7 @@ import {getRowActionsLabel,recordDetailsText} from '../constants/rowActions';
 import {RecordActionContext,RecordOpenButton} from './RecordInteraction';
 
 const destructive=node=>React.isValidElement(node)&&(
- node.props['data-row-action']==='delete'||/Delete|Deletion/.test(node.type?.displayName||node.type?.name||'')||
+ node.props['data-row-action']==='delete'||node.props['data-table-action']==='delete'||/Delete|Deletion/.test(node.type?.displayName||node.type?.name||'')||
  React.Children.toArray(node.props.children).some(destructive)
 );
 // DOM and keyboard order follow the visual order. Keep each action's original
@@ -13,7 +13,7 @@ const destructive=node=>React.isValidElement(node)&&(
 function ordered(children){
  const nodes=React.Children.toArray(children).map(child=>React.isValidElement(child)&&child.props.children?
   React.cloneElement(child,{},Array.isArray(child.props.children)?ordered(child.props.children):ordered(child.props.children)[0]):child);
- return [...nodes.filter(destructive),...nodes.filter(child=>!destructive(child))];
+ return [...nodes.filter(child=>!destructive(child)),...nodes.filter(destructive)];
 }
 export function RowActions({children,sx}){
  return <Box data-row-actions sx={{display:'flex',alignItems:'center',gap:1,flexWrap:'nowrap',...sx,justifyContent:'flex-end'}}>{ordered(children)}</Box>;
