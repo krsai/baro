@@ -1,3 +1,5 @@
+import {shippingListFinancialText} from '../constants/shippingListFinancials';
+import {formatShippingCharge} from '../utils/shippingChargeTotals.mjs';
 import React from 'react';
 import ShippingTradeDirection from './ShippingTradeDirection';
 import {shippingTradeDirectionText} from '../utils/shippingTradeDirection.mjs';
@@ -22,7 +24,9 @@ import {jobText} from '../constants/freightJobs';
 import {formatPageTitle} from '../utils/pageNaming.mjs';
 
 const statuses=['PENDING','ACCEPTED','REJECTED','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED'];
-const widths={direction:'44px',status:'7%',srDate:'10%',number:'8%',mode:'6%',cargoSummary:'13%',counterparty:'15%',origin:'13.5%',destination:'13.5%',actions:'10%'};
+const widths={direction:44,status:90,srDate:112,number:104,mode:84,cargoSummary:180,counterparty:180,origin:200,destination:200,sales:150,purchase:150,profit:150,marginPercent:120,actions:120};
+const financialKeys=['sales','purchase','profit','marginPercent'];
+const financialValue=(total,key)=>`${total.currencyCode} ${key==='marginPercent'?(total[key]==null?'\u2014':total[key]+'%'):formatShippingCharge(total[key])}`;
 
 // One page and action contract for both audiences. Controllers supply only the
 // authorized projection and callbacks; customer access never fetches owner data.
@@ -35,16 +39,17 @@ export default function ShippingListPage({languageCode,list,title,titleActions,c
 
 function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirection,onSortMode,search,source,status,onQuery,onReset,loading,busy,error,onRetry,onOpen,onPreview,onRemove,canDelete,name,companyCountry,customerView=false}){
  const t={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en)},w=freightWorkflowText[languageCode]||freightWorkflowText.en,op=shippingOperationText[languageCode]||shippingOperationText.en;
- const columns=Object.keys(widths),hasDetails=typeof onPreview==='function';
+ const financialText=shippingListFinancialText[languageCode]||shippingListFinancialText.en;
+ const columns=Object.keys(widths).filter(key=>!customerView||!financialKeys.includes(key)),tableWidth=columns.reduce((sum,key)=>sum+widths[key],0),hasDetails=typeof onPreview==='function';
  return <>
   <SearchPanel onReset={onReset} controls={<>
    <TextField select size="small" label={w.source} value={source} onChange={event=>onQuery('source',event.target.value)}>{['','CUSTOMER','FORWARDER'].map(key=><MenuItem key={key} value={key}>{key?w[key]:w.all}</MenuItem>)}</TextField>
    <TextField select size="small" label={t.status} value={status} onChange={event=>onQuery('status',event.target.value)}>{['',...statuses].map(key=><MenuItem key={key} value={key}>{key?t[key]:w.all}</MenuItem>)}</TextField>
   </>} search={<SearchInput placeholder={t.search} inputProps={{'aria-label':t.search}} value={search} onChange={event=>onQuery('search',event.target.value)}/>}/>
   <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}><TableContainer>
-   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:1040}}>
-    <TableHead><TableRow>{columns.map(key=><TableActionsHeader key={key} languageCode={languageCode} when={key==='actions'} sx={{width:key==='direction'?'44px':`calc((100% - 44px) * ${parseFloat(widths[key])/96})`,...(key==='direction'?{px:1,textAlign:'center'}:{})}} sortDirection={key==='mode'&&sort==='mode'?sortDirection:false}>
-     {key==='direction'?<Tooltip title={(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}><ImportExportIcon fontSize="small" titleAccess={(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}/></Tooltip>:key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<TableSortLabel sx={{whiteSpace:'normal','& .MuiTableSortLabel-icon':{mx:0}}} active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel>:t[key]}
+   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:tableWidth}}>
+    <TableHead><TableRow>{columns.map(key=><TableActionsHeader key={key} languageCode={languageCode} when={key==='actions'} sx={{width:widths[key],...(financialKeys.includes(key)?{textAlign:'right'}:{}),...(key==='direction'?{px:1,textAlign:'center'}:{})}} sortDirection={key==='mode'&&sort==='mode'?sortDirection:false}>
+     {financialKeys.includes(key)?<Tooltip title={financialText.basis}><span>{financialText[key]}</span></Tooltip>:key==='direction'?<Tooltip title={(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}><ImportExportIcon fontSize="small" titleAccess={(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}/></Tooltip>:key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<TableSortLabel sx={{whiteSpace:'normal','& .MuiTableSortLabel-icon':{mx:0}}} active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel>:t[key]}
     </TableActionsHeader>)}</TableRow></TableHead>
     <RecordInteractionScope>{rows.map(row=><RecordRow key={row.id} recordKey={row.id} hover openPresentation={hasDetails?'page':'modal'} openLabel={hasDetails?op.viewWaybill:op.viewSr} data-shipping-row={row.id} data-cancelled={row.status==='CANCELLED'||row.receiptStatus==='CANCELLED'} disabled={loading||busy} onOpen={()=>onOpen(row.id)}>
      <TableCell align="center" sx={{px:1}}><ShippingTradeDirection job={row} companyCountry={companyCountry} languageCode={languageCode} iconOnly/></TableCell>
@@ -53,6 +58,7 @@ function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirectio
      <TableCell><span data-truncate-text title={shippingListCargo(row,languageCode)}>{shippingListCargo(row,languageCode)}</span></TableCell>
      <TableCell><span data-truncate-text title={customerView?row.company:name(row.data?.customer)}>{customerView?row.company:name(row.data?.customer)}</span>{row.data?.generalCustomer&&<Typography variant="caption" component="span" data-truncate-text title={[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}>{[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}</Typography>}</TableCell>
      {['origin','destination'].map(key=><TableCell key={key}><span data-truncate-text title={row.data?.[key]||''}>{shippingEndpointLabel(row,key)}</span></TableCell>)}
+     {!customerView&&financialKeys.map(key=><TableCell key={key} align="right" data-shipping-financial={key} sx={{fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}}>{row.financialSummary?.incomplete?<Typography variant="caption" color="text.secondary">{financialText.incomplete}</Typography>:row.financialSummary?.totals?.length?<Stack spacing={.25}>{row.financialSummary.totals.map(total=><Typography key={total.currencyCode} component="span" variant="body2" noWrap title={financialValue(total,key)} color={['profit','marginPercent'].includes(key)&&String(total[key]).startsWith('-')?'error.main':undefined}>{financialValue(total,key)}</Typography>)}</Stack>:'\u2014'}</TableCell>)}
      <TableActionsCell languageCode={languageCode} showOpen={hasDetails} previewAction={<RecordOpenButton iconOnly openPresentation="modal" color="primary" disabled={loading||busy} aria-label={op.viewSr+' · '+row.number} onOpen={()=>hasDetails?onPreview(row.id):onOpen(row.id)}/>}>
       <Tooltip title={t.deleteUnused}><span><IconButton color="error" size="small" disabled={busy||loading||!canDelete(row)} aria-label={t.deleteUnused+' '+row.number} onClick={()=>onRemove(row)}><DeleteOutlineIcon fontSize="small"/></IconButton></span></Tooltip>
      </TableActionsCell>

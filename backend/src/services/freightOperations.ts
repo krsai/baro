@@ -1,3 +1,4 @@
+import {shippingListFinancials} from './shippingListFinancials';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {isDeepStrictEqual} from 'node:util';
 import {requestedRoute} from './requestedRoute';
@@ -219,7 +220,8 @@ export async function listFreight(db:any,orgId:number,actorId:number,type:keyof 
  const filter=type==='jobs'?` AND baro_shipping_active(q.id) AND ($4='' OR CASE WHEN q."receiptStatus" IN ('PENDING','REJECTED') THEN q."receiptStatus" WHEN q."receiptStatus"='ACCEPTED' AND q.status='DRAFT' THEN 'ACCEPTED' ELSE q.status END=$4) AND ($5='' OR CASE WHEN q."requestCreatedByOrgId" IS NOT NULL AND q."requestCreatedByOrgId"<>q."orgId" THEN 'CUSTOMER' ELSE 'FORWARDER' END=$5)`:'';
  const order=sort==='mode'?"CASE WHEN q.service='EXPRESS' THEN 'EXPRESS' WHEN q.mode='SEA' THEN COALESCE(q.data->>'shipmentType','SEA') ELSE q.mode END":'q."createdAt"';
  const result=await db.$queryRawUnsafe(`SELECT q.*,${type==='jobs'?'(SELECT m.number FROM "FreightMaster" m WHERE m.id=q."masterId" AND m."orgId"=q."orgId") AS "masterNumber",':''}count(*) OVER()::integer AS "totalCount" FROM "${tables[type]}" q WHERE "orgId"=$1 AND ($2='' OR concat_ws(' ',number,data->>'origin',data->>'destination',data->'customer'->>'name',data->>'actualRequesterName',data->>'actualRequesterPhone'${type==='jobs'?',"houseNumber"':''}) ILIKE '%'||replace(replace(replace($2,'\\','\\\\'),'%','\\%'),'_','\\_')||'%') ${filter} ORDER BY ${order} ${direction.toUpperCase()},q."createdAt" DESC,q.id LIMIT 50 OFFSET $3`,orgId,search,offset,...(type==='jobs'?[status,source]:[]));
- return {rows:result.map(({totalCount,...row}:any)=>row),total:result[0]?.totalCount||0,offset};
+ const financials=type==='jobs'&&await db.organization.findFirst({where:{id:orgId,type:'SERVICE'},select:{id:true}})?await shippingListFinancials(db,orgId,result.map((row:any)=>row.id)):null;
+ return {rows:result.map(({totalCount,...row}:any)=>({...row,...(financials?{financialSummary:financials.get(row.id)}:{})})),total:result[0]?.totalCount||0,offset};
 }
 export async function freightDetail(db:any,orgId:number,actorId:number,type:keyof typeof tables,id:string){
  await freightActor(db,orgId,actorId);if(!tables[type])fail('FREIGHT_NOT_FOUND',404);const row=await get(db,orgId,type,id);
