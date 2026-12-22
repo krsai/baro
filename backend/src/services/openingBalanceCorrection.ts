@@ -9,16 +9,18 @@ export async function withOpeningCorrections(db:any,orgId:number,items:any[],asO
  if(!ids.length)return items;
  const events=await db.$queryRawUnsafe(`SELECT "openingItemId",amount::text,reason,"effectiveDate",revision FROM "AccountingOpeningCorrection" WHERE "orgId"=$1 AND "openingItemId"=ANY($2::text[]) AND ($3::text IS NULL OR "effectiveDate"<=$3) ORDER BY revision`,orgId,ids,asOf||null);
  return items.map(row=>{
+  const original=row.sourceAmount??row.amount;
   const own=events.filter((event:any)=>event.openingItemId===row.id);
-  if(!own.length)return row;
+  if(!own.length)return row.sourceAmount===undefined?row:{...row,amount:original,correctionAmount:'0',correctionNotes:[]};
   const reduced=own.reduce((sum:bigint,event:any)=>sum+ledgerScale4(event.amount),0n);
-  return {...row,sourceAmount:String(row.amount),correctionAmount:ledgerMoney(reduced,row.currencyCode),correctionNotes:own.map((event:any)=>event.reason),amount:ledgerMoney(ledgerScale4(row.amount)-reduced,row.currencyCode)};
+  return {...row,sourceAmount:String(original),correctionAmount:ledgerMoney(reduced,row.currencyCode),correctionNotes:own.map((event:any)=>event.reason),amount:ledgerMoney(ledgerScale4(original)-reduced,row.currencyCode)};
  });
 }
 
 // Explicit administrative correction. No cash entry, invoice or original amount is rewritten.
 export async function correctOpeningBalance(db:any,orgId:number,actorId:number,id:string,body:any){
- const revision=body.revision,key=body.clientKey,reason=body.reason?.trim(),date=ledgerDate(body.effectiveDate);
+ if(!body||typeof body!=='object'||typeof body.reason!=='string')throw createHttpError(400,'OPENING_INVALID_INPUT');
+ const revision=body.revision,key=body.clientKey,reason=body.reason.trim(),date=ledgerDate(body.effectiveDate);
  if(!Number.isSafeInteger(revision)||revision<0||typeof key!=='string'||!key||key.length>100||typeof reason!=='string'||!reason||reason.length>1000)throw createHttpError(400,'OPENING_INVALID_INPUT');
  return retryEditTransaction(db,async(tx:any)=>{
   await openingAdmin(tx,orgId,actorId);

@@ -3,6 +3,7 @@
 const {createHash}=require('node:crypto');
 const {correctOpeningBalance,withOpeningCorrections}=require('../dist/services/openingBalanceCorrection');
 const {outstandingReport,cashPlanRows}=require('../dist/services/accountOverview');
+const {ledgerScale4}=require('../dist/services/bankLedger');
 const ITEM='93f549f5-1f19-421c-87f2-59cdef7f0cbc',ENTRY='3f53a16a-5b73-43d9-a77a-412f4adbd935';
 const KEY='CORRECT_URIDEUL_OPENING_20261222';
 const body={revision:0,clientKey:KEY,amount:'5227.70',expectedRemaining:'5227.70',effectiveDate:'2026-12-22',reason:'2026년 9월 이미 수령한 USD 5,227.70이 기초 채권에 잘못 포함되어 정정. 2026-12-07 MB(USD) 입금 USD 5,167.90과 연결 이력은 보존.'};
@@ -20,7 +21,7 @@ async function snapshot(db){
 async function run(db,{apply=false,revision}={}){
  const before=await snapshot(db),fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
  if(before.events.length){
-  if(before.events.length!==1||before.events[0].clientKey!==KEY||before.events[0].reason!==body.reason||Number(before.events[0].amount)!==5227.7)throw Error('CORRECTION_TARGET_CHANGED');
+  if(before.events.length!==1||before.events[0].clientKey!==KEY||before.events[0].reason!==body.reason||ledgerScale4(before.events[0].amount)!==ledgerScale4(body.amount)||before.events[0].actorId!==1||before.events[0].revision!==1||before.events[0].effectiveDate!==body.effectiveDate)throw Error('CORRECTION_TARGET_CHANGED');
   return {alreadyCorrected:true,eventId:before.events[0].id,remaining:'0.00'};
  }
  const expected=fingerprint(before);

@@ -1,3 +1,4 @@
+import {withOpeningCorrections} from './openingBalanceCorrection';
 import {ledgerDocumentEntries,ledgerDocumentRoot} from './ledgerDocument';
 import {ledgerReferenceDetails} from './ledgerReferences';
 import {invoiceCurrencyAmount,mixedInvoiceRemaining} from './invoiceCurrencies';
@@ -83,7 +84,8 @@ export async function readLedgerEdit(db:any,orgId:number,id:string,single=false)
  if(entry.evidenceType==='OPENING'){
   const item=entry.openingAllocations[0]?.openingItem;if(!item||item.voidedAt)return fail('OPENING_SOURCE_CHANGED');
   const used=await db.accountingOpeningAllocation.findMany({where:{orgId,openingItemId:item.id,entryId:{not:id},entry:{voidedAt:null}}});
-  document={id:item.id,reference:item.reason,payee:item.party?.name||item.employee?.name||'',accountingCodeId:item.accountingCodeId,side:item.side,amount:String(item.amount),remaining:ledgerMoney(ledgerScale4(item.amount)-used.reduce((s:bigint,a:any)=>s+ledgerScale4(a.amount),0n),code)};
+  const [corrected]=await withOpeningCorrections(db,orgId,[item]);
+  document={id:item.id,reference:item.reason,payee:item.party?.name||item.employee?.name||'',accountingCodeId:item.accountingCodeId,side:item.side,amount:String(corrected.amount),sourceAmount:String(item.amount),correctionAmount:corrected.correctionAmount||null,remaining:ledgerMoney(ledgerScale4(corrected.amount)-used.reduce((s:bigint,a:any)=>s+ledgerScale4(a.amount),0n),code)};
  }
 
  if(entry.evidenceType==='INVOICE'){
