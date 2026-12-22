@@ -145,7 +145,7 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(worker.translate('Freight USD 100', 'small'), values)
             self.assertEqual(request.call_count, 1)
 
-    def test_heartbeat_does_not_send_source_text_or_renew_the_job_lease(self):
+    def test_heartbeat_without_a_job_only_updates_connection(self):
         event = unittest.mock.Mock()
         event.wait.side_effect = [False, True]
         def thread_factory(target, daemon):
@@ -157,6 +157,56 @@ class WorkerTests(unittest.TestCase):
                 pass
             request.assert_called_once_with('https://example.test/local-ai/worker/heartbeat', {}, 'private-test-token', timeout=10)
             event.set.assert_called_once()
+
+    def test_active_job_heartbeat_renews_only_its_token_without_source_text(self):
+        event = unittest.mock.Mock()
+        event.wait.side_effect = [False, True]
+        def thread_factory(target, daemon):
+            thread = unittest.mock.Mock()
+            thread.start.side_effect = target
+            return thread
+        with patch.object(worker.threading, 'Thread', side_effect=thread_factory), patch.object(worker.threading, 'Event', return_value=event), patch.object(worker, 'request') as request:
+            with worker.connection_heartbeat('https://example.test', 'private-test-token', {'id': 'review:one', 'leaseToken': 'lease', 'checks': [{'expected': 'PRIVATE SOURCE'}]}):
+                pass
+            request.assert_called_once_with('https://example.test/local-ai/worker/heartbeat', {'jobId': 'review:one', 'leaseToken': 'lease'}, 'private-test-token', timeout=10)
+
+    def test_review_uses_bounded_serial_groups_and_supplied_indexes(self):
+        checks = [{'field': 'consignee', 'source': 'TRANSPORT', 'expected': 'BUYER '+str(i), 'actual': 'OTHER '+str(i)} for i in range(5)]
+        checks.append({'field': 'shipper', 'source': 'FILE', 'expected': ' Sender ', 'actual': 'SENDER'})
+        batches = []
+        def local(url, payload, **kwargs):
+            self.assertEqual(url, 'http://127.0.0.1:11434/api/chat')
+            batch = json.loads(payload['messages'][1]['content'])
+            batches.append(batch)
+            self.assertLessEqual(len(batch), 4)
+            self.assertLessEqual(kwargs['timeout'], 720)
+            return {'message': {'content': json.dumps({'findings': [{'index': item['index'], 'severity': 'WARNING', 'messages': {'ko': '확인', 'en': 'Check', 'vi': 'Kiểm tra'}} for item in batch]})}}
+        with patch.object(worker, 'request', side_effect=local):
+            result = worker.review_bill({'checks': checks}, 'small-local-model')
+        self.assertEqual(len(batches), 2)
+        self.assertEqual([item['index'] for item in result['findings']], list(range(5)))
+        with patch.object(worker, 'request', return_value={'message': {'content': '{"findings":[{"index":99}]}'}}):
+            with self.assertRaises(ValueError):
+                worker.review_bill({'checks': checks}, 'model')
+
+    def test_reboot_delivers_durable_outbox_before_claiming_more_work(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {'base': 'https://example.test', 'token': 'private-test-token', 'model': 'local'}
+            config_file, outbox = Path(directory)/'connection.json', Path(directory)/'result.json'
+            config_file.write_text(json.dumps(config), encoding='utf-8')
+            pending = {'id': 'review:one', 'owner': worker.hashlib.sha256((config['base']+config['token']).encode()).hexdigest(), 'body': {'leaseToken': 'lease', 'result': {'findings': []}}}
+            outbox.write_text(json.dumps(pending), encoding='utf-8')
+            output = io.StringIO()
+            with patch.object(worker, 'CONFIG', str(config_file)), patch.object(worker, 'OUTBOX', str(outbox)), patch.object(worker.sys, 'argv', ['worker.py']), patch.object(worker, 'request', side_effect=worker.urllib.error.URLError('offline')), patch.object(worker.time, 'sleep', side_effect=KeyboardInterrupt), contextlib.redirect_stdout(output):
+                with self.assertRaises(KeyboardInterrupt):
+                    worker.main()
+            self.assertEqual(json.loads(outbox.read_text(encoding='utf-8')), pending)
+            with patch.object(worker, 'CONFIG', str(config_file)), patch.object(worker, 'OUTBOX', str(outbox)), patch.object(worker.sys, 'argv', ['worker.py']), patch.object(worker, 'request', side_effect=[{'ok': True}, KeyboardInterrupt]) as request, contextlib.redirect_stdout(output):
+                with self.assertRaises(KeyboardInterrupt):
+                    worker.main()
+            self.assertTrue(request.call_args_list[0].args[0].endswith('/results/review:one'))
+            self.assertFalse(outbox.exists())
+            self.assertNotIn('private-test-token', output.getvalue())
 
     def test_model_change_preserves_key_and_unsent_result(self):
         with tempfile.TemporaryDirectory() as directory:

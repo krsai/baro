@@ -1,3 +1,4 @@
+import {queueBillReviews} from './localAiBillReviews';
 import {stagePartnerEligible} from './logisticsStageIndustries';
 import {assertShippingIncoterms} from './shippingIncoterms';
 import {shippingRouteFields} from './shippingRoute';
@@ -114,6 +115,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   updated.stagePartnerIds=assignments||priorIds;updated.stagePartners=Object.fromEntries(Object.entries(updated.stagePartnerIds).filter(([,ids]:any)=>ids.length).map(([stage,ids]:any)=>[stage,ids[0]]));
   await syncBillsFromJob(tx,actorId,row,updated);
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify({...row,stagePartners:priorPartners,stagePartnerIds:priorIds}),JSON.stringify(updated));
+  await queueBillReviews(tx,orgId,id);
   return updated;
  });
 }

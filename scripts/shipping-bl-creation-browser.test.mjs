@@ -5,6 +5,7 @@ import {chromium} from 'playwright-core';
 import {shippingOperationText} from '../frontend/src/constants/shippingOperations.js';
 import {shippingBillText} from '../frontend/src/constants/shippingBills.js';
 import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench.js';
+import {shippingDocumentReviewText} from '../frontend/src/constants/shippingDocumentReview.js';
 import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
 const html='frontend/shipping-bl-creation-test.html',port=43568;
@@ -36,10 +37,10 @@ try{
   if(mode==='LCL')job.data.workScope={start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL'};
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
-  const analyses=[],importWrites=[];
+  const analyses=[],importWrites=[],reviews=[],reviewWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
+   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[...job.bills.filter(row=>row.id!==json.id),json];}
    else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);job.data.workDetails={...job.data.workDetails,...body.fields};job.version++;json=job;}
    else if(key==='transport-jobs/job1/master-bills')json={rows:[...job.bills.filter(row=>row.kind==='MASTER').map(row=>({...row,linked:true})),{id:'shared-master',jobId:'other-job',kind:'MASTER',number:'SHARED-MBL',issuer:'Carrier',linked:false,data:{vessel:'Shared Vessel',shipper:'Other Forwarder'},version:1}]};
@@ -84,6 +85,13 @@ try{
    assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),'');assert.equal(await editor.locator('textarea[name=cargo]').inputValue(),'Partial file cargo');await editor.locator('[name=billNumber]').fill('CORRECTED-HBL');
    const corrected=page.waitForResponse(response=>response.url().includes('/bills')&&response.request().method()==='POST'&&response.status()===200);await page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click();await corrected;assert.equal(billWrites.at(-1).data.sourceImportId,partial.id);assert.equal(billWrites.at(-1).number,'CORRECTED-HBL');
    await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await form.waitFor();
+   const reviewText=shippingDocumentReviewText[lang],savedBillCount=billWrites.length;
+   await page.getByRole('button',{name:reviewText.request,exact:true}).click();
+   await page.locator('[data-shipping-document-checklist]').getByRole('button',{name:reviewText.retry,exact:true}).click();
+   const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.deepEqual(reviewWrites,[{},{}]);
+   reviews[0].status='PROCESSING';await reviewRow.getByText(new RegExp(reviewText.PROCESSING)).waitFor();
+   reviews[0].status='READY';reviews[0].result={findings:[{field:'consignee',source:'TRANSPORT',expected:'THAI HIEN ORIGINAL',actual:'DIFFERENT BUYER',severity:'WARNING',messages:{ko:'CNEE differs',en:'CNEE differs',vi:'CNEE differs'}}]};
+   await reviewRow.locator('summary').filter({hasText:reviewText.issues}).click();await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));assert.equal(billWrites.length,savedBillCount);
 
   }
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

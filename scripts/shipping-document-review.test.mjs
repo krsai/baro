@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+const require=createRequire(import.meta.url);
+const {saveFreight}=require('../backend/dist/services/freightOperations');
+const {saveJobBill,jobDetail}=require('../backend/dist/services/freightJobs');
+const {queueBillReviews,readBillReviews,requestBillReviews,claimBillReview,completeBillReview,billReviewSnapshot}=require('../backend/dist/services/localAiBillReviews');
+const {registerLocalAiWorkerRoutes}=require('../backend/dist/services/localAiRemarks');
+const express=require('../backend/node_modules/express');
+
+test('HBL review keeps immutable comparisons, flags party differences and distinguishes stale results without changing originals',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'CORRECT SENDER',consignee:'CORRECT BUYER',cargo:'Resin',quantity:'40',unit:'PKG',weightKg:'100'}});
+  const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',data:{shipper:'OTHER SENDER',consignee:'OTHER BUYER'}});
+  let review=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.equal(review.status,'PENDING');
+  await queueBillReviews(db,org,job.id);assert.equal((await db.$queryRawUnsafe('SELECT id FROM "LocalAiBillReview"')).length,1);
+  const original=await jobDetail(db,org,actor,job.id),claimed=await claimBillReview(db,org);
+  assert.equal(claimed.type,'BILL_REVIEW');assert.equal(claimed.snapshot.checks.find(row=>row.field==='shipper').expected,'CORRECT SENDER');
+  await assert.rejects(completeBillReview(db,review.id,{leaseToken:'stale',result:{findings:[]}}),/LEASE_EXPIRED/);
+  await assert.rejects(completeBillReview(db,review.id,{leaseToken:claimed.leaseToken,result:{findings:[{index:99,severity:'WARNING',messages:{ko:'x',en:'x',vi:'x'}}]}}),/BL_REVIEW_INVALID/);
+  await completeBillReview(db,review.id,{leaseToken:claimed.leaseToken,result:{findings:[]},model:'test'});
+  review=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.equal(review.stale,false);assert.deepEqual(review.result.findings.map(row=>row.field),['shipper','consignee']);
+  assert.equal(review.result.findings[0].actual,'OTHER SENDER');assert.deepEqual(await jobDetail(db,org,actor,job.id),original);
+  await assert.rejects(readBillReviews(db,s.other.id,actor,job.id),/ACTIVE_EMPLOYEE_REQUIRED/);
+  await assert.rejects(db.$executeRawUnsafe('UPDATE "LocalAiBillReview" SET snapshot=\'{}\' WHERE id=$1',review.id),/BL_REVIEW_HISTORY_REQUIRED/);
+  const changed=await saveJobBill(db,org,actor,job.id,{...bill,data:{...bill.data,shipper:'CORRECT SENDER',consignee:'CORRECT BUYER'}},bill.id);
+  const next=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.notEqual(next.id,review.id);assert.equal(next.status,'PENDING');
+  assert.equal((await db.$queryRawUnsafe('SELECT result FROM "LocalAiBillReview" WHERE id=$1',review.id))[0].result.findings.length,2);
+  // A changed transport reference makes the old review explicitly stale, even without a BL edit.
+  await db.$executeRawUnsafe('UPDATE "FreightJob" SET data=jsonb_set(data,\'{workDetails}\',\'{"shipper":"NEW SENDER"}\'),version=version+1 WHERE id=$1',job.id);
+  assert.equal((await readBillReviews(db,org,actor,job.id)).rows[0].stale,true);
+  await requestBillReviews(db,org,actor,job.id);const latest=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.equal(latest.stale,false);assert.notEqual(latest.id,next.id);
+  const master=billReviewSnapshot({data:{shipper:'Cargo owner',consignee:'Buyer'}},{kind:'MASTER',version:1,number:'M',data:{shipper:'Forwarder',consignee:'Agent'}},null);assert.equal(master.snapshot.checks.length,0);
+  assert.equal(changed.data.shipper,'CORRECT SENDER');
+  await saveJobBill(db,org,actor,job.id,{version:changed.version},changed.id,true);assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);assert.equal((await readBillReviews(db,org,actor,job.id)).rows.length,0);assert.ok((await db.$queryRawUnsafe('SELECT id FROM "LocalAiBillReview"')).length>0,'review history survives normal BL removal without becoming a business deletion blocker');
+ }finally{await f.close();}
+});
+
+test('one shared AI slot recovers repeated power interruptions, renews only the current lease and releases local outages',async()=>{
+ const f=await changeApprovalFixture();let server;try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER'}});
+  await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',data:{shipper:'SENDER',consignee:'BUYER'}});
+  const token='d'.repeat(64);await db.$executeRawUnsafe('INSERT INTO "SystemLocalAiConnection"(id,"tokenHash") VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET enabled=true,"tokenHash"=$1',createHash('sha256').update(token).digest('hex'));
+  await db.organizationSubscription.create({data:{orgId:org,status:'ACTIVE',membershipEmail:'ai-review@example.test'}});
+  const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
+  server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+  const base=`http://127.0.0.1:${server.address().port}`,post=(path,body)=>fetch(base+'/local-ai/worker/'+path,{method:'POST',headers:{'content-type':'application/json','x-local-ai-token':token},body:JSON.stringify(body)});
+  let response=await post('claim',{capabilities:['BILL_REVIEW']}),current=(await response.json()).job;assert.equal(current.type,'BILL_REVIEW');
+  assert.equal((await (await post('claim',{capabilities:['BILL_REVIEW']})).json()).job,null);
+  for(let count=0;count<4;count++){
+   const old=current;await db.$executeRawUnsafe('UPDATE "LocalAiBillReview" SET "leaseUntil"=CURRENT_TIMESTAMP-INTERVAL \'1 second\',attempts=3 WHERE id=$1',current.id.slice(7));
+   current=(await (await post('claim',{capabilities:['BILL_REVIEW']})).json()).job;assert.equal(current.id,old.id);assert.notEqual(current.leaseToken,old.leaseToken);
+   assert.equal((await post('heartbeat',{jobId:old.id,leaseToken:old.leaseToken})).status,409);
+  }
+  assert.equal((await post('heartbeat',{jobId:current.id,leaseToken:current.leaseToken})).status,200);
+  assert.equal((await post('results/'+current.id,{leaseToken:current.leaseToken,errorCode:'LOCAL_AI_INTERRUPTED'})).status,200);
+  const resumed=(await (await post('claim',{capabilities:['BILL_REVIEW']})).json()).job;assert.equal(resumed.id,current.id);assert.notEqual(resumed.leaseToken,current.leaseToken);
+  await db.$executeRawUnsafe('INSERT INTO "LocalAiRemark"("testKey","sourceText","sourceHash") VALUES($1,$2,md5($2))',randomUUID(),'Freight 100');
+  assert.equal((await (await post('claim',{capabilities:['BILL_IMPORT','BILL_REVIEW']})).json()).job,null,'a queued translation cannot overlap a document review');
+  assert.equal((await post('results/'+resumed.id,{leaseToken:resumed.leaseToken,result:{findings:[]},model:'test'})).status,200);
+  const translation=(await (await post('claim',{capabilities:['BILL_IMPORT','BILL_REVIEW']})).json()).job;assert.equal(translation.sourceText,'Freight 100');assert.equal((await post('results/'+translation.id,{leaseToken:translation.leaseToken,translations:{ko:'Freight 100',en:'Freight 100',vi:'Freight 100'},model:'test'})).status,200);
+  assert.equal((await readBillReviews(db,org,actor,job.id)).rows[0].status,'READY');
+ }finally{if(server)await new Promise(resolve=>server.close(resolve));await f.close();}
+});

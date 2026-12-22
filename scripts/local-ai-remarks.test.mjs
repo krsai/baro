@@ -71,8 +71,9 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec(`INSERT INTO "InvoiceDraft" VALUES('draft-1',1,'{"fields":{"notes":"Draft header"},"lines":[{"remark":"Draft line"}]}'),('draft-2',2,'{"fields":{"notes":"Other company"}}');
    INSERT INTO "LocalAiFinancialRemark"("orgId","invoiceDraftId","sourceText","sourceHash") VALUES(1,'draft-1','Draft header',md5('Draft header')),(1,'draft-1','Draft line',md5('Draft line')),(2,'draft-2','Other company',md5('Other company'));`);
   db.$transaction=async work=>work(db); // Single-connection HTTP fixture; production uses an advisory-locked transaction.
-  await pg.exec(`CREATE TABLE "FreightJob"(id text,"orgId" int,UNIQUE(id,"orgId"));CREATE TABLE "FreightBill"(id text,"orgId" int,"jobId" text,kind text,data jsonb);`);
+  await pg.exec(`CREATE TABLE "FreightJob"(id text,"orgId" int,UNIQUE(id,"orgId"));CREATE TABLE "FreightBill"(id text,"orgId" int,"jobId" text,kind text,data jsonb,UNIQUE(id,"orgId"));`);
   await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261214010000_local_ai_bill_import/migration.sql',import.meta.url),'utf8'));
+  await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261222050000_shipping_document_review_queue/migration.sql',import.meta.url),'utf8'));
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
   db.organization.findFirst=async({where})=>(await pg.query('SELECT * FROM "Organization" WHERE id=$1',[where.id])).rows[0];
   registerLocalAiRemarkRoutes(app,db,{requireSystemAdmin:async(req,res)=>{if(req.headers['x-test-system']==='yes')return true;res.status(403).json({error:'SYSTEM_ADMIN_REQUIRED'});return false;},canAccess:async()=>true,actorId:()=>11,requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return{organization:{id:1}};}});

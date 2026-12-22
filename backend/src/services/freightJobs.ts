@@ -1,3 +1,4 @@
+import {queueBillReviews,readBillReviews,requestBillReviews} from './localAiBillReviews';
 import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis,registerBillAnalysis} from './localAiBills';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {jobStagePartners,jobStagePartnerIds} from './jobStagePartners';
@@ -98,6 +99,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'bills\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,billId,rows[0].version,actorId,before?JSON.stringify(before):null,JSON.stringify(rows[0]));
   if(!remove&&data.sourceImportId)await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registeredBillId"=$2,"registrationError"=NULL WHERE id=$1 AND registration->>\'autoRegister\'=\'true\' AND "registeredBillId" IS NULL',data.sourceImportId,billId);
   if(!remove&&!data.sourceImportId)await syncJobFromBill(tx,actorId,current,before,rows[0]);
+  if(!remove)await queueBillReviews(tx,orgId,jobId);
   return rows[0];
  });
 }
@@ -142,6 +144,8 @@ export function registerJobRoutes(app:any,db:any,access:any){
   const [row]=await db.$queryRawUnsafe('SELECT base64,mime FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3',req.params.importId,orgId,req.params.id);
   if(!row)fail('FREIGHT_NOT_FOUND',404);return row;
  });
+ route('get','/:id/document-reviews',({orgId,actorId}:any,req:any)=>readBillReviews(db,orgId,actorId,req.params.id));
+ route('post','/:id/document-reviews',({orgId,actorId}:any,req:any)=>requestBillReviews(db,orgId,actorId,req.params.id));
  route('get','/:id/bl-imports',({orgId,actorId}:any,req:any)=>readBillAnalyses(db,orgId,actorId,req.params.id));
  route('post','/:id/bl-imports/:importId/register',({orgId,actorId}:any,req:any)=>registerBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
  route('post','/:id/bl-imports/:importId/retry',({orgId,actorId}:any,req:any)=>retryBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));

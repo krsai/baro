@@ -1,3 +1,4 @@
+import {claimBillReview,completeBillReview} from './localAiBillReviews';
 import {claimBillAnalysis,completeBillAnalysis} from './localAiBills';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -114,6 +115,8 @@ async function changeFeature(db:any,orgId:number,id:string){
  const row=await db.changeApprovalRequest.findFirst({where:{id,orgId},select:{menu:true}});
  return row?.menu==='EXPENSE'?'OUTSOURCING_RECORD':row?.menu==='BANK_LEDGER'?'BANK_LEDGER':row?.menu==='INVOICE'?'INVOICE':null;
 }
+const workerTables=['LocalAiRemark','LocalAiFinancialRemark','LocalAiBillImport','LocalAiBillReview'];
+const workerTarget=(id:string)=>id.startsWith('review:')?{table:'LocalAiBillReview',id:id.slice(7)}:id.startsWith('bill:')?{table:'LocalAiBillImport',id:id.slice(5)}:id.startsWith('financial:')?{table:'LocalAiFinancialRemark',id:id.slice(10)}:{table:'LocalAiRemark',id};
 export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/worker.py',(_req:any,res:any)=>{
   res.setHeader('Cache-Control','no-store');res.type('text/plain').send(readFileSync(path.resolve(__dirname,'../../scripts/local-ai-worker.py'),'utf8'));
@@ -126,7 +129,13 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   await db.$executeRawUnsafe(`UPDATE "SystemLocalAiConnection" SET "lastSeenAt"=CURRENT_TIMESTAMP WHERE id=1`);
  };
  app.post('/local-ai/worker/heartbeat',async(req:any,res:any)=>{
-  await worker(req);res.setHeader('Cache-Control','no-store');res.json({ok:true});
+  await worker(req);
+  if(typeof req.body?.jobId==='string'&&typeof req.body?.leaseToken==='string'){
+   const target=workerTarget(req.body.jobId);
+   const count=await db.$executeRawUnsafe(`UPDATE "${target.table}" SET "leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes' WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP`,target.id,req.body.leaseToken);
+   if(!count)throw createHttpError(409,'LOCAL_AI_LEASE_EXPIRED');
+  }
+  res.setHeader('Cache-Control','no-store');res.json({ok:true});
  });
  app.post('/local-ai/worker/backfill-remarks',async(req:any,res:any)=>{
   await worker(req);
@@ -145,24 +154,38 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   const job=await db.$transaction(async(tx:any)=>{
    const [guard]=await tx.$queryRawUnsafe('SELECT pg_try_advisory_xact_lock(7140214) AS locked');
    if(!guard.locked)return null;
-   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport") q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
+   // Expired execution leases indicate interruption, not a model failure.
+   // Reset them without consuming the finite model-error retry budget.
+   for(const table of workerTables)await tx.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL WHERE status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP`);
+   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillReview") q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
    if(active.busy)return null;
   let job=await claimRemark(tx,null,[]);
   if(!job){
-   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
+   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillReview") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
    for(const company of companies){
     const features:string[]=[];
     for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','WORK_TIME','INVENTORY_MOVEMENTS','INVENTORY_MATERIALS','FREIGHT'])try{await remarkCompanyAccess(tx,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
-    if(features.length)job=await claimFinancialRemark(tx,company.orgId,features)||await claimRemark(tx,company.orgId,features)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_IMPORT')?await claimBillAnalysis(tx,company.orgId):null);
+    if(features.length)job=await claimFinancialRemark(tx,company.orgId,features)||await claimRemark(tx,company.orgId,features)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_IMPORT')?await claimBillAnalysis(tx,company.orgId):null)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_REVIEW')?await claimBillReview(tx,company.orgId):null);
     if(job)break;
    }
   }
    return job;
   },{timeout:30000});
-  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(job.type==='BILL_IMPORT'?{mime:job.mime,base64:job.base64}: {})}:null});
+  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(job.type==='BILL_IMPORT'?{mime:job.mime,base64:job.base64}: {}),...(job.type==='BILL_REVIEW'?{checks:job.snapshot.checks}: {})}:null});
  });
  app.post('/local-ai/worker/results/:id',async(req:any,res:any)=>{
   await worker(req);
+  if(req.body?.errorCode==='LOCAL_AI_INTERRUPTED'){
+   const target=workerTarget(req.params.id);
+   const count=await db.$executeRawUnsafe(`UPDATE "${target.table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP`,target.id,req.body.leaseToken);
+   if(!count)throw createHttpError(409,'LOCAL_AI_LEASE_EXPIRED');
+   return res.json({ok:true});
+  }
+  if(req.params.id.startsWith('review:')){
+   const id=req.params.id.slice(7),[row]=await db.$queryRawUnsafe('SELECT "orgId" FROM "LocalAiBillReview" WHERE id=$1',id);
+   if(!row)throw createHttpError(404,'LOCAL_AI_JOB_NOT_FOUND');
+   await remarkCompanyAccess(db,gates,row.orgId,'FREIGHT');return res.json(await completeBillReview(db,id,req.body));
+  }
   if(req.params.id.startsWith('bill:')){
    const id=req.params.id.slice(5);
    const [row]=await db.$queryRawUnsafe('SELECT "orgId" FROM "LocalAiBillImport" WHERE id=$1',id);
@@ -203,7 +226,7 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/connection',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);
-  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark" UNION ALL SELECT status FROM "LocalAiBillImport") q GROUP BY status`);
+  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark" UNION ALL SELECT status FROM "LocalAiBillImport" UNION ALL SELECT status FROM "LocalAiBillReview" WHERE COALESCE("errorCode",'')<>'SUPERSEDED') q GROUP BY status`);
   const [test]=await db.$queryRawUnsafe(`SELECT status,translations,model,"errorCode",CASE WHEN "completedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("completedAt"-"createdAt"))::float END AS "elapsedSeconds" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
   res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});
  });
@@ -219,7 +242,7 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  });
  app.post('/local-ai/retry',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
-  for(const table of ['LocalAiRemark','LocalAiFinancialRemark'])await db.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE status='FAILED' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)`);res.json({ok:true});
+  for(const table of workerTables)await db.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE (status='FAILED' AND COALESCE("errorCode",'')<>'SUPERSEDED') OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)`);res.json({ok:true});
  });
  app.post('/local-ai/test',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
