@@ -3078,6 +3078,7 @@ const OrderList = () => {
       {invoiceOrderId&&canAccessPath('/invoices',authState)&&<OrderInvoicesDialog key={activeOrgId+':'+invoiceOrderId} orgId={activeOrgId} orderId={invoiceOrderId} languageCode={languageCode} canCreate={orders.some(order=>order.id===invoiceOrderId&&Number(order.sellerOrgId)===Number(activeOrgId)&&!order.invoiceManagementExcluded)} onCreate={path=>{setInvoiceOrderId(null);navigateToPath(path);}} onClose={()=>setInvoiceOrderId(null)}/>}
       <AppPageContainer
         title={orderPageText.listTitle}
+        context={<OrderWorkflowInformationButton languageCode={languageCode} />}
         titleActions={(
           <Stack direction="row" spacing={1} alignItems="center">
           {canManageInvoiceTargets && <ManagementTargetSettingsButton key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} kinds={['INVOICE','SHIPPING']} />}
@@ -3124,10 +3125,7 @@ const OrderList = () => {
               <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                 <TableRow>
                   <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.progress }}>
-                    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ whiteSpace: 'nowrap' }}>
-                      <span>{orderWorkflowInformation[languageCode]?.title || orderWorkflowInformation.en.title}</span>
-                      <OrderWorkflowInformationButton languageCode={languageCode} />
-                    </Stack>
+                    {orderWorkflowInformation[languageCode]?.title || orderWorkflowInformation.en.title}
                   </TableCell>
                   <TableCell
                     sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.orderNumber }}
