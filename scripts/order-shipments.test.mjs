@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture} from './helpers/change-approval-fixture.mjs';
 const require=createRequire(import.meta.url);
-const {shippingCells,shippingDetail,createOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,loadOrderShippingExclusions,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
+const {shippingCells,shippingDetail,createOrderShipment,updateOrderShipment,cancelOrderShipment,saveShippingPolicy,shippingActor,loadOrderShippingExclusions,registerOrderShipmentRoutes}=require('../backend/dist/services/orderShipments');
 const {loadOrderListCandidates}=require('../backend/dist/services/orderListCandidates');
 const {targetActor}=require('../backend/dist/services/managementTargets');
 const {listManagementTargets,saveManagementTargets}=require('../backend/dist/services/managementTargets');
@@ -18,6 +18,31 @@ async function seed(db){
  return {company,org,grade,actor,admin,buyer,style,color,order,item:order.workOrderItems[0]};
 }
 const request=(item,quantity,extra={})=>({clientKey:randomUUID(),shipmentDate:'2026-11-30',remark:'Actual shipment',lines:[{itemId:item.id,size:'XL',quantity}],...extra});
+
+test('shipment correction preserves the original, replaces quantities atomically and returns the same result on retry',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seed(db),first=await createOrderShipment(db,s.org,s.actor.id,s.order.id,request(s.item,8,{isFinal:true,transportReference:'OLD'}));
+  const input={...request(s.item,5,{isFinal:true,transportReference:'NEW',shipmentDate:'2026-12-01'}),version:first.version,reason:'Quantity correction'};
+  const next=await updateOrderShipment(db,s.org,s.actor.id,s.order.id,first.id,input);
+  assert.notEqual(next.id,first.id);assert.equal(next.transportReference,'NEW');assert.equal(next.lines[0].quantity,5);
+  const detail=await shippingDetail(db,s.org,s.actor.id,s.order.id);assert.equal(detail.totals.shipped,5);assert.equal(detail.finalShipment.id,next.id);
+  const old=detail.shipments.find(row=>row.id===first.id);assert.ok(old.cancelledAt);assert.equal(old.version,2);assert.deepEqual(old.lines,first.lines);assert.equal(old.transportReference,'OLD');assert.match(old.cancellationReason,/Quantity correction/);
+  assert.equal((await updateOrderShipment(db,s.org,s.actor.id,s.order.id,first.id,input)).id,next.id);
+  assert.equal((await shippingDetail(db,s.org,s.actor.id,s.order.id)).shipments.length,2);
+  await assert.rejects(updateOrderShipment(db,s.org,s.actor.id,s.order.id,first.id,{...input,remark:'Other'}),/SHIPPING_CHANGED/);
+  await assert.rejects(updateOrderShipment(db,s.org,s.actor.id,s.order.id,next.id,{...request(s.item,6),version:99,reason:'Stale'}),/SHIPPING_CHANGED/);
+  const before=await shippingDetail(db,s.org,s.actor.id,s.order.id);
+  await assert.rejects(updateOrderShipment(db,s.org,s.actor.id,s.order.id,next.id,{...request(s.item,6),lines:[{itemId:s.item.id,size:'UNKNOWN',quantity:6}],version:1,reason:'Invalid size'}),/SHIPPING_INVALID_LINES/);
+  assert.deepEqual((await shippingDetail(db,s.org,s.actor.id,s.order.id)).shipments,before.shipments,'failed replacement must not cancel its source');
+  await assert.rejects(updateOrderShipment(db,s.org+999,s.actor.id,s.order.id,next.id,input),/SHIPPING_ACCESS_DENIED/);
+  await saveShippingPolicy(db,s.org,s.admin.id,s.order.id,{clientKey:randomUUID(),version:0,excluded:true,reason:'Excluded'});
+  assert.equal((await updateOrderShipment(db,s.org,s.actor.id,s.order.id,first.id,input)).id,next.id,'confirmed retry still succeeds after exclusion');
+  await assert.rejects(updateOrderShipment(db,s.org,s.actor.id,s.order.id,next.id,{...request(s.item,6),version:1,reason:'Excluded correction'}),/SHIPPING_MANAGEMENT_EXCLUDED/);
+  assert.equal((await shippingDetail(db,s.org,s.actor.id,s.order.id)).totals.shipped,5,'excluded correction rolls back cancellation');
+  await cancelOrderShipment(db,s.org,s.actor.id,s.order.id,next.id,{version:1,reason:'Delete duplicate'});
+  assert.equal((await shippingDetail(db,s.org,s.actor.id,s.order.id)).totals.shipped,0);
+ }finally{await f.close();}
+});
 
 test('transport references and reversible final flags preserve quantities, scope, revisions and immutable audit',async()=>{
  const f=await changeApprovalFixture();try{

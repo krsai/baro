@@ -67,6 +67,18 @@ test('employee/outsourced entry changes confirm the actual draft, including a hi
   }
 });
 
+test('opening a different shipment confirms the existing order shipment editor before replacing its source',async()=>{
+  const source=fs.readFileSync('frontend/src/layouts/MainLayout.jsx','utf8');
+  const start=source.indexOf('      if (!skipUnsavedChangesCheck) {',source.indexOf('const handleNavigation ='));
+  const block=source.slice(start,source.indexOf('      const label = resolveTabLabel',start));
+  const calls=[],path='/order/12/shipments';
+  const context=vm.createContext({URLSearchParams,matchesTabReplacement,skipUnsavedChangesCheck:false,closeTabId:null,
+    isSamePathNavigation:false,currentPath:'/shipment-history',currentRoutePath:'/shipment-history',nextPathname:path,nextPath:path+'?shipmentId=two',
+    openOptions:{},openTabs:[{id:path,path:path+'?shipmentId=one'}],confirmDiscardUnsavedChanges:({path})=>{calls.push(path);return false;}});
+  assert.equal(await vm.runInContext('(async function(){'+block+'return "proceed";})()',context),undefined);
+  assert.deepEqual(calls,[path]);
+});
+
 test('tab editing aggregates all guards and clears only after every form is saved', () => {
   const source = fs.readFileSync(new URL('../frontend/src/context/AppContext.jsx', import.meta.url), 'utf8');
   let tabs = [{ id: '/order/1' }, { id: '/style/2' }];

@@ -1181,6 +1181,11 @@ const MainLayout = () => {
       if (!skipUnsavedChangesCheck) {
         const destructivePaths = new Set();
         if (closeTabId) destructivePaths.add(closeTabId);
+        if (/^\/order\/[^/]+\/shipments$/.test(nextPathname)) {
+          const previousPath = currentPath === nextPathname ? currentRoutePath : openTabs.find(tab => tab.id === nextPathname)?.path;
+          const selectedShipment = path => new URLSearchParams(String(path || '').split('?')[1] || '').get('shipmentId') || '';
+          if (previousPath && selectedShipment(previousPath) !== selectedShipment(nextPath)) destructivePaths.add(nextPathname);
+        }
         if (nextPathname === '/work-history/new') {
           const previousPath = currentPath === nextPathname
             ? currentRoutePath : openTabs.find(tab => tab.id === nextPathname)?.path;

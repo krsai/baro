@@ -93,12 +93,17 @@ export async function saveShippingPolicyInTransaction(db:any,orgId:number,actorI
   await tx.$executeRawUnsafe('INSERT INTO "OrderShippingPolicy"("orgId","workOrderId",excluded,reason,version,"updatedByEmployeeId") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT("workOrderId") DO UPDATE SET excluded=EXCLUDED.excluded,reason=EXCLUDED.reason,version=EXCLUDED.version,"updatedByEmployeeId"=EXCLUDED."updatedByEmployeeId","updatedAt"=CURRENT_TIMESTAMP',orgId,id,input.excluded,reason,snapshot.version,actorId);
   await tx.$executeRawUnsafe('INSERT INTO "OrderShippingPolicyEvent"(id,"orgId","workOrderId","clientKey","requestHash",snapshot,"actorId") VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)',randomUUID(),orgId,id,clientKey,requestHash,JSON.stringify({before,...snapshot}),actorId);return snapshot;
 }
-export async function createOrderShipment(db:any,orgId:number,actorId:number,id:number,input:any){
- await shippingActor(db,orgId,actorId);const clientKey=key(input?.clientKey),shipmentDate=text(input.shipmentDate,10),remark=text(input.remark||'',2000),transportReference=text(input.transportReference||'',200);
+const prepareShipmentInput=(id:number,input:any)=>{
+ const clientKey=key(input?.clientKey),shipmentDate=text(input.shipmentDate,10),remark=text(input.remark||'',2000),transportReference=text(input.transportReference||'',200);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(shipmentDate)||!Number.isFinite(Date.parse(shipmentDate+'T00:00:00Z'))||new Date(shipmentDate+'T00:00:00Z').toISOString().slice(0,10)!==shipmentDate||!Array.isArray(input.lines)||!input.lines.length||input.lines.length>2000)fail('SHIPPING_INVALID_INPUT');
  const lines=input.lines.map((c:any)=>{if(!Number.isSafeInteger(c?.itemId)||c.itemId<=0||!Number.isSafeInteger(c.quantity)||c.quantity<=0||c.quantity>2147483647||typeof c.size!=='string'||!c.size||c.size.length>80||(c.gender!==undefined&&!['M','W','U'].includes(c.gender)))fail('SHIPPING_INVALID_INPUT');return {itemId:c.itemId,size:c.size,quantity:c.quantity,...(c.gender!==undefined?{gender:c.gender}:{})};}).sort((a:any,b:any)=>a.itemId-b.itemId||a.size.localeCompare(b.size)||String(a.gender||'').localeCompare(String(b.gender||'')));
  if(new Set(lines.map((c:any)=>c.itemId+':'+(c.gender||'')+':'+c.size)).size!==lines.length)fail('SHIPPING_INVALID_INPUT');if(input.isFinal!==undefined&&typeof input.isFinal!=='boolean')fail('SHIPPING_INVALID_INPUT');const isFinal=input.isFinal===true;const requestHash=hash({id,shipmentDate,remark,lines,...(isFinal?{isFinal:true}:{}),...(transportReference?{transportReference}:{})});
- return retryEditTransaction(db,async(tx:any)=>{
+
+ return {clientKey,shipmentDate,remark,transportReference,lines,isFinal,requestHash};
+};
+async function createShipmentInTransaction(tx:any,orgId:number,actorId:number,id:number,prepared:any){
+ const {clientKey,shipmentDate,remark,transportReference,lines,isFinal,requestHash}=prepared;
+
   await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
   if((await tx.$queryRawUnsafe('SELECT id FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND "isFinal" AND "cancelledAt" IS NULL',orgId,id)).length)fail('SHIPPING_ALREADY_FINAL',409);
@@ -107,6 +112,28 @@ export async function createOrderShipment(db:any,orgId:number,actorId:number,id:
   const snapshots=lines.map((line:any)=>{const gender=line.gender??row.workOrderItems.find((item:any)=>item.id===line.itemId)?.gender??'U';const cell=cells.find((c:any)=>c.itemId===line.itemId&&c.size===line.size&&c.gender===gender)!;if(!cell)fail('SHIPPING_INVALID_LINES');return {...line,style:cell.style,color:cell.color,gender:cell.gender};});
   if(new Set(snapshots.map((c:any)=>JSON.stringify([c.style?.id??c.itemId,c.color?.id??c.itemId,c.gender,c.size]))).size!==snapshots.length)fail('SHIPPING_INVALID_INPUT');
   return (await tx.$queryRawUnsafe('INSERT INTO "OrderShipment"(id,"orgId","workOrderId","clientKey","requestHash","shipmentDate",remark,lines,"createdByEmployeeId","isFinal","transportReference") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11) RETURNING *',randomUUID(),orgId,id,clientKey,requestHash,shipmentDate,remark,JSON.stringify(snapshots),actorId,isFinal,transportReference))[0];
+
+}
+export async function createOrderShipment(db:any,orgId:number,actorId:number,id:number,input:any){
+ await shippingActor(db,orgId,actorId);const prepared=prepareShipmentInput(id,input);
+ return retryEditTransaction(db,(tx:any)=>createShipmentInTransaction(tx,orgId,actorId,id,prepared));
+}
+export async function updateOrderShipment(db:any,orgId:number,actorId:number,id:number,shipmentId:string,input:any){
+ await shippingActor(db,orgId,actorId);
+ const reason=text(input?.reason||'',800);if(!reason)fail('SHIPPING_REASON_REQUIRED');
+ if(!Number.isSafeInteger(input.version)||input.version<1)fail('SHIPPING_INVALID_INPUT');
+ const prepared=prepareShipmentInput(id,input);
+ prepared.requestHash=hash({shipmentId,version:input.version,reason,requestHash:prepared.requestHash});
+ return retryEditTransaction(db,async(tx:any)=>{
+  await shippingActor(tx,orgId,actorId);await order(tx,orgId,id,true);
+  const receipt=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,prepared.clientKey))[0];
+  if(receipt){if(receipt.requestHash!==prepared.requestHash||receipt.createdByEmployeeId!==actorId)fail('SHIPPING_CHANGED',409);return receipt;}
+  const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];
+  if(!before)fail('SHIPPING_NOT_FOUND',404);
+  if(before.cancelledAt||before.version!==input.version)fail('SHIPPING_CHANGED',409);
+  if((await tx.$queryRawUnsafe(`SELECT i.id FROM "Invoice" i JOIN "InvoiceOrder" o ON o."invoiceId"=i.id WHERE i."sellerOrgId"=$1 AND o."workOrderId"=$2 AND i.status='ISSUED' AND i.snapshot->'fields'->>'billingMode'='FINAL_SHIPMENT'`,orgId,id)).length)fail('SHIPPING_FINAL_INVOICE_LINKED',409);
+  await tx.$queryRawUnsafe('UPDATE "OrderShipment" SET "cancelledAt"=CURRENT_TIMESTAMP,"cancelledByEmployeeId"=$1,"cancellationReason"=$2,version=version+1 WHERE id=$3 AND "orgId"=$4',actorId,'Correction: '+reason+' [replacement '+prepared.clientKey+']',shipmentId,orgId);
+  return createShipmentInTransaction(tx,orgId,actorId,id,prepared);
  });
 }
 export async function setOrderShipmentFinal(db:any,orgId:number,actorId:number,id:number,shipmentId:string,input:any){
@@ -148,6 +175,7 @@ export function registerOrderShipmentRoutes(app:any,db:any,gates:any){
  });
  route('get','/orders/shipment-history',(r:any,o:number,a:number)=>listOrderShipments(db,o,a,r.query));
  route('get','/orders/:orderId/shipments',(r:any,o:number,a:number)=>shippingDetail(db,o,a,Number(r.params.orderId)));
+ route('put','/orders/:orderId/shipments/:shipmentId',(r:any,o:number,a:number)=>updateOrderShipment(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
  route('post','/orders/:orderId/shipments',(r:any,o:number,a:number)=>createOrderShipment(db,o,a,Number(r.params.orderId),r.body));
  route('put','/orders/:orderId/shipments/:shipmentId/final',(r:any,o:number,a:number)=>setOrderShipmentFinal(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
  route('put','/orders/:orderId/shipping-policy',()=>fail('SHIPPING_POLICY_RETIRED',410));
