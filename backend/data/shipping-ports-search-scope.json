@@ -5,5 +5,8 @@
     "JPTYO", "JPYOK", "JPOSA", "JPUKB",
     "CNSHG", "CNNBO", "CNSZP", "CNGZG", "CNQDG", "CNTXG", "CNDAL", "CNXMG",
     "VNHPH", "VNSGN", "VNTOT", "VNDAD"
-  ]
+  ],
+  "aliases": {
+    "KRKAN": ["Kwangyang", "Gwangyang", "Kwangyang, Korea", "Gwangyang, Korea", "광양", "광양항"]
+  }
 }
