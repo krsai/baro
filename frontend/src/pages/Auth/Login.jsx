@@ -164,7 +164,7 @@ const Login = () => {
   return (
     <Box component="main" className="lineos-login">
       <header className="lineos-login-header">
-        <div aria-label="LINEOS"><div className="lineos-login-brand">LINEOS</div><div className="lineos-login-brand-caption">BUSINESS OPERATIONS CLOUD</div></div>
+        <div aria-label="LINEOS"><div className="lineos-login-brand">LINEOS</div><div className="lineos-login-brand-caption">BARO GARMENT &middot; DEX LOGIS</div></div>
         <LanguageSwitcher languageCode={languageCode} onChange={setLanguageCode} />
       </header>
       <div className="lineos-login-content">
