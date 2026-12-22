@@ -1663,7 +1663,8 @@ const WorkDetail = ({
         outsourcingPartnerId: row?.worker?.isOutsourced
           ? toPositiveIdOrNull(row?.worker?.partnerId)
           : null,
-        outsourceUnitPrice: row?.worker?.isOutsourced ? Math.max(0, Number(row?.outsourceUnitPrice) || 0) : null,
+        outsourceUnitPrice: row?.worker?.isOutsourced && String(row?.outsourceUnitPrice ?? '').trim() !== '' && Number.isFinite(Number(row?.outsourceUnitPrice)) && Number(row?.outsourceUnitPrice) >= 0
+          ? Number(row.outsourceUnitPrice) : null,
         styleId: toPositiveIdOrNull(row?.styleRefId ?? row?.styleId),
         styleCode: toText(row?.styleCode || row?.assignment?.styleId || assignment?.styleId),
         styleName: toText(row?.assignment?.label || assignment?.label),
@@ -1902,6 +1903,7 @@ const WorkDetail = ({
       : LABELS.assignmentLinkRequired;
   }, [missingAssignmentPlanLinkLabels]);
   const ctWarningMessage = useMemo(() => {
+    if (isOutsourcingMode) return '';
     if (!selectedFactoryId || loading || baseLoading || !contextReady || factoryScopeDataLoading || contextQueryError) return '';
     if (ctAssignmentPool.length > 0) return '';
     if (hasRowsWithAssignmentPlanId) return '';
@@ -1909,7 +1911,7 @@ const WorkDetail = ({
       return localWarning('ctMissing',languageCode)+' '+missingCtStyleLabels.join(', ');
     }
     return localWarning('ctEmpty',languageCode);
-  }, [selectedFactoryId, loading, baseLoading, contextReady, factoryScopeDataLoading, contextQueryError, ctAssignmentPool.length, hasRowsWithAssignmentPlanId, missingCtStyleLabels, languageCode]);
+  }, [isOutsourcingMode, selectedFactoryId, loading, baseLoading, contextReady, factoryScopeDataLoading, contextQueryError, ctAssignmentPool.length, hasRowsWithAssignmentPlanId, missingCtStyleLabels, languageCode]);
   const resolveWorkerOptions = useCallback(
     (row) => ensureOptionIncluded(
       isOutsourcingMode
@@ -2460,6 +2462,10 @@ const WorkDetail = ({
     }
     if (summary.records.length === 0) {
       setFormError(messages.noRowsToSave || '저장할 작업 행이 없습니다.');
+      return;
+    }
+    if (summary.records.some(record => record.isOutsourced && record.outsourceUnitPrice === null)) {
+      setFormError(languageCode === 'ko' ? '외주 개당 단가를 0 이상으로 입력해 주세요.' : languageCode === 'vi' ? 'Vui lòng nhập đơn giá gia công từ 0 trở lên.' : 'Enter an outsourcing unit price of 0 or more.');
       return;
     }
     const availableWorkerIds = new Set(factoryScopeWorkers.map((worker) => toPositiveIdOrNull(worker?.id)).filter((workerId) => workerId !== null));

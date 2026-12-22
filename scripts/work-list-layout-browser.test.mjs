@@ -16,7 +16,7 @@ try{
   const stub=(pattern,body)=>page.route(pattern,r=>r.fulfill({contentType:'application/javascript',body}));
   await stub('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1,activeFactoryId:1,user:{id:1}});');
   await stub('**/src/context/LanguageContext.jsx*',`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'ko'});export const useLanguage=()=>({languageCode:'ko'});`);
-  await stub('**/src/context/AppContext.jsx*','const actions={navigateToPath:()=>{},showNotification:()=>{}};export const useAppActions=()=>actions;');
+  await stub('**/src/context/AppContext.jsx*','window.moves=[];const actions={navigateToPath:path=>window.moves.push(path),showNotification:()=>{}};export const useAppActions=()=>actions;');
   await stub('**/src/components/PageDialogProvider.jsx*','export const usePageDialogs=()=>({confirm:async()=>false});');
   await stub('**/src/hooks/useWorkspaceRefreshOnEvent.js*','export default ()=>{};');
   await stub('**/src/pages/App/work/workLogStorage.js*','export const deleteWorkLog=async()=>{};export const loadWorkLogs=()=>new Promise(resolve=>{window.resolveLogs=resolve});');
@@ -25,6 +25,11 @@ try{
   for(const count of [0,1,100]){
    await page.goto(`http://127.0.0.1:${port}/work-list-layout-test.html?theme=${theme}`);
    await page.waitForFunction(()=>Boolean(window.resolveLogs),null,{timeout:10000}).catch(async error=>{throw Error(error.message+' '+errors.join('; ')+' '+await page.locator('body').innerText());});
+   const employeeEntry=page.getByRole('button',{name:'직원 작업 등록',exact:true});
+   const outsourcedEntry=page.getByRole('button',{name:'외주 작업 등록',exact:true});
+   assert.equal(await employeeEntry.count(),1);assert.equal(await outsourcedEntry.count(),1);
+   await employeeEntry.click();await outsourcedEntry.click();
+   assert.deepEqual(await page.evaluate(()=>window.moves),['/work-history/new?recordKind=EMPLOYEE','/work-history/new?recordKind=OUTSOURCING']);
    const selector='.app-page-content > [data-result-viewport]';await page.locator(selector).waitFor();
    const geometry=()=>page.locator(selector).evaluate(el=>{const r=el.getBoundingClientRect(),layout=el.closest('.app-page-layout'),viewport=el.closest('[data-workspace-viewport]');return {top:r.top,bottom:r.bottom,height:r.height,expectedBottom:viewport.getBoundingClientRect().bottom-parseFloat(getComputedStyle(layout).paddingBottom)};});
    await page.waitForTimeout(100);const loading=await geometry();

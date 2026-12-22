@@ -91,6 +91,14 @@ test('real SQL excludes incomplete factories, current months and foreign organiz
     const where=completedAtBucketSql(scopes,'b');
     assert.deepEqual((await sql.query(`SELECT id FROM "AtTrainingBucket" b WHERE ${where.text}`,where.values)).rows.map(r=>r.id),[1]);
     const oldSignature=atSourceSignature(scopes);
+    await sql.exec(`CREATE TABLE "OutsourcedWorkRecord"(id INT PRIMARY KEY,"workLogId" INT,quantity INT,"outsourceUnitPrice" NUMERIC);
+      INSERT INTO "WorkLog"(id,"orgId","factoryId","workDate","coverageEndDate","recordKind") VALUES(50,1,1,'2026-09-30','2026-09-30','OUTSOURCING');
+      INSERT INTO "OutsourcedWorkRecord" VALUES(60,50,1000000,2500);`);
+    const withOutsourcing=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
+    assert.equal(atSourceSignature(withOutsourcing),oldSignature,'outsourced production and vendor prices must not change the AT source');
+    await sql.exec('UPDATE "OutsourcedWorkRecord" SET quantity=2000000,"outsourceUnitPrice"=99999');
+    const changedOutsourcing=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
+    assert.equal(atSourceSignature(changedOutsourcing),oldSignature,'outsourced edits must not change the AT source');
     await sql.exec('UPDATE "WorkRecord" SET quantity=30 WHERE id=1');
     const changedWork=await loadCompletedAtFactoryMonths(db,1,'2026-10',new Date('2026-10-19T00:00:00Z'));
     assert.notEqual(atSourceSignature(changedWork),oldSignature,'content correction must invalidate AT even without a newer aggregate timestamp');

@@ -1181,6 +1181,14 @@ const MainLayout = () => {
       if (!skipUnsavedChangesCheck) {
         const destructivePaths = new Set();
         if (closeTabId) destructivePaths.add(closeTabId);
+        if (nextPathname === '/work-history/new') {
+          const previousPath = currentPath === nextPathname
+            ? currentRoutePath : openTabs.find(tab => tab.id === nextPathname)?.path;
+          const workRecordKind = path => new URLSearchParams(String(path || '').split('?')[1] || '').get('recordKind') === 'OUTSOURCING' ? 'OUTSOURCING' : 'EMPLOYEE';
+          if (previousPath && workRecordKind(previousPath) !== workRecordKind(nextPath)) {
+            destructivePaths.add(nextPathname);
+          }
+        }
         if (['/outsourcing-record/','/order/'].includes(openOptions.replacePrefix)) {
           openTabs.forEach(tab => {
             if (tab.id !== nextPathname && matchesTabReplacement(tab.id,openOptions.replacePrefix)) destructivePaths.add(tab.id);

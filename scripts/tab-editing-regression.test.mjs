@@ -51,6 +51,22 @@ test('opening another expense from the list confirms a hidden dirty detail and c
   assert.deepEqual(calls,['/outsourcing-record/edit/request/1']);
 });
 
+test('employee/outsourced entry changes confirm the actual draft, including a hidden registration tab',async()=>{
+  const source=fs.readFileSync('frontend/src/layouts/MainLayout.jsx','utf8');
+  const start=source.indexOf('      if (!skipUnsavedChangesCheck) {',source.indexOf('const handleNavigation ='));
+  const block=source.slice(start,source.indexOf('      const label = resolveTabLabel',start));
+  for(const hidden of [false,true])for(const from of ['EMPLOYEE','OUTSOURCING'])for(const accepted of [false,true]){
+    const calls=[],target=from==='EMPLOYEE'?'OUTSOURCING':'EMPLOYEE';
+    const context=vm.createContext({URLSearchParams,matchesTabReplacement,skipUnsavedChangesCheck:false,closeTabId:null,
+      isSamePathNavigation:!hidden,currentPath:hidden?'/work-history':'/work-history/new',
+      currentRoutePath:'/work-history/new?recordKind='+from,nextPathname:'/work-history/new',nextPath:'/work-history/new?recordKind='+target,
+      openOptions:{},openTabs:[{id:'/work-history/new',path:'/work-history/new?recordKind='+from}],
+      confirmDiscardUnsavedChanges:({path})=>{calls.push(path);return accepted;}});
+    assert.equal(await vm.runInContext('(async function(){'+block+'return "proceed";})()',context),accepted?'proceed':undefined);
+    assert.deepEqual(calls,['/work-history/new']);
+  }
+});
+
 test('tab editing aggregates all guards and clears only after every form is saved', () => {
   const source = fs.readFileSync(new URL('../frontend/src/context/AppContext.jsx', import.meta.url), 'utf8');
   let tabs = [{ id: '/order/1' }, { id: '/style/2' }];

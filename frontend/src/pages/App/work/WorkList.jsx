@@ -1,4 +1,5 @@
 import WorkRecordKindSelect from './WorkRecordKindSelect';
+import WorkRecordCreateActions from './WorkRecordCreateActions';
 import ResultViewport from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
@@ -14,7 +15,6 @@ import { usePageDialogs } from '../../../components/PageDialogProvider';
 import QueryFeedback from '../../../components/QueryFeedback';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {Box,Button,Chip,DialogActions,DialogContent,DialogTitle,FormControl,InputLabel,MenuItem,Paper,Select,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Tooltip,Typography} from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DownloadIcon from '@mui/icons-material/Download';
 import dayjs from 'dayjs';
@@ -478,11 +478,11 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
     }
   };
 
-  const handleAdd = useCallback(() => {
-    navigateToPath(`${basePath}/new?recordKind=${recordKind}`, {
+  const handleAdd = useCallback((kind) => {
+    navigateToPath(`${basePath}/new?recordKind=${kind}`, {
       label: buildWorkCreateTabLabel(languageCode),
     });
-  }, [basePath, recordKind, languageCode, navigateToPath]);
+  }, [basePath, languageCode, navigateToPath]);
 
   const handleOpen = useCallback(
     (log) => {
@@ -643,9 +643,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
               languageCode
             )}
             actions={(
-              <Stack direction="row" spacing={1}>
-                <WorkRecordKindSelect value={recordKind} disabled={importing || Boolean(quantityReviewDraft)}
-                  onChange={kind => navigateToPath(`/work-history?recordKind=${kind}`)} />
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                 <Button
                   variant="outlined"
                   startIcon={<DownloadIcon />}
@@ -662,9 +660,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                 >
                   {resolveText(TEXT.import, languageCode, 'Import File')}
                 </Button>
-                <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
-                  {resolveText(TEXT.add, languageCode, '\uAE30\uB85D \uCD94\uAC00')}
-                </Button>
+                <WorkRecordCreateActions onCreate={handleAdd} disabled={importing || Boolean(quantityReviewDraft)} />
               </Stack>
             )}
           />
@@ -678,7 +674,10 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
             />}
             dates={<DateRangeSelector languageCode={languageCode} factoryId={selectedFactoryId} startValue={dayjs(dateFilterStart)} endValue={dayjs(dateFilterEnd)} onStartChange={changeFilterDate(setDateFilterStart)} onEndChange={changeFilterDate(setDateFilterEnd)}/>}
-          filters={<><FormControl size="small" sx={{ width: { xs: '100%', sm: 180 }, flexShrink: 0, ml: { lg: 'auto' } }}>
+          filters={<Box sx={{ display: 'flex', gap: 1, minWidth: 0, '&& .MuiFormControl-root': { width: { xs: 144, sm: 180 }, minWidth: 0 } }}>
+            <WorkRecordKindSelect value={recordKind} disabled={importing || Boolean(quantityReviewDraft)}
+              onChange={kind => navigateToPath(`/work-history?recordKind=${kind}`)} />
+            <FormControl size="small" sx={{ flexShrink: 0 }}>
               <InputLabel id="work-list-factory-filter-label">
                 {resolveText(TEXT.factory, languageCode, '공장')}
               </InputLabel>
@@ -699,7 +698,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                   </MenuItem>
                 ))}
               </Select>
-            </FormControl></>}
+            </FormControl></Box>}
           />
       }
     >
