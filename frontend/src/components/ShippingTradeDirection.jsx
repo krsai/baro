@@ -1,8 +1,15 @@
 import React from 'react';
-import {Typography} from '@mui/material';
+import {Box,Tooltip,Typography} from '@mui/material';
+import ImportIcon from '@mui/icons-material/FileDownloadOutlined';
+import ExportIcon from '@mui/icons-material/FileUploadOutlined';
+import DomesticIcon from '@mui/icons-material/LocalShippingOutlined';
+import CrossTradeIcon from '@mui/icons-material/SwapHoriz';
+import UnknownIcon from '@mui/icons-material/HelpOutline';
 import {shippingTradeDirection,shippingTradeDirectionText} from '../utils/shippingTradeDirection.mjs';
 
-export default function ShippingTradeDirection({job,companyCountry,languageCode,caption=false}){
+export default function ShippingTradeDirection({job,companyCountry,languageCode,caption=false,iconOnly=false}){
  const t=shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en;
- return <Typography component="span" variant={caption?'caption':'body2'} color="text.secondary" data-shipping-trade-direction={shippingTradeDirection(job,companyCountry)} aria-label={t.title}>{t[shippingTradeDirection(job,companyCountry)]}</Typography>;
+ const direction=shippingTradeDirection(job,companyCountry);
+ if(iconOnly){const Icon={IMPORT:ImportIcon,EXPORT:ExportIcon,DOMESTIC:DomesticIcon,CROSS_TRADE:CrossTradeIcon,UNCONFIRMED:UnknownIcon}[direction];return <Tooltip title={t[direction]}><Box component="span" role="img" aria-label={t[direction]} data-shipping-trade-direction={direction} sx={{display:'inline-flex',verticalAlign:'middle',color:direction==='IMPORT'?'primary.main':direction==='EXPORT'?'success.main':'text.secondary'}}><Icon fontSize="small"/></Box></Tooltip>;}
+ return <Typography component="span" variant={caption?'caption':'body2'} color="text.secondary" data-shipping-trade-direction={direction} aria-label={t.title}>{t[direction]}</Typography>;
 }

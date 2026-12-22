@@ -28,7 +28,8 @@ try{
   for(const text of ['12.5 CBM','150 CWT','25 CWT','5x10ton',"5x20'DC"])assert.ok((await rows.allTextContents()).some(row=>row.includes(text)));
   await page.locator('[data-shipping-trade-direction=IMPORT]').waitFor();
   assert.deepEqual(await rows.locator('[data-shipping-trade-direction]').evaluateAll(nodes=>nodes.map(n=>n.dataset.shippingTradeDirection)),['IMPORT','EXPORT','DOMESTIC','CROSS_TRADE','UNCONFIRMED']);
-  const widths=await page.locator('thead th').evaluateAll(cells=>cells.map(c=>c.getBoundingClientRect().width));assert.equal(widths.length,9);assert.ok(Math.abs(widths[6]-widths[7])<2);assert.ok(widths[6]<300);
+  const widths=await page.locator('thead th').evaluateAll(cells=>cells.map(c=>c.getBoundingClientRect().width));assert.equal(widths.length,10);assert.ok(Math.abs(widths[7]-widths[8])<2);assert.ok(widths[7]<300);assert.ok(widths[0]<60,JSON.stringify(widths));
+  const firstCells=rows.first().locator('td');assert.equal(await firstCells.nth(0).locator('[data-shipping-trade-direction=IMPORT]').count(),1);assert.equal(await firstCells.nth(3).innerText(),'2612000');assert.equal(await firstCells.nth(3).locator('[title=\"DEXL-JOB-2612000\"]').count(),1);assert.equal(await firstCells.nth(4).locator('[data-shipping-trade-direction]').count(),0);
   await rows.first().click();assert.equal(await page.evaluate(()=>window.opened),undefined);await rows.first().press('Space');assert.equal(await page.evaluate(()=>window.opened),undefined);await rows.first().press('Enter');assert.ok(await page.evaluate(()=>window.opened));
   await page.evaluate(()=>window.opened=null);await rows.first().dblclick();assert.ok(await page.evaluate(()=>window.opened));
   await page.evaluate(()=>window.opened=null);await rows.first().tap();assert.equal(await page.evaluate(()=>window.opened),null);

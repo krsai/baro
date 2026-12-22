@@ -3,6 +3,7 @@ import ShippingTradeDirection from './ShippingTradeDirection';
 import {shippingTradeDirectionText} from '../utils/shippingTradeDirection.mjs';
 import {IconButton,MenuItem,Paper,Stack,Table,TableCell,TableContainer,TableHead,TableRow,TableSortLabel,TextField,Tooltip,Typography} from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import ImportExportIcon from '@mui/icons-material/ImportExport';
 import AppPageContainer from './AppPageContainer';
 import SearchPanel from './SearchPanel';
 import SearchInput from './SearchInput';
@@ -21,7 +22,7 @@ import {jobText} from '../constants/freightJobs';
 import {formatPageTitle} from '../utils/pageNaming.mjs';
 
 const statuses=['PENDING','ACCEPTED','REJECTED','BOOKED','IN_TRANSIT','ARRIVED','DELIVERED','CANCELLED'];
-const widths={status:'8%',srDate:'8%',number:'12%',mode:'7%',cargoSummary:'13%',counterparty:'13%',origin:'15%',destination:'15%',actions:'9%'};
+const widths={direction:'44px',status:'7%',srDate:'10%',number:'8%',mode:'6%',cargoSummary:'13%',counterparty:'15%',origin:'13.5%',destination:'13.5%',actions:'10%'};
 
 // One page and action contract for both audiences. Controllers supply only the
 // authorized projection and callbacks; customer access never fetches owner data.
@@ -41,13 +42,14 @@ function ShippingList({languageCode,rows,total,offset,onOffset,sort,sortDirectio
    <TextField select size="small" label={t.status} value={status} onChange={event=>onQuery('status',event.target.value)}>{['',...statuses].map(key=><MenuItem key={key} value={key}>{key?t[key]:w.all}</MenuItem>)}</TextField>
   </>} search={<SearchInput placeholder={t.search} inputProps={{'aria-label':t.search}} value={search} onChange={event=>onQuery('search',event.target.value)}/>}/>
   <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}><TableContainer>
-   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:960}}>
-    <TableHead><TableRow>{columns.map(key=><TableActionsHeader key={key} languageCode={languageCode} when={key==='actions'} sx={{width:widths[key]}} sortDirection={key==='mode'&&sort==='mode'?sortDirection:false}>
-     {key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<Stack alignItems="flex-start"><TableSortLabel active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel><Typography variant="caption">{(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}</Typography></Stack>:t[key]}
+   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:1040}}>
+    <TableHead><TableRow>{columns.map(key=><TableActionsHeader key={key} languageCode={languageCode} when={key==='actions'} sx={{width:key==='direction'?'44px':`calc((100% - 44px) * ${parseFloat(widths[key])/96})`,...(key==='direction'?{px:1,textAlign:'center'}:{})}} sortDirection={key==='mode'&&sort==='mode'?sortDirection:false}>
+     {key==='direction'?<Tooltip title={(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}><ImportExportIcon fontSize="small" titleAccess={(shippingTradeDirectionText[languageCode]||shippingTradeDirectionText.en).title}/></Tooltip>:key==='cargoSummary'?(shippingListCargoText[languageCode]||shippingListCargoText.en).cargo:key==='counterparty'?t[customerView?'forwarder':'customer']:key==='mode'?<TableSortLabel sx={{whiteSpace:'normal','& .MuiTableSortLabel-icon':{mx:0}}} active={sort==='mode'} direction={sort==='mode'?sortDirection:'asc'} onClick={onSortMode}>{t.mode}</TableSortLabel>:t[key]}
     </TableActionsHeader>)}</TableRow></TableHead>
     <RecordInteractionScope>{rows.map(row=><RecordRow key={row.id} recordKey={row.id} hover openPresentation={hasDetails?'page':'modal'} openLabel={hasDetails?op.viewWaybill:op.viewSr} data-shipping-row={row.id} data-cancelled={row.status==='CANCELLED'||row.receiptStatus==='CANCELLED'} disabled={loading||busy} onOpen={()=>onOpen(row.id)}>
+     <TableCell align="center" sx={{px:1}}><ShippingTradeDirection job={row} companyCountry={companyCountry} languageCode={languageCode} iconOnly/></TableCell>
      <TableCell><Stack spacing={.5} alignItems="flex-start"><StatusLabel label={t[shippingState(row)]} tone={shippingStatusTone(shippingState(row))}/>{row.scopeChanged&&<Typography variant="caption" color="primary.main">{op.scopeUpdated}</Typography>}</Stack></TableCell>
-     <TableCell sx={{whiteSpace:'nowrap'}}>{shippingRequestDate(row)}</TableCell><TableCell><RecordText>{row.number}</RecordText></TableCell><TableCell sx={{whiteSpace:'nowrap'}}><Stack alignItems="flex-start"><span>{shippingModeLabel(row,languageCode)}</span><ShippingTradeDirection job={row} companyCountry={companyCountry} languageCode={languageCode} caption/></Stack></TableCell>
+     <TableCell sx={{whiteSpace:'nowrap'}}>{shippingRequestDate(row)}</TableCell><TableCell><RecordText title={row.number}>{String(row.number||'').match(/\d+$/)?.[0]||row.number}</RecordText></TableCell><TableCell sx={{whiteSpace:'nowrap'}}>{shippingModeLabel(row,languageCode)}</TableCell>
      <TableCell><span data-truncate-text title={shippingListCargo(row,languageCode)}>{shippingListCargo(row,languageCode)}</span></TableCell>
      <TableCell><span data-truncate-text title={customerView?row.company:name(row.data?.customer)}>{customerView?row.company:name(row.data?.customer)}</span>{row.data?.generalCustomer&&<Typography variant="caption" component="span" data-truncate-text title={[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}>{[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}</Typography>}</TableCell>
      {['origin','destination'].map(key=><TableCell key={key}><span data-truncate-text title={row.data?.[key]||''}>{shippingEndpointLabel(row,key)}</span></TableCell>)}
