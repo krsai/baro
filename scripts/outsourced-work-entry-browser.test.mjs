@@ -10,6 +10,7 @@ import React from 'react';import{createRoot}from'react-dom/client';import{Memory
 const factory={id:1,name:'HANOI',wagePerSecond:0};
 const plan={id:10,dbId:10,styleId:1,styleRefId:1,styleCode:'STYLE-A',styleName:'STYLE-A',factoryId:1,assignmentQuantity:100,assignmentCtSnapshot:{quantity:100,pieceCtTotalSeconds:10,assignmentCtTotalSeconds:1000,processes:[{styleProcessId:20,processCode:'SEW',name:'Partial sewing',pieceCtSeconds:10}]}};
 const log={id:50,recordKind:'OUTSOURCING',factoryId:1,factoryName:'HANOI',workDate:'2026-12-21',coverageStartDate:'2026-12-21',coverageEndDate:'2026-12-21',records:[{id:60,isOutsourced:true,outsourcingPartnerId:7,outsourceVendorName:'Vendor A',outsourceUnitPrice:2500,styleId:1,styleCode:'STYLE-A',styleProcessId:20,processCode:'SEW',processName:'Partial sewing',quantity:12,assignmentPlanId:10}]};
+if(new URLSearchParams(location.search).has('fractional'))log.records[0].outsourceUnitPrice=2500.1;
 const context={factory,workers:[{id:'partner:7',partnerId:7,name:'Vendor A',vendorName:'Vendor A',isOutsourced:true}],assignments:[plan,{...plan,id:11,dbId:11,factoryId:2,styleId:2,styleCode:'OTHER-FACTORY',styleName:'OTHER-FACTORY'}],styleOverview:[{workOrderId:2,styleId:2,styleCode:'UNASSIGNED',styleName:'UNASSIGNED',isAssigned:false,assignmentIds:[],orderedQuantity:100}]};window.fixtureContext=context;
 createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Work,{recordKind:'OUTSOURCING',initialLog:new URLSearchParams(location.search).has('new')?null:log,initialContext:context,onSave:async payload=>{window.savedPayload=payload;return{id:50};}}))));
 </script>`);
@@ -53,6 +54,15 @@ try {
     await page.getByRole('button',{name:'Save',exact:true}).click();
     await page.waitForFunction(()=>window.notices.some(text=>text.includes('Enter an outsourcing unit price of 0 or more.')));
     assert.equal(await page.evaluate(()=>window.savedPayload===undefined),true,'a blank vendor price must not be silently saved as zero');
+    await page.goto(`http://127.0.0.1:${port}/outsourced-work-entry-test.html?fractional=1`);
+    const fractionalSave=page.getByRole('button',{name:'Save',exact:true});
+    await page.waitForFunction(()=>document.body.innerText.includes('30,001'));
+    assert.equal(await fractionalSave.isDisabled(),true,'loaded record starts unchanged');
+    if(width===1440)await page.locator('tbody tr').first().locator('[data-work-edit-activator="true"]').first().click();
+    await page.getByLabel('Outsource Unit Price',{exact:true}).fill('2500.2');await page.getByTestId('work-note').click();
+    assert.equal(await fractionalSave.isDisabled(),false,'fractional price changes must mark the record dirty');
+    await fractionalSave.click();await page.waitForFunction(()=>Boolean(window.savedPayload));
+    assert.equal(await page.evaluate(()=>window.savedPayload.records[0].outsourceUnitPrice),2500.2);
     if(width===390){
       await page.goto(`http://127.0.0.1:${port}/outsourced-work-entry-test.html?new=1`);
       const vendor=page.getByRole('textbox',{name:'Outsourcing Partner',exact:true});await vendor.fill('Vendor A');await vendor.press('Enter');

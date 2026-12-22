@@ -267,7 +267,7 @@ const buildComparableWorkRecord = (record = {}) => {
     processKey: processId ? `style-process:${processId}` : '',
     quantity: Math.max(0, Math.round(Number(record?.quantity) || 0)),
     isOutsourced,
-    outsourceUnitPrice: isOutsourced ? Math.max(0, Math.round(Number(record?.outsourceUnitPrice) || 0)) : null,
+    outsourceUnitPrice: isOutsourced && String(record?.outsourceUnitPrice ?? '').trim() !== '' ? Number(record.outsourceUnitPrice) : null,
   };
 };
 const buildComparableWorkRecords = (records = []) =>

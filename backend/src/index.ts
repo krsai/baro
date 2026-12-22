@@ -1,5 +1,6 @@
 import {loadReferenceExchangeRates} from './services/referenceExchangeRates';
 import {assertOutsourcedAssignmentScope,assertOutsourcedAssignmentChanges} from './work-records/outsourcedAssignment';
+import {saveOutsourcedRecordEdits} from './work-records/outsourcedRecordEditing';
 import {orderShipmentBasis,invoiceSourceWithShipments} from './services/orderShipmentSettlement';
 import { scheduledPayrollRelocks } from './services/payrollPaymentLock';
 import {saveWorkRecordEdits} from './services/workRecordEditing';
@@ -4703,6 +4704,7 @@ const normalizeOutsourcedRecordPayloadList = (records: any) => {
 
     rows.push({
       outsourcingPartnerId,
+      sourceRecordId: toPositiveIntOrNull(record?.sourceRecordId),
       outsourceVendorName: resolveOptionalString(record?.outsourceVendorName, null),
       outsourceUnitPrice,
       factoryId: toPositiveIntOrNull(record.factoryId),
@@ -17939,6 +17941,8 @@ const handleUpdateOutsourcedWorkLog = async ({
       const currentRecords = await tx.outsourcedWorkRecord.findMany({ where: { orgId: organization.id, workLogId: existing.id } });
       await assertOutsourcedAssignmentScope({ ...assignmentScope, db: tx, existingRecords: currentRecords, lock: true });
       workLogData.note = await reviewWorkLogQuantityBeforeSave({ db: tx, orgId: organization.id, records, note: workLogData.note, excludedWorkLogId: existing.id }, req);
+      await saveOutsourcedRecordEdits({ db: tx, orgId: organization.id, workLogId: existing.id, nextLog: workLogData,
+        rows: records.map((record: any) => ({ ...buildCanonicalOutsourcedRecordWriteData({ orgId: organization.id, workLogId: existing.id, record }), sourceRecordId: record.sourceRecordId })) });
       const next = await tx.workLog.update({
         where: { id: existing.id },
         data: {
@@ -17948,20 +17952,6 @@ const handleUpdateOutsourcedWorkLog = async ({
         },
         select: { id: true },
       });
-      await tx.outsourcedWorkRecord.deleteMany({
-        where: { orgId: organization.id, workLogId: existing.id },
-      });
-      if (records.length > 0) {
-        await tx.outsourcedWorkRecord.createMany({
-          data: records.map((record: any) =>
-            buildCanonicalOutsourcedRecordWriteData({
-              orgId: organization.id,
-              workLogId: existing.id,
-              record,
-            })
-          ),
-        });
-      }
       return next;
     }, { timeout: 30000 });
   let updated: any;

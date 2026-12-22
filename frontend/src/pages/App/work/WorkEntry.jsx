@@ -1,6 +1,6 @@
 import WorkRecordKindSelect from './WorkRecordKindSelect';
 import {explainUserNotice} from '../../../utils/userNotice';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CircularProgress, Paper, Stack, Typography } from '@mui/material';
 import { useLocation, useParams } from 'react-router-dom';
 import AppPageContainer from '../../../components/AppPageContainer';
@@ -82,7 +82,7 @@ const buildWorkDetailTabLabel = (workDateKey, languageCode, isOutsourcing) => {
   return workDateKey ? `${title}: ${workDateKey}` : title;
 };
 
-const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
+const WorkEntryForm = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
   const { workLogId } = useParams();
   const location = useLocation();
@@ -100,6 +100,11 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
   const [saving, setSaving] = useState(false);
   const [existingLog, setExistingLog] = useState(null);
   const [existingContext, setExistingContext] = useState(null);
+  const activeEntry = useRef(true);
+  useEffect(() => {
+    activeEntry.current = true;
+    return () => { activeEntry.current = false; };
+  }, []);
   recordKind = existingLog?.recordKind || (requestedKind === 'OUTSOURCING' ? 'OUTSOURCING' : recordKind);
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
 
@@ -167,6 +172,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
       try {
         if (isEditMode && routeWorkLogId) {
           const updated = await updateWorkLog(routeWorkLogId, payload, { orgId: activeOrgId });
+          if (!activeEntry.current) return;
           if (!updated) {
             showNotification(resolveText(TEXT.saveError, languageCode, '기록 저장에 실패했습니다.'), 'error');
             return;
@@ -180,6 +186,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
         }
 
         const created = await appendWorkLog(payload, { orgId: activeOrgId });
+        if (!activeEntry.current) return;
         if (!created?.id) {
           showNotification(resolveText(TEXT.saveError, languageCode, '기록 저장에 실패했습니다.'), 'error');
           return;
@@ -194,6 +201,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
           skipUnsavedChangesCheck: true,
         });
       } catch (error) {
+        if (!activeEntry.current) return;
         if (error?.details?.quantityReviewItems) return error.details;
         if (!isWorkLogPayrollLocked(error)) console.error('[WorkEntry.handleSave] error', {
           mode: isEditMode ? 'update' : 'create',
@@ -208,7 +216,7 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
           'error'
         );
       } finally {
-        setSaving(false);
+        if (activeEntry.current) setSaving(false);
       }
     },
     [activeOrgId, basePath, isEditMode, isOutsourcingMode, languageCode, navigateToPath, routeWorkLogId, showNotification]
@@ -252,6 +260,12 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
       requestedPartnerId={isOutsourcingMode && !isEditMode ? Number(new URLSearchParams(location.search).get('partnerOrgId')) || null : null}
     />
   );
+};
+
+const WorkEntry = (props) => {
+  const { activeOrgId } = useAuth();
+  const { workLogId } = useParams();
+  return <WorkEntryForm key={`${activeOrgId}:${workLogId || 'new'}`} {...props} />;
 };
 
 export default WorkEntry;
