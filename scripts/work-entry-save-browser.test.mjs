@@ -19,7 +19,7 @@ try{
   const stub=(pattern,body)=>page.route(pattern,route=>route.fulfill({contentType:'application/javascript',body}));
   await stub('**/src/context/AuthContext.jsx*','export const useAuth=()=>({activeOrgId:1});');
   await stub('**/src/context/LanguageContext.jsx*','import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:"en"});');
-  await stub('**/src/pages/App/work/workLogStorage.js*',`export const appendWorkLog=async payload=>{window.saveCalls=(window.saveCalls||0)+1;return new Promise((resolve,reject)=>{window.finishSave=result=>result==='FAIL'?reject(Error('Save failed')):result==='REVIEW'?reject(Object.assign(Error('Review needed'),{details:{quantityReviewItems:[{key:'review'}]}})):resolve(result);});};export const findWorkLogById=async()=>null;export const updateWorkLog=async()=>null;`);
+  await stub('**/src/pages/App/work/workLogStorage.js*',`export const appendWorkLog=async payload=>{window.saveCalls=(window.saveCalls||0)+1;return new Promise((resolve,reject)=>{window.finishSave=result=>result==='FAIL'?reject(Error('Save failed')):result==='PAYROLL'?reject(Object.assign(Error('payroll locked'),{status:409,details:{code:'PAYROLL_LOCKED'}})):result==='REVIEW'?reject(Object.assign(Error('Review needed'),{details:{quantityReviewItems:[{key:'review'}]}})):resolve(result);});};export const findWorkLogById=async()=>null;export const updateWorkLog=async()=>null;`);
   await stub('**/src/pages/App/work/WorkDetail.jsx*',`import React from '/node_modules/.vite/deps/react.js';import useUnsaved from '/src/hooks/useUnsavedChanges.js';import {useAppActions} from '/src/context/AppContext.jsx';export default function Detail({onSave,saving,recordKind}){const[draft,setDraft]=React.useState('');useUnsaved(Boolean(draft));const a=useAppActions();return React.createElement('div',{},React.createElement('span',{'data-testid':'kind'},recordKind),React.createElement('input',{'aria-label':'Draft',value:draft,onChange:e=>setDraft(e.target.value)}),React.createElement('button',{disabled:saving,onClick:()=>onSave({workDate:'2026-11-03',note:draft})},'Save'),React.createElement('button',{onClick:()=>a.navigateToPath('/work-history')},'Leave'));}`);
   await page.goto(`http://127.0.0.1:${port}/work-entry-save-test.html?kind=${kind}`);
   const draft=page.getByRole('textbox',{name:'Draft'}),save=page.getByRole('button',{name:'Save',exact:true});await draft.fill('Keep these work rows');
@@ -27,14 +27,15 @@ try{
   assert.equal(await page.getByRole('combobox',{name:'Work record type'}).count(),0);
 
   await page.getByRole('button',{name:'Leave'}).click();await page.getByRole('dialog',{name:'Unsaved changes',exact:true}).getByRole('button',{name:'Continue editing',exact:true}).click();prompts++;assert.equal(prompts,1);assert.deepEqual(await page.evaluate(()=>window.moves),[]);
-  for(const response of ['FAIL',{},'REVIEW']){
+  for(const response of ['FAIL',{},'REVIEW','PAYROLL']){
    await save.click();await page.waitForFunction(()=>typeof window.finishSave==='function');assert.deepEqual(await page.evaluate(()=>window.moves),[]);
    await page.evaluate(response=>{window.finishSave(response);delete window.finishSave;},response);await save.waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('button').disabled);
    assert.equal(await draft.inputValue(),'Keep these work rows');assert.deepEqual(await page.evaluate(()=>window.moves),[]);assert.equal(prompts,1);
+   if(response==='PAYROLL')await page.getByText(/administrator.*unlock payroll/i).waitFor();
   }
   await page.getByRole('button',{name:'Leave'}).click();await page.getByRole('dialog',{name:'Unsaved changes',exact:true}).getByRole('button',{name:'Continue editing',exact:true}).click();prompts++;assert.equal(prompts,2,'failed/unconfirmed saves retain the dirty guard');
   await save.click();await page.waitForFunction(()=>typeof window.finishSave==='function');await page.evaluate(()=>window.finishSave({id:'saved-123'}));
-  await page.waitForFunction(()=>window.moves.length===1);assert.deepEqual(await page.evaluate(()=>window.moves),['/work-history/saved-123']);assert.equal(prompts,2,'confirmed save must not prompt to discard');assert.equal(await page.evaluate(()=>window.saveCalls),4);assert.deepEqual(errors,[]);assert.equal(nativePrompts,0);await page.close();
+  await page.waitForFunction(()=>window.moves.length===1);assert.deepEqual(await page.evaluate(()=>window.moves),['/work-history/saved-123']);assert.equal(prompts,2,'confirmed save must not prompt to discard');assert.equal(await page.evaluate(()=>window.saveCalls),5);assert.deepEqual(errors,[]);assert.equal(nativePrompts,0);await page.close();
  }
  console.log('Work entry saves passed: employee/outsourcing, confirmed navigation without discard prompt, pending/failed/missing-ID draft protection and retry.');
 }finally{await browser?.close();server.kill();for(const file of [html,jsx])if(existsSync(file))unlinkSync(file);}
