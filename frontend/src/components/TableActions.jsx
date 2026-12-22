@@ -5,7 +5,7 @@ import {getRowActionsLabel,recordDetailsText} from '../constants/rowActions';
 import {RecordActionContext,RecordOpenButton} from './RecordInteraction';
 
 const destructive=node=>React.isValidElement(node)&&(
- node.props['data-row-action']==='delete'||node.props['data-table-action']==='delete'||/Delete|Deletion/.test(node.type?.displayName||node.type?.name||'')||
+ node.props['data-row-action']==='delete'||node.props['data-table-action']==='delete'||node.type?.rowAction==='delete'||
  React.Children.toArray(node.props.children).some(destructive)
 );
 // DOM and keyboard order follow the visual order. Keep each action's original

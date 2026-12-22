@@ -16,6 +16,7 @@ export function ExpenseDeletionButton({document,orgId,languageCode}){
  const t=expenseDeletionText[languageCode]||expenseDeletionText.en,approval=changeApprovalText[languageCode]||changeApprovalText.en,changeRef=useRef(null);
  return <span onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>{<DeleteActionButton disabled={!document?.canRequestDeletion||document?.changePending||document?.deletionPending} title={document?.deletionPending?t.pending:document?.bankReconciled?t.linked:document?.changePending?approval.pending:t.request} aria-label={t.request} onClick={()=>changeRef.current.prepare({menu:'EXPENSE',operation:'DELETE',sourceKind:'request',sourceId:String(document.id),version:document.version,payload:{}})}/>}<ChangeApprovalDialog ref={changeRef} orgId={orgId} languageCode={languageCode}/></span>;
 }
+ExpenseDeletionButton.rowAction='delete';
 export function ExpenseDeletionInbox({orgId,languageCode,onNavigate}){
  const t=expenseDeletionText[languageCode]||expenseDeletionText.en;
  const [result,setResult]=useState(null),[reload,setReload]=useState(0),[selected,setSelected]=useState(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(false),lock=useRef(false),scope=useRef(orgId);

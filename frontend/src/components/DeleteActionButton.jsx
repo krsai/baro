@@ -35,4 +35,6 @@ const DeleteActionButton = ({
   );
 };
 
+// Explicit metadata survives production minification; function names do not.
+DeleteActionButton.rowAction='delete';
 export default DeleteActionButton;
