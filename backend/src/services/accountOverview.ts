@@ -1,3 +1,4 @@
+import {withOpeningCorrections} from './openingBalanceCorrection';
 import {invoiceCurrencyTotals} from './invoiceCurrencies';
 import {toDateKeyInTimeZone} from '../utils/atTrainingMonthKey';
 import {attachLedgerReportItems,ledgerReportItems} from './ledgerReportItems';
@@ -103,10 +104,11 @@ async function loadOutstanding(tx:any,orgId:number,asOf:string):Promise<any>{
   tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,entry:{voidedAt:null,transactionDate:{lte:asOf}}},select:{invoiceId:true,expenseItemId:true,paymentScheduleId:true,amount:true,entry:{select:{direction:true,account:{select:{currencyCode:true}}}}}}),
   tx.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,balanceDate:{lte:asOf}},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1},party:{select:{name:true}},employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}}),
  ]);
+ const correctedOpenings=await withOpeningCorrections(tx,orgId,openings,asOf);
  const approved=(await attachExpenseApprovalStates(tx,orgId,requests)).filter((row:any)=>row.approval.approved);
  const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lte:asOf.slice(0,7)}}},include:{document:true,employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}});
  const schedules=await tx.expensePaymentSchedule.findMany({where:{orgId,active:true,requestId:{in:approved.map((row:any)=>row.id)}}});
- return {...outstandingReport(invoices,approved,allocations,openings,payroll),cashPlan:cashPlanRows(invoices,approved,allocations,openings,payroll,schedules)};
+ return {...outstandingReport(invoices,approved,allocations,correctedOpenings,payroll),cashPlan:cashPlanRows(invoices,approved,allocations,correctedOpenings,payroll,schedules)};
 }
 export function outstandingReport(invoices:any[],requests:any[],allocations:any[],openings:any[]=[],payroll:any[]=[]){
  const receivable=new Map<string,any>(),payable=new Map<string,any>();

@@ -33,6 +33,7 @@ versions.push('20261203010000_shipping_party_references');
 versions.push('20261203020000_shipping_contact_snapshots');
 versions.push('20261202030000_inventory_variant_audit_ownership');
 versions.push('20261202040000_opening_cash_schedule');
+versions.push('20261222010000_opening_balance_corrections');
 versions.push('20261202050000_invoice_cash_schedule');
 versions.push('20261202060000_order_billing_completion');
 versions.push('20261202070000_shipping_party_acronyms');

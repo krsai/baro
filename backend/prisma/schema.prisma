@@ -940,6 +940,21 @@ model AccountingOpeningItem {
   @@index([expenseItemId])
 }
 
+model AccountingOpeningCorrection {
+  id String @id @default(uuid())
+  orgId Int
+  openingItemId String
+  revision Int
+  clientKey String
+  amount Decimal @db.Decimal(24,4)
+  reason String
+  effectiveDate String
+  actorId Int
+  createdAt DateTime @default(now())
+  @@unique([orgId,clientKey],map:"AccountingOpeningCorrection_request_key")
+  @@unique([openingItemId,orgId,revision],map:"AccountingOpeningCorrection_revision_key")
+}
+
 model AccountingOpeningAllocation {
   id String @id @default(uuid())
   orgId Int

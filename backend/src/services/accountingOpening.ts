@@ -1,3 +1,4 @@
+import {withOpeningCorrections} from './openingBalanceCorrection';
 import {requiredCashScheduleDate} from './cashSchedule';
 import {payrollMonthEnd,payrollPayableRemaining} from './payrollPayables';
 import {companyNameCodeSearch} from './companySearch';
@@ -126,7 +127,8 @@ export async function readAccountingOpening(db:any,orgId:number,actorId:number,q
   for(const request of approved)for(const item of request.items){const remaining=ledgerScale4(item.amount)-(totals.get('AP:'+item.id)||0n);if(remaining>0n)documents.push({side:'AP',id:item.id,sourceVersion:request.version,reference:(request.managementNumber||String(request.id))+' #'+item.expenseRequestLine,billNumber:request.managementNumber||String(request.id),description:item.description,counterparty:item.payeeEmployeeId?{kind:'EMPLOYEE',id:item.payeeEmployeeId}:{kind:'PARTNER',id:item.partnerOrgId},accountingCodeId:item.transactionCodeId,party:request.payeeEmployee?.name||request.partner?.name||'',currencyCode:item.currency,remaining:ledgerMoney(remaining,item.currency)});}
   const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lt:balanceDate.slice(0,7)}}},include:{document:true,employee:{select:{name:true}}},orderBy:{document:{month:'desc'}}});
   for(const item of payroll){if(search&&!((item.document.managementNumber+' '+item.document.month+' '+item.employee.name).toLowerCase().includes(search.toLowerCase())))continue;const remaining=await payrollPayableRemaining(tx,orgId,item);if(remaining>0n)documents.push({side:'AP',sourceType:'PAYROLL',id:item.id,sourceVersion:item.snapshotRevision,reference:item.document.managementNumber+' / '+item.document.month,counterparty:{kind:'EMPLOYEE',id:item.employeeId},accountingCodeId:item.document.accountingCodeId,party:item.employee.name,currencyCode:item.currencyCode,remaining:ledgerMoney(remaining,item.currencyCode)});}
-  return {documents:documents.slice(0,200),hasMore:documents.length>200||invoices.length>200||requests.length>200,parties:parties.filter((p:any)=>p.kind!=='ACCOUNT'),history:history.filter((r:any)=>!history.some((other:any)=>other.replacesItemId===r.id)).map((r:any)=>({...r,amount:String(r.amount),matched:ledgerMoney(r.allocations.filter((a:any)=>!a.entry.voidedAt).reduce((s:bigint,a:any)=>s+ledgerScale4(a.amount),0n),r.currencyCode),remaining:ledgerMoney(ledgerScale4(r.amount)-r.allocations.filter((a:any)=>!a.entry.voidedAt).reduce((s:bigint,a:any)=>s+ledgerScale4(a.amount),0n),r.currencyCode),allocations:undefined}))};
+  const correctedHistory=await withOpeningCorrections(tx,orgId,history);
+  return {documents:documents.slice(0,200),hasMore:documents.length>200||invoices.length>200||requests.length>200,parties:parties.filter((p:any)=>p.kind!=='ACCOUNT'),history:correctedHistory.filter((r:any)=>!history.some((other:any)=>other.replacesItemId===r.id)).map((r:any)=>({...r,amount:String(r.amount),matched:ledgerMoney(r.allocations.filter((a:any)=>!a.entry.voidedAt).reduce((s:bigint,a:any)=>s+ledgerScale4(a.amount),0n),r.currencyCode),remaining:ledgerMoney(ledgerScale4(r.amount)-r.allocations.filter((a:any)=>!a.entry.voidedAt).reduce((s:bigint,a:any)=>s+ledgerScale4(a.amount),0n),r.currencyCode),allocations:undefined}))};
  });
 }
 export async function openingCashEvidence(tx:any,orgId:number,account:any,body:any){
@@ -135,7 +137,8 @@ export async function openingCashEvidence(tx:any,orgId:number,account:any,body:a
  const item=await tx.accountingOpeningItem.findFirst({where:{id:body.openingItemId,orgId,kind:'OPENING',voidedAt:null}});
  if(!item||item.currencyCode!==account.currencyCode||item.balanceDate>body.transactionDate||body.direction!==(item.side==='AR'?'IN':'OUT')||body.accountingCodeId!==item.accountingCodeId)fail('OPENING_SOURCE_CHANGED',409);
  const used=await tx.accountingOpeningAllocation.findMany({where:{orgId,openingItemId:item.id,entry:{voidedAt:null}}});
- if(openingSum(used)+ledgerScale4(body.amount)>ledgerScale4(item.amount))fail('LEDGER_EXCEEDS_DOCUMENT');
+ const [corrected]=await withOpeningCorrections(tx,orgId,[item]);
+ if(openingSum(used)+ledgerScale4(body.amount)>ledgerScale4(corrected.amount))fail('LEDGER_EXCEEDS_DOCUMENT');
  const expected=item.partyOrgId?{kind:'PARTNER',id:item.partyOrgId}:{kind:'EMPLOYEE',id:item.employeeId};
  if(!body.counterparty||body.counterparty.kind!==expected.kind||body.counterparty.id!==expected.id)fail('LEDGER_COUNTERPARTY_MISMATCH');
  return item;
