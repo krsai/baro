@@ -1007,12 +1007,15 @@ const WorkDetail = ({
   saving = false,
   onSave,
   recordKind = 'EMPLOYEE',
+  recordKindControl = null,
 }) => {
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
   const isLegacyPeriod = !isOutsourcingMode && Boolean(initialLog?.id) && toText(initialLog?.coverageStartDate || initialLog?.workDate) !== toText(initialLog?.coverageEndDate || initialLog?.workDate);
   const { activeOrgId, activeFactoryId, activeOrgRole, accessProfile } = useAuth();
   const { languageCode } = useLanguage();
-  const LABELS = WORK_DETAIL_LABELS[languageCode] || WORK_DETAIL_LABELS.en;
+  const baseLabels = WORK_DETAIL_LABELS[languageCode] || WORK_DETAIL_LABELS.en;
+  const LABELS = isOutsourcingMode ? { ...baseLabels, ctSeconds: baseLabels.outsourceUnitPriceLabel,
+    quantityCtTotal: languageCode === 'ko' ? '외주 금액 (VND)' : languageCode === 'vi' ? 'Thành tiền (VND)' : 'Outsourcing amount (VND)' } : baseLabels;
   const messages = WORK_DETAIL_MESSAGES[languageCode] || WORK_DETAIL_MESSAGES.en;
   // Outsourcing rows pick a vendor (Organization, PROCESS_OUTSOURCING), not an
   // employee - the "worker" column header/label must say so instead of
@@ -1670,7 +1673,7 @@ const WorkDetail = ({
         ),
         processCode: toText(row?.process?.code || row?.process?.processCode || process?.code || process?.processCode),
         processName: toText(row?.process?.name || row?.process?.processName || process?.name || process?.processName),
-        ctSeconds: Math.max(0, Math.round(Number(process?.ctSeconds) || 0)),
+        ctSeconds: row?.worker?.isOutsourced ? 0 : Math.max(0, Math.round(Number(process?.ctSeconds) || 0)),
         quantity: Math.max(0, Math.round(Number(row?.quantity) || 0)),
         assignmentPlanId: toPositiveIdOrNull(
           row?.assignment?.dbId ?? assignment?.dbId
@@ -2865,6 +2868,7 @@ const WorkDetail = ({
   const detailHeader = (
     <PageSectionHeader title={LABELS.title} context={workDateRangeLabel} titleComponent="h1" actions={
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        {recordKindControl}
 
         <SaveButton
           onClick={handleSave}
@@ -2981,7 +2985,9 @@ const WorkDetail = ({
                   color="primary"
                   variant="outlined"
                   size="small"
-                  label={`${LABELS.totalQuantityCt} ${formatCount(summary.workLogCtTotalSeconds)} sec`}
+                  label={isOutsourcingMode
+                    ? `${LABELS.quantityCtTotal} ${formatCount(summary.records.reduce((sum, row) => sum + Number(row.outsourceUnitPrice || 0) * Number(row.quantity || 0), 0))}`
+                    : `${LABELS.totalQuantityCt} ${formatCount(summary.workLogCtTotalSeconds)} sec`}
                 />
               </Stack>
               <DragDropContext onDragEnd={handleRowDragEnd}>

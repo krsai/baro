@@ -1,3 +1,4 @@
+import WorkRecordKindSelect from './WorkRecordKindSelect';
 import {explainUserNotice} from '../../../utils/userNotice';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CircularProgress, Paper, Stack, Typography } from '@mui/material';
@@ -82,10 +83,12 @@ const buildWorkDetailTabLabel = (workDateKey, languageCode, isOutsourcing) => {
 };
 
 const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
-  const isOutsourcingMode = recordKind === 'OUTSOURCING';
-  const basePath = isOutsourcingMode ? '/outsourcing-record' : '/work-history';
+
   const { workLogId } = useParams();
   const location = useLocation();
+  const requestedKind = new URLSearchParams(location.search).get('recordKind');
+
+  const basePath = '/work-history';
   const { navigateToPath, showNotification } = useAppActions();
   const { activeOrgId } = useAuth();
   const { languageCode } = useLanguage();
@@ -97,17 +100,19 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
   const [saving, setSaving] = useState(false);
   const [existingLog, setExistingLog] = useState(null);
   const [existingContext, setExistingContext] = useState(null);
+  recordKind = existingLog?.recordKind || (requestedKind === 'OUTSOURCING' ? 'OUTSOURCING' : recordKind);
+  const isOutsourcingMode = recordKind === 'OUTSOURCING';
 
   const closeEntry = useCallback(() => {
     const closeTabId = isEditMode && routeWorkLogId
       ? `${basePath}/${routeWorkLogId}`
       : `${basePath}/new`;
 
-    navigateToPath(basePath, {
+    navigateToPath(`${basePath}?recordKind=${recordKind}`, {
       label: buildWorkListTabLabel(languageCode, isOutsourcingMode),
       closeTabId,
     });
-  }, [basePath, isEditMode, isOutsourcingMode, languageCode, navigateToPath, routeWorkLogId]);
+  }, [basePath, recordKind, isEditMode, isOutsourcingMode, languageCode, navigateToPath, routeWorkLogId]);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -235,6 +240,9 @@ const WorkEntry = ({ recordKind = 'EMPLOYEE' } = {}) => {
 
   return (
     <WorkDetail
+      key={`${activeOrgId}:${routeWorkLogId}:${recordKind}`}
+      recordKindControl={<WorkRecordKindSelect value={recordKind} disabled={saving || isEditMode}
+        onChange={kind => navigateToPath(`${basePath}/new?recordKind=${kind}`)} />}
       initialLog={existingLog}
       initialContext={existingContext}
       loading={loading}

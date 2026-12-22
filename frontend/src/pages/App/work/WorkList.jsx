@@ -1,3 +1,4 @@
+import WorkRecordKindSelect from './WorkRecordKindSelect';
 import ResultViewport from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
@@ -458,7 +459,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
     });
   }, [logs, searchTerm]);
 
-  const basePath = recordKind === 'OUTSOURCING' ? '/outsourcing-record' : '/work-history';
+  const basePath = '/work-history';
 
   const handleExport = async () => {
     if (exporting || !activeOrgId) return;
@@ -478,22 +479,22 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
   };
 
   const handleAdd = useCallback(() => {
-    navigateToPath(`${basePath}/new`, {
+    navigateToPath(`${basePath}/new?recordKind=${recordKind}`, {
       label: buildWorkCreateTabLabel(languageCode),
     });
-  }, [basePath, languageCode, navigateToPath]);
+  }, [basePath, recordKind, languageCode, navigateToPath]);
 
   const handleOpen = useCallback(
     (log) => {
       if (!log?.id) return;
-      navigateToPath(`${basePath}/${log.id}`, {
+      navigateToPath(`${basePath}/${log.id}?recordKind=${recordKind}`, {
         label: buildWorkDetailTabLabel(
           buildWorkDateKey(log.workDate || log.updatedAt || log.createdAt),
           languageCode
         ),
       });
     },
-    [basePath, languageCode, navigateToPath]
+    [basePath, recordKind, languageCode, navigateToPath]
   );
 
   const handleDelete = useCallback(
@@ -643,6 +644,8 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
             )}
             actions={(
               <Stack direction="row" spacing={1}>
+                <WorkRecordKindSelect value={recordKind} disabled={importing || Boolean(quantityReviewDraft)}
+                  onChange={kind => navigateToPath(`/work-history?recordKind=${kind}`)} />
                 <Button
                   variant="outlined"
                   startIcon={<DownloadIcon />}
@@ -655,7 +658,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                   variant="outlined"
                   startIcon={<UploadFileIcon />}
                   onClick={handleImportClick}
-                  disabled={importing || Boolean(quantityReviewDraft)}
+                  disabled={isOutsourcingMode || importing || Boolean(quantityReviewDraft)}
                 >
                   {resolveText(TEXT.import, languageCode, 'Import File')}
                 </Button>
