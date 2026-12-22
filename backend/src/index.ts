@@ -318,6 +318,7 @@ import {
 import {
   validateWorkLogSingleMonthRange,
   validateEmployeeWorkLogDailyCoverage,
+  assertEmployeeWorkLogCoverageAvailable,
   WORK_LOG_DAILY_ONLY_ERROR,
   WORK_LOG_CROSS_MONTH_ERROR,
 } from "./work-records/workLogCoverage";
@@ -17577,6 +17578,7 @@ app.post("/work-logs/import", async (req, res) => {
             updatedBy,
             records: Prisma.DbNull,
           } as unknown as Prisma.WorkLogUncheckedCreateInput;
+          await assertEmployeeWorkLogCoverageAvailable(tx, organization.id, group.normalized);
           const next = await tx.workLog.create({
             data: createData,
             select: { id: true },
@@ -18002,7 +18004,7 @@ app.post("/work-logs", async (req, res) => {
   if (normalized.recordKind === "OUTSOURCING") {
     return handleCreateOutsourcedWorkLog({ req, res, organization, normalized, trace });
   }
-  const dailyCoverageError = validateEmployeeWorkLogDailyCoverage({ ...normalized, coverageStartDate: normalizeDateKey(req.body?.coverageStartDate) || normalized.coverageStartDate });
+  const dailyCoverageError = validateEmployeeWorkLogDailyCoverage({ ...normalized, allowPeriod: req.body?.entryMode === 'period_summary', coverageStartDate: normalizeDateKey(req.body?.coverageStartDate) || normalized.coverageStartDate });
   if (dailyCoverageError) return res.status(400).json({ ok: false, error: dailyCoverageError });
   const crossMonthRangeError = validateWorkLogSingleMonthRange({
     coverageStartDate: normalized.coverageStartDate,
@@ -18209,6 +18211,7 @@ app.post("/work-logs", async (req, res) => {
   const createWorkLogTransaction = async (includeCoverage: boolean) =>
     prisma.$transaction(async (tx) => {
       workLogData.note = await reviewWorkLogQuantityBeforeSave({ db: tx, orgId: organization.id, records, note: workLogData.note }, req);
+      await assertEmployeeWorkLogCoverageAvailable(tx, organization.id, normalized);
       const next = await tx.workLog.create({
         data: {
           orgId: organization.id,
@@ -18305,6 +18308,7 @@ app.put("/work-logs/:id", async (req, res) => {
     select: {
       id: true,
       displayDate: true,
+      factoryId: true,
       coverageStartDate: true,
       coverageEndDate: true,
       recordKind: true,
@@ -18326,7 +18330,7 @@ app.put("/work-logs/:id", async (req, res) => {
   if (normalized.recordKind === "OUTSOURCING") {
     return handleUpdateOutsourcedWorkLog({ req, res, organization, id, normalized, trace });
   }
-  const dailyCoverageError = validateEmployeeWorkLogDailyCoverage({ ...normalized, coverageStartDate: normalizeDateKey(req.body?.coverageStartDate) || normalized.coverageStartDate, existing });
+  const dailyCoverageError = validateEmployeeWorkLogDailyCoverage({ ...normalized, allowPeriod: req.body?.entryMode === 'period_summary', coverageStartDate: normalizeDateKey(req.body?.coverageStartDate) || normalized.coverageStartDate, existing });
   if (dailyCoverageError) return res.status(400).json({ ok: false, error: dailyCoverageError });
   const crossMonthRangeError = validateWorkLogSingleMonthRange({
     coverageStartDate: normalized.coverageStartDate,
@@ -18540,6 +18544,7 @@ app.put("/work-logs/:id", async (req, res) => {
   const updateWorkLogTransaction = async (includeCoverage: boolean) =>
     prisma.$transaction(async (tx) => {
       workLogData.note = await reviewWorkLogQuantityBeforeSave({ db: tx, orgId: organization.id, records, note: workLogData.note, excludedWorkLogId: existing.id }, req);
+      await assertEmployeeWorkLogCoverageAvailable(tx, organization.id, normalized, existing);
       const next = await tx.workLog.update({
         where: { id: existing.id },
         data: {

@@ -20,6 +20,16 @@ try{
   await page.route('**/src/utils/attributeApi.js*',r=>r.fulfill({contentType:'application/javascript',body:'export const fetchProcessAttributes=async()=>[];'}));
   await page.goto('http://127.0.0.1:'+port+'/work-entry-layout-test.html?kind='+kind);
   const search=page.getByTestId('work-row-search'),note=page.getByTestId('work-note').locator('textarea').first();await search.waitFor();await note.waitFor();
+  if(kind==='EMPLOYEE'){
+    assert.equal(await page.getByTestId('work-entry-start').count(),0,'in-house work defaults to one work date');
+    const periodLabel={ko:'기간으로 입력',en:'Enter a period',vi:'Nhập theo khoảng thời gian'}[language];
+    await page.getByRole('button',{name:new RegExp(periodLabel,'i')}).click();
+    await page.getByTestId('work-entry-start').waitFor();
+  }
+  if(width===1722){
+    const positions=await Promise.all(['work-entry-start','work-entry-end','work-entry-factory'].map(id=>page.getByTestId(id).boundingBox()));
+    assert.ok(positions.every(box=>Math.abs(box.y-positions[0].y)<2),'start/end/factory share one row');
+  }
   if(kind==='OUTSOURCING'&&width===1722){assert.equal(await page.getByRole('columnheader',{name:'CT (sec/pcs)',exact:true}).count(),0);}
   assert.equal(await page.getByText('SEARCH',{exact:true}).count(),0);
   assert.ok((await search.boundingBox()).y<(await note.boundingBox()).y);

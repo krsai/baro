@@ -16,7 +16,7 @@ import DeleteActionButton from '../../../components/DeleteActionButton';
 import QueryFeedback from '../../../components/QueryFeedback';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {Box,Chip,CircularProgress,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Tooltip,Typography,useMediaQuery} from '@mui/material';
+import {Box,Button,Chip,CircularProgress,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Tooltip,Typography,useMediaQuery} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import { useTheme } from '@mui/material/styles';
 import AddActionButton from '../../../components/AddActionButton';
@@ -1010,6 +1010,8 @@ const WorkDetail = ({
 }) => {
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
   const isLegacyPeriod = !isOutsourcingMode && Boolean(initialLog?.id) && toText(initialLog?.coverageStartDate || initialLog?.workDate) !== toText(initialLog?.coverageEndDate || initialLog?.workDate);
+  const [periodInput,setPeriodInput] = useState(isOutsourcingMode || isLegacyPeriod);
+  const showPeriod = periodInput || isOutsourcingMode || isLegacyPeriod;
   const { activeOrgId, activeFactoryId, activeOrgRole, accessProfile } = useAuth();
   const { languageCode } = useLanguage();
   const baseLabels = WORK_DETAIL_LABELS[languageCode] || WORK_DETAIL_LABELS.en;
@@ -2278,16 +2280,16 @@ const WorkDetail = ({
       isFirstFactoryWorkLog: false,
     });
     setCoverageStartDate((current) => {
-      if (!isOutsourcingMode || !coverageStartDateEditedRef.current || !current?.isValid?.()) return resolvedNextDate;
+      if (!showPeriod || !coverageStartDateEditedRef.current || !current?.isValid?.()) return resolvedNextDate;
       const normalizedCurrent = clampWorkLogDay(current, workLogOperationStartDateKey);
       return normalizedCurrent.isAfter(resolvedNextDate, 'day') ? resolvedNextDate : normalizedCurrent;
     });
-    setRows([]);
+    if (!showPeriod) setRows([]);
     setFormError('');
     setEditingField(null);
     setSearchTerm('');
-    initialRowsHydratedRef.current = Boolean(initialLog?.id);
-  }, [initialLog?.id, workLogOperationStartDateKey, isOutsourcingMode, isLegacyPeriod]);
+    if (!showPeriod) initialRowsHydratedRef.current = Boolean(initialLog?.id);
+  }, [initialLog?.id, workLogOperationStartDateKey, showPeriod]);
   const handleCoverageStartDateChange = useCallback((nextDate) => {
     coverageStartDateEditedRef.current = true;
     setCoverageStartDate(
@@ -2886,17 +2888,29 @@ const WorkDetail = ({
           sx={{ p: 'var(--ui-panel-padding, 16px)', borderRadius: 2.5, backgroundColor: '#fbfcff' }}
         >
           <Stack spacing={1.5}>
-            <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', xl: '180px 180px minmax(0, 1fr) minmax(220px, 1fr)' }, alignItems: 'start' }}>
-              {(isOutsourcingMode || isLegacyPeriod) && <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={languageCode} localeText={buildDatePickerLocaleText(languageCode)}>
-                <DatePicker disabled={isLegacyPeriod} label={LABELS.coverageStartDate} value={coverageStartDate} onChange={handleCoverageStartDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
-              </LocalizationProvider>}
+            <Box data-testid="work-entry-header-fields" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: showPeriod ? 'repeat(2, minmax(0, 1fr))' : 'minmax(160px, 220px) minmax(0, 1fr)', md: showPeriod ? 'minmax(150px, 200px) minmax(150px, 200px) minmax(200px, 1fr)' : 'minmax(160px, 220px) minmax(200px, 1fr)' }, alignItems: 'start' }}>
+              {showPeriod && <Box data-testid="work-entry-start"><LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={languageCode} localeText={buildDatePickerLocaleText(languageCode)}>
+                <DatePicker disabled={saving || isLegacyPeriod} label={LABELS.coverageStartDate} value={coverageStartDate} onChange={handleCoverageStartDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
+              </LocalizationProvider></Box>}
+              <Box data-testid="work-entry-end">
               <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={languageCode} localeText={buildDatePickerLocaleText(languageCode)}>
-                <DatePicker disabled={isLegacyPeriod} label={isOutsourcingMode || isLegacyPeriod ? LABELS.workDate : languageCode === 'ko' ? '작업일' : languageCode === 'vi' ? 'Ngày Làm Việc' : 'Work Date'} value={workDate} onChange={handleWorkDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
+                <DatePicker disabled={saving || isLegacyPeriod} label={showPeriod ? LABELS.workDate : languageCode === 'ko' ? '작업일' : languageCode === 'vi' ? 'Ngày Làm Việc' : 'Work Date'} value={workDate} onChange={handleWorkDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
               </LocalizationProvider>
-              <Box sx={{ gridColumn: { sm: '1 / -1', xl: 4 }, minWidth: 0 }}>
+              </Box>
+              <Box data-testid="work-entry-factory" sx={{ gridColumn: { sm: showPeriod ? '1 / -1' : 'auto', md: 'auto' }, minWidth: 0 }}>
               <SearchableSelect label={!loading && factories.length === 1 ? LABELS.autoFactory : LABELS.factory} options={factories} value={selectedFactory} onChange={(_event, value) => handleFactoryChange(value)} disabled={saving || factories.length === 1 || isLegacyPeriod} autoHighlight openOnFocus selectOnFocus clearOnBlur={false} handleHomeEndKeys getOptionLabel={(option) => option?.name || ''} isOptionEqualToValue={(option, value) => String(option?.id || '') === String(value?.id || '')} textFieldProps={{ size: 'small' }} />
               </Box>
             </Box>
+            {!isOutsourcingMode && !isLegacyPeriod && <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+              <Tooltip title={languageCode === 'ko' ? '일별 입력을 기본으로 사용하고, 기간 합계가 필요한 경우에만 선택하세요.' : languageCode === 'vi' ? 'Ưu tiên nhập theo ngày; chỉ chọn khi cần tổng hợp theo khoảng thời gian.' : 'Use daily entry by default. Choose a period only for a combined quantity.'}>
+                <span><Button size="small" variant="text" disabled={saving || loading || baseLoading || factoryScopeDataLoading} sx={{ fontSize: 12, minWidth: 0, px: .5 }} onClick={()=>{
+                  if (showPeriod) { setPeriodInput(false); setCoverageStartDate(workDate); coverageStartDateEditedRef.current=false; }
+                  else { setPeriodInput(true); coverageStartDateEditedRef.current=true; }
+                  setFormError('');
+                }}>{showPeriod ? languageCode === 'ko' ? '종료일 하루로 입력' : languageCode === 'vi' ? 'Chỉ nhập ngày kết thúc' : 'Use end date only' : languageCode === 'ko' ? '기간으로 입력' : languageCode === 'vi' ? 'Nhập theo khoảng thời gian' : 'Enter a period'}</Button></span>
+              </Tooltip>
+              {showPeriod && <Typography variant="caption" color="text.secondary">{languageCode === 'ko' ? '기간 합계 입력 · 한 달 안에서만 입력할 수 있습니다.' : languageCode === 'vi' ? 'Nhập tổng cho cả khoảng thời gian trong cùng một tháng.' : 'Enter the combined quantity for a period within one month.'}</Typography>}
+            </Stack>}
 
             {isAggregateLegacyLog ? <Alert severity="warning">{messages.legacyReadOnly}</Alert> : null}
             {formError ? <Alert severity="error">{formError}</Alert> : null}

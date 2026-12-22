@@ -18,6 +18,34 @@ test('new records are daily; saved periods retain their exact original dates', (
   assert.ok(validate({ coverageStartDate: '2026-10-31', coverageEndDate: '2026-10-31', existing }));
 });
 
+test('manual periods require explicit selection and preserve saved historical ranges',()=>{
+  const period={coverageStartDate:'2026-12-01',coverageEndDate:'2026-12-22'};
+  assert.equal(validate({...period,allowPeriod:true}),null);
+  assert.ok(validate(period));
+  assert.ok(validate({coverageStartDate:'2026-12-22',coverageEndDate:'2026-12-01',allowPeriod:true}));
+  assert.ok(coverage.validateWorkLogSingleMonthRange({coverageStartDate:'2026-11-30',coverageEndDate:'2026-12-01'}));
+  const existing={...period,displayDate:period.coverageEndDate};
+  assert.ok(validate({...period,coverageStartDate:'2026-12-02',existing,allowPeriod:true}));
+  const source=readFileSync('backend/src/index.ts','utf8');
+  assert.equal((source.match(/allowPeriod: req\.body\?\.entryMode === 'period_summary'/g)||[]).length,2);
+});
+
+test('period overlap is blocked in both directions while other factories, companies and outsourcing remain independent',async()=>{
+  const f=await prismaPGlite();try{
+    await f.pg.exec(`CREATE TABLE "Factory"(id INT PRIMARY KEY,"orgId" INT);
+      CREATE TABLE "WorkLog"(id INT PRIMARY KEY,"orgId" INT,"factoryId" INT,"recordKind" TEXT,"workDate" TEXT,"coverageStartDate" TEXT,"coverageEndDate" TEXT);
+      INSERT INTO "Factory" VALUES(1,1),(2,1),(3,2);
+      INSERT INTO "WorkLog" VALUES(10,1,1,'EMPLOYEE','2026-12-10',NULL,NULL),(11,1,1,'EMPLOYEE','2026-12-20','2026-12-15','2026-12-20'),(12,1,2,'EMPLOYEE','2026-12-25','2026-12-21','2026-12-25'),(13,2,3,'EMPLOYEE','2026-12-25','2026-12-21','2026-12-25'),(14,1,1,'OUTSOURCING','2026-12-25','2026-12-21','2026-12-25');`);
+    const check=(start,end,factoryId=1,existing=null)=>f.db.$transaction(tx=>coverage.assertEmployeeWorkLogCoverageAvailable(tx,1,{factoryId,coverageStartDate:start,coverageEndDate:end},existing));
+    await assert.rejects(()=>check('2026-12-09','2026-12-11'),error=>error.status===409);
+    await assert.rejects(()=>check('2026-12-17','2026-12-17'),error=>error.status===409);
+    await assert.rejects(()=>check('2026-12-20','2026-12-21'),error=>error.status===409);
+    await check('2026-12-21','2026-12-25');
+    await check('2026-12-09','2026-12-11',2);
+    await check('2026-12-15','2026-12-20',1,{id:11,factoryId:1,displayDate:'2026-12-20',coverageStartDate:'2026-12-15',coverageEndDate:'2026-12-20'});
+  }finally{await f.close();}
+});
+
 test('every eligible worker must have actual work or an explicit no-work review', () => {
   const data = { workerIds: [1, 2], records: [{ workerId: 1 }], reviews: [{ workerId: 1, noWork: false }, { workerId: 2, noWork: true }] };
   assert.equal(validateDailyWorkLogRoster(data), null);
