@@ -40,3 +40,11 @@ test('drag reorder preserves widths and scopes distinguish company and user',()=
  assert.notEqual(dashboardWidgetStorageKey(1,'user-a'),dashboardWidgetStorageKey(2,'user-a'));
  assert.notEqual(dashboardWidgetStorageKey(1,'user-a'),dashboardWidgetStorageKey(1,'user-b'));
 });
+
+test('review split preserves position, width, disabled categories and explicit empty selections',()=>{
+ const available=[{id:'notifications'},{id:'production-excess',review:true},{id:'negative-stock',review:true},{id:'accounting-PARTNER_INDUSTRY',review:true},{id:'work-requests'}];
+ const saved={version:2,items:[{id:'notifications'},{id:'suspected-errors',width:'full',settings:{'negative-stock':false}},{id:'work-requests'}]};
+ assert.deepEqual(resolveDashboardWidgetLayout(saved,available),[{id:'notifications',width:'half'},{id:'production-excess',width:'full'},{id:'accounting-PARTNER_INDUSTRY',width:'full'},{id:'work-requests',width:'half'}]);
+ assert.deepEqual(resolveDashboardWidgetLayout({version:2,items:[]},available),[]);
+ assert.deepEqual(resolveDashboardWidgetLayout({version:2,items:[{id:'work-requests'}]},available),[{id:'work-requests',width:'half'}]);
+});

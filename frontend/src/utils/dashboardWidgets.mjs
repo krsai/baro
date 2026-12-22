@@ -11,8 +11,9 @@ export function moveDashboardWidget(layout,activeId,overId){
 }
 export const dashboardWidgetStorageKey=(companyId,userId)=>`dashboard-widgets:v1:${encodeURIComponent(companyId??'system')}:${encodeURIComponent(userId??'session')}`;
 export function resolveDashboardWidgetLayout(savedValue,widgets){
- const rawItems=savedValue?.items;
- const migrated=savedValue?.legacy&&rawItems?.length?[...rawItems.map(item=>item?.id==='production-excess'?{...item,id:'suspected-errors'}:item),...widgets.filter(widget=>widget.newDefault&&!rawItems.some(item=>item?.id===widget.id||widget.id==='suspected-errors'&&item?.id==='production-excess')).map(({id,width='half'})=>({id,width}))]:rawItems;
+ const split=widgets.filter(widget=>widget.review);
+ const rawItems=split.length&&Array.isArray(savedValue?.items)?savedValue.items.flatMap(item=>item?.id==='suspected-errors'?split.filter(widget=>item.settings?.[widget.id]!==false).map(widget=>({id:widget.id,width:item.width})):item):savedValue?.items;
+ const migrated=savedValue?.legacy&&rawItems?.length?[...rawItems.map(item=>!split.length&&item?.id==='production-excess'?{...item,id:'suspected-errors'}:item),...widgets.filter(widget=>widget.newDefault&&!rawItems.some(item=>item?.id===widget.id||widget.id==='suspected-errors'&&item?.id==='production-excess')).map(({id,width='half'})=>({id,width}))]:rawItems;
  const additions=Array.isArray(migrated)&&migrated.length?widgets.filter(widget=>widget.defaultTag&&!savedValue?.defaultsApplied?.includes(widget.defaultTag)&&!migrated.some(item=>item.id===widget.id)).map(({id,width='half'})=>({id,width})):[];
  return normalizeDashboardWidgets(Array.isArray(migrated)?[...migrated,...additions]:migrated,widgets);
 }

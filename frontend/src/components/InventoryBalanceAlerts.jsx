@@ -1,3 +1,4 @@
+import {useDashboardWidgetPresence} from './DashboardWidgetPresence';
 import Dialog from './DashboardDialog';
 import {DashboardMetrics} from './DashboardDetailSummary';
 import ListPagination from './DashboardPagination';
@@ -24,6 +25,7 @@ function Alerts({orgId,languageCode='ko',onNavigate,canOpenHistory=false}){
   requestJSON('/inventory-entry/negative-stock'+buildQueryString({orgId,page}),{skipCache:true,skipGlobalLoading:true,signal:controller.signal}).then(result=>{if(!live)return;if(page&&!result.rows.length){setPage(0);return;}setData(result);(setNoticeErrorCause(null), setError(false));}).catch(e=>{if(live&&e.name!=='AbortError'){if(e.status===403)setData(null);(setNoticeErrorCause(e), setError(true));}}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;controller.abort();};
  },[orgId,page,reload],{active:active&&visible,blocked:Boolean(selected)});
+ useDashboardWidgetPresence(Boolean(error||data?.total>0||selected));
  const name=row=>materialItemName(row.master,languageCode),owner=row=>materialItemName(row.attributes.owner,languageCode)||row.attributes.owner?.name||'',unit=row=>materialItemName(row.master.unit,languageCode);
  const details=row=>[owner(row),materialItemName(row.attributes.type,languageCode),row.attributes.color?.code,['length','width','height'].map(axis=>row.attributes.dimensions?.[axis]).filter(Boolean).join(' × ')].filter(Boolean).join(' / ');
  const close=()=>{setSelected(null);setReload(value=>value+1);};

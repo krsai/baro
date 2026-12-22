@@ -1,3 +1,4 @@
+import {useDashboardWidgetPresence} from './DashboardWidgetPresence';
 import {TableActionsCell} from './TableActions';
 import {getRowActionsLabel} from '../constants/rowActions';
 import Dialog from './DashboardDialog';
@@ -26,6 +27,7 @@ export default function ProductionExcessCard({orgId,languageCode='ko',onNavigate
  useWorkspaceRefreshOnEvent({orgId,topics:[WORKSPACE_DATA_TOPICS.ORDERS,WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD,WORKSPACE_DATA_TOPICS.PAYROLL_SOURCES,'work-logs','expense-requests'],isActive:active,isBlocked:Boolean(selected),onRefresh:()=>setReload(value=>value+1)});
  useEffect(()=>{let live=true;setLoading(true);(setNoticeErrorCause(null), setError(false));requestJSON('/work-logs/production-excess'+buildQueryString({orgId,page,pageSize:5}),{skipCache:true,skipGlobalLoading:true}).then(result=>{if(!live)return;if(page>0&&page*5>=result.total){setPage(0);return;}setData(result);}).catch((noticeFailure)=>{if(live)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[orgId,page,reload]);
  useEffect(()=>{if(!selected)return;let live=true;setDetailLoading(true);(setNoticeDetailErrorCause(null), setDetailError(false));setDetail(null);requestJSON(path(selected)+buildQueryString({orgId,page:detailPage,pageSize:20}),{skipCache:true,skipGlobalLoading:true}).then(result=>{if(!live)return;if(detailPage>0&&detailPage*20>=result.total){setDetailPage(Math.max(0,Math.ceil(result.total/20)-1));return;}setDetail(result);}).catch((noticeFailure)=>{if(live)(setNoticeDetailErrorCause(noticeFailure), setDetailError(true));}).finally(()=>{if(live)setDetailLoading(false);});return()=>{live=false;};},[orgId,selected,detailPage,reload]);
+ useDashboardWidgetPresence(Boolean(error||data?.total>0||data?.unverified>0||selected));
  const close=()=>{setSelected(null);setDetail(null);setReload(value=>value+1);};
  const openRecord=row=>{setSelected(null);setDetail(null);onNavigate(row.kind==='OUTSOURCING'?'/outsourcing-record/edit/legacy/'+row.recordId:'/work-history/'+row.workLogId+'?quantityReviewRefresh='+Date.now());};
  const summary=detail?detail.group:selected;

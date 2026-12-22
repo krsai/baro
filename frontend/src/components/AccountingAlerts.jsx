@@ -1,3 +1,4 @@
+import {useDashboardWidgetPresence} from './DashboardWidgetPresence';
 import {explainUserNotice} from '../utils/userNotice';
 import {accountingReviewText} from '../constants/accountingReview';
 import {useAppActions} from '../context/AppContext';
@@ -47,6 +48,7 @@ export default function AccountingAlerts({orgId,languageCode='ko',onNavigate,set
 
   return()=>{live=false;controller.abort();};
  },[orgId,page,reload,kinds,text.failed],{active:active,blocked:detailOpen});
+ useDashboardWidgetPresence(Boolean(error||data?.total>0||review));
  const openReview=row=>{if(acknowledging.current||row.pendingOperation)return;setReviewError(null);setSourceReady(false);setReview(row);};
  const closeReview=()=>{if(!acknowledging.current){setReview(null);setReviewError(null);}};
  const acknowledge=async row=>{

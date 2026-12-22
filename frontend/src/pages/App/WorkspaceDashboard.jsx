@@ -1,3 +1,4 @@
+import {accountingAlertText} from '../../constants/accountingAlerts';
 import {explainUserNotice} from '../../utils/userNotice';
 import InventoryBalanceAlerts from '../../components/InventoryBalanceAlerts';
 import {inventoryBalanceText} from '../../constants/inventoryBalanceAlerts';
@@ -743,9 +744,22 @@ const WorkspaceDashboard = () => {
   const [companyWidget,setCompanyWidget]=useState(null);
   const canManageRecipients=!isSystemProfile&&dashboardRole(authState)==='ADMIN';
   const financeAlerts=!isSystemProfile&&alertVisibility.show;
+  const reviewWidget=(id,label,content)=>({id,label,review:true,policyId:'suspected-errors',content:<DashboardAlertsCard languageCode={languageCode} title={label} text={a} items={[]}>{content}</DashboardAlertsCard>});
   const widgets=[
     {id:'notifications',label:a.notifications,content:<DashboardAlertsCard languageCode={languageCode} title={a.notifications} text={a} items={isSystemProfile?notificationItems.map(item=>({...item,text:resolveText(item.label,languageCode)})):[]} onSelect={item=>navigateToPath(item.path)}/>},
-    ...(canManageRecipients?[{id:'suspected-errors',newDefault:!isService,defaultTag:alertVisibility.showUncoded?'uncoded-ledger-v1':undefined,label:a.suspected,options:[...(showInventoryAlerts?[{id:'negative-stock',label:(inventoryBalanceText[languageCode]||inventoryBalanceText.en).title}]:[]),...(!isService&&canAccessPath('/assignment',authState)?[{id:'missing-records',label:a.missing}]:[]),...(showProduction?[{id:'production-excess',label:a.excess}]:[])],content:({settings})=><DashboardAlertsCard languageCode={languageCode} title={a.suspected} text={a} loading={summaryLoading} error={queryError} onRetry={()=>setQueryRetry(v=>v+1)} items={notificationItems.filter(item=>!item.recordAlert||settings?.['missing-records']!==false).map(item=>({...item,text:resolveText(item.label,languageCode)}))} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}>{financeAlerts&&<AccountingAlerts key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} settings={settings}/>}{showInventoryAlerts&&settings?.['negative-stock']!==false&&<InventoryBalanceAlerts key={'inventory:'+activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenHistory={canAccessPath('/inventory/movements',authState)}/>}{showProduction&&settings?.['production-excess']!==false?<ProductionExcessCard embedded key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenExpense={canAccessPath('/outsourcing-record',authState)}/>:null}{alertVisibility.showUncoded&&<AccountingAlerts key={'uncoded:'+activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} alertKinds="UNCODED_LEDGER,EXPENSE_PAYMENT_DIFFERENCE" showEmpty={activeProfile?.orgType!=='MANUFACTURER'&&!showInventoryAlerts}/>}</DashboardAlertsCard>}]:[]),
+    ...(canManageRecipients?[
+      ...[
+        ...(financeAlerts?['RETIRED_EMPLOYEE','DIRECTION','PARTNER_INDUSTRY','PARTNER_HANDLED_ITEM','PARTNER_HANDLED_SETTINGS']:[]),
+        ...(alertVisibility.showUncoded?['UNCODED_LEDGER','EXPENSE_PAYMENT_DIFFERENCE']:[]),
+      ].map(kind=>reviewWidget('accounting-'+kind,(accountingAlertText[languageCode]||accountingAlertText.en)[kind],<AccountingAlerts key={activeOrgId+':'+kind} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} alertKinds={kind}/>)),
+      ...(showInventoryAlerts?[reviewWidget('negative-stock',(inventoryBalanceText[languageCode]||inventoryBalanceText.en).title,<InventoryBalanceAlerts key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenHistory={canAccessPath('/inventory/movements',authState)}/>)]:[]),
+      ...(showProduction?[reviewWidget('production-excess',a.excess,<ProductionExcessCard embedded key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath} canOpenExpense={canAccessPath('/outsourcing-record',authState)}/>)]:[]),
+      ...(!isService?['unassigned','employees','sales-prices','missing-records'].map(id=>{
+        const label={unassigned:a.unassigned,employees:a.employees,'sales-prices':a.prices,'missing-records':a.missing}[id];
+        const items=notificationItems.filter(item=>id==='missing-records'?Boolean(item.recordAlert):item.key===id).map(item=>({...item,text:resolveText(item.label,languageCode)}));
+        return {...reviewWidget(id,label),content:<DashboardAlertsCard languageCode={languageCode} title={label} text={a} loading={summaryLoading} error={queryError} onRetry={()=>setQueryRetry(v=>v+1)} items={items} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}/>};
+      }):[]),
+    ]:[]),
     ...(!isSystemProfile?[{id:'work-requests',label:isService?(workRequestText[languageCode]||workRequestText.en).title:a.tasks,newDefault:true,content:<WorkRequestsCard key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode}/>}]:[]),
     ...(!isSystemProfile&&canShowApprovals(authState)?[{id:'approvals',label:({ko:'결재 현황',en:'Approvals',vi:'Phê duyệt'})[languageCode]||'Approvals',content:<ApprovalDashboardCard orgId={activeOrgId} role={activeProfile?.orgRole} languageCode={languageCode} onNavigate={navigateToPath}/>}]:[]),
   ];
