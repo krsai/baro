@@ -110,7 +110,16 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
     if(data[role+'Party'])for(const field of [...(sameSelection?['name']:[]),'address','contactName','phone','email'])if(document[field]!==undefined)data[role+'Party'][field]=sameSelection&&document[field]===previous[role+'Party']?.[field]?previous[role+'Party'][field]:optional(document[field],field==='address'?1000:field==='name'?200:320);
    }}else if(d[role+'Party']!=null){
    const document=d[role+'Party'];if(typeof document!=='object'||Array.isArray(document))fail('FREIGHT_INVALID_INPUT');
-   data[role+'Party']={};for(const field of ['name','address','contactName','phone','email'])data[role+'Party'][field]=previous?.[role+'Id']==null&&document[field]!==undefined&&document[field]===previous?.[role+'Party']?.[field]?previous[role+'Party'][field]:optional(document[field],field==='address'?1000:field==='name'?200:320);
+   data[role+'Party']={};for(const field of ['name','businessNumber','address','contactName','phone','email'])data[role+'Party'][field]=previous?.[role+'Id']==null&&document[field]!==undefined&&document[field]===previous?.[role+'Party']?.[field]?previous[role+'Party'][field]:optional(document[field],field==='address'?1000:field==='name'?200:320);
+  }
+  const presetId=d[role+'Party']?.presetId;
+  if(presetId!=null){
+   if(typeof presetId!=='string'||presetId.length>80)fail('FREIGHT_INVALID_INPUT');
+   if(presetId!==previous?.[role+'Party']?.presetId){
+    const sources=await tx.$queryRawUnsafe('SELECT id FROM "ShippingPreset" WHERE id=$1 AND "orgId"=$2 AND "customerId"=$3 AND kind=\'PARTY\' AND "deletedAt" IS NULL AND "partyId" IS NOT DISTINCT FROM $4::int',presetId,orgId,customerId,data[role+'Id']??null);
+    if(!sources.length)fail('FREIGHT_PARTY_SCOPE',403);
+   }
+   if(data[role+'Party'])data[role+'Party'].presetId=presetId;
   }
   if(d[role+'Party']?.country){
    if(!['KR','VN'].includes(d[role+'Party'].country))fail('FREIGHT_INVALID_INPUT');

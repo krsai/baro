@@ -193,6 +193,7 @@ model ShippingPreset {
  orgId Int
  customerId Int
  partyId Int?
+ ownerPresetId String?
  kind String
  label String
  data Json

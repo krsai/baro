@@ -19,7 +19,7 @@ export default function ShippingLookupInput({orgId,customerId,kind='PARTY',parti
   },180);
   return()=>{live=false;clearTimeout(timer);};
  },[orgId,customerId,kind,fixedPartyId,query]);
- const rows=!catalog||catalog.scope!==scope||catalog.directory.length>=21?[]:kind==='REQUESTER'?catalog.presets.map(row=>({...row.data,id:row.id})):shippingPartyChoices([...parties,...catalog.directory].filter((row,index,all)=>all.findIndex(other=>other.id===row.id)===index),catalog.presets,{fixedPartyId,excludedParty}).map(row=>({...row.data,id:row.id,partyId:row.partyId,code:row.code,directoryParty:row.directoryParty,searchNames:row.searchNames}));
+ const rows=!catalog||catalog.scope!==scope||catalog.directory.length>=21?[]:kind==='REQUESTER'?catalog.presets.map(row=>({...row.data,id:row.id})):shippingPartyChoices([...parties,...catalog.directory].filter((row,index,all)=>all.findIndex(other=>other.id===row.id)===index),catalog.presets,{fixedPartyId,excludedParty}).map(row=>({...row.data,id:row.id,partyId:row.partyId,...(!row.registered?{presetId:row.id}:{}),code:row.code,directoryParty:row.directoryParty,searchNames:row.searchNames}));
  return <LookupInput {...props} value={value} options={rows} getLabel={row=>row.name||''} getValues={row=>[...(row.searchNames||[])]} onInputChange={(_,text,reason)=>{if(reason==='input'){setCatalog(null);setQuery(text);}}} onChange={row=>onChange(row&&kind==='PARTY'?{...row,id:row.partyId??null}:row)} onSearch={onSearch}/>;
 }
 

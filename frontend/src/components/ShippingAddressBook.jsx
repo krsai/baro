@@ -17,7 +17,7 @@ import {requestJSON,buildQueryString} from '../utils/apiClient';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 
 const record=row=>({id:row.id,selectionKey:row.id,version:row.version,...addressValue({...row.data,label:row.label})});
-export default function ShippingAddressBook({orgId,customerId,current,registeredParty,languageCode,onLoad,onClose,title,personLabel,resolveCustomer,locationLookup,disabled=false,testId='shipping-address-book'}){
+export default function ShippingAddressBook({orgId,customerId,current,registeredParty,languageCode,onLoad,onClose,title,personLabel,resolveCustomer,locationLookup,disabled=false,testId='shipping-address-book',locationParty}){
  const t=shippingEditorText[languageCode]||shippingEditorText.en,dialogs=usePageDialogs(),{showNotification}=useAppActions();
  const [initial]=useState(()=>({id:crypto.randomUUID(),...addressValue(current),...(current?.address?{selectionKey:'current-location'}:{})}));
  const [scopeCustomerId,setScopeCustomerId]=useState(customerId),[rows,setRows]=useState([]),[edit,setEdit]=useState(initial),[query,setQuery]=useState(''),[loading,setLoading]=useState(!!customerId),[busy,setBusy]=useState(false),[readError,setReadError]=useState(false),[saveError,setSaveError]=useState(false),[uncertain,setUncertain]=useState(false),[reload,setReload]=useState(0);
@@ -25,13 +25,15 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
  const [noticeSaveErrorCause,setNoticeSaveErrorCause]=useState(null);
  const baseline=useRef(JSON.stringify(initial)),pending=useRef(null),lock=useRef(false),alive=useRef(true),content=useRef(null);
  const blocked=disabled||busy||uncertain,dirty=JSON.stringify(edit)!==baseline.current,englishValid=shippingEnglishValid(edit,JSON.parse(baseline.current),['label','address','contactName']),addressValid=englishValid&&!!edit.address.trim()&&edit.address.length<=160&&(!personLabel||!!edit.label.trim());
- const url='/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeCustomerId,kind:'LOCATION'});
+ const locationOwner=locationParty?Object.fromEntries(['id','presetId','name','businessNumber','address','contactName','phone','email','country'].filter(key=>locationParty[key]!=null).map(key=>[key,locationParty[key]])):undefined;
+ const ownerKey=locationOwner?JSON.stringify(locationOwner):undefined;
+ const url='/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeCustomerId,kind:'LOCATION',...(ownerKey?{locationOwner:ownerKey}:{})});
  useUnsavedChanges(dirty||uncertain);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
   if(!scopeCustomerId)return;
   let live=true;setLoading(true);(setNoticeReadErrorCause(null), setReadError(false));
-  Promise.all([requestJSON(url,{skipCache:true}),requestJSON('/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeCustomerId,kind:'PARTY'}),{skipCache:true})]).then(([locations,parties])=>{if(live)setRows([...locations,...parties.filter(row=>row.data?.address?.trim()).map(row=>({...row,id:'party:'+row.id,label:row.data.name||row.label,registered:true}))]);}).catch((noticeFailure)=>live&&(setNoticeReadErrorCause(noticeFailure), setReadError(true))).finally(()=>live&&setLoading(false));
+  Promise.all([requestJSON(url,{skipCache:true}),locationParty?Promise.resolve([]):requestJSON('/shipping-requests/presets'+buildQueryString({orgId,customerId:scopeCustomerId,kind:'PARTY'}),{skipCache:true})]).then(([locations,parties])=>{if(live)setRows([...locations,...parties.filter(row=>row.data?.address?.trim()).map(row=>({...row,id:'party:'+row.id,label:row.data.name||row.label,registered:true}))]);}).catch((noticeFailure)=>live&&(setNoticeReadErrorCause(noticeFailure), setReadError(true))).finally(()=>live&&setLoading(false));
   return()=>{live=false;};
  },[url,reload,scopeCustomerId]);
  useEffect(()=>{
@@ -51,7 +53,7 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
   lock.current=true;setBusy(true);(setNoticeSaveErrorCause(null), setSaveError(false));
   try{
    const resolvedId=scopeCustomerId||await resolveCustomer?.();if(!resolvedId)throw new Error('SHIPPING_CUSTOMER_REQUIRED');if(!scopeCustomerId)setScopeCustomerId(resolvedId);
-   pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId:resolvedId,version:edit.version}:{id:edit.id,version:edit.version,customerId:resolvedId,kind:'LOCATION',label:edit.label,data:{address:edit.address,contactName:edit.contactName,phone:edit.phone,...(edit.country?{country:edit.country}:{})}})};
+   pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId:resolvedId,version:edit.version}:{id:edit.id,version:edit.version,customerId:resolvedId,kind:'LOCATION',label:edit.label,...(locationOwner?{locationOwner}:{}),data:{address:edit.address,contactName:edit.contactName,phone:edit.phone,...(edit.country?{country:edit.country}:{})}})};
    const work=pending.current;
    const saved=await requestJSON('/shipping-requests/presets'+work.path+buildQueryString({orgId}),{method:work.method,body:work.body});
    pending.current=null;
@@ -62,12 +64,13 @@ export default function ShippingAddressBook({orgId,customerId,current,registered
   }catch(e){const unknown=!isDefinitiveRequestError(e);if(!unknown)pending.current=null;if(alive.current){setUncertain(unknown);(setNoticeSaveErrorCause(e), setSaveError(true));}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
- const registered=registeredParty?.address?.trim()?{id:'registered-party',label:registeredParty.name,data:addressValue({...registeredParty,label:registeredParty.name}),registered:true}:null;
+ const candidate=locationParty||registeredParty;
+ const registered=candidate?.address?.trim()?{id:'registered-party',label:candidate.name,data:addressValue({...candidate,label:candidate.name}),registered:true}:null;
  const pinned=initial.address?{id:'current-location',label:initial.label||initial.address,data:addressValue(initial),current:true}:null;
  const filtered=addressChoices([...(pinned?[pinned]:[]),...[...(registered?[registered]:[]),...rows].filter(row=>[row.label,row.data.country,row.data.address,row.data.contactName,row.data.phone].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))]);
  const duplicate=rows.some(row=>addressChoiceKey({...row.data,label:row.label})===addressChoiceKey(edit));
  const apply=()=>{onLoad(addressValue(edit));onClose();};
- return <ListDetailDialog open onClose={async()=>{if(await leave())onClose();}} data-testid={testId} aria-label={title||t.savedAddresses} title={title||t.savedAddresses} contentRef={content} contentProps={{tabIndex:-1}}
+ return <ListDetailDialog open onClose={async()=>{if(await leave())onClose();}} data-testid={testId} aria-label={title||t.savedAddresses} title={[title||t.savedAddresses,locationParty?.name].filter(Boolean).join(' · ')} contentRef={content} contentProps={{tabIndex:-1}}
   onNew={()=>open()} newLabel={t.newAddress} newDisabled={blocked}
   tools={<>{!scopeCustomerId&&!resolveCustomer&&<Alert severity="info">{t.chooseCustomer}</Alert>}{locationLookup?.(place=>setEdit({id:crypto.randomUUID(),label:place,address:place,contactName:'',phone:''}),blocked)}</>}
   search={<SearchInput sx={{width:'100%'}} label={t.addressSearch} autoComplete="off" value={query} disabled={blocked||!scopeCustomerId&&!resolveCustomer} onChange={event=>setQuery(event.target.value)}/>}

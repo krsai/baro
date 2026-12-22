@@ -288,7 +288,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  route('delete','/:id',({orgId,actorId}:any,req:any)=>deleteUnusedShippingRequest(db,orgId,actorId,req.params.id,req.body));
  route('get','/options',async({orgId,actorId,org}:any)=>({self:await db.organization.findUnique({where:{id:orgId},select:{id:true,code:true,name:true,nameKo:true,nameVi:true,country:true,address:true,phone:true,email:true,representative:true}}).then((row:any)=>row?{...row,contactName:row.representative}:row),customers:await freightOptions(db,orgId,actorId),forwarders:org.type==='SERVICE'?[]:(await transportPartners(db,orgId)).filter((p:any)=>p.type==='SERVICE')}));
  route('get','/parties',({orgId,actorId}:any,req:any)=>lookupShippingParties(db,orgId,actorId,req.query));
- route('get','/presets',(scope:any,req:any)=>listShippingPresets(db,scope,Number(req.query.customerId),String(req.query.kind)));
+ route('get','/presets',(scope:any,req:any)=>listShippingPresets(db,scope,Number(req.query.customerId),String(req.query.kind),req.query.locationOwner));
  route('get','/requesters',({orgId,actorId}:any)=>listShippingRequesters(db,orgId,actorId));
  route('post','/general-customer',({orgId,actorId,org}:any)=>{
   if(org.type!=='SERVICE')fail('SHIPPING_ACCESS_DENIED',403);

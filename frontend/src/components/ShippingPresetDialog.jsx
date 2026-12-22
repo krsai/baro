@@ -79,5 +79,5 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
 
   </Stack>}
   detailFooter={!edit.directoryParty&&<DialogRecordActions onDelete={edit.version?()=>mutate(true):undefined} deleteLabel={t.deletePreset} busy={busy} deleteDisabled={blocked} onSave={()=>mutate()} saveLabel={uncertain?t.retry:edit.version!=null?t.updatePreset:t.savePreset} saveDisabled={!uncertain&&(loading||error||!valid||!!edit.version&&!dirty)}/>}
-  actions={<PageActions secondary={<Button disabled={blocked} onClick={async()=>{if(await leave())onClose();}}>{t.close}</Button>} primary={<Button variant="contained" disabled={blocked||loading||error||!valid} onClick={()=>{onLoad({id:edit.partyId,directoryParty:edit.directoryParty,...(edit.country?{country:edit.country}:{}),...Object.fromEntries(fields.map(key=>[key,edit[key]]))});onClose();}}>{t.loadPreset}</Button>}/>}/>;
+  actions={<PageActions secondary={<Button disabled={blocked} onClick={async()=>{if(await leave())onClose();}}>{t.close}</Button>} primary={<Button variant="contained" disabled={blocked||loading||error||!valid} onClick={()=>{onLoad({id:edit.partyId,...(edit.version!=null?{presetId:edit.id}:{}),directoryParty:edit.directoryParty,...(edit.country?{country:edit.country}:{}),...Object.fromEntries(fields.map(key=>[key,edit[key]]))});onClose();}}>{t.loadPreset}</Button>}/>}/>;
 }
