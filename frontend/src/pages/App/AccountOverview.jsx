@@ -1,3 +1,4 @@
+import ReferenceExchangeRateInfo from '../../components/ReferenceExchangeRateInfo';
 import AccountLedgerDialog from '../../components/AccountLedgerDialog';
 import {explainUserNotice} from '../../utils/userNotice';
 import {formatNumericValue} from '../../utils/numericPresentation.mjs';
@@ -88,6 +89,7 @@ function Report({orgId}){
   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&(data?<LinearProgress/>:<CircularProgress size={24}/>)}
   {data&&<>
    {fxError&&<Alert cause={noticeFxErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.fxUnavailable}</Alert>}
+   <ReferenceExchangeRateInfo snapshot={fx} languageCode={languageCode}/>
    <Box ref={layoutRef} data-testid="account-overview-layout" sx={{display:'grid',gap:2,'--account-widget-chart-min':{xs:'244px',lg:'0px'},gridTemplateRows:{xs:'none',lg:'repeat(2,var(--account-widget-height,auto))'}}}>
    <Box data-testid="account-overview-top" sx={grid}>
     <Section testId="balance-chart-panel" bodySx={{display:'flex',flexDirection:'column',minHeight:{xs:320,lg:0}}} title={t.chart}><Box sx={{px:2,pb:2,flex:1,minHeight:{xs:220,lg:0}}}>{chartReady?<AccountBalanceChart fillHeight minHeight={0} key={code+':'+selected+':'+months} points={points} currencyCode={code} label={t.chart}/>:<Typography color="text.secondary">{fxError?t.fxUnavailable:'...'}</Typography>}</Box></Section>

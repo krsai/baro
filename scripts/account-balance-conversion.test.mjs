@@ -50,9 +50,34 @@ test('reference rates fetch once, validate complete data, cache, and bound stale
  let now=Date.parse('2026-11-03T12:00:00Z'),calls=0,fail=false;
  const load=createReferenceRateLoader(async(url,options)=>{calls++;assert.equal(url,'https://api.frankfurter.dev/v2/rates?base=USD&quotes=VND,KRW');assert.ok(options.signal);if(fail)throw Error('Offline');return {ok:true,json:async()=>[{base:'USD',quote:'VND',rate:25000,date:'2026-11-03'},{base:'USD',quote:'KRW',rate:1250,date:'2026-11-03'}]};},()=>now);
  const [first,second]=await Promise.all([load(),load()]);assert.equal(calls,1);assert.equal(first,second);assert.deepEqual(first.rates,{USD:'1',VND:'25000',KRW:'1250'});
- await load();assert.equal(calls,1);now+=7*3600000;fail=true;assert.equal((await load()).stale,true);await load();assert.equal(calls,2);
+ await load();assert.equal(calls,1);now+=7*3600000;fail=true;assert.equal((await load()).stale,true);await load();assert.equal(calls,3);
  now+=49*3600000;await assert.rejects(load(),/EXCHANGE_RATES_UNAVAILABLE/);
  for(const rows of [[{base:'USD',quote:'VND',rate:25000,date:'2026-11-03'}],[{base:'USD',quote:'VND',rate:0,date:'2026-11-03'},{base:'USD',quote:'KRW',rate:1250,date:'2026-11-03'}]]){
   const bad=createReferenceRateLoader(async()=>({ok:true,json:async()=>rows}),()=>Date.parse('2026-11-03'));await assert.rejects(bad(),/EXCHANGE_RATES_UNAVAILABLE/);
  }
+});
+
+const snapshot=(date='2026-11-03')=>({source:'Frankfurter',sourceUrl:'https://frankfurter.dev/',date,rates:{USD:'1',VND:'25000',KRW:'1250'},stale:false});
+test('independent provider recovers a primary timeout with its actual source and update date',async()=>{
+ const calls=[],time=Date.parse('2026-11-03T12:00:00Z');
+ const load=createReferenceRateLoader(async url=>{calls.push(url);if(url.includes('frankfurter'))throw Error('Timeout');return {ok:true,json:async()=>({result:'success',base_code:'USD',time_last_update_unix:Date.parse('2026-11-03')/1000,rates:{USD:1,VND:26000,KRW:1300}})};},()=>time);
+ const result=await load();assert.equal(result.source,'ExchangeRate-API');assert.equal(result.sourceUrl,'https://www.exchangerate-api.com');assert.equal(result.date,'2026-11-03');assert.deepEqual(result.rates,{USD:'1',VND:'26000',KRW:'1300'});assert.equal(calls.length,2);
+});
+test('validated persisted rates survive restart, are bounded and do not require an external lookup while fresh',async()=>{
+ let now=Date.parse('2026-11-03T12:00:00Z'),saved=null,calls=0;
+ const storage={read:async()=>saved,write:async value=>{saved=structuredClone(value);}};
+ const fetcher=async()=>{calls++;return {ok:true,json:async()=>[{base:'USD',quote:'VND',rate:25000,date:'2026-11-03'},{base:'USD',quote:'KRW',rate:1250,date:'2026-11-03'}]};};
+ await createReferenceRateLoader(fetcher,()=>now,storage)();assert.equal(calls,1);assert.equal(saved.value.source,'Frankfurter');
+ const offline=async()=>{calls++;throw Error('Offline');};
+ assert.equal((await createReferenceRateLoader(offline,()=>now,storage)()).stale,false);assert.equal(calls,1);
+ now+=7*3600000;const restarted=createReferenceRateLoader(offline,()=>now,storage);assert.equal((await restarted()).stale,true);assert.equal(calls,3);await restarted();assert.equal(calls,3);
+ now+=49*3600000;await assert.rejects(createReferenceRateLoader(offline,()=>now,storage)(),/UNAVAILABLE/);
+});
+test('forged, future and expired persisted snapshots cannot become fallback rates',async()=>{
+ const now=Date.parse('2026-11-03T12:00:00Z'),offline=async()=>{throw Error('Offline');};
+ for(const saved of [{at:now+1,value:snapshot()},{at:now,value:snapshot('2026-10-01')},{at:now,value:{...snapshot(),rates:{USD:'1',VND:'0',KRW:'1250'}}},{at:now,value:{...snapshot(),sourceUrl:'https://invalid.example/'}}])await assert.rejects(createReferenceRateLoader(offline,()=>now,{read:async()=>saved,write:async()=>{}})(),/UNAVAILABLE/);
+});
+test('snapshot persistence errors do not discard valid live rates',async()=>{
+ const load=createReferenceRateLoader(async()=>({ok:true,json:async()=>[{base:'USD',quote:'VND',rate:25000,date:'2026-11-03'},{base:'USD',quote:'KRW',rate:1250,date:'2026-11-03'}]}),()=>Date.parse('2026-11-03'),{read:async()=>{throw Error('Offline');},write:async()=>{throw Error('Offline');}});
+ assert.equal((await load()).rates.VND,'25000');
 });

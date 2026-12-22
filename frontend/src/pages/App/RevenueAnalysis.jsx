@@ -1,3 +1,4 @@
+import ReferenceExchangeRateInfo from '../../components/ReferenceExchangeRateInfo';
 import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import VolumeInput from '../../components/VolumeInput';
@@ -100,6 +101,7 @@ function OrderAnalysis({orgId}){
  const cancelFlow=()=>{if(flowSnapshot.current){setConfig(flowSnapshot.current.config);setMonth(flowSnapshot.current.month);setMode(flowSnapshot.current.mode);setOrderId(flowSnapshot.current.orderId);setStandalone(flowSnapshot.current.standalone);}setPickerOpen(false);};
  const drawerSx={width:{xs:'100vw',sm:540},maxWidth:'100vw',boxSizing:'border-box',p:2.5};
  return <AppPageContainer title={t.title} titleActions={<Stack direction="row" spacing={1}><Button disabled={disabled} onClick={()=>setReload(value=>value+1)}>{t.refresh}</Button><SaveButton disabled={disabled||!config} loading={saving} onClick={()=>persist()}>{t.save}</SaveButton></Stack>}><PageContentStack>
+ <ReferenceExchangeRateInfo snapshot={fx} languageCode={languageCode}/>
   {error&&<Alert severity="error">{error}</Alert>}{saved&&<ActionNotice severity="success">{t.saved}</ActionNotice>}
   <Card title={f.input} actions={<Button variant="contained" disabled={disabled} onClick={openSettings}>{f.edit}</Button>}>
 
@@ -136,7 +138,7 @@ function OrderAnalysis({orgId}){
  {rows.filter(row=>!row.sources.times?.[defaults.basis]).map(row=><Stack key={row.styleId} spacing={1}><Typography>{row.styleCode}</Typography>{defaults.basis==='AT'?<Alert severity="warning">{c.atMissing}</Alert>:field(defaults.basis==='PT'?'ptSeconds':'stSeconds',row.result.input[defaults.basis==='PT'?'ptSeconds':'stSeconds'],value=>changeStyle(row,defaults.basis==='PT'?'ptSeconds':'stSeconds',value))}</Stack>)}
  </Stack>,
  <Stack spacing={2} key="costs"><Typography variant="h6">{c.title}</Typography><Grid><TextField size="small" type="month" label={u.month} value={month} onChange={event=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value))setMonth(event.target.value);}} slotProps={{inputLabel:{shrink:true}}}/><TextField select label={u.currency} value={currency} onChange={event=>setConfig(current=>({...current,defaults:{...current.defaults,...Object.fromEntries(monetary.map(key=>[key,''])),currency:event.target.value}}))}>{['VND','USD','KRW'].map(value=><MenuItem key={value} value={value}>{value}</MenuItem>)}</TextField></Grid>{laborBusy&&<CircularProgress size={20}/>} {laborError&&<Alert cause={noticeLaborErrorCause} languageCode={languageCode} severity="warning">{u.salaryUnavailable}</Alert>}<RevenueCostInputs {...{languageCode,defaults,rawPayroll,payLabels,field,change,money,label}} costs={allCosts.filter(row=>row.approved&&row.subtotal!==null)}/></Stack>,
- <Stack spacing={2} key="packaging"><RevenuePackagingInputs {...{rows,languageCode,defaults,change,changeStyle,field,money,number}} onSettings={()=>navigateToPath('/app-settings')}/><Typography variant="caption" color="text.secondary">{t.fx}: 1 USD = {number(rates.VND)} VND / {number(rates.KRW)} KRW · {fx?.date||'—'} / Frankfurter</Typography></Stack>
+ <Stack spacing={2} key="packaging"><RevenuePackagingInputs {...{rows,languageCode,defaults,change,changeStyle,field,money,number}} onSettings={()=>navigateToPath('/app-settings')}/></Stack>
  ]} orders={catalog.orders} orderStyles={catalog.rows||[]} orgId={orgId} languageCode={languageCode} selection={mode==='ORDER'?{mode,orderId}:{...standalone,mode}} onSelect={value=>{selectTarget(value);setPickerOpen(false);setSaved(false);}}/>
  </PageContentStack></AppPageContainer>;
 }

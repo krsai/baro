@@ -1,3 +1,4 @@
+import {loadReferenceExchangeRates} from './services/referenceExchangeRates';
 import {orderShipmentBasis,invoiceSourceWithShipments} from './services/orderShipmentSettlement';
 import { scheduledPayrollRelocks } from './services/payrollPaymentLock';
 import {saveWorkRecordEdits} from './services/workRecordEditing';
@@ -24142,6 +24143,7 @@ const startServer = async () => {
   startAssignmentProgressRetry(prisma, (orgId, assignmentPlanIds) => persistAssignmentPlanProgressSnapshot({orgId,assignmentPlanIds}));
   startExpenseEvidencePublication(prisma);
   startFeedbackAutomation(prisma,{canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
+  void loadReferenceExchangeRates(prisma).then(value=>console.info('[exchange-rates] Ready',value.source,value.date,value.stale?'cached':'current')).catch(()=>console.warn('[exchange-rates] Initial lookup unavailable; requests will retry.'));
   startupLifecycleState = "ready";
   app.listen(port, host, () => {
     console.log(`API running on http://${host}:${port}`);
