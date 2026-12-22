@@ -23,6 +23,7 @@ test('real Prisma/PostgreSQL enforces factory assignment and retains historical 
       (13,1,1,1,101,'{"processes":[{"styleProcessId":21,"name":"Sewing"}]}');`);
     const args = { db:f.db,orgId:1,factoryId:1,records:[row],workDate:'2026-12-22',resolveSnapshot };
     await t.test('assigned partial process is valid without employee CT or wage',()=>validate(args));
+    await t.test('the second factory can subcontract its own allocation of the same order/style',()=>validate({...args,factoryId:2,records:[{...row,assignmentPlanId:11}]}));
     for(const [name,change] of [
       ['no assignment',{assignmentPlanId:null}],['nonexistent assignment',{assignmentPlanId:999}],
       ['other factory',{assignmentPlanId:11}],['other company',{assignmentPlanId:12}],

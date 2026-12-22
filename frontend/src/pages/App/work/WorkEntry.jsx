@@ -1,4 +1,3 @@
-import WorkRecordKindSelect from './WorkRecordKindSelect';
 import {explainUserNotice} from '../../../utils/userNotice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CircularProgress, Paper, Stack, Typography } from '@mui/material';
@@ -249,8 +248,6 @@ const WorkEntryForm = ({ recordKind = 'EMPLOYEE' } = {}) => {
   return (
     <WorkDetail
       key={`${activeOrgId}:${routeWorkLogId}:${recordKind}`}
-      recordKindControl={<WorkRecordKindSelect value={recordKind} disabled={saving || isEditMode}
-        onChange={kind => navigateToPath(`${basePath}/new?recordKind=${kind}`)} />}
       initialLog={existingLog}
       initialContext={existingContext}
       loading={loading}

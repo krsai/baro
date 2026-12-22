@@ -1007,7 +1007,6 @@ const WorkDetail = ({
   saving = false,
   onSave,
   recordKind = 'EMPLOYEE',
-  recordKindControl = null,
 }) => {
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
   const isLegacyPeriod = !isOutsourcingMode && Boolean(initialLog?.id) && toText(initialLog?.coverageStartDate || initialLog?.workDate) !== toText(initialLog?.coverageEndDate || initialLog?.workDate);
@@ -2245,9 +2244,9 @@ const WorkDetail = ({
   }, []);
 
   const handleFactoryChange = useCallback((nextFactory) => {
+    if (saving || toPositiveIdOrNull(nextFactory?.id) === selectedFactoryId) return;
     coverageStartDateEditedRef.current = false;
     setSelectedFactory(nextFactory || null);
-    setSelectedFactoryScope(null);
     setCoverageSuggestion({
       previousCoverageEndDate: null,
       suggestedCoverageStartDate: null,
@@ -2266,29 +2265,7 @@ const WorkDetail = ({
     setEditingField(null);
     setSearchTerm('');
     initialRowsHydratedRef.current = Boolean(initialLog?.id);
-  }, [initialLog?.id, workDate, workLogOperationStartDateKey]);
-  const handleFactoryScopeChange = useCallback((nextFactoryScope) => {
-    coverageStartDateEditedRef.current = false;
-    setSelectedFactoryScope(nextFactoryScope || null);
-    setCoverageSuggestion({
-      previousCoverageEndDate: null,
-      suggestedCoverageStartDate: null,
-      isFirstFactoryWorkLog: false,
-    });
-    if (!initialLog?.id) {
-      setCoverageStartDate(
-        clampWorkLogDay(
-          workDate?.isValid?.() ? workDate : dayjs(),
-          workLogOperationStartDateKey
-        )
-      );
-    }
-    setRows([]);
-    setFormError('');
-    setEditingField(null);
-    setSearchTerm('');
-    initialRowsHydratedRef.current = Boolean(initialLog?.id);
-  }, [initialLog?.id, workDate, workLogOperationStartDateKey]);
+  }, [initialLog?.id, workDate, workLogOperationStartDateKey, saving, selectedFactoryId]);
   const handleWorkDateChange = useCallback((nextDate) => {
     const resolvedNextDate = clampWorkLogDay(
       nextDate || dayjs(),
@@ -2876,7 +2853,6 @@ const WorkDetail = ({
   const detailHeader = (
     <PageSectionHeader title={LABELS.title} context={workDateRangeLabel} titleComponent="h1" actions={
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        {recordKindControl}
 
         <SaveButton
           onClick={handleSave}
@@ -2918,7 +2894,7 @@ const WorkDetail = ({
                 <DatePicker disabled={isLegacyPeriod} label={isOutsourcingMode || isLegacyPeriod ? LABELS.workDate : languageCode === 'ko' ? '작업일' : languageCode === 'vi' ? 'Ngày Làm Việc' : 'Work Date'} value={workDate} onChange={handleWorkDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
               </LocalizationProvider>
               <Box sx={{ gridColumn: { sm: '1 / -1', xl: 4 }, minWidth: 0 }}>
-              <SearchableSelect label={!loading && factories.length === 1 ? LABELS.autoFactory : LABELS.factory} options={factories} value={selectedFactory} onChange={(_event, value) => handleFactoryChange(value)} disabled={factories.length === 1 || isLegacyPeriod} autoHighlight openOnFocus selectOnFocus clearOnBlur={false} handleHomeEndKeys getOptionLabel={(option) => option?.name || ''} isOptionEqualToValue={(option, value) => String(option?.id || '') === String(value?.id || '')} textFieldProps={{ size: 'small' }} />
+              <SearchableSelect label={!loading && factories.length === 1 ? LABELS.autoFactory : LABELS.factory} options={factories} value={selectedFactory} onChange={(_event, value) => handleFactoryChange(value)} disabled={saving || factories.length === 1 || isLegacyPeriod} autoHighlight openOnFocus selectOnFocus clearOnBlur={false} handleHomeEndKeys getOptionLabel={(option) => option?.name || ''} isOptionEqualToValue={(option, value) => String(option?.id || '') === String(value?.id || '')} textFieldProps={{ size: 'small' }} />
               </Box>
             </Box>
 
