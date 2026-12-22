@@ -20,6 +20,11 @@ export function productionProducedQuantity(row: any): number | null {
 
 export function assignmentProgressRatio(row: any): number | null {
   if (productionProducedQuantity(row) == null) return null;
+  if (row.progressBasis === 'AT') {
+    if (row.isCompleted === true) return 1;
+    return row.atProgressRatio != null && Number.isFinite(Number(row.atProgressRatio))
+      ? Math.max(0, Math.min(1, Number(row.atProgressRatio))) : null;
+  }
   const quantity = Math.max(0, Number(row.plannedQuantity) || 0);
   const raw = row.operationalProgressRatio
     ?? (row.operationalProgressPercent != null ? Number(row.operationalProgressPercent) / 100 : null)
@@ -53,7 +58,7 @@ export function summarizeStyleProduction(ordered: number, progress: any[], prior
     // certify unknown actuals, broken process FKs or missing plans.
     const historicalOnly = priorQuantity >= ordered && ordered > 0 && actual === 0 &&
       !(row.hasInvalidProductionProcessReferences ?? row.hasInvalidProcessReferences);
-    if (ratio == null && !historicalOnly) known = false;
+    if (ratio == null && !historicalOnly && !(row.progressBasis === 'AT' && productionProducedQuantity(row) != null)) known = false;
     work += row.isCompleted === true ? Math.max(quantity, (ratio ?? 1) * quantity)
       : Math.max(0, (ratio ?? 0) * quantity);
     planned += quantity;
@@ -65,8 +70,26 @@ export function summarizeStyleProduction(ordered: number, progress: any[], prior
   work += Math.max(0, priorQuantity - completedBaseline);
   const isCompleted = ordered > 0 && (priorQuantity >= ordered || (allComplete && Math.max(planned, priorQuantity) >= ordered));
   const denominator = Math.max(ordered, planned);
-  const rawProgressPercent = known && denominator > 0 ? work / denominator * 100 : null;
+  const usesAt = progress.some(row => row.progressBasis === 'AT');
+  const atKnown = usesAt && known && progress.length > 0 && progress.every(row =>
+    row.progressBasis === 'AT' && Number(row.plannedAtTotalSeconds) > 0 &&
+    Number.isFinite(Number(row.plannedAtTotalSeconds)) &&
+    row.completedAtTotalSeconds != null && Number.isFinite(Number(row.completedAtTotalSeconds)));
+  const assignedAt = atKnown ? progress.reduce((sum, row) => sum + Number(row.plannedAtTotalSeconds), 0) : null;
+  // Keep unassigned order quantities in the denominator. Prior completion adds
+  // only the credit not already represented by a completed allocation.
+  const atPerPiece = assignedAt != null && planned > 0 ? assignedAt / planned : null;
+  const plannedAtTotalSeconds = atPerPiece == null ? null : atPerPiece * denominator;
+  const completedAtTotalSeconds = atKnown && atPerPiece != null ? progress.reduce((sum, row) =>
+    sum + (row.isCompleted === true ? Number(row.plannedAtTotalSeconds) : Number(row.completedAtTotalSeconds)), 0)
+    + Math.max(0, priorQuantity - completedBaseline) * atPerPiece : null;
+  const rawProgressPercent = usesAt
+    ? plannedAtTotalSeconds != null && plannedAtTotalSeconds > 0 && completedAtTotalSeconds != null
+      ? completedAtTotalSeconds / plannedAtTotalSeconds * 100 : null
+    : known && denominator > 0 ? work / denominator * 100 : null;
   return { priorQuantity, producedQuantity: known ? produced : null,
+    progressBasis: usesAt ? 'AT' : 'QUANTITY', plannedAtTotalSeconds, completedAtTotalSeconds,
+    isAtProgressUnknown: usesAt && !atKnown,
     progressPercent: displayProductionProgress(rawProgressPercent, isCompleted),
     rawProgressPercent, isCompleted, isProgressUnknown: !known };
 }

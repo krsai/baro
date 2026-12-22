@@ -155,13 +155,6 @@
   },
   {
     "file": "backend/src/index.ts",
-    "target": "OutsourcedWorkRecord",
-    "kind": "prisma",
-    "signature": "e6d0cd34d1840ca61233",
-    "policy": "unused-only"
-  },
-  {
-    "file": "backend/src/index.ts",
     "target": "ProcessMasterOption",
     "kind": "sql",
     "signature": "24296ac52f0a0bbdb8f3",
@@ -536,6 +529,13 @@
     "target": "StyleProcessStandard",
     "kind": "prisma",
     "signature": "a978ac3ea411b262ee28",
+    "policy": "unused-only"
+  },
+  {
+    "file": "backend/src/work-records/outsourcedRecordEditing.ts",
+    "target": "OutsourcedWorkRecord",
+    "kind": "prisma",
+    "signature": "51b686ba75e65c4d2885",
     "policy": "unused-only"
   }
 ]

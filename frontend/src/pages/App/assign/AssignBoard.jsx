@@ -2210,7 +2210,12 @@ const resolveAssignmentProgressState = ({
     progressRow?.progressImbalanceGapRatio != null
       ? Math.max(0, Number(progressRow.progressImbalanceGapRatio) || 0)
       : Math.max(0, Number(assignment?.progressImbalanceGapRatio) || 0);
-  const rawWorkProgressPercent = isProgressUnknown && !isCompleted ? null : toRawPercentValue(
+  const progressBasis = progressRow?.progressBasis ?? assignment?.progressBasis;
+  const isAtProgressUnknown = Boolean(progressRow?.isAtProgressUnknown ?? assignment?.isAtProgressUnknown);
+  const rawWorkProgressPercent = progressBasis === 'AT'
+    ? isCompleted ? 100 : isAtProgressUnknown ? null
+      : toRawPercentValue(progressRow ? progressRow.displayProgressPercent : assignment?.workProgressPercent)
+    : isProgressUnknown && !isCompleted ? null : toRawPercentValue(
     progressRow?.displayProgressPercent ??
       progressRow?.operationalProgressPercent ??
       assignment?.displayProgressPercent ??
@@ -2230,6 +2235,8 @@ const resolveAssignmentProgressState = ({
     plannedStTotalSeconds,
     remainingStTotalSeconds,
     completedStTotalSeconds,
+    progressBasis,
+    isAtProgressUnknown,
     operationalProgressRatio,
     producedRatio,
     progressForRemainingRatio,

@@ -161,6 +161,7 @@ test('import review precedes every write and requires fresh server quantities an
     createHttpError:(status,message)=>Object.assign(Error(message),{status}),
     buildWorkLogWriteDataWithOptionalCoverage:data=>data,Prisma:{DbNull:null},
     buildCanonicalWorkRecordWriteData:args=>args.record,
+    assertEmployeeWorkLogCoverageAvailable:async(tx,orgId)=>{assert.equal(orgId,1);assert.ok(tx.workLog);},
   };
   let captured;
   deps.prisma.$transaction=async fn=>fn({workLog:{create:async({data})=>{captured=data;creates++;return {id:3};}},workRecord:{createMany:async()=>{}}});

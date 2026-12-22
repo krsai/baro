@@ -230,7 +230,7 @@ test('actual assignment display uses approval instead of a rounded operational 1
     [0, 'PRODUCTION_COMPLETED', 100], [125, 'REVIEW_REQUIRED', 125], [null, 'IN_PROGRESS', null],
   ]) {
     const actual = loadSourceBindings('backend/src/production/assignmentProgress.ts', ['displayProgressPercent'], {
-      operationalProgressPercent, scheduleStatus, displayProductionProgress,
+      progressPercent: operationalProgressPercent, scheduleStatus, displayProductionProgress,
       ASSIGNMENT_STATUS_PRODUCTION_COMPLETED: 'PRODUCTION_COMPLETED',
     });
     assert.equal(actual.displayProgressPercent, expected);

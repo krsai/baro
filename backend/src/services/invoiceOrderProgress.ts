@@ -51,8 +51,15 @@ function summarizeOrderProgress(order: any, related: any[], byId: Map<any, any>)
   const known = hasSource && positiveStyles.length > 0 && positiveStyles.every(style => !style.isProgressUnknown);
   const isCompleted = positiveStyles.length > 0 && positiveStyles.every(style => style.isCompleted);
   const totalQuantity = positiveStyles.reduce((sum, style) => sum + style.orderedQuantity, 0);
-  const raw = known && totalQuantity > 0
-    ? positiveStyles.reduce((sum, style) => sum + style.orderedQuantity * (style.rawProgressPercent ?? 0), 0) / totalQuantity : null;
+  const usesAt = positiveStyles.some(style => style.progressBasis === 'AT');
+  const atKnown = usesAt && known && positiveStyles.every(style =>
+    style.progressBasis === 'AT' && style.plannedAtTotalSeconds != null &&
+    style.completedAtTotalSeconds != null && !style.isAtProgressUnknown);
+  const totalAt = atKnown ? positiveStyles.reduce((sum, style) => sum + Number(style.plannedAtTotalSeconds), 0) : 0;
+  const raw = usesAt
+    ? totalAt > 0 ? positiveStyles.reduce((sum, style) => sum + Number(style.completedAtTotalSeconds), 0) / totalAt * 100 : null
+    : known && totalQuantity > 0
+      ? positiveStyles.reduce((sum, style) => sum + style.orderedQuantity * (style.rawProgressPercent ?? 0), 0) / totalQuantity : null;
   return { orderId: order.orderId, orderNumber: order.orderNumber, dueDate: order.dueDate,
     totalQuantity: order.totalQuantity, assignments, styles, isCompleted, isProgressUnknown: !known,
     producedQuantity: known ? styles.reduce((sum, style) => sum + (style.producedQuantity ?? 0), 0) : null,

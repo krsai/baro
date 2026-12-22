@@ -35,6 +35,7 @@ import {
 } from './assignmentProgressCore';
 import { Prisma } from '@prisma/client';
 import { displayProductionProgress } from '../services/productionProgress';
+import { calculateAssignmentAtProgress, loadAssignmentAtPredictions } from './assignmentAtProgress';
 import { ensureArray, resolveOptionalString, toPositiveIntOrNull } from '../utils/common';
 import { invalidAssignmentProcessRefIds, invalidProductionProcessRefIds } from '../utils/assignmentSnapshotIntegrity';
 import { missingProcessRecords } from '../services/missingProcessRecords';
@@ -379,6 +380,7 @@ export const buildAssignmentPlanProgressRows = async (
   // Only recheck rows that failed the full time-snapshot check. Production
   // identities remain strict; ST cost/reference errors stay in capacity checks.
   const invalidProductionPlanIds = await invalidProductionProcessRefIds(db, orgId, plans.filter(plan => invalidProcessPlanIds.has(plan.id)));
+  const atPredictions = await loadAssignmentAtPredictions(db, orgId, plans);
   const rows = plans.map((plan) => {
     const planId = Number(plan.id);
     const stats = statsByPlanId.get(planId) || {
@@ -528,8 +530,12 @@ export const buildAssignmentPlanProgressRows = async (
       operationalProgressRatio == null
         ? null
         : Math.max(0, Math.round(operationalProgressRatio * 100));
-    const progressPercent =
-      operationalProgressPercent;
+    const atProgress = calculateAssignmentAtProgress({
+      processes: hasInvalidProductionProcessReferences ? [] : ensureArray(ctSnapshot?.processes),
+      plannedQuantity: baselineQuantityRaw, processTotalsByKey: stats.processTotalsByKey,
+      predictions: atPredictions, styleId: Number(plan.styleId),
+    });
+    const progressPercent = atProgress.atProgressRatio == null ? null : atProgress.atProgressRatio * 100;
     const plannedStTotalSeconds = resolvePersistedAssignmentPlanStTotalSeconds(plan);
     const isStUnknown =
       plannedStTotalSeconds == null || plannedStTotalSeconds <= 0;
@@ -734,9 +740,10 @@ export const buildAssignmentPlanProgressRows = async (
       : hasWorkProgressReachedCompletion
         ? ASSIGNMENT_STATUS_REVIEW_REQUIRED
         : ASSIGNMENT_STATUS_IN_PROGRESS;
-    // Reserve 100% for completion; factual excess remains visible.
+    // Reserve 100% for completion; excess stays in quantity review rather than
+    // crediting unfinished work in another process.
     // Scheduler and remaining-load ratios keep their independent caps.
-    const displayProgressPercent = displayProductionProgress(operationalProgressPercent, scheduleStatus === ASSIGNMENT_STATUS_PRODUCTION_COMPLETED);
+    const displayProgressPercent = displayProductionProgress(progressPercent, scheduleStatus === ASSIGNMENT_STATUS_PRODUCTION_COMPLETED);
 
     const stateAssignment = stateAssignmentsByExternalId.get(plan.externalId) || null;
     const snapshotSchedule = resolveNormalizedAssignmentCtSnapshot(plan)?.schedule || null;
@@ -869,6 +876,8 @@ export const buildAssignmentPlanProgressRows = async (
       isStSnapshotMissing,
       completedStTotalSeconds,
       operationalProgressRatio,
+      progressBasis: 'AT',
+      ...atProgress,
       producedRatio,
       progressForRemainingRatio,
       progressImbalanceGapRatio,
