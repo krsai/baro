@@ -67,10 +67,7 @@ try{
   if(width===1440){const boxes=await lines.locator('tbody td').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));assert.ok(Math.max(...boxes)-Math.min(...boxes)<1);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'table scroll stays inside page');
   if(process.argv.includes('--screenshots')&&lang==='ko'&&width===1440&&mode==='other')await page.screenshot({path:'logs/inventory-entry-preview.png'});
-  await page.getByRole('button',{name:t.save,exact:true}).click();await page.getByTestId('approval-dialog-flow').waitFor();assert.equal(writes.length,0);
-  await page.getByRole('dialog').getByText(/Warehouse user/).waitFor();
-  await page.getByRole('dialog').getByRole('button',{name:a.cancel,exact:true}).click();assert.equal(await page.getByRole('textbox',{name:new RegExp(e.remark,'i')}).inputValue(),'Remark Test');
-  await page.getByRole('button',{name:t.save,exact:true}).click();await page.getByRole('button',{name:a.submit,exact:true}).click();
+  await page.getByRole('button',{name:t.save,exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0,'server-authorized self processing skips the approval dialog');
   await page.getByRole('cell',{name:mode==='issue'?'-1,250':'1,250',exact:true}).waitFor();
   assert.equal(writes.length,1);assert.equal(writes[0].unitId,master.data.unit.id);assert.equal(writes[0].colorId,mode==='other'?1:null);assert.equal(writes[0].masterId,'box');assert.equal(writes[0].variantId,item.id);assert.equal(writes[0].variantRevision,item.revision);assert.equal(writes[0].userEmployeeId,4);assert.equal(writes[0].quantity,mode==='issue'?'-1250':'1250');assert.equal(writes[0].remark,'Remark Test');assert.equal(writes[0].expenseItemId,mode==='self'?'purchase-line':null);
   assert.deepEqual(errors,[]);await page.close();

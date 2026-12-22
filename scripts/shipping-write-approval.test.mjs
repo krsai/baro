@@ -64,7 +64,7 @@ test('shipping final drafter and empty lines apply atomically; the public save r
   const value=body(s),result=await requestChangeApproval(db,org,admin,input(value));
   assert.equal(result.status,'APPROVED');assert.equal(result.policy.autoApproved,true);
   assert.equal(await db.changeApprovalDecision.count({where:{requestId:result.id}}),1);
-  const edited=await requestChangeApproval(db,org,admin,input({...value,version:result.result.version,data:{...value.data,cargo:'Self-approved edit'}},result.result.id));
+  const edited=await requestChangeApproval(db,org,admin,{...input({...value,version:result.result.version,data:{...value.data,cargo:'Self-approved edit'}},result.result.id),reason:''});
   assert.equal(edited.status,'APPROVED');assert.equal(edited.result.data.cargo,'Self-approved edit');
   const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,handler)=>routes.set(method+path,handler)]));
   registerJobRoutes(app,db,async()=>({orgId:org,actorId:s.people.junior.id}));
@@ -76,6 +76,13 @@ test('shipping final drafter and empty lines apply atomically; the public save r
   await previewChangeApproval(db,org,s.people.junior.id,input(express));
   assert.equal(await db.organization.count(),organizationCount,'a preview must not create the general-customer master');
   await configure(db,s,'CREATE',[]);const immediate=await submitShippingWrite(db,org,s.people.junior.id,'FORWARDER',body(s));assert.ok(immediate.id);
+  await configure(db,s,'UPDATE',[]);await configure(db,s,'DELETE',[]);
+  const directEdit={...input({...value,clientKey:randomUUID(),version:immediate.version,data:{...value.data,cargo:'Direct edit'}},immediate.id),reason:''};
+  const changed=await requestChangeApproval(db,org,s.people.junior.id,directEdit);assert.equal(changed.status,'APPROVED');assert.equal(changed.reason,'');
+  assert.equal((await requestChangeApproval(db,org,s.people.junior.id,directEdit)).id,changed.id);
+  const deletion=await requestChangeApproval(db,org,s.people.junior.id,{menu:'SHIPPING',operation:'DELETE',sourceKind:'shipping',sourceId:immediate.id,version:changed.result.version,reason:'',clientKey:randomUUID()});
+  assert.equal(deletion.status,'APPROVED');assert.equal(deletion.reason,'');
+
   await assert.rejects(requestChangeApproval(db,s.other.id,admin,input(body(s))),/ACTIVE_EMPLOYEE_REQUIRED|ACCESS_DENIED/);
  }finally{await f.close();}
 });

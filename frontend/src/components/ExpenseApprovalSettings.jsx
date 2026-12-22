@@ -15,6 +15,7 @@ import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {approvalSettingsText} from '../constants/approvalSettings';
 import {expenseHeaderActions} from '../constants/expenseHeaderActions';
 import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
+import {isDrafterOnlyApproval} from '../utils/drafterOnlyApproval.mjs';
 
 export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,steps=[],drafter,items=[],sourceKind,sourceId,value=null,onChange,disabled,approvalStatus,documentLoading=false,draftDirty=false,documentLabel,existingDocument=Boolean(sourceKind&&sourceId)},ref){
  disabled=disabled||documentLoading;
@@ -24,7 +25,7 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  const [viewOnly,setViewOnly]=useState(true),pending=useRef(null);
  const close=()=>{setOpen(false);pending.current?.(null);pending.current=null;};
  useImperativeHandle(ref,()=>({prepare:()=>new Promise(resolve=>{
-  pending.current=resolve;setDraft(value||{});setError('');setViewOnly(false);setOpen(true);
+  pending.current=resolve;setPreview(null);setBusy(true);setDraft(value||{});setError('');setViewOnly(false);setOpen(true);
  })}),[value,state]);
  useEffect(()=>{setOpen(false);setApplied(null);return()=>{pending.current?.(null);pending.current=null;};},[orgId,sourceKind,sourceId]);
  const input=JSON.stringify({items,sourceKind,sourceId}),selection=JSON.stringify(open?draft:value);
@@ -58,9 +59,11 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  const flowStages=preview?.policy?.exempt&&previewDrafter?[{key:'final-self',role:previewDrafter.orgRole,gradeId:previewDrafter.gradeId,employeeId:previewDrafter.id,candidates:[previewDrafter],final:true}]:previewStages;
  const flowCardCount=Math.max(2,flowStages.length+1,preview?0:summary.length+1);
  const confirm=()=>{const selected={...draft,...Object.fromEntries(previewStages.filter(stage=>stage.employeeId).map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};setApplied(preview);onChange(selected);setOpen(false);pending.current?.(selected);pending.current=null;};
+ const automatic=isDrafterOnlyApproval(preview);
+ useEffect(()=>{if(open&&pending.current&&automatic&&!busy&&!error)confirm();},[open,preview,busy,error]);
  return <>
   <ApprovalLineSummary cells={cells.map(cell=>({...cell,stateLabel:cell.key==='drafter'?stateLabels[drafterState]:stateLabels[cell.status]}))} languageCode={languageCode} disabled={disabled} onClick={()=>{setError('');setDraft(value||{});setViewOnly(false);setOpen(true);}} label={t.approval} testId="expense-approval-button" stagesTestId="expense-approval-stages"/>
-  <Dialog open={open} onClose={close} maxWidth={false} slotProps={{paper:{sx:{width:Math.min(1440,flowCardCount*240+(flowCardCount-1)*24+50),maxWidth:'calc(100% - 32px)',m:2}}}} aria-labelledby="expense-approval-title">
+  <Dialog open={open&&(!pending.current||!!error||!!preview&&!automatic)} onClose={close} maxWidth={false} slotProps={{paper:{sx:{width:Math.min(1440,flowCardCount*240+(flowCardCount-1)*24+50),maxWidth:'calc(100% - 32px)',m:2}}}} aria-labelledby="expense-approval-title">
    <DialogTitle id="expense-approval-title"><Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}><Typography component="span" variant="inherit">{t.approval}{documentLabel?' ? '+documentLabel:''}</Typography><Typography component="span" variant="body2" data-testid="approval-modal-amount">{preview?.policy?.totals?.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography></Stack></DialogTitle>
    <DialogContent dividers><Stack spacing={1.5}>
     {busy&&<LinearProgress/>}

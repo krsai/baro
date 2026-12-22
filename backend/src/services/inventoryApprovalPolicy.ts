@@ -59,9 +59,9 @@ export async function resolveInventoryApproval(tx:any,orgId:number,actorId:numbe
    const requiredGrade=stage.gradeId?await tx.employeeGrade.findFirst({where:{id:stage.gradeId,orgId,isActive:true,set:{isActive:true}},select:{id:true,name:true,nameKo:true,nameEn:true,nameVi:true}}):null;
    stages.push({...stage,gradeId:stage.gradeMatch==='MINIMUM'?null:stage.gradeId,minimumGradeId:stage.gradeMatch==='MINIMUM'?stage.gradeId:null,requiredGrade,key,employeeId:person?.id??null,name:person?.name,candidates,invalid:Boolean(chosen&&!person)});
   }
-  return {policy,drafter,stages,complete:stages.every(stage=>stage.employeeId)};
+  return {policy,drafter,stages,complete:stages.every(stage=>stage.employeeId),noApprovalRequired:policy.stages.length===0};
  }
- if(Array.isArray(policy.approverIds)&&!policy.approverIds.length){if(revision!==undefined&&revision!==policy.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');return {policy,drafter,stages:[],complete:true};}
+ if(Array.isArray(policy.approverIds)&&!policy.approverIds.length){if(revision!==undefined&&revision!==policy.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');return {policy,drafter,stages:[],complete:true,noApprovalRequired:true};}
  if(!policy.approverIds?.length)throw createHttpError(400,'INVENTORY_APPROVAL_NOT_CONFIGURED');
  if(revision!==undefined&&revision!==policy.revision)throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
  if(policy.approverIds.includes(actorId))throw createHttpError(400,'INVENTORY_SELF_APPROVAL');

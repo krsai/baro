@@ -133,7 +133,8 @@ test('new edit/deletion reasons are required in service and SQL; earlier blank r
   assert.equal((await requestChangeApproval(db,org,actor,legacyInput)).id,legacy.id,'a previously successful blank request is still idempotent');
   const count=await db.changeApprovalRequest.count();
   for(const operation of ['UPDATE','DELETE'])for(const reason of [undefined,null,'',' \t\r\n ','\u00a0\u3000',{text:'Not a string'},'x'.repeat(1001)]){
-   await assert.rejects(requestChangeApproval(db,org,actor,{...legacyInput,operation,reason,clientKey:randomUUID()}),/CHANGE_REASON_REQUIRED/);
+   // Blank reasons now require the authoritative preview; an existing pending edit may block that preview first.
+   await assert.rejects(requestChangeApproval(db,org,actor,{...legacyInput,operation,reason,clientKey:randomUUID()}),/CHANGE_REASON_REQUIRED|CHANGE_UPDATE_PENDING/);
   }
   assert.equal(await db.changeApprovalRequest.count(),count);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:entry.id}})).amount.toString(),'100');
   for(const reason of ['',' \t\n ','\u00a0\u3000'])await assert.rejects(db.changeApprovalRequest.create({data:{orgId:org,clientKey:randomUUID(),requestHash:'direct',menu:'BANK_LEDGER',operation:'UPDATE',sourceKind:'ledger',sourceId:entry.id,ledgerEntryId:entry.id,revision:legacy.revision,requestedByEmployeeId:actor,reason,beforeSnapshot:legacy.beforeSnapshot,payload:legacy.payload,policy:legacy.policy}}),/CHANGE_REASON_REQUIRED/);

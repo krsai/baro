@@ -17,8 +17,11 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/expense-approval-dialog-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath,headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,430]){
+  if(process.argv.includes('--vi-only')&&lang!=='vi')continue;
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const actions={showNotification:noop,removeNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;export const useOptionalAppActions=()=>actions;'}));
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   const grades=[{id:2,name:'Senior'},{id:3,name:'Lead'}],drafter={id:1,name:'Current user',orgRole:'OPERATOR',gradeId:2,grade:grades[0]};let exempt=false;
   const pools=[[{id:2,name:'Operations lead',gradeId:3,grade:grades[1]}],[{id:3,name:'Accountant A',gradeId:2,grade:grades[0]},{id:5,name:'Accountant B',gradeId:2,grade:grades[0]}],[{id:4,name:'Administrator',gradeId:3,grade:grades[1]}]];
   await page.route('**/expense-approval-settings?*',r=>r.fulfill({headers,json:{drafter,grades,candidates:pools.flat()}}));
@@ -33,7 +36,7 @@ try{
   assert.equal(await dialog.locator('#expense-stage-drafter').getAttribute('readonly'),'');assert.equal(await dialog.locator('#expense-stage-drafter').inputValue(),'Current user');
   assert.equal(await dialog.getByText(line.sameCompany,{exact:true}).count(),0);assert.equal(await dialog.getByText(line.self,{exact:true}).count(),0);
   assert.equal(await dialog.getByTestId('approval-modal-amount').textContent(),'$5,500.00');
-  assert.equal(await dialog.getByLabel(band.role,{exact:true}).count(),4);assert.equal(await dialog.getByLabel(band.grade,{exact:true}).count(),4);
+  assert.equal(await dialog.getByLabel(new RegExp('^'+band.role+'$','iu')).count(),4);assert.equal(await dialog.getByLabel(new RegExp('^'+band.grade+'$','iu')).count(),4);
   const flowCards=await dialog.locator('[data-approval-flow-card]').evaluateAll(elements=>elements.map(element=>{const rect=element.getBoundingClientRect();return {x:rect.x,y:rect.y,width:rect.width,title:element.querySelector('h6')?.textContent};}));
   assert.equal(flowCards.length,4);assert.equal(await dialog.locator('[data-flow-arrow]').count(),3);assert.ok(flowCards.every(card=>card.title),'Every card has a title');
   for(let i=1;i<flowCards.length;i++){assert.ok(Math.abs(flowCards[i].y-flowCards[0].y)<1);assert.ok(flowCards[i].x>flowCards[i-1].x);}
@@ -53,9 +56,7 @@ try{
   await page.waitForFunction(()=>Object.entries({approved:'rgb(232, 247, 239)',pending:'rgb(255, 246, 219)',drafter:'rgb(234, 242, 255)'}).every(([state,color])=>getComputedStyle(document.querySelector(`[data-approval-state="${state}"]`)).backgroundColor===color));
   assert.equal(await header.locator('[data-approval-state="approved"]').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(232, 247, 239)');assert.equal(await header.locator('[data-approval-state="pending"]').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(255, 246, 219)');assert.equal(await header.locator('[data-approval-state="drafter"]').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(234, 242, 255)');
   await page.evaluate(()=>window.setDraftDirty(true));await header.locator('[data-approval-state="approved"]').waitFor({state:'hidden'});assert.equal(await header.locator('[data-approval-state="pending"]').count(),0);await page.evaluate(()=>window.setDraftDirty(false));await header.locator('[data-approval-state="approved"]').waitFor();
-  exempt=true;await page.reload();await page.getByRole('button',{name:'Save',exact:true}).click();dialog=page.getByRole('dialog');await dialog.locator('#expense-stage-final-self').waitFor();
-  assert.equal(await dialog.getByRole('combobox').count(),0);assert.equal(await dialog.getByText(line.self,{exact:true}).count(),0);assert.equal(await dialog.locator('#expense-stage-final-self').inputValue(),'Current user');
-  await dialog.getByRole('button',{name:t.confirmSave,exact:true}).click();await dialog.waitFor({state:'hidden'});
+  exempt=true;await page.reload();await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(()=>window.savedSelection);dialog=page.getByRole('dialog');assert.equal(await dialog.count(),0,'drafter-only expense preparation skips the selection dialog');
   assert.equal(await page.getByTestId('expense-approval-button').locator('[data-approval-state="approved"]').count(),0,'Previewing self authority is not a stored approval');
   await page.evaluate(()=>window.setApprovalStatus({exempt:true,steps:[]}));await page.getByTestId('expense-approval-button').locator('[data-approval-state="approved"]').waitFor();assert.equal(await page.getByTestId('expense-approval-button').locator('[data-approval-state="approved"]').count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);await page.close();console.log('PASS',lang,width);

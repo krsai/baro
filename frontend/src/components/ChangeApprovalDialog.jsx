@@ -13,33 +13,33 @@ import {changeApprovalText,changeApprovalError} from '../constants/changeApprova
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {emitWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
+import {isDrafterOnlyApproval} from '../utils/drafterOnlyApproval.mjs';
 export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko',summary},ref){
  const t=changeApprovalText[languageCode]||changeApprovalText.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const [input,setInput]=useState(null),[selection,setSelection]=useState({}),[reason,setReason]=useState(''),[preview,setPreview]=useState(null),[grades,setGrades]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
  const [reload,setReload]=useState(0);
- const resolver=useRef(null),key=useRef(''),submitted=useRef(null),locked=useRef(false),automaticAttempt=useRef(false),scope=useRef(orgId);scope.current=orgId;
+ const resolver=useRef(null),key=useRef(''),submitted=useRef(null),locked=useRef(false),automaticAttempt=useRef(false),generation=useRef(0),scope=useRef(orgId);scope.current=orgId;
  const finish=value=>{setInput(null);resolver.current?.(value);resolver.current=null;};
- useImperativeHandle(ref,()=>({prepare:value=>new Promise(resolve=>{resolver.current?.(null);resolver.current=resolve;key.current=crypto.randomUUID();submitted.current=null;automaticAttempt.current=false;setSelection(value.selection||{});setReason(value.reason||'');setError('');setUncertain(false);setPreview(null);setInput(JSON.parse(JSON.stringify(value)));})}),[]);
- useEffect(()=>{finish(null);setGrades([]);return()=>{resolver.current?.(null);resolver.current=null;};},[orgId]);
+ useImperativeHandle(ref,()=>({prepare:value=>new Promise(resolve=>{generation.current++;resolver.current?.(null);resolver.current=resolve;setBusy(false);setLoading(true);key.current=crypto.randomUUID();submitted.current=null;automaticAttempt.current=false;setSelection(value.selection||{});setReason(value.reason||'');setError('');setUncertain(false);setPreview(null);setInput(JSON.parse(JSON.stringify(value)));})}),[]);
+ useEffect(()=>{generation.current++;finish(null);setGrades([]);return()=>{generation.current++;resolver.current?.(null);resolver.current=null;};},[orgId]);
  useEffect(()=>{if(!input)return;let alive=true;requestJSON('/approval-action-settings'+buildQueryString({orgId,menu:input.menu,operation:input.operation}),{skipCache:true}).then(data=>{if(alive)setGrades(data.grades);}).catch(e=>{if(alive)setError({cause:e,phase:'settings'});});return()=>{alive=false;};},[orgId,input?.menu,input?.operation,reload]);
  const selected=JSON.stringify(selection);
  useEffect(()=>{if(!input||uncertain)return;let alive=true;setLoading(true);setError('');const timer=setTimeout(()=>requestJSON('/change-approval-preview'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({...input,selection})}).then(data=>{if(alive)setPreview(data);}).catch(e=>{if(alive){setPreview(null);setError({cause:e,phase:'preview'});}}).finally(()=>{if(alive)setLoading(false);}),120);return()=>{alive=false;clearTimeout(timer);};},[orgId,input,selected,uncertain,reload]);
- const reasonRequired=!input?.selectionOnly&&['UPDATE','DELETE'].includes(input?.operation);
- const send=async()=>{if(!input||locked.current)return;if(reasonRequired&&!reason.trim()){setError({message:'CHANGE_REASON_REQUIRED'});return;}locked.current=true;setBusy(true);setError('');const company=orgId;
+ const withoutApproval=isDrafterOnlyApproval(preview);
+ const reasonRequired=!input?.selectionOnly&&!withoutApproval&&['UPDATE','DELETE'].includes(input?.operation);
+ const send=async()=>{if(!input||locked.current===generation.current)return;if(reasonRequired&&!reason.trim()){setError({message:'CHANGE_REASON_REQUIRED'});return;}const attempt=generation.current;locked.current=attempt;setBusy(true);setError('');const company=orgId;
   const chosen={...selection,...Object.fromEntries((preview?.stages||[]).filter(s=>s.employeeId).map(s=>[s.key+'EmployeeId',s.employeeId]))};
   if(input.selectionOnly){locked.current=false;setBusy(false);finish({selection:chosen,preview});return;}
   submitted.current=submitted.current||{...input,reason:reason.trim(),selection:chosen,clientKey:key.current};
-  try{const result=await requestJSON('/change-approval-requests'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(submitted.current)});emitWorkspaceDataChanged({orgId,source:'change-approval',topics:['change-approvals','bank-ledger','expense-requests','issued-invoices','shipping']});if(scope.current===company)finish(result);}
-  catch(e){if(scope.current===company){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
-  finally{locked.current=false;if(scope.current===company)setBusy(false);}
+  try{const result=await requestJSON('/change-approval-requests'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(submitted.current)});emitWorkspaceDataChanged({orgId,source:'change-approval',topics:['change-approvals','bank-ledger','expense-requests','issued-invoices','shipping']});if(scope.current===company&&generation.current===attempt)finish(result);}
+  catch(e){if(scope.current===company&&generation.current===attempt){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
+  finally{if(locked.current===attempt)locked.current=false;if(scope.current===company&&generation.current===attempt)setBusy(false);}
  };
- const invoiceRegistration=input?.menu==='INVOICE'&&input.operation==='CREATE'&&!input.selectionOnly;
- const withoutApproval=preview?.complete===true&&preview.policy?.noApprovalRequired===true;
- useEffect(()=>{if(invoiceRegistration&&withoutApproval&&!loading&&!error&&!uncertain&&!automaticAttempt.current){automaticAttempt.current=true;void send();}},[input,preview,loading,error,uncertain]);
+ useEffect(()=>{if(input&&!input.selectionOnly&&withoutApproval&&!loading&&!error&&!uncertain&&!automaticAttempt.current){automaticAttempt.current=true;void send();}},[input,preview,loading,error,uncertain]);
  const errorText=changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&!errorText.includes(t.error);
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError;
- return <Dialog open={!!input&&(!invoiceRegistration||!!error||uncertain||!!preview&&!withoutApproval)} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
+ return <Dialog open={!!input&&(!!error||uncertain||!!preview&&(input.selectionOnly||!withoutApproval))} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
   <ApprovalRequestSummary languageCode={languageCode} drafter={preview?.drafter?.name} target={summary||undefined}>
   <>{preview?.policy?.totals?.length>0&&<Typography variant="body2">{v.approvalAmount}: {preview.policy.totals.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>}</>

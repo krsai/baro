@@ -47,11 +47,7 @@ try{
   await dialog.getByRole('button',{name:c.request,exact:true}).click();await dialog.getByRole('button',{name:c.retry,exact:true}).waitFor();assert.equal(deleted,false);assert.ok(await row.isVisible());
   await dialog.getByRole('button',{name:c.retry,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.ok(await row.isVisible(),'a pending deletion request does not remove the transport');assert.equal(deleted,false);
   assert.deepEqual(writes[0],writes[1]);assert.ok(writes.every(write=>write.method==='POST'&&write.body.menu==='SHIPPING'&&write.body.operation==='DELETE'));assert.equal(job.receiptStatus,'ACCEPTED');assert.deepEqual(errors,[]);
-  automatic=true;await activate(remove);dialog=page.getByRole('dialog');
-  await dialog.getByText(approvalVacancyText[lang].automatic,{exact:true}).waitFor();
-  assert.equal(await dialog.getByRole('combobox').count(),0,'final drafter never needs to find another approver');
-  await dialog.getByRole('textbox',{name:c.reason,exact:false}).fill('Final drafter deletion');
-  await dialog.getByRole('button',{name:c.request,exact:true}).click();await dialog.waitFor({state:'hidden'});
+  automatic=true;await activate(remove);
   await row.waitFor({state:'hidden'});assert.equal(deleted,true);assert.deepEqual(errors,[]);
   await page.reload();await row.waitFor({state:'hidden'});
   await page.close();console.log('PASS transport deletion approval, final drafter, cancel, pending-source preservation and exact retry',lang,theme,width,orgType);

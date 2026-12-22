@@ -33,7 +33,7 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({});export const useLanguage=()=>({languageCode:${JSON.stringify(language)}});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:(message,type,options)=>window.fixtureNotify?.(message,type,options),removeNotification:source=>window.fixtureRemove?.(source),setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   let deleted=false,pending=false;
-  const timeoutRetry=language==='ko'&&width===1440,acceptedKeys=new Set();let failSave=timeoutRetry;
+  const timeoutRetry=language==='ko'&&width===1440,acceptedKeys=new Set();let failSave=timeoutRetry&&!process.argv.includes('--drafter-only');
   const master={nameEn:'Fixture movement',nameKo:'Fixture movement',nameVi:'Fixture movement',baseSnapshot:{code:'CTN'},unit:{nameEn:'Each'}};
   const row={id:'movement',revision:2,status:'APPROVED',date:'2026-11-20',quantity:'10',remark:'',master,attributes:{owner:{name:'BARO'}}};
   await page.route('**/inventory-entry**',r=>{
@@ -41,11 +41,12 @@ try{
    if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
    if(path.endsWith('/history'))return r.fulfill({headers,json:deleted?[]:[{...row,deletePending:pending}]});
    if(path.endsWith('/approvals'))return r.fulfill({headers,json:pending&&!deleted?[{...row,id:'approval',operation:'DELETE',revision:1,canDecide:true,drafter:{id:3,name:'Drafter'},stages:[{employeeId:4,name:'Manager'}]}]:[]});
-   if(path.endsWith('/approval-preview')){assert.equal(url.searchParams.get('orgId'),'1');if(language==='en'&&url.searchParams.get('operation')==='DELETE'){const chosen=JSON.parse(url.searchParams.get('selection')||'{}').step1EmployeeId;return r.fulfill({headers,json:{policy:{revision:1},drafter:{id:3,name:'Drafter'},stages:[{key:'step1',role:'ACCOUNTANT',employeeId:chosen||null,candidates:[{id:4,name:'Manager'},{id:5,name:'Backup'}]}]}});}return r.fulfill({headers,json:{policy:{revision:1},drafter:{id:3,name:'Drafter'},stages:[{employeeId:4,name:'Manager',key:'step1'}]}});}
+   if(path.endsWith('/approval-preview')){if(process.argv.includes('--drafter-only'))return r.fulfill({headers,json:{complete:true,noApprovalRequired:true,policy:{revision:1},drafter:{id:3,name:'Drafter'},stages:[]}});assert.equal(url.searchParams.get('orgId'),'1');if(language==='en'&&url.searchParams.get('operation')==='DELETE'){const chosen=JSON.parse(url.searchParams.get('selection')||'{}').step1EmployeeId;return r.fulfill({headers,json:{policy:{revision:1},drafter:{id:3,name:'Drafter'},stages:[{key:'step1',role:'ACCOUNTANT',employeeId:chosen||null,candidates:[{id:4,name:'Manager'},{id:5,name:'Backup'}]}]}});}return r.fulfill({headers,json:{policy:{revision:1},drafter:{id:3,name:'Drafter'},stages:[{employeeId:4,name:'Manager',key:'step1'}]}});}
    if(path.endsWith('/items'))return r.fulfill({headers,json:[]});
    if(path.endsWith('/employees'))return r.fulfill({headers,json:{currentEmployeeId:3,employees:[{id:3,name:'Drafter'}]}});
    writes.push({path,body:req.postDataJSON()});
    if(path.endsWith('/delete-request')){
+    if(process.argv.includes('--drafter-only')){deleted=true;return r.fulfill({headers,status:201,json:{id:'approval',status:'APPROVED'}});}
     pending=true;acceptedKeys.add(req.postDataJSON().clientKey);
     if(failSave){failSave=false;return r.fulfill({headers,status:499,json:{error:'request cancelled'}});}
    }
@@ -59,6 +60,7 @@ try{
   await page.getByRole('button',{name:t.cancel,exact:true}).click();
   await page.getByRole('heading',{name:t.title,exact:true}).waitFor();
   await page.getByRole('button',{name:t.delete,exact:true}).click();
+  if(process.argv.includes('--drafter-only')){await page.getByRole('cell',{name:'Fixture movement',exact:true}).waitFor({state:'hidden'});assert.equal(writes.length,1);assert.equal(await page.getByRole('dialog').count(),0);assert.deepEqual(errors,[]);console.log('PASS drafter-only inventory deletion',language,width);await page.close();continue;}
   await page.getByRole('dialog').getByText(t.deleteConfirm).waitFor();
   if(language==='en'){assert.equal(await page.getByRole('dialog').getByRole('button',{name:t.submit,exact:true}).isDisabled(),true);await page.getByRole('dialog').getByRole('combobox',{name:/Name/}).click().catch(async e=>{throw Error(JSON.stringify({errors,body:await page.locator('body').innerText(),cause:e.message}));});await page.getByRole('option',{name:'Manager',exact:true}).click();}
   if(timeoutRetry)await page.evaluate(()=>{window.enableRetryNotice=true;});

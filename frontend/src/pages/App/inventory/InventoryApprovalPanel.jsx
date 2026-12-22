@@ -1,3 +1,4 @@
+import {isDrafterOnlyApproval} from '../../../utils/drafterOnlyApproval.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {windingSpecLabel,windingTotalMeters} from '../../../utils/materialWinding.mjs';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
@@ -31,7 +32,7 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
  const t=inventoryApprovalText[languageCode]||inventoryApprovalText.en,m=materialItemText[languageCode]||materialItemText.en;
  const [selection,setSelection]=useState({});
  const [preview,setPreview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
- const pending=useRef(null),lock=useRef(false),live=useRef(true);
+ const pending=useRef(null),lock=useRef(false),live=useRef(true),automaticAttempt=useRef(false);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{let active=true;setPreview(null);requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,operation:'DELETE',selection:JSON.stringify(selection)}),{skipCache:true}).then(value=>{if(active)setPreview(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed,selection]);
  const save=async()=>{
@@ -41,7 +42,9 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
   catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));}}
   finally{lock.current=false;if(live.current)setBusy(false);}
  };
- return <Dialog open fullWidth maxWidth="md" onClose={()=>!busy&&!pending.current&&onClose()}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={onClose} disabled={busy||Boolean(pending.current)}>{t.deleteTitle}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
+ const automatic=isDrafterOnlyApproval({...preview,complete:Array.isArray(preview?.stages)&&preview.stages.every(stage=>!!stage.employeeId)});
+ useEffect(()=>{if(automatic&&!error&&!automaticAttempt.current){automaticAttempt.current=true;void save();}},[preview,error]);
+ return <Dialog open={!!error||!!preview&&!automatic} fullWidth maxWidth="md" onClose={()=>!busy&&!pending.current&&onClose()}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={onClose} disabled={busy||Boolean(pending.current)}>{t.deleteTitle}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
   <Typography>{[row.date,materialItemName(row.master,languageCode),row.quantity,materialUnitLabel(row.master.unit,row.attributes,languageCode)].join(' · ')}</Typography><Typography>{t.deleteConfirm}</Typography>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?save():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}
   {preview?<ApprovalStageFlow drafter={preview.drafter} stages={stagesFor(preview.stages)} languageCode={languageCode} value={selection} onChange={(key,id)=>setSelection(current=>({...current,[key+'EmployeeId']:id}))} disabled={busy||Boolean(pending.current)}/>:<Button onClick={()=>navigate('/approval-settings?menu=INVENTORY')}>{t.settings}</Button>}
