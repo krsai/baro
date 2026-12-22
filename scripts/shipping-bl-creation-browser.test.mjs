@@ -53,6 +53,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
+  assert.equal(await page.locator('[data-shipping-bill-connections]').count(),0);assert.equal((await page.getByRole('button',{name:t.viewSr,exact:true}).textContent()).trim(),'');
   const checklist=page.locator('[data-shipping-document-checklist]');assert.equal(await checklist.getByRole('table').count(),1);assert.equal(await checklist.locator('tbody tr').count(),8);assert.equal(await checklist.getByText(shippingDocumentReviewText[lang].hint,{exact:true}).count(),0);assert.ok(await checklist.locator('tbody tr').evaluateAll(rows=>rows.every(row=>row.getBoundingClientRect().height<=48)));assert.equal(await checklist.getByRole('img',{name:shippingDocumentEntryText[lang].empty,exact:true}).count(),8);
   assert.ok((await page.locator('.app-page-header').innerText()).includes(t.title));
   const masterButton=()=>page.locator('[data-bl-tab=MASTER]').getByRole('button').first(),houseButton=()=>page.locator('[data-bl-tab=HOUSE]').getByRole('button').first();
@@ -95,6 +96,13 @@ try{
    await reviewRow.locator('summary').filter({hasText:reviewText.issues}).click();await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));assert.equal(billWrites.length,savedBillCount);
 
   }
+  const writesBeforeTree=billWrites.length;
+  job.bills=[{id:'m-a',kind:'MASTER',number:'M-A'},{id:'m-b',kind:'MASTER',number:'M-B'},{id:'h-a1',kind:'HOUSE',number:'H-A1',masterId:'m-a'},{id:'h-a2',kind:'HOUSE',number:'H-A2',masterId:'m-a'},{id:'h-b1',kind:'HOUSE',number:'H-B1',masterId:'m-b'},{id:'h-standalone',kind:'HOUSE',number:'H-STANDALONE',masterId:null}].map(row=>({...row,jobId:job.id,orgId:7,version:1,data:{}}));
+  await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
+  const tree=page.locator('[data-shipping-bill-connections]');await tree.waitFor();assert.equal(await tree.locator('[data-connected-bill]').count(),6);assert.equal(await tree.locator(':scope > li').count(),3);assert.equal(await tree.locator('[data-master-children="m-a"] [data-connected-bill]').count(),2);assert.equal(await tree.locator('[data-master-children="m-b"] [data-connected-bill]').count(),1);
+  assert.ok(await tree.evaluate(node=>Boolean(node.closest('section').parentElement.previousElementSibling?.querySelector('[data-shipping-work-assignee]'))));assert.equal(await page.locator('[data-shipping-work-documents]').getByRole('button',{name:t.linkMaster,exact:true}).count(),0);
+  const section=tree.locator('..');await section.getByRole('button',{name:t.linkMaster,exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  await tree.locator('[data-connected-bill="h-a2"]').getByRole('button').click();await page.locator('[data-bl-editor-session]:visible [name=billNumber]').waitFor();assert.equal(await page.locator('[data-bl-editor-session]:visible [name=billNumber]').inputValue(),'H-A2');assert.equal(billWrites.length,writesBeforeTree);
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 
   console.log('PASS manual/AI BL entry, document checklist layout, source preservation and exact retry',lang,width);await page.close();

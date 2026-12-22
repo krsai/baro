@@ -1,3 +1,4 @@
+import RequestViewIcon from '@mui/icons-material/VisibilityOutlined';
 import ShippingTradeDirection from './ShippingTradeDirection';
 import {explainUserNotice} from '../utils/userNotice';
 import {shippingPartnerText} from '../constants/shippingPartners';
@@ -17,7 +18,7 @@ import LocalizedDateField from './LocalizedDateField';
 import VolumeInput from './VolumeInput';
 import {parseVolumeInput} from '../utils/volumeFormula.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,MenuItem,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,IconButton,MenuItem,Stack,TextField,Tooltip,Typography} from '@mui/material';
 import EntityDetailSection from './EntityDetailSection';
 import SearchableSelect from './SearchableSelect';
 import AppNotice from './AppNotice';
@@ -37,7 +38,7 @@ function RouteAddress({routeName,routeNode,value,onChange,...props}){
 }
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
-export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange,documents}){
+export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange,documents,billConnections}){
  const packagingUnits=useUnitCodes('PACKAGING');
  const t=shippingOperationText[languageCode]||shippingOperationText.en,e=freightJobEditorText[languageCode]||freightJobEditorText.en,w=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,x=shippingEditorText[languageCode]||shippingEditorText.en;
  const [value,setValue]=useState(()=>values(job)),baseline=useRef(values(job)),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),pending=useRef(null),lock=useRef(false),live=useRef(true);
@@ -127,7 +128,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
     </Stack></EntityDetailSection>}
    </Stack>
    <Stack spacing={2} data-shipping-work-side>
-    <EntityDetailSection title={t.overview} actions={onViewRequest&&<Button type="button" size="small" disabled={busy||saving||uncertain} onClick={onViewRequest}>{t.viewSr}</Button>}><Box data-shipping-request-summary sx={grid}>
+    <EntityDetailSection title={t.overview} actions={onViewRequest&&<Tooltip title={t.viewSr}><span><IconButton size="small" aria-label={t.viewSr} disabled={busy||saving||uncertain} onClick={onViewRequest}><RequestViewIcon fontSize="small"/></IconButton></span></Tooltip>}><Box data-shipping-request-summary sx={grid}>
      {detail(e.shipmentType,source.shipmentType?(e[source.shipmentType]||source.shipmentType):e[job.mode])}
      {detail(f.direction,<ShippingTradeDirection job={{...job,data:{...job.data,workDetails:value}}} companyCountry={forwarder?.country} languageCode={languageCode}/>)}
      {job.service==='EXPRESS'&&detail(f.service,f.EXPRESS)}
@@ -136,6 +137,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
     </Box></EntityDetailSection>
     {job.mode==='ROAD'&&<EntityDetailSection title={(truckText[languageCode]||truckText.en).title}><ShippingTruckRows rows={value.trucks} onChange={rows=>patch('trucks',rows)} disabled={blocked} languageCode={languageCode}/></EntityDetailSection>}
     <EntityDetailSection title={t.assignment}><Stack spacing={2}><Box data-shipping-work-summary sx={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 112px',gap:2,alignItems:'start'}}><Box data-shipping-work-forwarder sx={{minWidth:0}}>{detail(e.forwarderCompany,forwarderName)}</Box>{<TextField fullWidth size="small" label={w.summaryDate} value={shippingRequestDate(job)} slotProps={{input:{readOnly:true},htmlInput:{readOnly:true,tabIndex:-1,'data-text-case':'preserve'},inputLabel:{shrink:true}}}/>}</Box><Box data-shipping-work-assignee><SearchableSelect textFieldProps={{variant:'outlined',size:'small',fullWidth:true,slotProps:{inputLabel:{shrink:true}}}} hideCode label={e.forwarderAssignee} languageCode={languageCode} options={employees} value={employees.find(row=>row.id===value.assigneeId)||(job.assignee?.id===value.assigneeId?job.assignee:null)} getOptionLabel={row=>row.name} getLookupCode={row=>row.employeeNo||''} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={blocked} onChange={(_,row)=>patch('assigneeId',row?.id??null)}/></Box></Stack></EntityDetailSection>
+    {billConnections}
     {documents}
 
    </Stack>

@@ -1,4 +1,6 @@
 import {explainUserNotice} from '../utils/userNotice';
+import {createPortal} from 'react-dom';
+import ShippingBillConnections from './ShippingBillConnections';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import SplitActionTab from './SplitActionTab';
 import AddActionButton from './AddActionButton';
@@ -17,7 +19,7 @@ import {usePageDialogs} from './PageDialogProvider';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {shippingOperationText} from '../constants/shippingOperations';
 
-export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false}){
+export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false,connectionsTarget}){
  const flow=billWorkflowText[languageCode]||billWorkflowText.en;
  const labels=shippingOperationText[languageCode]||shippingOperationText.en,t=job.mode==='AIR'&&job.service!=='EXPRESS'?Object.fromEntries(Object.entries(labels).map(([key,value])=>[key,value.replaceAll('MBL','MAWB').replaceAll('HBL','HAWB').replaceAll('mBL','MAWB').replaceAll('hBL','HAWB').replaceAll('B/L','AWB')])):labels,dialogs=usePageDialogs();
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
@@ -53,7 +55,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
 
    {actions}
   </Box>}
-  {toolbar&&!panel&&!externalView&&hasBills&&canEdit&&!draftKinds.length&&<Button type="button" disabled={blocked} sx={{alignSelf:'flex-end'}} onClick={()=>{setError('');setOpen(true);}}>{t.linkMaster}</Button>}
+  {connectionsTarget&&createPortal(<ShippingBillConnections job={job} t={t} languageCode={languageCode} disabled={blocked} canLink={hasBills&&canEdit&&!draftKinds.length} onLink={()=>{setError('');setOpen(true);}} onOpen={onOpen}/>,connectionsTarget)}
   {error&&!open&&<AppNotice severity="error" action={uncertain?<Button onClick={()=>act({id:pending.current.masterId})}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
   {!editorKind&&!externalView&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:compact||toolbar?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'},gap:toolbar&&!panel?0:2}}>
    {(!toolbar||panel==='MASTER')&&<Box id={`shipping-${job.id}-MASTER`}><EntityDetailSection title={t.masterSection} actions={canEdit&&!draftKinds.length&&<Stack direction="row" useFlexGap flexWrap="wrap" gap={1}><Button type="button" disabled={blocked} onClick={()=>{setError('');setOpen(true);}}>{t.linkMaster}</Button><Button type="button" disabled={blocked} onClick={()=>onCreate('MASTER')}>{t.newMaster}</Button></Stack>}>{masters.length?masters.map(row=><Box key={row.id}>{entry(row,'MASTER')}<Box sx={{pl:3}}>{houses.filter(house=>house.masterId===row.id).map(house=>entry(house,'HOUSE'))}</Box></Box>):<Typography variant="body2" color="text.secondary">{t.noMaster}</Typography>}</EntityDetailSection></Box>}
