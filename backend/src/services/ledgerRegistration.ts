@@ -1,4 +1,5 @@
 import {assertLedgerExpenseAvailable} from './ledgerExpenseAvailability';
+import {isInvoiceWriteOffOnly,ledgerApprovalExposure,invoiceWriteOffRemaining} from './ledgerWriteOff';
 import {ledgerExpenseCodeSnapshot} from './ledgerExpenseCodeSnapshot';
 import {approvalCandidateDb} from './approvalParticipation';
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
@@ -10,7 +11,7 @@ import {validEvidencePath} from '../utils/evidencePath';
 import {expensePaymentComparison} from './expensePaymentComparison';
 import {invoiceEvidenceAccounting} from './invoiceAccounting';
 import {prepareLedgerMaterial} from './materialItems';
-import {bankFeeAccountingCode} from './accountingCode';
+import {bankFeeAccountingCode,ledgerAccountingCode} from './accountingCode';
 import {ledgerTaxSnapshot,ledgerTaxInput} from './ledgerVat';
 import {noApprovalPolicy} from './approvalDefaults';
 import {Prisma} from '@prisma/client';
@@ -81,7 +82,17 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   if(row.evidenceType==='INVOICE'){const invoice=await invoiceByManagementNumber(db,orgId,row.evidenceNumber,{select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND');allocations.push({invoiceId:invoice.id});}
   if(row.evidenceType==='EXPENSE')for(const item of row.expenseItems||[])allocations.push({expenseItemId:item.itemId});
   const party=input.allowIncomplete&&!row.counterparty&&!allocations.length?{}:await resolveLedgerCounterparty(db,orgId,account,row,allocations);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(row.transactionDate)||!input.allowIncomplete&&(!/^\d+(\.\d{1,4})?$/.test(row.amount)||!new Prisma.Decimal(row.amount).gt(0)))fail('LEDGER_INVALID_AMOUNT');
+  const noncash=isInvoiceWriteOffOnly(row,payload.rows);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(row.transactionDate)||!input.allowIncomplete&&(!/^\d+(\.\d{1,4})?$/.test(row.amount)||!new Prisma.Decimal(row.amount).gt(0)&&!noncash))fail('LEDGER_INVALID_AMOUNT');
+  if(noncash&&!input.allowIncomplete){
+   for(const child of payload.rows.filter((child:any)=>child.parentClientKey===row.clientKey)){
+    validateLedgerMoney(child.amount,account.currencyCode);
+    await ledgerAccountingCode(db,orgId,child.accountingCodeId,'OUT');
+   }
+   const invoice=await invoiceByManagementNumber(db,orgId,row.evidenceNumber,{});
+   if(!invoice||invoice.status!=='ISSUED'||new Prisma.Decimal(ledgerApprovalExposure(row,payload.rows)).gt(await invoiceWriteOffRemaining(db,orgId,invoice,account.currencyCode,excludedEntryIds,true)))fail('LEDGER_EXCEEDS_DOCUMENT');
+   row={...row,document:{id:invoice.id,reference:invoice.invoiceNumber,currencyCode:account.currencyCode}};
+  }
   if(row.evidenceType==='PAYROLL'&&!input.allowIncomplete){
    const item=await db.payrollPayableItem.findFirst({where:{id:row.payrollItemId,orgId,voidedAt:null},include:{document:{include:{snapshot:true}}}});
    if(item&&(item.document.snapshot.payableManagementExcluded||item.document.snapshot.evidenceManagementExcluded))fail('PAYROLL_MONTH_MANAGEMENT_EXCLUDED');
@@ -101,13 +112,15 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
    transfer={transferAmount:value,transferCurrencyCode:currency};
    if(currency!==account.currencyCode)items.push({currency,unitPrice:/^\d+(\.\d{1,4})?$/.test(value)?value:'0',quantity:'1',vatRate:'0'});
   }
-  items.push({currency:account.currencyCode,unitPrice:/^\d+(\.\d{1,4})?$/.test(row.amount)?row.amount:'0',quantity:'1',vatRate:'0'});
+  items.push({currency:account.currencyCode,unitPrice:ledgerApprovalExposure(row,payload.rows),quantity:'1',vatRate:'0'});
   const material=input.allowIncomplete&&!row.materialItemId?{}:await prepareLedgerMaterial(db,orgId,row,parentIndex===0?previousEntry:undefined);
   const evidenceItems=row.evidenceType==='EXPENSE'&&row.expenseItems?.length?await db.partnerTransactionCost.findMany({where:{orgId,id:{in:row.expenseItems.map((item:any)=>item.itemId)}},select:{id:true,description:true,expenseRequestLine:true}}):[];
   rows.push({...row,...material,...transfer,counterparty:entryCounterparty(party),...(evidenceItems.length?{expenseItems:row.expenseItems.map((item:any)=>({...item,label:evidenceItems.find((cost:any)=>cost.id===item.itemId)?.description}))}:{})});
  }
  const first=accountSources[0]!,account={id:first.accountId,entityAccountId:first.masterId,currencyCode:first.currency};
- const snapshot={...(evidenceFiles===undefined?{}:{documentVersion:1,evidenceFiles}),account:{name:first.name,currencyCode:first.currency},accounts:accountSources,rows:await ledgerExpenseCodeSnapshot(db,orgId,rows,true)};
+ const noncashChildren=payload.rows.filter((child:any)=>child.entryKind==='WRITEOFF'&&parents.some((parent:any)=>parent.clientKey===child.parentClientKey&&isInvoiceWriteOffOnly(parent,payload.rows)));
+ const capturedChildren=await Promise.all(noncashChildren.map(async(child:any)=>({...child,accountingCode:await db.transactionCode.findFirst({where:{id:child.accountingCodeId,ownerOrgId:orgId},include:{base:true}})})));
+ const snapshot={...(evidenceFiles===undefined?{}:{documentVersion:1,evidenceFiles}),account:{name:first.name,currencyCode:first.currency},accounts:accountSources,rows:await ledgerExpenseCodeSnapshot(db,orgId,[...rows,...capturedChildren],true)};
  const revisionAccounts=new Set(accountSources.map(a=>a.accountId)).size===1?{accountId:first.accountId,masterId:first.masterId,currency:first.currency}:{accounts:accountSources.map(({accountId,masterId,currency})=>({accountId,masterId,currency}))};
  const revision=createHash('sha256').update(JSON.stringify({...revisionAccounts,...(transferTargets.length?{transferTargets}:{})})).digest('hex');
  return {menu:'BANK_LEDGER',operation:'CREATE',kind:'batch',id:input.sourceId,version:null,revision,snapshot,entry:{account,evidenceType:'FILE'},items};

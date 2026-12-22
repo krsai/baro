@@ -62,7 +62,7 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  const taxCode=itemCode||(!taxItem?codes.find(code=>code.id===row.accountingCodeId):null),taxSubject=taxItem?{...taxItem,...(taxItem.vatRate==null?inheritedTax||{}:{})}:row;
  const vatEnabled=locked&&(taxSubject.vatRate!=null||taxSubject.vatAmount!=null)?true:ledgerVatEnabled(taxCode);
  const canNoEvidence=allowsCodeNoEvidence(codes.find(option=>option.id===row.accountingCodeId),row.counterparty);
- const canTax=isBank&&!['ADJUSTMENT','BANK_FEE'].includes(row.evidenceType);
+ const canTax=isBank&&!['ADJUSTMENT','BANK_FEE'].includes(row.evidenceType)&&!(row.evidenceType==='INVOICE'&&/^0+(\.0+)?$/.test(String(row.amount))&&rows.some(child=>child.parentClientKey===row.clientKey&&child.entryKind==='WRITEOFF'));
  const changeTax=patch=>{if(!taxItem){edit(key,patch);return;}const next=updateLedgerVat(taxSubject,patch,taxCode,code,sourceTax?.vatRate??defaultVatRate),changed=changeLedgerExpenseItem(row,taxItem.itemId,next.amount,rows.filter(child=>child.parentClientKey===row.clientKey&&child.entryKind==='FEE').map(child=>child.amount));edit(key,{...changed,expenseItems:changed.expenseItems.map(cost=>cost.itemId===taxItem.itemId?{...cost,...next}:cost)});};
  const amountLabel=isBank&&row.evidenceType==='ADJUSTMENT'?w.adjustAmount:t.amount;
  const selectedMaterial=taxItem?.materialItemSnapshot||row.document?.items?.find(cost=>cost.id===taxItem?.itemId)?.materialItemSnapshot||row.materialItemSnapshot;

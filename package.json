@@ -2,6 +2,7 @@
   "name": "baro",
   "private": true,
   "scripts": {
+    "test:invoice-writeoff": "npm --prefix backend run build && node --test scripts/invoice-writeoff.test.mjs scripts/ledger-evidence.test.mjs scripts/invoice-bank-receivables.test.mjs scripts/ledger-approval-codes.test.mjs scripts/approval-financial-source.test.mjs scripts/railway-schema-preflight.test.mjs && node scripts/invoice-writeoff-browser.test.mjs",
     "test:invoice-bank-name-correction": "npm --prefix backend run build && node --test scripts/invoice-bank-name-correction.test.mjs scripts/invoice-payment-accounts-store.test.mjs scripts/invoice-payment-account.test.mjs scripts/issued-invoice-print.test.mjs scripts/railway-schema-preflight.test.mjs",
     "test:shipping-container-input": "node --test scripts/keyboard-contract-audit.test.mjs && node scripts/shipping-container-input-browser.test.mjs && node scripts/shipping-sr-cargo-browser.test.mjs --packaging-unit-only",
     "test:shipping-customer-role": "npm --prefix backend run build && node --test scripts/shipping-customer-role.test.mjs scripts/shipping-write-approval.test.mjs && node scripts/shipping-customer-role-browser.test.mjs",

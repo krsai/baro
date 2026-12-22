@@ -3,6 +3,7 @@ import {ledgerEvidenceExceeded} from './ledgerEvidenceIssue';
 import {validateNoEvidenceCode} from './ledgerNoEvidence';
 
 import {invoiceCurrencyAmount,mixedInvoiceRemaining} from './invoiceCurrencies';
+import {invoiceWriteOffRemaining} from './ledgerWriteOff';
 import {expensePaymentComparison} from './expensePaymentComparison';
 import {Prisma} from '@prisma/client';
 import {ledgerTaxSnapshot} from './ledgerVat';
@@ -147,6 +148,7 @@ export async function resolveEvidence(tx:any,orgId:number,account:any,body:any,v
   await tx.$queryRawUnsafe('SELECT id FROM "Invoice" WHERE id=$1 FOR UPDATE',invoice.id);
   const current=await tx.invoice.findFirst({where:{id:invoice.id,sellerOrgId:orgId,status:'ISSUED',OR:[{currencyCode:code},{currencyCode:'MIX',generalLines:{some:{currencyCode:code}}}]}});
   if(!current)return fail('LEDGER_INVOICE_NOT_FOUND');
+  if(amount===0n&&loss>0n&&loss>ledgerScale4(await invoiceWriteOffRemaining(tx,orgId,current,code,[],true)))return fail('LEDGER_EXCEEDS_DOCUMENT');
   const openingAmount=await documentOpeningAmount(tx,orgId,{invoiceId:invoice.id});
   if(openingAmount>0n){const remaining=await invoiceOpeningRemaining(tx,orgId,await tx.invoice.findFirst({where:{id:invoice.id,sellerOrgId:orgId},include:{credits:{where:{voidedAt:null}}}}));if(amount+bankFee+loss>remaining.remaining)return fail('LEDGER_EXCEEDS_DOCUMENT');}
   const used=await tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:invoice.id,entry:{voidedAt:null,account:{currencyCode:code}}}});

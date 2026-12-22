@@ -82,4 +82,7 @@ bankLedgerMessages.vi.errors.LEDGER_REMARK_REQUIRED='Vui lòng nhập ghi chú.'
 
 bankLedgerMessages.ko.errors.LEDGER_EXCHANGE_CODE_REQUIRED='통화가 다른 회사 계좌는 환전 코드에서만 연결할 수 있습니다.';
 bankLedgerMessages.en.errors.LEDGER_EXCHANGE_CODE_REQUIRED='Company accounts with different currencies require a currency exchange code.';
+bankLedgerMessages.ko.errors.LEDGER_SEPARATE_RECEIPTS_REVIEW='청구서에 별도 수금 기록이 있습니다. 기존 수금과 입출금 연결을 먼저 확인한 뒤 대손 처리해 주세요.';
+bankLedgerMessages.en.errors.LEDGER_SEPARATE_RECEIPTS_REVIEW='This invoice has separate receipt records. Reconcile the existing receipts with bank transactions before writing off the balance.';
+bankLedgerMessages.vi.errors.LEDGER_SEPARATE_RECEIPTS_REVIEW='Hóa đơn có bản ghi thu tiền riêng. Hãy đối chiếu khoản thu với giao dịch ngân hàng trước khi xóa nợ.';
 bankLedgerMessages.vi.errors.LEDGER_EXCHANGE_CODE_REQUIRED='Các tài khoản công ty khác tiền tệ chỉ được liên kết bằng mã đổi ngoại tệ.';

@@ -19,7 +19,7 @@ export async function invoiceEvidenceAccounting(db:any,orgId:number,body:any,cur
  const rate=String(invoice.snapshot?.fields?.vatRate??'0');
  if(!/^\d+(\.\d{1,2})?$/.test(rate)||Number(rate)>100)throw createHttpError(409,'LEDGER_INVOICE_NOT_FOUND');
  const result={...body,accountingCodeId:invoice.transactionCodeId};
- if(body.amount!=null&&/^\d+(\.\d{1,4})?$/.test(String(body.amount))){
+ if(body.amount!=null&&/^\d+(\.\d{1,4})?$/.test(String(body.amount))&&new Prisma.Decimal(body.amount).gt(0)){
   const gross=new Prisma.Decimal(body.amount),subtotal=gross.mul(100).div(new Prisma.Decimal(rate).add(100)).toDecimalPlaces(currency==='USD'?2:0,Prisma.Decimal.ROUND_HALF_UP);
   Object.assign(result,{subtotal:subtotal.toString(),vatRate:rate,vatAmount:subtotal.mul(rate).div(100).toDecimalPlaces(currency==='USD'?2:0,Prisma.Decimal.ROUND_HALF_UP).toString()});
  }
