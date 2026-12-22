@@ -35,7 +35,7 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
  const [recent,setRecent]=useState([]),[found,setFound]=useState([]),[directoryError,setDirectoryError]=useState(false),[directoryLoading,setDirectoryLoading]=useState(false),[directoryReload,setDirectoryReload]=useState(0);
  const [noticeDirectoryErrorCause,setNoticeDirectoryErrorCause]=useState(null);
  const choices=[...parties.map(row=>recent.some(previous=>previous.id===row.id)?{...row,recentShippingParty:true}:row),...recent,...found,...(current?.id?[current]:[])].filter((row,index,all)=>all.findIndex(other=>other.id===row.id)===index).sort((a,b)=>Number(!!b.recentShippingParty)-Number(!!a.recentShippingParty));
- const baseline=useRef(JSON.stringify(edit)),lock=useRef(false),pending=useRef(null),live=useRef(true);
+ const baseline=useRef(JSON.stringify(edit)),lock=useRef(false),pending=useRef(null),live=useRef(true),initialSelection=useRef(true);
  const blocked=busy||uncertain,dirty=JSON.stringify(edit)!==baseline.current,englishValid=shippingEnglishValid(edit,JSON.parse(baseline.current)),valid=!!edit.name.trim()&&englishValid;
  useUnsavedChanges(dirty||uncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -44,7 +44,18 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
  useEffect(()=>{let active=true;setFound([]);(setNoticeDirectoryErrorCause(null), setDirectoryError(false));setDirectoryLoading(false);if(fixedPartyId||query.trim().length<2)return;setDirectoryLoading(true);const timer=setTimeout(()=>requestJSON('/shipping-requests/parties'+buildQueryString({orgId,customerId,query:query.trim()}),{skipCache:true}).then(value=>{if(active)setFound(value);}).catch((noticeFailure)=>{if(active)(setNoticeDirectoryErrorCause(noticeFailure), setDirectoryError(true));}).finally(()=>{if(active)setDirectoryLoading(false);}),300);return()=>{active=false;clearTimeout(timer);};},[orgId,customerId,query,fixedPartyId,directoryReload]);
  const leave=async()=>!blocked&&(!dirty||await dialogs.confirm(t.discard,{purpose:'discard'}));
  const toEdit=row=>({registered:!!row.registered,id:row.registered?crypto.randomUUID():row.id,selectionKey:row.id,version:row.registered?undefined:row.version,partyId:row.partyId??null,directoryParty:!!row.directoryParty,businessNumber:row.businessNumber||'',country:row.data.country||'',...Object.fromEntries(fields.map(key=>[key,key==='name'?(row.partyId!=null?choices.find(p=>p.id===row.partyId)?.name||'':row.data.name||''):row.data[key]||'']))});
- const open=async row=>{if(!await leave())return;const next=row?toEdit(row):{id:crypto.randomUUID(),...draft(fixedPartyId?parties.find(p=>p.id===fixedPartyId):null)};baseline.current=JSON.stringify(next);setEdit(next);(setNoticeSaveErrorCause(null), setSaveError(false));};
+ useEffect(()=>{
+  if(!initialSelection.current||loading||error)return;
+  initialSelection.current=false;
+  if(dirty||blocked||!current?.name)return;
+  const matches=rows.filter(row=>{
+   const candidate=toEdit(row),original=draft(current);
+   return candidate.partyId===original.partyId&&['country',...fields].every(key=>candidate[key]===original[key]);
+  });
+  if(matches.length!==1)return;
+  const next=toEdit(matches[0]);baseline.current=JSON.stringify(next);setEdit(next);
+ },[rows,loading,error]);
+ const open=async row=>{if(!await leave())return;initialSelection.current=false;const next=row?toEdit(row):{id:crypto.randomUUID(),...draft(fixedPartyId?parties.find(p=>p.id===fixedPartyId):null)};baseline.current=JSON.stringify(next);setEdit(next);(setNoticeSaveErrorCause(null), setSaveError(false));};
  const mutate=async(remove=false)=>{if(lock.current)return;if(remove&&!pending.current&&!await dialogs.confirm(t.deleteConfirm))return;lock.current=true;setBusy(true);(setNoticeSaveErrorCause(null), setSaveError(false));try{
   pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId,version:edit.version}:{id:edit.id,version:edit.version,customerId,kind:'PARTY',label:edit.name,partyId:edit.partyId,data:{...Object.fromEntries(fields.map(key=>[key,edit[key]])),...(edit.country?{country:edit.country}:{})}})};
   const work=pending.current;const saved=await requestJSON('/shipping-requests/presets'+pending.current.path+buildQueryString({orgId}),{method:pending.current.method,body:pending.current.body});

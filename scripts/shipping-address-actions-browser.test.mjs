@@ -10,7 +10,7 @@ writeFileSync(html,`<html><meta charset="utf-8"><meta name="viewport" content="w
 import React from 'react';import{createRoot}from'react-dom/client';import{ThemeProvider}from'@mui/material';import theme from'/src/theme';import{MemoryRouter}from'react-router-dom';import Address from'/src/components/ShippingAddressBook';import Party from'/src/components/ShippingPresetDialog';import Requester from'/src/components/ShippingRequesterBook';
 const params=new URLSearchParams(location.search),kind=params.get('kind'),languageCode=params.get('lang');window.applied=[];
 const registeredParty={id:42,name:'Nguyễn Thị Mai',address:'12 MAIN STREET',contactName:'JEONG DONGWON',country:'VN',phone:'0901234567'};window.registered=registeredParty;window.original=JSON.stringify(registeredParty);
-const Component={LOCATION:Address,PARTY:Party,REQUESTER:Requester}[kind];createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(Component,{orgId:1,customerId:2,kind,languageCode,registeredParty,onLoad:value=>window.applied.push(value),onSelect:value=>window.applied.push(value),onClose:()=>{},current:{}}))));
+const Component={LOCATION:Address,PARTY:Party,REQUESTER:Requester}[kind];createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(Component,{orgId:1,customerId:2,kind,languageCode,registeredParty,onLoad:value=>window.applied.push(value),onSelect:value=>window.applied.push(value),onClose:()=>{},current:kind==='PARTY'?{name:'WAREHOUSE CO',address:'12 MAIN STREET',contactName:'JEONG DONGWON',country:'VN',phone:'0901234567'}:{}}))));
 </script></html>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});
 let browser;
@@ -33,7 +33,7 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-address-actions-test.html?kind=${kind}&lang=${lang}`);
   const rowName=kind==='PARTY'?'WAREHOUSE CO':kind==='REQUESTER'?'JEONG DONGWON':'Factory';
-  await page.locator('[data-dialog-record-list]').getByRole('button',{name:kind==='PARTY'?new RegExp(rowName,'i'):exact(rowName)}).click();
+  if(kind!=='PARTY')await page.locator('[data-dialog-record-list]').getByRole('button',{name:kind==='PARTY'?new RegExp(rowName,'i'):exact(rowName)}).click();
   const update=page.getByRole('button',{name:exact(kind==='LOCATION'?t.saveAddress:kind==='PARTY'?t.updatePreset:t.updateRequester)});
   const input=page.getByRole('textbox',{name:exact(kind==='REQUESTER'?t.requesterName:t.addressContact)});
   assert.equal(await input.inputValue(),'JEONG DONGWON');assert.equal(await update.isDisabled(),true);
