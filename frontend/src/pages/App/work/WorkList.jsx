@@ -822,7 +822,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           )}
         </ResultViewport>
         <TableContainer sx={{ display: { xs: 'none', sm: 'block' } }}>
-          <Table data-table-kind="records" size="small" sx={{ '& th, & td': { border: '1px solid', borderColor: 'divider' } }}>
+          <Table data-table-kind="records" size="small">
             <TableHead>
               <TableRow>
                 <TableCell>{resolveText(TEXT.workDate, languageCode, '작업일자')}</TableCell>

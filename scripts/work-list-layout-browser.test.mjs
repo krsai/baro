@@ -39,7 +39,6 @@ try{
    assert.ok(Math.abs(loading.bottom-loading.expectedBottom)<3,JSON.stringify({theme,viewport,count,loading}));
    await page.evaluate(count=>window.resolveLogs(Array.from({length:count},(_,i)=>({id:i+1,workDate:'2026-12-01',coverageStartDate:'2026-12-01',coverageEndDate:'2026-12-01',factoryId:1,factoryName:'HANOI',workerCount:8,itemCount:20,totalCtSeconds:3600}))),count);
    await page.waitForTimeout(150);const loaded=await geometry();
-   if(count>0&&viewport.width>=600)assert.equal(await page.locator('table[data-table-kind="records"] tbody tr').first().locator('td').first().evaluate(cell=>getComputedStyle(cell).borderRightStyle),'solid');
    assert.ok(Math.abs(loading.height-loaded.height)<2,'loading and loaded frames stay stable');
    if(baseline)assert.ok(Math.abs(loaded.height-baseline.height)<2,'record count does not change frame height');baseline=loaded;
    if(count===100){const scroller=page.locator(viewport.width<600?`${selector} > [data-result-viewport]`:`${selector} > .MuiTableContainer-root`);assert.ok(await scroller.evaluate(el=>el.scrollHeight>el.clientHeight),'long results scroll internally');}
