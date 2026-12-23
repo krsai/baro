@@ -39,10 +39,10 @@ export const invoiceModernCss = `
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-subtotals{padding:0;margin:0;text-align:left}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-total{margin-top:12px!important;padding:12px 0 0!important;border-top:2px solid #24445e;border-bottom:0;font-size:21px!important;line-height:1.3;display:flex;justify-content:space-between;font-weight:700;white-space:nowrap}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-total span:last-child{color:#24445e}
-.invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-signature{margin:36px 0 0;padding-top:20px;display:flex;justify-content:flex-end;flex-shrink:0;width:100%;height:39mm;box-sizing:border-box;break-inside:avoid}
+.invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-signature{margin:36px 0 0;padding-top:0;display:flex;justify-content:flex-end;flex-shrink:0;width:100%;height:50mm;box-sizing:border-box;break-inside:avoid}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-stamp{width:58mm;border:0;padding:0;margin:0;border-radius:0;min-height:0;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;color:#69798a}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-stamp strong{font-size:10px;color:#23384c;line-height:1.4}
-.invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-signing-space{height:23mm;flex-shrink:0}
+.invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-signing-space{height:40mm;flex-shrink:0}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-stamp>p{font-size:9px;white-space:nowrap;border-top:1px solid #8fa3b4;padding-top:6px;line-height:1.4}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .trade-meta{font-size:11px;margin:16px 0;gap:20px}
 .invoice-sheet:is(.invoice-print,.invoice-readonly) .trade-notes{font-size:11px;margin-top:14px}
@@ -88,8 +88,8 @@ export const invoiceModernCss = `
 .invoice-sheet.invoice-readonly .invoice-summary-section,.invoice-sheet.invoice-readonly .invoice-bank-section{grid-column:1;grid-row:auto}
 }
 
-.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card{gap:3px 10px!important;padding-bottom:6px!important}
-.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card dt,.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card dd{line-height:1.4!important}
+.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card{gap:1px 10px!important;padding-bottom:6px!important}
+.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card dt,.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card dd{line-height:1.25!important}
 .invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card:last-child{padding-bottom:0!important}
 .invoice-sheet.invoice-readonly .invoice-document-identifiers .invoice-cell:last-child input{text-align:right}
 .invoice-sheet.invoice-readonly [data-invoice-bank-actions]{border-bottom:1px solid #c5d2dc;padding-bottom:8px;margin-bottom:10px}
