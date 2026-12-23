@@ -55,7 +55,7 @@ try{
   const touchDownload=page.waitForEvent('download',{timeout:60000});await excel.tap();assert.equal((await touchDownload).suggestedFilename(),'INV-001.xlsx');assert.equal(await page.evaluate(()=>window.currentPath),'/invoices');
   assert.ok(reads.filter(path=>path==='/invoices/issued/i1').length===3);
   await page.route('**/invoices/issued/i1?*',r=>r.fulfill({status:403,headers:{'Access-Control-Allow-Origin':'*'},json:{error:'FORBIDDEN'}}));
-  await excel.click();await page.waitForFunction(message=>window.notices?.includes(message),u.failed);assert.equal(await excel.isEnabled(),true);
+  await excel.click();await page.waitForFunction(message=>window.notices?.some(notice=>notice.startsWith(message+'\n')),u.failed);assert.equal(await excel.isEnabled(),true);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Invoice Excel: standard/compact x ko/en/vi, actual XLSX downloads, keyboard, no row navigation, frozen fields and denied-request retry passed.');
