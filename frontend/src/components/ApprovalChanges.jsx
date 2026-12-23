@@ -1,4 +1,7 @@
 import {serviceName,TRANSACTION_TEXT} from './OutsourcingServiceDialog';
+import {invoiceUi} from '../constants/invoiceUi';
+import {invoiceDocumentText} from '../constants/invoiceDocument';
+import {generalInvoiceText} from '../constants/generalInvoice';
 import {cashScheduleText} from '../constants/cashSchedule';
 import {materialItemName,materialItemSpec,materialItemText} from '../constants/materialItems';
 import {EXPENSE_REQUEST_TEXT} from '../constants/expenseRequest';
@@ -34,7 +37,7 @@ const expenseSummary={
 };
 const codeText=(code,language)=>[code?.code,accountingCodeDescription(code,language)].filter(Boolean).join(' · ')||'—';
 
-export default function ApprovalChanges({detail,languageCode}){
+export function approvalChangeRows({detail,languageCode}){
  const t=approvalReviewText[languageCode]||approvalReviewText.en,x=TEXT[languageCode]||TEXT.en,flow=ledgerFlowText[languageCode]||ledgerFlowText.en;
  const ledgerLabels=ledgerEntryText[languageCode]||ledgerEntryText.en;
  const rows=[];let group='',groupLabel='';
@@ -52,14 +55,31 @@ export default function ApprovalChanges({detail,languageCode}){
   }
  }else if(detail.menu==='INVOICE'){
   const before=detail.before?.invoice?.snapshot||{},after=detail.after?.invoice?.snapshot||{};
+  const ui=invoiceUi[languageCode]||invoiceUi.en,doc=invoiceDocumentText[languageCode]||invoiceDocumentText.en;
+  const bank=fields=>fields?.bankAccounts?.map(({snapshot:s})=>[s?.currencyCode,s?.bankName,s?.accountNumber,s?.accountHolder,s?.swiftCode].filter(Boolean).join(' · ')).join('\n')||fields?.bank;
+  add('invoice-bank',ui.bank,bank(before.fields),bank(after.fields));
+  add('invoice-code',x.code,before.accounting?.code,after.accounting?.code);
+  add('invoice-collection',(cashScheduleText[languageCode]||cashScheduleText.en).collection,before.fields?.expectedCollectionDate,after.fields?.expectedCollectionDate);
+  for(const side of ['seller','buyer']){
+   for(const field of ['name','address','taxId','contactName','phone','email','country']){
+    add(side+field,doc[side]+' · '+ui[field],before.fields?.[side]?.[field],after.fields?.[side]?.[field]);
+   }
+  }
+  for(const order of before.orders||[]){
+   const next=after.orders?.find(row=>row.sourceOrderId===order.sourceOrderId);
+   const adjustment=({ko:'금액 조정',vi:'Điều chỉnh',en:'Adjustment'})[languageCode]||'Adjustment';
+   for(const [field,label] of [['billingPercentage',doc.billing],['adjustmentAmount',adjustment],['vatRate',x.tax],['basisAmount',doc.total],['billedAmount',ui.summary]]){
+    add(order.sourceOrderId+field,order.sourceOrderNumber+' · '+label,order[field],next?.[field]);
+   }
+  }
   add('invoice-date',t.dateTransaction,before.fields?.date,after.fields?.date);
   add('invoice-notes',v.note,before.fields?.notes,after.fields?.notes);
-  const oldLines=before.lines||[],newLines=after.lines||[],keys=[...new Set([...oldLines,...newLines].map((row,index)=>row.lineKey||row.key||String(index)))];
+  const oldLines=before.lines||[],newLines=after.lines||[],keys=[...new Set([oldLines,newLines].flatMap(lines=>lines.map((row,index)=>row.lineKey||row.key||String(index))))];
   keys.forEach((key,index)=>{
    const old=oldLines.find((row,i)=>(row.lineKey||row.key||String(i))===key),next=newLines.find((row,i)=>(row.lineKey||row.key||String(i))===key),start=rows.length;
    group='invoice-line-'+key;groupLabel=[next?.code||old?.code,next?.description||old?.description||next?.styleName||old?.styleName].filter(Boolean).join(' / ')||v.items+' '+(index+1);
    add(key+':code',x.code,old?.code,next?.code,old?.transactionCodeId,next?.transactionCodeId);
-   for(const [field,label] of [['description',v.description],['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount],['remark',v.note]])add(key+':'+field,label,old?.[field],next?.[field]);
+   for(const [field,label] of [['description',v.description],['unit',(generalInvoiceText[languageCode]||generalInvoiceText.en).unit],['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount],['remark',v.note]])add(key+':'+field,label,old?.[field],next?.[field]);
    add(key+':currency',x.currency,old?.currencyCode||before.currencyCode,next?.currencyCode||after.currencyCode);
    for(let i=start;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
   });
@@ -163,6 +183,10 @@ export default function ApprovalChanges({detail,languageCode}){
   };
   oldItems.forEach((old,index)=>{const next=old.id==null?undefined:newItems.find(row=>!used.has(row)&&(row.itemId||row.id)===old.id);if(next)used.add(next);itemRows(old,next,index);});newItems.filter(row=>!used.has(row)).forEach((next,index)=>itemRows(null,next,oldItems.length+index));
  }
+ return rows;
+}
+export default function ApprovalChanges({detail,languageCode,rows=approvalChangeRows({detail,languageCode})}){
+ const x=TEXT[languageCode]||TEXT.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const changed=rows.filter(row=>row.changed),unchanged=rows.filter(row=>!row.changed);
  const renderRow=row=>{
   const sides=!row.changed?['before']:row.added?['after']:row.removed?['before']:['before','after'];
@@ -170,7 +194,7 @@ export default function ApprovalChanges({detail,languageCode}){
    <Typography variant="caption" sx={{fontWeight:600,overflowWrap:'anywhere'}}>{row.help?<Tooltip title={row.help}><span>{row.label}</span></Tooltip>:row.label}</Typography>
    {sides.map(side=><Box key={side} data-approval-comparison={side} data-changed={row.changed&&side==='after'||undefined} sx={{display:'grid',gridTemplateColumns:row.changed&&!row.added&&!row.removed?'72px minmax(0,1fr)':'minmax(0,1fr)',gap:1,px:1,py:.375,borderRadius:.5,bgcolor:theme=>row.changed&&side==='after'?alpha(theme.palette.error.main,.06):undefined}}>
     {row.changed&&!row.added&&!row.removed&&<Typography variant="caption" color="text.secondary">{v[side]}</Typography>}
-    <Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontWeight:row.changed&&side==='after'?600:undefined,color:row.changed&&side==='after'?'error.main':'text.primary'}}>{row.changed&&side==='after'&&!row.added&&!row.removed?'→ ':''}<span>{row[side]||'—'}</span></Typography>
+    <Typography variant="body2" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontWeight:row.changed&&side==='after'?600:undefined,color:row.changed&&side==='after'?'error.main':'text.primary'}}>{row.changed&&side==='after'&&!row.added&&!row.removed?'→ ':''}<span>{row[side]??'—'}</span></Typography>
    </Box>)}
   </Box>;
  };

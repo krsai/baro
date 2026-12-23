@@ -3,7 +3,7 @@ import {shippingWriteSource,applyShippingWrite} from './shippingWriteApproval';
 import {deleteUnusedShippingRequestTx} from './shippingRequests';
 import {isDeepStrictEqual} from 'node:util';
 import {invoiceApprovalSource,invoiceApprovalTransaction} from './invoiceApproval';
-import {updateIssuedInvoice} from './invoiceEdit';
+import {nextInvoiceReissueNumber,updateIssuedInvoice} from './invoiceEdit';
 import {issueInvoiceDraft} from './invoiceIssueStore';
 import {expenseEvidencePayload,saveExpenseEvidenceApproved} from './expenseEvidenceChange';
 import {approvalParticipant} from './approvalParticipation';
@@ -270,7 +270,14 @@ export async function listChangeApprovals(db:any,orgId:number,actorId:number){
 export function registerChangeApprovalRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return null;const actorId=gates.actorId();const employee=actorId&&await db.employee.findFirst({where:{id:actorId,orgId:ctx.organization.id,status:'ACTIVE'}});if(!employee)fail('ACTIVE_EMPLOYEE_REQUIRED',403);const menus=await dashboardApprovalMenus(db,ctx.organization.id,ctx.organization.type,employee,gates);return {orgId:ctx.organization.id,actorId,ctx,employee,menus};};
  const submission=async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return null;if(!scope.menus.includes(req.body?.menu))fail(req.body?.menu==='INVOICE'?'INVOICE_ACCESS_DENIED':req.body?.menu==='BANK_LEDGER'?'LEDGER_ACCESS_DENIED':'APPROVAL_ACCESS_DENIED',403);if(req.body?.menu==='INVOICE'){if(!['ADMIN','ACCOUNTANT','OPERATOR'].includes(scope.employee?.orgRole)||!await gates.canAccess?.({orgType:scope.ctx.organization.type,orgRole:scope.employee.orgRole,feature:'INVOICE'}))fail('INVOICE_ACCESS_DENIED',403);}if(req.body?.menu==='BANK_LEDGER'){const policy=(await gates.loadPolicy()).policy;if(!['ADMIN','ACCOUNTANT'].includes(scope.employee?.orgRole)||!companyRoleFeatures(policy,scope.ctx.organization.type,scope.employee.orgRole).includes('BANK_LEDGER'))fail('LEDGER_ACCESS_DENIED',403);}return scope;};
- app.post('/change-approval-preview',async(req:any,res:any)=>{const scope=await submission(req,res);if(scope)res.json((await previewChangeApproval(db,scope.orgId,scope.actorId,req.body)).preview);});
+ app.post('/change-approval-preview',async(req:any,res:any)=>{const scope=await submission(req,res);if(!scope)return;
+  const {source,preview}=await previewChangeApproval(db,scope.orgId,scope.actorId,req.body);
+  if(source.menu==='INVOICE'&&source.operation==='UPDATE'){
+   const {invoice,proposedInvoice}=source.snapshot;
+   const reissueNumber=await nextInvoiceReissueNumber(db,scope.orgId,invoice.id);
+   return res.json({...preview,reissue:{number:invoice.invoiceNumber,before:{invoice:{snapshot:invoice.snapshot}},after:{invoice:{snapshot:{...proposedInvoice.snapshot,reissueNumber}}}}});
+  }
+  res.json(preview);});
  app.post('/change-approval-requests',async(req:any,res:any)=>{const scope=await submission(req,res);if(scope)res.json(await requestChangeApproval(db,scope.orgId,scope.actorId,req.body,gates));});
  app.get('/change-approval-requests',async(req:any,res:any)=>{const scope=await access(req,res);if(scope){const rows=await listChangeApprovals(db,scope.orgId,scope.actorId);res.json(rows.filter((row:any)=>scope.menus.includes(row.menu)));}});
  app.post('/change-approval-requests/:id/decision',async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return;const target=await db.changeApprovalRequest.findFirst({where:{id:req.params.id,orgId:scope.orgId},select:{menu:true}});if(target&&!scope.menus.includes(target.menu))fail('APPROVAL_ACCESS_DENIED',403);const result=await decideChangeApproval(db,scope.orgId,scope.actorId,req.params.id,req.body,gates);if(result.result?.assignmentPlanIds?.length)await gates.syncProduction?.(scope.orgId,result.result.assignmentPlanIds);res.json(result);});

@@ -2,7 +2,9 @@ export const invoiceEditText={
   "ko": {
     "received": "\uC785\uAE08\uC561",
     "supply": "\uACF5\uAE09\uAC00\uC561",
-    "save": "저장",
+    "save": "재발행",
+    "confirm": "확인 후 재발행",
+    "request": "재발행 신청",
     "saved": "저장했습니다.",
     "full": "전체 금액",
     "settled": "기존 입금액",
@@ -11,7 +13,9 @@ export const invoiceEditText={
   "en": {
     "received": "Received",
     "supply": "Subtotal",
-    "save": "Save",
+    "save": "Reissue",
+    "confirm": "Confirm reissue",
+    "request": "Request reissue",
     "saved": "Saved.",
     "full": "Full amount",
     "settled": "Previously received",
@@ -20,7 +24,9 @@ export const invoiceEditText={
   "vi": {
     "received": "\u0110\u00e3 thu",
     "supply": "T\u1ea1m t\u00ednh",
-    "save": "Lưu",
+    "save": "Phát hành lại",
+    "confirm": "Xác nhận phát hành lại",
+    "request": "Yêu cầu phát hành lại",
     "saved": "Đã lưu.",
     "full": "Tổng số tiền",
     "settled": "Đã thu trước đó",

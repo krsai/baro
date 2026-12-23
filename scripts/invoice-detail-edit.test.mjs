@@ -1,3 +1,4 @@
+import {buildIssuedInvoicePrintHtml} from '../frontend/src/utils/issuedInvoicePrint.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -28,6 +29,8 @@ test('detail save preserves identity, calculates totals, audits edits, rejects s
   assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "InvoiceEditEvent"'))[0].count,0);
   await f.pg.exec('DROP TRIGGER test_edit_failure ON "InvoiceGeneralLine"; DROP FUNCTION test_edit_failure();');
   const saved=await updateIssuedInvoice(db,org,actor,'actor',original.id,input),row=await db.invoice.findUnique({where:{id:original.id}});
+  assert.equal(row.snapshot.reissueNumber,1);
+  assert.match(buildIssuedInvoicePrintHtml(row,'en'),/REV\.1/);
   assert.equal(saved.id,original.id);assert.equal(row.invoiceNumber,original.invoiceNumber);assert.equal(row.status,'ISSUED');assert.equal(String(row.total),'120');assert.equal(row.snapshot.fields.notes,'Corrected');assert.equal(await db.invoice.count(),1);assert.equal((await db.invoiceGeneralLine.findFirst({where:{invoiceId:original.id}})).id,originalLine.id);
   assert.deepEqual(await updateIssuedInvoice(db,org,actor,'actor',original.id,input),saved);
   const receipts=await db.$queryRawUnsafe('SELECT * FROM "InvoiceEditEvent"');assert.equal(receipts.length,1);assert.equal(receipts[0].beforeSnapshot.snapshot.fields.notes,'Original');assert.equal(receipts[0].afterSnapshot.snapshot.fields.notes,'Corrected');
@@ -58,6 +61,16 @@ test('detail save preserves identity, calculates totals, audits edits, rejects s
   const od=await saveInvoiceDraft(db,org,'actor',orderInput),oi=await issueInvoiceDraft(db,org,'actor',od.id,od.revision),oldOrder=await db.invoiceOrder.findFirst({where:{invoiceId:oi.id}}),oldLine=await db.invoiceLine.findFirst({where:{invoiceId:oi.id}});
   await updateIssuedInvoice(db,org,actor,'actor',oi.id,{...orderInput,clientKey:randomUUID(),editRevision:invoiceEditRevision(oi),fields:{...orderInput.fields,number:oi.invoiceNumber},lines:orderInput.lines.map(line=>({...line,unitPriceOverride:'3'}))});
   assert.equal(String((await db.invoice.findUnique({where:{id:oi.id}})).total),'30');
+  const revised=await db.invoice.findUnique({where:{id:oi.id}});
+  assert.match(buildIssuedInvoicePrintHtml(revised,'en'),/REV\.1/);
+  const second={...orderInput,clientKey:randomUUID(),editRevision:invoiceEditRevision(revised),fields:{...orderInput.fields,number:oi.invoiceNumber}};
+  const preview=await updateIssuedInvoice(db,org,actor,'actor',oi.id,second,{preview:true});
+  assert.equal(preview.snapshot.reissueNumber,undefined);
+  assert.equal((await db.invoice.findUnique({where:{id:oi.id}})).snapshot.reissueNumber,1);
+  await updateIssuedInvoice(db,org,actor,'actor',oi.id,second);
+  const final=await db.invoice.findUnique({where:{id:oi.id}});
+  assert.equal(final.invoiceNumber,oi.invoiceNumber);
+  assert.match(buildIssuedInvoicePrintHtml(final,'en'),/REV\.2/);
   assert.equal((await db.invoiceOrder.findFirst({where:{invoiceId:oi.id}})).id,oldOrder.id);assert.equal((await db.invoiceLine.findFirst({where:{invoiceId:oi.id}})).id,oldLine.id);
  }finally{await f.close();}
 });

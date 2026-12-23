@@ -32,7 +32,7 @@ try{
   const approvalHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/app-settings?*',r=>r.fulfill({headers:approvalHeaders,json:{defaultVatRate:'0'}}));
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers:approvalHeaders,json:{grades:[]}}));
-  await page.route('**/change-approval-preview?*',r=>r.fulfill({headers:approvalHeaders,json:{complete:true,policy:{autoApproved:true},stages:[],drafter:{id:1,name:'Admin'}}}));
+  await page.route('**/change-approval-preview?*',r=>r.fulfill({headers:approvalHeaders,json:{reissue:{number:invoice.invoiceNumber,before:{invoice},after:{invoice:{snapshot:{...invoice.snapshot,...(kind==='ORDER'?{lines:lines.map(line=>({...line,unitPrice:'3',amount:'30'})),total:'30'}:{}),reissueNumber:1,fields:{...fields,notes:'Corrected'}}}}},complete:true,policy:{autoApproved:kind==='ORDER'},stages:[],drafter:{id:1,name:'Admin'}}}));
   await page.route('**/change-approval-requests?*',r=>{
    if(r.request().method()==='OPTIONS')return r.fulfill({headers:approvalHeaders});
    const request=r.request().postDataJSON();assert.equal(request.menu,'INVOICE');assert.equal(request.operation,'UPDATE');assert.equal(request.sourceId,'i1');
@@ -56,11 +56,20 @@ try{
   assert.equal(await number.inputValue(),'INV-001');assert.equal(await number.getAttribute('readonly'),'');
   const numberBox=await header.locator('[data-entry-field="number"] .MuiInputBase-root').boundingBox(),dateBox=await header.locator('[data-entry-field="date"] .MuiPickersInputBase-root').first().boundingBox();
   assert.ok(Math.abs(numberBox.height-dateBox.height)<=1,'number and date use the same control height');if(width>600)assert.ok(Math.abs(numberBox.y-dateBox.y)<=1,'number and date align in the header');
-  await save.click();const approval=page.getByRole('dialog');await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct invoice remark');
+  if(kind==='ORDER')await page.locator('[data-invoice-vat-treatment] + td input').first().fill('3');
+  await save.click();const approval=page.getByRole('dialog');await approval.getByText('INV-001 · REV.1').waitFor();
+  if(kind==='ORDER'){
+   assert.match(await approval.locator('[data-approval-field$=":unitPrice"]').first().innerText(),/2[\s\S]*3/);
+   assert.match(await approval.locator('[data-approval-field="invoice-total"]').innerText(),/20[\s\S]*30/);
+  }
+  assert.match(await approval.locator('[data-approval-field="invoice-notes"]').innerText(),/Original[\s\S]*Corrected/);
+  await approval.getByRole('button',{name:changeApprovalText[lang].cancel,exact:true}).click();
+  assert.equal(writes.length,0);assert.equal(await remark.inputValue(),'Corrected');
+  await save.click();await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct invoice remark');
   assert.equal(writes.length,0);assert.equal(invoice.snapshot.fields.notes,'Original','opening the approval request preserves the issued source');
-  await approval.getByRole('button',{name:changeApprovalText[lang].request,exact:true}).click();await approval.waitFor({state:'hidden'});
+  await approval.getByRole('button',{name:kind==="ORDER"?invoiceEditText[lang].confirm:invoiceEditText[lang].request,exact:true}).click();await approval.waitFor({state:'hidden'});
   for(let n=0;n<100&&!writes.length;n++)await page.waitForTimeout(30);
-  assert.equal(writes.length,1);assert.equal(writes[0].fields.number,'INV-001');assert.equal(writes[0].editRevision,'revision-1');
+  assert.equal(writes.length,1);if(kind==='ORDER')assert.equal(writes[0].lines[0].unitPriceOverride,'3');assert.equal(writes[0].fields.number,'INV-001');assert.equal(writes[0].editRevision,'revision-1');
   await page.locator('.invoice-summary').waitFor();
   assert.equal(await page.locator('table [data-invoice-order-controls]').count(),0);
   if(kind==='GENERAL'){

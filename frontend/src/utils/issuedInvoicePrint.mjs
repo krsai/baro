@@ -14,6 +14,11 @@ import {invoiceDocumentText} from '../constants/invoiceDocument.js';
 // Display only the issued snapshot. Never read current master data or rewrite amounts.
 export function buildIssuedInvoicePrintHtml(invoice,languageCode='en') {
   languageCode='en';
+  const revision=invoice?.snapshot?.reissueNumber;
+  if(revision>0){
+    const {snapshot}=invoice;
+    invoice={...invoice,snapshot:{...snapshot,fields:{...snapshot.fields,number:snapshot.fields.number+' · REV.'+revision}}};
+  }
   const s=invoice?.snapshot;
   if(!s||!Array.isArray(s.lines)||!Array.isArray(s.orders))throw new Error('INVOICE_SNAPSHOT_INVALID');
   if(s.templateVersion?s.templateVersion!=='BARO_INVOICE_V1':![1,2].includes(s.version))throw new Error('INVOICE_TEMPLATE_UNSUPPORTED');

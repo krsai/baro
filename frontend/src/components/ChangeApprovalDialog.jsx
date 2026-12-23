@@ -1,3 +1,5 @@
+import ApprovalChanges,{approvalChangeRows} from './ApprovalChanges';
+import {invoiceEditText} from '../constants/invoiceEdit';
 import {incompleteApprovalWarning} from '../utils/warningDetails.mjs';
 import {approvalPresentationText} from '../utils/approvalPresentation.mjs';
 import {approvalReviewText} from '../constants/approvalReview';
@@ -26,8 +28,13 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
  const selected=JSON.stringify(selection);
  useEffect(()=>{if(!input||uncertain)return;let alive=true;setLoading(true);setError('');const timer=setTimeout(()=>requestJSON('/change-approval-preview'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({...input,selection})}).then(data=>{if(alive)setPreview(data);}).catch(e=>{if(alive){setPreview(null);setError({cause:e,phase:'preview'});}}).finally(()=>{if(alive)setLoading(false);}),120);return()=>{alive=false;clearTimeout(timer);};},[orgId,input,selected,uncertain,reload]);
  const withoutApproval=isDrafterOnlyApproval(preview);
+ const reissue=input?.menu==='INVOICE'&&input.operation==='UPDATE'&&!input.selectionOnly;
+ const edit=invoiceEditText[languageCode]||invoiceEditText.en;
+ const review=reissue&&preview?.reissue;
+ const changes=review?approvalChangeRows({detail:{menu:'INVOICE',...review},languageCode}):[];
+ const unconfirmed=reissue&&!changes.some(row=>row.changed);
  const reasonRequired=!input?.selectionOnly&&!withoutApproval&&['UPDATE','DELETE'].includes(input?.operation);
- const send=async()=>{if(!input||locked.current===generation.current)return;if(reasonRequired&&!reason.trim()){setError({message:'CHANGE_REASON_REQUIRED'});return;}const attempt=generation.current;locked.current=attempt;setBusy(true);setError('');const company=orgId;
+ const send=async()=>{if(!input||unconfirmed&&!uncertain||locked.current===generation.current)return;if(reasonRequired&&!reason.trim()){setError({message:'CHANGE_REASON_REQUIRED'});return;}const attempt=generation.current;locked.current=attempt;setBusy(true);setError('');const company=orgId;
   const chosen={...selection,...Object.fromEntries((preview?.stages||[]).filter(s=>s.employeeId).map(s=>[s.key+'EmployeeId',s.employeeId]))};
   if(input.selectionOnly){locked.current=false;setBusy(false);finish({selection:chosen,preview});return;}
   submitted.current=submitted.current||{...input,reason:reason.trim(),selection:chosen,clientKey:key.current};
@@ -35,12 +42,16 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   catch(e){if(scope.current===company&&generation.current===attempt){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setError(unknown?{uncertain:true}:e);if(!unknown)submitted.current=null;}}
   finally{if(locked.current===attempt)locked.current=false;if(scope.current===company&&generation.current===attempt)setBusy(false);}
  };
- useEffect(()=>{if(input&&!input.selectionOnly&&withoutApproval&&!loading&&!error&&!uncertain&&!automaticAttempt.current){automaticAttempt.current=true;void send();}},[input,preview,loading,error,uncertain]);
+ useEffect(()=>{if(input&&!reissue&&!input.selectionOnly&&withoutApproval&&!loading&&!error&&!uncertain&&!automaticAttempt.current){automaticAttempt.current=true;void send();}},[input,preview,loading,error,uncertain]);
  const errorText=changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&!errorText.includes(t.error);
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError;
- return <Dialog open={!!input&&(!!error||uncertain||!!preview&&(input.selectionOnly||!withoutApproval))} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
+ return <Dialog open={!!input&&(!!error||uncertain||!!preview&&(input.selectionOnly||reissue||!withoutApproval))} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {reissue?edit.save:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
+  {review&&<>
+   <Typography variant="subtitle1">{review.number} · REV.{review.after.invoice.snapshot.reissueNumber}</Typography>
+   <ApprovalChanges rows={changes} languageCode={languageCode}/>
+  </>}
   <ApprovalRequestSummary languageCode={languageCode} drafter={preview?.drafter?.name} target={summary||undefined}>
   <>{preview?.policy?.totals?.length>0&&<Typography variant="body2">{v.approvalAmount}: {preview.policy.totals.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>}</>
   {!input?.selectionOnly&&<TextField fullWidth size="small" multiline minRows={1} maxRows={3} label={t.reason} required={reasonRequired} value={reason} disabled={busy||uncertain} inputProps={{maxLength:1000}} onChange={e=>{setReason(e.target.value);if(error?.message==='CHANGE_REASON_REQUIRED')setError('');key.current=crypto.randomUUID();submitted.current=null;}}/>}
@@ -49,5 +60,5 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   {preview&&<ApprovalSection title={(approvalReviewText[languageCode]||approvalReviewText.en).line}><ApprovalStageFlow compact automatic={preview.policy?.autoApproved===true} drafter={preview?.drafter} stages={preview?.stages?.filter(s=>!s.vacant)||[]} grades={grades} languageCode={languageCode} value={selection} disabled={busy||uncertain||loading} onChange={(stageKey,id)=>{setSelection(current=>({...current,[stageKey+'EmployeeId']:id}));key.current=crypto.randomUUID();submitted.current=null;}}/></ApprovalSection>}
 
   {preview&&!preview.complete&&<Alert severity="warning">{incompleteApprovalWarning(preview.stages,languageCode)}</Alert>}
- </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={()=>finish(null)}>{t.cancel}</Button><Button variant="contained" disabled={busy||loading||!uncertain&&(!preview?.complete||!!error||reasonRequired&&!reason.trim())} onClick={send}>{uncertain?t.retry:t.request}</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={()=>finish(null)}>{t.cancel}</Button><Button variant="contained" disabled={busy||loading||!uncertain&&(unconfirmed||!preview?.complete||!!error||reasonRequired&&!reason.trim())} onClick={send}>{uncertain?t.retry:reissue?(withoutApproval?edit.confirm:edit.request):t.request}</Button></DialogActions></Dialog>;
 });

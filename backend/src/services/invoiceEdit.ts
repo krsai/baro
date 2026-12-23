@@ -34,6 +34,12 @@ export async function invoiceEditLock(db:any,row:any,approvalId?:string){
 }
 
 // Save the same document ID. Each successful edit keeps a complete immutable before/after receipt.
+export async function nextInvoiceReissueNumber(tx:any,orgId:number,id:string){
+  // Count completed in-place edits, including those predating the printed revision.
+  const [history]=await tx.$queryRawUnsafe('SELECT count(*)::int AS edits FROM "InvoiceEditEvent" WHERE "orgId"=$1 AND "invoiceId"=$2 AND "afterSnapshot" IS NOT NULL',orgId,id);
+  return history.edits+1;
+}
+
 export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,actor:string,id:string,body:any,options:{preview?:boolean,approvalId?:string}={}){
  const content:any=normalizeInvoiceDraftContent(body),requestKey=String(body.clientKey||'');
  if(!/^[-\w]{16,100}$/.test(requestKey))fail('INVOICE_EDIT_INVALID');
@@ -80,6 +86,8 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
    calculated.orders.forEach((order:any)=>order.installmentNumber=original.orders.find((r:any)=>r.sourceOrderId===order.sourceOrderId).installmentNumber);
   }
   if(options.preview)return {...calculated,documentKind:original.documentKind,buyerOrgId:original.buyerOrgId};
+  // Keep proposal snapshots comparable with pending approvals created before REV labels.
+  calculated.snapshot.reissueNumber=await nextInvoiceReissueNumber(tx,orgId,id);
   const eventId=randomUUID();
   await tx.$executeRawUnsafe('INSERT INTO "InvoiceEditEvent" (id,"orgId","invoiceId","sourceId","actorId","clientKey","requestHash","beforeSnapshot") VALUES ($1,$2,$3,$3,$4,$5,$6,$7::jsonb)',eventId,orgId,id,employeeId,requestKey,requestHash,JSON.stringify(original));
   await tx.$queryRawUnsafe("SELECT set_config('baro.invoice_edit_event',$1,true)",eventId);
