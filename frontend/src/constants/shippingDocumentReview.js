@@ -12,3 +12,7 @@ for(const [language,deliveryDate] of Object.entries({ko:'\uBC30\uC1A1\uC77C',en:
 Object.assign(shippingDocumentReviewText.ko,{confirmed:'이상 없음',confirm:'이 BL 검토 완료 · 이상 없음',confirmFailed:'확인 결과를 저장하지 못했습니다. 최신 검토 내역을 확인해 주세요.'});
 Object.assign(shippingDocumentReviewText.en,{confirmed:'Reviewed · No issues',confirm:'Mark this BL as reviewed with no issues',confirmFailed:'Could not confirm. Check the latest review.'});
 Object.assign(shippingDocumentReviewText.vi,{confirmed:'Đã kiểm tra · Không có vấn đề',confirm:'Xác nhận BL này không có vấn đề',confirmFailed:'Không thể xác nhận. Vui lòng kiểm tra kết quả mới nhất.'});
+
+Object.assign(shippingDocumentReviewText.ko,{fullReview:'저장된 운송 정보와 전체 서류를 다시 검토합니다.',actual:'검토 대상 값',confirm:'검토 완료 · 이상 없음',reread:'파일 재판독',firstRead:'최초 판독값',related:'연계 서류',bill:'BL 번호',marks:'화인'});
+Object.assign(shippingDocumentReviewText.en,{fullReview:'Recheck the saved shipment and all documents.',actual:'Value under review',confirm:'Reviewed · No issues',reread:'New file reading',firstRead:'First reading',related:'Related document',bill:'BL number',marks:'Marks'});
+Object.assign(shippingDocumentReviewText.vi,{fullReview:'Kiểm tra lại lô hàng đã lưu và tất cả chứng từ.',actual:'Giá trị cần kiểm tra',confirm:'Đã kiểm tra · Không có vấn đề',reread:'Đọc lại tệp',firstRead:'Giá trị đọc lần đầu',related:'Chứng từ liên quan',bill:'Số BL',marks:'Ký mã hiệu'});

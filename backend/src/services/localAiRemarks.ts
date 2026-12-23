@@ -171,7 +171,7 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   }
    return job;
   },{timeout:30000});
-  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(job.type==='BILL_IMPORT'?{mime:job.mime,base64:job.base64,...(job.kind==='REFERENCE'?{documentKind:job.documentKind}:{})}: {}),...(job.type==='BILL_REVIEW'?{checks:job.snapshot.checks}: {})}:null});
+  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(job.type==='BILL_IMPORT'?{mime:job.mime,base64:job.base64,...(job.kind==='REFERENCE'?{documentKind:job.documentKind}:{})}: {}),...(job.type==='BILL_REVIEW'?{checks:job.snapshot.checks,...(job.file?{file:job.file}:{})}: {})}:null});
  });
  app.post('/local-ai/worker/results/:id',async(req:any,res:any)=>{
   await worker(req);

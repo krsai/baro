@@ -12,6 +12,73 @@ const express=require('../backend/node_modules/express');
 const {billHouseTotalChecks,houseTotalFinding}=require('../backend/dist/services/shippingBillReviewTotals');
 const {canonicalBillNumber,equivalentBillCheck}=require('../backend/dist/services/shippingBillComparison');
 
+test('automatic document review without BL, linked comparisons and retry-safe full file rereading',async()=>{
+ const {saveShippingTradeDocument}=require('../backend/dist/services/shippingTradeDocuments');
+ const {claimBillAnalysis,completeBillAnalysis}=require('../backend/dist/services/localAiBills');
+ const {removeShippingDocument}=require('../backend/dist/services/shippingDocumentRemoval');
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',quantity:'40',unit:'PLT',cargo:'Jackets'}});
+  const file={name:'packing.pdf',mimeType:'application/pdf',base64:Buffer.from('%PDF-1.4 packing').toString('base64')};
+  const input={clientKey:randomUUID(),version:job.version,kind:'PACKING_LIST',sourceMode:'FILE',file};
+  const doc=await saveShippingTradeDocument(db,org,actor,job.id,input);
+  const claim=await claimBillAnalysis(db,org);
+  const document={number:'PK-1',shipper:'SENDER',lines:[{description:'Jackets',quantity:'38',unit:'PLT'}]};
+  await completeBillAnalysis(db,doc.id,{leaseToken:claim.leaseToken,result:{document,data:{}}});
+  const first=await claimBillReview(db,org);
+  assert.equal(first.billId,doc.id);assert.equal(first.file,undefined);
+  await completeBillReview(db,first.id.slice(7),{leaseToken:first.leaseToken,result:{findings:[]}});
+  const initial=(await readBillReviews(db,org,actor,job.id)).rows[0];
+  assert.equal(initial.kind,'PACKING_LIST');
+  assert.ok(initial.result.findings.some(r=>r.field==='quantity'&&r.actual==='38'&&r.expected==='40'));
+  await confirmBillReview(db,org,actor,job.id,initial.id);
+  const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'HOUSE-A',data:{shipper:'SENDER',consignee:'BUYER',cargo:'Jackets',quantity:'40',unit:'PLT'}});
+  const key=randomUUID(),run=await requestBillReviews(db,org,actor,job.id,key);
+  assert.equal(run.rows.length,2);
+  const linked=run.rows.find(r=>r.billId===doc.id);
+  assert.ok(linked.snapshot.checks.some(c=>c.documents?.includes(bill.number)));assert.equal(linked.confirmedBy,null);
+  assert.deepEqual((await requestBillReviews(db,org,actor,job.id,key)).rows.map(r=>r.id),run.rows.map(r=>r.id));
+  for(let i=0;i<2;i++){
+   const task=await claimBillReview(db,org);
+   const result={findings:[]};
+   if(task.billId===doc.id){
+    assert.equal(task.file.base64,file.base64);assert.equal(task.file.documentKind,'PACKING_LIST');
+    result.readback={document:{...document,lines:[{...document.lines[0],quantity:'39'}]}};
+   }
+   await completeBillReview(db,task.id.slice(7),{leaseToken:task.leaseToken,result});
+  }
+  const ready=(await readBillReviews(db,org,actor,job.id)).rows;
+  assert.ok(ready.every(row=>row.status==='READY'));
+  assert.ok(ready.find(r=>r.billId===doc.id).result.findings.some(c=>c.source==='REREAD'&&c.expected==='39'&&c.actual==='38'));
+  const next=await requestBillReviews(db,org,actor,job.id,randomUUID());
+  assert.ok(next.rows.every(row=>row.status==='PENDING'&&!ready.some(old=>old.id===row.id)));
+  await removeShippingDocument(db,org,actor,job.id,'DOCUMENT',doc.id);
+  assert.equal((await readBillReviews(db,org,actor,job.id)).rows.length,1);
+  await assert.rejects(requestBillReviews(db,s.other.id,actor,job.id,randomUUID()),/ACTIVE_EMPLOYEE_REQUIRED/);
+ }finally{await f.close();}
+});
+
+test('manual file check can recover a failed reading without registering or modifying a BL',async()=>{
+ const {enqueueBillAnalysis,claimBillAnalysis,completeBillAnalysis}=require('../backend/dist/services/localAiBills');
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER'}});
+  const id=randomUUID(),base64=Buffer.from('Shipper: OTHER').toString('base64');
+  await enqueueBillAnalysis(db,org,actor,job.id,{id,kind:'HOUSE',fileName:'failed.txt',mime:'text/plain',base64});
+  const claim=await claimBillAnalysis(db,org);
+  await completeBillAnalysis(db,id,{leaseToken:claim.leaseToken,errorCode:'BL_ANALYSIS_FAILED'});
+  const request=await requestBillReviews(db,org,actor,job.id);
+  assert.equal(request.rows[0].billId,id);
+  const task=await claimBillReview(db,org);assert.equal(task.file.base64,base64);
+  await completeBillReview(db,task.id.slice(7),{leaseToken:task.leaseToken,result:{findings:[],readback:{number:'',issuer:'',data:{shipper:'OTHER'}}}});
+  const row=(await readBillReviews(db,org,actor,job.id)).rows[0];
+  assert.equal(row.result.findings[0].expected,'SENDER');assert.equal(row.result.findings[0].actual,'OTHER');
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);
+ }finally{await f.close();}
+});
+
 test('party formatting preserves changed phone digits and address numbers',()=>{
  for(const field of ['shipper','consignee','notify']){
   const expected='ABC CO.,LTD\nLane 553, Hanoi\n+84 (24) 3868-7127';

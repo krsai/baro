@@ -8,6 +8,7 @@ import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench
 import {shippingDocumentReviewText} from '../frontend/src/constants/shippingDocumentReview.js';
 import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
+const reviewOnly=process.argv.includes('--review-only');
 const exportHouse=process.argv.includes('--export-house-only');
 const html='frontend/shipping-bl-creation-test.html',port=43568;
 async function dragFiles(page,files){return page.evaluateHandle(files=>{const transfer=new DataTransfer();for(const file of files)transfer.items.add(new File([file.size?new Uint8Array(file.size):file.text||'BL FILE'],file.name,{type:file.type||'text/plain'}));return transfer;},files);}
@@ -22,7 +23,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-bl-creation-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL']){
-  if((exportHouse||process.argv.includes('--document-entry-only'))&&(lang!=='ko'||width!==1440))continue;
+  if((reviewOnly||exportHouse||process.argv.includes('--document-entry-only'))&&(lang!=='ko'||width!==1440))continue;
   if(process.argv.includes('--volume-formula-only')&&mode!=='EXPRESS')continue;
   if(process.argv.includes('--return-locks-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
   if(process.argv.includes('--preview-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
@@ -62,6 +63,10 @@ try{
   await page.route('**/shipping-requests/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/shipping-requests/')[1];let json;
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
    else if(key==='job1/charges')json={rows:charges,currencies:[{code:'USD'}],parties:[customer]};else json=[];return route.fulfill({headers,json});});
+  if(reviewOnly){
+   job.documents=[{id:'doc-1',kind:'PACKING_LIST',number:'Packing.pdf',sourceMode:'FILE'}];
+   reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'}]}});
+  }
   const sourceBefore=structuredClone(job.data);
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
@@ -70,6 +75,22 @@ try{
    const port=form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first(),door=form.locator('[data-shipping-route-step=DESTINATION_DOOR] input').first();assert.equal(await port.inputValue(),'Haiphong');assert.equal(await door.inputValue(),'Factory A');assert.ok((await port.locator('..').locator('..').getAttribute('title')).includes('VNHPH'));assert.equal(await port.evaluate(node=>Math.round(node.closest('.MuiFormControl-root').getBoundingClientRect().width)),240);
    await form.locator('[data-main-carriage=SEA]').click();assert.equal(await carriage.locator('[name=vessel]').evaluate(node=>node===document.activeElement),true);await carriage.locator('[name=vessel]').fill('Document Vessel');await carriage.locator('[name=voyageNumber]').fill('V-2026');await page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('.app-page-header button:disabled'));
    assert.equal(writes.length,1);assert.deepEqual(writes[0].fields,{vessel:'Document Vessel',voyage:'V-2026'});assert.deepEqual(job.data.workScope,sourceBefore.workScope);assert.equal(job.data.incoterms,'CIF');assert.equal(job.data.destination,'Full warehouse address');assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log('PASS excluded sea documentation and compact location names',lang,width);await page.close();continue;
+  }
+  if(reviewOnly){
+   const text=shippingDocumentReviewText[lang];
+   const row=page.locator('[data-shipping-document-kind=PACKING_LIST]');
+   await row.getByRole('button',{name:new RegExp(text.issues)}).click();
+   const modal=page.locator('[data-bill-review="doc-1"]');
+   await modal.getByText('CI-123').waitFor();assert.ok((await modal.innerText()).includes('Packing.pdf'));
+   await page.keyboard.press('Escape');
+   const checklist=page.locator('[data-shipping-document-checklist]');
+   const full=page.getByRole('button',{name:text.request,exact:true});
+   await full.click();await checklist.getByRole('button',{name:text.retry,exact:true}).click();
+   await Promise.all([page.waitForResponse(r=>r.url().includes('document-reviews')&&r.request().method()==='POST'),full.click()]);
+   assert.equal(reviewWrites.length,3);assert.ok(reviewWrites[0].clientKey);
+   assert.equal(reviewWrites[0].clientKey,reviewWrites[1].clientKey);
+   assert.notEqual(reviewWrites[1].clientKey,reviewWrites[2].clientKey);
+   assert.deepEqual(errors,[]);await page.close();console.log('PASS file review and distinct manual requests without BL');continue;
   }
   assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(await page.locator('[data-shipping-bill-connections]').count(),1);assert.equal(await page.locator('[data-shipping-bill-connections]').locator('[data-connected-bill]').count(),0);assert.equal((await page.getByRole('button',{name:t.viewSr,exact:true}).textContent()).trim(),'');
@@ -155,7 +176,7 @@ try{
    const reviewText=shippingDocumentReviewText[lang],savedBillCount=billWrites.length;
    await page.getByRole('button',{name:reviewText.request,exact:true}).click();
    await page.locator('[data-shipping-document-checklist]').getByRole('button',{name:reviewText.retry,exact:true}).click();
-   await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.PENDING)}).click();const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.deepEqual(reviewWrites,[{},{}]);
+   await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.PENDING)}).click();const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.match(reviewWrites[0].clientKey,/^[0-9a-f-]{36}$/);assert.deepEqual(reviewWrites,[{clientKey:reviewWrites[0].clientKey},{clientKey:reviewWrites[0].clientKey}]);
    reviews[0].status='PROCESSING';await reviewRow.getByText(new RegExp(reviewText.PROCESSING)).waitFor();
    reviews[0].status='READY';reviews[0].result={findings:[{field:'consignee',source:'TRANSPORT',expected:'THAI HIEN ORIGINAL\n'+ 'X'.repeat(150)+' 7127',actual:'DIFFERENT BUYER\n'+ 'X'.repeat(150)+' 7128',severity:'WARNING',messages:{ko:'CNEE differs',en:'CNEE differs',vi:'CNEE differs'}}]};
    await page.keyboard.press('Escape');await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.issues)}).waitFor();await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.issues)}).click();await reviewRow.getByText(new RegExp(reviewText.issues)).waitFor();assert.equal(await reviewRow.locator('summary').count(),0);assert.equal(await reviewRow.getByRole('table').count(),1);await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));

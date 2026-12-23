@@ -27,6 +27,7 @@ import {shippingDocumentRows} from '../utils/shippingDocumentRows.mjs';
 export default function ShippingDocumentChecklist({job,companyCountry,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en,trade=shippingTradeText[languageCode]||shippingTradeText.en,f=freightText[languageCode]||freightText.en;
  const indicatorWidth=languageCode==='ko'?40:languageCode==='vi'?84:64;
+ const reviewRequest=useRef(null);
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
  const [confirmError,setConfirmError]=useState(null);
@@ -49,11 +50,11 @@ export default function ShippingDocumentChecklist({job,companyCountry,orgId,lang
  const [originalRows,setOriginalRows]=useState(null),[originalId,setOriginalId]=useState('');
  const [removeRows,setRemoveRows]=useState(null),[fileState,setFileState]=useState({busy:false,uncertain:false});
  const billRevision=(job.bills||[]).map(row=>row.id+':'+row.version).join(',');
- useEffect(()=>{if(reviewAnchor&&(!(job.bills||[]).some(row=>row.kind===reviewAnchor.kind)||!reviewAnchor.el.isConnected))setReviewAnchor(null);},[billRevision,reviewAnchor]);
+ useEffect(()=>{if(reviewAnchor&&!reviewAnchor.el.isConnected)setReviewAnchor(null);},[billRevision,reviewAnchor]);
  useUnsavedChanges(reviewBusy||reviewUncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
- const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:'{}'});if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
+ const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);reviewRequest.current??=crypto.randomUUID();try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({clientKey:reviewRequest.current})});reviewRequest.current=null;if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){if(isDefinitiveRequestError(error))reviewRequest.current=null;setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
  useEffect(()=>{let active=true,timer;known.current=null;setImports([]);setReviews([]);setError(false);
   const load=async()=>{try{const [result,reviewResult]=await Promise.all([requestJSON(endpoint+'/bl-imports'+buildQueryString({orgId}),{skipCache:true}),requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{skipCache:true})]);if(!active)return;setImports(result.rows);setReviews(reviewResult.rows);setError(false);
@@ -65,20 +66,30 @@ export default function ShippingDocumentChecklist({job,companyCountry,orgId,lang
   return()=>{active=false;clearTimeout(timer);};
  },[orgId,job.id,job.version,refreshKey,reload,billRevision]);
  const label=kind=>kind==='MASTER'?(job.mode==='AIR'?'Master AWB':'Master BL'):kind==='HOUSE'?(job.mode==='AIR'?'House AWB':'House BL'):trade[kind]||f[kind]||kind;
+ const documentRows=shippingDocumentRows(job,imports);
+ const reviewTargets=kind=>{
+  const source=documentRows.find(item=>item.kind===kind);
+  const items=[...(source?.bills||[]),...(source?.documents||[])];
+  for(const review of reviews)if(review.kind===kind&&!items.some(item=>item.id===review.billId)){
+   items.push({id:review.billId,number:review.number});
+  }
+  return items;
+ };
+ const hasReviewTargets=documentRows.some(r=>r.bills.length||r.documents.length||r.analyses.length);
  const hasHouseEditor=isExportHouse(job,companyCountry,'HOUSE');
- return <EntityDetailSection title={t.title} actions={(job.bills||[]).length>0&&<Button type="button" size="small" disabled={reviewBusy||disabled&&!reviewUncertain} onClick={requestReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
+ return <EntityDetailSection title={t.title} actions={hasReviewTargets&&<Button type="button" size="small" title={reviewText.fullReview} disabled={reviewBusy||disabled&&!reviewUncertain} onClick={requestReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
   {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={requestReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
   {error&&<AppNotice severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
   <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed',minWidth:(hasHouseEditor?264:232)+2*indicatorWidth,'& thead th':{whiteSpace:'nowrap'},'& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>
    <TableHead><TableRow><TableCell>{t.document}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.status}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.review}</TableCell><TableCell align="right" sx={{width:hasHouseEditor?168:136}}>{t.actions}</TableCell></TableRow></TableHead>
-   <TableBody>{shippingDocumentRows(job,imports).filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{
+   <TableBody>{documentRows.filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{
     const exportHouse=hasHouseEditor&&row.kind==='HOUSE';
     const write=exportHouse||['DO','POD','MANIFEST'].includes(row.kind)&&shippingTradeDirection(job,companyCountry)==='IMPORT';
     const isBill=['MASTER','HOUSE'].includes(row.kind),exists=row.bills.length||row.documents.length||row.analyses.length;
     return <TableRow key={row.kind} data-shipping-document-kind={row.kind} sx={{height:40}}>
      <TableCell component="th" scope="row"><Box component="span" title={label(row.kind)} sx={{display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:600}}>{label(row.kind)}</Box></TableCell>
      <TableCell align="center"><DocumentStatus row={row} t={t}/></TableCell>
-     <TableCell align="center"><DocumentReviewStatus rows={reviews.filter(item=>item.kind===row.kind)} bills={row.bills} t={reviewText} label={label(row.kind)+' \u00b7 '+t.review} onOpen={event=>setReviewAnchor({el:event.currentTarget,kind:row.kind})}/></TableCell>
+     <TableCell align="center"><DocumentReviewStatus rows={reviews.filter(item=>item.kind===row.kind)} bills={reviewTargets(row.kind)} t={reviewText} label={label(row.kind)+' \u00b7 '+t.review} onOpen={event=>setReviewAnchor({el:event.currentTarget,kind:row.kind})}/></TableCell>
      <TableCell align="right" sx={{whiteSpace:'nowrap'}}><Box data-shipping-document-actions sx={{display:'flex',justifyContent:'flex-end',flexWrap:'nowrap','& > span':{display:'inline-flex'},'& .MuiIconButton-root':{width:32,minWidth:32,height:32,p:.5,flexShrink:0}}}>
       {row.files>0&&isBill&&<Tooltip title={t.original}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.original} onClick={()=>{const files=row.analyses;setOriginalRows(files);setOriginalId(files[0]?.id||row.bills.find(bill=>bill.data?.sourceImportId)?.data.sourceImportId);}}><OriginalIcon fontSize="small"/></IconButton></span></Tooltip>}
       {!!exists&&<Tooltip title={t.open}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.open} onClick={()=>isBill?onOpenBill(row.kind):onManage(row.kind)}><OpenIcon fontSize="small"/></IconButton></span></Tooltip>}
@@ -98,7 +109,7 @@ export default function ShippingDocumentChecklist({job,companyCountry,orgId,lang
     <IconButton aria-label={t.close} onClick={()=>setReviewAnchor(null)}><CloseIcon/></IconButton>
    </DialogTitle>
    <DialogContent dividers sx={{p:{xs:1,sm:3}}}>
-    {reviewAnchor&&<ShippingDocumentReview onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={(job.bills||[]).filter(row=>row.kind===reviewAnchor.kind)} languageCode={languageCode}/>}
+    {reviewAnchor&&<ShippingDocumentReview onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={reviewTargets(reviewAnchor.kind)} languageCode={languageCode}/>}
    </DialogContent>
   </AppDialog>
  </Stack></EntityDetailSection>;

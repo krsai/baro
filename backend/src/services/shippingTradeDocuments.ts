@@ -100,6 +100,10 @@ export async function saveShippingTradeDocument(db:any,orgId:number,actorId:numb
    const f=(tradeDocument as any).file;
    await tx.$executeRawUnsafe('INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId") VALUES($1,$2,$3,\'REFERENCE\',$4,$5,$6,$7,$8)',id,orgId,jobId,f.name,f.mimeType,f.base64,f.sha256,actorId);
   }
+  if(input.sourceMode==='FORM'){
+   const {queueBillReviews}=await import('./localAiBillReviews.js');
+   await queueBillReviews(tx,orgId,jobId);
+  }
   return saved;
  });
 }

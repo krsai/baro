@@ -16,6 +16,14 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_manual_review_rereads_original_even_without_differing_checks(self):
+        file = {'mime': 'text/plain', 'base64': 'YQ=='}
+        with patch.object(worker, 'extract_bill', return_value={'number': 'BL1'}) as read:
+            self.assertEqual(worker.review_bill({'checks': [], 'file': file}, 'local'),
+                             {'findings': [], 'readback': {'number': 'BL1'}})
+            read.assert_called_once_with(file, 'local')
+
+
     def test_office_document_conversion_uses_values_and_keeps_rows_separate(self):
         import zipfile
         import base64
