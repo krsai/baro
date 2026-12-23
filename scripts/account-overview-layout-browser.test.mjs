@@ -19,6 +19,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/account-overview-layout-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1920,1440,390]){
+  if(process.argv.includes('--cashflow-detail-only'))console.log('CHECK cashflow hover boundaries',lang,width);
   const page=await browser.newPage({viewport:{width,height:1000},acceptDownloads:true}),errors=[];page.setDefaultTimeout(9000);page.on('pageerror',e=>errors.push(e.message));const t=accountOverviewText[lang];
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1};export const useAuth=()=>auth;'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
@@ -112,6 +113,20 @@ try{
    await list.hover();await page.waitForTimeout(750);assert.ok(await list.isVisible());
    await list.evaluate(el=>{el.scrollTop=el.scrollHeight;});await list.hover();await page.waitForTimeout(100);assert.ok(await list.evaluate(el=>el.scrollTop)>0);
    assert.ok(Math.abs((await charts.boundingBox()).height-before.height)<2);
+   const region=charts.locator('[data-cashflow-hover-region]');
+   await region.scrollIntoViewIfNeeded();
+   const leftSlot=await charts.locator('[data-cashflow-slot="IN"]').boundingBox(),rightSlot=await charts.locator('[data-cashflow-slot="OUT"]').boundingBox();
+   await page.mouse.move((leftSlot.x+leftSlot.width+rightSlot.x)/2,Math.max(leftSlot.y,rightSlot.y)+20);
+   await page.waitForTimeout(750);assert.ok(await list.isVisible(),'crossing the gap between the chart and list keeps the preview open');
+   for(const edge of ['left','right','top','bottom']){
+    await source.locator('[data-cashflow-chart]').hover();await list.waitFor();
+    const box=await region.boundingBox();
+    await page.mouse.move(edge==='left'?box.x-1:edge==='right'?box.x+box.width+1:box.x+box.width/2,edge==='top'?box.y-1:edge==='bottom'?box.y+box.height+1:box.y+box.height/2);
+    await list.waitFor({state:'hidden',timeout:400});
+    assert.equal(await charts.locator('[data-cashflow-list]').count(),0,'leaving the '+edge+' boundary dismisses the preview immediately');
+    assert.ok((await source.locator('[data-cashflow-item]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('opacity')))).every(value=>value==='1'),'leaving clears segment emphasis');
+   }
+   await source.locator('[data-cashflow-chart]').hover();await list.waitFor();
    await list.evaluate(el=>{el.scrollTop=0;});await list.getByRole('button').first().click();const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('button',{name:t.close,exact:true}).click();await dialog.waitFor({state:'hidden'});await page.keyboard.press('Escape');
   }
   await page.getByRole('button',{name:t.capture,exact:true}).focus();await page.mouse.move(0,0);await page.waitForTimeout(750);
