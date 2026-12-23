@@ -17,7 +17,7 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:LOCAL_AI_CONFIG_DIR = Join-Path $env:LOCALAPPDATA 'LINEOS/local-ai'
 
 if ($Mode -in @('Prepare', 'PrepareDocuments')) {
-    & $python -m pip install 'PyMuPDF>=1.26,<2'
+    & $python -m pip install 'PyMuPDF>=1.26,<2' 'xlrd>=2.0.2,<3'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $python $worker --prepare-documents
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

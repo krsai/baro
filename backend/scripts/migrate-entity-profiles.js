@@ -107,6 +107,7 @@ versions.push('20261222070000_invoice_standalone_writeoff');
 versions.push('20261223010000_shipping_document_removal');
 versions.push('20261223020000_shipping_document_operations');
 versions.push('20261223020000_invoice_reissue_authority');
+versions.push('20261223030000_shipping_document_forms');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');

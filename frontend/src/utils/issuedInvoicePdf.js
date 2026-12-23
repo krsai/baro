@@ -2,14 +2,18 @@ import {buildIssuedInvoicePrintHtml} from './issuedInvoicePrint.mjs';
 
 // English document labels; stored customer text remains verbatim and local.
 export async function buildIssuedInvoicePdfBlob(invoice,languageCode='en'){
+ return buildDocumentPdfBlob(buildIssuedInvoicePrintHtml(invoice,'en'),invoice.invoiceNumber);
+}
+
+export async function buildDocumentPdfBlob(html,title){
  const [{default:html2canvas},{jsPDF}]=await Promise.all([import('html2canvas'),import('jspdf')]);
  const frame=document.createElement('iframe');frame.title='Invoice PDF renderer';frame.setAttribute('aria-hidden','true');frame.setAttribute('sandbox','allow-same-origin');
  frame.style.cssText='position:fixed;left:-10000px;top:0;width:688px;height:1123px;border:0;pointer-events:none';
  try{
-  const ready=new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;});frame.srcdoc=buildIssuedInvoicePrintHtml(invoice,'en');document.body.appendChild(frame);await ready;
+  const ready=new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;});frame.srcdoc=html;document.body.appendChild(frame);await ready;
   const doc=frame.contentDocument;doc.querySelector('.screen')?.remove();doc.body.style.cssText='box-sizing:border-box;margin:0;padding:0;width:688px;background:white';await doc.fonts.ready;
   await Promise.all([...doc.images].map(image=>image.decode()));
-  const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});pdf.setProperties({title:invoice.invoiceNumber||'Invoice'});
+  const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});pdf.setProperties({title:title||'Invoice'});
   const width=688,pageHeight=width*269/182,signature=doc.querySelector('.invoice-signature');
   // Paginate business content first; reserve the seal only on the final page.
   signature.style.display='none';

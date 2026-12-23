@@ -4,6 +4,8 @@ import {DialogTitle,DialogContent,MenuItem,TextField} from '@mui/material';
 import {DocumentStatus,DocumentReviewStatus} from './ShippingDocumentStatus';
 import ShippingDocumentRemovalDialog from './ShippingDocumentRemovalDialog';
 import DeleteActionButton from './DeleteActionButton';
+import EditIcon from '@mui/icons-material/EditNote';
+import {shippingTradeDirection} from '../utils/shippingTradeDirection.mjs';
 import UploadIcon from '@mui/icons-material/UploadFileOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import OpenIcon from '@mui/icons-material/VisibilityOutlined';
@@ -22,7 +24,7 @@ import {shippingTradeText} from '../constants/shippingTrade';
 import {freightText} from '../constants/freight';
 import {shippingDocumentRows} from '../utils/shippingDocumentRows.mjs';
 
-export default function ShippingDocumentChecklist({job,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
+export default function ShippingDocumentChecklist({job,companyCountry,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en,trade=shippingTradeText[languageCode]||shippingTradeText.en,f=freightText[languageCode]||freightText.en;
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
@@ -68,6 +70,7 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
   <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed','& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>
    <TableHead><TableRow><TableCell>{t.document}</TableCell><TableCell align="center" sx={{width:32}}>{t.status}</TableCell><TableCell align="center" sx={{width:32}}>{t.review}</TableCell><TableCell align="right" sx={{width:136}}>{t.actions}</TableCell></TableRow></TableHead>
    <TableBody>{shippingDocumentRows(job,imports).filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{
+    const write=['DO','POD','MANIFEST'].includes(row.kind)&&shippingTradeDirection(job,companyCountry)==='IMPORT';
     const isBill=['MASTER','HOUSE'].includes(row.kind),exists=row.bills.length||row.documents.length||row.analyses.length;
     return <TableRow key={row.kind} data-shipping-document-kind={row.kind} sx={{height:40}}>
      <TableCell component="th" scope="row"><Box component="span" title={label(row.kind)} sx={{display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:600}}>{label(row.kind)}</Box></TableCell>
@@ -76,8 +79,8 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
      <TableCell align="right" sx={{whiteSpace:'nowrap'}}><Box data-shipping-document-actions sx={{display:'flex',justifyContent:'flex-end',flexWrap:'nowrap','& > span':{display:'inline-flex'},'& .MuiIconButton-root':{width:32,minWidth:32,height:32,p:.5,flexShrink:0}}}>
       {row.files>0&&isBill&&<Tooltip title={t.original}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.original} onClick={()=>{const files=row.analyses;setOriginalRows(files);setOriginalId(files[0]?.id||row.bills.find(bill=>bill.data?.sourceImportId)?.data.sourceImportId);}}><OriginalIcon fontSize="small"/></IconButton></span></Tooltip>}
       {!!exists&&<Tooltip title={t.open}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.open} onClick={()=>isBill?onOpenBill(row.kind):onManage(row.kind)}><OpenIcon fontSize="small"/></IconButton></span></Tooltip>}
-      <Tooltip title={t.add}><span><IconButton size="small" sx={{p:.5}} color="primary" disabled={disabled||!canCreateBills&&isBill} aria-label={label(row.kind)+' \u00b7 '+t.add} onClick={()=>isBill?onCreateBill(row.kind):onManage(row.kind)}><UploadIcon fontSize="small"/></IconButton></span></Tooltip>
-      {(row.analyses.length>0||row.documents.length>0)&&<DeleteActionButton title={t.remove} aria-label={label(row.kind)+' · '+t.remove} disabled={disabled} onClick={()=>setRemoveRows([...row.analyses.map(item=>({...item,sourceKind:'IMPORT'})),...row.documents.map(item=>({...item,sourceKind:'DOCUMENT'}))])}/>}
+      <Tooltip title={write?trade.write:t.add}><span><IconButton size="small" sx={{p:.5}} color="primary" disabled={disabled||!canCreateBills&&isBill} aria-label={label(row.kind)+' \u00b7 '+ (write?trade.write:t.add)} onClick={()=>isBill?onCreateBill(row.kind):onManage(row.kind,write)}>{write?<EditIcon fontSize="small"/>:<UploadIcon fontSize="small"/>}</IconButton></span></Tooltip>
+      {(row.analyses.length>0||row.documents.length>0)&&<DeleteActionButton title={t.remove} aria-label={label(row.kind)+' · '+t.remove} disabled={disabled} onClick={()=>setRemoveRows([...row.analyses.filter(item=>item.kind!=='REFERENCE').map(item=>({...item,sourceKind:'IMPORT'})),...row.documents.map(item=>({...item,sourceKind:'DOCUMENT'}))])}/>}
      </Box></TableCell>
     </TableRow>;
    })}</TableBody>

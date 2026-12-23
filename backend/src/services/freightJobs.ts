@@ -156,6 +156,14 @@ export function registerJobRoutes(app:any,db:any,access:any){
  route('post','/:id/document-reviews',({orgId,actorId}:any,req:any)=>requestBillReviews(db,orgId,actorId,req.params.id));
  route('get','/:id/bl-imports',({orgId,actorId}:any,req:any)=>readBillAnalyses(db,orgId,actorId,req.params.id));
  route('post','/:id/bl-imports/:importId/register',({orgId,actorId}:any,req:any)=>registerBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
+ route('get','/:id/trade-documents/:documentId/conversion',async({orgId,actorId}:any,req:any)=>{
+  await freightForwarder(db,orgId,actorId);
+  const [row]=await db.$queryRawUnsafe(`SELECT q.status,q.result FROM "LocalAiBillImport" q
+   JOIN "FreightDocument" d ON d.id=q.id AND d."jobId"=q."jobId" AND d."orgId"=q."orgId"
+   WHERE q.kind='REFERENCE' AND q."orgId"=$1 AND q."jobId"=$2 AND q.id=$3 AND baro_shipping_active(q."jobId")
+   AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceId"=q.id)`,orgId,req.params.id,req.params.documentId);
+  return row||{status:'ORIGINAL'};
+ });
  route('post','/:id/bl-imports/:importId/retry',({orgId,actorId}:any,req:any)=>retryBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
  route('get','/:id/master-bills',({orgId,actorId}:any,req:any)=>searchJobMasters(db,orgId,actorId,req.params.id,req.query.q||''));
  route('post','/:id/master-links/:masterId',({orgId,actorId}:any,req:any)=>changeJobMasterLink(db,orgId,actorId,req.params.id,req.params.masterId,req.body));

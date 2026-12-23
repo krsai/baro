@@ -20,15 +20,15 @@ import {freightText} from '../constants/freight';
 import {freightWorkflowText} from '../constants/freightWorkflow';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 
-const documentKinds=['MASTER_DRAFT','HOUSE_DRAFT','AN','DO','POD','MANIFEST'];
+const documentKinds=['MASTER_DRAFT','HOUSE_DRAFT'];
 export default function ShippingDocuments({job,orgId,languageCode,busy,onDirtyChange,initialKind,onChanged}){
  const t=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,f=freightText[languageCode]||freightText.en,w=freightWorkflowText[languageCode]||freightWorkflowText.en;
  const [fields,setFields]=useState(()=>Object.fromEntries(['vessel','voyage','etd','eta','marks','freightTerms'].map(key=>[key,'']))),fieldBaseline=useRef(JSON.stringify(fields)),fieldsDirty=JSON.stringify(fields)!==fieldBaseline.current;
- const [kind,setKind]=useState(()=>documentKinds.includes(initialKind)?initialKind:initialChoice(documentKinds)),[billId,setBillId]=useState(null),[copies,setCopies]=useState((job.documents||[]).filter(row=>!['COMMERCIAL_INVOICE','PACKING_LIST'].includes(row.kind))),[preview,setPreview]=useState(null),[error,setError]=useState(false),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),pending=useRef(null),lock=useRef(false),alive=useRef(true);
+ const [kind,setKind]=useState(()=>documentKinds.includes(initialKind)?initialKind:initialChoice(documentKinds)),[billId,setBillId]=useState(null),[copies,setCopies]=useState((job.documents||[]).filter(row=>documentKinds.includes(row.kind))),[preview,setPreview]=useState(null),[error,setError]=useState(false),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),pending=useRef(null),lock=useRef(false),alive=useRef(true);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useUnsavedChanges(fieldsDirty||uncertain);useEffect(()=>{onDirtyChange?.(fieldsDirty||working||uncertain||!!preview);return()=>onDirtyChange?.(false);},[fieldsDirty,working,uncertain,preview,onDirtyChange]);
- useEffect(()=>{if(!fieldsDirty&&!working&&!uncertain&&!preview){const next=Object.fromEntries(['vessel','voyage','etd','eta','marks','freightTerms'].map(key=>[key,'']));fieldBaseline.current=JSON.stringify(next);setFields(next);setCopies((job.documents||[]).filter(row=>!['COMMERCIAL_INVOICE','PACKING_LIST'].includes(row.kind)));}},[job.version,job.documents]);
+ useEffect(()=>{if(!fieldsDirty&&!working&&!uncertain&&!preview){const next=Object.fromEntries(['vessel','voyage','etd','eta','marks','freightTerms'].map(key=>[key,'']));fieldBaseline.current=JSON.stringify(next);setFields(next);setCopies((job.documents||[]).filter(row=>documentKinds.includes(row.kind)));}},[job.version,job.documents]);
  const blocked=busy||working||uncertain,eligible=['MASTER_DRAFT','HOUSE_DRAFT'].includes(kind)?job.bills.filter(row=>row.kind===(kind==='MASTER_DRAFT'?'MASTER':'HOUSE')):job.bills;
  useEffect(()=>{if(!billId&&eligible.length===1&&!working&&!uncertain)setBillId(eligible[0].id);},[kind,job.bills]);
  const create=async()=>{if(lock.current)return;lock.current=true;setWorking(true);(setNoticeErrorCause(null), setError(false));try{

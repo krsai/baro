@@ -11,6 +11,33 @@ const {saveShippingTradeDocument}=require('../backend/dist/services/shippingTrad
 const {removeShippingDocument}=require('../backend/dist/services/shippingDocumentRemoval');
 const {fillDocumentOperations}=require('../backend/dist/services/shippingDocumentOperations');
 
+test('shipping forms preserve each original and keep conversion separate from authored documents and BL registration',async()=>{
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'HANOI',destination:'BUSAN',shipper:'SENDER',consignee:'BUYER',cargo:'JACKETS'}});
+  const fields={number:'TEST-01',date:'2026-12-23',lines:[{description:'JACKETS',quantity:'3',unit:'PCS'}]};
+  const file={name:'test.pdf',mimeType:'application/pdf',base64:Buffer.from('%PDF-1.4 original').toString('base64')};
+  for(const kind of ['DO','AN','POD','MANIFEST','COMMERCIAL_INVOICE','PACKING_LIST']){
+   const input={clientKey:randomUUID(),version:job.version,kind,sourceMode:'FILE',file};
+   const saved=await saveShippingTradeDocument(db,org,actor,job.id,input);
+   const claim=await claimBillAnalysis(db,org);
+   assert.equal(claim.documentKind,kind);assert.equal(claim.base64,file.base64);
+   await completeBillAnalysis(db,saved.id,{leaseToken:claim.leaseToken,result:{document:fields,data:{}}});
+   const analysis=(await readBillAnalyses(db,org,actor,job.id)).rows.find(row=>row.id===saved.id);
+   assert.deepEqual(analysis.result.document,fields);assert.equal(analysis.registeredBillId,null);
+   assert.equal((await saveShippingTradeDocument(db,org,actor,job.id,input)).snapshot.tradeDocument.file.base64,file.base64);
+   if(['DO','POD','MANIFEST'].includes(kind)){
+    const form={clientKey:randomUUID(),version:job.version,kind,sourceMode:'FORM',fields};
+    const copy=await saveShippingTradeDocument(db,org,actor,job.id,form);
+    assert.deepEqual(copy.snapshot.tradeDocument.fields,fields);
+    await assert.rejects(saveShippingTradeDocument(db,org,actor,job.id,{...form,fields:{...fields,approved:true}}),/INVALID/);
+   }
+  }
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);
+ }finally{await f.close();}
+});
+
 test('document queue fills operational blanks with provenance, preserves conflicts and never rewrites requests or delivery status',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;

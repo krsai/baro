@@ -3,6 +3,7 @@ import {createHttpError} from '../utils/http';
 import {freightForwarder} from './freightOperations';
 import {billData} from './freightBillData';
 import {retryEditTransaction} from '../utils/editRevision';
+import {documentFields} from './shippingTradeDocuments';
 import {fillDocumentOperations} from './shippingDocumentOperations';
 
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
@@ -65,16 +66,19 @@ export async function retryBillAnalysis(db:any,orgId:number,actorId:number,jobId
 }
 export async function claimBillAnalysis(db:any,orgId:number){
  await db.$executeRawUnsafe(`UPDATE "LocalAiBillImport" SET status='FAILED',"errorCode"='BL_ANALYSIS_FAILED',"leaseToken"=NULL,"leaseUntil"=NULL WHERE "orgId"=$1 AND baro_shipping_active("jobId") AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) AND status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP AND attempts>=3`,orgId);
- const [row]=await db.$queryRawUnsafe(`WITH candidate AS (SELECT q.id FROM "LocalAiBillImport" q JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=q."jobId" AND j."orgId"=q."orgId" WHERE q."orgId"=$1 AND j.status<>'CANCELLED' AND j."receiptStatus"='ACCEPTED' AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"=q.id) AND q.attempts<3 AND (q.status='PENDING' OR (q.status='PROCESSING' AND q."leaseUntil"<CURRENT_TIMESTAMP)) ORDER BY q."createdAt",q.id FOR UPDATE OF q SKIP LOCKED LIMIT 1) UPDATE "LocalAiBillImport" q SET status='PROCESSING',attempts=attempts+1,"leaseToken"=$2,"leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes' FROM candidate c WHERE q.id=c.id RETURNING q.*`,orgId,randomUUID());
+ const [row]=await db.$queryRawUnsafe(`WITH candidate AS (SELECT q.id FROM "LocalAiBillImport" q JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=q."jobId" AND j."orgId"=q."orgId" WHERE q."orgId"=$1 AND j.status<>'CANCELLED' AND j."receiptStatus"='ACCEPTED' AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"=q.id) AND q.attempts<3 AND (q.status='PENDING' OR (q.status='PROCESSING' AND q."leaseUntil"<CURRENT_TIMESTAMP)) ORDER BY q."createdAt",q.id FOR UPDATE OF q SKIP LOCKED LIMIT 1) UPDATE "LocalAiBillImport" q SET status='PROCESSING',attempts=attempts+1,"leaseToken"=$2,"leaseUntil"=CURRENT_TIMESTAMP+INTERVAL '15 minutes' FROM candidate c WHERE q.id=c.id RETURNING q.*,(SELECT d.kind FROM "FreightDocument" d WHERE d.id=q.id AND d."orgId"=q."orgId" AND d."jobId"=q."jobId") AS "documentKind"`,orgId,randomUUID());
  return row?{...row,id:'bill:'+row.id,type:'BILL_IMPORT'}:null;
 }
 export async function completeBillAnalysis(db:any,id:string,input:any){
  if(typeof input?.leaseToken!=='string')fail('LOCAL_AI_LEASE_REQUIRED');
- const failed=Boolean(input.errorCode),result=failed?null:validateBillExtraction(input.result);
+ const failed=Boolean(input.errorCode);
+ const converted=!failed&&input.result?.document?documentFields(input.result.document,true):null;
+ const result=failed?null:converted?{...validateBillExtraction({number:'',issuer:'',data:input.result.data||{}}),document:converted}:validateBillExtraction(input.result);
  return retryEditTransaction(db,async(tx:any)=>{
   const rows=await tx.$queryRawUnsafe(`UPDATE "LocalAiBillImport" SET status=$3,result=$4::jsonb,"errorCode"=$5,model=$6,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP RETURNING *`,id,input.leaseToken,failed?'FAILED':'READY',result?JSON.stringify(result):null,failed?'BL_ANALYSIS_FAILED':null,String(input.model||'').slice(0,100));
   if(!rows.length)fail('LOCAL_AI_LEASE_EXPIRED',409);
   const row=rows[0];
+  if(converted&&row.kind!=='REFERENCE')fail('BL_ANALYSIS_INVALID');
   if(!failed)await fillDocumentOperations(tx,row);
   if(!failed&&row.registration?.autoRegister===true){
    await tx.$executeRawUnsafe('SAVEPOINT bill_registration');

@@ -16,6 +16,38 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_office_document_conversion_uses_values_and_keeps_rows_separate(self):
+        import zipfile
+        import base64
+        source = io.BytesIO()
+        with zipfile.ZipFile(source, 'w') as book:
+            book.writestr('xl/sharedStrings.xml', '<sst><si><t>BLUE JACKETS</t></si></sst>')
+            book.writestr('xl/worksheets/sheet1.xml', '<worksheet><row><c t="s"><v>0</v></c><c><v>40</v></c></row></worksheet>')
+
+        def respond(url, payload, timeout):
+            self.assertIn('BLUE JACKETS\t40', payload['messages'][-1]['content'])
+            fields = dict.fromkeys(payload['format']['required'], '')
+            fields['number'] = 'INV-1'
+            fields['lines'] = [{'description': 'BLUE JACKETS', 'quantity': '40'}, {'description': 'BLUE JACKETS', 'quantity': '2'}]
+            return {'message': {'content': json.dumps(fields)}}
+
+        with patch.object(worker, 'request', side_effect=respond):
+            result = worker.extract_bill({'documentKind': 'COMMERCIAL_INVOICE', 'mime': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                          'base64': base64.b64encode(source.getvalue())}, 'local')
+        self.assertEqual(result['document']['number'], 'INV-1')
+        self.assertEqual([line['quantity'] for line in result['document']['lines']], ['40', '2'])
+        self.assertEqual(result['data'], {})
+
+    def test_delivery_order_does_not_infer_schedule_from_expiry(self):
+        def respond(url, payload, timeout):
+            fields = dict.fromkeys(payload['format']['required'], '')
+            fields.update(expiry='2026-12-27', pickup='Haiphong', lines=[])
+            return {'message': {'content': json.dumps(fields)}}
+        with patch.object(worker, 'request', side_effect=respond):
+            result = worker.extract_reference('DO', 'Pickup Haiphong valid until 2026-12-27', 'local')
+        self.assertEqual(result['document']['pickup'], 'Haiphong')
+        self.assertEqual(result['data'], {})
+
     def test_hybrid_pdf_reads_image_labels_and_keeps_embedded_values(self):
         from types import SimpleNamespace
         class Page:

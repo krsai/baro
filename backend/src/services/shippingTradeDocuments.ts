@@ -42,6 +42,34 @@ function form(kind:string,value:any){
  }
  return result;
 }
+const operational=['AN','DO','POD','MANIFEST'];
+const headerKeys=['number','date','issuer','shipper','consignee','notify','vessel','voyage','origin','destination','etd','eta','bill','pickup','recipient','expiry','deliveryAddress','receivedAt','condition','driver','vehicle','remarks','imo','flag','currency','terms','total','deliveryDate','contact','reference'];
+const cargoKeys=['bill','marks','container','seal','description','hsCode','quantity','unit','packages','netWeightKg','weightKg','cbm','unitPrice','amount','consignee','shipper','origin'];
+
+export function documentFields(value:any,extracted=false){
+ const strings=(obj:any,keys:string[])=>{
+  if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).some(k=>!keys.includes(k)))fail();
+  return Object.fromEntries(Object.entries(obj).map(([key,v])=>[key,text(v,key==='number'?120:2000)]));
+ };
+ if(!value||!Array.isArray(value.lines)||value.lines.length>100)fail();
+ const {lines,...header}=value;
+ const fields=strings(header,headerKeys);
+ if(!extracted){
+  text(fields.number,120,true);date(fields.date);
+  if(!lines.length)fail();
+  for(const key of ['expiry','etd','eta','deliveryDate'])if(fields[key])date(fields[key]);
+ }
+ const items=lines.map((item:any)=>{
+  const line=strings(item,cargoKeys);
+  if(!extracted){
+   text(line.description,2000,true);
+   for(const key of ['quantity','weightKg','cbm'])if(line[key])decimal(line[key]);
+  }
+  return line;
+ });
+ if(extracted&&![...Object.values(fields),...items.flatMap((line:any)=>Object.values(line))].some(Boolean))fail();
+ return {...fields,lines:items};
+}
 function file(value:any){
  if(!value||Object.keys(value).some(key=>!['name','mimeType','base64'].includes(key)))fail();
  const name=text(value.name,200,true),mimeType=text(value.mimeType,120,true),base64=text(value.base64,2796204,true);
@@ -53,8 +81,8 @@ function file(value:any){
 }
 export async function saveShippingTradeDocument(db:any,orgId:number,actorId:number,jobId:string,input:any){
  await freightForwarder(db,orgId,actorId);
- if(!input||Object.keys(input).some(key=>!['clientKey','version','kind','sourceMode','fields','file'].includes(key))||typeof input.clientKey!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.clientKey)||!Number.isSafeInteger(input.version)||!['COMMERCIAL_INVOICE','PACKING_LIST'].includes(input.kind)||!['FILE','FORM'].includes(input.sourceMode)||input.sourceMode==='FILE'&&input.fields!==undefined||input.sourceMode==='FORM'&&input.file!==undefined)fail();
- const tradeDocument=input.sourceMode==='FILE'?{sourceMode:'FILE',file:file(input.file)}:{sourceMode:'FORM',fields:form(input.kind,input.fields)};
+ if(!input||Object.keys(input).some(key=>!['clientKey','version','kind','sourceMode','fields','file'].includes(key))||typeof input.clientKey!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.clientKey)||!Number.isSafeInteger(input.version)||!['COMMERCIAL_INVOICE','PACKING_LIST',...operational].includes(input.kind)||!['FILE','FORM'].includes(input.sourceMode)||input.sourceMode==='FILE'&&input.fields!==undefined||input.sourceMode==='FORM'&&input.file!==undefined)fail();
+ const tradeDocument=input.sourceMode==='FILE'?{sourceMode:'FILE',file:file(input.file)}:{sourceMode:'FORM',fields:operational.includes(input.kind)?documentFields(input.fields):form(input.kind,input.fields)};
  const requestHash=digest(JSON.stringify({version:input.version,kind:input.kind,tradeDocument}));
  return retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight-document:${orgId}:${input.clientKey}`);
@@ -68,7 +96,7 @@ export async function saveShippingTradeDocument(db:any,orgId:number,actorId:numb
   // These are immutable customer originals or authored review copies, not ledger invoices.
   const snapshot={layout:'trade-v1',requestHash,tradeDocument,source:{id:jobId,number:row.number,version:row.version},createdByEmployeeId:actorId,draft:input.sourceMode==='FORM'};
   const saved=(await tx.$queryRawUnsafe('INSERT INTO "FreightDocument"(id,"orgId","jobId","clientKey",kind,number,"sourceVersion",snapshot,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *',id,orgId,jobId,input.clientKey,input.kind,number,row.version,JSON.stringify(snapshot),actorId))[0];
-  if(input.sourceMode==='FILE'&&['application/pdf','image/png','image/jpeg'].includes((tradeDocument as any).file.mimeType)){
+  if(input.sourceMode==='FILE'){
    const f=(tradeDocument as any).file;
    await tx.$executeRawUnsafe('INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId") VALUES($1,$2,$3,\'REFERENCE\',$4,$5,$6,$7,$8)',id,orgId,jobId,f.name,f.mimeType,f.base64,f.sha256,actorId);
   }
