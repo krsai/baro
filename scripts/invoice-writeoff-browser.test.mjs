@@ -37,6 +37,13 @@ try{
   const right=await page.locator('[data-list-detail-content]').boundingBox();
   assert.ok(page.viewportSize().width>900?left.x+left.width<=right.x:left.y+left.height<=right.y);
   const form=page.locator('[data-invoice-writeoff]');assert.equal(await form.getByLabel(t.loss,{exact:true}).inputValue(),'75');
+  const fields=await form.locator('[data-writeoff-fields] > *').evaluateAll(nodes=>nodes.map(node=>{
+   const {x,y,width,height}=node.getBoundingClientRect();
+   return {x,end:x+width,center:y+height/2};
+  }));
+  assert.equal(fields.length,3);
+  assert.ok(fields.every((field,i)=>Math.abs(field.center-fields[0].center)<2&&(!i||field.x>=fields[i-1].end)),JSON.stringify(fields));
+  if(page.viewportSize().width>900)assert.ok(fields[2].end<=right.x+right.width);
   await form.getByLabel(t.loss,{exact:true}).fill('76');await form.getByLabel(t.reason,{exact:true}).fill('Customer insolvent');
   assert.equal(await form.getByRole('textbox',{name:new RegExp(ACCOUNTING_CODE_TEXT[lang].code)}).count(),0);
   await page.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(message=>(window.notices||[]).includes(message),t.invalid);assert.equal(requests.length,0);

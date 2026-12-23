@@ -76,11 +76,13 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
      <Typography fontWeight={700} color={i?'primary.main':'text.primary'}>{money(i?selected.remaining:selected.amount,selected.currencyCode)}</Typography>
     </Box>)}
    </Stack>
-   <Stack direction={{xs:'column',sm:'row'}} spacing={2}>
+   <Box sx={{overflowX:'auto',pt:1,pb:0.5,px:0.25}}>
+    <Box data-writeoff-fields sx={{display:'grid',gridTemplateColumns:'170px minmax(150px, 1.2fr) minmax(140px, 1fr)',gap:1.5,alignItems:'center','& > *':{minWidth:0,width:'100%'}}}>
    <CustomDatePicker label={t.date} value={dayjs(date)} maxDate={dayjs(today())} disabled={busy} onChange={(value,context)=>{if(value?.isValid()&&!context?.validationError)setDate(value.format('YYYY-MM-DD'));}}/>
    <TextField select required fullWidth size="small" label={t.account} value={accountId} disabled={busy} onChange={event=>setAccountId(event.target.value)}>{matching.map(a=><MenuItem key={a.id} value={a.id}>{a.displayName||a.bankName} ({a.currencyCode})</MenuItem>)}</TextField>
-   </Stack>
-   <DecimalAmountField required fullWidth currencyCode={selected.currencyCode} label={t.loss} inputProps={{'aria-label':t.loss}} value={amount} disabled={busy} onValueChange={setAmount}/>
+    <DecimalAmountField required fullWidth currencyCode={selected.currencyCode} label={t.loss} inputProps={{'aria-label':t.loss}} value={amount} disabled={busy} onValueChange={setAmount}/>
+    </Box>
+   </Box>
   {!matching.length&&<Alert severity="warning">{t.noAccount}</Alert>}<TextField required fullWidth multiline minRows={2} label={t.reason} value={reason} disabled={busy} inputProps={{maxLength:1000,'aria-label':t.reason}} onChange={event=>setReason(event.target.value)}/><Typography variant="caption" color="text.secondary">{t.noncash}</Typography></Stack>}
  />}
  </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={close}>{t.close}</Button>{!history&&selected&&<Button type="submit" form="invoice-writeoff-form" variant="contained" disabled={busy||loading||!matching.length}>{t.save}</Button>}</DialogActions></Dialog><ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/></>;
