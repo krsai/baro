@@ -1,6 +1,10 @@
 const country=value=>typeof value==='string'&&/^[A-Z]{2}$/.test(value.trim().toUpperCase())?value.trim().toUpperCase():null;
 
 // Company-relative presentation only. Never rewrite jobType or document snapshots.
+export function isExportHouse(job,companyCountry,kind){
+ return kind==='HOUSE'&&job?.mode==='SEA'&&job.service!=='EXPRESS'&&shippingTradeDirection(job,companyCountry)==='EXPORT';
+}
+
 export function shippingTradeDirection(job,companyCountry){
  const home=country(companyCountry),data={...job?.data,...job?.data?.workDetails};
  const endpoint=side=>{

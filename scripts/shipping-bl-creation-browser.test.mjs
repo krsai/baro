@@ -8,6 +8,7 @@ import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench
 import {shippingDocumentReviewText} from '../frontend/src/constants/shippingDocumentReview.js';
 import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
+const exportHouse=process.argv.includes('--export-house-only');
 const html='frontend/shipping-bl-creation-test.html',port=43568;
 async function dragFiles(page,files){return page.evaluateHandle(files=>{const transfer=new DataTransfer();for(const file of files)transfer.items.add(new File([file.size?new Uint8Array(file.size):file.text||'BL FILE'],file.name,{type:file.type||'text/plain'}));return transfer;},files);}
 async function dropFiles(zone,transfer){assert.equal(await zone.evaluate((node,transfer)=>{const event=new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true});node.dispatchEvent(event);return event.defaultPrevented;},transfer),true);}
@@ -21,7 +22,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-bl-creation-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL']){
-  if(process.argv.includes('--document-entry-only')&&(lang!=='ko'||width!==1440))continue;
+  if((exportHouse||process.argv.includes('--document-entry-only'))&&(lang!=='ko'||width!==1440))continue;
   if(process.argv.includes('--volume-formula-only')&&mode!=='EXPRESS')continue;
   if(process.argv.includes('--return-locks-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
   if(process.argv.includes('--preview-only')&&(lang!=='ko'||width!==1440||mode!=='FCL'))continue;
@@ -43,12 +44,17 @@ try{
   const analyses=[],importWrites=[],importRetries=[],reviews=[],reviewWrites=[],removalWrites=[],relationWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');Object.assign(reviews[0],{confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
+   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,country:exportHouse?'VN':'KR',name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');Object.assign(reviews[0],{confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&key.endsWith('/retry')&&req.method()==='POST'){const id=key.split('/').at(-2);importRetries.push(id);analyses.find(row=>row.id===id).status='PENDING';json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='DELETE'){removalWrites.push({key,body:req.postDataJSON()});if(removalWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const id=key.split('/').at(-1),index=analyses.findIndex(row=>row.id===id);if(index>=0)analyses.splice(index,1);job.removedImportIds=[...(job.removedImportIds||[]),id];json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='GET'){const row=analyses.find(row=>row.id===key.split('/').at(-1));json={base64:row.base64,mime:row.mime};}
    else if(key.startsWith('transport-jobs/job1/bills/')&&req.method()==='PUT'){const body=req.postDataJSON(),id=key.split('/').at(-1);relationWrites.push(body);const index=job.bills.findIndex(row=>row.id===id);job.bills[index]={...job.bills[index],...body,version:job.bills[index].version+1};json=job.bills[index];}
-   else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[...job.bills.filter(row=>row.id!==json.id),json];}
+   else if(key==='transport-jobs/job1/documents'&&exportHouse){
+    const body=req.postDataJSON(),bill=job.bills.find(item=>item.id===body.billId);
+    assert.equal(body.kind,'HOUSE_DRAFT');assert.equal(body.billVersion,bill.version);
+    json={snapshot:{layout:'bill-form-v3',issuer:{name:'DEX LOGIS'},source:{mode:'SEA',bill,data:bill.data}}};
+   }
+   else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,...(exportHouse?{number:'EXPORT-HBL'}:{}),jobId:job.id,orgId:7,version:1};job.bills=[...job.bills.filter(row=>row.id!==json.id),json];}
    else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);job.data.workDetails={...job.data.workDetails,...body.fields};job.version++;json=job;}
    else if(key==='transport-jobs/job1/master-bills')json={rows:[...job.bills.filter(row=>row.kind==='MASTER').map(row=>({...row,linked:true})),{id:'shared-master',jobId:'other-job',kind:'MASTER',number:'SHARED-MBL',issuer:'Carrier',linked:false,data:{vessel:'Shared Vessel',shipper:'Other Forwarder'},version:1}]};
    else if(key==='transport-jobs/job1/master-links/shared-master'){job.bills.push({id:'shared-master',jobId:'other-job',kind:'MASTER',number:'SHARED-MBL',issuer:'Carrier',data:{vessel:'Shared Vessel',shipper:'Other Forwarder'},version:1});job.version++;json=job;}
@@ -68,6 +74,26 @@ try{
   assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(await page.locator('[data-shipping-bill-connections]').count(),1);assert.equal(await page.locator('[data-shipping-bill-connections]').locator('[data-connected-bill]').count(),0);assert.equal((await page.getByRole('button',{name:t.viewSr,exact:true}).textContent()).trim(),'');
   const checklist=page.locator('[data-shipping-document-checklist]');assert.equal(await checklist.getByRole('table').count(),1);assert.equal(await checklist.locator('tbody tr').count(),8);assert.equal(await checklist.getByText(shippingDocumentReviewText[lang].hint,{exact:true}).count(),0);assert.ok(await checklist.locator('tbody tr').evaluateAll(rows=>rows.every(row=>row.getBoundingClientRect().height<=48)));assert.equal(await checklist.getByRole('img',{name:shippingDocumentEntryText[lang].empty,exact:true}).count(),8);
+  if(exportHouse){
+   const row=checklist.locator('[data-shipping-document-kind=HOUSE]');
+   await row.getByRole('button',{name:/직접 작성/}).click();
+   const editor=page.locator('[data-bl-editor-session]:visible');
+   await editor.locator('[data-shipping-bl-form]').waitFor();
+   assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),original.shipper);
+   assert.equal(await editor.locator('textarea[name=consignee]').inputValue(),original.consignee);
+   assert.equal(billWrites.length,0);assert.equal(importWrites.length,0);
+   assert.equal(await editor.locator('[name=billNumber]').isEditable(),false);
+   const header=page.locator('.app-page-header');
+   await header.getByRole('button',{name:b.save,exact:true}).click();
+   await header.getByRole('button',{name:b.retry,exact:true}).click();
+   assert.equal(billWrites[0].issuer,'DEX LOGIS');assert.equal(billWrites[0].kind,'HOUSE');
+   const download=page.waitForEvent('download');
+   await editor.getByRole('button',{name:'PDF',exact:true}).click();
+   const pdf=await download;
+   assert.equal(pdf.suggestedFilename(),'EXPORT-HBL.pdf');
+   assert.equal((await import('node:fs')).readFileSync(await pdf.path()).subarray(0,4).toString(),'%PDF');
+   assert.deepEqual(errors,[]);await page.close();console.log('PASS export House BL entry and PDF');continue;
+  }
   const headings=checklist.locator('thead th');
   for(const [index,key] of [[1,'status'],[2,'review']]){
    const cell=headings.nth(index);

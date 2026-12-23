@@ -16,8 +16,8 @@ export async function buildDocumentPdfBlob(html,title){
   const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});pdf.setProperties({title:title||'Invoice'});
   const width=688,pageHeight=width*269/182,signature=doc.querySelector('.invoice-signature');
   // Paginate business content first; reserve the seal only on the final page.
-  signature.style.display='none';
-  const total=Math.max(doc.body.scrollHeight,doc.body.getBoundingClientRect().height),blocks=[...doc.querySelectorAll('tr,section,h1,h2')].map(node=>({top:node.getBoundingClientRect().top-doc.body.getBoundingClientRect().top,height:node.getBoundingClientRect().height}));
+  if(signature)signature.style.display='none';
+  const total=Math.max(doc.body.scrollHeight,doc.body.getBoundingClientRect().height),blocks=[...doc.querySelectorAll('tr,section,h1,h2,.cargo,.freight,.issue,.delivery,.signature,.cell')].map(node=>({top:node.getBoundingClientRect().top-doc.body.getBoundingClientRect().top,height:node.getBoundingClientRect().height}));
   const pages=[];let start=0;
   while(start<total){
    let end=Math.min(total,start+pageHeight);
@@ -25,17 +25,19 @@ export async function buildDocumentPdfBlob(html,title){
    if(crossing)end=crossing.top;
    pages.push({start,end});start=end;
   }
-  signature.style.display='flex';signature.style.marginTop='0';
-  const signatureHeight=signature.getBoundingClientRect().height;
-  let last=pages.at(-1);
-  // Remarks and multiple bank accounts can extend below the amount summary.
-  // Reserve signing space after all business content, including on long invoices.
-  if(Math.max(last.start,total)+28+signatureHeight>last.start+pageHeight){last={start:last.end,end:last.end};pages.push(last);}
-  const signatureTop=last.start+pageHeight-signatureHeight;
-  Object.assign(signature.style,{position:'absolute',top:signatureTop+'px',right:'0',left:'0'});
-  doc.body.style.position='relative';doc.body.style.height=(last.start+pageHeight)+'px';
-  doc.body.dataset.invoiceLastPageStart=String(last.start);
-  last.end=last.start+pageHeight;
+  if(signature){
+   signature.style.display='flex';signature.style.marginTop='0';
+   const signatureHeight=signature.getBoundingClientRect().height;
+   let last=pages.at(-1);
+   // Remarks and multiple bank accounts can extend below the amount summary.
+   // Reserve signing space after all business content, including on long invoices.
+   if(Math.max(last.start,total)+28+signatureHeight>last.start+pageHeight){last={start:last.end,end:last.end};pages.push(last);}
+   const signatureTop=last.start+pageHeight-signatureHeight;
+   Object.assign(signature.style,{position:'absolute',top:signatureTop+'px',right:'0',left:'0'});
+   doc.body.style.position='relative';doc.body.style.height=(last.start+pageHeight)+'px';
+   doc.body.dataset.invoiceLastPageStart=String(last.start);
+   last.end=last.start+pageHeight;
+  }
   for(const [index,range] of pages.entries()){
    const canvas=await html2canvas(doc.body,{backgroundColor:'#ffffff',scale:2,width,height:Math.ceil(range.end-range.start),x:0,y:range.start,windowWidth:width,windowHeight:1123,logging:false});
    if(index)pdf.addPage();pdf.addImage(canvas.toDataURL('image/jpeg',0.96),'JPEG',14,14,182,(range.end-range.start)*182/width,undefined,'FAST');canvas.width=canvas.height=0;
