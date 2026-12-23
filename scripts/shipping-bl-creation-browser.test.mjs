@@ -68,6 +68,7 @@ try{
    reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'}]}});
   }
   const sourceBefore=structuredClone(job.data);
+  if(!process.argv.includes('--links-only')){
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
   if(process.argv.includes('--sea-details-only')){
@@ -201,13 +202,30 @@ try{
    assert.equal(billWrites.length,savedBillCount);
 
   }
+  }
   const writesBeforeTree=billWrites.length;
   job.bills=[{id:'m-a',kind:'MASTER',number:'M-A',partyBasis:'HOUSE_EXPECTED'},{id:'m-b',kind:'MASTER',number:'M-B'},{id:'h-a1',kind:'HOUSE',number:'H-A1',masterId:'m-a'},{id:'h-a2',kind:'HOUSE',number:'H-A2',masterId:'m-a'},{id:'h-b1',kind:'HOUSE',number:'H-B1',masterId:'m-b'},{id:'h-standalone',kind:'HOUSE',number:'H-STANDALONE',masterId:null}].map(row=>({...row,jobId:job.id,orgId:7,version:1,data:{}}));
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
-  const tree=page.locator('[data-shipping-bill-connections]');await tree.waitFor();assert.equal(await tree.locator('[data-connected-bill]').count(),6);assert.equal(await tree.locator('[data-house-expected="m-a"]').count(),1);assert.equal(await tree.locator(':scope > li').count(),3);assert.equal(await tree.locator('[data-master-children="m-a"] [data-connected-bill]').count(),2);assert.equal(await tree.locator('[data-master-children="m-b"] [data-connected-bill]').count(),1);
+  const tree=page.locator('[data-shipping-bill-connections]');await tree.waitFor();assert.equal(await tree.locator('[data-connected-bill]').count(),5);assert.equal(await tree.locator('[data-house-expected="m-a"]').count(),1);assert.equal(await tree.locator(':scope > li').count(),2);assert.equal(await tree.locator('[data-master-children="m-a"] [data-connected-bill]').count(),2);assert.equal(await tree.locator('[data-master-children="m-b"] [data-connected-bill]').count(),1);
   assert.ok(await tree.evaluate(node=>Boolean(node.closest('section').parentElement.previousElementSibling?.querySelector('[data-shipping-work-assignee]'))));assert.equal(await page.locator('[data-shipping-work-documents]').getByRole('button',{name:t.linkMaster,exact:true}).count(),0);
-  const houseLink=tree.locator('[data-connected-bill="h-a2"]');await houseLink.getByRole('button',{name:t.link,exact:true}).click();const assignment=page.getByRole('dialog');await assignment.getByRole('combobox').click();await page.getByRole('option',{name:'M-B',exact:true}).click();await assignment.getByRole('button',{name:t.link,exact:true}).click();await assignment.waitFor({state:'hidden'});assert.equal(relationWrites.length,1);assert.equal(relationWrites[0].masterId,'m-b');await tree.locator('[data-master-children="m-b"] [data-connected-bill="h-a2"]').waitFor();
-  const section=tree.locator('..');await section.getByRole('button',{name:t.linkMaster,exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.equal(await tree.getByRole('button',{name:t.unlink,exact:true}).count(),0);
+  await page.locator('[data-link-needed]').waitFor();
+  await page.getByRole('button',{name:t.linkMaster,exact:true}).click();
+  const assignment=page.getByRole('dialog');
+  const houseLink=assignment.locator('[data-link-house="h-a2"]'),target=assignment.locator('[data-link-target="m-b"]');
+  await assignment.locator('[data-link-house="h-standalone"]').waitFor();
+  if(width>400)await houseLink.dragTo(target);
+  else {await houseLink.click();await target.click();}
+  await tree.locator('[data-master-children="m-b"] [data-connected-bill="h-a2"]').waitFor({state:'attached'});
+  await page.keyboard.press('Escape');await assignment.waitFor({state:'hidden'});
+  assert.equal(relationWrites.length,1);assert.equal(relationWrites[0].masterId,'m-b');await tree.locator('[data-master-children="m-b"] [data-connected-bill="h-a2"]').waitFor();
+  const section=tree.locator('..');await section.getByRole('button',{name:t.linkMaster,exact:true}).click();await assignment.waitFor();
+  await assignment.locator('[data-link-house="h-standalone"]').click();
+  await assignment.locator('[data-link-target="m-a"]').click();
+  await tree.locator('[data-master-children="m-a"] [data-connected-bill="h-standalone"]').waitFor({state:'attached'});
+  assert.equal(await page.locator('[data-link-needed]').count(),0);
+  assert.equal(relationWrites.length,2);
+  await page.keyboard.press('Escape');await assignment.waitFor({state:'hidden'});
   await tree.locator('[data-connected-bill="h-a2"]').getByRole('button',{name:t.openDocument+' \u00b7 H-A2',exact:true}).click();await page.locator('[data-bl-editor-session]:visible [name=billNumber]').waitFor();assert.equal(await page.locator('[data-bl-editor-session]:visible [name=billNumber]').inputValue(),'H-A2');assert.equal(billWrites.length,writesBeforeTree);
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 
