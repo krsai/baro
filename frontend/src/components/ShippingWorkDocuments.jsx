@@ -21,7 +21,7 @@ import {usePageDialogs} from './PageDialogProvider';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {shippingOperationText} from '../constants/shippingOperations';
 
-export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false,connectionsTarget,viewRequest,refreshKey=0,onCorrect}){
+export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false,connectionsTarget,viewRequest,refreshKey=0,onCorrect,onImportsChange}){
  const flow=billWorkflowText[languageCode]||billWorkflowText.en;
  const labels=shippingOperationText[languageCode]||shippingOperationText.en,t=job.mode==='AIR'&&job.service!=='EXPRESS'?Object.fromEntries(Object.entries(labels).map(([key,value])=>[key,value.replaceAll('MBL','MAWB').replaceAll('HBL','HAWB').replaceAll('mBL','MAWB').replaceAll('hBL','HAWB').replaceAll('B/L','AWB')])):labels,dialogs=usePageDialogs();
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
@@ -29,9 +29,10 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  const [house,setHouse]=useState(null),[houseMaster,setHouseMaster]=useState('');
  const assignPending=useRef(null);
  const pending=useRef(null),lock=useRef(false),canEdit=job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED',masters=job.bills.filter(row=>row.kind==='MASTER'),houses=job.bills.filter(row=>row.kind==='HOUSE');
- const [imports,setImports]=useState([]);
- useEffect(()=>{let active=true,timer;const load=async()=>{try{const result=await requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports'+buildQueryString({orgId}),{skipCache:true});if(!active)return;setImports(result.rows);if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);}catch{if(active)setImports([]);}};if(job.receiptStatus==='ACCEPTED')void load();return()=>{active=false;clearTimeout(timer);};},[job.id,orgId,job.version,refreshKey]);
+ const [imports,setImports]=useState([]),[importReload,setImportReload]=useState(0);
+ useEffect(()=>{let active=true,timer;const load=async()=>{try{const result=await requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports'+buildQueryString({orgId}),{skipCache:true});if(!active)return;setImports(result.rows);if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);}catch{if(active)setImports([]);}};if(job.receiptStatus==='ACCEPTED')void load();return()=>{active=false;clearTimeout(timer);};},[job.id,orgId,job.version,refreshKey,importReload]);
  useEffect(()=>{if(viewRequest)setPanel(viewRequest.kind);},[viewRequest]);
+ useEffect(()=>{onImportsChange?.(imports);},[imports,onImportsChange]);
  const [panel,setPanel]=useState(null),hasBills=job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||job.bills.length>0;
  useEffect(()=>{setPanel(null);setOpen(false);setHouse(null);},[returnVersion,job.id]);
  useEffect(()=>{onPanelChange?.(panel);},[panel,onPanelChange]);
@@ -47,6 +48,12 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
   const value=pending.current;lock.current=true;setWorking(true);setError('');
   try{await requestJSON('/freight/transport-jobs/'+job.id+'/master-links/'+encodeURIComponent(value.masterId)+buildQueryString({orgId}),{method:value.remove?'DELETE':'POST',body:JSON.stringify(value.body)});pending.current=null;setUncertain(false);setOpen(false);setSelected(null);onChanged?.();}
   catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setError(explainUserNotice(e, e.message==='FREIGHT_MASTER_HAS_HOUSES'?t.unlinkHouses:e.message==='FREIGHT_BILL_HAS_CHARGES'?t.unlinkCharges:e.status===409?t.conflict:t.failed, languageCode));}
+  finally{lock.current=false;setWorking(false);}
+ };
+ const retryImport=async analysis=>{
+  if(lock.current||busy)return;lock.current=true;setWorking(true);setError('');
+  try{await requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports/'+encodeURIComponent(analysis.id)+'/retry'+buildQueryString({orgId}),{method:'POST',body:'{}'});setImportReload(n=>n+1);onChanged?.();}
+  catch(error){setError(explainUserNotice(error,t.failed,languageCode));}
   finally{lock.current=false;setWorking(false);}
  };
  const blocked=busy||working||uncertain;
@@ -72,7 +79,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
   {connectionsTarget&&createPortal(<ShippingBillConnections job={job} t={t} languageCode={languageCode} disabled={blocked} canLink={hasBills&&canEdit&&!draftKinds.length} onLink={()=>{setError('');setOpen(true);}} onUnlink={row=>act(row,true)} onAssign={row=>{setError('');setHouse(row);setHouseMaster(row.masterId||'');}} onOpen={onOpen}/>,connectionsTarget)}
   {house&&<AppDialog open fullWidth maxWidth="sm" onClose={()=>{if(!blocked)setHouse(null);}}><DialogTitle>{house.number} · {t.link}</DialogTitle><DialogContent><TextField select fullWidth value={houseMaster} label={job.mode==='AIR'?'MAWB':'MBL'} disabled={blocked} onChange={event=>setHouseMaster(event.target.value)}><MenuItem value="">{t.standaloneHouse}</MenuItem>{masters.map(master=><MenuItem key={master.id} value={master.id}>{master.number}</MenuItem>)}</TextField>{error&&<AppNotice severity="error">{error}</AppNotice>}</DialogContent><DialogActions><Button disabled={blocked} onClick={()=>setHouse(null)}>{labels.close}</Button><Button variant="contained" disabled={busy||working} onClick={assignHouse}>{uncertain?t.retry:t.link}</Button></DialogActions></AppDialog>}
   {error&&!open&&<AppNotice severity="error" action={uncertain?<Button onClick={()=>act({id:pending.current.masterId})}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
-  {!editorKind&&!externalView&&panel&&billViewRows(job.bills,imports,panel).length>0&&<ShippingBillView key={panel} job={job} orgId={orgId} languageCode={languageCode} rows={billViewRows(job.bills,imports,panel)} onEdit={onOpen} onCorrect={onCorrect} disabled={blocked}/>}
+  {!editorKind&&!externalView&&panel&&billViewRows(job.bills,imports,panel).length>0&&<ShippingBillView initialId={viewRequest?.kind===panel?viewRequest.importId:undefined} key={panel+':'+(viewRequest?.token||'')} job={job} orgId={orgId} languageCode={languageCode} rows={billViewRows(job.bills,imports,panel)} onEdit={onOpen} onCorrect={onCorrect} onRetry={retryImport} disabled={blocked}/>}
   {!editorKind&&!externalView&&(!panel||!billViewRows(job.bills,imports,panel).length)&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:compact||toolbar?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'},gap:toolbar&&!panel?0:2}}>
    {(!toolbar||panel==='MASTER')&&<Box id={`shipping-${job.id}-MASTER`}><EntityDetailSection title={t.masterSection} actions={canEdit&&!draftKinds.length&&<Stack direction="row" useFlexGap flexWrap="wrap" gap={1}><Button type="button" disabled={blocked} onClick={()=>{setError('');setOpen(true);}}>{t.linkMaster}</Button><Button type="button" disabled={blocked} onClick={()=>onCreate('MASTER')}>{t.newMaster}</Button></Stack>}>{masters.length?masters.map(row=><Box key={row.id}>{entry(row,'MASTER')}<Box sx={{pl:3}}>{houses.filter(house=>house.masterId===row.id).map(house=>entry(house,'HOUSE'))}</Box></Box>):<Typography variant="body2" color="text.secondary">{t.noMaster}</Typography>}</EntityDetailSection></Box>}
    {(!toolbar||panel==='HOUSE')&&<Box id={`shipping-${job.id}-HOUSE`}><EntityDetailSection title={t.houseSection} actions={canEdit&&!draftKinds.length&&<Button type="button" disabled={blocked} onClick={()=>onCreate('HOUSE')}>{t.newHouse}</Button>}>{houses.length?houses.map(row=>entry(row,'HOUSE')):<Typography variant="body2" color="text.secondary">{t.noHouse}</Typography>}</EntityDetailSection></Box>}

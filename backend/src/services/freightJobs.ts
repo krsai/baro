@@ -1,5 +1,6 @@
 import {removeShippingDocument} from './shippingDocumentRemoval';
 import {queueBillReviews,readBillReviews,requestBillReviews} from './localAiBillReviews';
+import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis';
 import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis,registerBillAnalysis} from './localAiBills';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {jobStagePartners,jobStagePartnerIds} from './jobStagePartners';
@@ -23,6 +24,8 @@ async function job(db:any,orgId:number,id:string,lock=false){
 export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
  await freightActor(db,orgId,actorId);const row=await job(db,orgId,id);
  const bills=await linkedJobBills(db,orgId,id);
+ const forwarderParties=await forwarderPartyReferences(db,orgId);
+ for(const bill of bills)bill.partyBasis=billPartyBasis({...row,bills},bill,forwarderParties);
  const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC,id',orgId,id);
  const removedImports=await db.$queryRawUnsafe('SELECT "sourceId" FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND ("jobId"=$2 OR "sourceId"=ANY($3::text[])) AND "sourceKind"=\'IMPORT\'',orgId,id,bills.map((bill:any)=>bill.data?.sourceImportId).filter(Boolean));
  const assignee=Number.isSafeInteger(row.data?.assigneeId)?await db.employee.findFirst({where:{id:row.data.assigneeId,orgId},select:{id:true,name:true,employeeNo:true}}):null;

@@ -10,6 +10,41 @@ const {queueBillReviews,readBillReviews,requestBillReviews,claimBillReview,compl
 const {registerLocalAiWorkerRoutes}=require('../backend/dist/services/localAiRemarks');
 const express=require('../backend/node_modules/express');
 
+test('a forwarder named in the MBL implies an expected HBL even before an HBL is uploaded',()=>{
+ const job={data:{shipper:'ACTUAL EXPORTER',consignee:'ACTUAL IMPORTER'},forwarderParties:[{name:'DEX LOGIS'}]};
+ const bill={id:'master',kind:'MASTER',number:'M',version:1,data:{shipper:'ACTUAL EXPORTER',consignee:'DEX LOGISTICS VIETNAM COMPANY LIMITED\nAgent address'}};
+ const result=billReviewSnapshot(job,bill,null);
+ assert.equal(result.snapshot.partyBasis,'HOUSE_EXPECTED');
+ assert.deepEqual(result.snapshot.checks,[{field:'houseBill',source:'DOCUMENT',expected:'HBL',actual:''}]);
+ const linked=billReviewSnapshot({...job,bills:[{kind:'HOUSE',masterId:'master'}]},bill,null);
+ assert.equal(linked.snapshot.partyBasis,'HOUSE');assert.equal(linked.snapshot.checks.length,0);
+ const direct=billReviewSnapshot(job,{...bill,data:{shipper:'ACTUAL EXPORTER',consignee:'ACTUAL IMPORTER'}},null);
+ assert.equal(direct.snapshot.partyBasis,'TRANSPORT');assert.equal(direct.snapshot.checks.length,2);
+ const unrelated=billReviewSnapshot(job,{...bill,data:{consignee:'DEX LOGISTICSOTHER COMPANY'}},null);
+ assert.equal(unrelated.snapshot.partyBasis,'TRANSPORT');
+});
+
+test('unuploaded HBL is a document registration warning, not a false MBL consignee discrepancy',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  await db.organization.update({where:{id:org},data:{name:'DEX LOGIS'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'EXPORTER',consignee:'IMPORTER'}});
+  const master=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'FORWARDER-MBL',data:{shipper:'EXPORTER',consignee:'DEX LOGISTICS VIETNAM COMPANY LIMITED'}});
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills[0].partyBasis,'HOUSE_EXPECTED');
+  const claim=await claimBillReview(db,org);
+  assert.equal(claim.snapshot.partyBasis,'HOUSE_EXPECTED');
+  assert.ok(!claim.snapshot.checks.some(row=>row.field==='consignee'&&row.source==='TRANSPORT'));
+  await completeBillReview(db,claim.id.slice(7),{leaseToken:claim.leaseToken,result:{findings:[]}});
+  const review=(await readBillReviews(db,org,actor,job.id)).rows[0];
+  assert.deepEqual(review.result.findings.map(row=>row.field),['houseBill']);
+  const house=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'REAL-HBL',masterId:master.id,data:{shipper:'EXPORTER',consignee:'IMPORTER'}});
+  assert.ok(house.id);
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills.find(row=>row.id===master.id).partyBasis,'HOUSE');
+  const updated=(await readBillReviews(db,org,actor,job.id)).rows.find(row=>row.billId===master.id);
+  assert.equal(updated.snapshot.partyBasis,'HOUSE');assert.ok(!updated.snapshot.checks.some(row=>row.field==='houseBill'));
+ }finally{await f.close();}
+});
+
 test('HBL review keeps immutable comparisons, flags party differences and distinguishes stale results without changing originals',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;

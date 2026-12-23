@@ -208,6 +208,19 @@ class WorkerTests(unittest.TestCase):
             self.assertFalse(outbox.exists())
             self.assertNotIn('private-test-token', output.getvalue())
 
+    def test_worker_update_delivers_result_before_restarting_without_claiming_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {'base':'https://example.test', 'token':'private-test-token', 'model':'local'}
+            config_file, outbox = Path(directory)/'connection.json', Path(directory)/'result.json'
+            config_file.write_text(json.dumps(config), encoding='utf-8')
+            outbox.write_text(json.dumps({'id':'bill:one', 'owner':worker.hashlib.sha256((config['base']+config['token']).encode()).hexdigest(), 'body':{'leaseToken':'lease','result':{}}}), encoding='utf-8')
+            with patch.object(worker, 'CONFIG', str(config_file)), patch.object(worker, 'OUTBOX', str(outbox)), patch.object(worker.sys, 'argv', ['worker.py']), patch.object(worker.os.path, 'getmtime', side_effect=[1,2]), patch.object(worker.os, 'execv', side_effect=KeyboardInterrupt) as restart, patch.object(worker, 'request', return_value={'ok':True}) as request, contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt): worker.main()
+            request.assert_called_once()
+            self.assertTrue(request.call_args.args[0].endswith('/results/bill:one'))
+            self.assertFalse(outbox.exists())
+            restart.assert_called_once()
+
     def test_model_change_preserves_key_and_unsent_result(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / 'connection.json'
@@ -267,6 +280,49 @@ class BillImportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker.extract_bill({'mime': 'text/plain', 'base64': base64.b64encode(b'x' * 16001).decode()}, 'model')
             request.assert_not_called()
+
+    def test_carrier_terms_are_separate_from_shipment_fields(self):
+        legal = '1. DEFINITION\nCarrier and Merchant liability.\n' + 'Conditions of carriage. ' * 2000
+        self.assertTrue(worker.legal_only_bill_page(legal))
+        for heading in ['Shipper\nACTUAL EXPORTER', 'Consignee: ACTUAL BUYER', 'Port of Loading\nBUSAN', 'Gross Weight: 1000 KGS']:
+            self.assertFalse(worker.legal_only_bill_page(legal + '\n' + heading))
+        self.assertFalse(worker.legal_only_bill_page('Shipment details\n' + legal))
+
+    def test_extracted_dates_and_numbers_fit_app_fields_without_guessing(self):
+        self.assertEqual(worker.bill_form_value('onBoardDate', ' 17 DEC 2026\n'), '2026-12-17')
+        self.assertEqual(worker.bill_form_value('issueDate', '01/02/2026'), '')
+        self.assertEqual(worker.bill_form_value('weightKg', '38,360.00 KGS'), '38360.00')
+        self.assertEqual(worker.bill_form_value('quantity', '40 DRUMS'), '40')
+        self.assertEqual(worker.bill_form_value('cbm', '40.123456 CBM'), '40.123456')
+        self.assertEqual(worker.bill_form_value('weightKg', '38360 LB'), '')
+        self.assertEqual(worker.bill_form_value('shipper', 'ACTUAL PARTY\nAddress'), 'ACTUAL PARTY\nAddress')
+
+    def test_pdf_reverse_side_terms_do_not_block_mapping_into_app_fields(self):
+        import base64
+        from types import SimpleNamespace
+        class Page:
+            def __init__(self, text): self.text = text
+            def get_text(self): return self.text
+        class Document:
+            is_pdf = True
+            def __len__(self): return 2
+            def __iter__(self): return iter([Page('Shipper\nACTUAL EXPORTER\nConsignee\nMASTER AGENT\nWaybill No. FILE-123'), Page('1. DEFINITION\nCarrier and Merchant liability.\n' + 'Conditions of carriage. ' * 2000)])
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+        def local(url, payload, **kwargs):
+            text = payload['messages'][1]['content']
+            self.assertIn('ACTUAL EXPORTER', text)
+            self.assertNotIn('Conditions of carriage', text)
+            self.assertTrue(payload['messages'][0]['content'].endswith('/no_think'))
+            self.assertNotIn('/no_think', text)
+            values = {key: '' for key in payload['format']['required']}
+            for key, value in {'number':'FILE-123', 'shipper':'ACTUAL EXPORTER', 'consignee':'MASTER AGENT'}.items():
+                if key in values: values[key] = value
+            return {'message': {'content': json.dumps(values)}}
+        with patch.dict(sys.modules, {'pymupdf': SimpleNamespace(open=lambda **kwargs: Document())}), patch.object(worker, 'request', side_effect=local):
+            result = worker.extract_bill({'mime':'application/pdf', 'base64':base64.b64encode(b'%PDF-synthetic').decode()}, 'nemotron-9b')
+        self.assertEqual(result['number'], 'FILE-123')
+        self.assertEqual(result['data']['consignee'], 'MASTER AGENT')
 
 
 if __name__ == '__main__':

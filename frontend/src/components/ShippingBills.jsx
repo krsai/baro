@@ -34,8 +34,12 @@ import {shippingBillText} from '../constants/shippingBills';
 import {shippingOperationText} from '../constants/shippingOperations';
 import {freightText} from '../constants/freight';
 import {billHierarchy,initialBillData} from '../utils/shippingBillData.mjs';
+import ShippingBillFile from './ShippingBillFile';
+import AppDialog from './AppDialog';
+import {DialogTitle,DialogContent} from '@mui/material';
+import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
-export default function ShippingBills({job,orgId,languageCode,forwarder,branding,onBrandingSaved,partyMode,createHouseAfterMaster=false,onBeginHouse,onBillSaved,onBillSelected,onDirtyChange,onStateChange,onChanged,documentOnly=false,saveActionsTarget,initialBillId,initialKind,initialMasterId,initialImportId}){
+export default function ShippingBills({job,orgId,languageCode,forwarder,branding,onBrandingSaved,partyMode,createHouseAfterMaster=false,onBeginHouse,onBillSaved,onBillSelected,onDirtyChange,onStateChange,onChanged,documentOnly=false,saveActionsTarget,initialBillId,initialKind,initialMasterId,initialImportId,sourceImports=[],onImportSelected}){
  const t=shippingBillText[languageCode]||shippingBillText.en,dialogs=usePageDialogs();
  const [rows,setRows]=useState(job.bills||[]),[selected,setSelected]=useState(()=>initialBillId?(job.bills?.some(row=>row.id===initialBillId)?initialBillId:null):billHierarchy(job.bills||[])[0]?.id||null),[draft,setDraft]=useState(()=>['MASTER','HOUSE'].includes(initialKind)?{id:crypto.randomUUID(),kind:initialKind,partyMode:partyMode==='FORWARDER'?'FORWARDER':'DIRECT',number:'',issuer:'',masterId:initialKind==='HOUSE'&&job.bills.some(row=>row.id===initialMasterId&&row.kind==='MASTER')?initialMasterId:null,data:{}}:null),[formDirty,setFormDirty]=useState(false),[chargeDirty,setChargeDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [importLoading,setImportLoading]=useState(Boolean(initialImportId)),[importError,setImportError]=useState(false),[importReload,setImportReload]=useState(0);
@@ -51,6 +55,8 @@ export default function ShippingBills({job,orgId,languageCode,forwarder,branding
  const [chargeRevision,setChargeRevision]=useState(0);
  const chargesSaved=useCallback(()=>setChargeRevision(value=>value+1),[]);
  const current=draft||rows.find(row=>row.id===selected);
+ const [originalOpen,setOriginalOpen]=useState(false),entry=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en;
+ const originalId=current?.data?.sourceImportId;
  const discard=async()=>!dirty||await dialogs.confirm('',{purpose:'discard'});
  const choose=async row=>{if(busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain||row.id===selected&&!draft)return;if(!await discard())return;setDraft(null);setSelected(row.id);setError('');onBillSelected?.(row);};
 
@@ -62,9 +68,12 @@ export default function ShippingBills({job,orgId,languageCode,forwarder,branding
  };
  const markForm=useCallback(value=>setFormDirty(value),[]),markCharges=useCallback(value=>setChargeDirty(value),[]);
  const pickerRows=rows.filter(row=>row.kind===current?.kind);
+ const pendingImports=sourceImports.filter(row=>row.kind===current?.kind&&!rows.some(bill=>bill.id===row.registeredBillId||bill.data?.sourceImportId===row.id));
  return <Stack spacing={2} data-shipping-bills>
   {error&&<AppNotice severity="error">{error}</AppNotice>}
-  {documentOnly&&!draft&&pickerRows.length>1&&<TextField select size="small" data-bl-document-picker label={current.kind==='MASTER'?flow.master:flow.house} value={selected||''} disabled={busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain} sx={{width:'100%',maxWidth:440}} onChange={e=>{const row=pickerRows.find(item=>item.id===e.target.value);if(row)choose(row);}}>{pickerRows.map(row=><MenuItem key={row.id} value={row.id}>{row.number}{row.kind==='HOUSE'?' · '+(rows.find(master=>master.id===row.masterId)?.number||flow.standalone):''}</MenuItem>)}</TextField>}
+  {documentOnly&&!draft&&pickerRows.length+pendingImports.length>1&&<TextField select size="small" data-bl-document-picker label={current.kind==='MASTER'?flow.master:flow.house} value={selected||''} disabled={busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain} sx={{width:'100%',maxWidth:440}} onChange={async e=>{const row=pickerRows.find(item=>item.id===e.target.value);if(row)choose(row);else{const source=pendingImports.find(item=>'import:'+item.id===e.target.value);if(source&&await discard())onImportSelected?.(source);}}}>{pickerRows.map(row=><MenuItem key={row.id} value={row.id}>{row.number}{row.kind==='HOUSE'?' · '+(rows.find(master=>master.id===row.masterId)?.number||flow.standalone):''}</MenuItem>)}{pendingImports.map(row=><MenuItem key={'import:'+row.id} value={'import:'+row.id}>{row.result?.number||row.fileName}</MenuItem>)}</TextField>}
+  {originalId&&!job.removedImportIds?.includes(originalId)&&<Button sx={{alignSelf:'flex-end'}} onClick={()=>setOriginalOpen(true)}>{entry.original}</Button>}
+  {originalOpen&&originalId&&<AppDialog open fullWidth maxWidth="lg" onClose={()=>setOriginalOpen(false)}><DialogTitle>{entry.original}</DialogTitle><DialogContent><ShippingBillFile jobId={job.id} orgId={orgId} importId={originalId} languageCode={languageCode}/></DialogContent></AppDialog>}
   <ListDetailLayout viewportBound listWidth="minmax(220px,280px)" detailWidth="minmax(0,1fr)" list={!documentOnly&&rows.length>0&&<DialogRecordList rows={billHierarchy(rows)} selectedKey={selected} onSelect={choose} onPreview={row=>{if(!blocked&&!draft){setSelected(row.id);setError('');}}} previewDisabled={blocked||!!draft} disabled={busy} languageCode={languageCode} columns={[{key:'number',label:t.number,value:row=><Box component="span" sx={{pl:row.depth?2:0}}>{row.kind==='MASTER'?flow.master:flow.house} · {row.number}{row.unlinked&&<Typography variant="caption" display="block">{t.unlinked}</Typography>}</Box>}]}/>}
    detail={importLoading?<Typography>{t.loading||'...'}</Typography>:importError?<AppNotice severity="error" action={<Button onClick={()=>setImportReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>:current?<Stack spacing={2}>
     <BillForm saveActionsTarget={saveActionsTarget} key={current.id+':'+(current.version?'saved':'new')} initial={current} rows={rows} job={job} forwarder={forwarder} branding={branding} onBrandingSaved={onBrandingSaved} orgId={orgId} languageCode={languageCode} readOnly={!canEdit} disabled={busy} onBusyChange={setBusy} onDirtyChange={markForm} onStateChange={markFormState} onSaved={saved} onDocumentSaved={onChanged} onDelete={current.version&&(current.kind!=='MASTER'||current.jobId===job.id&&!(current.linkedJobCount>1))?()=>remove(current):undefined}/>
