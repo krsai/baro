@@ -118,7 +118,7 @@ try{
    await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.PENDING)}).click();const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.deepEqual(reviewWrites,[{},{}]);
    reviews[0].status='PROCESSING';await reviewRow.getByText(new RegExp(reviewText.PROCESSING)).waitFor();
    reviews[0].status='READY';reviews[0].result={findings:[{field:'consignee',source:'TRANSPORT',expected:'THAI HIEN ORIGINAL',actual:'DIFFERENT BUYER',severity:'WARNING',messages:{ko:'CNEE differs',en:'CNEE differs',vi:'CNEE differs'}}]};
-   await reviewRow.locator('summary').filter({hasText:reviewText.issues}).click();await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));assert.equal(billWrites.length,savedBillCount);
+   await page.keyboard.press('Escape');await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.issues)}).waitFor();await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.issues)}).click();await reviewRow.getByText(new RegExp(reviewText.issues)).waitFor();assert.equal(await reviewRow.locator('summary').count(),0);assert.equal(await reviewRow.getByRole('table').count(),1);await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));assert.equal(billWrites.length,savedBillCount);
 
   }
   const writesBeforeTree=billWrites.length;

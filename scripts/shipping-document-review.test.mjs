@@ -9,13 +9,53 @@ const {saveJobBill,jobDetail}=require('../backend/dist/services/freightJobs');
 const {queueBillReviews,readBillReviews,requestBillReviews,claimBillReview,completeBillReview,billReviewSnapshot}=require('../backend/dist/services/localAiBillReviews');
 const {registerLocalAiWorkerRoutes}=require('../backend/dist/services/localAiRemarks');
 const express=require('../backend/node_modules/express');
+const {billHouseTotalChecks,houseTotalFinding}=require('../backend/dist/services/shippingBillReviewTotals');
+
+test('registered HBL totals use exact linked values and leave shortfalls and missing data for confirmation',()=>{
+ const bill={id:'m',kind:'MASTER',data:{quantity:'3',unit:'DRUM',weightKg:'0.3',cbm:'9007199254740993.000003'}};
+ const houses=[{id:'h1',number:'H1',masterId:'m',version:1,data:{quantity:'1',unit:'DRUM',weightKg:'0.1',cbm:'9007199254740993.000001'}},{id:'h2',number:'H2',masterId:'m',version:1,data:{quantity:'2',unit:'DRUM',weightKg:'0.2',cbm:'0.000002'}}];
+ const before=structuredClone({bill,houses}),checks=billHouseTotalChecks(bill,houses);
+ assert.equal(checks.length,3);assert.ok(checks.every(check=>check.relation==='EQUAL'));assert.ok(checks.every(check=>houseTotalFinding(check)===null));
+ const partial=billHouseTotalChecks(bill,[houses[0]]).find(check=>check.field==='quantity');
+ assert.equal(partial.expected,'1');assert.equal(houseTotalFinding(partial).severity,'INFO');assert.deepEqual(partial.documents,['H1']);
+ const excess=billHouseTotalChecks({...bill,data:{...bill.data,quantity:'2'}},houses).find(check=>check.field==='quantity');assert.equal(houseTotalFinding(excess).severity,'WARNING');
+ const mixed=billHouseTotalChecks(bill,[houses[0],{...houses[1],data:{...houses[1].data,unit:'PKG',weightKg:''}}]);
+ assert.equal(mixed.find(check=>check.field==='unit').coverage,'MIXED_UNITS');assert.ok(!mixed.some(check=>check.field==='quantity'));
+ assert.equal(mixed.find(check=>check.field==='weightKg').coverage,'MISSING_VALUE');
+ assert.deepEqual({bill,houses},before);
+ const snapshot=billReviewSnapshot({data:{weightKg:'999'},bills:[...houses,{id:'other',kind:'HOUSE',masterId:'other-master',data:{weightKg:'999'}}].map(row=>({...row,kind:'HOUSE'}))},bill,null);
+ assert.equal(snapshot.snapshot.checks.find(check=>check.field==='weightKg').expected,'0.3');assert.equal(snapshot.snapshot.houseBills.length,2);
+ const changed=billReviewSnapshot({data:{},bills:houses.map(row=>({...row,kind:'HOUSE',version:row.version+1}))},bill,null);assert.notEqual(snapshot.sourceHash,changed.sourceHash);
+});
+
+test('completed reviews retain registered-HBL totals and replace results after linked HBL values change',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',quantity:'10',unit:'DRUM',weightKg:'100'}});
+  const master=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'M-TOTAL',data:{quantity:'10',unit:'DRUM',weightKg:'100'}});
+  await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'H1',masterId:master.id,data:{quantity:'2',unit:'DRUM',weightKg:'20'}});
+  const second=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'H2',masterId:master.id,data:{quantity:'3',unit:'DRUM',weightKg:'30'}});
+  const before=(await readBillReviews(db,org,actor,job.id)).rows.find(row=>row.billId===master.id);
+  let claimed;
+  for(let count=0;count<8;count++){claimed=await claimBillReview(db,org);if(!claimed||claimed.billId===master.id)break;await completeBillReview(db,claimed.id.slice(7),{leaseToken:claimed.leaseToken,result:{findings:[]}});}
+  assert.equal(claimed.billId,master.id);
+  await completeBillReview(db,claimed.id.slice(7),{leaseToken:claimed.leaseToken,result:{findings:[]}});
+  const completed=(await readBillReviews(db,org,actor,job.id)).rows.find(row=>row.billId===master.id);
+  const weight=completed.result.findings.find(finding=>finding.field==='weightKg');
+  assert.equal(weight.expected,'50');assert.equal(weight.actual,'100');assert.equal(weight.severity,'INFO');assert.deepEqual([...weight.documents].sort(),['H1','H2']);
+  await saveJobBill(db,org,actor,job.id,{...second,data:{...second.data,weightKg:'90'}},second.id);
+  const after=(await readBillReviews(db,org,actor,job.id)).rows.find(row=>row.billId===master.id);
+  assert.notEqual(after.id,before.id);assert.equal(after.status,'PENDING');assert.equal(after.snapshot.checks.find(check=>check.source==='HOUSES'&&check.field==='weightKg').expected,'110');
+  const history=(await db.$queryRawUnsafe('SELECT result FROM "LocalAiBillReview" WHERE id=$1',completed.id))[0];assert.equal(history.result.findings.find(finding=>finding.field==='weightKg').expected,'50');
+ }finally{await f.close();}
+});
 
 test('a forwarder named in the MBL implies an expected HBL even before an HBL is uploaded',()=>{
  const job={data:{shipper:'ACTUAL EXPORTER',consignee:'ACTUAL IMPORTER'},forwarderParties:[{name:'DEX LOGIS'}]};
  const bill={id:'master',kind:'MASTER',number:'M',version:1,data:{shipper:'ACTUAL EXPORTER',consignee:'DEX LOGISTICS VIETNAM COMPANY LIMITED\nAgent address'}};
  const result=billReviewSnapshot(job,bill,null);
  assert.equal(result.snapshot.partyBasis,'HOUSE_EXPECTED');
- assert.deepEqual(result.snapshot.checks,[{field:'houseBill',source:'DOCUMENT',expected:'HBL',actual:''}]);
+ assert.deepEqual(result.snapshot.checks,[{field:'houseBill',source:'DOCUMENT',expected:'HBL / Direct BL',actual:''}]);
  const linked=billReviewSnapshot({...job,bills:[{kind:'HOUSE',masterId:'master'}]},bill,null);
  assert.equal(linked.snapshot.partyBasis,'HOUSE');assert.equal(linked.snapshot.checks.length,0);
  const direct=billReviewSnapshot(job,{...bill,data:{shipper:'ACTUAL EXPORTER',consignee:'ACTUAL IMPORTER'}},null);

@@ -1,5 +1,6 @@
 import {billPortLabels} from './billPortLabels';
 import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis';
+import {billHouseTotalChecks,houseTotalFinding} from './shippingBillReviewTotals';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {freightForwarder} from './freightOperations';
@@ -10,28 +11,31 @@ const normalized=(value:any)=>String(value??'').normalize('NFKC').toUpperCase().
 export function billReviewSnapshot(job:any,bill:any,extraction:any){
  const work={...job.data,...job.data?.workDetails},checks:any[]=[];
  const partyBasis=billPartyBasis(job,bill);
+ const houses=bill.reviewHouses||job.bills?.filter((row:any)=>row.kind==='HOUSE'&&!row.deletedAt&&row.masterId===bill.id)||[];
  for(const field of fields){
   // Master parties may intentionally be forwarders, unlike the actual HBL parties.
   if(partyBasis!=='TRANSPORT'&&['shipper','consignee','notify'].includes(field))continue;
+  if(['quantity','weightKg','cbm','unit'].includes(field)&&(bill.kind==='HOUSE'||houses.length))continue;
   if(bill.kind==='MASTER'&&Number(bill.linkedJobCount)>1)continue;
   const expected=String(['origin','destination'].includes(field)?job.billPorts?.[field]||'':work[field]??''),actual=String(bill.data?.[field]??'');
   if(expected.trim()&&(!['quantity','weightKg','cbm'].includes(field)||Number(expected)>0))checks.push({field,source:'TRANSPORT',expected,actual});
  }
- if(partyBasis==='HOUSE_EXPECTED')checks.push({field:'houseBill',source:'DOCUMENT',expected:'HBL',actual:''});
+ if(partyBasis==='HOUSE_EXPECTED')checks.push({field:'houseBill',source:'DOCUMENT',expected:'HBL / Direct BL',actual:''});
+ checks.push(...billHouseTotalChecks(bill,houses));
  if(extraction?.number?.trim())checks.push({field:'number',source:'FILE',expected:extraction.number,actual:bill.number});
  if(extraction?.data)for(const field of fields){
   const expected=String(extraction.data[field]??''),actual=String(bill.data?.[field]??'');
   if(expected.trim())checks.push({field,source:'FILE',expected,actual});
  }
- const snapshot={billVersion:bill.version,number:bill.number,partyBasis,checks};
+ const snapshot={billVersion:bill.version,number:bill.number,partyBasis,checks,houseBills:houses.map((row:any)=>({id:row.id,version:row.version,number:row.number}))};
  return {snapshot,sourceHash:createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')};
 }
 async function sources(db:any,orgId:number,jobId:string){
  const [job]=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 AND baro_shipping_active(id)',jobId,orgId);
  if(!job)fail('FREIGHT_NOT_FOUND',404);
  const bills=await db.$queryRawUnsafe(`SELECT b.*,q.result AS extraction,(SELECT count(*)::int FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."deletedAt" IS NULL) AS "linkedJobCount" FROM "FreightBill" b LEFT JOIN "LocalAiBillImport" q ON q.id=b.data->>'sourceImportId' AND q."orgId"=b."orgId" AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceKind"='IMPORT' AND r."sourceId"=q.id) WHERE b."orgId"=$1 AND b."deletedAt" IS NULL AND (b."jobId"=$2 OR EXISTS(SELECT 1 FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."jobId"=$2 AND m."orgId"=$1 AND m."deletedAt" IS NULL)) ORDER BY b.id`,orgId,jobId);
- const houses=await db.$queryRawUnsafe(`SELECT "masterId" FROM "FreightBill" WHERE "orgId"=$1 AND kind='HOUSE' AND "deletedAt" IS NULL AND baro_shipping_active("jobId") AND ("jobId"=$2 OR "masterId"=ANY($3::text[]))`,orgId,jobId,bills.filter((row:any)=>row.kind==='MASTER').map((row:any)=>row.id));
- for(const bill of bills)bill.hasHouses=bill.kind==='MASTER'&&houses.some((house:any)=>house.masterId===bill.id||!house.masterId);
+ const houses=await db.$queryRawUnsafe(`SELECT id,"masterId",number,version,data FROM "FreightBill" WHERE "orgId"=$1 AND kind='HOUSE' AND "deletedAt" IS NULL AND baro_shipping_active("jobId") AND ("jobId"=$2 OR "masterId"=ANY($3::text[])) ORDER BY id`,orgId,jobId,bills.filter((row:any)=>row.kind==='MASTER').map((row:any)=>row.id));
+ for(const bill of bills){bill.hasHouses=bill.kind==='MASTER'&&houses.some((house:any)=>house.masterId===bill.id||!house.masterId);bill.reviewHouses=houses.filter((house:any)=>house.masterId===bill.id);}
  return {job:{...job,billPorts:await billPortLabels(db,job),forwarderParties:await forwarderPartyReferences(db,orgId)},bills};
 }
 export async function queueBillReviews(db:any,orgId:number,jobId:string){
@@ -71,14 +75,16 @@ export async function completeBillReview(db:any,id:string,input:any){
  if(!input.errorCode){
   if(!input.result||!Array.isArray(input.result.findings)||input.result.findings.length>40||Object.keys(input.result).some(key=>key!=='findings'))fail('BL_REVIEW_INVALID');
   const seen=new Set();
-  const findings=input.result.findings.map((finding:any)=>{
+  let findings=input.result.findings.map((finding:any)=>{
    if(!finding||Object.keys(finding).some(key=>!['index','severity','messages'].includes(key))||!Number.isInteger(finding.index)||finding.index<0||finding.index>=row.snapshot.checks.length||seen.has(finding.index)||!['WARNING','INFO'].includes(finding.severity)||!finding.messages||Object.keys(finding.messages).length!==3||!['ko','en','vi'].every(lang=>typeof finding.messages[lang]==='string'&&finding.messages[lang].trim()&&finding.messages[lang].length<=1000))fail('BL_REVIEW_INVALID');
    seen.add(finding.index);return {...row.snapshot.checks[finding.index],severity:finding.severity,messages:finding.messages};
   });
   // Literal party differences remain visible even if the model misses one.
   row.snapshot.checks.forEach((check:any,index:number)=>{if(!seen.has(index)&&['shipper','consignee'].includes(check.field)&&normalized(check.expected)!==normalized(check.actual))findings.push({...check,severity:'WARNING',messages:{ko:'당사자 정보가 다릅니다. 원본을 확인해 주세요.',en:'Party details differ. Check the originals.',vi:'Thông tin các bên khác nhau. Vui lòng kiểm tra bản gốc.'}});});
   const houseCheck=row.snapshot.checks.find((check:any)=>check.field==='houseBill');
-  if(houseCheck){const existing=findings.findIndex((finding:any)=>finding.field==='houseBill');if(existing>=0)findings.splice(existing,1);findings.push({...houseCheck,severity:'WARNING',messages:{ko:'포워더가 기재된 MBL입니다. HBL 등록·연결을 확인해 주세요.',en:'This MBL names a forwarder. Check HBL registration and linking.',vi:'MBL ghi bên giao nhận. Vui lòng kiểm tra đăng ký và liên kết HBL.'}});}
+  if(houseCheck){const existing=findings.findIndex((finding:any)=>finding.field==='houseBill');if(existing>=0)findings.splice(existing,1);findings.push({...houseCheck,severity:'INFO',messages:{ko:'포워더가 기재되어 있습니다. HBL 사용 여부와 수하인의 역할을 확인해 주세요.',en:'A forwarder is named. Confirm HBL usage and the consignee role.',vi:'Chứng từ ghi bên giao nhận. Vui lòng xác nhận việc sử dụng HBL và vai trò người nhận.'}});}
+  findings=findings.filter((finding:any)=>finding.source!=='HOUSES');
+  for(const check of row.snapshot.checks.filter((check:any)=>check.source==='HOUSES')){const finding=houseTotalFinding(check);if(finding)findings.push(finding);}
   result={findings,checkedCount:row.snapshot.checks.length};
  }
  const count=await db.$executeRawUnsafe(`UPDATE "LocalAiBillReview" SET status=$3,result=$4::jsonb,"errorCode"=$5,model=$6,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP`,id,input.leaseToken,input.errorCode?'FAILED':'READY',result?JSON.stringify(result):null,input.errorCode?'BL_REVIEW_FAILED':null,String(input.model||'').slice(0,100));

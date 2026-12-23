@@ -205,7 +205,7 @@ def review_bill(job, model):
     deadline = time.monotonic() + 720
     # Bounded groups fit the same small local model used for extraction.
     candidates = [dict(check, index=index) for index, check in enumerate(checks)
-                  if ' '.join(check['expected'].upper().split()) != ' '.join(check['actual'].upper().split())]
+                  if check.get('source') != 'HOUSES' and ' '.join(check['expected'].upper().split()) != ' '.join(check['actual'].upper().split())]
     for start in range(0, len(candidates), 4):
         schema = {'type': 'object', 'properties': {'findings': {'type': 'array', 'items': {
             'type': 'object', 'properties': {'index': {'type': 'integer'}, 'severity': {'type': 'string', 'enum': ['WARNING', 'INFO']},

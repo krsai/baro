@@ -16,6 +16,12 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_registered_house_totals_are_not_reinterpreted_by_the_model(self):
+        with patch.object(worker, 'request') as request:
+            result=worker.review_bill({'checks':[{'field':'weightKg','source':'HOUSES','expected':'90','actual':'100'}]}, 'local-model')
+        self.assertEqual(result, {'findings':[]})
+        request.assert_not_called()
+
     def test_pc_setup_uses_known_https_api_but_keeps_key_hidden_and_outbox(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / 'connection.json'
