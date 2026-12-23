@@ -18,6 +18,38 @@ CONFIG = os.path.join(ROOT, 'connection.json')
 OUTBOX = os.path.join(ROOT, 'result.json')
 DEFAULT_MODEL = 'qwen2.5:0.5b'
 LANGUAGES = {'ko': 'Korean', 'en': 'English', 'vi': 'Vietnamese'}
+OCR_DATA_SHA256 = '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2'
+
+
+class BillOcrUnavailable(RuntimeError):
+    pass
+
+
+def prepare_bill_ocr():
+    directory = os.path.join(ROOT, 'tessdata')
+    target = os.path.join(directory, 'eng.traineddata')
+    if os.path.exists(target):
+        with open(target, 'rb') as stream:
+            if hashlib.sha256(stream.read()).hexdigest() == OCR_DATA_SHA256:
+                return
+    with urllib.request.urlopen('https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata', timeout=60) as response:
+        data = response.read(5 * 1024 * 1024)
+    if hashlib.sha256(data).hexdigest() != OCR_DATA_SHA256:
+        raise ValueError('Invalid OCR language data')
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    fd = os.open(target + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(target + '.tmp', target)
+
+
+def bill_ocr_directory():
+    for directory in (os.environ.get('TESSDATA_PREFIX'), os.path.join(ROOT, 'tessdata')):
+        if directory and os.path.isfile(os.path.join(directory, 'eng.traineddata')):
+            return directory
+    raise BillOcrUnavailable('BL_OCR_UNAVAILABLE: Run PrepareDocuments to install English OCR data')
 
 
 def save_private(file, value):
@@ -119,7 +151,7 @@ def legal_only_bill_page(text):
     # Carrier reverse-side terms are not shipment fields. Never drop a page
     # that also contains a labelled party, BL identity, route or cargo section.
     labels = r'(?:shipper|consignee|notify(?: party)?|(?:waybill|bill of lading|b/l)\s*(?:no\.?|number)|port of (?:loading|discharge)|description of goods|gross weight|container\s*(?:no\.?|number))'
-    return bool(re.search(r'^\s*1[.)]?\s+DEFINITIONS?\b', text[:200], re.I)
+    return bool(re.search(r'^\s*(?:1[.)]?\s+DEFINITIONS?\b|STANDARD\s+CONDITIONS\b|TERMS\s+AND\s+CONDITIONS\b|CONDITIONS\s+OF\s+CARRIAGE\b)', text[:200], re.I)
                 and all(word in text.lower() for word in ('carrier', 'merchant', 'liability'))
                 and not re.search(r'^\s*' + labels + r'(?:\s*:|[ \t]*$)', text, re.I | re.M))
 
@@ -127,6 +159,21 @@ def legal_only_bill_page(text):
 def document_prompt(model, prompt):
     # Nemotron Nano v2 does not use Ollama's newer think flag.
     return prompt + (' /no_think' if 'nemotron' in model.lower() else '')
+
+
+def bill_page_text(page):
+    content = page.get_text()
+    labels = re.search(r'^\s*(?:shipper|consignee|port of loading|port of discharge)\s*:?[ \t]*$', content, re.I | re.M)
+    images = getattr(page, 'get_image_info', lambda: [])()
+    image_form = bool(images and not labels and any(
+        max(0, image['bbox'][2] - image['bbox'][0]) * max(0, image['bbox'][3] - image['bbox'][1]) >= page.rect.get_area() * .7
+        for image in images))
+    if len(content.strip()) < 40 or image_form:
+        textpage = page.get_textpage_ocr(language='eng', dpi=150, full=True, tessdata=bill_ocr_directory())
+        ocr = page.get_text(textpage=textpage)
+        # Keep reliable embedded values as well as labels printed in the image.
+        return content + '\n' + ocr if content.strip() and not legal_only_bill_page(ocr) else ocr
+    return content
 
 
 def bill_form_value(key, value):
@@ -183,9 +230,7 @@ def extract_bill(job, model):
             document = original if original.is_pdf else pymupdf.open('pdf', original.convert_to_pdf())
             pages = []
             for page in document:
-                content = page.get_text()
-                if len(content.strip()) < 40:
-                    content = page.get_text(textpage=page.get_textpage_ocr(language='eng', dpi=150, full=True))
+                content = bill_page_text(page)
                 if legal_only_bill_page(content):
                     continue
                 pages.append(content)
@@ -275,6 +320,10 @@ def connection_heartbeat(base, token, job=None):
 
 
 def main():
+    if '--prepare-documents' in sys.argv:
+        prepare_bill_ocr()
+        print('English OCR data ready. No business jobs claimed.', flush=True)
+        return
     if '--configure-model' in sys.argv:
         index = sys.argv.index('--configure-model')
         model = sys.argv[index + 1] if index + 1 < len(sys.argv) else ''

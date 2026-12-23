@@ -16,6 +16,38 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_hybrid_pdf_reads_image_labels_and_keeps_embedded_values(self):
+        from types import SimpleNamespace
+        class Page:
+            rect=SimpleNamespace(get_area=lambda:10000)
+            def get_image_info(self): return [{'bbox':(0,0,100,100)}]
+            def get_text(self, **kwargs): return 'Shipper\nOCR PARTY\nConsignee\nOCR BUYER' if kwargs else 'RELIABLE EMBEDDED PARTY\n' * 5
+            def get_textpage_ocr(self, **kwargs):
+                self.options=kwargs
+                return 'ocr-page'
+        page=Page()
+        with patch.object(worker, 'bill_ocr_directory', return_value='/private/tessdata'):
+            result=worker.bill_page_text(page)
+        self.assertIn('RELIABLE EMBEDDED PARTY',result)
+        self.assertIn('Shipper',result)
+        self.assertEqual(page.options,{'language':'eng','dpi':150,'full':True,'tessdata':'/private/tessdata'})
+
+    def test_missing_ocr_data_is_reported_without_silently_dropping_scanned_pages(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(worker,'ROOT',directory), patch.dict(worker.os.environ,{'TESSDATA_PREFIX':directory}):
+            with self.assertRaisesRegex(RuntimeError,'BL_OCR_UNAVAILABLE'):
+                worker.bill_ocr_directory()
+
+    def test_ocr_preparation_verifies_data_and_reuses_local_cache_without_claiming_jobs(self):
+        data=b'known-test-language-data'
+        with tempfile.TemporaryDirectory() as directory, patch.object(worker,'ROOT',directory), patch.object(worker,'OCR_DATA_SHA256',worker.hashlib.sha256(data).hexdigest()), patch.object(worker.urllib.request,'urlopen',return_value=io.BytesIO(data)) as download:
+            worker.prepare_bill_ocr()
+            self.assertEqual((Path(directory)/'tessdata'/'eng.traineddata').read_bytes(),data)
+            worker.prepare_bill_ocr()
+            download.assert_called_once()
+        with tempfile.TemporaryDirectory() as directory, patch.object(worker,'ROOT',directory), patch.object(worker.urllib.request,'urlopen',return_value=io.BytesIO(b'invalid')):
+            with self.assertRaisesRegex(ValueError,'Invalid OCR language data'): worker.prepare_bill_ocr()
+            self.assertFalse((Path(directory)/'tessdata'/'eng.traineddata').exists())
+
     def test_registered_house_totals_are_not_reinterpreted_by_the_model(self):
         with patch.object(worker, 'request') as request:
             result=worker.review_bill({'checks':[{'field':'weightKg','source':'HOUSES','expected':'90','actual':'100'}]}, 'local-model')
@@ -305,6 +337,8 @@ class BillImportTests(unittest.TestCase):
         for heading in ['Shipper\nACTUAL EXPORTER', 'Consignee: ACTUAL BUYER', 'Port of Loading\nBUSAN', 'Gross Weight: 1000 KGS']:
             self.assertFalse(worker.legal_only_bill_page(legal + '\n' + heading))
         self.assertFalse(worker.legal_only_bill_page('Shipment details\n' + legal))
+        self.assertTrue(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.'))
+        self.assertFalse(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.\nConsignee\nREAL BUYER'))
 
     def test_extracted_dates_and_numbers_fit_app_fields_without_guessing(self):
         self.assertEqual(worker.bill_form_value('onBoardDate', ' 17 DEC 2026\n'), '2026-12-17')

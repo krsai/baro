@@ -14,11 +14,13 @@ if (-not (Test-Path -LiteralPath $python)) {
 }
 $env:PYTHONUTF8 = '1'
 $env:PYTHONDONTWRITEBYTECODE = '1'
+$env:LOCAL_AI_CONFIG_DIR = Join-Path $env:LOCALAPPDATA 'LINEOS/local-ai'
 
 if ($Mode -in @('Prepare', 'PrepareDocuments')) {
     & $python -m pip install 'PyMuPDF>=1.26,<2'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    Write-Output 'Scanned BLs also require local Tesseract OCR with English tessdata (TESSDATA_PREFIX).'
+    & $python $worker --prepare-documents
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($Mode -eq 'PrepareDocuments') { exit 0 }
     $ollama = Join-Path $env:LOCALAPPDATA 'Programs/Ollama/ollama.exe'
     if ($Model -eq 'lineos-nemotron:4b') {
