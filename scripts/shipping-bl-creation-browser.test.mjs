@@ -68,6 +68,17 @@ try{
   assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(await page.locator('[data-shipping-bill-connections]').count(),1);assert.equal(await page.locator('[data-shipping-bill-connections]').locator('[data-connected-bill]').count(),0);assert.equal((await page.getByRole('button',{name:t.viewSr,exact:true}).textContent()).trim(),'');
   const checklist=page.locator('[data-shipping-document-checklist]');assert.equal(await checklist.getByRole('table').count(),1);assert.equal(await checklist.locator('tbody tr').count(),8);assert.equal(await checklist.getByText(shippingDocumentReviewText[lang].hint,{exact:true}).count(),0);assert.ok(await checklist.locator('tbody tr').evaluateAll(rows=>rows.every(row=>row.getBoundingClientRect().height<=48)));assert.equal(await checklist.getByRole('img',{name:shippingDocumentEntryText[lang].empty,exact:true}).count(),8);
+  const headings=checklist.locator('thead th');
+  for(const [index,key] of [[1,'status'],[2,'review']]){
+   const cell=headings.nth(index);
+   assert.equal(await cell.textContent(),shippingDocumentEntryText[lang][key]);
+   assert.ok(await cell.evaluate(el=>{
+    const range=document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length===1 && el.scrollWidth<=el.clientWidth;
+   }),lang+' '+key+' must fit on one line');
+  }
+  if(process.argv.includes('--checklist-layout-only')){assert.deepEqual(errors,[]);console.log('PASS checklist headings',lang,width);await page.close();continue;}
   assert.ok((await page.locator('.app-page-header').innerText()).includes(t.title));
   const masterButton=()=>page.locator('[data-bl-tab=MASTER]').getByRole('button').first(),houseButton=()=>page.locator('[data-bl-tab=HOUSE]').getByRole('button').first();
   await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();

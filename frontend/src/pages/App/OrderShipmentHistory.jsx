@@ -1,3 +1,4 @@
+import {compactMeasureHeading} from '../../components/CompactHeading';
 import React,{useEffect,useState} from 'react';
 import {Button,MenuItem,Paper,Table,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import AppPageContainer from '../../components/AppPageContainer';
@@ -51,7 +52,7 @@ function History({orgId}){
   {failure&&<Alert cause={failure} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</Alert>}
   <Paper variant="outlined" sx={{overflow:'hidden'}}><TableContainer><Table data-table-kind="records" data-table-layout="fixed" size="small" sx={{minWidth:1180,tableLayout:'fixed'}}>
    <colgroup>{[110,112,130,150,220,100,190,120,104].map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
-   <TableHead><TableRow>{[t.status,t.date,t.order,t.customer,t.items,t.quantity,t.reference,t.creator].map((label,index)=><TableCell key={index} align={index===5?'right':'left'}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
+   <TableHead><TableRow>{[t.status,t.date,t.order,t.customer,t.items,compactMeasureHeading(t.quantity),t.reference,t.creator].map((label,index)=><TableCell key={index} align={index===5?'right':'left'}>{label}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
    <RecordInteractionScope>
     {!data.rows.length&&<TableStatusRow colSpan={9} languageCode={languageCode} state={loading?'loading':failure?'error':'empty'}/>}
     {data.rows.map(row=><RecordRow key={row.id} recordKey={row.id} onOpen={()=>navigateToPath('/order/'+row.workOrderId+'/shipments?shipmentId='+encodeURIComponent(row.id))} openPresentation="page" openLabel={actions.edit} disabled={loading||!!removing}>
