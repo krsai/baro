@@ -121,12 +121,21 @@ try{
   const financeDialog=page.getByRole('dialog');await financeDialog.getByRole('heading',{name:t.in+' · '+financeName,exact:true}).waitFor();
   await financeDialog.getByText({ko:'자금 · 은행',en:'Funds · Banking',vi:'Vốn · Ngân hàng'}[lang],{exact:true}).waitFor();
   assert.equal(await financeDialog.locator('table').first().locator('tbody tr').count(),1,'multiple classifications do not duplicate the amount');
+  const summary=financeDialog.locator('[data-cashflow-detail-summary]');
+  assert.match(await summary.innerText(),/16,465,275/);
+  assert.match(await summary.innerText(),/16,466,475/);
+  assert.match(await summary.innerText(),/100(?:\.0)?%/);
+  assert.equal(await financeDialog.locator('[data-cashflow-industry-detail] thead th').count(),3);
+  assert.match(await financeDialog.locator('[data-cashflow-industry-detail] tfoot').innerText(),/16,465,275/);
+  assert.match(await financeDialog.locator('[data-cashflow-entry-detail] tbody tr').first().innerText(),/100(?:\.0)?%/);
+  assert.match(await financeDialog.locator('[data-cashflow-entry-detail] tfoot').innerText(),/VND[\s\S]*16,465,275/);
+  assert.equal(await financeDialog.locator('[data-cashflow-entry-detail] thead th').count(),8);
   await financeDialog.getByRole('button',{name:t.close,exact:true}).click();
   await page.mouse.move(0,0);await page.waitForTimeout(750);
   const segment=charts.locator('[data-cashflow-chart="in"] [data-cashflow-item]').first();await segment.focus();
   const list=charts.locator('[data-cashflow-list="IN"]');await list.waitFor();await list.getByRole('button').first().focus();await page.keyboard.press('Escape');await list.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>window.calls),readsBefore);
-  if(lang==='ko'&&width===1440){const download=page.waitForEvent('download');await page.getByRole('button',{name:t.capture,exact:true}).click();const saved=await download;assert.equal(saved.suggestedFilename(),'account-overview-2026-11-05.png');assert.equal(await saved.failure(),null);}
+  if(lang==='ko'&&width===1440&&!process.argv.includes('--cashflow-detail-only')){const download=page.waitForEvent('download');await page.getByRole('button',{name:t.capture,exact:true}).click();const saved=await download;assert.equal(saved.suggestedFilename(),'account-overview-2026-11-05.png');assert.equal(await saved.failure(),null);}
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log(process.argv.includes('--outstanding-vnd-only')?'PASS: ko/en/vi desktop/mobile VND receivables, payables and customer credit totals; native-currency details and missing FX state.':process.argv.includes('--account-ledger-only')?'PASS: account ledger dialog, selected account/company/period, empty state and dismissal in ko/en/vi desktop/mobile.':'PASS: ko/en/vi desktop/mobile overview, cashflow card height, category breakdown, details and image download.');
