@@ -6,11 +6,21 @@ import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approva
 const require=createRequire(import.meta.url);
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveJobBill,jobDetail}=require('../backend/dist/services/freightJobs');
-const {queueBillReviews,readBillReviews,requestBillReviews,claimBillReview,completeBillReview,billReviewSnapshot}=require('../backend/dist/services/localAiBillReviews');
+const {confirmBillReview,queueBillReviews,readBillReviews,requestBillReviews,claimBillReview,completeBillReview,billReviewSnapshot}=require('../backend/dist/services/localAiBillReviews');
 const {registerLocalAiWorkerRoutes}=require('../backend/dist/services/localAiRemarks');
 const express=require('../backend/node_modules/express');
 const {billHouseTotalChecks,houseTotalFinding}=require('../backend/dist/services/shippingBillReviewTotals');
 const {canonicalBillNumber,equivalentBillCheck}=require('../backend/dist/services/shippingBillComparison');
+
+test('party formatting preserves changed phone digits and address numbers',()=>{
+ for(const field of ['shipper','consignee','notify']){
+  const expected='ABC CO.,LTD\nLane 553, Hanoi\n+84 (24) 3868-7127';
+  const actual='ABC CO LTD\nLane 553 Hanoi\n842438687127';
+  assert.ok(equivalentBillCheck({field,expected,actual}));
+  assert.ok(!equivalentBillCheck({field,expected,actual:actual.slice(0,-1)+'8'}));
+  assert.ok(!equivalentBillCheck({field,expected,actual:actual.replace('553','554')}));
+ }
+});
 
 test('numeric formatting, known port spellings and matching pallet abbreviations are equivalent without hiding real differences',()=>{
  for(const [expected,actual] of [['40','40.0000'],['38360','38.360,00'],['38360','38,360.00'],['38360','38 360,00'],['0.3','0.3000']])assert.equal(equivalentBillCheck({field:'quantity',expected,actual}),true);
@@ -132,11 +142,18 @@ test('HBL review keeps immutable comparisons, flags party differences and distin
   await assert.rejects(completeBillReview(db,review.id,{leaseToken:claimed.leaseToken,result:{findings:[{index:99,severity:'WARNING',messages:{ko:'x',en:'x',vi:'x'}}]}}),/BL_REVIEW_INVALID/);
   await completeBillReview(db,review.id,{leaseToken:claimed.leaseToken,result:{findings:[]},model:'test'});
   review=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.equal(review.stale,false);assert.deepEqual(review.result.findings.map(row=>row.field),['shipper','consignee']);
+  const confirmed=(await confirmBillReview(db,org,actor,job.id,review.id)).rows[0];
+  assert.equal(confirmed.confirmedBy,actor);assert.ok(confirmed.confirmedName);
+  assert.deepEqual(confirmed.result,review.result);
+  assert.deepEqual((await confirmBillReview(db,org,actor,job.id,review.id)).rows[0].confirmedAt,confirmed.confirmedAt);
+  await assert.rejects(confirmBillReview(db,s.other.id,actor,job.id,review.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   assert.equal(review.result.findings[0].actual,'OTHER SENDER');assert.deepEqual(await jobDetail(db,org,actor,job.id),original);
   await assert.rejects(readBillReviews(db,s.other.id,actor,job.id),/ACTIVE_EMPLOYEE_REQUIRED/);
   await assert.rejects(db.$executeRawUnsafe('UPDATE "LocalAiBillReview" SET snapshot=\'{}\' WHERE id=$1',review.id),/BL_REVIEW_HISTORY_REQUIRED/);
   const changed=await saveJobBill(db,org,actor,job.id,{...bill,data:{...bill.data,shipper:'CORRECT SENDER',consignee:'CORRECT BUYER'}},bill.id);
-  const next=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.notEqual(next.id,review.id);assert.equal(next.status,'PENDING');
+  const next=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.notEqual(next.id,review.id);
+  assert.equal(next.confirmedBy,null);
+  await assert.rejects(confirmBillReview(db,org,actor,job.id,review.id),/BL_REVIEW_STALE/);assert.equal(next.status,'PENDING');
   assert.equal((await db.$queryRawUnsafe('SELECT result FROM "LocalAiBillReview" WHERE id=$1',review.id))[0].result.findings.length,2);
   // A changed transport reference makes the old review explicitly stale, even without a BL edit.
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET data=jsonb_set(data,\'{workDetails}\',\'{"shipper":"NEW SENDER"}\'),version=version+1 WHERE id=$1',job.id);

@@ -6,3 +6,7 @@ export const shippingDocumentReviewText={
 Object.assign(shippingDocumentReviewText.ko,{field:'항목',reference:'비교 기준값',houses:'등록된 HBL 합계'});
 Object.assign(shippingDocumentReviewText.en,{field:'Field',reference:'Reference value',houses:'Registered HBL totals'});
 Object.assign(shippingDocumentReviewText.vi,{field:'Mục',reference:'Giá trị đối chiếu',houses:'Tổng HBL đã đăng ký'});
+
+Object.assign(shippingDocumentReviewText.ko,{confirmed:'이상 없음',confirm:'이 BL 검토 완료 · 이상 없음',confirmFailed:'확인 결과를 저장하지 못했습니다. 최신 검토 내역을 확인해 주세요.'});
+Object.assign(shippingDocumentReviewText.en,{confirmed:'Reviewed · No issues',confirm:'Mark this BL as reviewed with no issues',confirmFailed:'Could not confirm. Check the latest review.'});
+Object.assign(shippingDocumentReviewText.vi,{confirmed:'Đã kiểm tra · Không có vấn đề',confirm:'Xác nhận BL này không có vấn đề',confirmFailed:'Không thể xác nhận. Vui lòng kiểm tra kết quả mới nhất.'});

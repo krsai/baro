@@ -5,6 +5,7 @@ import {DocumentStatus,DocumentReviewStatus} from './ShippingDocumentStatus';
 import ShippingDocumentRemovalDialog from './ShippingDocumentRemovalDialog';
 import DeleteActionButton from './DeleteActionButton';
 import UploadIcon from '@mui/icons-material/UploadFileOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import OpenIcon from '@mui/icons-material/VisibilityOutlined';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
 import ShippingDocumentReview from './ShippingDocumentReview';
@@ -12,7 +13,7 @@ import {shippingDocumentReviewText} from '../constants/shippingDocumentReview';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,IconButton,Popover,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Tooltip} from '@mui/material';
+import {Box,Button,IconButton,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Tooltip} from '@mui/material';
 import EntityDetailSection from './EntityDetailSection';
 import AppNotice from './AppNotice';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
@@ -25,6 +26,22 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en,trade=shippingTradeText[languageCode]||shippingTradeText.en,f=freightText[languageCode]||freightText.en;
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
+ const [confirmError,setConfirmError]=useState(null);
+ const confirmReview=async id=>{
+  if(reviewLock.current)return;
+  reviewLock.current=true;
+  setReviewBusy(true);
+  setConfirmError(null);
+  try{
+   const result=await requestJSON(endpoint+'/document-reviews/'+encodeURIComponent(id)+'/confirm'+buildQueryString({orgId}),{method:'POST',body:'{}'});
+   if(live.current)setReviews(result.rows);
+  }catch{
+   if(live.current){setConfirmError(id);setReload(value=>value+1);}
+  }finally{
+   reviewLock.current=false;
+   if(live.current)setReviewBusy(false);
+  }
+ };
  const [reviewAnchor,setReviewAnchor]=useState(null);
  const [originalRows,setOriginalRows]=useState(null),[originalId,setOriginalId]=useState('');
  const [removeRows,setRemoveRows]=useState(null),[fileState,setFileState]=useState({busy:false,uncertain:false});
@@ -67,6 +84,15 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
   </Table></TableContainer>
   {removeRows&&<ShippingDocumentRemovalDialog records={removeRows} jobId={job.id} orgId={orgId} languageCode={languageCode} disabled={disabled} onClose={()=>setRemoveRows(null)} onStateChange={setFileState} onChanged={()=>{setReload(n=>n+1);onChanged?.();}}/>}
   {originalRows&&originalId&&<AppDialog open fullWidth maxWidth="lg" onClose={()=>setOriginalRows(null)}><DialogTitle>{t.original}</DialogTitle><DialogContent>{originalRows.length>1&&<TextField select fullWidth value={originalId} onChange={event=>setOriginalId(event.target.value)}>{originalRows.map(row=><MenuItem key={row.id} value={row.id}>{row.fileName}</MenuItem>)}</TextField>}<ShippingBillFile jobId={job.id} orgId={orgId} importId={originalId} languageCode={languageCode}/></DialogContent></AppDialog>}
-  <Popover open={Boolean(reviewAnchor)} anchorEl={reviewAnchor?.el} onClose={()=>setReviewAnchor(null)} anchorOrigin={{vertical:'bottom',horizontal:'right'}} transformOrigin={{vertical:'top',horizontal:'right'}} slotProps={{paper:{sx:{p:2,width:640,maxWidth:'calc(100vw - 32px)',maxHeight:480,overflowY:'auto'}}}}>{reviewAnchor&&<ShippingDocumentReview rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={(job.bills||[]).filter(row=>row.kind===reviewAnchor.kind)} languageCode={languageCode}/>}</Popover>
+  <AppDialog data-result-dialog="document" open={Boolean(reviewAnchor)} fullWidth maxWidth="lg" onClose={()=>setReviewAnchor(null)}
+    slotProps={{paper:{sx:{m:{xs:1,sm:3},width:'100%',maxHeight:'calc(100dvh - 48px)'}}}}>
+   <DialogTitle sx={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+    {reviewAnchor&&label(reviewAnchor.kind)} · {reviewText.request}
+    <IconButton aria-label={t.close} onClick={()=>setReviewAnchor(null)}><CloseIcon/></IconButton>
+   </DialogTitle>
+   <DialogContent dividers sx={{p:{xs:1,sm:3}}}>
+    {reviewAnchor&&<ShippingDocumentReview onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={(job.bills||[]).filter(row=>row.kind===reviewAnchor.kind)} languageCode={languageCode}/>}
+   </DialogContent>
+  </AppDialog>
  </Stack></EntityDetailSection>;
 }

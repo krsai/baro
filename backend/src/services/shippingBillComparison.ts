@@ -31,7 +31,20 @@ export function canonicalBillUnit(value:any,quantity:any){
  return unitAliases[text]||text;
 }
 
+// Only collapse phone separators in labelled or standalone phone numbers.
+function partyKey(value:unknown){
+ return String(value??'').normalize('NFKC').toUpperCase()
+  .replace(/(^[ \t]*|\b(?:TEL(?:EPHONE)?|PHONE|MOBILE|FAX)\b[.: \t]*)(\+?[\d(][\d(). \t-]*\d)(?=[ \t]*$|[,;]|\s+[A-Z])/gm,
+   (match,prefix,phone)=>{
+    const digits=phone.replace(/\D/g,'');
+    if(digits.length<7||digits.length>15)return match;
+    return (prefix.trim()?' '+(prefix.includes('FAX')?'FAX':'TEL')+' ':' ')+digits;
+   })
+  .replace(/(?<!\d)[,.]|[,.](?!\d)/g,' ').replace(/\s+/g,' ').trim();
+}
+
 export function equivalentBillCheck(check:any,checks:any[]=[]){
+ if(['shipper','consignee','notify'].includes(check.field))return partyKey(check.expected)===partyKey(check.actual);
  if(normalized(check.expected)===normalized(check.actual))return true;
  if(['quantity','weightKg','cbm'].includes(check.field)){
   const expected=canonicalBillNumber(check.expected),actual=canonicalBillNumber(check.actual);return expected!==null&&actual!==null&&expected===actual;
