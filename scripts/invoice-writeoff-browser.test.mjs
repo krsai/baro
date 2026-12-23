@@ -32,7 +32,10 @@ try{
   await page.getByText('INV-LOSS').waitFor();
   await page.getByText(t.total,{exact:false}).waitFor();
   await page.getByRole('button',{name:t.title,exact:true}).click();
-  await page.getByRole('button',{name:t.select,exact:true}).click();
+  await page.getByRole('button',{name:/INV-UNPAID/}).click();
+  const left=await page.locator('[data-list-detail-list]').boundingBox();
+  const right=await page.locator('[data-list-detail-content]').boundingBox();
+  assert.ok(page.viewportSize().width>900?left.x+left.width<=right.x:left.y+left.height<=right.y);
   const form=page.locator('[data-invoice-writeoff]');assert.equal(await form.getByLabel(t.loss,{exact:true}).inputValue(),'75');
   await form.getByLabel(t.loss,{exact:true}).fill('76');await form.getByLabel(t.reason,{exact:true}).fill('Customer insolvent');
   assert.equal(await form.getByRole('textbox',{name:new RegExp(ACCOUNTING_CODE_TEXT[lang].code)}).count(),0);

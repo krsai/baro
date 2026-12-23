@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Button,DialogTitle,DialogContent,DialogActions,Stack,TextField,MenuItem,TableContainer,Table,TableHead,TableBody,TableRow,TableCell,Typography,LinearProgress} from '@mui/material';
+import ListDetailLayout from "./ListDetailLayout";
+import {Box,ListItemButton,Button,DialogTitle,DialogContent,DialogActions,Stack,TextField,MenuItem,TableContainer,Table,TableHead,TableBody,TableRow,TableCell,Typography,LinearProgress} from '@mui/material';
 import Dialog from './AppDialog';
 import Alert from './AppNotice';
 import SearchInput from './SearchInput';
@@ -25,7 +26,7 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
  useEffect(()=>{let live=true;requestJSON('/bank-ledger/accounts'+buildQueryString({orgId}),{skipCache:true}).then(a=>{if(live)setAccounts(a.accounts||[]);}).catch(()=>{if(live)setError(t.failed);});return()=>{live=false;};},[orgId,reload]);
  useEffect(()=>{let live=true;setLoading(true);const timer=setTimeout(()=>requestJSON('/bank-ledger/evidence/search'+buildQueryString({orgId,type:'INVOICE',writeOffOnly:1,search}),{skipCache:true}).then(result=>{if(live)setDocuments(result.documents||[]);}).catch(()=>{if(live){setDocuments([]);setError(t.failed);}}).finally(()=>{if(live)setLoading(false);}),180);return()=>{live=false;clearTimeout(timer);};},[orgId,search,reload]);
  const matching=accounts.filter(a=>a.currencyCode===selected?.currencyCode&&a.isActive!==false&&a.entityAccount?.isActive!==false);
- const choose=async row=>{if(dirty&&!await dialogs.confirm(getDiscardChangesMessage(languageCode),{purpose:'discard'}))return;setSelected(row);setAmount(row.remaining);setReason('');setError('');setAccountId(accounts.find(a=>a.currencyCode===row.currencyCode&&a.isActive!==false&&a.entityAccount?.isActive!==false)?.id||'');};
+ const choose=async row=>{if(selected?.selectionKey===row.selectionKey)return;if(dirty&&!await dialogs.confirm(getDiscardChangesMessage(languageCode),{purpose:'discard'}))return;setSelected(row);setAmount(row.remaining);setReason('');setError('');setAccountId(accounts.find(a=>a.currencyCode===row.currencyCode&&a.isActive!==false&&a.entityAccount?.isActive!==false)?.id||'');};
  const submit=async event=>{event.preventDefault();if(locked.current)return;setError('');const value=units(amount),remaining=units(selected?.remaining);
   if(!selected||!accountId||!reason.trim()||reason.trim().length>1000||value==null||value<=0n||remaining==null||value>remaining||selected.currencyCode!=='USD'&&value%10000n||selected.currencyCode==='USD'&&value%100n){setError(t.invalid);return;}
   locked.current=true;setBusy(true);try{
@@ -40,16 +41,48 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
    <Button disabled={busy} variant={!history?'contained':'outlined'} onClick={()=>setHistory(false)}>{t.title}</Button>
    <Button disabled={busy} variant={history?'contained':'outlined'} onClick={()=>setHistory(true)}>{t.history}</Button>
   </Stack>
-  {history?<WriteOffHistory orgId={orgId} t={t} money={money}/>:<>
+  {history?<WriteOffHistory orgId={orgId} t={t} money={money}/>:<ListDetailLayout listWidth="minmax(0, 2fr)" detailWidth="minmax(0, 3fr)" list={<Stack spacing={1.5}>
   <SearchInput value={search} disabled={busy} onChange={event=>{setSearch(event.target.value);setError('');}}/>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={<Button disabled={busy} onClick={()=>{setError('');setReload(n=>n+1);}}>{t.retry}</Button>}>{error}</Alert>}
-  <TableContainer sx={{maxHeight:320}}><Table size="small" stickyHeader sx={{minWidth:620}}><TableHead><TableRow>{[t.invoice,t.party,t.currency,t.amount,t.remaining,''].map((label,i)=><TableCell key={i} align={i===3||i===4?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{documents.map(row=><TableRow key={row.selectionKey} selected={selected?.selectionKey===row.selectionKey}><TableCell>{row.reference}</TableCell><TableCell>{row.payee}</TableCell><TableCell>{row.currencyCode}</TableCell><TableCell align="right">{money(row.amount,row.currencyCode)}</TableCell><TableCell align="right">{money(row.remaining,row.currencyCode)}</TableCell><TableCell><Button size="small" disabled={busy||loading} onClick={()=>choose(row)}>{t.select}</Button></TableCell></TableRow>)}{!documents.length&&!loading&&<TableRow><TableCell colSpan={6}>{t.empty}</TableCell></TableRow>}</TableBody></Table></TableContainer>
-  {selected&&<Stack component="form" id="invoice-writeoff-form" onSubmit={submit} spacing={2} data-invoice-writeoff><Typography fontWeight={600}>{selected.reference} · {selected.payee}</Typography><Stack direction={{xs:'column',sm:'row'}} spacing={2}>
+  <Box sx={{border:1,borderColor:'divider',borderRadius:1,overflow:'hidden'}}>
+   <Stack direction="row" justifyContent="space-between" sx={{px:2,py:1,bgcolor:'action.hover',color:'text.secondary',typography:'caption'}}>
+    <span>{t.invoice} · {t.party}</span><span>{t.remaining}</span>
+   </Stack>
+   <Box sx={{maxHeight:{xs:'24dvh',md:'48dvh'},overflowY:'auto'}}>
+    {documents.map(row=><ListItemButton key={row.selectionKey} disabled={busy||loading}
+     selected={selected?.selectionKey===row.selectionKey} aria-pressed={selected?.selectionKey===row.selectionKey}
+     onClick={()=>choose(row)} sx={{py:1.5,gap:1,justifyContent:'space-between',borderTop:1,borderColor:'divider',overflowWrap:'anywhere','&.Mui-selected':{color:'primary.main',boxShadow:'inset 3px 0 currentColor'}}}>
+     <Box sx={{minWidth:0}}>
+      <Typography variant="body2" fontWeight={600}>{row.reference}</Typography>
+      <Typography variant="caption" color="text.secondary">{row.payee}</Typography>
+     </Box>
+     <Box textAlign="right">
+      <Typography variant="body2" fontWeight={600}>{money(row.remaining,row.currencyCode)}</Typography>
+      <Typography variant="caption" color="text.secondary">{row.currencyCode}</Typography>
+     </Box>
+    </ListItemButton>)}
+    {!documents.length&&!loading&&<Typography sx={{p:2}}>{t.empty}</Typography>}
+   </Box>
+  </Box>
+ </Stack>} detailSx={{border:1,borderColor:'divider',borderRadius:1,p:{xs:1.5,md:2.5}}}
+ detail={!selected?<Typography color="text.secondary" sx={{py:{xs:2,md:16},textAlign:'center'}}>{t.pick}</Typography>:<Stack component="form" id="invoice-writeoff-form" onSubmit={submit} spacing={2} data-invoice-writeoff>
+   <Box>
+    <Typography variant="subtitle1" fontWeight={700}>{selected.reference}</Typography>
+    <Typography variant="body2" color="text.secondary">{selected.payee}</Typography>
+   </Box>
+   <Stack direction="row" spacing={2} sx={{p:1.5,bgcolor:'action.hover',borderRadius:1}}>
+    {[t.amount,t.remaining].map((label,i)=><Box key={label} flex={1}>
+     <Typography variant="caption" color="text.secondary">{label} · {selected.currencyCode}</Typography>
+     <Typography fontWeight={700} color={i?'primary.main':'text.primary'}>{money(i?selected.remaining:selected.amount,selected.currencyCode)}</Typography>
+    </Box>)}
+   </Stack>
+   <Stack direction={{xs:'column',sm:'row'}} spacing={2}>
    <CustomDatePicker label={t.date} value={dayjs(date)} maxDate={dayjs(today())} disabled={busy} onChange={(value,context)=>{if(value?.isValid()&&!context?.validationError)setDate(value.format('YYYY-MM-DD'));}}/>
    <TextField select required fullWidth size="small" label={t.account} value={accountId} disabled={busy} onChange={event=>setAccountId(event.target.value)}>{matching.map(a=><MenuItem key={a.id} value={a.id}>{a.displayName||a.bankName} ({a.currencyCode})</MenuItem>)}</TextField>
+   </Stack>
    <DecimalAmountField required fullWidth currencyCode={selected.currencyCode} label={t.loss} inputProps={{'aria-label':t.loss}} value={amount} disabled={busy} onValueChange={setAmount}/>
-  </Stack>{!matching.length&&<Alert severity="warning">{t.noAccount}</Alert>}<TextField required fullWidth multiline minRows={2} label={t.reason} value={reason} disabled={busy} inputProps={{maxLength:1000,'aria-label':t.reason}} onChange={event=>setReason(event.target.value)}/><Typography variant="caption" color="text.secondary">{t.noncash}</Typography></Stack>}
- </>}
+  {!matching.length&&<Alert severity="warning">{t.noAccount}</Alert>}<TextField required fullWidth multiline minRows={2} label={t.reason} value={reason} disabled={busy} inputProps={{maxLength:1000,'aria-label':t.reason}} onChange={event=>setReason(event.target.value)}/><Typography variant="caption" color="text.secondary">{t.noncash}</Typography></Stack>}
+ />}
  </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={close}>{t.close}</Button>{!history&&selected&&<Button type="submit" form="invoice-writeoff-form" variant="contained" disabled={busy||loading||!matching.length}>{t.save}</Button>}</DialogActions></Dialog><ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/></>;
 }
 
