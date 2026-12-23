@@ -81,7 +81,9 @@ try{
   assert.match(await approval.locator('[data-approval-field="invoice-notes"]').innerText(),/Original[\s\S]*Corrected/);
   await approval.getByRole('button',{name:changeApprovalText[lang].cancel,exact:true}).click();
   assert.equal(writes.length,0);assert.equal(await remark.inputValue(),'Corrected');
-  await save.click();await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct invoice remark');
+  await save.click();await approval.getByText('INV-001 · REV.1').waitFor();
+  if(kind==='ORDER')assert.equal(await approval.getByRole('textbox').count(),0);
+  else await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct invoice remark');
   assert.equal(writes.length,0);assert.equal(invoice.snapshot.fields.notes,'Original','opening the approval request preserves the issued source');
   await approval.getByRole('button',{name:kind==="ORDER"?invoiceEditText[lang].confirm:invoiceEditText[lang].request,exact:true}).click();await approval.waitFor({state:'hidden'});
   for(let n=0;n<100&&!writes.length;n++)await page.waitForTimeout(30);

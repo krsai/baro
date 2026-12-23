@@ -61,7 +61,7 @@ export async function updateIssuedInvoice(db:any,orgId:number,employeeId:number,
   // ordinary content edit must keep the issued number in the print snapshot.
   content.fields.number=original.snapshot.fields.number;
   for(const party of ['seller','buyer'])if(body.fields?.[party]?.address===original.snapshot?.fields?.[party]?.address)content.fields[party].address=original.snapshot.fields[party].address;
-  await resolveInvoicePaymentAccount(tx,orgId,content.fields);
+  await resolveInvoicePaymentAccount(tx,orgId,content.fields,original.snapshot.fields);
   let calculated:any,accounting:any=null;
   if(original.documentKind==='GENERAL'){
    await generalInvoiceSource(tx,orgId,original.buyerOrgId);

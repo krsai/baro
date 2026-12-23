@@ -144,7 +144,9 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
  }
  if(s.menu==='EXPENSE'&&s.operation==='UPDATE')s.snapshot.proposedPayee=input.payload?.payeeEmployeeId?await db.employee.findFirst({where:{id:input.payload.payeeEmployeeId,orgId},select:{name:true}}):await db.organization.findFirst({where:{id:input.payload?.partnerOrgId||0},select:{name:true}});
  if(input.revision&&input.revision!==s.revision||input.version!=null&&input.version!==s.version)fail('CHANGE_SOURCE_CHANGED');
- const selected=await approvalActionSettings(db,orgId,s.menu,s.operation),config=selected.value||defaultApprovalSettings();if(!await canDraftExpense(actor,config,db,orgId))fail('EXPENSE_DRAFTER_NOT_ALLOWED',403);
+ // Reissues use issuance authority but retain UPDATE identity, amounts and audit history.
+ const authorityOperation=s.menu==='INVOICE'&&s.operation==='UPDATE'?'CREATE':s.operation;
+ const selected=await approvalActionSettings(db,orgId,s.menu,authorityOperation),config=selected.value||defaultApprovalSettings();if(!await canDraftExpense(actor,config,db,orgId))fail('EXPENSE_DRAFTER_NOT_ALLOWED',403);
  const excluded=[actorId,...(s.menu==='EXPENSE'&&s.operation==='UPDATE'&&s.expense.document?[s.expense.document.createdByEmployeeId]:[])];
  const resolver={allowIntermediateVacancySkip:s.menu==='BANK_LEDGER',authorityEmployee:db.employee,excludedApprovalIds:excluded,systemSetting:db.systemSetting,employeeGrade:db.employeeGrade,employee:{findFirst:db.employee.findFirst.bind(db.employee),findMany:(args:any)=>db.employee.findMany({...args,where:{...args.where,id:{notIn:[...new Set([...(args.where.id?.notIn||[]),...excluded])]}}})}};
  const preview=s.menu==='BANK_LEDGER'&&s.operation==='CREATE'?await previewLedgerRegistration(db,orgId,actor,s,config,input.selection):await resolveExpenseApproval(resolver,orgId,actorId,amounts(s,input.payload),input.selection||{},true,config);
@@ -171,7 +173,7 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   preview.stages=[{key:'changeAdmin',role:'ADMIN',gradeId:null,minimumGradeId:minimum?.id||null,gradeMatch:'MINIMUM',requiredGrade:minimum,employeeId:chosen?.id||null,candidates}];preview.ids=chosen?[chosen.id]:[];preview.complete=!!chosen;
  }
  const stages=preview.stages.filter((stage:any)=>!stage.vacant);
- const policy={...preview.policy,...(evidenceChanged?{evidenceChanged:true,evidenceOnly:Boolean(s.evidencePayload)}:{}),highestSelfDeletion,autoApproved:automatic,exempt:false,requestedByRole:actor.orgRole,requestedByGradeId:actor.gradeId??null,menu:s.menu,operation:s.operation,resolvedStages:stages.filter((stage:any)=>stage.employeeId).map((stage:any)=>({employeeId:stage.employeeId,role:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.role||stage.role,gradeId:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.gradeId??stage.gradeId??null}))};
+ const policy={...preview.policy,...(authorityOperation!==s.operation?{authorityOperation}:{}),...(evidenceChanged?{evidenceChanged:true,evidenceOnly:Boolean(s.evidencePayload)}:{}),highestSelfDeletion,autoApproved:automatic,exempt:false,requestedByRole:actor.orgRole,requestedByGradeId:actor.gradeId??null,menu:s.menu,operation:s.operation,resolvedStages:stages.filter((stage:any)=>stage.employeeId).map((stage:any)=>({employeeId:stage.employeeId,role:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.role||stage.role,gradeId:(preview.policy as any).resolvedStages?.find((resolved:any)=>resolved.employeeId===stage.employeeId)?.gradeId??stage.gradeId??null}))};
  return {source:s,preview:{...preview,policy},policy};
 }
 export async function requestChangeApproval(db:any,orgId:number,actorId:number,input:any,gates:any={}){

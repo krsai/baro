@@ -1,3 +1,4 @@
+import {paymentAccountsFields} from '../frontend/src/utils/invoicePaymentAccount.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -66,6 +67,11 @@ test('invoice registration and edits require approval, preserve issued snapshots
   await decideChangeApproval(db,org,approver,next.id,{decision:'APPROVED'});
   const changed=await db.invoice.findUnique({where:{id:invoice.id}});assert.equal(changed.snapshot.total,'30');assert.equal(changed.invoiceNumber,invoice.invoiceNumber);
   assert.equal((await db.$queryRawUnsafe('SELECT count(*)::int AS count FROM "InvoiceEditEvent" WHERE "invoiceId"=$1',invoice.id))[0].count,1);
+  const authorized={...update,reason:'',clientKey:randomUUID(),payload:{...edit,clientKey:randomUUID(),editRevision:invoiceEditRevision(changed),lines:edit.lines.map(line=>({...line,unitPrice:'16'}))}};
+  const selfIssued=await requestChangeApproval(db,org,approver,authorized);
+  assert.equal(selfIssued.status,'APPROVED');
+  assert.equal(selfIssued.policy.exemptionReason,'FINAL_DRAFTER');
+  assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot.total,'32');
   // Approval is tied to the exact saved draft revision, not the latest draft.
   const d2=await saveInvoiceDraft(db,org,'junior@example.test',{...body,clientKey:randomUUID()});
   const pending=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:d2.id,payload:{draftRevision:d2.revision}});
@@ -76,7 +82,7 @@ test('invoice registration and edits require approval, preserve issued snapshots
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'CMT'}});
   const work=await db.workOrder.create({data:{orgId:org,orderId:randomUUID(),orderNumber:'APPROVAL-ORDER',sellerOrgId:org,buyerOrgId:s.vendor.id,workOrderItems:{create:{totalQuantity:10}}},include:{workOrderItems:true,buyerOrg:true,sellerOrg:true}});
   const source=require('../backend/dist/services/invoiceSource').buildInvoiceSource(work,[],[],null),combined=combineInvoiceSources([JSON.parse(JSON.stringify(source))]);
-  const orderBody={...body,clientKey:randomUUID(),documentKind:'ORDER',basis:'MANUFACTURING_SERVICE_PRICE',orders:combined.orders,lines:combined.lines.map(line=>({...line,quantity:'10',unitPriceOverride:'2'}))};
+  const orderBody={...body,fields:{...body.fields,...paymentAccountsFields([{...s.own,currencyCode:s.currency.code}])},clientKey:randomUUID(),documentKind:'ORDER',basis:'MANUFACTURING_SERVICE_PRICE',orders:combined.orders,lines:combined.lines.map(line=>({...line,quantity:'10',unitPriceOverride:'2'}))};
   const orderDraft=await saveInvoiceDraft(db,org,'junior@example.test',orderBody);
   const orderRequest=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:orderDraft.id,payload:{draftRevision:orderDraft.revision}});
   const orderApproved=await decideChangeApproval(db,org,approver,orderRequest.id,{decision:'APPROVED'});
@@ -90,6 +96,23 @@ test('invoice registration and edits require approval, preserve issued snapshots
   const d3=await saveInvoiceDraft(db,org,'junior@example.test',{...body,clientKey:randomUUID()});
   const automatic=await requestChangeApproval(db,org,drafter,{...input,clientKey:randomUUID(),sourceId:d3.id,payload:{draftRevision:d3.revision}});
   assert.equal(automatic.status,'APPROVED');assert.ok(automatic.result.id);
+  // CREATE now grants direct issuance while the separate UPDATE line still requires a senior.
+  const original=await db.invoice.findUnique({where:{id:orderInvoice.id}});
+  const reissue={...update,reason:'',sourceId:original.id,clientKey:randomUUID(),payload:{...orderBody,fields:original.snapshot.fields,editRevision:invoiceEditRevision(original),clientKey:randomUUID(),lines:orderBody.lines.map(line=>({...line,unitPriceOverride:'3.8'}))}};
+  await db.organizationBankAccount.update({where:{id:s.own.id},data:{accountNumber:'DIFFERENT'}});
+  await assert.rejects(previewChangeApproval(db,org,drafter,reissue),/INVOICE_BANK_ACCOUNT_CHANGED/);
+  await db.organizationBankAccount.update({where:{id:s.own.id},data:{accountNumber:s.own.accountNumber}});
+  const checked=await previewChangeApproval(db,org,drafter,reissue);
+  assert.equal(checked.policy.noApprovalRequired,true);
+  assert.equal(checked.policy.authorityOperation,'CREATE');
+  const issuedAgain=await requestChangeApproval(db,org,drafter,reissue);
+  assert.equal(issuedAgain.status,'APPROVED');
+  assert.equal(issuedAgain.operation,'UPDATE');
+  assert.equal((await requestChangeApproval(db,org,drafter,reissue)).id,issuedAgain.id);
+  const revised=await db.invoice.findUnique({where:{id:original.id}});
+  assert.equal(revised.snapshot.reissueNumber,2);
+  assert.equal(revised.invoiceNumber,original.invoiceNumber);
+  assert.equal(Number(revised.total),38);
   const keys=Array.from({length:32},()=>randomUUID());
   for(const clientKey of keys)await saveInvoiceDraft(db,org,'junior@example.test',{...body,clientKey,fields:{...body.fields,notes:'Page fixture'},lines:body.lines.map(row=>({...row,description:'PAGE-ONLY-ITEM'}))});
   const pageOne=await index({search:'PAGE-ONLY-ITEM'}),pageTwo=await index({search:'PAGE-ONLY-ITEM',page:1});
@@ -98,6 +121,8 @@ test('invoice registration and edits require approval, preserve issued snapshots
   assert.deepEqual(await index({search:'PAGE-ONLY-ITEM',origin:'ORDER'}),[]);
   assert.deepEqual(await index({search:'PAGE-ONLY-ITEM',status:'ISSUED'}),[]);
   await f.pg.exec(readFileSync('backend/prisma/migrations/20261206010000_invoice_registration_approval/migration.sql','utf8'));
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261223020000_invoice_reissue_authority/migration.sql','utf8'));
+  assert.equal((await db.$queryRawUnsafe('SELECT baro_invoice_reissue_authority_ready() AS ready'))[0].ready,true);
   assert.equal((await db.$queryRawUnsafe('SELECT baro_invoice_registration_ready() AS ready'))[0].ready,true);
  }finally{await f.close();}
 });
