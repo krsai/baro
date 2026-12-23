@@ -1,3 +1,4 @@
+import {canonicalBillUnit} from './shippingBillComparison';
 const scale=1000000n;
 function amount(value:any):bigint|null{
  const text=String(value??'').trim();
@@ -5,7 +6,6 @@ function amount(value:any):bigint|null{
  const [whole,fraction='']=text.split('.');return BigInt(whole!)*scale+BigInt(fraction.padEnd(6,'0'));
 }
 const format=(value:bigint)=>{const negative=value<0n,absolute=negative?-value:value,fraction=String(absolute%scale).padStart(6,'0').replace(/0+$/,'');return (negative?'-':'')+String(absolute/scale)+(fraction?'.'+fraction:'');};
-const unit=(value:any)=>String(value||'').normalize('NFKC').trim().toUpperCase();
 
 export function billHouseTotalChecks(bill:any,houses:any[]){
  if(bill.kind!=='MASTER'||!houses.length)return [];
@@ -14,7 +14,7 @@ export function billHouseTotalChecks(bill:any,houses:any[]){
   const values=houses.map(row=>amount(row.data?.[field])),actual=String(bill.data?.[field]??''),master=amount(actual);
   if(!actual.trim()&&values.every(value=>value===null))continue;
   if(field==='quantity'){
-   const units=[unit(bill.data?.unit),...houses.map(row=>unit(row.data?.unit))];
+   const units=[canonicalBillUnit(bill.data?.unit,bill.data?.quantity),...houses.map(row=>canonicalBillUnit(row.data?.unit,row.data?.quantity))];
    if(units.some(value=>!value)||new Set(units).size!==1){checks.push({field:'unit',source:'HOUSES',expected:[...new Set(houses.map(row=>String(row.data?.unit||'')))].filter(Boolean).join(', '),actual:String(bill.data?.unit||''),coverage:'MIXED_UNITS',documents});continue;}
   }
   if(values.some(value=>value===null)){checks.push({field,source:'HOUSES',expected:'',actual,coverage:'MISSING_VALUE',documents:houses.filter((_,index)=>values[index]===null).map(row=>row.number||row.id)});continue;}

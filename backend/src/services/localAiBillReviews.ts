@@ -1,6 +1,7 @@
 import {billPortLabels} from './billPortLabels';
 import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis';
 import {billHouseTotalChecks,houseTotalFinding} from './shippingBillReviewTotals';
+import {equivalentBillCheck} from './shippingBillComparison';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {freightForwarder} from './freightOperations';
@@ -18,16 +19,16 @@ export function billReviewSnapshot(job:any,bill:any,extraction:any){
   if(['quantity','weightKg','cbm','unit'].includes(field)&&(bill.kind==='HOUSE'||houses.length))continue;
   if(bill.kind==='MASTER'&&Number(bill.linkedJobCount)>1)continue;
   const expected=String(['origin','destination'].includes(field)?job.billPorts?.[field]||'':work[field]??''),actual=String(bill.data?.[field]??'');
-  if(expected.trim()&&(!['quantity','weightKg','cbm'].includes(field)||Number(expected)>0))checks.push({field,source:'TRANSPORT',expected,actual});
+  if(expected.trim()&&(!['quantity','weightKg','cbm'].includes(field)||Number(expected)>0))checks.push({field,source:'TRANSPORT',expected,actual,...(field==='unit'?{expectedQuantity:work.quantity,actualQuantity:bill.data?.quantity}:{}),...(['origin','destination'].includes(field)?{portCode:work[field==='origin'?'originPortCode':'destinationPortCode']||job[field==='origin'?'originPortCode':'destinationPortCode']}:{} )});
  }
  if(partyBasis==='HOUSE_EXPECTED')checks.push({field:'houseBill',source:'DOCUMENT',expected:'HBL / Direct BL',actual:''});
  checks.push(...billHouseTotalChecks(bill,houses));
  if(extraction?.number?.trim())checks.push({field:'number',source:'FILE',expected:extraction.number,actual:bill.number});
  if(extraction?.data)for(const field of fields){
   const expected=String(extraction.data[field]??''),actual=String(bill.data?.[field]??'');
-  if(expected.trim())checks.push({field,source:'FILE',expected,actual});
+  if(expected.trim())checks.push({field,source:'FILE',expected,actual,...(field==='unit'?{expectedQuantity:extraction.data.quantity,actualQuantity:bill.data?.quantity}:{})});
  }
- const snapshot={billVersion:bill.version,number:bill.number,partyBasis,checks,houseBills:houses.map((row:any)=>({id:row.id,version:row.version,number:row.number}))};
+ const snapshot={comparisonVersion:2,billVersion:bill.version,number:bill.number,partyBasis,checks,houseBills:houses.map((row:any)=>({id:row.id,version:row.version,number:row.number}))};
  return {snapshot,sourceHash:createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')};
 }
 async function sources(db:any,orgId:number,jobId:string){
@@ -83,7 +84,7 @@ export async function completeBillReview(db:any,id:string,input:any){
   row.snapshot.checks.forEach((check:any,index:number)=>{if(!seen.has(index)&&['shipper','consignee'].includes(check.field)&&normalized(check.expected)!==normalized(check.actual))findings.push({...check,severity:'WARNING',messages:{ko:'당사자 정보가 다릅니다. 원본을 확인해 주세요.',en:'Party details differ. Check the originals.',vi:'Thông tin các bên khác nhau. Vui lòng kiểm tra bản gốc.'}});});
   const houseCheck=row.snapshot.checks.find((check:any)=>check.field==='houseBill');
   if(houseCheck){const existing=findings.findIndex((finding:any)=>finding.field==='houseBill');if(existing>=0)findings.splice(existing,1);findings.push({...houseCheck,severity:'INFO',messages:{ko:'포워더가 기재되어 있습니다. HBL 사용 여부와 수하인의 역할을 확인해 주세요.',en:'A forwarder is named. Confirm HBL usage and the consignee role.',vi:'Chứng từ ghi bên giao nhận. Vui lòng xác nhận việc sử dụng HBL và vai trò người nhận.'}});}
-  findings=findings.filter((finding:any)=>finding.source!=='HOUSES');
+  findings=findings.filter((finding:any)=>finding.source!=='HOUSES'&&!equivalentBillCheck(finding,row.snapshot.checks));
   for(const check of row.snapshot.checks.filter((check:any)=>check.source==='HOUSES')){const finding=houseTotalFinding(check);if(finding)findings.push(finding);}
   result={findings,checkedCount:row.snapshot.checks.length};
  }

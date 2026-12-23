@@ -277,6 +277,18 @@ class BillImportTests(unittest.TestCase):
         self.assertEqual(result, {'number': 'EXTERNAL-123', 'issuer': '', 'data': {'cargo': 'Fabric'}})
         self.assertTrue(all(r['options']['num_ctx'] == 8192 for r in requests))
 
+    def test_extraction_separates_matching_package_count_from_unit(self):
+        import base64
+        def local(url, payload, **kwargs):
+            values={key:'' for key in payload['format']['required']}
+            for key,value in {'number':'M1','quantity':'40.0000','unit':'40 PALLET'}.items():
+                if key in values: values[key]=value
+            return {'message':{'content':json.dumps(values)}}
+        with patch.object(worker, 'request', side_effect=local):
+            result=worker.extract_bill({'mime':'text/plain','base64':base64.b64encode(b'40.0000 PALLET').decode()}, 'local-model')
+        self.assertEqual(result['data']['quantity'],'40')
+        self.assertEqual(result['data']['unit'],'PALLET')
+
     def test_truncated_or_oversized_documents_fail_without_partial_result(self):
         import base64
         with patch.object(worker, 'request', return_value={'done_reason': 'length'}):
@@ -297,7 +309,12 @@ class BillImportTests(unittest.TestCase):
     def test_extracted_dates_and_numbers_fit_app_fields_without_guessing(self):
         self.assertEqual(worker.bill_form_value('onBoardDate', ' 17 DEC 2026\n'), '2026-12-17')
         self.assertEqual(worker.bill_form_value('issueDate', '01/02/2026'), '')
-        self.assertEqual(worker.bill_form_value('weightKg', '38,360.00 KGS'), '38360.00')
+        self.assertEqual(worker.bill_form_value('weightKg', '38,360.00 KGS'), '38360')
+        self.assertEqual(worker.bill_form_value('weightKg', '38.360,00 KGS'), '38360')
+        self.assertEqual(worker.bill_form_value('quantity', '40.0000'), '40')
+        self.assertEqual(worker.bill_form_value('quantity', '40,0000'), '40')
+        self.assertEqual(worker.bill_form_value('quantity', '40,000'), '')
+        self.assertEqual(worker.bill_form_value('weightKg', '38 360,00 KGS'), '38360')
         self.assertEqual(worker.bill_form_value('quantity', '40 DRUMS'), '40')
         self.assertEqual(worker.bill_form_value('cbm', '40.123456 CBM'), '40.123456')
         self.assertEqual(worker.bill_form_value('weightKg', '38360 LB'), '')

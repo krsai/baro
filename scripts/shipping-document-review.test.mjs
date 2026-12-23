@@ -10,6 +10,40 @@ const {queueBillReviews,readBillReviews,requestBillReviews,claimBillReview,compl
 const {registerLocalAiWorkerRoutes}=require('../backend/dist/services/localAiRemarks');
 const express=require('../backend/node_modules/express');
 const {billHouseTotalChecks,houseTotalFinding}=require('../backend/dist/services/shippingBillReviewTotals');
+const {canonicalBillNumber,equivalentBillCheck}=require('../backend/dist/services/shippingBillComparison');
+
+test('numeric formatting, known port spellings and matching pallet abbreviations are equivalent without hiding real differences',()=>{
+ for(const [expected,actual] of [['40','40.0000'],['38360','38.360,00'],['38360','38,360.00'],['38360','38 360,00'],['0.3','0.3000']])assert.equal(equivalentBillCheck({field:'quantity',expected,actual}),true);
+ assert.equal(equivalentBillCheck({field:'quantity',expected:'40',actual:'40000'}),false);
+ assert.equal(canonicalBillNumber('40,000'),null);
+ assert.equal(canonicalBillNumber('9,007,199,254,740,993.10'),'9007199254740993.1');
+ assert.equal(equivalentBillCheck({field:'unit',expected:'plt',actual:'PALLET'}),true);
+ assert.equal(equivalentBillCheck({field:'unit',expected:'PLT',actual:'40 PALLET',actualQuantity:'40.0000'}),true);
+ assert.equal(equivalentBillCheck({field:'unit',expected:'PLT',actual:'41 PALLET',actualQuantity:'40'}),false);
+ assert.equal(equivalentBillCheck({field:'unit',expected:'PLT',actual:'CTN'}),false);
+ assert.equal(equivalentBillCheck({field:'origin',expected:'GWANGYANG, KOREA',actual:'KWANGYANG, KOREA',portCode:'KRKAN'}),true);
+ assert.equal(equivalentBillCheck({field:'origin',expected:'GWANGYANG, KOREA',actual:'KWANGYANG (KRKWA)',portCode:'KRKAN'}),false);
+ assert.equal(equivalentBillCheck({field:'origin',expected:'GWANGYANG TERMINAL A, KOREA',actual:'KWANGYANG TERMINAL B, KOREA',portCode:'KRKAN'}),false);
+ const aliasTotals=billHouseTotalChecks({kind:'MASTER',data:{quantity:'40',unit:'plt'}},[{number:'H1',data:{quantity:'40.0000',unit:'PALLET'}}]);assert.equal(aliasTotals[0].relation,'EQUAL');
+});
+
+test('server removes model formatting false positives while preserving original BL values',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  await db.shippingPort.upsert({where:{code:'KRKAN'},update:{},create:{code:'KRKAN',country:'KR',name:'Gwangyang',asciiName:'Gwangyang',subdivision:'46',functions:'1-------',status:'AF',iata:'',coordinates:'3456N 12742E',sourceVersion:'test'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',quantity:'40',unit:'plt',weightKg:'38360'}});
+  await db.$executeRawUnsafe('UPDATE "FreightJob" SET data=jsonb_set(data,\'{workDetails}\',$2::jsonb),version=version+1 WHERE id=$1',job.id,JSON.stringify({originPortCode:'KRKAN'}));
+  const bill=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'FORMAT-TEST',data:{shipper:'SENDER',consignee:'BUYER',origin:'KWANGYANG, KOREA',quantity:'40.0000',unit:'40 PALLET',weightKg:'38360.0000'}});
+  const original=await jobDetail(db,org,actor,job.id),claim=await claimBillReview(db,org);
+  const findings=claim.snapshot.checks.flatMap((check,index)=>['origin','quantity','unit','weightKg'].includes(check.field)?[{index,severity:'WARNING',messages:{ko:'format difference',en:'format difference',vi:'format difference'}}]:[]);
+  assert.equal(findings.length,4);
+  await completeBillReview(db,claim.id.slice(7),{leaseToken:claim.leaseToken,result:{findings}});
+  const review=(await readBillReviews(db,org,actor,job.id)).rows.find(row=>row.billId===bill.id);
+  assert.deepEqual(review.result.findings,[]);
+  assert.deepEqual(await jobDetail(db,org,actor,job.id),original);
+  assert.equal(original.bills[0].data.quantity,'40.0000');assert.equal(original.bills[0].data.unit,'40 PALLET');
+ }finally{await f.close();}
+});
 
 test('registered HBL totals use exact linked values and leave shortfalls and missing data for confirmation',()=>{
  const bill={id:'m',kind:'MASTER',data:{quantity:'3',unit:'DRUM',weightKg:'0.3',cbm:'9007199254740993.000003'}};
