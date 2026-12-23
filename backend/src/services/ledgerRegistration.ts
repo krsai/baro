@@ -87,7 +87,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   if(noncash&&!input.allowIncomplete){
    for(const child of payload.rows.filter((child:any)=>child.parentClientKey===row.clientKey)){
     validateLedgerMoney(child.amount,account.currencyCode);
-    await ledgerAccountingCode(db,orgId,child.accountingCodeId,'OUT');
+    if(child.accountingCodeId!=null)await ledgerAccountingCode(db,orgId,child.accountingCodeId,'OUT');
    }
    const invoice=await invoiceByManagementNumber(db,orgId,row.evidenceNumber,{});
    if(!invoice||invoice.status!=='ISSUED'||new Prisma.Decimal(ledgerApprovalExposure(row,payload.rows)).gt(await invoiceWriteOffRemaining(db,orgId,invoice,account.currencyCode,excludedEntryIds,true)))fail('LEDGER_EXCEEDS_DOCUMENT');
@@ -119,7 +119,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
  }
  const first=accountSources[0]!,account={id:first.accountId,entityAccountId:first.masterId,currencyCode:first.currency};
  const noncashChildren=payload.rows.filter((child:any)=>child.entryKind==='WRITEOFF'&&parents.some((parent:any)=>parent.clientKey===child.parentClientKey&&isInvoiceWriteOffOnly(parent,payload.rows)));
- const capturedChildren=await Promise.all(noncashChildren.map(async(child:any)=>({...child,accountingCode:await db.transactionCode.findFirst({where:{id:child.accountingCodeId,ownerOrgId:orgId},include:{base:true}})})));
+ const capturedChildren=await Promise.all(noncashChildren.map(async(child:any)=>({...child,accountingCode:child.accountingCodeId==null?null:await db.transactionCode.findFirst({where:{id:child.accountingCodeId,ownerOrgId:orgId},include:{base:true}})})));
  const snapshot={...(evidenceFiles===undefined?{}:{documentVersion:1,evidenceFiles}),account:{name:first.name,currencyCode:first.currency},accounts:accountSources,rows:await ledgerExpenseCodeSnapshot(db,orgId,[...rows,...capturedChildren],true)};
  const revisionAccounts=new Set(accountSources.map(a=>a.accountId)).size===1?{accountId:first.accountId,masterId:first.masterId,currency:first.currency}:{accounts:accountSources.map(({accountId,masterId,currency})=>({accountId,masterId,currency}))};
  const revision=createHash('sha256').update(JSON.stringify({...revisionAccounts,...(transferTargets.length?{transferTargets}:{})})).digest('hex');

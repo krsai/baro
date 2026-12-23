@@ -21,20 +21,25 @@ try{
   await page.route('**/src/context/RequestScopeContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useRequestScopeContext=()=>({active:true,scopeId:'/bank-ledger'});"}));
   await reply('**/text-acronyms*',{revision:1,entries:[]});await reply('**/app-settings*',{});
   await reply('**/bank-ledger/accounts?*',{accounts:[{id:'usd',displayName:'USD Bank',currencyCode:'USD'},{id:'vnd',displayName:'VND Bank',currencyCode:'VND'}]});
-  await reply('**/transaction-codes?*',[{id:3,code:'LOSE',nameEn:'Bad debt',isActive:true,base:{cashDirection:'OUT',nameEn:'Bad debt'}}]);
+  await reply('**/bank-ledger/write-offs?*',{rows:[{id:'1',invoice:'INV-LOSS',currency:'USD',amount:'780'}],totals:[{currency:'USD',amount:'780'}]});
   await reply('**/bank-ledger/evidence/search?*',{documents:[{id:'invoice',selectionKey:'INVOICE:invoice:USD',reference:'INV-UNPAID',currencyCode:'USD',payee:'Buyer',amount:'100',remaining:'75',accountingCodeId:2,counterparty:{kind:'PARTNER',id:9,name:'Buyer'}}]});
   await reply('**/approval-action-settings?*',{grades:[],settings:{registrationStages:[]}});
   await page.route('**/change-approval-preview?*',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({headers});return route.fulfill({headers,json:{complete:true,stages:[],policy:{noApprovalRequired:true,config:{registrationStages:[]},totals:[{currency:'USD',amount:'25'}]}}});});
   await page.route('**/change-approval-requests?*',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({headers});requests.push(route.request().postDataJSON());return route.fulfill({headers,json:{id:'request',status:'APPLIED'}});});
   await page.goto(`http://127.0.0.1:${port}/invoice-writeoff-acceptance.html?lang=${lang}`);
-  const t=invoiceWriteOffText[lang];await page.getByRole('button',{name:t.select,exact:true}).click();
+  const t=invoiceWriteOffText[lang];
+  await page.getByRole('button',{name:t.history,exact:true}).click();
+  await page.getByText('INV-LOSS').waitFor();
+  await page.getByText(t.total,{exact:false}).waitFor();
+  await page.getByRole('button',{name:t.title,exact:true}).click();
+  await page.getByRole('button',{name:t.select,exact:true}).click();
   const form=page.locator('[data-invoice-writeoff]');assert.equal(await form.getByLabel(t.loss,{exact:true}).inputValue(),'75');
   await form.getByLabel(t.loss,{exact:true}).fill('76');await form.getByLabel(t.reason,{exact:true}).fill('Customer insolvent');
-  const code=form.getByRole('textbox',{name:new RegExp(ACCOUNTING_CODE_TEXT[lang].code)});await code.fill('LOSE');await code.press('Enter');
+  assert.equal(await form.getByRole('textbox',{name:new RegExp(ACCOUNTING_CODE_TEXT[lang].code)}).count(),0);
   await page.getByRole('button',{name:t.save,exact:true}).click();await page.waitForFunction(message=>(window.notices||[]).includes(message),t.invalid);assert.equal(requests.length,0);
   await form.getByLabel(t.loss,{exact:true}).fill('25');await page.getByRole('button',{name:t.save,exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('[data-invoice-writeoff]'));
-  assert.equal(requests.length,1);const input=requests[0];assert.equal(input.menu,'BANK_LEDGER');assert.equal(input.operation,'CREATE');assert.equal(input.payload.rows[0].amount,'0');assert.equal(input.payload.rows[0].accountId,'usd');assert.equal(input.payload.rows[0].evidenceNumber,'INV-UNPAID');assert.equal(input.payload.rows[1].entryKind,'WRITEOFF');assert.equal(input.payload.rows[1].amount,'25');assert.equal(input.payload.rows[1].purpose,'Customer Insolvent');assert.equal(input.payload.rows[1].accountingCodeId,3);assert.deepEqual(errors,[]);
+  assert.equal(requests.length,1);const input=requests[0];assert.equal(input.menu,'BANK_LEDGER');assert.equal(input.operation,'CREATE');assert.equal(input.payload.rows[0].amount,'0');assert.equal(input.payload.rows[0].accountId,'usd');assert.equal(input.payload.rows[0].evidenceNumber,'INV-UNPAID');assert.equal(input.payload.rows[1].entryKind,'WRITEOFF');assert.equal(input.payload.rows[1].amount,'25');assert.equal(input.payload.rows[1].purpose,'Customer Insolvent');assert.equal(input.payload.rows[1].accountingCodeId,undefined);assert.deepEqual(errors,[]);
   console.log('PASS invoice write-off amount validation and approval',lang,width);await page.close();
  }
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

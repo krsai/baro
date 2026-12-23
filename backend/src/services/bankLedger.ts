@@ -255,7 +255,7 @@ export async function postLedgerSettlementBatch(db:any,orgId:number,actor:string
      child.purpose=text(child.purpose?.trim()||(child.entryKind==='FEE'?selected?.description:''),1000);
      if(child.entryKind==='FEE')fee+=ledgerScale4(child.amount);else loss+=ledgerScale4(child.amount);
     }
-    if(/^0+(\.0+)?$/.test(String(parent.amount))&&children.some((child:any)=>child.entryKind!=='WRITEOFF'||!child.accountingCodeId))return fail('LEDGER_INVALID_SETTLEMENT');
+    if(/^0+(\.0+)?$/.test(String(parent.amount))&&children.some((child:any)=>child.entryKind!=='WRITEOFF'))return fail('LEDGER_INVALID_SETTLEMENT');
     const entry=await postLedgerEntryInTransaction(tx,orgId,actor,parent.accountId,parent,{fee:ledgerMoney(fee,account.currencyCode),writeOff:ledgerMoney(loss,account.currencyCode),...(document?{documentId:document.id,documentPosition:entryIds.length}:{}),revisesEntryId:parent===parents[0]?revisesEntryId:undefined});
     entryIds.push(entry.id);posted.set(parent.clientKey,entry);
     if(parent.feeForClientKey){const root=posted.get(parent.feeForClientKey);if(!root)return fail('LEDGER_INVALID_SETTLEMENT');await tx.bankLedgerFeeLink.create({data:{orgId,parentEntryId:root.id,feeEntryId:entry.id}});}
@@ -311,6 +311,21 @@ export async function listLedgerActivity(db:any,orgId:number,query:any){
   return {accounts:summary,currencyTotals,rows:await attachLedgerCounterpartyNames(tx,orgId,await attachLedgerActorNames(tx,orgId,result.reverse())),selectedAccountId,page,hasMore:rows.length>100};
  });
 }
+export async function listInvoiceWriteOffs(db:any,orgId:number){
+ const lines=await db.bankLedgerSettlementLine.findMany({
+  where:{orgId,kind:'WRITEOFF',entry:{orgId,voidedAt:null,evidenceType:'INVOICE'}},
+  select:{id:true,amount:true,purpose:true,entry:{select:{transactionDate:true,evidenceNumber:true,counterpartyOrg:{select:{name:true}},account:{select:{currencyCode:true}}}}},
+  orderBy:[{entry:{transactionDate:'desc'}},{id:'desc'}]
+ });
+ const totals=new Map<string,bigint>();
+ const rows=lines.map(({id,amount,purpose,entry}:any)=>{
+  const currency=entry.account.currencyCode,value=ledgerScale4(amount);
+  totals.set(currency,(totals.get(currency)??0n)+value);
+  return {id,date:entry.transactionDate,invoice:entry.evidenceNumber,party:entry.counterpartyOrg?.name,currency,amount:ledgerMoney(value,currency),reason:purpose};
+ });
+ return {rows,totals:Array.from(totals,([currency,value])=>({currency,amount:ledgerMoney(value,currency)}))};
+}
+
 export async function searchLedgerEvidence(db:any,orgId:number,query:any){
  let excluded:string[]=[];
  if(query.editingEntryId){
@@ -391,6 +406,10 @@ export function registerBankLedgerRoutes(app:any,db:any,gates:any){
   app.post('/bank-ledger/accounts',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.status(410).json({error:'REGISTER_ACCOUNT_IN_BUSINESS'});});
   app.post('/bank-ledger/payroll/import',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await importLockedPayrollPayables(db,scope.orgId,scope.actorId,req.body));});
   app.get('/bank-ledger/evidence/linked',async(req:any,res:any)=>{const scope=await access(req,res);if(scope){res.setHeader('Cache-Control','no-store');res.json(await linkedLedgerEvidence(db,scope.orgId,scope.actorId,req.query));}});
+  app.get('/bank-ledger/write-offs',async(req:any,res:any)=>{
+    const scope=await access(req,res);
+    if(scope)res.json(await listInvoiceWriteOffs(db,scope.orgId));
+  });
   app.get('/bank-ledger/evidence/search',async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await searchLedgerEvidence(db,scope.orgId,req.query));});
   app.get('/bank-ledger/evidence/expenses',async(req:any,res:any)=>{
     const scope=await access(req,res);if(!scope)return;

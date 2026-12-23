@@ -9,7 +9,7 @@ export function isInvoiceWriteOffOnly(row:any,rows:any[]){
  const children=rows.filter(child=>child.parentClientKey===row.clientKey);
  return row.entryKind==='BANK'&&row.direction==='IN'&&row.evidenceType==='INVOICE'
   &&!row.feeForClientKey&&!row.transferAmount&&!row.expenseItems?.length
-  &&children.length>0&&children.every(child=>child.entryKind==='WRITEOFF'&&Number.isSafeInteger(child.accountingCodeId)&&child.accountingCodeId>0&&/^\d+(\.\d{1,4})?$/.test(String(child.amount))&&new Prisma.Decimal(child.amount).gt(0)&&typeof child.purpose==='string'&&child.purpose.trim());
+  &&children.length>0&&children.every(child=>child.entryKind==='WRITEOFF'&&(child.accountingCodeId==null||(Number.isSafeInteger(child.accountingCodeId)&&child.accountingCodeId>0))&&/^\d+(\.\d{1,4})?$/.test(String(child.amount))&&new Prisma.Decimal(child.amount).gt(0)&&typeof child.purpose==='string'&&child.purpose.trim());
 }
 export function ledgerApprovalExposure(row:any,rows:any[]){
  const cash=/^\d+(\.\d{1,4})?$/.test(String(row.amount))?new Prisma.Decimal(row.amount):new Prisma.Decimal(0);
