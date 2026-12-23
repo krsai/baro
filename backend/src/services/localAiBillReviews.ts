@@ -4,10 +4,12 @@ import {billHouseTotalChecks,houseTotalFinding} from './shippingBillReviewTotals
 import {equivalentBillCheck} from './shippingBillComparison';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
+import {retryEditTransaction} from '../utils/editRevision';
+import {fillDocumentOperations} from './shippingDocumentOperations';
 import {freightForwarder} from './freightOperations';
 
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
-const fields=['shipper','consignee','notify','origin','destination','cargo','quantity','unit','weightKg','cbm','vessel','voyage'];
+const fields=['shipper','consignee','notify','origin','destination','cargo','quantity','unit','weightKg','cbm','vessel','voyage','etd','eta','deliveryDate'];
 const normalized=(value:any)=>String(value??'').normalize('NFKC').toUpperCase().replace(/\s+/g,' ').trim();
 export function billReviewSnapshot(job:any,bill:any,extraction:any){
  const work={...job.data,...job.data?.workDetails},checks:any[]=[];
@@ -18,7 +20,8 @@ export function billReviewSnapshot(job:any,bill:any,extraction:any){
   if(partyBasis!=='TRANSPORT'&&['shipper','consignee','notify'].includes(field))continue;
   if(['quantity','weightKg','cbm','unit'].includes(field)&&(bill.kind==='HOUSE'||houses.length))continue;
   if(bill.kind==='MASTER'&&Number(bill.linkedJobCount)>1)continue;
-  const expected=String(['origin','destination'].includes(field)?job.billPorts?.[field]||'':work[field]??''),actual=String(bill.data?.[field]??'');
+  if(['etd','eta','deliveryDate'].includes(field)&&!String(bill.data?.[field]??'').trim())continue;
+  const expected=String(['origin','destination'].includes(field)?job.billPorts?.[field]||'':(field==='deliveryDate'?work.routeDateDESTINATION_DOOR||work.deliveryDate:field==='etd'?work.routeDateORIGIN_TERMINAL||work.etd:field==='eta'?work.routeDateDESTINATION_TERMINAL||work.eta:work[field])??''),actual=String(bill.data?.[field]??'');
   if(expected.trim()&&(!['quantity','weightKg','cbm'].includes(field)||Number(expected)>0))checks.push({field,source:'TRANSPORT',expected,actual,...(field==='unit'?{expectedQuantity:work.quantity,actualQuantity:bill.data?.quantity}:{}),...(['origin','destination'].includes(field)?{portCode:work[field==='origin'?'originPortCode':'destinationPortCode']||job[field==='origin'?'originPortCode':'destinationPortCode']}:{} )});
  }
  if(partyBasis==='HOUSE_EXPECTED')checks.push({field:'houseBill',source:'DOCUMENT',expected:'HBL / Direct BL',actual:''});
@@ -79,7 +82,12 @@ export async function confirmBillReview(db:any,orgId:number,actorId:number,jobId
 }
 
 export async function requestBillReviews(db:any,orgId:number,actorId:number,jobId:string){
- await freightForwarder(db,orgId,actorId);await queueBillReviews(db,orgId,jobId);
+ await freightForwarder(db,orgId,actorId);
+ await retryEditTransaction(db,async(tx:any)=>{
+  const rows=await tx.$queryRawUnsafe(`SELECT * FROM "LocalAiBillImport" q WHERE "orgId"=$1 AND "jobId"=$2 AND status='READY' AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceId"=q.id AND r."sourceKind" IN ('IMPORT','DOCUMENT')) ORDER BY "completedAt",id`,orgId,jobId);
+  for(const row of rows)await fillDocumentOperations(tx,row);
+  await queueBillReviews(tx,orgId,jobId);
+ });
  const current=await readBillReviews(db,orgId,actorId,jobId);
  for(const row of current.rows)if(!row.stale&&row.status==='FAILED')await db.$executeRawUnsafe(`UPDATE "LocalAiBillReview" SET status='PENDING',attempts=0,"errorCode"=NULL WHERE id=$1 AND status='FAILED'`,row.id);
  return readBillReviews(db,orgId,actorId,jobId);

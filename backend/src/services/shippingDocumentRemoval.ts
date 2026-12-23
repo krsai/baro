@@ -14,7 +14,7 @@ export async function removeShippingDocument(db:any,orgId:number,actorId:number,
   const [source]=await tx.$queryRawUnsafe(`SELECT id FROM "${table}" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 FOR UPDATE`,id,orgId,jobId);
   if(!source)throw createHttpError(404,'FREIGHT_NOT_FOUND');
   await tx.$executeRawUnsafe('INSERT INTO "ShippingDocumentRemoval"("orgId","jobId","sourceKind","sourceId","createdByEmployeeId") VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',orgId,jobId,kind,id,actorId);
-  if(kind==='IMPORT')await tx.$executeRawUnsafe(`UPDATE "LocalAiBillImport" SET status=CASE WHEN status IN ('PENDING','PROCESSING') THEN 'FAILED' ELSE status END,"leaseToken"=NULL,"leaseUntil"=NULL WHERE id=$1 AND "orgId"=$2`,id,orgId);
+  await tx.$executeRawUnsafe(`UPDATE "LocalAiBillImport" SET status=CASE WHEN status IN ('PENDING','PROCESSING') THEN 'FAILED' ELSE status END,"leaseToken"=NULL,"leaseUntil"=NULL WHERE id=$1 AND "orgId"=$2`,id,orgId);
   return {ok:true,id};
  });
 }

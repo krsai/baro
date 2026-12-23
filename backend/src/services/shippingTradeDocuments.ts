@@ -67,6 +67,11 @@ export async function saveShippingTradeDocument(db:any,orgId:number,actorId:numb
   const id=randomUUID(),number=input.sourceMode==='FORM'?(tradeDocument as any).fields.number:(tradeDocument as any).file.name;
   // These are immutable customer originals or authored review copies, not ledger invoices.
   const snapshot={layout:'trade-v1',requestHash,tradeDocument,source:{id:jobId,number:row.number,version:row.version},createdByEmployeeId:actorId,draft:input.sourceMode==='FORM'};
-  return (await tx.$queryRawUnsafe('INSERT INTO "FreightDocument"(id,"orgId","jobId","clientKey",kind,number,"sourceVersion",snapshot,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *',id,orgId,jobId,input.clientKey,input.kind,number,row.version,JSON.stringify(snapshot),actorId))[0];
+  const saved=(await tx.$queryRawUnsafe('INSERT INTO "FreightDocument"(id,"orgId","jobId","clientKey",kind,number,"sourceVersion",snapshot,"createdByEmployeeId") VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *',id,orgId,jobId,input.clientKey,input.kind,number,row.version,JSON.stringify(snapshot),actorId))[0];
+  if(input.sourceMode==='FILE'&&['application/pdf','image/png','image/jpeg'].includes((tradeDocument as any).file.mimeType)){
+   const f=(tradeDocument as any).file;
+   await tx.$executeRawUnsafe('INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId") VALUES($1,$2,$3,\'REFERENCE\',$4,$5,$6,$7,$8)',id,orgId,jobId,f.name,f.mimeType,f.base64,f.sha256,actorId);
+  }
+  return saved;
  });
 }

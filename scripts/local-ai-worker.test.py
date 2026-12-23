@@ -341,6 +341,10 @@ class BillImportTests(unittest.TestCase):
         self.assertFalse(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.\nConsignee\nREAL BUYER'))
 
     def test_extracted_dates_and_numbers_fit_app_fields_without_guessing(self):
+        for key in ('etd', 'eta', 'deliveryDate'):
+            self.assertIn(key, worker.BILL_KEYS)
+            self.assertEqual(worker.bill_form_value(key, '29 DEC 2026'), '2026-12-29')
+            self.assertEqual(worker.bill_form_value(key, '01/02/2026'), '')
         self.assertEqual(worker.bill_form_value('onBoardDate', ' 17 DEC 2026\n'), '2026-12-17')
         self.assertEqual(worker.bill_form_value('issueDate', '01/02/2026'), '')
         self.assertEqual(worker.bill_form_value('weightKg', '38,360.00 KGS'), '38360')

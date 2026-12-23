@@ -50,12 +50,12 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
  useUnsavedChanges(reviewBusy||reviewUncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
- const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:'{}'});if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);}}catch(error){if(live.current){setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
+ const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:'{}'});if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
  useEffect(()=>{let active=true,timer;known.current=null;setImports([]);setReviews([]);setError(false);
   const load=async()=>{try{const [result,reviewResult]=await Promise.all([requestJSON(endpoint+'/bl-imports'+buildQueryString({orgId}),{skipCache:true}),requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{skipCache:true})]);if(!active)return;setImports(result.rows);setReviews(reviewResult.rows);setError(false);
    const ids=result.rows.map(row=>row.registeredBillId).filter(Boolean),missing=ids.some(id=>!(job.bills||[]).some(row=>row.id===id));
-   if(missing&&JSON.stringify(ids)!==known.current){known.current=JSON.stringify(ids);onChanged?.();}
+   if((missing||result.jobVersion>job.version)&&JSON.stringify([ids,result.jobVersion])!==known.current){known.current=JSON.stringify([ids,result.jobVersion]);onChanged?.();}
    if([...result.rows,...reviewResult.rows].some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);
   }catch{if(active)setError(true);}};
   if(job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED')void load();

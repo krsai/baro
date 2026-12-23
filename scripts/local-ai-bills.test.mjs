@@ -7,6 +7,41 @@ const require=createRequire(import.meta.url);
 const {enqueueBillAnalysis,claimBillAnalysis,completeBillAnalysis,readBillAnalyses,retryBillAnalysis,validateBillExtraction,registerBillAnalysis}=require('../backend/dist/services/localAiBills');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {saveJobBill,jobDetail}=require('../backend/dist/services/freightJobs');
+const {saveShippingTradeDocument}=require('../backend/dist/services/shippingTradeDocuments');
+const {removeShippingDocument}=require('../backend/dist/services/shippingDocumentRemoval');
+const {fillDocumentOperations}=require('../backend/dist/services/shippingDocumentOperations');
+
+test('document queue fills operational blanks with provenance, preserves conflicts and never rewrites requests or delivery status',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'HANOI',destination:'BUSAN',vessel:'USER VESSEL',shipper:'SENDER',consignee:'BUYER'}});
+  const before=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',job.id))[0];
+  const input={id:randomUUID(),kind:'HOUSE',fileName:'schedule.txt',mime:'text/plain',base64:Buffer.from('Explicit schedules').toString('base64')};
+  await enqueueBillAnalysis(db,org,actor,job.id,input);let claim=await claimBillAnalysis(db,org);
+  const result={number:'HBL-SCHEDULE',issuer:'Forwarder',data:{vessel:'DOCUMENT VESSEL',voyage:'2618S',etd:'2026-12-24',eta:'2026-12-29',deliveryDate:'2026-12-30',issueDate:'2026-12-20'}};
+  await completeBillAnalysis(db,input.id,{leaseToken:claim.leaseToken,result});
+  let current=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',job.id))[0];
+  assert.equal(current.data.vessel,'USER VESSEL');assert.equal(current.data.voyage,'2618S');assert.equal(current.data.etd,'2026-12-24');assert.equal(current.data.eta,'2026-12-29');assert.equal(current.data.workDetails.routeDateDESTINATION_DOOR,'2026-12-30');
+  assert.deepEqual(current.requestSnapshot,before.requestSnapshot);assert.equal(current.status,before.status);assert.equal(current.data.deliveryDate,before.data.deliveryDate);assert.equal(current.data.issueDate,before.data.issueDate);
+  assert.equal(current.data.documentAutoFill.sourceId,input.id);assert.equal(current.version,before.version+1);
+  await assert.rejects(completeBillAnalysis(db,input.id,{leaseToken:claim.leaseToken,result}),/LEASE_EXPIRED/);
+  const pdf={name:'packing.pdf',mimeType:'application/pdf',base64:Buffer.from('%PDF-1.4 test').toString('base64')};
+  const doc=await saveShippingTradeDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:current.version,kind:'PACKING_LIST',sourceMode:'FILE',file:pdf});
+  claim=await claimBillAnalysis(db,org);assert.equal(claim.kind,'REFERENCE');assert.equal(claim.id,'bill:'+doc.id);
+  await completeBillAnalysis(db,doc.id,{leaseToken:claim.leaseToken,result:{number:'',issuer:'',data:{vessel:'ANOTHER VESSEL',eta:'2027-01-01'}}});
+  current=(await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',job.id))[0];assert.equal(current.data.eta,'2026-12-29');assert.equal(current.data.vessel,'USER VESSEL');
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);
+  const removed=await saveShippingTradeDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:current.version,kind:'PACKING_LIST',sourceMode:'FILE',file:pdf});
+  claim=await claimBillAnalysis(db,org);assert.equal(claim.id,'bill:'+removed.id);
+  await removeShippingDocument(db,org,actor,job.id,'DOCUMENT',removed.id);
+  await assert.rejects(completeBillAnalysis(db,removed.id,{leaseToken:claim.leaseToken,result}),/LEASE_EXPIRED/);
+  assert.equal(await claimBillAnalysis(db,org),null);
+  await db.$executeRawUnsafe('UPDATE "FreightJob" SET data=jsonb_set(data,\'{voyage}\',\'""\'::jsonb),version=version+1 WHERE id=$1',job.id);
+  await db.$transaction(async tx=>fillDocumentOperations(tx,{id:input.id,orgId:org,jobId:job.id,createdByEmployeeId:actor,result}));
+  assert.equal((await db.$queryRawUnsafe('SELECT data FROM "FreightJob" WHERE id=$1',job.id))[0].data.voyage,'');
+  assert.throws(()=>validateBillExtraction({number:'',issuer:'',data:{etd:'2026-02-30'}}));
+ }finally{await f.close();}
+});
 
 test('BL queue preserves bytes, scopes tenants, retries leases and imports an external House without changing transport',async()=>{
  const f=await changeApprovalFixture();try{
