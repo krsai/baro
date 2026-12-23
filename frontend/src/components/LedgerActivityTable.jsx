@@ -28,20 +28,32 @@ export default function LedgerActivityTable({rows=[],loading,text:t,labels:l,cur
   <TableHead><TableRow><FinancialRecordHeaders columns={columns} languageCode={languageCode}/></TableRow></TableHead>
   <RecordInteractionScope>
    {!rows.length&&<TableStatusRow colSpan={columns.length} languageCode={languageCode} state={loading?"loading":"empty"}/>}
-   {rows.map(row=>{const summary=ledgerAccountingSummary(row,languageCode);return <React.Fragment key={row.id}>
+   {rows.map(row=>{const summary=ledgerAccountingSummary(row,languageCode);
+    const lines=row.settlementLines||[];
+    const loss=row.direction==='IN'&&row.evidenceType==='INVOICE'&&/^0+(?:\.0+)?$/.test(String(row.amount))
+     &&lines.length===1&&lines[0].kind==='WRITEOFF'?lines[0]:null;
+    return <React.Fragment key={row.id}>
     <RecordRow openPresentation="page" recordKey={row.id} onOpen={()=>onEdit(row)} {...interaction(row)}>
      <TableCell sx={{whiteSpace:'nowrap'}}><RecordText  >{row.transactionDate}</RecordText>{row.voidedAt&&<Typography variant="caption" display="block">{l.deleted}</Typography>}</TableCell>
-     <TableCell sx={{overflowWrap:'anywhere'}}>{row.direction==='OUT'?row.accountName:row.evidenceType==='ADJUSTMENT'?'—':row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell><TableCell sx={{overflowWrap:'anywhere'}}>{row.direction==='IN'?row.accountName:row.evidenceType==='ADJUSTMENT'?'—':row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell><TableCell title={summary.descriptionTitle} sx={{overflowWrap:'anywhere'}}>{summary.description}{row.voidedAt&&<Typography variant="caption" display="block">{row.voidReason}</Typography>}</TableCell><TableCell title={summary.codeTitle}><Typography component="span" variant="inherit" data-ledger-code-summary sx={{whiteSpace:'nowrap'}}>{summary.code}</Typography>{warning(row.accountingCode,row.direction)}</TableCell><TableCell align="right" sx={{width:64,minWidth:64}}><CurrencyText>{row.currencyCode}</CurrencyText></TableCell>
-     {['IN','OUT'].map(direction=><TableCell key={direction} data-ledger-amount={direction} align="right" sx={{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>{row.direction===direction?formatLedgerAmount(row.amount,row.currencyCode):'—'}</TableCell>)}
+     <TableCell sx={{overflowWrap:'anywhere'}}>{row.direction==='OUT'?row.accountName:row.evidenceType==='ADJUSTMENT'?'—':row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell><TableCell sx={{overflowWrap:'anywhere'}}>{row.direction==='IN'?row.accountName:row.evidenceType==='ADJUSTMENT'?'—':row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell><TableCell title={summary.descriptionTitle} sx={{overflowWrap:'anywhere'}}>
+      {loss?<SettlementDescription label={l.WRITEOFF} detail={loss} currency={row.currencyCode}/>:summary.description}{row.voidedAt&&<Typography variant="caption" display="block">{row.voidReason}</Typography>}</TableCell><TableCell title={summary.codeTitle}><Typography component="span" variant="inherit" data-ledger-code-summary sx={{whiteSpace:'nowrap'}}>{summary.code}</Typography>{warning(row.accountingCode,row.direction)}</TableCell><TableCell align="right" sx={{width:64,minWidth:64}}><CurrencyText>{row.currencyCode}</CurrencyText></TableCell>
+     {['IN','OUT'].map(direction=><TableCell key={direction} data-ledger-amount={direction} align="right" sx={{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>{!loss&&row.direction===direction?formatLedgerAmount(row.amount,row.currencyCode):'—'}</TableCell>)}
 
      <NameCell>{row.createdByName||'—'}</NameCell>
      <TableActionsCell languageCode={languageCode} data-table-actions onDoubleClick={event=>event.stopPropagation()}>{!row.voidedAt&&onDelete&&<DeleteActionButton stopPropagation disabled={row.changePending} aria-label={change.requestDelete} title={row.changePending?change.pendingDeletionBlocked:change.requestDelete} onDoubleClick={event=>event.stopPropagation()} onClick={()=>onDelete(row)}/>}</TableActionsCell>
     </RecordRow>
-    {row.settlementLines?.map(detail=><RecordRow openPresentation="page" key={detail.id} recordKey={row.id} onOpen={()=>onEdit(row)} {...interaction(row)} sx={{...interaction(row).sx,bgcolor:'action.hover'}}>
+    {!loss&&lines.map(detail=><RecordRow openPresentation="page" key={detail.id} recordKey={row.id} onOpen={()=>onEdit(row)} {...interaction(row)} sx={{...interaction(row).sx,bgcolor:'action.hover'}}>
      <TableCell>{'↳'}</TableCell><TableCell>{row.accountName}</TableCell><TableCell>{row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell>
-     <TableCell><Stack direction="row" spacing={1} justifyContent="space-between"><Typography variant="body2">{accountingCodeDescription(detail.accountingCode,languageCode)||l[detail.kind]}</Typography><Typography variant="body2" sx={{whiteSpace:'nowrap'}}>{formatLedgerAmount(detail.amount,row.currencyCode)}</Typography></Stack><Typography variant="caption" color="text.secondary">{l.noncash}</Typography></TableCell><TableCell>{detail.accountingCode?.code||'—'}{warning(detail.accountingCode,'OUT')}</TableCell><TableCell align="right" sx={{width:64,minWidth:64}}><CurrencyText>{row.currencyCode}</CurrencyText></TableCell><TableCell align="right">{'—'}</TableCell><TableCell align="right">{'—'}</TableCell><NameCell>{detail.createdByName||'—'}</NameCell><TableActionsCell languageCode={languageCode}/>
+     <TableCell><SettlementDescription label={accountingCodeDescription(detail.accountingCode,languageCode)||l[detail.kind]} detail={detail} currency={row.currencyCode}/></TableCell><TableCell>{detail.accountingCode?.code||'—'}{warning(detail.accountingCode,'OUT')}</TableCell><TableCell align="right" sx={{width:64,minWidth:64}}><CurrencyText>{row.currencyCode}</CurrencyText></TableCell><TableCell align="right">{'—'}</TableCell><TableCell align="right">{'—'}</TableCell><NameCell>{detail.createdByName||'—'}</NameCell><TableActionsCell languageCode={languageCode}/>
     </RecordRow>)}
    </React.Fragment>;})}
   </RecordInteractionScope>
  </Table></TableContainer>;
+}
+
+function SettlementDescription({label,detail,currency}){
+ return <Stack direction="row" spacing={1} alignItems="baseline" justifyContent="space-between" sx={{whiteSpace:'nowrap'}}>
+  <span>{label}</span>
+  <Typography component="span" variant="inherit" sx={{fontVariantNumeric:'tabular-nums'}}>{formatLedgerAmount(detail.amount,currency)}</Typography>
+ </Stack>;
 }
