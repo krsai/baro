@@ -1,4 +1,5 @@
 import {serviceName,TRANSACTION_TEXT} from './OutsourcingServiceDialog';
+import {invoiceDecimal} from '../utils/invoiceEditComparison.mjs';
 import {invoiceUi} from '../constants/invoiceUi';
 import {invoiceDocumentText} from '../constants/invoiceDocument';
 import {generalInvoiceText} from '../constants/generalInvoice';
@@ -69,7 +70,7 @@ export function approvalChangeRows({detail,languageCode}){
    const next=after.orders?.find(row=>row.sourceOrderId===order.sourceOrderId);
    const adjustment=({ko:'금액 조정',vi:'Điều chỉnh',en:'Adjustment'})[languageCode]||'Adjustment';
    for(const [field,label] of [['billingPercentage',doc.billing],['adjustmentAmount',adjustment],['vatRate',x.tax],['basisAmount',doc.total],['billedAmount',ui.summary]]){
-    add(order.sourceOrderId+field,order.sourceOrderNumber+' · '+label,order[field],next?.[field]);
+    add(order.sourceOrderId+field,order.sourceOrderNumber+' · '+label,order[field],next?.[field],invoiceDecimal(order[field]),invoiceDecimal(next?.[field]));
    }
   }
   add('invoice-date',t.dateTransaction,before.fields?.date,after.fields?.date);
@@ -79,7 +80,10 @@ export function approvalChangeRows({detail,languageCode}){
    const old=oldLines.find((row,i)=>(row.lineKey||row.key||String(i))===key),next=newLines.find((row,i)=>(row.lineKey||row.key||String(i))===key),start=rows.length;
    group='invoice-line-'+key;groupLabel=[next?.code||old?.code,next?.description||old?.description||next?.styleName||old?.styleName].filter(Boolean).join(' / ')||v.items+' '+(index+1);
    add(key+':code',x.code,old?.code,next?.code,old?.transactionCodeId,next?.transactionCodeId);
-   for(const [field,label] of [['description',v.description],['unit',(generalInvoiceText[languageCode]||generalInvoiceText.en).unit],['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount],['remark',v.note]])add(key+':'+field,label,old?.[field],next?.[field]);
+   for(const [field,label] of [['description',v.description],['unit',(generalInvoiceText[languageCode]||generalInvoiceText.en).unit],['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount],['remark',v.note]]){
+    const compare=['quantity','unitPrice','vatRate','amount'].includes(field)?invoiceDecimal:value=>value;
+    add(key+':'+field,label,old?.[field],next?.[field],compare(old?.[field]),compare(next?.[field]));
+   }
    add(key+':currency',x.currency,old?.currencyCode||before.currencyCode,next?.currencyCode||after.currencyCode);
    for(let i=start;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
   });

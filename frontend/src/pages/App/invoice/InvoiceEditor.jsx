@@ -6,6 +6,7 @@ import ChangeApprovalDialog from '../../../components/ChangeApprovalDialog';
 import {changeApprovalText} from '../../../constants/changeApprovals';
 import {invoiceBillingCompletionText} from '../../../constants/invoiceBillingCompletion';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
+import {invoiceEditKey} from '../../../utils/invoiceEditComparison.mjs';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
 import {paymentAccountError} from '../../../utils/invoicePaymentAccount.mjs';
 import {invoiceAccountingText} from '../../../constants/invoiceAccounting';
@@ -149,7 +150,11 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   const completionText=invoiceBillingCompletionText[languageCode]||invoiceBillingCompletionText.en;
   const finalText=orderFinalSettlementText[languageCode]||orderFinalSettlementText.en;
   const [allPercentage, setAllPercentage] = useState('');
-  const [dirty, setDirty] = useState(false);
+  const [touched, setDirty] = useState(false);
+  const [originalKey, setOriginalKey] = useState(null);
+  const dirty = touched && (!editInvoice || originalKey !== invoiceEditKey({
+    fields, lines, basis, currency, percentages, settlements, billingComplete
+  }));
   useUnsavedChanges(open && (dirty || saving || uncertain || personalDraftBusy || Boolean(savedDraft)));
 
   useEffect(() => {
@@ -191,7 +196,9 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
         setSource(data); setLines(data.lines);
         if (restored) {
           setLines(restoredLines);
-          setBillingComplete(Object.fromEntries(restored.content.orders.map(row=>[row.orderId,row.billingComplete===true])));
+          const completion = Object.fromEntries(restored.content.orders.map(row=>[row.orderId,row.billingComplete===true]));
+          setBillingComplete(completion);
+          if (editInvoice) setOriginalKey(invoiceEditKey({...restored.content, lines: restoredLines, billingComplete: completion}));
           setBasis(restored.content.basis); setCurrency(restored.content.currency);
           setFields(restored.content.fields); setPercentages(restored.content.percentages); setSettlements(restored.content.settlements || {});
           return;
@@ -236,7 +243,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     const billingOrders=source?.orders.map(order=>({...order,...(fields?.billingMode==='FINAL_SHIPMENT'?{shippingRevision:order.shipping?.revision}:{}),billingComplete:billingComplete[order.orderId]===true}));
    const invoiceApproval=useRef(null);
   const issue = async (options={}) => {
-    if (personalDraftBusy || !source || saving || calculation?.issues.length || !fields?.date) return;
+    if ((editInvoice && !dirty) || personalDraftBusy || !source || saving || calculation?.issues.length || !fields?.date) return;
     if(!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};
     if(editInvoice){

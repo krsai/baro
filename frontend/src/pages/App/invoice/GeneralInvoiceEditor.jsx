@@ -7,6 +7,7 @@ import {changeApprovalText} from '../../../constants/changeApprovals';
 import {cashScheduleText} from '../../../constants/cashSchedule';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import SaveButton from '../../../components/SaveButton';
+import {invoiceEditKey} from '../../../utils/invoiceEditComparison.mjs';
 import {invoiceEditText} from '../../../constants/invoiceEdit';
 import GeneralInvoiceDocument from '../../../components/GeneralInvoiceDocument';
 import GeneralInvoiceBody from '../../../components/GeneralInvoiceBody';
@@ -51,7 +52,9 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  const [entryDate,setEntryDate]=useState(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}));
  const [source,setSource]=useState(null),[fields,setFields]=useState(null),[currency,setCurrency]=useState('VND'),[lines,setLines]=useState([newGeneralInvoiceLine()]);
  const [selectingMaterial,setSelectingMaterial]=useState(false),[codeRevision,setCodeRevision]=useState(0);
- const [loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
+ const [loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[touched,setDirty]=useState(false),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false);
+ const [originalKey,setOriginalKey]=useState(null);
+ const dirty=touched&&(!editInvoice||originalKey!==invoiceEditKey({fields,lines,currency}));
  const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
  const gridRef=useRef(null),materialRef=useRef(null),selectionBusy=useRef(false);
  const shippingSource=useRef(null),draft=useRef(null),clientKey=useRef(crypto.randomUUID()),revisionRequest=useRef(null),submission=useRef(null),busy=useRef(false),scope=useRef(orgId),mounted=useRef(true);
@@ -78,8 +81,10 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
    const content=stored?.content,snapshot=revisionInvoice?.snapshot;
    const chosenCurrency=content?.currency||snapshot?.currencyTotals?.[0]?.currencyCode||revisionInvoice?.currencyCode||charge?.currencyCode||'VND';
    const seedCharge=charge&&!stored&&!revisionInvoice?charge:null;
-   setCurrency(chosenCurrency);setLines(seedCharge?(charge.items||[{description:charge.description,quantityUnit:charge.quantityUnit,quantity:charge.quantity,unitPrice:charge.unitPrice}]).map(item=>({...newGeneralInvoiceLine(item.currencyCode||chosenCurrency),transactionCodeId:item.transactionCodeId||null,code:item.code,codeDescription:item.codeDescription,description:item.description,unit:item.quantityUnit||'',quantity:item.quantity,unitPrice:item.unitPrice,vatRate:item.vatRate??'0',remark:[charge.jobNumber,charge.settlementNumber].filter(Boolean).join(' / ')})):content?.lines?.map(row=>({...row,currencyCode:row.currencyCode||chosenCurrency}))|| (snapshot?generalInvoiceLines(snapshot):[newGeneralInvoiceLine(data.defaultCurrencyCode||'VND')]));
-   setFields(content?.fields||(snapshot?{...snapshot.fields,expectedCollectionDate:revisionInvoice.expectedCollectionDate??snapshot.fields?.expectedCollectionDate??'',number:(inlineRevision||editInvoice)?revisionInvoice.invoiceNumber:revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1)}:{number:'',date:seedCharge?.chargeDate||entryDate,seller:data.seller,buyer:data.buyer,shipTo:'',shipmentDate:'',dueDate:'',expectedCollectionDate:'',incoterm:'',paymentTerms:'',bank:'',bankAccountId:null,notes:charge?.remark||charge?.jobNumber||''}));
+   const initialLines=seedCharge?(charge.items||[{description:charge.description,quantityUnit:charge.quantityUnit,quantity:charge.quantity,unitPrice:charge.unitPrice}]).map(item=>({...newGeneralInvoiceLine(item.currencyCode||chosenCurrency),transactionCodeId:item.transactionCodeId||null,code:item.code,codeDescription:item.codeDescription,description:item.description,unit:item.quantityUnit||'',quantity:item.quantity,unitPrice:item.unitPrice,vatRate:item.vatRate??'0',remark:[charge.jobNumber,charge.settlementNumber].filter(Boolean).join(' / ')})):content?.lines?.map(row=>({...row,currencyCode:row.currencyCode||chosenCurrency}))|| (snapshot?generalInvoiceLines(snapshot):[newGeneralInvoiceLine(data.defaultCurrencyCode||'VND')]);
+   const initialFields=content?.fields||(snapshot?{...snapshot.fields,expectedCollectionDate:revisionInvoice.expectedCollectionDate??snapshot.fields?.expectedCollectionDate??'',number:(inlineRevision||editInvoice)?revisionInvoice.invoiceNumber:revisionInvoice.invoiceNumber+'-R'+(Number(revisionInvoice.revisionNumber||1)+1)}:{number:'',date:seedCharge?.chargeDate||entryDate,seller:data.seller,buyer:data.buyer,shipTo:'',shipmentDate:'',dueDate:'',expectedCollectionDate:'',incoterm:'',paymentTerms:'',bank:'',bankAccountId:null,notes:charge?.remark||charge?.jobNumber||''});
+   setCurrency(chosenCurrency);setLines(initialLines);setFields(initialFields);
+   if(editInvoice)setOriginalKey(invoiceEditKey({fields:initialFields,lines:initialLines,currency:chosenCurrency}));
    if(stored){draft.current=stored;clientKey.current=stored.clientKey;}
   };
   load().catch((noticeFailure)=>{if(alive)(setNoticeLoadErrorCause(noticeFailure), setLoadError(true));}).finally(()=>{if(alive)setLoading(false);});
@@ -117,7 +122,7 @@ export default function GeneralInvoiceEditor({orgId,buyerOrgId,shippingChargeId,
  };
  const invoiceApproval=useRef(null);
  const issue=async(options={})=>{
-  if(personalDraftBusy||busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!calculation.valid)return;
+  if((editInvoice&&!dirty)||personalDraftBusy||busy.current||loading||loadError||!source||selectingMaterial||!fields?.date||!calculation.valid)return;
   if(!editInvoice&&!uncertain&&!await dialogs.confirm(storage.confirmIssue))return;
   if(!submission.current&&!fields?.expectedCollectionDate){setError((cashScheduleText[languageCode]||cashScheduleText.en).invalid);return;}
     const issueFields={...fields};

@@ -51,6 +51,11 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/${path.basename(file)}?lang=${lang}`);
   const save=page.getByRole('button',{name:invoiceEditText[lang].save,exact:true});await save.waitFor();assert.equal(await save.isDisabled(),true);
+  const price=kind==='ORDER'?page.locator('[data-invoice-vat-treatment] + td input').first():page.getByLabel(generalInvoiceText[lang].price,{exact:true}).first();
+  const initial=kind==='ORDER'?'2':'20';
+  await price.fill('3.8');assert.equal(await save.isEnabled(),true);
+  await price.fill(initial+'.00');assert.equal(await save.isDisabled(),true);
+  await price.fill('3');await price.fill(initial);assert.equal(await save.isDisabled(),true);
   const remark=page.locator('.invoice-remark textarea').first();await remark.fill('Corrected').catch(async failure=>{console.error(JSON.stringify({kind,lang,errors,body:await page.locator('body').innerText()}));throw failure;});
   const header=page.getByTestId('document-entry-header').first(),number=header.locator('[data-entry-field="number"] input');
   assert.equal(await number.inputValue(),'INV-001');assert.equal(await number.getAttribute('readonly'),'');

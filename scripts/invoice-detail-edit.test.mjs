@@ -1,4 +1,5 @@
 import {buildIssuedInvoicePrintHtml} from '../frontend/src/utils/issuedInvoicePrint.mjs';
+import {invoiceEditKey} from '../frontend/src/utils/invoiceEditComparison.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -11,6 +12,19 @@ const {saveInvoiceDraft}=require('../backend/dist/services/invoiceDraftStore');
 const {issueInvoiceDraft,recordInvoicePayment}=require('../backend/dist/services/invoiceIssueStore');
 const {invoiceReceivedTotals,updateIssuedInvoice,invoiceEditRevision,invoiceEditLock}=require('../backend/dist/services/invoiceEdit');
 const {requestChangeApproval}=require('../backend/dist/services/changeApprovals');
+
+test('reissue compares current numeric values exactly and retains independent edits',()=>{
+ const key=(price,notes='',adjustment='0',percentage='50')=>invoiceEditKey({
+  fields:{notes},lines:[{key:'a',quantity:'4560',unitPriceOverride:price}],
+  settlements:{order:{adjustment}},percentages:{order:percentage}
+ });
+ assert.equal(key('3.8'),key('03.8000','','-0.00','50.0'));
+ assert.notEqual(key('3.8'),key('3.8001'));
+ assert.notEqual(key('3.8'),key('3.80','Updated'));
+ assert.notEqual(key('3.8'),key('3.80','','-1'));
+ assert.notEqual(key('3.8'),key('3.80','','0','51'));
+ assert.notEqual(key('0'),key(''));
+});
 
 test('detail save preserves identity, calculates totals, audits edits, rejects stale/cross-company writes and payment-linked edits',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
