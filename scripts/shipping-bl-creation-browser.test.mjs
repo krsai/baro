@@ -9,6 +9,8 @@ import {shippingDocumentReviewText} from '../frontend/src/constants/shippingDocu
 import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
 const html='frontend/shipping-bl-creation-test.html',port=43568;
+async function dragFiles(page,files){return page.evaluateHandle(files=>{const transfer=new DataTransfer();for(const file of files)transfer.items.add(new File([file.size?new Uint8Array(file.size):file.text||'BL FILE'],file.name,{type:file.type||'text/plain'}));return transfer;},files);}
+async function dropFiles(zone,transfer){assert.equal(await zone.evaluate((node,transfer)=>{const event=new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true});node.dispatchEvent(event);return event.defaultPrevented;},transfer),true);}
 assert.ok(!existsSync(html));
 writeFileSync(html,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/pages/App/FreightJobs';import'/src/styles/form.css';
@@ -67,6 +69,9 @@ try{
   assert.ok((await page.locator('.app-page-header').innerText()).includes(t.title));
   const masterButton=()=>page.locator('[data-bl-tab=MASTER]').getByRole('button').first(),houseButton=()=>page.locator('[data-bl-tab=HOUSE]').getByRole('button').first();
   await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();
+  const uploadText=shippingDocumentEntryText[lang],zone=page.locator('[data-bill-upload-zone]');
+  const multiple=await dragFiles(page,[{name:'one.txt'},{name:'two.txt'}]);await zone.dispatchEvent('dragenter',{dataTransfer:multiple});assert.equal(await zone.getAttribute('data-dragging'),'true');await dropFiles(zone,multiple);await page.getByText(uploadText.singleFile,{exact:true}).waitFor();assert.equal(importWrites.length,0);assert.equal(await zone.getAttribute('data-dragging'),null);await multiple.dispose();
+  const oversized=await dragFiles(page,[{name:'oversized.txt',size:6*1024*1024+1}]);await dropFiles(zone,oversized);await page.getByText(uploadText.fileTooLarge,{exact:true}).waitFor();assert.equal(importWrites.length,0);await oversized.dispose();
   await page.getByRole('button',{name:shippingDocumentEntryText[lang].manual,exact:true}).click();
   let editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();
   assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),original.shipper);
@@ -81,6 +86,7 @@ try{
    await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();
    const masterChooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:labels.ai,exact:true}).click();
    let ai=page.getByRole('dialog');assert.equal(await ai.getByText(labels.aiHint,{exact:true}).count(),0);await (await masterChooser).setFiles({name:'original-master.txt',mimeType:'text/plain',buffer:Buffer.from('MBL ORIGINAL')});
+   await ai.getByRole('button',{name:labels.retry,exact:true}).waitFor();const blockedDrop=await dragFiles(page,[{name:'blocked.txt'}]);await dropFiles(ai.locator('[data-bill-upload-zone]'),blockedDrop);assert.equal(importWrites.length,1);await blockedDrop.dispose();
    await ai.getByRole('button',{name:labels.retry,exact:true}).click();
    await ai.waitFor({state:'hidden'});
    assert.deepEqual(importWrites[0],importWrites[1]);assert.equal(importWrites[0].autoRegister,true);assert.equal(importWrites[0].kind,'MASTER');assert.equal(importWrites[0].masterId,null);
@@ -95,7 +101,7 @@ try{
    await masterStatus.getByRole('button',{name:'MBL \u00b7 '+labels.remove,exact:true}).click();let removal=page.getByRole('dialog',{name:labels.files,exact:true});await removal.waitFor();
    await removal.getByRole('button',{name:labels.remove+' \u00b7 original-master.txt',exact:true}).click();await removal.getByRole('button',{name:labels.retry,exact:true}).click();await removal.getByText(labels.noFiles,{exact:true}).waitFor();await removal.getByRole('button',{name:labels.close,exact:true}).click();
    assert.deepEqual(removalWrites[0],removalWrites[1]);assert.equal(job.bills.length,countBeforeRemoval);assert.ok(job.removedImportIds.includes(analysis.id));
-   await page.locator('[data-bl-tab=HOUSE]').getByRole('button').last().click();const houseChooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:labels.ai,exact:true}).click();ai=page.getByRole('dialog');await (await houseChooser).setFiles({name:'incomplete-house.txt',mimeType:'text/plain',buffer:Buffer.from('PARTIAL HBL')});await ai.waitFor({state:'hidden'});
+   await page.locator('[data-bl-tab=HOUSE]').getByRole('button').last().click();ai=page.getByRole('dialog');const houseDrop=await dragFiles(page,[{name:'incomplete-house.txt',text:'PARTIAL HBL'}]);await dropFiles(ai.locator('[data-bill-upload-zone]'),houseDrop);await ai.waitFor({state:'hidden'});await houseDrop.dispose();
    const partial=analyses.find(row=>row.kind==='HOUSE');assert.equal(partial.autoRegister,true);partial.status='READY';partial.registrationError='BL_REGISTRATION_FAILED';partial.result={number:'',issuer:'File issuer',data:{cargo:'Partial file cargo'}};
    const houseChecklist=page.locator('[data-shipping-document-kind=HOUSE]');await houseChecklist.getByRole('img',{name:new RegExp(labels.registerFailed)}).waitFor();await houseChecklist.getByRole('button',{name:'HBL \u00b7 '+labels.open,exact:true}).click();ai=page.getByRole('dialog');
    await ai.getByRole('button',{name:labels.manual,exact:true}).waitFor();await ai.getByRole('button',{name:labels.manual,exact:true}).click();editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();

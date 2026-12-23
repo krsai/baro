@@ -7,6 +7,7 @@ import AppNotice from './AppNotice';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
+import BillUploadButton from './BillUploadButton';
 
 export default function ShippingBillCreationDialog(props){
  const {jobId,orgId,kind,masterId,languageCode,disabled,onManual,onClose,onChanged,onRegistered,onStateChange,initialMode}=props;
@@ -38,7 +39,7 @@ function BillUploadChooser({jobId,orgId,kind,masterId,languageCode,disabled,onMa
  const blocked=disabled||busy||uncertain;
  return <AppDialog open fullWidth maxWidth="sm" onClose={()=>{if(!busy&&!uncertain)onClose();}}><DialogTitle>{kind==='MASTER'?'MBL':'HBL'} · {t.choose}</DialogTitle><DialogContent><Stack spacing={2}>
   <Button variant="outlined" disabled={blocked} onClick={onManual}>{t.manual}</Button>
-  <Button component="label" variant="contained" disabled={blocked}>{t.ai}<input type="file" hidden accept="application/pdf,image/png,image/jpeg,text/plain" onChange={event=>{const file=event.target.files?.[0];event.target.value='';void upload(file);}}/></Button>
+  <BillUploadButton languageCode={languageCode} disabled={blocked} label={t.ai} onFile={upload} onError={setError}/>
   {error&&<AppNotice severity="error" action={uncertain&&<Button disabled={busy} onClick={submit}>{t.retry}</Button>}>{error}</AppNotice>}
  </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={onClose}>{t.close}</Button></DialogActions></AppDialog>;
 }

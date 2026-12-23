@@ -11,3 +11,7 @@ Object.assign(shippingDocumentEntryText.vi,{remove:'X?a',removeConfirm:'X?a t?p 
 Object.assign(shippingDocumentEntryText.ko,{uploadFailed:'??? ????? ?????.',fileTooLarge:'6MiB ?? ??? ?????.'});
 Object.assign(shippingDocumentEntryText.en,{uploadFailed:'Could not upload the file.',fileTooLarge:'Choose a file up to 6MiB.'});
 Object.assign(shippingDocumentEntryText.vi,{uploadFailed:'Kh?ng th? t?i t?p l?n.',fileTooLarge:'Ch?n t?p t?i ?a 6MiB.'});
+
+Object.assign(shippingDocumentEntryText.ko,{dropHint:'??? ??? ??? ?????.',singleFile:'? ?? ?? ??? ?? ???.'});
+Object.assign(shippingDocumentEntryText.en,{dropHint:'Drop a file here or click to choose.',singleFile:'Upload one file at a time.'});
+Object.assign(shippingDocumentEntryText.vi,{dropHint:'K?o th? t?p v?o ??y ho?c nh?n ?? ch?n.',singleFile:'T?i l?n t?ng t?p m?t.'});
