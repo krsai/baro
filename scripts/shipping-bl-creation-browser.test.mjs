@@ -79,14 +79,14 @@ try{
   if(lang==='ko'&&width===1440){
    const labels=shippingDocumentEntryText[lang];
    await page.locator('[data-bl-tab=MASTER]').getByRole('button').last().click();
-   await page.getByRole('button',{name:labels.ai,exact:true}).click();
-   let ai=page.getByRole('dialog');await ai.locator('input[type=file]').setInputFiles({name:'original-master.txt',mimeType:'text/plain',buffer:Buffer.from('MBL ORIGINAL')});
-   await ai.getByRole('button',{name:/^\uC7AC\uC2DC\uB3C4$/,exact:true}).click();
-   await ai.getByText(/original-master.txt/).waitFor();
+   const masterChooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:labels.ai,exact:true}).click();
+   let ai=page.getByRole('dialog');assert.equal(await ai.getByText(labels.aiHint,{exact:true}).count(),0);await (await masterChooser).setFiles({name:'original-master.txt',mimeType:'text/plain',buffer:Buffer.from('MBL ORIGINAL')});
+   await ai.getByRole('button',{name:labels.retry,exact:true}).click();
+   await ai.waitFor({state:'hidden'});
    assert.deepEqual(importWrites[0],importWrites[1]);assert.equal(importWrites[0].autoRegister,true);assert.equal(importWrites[0].kind,'MASTER');assert.equal(importWrites[0].masterId,null);
    const analysis=analyses[0];analysis.status='READY';analysis.registeredBillId=analysis.id;analysis.result={number:'AI-MBL',issuer:'Carrier',data:{shipper:'FILE SENDER',consignee:'FILE BUYER',origin:'BUSAN',destination:'HAIPHONG',cargo:'FILE CARGO',quantity:'40',unit:'PKG',weightKg:'100'}};
    job.bills.push({id:analysis.id,orgId:7,jobId:job.id,kind:'MASTER',...analysis.result,data:{...analysis.result.data,sourceImportId:analysis.id},version:1});
-   await ai.getByText(new RegExp(labels.registered)).waitFor();await ai.getByRole('button',{name:labels.open,exact:true}).click();
+   const importedMaster=page.locator('[data-connected-bill="'+analysis.id+'"]');await importedMaster.waitFor();await importedMaster.getByRole('button',{name:t.openDocument+' \u00b7 AI-MBL',exact:true}).click();
    editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();assert.equal(await editor.locator('[name=billNumber]').inputValue(),'AI-MBL');assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),'FILE SENDER');
    await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await form.waitFor();
    const masterStatus=page.locator('[data-shipping-document-kind=MASTER]');await masterStatus.getByRole('img',{name:new RegExp(labels.file)}).waitFor();assert.ok((await masterStatus.getByRole('img').getAttribute('aria-label')).includes(labels.complete));
@@ -95,8 +95,9 @@ try{
    await masterStatus.getByRole('button',{name:'MBL \u00b7 '+labels.remove,exact:true}).click();let removal=page.getByRole('dialog',{name:labels.files,exact:true});await removal.waitFor();
    await removal.getByRole('button',{name:labels.remove+' \u00b7 original-master.txt',exact:true}).click();await removal.getByRole('button',{name:labels.retry,exact:true}).click();await removal.getByText(labels.noFiles,{exact:true}).waitFor();await removal.getByRole('button',{name:labels.close,exact:true}).click();
    assert.deepEqual(removalWrites[0],removalWrites[1]);assert.equal(job.bills.length,countBeforeRemoval);assert.ok(job.removedImportIds.includes(analysis.id));
-   await page.locator('[data-bl-tab=HOUSE]').getByRole('button').last().click();await page.getByRole('button',{name:labels.ai,exact:true}).click();ai=page.getByRole('dialog');await ai.locator('input[type=file]').setInputFiles({name:'incomplete-house.txt',mimeType:'text/plain',buffer:Buffer.from('PARTIAL HBL')});await ai.getByText(/incomplete-house.txt/).waitFor();
+   await page.locator('[data-bl-tab=HOUSE]').getByRole('button').last().click();const houseChooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:labels.ai,exact:true}).click();ai=page.getByRole('dialog');await (await houseChooser).setFiles({name:'incomplete-house.txt',mimeType:'text/plain',buffer:Buffer.from('PARTIAL HBL')});await ai.waitFor({state:'hidden'});
    const partial=analyses.find(row=>row.kind==='HOUSE');assert.equal(partial.autoRegister,true);partial.status='READY';partial.registrationError='BL_REGISTRATION_FAILED';partial.result={number:'',issuer:'File issuer',data:{cargo:'Partial file cargo'}};
+   const houseChecklist=page.locator('[data-shipping-document-kind=HOUSE]');await houseChecklist.getByRole('img',{name:new RegExp(labels.registerFailed)}).waitFor();await houseChecklist.getByRole('button',{name:'HBL \u00b7 '+labels.open,exact:true}).click();ai=page.getByRole('dialog');
    await ai.getByRole('button',{name:labels.manual,exact:true}).waitFor();await ai.getByRole('button',{name:labels.manual,exact:true}).click();editor=page.locator('[data-bl-editor-session]:visible');await editor.locator('[data-shipping-bl-form]').waitFor();
    assert.equal(await editor.locator('textarea[name=shipper]').inputValue(),'');assert.equal(await editor.locator('textarea[name=cargo]').inputValue(),'Partial file cargo');await editor.locator('[name=billNumber]').fill('CORRECTED-HBL');
    const corrected=page.waitForResponse(response=>response.url().includes('/bills')&&response.request().method()==='POST'&&response.status()===200);await page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click();await corrected;assert.equal(billWrites.at(-1).data.sourceImportId,partial.id);assert.equal(billWrites.at(-1).number,'CORRECTED-HBL');
