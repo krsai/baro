@@ -343,6 +343,8 @@
 
 ## 별도 미확인·설계 대기
 
+- [ ] 운송 상세의 선적 서류 카드에서 Master BL 또는 House BL이 여러 건일 때 각 BL의 원본 파일을 모두 열 수 있는지 확인한다. 단일 파일은 현재 디자인과 바로 열기를 유지하고, 여러 건일 때만 보기 아이콘에서 BL 번호·파일명으로 선택하는 방식을 검토한다. 선적건별로 따로 발행되는 서류도 해당 선적건과 관련 BL을 구분해 조회할 수 있도록 설계한다.
+
 - [ ] 과거 비용 등록 회귀 `scripts/expense-request-documents.test.mjs`의 행별 증빙 fixture를 현재 문서 단위 증빙 정책과 대조한다. 확장 실행에서 `EXPENSE_LINE:1:LEGACY_EVIDENCE_READ_ONLY`로 일부 등록 검사가 차단된다. 신규 관리번호의 실제 준비 완료 증빙 저장·재시도·항목 실패 롤백 검사는 별도로 통과했으며, 이 과거 fixture를 이유로 증빙 검증을 완화하지 않는다.
 
 - [ ] `scripts/edit-revision-regression.test.mjs`의 급여 편집 harness 의존성을 현재 모듈과 대조한다. 확장 검사에서 `./employeeLeave` mock 누락으로 급여 4개 검사가 실행 전에 실패한다. 공통 저장 충돌 처리와 신규 SQL 채번 재시도 검사는 별도로 통과했다.
