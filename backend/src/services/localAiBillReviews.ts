@@ -1,3 +1,4 @@
+import {reviewChoices,reviewPatch} from './shippingReviewChoices';
 import {billPortLabels} from './billPortLabels';
 import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis';
 import {billHouseTotalChecks,houseTotalFinding} from './shippingBillReviewTotals';
@@ -48,7 +49,7 @@ async function reviewSources(db:any,orgId:number,jobId:string){
  const {job,bills}=await sources(db,orgId,jobId);
  return {job,targets:await shippingReviewTargets(db,job,bills,billReviewSnapshot)};
 }
-const basis=(row:any)=>row.snapshot.basisHash||row.sourceHash;
+const basis=(row:any)=>row.resolvedHash||row.snapshot.basisHash||row.sourceHash;
 export async function queueBillReviews(db:any,orgId:number,jobId:string,requestKey?:string){
  const {job,targets}=await reviewSources(db,orgId,jobId);
  if(job.receiptStatus!=='ACCEPTED'||job.status==='CANCELLED')return;
@@ -64,36 +65,56 @@ export async function queueBillReviews(db:any,orgId:number,jobId:string,requestK
  }
 }
 async function latestReviews(db:any,orgId:number,jobId:string){
- return db.$queryRawUnsafe(`SELECT DISTINCT ON (r."billId") r.*,a."actorId" AS "confirmedBy",a."createdAt" AS "confirmedAt",a."after"->>'name' AS "confirmedName"
+ return db.$queryRawUnsafe(`SELECT DISTINCT ON (r."billId") r.*,a."actorId" AS "confirmedBy",a."createdAt" AS "confirmedAt",a."after"->>'name' AS "confirmedName",a."after"->>'resolvedHash' AS "resolvedHash",a."after"->'choices' AS choices
   FROM "LocalAiBillReview" r LEFT JOIN "FreightAudit" a ON a."orgId"=r."orgId" AND a.entity='bill-review-clear' AND a."sourceId"=r.id AND a.version=1
   WHERE r."orgId"=$1 AND r."jobId"=$2 ORDER BY r."billId",r."runNumber" DESC`,orgId,jobId);
 }
 export async function readBillReviews(db:any,orgId:number,actorId:number,jobId:string){
  await freightForwarder(db,orgId,actorId);
- const {targets}=await reviewSources(db,orgId,jobId);
+ const {job,targets}=await reviewSources(db,orgId,jobId);
  const rows=await latestReviews(db,orgId,jobId);
- return {rows:targets.flatMap((target:any)=>{
+ const reviews=targets.flatMap((target:any)=>{
   const row=rows.find((item:any)=>item.billId===target.id);
   if(!row)return [];
   const {runNumber,...record}=row;
   const result=row.result?.findings?{...row.result,findings:row.result.findings.filter((finding:any)=>
-   !['shipper','consignee','notify'].includes(finding.field)||!equivalentBillCheck(finding))}:row.result;
+   !['shipper','consignee','notify','origin','destination'].includes(finding.field)||!equivalentBillCheck(finding))}:row.result;
   return [{...record,number:target.number,result,stale:basis(row)!==target.sourceHash}];
- })};
+ });
+ for(const row of reviews)if(!row.confirmedBy&&!row.stale&&row.result?.findings?.length){
+  row.options=await reviewChoices(db,job,row.result.findings,row.snapshot);
+  row.jobVersion=job.version;
+ }
+ return {rows:reviews};
 }
 // Each review ID identifies one immutable comparison. Retries retain the first reviewer.
-export async function confirmBillReview(db:any,orgId:number,actorId:number,jobId:string,reviewId:string){
+export async function confirmBillReview(db:any,orgId:number,actorId:number,jobId:string,reviewId:string,input:any={}){
  return db.$transaction(async(tx:any)=>{
   const employee=await freightForwarder(tx,orgId,actorId);
-  const [job]=await tx.$queryRawUnsafe(`SELECT id FROM "FreightJob" WHERE "orgId"=$1 AND id=$2 AND "receiptStatus"='ACCEPTED' AND status<>'CANCELLED' FOR UPDATE`,orgId,jobId);
+  const [job]=await tx.$queryRawUnsafe(`SELECT * FROM "FreightJob" WHERE "orgId"=$1 AND id=$2 AND "receiptStatus"='ACCEPTED' AND status<>'CANCELLED' FOR UPDATE`,orgId,jobId);
   if(!job)fail('BL_REVIEW_STALE',409);
   const current=await readBillReviews(tx,orgId,actorId,jobId);
   const row=current.rows.find((item:any)=>item.id===reviewId);
   if(!row||row.stale||row.status!=='READY'||!row.result?.findings?.length)fail('BL_REVIEW_STALE',409);
-  if(row.confirmedBy)return current;
+  if(row.confirmedBy){
+   if(input.choices&&JSON.stringify(row.choices)!==JSON.stringify(input.choices))fail('BL_REVIEW_STALE',409);
+   return current;
+  }
+  const choices=input.choices??row.options.map(()=>'keep');
+  const fields=reviewPatch(job,row,choices);
+  let resolvedHash=basis(row);
+  if(Object.keys(fields).length){
+   if(input.version!==job.version)fail('BL_REVIEW_STALE',409);
+   const {saveJobOperationDetails}=await import('./freightJobWorkflow.js');
+   await saveJobOperationDetails(tx,orgId,actorId,jobId,{version:job.version,requestId:randomUUID(),fields},tx);
+   const updated=await reviewSources(tx,orgId,jobId);
+   resolvedHash=updated.targets.find((t:any)=>t.id===row.billId)?.sourceHash;
+   if(!resolvedHash)fail('BL_REVIEW_STALE',409);
+  }
   await tx.$executeRawUnsafe(`INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","after")
    VALUES($1,$2,'bill-review-clear',$3,1,$4,$5::jsonb) ON CONFLICT ("orgId",entity,"sourceId",version) DO NOTHING`,
-   randomUUID(),orgId,row.id,actorId,JSON.stringify({name:employee.name,jobId,billId:row.billId,sourceHash:row.sourceHash}));
+   randomUUID(),orgId,row.id,actorId,JSON.stringify({name:employee.name,jobId,billId:row.billId,sourceHash:row.sourceHash,resolvedHash,choices,fields,jobVersion:job.version}));
+  if(Object.keys(fields).length)await queueBillReviews(tx,orgId,jobId);
   return readBillReviews(tx,orgId,actorId,jobId);
  });
 }

@@ -24,21 +24,21 @@ import {shippingTradeText} from '../constants/shippingTrade';
 import {freightText} from '../constants/freight';
 import {shippingDocumentRows} from '../utils/shippingDocumentRows.mjs';
 
-export default function ShippingDocumentChecklist({job,companyCountry,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
+export default function ShippingDocumentChecklist({job,workDirty,companyCountry,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en,trade=shippingTradeText[languageCode]||shippingTradeText.en,f=freightText[languageCode]||freightText.en;
  const indicatorWidth=languageCode==='ko'?40:languageCode==='vi'?84:64;
  const reviewRequest=useRef(null);
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
  const [confirmError,setConfirmError]=useState(null);
- const confirmReview=async id=>{
+ const confirmReview=async (id,input)=>{
   if(reviewLock.current)return;
   reviewLock.current=true;
   setReviewBusy(true);
   setConfirmError(null);
   try{
-   const result=await requestJSON(endpoint+'/document-reviews/'+encodeURIComponent(id)+'/confirm'+buildQueryString({orgId}),{method:'POST',body:'{}'});
-   if(live.current)setReviews(result.rows);
+   const result=await requestJSON(endpoint+'/document-reviews/'+encodeURIComponent(id)+'/confirm'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(input)});
+   if(live.current){setReviews(result.rows);if(input.choices.some(side=>side!=='keep'))onChanged?.();}
   }catch{
    if(live.current){setConfirmError(id);setReload(value=>value+1);}
   }finally{
@@ -109,7 +109,7 @@ export default function ShippingDocumentChecklist({job,companyCountry,orgId,lang
     <IconButton aria-label={t.close} onClick={()=>setReviewAnchor(null)}><CloseIcon/></IconButton>
    </DialogTitle>
    <DialogContent dividers sx={{p:{xs:1,sm:3}}}>
-    {reviewAnchor&&<ShippingDocumentReview onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={reviewTargets(reviewAnchor.kind)} languageCode={languageCode}/>}
+    {reviewAnchor&&<ShippingDocumentReview workDirty={workDirty} onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={reviewTargets(reviewAnchor.kind)} languageCode={languageCode}/>}
    </DialogContent>
   </AppDialog>
  </Stack></EntityDetailSection>;

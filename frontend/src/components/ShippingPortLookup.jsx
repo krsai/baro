@@ -29,7 +29,8 @@ export default function ShippingPortLookup({label,onChange,onClose,orgId,languag
  useUnsavedChanges(dirtyTerminal||saving||uncertain);
  const close=async()=>{if(!blocked&&(!dirtyTerminal||await dialogs.confirm(t.discard,{purpose:'discard'})))onClose();};
  const markTerminalEdited=()=>{if(selected)editedPorts.current.add(selected.code);setDirtyTerminal(true);};
- const [current]=useState(()=>selectedPort(value,portCode)),[selected,setSelected]=useState(()=>selectedPort(value,portCode));
+ const displayPort=row=>row&&kind==='SEA'?{...row,name:row.name.toUpperCase()}:row;
+ const [current]=useState(()=>displayPort(selectedPort(value,portCode))),[selected,setSelected]=useState(current);
  const [terminalName,setTerminalName]=useState(current?details?.label||'':''),drafts=useRef(new Map(current?[[current.code,details?.label||'']]:[]));
  const [query,setQuery]=useState(''),[rows,setRows]=useState([]),[error,setError]=useState(false),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
@@ -42,7 +43,7 @@ export default function ShippingPortLookup({label,onChange,onClose,orgId,languag
  };
  useEffect(()=>{if(current&&optionalTerminal)loadTerminals(current.code);},[orgId,kind]);
  useEffect(()=>{let alive=true;setLoading(true);(setNoticeErrorCause(null), setError(false));const timer=setTimeout(()=>{
-  requestJSON('/shipping-requests/ports'+buildQueryString({orgId,q:query,kind}),{skipCache:true}).then(result=>{if(alive)setRows(result.rows);}).catch((noticeFailure)=>{if(alive){setRows([]);(setNoticeErrorCause(noticeFailure), setError(true));}}).finally(()=>alive&&setLoading(false));
+  requestJSON('/shipping-requests/ports'+buildQueryString({orgId,q:query,kind}),{skipCache:true}).then(result=>{if(alive)setRows(result.rows.map(displayPort));}).catch((noticeFailure)=>{if(alive){setRows([]);(setNoticeErrorCause(noticeFailure), setError(true));}}).finally(()=>alive&&setLoading(false));
  },180);return()=>{alive=false;clearTimeout(timer);};},[orgId,query,reload,kind]);
  const choose=row=>{if(blocked)return;setSelected(row);setTerminalName(drafts.current.get(row.code)||'');setTerminalData(contacts.current.get(row.code)||(row.code===current?.code?initialData:{address:'',contactName:'',phone:''}));setSaved(false);setSaveError(false);if(optionalTerminal){setExpanded(old=>new Set([...old,row.code]));loadTerminals(row.code);}};
  const chooseTerminal=async(row,name,data)=>{if(blocked||editedPorts.current.has(row.code)&&!await dialogs.confirm(t.discard,{purpose:'discard'}))return;const next=data||{address:'',contactName:'',phone:''};editedPorts.current.delete(row.code);setDirtyTerminal(editedPorts.current.size>0);drafts.current.set(row.code,name);contacts.current.set(row.code,next);setSelected(row);setTerminalName(name);setTerminalData(next);setSaved(false);setSaveError(false);};

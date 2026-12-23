@@ -29,7 +29,7 @@ async function lockedJob(tx:any,orgId:number,id:string){const rows=await tx.$que
 const writable=(row:any)=>{if(row.receiptStatus!=='ACCEPTED'||row.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);};
 
 // Operational edits never resubmit or revalidate the customer's request form.
-export async function saveJobOperationDetails(db:any,orgId:number,actorId:number,id:string,input:any){
+export async function saveJobOperationDetails(db:any,orgId:number,actorId:number,id:string,input:any,reviewTx?:any){
  await freightForwarder(db,orgId,actorId);
  const keys=['routeLocations','routeLocationDetails','originPortCode','destinationPortCode','workScope','routeStops','confirmedHandover','stagePartnerIds','stagePartners','customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks'];
  if(!input||Object.keys(input).some(key=>!['version','requestId','fields'].includes(key))||!Number.isSafeInteger(input.version)||typeof input.requestId!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.requestId)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)||!Object.keys(input.fields).length||Object.keys(input.fields).some(key=>!keys.includes(key)))fail('FREIGHT_INVALID_INPUT');
@@ -66,7 +66,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   }else {fields[key]=text(typeof value==='string'&&['quantity','weightKg','cbm','chargeableWeightKg'].includes(key)?normalizeEditableDecimal(value):value,workFieldLimits[key]??(key==='vessel'?160:100));if(['shipper','consignee','origin','destination'].includes(key)&&!fields[key])fail('FREIGHT_REQUIRED');if(['quantity','weightKg','cbm','chargeableWeightKg'].includes(key)&&fields[key]&&!new RegExp('^\\d{1,16}(?:\\.\\d{1,'+(key==='cbm'?6:4)+'})?$').test(fields[key]))fail('FREIGHT_INVALID_INPUT');}
  }
  const requestHash=hash({version:input.version,fields});
- return retryEditTransaction(db,async(tx:any)=>{
+ const apply=async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);const row=await lockedJob(tx,orgId,id);writable(row);if(fields.trucks&&row.mode!=='ROAD')fail('FREIGHT_INVALID_INPUT');
   if(fields.cbmFormula){const parsed=parseVolumeInput(fields.cbmFormula),cbm=fields.cbm??shippingWorkData(row.data).cbm;if(!fields.cbmFormula.startsWith('=')||!parsed||typeof cbm!=='string'||!/^\d+(?:\.\d+)?$/.test(cbm)||!new Prisma.Decimal(cbm).equals(parsed.cbm))fail('FREIGHT_INVALID_INPUT');}
   if(fields.packages?.some((r:any)=>['lengthM','widthM','heightM'].some(k=>!r[k]))&&row.service!=='EXPRESS')fail('FREIGHT_INVALID_INPUT');
@@ -111,14 +111,16 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   if(assignments)base.ownStagePartners=Object.fromEntries(Object.entries(assignments).filter(([,ids])=>ids.includes(orgId)).map(([stage])=>[stage,true]));
   const data={...row.data,...base,...(customer?{customer,generalCustomer:false,...(!row.data.billTo||row.data.billTo===row.data.customer?.name?{billTo:customer.name}:{})}:{}),...(Object.keys(working).length?{workDetails:{...row.data.workDetails,...working}}:{}),operationEdit:{id:input.requestId,hash:requestHash}};
   if(fields.workScope){data.routeScopeChangedAt=new Date().toISOString();data.workDetails={...data.workDetails,routeStops:fields.workScope.stops??[]};}
-  const prepared=prepareSharedJob(row,data);
+  // Review decisions only affect operations. Preserve the customer request and every BL.
+  const prepared=reviewTx?{data,requestSnapshot:row.requestSnapshot}:prepareSharedJob(row,data);
   const updated=(await tx.$queryRawUnsafe('UPDATE "FreightJob" SET data=$1::jsonb,"requestSnapshot"=$6::jsonb,"customerId"=$5,version=version+1,"updatedByEmployeeId"=$2,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$3 AND "orgId"=$4 RETURNING *',JSON.stringify(prepared.data),actorId,id,orgId,fields.customerId??row.customerId,JSON.stringify(prepared.requestSnapshot)))[0];
   updated.stagePartnerIds=assignments||priorIds;updated.stagePartners=Object.fromEntries(Object.entries(updated.stagePartnerIds).filter(([,ids]:any)=>ids.length).map(([stage,ids]:any)=>[stage,ids[0]]));
-  await syncBillsFromJob(tx,actorId,row,updated);
+  if(!reviewTx)await syncBillsFromJob(tx,actorId,row,updated);
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify({...row,stagePartners:priorPartners,stagePartnerIds:priorIds}),JSON.stringify(updated));
-  await queueBillReviews(tx,orgId,id);
+  if(!reviewTx)await queueBillReviews(tx,orgId,id);
   return updated;
- });
+ };
+ return reviewTx?apply(reviewTx):retryEditTransaction(db,apply);
 }
 
 export async function saveJobProgress(db:any,orgId:number,actorId:number,id:string,input:any){

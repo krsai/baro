@@ -151,7 +151,7 @@ export function registerJobRoutes(app:any,db:any,access:any){
   const [row]=await db.$queryRawUnsafe(`SELECT base64,mime FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"='IMPORT' AND r."sourceId"=$1)`,req.params.importId,orgId,req.params.id);
   if(!row)fail('FREIGHT_NOT_FOUND',404);return row;
  });
- route('post','/:id/document-reviews/:reviewId/confirm',({orgId,actorId}:any,req:any)=>confirmBillReview(db,orgId,actorId,req.params.id,req.params.reviewId));
+ route('post','/:id/document-reviews/:reviewId/confirm',({orgId,actorId}:any,req:any)=>confirmBillReview(db,orgId,actorId,req.params.id,req.params.reviewId,req.body));
  route('get','/:id/document-reviews',({orgId,actorId}:any,req:any)=>readBillReviews(db,orgId,actorId,req.params.id));
  route('post','/:id/document-reviews',({orgId,actorId}:any,req:any)=>requestBillReviews(db,orgId,actorId,req.params.id,req.body?.clientKey));
  route('get','/:id/bl-imports',({orgId,actorId}:any,req:any)=>readBillAnalyses(db,orgId,actorId,req.params.id));

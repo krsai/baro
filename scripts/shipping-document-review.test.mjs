@@ -79,6 +79,50 @@ test('manual file check can recover a failed reading without registering or modi
  }finally{await f.close();}
 });
 
+test('review applies only selected transport values once and keeps every BL and request intact',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'CIF',shipper:'SENDER',consignee:'BUYER',cargo:'Jackets'}});
+  await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',data:{shipper:'BL SENDER',consignee:'BL BUYER'}});
+  const before=await jobDetail(db,org,actor,job.id),claim=await claimBillReview(db,org);
+  await completeBillReview(db,claim.id.slice(7),{leaseToken:claim.leaseToken,result:{findings:[]}});
+  const row=(await readBillReviews(db,org,actor,job.id)).rows[0];
+  assert.equal(row.options[0].actual,'BL SENDER');
+  const save=body=>confirmBillReview(db,org,actor,job.id,row.id,body);
+  const input={version:before.version,choices:['actual','keep']};
+  await assert.rejects(save({...input,version:0}),/STALE/);
+  await assert.rejects(save({...input,choices:['tampered','keep']}),/STALE/);
+  const saved=(await save(input)).rows[0];
+  assert.equal(saved.confirmedBy,actor);assert.equal(saved.stale,false);assert.deepEqual(saved.choices,input.choices);
+  await save(input);
+  await assert.rejects(save({...input,choices:['keep','keep']}),/STALE/);
+  const after=await jobDetail(db,org,actor,job.id);
+  assert.equal(after.version,before.version+1);
+  assert.equal(after.data.workDetails.shipper,'BL SENDER');
+  assert.equal(after.data.workDetails.consignee??after.data.consignee,'BUYER');
+  assert.deepEqual(after.bills,before.bills);assert.deepEqual(after.requestSnapshot,before.requestSnapshot);
+ }finally{await f.close();}
+});
+test('port choices require one matching port and preserve attached terminal details',async()=>{
+ const {reviewChoices,reviewPatch}=require('../backend/dist/services/shippingReviewChoices');
+ const job={mode:'SEA',billPorts:{destination:'BUSAN, KOREA'},data:{routeLocations:{DESTINATION_TERMINAL:'Busan (KRPUS)'},destinationPortCode:'KRPUS'}};
+ const db={$queryRawUnsafe:async()=>[{code:'VNHPH',name:'Haiphong',asciiName:'Haiphong'}]};
+ const findings=[{field:'destination',source:'TRANSPORT',actual:'HAIPHONG,VIETNAM'},{field:'houseBill',source:'DOCUMENT',actual:''}];
+ const options=await reviewChoices(db,job,findings,{});
+ const patch=reviewPatch(job,{options,result:{findings}},['actual','keep']);
+ assert.equal(patch.destinationPortCode,'VNHPH');assert.equal(patch.routeLocations.DESTINATION_TERMINAL,'HAIPHONG (VNHPH)');
+ assert.throws(()=>reviewPatch(job,{options,result:{findings}},['keep','actual']),/STALE/);
+ job.data.routeLocationDetails={DESTINATION_TERMINAL:{label:'Existing berth'}};
+ assert.equal((await reviewChoices(db,job,findings,{}))[0].actual,undefined);
+});
+test('port spacing and case are immaterial but other countries and port codes remain distinct',()=>{
+ for(const field of ['origin','destination']){
+  assert.ok(equivalentBillCheck({field,expected:'Haiphong, Vietnam',actual:'HAIPHONG,VIETNAM'}));
+  assert.ok(!equivalentBillCheck({field,expected:'HAIPHONG, VIETNAM',actual:'HAIPHONG, KOREA'}));
+  assert.ok(!equivalentBillCheck({field,expected:'HAIPHONG (VNHPH)',actual:'HAIPHONG (VNHAN)'}));
+ }
+});
+
 test('party formatting preserves changed phone digits and address numbers',()=>{
  for(const field of ['shipper','consignee','notify']){
   const expected='ABC CO.,LTD\nLane 553, Hanoi\n+84 (24) 3868-7127';

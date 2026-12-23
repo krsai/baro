@@ -1,5 +1,5 @@
 import React from 'react';
-import {Box,Button,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
+import {Box,Button,ToggleButton,ToggleButtonGroup,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
 import {shippingDocumentReviewText} from '../constants/shippingDocumentReview';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
@@ -14,7 +14,7 @@ function comparisonCells(finding,t){
   let offset=0;
   return <TableCell key={side}>
    <Typography variant="caption" display={{xs:'block',sm:'none'}}>{side?(finding.source==='REREAD'?t.firstRead:t.actual):t.reference}</Typography>
-   {side===1&&finding.source==='REREAD'&&<Typography variant="caption" color="text.secondary" display="block">{t.firstRead}</Typography>}
+   {side===1&&finding.source==='REREAD'&&<Typography variant="caption" color="text.secondary" display={{xs:'none',sm:'block'}}>{t.firstRead}</Typography>}
    {!value?'—':parts?.map((part,index)=>{
     const text=chars.slice(offset,offset+part.count).join('');
     offset+=part.count;
@@ -28,11 +28,22 @@ function comparisonCells(finding,t){
  });
 }
 
-export default function ShippingDocumentReview({rows,bills,languageCode,onConfirm,disabled,confirmError}){
+export default function ShippingDocumentReview({rows,bills,languageCode,onConfirm,disabled,confirmError,workDirty}){
+ const [drafts,setDrafts]=React.useState({});
  const t={...(shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en),houseBill:'HBL'},documentLabel=(shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en).document;
  if(!bills.length)return null;
  return <Stack spacing={.5} data-document-reviews>{bills.map(bill=>{
   const row=rows.find(item=>item.billId===bill.id),findings=row?.status==='READY'||row?.stale?row?.result?.findings||[]:[];
+  const choices=findings.map((_,i)=>row.choices?.[i]||drafts[row.id]?.[i]||'keep');
+  const actualLabel=['HOUSE','MASTER'].includes(row?.kind)&&!row?.snapshot?.targetType?t.useBill:t.useActual;
+  const changed=choices.some(side=>side!=='keep'),selected=new Map();
+  const conflict=choices.some((side,i)=>{
+   if(side==='keep')return false;
+   const key=findings[i].field,value=findings[i][side];
+   if(selected.has(key)&&selected.get(key)!==value)return true;
+   selected.set(key,value);return false;
+  });
+  const choose=(i,side)=>{if(side)setDrafts(old=>({...old,[row.id]:{...old[row.id],[i]:side}}));};
   const status=!row?t.none:row.stale?t.stale:row.confirmedBy?t.confirmed:row.status==='READY'?(row.result?.checkedCount===0?t.insufficient:findings.length?t.issues+' '+findings.length:t.READY+' · '+t.clear):t[row.status];
   return <Box key={bill.id} data-bill-review={bill.id}>
    <Typography variant="subtitle1" fontWeight={700}>{bill.number} · {status}</Typography>
@@ -40,6 +51,7 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
    {row?.confirmedBy&&<Typography variant="body2" color={row.stale?'text.secondary':'success.main'}>
     {t.confirmed} · {row.confirmedName||row.confirmedBy} · {new Date(row.confirmedAt).toLocaleString(languageCode,{timeZone:'Asia/Ho_Chi_Minh'})}
    </Typography>}
+   {!!findings.length&&!row.confirmedBy&&!row.stale&&<Typography variant="body2" color="text.secondary">{t.hintApply}</Typography>}
    {findings.length>0&&<TableContainer sx={{mt:1}}>
     <Table size="small" aria-label={bill.number+' · '+t.issues} sx={{
      tableLayout:'fixed',
@@ -60,7 +72,21 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
        {comparisonCells(finding,t)}
       </TableRow>
       <TableRow><TableCell colSpan={3}>
-       <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>
+       <Stack direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}} justifyContent="space-between">
+        <Box>
+         <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>
+         {finding.source!=='TRANSPORT'&&row.options?.[index]?.current&&<Typography variant="caption">{t.transport} · {row.options[index].current}</Typography>}
+        </Box>
+        {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:choices[index]==='actual'?actualLabel:t.useReference}</Typography>
+         :!row.stale&&(row.options?.[index]?.expected||row.options?.[index]?.actual?
+          <ToggleButtonGroup size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
+            aria-label={t[finding.field]||finding.field} onChange={(_,side)=>choose(index,side)}
+            sx={{flexShrink:0,'& button':{px:1.5,textTransform:'none'},'& button.Mui-selected':{color:'primary.contrastText',bgcolor:'primary.main','&:hover':{bgcolor:'primary.dark'}}}}>
+           <ToggleButton value="keep">{t.keep}</ToggleButton>
+           {row.options[index].expected&&<ToggleButton value="expected">{t.useReference}</ToggleButton>}
+           {row.options[index].actual&&<ToggleButton value="actual">{finding.source==='REREAD'?t.firstRead:actualLabel}</ToggleButton>}
+          </ToggleButtonGroup>:<Typography variant="caption" color="text.secondary">{t.noChoice}</Typography>)}
+       </Stack>
       </TableCell></TableRow>
      </React.Fragment>)}</TableBody>
     </Table>
@@ -68,7 +94,8 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
    {confirmError===row?.id&&<Typography role="alert" color="error">{t.confirmFailed}</Typography>}
    {!!findings.length&&!row.stale&&!row.confirmedBy&&row.status==='READY'&&
     <Box sx={{display:'flex',justifyContent:'flex-end',my:2}}>
-     <Button variant="contained" disabled={disabled} onClick={()=>onConfirm(row.id)}>{t.confirm}</Button>
+     {(workDirty||conflict)&&<Typography role="alert" color="warning.main" sx={{mr:2}}>{workDirty?t.dirtyWork:t.conflictChoice}</Typography>}
+     <Button variant="contained" disabled={disabled||workDirty||conflict} onClick={()=>onConfirm(row.id,{version:row.jobVersion,choices})}>{changed?t.apply:t.confirm}</Button>
     </Box>}
   </Box>;
  })}</Stack>;

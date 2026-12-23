@@ -10,7 +10,7 @@ export async function listSystemShippingPorts(db:any,email:string,input:any){
  if(q.length>160||!Number.isSafeInteger(page)||page<0||page>100000||!['ALL','ACTIVE','INACTIVE','DELETED'].includes(state))fail('SHIPPING_INVALID');
  const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%',where=`(p.code ILIKE $1 OR p.name ILIKE $1 OR p."asciiName" ILIKE $1 OR p.country ILIKE $1) AND ($2='ALL' AND p."deletedAt" IS NULL OR $2='ACTIVE' AND p."isActive" AND p."deletedAt" IS NULL OR $2='INACTIVE' AND NOT p."isActive" AND p."deletedAt" IS NULL OR $2='DELETED' AND p."deletedAt" IS NOT NULL)`;
  const [rows,counts]=await Promise.all([
-  db.$queryRawUnsafe(`SELECT p.code,p.name,p."asciiName",p.country,p.iata,p."sourceVersion",p."isActive",p.version,p."deletedAt",${usage} AS "inUse" FROM "ShippingPort" p WHERE ${where} ORDER BY p.country,p.name,p.code LIMIT 50 OFFSET $3`,pattern,state,page*50),
+  db.$queryRawUnsafe(`SELECT p.code,upper(p.name) AS name,upper(p."asciiName") AS "asciiName",p.country,p.iata,p."sourceVersion",p."isActive",p.version,p."deletedAt",${usage} AS "inUse" FROM "ShippingPort" p WHERE ${where} ORDER BY p.country,p.name,p.code LIMIT 50 OFFSET $3`,pattern,state,page*50),
   db.$queryRawUnsafe(`SELECT count(*)::int AS total FROM "ShippingPort" p WHERE ${where}`,pattern,state),
  ]);
  return {rows,total:counts[0].total,page};

@@ -30,7 +30,7 @@ export async function searchShippingPorts(db:any,query:unknown){
  // Literal substring search; user %/_ must not become SQL wildcards.
  const q=query.trim().replace(/[\\%_]/g,'\\$&'),pattern=`%${q}%`;
  const alias=aliasQuery(query.trim()),aliasCodes=alias?Object.entries(searchPolicy.aliases||{}).filter(([,names])=>names.some(name=>aliasQuery(name).includes(alias))).map(([code])=>code):[];
- const rows=await db.$queryRawUnsafe(`SELECT code,country,name,"asciiName",subdivision,iata,"sourceVersion" FROM "ShippingPort"
+ const rows=await db.$queryRawUnsafe(`SELECT code,country,upper(name) AS name,upper("asciiName") AS "asciiName",subdivision,iata,"sourceVersion" FROM "ShippingPort"
  WHERE "isActive" AND "deletedAt" IS NULL AND code = ANY($4::text[]) AND (code ILIKE $1 OR name ILIKE $1 OR "asciiName" ILIKE $1 OR country ILIKE $1 OR replace(code,' ','') ILIKE $2 OR code = ANY($5::text[]))
  ORDER BY (code=$3) DESC, country,name,code LIMIT 201`,pattern,`%${q.replace(/\s/g,'')}%`,query.trim().replace(/\s/g,'').toUpperCase(),searchScope,aliasCodes);
  return {rows:rows.slice(0,200),hasMore:rows.length>200};

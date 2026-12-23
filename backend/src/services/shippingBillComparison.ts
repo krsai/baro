@@ -56,6 +56,8 @@ export function equivalentBillCheck(check:any,checks:any[]=[]){
  }
  if(['origin','destination'].includes(check.field)){
   const expected=normalized(check.expected),actual=normalized(check.actual);
+  const spacing=(text:string)=>text.replace(/\s*,\s*/g,',');
+  if(spacing(expected)===spacing(actual))return true;
   if(![expected,actual].every(text=>/\b(?:GWANGYANG|KWANGYANG)\b/.test(text)))return false;
   // KRKWA is a different catalog location; do not alias port codes.
   if([expected,actual].some(text=>/\bKRKWA\b/.test(text)))return false;

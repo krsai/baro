@@ -118,9 +118,10 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      const included=active(index)&&terminalWorkIncluded(value,node),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
      const optionalOrigin=node==='ORIGIN_DOOR'&&hasNamedOriginPickup(value);
      const detail=details[node]||{},entered=optionalOrigin&&!locations[node]?false:completed[node]??Boolean(locations[node]);
-     const info=[label(node),detail.label,detail.country,locations[node],detail.contactName,detail.phone].filter(Boolean).join('\n');
-     const secondary=locations[node]||(!included&&edits&&onNodeClick?r.clickLocation:null)||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
-     const mobileSecondary=locations[node]||(!included&&edits&&onNodeClick?compact.enter:null)||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');
+     const location=mode==='SEA'&&terminal(node)?locations[node]?.toUpperCase():locations[node];
+     const info=[label(node),detail.label,detail.country,location,detail.contactName,detail.phone].filter(Boolean).join('\n');
+     const secondary=location||(!included&&edits&&onNodeClick?r.clickLocation:null)||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
+     const mobileSecondary=location||(!included&&edits&&onNodeClick?compact.enter:null)||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');
      return <Stack key={node} data-route-card={node} data-work-included={included} sx={{minWidth:0,border:1,borderColor:included?'primary.main':'divider',borderRadius:1.5,bgcolor:'background.paper',overflow:'hidden'}}>
       <Tooltip describeChild title={info}>
        <Box component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={entered}
