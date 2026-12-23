@@ -175,8 +175,12 @@ test('shipping migration preserves pre-existing transport rows, document snapsho
   // Current read services exclude deletion tombstones; the historical schema
   // predates that helper. Supply only this read predicate for the seed phase.
   await f.pg.exec('CREATE OR REPLACE FUNCTION baro_shipping_active(text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$');
+  // No removal events existed in this schema. Drop the temporary read view
+  // before applying the actual migrations, including the removal table.
+  await f.pg.exec(`CREATE TEMP VIEW "ShippingDocumentRemoval" AS SELECT NULL::integer "orgId", NULL::text "sourceKind", NULL::text "sourceId" WHERE false`);
   const source=await freightDetail(f.db,org,actor,'jobs',job.id);
   await issueFreightDocument(f.db,org,actor,'jobs',job.id,{kind:'AN',clientKey:randomUUID(),version:source.version,revision:source.revision});
+  await f.pg.exec('DROP VIEW pg_temp."ShippingDocumentRemoval"');
   previous=await Promise.all(['FreightJob','FreightDocument','FreightAudit','BankLedgerEntry','ExpenseRequest','Invoice','TransportExchange'].map(table=>f.db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb) rows FROM "${table}" t`)));
  }});try{
   const after=await Promise.all(['FreightJob','FreightDocument','FreightAudit','BankLedgerEntry','ExpenseRequest','Invoice','TransportExchange'].map(table=>f.db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(${table==='FreightJob'?"to_jsonb(t)-ARRAY['receiptStatus','requesterOrgId','requestCreatedByOrgId','requestCreatedByEmployeeId','requestSnapshot','sharedSnapshot','originPortCode','destinationPortCode']":"to_jsonb(t)"} ORDER BY id),'[]'::jsonb) rows FROM "${table}" t`)));
