@@ -53,6 +53,17 @@ try{
   const save=page.getByRole('button',{name:invoiceEditText[lang].save,exact:true});await save.waitFor();assert.equal(await save.isDisabled(),true);
   const price=kind==='ORDER'?page.locator('[data-invoice-vat-treatment] + td input').first():page.getByLabel(generalInvoiceText[lang].price,{exact:true}).first();
   const initial=kind==='ORDER'?'2':'20';
+  if(kind==='ORDER'){
+   const notices=page.locator('[data-app-notice]');
+   const count=await notices.count();
+   await price.fill('3.');
+   assert.equal(await notices.count(),count);
+   assert.equal(await save.isDisabled(),true);
+   assert.equal(await price.getAttribute('aria-invalid'),'false');
+   await price.blur();
+   assert.equal(await price.getAttribute('aria-invalid'),'true');
+   assert.equal(await notices.count(),count);
+  }
   await price.fill('3.8');assert.equal(await save.isEnabled(),true);
   await price.fill(initial+'.00');assert.equal(await save.isDisabled(),true);
   await price.fill('3');await price.fill(initial);assert.equal(await save.isDisabled(),true);
