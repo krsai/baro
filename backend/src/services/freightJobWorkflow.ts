@@ -1,3 +1,4 @@
+import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
 import {queueBillReviews} from './localAiBillReviews';
 import {stagePartnerEligible} from './logisticsStageIndustries';
 import {assertShippingIncoterms} from './shippingIncoterms';
@@ -164,7 +165,7 @@ export async function createJobDocument(db:any,orgId:number,actorId:number,id:st
   await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight-document:${orgId}:${input.clientKey}`);
   const row=await lockedJob(tx,orgId,id);writable(row);
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,input.clientKey))[0];
-  if(previous){if(previous.jobId!==id||previous.snapshot.requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous;}
+  if(previous){await assertShippingDocumentNotRemoved(tx,orgId,previous.id);if(previous.jobId!==id||previous.snapshot.requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous;}
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
   const bills=await linkedJobBills(tx,orgId,id),bill=input.billId?bills.find((b:any)=>b.id===input.billId):null;
   if(input.billId&&!bill)fail('FREIGHT_MASTER_SCOPE');

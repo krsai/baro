@@ -26,7 +26,7 @@ export function billReviewSnapshot(job:any,bill:any,extraction:any){
 async function sources(db:any,orgId:number,jobId:string){
  const [job]=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 AND baro_shipping_active(id)',jobId,orgId);
  if(!job)fail('FREIGHT_NOT_FOUND',404);
- const bills=await db.$queryRawUnsafe(`SELECT b.*,q.result AS extraction,(SELECT count(*)::int FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."deletedAt" IS NULL) AS "linkedJobCount" FROM "FreightBill" b LEFT JOIN "LocalAiBillImport" q ON q.id=b.data->>'sourceImportId' AND q."orgId"=b."orgId" WHERE b."orgId"=$1 AND b."deletedAt" IS NULL AND (b."jobId"=$2 OR EXISTS(SELECT 1 FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."jobId"=$2 AND m."orgId"=$1 AND m."deletedAt" IS NULL)) ORDER BY b.id`,orgId,jobId);
+ const bills=await db.$queryRawUnsafe(`SELECT b.*,q.result AS extraction,(SELECT count(*)::int FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."deletedAt" IS NULL) AS "linkedJobCount" FROM "FreightBill" b LEFT JOIN "LocalAiBillImport" q ON q.id=b.data->>'sourceImportId' AND q."orgId"=b."orgId" AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceKind"='IMPORT' AND r."sourceId"=q.id) WHERE b."orgId"=$1 AND b."deletedAt" IS NULL AND (b."jobId"=$2 OR EXISTS(SELECT 1 FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."jobId"=$2 AND m."orgId"=$1 AND m."deletedAt" IS NULL)) ORDER BY b.id`,orgId,jobId);
  return {job:{...job,billPorts:await billPortLabels(db,job)},bills};
 }
 export async function queueBillReviews(db:any,orgId:number,jobId:string){

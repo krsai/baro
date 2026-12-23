@@ -1,3 +1,4 @@
+import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
 import {Prisma} from '@prisma/client';
 import {validateVolumeFormula} from '../utils/validateVolumeFormula';
 import {createHash,randomUUID} from 'node:crypto';
@@ -60,7 +61,7 @@ export async function saveShippingTradeDocument(db:any,orgId:number,actorId:numb
   const row=(await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND id=$1 AND "orgId"=$2 FOR UPDATE',jobId,orgId))[0];if(!row)fail('FREIGHT_NOT_FOUND',404);
   if(row.receiptStatus!=='ACCEPTED'||row.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,input.clientKey))[0];
-  if(previous){if(previous.jobId!==jobId||previous.snapshot.requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous;}
+  if(previous){await assertShippingDocumentNotRemoved(tx,orgId,previous.id);if(previous.jobId!==jobId||previous.snapshot.requestHash!==requestHash)fail('FREIGHT_KEY_CONFLICT',409);return previous;}
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
   if(input.sourceMode==='FORM'&&input.kind==='COMMERCIAL_INVOICE'&&!await tx.currency.findUnique({where:{code:(tradeDocument as any).fields.currencyCode},select:{id:true}}))fail();
   const id=randomUUID(),number=input.sourceMode==='FORM'?(tradeDocument as any).fields.number:(tradeDocument as any).file.name;

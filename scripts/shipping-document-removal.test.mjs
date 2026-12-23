@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+const require=createRequire(import.meta.url);
+const {saveFreight}=require('../backend/dist/services/freightOperations');
+const {enqueueBillAnalysis,claimBillAnalysis,completeBillAnalysis,readBillAnalyses,retryBillAnalysis,registerBillAnalysis}=require('../backend/dist/services/localAiBills');
+const {removeShippingDocument}=require('../backend/dist/services/shippingDocumentRemoval');
+const {jobDetail,saveJobBill,registerJobRoutes}=require('../backend/dist/services/freightJobs');
+const {saveShippingTradeDocument}=require('../backend/dist/services/shippingTradeDocuments');
+test('document removal cancels queued and leased AI, cannot resurrect, and preserves registered BLs and original audit',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Hanoi',destination:'Busan',shipper:'Sender',consignee:'Buyer'}});
+  const file=()=>({id:randomUUID(),kind:'MASTER',fileName:'original.txt',mime:'text/plain',base64:Buffer.from('ORIGINAL BL CONTENT').toString('base64'),autoRegister:true});
+  const first=file();await enqueueBillAnalysis(db,org,actor,job.id,first);
+  assert.deepEqual(await removeShippingDocument(db,org,actor,job.id,'IMPORT',first.id),await removeShippingDocument(db,org,actor,job.id,'IMPORT',first.id));
+  assert.equal((await readBillAnalyses(db,org,actor,job.id)).rows.length,0);
+  await retryBillAnalysis(db,org,actor,job.id,first.id);assert.equal(await claimBillAnalysis(db,org),null);
+  await assert.rejects(enqueueBillAnalysis(db,org,actor,job.id,first),/FREIGHT_CHANGED/);
+  const second=file();await enqueueBillAnalysis(db,org,actor,job.id,second);const leased=await claimBillAnalysis(db,org);
+  await removeShippingDocument(db,org,actor,job.id,'IMPORT',second.id);
+  const result={number:'IMPORTED-MBL',issuer:'Carrier',data:{cargo:'Fabric'}};
+  await assert.rejects(completeBillAnalysis(db,second.id,{leaseToken:leased.leaseToken,result}),/LEASE_EXPIRED/);
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);
+  const third=file();await enqueueBillAnalysis(db,org,actor,job.id,third);const claim=await claimBillAnalysis(db,org);await completeBillAnalysis(db,third.id,{leaseToken:claim.leaseToken,result});
+  const bill=(await jobDetail(db,org,actor,job.id)).bills[0];assert.ok(bill);
+  await removeShippingDocument(db,org,actor,job.id,'IMPORT',third.id);
+  const detail=await jobDetail(db,org,actor,job.id);assert.equal(detail.bills[0].id,bill.id);assert.ok(detail.removedImportIds.includes(third.id));
+  await assert.rejects(registerBillAnalysis(db,org,actor,job.id,third.id),/BL_ANALYSIS_INVALID/);
+  await assert.rejects(saveJobBill(db,org,actor,job.id,{kind:'MASTER',number:'RESURRECT',data:{sourceImportId:third.id}}),/BL_IMPORT_REMOVED|FREIGHT_CHANGED/);
+  await saveJobBill(db,org,actor,job.id,{...bill,issuer:'Reviewed carrier'},bill.id);
+  const original=(await db.$queryRawUnsafe('SELECT base64 FROM "LocalAiBillImport" WHERE id=$1',third.id))[0];assert.equal(original.base64,third.base64);
+  const document=await saveShippingTradeDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:detail.version,kind:'COMMERCIAL_INVOICE',sourceMode:'FILE',file:{name:'invoice.pdf',mimeType:'application/pdf',base64:Buffer.from('%PDF-original').toString('base64')}});
+  await removeShippingDocument(db,org,actor,job.id,'DOCUMENT',document.id);
+  assert.equal((await jobDetail(db,org,actor,job.id)).documents.some(row=>row.id===document.id),false);
+  assert.deepEqual((await db.$queryRawUnsafe('SELECT snapshot FROM "FreightDocument" WHERE id=$1',document.id))[0].snapshot,document.snapshot);
+  await assert.rejects(removeShippingDocument(db,s.other.id,actor,job.id,'IMPORT',third.id),/ACTIVE_EMPLOYEE_REQUIRED/);
+  await assert.rejects(db.$executeRawUnsafe('DELETE FROM "ShippingDocumentRemoval" WHERE "sourceId"=$1',third.id),/IMMUTABLE/);
+  const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+' '+path,fn)]));registerJobRoutes(app,db,async()=>({orgId:org,actorId:actor}));
+  await assert.rejects(routes.get('get /freight/transport-jobs/:id/bl-imports/:importId')({params:{id:job.id,importId:third.id}},{json(){}}),/FREIGHT_NOT_FOUND/);
+ }finally{await f.close();}
+});

@@ -1,3 +1,4 @@
+import {removeShippingDocument} from './shippingDocumentRemoval';
 import {queueBillReviews,readBillReviews,requestBillReviews} from './localAiBillReviews';
 import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis,registerBillAnalysis} from './localAiBills';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
@@ -22,9 +23,10 @@ async function job(db:any,orgId:number,id:string,lock=false){
 export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
  await freightActor(db,orgId,actorId);const row=await job(db,orgId,id);
  const bills=await linkedJobBills(db,orgId,id);
- const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY "createdAt" DESC,id',orgId,id);
+ const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC,id',orgId,id);
+ const removedImports=await db.$queryRawUnsafe('SELECT "sourceId" FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND ("jobId"=$2 OR "sourceId"=ANY($3::text[])) AND "sourceKind"=\'IMPORT\'',orgId,id,bills.map((bill:any)=>bill.data?.sourceImportId).filter(Boolean));
  const assignee=Number.isSafeInteger(row.data?.assigneeId)?await db.employee.findFirst({where:{id:row.data.assigneeId,orgId},select:{id:true,name:true,employeeNo:true}}):null;
- return {...row,scopeChanged:Boolean(row.data?.routeScopeChangedAt),stagePartners:await jobStagePartners(db,orgId,id),stagePartnerIds:await jobStagePartnerIds(db,orgId,id),bills,documents,assignee,billPorts:await billPortLabels(db,row)};
+ return {...row,scopeChanged:Boolean(row.data?.routeScopeChangedAt),stagePartners:await jobStagePartners(db,orgId,id),stagePartnerIds:await jobStagePartnerIds(db,orgId,id),bills,documents,removedImportIds:removedImports.map((row:any)=>row.sourceId),assignee,billPorts:await billPortLabels(db,row)};
 }
 export async function jobOptions(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
@@ -77,7 +79,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   if(masterId&&(kind!=='HOUSE'||!(await tx.$queryRawUnsafe('SELECT b.id FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND kind=\'MASTER\' AND "deletedAt" IS NULL AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL) FOR SHARE',masterId,orgId,jobId)).length))fail('FREIGHT_MASTER_SCOPE');
   if(remove&&kind==='MASTER'&&(await tx.$queryRawUnsafe('SELECT id FROM "FreightBill" WHERE "masterId"=$1 AND "orgId"=$2 AND "deletedAt" IS NULL',id,orgId)).length)fail('FREIGHT_MASTER_HAS_HOUSES',409);
   if(remove&&(await tx.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE "billId"=$1 AND "orgId"=$2 UNION ALL SELECT "chargeId" AS id FROM "ShippingChargeSettlement" WHERE "targetBillId"=$1 AND "orgId"=$2 LIMIT 1',id,orgId)).length)fail('FREIGHT_BILL_HAS_CHARGES',409);
-  if(remove&&(await tx.$queryRawUnsafe(`SELECT id FROM "FreightDocument" WHERE "orgId"=$1 AND (snapshot->'source'->'bill'->>'id'=$2 OR snapshot->'source'->'master'->>'id'=$2) LIMIT 1`,orgId,id)).length)fail('FREIGHT_BILL_HAS_DOCUMENTS',409);
+  if(remove&&(await tx.$queryRawUnsafe(`SELECT id FROM "FreightDocument" WHERE "orgId"=$1 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"='DOCUMENT' AND r."sourceId"="FreightDocument".id) AND (snapshot->'source'->'bill'->>'id'=$2 OR snapshot->'source'->'master'->>'id'=$2) LIMIT 1`,orgId,id)).length)fail('FREIGHT_BILL_HAS_DOCUMENTS',409);
   if(remove&&kind==='MASTER'){
    if((await tx.$queryRawUnsafe('SELECT "jobId" FROM "FreightJobMaster" WHERE "masterBillId"=$1 AND "orgId"=$2 AND "jobId"<>$3 AND "deletedAt" IS NULL LIMIT 1',id,orgId,jobId)).length)fail('FREIGHT_MASTER_HAS_JOBS',409);
    await tx.$executeRawUnsafe('UPDATE "FreightJobMaster" SET "deletedAt"=CURRENT_TIMESTAMP,version=version+1,"updatedByEmployeeId"=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE "masterBillId"=$2 AND "jobId"=$3 AND "orgId"=$4 AND "deletedAt" IS NULL',actorId,id,jobId,orgId);
@@ -138,10 +140,12 @@ export function registerJobRoutes(app:any,db:any,access:any){
  route('get','',({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,'jobs',req.query));
  route('put','/bill-branding',({orgId,actorId}:any,req:any)=>saveBillBranding(db,orgId,actorId,req.body));
  route('get','/options',({orgId,actorId}:any)=>jobOptions(db,orgId,actorId));
+ route('delete','/:id/bl-imports/:importId',({orgId,actorId}:any,req:any)=>removeShippingDocument(db,orgId,actorId,req.params.id,'IMPORT',req.params.importId));
+ route('delete','/:id/documents/:documentId',({orgId,actorId}:any,req:any)=>removeShippingDocument(db,orgId,actorId,req.params.id,'DOCUMENT',req.params.documentId));
  route('post','/:id/bl-imports',({orgId,actorId}:any,req:any)=>enqueueBillAnalysis(db,orgId,actorId,req.params.id,req.body));
  route('get','/:id/bl-imports/:importId',async({orgId,actorId}:any,req:any)=>{
   await readBillAnalyses(db,orgId,actorId,req.params.id);
-  const [row]=await db.$queryRawUnsafe('SELECT base64,mime FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3',req.params.importId,orgId,req.params.id);
+  const [row]=await db.$queryRawUnsafe(`SELECT base64,mime FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"='IMPORT' AND r."sourceId"=$1)`,req.params.importId,orgId,req.params.id);
   if(!row)fail('FREIGHT_NOT_FOUND',404);return row;
  });
  route('get','/:id/document-reviews',({orgId,actorId}:any,req:any)=>readBillReviews(db,orgId,actorId,req.params.id));

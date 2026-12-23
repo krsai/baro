@@ -1,3 +1,4 @@
+import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
 import {shippingListFinancials} from './shippingListFinancials';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {isDeepStrictEqual} from 'node:util';
@@ -227,7 +228,7 @@ export async function freightDetail(db:any,orgId:number,actorId:number,type:keyo
  await freightActor(db,orgId,actorId);if(!tables[type])fail('FREIGHT_NOT_FOUND',404);const row=await get(db,orgId,type,id);
  const jobs=type==='masters'?await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE baro_shipping_active(id) AND "orgId"=$1 AND "masterId"=$2 ORDER BY "createdAt",id',orgId,id):[];
  const packages=type==='jobs'?await db.$queryRawUnsafe('SELECT * FROM "FreightPackage" WHERE "orgId"=$1 AND "jobId"=$2 ORDER BY label,id',orgId,id):type==='dispatches'?await db.$queryRawUnsafe('SELECT p.*,j.number AS "jobNumber",j."houseNumber",j.data AS "jobData" FROM "FreightPackage" p JOIN "FreightJob" j ON baro_shipping_active(j.id) AND j.id=p."jobId" AND j."orgId"=p."orgId" WHERE p."orgId"=$1 AND p."dispatchId"=$2 ORDER BY j.number,p.label',orgId,id):[];
- const documents=type==='masters'?[]:await db.$queryRawUnsafe(`SELECT id,kind,number,"sourceVersion","createdAt" FROM "FreightDocument" WHERE "orgId"=$1 AND "${type==='jobs'?'jobId':'dispatchId'}"=$2 ORDER BY "createdAt" DESC`,orgId,id);
+ const documents=type==='masters'?[]:await db.$queryRawUnsafe(`SELECT id,kind,number,"sourceVersion","createdAt" FROM "FreightDocument" WHERE "orgId"=$1 AND "${type==='jobs'?'jobId':'dispatchId'}"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"='DOCUMENT' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC`,orgId,id);
  const history=await db.$queryRawUnsafe('SELECT a.version,a."createdAt",e.name AS actor FROM "FreightAudit" a JOIN "Employee" e ON e.id=a."actorId" AND e."orgId"=a."orgId" WHERE a."orgId"=$1 AND a.entity=$2 AND a."sourceId"=$3 ORDER BY version DESC',orgId,type,id);
  const master=row.masterId?await get(db,orgId,'masters',row.masterId):null;
  return {...row,jobs,packages,documents,history,master,revision:hash({version:row.version,masterVersion:master?.version,packages:packages.map((p:any)=>[p.id,p.version,p.dispatchId])})};
@@ -252,7 +253,7 @@ export async function issueFreightDocument(db:any,orgId:number,actorId:number,ty
  return retryEditTransaction(db,async(tx:any)=>{
   await freightActor(tx,orgId,actorId);await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight-document:${orgId}:${clientKey}`);
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];
-  if(old){if(old.kind!==kind||old[type==='jobs'?'jobId':'dispatchId']!==id||old.sourceVersion!==input.version||old.snapshot.source.revision!==input.revision)fail('FREIGHT_KEY_CONFLICT',409);return old;}
+  if(old){await assertShippingDocumentNotRemoved(tx,orgId,old.id);if(old.kind!==kind||old[type==='jobs'?'jobId':'dispatchId']!==id||old.sourceVersion!==input.version||old.snapshot.source.revision!==input.revision)fail('FREIGHT_KEY_CONFLICT',409);return old;}
   const source=await get(tx,orgId,type,id,true);if(source.version!==input.version)fail('FREIGHT_CHANGED',409);
   if(source.status==='CANCELLED')fail('FREIGHT_CHANGED',409);if(type==='dispatches'&&kind!=='MANIFEST')fail('FREIGHT_INVALID_INPUT');
   const detail=await freightDetail(tx,orgId,actorId,type,id);
@@ -277,5 +278,5 @@ export function registerFreightRoutes(app:any,db:any,gates:any){
  }
  route('post','/freight/jobs/:id/packages',({orgId,actorId}:any,req:any)=>saveFreightPackage(db,orgId,actorId,req.params.id,req.body));
  for(const type of ['jobs','dispatches'] as const)route('post',`/freight/${type}/:id/documents`,({orgId,actorId}:any,req:any)=>issueFreightDocument(db,orgId,actorId,type,req.params.id,req.body));
- route('get','/freight/documents/:id',async({orgId}:any,req:any)=>{const rows=await db.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE id=$1 AND "orgId"=$2',req.params.id,orgId);if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];});
+ route('get','/freight/documents/:id',async({orgId}:any,req:any)=>{const rows=await db.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE id=$1 AND "orgId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"=$1)',req.params.id,orgId);if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];});
 }

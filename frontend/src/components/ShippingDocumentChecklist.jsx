@@ -1,4 +1,6 @@
 import {DocumentStatus,DocumentReviewStatus} from './ShippingDocumentStatus';
+import ShippingDocumentRemovalDialog from './ShippingDocumentRemovalDialog';
+import DeleteActionButton from './DeleteActionButton';
 import UploadIcon from '@mui/icons-material/UploadFileOutlined';
 import OpenIcon from '@mui/icons-material/VisibilityOutlined';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
@@ -21,11 +23,12 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
  const [reviewAnchor,setReviewAnchor]=useState(null);
+ const [removeRows,setRemoveRows]=useState(null),[fileState,setFileState]=useState({busy:false,uncertain:false});
  const billRevision=(job.bills||[]).map(row=>row.id+':'+row.version).join(',');
  useEffect(()=>{if(reviewAnchor&&(!(job.bills||[]).some(row=>row.kind===reviewAnchor.kind)||!reviewAnchor.el.isConnected))setReviewAnchor(null);},[billRevision,reviewAnchor]);
  useUnsavedChanges(reviewBusy||reviewUncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{onStateChange?.({busy:reviewBusy,uncertain:reviewUncertain});},[reviewBusy,reviewUncertain,onStateChange]);
+ useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
  const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:'{}'});if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);}}catch(error){if(live.current){setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
  useEffect(()=>{let active=true,timer;known.current=null;setImports([]);setReviews([]);setError(false);
@@ -53,10 +56,12 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
       {row.files>0&&isBill&&<Tooltip title={t.original}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.original} onClick={()=>onCreateBill(row.kind,'AI')}><OriginalIcon fontSize="small"/></IconButton></span></Tooltip>}
       {!!exists&&<Tooltip title={t.open}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.open} onClick={()=>row.bills.length?onOpenBill(row.bills[0].id):isBill?onCreateBill(row.kind,'AI'):onManage(row.kind)}><OpenIcon fontSize="small"/></IconButton></span></Tooltip>}
       <Tooltip title={t.add}><span><IconButton size="small" sx={{p:.5}} color="primary" disabled={disabled||!canCreateBills&&isBill} aria-label={label(row.kind)+' \u00b7 '+t.add} onClick={()=>isBill?onCreateBill(row.kind):onManage(row.kind)}><UploadIcon fontSize="small"/></IconButton></span></Tooltip>
+      {(row.analyses.length>0||row.documents.length>0)&&<DeleteActionButton aria-label={label(row.kind)+' · '+t.remove} disabled={disabled} onClick={()=>setRemoveRows([...row.analyses.map(item=>({...item,sourceKind:'IMPORT'})),...row.documents.map(item=>({...item,sourceKind:'DOCUMENT'}))])}/>}
      </TableCell>
     </TableRow>;
    })}</TableBody>
   </Table></TableContainer>
+  {removeRows&&<ShippingDocumentRemovalDialog records={removeRows} jobId={job.id} orgId={orgId} languageCode={languageCode} disabled={disabled} onClose={()=>setRemoveRows(null)} onStateChange={setFileState} onChanged={()=>{setReload(n=>n+1);onChanged?.();}}/>}
   <Popover open={Boolean(reviewAnchor)} anchorEl={reviewAnchor?.el} onClose={()=>setReviewAnchor(null)} anchorOrigin={{vertical:'bottom',horizontal:'right'}} transformOrigin={{vertical:'top',horizontal:'right'}} slotProps={{paper:{sx:{p:2,width:400,maxWidth:'calc(100vw - 32px)',maxHeight:480,overflowY:'auto'}}}}>{reviewAnchor&&<ShippingDocumentReview rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={(job.bills||[]).filter(row=>row.kind===reviewAnchor.kind)} languageCode={languageCode}/>}</Popover>
  </Stack></EntityDetailSection>;
 }
