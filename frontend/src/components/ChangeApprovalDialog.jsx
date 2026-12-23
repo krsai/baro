@@ -1,4 +1,5 @@
-import ApprovalChanges,{approvalChangeRows} from './ApprovalChanges';
+import InvoiceReissueReview from './InvoiceReissueReview';
+import {approvalChangeRows} from './ApprovalChanges';
 import {invoiceEditText} from '../constants/invoiceEdit';
 import {incompleteApprovalWarning} from '../utils/warningDetails.mjs';
 import {approvalPresentationText} from '../utils/approvalPresentation.mjs';
@@ -50,7 +51,7 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
   {review&&<>
    <Typography variant="subtitle1">{review.number} · REV.{review.after.invoice.snapshot.reissueNumber}</Typography>
-   <ApprovalChanges rows={changes} languageCode={languageCode}/>
+   <InvoiceReissueReview rows={changes} languageCode={languageCode}/>
   </>}
   <ApprovalRequestSummary languageCode={languageCode} drafter={preview?.drafter?.name} target={summary||undefined}>
   <>{preview?.policy?.totals?.length>0&&<Typography variant="body2">{v.approvalAmount}: {preview.policy.totals.map(row=>formatInvoiceMoney(row.amount,row.currency)).join(' / ')}</Typography>}</>

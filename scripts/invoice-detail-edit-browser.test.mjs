@@ -75,8 +75,13 @@ try{
   if(kind==='ORDER')await page.locator('[data-invoice-vat-treatment] + td input').first().fill('3');
   await save.click();const approval=page.getByRole('dialog');await approval.getByText('INV-001 · REV.1').waitFor();
   if(kind==='ORDER'){
-   assert.match(await approval.locator('[data-approval-field$=":unitPrice"]').first().innerText(),/2[\s\S]*3/);
-   assert.match(await approval.locator('[data-approval-field="invoice-total"]').innerText(),/20[\s\S]*30/);
+   assert.match(await approval.locator('[data-approval-field$=":unitPrice"]').first().innerText(),/\$2\.00[\s\S]*\$3\.00/);
+   assert.match(await approval.locator('[data-approval-field="invoice-total"]').innerText(),/\$20\.00[\s\S]*\$30\.00/);
+  }
+  if(kind==='GENERAL'){
+   assert.equal(await approval.locator('table').count(),0);
+   await approval.locator('[data-testid="approval-changes"] button').click();
+   assert.equal(await approval.locator('[data-approval-field$=":unitPrice"]').innerText(),'$20.00');
   }
   assert.match(await approval.locator('[data-approval-field="invoice-notes"]').innerText(),/Original[\s\S]*Corrected/);
   await approval.getByRole('button',{name:changeApprovalText[lang].cancel,exact:true}).click();

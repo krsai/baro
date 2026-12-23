@@ -1,4 +1,5 @@
 import {serviceName,TRANSACTION_TEXT} from './OutsourcingServiceDialog';
+import {currencySymbol} from '../constants/currencies';
 import {invoiceDecimal} from '../utils/invoiceEditComparison.mjs';
 import {invoiceUi} from '../constants/invoiceUi';
 import {invoiceDocumentText} from '../constants/invoiceDocument';
@@ -57,6 +58,17 @@ export function approvalChangeRows({detail,languageCode}){
  }else if(detail.menu==='INVOICE'){
   const before=detail.before?.invoice?.snapshot||{},after=detail.after?.invoice?.snapshot||{};
   const ui=invoiceUi[languageCode]||invoiceUi.en,doc=invoiceDocumentText[languageCode]||invoiceDocumentText.en;
+  const display=(value,field,currency)=>{
+   if(value==null||value==='')return value;
+   if(['billingPercentage','vatRate'].includes(field))return invoiceDecimal(value)+'%';
+   if(field==='quantity')return quantityText(value);
+   if(!['unitPrice','amount','basisAmount','billedAmount','adjustmentAmount'].includes(field))return value;
+   const exact=invoiceDecimal(value),fraction=exact.split('.')[1]||'';
+   const money=formatInvoiceMoney(exact,currency);
+   if(money==='—')return [currency,value].filter(Boolean).join(' ');
+   if(fraction.length<=(currency==='USD'?2:0))return money;
+   return (exact.startsWith('-')?'-':'')+currencySymbol(currency)+quantityText(exact.replace(/^-/,''));
+  };
   const bank=fields=>fields?.bankAccounts?.map(({snapshot:s})=>[s?.currencyCode,s?.bankName,s?.accountNumber,s?.accountHolder,s?.swiftCode].filter(Boolean).join(' · ')).join('\n')||fields?.bank;
   add('invoice-bank',ui.bank,bank(before.fields),bank(after.fields));
   add('invoice-code',x.code,before.accounting?.code,after.accounting?.code);
@@ -70,7 +82,7 @@ export function approvalChangeRows({detail,languageCode}){
    const next=after.orders?.find(row=>row.sourceOrderId===order.sourceOrderId);
    const adjustment=({ko:'금액 조정',vi:'Điều chỉnh',en:'Adjustment'})[languageCode]||'Adjustment';
    for(const [field,label] of [['billingPercentage',doc.billing],['adjustmentAmount',adjustment],['vatRate',x.tax],['basisAmount',doc.total],['billedAmount',ui.summary]]){
-    add(order.sourceOrderId+field,order.sourceOrderNumber+' · '+label,order[field],next?.[field],invoiceDecimal(order[field]),invoiceDecimal(next?.[field]));
+    add(order.sourceOrderId+field,order.sourceOrderNumber+' · '+label,display(order[field],field,order.currencyCode||before.currencyCode),display(next?.[field],field,next?.currencyCode||after.currencyCode),invoiceDecimal(order[field]),invoiceDecimal(next?.[field]));
    }
   }
   add('invoice-date',t.dateTransaction,before.fields?.date,after.fields?.date);
@@ -82,10 +94,12 @@ export function approvalChangeRows({detail,languageCode}){
    add(key+':code',x.code,old?.code,next?.code,old?.transactionCodeId,next?.transactionCodeId);
    for(const [field,label] of [['description',v.description],['unit',(generalInvoiceText[languageCode]||generalInvoiceText.en).unit],['quantity',x.quantity],['unitPrice',x.price],['vatRate',x.tax],['amount',t.amount],['remark',v.note]]){
     const compare=['quantity','unitPrice','vatRate','amount'].includes(field)?invoiceDecimal:value=>value;
-    add(key+':'+field,label,old?.[field],next?.[field],compare(old?.[field]),compare(next?.[field]));
+    add(key+':'+field,label,display(old?.[field],field,old?.currencyCode||before.currencyCode),display(next?.[field],field,next?.currencyCode||after.currencyCode),compare(old?.[field]),compare(next?.[field]));
    }
-   add(key+':currency',x.currency,old?.currencyCode||before.currencyCode,next?.currencyCode||after.currencyCode);
-   for(let i=start;i<rows.length;i++){rows[i].added=!old;rows[i].removed=!next;}
+   add(key+':currency',x.currency,old&&(old.currencyCode||before.currencyCode),next&&(next.currencyCode||after.currencyCode));
+   const line=old||next;
+   const context=[line.sourceOrderNumber||line.orderNumber,line.styleName,line.color,line.gender,line.size].filter(Boolean).join(' · ');
+   for(let i=start;i<rows.length;i++)Object.assign(rows[i],{added:!old,removed:!next,context,lineNumber:index+1});
   });
   group='';groupLabel='';
   const totals=snapshot=>(snapshot.currencyTotals||[{currencyCode:snapshot.currencyCode,total:snapshot.total}]).map(row=>formatInvoiceMoney(String(row.total),row.currencyCode)).join(' / ');
