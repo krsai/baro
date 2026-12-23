@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shippingDocumentRows} from '../frontend/src/utils/shippingDocumentRows.mjs';
 import {initialBillData} from '../frontend/src/utils/shippingBillData.mjs';
+import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
+
+test('shipping file actions keep real Korean and Vietnamese labels instead of encoding placeholders',()=>{
+ assert.equal(shippingDocumentEntryText.ko.ai,'파일 업로드');
+ assert.equal(shippingDocumentEntryText.ko.files,'등록된 파일·서류');
+ assert.equal(shippingDocumentEntryText.ko.remove,'삭제');
+ assert.equal(shippingDocumentEntryText.vi.ai,'Tải tệp lên');
+ assert.equal(shippingDocumentEntryText.vi.files,'Tệp và chứng từ đã đăng ký');
+ assert.equal(shippingDocumentEntryText.vi.remove,'Xóa');
+ for(const language of ['ko','en','vi'])for(const value of Object.values(shippingDocumentEntryText[language]))assert.doesNotMatch(value,/\?{2,}|\ufffd/);
+});
 
 test('document checklist distinguishes original files, complete inputs, partial inputs and AI failures',()=>{
  const data={shipper:'Sender',consignee:'Buyer',origin:'Busan',destination:'Haiphong',cargo:'Resin',unit:'PKG',quantity:'40',weightKg:'38360'};

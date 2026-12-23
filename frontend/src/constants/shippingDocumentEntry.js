@@ -4,14 +4,14 @@ export const shippingDocumentEntryText={
  vi:{document:'Ch\u1ee9ng t\u1eeb',status:'Tr\u1ea1ng th\u00e1i',review:'Ki\u1ec3m tra',actions:'Thao t\u00e1c',original:'T\u1ec7p g\u1ed1c',title:'Chứng từ vận chuyển',choose:'Chọn cách đăng ký',manual:'Nhập trực tiếp',ai:'Đăng ký từ tệp bằng AI',aiHint:'Tải tệp lên để AI đọc và đăng ký. Tệp gốc được lưu giữ.',manualHint:'Nhập nội dung chứng từ trực tiếp.',empty:'Chưa đăng ký',file:'Đã lưu tệp',complete:'Đã nhập đầy đủ',draft:'Đang nhập',pending:'Đang chờ AI',processing:'AI đang phân tích',failed:'Phân tích thất bại',registerFailed:'Đăng ký thất bại',generated:'Bản xuất',open:'Mở',add:'Đăng ký',close:'Đóng',retry:'Thử lại',failedLoad:'Không thể tải chứng từ.',registered:'Đã đăng ký',register:'Thử đăng ký lại',fileOnly:'Đã lưu tệp'}
 };
 
-Object.assign(shippingDocumentEntryText.ko,{remove:'??',removeConfirm:'??? ?????? ?????? ??? BL? ??? ?????.',files:'??? ?????',noFiles:'??? ?????? ????.'});
+Object.assign(shippingDocumentEntryText.ko,{ai:'파일 업로드',remove:'삭제',removeConfirm:'이 파일·서류를 삭제할까요? 등록된 BL과 정산은 유지됩니다.',files:'등록된 파일·서류',noFiles:'등록된 파일·서류가 없습니다.'});
 Object.assign(shippingDocumentEntryText.en,{remove:'Delete',removeConfirm:'Delete this file or document? Registered BLs and settlements are retained.',files:'Registered files and documents',noFiles:'No files or documents registered.'});
-Object.assign(shippingDocumentEntryText.vi,{remove:'X?a',removeConfirm:'X?a t?p ho?c ch?ng t? n?y? BL ?? ??ng k? v? quy?t to?n ???c gi? nguy?n.',files:'T?p v? ch?ng t? ?? ??ng k?',noFiles:'Ch?a c? t?p ho?c ch?ng t?.'});
+Object.assign(shippingDocumentEntryText.vi,{ai:'Tải tệp lên',remove:'Xóa',removeConfirm:'Xóa tệp hoặc chứng từ này? BL đã đăng ký và quyết toán được giữ nguyên.',files:'Tệp và chứng từ đã đăng ký',noFiles:'Chưa có tệp hoặc chứng từ.'});
 
-Object.assign(shippingDocumentEntryText.ko,{uploadFailed:'??? ????? ?????.',fileTooLarge:'6MiB ?? ??? ?????.'});
+Object.assign(shippingDocumentEntryText.ko,{uploadFailed:'파일을 업로드하지 못했습니다.',fileTooLarge:'6MiB 이하 파일을 선택하세요.'});
 Object.assign(shippingDocumentEntryText.en,{uploadFailed:'Could not upload the file.',fileTooLarge:'Choose a file up to 6MiB.'});
-Object.assign(shippingDocumentEntryText.vi,{uploadFailed:'Kh?ng th? t?i t?p l?n.',fileTooLarge:'Ch?n t?p t?i ?a 6MiB.'});
+Object.assign(shippingDocumentEntryText.vi,{uploadFailed:'Không thể tải tệp lên.',fileTooLarge:'Chọn tệp tối đa 6MiB.'});
 
-Object.assign(shippingDocumentEntryText.ko,{dropHint:'??? ??? ??? ?????.',singleFile:'? ?? ?? ??? ?? ???.'});
+Object.assign(shippingDocumentEntryText.ko,{dropHint:'파일을 끌어다 놓거나 클릭하세요.',singleFile:'한 번에 파일 하나를 올려 주세요.'});
 Object.assign(shippingDocumentEntryText.en,{dropHint:'Drop a file here or click to choose.',singleFile:'Upload one file at a time.'});
-Object.assign(shippingDocumentEntryText.vi,{dropHint:'K?o th? t?p v?o ??y ho?c nh?n ?? ch?n.',singleFile:'T?i l?n t?ng t?p m?t.'});
+Object.assign(shippingDocumentEntryText.vi,{dropHint:'Kéo thả tệp vào đây hoặc nhấn để chọn.',singleFile:'Tải lên từng tệp một.'});
