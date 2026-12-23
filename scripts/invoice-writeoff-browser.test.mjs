@@ -33,6 +33,8 @@ try{
   await page.getByText(t.total,{exact:false}).waitFor();
   await page.getByRole('button',{name:t.title,exact:true}).click();
   await page.getByRole('button',{name:/INV-UNPAID/}).click();
+  assert.equal(await page.locator('[data-dialog-record-list] [data-record-row][aria-selected="true"]').count(),1);
+  assert.equal(await page.locator('[data-dialog-detail] [data-invoice-writeoff]').count(),1);
   const left=await page.locator('[data-list-detail-list]').boundingBox();
   const right=await page.locator('[data-list-detail-content]').boundingBox();
   assert.ok(page.viewportSize().width>900?left.x+left.width<=right.x:left.y+left.height<=right.y);

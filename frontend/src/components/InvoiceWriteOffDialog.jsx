@@ -1,6 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
-import ListDetailLayout from "./ListDetailLayout";
-import {Box,ListItemButton,Button,DialogTitle,DialogContent,DialogActions,Stack,TextField,MenuItem,TableContainer,Table,TableHead,TableBody,TableRow,TableCell,Typography,LinearProgress} from '@mui/material';
+import ListDetailLayout from './ListDetailLayout';
+import DialogRecordList from './DialogRecordList';
+import DialogDetailPanel from './DialogDetailPanel';
+import ReadOnlyField from './ReadOnlyField';
+import {Box,Button,DialogTitle,DialogContent,DialogActions,Stack,TextField,MenuItem,TableContainer,Table,TableHead,TableBody,TableRow,TableCell,Typography,LinearProgress} from '@mui/material';
 import Dialog from './AppDialog';
 import Alert from './AppNotice';
 import SearchInput from './SearchInput';
@@ -43,38 +46,22 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
   </Stack>
   {history?<WriteOffHistory orgId={orgId} t={t} money={money}/>:<ListDetailLayout listWidth="minmax(0, 2fr)" detailWidth="minmax(0, 3fr)" list={<Stack spacing={1.5}>
   <SearchInput value={search} disabled={busy} onChange={event=>{setSearch(event.target.value);setError('');}}/>
-  {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={<Button disabled={busy} onClick={()=>{setError('');setReload(n=>n+1);}}>{t.retry}</Button>}>{error}</Alert>}
-  <Box sx={{border:1,borderColor:'divider',borderRadius:1,overflow:'hidden'}}>
-   <Stack direction="row" justifyContent="space-between" sx={{px:2,py:1,bgcolor:'action.hover',color:'text.secondary',typography:'caption'}}>
-    <span>{t.invoice} · {t.party}</span><span>{t.remaining}</span>
-   </Stack>
-   <Box sx={{maxHeight:{xs:'24dvh',md:'48dvh'},overflowY:'auto'}}>
-    {documents.map(row=><ListItemButton key={row.selectionKey} disabled={busy||loading}
-     selected={selected?.selectionKey===row.selectionKey} aria-pressed={selected?.selectionKey===row.selectionKey}
-     onClick={()=>choose(row)} sx={{py:1.5,gap:1,justifyContent:'space-between',borderTop:1,borderColor:'divider',overflowWrap:'anywhere','&.Mui-selected':{color:'primary.main',boxShadow:'inset 3px 0 currentColor'}}}>
-     <Box sx={{minWidth:0}}>
-      <Typography variant="body2" fontWeight={600}>{row.reference}</Typography>
-      <Typography variant="caption" color="text.secondary">{row.payee}</Typography>
-     </Box>
-     <Box textAlign="right">
-      <Typography variant="body2" fontWeight={600}>{money(row.remaining,row.currencyCode)}</Typography>
-      <Typography variant="caption" color="text.secondary">{row.currencyCode}</Typography>
-     </Box>
-    </ListItemButton>)}
-    {!documents.length&&!loading&&<Typography sx={{p:2}}>{t.empty}</Typography>}
-   </Box>
-  </Box>
- </Stack>} detailSx={{border:1,borderColor:'divider',borderRadius:1,p:{xs:1.5,md:2.5}}}
- detail={!selected?<Typography color="text.secondary" sx={{py:{xs:2,md:16},textAlign:'center'}}>{t.pick}</Typography>:<Stack component="form" id="invoice-writeoff-form" onSubmit={submit} spacing={2} data-invoice-writeoff>
-   <Box>
-    <Typography variant="subtitle1" fontWeight={700}>{selected.reference}</Typography>
-    <Typography variant="body2" color="text.secondary">{selected.payee}</Typography>
-   </Box>
-   <Stack direction="row" spacing={2} sx={{p:1.5,bgcolor:'action.hover',borderRadius:1}}>
-    {[t.amount,t.remaining].map((label,i)=><Box key={label} flex={1}>
-     <Typography variant="caption" color="text.secondary">{label} · {selected.currencyCode}</Typography>
-     <Typography fontWeight={700} color={i?'primary.main':'text.primary'}>{money(i?selected.remaining:selected.amount,selected.currencyCode)}</Typography>
-    </Box>)}
+  {error&&<Alert severity="error" action={<Button disabled={busy} onClick={()=>{setError('');setReload(n=>n+1);}}>{t.retry}</Button>}>{error}</Alert>}
+  <DialogRecordList rows={documents} getKey={row=>row.selectionKey}
+   selectedKey={selected?.selectionKey} onSelect={choose} onPreview={choose}
+   previewDisabled={dirty} disabled={busy} loading={loading} languageCode={languageCode}
+   columns={[
+    {key:'reference',label:t.invoice,value:row=>row.reference},
+    {key:'party',label:t.party,value:row=>row.payee},
+    {key:'balance',label:t.remaining,align:'right',value:row=>row.currencyCode+' '+money(row.remaining,row.currencyCode)}
+   ]}/>
+ </Stack>}
+ detail={<DialogDetailPanel title={selected&&[selected.reference,selected.payee].filter(Boolean).join(' · ')}>
+  {!selected?<Typography variant="body2" color="text.secondary">{t.pick}</Typography>:
+  <Stack component="form" id="invoice-writeoff-form" onSubmit={submit} spacing={2} data-invoice-writeoff>
+   <Stack direction="row" spacing={1.5} sx={{pt:1}}>
+    <ReadOnlyField label={t.amount} value={selected.currencyCode+' '+money(selected.amount,selected.currencyCode)}/>
+    <ReadOnlyField label={t.remaining} value={selected.currencyCode+' '+money(selected.remaining,selected.currencyCode)}/>
    </Stack>
    <Box sx={{overflowX:'auto',pt:1,pb:0.5,px:0.25}}>
     <Box data-writeoff-fields sx={{display:'grid',gridTemplateColumns:'170px minmax(150px, 1.2fr) minmax(140px, 1fr)',gap:1.5,alignItems:'center','& > *':{minWidth:0,width:'100%'}}}>
@@ -83,7 +70,8 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
     <DecimalAmountField required fullWidth currencyCode={selected.currencyCode} label={t.loss} inputProps={{'aria-label':t.loss}} value={amount} disabled={busy} onValueChange={setAmount}/>
     </Box>
    </Box>
-  {!matching.length&&<Alert severity="warning">{t.noAccount}</Alert>}<TextField required fullWidth multiline minRows={2} label={t.reason} value={reason} disabled={busy} inputProps={{maxLength:1000,'aria-label':t.reason}} onChange={event=>setReason(event.target.value)}/><Typography variant="caption" color="text.secondary">{t.noncash}</Typography></Stack>}
+  {!matching.length&&<Alert severity="warning">{t.noAccount}</Alert>}<TextField required fullWidth multiline minRows={2} label={t.reason} value={reason} disabled={busy} inputProps={{maxLength:1000,'aria-label':t.reason}} onChange={event=>setReason(event.target.value)}/></Stack>}
+ </DialogDetailPanel>}
  />}
  </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={close}>{t.close}</Button>{!history&&selected&&<Button type="submit" form="invoice-writeoff-form" variant="contained" disabled={busy||loading||!matching.length}>{t.save}</Button>}</DialogActions></Dialog><ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/></>;
 }
