@@ -314,14 +314,14 @@ export async function listLedgerActivity(db:any,orgId:number,query:any){
 export async function listInvoiceWriteOffs(db:any,orgId:number){
  const lines=await db.bankLedgerSettlementLine.findMany({
   where:{orgId,kind:'WRITEOFF',entry:{orgId,voidedAt:null,evidenceType:'INVOICE'}},
-  select:{id:true,amount:true,purpose:true,entry:{select:{transactionDate:true,evidenceNumber:true,counterpartyOrg:{select:{name:true}},account:{select:{currencyCode:true}}}}},
+  select:{id:true,amount:true,purpose:true,entry:{select:{documentId:true,transactionDate:true,evidenceNumber:true,counterpartyOrg:{select:{name:true}},account:{select:{currencyCode:true}}}}},
   orderBy:[{entry:{transactionDate:'desc'}},{id:'desc'}]
  });
  const totals=new Map<string,bigint>();
  const rows=lines.map(({id,amount,purpose,entry}:any)=>{
   const currency=entry.account.currencyCode,value=ledgerScale4(amount);
   totals.set(currency,(totals.get(currency)??0n)+value);
-  return {id,date:entry.transactionDate,invoice:entry.evidenceNumber,party:entry.counterpartyOrg?.name,currency,amount:ledgerMoney(value,currency),reason:purpose};
+  return {id,documentId:entry.documentId,date:entry.transactionDate,invoice:entry.evidenceNumber,party:entry.counterpartyOrg?.name,currency,amount:ledgerMoney(value,currency),reason:purpose};
  });
  return {rows,totals:Array.from(totals,([currency,value])=>({currency,amount:ledgerMoney(value,currency)}))};
 }

@@ -21,7 +21,9 @@ try{
   await page.route('**/src/context/RequestScopeContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useRequestScopeContext=()=>({active:true,scopeId:'/bank-ledger'});"}));
   await reply('**/text-acronyms*',{revision:1,entries:[]});await reply('**/app-settings*',{});
   await reply('**/bank-ledger/accounts?*',{accounts:[{id:'usd',displayName:'USD Bank',currencyCode:'USD'},{id:'vnd',displayName:'VND Bank',currencyCode:'VND'}]});
-  await reply('**/bank-ledger/write-offs?*',{rows:[{id:'1',invoice:'INV-LOSS',currency:'USD',amount:'780'}],totals:[{currency:'USD',amount:'780'}]});
+  const translations={ko:'회수 불가',en:'Uncollectible',vi:'Không thể thu hồi'};
+  await reply('**/local-ai/remarks/BANK_LEDGER/doc1?*',{status:'READY',sourceText:translations.ko,translations});
+  await reply('**/bank-ledger/write-offs?*',{rows:[{id:'1',documentId:'doc1',reason:translations.ko,invoice:'INV-LOSS',currency:'USD',amount:'780'}],totals:[{currency:'USD',amount:'780'}]});
   await reply('**/bank-ledger/evidence/search?*',{documents:[{id:'invoice',selectionKey:'INVOICE:invoice:USD',reference:'INV-UNPAID',currencyCode:'USD',payee:'Buyer',amount:'100',remaining:'75',accountingCodeId:2,counterparty:{kind:'PARTNER',id:9,name:'Buyer'}}]});
   await reply('**/approval-action-settings?*',{grades:[],settings:{registrationStages:[]}});
   await page.route('**/change-approval-preview?*',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({headers});return route.fulfill({headers,json:{complete:true,stages:[],policy:{noApprovalRequired:true,config:{registrationStages:[]},totals:[{currency:'USD',amount:'25'}]}}});});
@@ -30,6 +32,7 @@ try{
   const t=invoiceWriteOffText[lang];
   await page.getByRole('button',{name:t.history,exact:true}).click();
   await page.getByText('INV-LOSS').waitFor();
+  await page.getByText(translations[lang],{exact:true}).waitFor();
   await page.getByText(t.total,{exact:false}).waitFor();
   await page.getByRole('button',{name:t.title,exact:true}).click();
   await page.getByRole('button',{name:/INV-UNPAID/}).click();

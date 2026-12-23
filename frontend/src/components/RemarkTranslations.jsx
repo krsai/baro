@@ -4,8 +4,8 @@ import {useAuth} from '../context/AuthContext';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 
 const labels={ko:{title:'비고 번역',pending:'번역 대기 / 처리 중',failed:'번역 실패',retry:'새로고침',error:'번역을 불러오지 못했습니다.'},en:{title:'Remark translations',pending:'Translation pending / processing',failed:'Translation failed',retry:'Refresh',error:'Could not load translations.'},vi:{title:'Bản dịch ghi chú',pending:'Đang chờ / đang dịch',failed:'Dịch thất bại',retry:'Làm mới',error:'Không thể tải bản dịch.'}};
-export default function RemarkTranslations({kind,id,sourceText,sourceTexts,languageCode,renderReason,renderTexts}){
- const {activeOrgId}=useAuth(),t=labels[languageCode]||labels.en;
+export default function RemarkTranslations({orgId,kind,id,sourceText,sourceTexts,languageCode,renderReason,renderTexts}){
+ const auth=useAuth(),activeOrgId=auth?.activeOrgId??orgId,t=labels[languageCode]||labels.en;
  const title=kind==='CHANGE_REQUEST'?(languageCode==='ko'?'신청 사유 번역':languageCode==='vi'?'Bản dịch lý do yêu cầu':'Request reason translations'):t.title;
  const texts=[...new Set((sourceTexts||[sourceText]).filter(text=>typeof text==='string'&&text.trim()))];
  const key=JSON.stringify([activeOrgId,kind,id,texts]),[state,setState]=useState(null),[revision,setRevision]=useState(0);

@@ -21,7 +21,7 @@ test('invoice-only write-offs use approval, settle partial/full balances without
   const balance=async()=>String((await listLedgerAccounts(db,org))[0].currentBalance);
   const before=await balance();
   assert.equal((await list()).documents.find(row=>row.id===invoice.id).remaining,'100.00');
-  const input=amount=>{const key=randomUUID(),parent=randomUUID();return {menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),reason:'Uncollectible balance',selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{clientKey:key,schemaVersion:2,documentVersion:1,evidenceFiles:[],rows:[{clientKey:parent,entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-16',direction:'IN',amount:'0',purpose:'Uncollectible balance',remark:'Uncollectible balance',accountingCodeId:s.code.id,evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]},{clientKey:randomUUID(),parentClientKey:parent,entryKind:'WRITEOFF',amount,purpose:'Customer insolvent'}]}};};
+  const input=amount=>{const key=randomUUID(),parent=randomUUID();return {menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),reason:'Uncollectible balance',selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{clientKey:key,schemaVersion:2,documentVersion:1,evidenceFiles:[],rows:[{clientKey:parent,entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-16',direction:'IN',amount:'0',purpose:'회수 불가',remark:'회수 불가',accountingCodeId:s.code.id,evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]},{clientKey:randomUUID(),parentClientKey:parent,entryKind:'WRITEOFF',amount,purpose:'회수 불가'}]}};};
   const approve=async request=>{for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});};
   const payload=input('25');
   const preview=await previewChangeApproval(db,org,s.people.drafter.id,payload);
@@ -44,6 +44,11 @@ test('invoice-only write-offs use approval, settle partial/full balances without
   assert.equal((await db.invoice.findUnique({where:{id:invoice.id}})).total.toString(),'100');
   assert.equal(await db.invoicePayment.count(),0);
   assert.deepEqual((await listInvoiceWriteOffs(db,org)).totals,[{currency:'USD',amount:'100.00'}]);
+  for(const row of (await listInvoiceWriteOffs(db,org)).rows){
+   assert.ok(row.documentId);
+   assert.equal(row.reason,'회수 불가');
+   assert.equal((await db.bankLedgerDocument.findUnique({where:{id:row.documentId}})).remark,row.reason);
+  }
   const entries=await db.bankLedgerEntry.findMany({where:{orgId:org},orderBy:{createdAt:'desc'}});
   const deletion=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:entries[0].id,clientKey:randomUUID(),reason:'Reverse loss',payload:{}});await approve(deletion);
   assert.equal((await list()).documents.find(row=>row.id===invoice.id).remaining,'75.00');

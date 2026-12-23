@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import ListDetailLayout from './ListDetailLayout';
 import DialogRecordList from './DialogRecordList';
 import DialogDetailPanel from './DialogDetailPanel';
+import RemarkTranslations from './RemarkTranslations';
 import ReadOnlyField from './ReadOnlyField';
 import {Box,Button,DialogTitle,DialogContent,DialogActions,Stack,TextField,MenuItem,TableContainer,Table,TableHead,TableBody,TableRow,TableCell,Typography,LinearProgress} from '@mui/material';
 import Dialog from './AppDialog';
@@ -44,7 +45,7 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
    <Button disabled={busy} variant={!history?'contained':'outlined'} onClick={()=>setHistory(false)}>{t.title}</Button>
    <Button disabled={busy} variant={history?'contained':'outlined'} onClick={()=>setHistory(true)}>{t.history}</Button>
   </Stack>
-  {history?<WriteOffHistory orgId={orgId} t={t} money={money}/>:<ListDetailLayout listWidth="minmax(0, 2fr)" detailWidth="minmax(0, 3fr)" list={<Stack spacing={1.5}>
+  {history?<WriteOffHistory languageCode={languageCode} orgId={orgId} t={t} money={money}/>:<ListDetailLayout listWidth="minmax(0, 2fr)" detailWidth="minmax(0, 3fr)" list={<Stack spacing={1.5}>
   <SearchInput value={search} disabled={busy} onChange={event=>{setSearch(event.target.value);setError('');}}/>
   {error&&<Alert severity="error" action={<Button disabled={busy} onClick={()=>{setError('');setReload(n=>n+1);}}>{t.retry}</Button>}>{error}</Alert>}
   <DialogRecordList rows={documents} getKey={row=>row.selectionKey}
@@ -76,7 +77,7 @@ export default function InvoiceWriteOffDialog({orgId,languageCode,onClose,onChan
  </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={close}>{t.close}</Button>{!history&&selected&&<Button type="submit" form="invoice-writeoff-form" variant="contained" disabled={busy||loading||!matching.length}>{t.save}</Button>}</DialogActions></Dialog><ChangeApprovalDialog ref={approval} orgId={orgId} languageCode={languageCode}/></>;
 }
 
-function WriteOffHistory({orgId,t,money}){
+function WriteOffHistory({languageCode,orgId,t,money}){
  const [data,setData]=useState(null);
  const [reload,setReload]=useState(0);
  useEffect(()=>{
@@ -97,7 +98,11 @@ function WriteOffHistory({orgId,t,money}){
    <TableBody>{data.rows.map(row=><TableRow key={row.id}>
     <TableCell>{row.date}</TableCell><TableCell>{row.invoice}</TableCell><TableCell>{row.party}</TableCell>
     <TableCell>{row.currency}</TableCell><TableCell align="right">{money(row.amount,row.currency)}</TableCell>
-    <TableCell sx={{overflowWrap:'anywhere',maxWidth:360}}>{row.reason}</TableCell>
+    <TableCell sx={{overflowWrap:'anywhere',maxWidth:360}}>
+     <RemarkTranslations orgId={orgId} kind="BANK_LEDGER" id={row.documentId}
+      sourceText={row.reason} languageCode={languageCode}
+      renderReason={text=><span title={row.reason}>{text}</span>}/>
+    </TableCell>
    </TableRow>)}</TableBody>
   </Table></TableContainer>
  </>;
