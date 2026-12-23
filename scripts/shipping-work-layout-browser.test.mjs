@@ -88,6 +88,7 @@ try{
    }
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[json];}
    else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if((process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))&&body.fields.assigneeId&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,stagePartnerIds,...details}=body.fields;if(details.workScope){job.data.workScope=details.workScope;job.data.workDetails={...job.data.workDetails,routeStops:details.workScope.stops||[]};}if(stagePartners)job.stagePartners=stagePartners;if(stagePartnerIds){job.stagePartnerIds=stagePartnerIds;job.stagePartners=Object.fromEntries(Object.entries(stagePartnerIds).filter(([,ids])=>ids.length).map(([stage,ids])=>[stage,ids[0]]));}job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
+   else if(['transport-jobs/job1/bl-imports','transport-jobs/job1/document-reviews'].includes(key))json={rows:[]};
    else throw Error('Unexpected freight API '+key);return route.fulfill({headers,json});});
   await page.route('**/shipping-requests/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/shipping-requests/')[1];let json;
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
@@ -151,7 +152,7 @@ try{
    assert.equal(await form.locator('[data-stage-partner=pickup] input').getAttribute('placeholder'),t.selectPartner);
    assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').getAttribute('placeholder'),t.selectPartner);
    assert.equal(await page.locator('.app-page-header').getByRole('button',{name:t.save,exact:true}).isDisabled(),true,'opening blank required selectors does not mutate a draft');
-   assert.equal(await form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first().inputValue(),'Incheon (KRINC) - Green Port');
+   assert.equal(await form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first().inputValue(),'Incheon');
    await form.getByRole('combobox',{name:'Incoterms',exact:true}).click();await page.getByRole('option',{name:'FOB',exact:true}).click();
 
    assert.equal(await scope.locator('xpath=ancestor::details').count(),0);
@@ -165,6 +166,7 @@ try{
     assert.ok(inputs.every((box,index)=>Math.abs(box.y-inputs[0].y)<12&&(!index||box.x>inputs[index-1].x)),'location, schedule and partners stay on the same line');
    }
    const strip=form.locator('[data-shipping-route-steps]');
+   assert.ok(await strip.evaluate(node=>{const grid=node.querySelector('[data-shipping-route-step-grid]'),width=grid.getBoundingClientRect().width;return width>=node.clientWidth-1&&[...grid.children].every(row=>Math.abs(row.getBoundingClientRect().width-width)<1);}), 'route rows fill the available card width');
    const stripTop=await strip.evaluate(node=>node.getBoundingClientRect().top);
    const routeLabels=await strip.locator('label').evaluateAll(nodes=>nodes.filter(node=>node.getBoundingClientRect().width>0).map(node=>node.getBoundingClientRect().top));
    assert.ok(routeLabels.every(top=>top>=stripTop),'floating labels remain inside the scroll viewport');
