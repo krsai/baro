@@ -33,7 +33,10 @@ test('HBL review keeps immutable comparisons, flags party differences and distin
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET data=jsonb_set(data,\'{workDetails}\',\'{"shipper":"NEW SENDER"}\'),version=version+1 WHERE id=$1',job.id);
   assert.equal((await readBillReviews(db,org,actor,job.id)).rows[0].stale,true);
   await requestBillReviews(db,org,actor,job.id);const latest=(await readBillReviews(db,org,actor,job.id)).rows[0];assert.equal(latest.stale,false);assert.notEqual(latest.id,next.id);
-  const master=billReviewSnapshot({data:{shipper:'Cargo owner',consignee:'Buyer'}},{kind:'MASTER',version:1,number:'M',data:{shipper:'Forwarder',consignee:'Agent'}},null);assert.equal(master.snapshot.checks.length,0);
+  const master=billReviewSnapshot({data:{shipper:'Cargo owner',consignee:'Buyer'}},{kind:'MASTER',version:1,number:'M',data:{shipper:'Forwarder',consignee:'Agent'}},null);assert.equal(master.snapshot.checks.length,2);
+  const houseMaster=billReviewSnapshot({data:{shipper:'Cargo owner',consignee:'Buyer'},bills:[{kind:'HOUSE',masterId:'master'}]},{id:'master',kind:'MASTER',version:1,number:'M',data:{shipper:'Forwarder',consignee:'Agent'}},null);assert.equal(houseMaster.snapshot.checks.length,0);assert.notEqual(master.sourceHash,houseMaster.sourceHash);
+  const fileCheck=billReviewSnapshot({data:{shipper:'Cargo owner'},bills:[{kind:'HOUSE'}]},{kind:'MASTER',version:1,number:'M',data:{shipper:'Forwarder'}},{data:{shipper:'Another forwarder'}});assert.equal(fileCheck.snapshot.checks[0].source,'FILE');
+  const configured=billReviewSnapshot({data:{shipper:'Cargo owner',documentSetup:{composition:'MASTER_HOUSE'}}},{kind:'MASTER',version:1,number:'M',data:{shipper:'Forwarder'}},null);assert.equal(configured.snapshot.checks.length,1);
   assert.equal(changed.data.shipper,'CORRECT SENDER');
   await saveJobBill(db,org,actor,job.id,{version:changed.version},changed.id,true);assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,0);assert.equal((await readBillReviews(db,org,actor,job.id)).rows.length,0);assert.ok((await db.$queryRawUnsafe('SELECT id FROM "LocalAiBillReview"')).length>0,'review history survives normal BL removal without becoming a business deletion blocker');
  }finally{await f.close();}

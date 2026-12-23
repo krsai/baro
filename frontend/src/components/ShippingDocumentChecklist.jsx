@@ -1,3 +1,6 @@
+import ShippingBillFile from './ShippingBillFile';
+import AppDialog from './AppDialog';
+import {DialogTitle,DialogContent,MenuItem,TextField} from '@mui/material';
 import {DocumentStatus,DocumentReviewStatus} from './ShippingDocumentStatus';
 import ShippingDocumentRemovalDialog from './ShippingDocumentRemovalDialog';
 import DeleteActionButton from './DeleteActionButton';
@@ -23,6 +26,7 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
  const reviewText=shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en,endpoint='/freight/transport-jobs/'+job.id;
  const [reviews,setReviews]=useState([]),[reviewBusy,setReviewBusy]=useState(false),[reviewUncertain,setReviewUncertain]=useState(false),[reviewError,setReviewError]=useState(false),reviewLock=useRef(false),live=useRef(true);
  const [reviewAnchor,setReviewAnchor]=useState(null);
+ const [originalRows,setOriginalRows]=useState(null),[originalId,setOriginalId]=useState('');
  const [removeRows,setRemoveRows]=useState(null),[fileState,setFileState]=useState({busy:false,uncertain:false});
  const billRevision=(job.bills||[]).map(row=>row.id+':'+row.version).join(',');
  useEffect(()=>{if(reviewAnchor&&(!(job.bills||[]).some(row=>row.kind===reviewAnchor.kind)||!reviewAnchor.el.isConnected))setReviewAnchor(null);},[billRevision,reviewAnchor]);
@@ -53,8 +57,8 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
      <TableCell align="center"><DocumentStatus row={row} t={t}/></TableCell>
      <TableCell align="center"><DocumentReviewStatus rows={reviews.filter(item=>item.kind===row.kind)} bills={row.bills} t={reviewText} label={label(row.kind)+' \u00b7 '+t.review} onOpen={event=>setReviewAnchor({el:event.currentTarget,kind:row.kind})}/></TableCell>
      <TableCell align="right" sx={{whiteSpace:'nowrap'}}>
-      {row.files>0&&isBill&&<Tooltip title={t.original}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.original} onClick={()=>onCreateBill(row.kind,'AI')}><OriginalIcon fontSize="small"/></IconButton></span></Tooltip>}
-      {!!exists&&<Tooltip title={t.open}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.open} onClick={()=>row.bills.length?onOpenBill(row.bills[0].id):isBill?onCreateBill(row.kind,'AI'):onManage(row.kind)}><OpenIcon fontSize="small"/></IconButton></span></Tooltip>}
+      {row.files>0&&isBill&&<Tooltip title={t.original}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.original} onClick={()=>{const files=row.analyses;setOriginalRows(files);setOriginalId(files[0]?.id||row.bills.find(bill=>bill.data?.sourceImportId)?.data.sourceImportId);}}><OriginalIcon fontSize="small"/></IconButton></span></Tooltip>}
+      {!!exists&&<Tooltip title={t.open}><span><IconButton size="small" sx={{p:.5}} disabled={disabled} aria-label={label(row.kind)+' \u00b7 '+t.open} onClick={()=>isBill?onOpenBill(row.kind):onManage(row.kind)}><OpenIcon fontSize="small"/></IconButton></span></Tooltip>}
       <Tooltip title={t.add}><span><IconButton size="small" sx={{p:.5}} color="primary" disabled={disabled||!canCreateBills&&isBill} aria-label={label(row.kind)+' \u00b7 '+t.add} onClick={()=>isBill?onCreateBill(row.kind):onManage(row.kind)}><UploadIcon fontSize="small"/></IconButton></span></Tooltip>
       {(row.analyses.length>0||row.documents.length>0)&&<DeleteActionButton aria-label={label(row.kind)+' · '+t.remove} disabled={disabled} onClick={()=>setRemoveRows([...row.analyses.map(item=>({...item,sourceKind:'IMPORT'})),...row.documents.map(item=>({...item,sourceKind:'DOCUMENT'}))])}/>}
      </TableCell>
@@ -62,6 +66,7 @@ export default function ShippingDocumentChecklist({job,orgId,languageCode,disabl
    })}</TableBody>
   </Table></TableContainer>
   {removeRows&&<ShippingDocumentRemovalDialog records={removeRows} jobId={job.id} orgId={orgId} languageCode={languageCode} disabled={disabled} onClose={()=>setRemoveRows(null)} onStateChange={setFileState} onChanged={()=>{setReload(n=>n+1);onChanged?.();}}/>}
+  {originalRows&&originalId&&<AppDialog open fullWidth maxWidth="lg" onClose={()=>setOriginalRows(null)}><DialogTitle>{t.original}</DialogTitle><DialogContent>{originalRows.length>1&&<TextField select fullWidth value={originalId} onChange={event=>setOriginalId(event.target.value)}>{originalRows.map(row=><MenuItem key={row.id} value={row.id}>{row.fileName}</MenuItem>)}</TextField>}<ShippingBillFile jobId={job.id} orgId={orgId} importId={originalId} languageCode={languageCode}/></DialogContent></AppDialog>}
   <Popover open={Boolean(reviewAnchor)} anchorEl={reviewAnchor?.el} onClose={()=>setReviewAnchor(null)} anchorOrigin={{vertical:'bottom',horizontal:'right'}} transformOrigin={{vertical:'top',horizontal:'right'}} slotProps={{paper:{sx:{p:2,width:400,maxWidth:'calc(100vw - 32px)',maxHeight:480,overflowY:'auto'}}}}>{reviewAnchor&&<ShippingDocumentReview rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={(job.bills||[]).filter(row=>row.kind===reviewAnchor.kind)} languageCode={languageCode}/>}</Popover>
  </Stack></EntityDetailSection>;
 }

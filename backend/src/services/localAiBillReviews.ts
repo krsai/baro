@@ -8,9 +8,11 @@ const fields=['shipper','consignee','notify','origin','destination','cargo','qua
 const normalized=(value:any)=>String(value??'').normalize('NFKC').toUpperCase().replace(/\s+/g,' ').trim();
 export function billReviewSnapshot(job:any,bill:any,extraction:any){
  const work={...job.data,...job.data?.workDetails},checks:any[]=[];
+ const usesHouse=Boolean(bill.hasHouses||job.bills?.some((row:any)=>row.kind==='HOUSE'&&!row.deletedAt&&(!row.masterId||row.masterId===bill.id)));
+ const partyBasis=bill.kind==='MASTER'&&usesHouse?'HOUSE':'TRANSPORT';
  for(const field of fields){
   // Master parties may intentionally be forwarders, unlike the actual HBL parties.
-  if(bill.kind==='MASTER'&&['shipper','consignee','notify'].includes(field))continue;
+  if(partyBasis==='HOUSE'&&['shipper','consignee','notify'].includes(field))continue;
   if(bill.kind==='MASTER'&&Number(bill.linkedJobCount)>1)continue;
   const expected=String(['origin','destination'].includes(field)?job.billPorts?.[field]||'':work[field]??''),actual=String(bill.data?.[field]??'');
   if(expected.trim()&&(!['quantity','weightKg','cbm'].includes(field)||Number(expected)>0))checks.push({field,source:'TRANSPORT',expected,actual});
@@ -20,13 +22,15 @@ export function billReviewSnapshot(job:any,bill:any,extraction:any){
   const expected=String(extraction.data[field]??''),actual=String(bill.data?.[field]??'');
   if(expected.trim())checks.push({field,source:'FILE',expected,actual});
  }
- const snapshot={billVersion:bill.version,number:bill.number,checks};
+ const snapshot={billVersion:bill.version,number:bill.number,partyBasis,checks};
  return {snapshot,sourceHash:createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')};
 }
 async function sources(db:any,orgId:number,jobId:string){
  const [job]=await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 AND baro_shipping_active(id)',jobId,orgId);
  if(!job)fail('FREIGHT_NOT_FOUND',404);
  const bills=await db.$queryRawUnsafe(`SELECT b.*,q.result AS extraction,(SELECT count(*)::int FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."deletedAt" IS NULL) AS "linkedJobCount" FROM "FreightBill" b LEFT JOIN "LocalAiBillImport" q ON q.id=b.data->>'sourceImportId' AND q."orgId"=b."orgId" AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceKind"='IMPORT' AND r."sourceId"=q.id) WHERE b."orgId"=$1 AND b."deletedAt" IS NULL AND (b."jobId"=$2 OR EXISTS(SELECT 1 FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."jobId"=$2 AND m."orgId"=$1 AND m."deletedAt" IS NULL)) ORDER BY b.id`,orgId,jobId);
+ const houses=await db.$queryRawUnsafe(`SELECT "masterId" FROM "FreightBill" WHERE "orgId"=$1 AND kind='HOUSE' AND "deletedAt" IS NULL AND baro_shipping_active("jobId") AND ("jobId"=$2 OR "masterId"=ANY($3::text[]))`,orgId,jobId,bills.filter((row:any)=>row.kind==='MASTER').map((row:any)=>row.id));
+ for(const bill of bills)bill.hasHouses=bill.kind==='MASTER'&&houses.some((house:any)=>house.masterId===bill.id||!house.masterId);
  return {job:{...job,billPorts:await billPortLabels(db,job)},bills};
 }
 export async function queueBillReviews(db:any,orgId:number,jobId:string){
