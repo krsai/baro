@@ -5,15 +5,15 @@ import AppDialog from './AppDialog';
 import AppNotice from './AppNotice';
 
 const copy = {
-  ko: ['HBL을 원하는 MBL 아래로 끌어 놓거나, HBL을 선택한 뒤 연결할 위치를 누르세요. 변경 사항은 즉시 저장됩니다.', '여기에 연결', 'MBL 찾기', '연결된 HBL이 없습니다.', '미연결 HBL이 없습니다.'],
-  en: ['Drag an HBL under an MBL or select an HBL and tap a target to save immediately.', 'Drop here', 'Find MBL', 'No linked HBL', 'No unlinked HBLs'],
-  vi: ['Kéo HBL vào MBL hoặc chọn HBL rồi nhấn vào vị trí cần liên kết. Thay đổi được lưu ngay.', 'Liên kết tại đây', 'Tìm MBL', 'Chưa có HBL liên kết', 'Không có HBL nào chưa liên kết.'],
+  ko: ['여기에 연결', 'MBL 찾기'],
+  en: ['Drop here', 'Find MBL'],
+  vi: ['Liên kết tại đây', 'Tìm MBL'],
 };
 
 export default function BillLinkDialog({masters, houses, languageCode, t, air, blocked, error, retry, onClose, onSearch, onRemove, onAssign}) {
   const [selected, select] = useState('');
   const [over, hover] = useState(null);
-  const [help, drop, search, empty, noLoose] = (copy[languageCode] || copy.en).map(label =>
+  const [drop, search] = (copy[languageCode] || copy.en).map(label =>
     air ? label.replaceAll('HBL','HAWB').replaceAll('MBL','MAWB') : label);
   const current = houses.find(h => h.id === selected);
   const loose = houses.filter(h => !masters.some(m => m.id === h.masterId));
@@ -27,37 +27,46 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
   const group = (master, items) => {
     const target = master?.id || '';
     const active = current && (current.masterId || '') !== target && !blocked;
-    return <Stack key={target} spacing={1} sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5,minWidth:0}}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between">
-        <Typography fontWeight={700} sx={{overflowWrap:'anywhere'}}>{master ? (air?'MAWB ':'MBL ')+master.number : t.standaloneHouse}</Typography>
-        {master && !items.length && <Button size="small" disabled={blocked} onClick={()=>onRemove(master)}>{t.unlink}</Button>}
+    return <Stack key={target} data-link-group={target} sx={{border:1,borderColor:'divider',borderRadius:1,minWidth:0,overflow:'hidden'}}>
+      <Stack direction="row" alignItems="center" gap={1} sx={{px:1.5,py:1,bgcolor:master?'action.selected':'action.hover',minHeight:44}}>
+        <Typography noWrap title={master?.number} fontWeight={700} sx={{minWidth:0,flexShrink:0,maxWidth:master?.issuer?'58%':'75%'}}>
+          {master ? (air?'MAWB ':'MBL ')+master.number : t.standaloneHouse}
+        </Typography>
+        {master?.issuer && <Typography noWrap title={master.issuer} variant="body2" color="text.secondary" sx={{minWidth:0}}>{master.issuer}</Typography>}
+        <Typography variant="caption" color="text.secondary" sx={{ml:'auto',whiteSpace:'nowrap'}}>{air?'HAWB':'HBL'} {items.length}</Typography>
       </Stack>
-      {master?.issuer && <Typography variant="caption" color="text.secondary">{master.issuer}</Typography>}
-      {items.map(h => <Button key={h.id} data-link-house={h.id} draggable={!blocked} disabled={blocked}
+      <Stack gap={1} sx={{p:1.5}}>
+      {items.map((h,index) => <Box key={h.id} sx={master?{
+        position:'relative',pl:3,
+        '&::before':{content:'""',position:'absolute',left:6,top:index?-8:-12,bottom:index===items.length-1?'50%':0,borderLeft:2,borderColor:'primary.light'},
+        '&::after':{content:'""',position:'absolute',left:6,top:'50%',right:'calc(100% - 24px)',borderTop:2,borderColor:'primary.light'},
+      }:undefined}>
+      <Button fullWidth data-link-house={h.id} draggable={!blocked} disabled={blocked}
         aria-pressed={selected===h.id} variant={selected===h.id?'contained':'outlined'}
         startIcon={<DragIndicator/>} sx={{justifyContent:'start',cursor:'grab',overflowWrap:'anywhere'}}
         onDragStart={e=>{select(h.id);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-house-bl',h.id);}}
         onDragEnd={()=>hover(null)} onClick={()=>select(selected===h.id?'':h.id)}>
         <span>{air?'HAWB':'HBL'} · {h.number}</span>
-      </Button>)}
-      {!items.length && <Typography variant="body2" color="text.secondary">{master?empty:!houses.length?t.noHouse:noLoose}</Typography>}
+      </Button>
+      </Box>)}
+      {master && !items.length && <Button size="small" disabled={blocked} onClick={()=>onRemove(master)}>{t.unlink}</Button>}
       <Button data-link-target={target} aria-disabled={!active}
         onClick={()=>active && move(selected,target)}
         onDragOver={e=>{if(active){e.preventDefault();hover(target);}}}
         onDragLeave={()=>hover(null)}
         onDrop={e=>{e.preventDefault();if(active)move(e.dataTransfer.getData('application/x-house-bl'),target);}}
-        sx={{minHeight:52,border:'1px dashed',borderColor:active?'primary.main':'divider',color:active?'primary.main':'text.secondary',
+        sx={{minHeight:40,border:'1px dashed',borderColor:active?'primary.main':'divider',color:active?'primary.main':'text.secondary',
           bgcolor:over===target?'action.selected':'action.hover',cursor:active?'pointer':'default'}}>
         {master?drop:t.unlink}
       </Button>
+      </Stack>
     </Stack>;
   };
   return <AppDialog open fullWidth maxWidth="md" onClose={()=>{if(!blocked)onClose();}}>
     <DialogTitle>{t.linkMaster}</DialogTitle>
     <DialogContent dividers>
       <Stack spacing={2}>
-        <Typography variant="body2">{help}</Typography>
-        <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(0,2fr) minmax(0,3fr)'},gap:2,alignItems:'start'}}>
+        <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(0,1fr) minmax(0,2fr)'},alignItems:'start',gap:2,alignItems:'start'}}>
           {group(null,loose)}
           <Stack spacing={1.5} sx={{minWidth:0}}>
             {!masters.length && <Typography color="text.secondary">{t.noMaster}</Typography>}

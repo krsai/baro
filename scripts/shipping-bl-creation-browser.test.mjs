@@ -204,7 +204,7 @@ try{
   }
   }
   const writesBeforeTree=billWrites.length;
-  job.bills=[{id:'m-a',kind:'MASTER',number:'M-A',partyBasis:'HOUSE_EXPECTED'},{id:'m-b',kind:'MASTER',number:'M-B'},{id:'h-a1',kind:'HOUSE',number:'H-A1',masterId:'m-a'},{id:'h-a2',kind:'HOUSE',number:'H-A2',masterId:'m-a'},{id:'h-b1',kind:'HOUSE',number:'H-B1',masterId:'m-b'},{id:'h-standalone',kind:'HOUSE',number:'H-STANDALONE',masterId:null}].map(row=>({...row,jobId:job.id,orgId:7,version:1,data:{}}));
+  job.bills=[{id:'m-a',kind:'MASTER',number:'M-A',issuer:'Korea Marine Transport Co., Ltd',partyBasis:'HOUSE_EXPECTED'},{id:'m-b',kind:'MASTER',number:'M-B'},{id:'h-a1',kind:'HOUSE',number:'H-A1',masterId:'m-a'},{id:'h-a2',kind:'HOUSE',number:'H-A2',masterId:'m-a'},{id:'h-b1',kind:'HOUSE',number:'H-B1',masterId:'m-b'},{id:'h-standalone',kind:'HOUSE',number:'H-STANDALONE',masterId:null}].map(row=>({...row,jobId:job.id,orgId:7,version:1,data:{}}));
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const tree=page.locator('[data-shipping-bill-connections]');await tree.waitFor();assert.equal(await tree.locator('[data-connected-bill]').count(),5);assert.equal(await tree.locator('[data-house-expected="m-a"]').count(),1);assert.equal(await tree.locator(':scope > li').count(),2);assert.equal(await tree.locator('[data-master-children="m-a"] [data-connected-bill]').count(),2);assert.equal(await tree.locator('[data-master-children="m-b"] [data-connected-bill]').count(),1);
   assert.ok(await tree.evaluate(node=>Boolean(node.closest('section').parentElement.previousElementSibling?.querySelector('[data-shipping-work-assignee]'))));assert.equal(await page.locator('[data-shipping-work-documents]').getByRole('button',{name:t.linkMaster,exact:true}).count(),0);
@@ -217,6 +217,12 @@ try{
   const assignment=page.getByRole('dialog');
   const houseLink=assignment.locator('[data-link-house="h-a2"]'),target=assignment.locator('[data-link-target="m-b"]');
   await assignment.locator('[data-link-house="h-standalone"]').waitFor();
+  const group=assignment.locator('[data-link-group="m-a"]');
+  const masterBox=await group.getByText('MBL M-A',{exact:true}).boundingBox();
+  const issuerBox=await group.getByText('Korea Marine Transport Co., Ltd',{exact:true}).boundingBox();
+  assert.ok(issuerBox.x>masterBox.x && Math.abs(issuerBox.y-masterBox.y)<6);
+  assert.ok((await houseLink.boundingBox()).x>masterBox.x);
+  assert.equal(await group.evaluate(node=>node.scrollWidth>node.clientWidth+1),false);
   if(width>400)await houseLink.dragTo(target);
   else {await houseLink.click();await target.click();}
   await tree.locator('[data-master-children="m-b"] [data-connected-bill="h-a2"]').waitFor({state:'attached'});
