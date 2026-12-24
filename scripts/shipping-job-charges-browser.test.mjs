@@ -28,7 +28,7 @@ try{
    if(req.url().includes('/settlements/')){const row=rows.find(row=>req.url().includes(row.id));if(req.method()==='POST'){const body=req.postDataJSON();issueWrites.push(body);if(firstIssue){firstIssue=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}row.issuedAt='2026-12-06T12:00:00.000Z';row.issued={chargeId:row.id,issuedAt:row.issuedAt,snapshot:{version:1,number:'ST-'+row.settlementNumber.padStart(6,'0'),direction:row.direction,chargeDate:row.chargeDate,jobNumber:'JOB-000002',company:{name:'Forwarder'},party:{name:row.partyId===11?'Partner A':'Partner B'},bill:{number:'HBL-001'},remark:row.remark,items:structuredClone(row.entryLines),currencyCode:row.currencyCode}};}return route.fulfill({headers,json:row.issued});}
    if(req.method()==='DELETE'){const body=req.postDataJSON();deleteWrites.push({url:req.url(),body});if(firstDelete){firstDelete=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const index=rows.findIndex(row=>req.url().includes(row.id));rows.splice(index,1);return route.fulfill({headers,json:{deleted:true}});}
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1,settlementNumber:String(rows.length+1)};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1,settlementNumber:saved.settlementNumber}});}
-   return route.fulfill({headers,json:{purchasePartnerIds:process.argv.includes('--partners-only')?[11]:[11,12],units:[{code:'CBM',nameEn:'Cubic meter'},{code:'R.TON',nameEn:'Revenue Ton'},{code:'CWT',nameEn:'Chargeable Weight (kg)'},{code:'mm',nameEn:'Millimeter'}],rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
+   return route.fulfill({headers,json:{customerId:11,salesParties:[{id:'sr:shipper',role:'shipper',name:'Ocean Shipper'},{id:'sr:other',role:'notify',billId:'house-0001',name:'Other BL'}],purchasePartnerIds:process.argv.includes('--partners-only')?[11]:[11,12],units:[{code:'CBM',nameEn:'Cubic meter'},{code:'R.TON',nameEn:'Revenue Ton'},{code:'CWT',nameEn:'Chargeable Weight (kg)'},{code:'mm',nameEn:'Millimeter'}],rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
   await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}${process.argv.includes('--top-save-only')?'&topSave=1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
@@ -55,6 +55,22 @@ try{
    assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);assert.equal(await page.getByRole('dialog').count(),0,'saving never opens issuance');
    assert.equal(await dialog.locator('[data-save-settlement]').count(),0);assert.equal(await editor.locator('[name=description]').inputValue(),'Top Page Save');
    assert.deepEqual(errors,[]);console.log('PASS page header settlement save, retry and body issue/delete',lang,width,theme);await page.close();continue;
+  }
+  if(process.argv.includes('--sales-parties-only')){
+   const editor=dialog.locator('[data-shipping-job-charge-editor]');
+   const party=editor.getByRole('textbox',{name:t.party,exact:true});
+   await party.fill('');await party.press('Enter');
+   const lookup=page.getByRole('dialog');await lookup.waitFor({timeout:5000});
+   await lookup.getByText('Partner A',{exact:true}).waitFor({timeout:5000});
+   assert.equal(await lookup.getByText('Partner B',{exact:true}).count(),0);
+   assert.equal(await lookup.getByText('Other BL',{exact:true}).count(),0);
+   await lookup.getByText('Ocean Shipper',{exact:true}).dblclick();
+   await lookup.waitFor({state:'hidden',timeout:5000});
+   assert.equal(await editor.locator('[data-document-party-name] input').inputValue(),'Ocean Shipper');
+   await party.fill('PARTY-B');await party.press('Tab');
+   assert.equal(await editor.locator('[data-document-party-name] input').inputValue(),'Partner B');
+   assert.equal(writes.length,0);assert.deepEqual(errors,[]);
+   console.log('PASS sales parties',lang,width,theme);await page.close();continue;
   }
   if(process.argv.includes('--partners-only')){
    await dialog.getByRole('tab',{name:t.ap,exact:true}).click();const editor=dialog.locator('[data-shipping-job-charge-editor]'),party=editor.getByRole('textbox',{name:t.party,exact:true});

@@ -21,10 +21,23 @@ const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'
 test('job charges link to native invoice/expense documents atomically, retry safely and preserve source/company scope',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA'}});
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA',shipperParty:{name:'Unlisted shipper',address:'Warehouse 2'},consigneeParty:{name:'Unlisted consignee'},notifyParty:{name:'Unlisted notify'}}});
   await db.$executeRawUnsafe('UPDATE "FreightJob" SET version=version+1,"receiptStatus"=\'ACCEPTED\' WHERE id=$1',job.id);
   await classifyLogistics(db,org,s.vendor.id);const current=await jobDetail(db,org,actor,job.id);await saveJobOperationDetails(db,org,actor,job.id,{version:current.version,requestId:randomUUID(),fields:{stagePartnerIds:{pickup:[s.vendor.id]}}});
   const charge=async direction=>{const input={id:randomUUID(),direction,partyId:s.vendor.id,billId:null,description:'Freight Charge',chargeDate:'2026-11-29',quantityUnit:'kg',evidenceFiles:[s.expenseEvidence],currencyCode:'USD',quantity:'2',unitPrice:'10',amount:'20'};await saveShippingCharge(db,org,actor,job.id,input);return input;};
+  const count=await db.organization.count();
+  const candidates=await shippingCharges(db,org,actor,job.id);
+  assert.equal(await db.organization.count(),count);
+  assert.deepEqual(candidates.salesParties.map(p=>p.role),['shipper','consignee','notify']);
+  const unlisted={id:randomUUID(),direction:'SALES',partyId:candidates.salesParties[0].id,description:'Ocean charge',chargeDate:'2026-11-29',currencyCode:'USD',quantity:'2',unitPrice:'10',amount:'20'};
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...unlisted,direction:'PURCHASE'}),/SHIPPING_INVALID/);
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...unlisted,partyId:'sr:'+'0'.repeat(64)}),/SHIPPING_CHANGED/);
+  const resolved=await saveShippingCharge(db,org,actor,job.id,unlisted);
+  assert.equal((await saveShippingCharge(db,org,actor,job.id,unlisted)).partyId,resolved.partyId);
+  assert.equal(await db.organization.count(),count+1);
+  assert.equal((await shippingCharges(db,org,actor,job.id)).salesParties[0].ref,resolved.partyId);
+  const invoiceSource=await require('../backend/dist/services/generalInvoice').generalInvoiceSource(db,org,resolved.partyId);
+  assert.equal(invoiceSource.buyer.name,candidates.salesParties[0].name.toUpperCase());
   const ar=await charge('SALES'),ap=await charge('PURCHASE');
   const source=await shippingChargeSource(db,org,actor,ar.id);assert.equal(source.jobId,job.id);assert.equal(source.partyId,s.vendor.id);assert.equal(source.invoiceDraftId,null);assert.match(source.settlementNumber,/^ST-/);assert.equal(source.billNumber,null);assert.equal(source.chargeDate,'2026-11-29');assert.equal(source.quantityUnit,'kg');assert.deepEqual(source.evidenceFiles,ar.evidenceFiles);
   await assert.rejects(shippingChargeSource(db,s.other.id,actor,ar.id),/ACTIVE_EMPLOYEE_REQUIRED/);
@@ -81,13 +94,16 @@ test('job charges link to native invoice/expense documents atomically, retry saf
   await assert.rejects(db.$executeRawUnsafe('UPDATE "ShippingChargeDraft" SET amount=30,version=version+1 WHERE id=$1',second.id),/ShippingChargeDraft_entry_fields_check/);
   // Settlement targets are independent from legacy bill-bound charge ownership.
   const master=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'MASTER',number:'SET-MBL'});
-  const house=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'SET-HBL',masterId:master.id});
+  const house=await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'SET-HBL',masterId:master.id,data:{notify:'BL Receiver\nPort Road'}});
   const h1={...second,id:randomUUID(),targetBillId:house.id};
   const h2={...h1,id:randomUUID(),partyId:s.vendor.id};
   const h1Saved=await saveShippingCharge(db,org,actor,job.id,h1),h2Saved=await saveShippingCharge(db,org,actor,job.id,h2);
   assert.ok(h1Saved.settlementNumber);assert.notEqual(h1Saved.settlementNumber,h2Saved.settlementNumber);
   assert.deepEqual(await saveShippingCharge(db,org,actor,job.id,h1),h1Saved,'same request retains its number and version');
   const listed=await shippingCharges(db,org,actor,job.id);
+  const billParty=listed.salesParties.find(row=>row.billId===house.id&&row.role==='notify');
+  assert.equal(billParty.address,'Port Road');
+  await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...unlisted,id:randomUUID(),targetBillId:master.id,partyId:billParty.id}),/SHIPPING_CHANGED/);
   assert.equal(listed.rows.filter(row=>row.targetBillId===house.id).length,2);
   assert.ok(listed.bills.some(bill=>bill.id===master.id));
   await assert.rejects(saveShippingCharge(db,org,actor,job.id,{...h1,id:randomUUID(),targetBillId:randomUUID()}),/SHIPPING_BILL_SCOPE/);
