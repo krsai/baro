@@ -208,6 +208,12 @@ try{
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const tree=page.locator('[data-shipping-bill-connections]');await tree.waitFor();assert.equal(await tree.locator('[data-connected-bill]').count(),5);assert.equal(await tree.locator('[data-house-expected="m-a"]').count(),1);assert.equal(await tree.locator(':scope > li').count(),2);assert.equal(await tree.locator('[data-master-children="m-a"] [data-connected-bill]').count(),2);assert.equal(await tree.locator('[data-master-children="m-b"] [data-connected-bill]').count(),1);
   assert.ok(await tree.evaluate(node=>Boolean(node.closest('section').parentElement.previousElementSibling?.querySelector('[data-shipping-work-assignee]'))));assert.equal(await page.locator('[data-shipping-work-documents]').getByRole('button',{name:t.linkMaster,exact:true}).count(),0);
+  const branch=tree.locator('[data-master-children="m-a"] > li');
+  assert.deepEqual(await branch.evaluateAll(rows=>rows.map(row=>{
+   const elbow=getComputedStyle(row,'::before');
+   return [elbow.borderLeftWidth,elbow.borderBottomWidth,getComputedStyle(row,'::after').borderLeftWidth];
+  })),[['2px','2px','2px'],['2px','2px','0px']]);
+  assert.equal(await tree.evaluate(node=>node.scrollWidth>node.clientWidth+1),false);
   assert.equal(await tree.locator('[data-connected-bill] button svg').count(),0);
   assert.equal(await tree.locator('[data-connected-bill] button').count(),5);
   assert.equal(await tree.locator('[data-connected-bill="h-a2"] button').textContent(),'H-A2');
