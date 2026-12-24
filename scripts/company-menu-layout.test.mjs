@@ -1,6 +1,7 @@
 import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace.js';
 import {canAccessPath} from '../frontend/src/utils/accessControl.js';
 import {ROLE_ACCESS_POLICY_SCHEMA_VERSION} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
+import {companyMenuBlueprint} from '../frontend/src/utils/companyMenuContract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -97,6 +98,14 @@ test('access policy preserves each industry menu name and merged navigation entr
  const {build,merge}=vm.runInNewContext(`${treeCode}\n${mergeCode}\n({build:buildMenuTree,merge:mergeMenus})`,context);
  const trees=['MANUFACTURER','SERVICE'].map(type=>build(organizeCompanyMenu(source(false),key=>key,type),'root',type));
  const merged=merge(...trees);
+ const industries=['MANUFACTURER','SERVICE'];
+ const menus=industries.map(type=>build(companyMenuBlueprint(source(false),key=>key,type),'root',type));
+ const combined=merge(...menus);
+ for(const [index,type] of industries.entries()){
+  const salesPaths=tree=>Array.from(tree.find(group=>group.menuGroupKey==='ORDER').children)
+   .filter(child=>child.industryNodes[type]).map(child=>child.path);
+  assert.deepEqual(salesPaths(combined),salesPaths(menus[index]));
+ }
  const sales=merged.find(node=>node.menuGroupKey==='ORDER');
  assert.equal(sales.industryLabels.MANUFACTURER,'menu.salesWorkflow');
  assert.equal(sales.industryLabels.SERVICE,'menu.sales');

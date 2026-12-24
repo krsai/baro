@@ -398,3 +398,15 @@ test('logistics permission migrates vendor access, while current explicit denial
  assert.equal(canAccessPath('/logistics-partner',auth),true);
  assert.equal(canAccessPath('/outsourcing-partner',auth),false);
 });
+
+test('login normalization preserves current grants and denials through route checks',()=>{
+ for(const orgType of ['MANUFACTURER','SERVICE']){
+  for(const grants of [[],['INVOICE'],['BANK_LEDGER']]){
+   const accessPolicy=sanitizeRoleAccessPolicy({__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[orgType]:{ACCOUNTANT:grants}});
+   assert.deepEqual(sanitizeRoleAccessPolicy(accessPolicy),accessPolicy);
+   const auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole:'ACCOUNTANT',accessPolicy}};
+   assert.equal(canAccessPath('/invoices',auth),grants.includes('INVOICE'));
+   assert.equal(canAccessPath('/bank-ledger',auth),grants.includes('BANK_LEDGER'));
+  }
+ }
+});

@@ -338,7 +338,11 @@ export const sanitizeRoleAccessPolicy = (candidate) => {
   if(sourceSchemaVersion<18)for(const roles of Object.values(base))for(const features of Object.values(roles)){const index=features.indexOf('APPROVAL_SETTINGS');if(index>=0)features.splice(index,1);if(features.includes('OUTSOURCING_RECORD'))features.push('APPROVAL_SETTINGS');}
   if(sourceSchemaVersion<19)for(const [type,roles] of Object.entries(base))for(const features of Object.values(roles))for(const [target,source] of Object.entries(MENU_SPLIT_SOURCES)){const old=features.indexOf(target);const granted=features.includes(target==='SHIPPING_REQUEST'?(type==='SERVICE'?'FREIGHT':type==='BRAND'?'ORDER':'CUSTOMER'):source);if(old>=0)features.splice(old,1);if(granted)features.push(target);}
   if(sourceSchemaVersion<20)for(const features of Object.values(base.SERVICE)){const index=features.indexOf('PRODUCTION_STATUS');if(index>=0)features.splice(index,1);if(features.includes('FREIGHT'))features.push('PRODUCTION_STATUS');}
-  return upgradeIndependentMenuPolicy(base,sourceSchemaVersion);
+  // AuthContext and route checks both normalize the policy. Migrate only once.
+  return {
+    [ROLE_ACCESS_POLICY_SCHEMA_VERSION_KEY]: ROLE_ACCESS_POLICY_SCHEMA_VERSION,
+    ...upgradeIndependentMenuPolicy(base,sourceSchemaVersion),
+  };
 };
 
 export const serializeRoleAccessPolicy = (policy) => {

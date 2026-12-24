@@ -113,7 +113,24 @@ const toEditablePolicy = (policy) => {
 const TYPES=['MANUFACTURER','SERVICE'];
 const mergeMenus=(left,right)=>{
  const result=[...left];
- for(const node of right){const index=result.findIndex(item=>(item.path||item.id)===(node.path||node.id));if(index<0)result.push(node);else {const existing=result[index];result[index]={...existing,industryLabels:{...existing.industryLabels,...node.industryLabels},industryNodes:{...existing.industryNodes,...node.industryNodes},...(node.type==='group'?{children:mergeMenus(existing.children,node.children)}:{})};}}
+ const key=node=>node.path||node.id;
+ for(const [i,node] of right.entries()){
+  const index=result.findIndex(item=>key(item)===key(node));
+  if(index<0){
+   // Keep industry-only entries before their next shared sibling.
+   const anchor=right.slice(i+1).find(next=>result.some(item=>key(item)===key(next)));
+   const at=anchor?result.findIndex(item=>key(item)===key(anchor)):result.length;
+   result.splice(at,0,node);
+   continue;
+  }
+  const existing=result[index];
+  result[index]={
+   ...existing,
+   industryLabels:{...existing.industryLabels,...node.industryLabels},
+   industryNodes:{...existing.industryNodes,...node.industryNodes},
+   ...(node.type==='group'?{children:mergeMenus(existing.children,node.children)}:{}),
+  };
+ }
  return result;
 };
 function ReorderRow({row,parentId,locked,onMove,children,...props}){
