@@ -3,7 +3,7 @@ import {Box,ButtonBase,Tooltip,Typography} from '@mui/material';
 import Ship from '@mui/icons-material/DirectionsBoatOutlined';
 import Plane from '@mui/icons-material/FlightTakeoffOutlined';
 import Truck from '@mui/icons-material/LocalShippingOutlined';
-import {mainCarriagePayer} from '../utils/shippingIncoterms.mjs';
+import {mainCarriagePayer,usesIncoterms} from '../utils/shippingIncoterms.mjs';
 import {mainCarriageScope} from '../utils/shippingRoute.mjs';
 
 const labels={
@@ -16,7 +16,7 @@ export default function FreightMainCarriage({mode,service,incoterms,namedPlace,s
  const settlement=mainCarriageScope(mode,service,scope,pickup);
  if(!settlement)return null;
  const t=labels[languageCode]||labels.en;
- const payer=mainCarriagePayer(incoterms,mode);
+ const payer=mainCarriagePayer(incoterms,mode,service);
  const payerText=payer?[incoterms,t[payer]].join(' · '):t.required;
  const fullText=[payerText,namedPlace].filter(Boolean).join(' · ');
  const Icon=mode==='SEA'?Ship:mode==='ROAD'?Truck:Plane;
@@ -27,6 +27,6 @@ export default function FreightMainCarriage({mode,service,incoterms,namedPlace,s
  }}>
   {inDiagram&&<Icon aria-hidden="true" sx={{position:'absolute',right:4,bottom:0,fontSize:48,opacity:.07,color:'primary.main',pointerEvents:'none'}}/>}
   <Tooltip describeChild title={t[service==='EXPRESS'?'EXPRESS':mode]}><Typography data-card-title noWrap variant={inDiagram?'caption':'body2'} fontWeight={650} sx={{minWidth:0,lineHeight:1.5,textAlign:inDiagram?'center':'start'}}>{t[service==='EXPRESS'?'EXPRESS':mode]}</Typography></Tooltip>
-  <Tooltip describeChild title={fullText}><Typography noWrap tabIndex={onClick?undefined:0} variant="caption" data-freight-payer={payer||'REQUIRED'} color="text.secondary" sx={{minWidth:0,lineHeight:1.5,textAlign:inDiagram?'center':'start'}}>{payerText}</Typography></Tooltip>
+  {usesIncoterms(mode,service)&&<Tooltip describeChild title={fullText}><Typography noWrap tabIndex={onClick?undefined:0} variant="caption" data-freight-payer={payer||'REQUIRED'} color="text.secondary" sx={{minWidth:0,lineHeight:1.5,textAlign:inDiagram?'center':'start'}}>{payerText}</Typography></Tooltip>}
  </Box>;
 }

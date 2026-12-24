@@ -11,7 +11,7 @@ const {submitShippingWrite}=require('../backend/dist/services/shippingWriteAppro
 const {registerJobRoutes}=require('../backend/dist/services/freightJobs');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {approvalReviewDetail}=require('../backend/dist/services/approvalReview');
-const body=s=>({clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',service:'GENERAL',data:{incoterms:'EXW',origin:'Factory',destination:'Buyer',cargo:'Garments',shipperId:s.vendor.id,shipperParty:{name:'Vendor'},consigneeParty:{name:'Buyer'},customerRole:'shipper',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'Factory',DESTINATION_DOOR:'Buyer'}}});
+const body=s=>({clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',service:'GENERAL',data:{origin:'Factory',destination:'Buyer',cargo:'Garments',shipperId:s.vendor.id,shipperParty:{name:'Vendor'},consigneeParty:{name:'Buyer'},customerRole:'shipper',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'Factory',DESTINATION_DOOR:'Buyer'}}});
 const input=(value,id,entry='FORWARDER')=>({clientKey:randomUUID(),menu:'SHIPPING',operation:id?'UPDATE':'CREATE',sourceKind:id?'shipping':'shippingDraft',sourceId:id||value.clientKey,...(id?{version:value.version,reason:'Correct transport details'}:{}),payload:{entry,input:value}});
 async function configure(db,s,operation,stages){const current=(await approvalActionSettings(db,s.company.id,'SHIPPING',operation)).value;return saveApprovalActionBatch(db,s.company.id,s.people.admin.id,[{menu:'SHIPPING',operation,settings:{revision:current.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);}
 
@@ -98,7 +98,7 @@ test('customer registration and edit stay in the requester approval company and 
   const local=await db.organization.create({data:{name:'Forwarder customer',type:'MATERIAL_SUPPLIER',ownerOrgId:forwarder}});
   await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:org,createdByEmployeeId:operator.id,matchMethod:'SELECTED'}});
   for(const op of ['CREATE','UPDATE'])await configure(db,s,op,[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);
-  const value={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'ROAD',data:{incoterms:'EXW',origin:'Factory',destination:'Buyer',shipper:'Sender',consignee:'Buyer',cargo:'Garments',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}};
+  const value={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'ROAD',data:{origin:'Factory',destination:'Buyer',shipper:'Sender',consignee:'Buyer',cargo:'Garments',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}};
   const queued=await requestChangeApproval(db,org,author,input(value,null,'CUSTOMER'));
   await assert.rejects(decideChangeApproval(db,forwarder,operator.id,queued.id,{decision:'APPROVED'}),/CHANGE_NOT_FOUND/);
   const approved=await decideChangeApproval(db,org,admin,queued.id,{decision:'APPROVED'}),job=approved.result;

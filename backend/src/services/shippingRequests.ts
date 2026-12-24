@@ -102,7 +102,7 @@ export async function validateShippingRequestWrite(db:any,orgId:number,actorId:n
  if(previous&&((previous.requesterOrgId!==orgId&&previous.orgId!==orgId)||previous.receiptStatus!=='PENDING'))fail('SHIPPING_ACCESS_DENIED',403);
  const value=requestFields(input);
  assertLogicalRouteStops(value.data.workScope?.stops,value.mode,previous?.data?.workScope?.stops);
- assertShippingIncoterms(value.mode,value.data.incoterms);
+ assertShippingIncoterms(value.mode,value.data.incoterms,value.data.transportService??previous?.service);
  assertShippingEnglishData(value.data,previous?.data);
  validateOogTransition(value.data,previous?.data);
  await validateShippingPorts(db,value.data,previous?.data);
@@ -128,7 +128,7 @@ export async function submitShippingRequest(db:any,orgId:number,actorId:number,i
   const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE "orgId"=$1 AND "clientKey"=$2',input.forwarderOrgId,key))[0];
   if(previous){if(!(await tx.$queryRawUnsafe('SELECT baro_shipping_active($1) AS active',previous.id))[0].active)fail('SHIPPING_DELETED',409);if(previous.requestHash!==digest||previous.requesterOrgId!==orgId)fail('SHIPPING_CHANGED',409);return projection(previous);}
   assertLogicalRouteStops(value.data.workScope?.stops,value.mode);
-  assertShippingIncoterms(value.mode,value.data.incoterms);
+  assertShippingIncoterms(value.mode,value.data.incoterms,value.data.transportService);
   assertShippingEnglishData(value.data);
   // Resolve the forwarder's own local customer by explicit company connections.
   // Never infer identity from names or copy the sender's foreign IDs.
@@ -159,7 +159,7 @@ export async function actOnShippingRequest(db:any,orgId:number,actorId:number,id
   }else if(input.action==='EDIT'&&row.receiptStatus==='PENDING'){
    const value=requestFields({mode:input.mode,data:{...input.data,workScope:inheritRouteStops(input.data?.workScope,row.data.workScope)}});
    assertLogicalRouteStops(value.data.workScope?.stops,value.mode,row.data.workScope?.stops);
-   assertShippingIncoterms(value.mode,value.data.incoterms);
+   assertShippingIncoterms(value.mode,value.data.incoterms,value.data.transportService??row.service);
    assertShippingEnglishData(value.data,row.data);
    validateOogTransition(value.data,row.data);
    await validateShippingPorts(tx,value.data,row.data);

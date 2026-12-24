@@ -201,6 +201,13 @@ test('SR Incoterms are mandatory on create and edit without changing the saved r
   await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:customerOrg,createdByEmployeeId:admin.id,matchMethod:'SELECTED'}});
   const input={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'SEA',data:{incoterms:'CIP',shipmentType:'FCL',origin:'Sungwon Factory, Korea',destination:'Hanoi Factory, Vietnam',shipper:'SUNGWON INDUSTRY',consignee:'Buyer',cargo:'Garments',quantity:'12',weightKg:'30',cbm:'0.5',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}};
   for(const incoterms of [undefined,null,'','UNKNOWN'])await assert.rejects(submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
+  for(const [mode,transportService] of [['ROAD','GENERAL'],['AIR','EXPRESS']]){
+   const data={...input.data,incoterms:undefined,shipmentType:mode,transportService};
+   const door=await submitShippingRequest(db,customerOrg,employee,{...input,clientKey:randomUUID(),mode,data});
+   await actOnShippingRequest(db,customerOrg,employee,door.id,{action:'EDIT',version:1,mode,data:{...data,cargo:'New Goods'}});
+   const actual=(await db.$queryRawUnsafe('SELECT version,service FROM "FreightJob" WHERE id=$1',door.id))[0];
+   assert.equal(actual.version,2);assert.equal(actual.service,transportService);
+  }
   const saved=await submitShippingRequest(db,customerOrg,employee,input);
   for(const incoterms of [undefined,null,'','UNKNOWN'])await assert.rejects(actOnShippingRequest(db,customerOrg,employee,saved.id,{action:'EDIT',version:1,mode:'SEA',data:{...input.data,incoterms}}),/SHIPPING_INCOTERMS_REQUIRED/);
   const row=(await db.$queryRawUnsafe('SELECT version,data FROM "FreightJob" WHERE id=$1',saved.id))[0];assert.equal(row.version,1);assert.equal(row.data.incoterms,'CIP');

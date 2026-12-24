@@ -14,11 +14,13 @@ test('main carriage shows the Incoterms cost bearer for each applicable transpor
  for(const term of seller)assert.equal(mainCarriagePayer(term,'SEA'),'SELLER');
  const multimodal=['EXW','FCA','CPT','CIP','DAP','DPU','DDP'];
  assert.deepEqual(incotermsForMode('AIR'),multimodal);
- assert.deepEqual(incotermsForMode('ROAD'),multimodal);
+ assert.deepEqual(incotermsForMode('ROAD'),[]);
+ assert.deepEqual(incotermsForMode('AIR','EXPRESS'),[]);
+ for(const term of multimodal)assert.equal(mainCarriagePayer(term,'AIR','EXPRESS'),null);
  for(const term of multimodal)assert.equal(mainCarriagePayer(term,'AIR'),mainCarriagePayer(term,'SEA'));
  for(const term of ['FAS','FOB','CFR','CIF'])assert.equal(mainCarriagePayer(term,'AIR'),null);
  for(const term of ['',null,'DAT','toString'])assert.equal(mainCarriagePayer(term,'SEA'),null);
- for(const term of multimodal)assert.equal(mainCarriagePayer(term,'ROAD'),mainCarriagePayer(term,'SEA'));
+ for(const term of multimodal)assert.equal(mainCarriagePayer(term,'ROAD'),null);
  for(const term of ['FAS','FOB','CFR','CIF'])assert.equal(mainCarriagePayer(term,'ROAD'),null);
 });
 test('main freight settlement follows the route and the actual pickup boundary',()=>{

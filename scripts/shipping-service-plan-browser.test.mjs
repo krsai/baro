@@ -7,7 +7,7 @@ for(const ext of ['html','jsx'])assert.ok(!existsSync(`frontend/${base}.${ext}`)
 writeFileSync(`frontend/${base}.html`,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/${base}.jsx"></script></html>`);
 writeFileSync(`frontend/${base}.jsx`,`import React from 'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline,Box}from'@mui/material';import{appThemes}from'/src/theme';import{MemoryRouter}from'react-router-dom';import Editor from'/src/components/FreightJobEditor';import{jobText}from'/src/constants/freightJobs';import'/src/styles/form.css';
 const p=new URLSearchParams(location.search),lang=p.get('lang'),seller={id:11,name:'VIETNAM SELLER',address:'Haiphong, Vietnam'},buyer={id:12,name:'KOREAN BUYER',address:'Incheon, Korea'},initial={id:'review-job',number:'REVIEW',version:1,customerId:11,mode:'SEA',service:'GENERAL',data:{customerRole:'shipper',shipperId:11,shipperParty:seller,consigneeId:12,consigneeParty:buyer,notifySameAsConsignee:true,workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_TERMINAL',...(p.get('theme')==='compact'?{packing:true,packingPlace:'Legacy Packing Address'}:{})},origin:'Haiphong (VNHPH)',destination:'Incheon (KRINC)',originPortCode:'VNHPH',destinationPortCode:'KRINC',routeLocations:{ORIGIN_DOOR:'Haiphong Factory',ORIGIN_TERMINAL:'Haiphong (VNHPH)',DESTINATION_TERMINAL:'Incheon (KRINC)'},cargoSchemaVersion:1,cargo:'Fabric For Garment',quantity:'13',unit:'PKG',weightKg:'1680',cbm:'5.44',shipmentType:'FCL',containers:[{size:'20',type:'DC',count:'1'}]}};
-if(p.get('variant')){const variant=p.get('variant');initial.mode=['FCL','LCL'].includes(variant)?'SEA':variant==='EXPRESS'?'AIR':variant;initial.service=variant==='EXPRESS'?'EXPRESS':'GENERAL';Object.assign(initial.data,{shipmentType:variant==='EXPRESS'?'AIR':variant,transportService:initial.service,chargeableWeightKg:'1680',incoterms:'CIP',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},origin:'Origin Warehouse',destination:'Delivery Warehouse',routeLocations:{ORIGIN_DOOR:'Origin Warehouse',DESTINATION_DOOR:'Delivery Warehouse',ORIGIN_TERMINAL:'Origin Terminal',DESTINATION_TERMINAL:'Destination Terminal'}});}
+if(p.get('variant')){const variant=p.get('variant');initial.mode=['FCL','LCL'].includes(variant)?'SEA':variant==='EXPRESS'?'AIR':variant;initial.service=variant==='EXPRESS'?'EXPRESS':'GENERAL';Object.assign(initial.data,{shipmentType:variant==='EXPRESS'?'AIR':variant,transportService:initial.service,chargeableWeightKg:'1680',incoterms:['ROAD','EXPRESS'].includes(variant)?undefined:'CIP',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},origin:'Origin Warehouse',destination:'Delivery Warehouse',routeLocations:{ORIGIN_DOOR:'Origin Warehouse',DESTINATION_DOOR:'Delivery Warehouse',ORIGIN_TERMINAL:'Origin Terminal',DESTINATION_TERMINAL:'Destination Terminal'}});}
 else if(p.get('theme')==='compact')delete initial.data.routeLocations.ORIGIN_DOOR;
 function App(){const[saved,setSaved]=React.useState(initial),[busy,setBusy]=React.useState(false);window.setBusy=setBusy;return <ThemeProvider theme={appThemes[p.get('theme')]}><CssBaseline/><MemoryRouter><Editor prepareApproval={async()=>({status:'APPROVED'})} t={jobText[lang]} customerMode={p.get('theme')==='compact'} initial={{...saved,forwarderOrgId:7}} options={{forwarders:[{id:7,name:'DEX'}],customers:[seller,buyer],forwarder:{id:7,name:'DEX'}}} orgId={7} name={row=>row?.name||''} busy={busy} onClose={()=>{window.closed=true}} onSave={async value=>{window.saved=JSON.parse(JSON.stringify(value));const next={...value,version:saved.version+1};setSaved(next);return next;}}/></MemoryRouter></ThemeProvider>;}createRoot(document.getElementById('root')).render(<App/>);`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
@@ -17,7 +17,7 @@ try{
  for(const theme of ['standard','compact'])for(const lang of ['ko','en','vi'])for(const touch of [false,true]){
   if(process.argv.includes('--review-only')&&(theme!=='standard'||lang!=='ko'))continue;
   const page=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1440,height:1100}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){},showNotification(message){window.notices=[...(window.notices||[]),message];}});'}));
   await page.route('**/text-acronyms*',r=>r.fulfill({json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:90000});
@@ -59,10 +59,15 @@ try{
    assert.equal(await leg.getAttribute('data-main-carriage'),mode);
    const freight=leg.locator('[data-freight-payer]');
    assert.equal(await leg.locator('[data-settlement-scope], [data-confirmed-settlement], [data-internal-settlement]').count(),0);
+   if(payer===null){
+    assert.equal(await freight.count(),0);
+    assert.equal(await terms.count(),0);
+   }else{
    assert.equal(await freight.getAttribute('data-freight-payer'),payer);
    assert.ok(await freight.isVisible());
    const partyNames={ko:{SELLER:/매도인|판매자/,BUYER:/매수인|구매자/},en:{SELLER:/seller/i,BUYER:/buyer/i},vi:{SELLER:/bán/i,BUYER:/mua/i}};
    if(payer!=='REQUIRED')assert.match(await freight.innerText(),partyNames[lang][payer]);
+   }
    const carriage=panel.locator('[data-main-carriage-card]');
    assert.equal(await carriage.count(),1);
    const card=await carriage.boundingBox();
@@ -190,8 +195,9 @@ try{
    await activate(stopForm.locator('[data-stop-apply]'));
    await stopForm.waitFor({state:'hidden'});
   };
-  await writeStop(panel.locator('[data-add-stop=ORIGIN_TERMINAL]'),'OTHER','Main leg transfer',true);
-  await checkFreight('SEA','PARTIAL','SELLER');
+  assert.equal(await panel.locator('[data-add-stop=ORIGIN_TERMINAL]').count(),0);
+  await writeStop(add,'OTHER','Origin transfer',true);
+  await checkFreight('SEA','INCLUDED','SELLER');
   await activate(panel.locator('[data-remove-stop]'));
   await checkFreight('SEA','INCLUDED','SELLER');
   await activate(add);
@@ -245,9 +251,9 @@ try{
    await checkFreight('AIR','INCLUDED','SELLER');
    await changeMode('EXPRESS');
    assert.equal(await panel.locator('[data-route-card]').count(),2);
-   await checkFreight('AIR','INCLUDED','SELLER');
+   await checkFreight('AIR','INCLUDED',null);
    await changeMode('ROAD');
-   await checkFreight('ROAD','INCLUDED','SELLER');
+   await checkFreight('ROAD','INCLUDED',null);
    assert.equal(await panel.locator('[data-route-card]').count(),2);
    assert.equal((await page.evaluate(()=>window.saved)).mode,'SEA');
   }
@@ -262,7 +268,8 @@ try{
   for(const variant of ['LCL','AIR','ROAD','EXPRESS']){
    await page.goto(`http://127.0.0.1:${port}/${base}.html?lang=${lang}&theme=${theme}&variant=${variant}`,{waitUntil:'domcontentloaded'});
    await panel.waitFor();
-   await checkFreight(['LCL'].includes(variant)?'SEA':variant==='ROAD'?'ROAD':'AIR','INCLUDED','SELLER');
+   const payer=['ROAD','EXPRESS'].includes(variant)?null:'SELLER';
+   await checkFreight(['LCL'].includes(variant)?'SEA':variant==='ROAD'?'ROAD':'AIR','INCLUDED',payer);
    const cargo=page.locator('[data-sr-cargo-summary] input').first();
    await cargo.fill('Verified Goods');
    await activate(page.getByRole('button',{name:lang==='ko'?'\uC800\uC7A5':lang==='vi'?'L\u01b0u':'Save',exact:true}));
@@ -276,7 +283,8 @@ try{
    assert.equal(saved.data.workScope.end,'DESTINATION_DOOR');
    assert.equal(saved.data.origin,'Origin Warehouse');
    assert.equal(saved.data.destination,'Delivery Warehouse');
-   await checkFreight(saved.mode,'INCLUDED','SELLER');
+   await checkFreight(saved.mode,'INCLUDED',payer);
+   if(!payer)assert.equal(saved.data.incoterms,undefined);
    assert.deepEqual(errors,[]);
    assert.equal(await page.locator('.MuiDialog-paper').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);
   }

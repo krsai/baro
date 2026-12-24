@@ -1,3 +1,4 @@
+import {usesIncoterms} from '../utils/shippingIncoterms.mjs';
 import {explainUserNotice} from '../utils/userNotice';
 import NumericTextField from './NumericTextField';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
@@ -51,7 +52,7 @@ export default function ShippingTradeDocuments({job,orgId,languageCode,forwarder
  useEffect(()=>{onDirtyChange?.(dirty||busy);return()=>onDirtyChange?.(false);},[dirty,busy,onDirtyChange]);
  useEffect(()=>{if(!dirty&&!busy&&!preview)setRows((job.documents||[]).filter(visible));},[job.documents]);
  const blocked=disabled||busy||uncertain;
- const start=()=>{if(operational){initial.current=createForm();setFields(initial.current);return;}setFields({number:'',date:today(),seller:party(job.data.shipperParty),buyer:party(job.data.consigneeParty),currencyCode:'',incoterms:job.data.incoterms||'',paymentTerms:'',remarks:'',lines:[blankLine(kind)]});};
+ const start=()=>{if(operational){initial.current=createForm();setFields(initial.current);return;}setFields({number:'',date:today(),seller:party(job.data.shipperParty),buyer:party(job.data.consigneeParty),currencyCode:'',incoterms:usesIncoterms(job.mode,job.service)?job.data.incoterms||'':'',paymentTerms:'',remarks:'',lines:[blankLine(kind)]});};
  const save=async payload=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
   pending.current=pending.current||{clientKey:crypto.randomUUID(),version:job.version,kind,...payload};
   const saved=await requestJSON('/freight/transport-jobs/'+encodeURIComponent(job.id)+'/trade-documents'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});

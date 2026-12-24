@@ -172,7 +172,7 @@ async function normalize(tx:any,orgId:number,type:keyof typeof tables,input:any,
 }
 export async function validateFreightJob(db:any,orgId:number,actorId:number,input:any,previous?:any){
  await freightForwarder(db,orgId,actorId);
- assertShippingIncoterms(input.mode,input.data?.incoterms);
+ assertShippingIncoterms(input.mode,input.data?.incoterms,input.service);
  const value=await normalize(db,orgId,'jobs',input,previous?.data,actorId,true);
  if(value.status==='DELIVERED'&&(!value.data.deliveryDate||!value.data.recipient))fail('FREIGHT_DELIVERY_REQUIRED');
  return value;
@@ -191,7 +191,7 @@ export async function saveFreight(db:any,orgId:number,actorId:number,type:keyof 
    if(prior[0]?.after?.requestHash===requestHash)return prior[0].after;
    fail('FREIGHT_CHANGED',409);
   }
-  if(requireIncoterms)assertShippingIncoterms(input.mode,input.data?.incoterms);
+  if(requireIncoterms)assertShippingIncoterms(input.mode,input.data?.incoterms,input.service);
   const value=await normalize(tx,orgId,type,input,before?.data,actorId);
   // Operational task history is written only by the dedicated revisioned flow.
   if(type==='jobs'&&before?.data?.operations)value.data.operations=before.data.operations;

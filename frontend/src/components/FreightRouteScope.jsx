@@ -1,3 +1,4 @@
+import {usesIncoterms} from '../utils/shippingIncoterms.mjs';
 import React from 'react';
 import {Box,ButtonBase,Tooltip,Slider,Stack,Typography} from '@mui/material';
 import Warehouse from '@mui/icons-material/WarehouseOutlined';
@@ -80,7 +81,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
  const sliderRange=oceanOnly?oceanMarks:workRange;
  const firstCaption=pickupStop?.id?t.departure:t.pickup;
  return <Stack spacing={1.5} data-testid="freight-route-scope">
-  {readOnly&&!hideIncotermsSummary&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
+  {readOnly&&usesIncoterms(mode,service)&&!hideIncotermsSummary&&incoterms&&<Typography variant="body2">Incoterms · {[incoterms,namedPlace].filter(Boolean).join(' ')}</Typography>}
   <Box sx={{overflowX:'auto'}}><Box sx={{px:{xs:0,sm:2},minWidth:{xs:mainScope?580:0,sm:0}}}>
    <FreightRouteStops mode={mode} service={service} scope={value} stops={value.stops||[]} maxStops={50-hiddenStops.current.length} languageCode={languageCode}
     carriage={mainScope&&<FreightMainCarriage onClick={onMainCarriageClick} disabled={disabled||readOnly} inDiagram mode={mode} service={service} scope={value} incoterms={incoterms} namedPlace={namedPlace}

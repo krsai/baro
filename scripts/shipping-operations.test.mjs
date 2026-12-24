@@ -102,7 +102,12 @@ test('operational patch changes only selected fields and preserves request, prog
 test('operational patch validates exact fields, dates, company employees and writable state',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
-  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',data:{incoterms:'FCA'}});
+  for(const [mode,service] of [['ROAD','GENERAL'],['AIR','EXPRESS']]){
+   const door=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode,service,data:{cargo:'Original'}});
+   const changed=await saveJobOperationDetails(db,org,actor,door.id,{version:door.version,requestId:randomUUID(),fields:{cargo:'Updated'}});
+   assert.equal(changed.version,door.version+1);
+  }
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'AIR',data:{incoterms:'FCA'}});
   const input=fields=>({version:job.version,requestId:randomUUID(),fields});
   for(const incoterms of ['', 'FOB', 'UNKNOWN'])await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,input({incoterms})),/SHIPPING_INCOTERMS_REQUIRED/);
   assert.equal((await jobDetail(db,org,actor,job.id)).version,job.version);
@@ -146,6 +151,9 @@ test('common work edits update current SR and inherited bill fields while custom
 
 test('operation Incoterms are required and use transport-specific choices',()=>{
  for(const invalid of ['',null,undefined,'UNKNOWN'])assert.throws(()=>assertShippingIncoterms('SEA',invalid),/SHIPPING_INCOTERMS_REQUIRED/);
+ assert.doesNotThrow(()=>assertShippingIncoterms('ROAD',undefined));
+ assert.doesNotThrow(()=>assertShippingIncoterms('AIR',undefined,'EXPRESS'));
+ assert.throws(()=>assertShippingIncoterms('SEA',undefined,'EXPRESS'),/SHIPPING_INCOTERMS_REQUIRED/);
  assert.throws(()=>assertShippingIncoterms('AIR','FOB'),/SHIPPING_INCOTERMS_REQUIRED/);
  assert.doesNotThrow(()=>assertShippingIncoterms('SEA','FOB'));
  assert.doesNotThrow(()=>assertShippingIncoterms('AIR','FCA'));

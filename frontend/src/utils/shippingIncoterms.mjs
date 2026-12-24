@@ -9,12 +9,15 @@ const mainCarriageCost = {
 const maritimeOnly = new Set(['FAS', 'FOB', 'CFR', 'CIF']);
 export const incotermsOptions = Object.keys(mainCarriageCost);
 
-export function incotermsForMode(mode) {
+export const usesIncoterms = (mode, service) => mode !== 'ROAD' && !(mode === 'AIR' && service === 'EXPRESS');
+
+export function incotermsForMode(mode, service) {
+  if (!usesIncoterms(mode, service)) return [];
   return incotermsOptions.filter(term => mode === 'SEA' || !maritimeOnly.has(term));
 }
 
-export function mainCarriagePayer(term, mode) {
+export function mainCarriagePayer(term, mode, service) {
   if (!['SEA', 'AIR', 'ROAD'].includes(mode)) return null;
-  if (!incotermsForMode(mode).includes(term)) return null;
+  if (!incotermsForMode(mode, service).includes(term)) return null;
   return mainCarriageCost[term];
 }

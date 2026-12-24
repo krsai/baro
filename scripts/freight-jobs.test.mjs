@@ -49,8 +49,8 @@ test('job registration validates scoped parties, preserves cargo details and sta
   assert.equal(document.snapshot.source.data.notify,same.data.consignee);
   await assert.rejects(create({...body,clientKey:randomUUID(),data:{...body.data,notifySameAsConsignee:true,consigneeId:s.other.id}}),/FREIGHT_PARTY_SCOPE/);
   await assert.rejects(create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,incoterms:'CIP',shipmentType:'ROAD',workScope:{start:'ORIGIN_TERMINAL',end:'DESTINATION_DOOR'}}}),/FREIGHT_INVALID_INPUT/);
-  const express=await create({...body,clientKey:randomUUID(),mode:'AIR',service:'EXPRESS',data:{...body.data,incoterms:'CIP',shipmentType:'AIR'}});assert.equal(express.mode,'AIR');assert.equal(express.service,'EXPRESS');
-  const road=await create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,incoterms:'CIP',shipmentType:'ROAD',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});assert.equal(road.mode,'ROAD');
+  const express=await create({...body,clientKey:randomUUID(),mode:'AIR',service:'EXPRESS',data:{...body.data,incoterms:undefined,shipmentType:'AIR'}});assert.equal(express.mode,'AIR');assert.equal(express.service,'EXPRESS');
+  const road=await create({...body,clientKey:randomUUID(),mode:'ROAD',data:{...body.data,incoterms:undefined,shipmentType:'ROAD',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});assert.equal(road.mode,'ROAD');
  }finally{await f.close();}
 });
 test('SR jobs allow standalone House bills with optional scoped Master links and protected history',async()=>{
