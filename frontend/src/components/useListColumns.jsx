@@ -95,14 +95,15 @@ export default function useListColumns(list, defaults, required, languageCode) {
     setRevision(value => value + 1);
   };
   return {
+    key, items, save, reset, required,
     editor: labels => key && <Editor key={key} {...{items, labels, required, languageCode, reset, save}}/>,
     visible,
     count: visible.length,
     width: visible.reduce((sum,item) => sum + item.width, 0),
     customized,
-    cells: (cells, header = false) => visible.map(({id,width}) => {
+    cells: (cells, header = false, columns = visible) => columns.map(({id,width,hidden}) => {
       const cell = cells[id];
-      const props = header && customized ? {sx:{...cell.props.sx,width}} : {};
+      const props = hidden ? {sx:{...cell.props.sx,opacity:.35}} : header && customized ? {sx:{...cell.props.sx,width}} : {};
       return cloneElement(cell, {...props,key:id});
     }),
   };

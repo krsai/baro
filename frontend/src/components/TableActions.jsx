@@ -18,8 +18,8 @@ function ordered(children){
 export function RowActions({children,sx}){
  return <Box data-row-actions sx={{display:'flex',alignItems:'center',gap:1,flexWrap:'nowrap',...sx,justifyContent:'flex-end'}}>{ordered(children)}</Box>;
 }
-export function TableActionsHeader({as:Component=TableCell,languageCode,when=true,children,...props}){
- return <Component {...props} data-table-actions={when?'':undefined} align={when?'right':props.align} style={when?{...props.style,textAlign:'right'}:props.style}>{when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children}</Component>;
+export function TableActionsHeader({as:Component=TableCell,languageCode,when=true,headerAction,children,...props}){
+ return <Component {...props} data-table-actions={when?'':undefined} align={when?'right':props.align} style={when?{...props.style,textAlign:'right'}:props.style}>{when&&headerAction}{when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children}</Component>;
 }
 export function TableActionsCell({as:Component=TableCell,children,languageCode,showOpen=true,previewAction,...props}){
  const record=useContext(RecordActionContext);

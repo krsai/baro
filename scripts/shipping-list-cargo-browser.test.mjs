@@ -38,19 +38,36 @@ try{
   await page.evaluate(()=>window.opened=null);await rows.first().tap();assert.equal(await page.evaluate(()=>window.opened),null);
   await page.setViewportSize({width:390,height:900});assert.ok(await scrolling.evaluate(node=>node.scrollWidth>node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.setViewportSize({width:1630,height:1000});
   if(lang==='en'&&theme==='standard'){
-   await page.getByRole('button',{name:'Edit columns'}).click();
-   const dialog=page.getByRole('dialog');
-   assert.equal(await dialog.getByRole('checkbox').count(),13);
-   await dialog.getByRole('checkbox').nth(11).uncheck();
-   await dialog.getByText('Save',{exact:true}).click();
-   await dialog.waitFor({state:'hidden'});
+   const firstDate=await rows.first().locator('td').nth(2).innerText();
+   const edit=page.locator('thead').getByRole('button',{name:'Edit columns'});
+   await edit.click();
+   assert.equal(await page.getByRole('dialog').count(),0);
+   const head=page.locator('thead');
+   assert.equal(await head.getByRole('checkbox').count(),13);
+   assert.ok(await head.locator('[data-column=number] input').isDisabled());
+   await page.setViewportSize({width:1440,height:900});
+   await scrolling.evaluate(node=>node.scrollLeft=0);
+   await head.locator('[data-column=status] button').dragTo(head.locator('[data-column=srDate] button'));
+   assert.equal(await head.locator('th').nth(1).getAttribute('data-column'),'srDate');
+   assert.equal(await rows.first().locator('td').nth(1).innerText(),firstDate);
+   await head.locator('[data-column=profit] input').uncheck();
+   await head.locator('[data-column=profit] button').press('ArrowLeft');
+   assert.equal(await rows.first().locator('td').nth(10).getAttribute('data-shipping-financial'),'profit');
+   await head.locator('[data-column=profit] [role=separator]').press('ArrowRight');
+   await page.getByRole('button',{name:'Save',exact:true}).click();
    assert.equal(await rows.first().locator('[data-shipping-financial=profit]').count(),0);
+   assert.equal(await page.locator('thead th').count(),13);
+   await edit.click();
+   assert.equal(await head.locator('[data-column=profit] [role=separator]').getAttribute('aria-valuenow'),'158');
+   await page.getByRole('button',{name:'Reset columns',exact:true}).click();
+   await page.getByRole('button',{name:'Cancel',exact:true}).click();
    assert.equal(await page.locator('thead th').count(),13);
   }
   await page.goto(`http://127.0.0.1:${port}/shipping-list-cargo-test.html?customer&lang=${lang}&theme=${theme}`);await page.locator('[data-shipping-row]').waitFor();assert.equal(await page.locator('[data-shipping-financial]').count(),0);assert.equal(await page.locator('thead th').count(),10);
   if(lang==='en'&&theme==='standard'){
    await page.getByRole('button',{name:'Edit columns'}).click();
-   assert.equal(await page.getByRole('dialog').getByRole('checkbox').count(),9);
+   assert.equal(await page.locator('thead').getByRole('checkbox').count(),9);
+   await page.getByRole('button',{name:'Cancel',exact:true}).click();
   }
   await page.goto(`http://127.0.0.1:${port}/shipping-list-cargo-test.html?trucks&lang=${lang}&theme=${theme}`);
   const truck=page.locator('[data-shipping-trucks]');await truck.getByRole('button').first().click();const inputs=truck.locator('input');await inputs.nth(0).fill('10');await inputs.nth(1).fill('5');await page.getByRole('button',{name:'Save trucks',exact:true}).click();await page.waitForFunction(()=>window.saved);assert.deepEqual(await page.evaluate(()=>window.saved.fields.trucks),[{tonnage:'10',count:'5'}]);
