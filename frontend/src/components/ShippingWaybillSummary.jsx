@@ -1,3 +1,4 @@
+import {displayEntityPhone} from '../utils/entityPhone.mjs';
 import {formatNumericValue} from '../utils/numericPresentation.mjs';
 import React from 'react';
 import {Box,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
@@ -13,7 +14,7 @@ import {routeLocations} from '../utils/shippingRoute.mjs';
 export default function ShippingWaybillSummary({job,languageCode}){
  const f=freightText[languageCode]||freightText.en,w=freightWorkflowText[languageCode]||freightWorkflowText.en,t=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,d=job.data,locations=routeLocations(d,job.mode),r=routeScopeText[languageCode]||routeScopeText.en;
  const field=(label,value,multiline=false)=><InvoiceDocumentField key={label} label={label} value={value||'—'} readOnly multiline={multiline}/>;
- const party=role=>{const value=d[role+'Party'];return value?[value.name,value.address,[value.contactName,value.phone,value.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):d[role];};
+ const party=role=>{const value=d[role+'Party'];return value?[value.name,value.address,[value.contactName,displayEntityPhone(value.phone,value.country),value.email].filter(Boolean).join(' / ')].filter(Boolean).join('\n'):d[role];};
  const type=d.documentSetup?.documentType||(job.service==='EXPRESS'?'WAYBILL':job.mode==='SEA'?'BILL_OF_LADING':job.mode==='AIR'?'AIR_WAYBILL':'WAYBILL');
  return <InvoiceSheet data-shipping-bill-sheet><Box sx={{p:{xs:2,md:3}}}>
   <Box className="invoice-document-top"><Typography component="h2" className="invoice-heading">{w[type]}</Typography><Box className="invoice-document-identifiers">{field('Master',job.bills?.filter(row=>row.kind==='MASTER').map(row=>row.number).join(' / '))}{field('House',job.bills?.filter(row=>row.kind==='HOUSE').map(row=>row.number).join(' / '))}</Box></Box>

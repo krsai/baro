@@ -28,7 +28,7 @@ export function displayEntityPhone(value,country){
  const phone=String(value||'');
  if(!phone)return '';
  const parsed=parsePhoneNumberFromString(phone,phoneRegion(country));
- if(parsed?.isValid())return '+'+parsed.countryCallingCode+' '+phoneInputDisplay(phone,country||parsed.country);
+ if(parsed?.isValid()&&/^\+?[\d\s().-]+$/.test(phone))return '+'+parsed.countryCallingCode+' '+parsed.formatNational();
  return phone.startsWith('+')?phone:[countryCallingCode(country),phone].filter(Boolean).join(' ');
 }
 

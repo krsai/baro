@@ -2,7 +2,7 @@ import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {shippingEnglishValid,shippingEnglishText} from '../utils/shippingEnglish.mjs';
 import {shippingPartyChoices,shippingPartySourceText} from '../utils/shippingParties.mjs';
 import EntityCountryPhoneFields from './EntityCountryPhoneFields';
-import {splitEntityPhone} from '../utils/entityPhone.mjs';
+import {displayEntityPhone,splitEntityPhone} from '../utils/entityPhone.mjs';
 import EntityCountryField from './EntityCountryField';
 import EntityPhoneField from './EntityPhoneField';
 ﻿import ListDetailDialog from './ListDetailDialog';
@@ -74,7 +74,7 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
    {saveError&&<Alert cause={noticeSaveErrorCause} languageCode={languageCode} severity="error">{t.failed}</Alert>}
    <TextField fullWidth name="name" data-text-case={edit.partyId!=null?"preserve":"upper"} label={labels.name} required value={edit.name} disabled={blocked||edit.partyId!=null} slotProps={{htmlInput:{maxLength:200}}} onChange={event=>setEdit({...edit,name:event.target.value})}/>
    <TextField fullWidth name="businessNumber" label={source.businessNumber} value={edit.businessNumber} disabled={blocked||edit.partyId!=null} slotProps={{htmlInput:{maxLength:80,'data-text-case':'preserve'}}} onChange={event=>setEdit({...edit,businessNumber:event.target.value})}/>
-   <EntityCountryPhoneFields countryField={<EntityCountryField label={t.country} languageCode={languageCode} value={edit.country} disabled={blocked} onChange={country=>setEdit({...edit,country,phone:edit.phone.startsWith('+')?splitEntityPhone(edit.phone,edit.country).local.replace(/\D/g,''):edit.phone})}/>} phoneField={<EntityPhoneField languageCode={languageCode} country={edit.country} digitsOnly localValue fullWidth label={labels.phone} value={edit.phone} disabled={blocked} slotProps={{htmlInput:{maxLength:320,inputMode:'numeric',pattern:'[0-9]*'}}} onChange={event=>setEdit({...edit,phone:event.target.value.replace(/\D/g,'')})}/>}/>
+   <EntityCountryPhoneFields countryField={<EntityCountryField label={t.country} languageCode={languageCode} value={edit.country} disabled={blocked} onChange={country=>setEdit({...edit,country,phone:edit.phone.startsWith('+')?splitEntityPhone(edit.phone,edit.country).local.replace(/\D/g,''):edit.phone})}/>} phoneField={<EntityPhoneField languageCode={languageCode} country={edit.country} digitsOnly localValue fullWidth label={labels.phone} value={displayEntityPhone(edit.phone,edit.country)} disabled={blocked} slotProps={{htmlInput:{maxLength:320,inputMode:'numeric',pattern:'[0-9]*'}}} onChange={event=>setEdit({...edit,phone:event.target.value.replace(/\D/g,'')})}/>}/>
    {['address','contactName','email'].map(key=><TextField key={key} name={key} fullWidth label={labels[key]} value={edit[key]} disabled={blocked} slotProps={{htmlInput:{maxLength:key==='address'?1000:320}}} onChange={event=>setEdit({...edit,[key]:event.target.value})}/>)}
 
   </Stack>}
