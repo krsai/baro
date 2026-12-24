@@ -21,8 +21,8 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,430])for(const mode of (process.argv.includes('--production-only')?['orders','progress']:['styles','orders','progress'])){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],writes=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>{errors.push(e.message);console.error('BRAND_UI_ERROR',e.message);});
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"import React from'/node_modules/.vite/deps/react.js';export const useAuth=()=>{const[org,setOrg]=React.useState(2);window.switchOrg=setOrg;return{activeOrgId:org,activeOrgType:'BRAND',isAuthenticated:false,loading:false,isSupabaseConfigured:true,signInWithGoogle:async key=>{window.loginChoice=key;},signOut:async()=>{}};};"}));
-  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"import React from'/node_modules/.vite/deps/react.js';let org=2;const listeners=new Set();window.switchOrg=value=>{org=value;listeners.forEach(fn=>fn());};export const useAuth=()=>{const id=React.useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn)},()=>org);return{activeOrgId:id,activeProfile:{employeeId:77},activeOrgType:'BRAND',isAuthenticated:false,loading:false,isSupabaseConfigured:true,signInWithGoogle:async key=>{window.loginChoice=key;},signOut:async()=>{}};};"}));
+  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={showNotification:(message)=>{window.lastNotice=message;},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},confirmDiscardUnsavedChanges:()=>true};export const useAppActions=()=>a;'}));
   const products={2:[{id:41,revision:3,fields:{code:'TS-2',name:'THE SAN product',registrationDate:'2026-11-11',designer:'Designer',season:'AW',imageUrls:[]}}],3:[{id:42,revision:1,fields:{code:'URD-3',name:'URD product',imageUrls:[]}}]};let failSave=true;
   await page.route('**/brand-sewing/**',async r=>{
@@ -38,7 +38,16 @@ try{
   }else{
    const orderRow=page.getByRole('cell',{name:'ORDER-2',exact:true}).locator('xpath=ancestor::tr');if(mode==='progress'){await orderRow.getByRole('cell',{name:'60 / 100',exact:true}).waitFor();await orderRow.getByText('60%',{exact:true}).waitFor();}await orderRow.focus();await orderRow.press('Enter');const dialog=page.getByRole('dialog');await dialog.getByRole('cell',{name:'TS-2',exact:true}).waitFor();await dialog.getByRole('cell',{name:'Blue',exact:true}).waitFor();if(mode==='progress')await dialog.getByRole('cell',{name:'2026-11-01',exact:true}).waitFor();await dialog.getByRole('button',{name:t.close,exact:true}).click();assert.equal(writes.length,0,'order and production reads do not rewrite manufacturer records');
   }
+  if(mode==='orders'&&lang==='en'){
+   await page.getByRole('button',{name:'Edit columns'}).click();
+   const columns=page.getByRole('dialog');
+   await columns.getByRole('checkbox').nth(1).uncheck();
+   await columns.getByText('Save',{exact:true}).click();
+   await columns.waitFor({state:'hidden'});
+   assert.equal(await page.locator('thead th').count(),5);
+  }
   await page.evaluate(()=>window.switchOrg(3));await page.getByRole('cell',{name:mode==='styles'?'URD-3':'ORDER-3',exact:true}).waitFor();assert.equal(await page.getByRole('cell',{name:'TS-2',exact:true}).count(),0);assert.equal(await page.getByRole('cell',{name:'ORDER-2',exact:true}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);
+  if(mode==='orders')assert.equal(await page.locator('thead th').count(),6);
   if(mode==='progress'){const unknownRow=page.getByRole('cell',{name:'ORDER-3',exact:true}).locator('xpath=ancestor::tr');await unknownRow.getByRole('cell',{name:'\u2014 / 100',exact:true}).waitFor();assert.equal(await unknownRow.getByText('140 / 100',{exact:true}).count(),0);}
   if(mode==='styles'&&width===1440){await page.goto(`http://127.0.0.1:${port}/${path.basename(file)}?lang=${lang}&mode=styles&login=1`);const test=page.getByRole('button',{name:'THE SAN \u00b7 TEST',exact:true}),system=page.getByRole('button',{name:'SYSTEM',exact:true});await test.waitFor();assert.ok((await test.boundingBox()).y>(await system.boundingBox()).y);await test.click();await page.locator('.lineos-google-button').click();assert.equal(await page.evaluate(()=>window.loginChoice),'TEST_THESAN');await page.getByRole('button',{name:'URD \u00b7 TEST',exact:true}).click();await page.locator('.lineos-google-button').click();assert.equal(await page.evaluate(()=>window.loginChoice),'TEST_URD');assert.deepEqual(errors,[]);}
   await page.close();

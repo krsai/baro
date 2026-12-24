@@ -34,7 +34,7 @@ try{
  page.setDefaultTimeout(60000);page.on('pageerror',e=>errors.push(e.message));
  page.on('console',msg=>{if(msg.type()==='error')console.error('BROWSER',msg.text());});
  page.on('requestfailed',req=>console.error('REQUEST_FAILED',new URL(req.url()).pathname,req.failure()?.errorText));
- await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{entryType:"ORG",orgRole:"OPERATOR"}};export const useAuth=()=>auth;'}));
+ await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{employeeId:77,entryType:"ORG",orgRole:"OPERATOR"}};export const useAuth=()=>auth;'}));
  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});'}));
  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const actions={navigateToPath:path=>window.testNavigate(path),showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;export const useAppState=()=>({});'}));
  await page.route('**/src/components/OrderShipmentGrid.jsx*',async route=>{
@@ -68,7 +68,33 @@ try{
  const excludedButton=excludedRow.getByRole('button',{name:t.title,exact:true});
  assert.equal(await excludedButton.isDisabled(),true);
  assert.deepEqual(await excludedButton.evaluate(el=>({filter:getComputedStyle(el).filter,opacity:getComputedStyle(el).opacity})),{filter:'grayscale(1)',opacity:'0.38'});
- if(process.argv.includes('--shipment-exclusions-only')){console.log('PASS operator order list disables and greys shipment entry for excluded orders.');}else{
+ if(process.argv.includes('--columns-only')){
+   const edit=page.getByRole('button',{name:'Edit columns',exact:true});
+   const dialog=page.getByRole('dialog');
+   const save=async()=>{await dialog.getByText('Save',{exact:true}).click();await dialog.waitFor({state:'hidden'});};
+   await edit.click();
+   const checks=dialog.getByRole('checkbox');
+   assert.equal(await checks.count(),9);
+   assert.ok(await checks.nth(1).isDisabled());
+   await checks.first().uncheck();
+   await dialog.getByRole('spinbutton').nth(1).fill('195');
+   await dialog.getByRole('button').nth(1).press('ArrowDown');
+   await save();
+   assert.equal(await row.locator('td').count(),9);
+   assert.equal(await row.locator('td').nth(1).innerText(),'PERF-001');
+   await page.reload();await row.waitFor();
+   assert.equal(await row.locator('td').count(),9);
+   await edit.click();
+   assert.equal(await dialog.getByRole('spinbutton').nth(2).inputValue(),'195');
+   await dialog.getByText('Reset',{exact:true}).click();
+   await dialog.getByText('Cancel',{exact:true}).click();
+   await dialog.waitFor({state:'hidden'});
+   assert.equal(await row.locator('td').count(),9);
+   await edit.click();await dialog.getByText('Reset',{exact:true}).click();await save();
+   assert.equal(await row.locator('td').count(),10);
+   assert.deepEqual(errors,[]);
+   console.log('PASS order columns, reorder, width, reload, cancel and reset');
+ }else if(process.argv.includes('--shipment-exclusions-only')){console.log('PASS operator order list disables and greys shipment entry for excluded orders.');}else{
  const detailStart=performance.now();await row.locator('td').nth(1).dblclick();await page.locator('input[name="orderNumber"]').waitFor();await frames();
  assert.equal(await page.locator('input[name="orderNumber"]').inputValue(),'PERF-001');
  const detailMs=performance.now()-detailStart;

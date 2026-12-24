@@ -1,3 +1,4 @@
+import useListColumns from '../../../components/useListColumns';
 import {localWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
@@ -3072,6 +3073,11 @@ const OrderList = () => {
     }
   };
 
+  const listColumns = useListColumns(!isDetailMode && 'orders', {
+    progress: 96, orderNumber: 120, buyer: 160, seller: 160, style: 180,
+    totalQuantity: 96, orderValue: 144, dueDate: 120, productionProgress: 108,
+  }, 'orderNumber', languageCode);
+
   if (!isDetailMode) {
     return (
       <>
@@ -3081,6 +3087,10 @@ const OrderList = () => {
         context={<OrderWorkflowInformationButton languageCode={languageCode} />}
         titleActions={(
           <Stack direction="row" spacing={1} alignItems="center">
+          {listColumns.editor({
+            ...orderPageText, progress: (orderWorkflowInformation[languageCode] || orderWorkflowInformation.en).title,
+            buyer: orderPartyText.buyerWithType, seller: orderPartyText.sellerWithType, style: orderPageText.styleColumn,
+          })}
           {canManageInvoiceTargets && <ManagementTargetSettingsButton key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} kinds={['INVOICE','SHIPPING']} />}
           <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
             {orderPageText.addOrder}
@@ -3121,48 +3131,50 @@ const OrderList = () => {
       >
         <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden' }}>
           <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
-            <Table data-table-kind="records" data-table-layout="fixed" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: 980 }}>
+            <Table data-table-kind="records" data-table-layout="fixed" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: listColumns.customized ? listColumns.width + 280 : 980, ...(listColumns.customized && {width: listColumns.width + 280}) }}>
               <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.progress }}>
-                    {orderWorkflowInformation[languageCode]?.title || orderWorkflowInformation.en.title}
-                  </TableCell>
-                  <TableCell
-                    sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.orderNumber }}
-                  >
-                    {orderPageText.orderNumber}
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.buyer, fontSize: 0 }}>
-                    <Box component="span" sx={{ fontSize: '0.875rem' }}>
-                      {orderPartyText.buyerWithType}
-                    </Box>
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.seller, fontSize: 0 }}>
-                    <Box component="span" sx={{ fontSize: '0.875rem' }}>
-                      {orderPartyText.sellerWithType}
-                    </Box>
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.style }}>
-                    {orderPageText.styleColumn}
-                  </TableCell>
-                  <TableCell
-                    sx={{
-                      fontWeight: 'bold',
-                      width: ORDER_LIST_COLUMN_WIDTHS.totalQuantity,
-                      textAlign: 'right',
-                    }}
-                  >
-                    {orderPageText.totalQuantity}
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.orderValue, textAlign: 'right' }}>
-                    {orderPageText.orderValue}
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.dueDate }}>
-                    {orderPageText.dueDate}
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.productionProgress, textAlign: 'right' }}>
-                    {orderPageText.productionProgress}
-                  </TableCell>
+                  {listColumns.cells({
+                    progress: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.progress }}>
+                      {orderWorkflowInformation[languageCode]?.title || orderWorkflowInformation.en.title}
+                    </TableCell>,
+                    orderNumber: <TableCell
+                      sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.orderNumber }}
+                    >
+                      {orderPageText.orderNumber}
+                    </TableCell>,
+                    buyer: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.buyer, fontSize: 0 }}>
+                      <Box component="span" sx={{ fontSize: '0.875rem' }}>
+                        {orderPartyText.buyerWithType}
+                      </Box>
+                    </TableCell>,
+                    seller: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.seller, fontSize: 0 }}>
+                      <Box component="span" sx={{ fontSize: '0.875rem' }}>
+                        {orderPartyText.sellerWithType}
+                      </Box>
+                    </TableCell>,
+                    style: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.style }}>
+                      {orderPageText.styleColumn}
+                    </TableCell>,
+                    totalQuantity: <TableCell
+                      sx={{
+                        fontWeight: 'bold',
+                        width: ORDER_LIST_COLUMN_WIDTHS.totalQuantity,
+                        textAlign: 'right',
+                      }}
+                    >
+                      {orderPageText.totalQuantity}
+                    </TableCell>,
+                    orderValue: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.orderValue, textAlign: 'right' }}>
+                      {orderPageText.orderValue}
+                    </TableCell>,
+                    dueDate: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.dueDate }}>
+                      {orderPageText.dueDate}
+                    </TableCell>,
+                    productionProgress: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.productionProgress, textAlign: 'right' }}>
+                      {orderPageText.productionProgress}
+                    </TableCell>,
+                  }, true)}
                   <TableActionsHeader languageCode={languageCode}
                     sx={{
                       fontWeight: 'bold',
@@ -3176,9 +3188,9 @@ const OrderList = () => {
               </TableHead>
               <RecordInteractionScope>
                 {!ordersLoaded ? (
-                  <TableStatusRow colSpan={10} state="loading" />
+                  <TableStatusRow colSpan={listColumns.count + 1} state="loading" />
                 ) : queryFailed || filteredOrders.length === 0 ? (
-                  <TableStatusRow colSpan={10} state={queryFailed ? 'error' : 'empty'} onRetry={() => loadOrdersFromDb({ forceRefresh: true })} />
+                  <TableStatusRow colSpan={listColumns.count + 1} state={queryFailed ? 'error' : 'empty'} onRetry={() => loadOrdersFromDb({ forceRefresh: true })} />
                 ) : (
                   filteredOrders.map((order) => {
                     const deletable = !order?.isModificationLocked && !order.hasProductionRecords && !order.hasAssignments;
@@ -3193,62 +3205,64 @@ const OrderList = () => {
                           recordKey={order.id} onOpen={() => handleEdit(order)}
                         sx={{ cursor: 'pointer' }}
                       >
-                        <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
-                          <StatusLabel label={progressStageLabel} tone={ORDER_WORKFLOW_TONES[order.workflowStatus]} />
-                        </TableCell>
-                        <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}><RecordText >{order.orderNumber}</RecordText></TableCell>
-                        <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
-                          {resolveCustomerDisplayName(
-                            { name: order.buyerOrgName || order.customerName || order.customer, nameKo: order.buyerOrgNameKo, nameVi: order.buyerOrgNameVi },
-                            languageCode
-                          ) || '-'}
-                        </TableCell>
-                        <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
-                          {order.sellerOrgName || '-'}
-                        </TableCell>
-                        <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
-                          {formatStyleSummary(order.items, languageCode)}
-                        </TableCell>
-                        <TableCell
-                          sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
-                        >
-                          {order.totalQuantity != null ? order.totalQuantity.toLocaleString('en-US') : '-'}
-                        </TableCell>
-                        <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                          {order.currentOrderValue?.status === 'AVAILABLE' ? (
-                            <Button
-                              variant="text"
-                              size="small"
-                              onClick={(event) => { event.stopPropagation(); setOrderValueDetailId(order.id); }}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                              sx={{ minWidth: 0, p: 0.25, fontWeight: 700, whiteSpace: 'nowrap' }}
-                            >
-                              {formatOrderValue(order.currentOrderValue.amount, order.currentOrderValue.currencyCode)}
-                            </Button>
-                          ) : (
-                            <Chip
-                              size="small"
-                              color="warning"
-                              variant="outlined"
-                              label={orderPageText.missingSalesPrice}
-                              onClick={(event) => { event.stopPropagation(); setOrderValueDetailId(order.id); }}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                            />
-                          )}
-                        </TableCell>
-                        <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
-                          {order.dueDate || '-'}
-                        </TableCell>
-                        <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                          {order.productionProgressPercent == null
-                            ? '—'
-                            : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
-                          <Typography variant="caption" display="block" color="text.secondary">
-                            {order.producedQuantity == null
+                        {listColumns.cells({
+                          progress: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
+                            <StatusLabel label={progressStageLabel} tone={ORDER_WORKFLOW_TONES[order.workflowStatus]} />
+                          </TableCell>,
+                          orderNumber: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}><RecordText >{order.orderNumber}</RecordText></TableCell>,
+                          buyer: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
+                            {resolveCustomerDisplayName(
+                              { name: order.buyerOrgName || order.customerName || order.customer, nameKo: order.buyerOrgNameKo, nameVi: order.buyerOrgNameVi },
+                              languageCode
+                            ) || '-'}
+                          </TableCell>,
+                          seller: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
+                            {order.sellerOrgName || '-'}
+                          </TableCell>,
+                          style: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
+                            {formatStyleSummary(order.items, languageCode)}
+                          </TableCell>,
+                          totalQuantity: <TableCell
+                            sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {order.totalQuantity != null ? order.totalQuantity.toLocaleString('en-US') : '-'}
+                          </TableCell>,
+                          orderValue: <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                            {order.currentOrderValue?.status === 'AVAILABLE' ? (
+                              <Button
+                                variant="text"
+                                size="small"
+                                onClick={(event) => { event.stopPropagation(); setOrderValueDetailId(order.id); }}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                                sx={{ minWidth: 0, p: 0.25, fontWeight: 700, whiteSpace: 'nowrap' }}
+                              >
+                                {formatOrderValue(order.currentOrderValue.amount, order.currentOrderValue.currencyCode)}
+                              </Button>
+                            ) : (
+                              <Chip
+                                size="small"
+                                color="warning"
+                                variant="outlined"
+                                label={orderPageText.missingSalesPrice}
+                                onClick={(event) => { event.stopPropagation(); setOrderValueDetailId(order.id); }}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                              />
+                            )}
+                          </TableCell>,
+                          dueDate: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
+                            {order.dueDate || '-'}
+                          </TableCell>,
+                          productionProgress: <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                            {order.productionProgressPercent == null
                               ? '—'
-                              : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
-                          </Typography>
-                        </TableCell>
+                              : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
+                            <Typography variant="caption" display="block" color="text.secondary">
+                              {order.producedQuantity == null
+                                ? '—'
+                                : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
+                            </Typography>
+                          </TableCell>,
+                        })}
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
                           {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} disabled={Boolean(order.shippingManagementExcluded)} sx={{'&.Mui-disabled':{filter:'grayscale(1)',opacity:0.38}}} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
                           <OrderInvoiceAction order={order} orgId={activeOrgId} canAccess={canAccessPath('/invoices',authState)} languageCode={languageCode} onView={id=>setInvoiceOrderId(id)} onCreate={navigateToPath}/>

@@ -1,3 +1,4 @@
+import useListColumns from '../../components/useListColumns';
 import LocalizedTextField from '../../components/LocalizedTextField';
 import {explainUserNotice} from '../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../utils/requestFailure.mjs';
@@ -44,16 +45,35 @@ function Page({orgId,mode}){
  const close=async()=>{if(saving||uncertain)return;if(dirty&&!await confirmDiscardUnsavedChanges({path:location.pathname}))return;setDraft(null);setSelected(null);};
  const save=async()=>{if(saving)return;setSaving(true);setSaveError('');try{await requestJSON('/brand-sewing/styles'+(selected?'/'+selected.id:'')+buildQueryString({orgId}),{method:selected?'PUT':'POST',body:JSON.stringify({fields:draft,...(selected?{revision:selected.revision}:{})})});setDraft(null);setSelected(null);setUncertain(false);setReload(n=>n+1);emitWorkspaceDataChanged({orgId,topics:[WORKSPACE_DATA_TOPICS.STYLES]});showNotification(t.saved,'success');}catch(e){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);setSaveError(explainUserNotice(e, unknown?t.uncertain:e.status===409?t.conflict:t.saveFailed, languageCode));}finally{setSaving(false);}};
  const rows=(data||[]).filter(row=>JSON.stringify(mode==='styles'?[row.fields.code,row.fields.name,row.fields.designer,row.fields.season]:{orderNumber:row.orderNumber,manufacturer:row.manufacturer,items:row.items}).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+ const orders=mode==='orders';
+ const layout=useListColumns(orders&&'brand-orders',{order:140,manufacturer:200,due:120,quantity:112,name:220},'order',languageCode);
  const status=row=>row.isCompleted?t.done:row.isAssigned===false?t.unassigned:row.progressPercent==null?t.unknown:row.progressPercent>0?t.working:t.unassigned;
  const manufacturer=row=>row.manufacturer?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.manufacturer?.name||'—';
+ const columns=orders?layout.visible:['status','order','manufacturer','due','produced','progressRate'].map(id=>({id}));
+ const renderCells=row=>{
+  const common={
+   order:<TableCell><RecordText>{row.orderNumber}</RecordText></TableCell>,
+   manufacturer:<TableCell>{manufacturer(row)}</TableCell>,
+   due:<TableCell>{row.dueDate||'?'}</TableCell>,
+  };
+  if(orders)return layout.cells({
+   ...common,
+   quantity:<TableCell align="right">{qty(row.totalQuantity)}</TableCell>,
+   name:<TableCell sx={{overflowWrap:'anywhere'}}>{[...new Set(row.items.map(item=>item.linkVerified?item.code||item.name:t.link))].join(', ')}</TableCell>,
+  });
+  return <><TableCell>{status(row)}</TableCell>{common.order}{common.manufacturer}{common.due}
+   <TableCell align="right" sx={{whiteSpace:'nowrap'}}>{qty(row.producedQuantity)} / {qty(row.totalQuantity)}</TableCell>
+   <TableCell sx={{minWidth:150}}>{row.progressPercent==null?'—':<><LinearProgress variant="determinate" value={Math.max(0,Math.min(100,row.progressPercent))}/><Typography variant="caption">{row.progressPercent}%</Typography></>}</TableCell>
+  </>;
+ };
  return <>
-  {mode==='styles' ? <StyleBoard refreshKey={reload} onOpenStyle={row=>edit(row)}/> : <AppPageContainer title={t[mode]} titleActions={mode==='styles'?<Button variant="contained" disabled={loading||error} onClick={()=>edit(null)}>{t.add}</Button>:null}>
+  {mode==='styles' ? <StyleBoard refreshKey={reload} onOpenStyle={row=>edit(row)}/> : <AppPageContainer title={t[mode]} titleActions={orders?layout.editor(t):mode==='styles'?<Button variant="contained" disabled={loading||error} onClick={()=>edit(null)}>{t.add}</Button>:null}>
   <SearchPanel search={<SearchInput placeholder={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>} onReset={()=>setSearch('')}/>
   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&<LinearProgress/>}
-  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="records" size="small"><TableHead><TableRow>{(mode==='styles'?['code','name','registrationDate','designer','season']:[...(mode==='progress'?['status']:[]),'order','manufacturer','due',mode==='progress'?'produced':'quantity',...(mode==='progress'?['progressRate']:['name'])]).map(key=><TableCell key={key} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>
-   {!loading&&!error&&!rows.length&&<TableStatusRow colSpan={(6)+1} languageCode={languageCode} state="empty"/>}
+  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="records" size="small" sx={orders&&layout.customized?{tableLayout:"fixed",width:layout.width+100,"& td":{overflow:"hidden",textOverflow:"ellipsis"}}:undefined}><TableHead><TableRow>{columns.map(({id:key,width})=><TableCell key={key} sx={orders&&layout.customized?{width}:undefined} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>
+   {!loading&&!error&&!rows.length&&<TableStatusRow colSpan={columns.length+1} languageCode={languageCode} state="empty"/>}
    {rows.map(row=><RecordRow openPresentation="modal" key={row.id} hover  sx={{cursor:'pointer'}} recordKey={row.id} onOpen={()=>mode==='styles'?edit(row):setSelected(row)} >
-    {mode==='styles'?['code','name','registrationDate','designer','season'].map(key=><TableCell key={key} sx={{overflowWrap:'anywhere'}}>{row.fields[key]||'—'}</TableCell>):<>{mode==='progress'&&<TableCell>{status(row)}</TableCell>}<TableCell><RecordText >{row.orderNumber}</RecordText></TableCell><TableCell>{manufacturer(row)}</TableCell><TableCell>{row.dueDate||'—'}</TableCell><TableCell align="right" sx={{whiteSpace:'nowrap'}}>{mode==='progress'?qty(row.producedQuantity)+' / ':''}{qty(row.totalQuantity)}</TableCell>{mode==='progress'?<><TableCell sx={{minWidth:150}}>{row.progressPercent==null?'—':<><LinearProgress variant="determinate" value={Math.max(0,Math.min(100,row.progressPercent))}/><Typography variant="caption">{row.progressPercent}%</Typography></>}</TableCell></>:<TableCell sx={{overflowWrap:'anywhere'}}>{[...new Set(row.items.map(item=>item.linkVerified?item.code||item.name:t.link))].join(', ')}</TableCell>}</>}
+    {renderCells(row)}
    <TableActionsCell languageCode={languageCode}/></RecordRow>)}
   </RecordInteractionScope></Table></TableContainer></Paper>
   </AppPageContainer>}

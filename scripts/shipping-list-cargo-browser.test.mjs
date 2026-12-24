@@ -15,7 +15,7 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const theme of ['standard','compact']){
   const page=await browser.newPage({viewport:{width:1630,height:1000},hasTouch:true}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7,activeOrgType:"SERVICE"});'}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7,activeProfile:{employeeId:77},activeOrgType:"SERVICE"});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={navigateToPath:path=>window.opened=path,openTab(){},closeTab(){},markTabChanged(){},clearTabChanged(){},showNotification(){},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){}};export const useAppActions=()=>a;'}));
   await page.route('**/text-acronyms',r=>r.fulfill({json:{revision:0,entries:[]}}));
@@ -37,7 +37,21 @@ try{
   await page.evaluate(()=>window.opened=null);await rows.first().dblclick();assert.ok(await page.evaluate(()=>window.opened));
   await page.evaluate(()=>window.opened=null);await rows.first().tap();assert.equal(await page.evaluate(()=>window.opened),null);
   await page.setViewportSize({width:390,height:900});assert.ok(await scrolling.evaluate(node=>node.scrollWidth>node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.setViewportSize({width:1630,height:1000});
+  if(lang==='en'&&theme==='standard'){
+   await page.getByRole('button',{name:'Edit columns'}).click();
+   const dialog=page.getByRole('dialog');
+   assert.equal(await dialog.getByRole('checkbox').count(),13);
+   await dialog.getByRole('checkbox').nth(11).uncheck();
+   await dialog.getByText('Save',{exact:true}).click();
+   await dialog.waitFor({state:'hidden'});
+   assert.equal(await rows.first().locator('[data-shipping-financial=profit]').count(),0);
+   assert.equal(await page.locator('thead th').count(),13);
+  }
   await page.goto(`http://127.0.0.1:${port}/shipping-list-cargo-test.html?customer&lang=${lang}&theme=${theme}`);await page.locator('[data-shipping-row]').waitFor();assert.equal(await page.locator('[data-shipping-financial]').count(),0);assert.equal(await page.locator('thead th').count(),10);
+  if(lang==='en'&&theme==='standard'){
+   await page.getByRole('button',{name:'Edit columns'}).click();
+   assert.equal(await page.getByRole('dialog').getByRole('checkbox').count(),9);
+  }
   await page.goto(`http://127.0.0.1:${port}/shipping-list-cargo-test.html?trucks&lang=${lang}&theme=${theme}`);
   const truck=page.locator('[data-shipping-trucks]');await truck.getByRole('button').first().click();const inputs=truck.locator('input');await inputs.nth(0).fill('10');await inputs.nth(1).fill('5');await page.getByRole('button',{name:'Save trucks',exact:true}).click();await page.waitForFunction(()=>window.saved);assert.deepEqual(await page.evaluate(()=>window.saved.fields.trucks),[{tonnage:'10',count:'5'}]);
   assert.deepEqual(errors,[]);console.log('PASS shipping cargo, balanced widths, mouse/keyboard/touch and truck save',lang,theme);await page.close();
