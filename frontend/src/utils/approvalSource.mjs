@@ -1,10 +1,14 @@
 // Resolve actual source IDs; never use a management number as a route ID.
-export function approvalSourcePath(detail,row={}) {
+export function approvalSourcePath(detail,row={},orgType) {
  if(!detail)return null;
  const segment=value=>encodeURIComponent(String(value));
  if(detail.menu==='SHIPPING'){
-  if(detail.operation==='CREATE')return detail.result?.id?'/shipping/'+segment(detail.result.id):null;
-  return (detail.operation||'DELETE')==='DELETE'&&detail.status==='APPROVED'?null:detail.sourceId?'/shipping/'+segment(detail.sourceId):null;
+  if((detail.operation||'DELETE')==='DELETE'&&detail.status==='APPROVED')return null;
+  const id=detail.operation==='CREATE'?detail.result?.id:detail.sourceId;
+  if(!id)return null;
+  if(orgType==='SERVICE')return '/shipping/'+segment(id);
+  if(orgType==='MANUFACTURER'||orgType==='BRAND')return '/shipping?id='+segment(id);
+  return null;
  }
  if(detail.menu==='INVOICE'){
   if(detail.operation==='CREATE'){const id=detail.result?.id;return id?'/invoices/'+segment(id):null;}

@@ -73,7 +73,7 @@ try{
    const actionIcons=await row.locator('[data-table-actions] svg').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
    assert.deepEqual(actionIcons,['VisibilityOutlinedIcon','DeleteOutlineIcon']);
    assert.equal(await eye.evaluate(node=>node.classList.contains('MuiIconButton-colorPrimary')),true);
-   assert.equal(await customer.getByRole('columnheader').count(),9);
+   assert.equal(await customer.getByRole('columnheader').count(),10);assert.equal(await row.locator('[data-shipping-financial]').count(),0);
    const searchInput=customer.getByRole('textbox',{name:textName(ownerText.search)});await searchInput.fill('no-match');await row.waitFor({state:'hidden'});await searchInput.fill('SR-001');await row.waitFor();await searchInput.fill('');
    await row.press('Enter');let sr=customer.getByTestId('customer-shipping-request-dialog');await sr.waitFor();
    assert.equal(await sr.getByRole('textbox',{name:freightJobEditorText[lang].cargo,exact:true}).inputValue(),'Saved Cargo');
@@ -88,7 +88,7 @@ try{
    const ownerIcons=await ownerRow.locator('[data-table-actions] svg').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
    assert.deepEqual(ownerIcons,['VisibilityOutlinedIcon','DescriptionOutlinedIcon','DeleteOutlineIcon']);
    assert.deepEqual(ownerIcons.filter(icon=>icon!=='DescriptionOutlinedIcon'),actionIcons);
-   assert.equal(await owner.getByRole('columnheader').count(),9);
+   assert.equal(await owner.getByRole('columnheader').count(),14);
    await owner.getByRole('button',{name:textName(ownerText.new)}).click();await owner.getByTestId('shipping-editor').waitFor();assert.deepEqual(errors,[]);await owner.close();console.log('PASS shared shipping list, actions, direct link, compact theme and creation',lang,width);continue;
   }
   if(process.argv.includes('--pickup-read-only')){

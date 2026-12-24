@@ -19,5 +19,17 @@ test('uncreated sources never link to a fabricated document or treat a batch key
  assert.equal(approvalSourcePath({menu:'EXPENSE',sourceKind:'batch',sourceId:'client-key'}),null);
 });
 
-test('transport deletion opens the actual source while pending and uses the retained snapshot after deletion',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'PENDING'}),'/shipping/job-1');assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'APPROVED'}),null);});
-test('transport registration never opens a virtual draft ID and approved edits retain the actual transport link',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'CREATE',sourceId:'client-key',status:'PENDING'}),null);assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'CREATE',sourceId:'client-key',status:'APPROVED',result:{id:'actual-job'}}),'/shipping/actual-job');assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'UPDATE',sourceId:'actual-job',status:'APPROVED'}),'/shipping/actual-job');});
+test('transport deletion opens the actual source while pending and uses the retained snapshot after deletion',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'PENDING'},{},'SERVICE'),'/shipping/job-1');assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'job-1',status:'APPROVED'},{},'SERVICE'),null);});
+test('transport registration never opens a virtual draft ID and approved edits retain the actual transport link',()=>{assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'CREATE',sourceId:'client-key',status:'PENDING'},{},'SERVICE'),null);assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'CREATE',sourceId:'client-key',status:'APPROVED',result:{id:'actual-job'}},{},'SERVICE'),'/shipping/actual-job');assert.equal(approvalSourcePath({menu:'SHIPPING',operation:'UPDATE',sourceId:'actual-job',status:'APPROVED'},{},'SERVICE'),'/shipping/actual-job');});
+
+test('customer shipping approvals open only the SR dialog for existing records',()=>{
+ for(const type of ['MANUFACTURER','BRAND']){
+  const path=detail=>approvalSourcePath({menu:'SHIPPING',sourceId:'sr/1',...detail},{},type);
+  assert.equal(path({operation:'CREATE'}),null);
+  assert.equal(path({operation:'CREATE',result:{id:'sr/2'}}),'/shipping?id=sr%2F2');
+  assert.equal(path({operation:'UPDATE'}),'/shipping?id=sr%2F1');
+  assert.equal(path({operation:'DELETE',status:'PENDING'}),'/shipping?id=sr%2F1');
+  assert.equal(path({operation:'DELETE',status:'APPROVED'}),null);
+ }
+ assert.equal(approvalSourcePath({menu:'SHIPPING',sourceId:'sr-1'}),null);
+});

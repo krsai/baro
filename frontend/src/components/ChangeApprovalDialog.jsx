@@ -4,6 +4,7 @@ import {invoiceEditText} from '../constants/invoiceEdit';
 import {incompleteApprovalWarning} from '../utils/warningDetails.mjs';
 import {approvalPresentationText} from '../utils/approvalPresentation.mjs';
 import {approvalReviewText} from '../constants/approvalReview';
+import {useAuth} from '../context/AuthContext';
 import {approvalSourcePath} from '../utils/approvalSource.mjs';
 import {ApprovalDialogTitle,ApprovalRequestSummary,ApprovalSection} from './ApprovalDialogLayout';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
@@ -18,6 +19,7 @@ import {emitWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 import {isDrafterOnlyApproval} from '../utils/drafterOnlyApproval.mjs';
 export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko',summary},ref){
+ const activeOrgType=useAuth()?.activeOrgType;
  const t=changeApprovalText[languageCode]||changeApprovalText.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const [input,setInput]=useState(null),[selection,setSelection]=useState({}),[reason,setReason]=useState(''),[preview,setPreview]=useState(null),[grades,setGrades]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
  const [reload,setReload]=useState(0);
@@ -47,7 +49,7 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
  const errorText=changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&!errorText.includes(t.error);
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError&&!(reissue&&error?.phase==='preview'&&isDefinitiveRequestError(error.cause));
- return <Dialog open={!!input&&(!!error||uncertain||!!preview&&(input.selectionOnly||reissue||!withoutApproval))} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {reissue?edit.save:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
+ return <Dialog open={!!input&&(!!error||uncertain||!!preview&&(input.selectionOnly||reissue||!withoutApproval))} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input,{},activeOrgType)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {reissue?edit.save:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
   {loading&&<LinearProgress/>}{error&&<Alert severity="error" action={loadError&&!busy&&!uncertain?<Button onClick={()=>setReload(value=>value+1)} disabled={loading}>{t.reloadLine}</Button>:undefined}>{error.uncertain?t.uncertain:loadError?<><Typography variant="body2">{t.lineFailed}</Typography>{errorText!==t.error&&<Typography variant="body2">{errorText}</Typography>}</>:errorText}</Alert>}
   {review&&<>
    <Typography variant="subtitle1">{review.number} · REV.{review.after.invoice.snapshot.reissueNumber}</Typography>

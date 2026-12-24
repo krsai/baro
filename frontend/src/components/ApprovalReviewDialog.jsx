@@ -6,6 +6,7 @@ import {cashScheduleText} from '../constants/cashSchedule';
 import {FreightJobDetails} from './FreightJobEditor';
 import ApprovalDocumentPreview from './ApprovalDocumentPreview';
 import {ApprovalDialogTitle,ApprovalRequestSummary,ApprovalSection} from './ApprovalDialogLayout';
+import {useAuth} from '../context/AuthContext';
 import {approvalSourcePath} from '../utils/approvalSource.mjs';
 import ApprovalTranslations from './ApprovalTranslations';
 import {TableActionsCell} from './TableActions';
@@ -35,6 +36,7 @@ export function ApprovalReviewTable({rows,languageCode,onView,empty}){
  return <TableContainer><Table data-table-kind="summary" size="small" sx={{minWidth:700}}><TableHead><TableRow>{[w.type,a.number,a.drafter,t.operation,t.date,t.view].map(label=><TableCell key={label} sx={{whiteSpace:'nowrap'}}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{rows.map(row=><TableRow key={row.kind+':'+row.id} hover><TableCell>{row.menu==='SHIPPING'?(changeApprovalText[languageCode]||changeApprovalText.en).SHIPPING:getUiMessage(row.menu==='INVOICE'?'menu.invoice':row.menu==='BANK_LEDGER'?'menu.bankLedger':'menu.outsourcingRecord','',languageCode)}</TableCell><TableCell sx={{overflowWrap:'anywhere'}}>{row.managementNumber||'—'}</TableCell><TableCell>{row.drafter}</TableCell><TableCell>{row.menu==='INVOICE'&&row.operation==='DELETE'?(changeApprovalText[languageCode]||changeApprovalText.en).requestCancel:t[row.operation]}</TableCell><TableCell sx={{whiteSpace:'nowrap'}}>{row.requestDate}</TableCell><TableActionsCell showOpen={false}><Button size="small" onClick={()=>onView(row)}>{t.view}</Button></TableActionsCell></TableRow>)}{!rows.length&&<TableStatusRow colSpan={6} languageCode={languageCode} message={empty||w.empty}/>}</TableBody></Table></TableContainer>;
 }
 export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onDecided,onNavigate}){
+ const activeOrgType=useAuth()?.activeOrgType;
  const t=approvalReviewText[languageCode]||approvalReviewText.en,c=changeApprovalText[languageCode]||changeApprovalText.en;
  const [result,setResult]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reason,setReason]=useState(''),[reload,setReload]=useState(0),lock=useRef(false),current=useRef('');
  useEffect(()=>()=>{current.current='';},[]);
@@ -55,7 +57,7 @@ export default function ApprovalReviewDialog({row,orgId,languageCode,onClose,onD
   if(detail.menu==='EXPENSE')return <ExpenseApprovalSource approval={approval} source={source} orgId={orgId} languageCode={languageCode}/>;
   return null;
  };
- return <Dialog languageCode={languageCode} closeDisabled={busy} open={!!row} onClose={()=>{if(!busy)onClose();}} fullWidth maxWidth="lg" aria-labelledby="approval-review-title"><ApprovalDialogTitle titleProps={{id:"approval-review-title"}} languageCode={languageCode} sourcePath={approvalSourcePath(detail,row)} onNavigate={onNavigate} onClose={onClose} disabled={busy||!detail} dirty={!!reason.trim()}>{approvalCardTitle(row,languageCode)}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
+ return <Dialog languageCode={languageCode} closeDisabled={busy} open={!!row} onClose={()=>{if(!busy)onClose();}} fullWidth maxWidth="lg" aria-labelledby="approval-review-title"><ApprovalDialogTitle titleProps={{id:"approval-review-title"}} languageCode={languageCode} sourcePath={approvalSourcePath(detail,row,activeOrgType)} onNavigate={onNavigate} onClose={onClose} disabled={busy||!detail} dirty={!!reason.trim()}>{approvalCardTitle(row,languageCode)}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
  {error&&<Alert severity="error" action={!detail&&<Button onClick={()=>setReload(n=>n+1)}>{c.retry}</Button>}>{changeApprovalError(error,c)}</Alert>}
  {!detail&&!error?<CircularProgress size={24}/>:detail&&<>
 <ApprovalTranslations kind={row.kind} id={row.id} sourceVersion={detail} languageCode={languageCode} renderReason={translatedReason=><ApprovalRequestSummary languageCode={languageCode} drafter={person(detail.drafter)} date={row.requestDate} reason={translatedReason} fields={detail.menu==='INVOICE'?[[ (cashScheduleText[languageCode]||cashScheduleText.en).collection,(detail.before?.invoice||detail.before?.proposedInvoice)?.expectedCollectionDate??(detail.before?.invoice||detail.before?.proposedInvoice)?.snapshot?.fields?.expectedCollectionDate]]:detail.menu==='EXPENSE'?[[(cashScheduleText[languageCode]||cashScheduleText.en).payment,detail.before?.document?.scheduledPaymentDate]]:[]}/>}/>
