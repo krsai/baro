@@ -5,15 +5,15 @@ import AppDialog from './AppDialog';
 import AppNotice from './AppNotice';
 
 const copy = {
-  ko: ['HBL? MBL ??? ?? ??? HBL? ???? ?? ??? ??? ?? ?????.', '??? ??', 'MBL ??', '??? HBL ??'],
-  en: ['Drag an HBL under an MBL or select an HBL and tap a target to save immediately.', 'Drop here', 'Find MBL', 'No linked HBL'],
-  vi: ['K?o HBL v?o MBL ho?c ch?n HBL r?i nh?n v?o v?ng ??ch ?? l?u ngay.', 'Th? v?o ??y', 'T?m MBL', 'Ch?a c? HBL li?n k?t'],
+  ko: ['HBL을 원하는 MBL 아래로 끌어 놓거나, HBL을 선택한 뒤 연결할 위치를 누르세요. 변경 사항은 즉시 저장됩니다.', '여기에 연결', 'MBL 찾기', '연결된 HBL이 없습니다.', '미연결 HBL이 없습니다.'],
+  en: ['Drag an HBL under an MBL or select an HBL and tap a target to save immediately.', 'Drop here', 'Find MBL', 'No linked HBL', 'No unlinked HBLs'],
+  vi: ['Kéo HBL vào MBL hoặc chọn HBL rồi nhấn vào vị trí cần liên kết. Thay đổi được lưu ngay.', 'Liên kết tại đây', 'Tìm MBL', 'Chưa có HBL liên kết', 'Không có HBL nào chưa liên kết.'],
 };
 
 export default function BillLinkDialog({masters, houses, languageCode, t, air, blocked, error, retry, onClose, onSearch, onRemove, onAssign}) {
   const [selected, select] = useState('');
   const [over, hover] = useState(null);
-  const [help, drop, search, empty] = (copy[languageCode] || copy.en).map(label =>
+  const [help, drop, search, empty, noLoose] = (copy[languageCode] || copy.en).map(label =>
     air ? label.replaceAll('HBL','HAWB').replaceAll('MBL','MAWB') : label);
   const current = houses.find(h => h.id === selected);
   const loose = houses.filter(h => !masters.some(m => m.id === h.masterId));
@@ -38,9 +38,9 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
         startIcon={<DragIndicator/>} sx={{justifyContent:'start',cursor:'grab',overflowWrap:'anywhere'}}
         onDragStart={e=>{select(h.id);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-house-bl',h.id);}}
         onDragEnd={()=>hover(null)} onClick={()=>select(selected===h.id?'':h.id)}>
-        {air?'HAWB':'HBL'} ? {h.number}
+        <span>{air?'HAWB':'HBL'} · {h.number}</span>
       </Button>)}
-      {!items.length && <Typography variant="body2" color="text.secondary">{master?empty:!houses.length?t.noHouse:'?'}</Typography>}
+      {!items.length && <Typography variant="body2" color="text.secondary">{master?empty:!houses.length?t.noHouse:noLoose}</Typography>}
       <Button data-link-target={target} aria-disabled={!active}
         onClick={()=>active && move(selected,target)}
         onDragOver={e=>{if(active){e.preventDefault();hover(target);}}}

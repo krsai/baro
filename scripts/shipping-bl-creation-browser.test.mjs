@@ -228,6 +228,8 @@ try{
   await tree.locator('[data-master-children="m-a"] [data-connected-bill="h-standalone"]').waitFor({state:'attached'});
   assert.equal(await page.locator('[data-link-needed]').count(),0);
   assert.equal(relationWrites.length,2);
+  assert.doesNotMatch(await assignment.innerText(),/[?�]/);
+  assert.match(await assignment.innerText(),/HBL · H-A2/);
   await page.keyboard.press('Escape');await assignment.waitFor({state:'hidden'});
   await tree.locator('[data-connected-bill="h-a2"]').getByRole('button',{name:'H-A2',exact:true}).click();await page.locator('[data-bl-editor-session]:visible [name=billNumber]').waitFor();assert.equal(await page.locator('[data-bl-editor-session]:visible [name=billNumber]').inputValue(),'H-A2');assert.equal(billWrites.length,writesBeforeTree);
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
