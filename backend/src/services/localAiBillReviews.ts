@@ -185,7 +185,7 @@ export async function completeBillReview(db:any,id:string,input:any){
      const actual=String(reading[field]??'');
      if(!actual)continue;
      rereadCount++;
-     if(!equivalentBillCheck({field,expected,actual}))findings.push({field,expected,actual,source:'TRANSPORT',severity:'WARNING',
+     if(!equivalentBillCheck({field,expected,actual,source:'TRANSPORT'}))findings.push({field,expected,actual,source:'TRANSPORT',severity:'WARNING',
       messages:{ko:'파일 재판독값과 운송 정보가 다릅니다.',en:'The new reading differs from the shipment.',vi:'Dữ liệu đọc lại khác với lô hàng.'}});
     }
    }else{

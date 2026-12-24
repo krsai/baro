@@ -133,6 +133,34 @@ test('party formatting preserves changed phone digits and address numbers',()=>{
  }
 });
 
+test('party comparison accepts local and international phone layouts without masking changes',()=>{
+ for(const field of ['shipper','consignee','notify']){
+  const compare=(expected,actual)=>equivalentBillCheck({field,source:'TRANSPORT',expected,actual});
+  const kr='ABC CO.,LTD\n85-14, Buk-Myeon Jeongeup-Si, Korea\n23365581';
+  const bl='ABC CO LTD\n85-14 BUK-MYEON\nJEONGEUP-SI KOREA\nTEL:(82 2)336-5581';
+  assert.ok(compare(kr,bl));
+  const withFax=bl+', FAX:(82 2)325-2136';
+  assert.ok(compare(kr,withFax));
+  assert.ok(compare(kr,bl+' / FAX NO.: 02-325-2136'));
+  assert.ok(compare(kr+'\nFAX: 02-325-2136',withFax));
+  assert.ok(!compare(kr+'\nFAX: 02-325-2136',bl));
+  assert.ok(!compare(kr,withFax.replace('5581','5582')));
+  assert.ok(!equivalentBillCheck({field,source:'FILE',expected:kr,actual:withFax}));
+  assert.ok(compare(kr,bl.replace('TEL:(82 2)','+82 02-')));
+  assert.ok(!compare(kr,bl.replace('5581','5582')));
+  assert.ok(!compare(kr,bl.replace('85-14','85-15')));
+  assert.ok(!compare(kr,bl.replace('TEL','FAX')));
+  const vn='ABC\nLane 553, Hanoi City.Vietnam\n2485831237';
+  const tel='ABC\nLANE 553 HANOI CITY VIETNAM\nTEL : (8424)8583-1237';
+  assert.ok(compare(vn,tel));
+  assert.ok(compare(vn,tel+', FAX : (8424)3868-7120'));
+  assert.ok(!compare(vn,tel.replace('8583-1237','3868-7127')+', FAX : (8424)3868-7120'));
+  assert.ok(!compare(vn,tel.replace('8583-1237','3868-7127')));
+  assert.ok(!compare(vn,tel.replace('8424','8224')));
+  assert.ok(!compare(kr+'\nFAX: 02-325-2136',bl+', FAX:(82 2)325-2137'));
+ }
+});
+
 test('numeric formatting, known port spellings and matching pallet abbreviations are equivalent without hiding real differences',()=>{
  for(const [expected,actual] of [['40','40.0000'],['38360','38.360,00'],['38360','38,360.00'],['38360','38 360,00'],['0.3','0.3000']])assert.equal(equivalentBillCheck({field:'quantity',expected,actual}),true);
  assert.equal(equivalentBillCheck({field:'quantity',expected:'40',actual:'40000'}),false);

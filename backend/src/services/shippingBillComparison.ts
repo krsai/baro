@@ -32,19 +32,37 @@ export function canonicalBillUnit(value:any,quantity:any){
 }
 
 // Only collapse phone separators in labelled or standalone phone numbers.
-function partyKey(value:unknown){
- return String(value??'').normalize('NFKC').toUpperCase()
-  .replace(/(^[ \t]*|\b(?:TEL(?:EPHONE)?|PHONE|MOBILE|FAX)\b[.: \t]*)(\+?[\d(][\d(). \t-]*\d)(?=[ \t]*$|[,;]|\s+[A-Z])/gm,
+function partyKey(value:unknown,ignoreFax=false){
+ const text=String(value??'').normalize('NFKC').toUpperCase();
+ const korea=/\bKOREA\b/.test(text),vietnam=/\bVIET ?NAM\b/.test(text);
+ const country=korea===vietnam?'':korea?'82':'84';
+ return text
+  .replace(/[;\/]\s*(?=FAX\b)/g,' ')
+  .replace(/(^[ \t]*|\b(?:TEL(?:EPHONE)?|PHONE|MOBILE|FAX)\b(?:[. \t]*NO\b)?[.: \t]*)(\+?[\d(][\d(). \t-]*\d)(?=[ \t]*$|[,;]|\s+[A-Z])/gm,
    (match,prefix,phone)=>{
-    const digits=phone.replace(/\D/g,'');
+    let digits=phone.replace(/\D/g,'');
     if(digits.length<7||digits.length>15)return match;
-    return (prefix.trim()?' '+(prefix.includes('FAX')?'FAX':'TEL')+' ':' ')+digits;
+    const fax=prefix.includes('FAX');
+    if(fax&&ignoreFax)return ' ';
+    // Only strip an explicit international prefix matching the party's country.
+    if(country){
+     const international=phone.startsWith('+')||phone.startsWith('('+country);
+     if(international&&!digits.startsWith(country))return (fax?' FAX +':' +')+digits;
+     const local=(international?digits.slice(2):digits).replace(/^0/,'');
+     if(country==='82'?/^(?:2\d{7,8}|[1-9]\d{8,9})$/.test(local):/^[1-9]\d{8,9}$/.test(local))digits=local;
+    }
+    return (fax?' FAX ':' ')+digits;
    })
   .replace(/(?<!\d)[,.]|[,.](?!\d)/g,' ').replace(/\s+/g,' ').trim();
 }
 
 export function equivalentBillCheck(check:any,checks:any[]=[]){
- if(['shipper','consignee','notify'].includes(check.field))return partyKey(check.expected)===partyKey(check.actual);
+ if(['shipper','consignee','notify'].includes(check.field)){
+  // BARO does not collect fax numbers. Only disregard BL-only fax data
+  // against transport, never when checking the BL against its source file.
+  const ignoreFax=check.source==='TRANSPORT'&&!/\bFAX\b/.test(normalized(check.expected));
+  return partyKey(check.expected)===partyKey(check.actual,ignoreFax);
+ }
  if(normalized(check.expected)===normalized(check.actual))return true;
  if(['quantity','weightKg','cbm'].includes(check.field)){
   const expected=canonicalBillNumber(check.expected),actual=canonicalBillNumber(check.actual);return expected!==null&&actual!==null&&expected===actual;
