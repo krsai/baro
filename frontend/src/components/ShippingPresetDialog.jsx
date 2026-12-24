@@ -11,7 +11,7 @@ import DialogRecordActions from './DialogRecordActions';
 import PageActions from './PageActions';
 import SearchInput from './SearchInput';
 import React,{useEffect,useRef,useState} from 'react';
-import {Button,Stack,TextField,Typography} from '@mui/material';
+import {Button,Stack,TextField,Typography,ToggleButton,ToggleButtonGroup} from '@mui/material';
 import Alert from './AppNotice';
 import {usePageDialogs} from './PageDialogProvider';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
@@ -26,9 +26,12 @@ export default function ShippingPresetDialog(props){
  if(props.kind==='LOCATION')return <ShippingAddressBook {...props}/>;
  return <PartyPresets {...props}/>;
 }
-function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excludedParty,languageCode,onLoad,onClose,title,initialQuery=''}){
+function PartyPresets({orgId,customerId,current,parties=[],customerRoles,fixedPartyId,excludedParty,languageCode,onLoad,onClose,title,initialQuery=''}){
  const t=shippingEditorText[languageCode]||shippingEditorText.en,dialogs=usePageDialogs(),{showNotification}=useAppActions();
  const [edit,setEdit]=useState(()=>({id:crypto.randomUUID(),...draft(current)})),[query,setQuery]=useState(initialQuery),[rows,setRows]=useState([]),[error,setError]=useState(false),[saveError,setSaveError]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0),[uncertain,setUncertain]=useState(false);
+ const [nextRole,setNextRole]=useState(null);
+ const needsRole=customerRoles&&edit.partyId!==customerId;
+ const nameInput=useRef(null);
  const [noticeSaveErrorCause,setNoticeSaveErrorCause]=useState(null);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
  const [historyLoading,setHistoryLoading]=useState(!fixedPartyId);
@@ -55,7 +58,7 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
   if(matches.length!==1)return;
   const next=toEdit(matches[0]);baseline.current=JSON.stringify(next);setEdit(next);
  },[rows,loading,error]);
- const open=async row=>{if(!await leave())return;initialSelection.current=false;const next=row?toEdit(row):{id:crypto.randomUUID(),...draft(fixedPartyId?parties.find(p=>p.id===fixedPartyId):null)};baseline.current=JSON.stringify(next);setEdit(next);(setNoticeSaveErrorCause(null), setSaveError(false));};
+ const open=async row=>{if(!await leave())return;initialSelection.current=false;setNextRole(null);if(!row&&!fixedPartyId)requestAnimationFrame(()=>nameInput.current?.focus());const next=row?toEdit(row):{id:crypto.randomUUID(),...draft(fixedPartyId?parties.find(p=>p.id===fixedPartyId):null)};baseline.current=JSON.stringify(next);setEdit(next);(setNoticeSaveErrorCause(null), setSaveError(false));};
  const mutate=async(remove=false)=>{if(lock.current)return;if(remove&&!pending.current&&!await dialogs.confirm(t.deleteConfirm))return;lock.current=true;setBusy(true);(setNoticeSaveErrorCause(null), setSaveError(false));try{
   pending.current=pending.current||{remove,path:remove?'/'+edit.id:'',method:remove?'DELETE':'POST',body:JSON.stringify(remove?{customerId,version:edit.version}:{id:edit.id,version:edit.version,customerId,kind:'PARTY',label:edit.name,partyId:edit.partyId,data:{...Object.fromEntries(fields.map(key=>[key,edit[key]])),...(edit.country?{country:edit.country}:{})}})};
   const work=pending.current;const saved=await requestJSON('/shipping-requests/presets'+pending.current.path+buildQueryString({orgId}),{method:pending.current.method,body:pending.current.body});
@@ -66,18 +69,24 @@ function PartyPresets({orgId,customerId,current,parties=[],fixedPartyId,excluded
  const labels={name:t.partyName,address:t.savedAddress,contactName:t.addressContact,phone:t.addressPhone,email:'Email'};
  return <ListDetailDialog open data-testid="shipping-party-book" onClose={async()=>{if(await leave())onClose();}} title={title||t.presets} aria-label={title||t.presets}
   onNew={()=>open()} newLabel={t.newPreset} newDisabled={blocked||loading}
+  tools={needsRole&&<Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" spacing={1}>
+   <Typography variant="body2">{customerRoles.label} *</Typography>
+   <ToggleButtonGroup size="small" exclusive disabled={blocked} value={nextRole} aria-label={customerRoles.label} onChange={(_,role)=>setNextRole(role)}>
+    {customerRoles.choices.map(choice=><ToggleButton key={choice.id} value={choice.id}>{choice.label}</ToggleButton>)}
+   </ToggleButtonGroup>
+  </Stack>}
   search={<SearchInput sx={{width:'100%'}} label={source.search} value={query} disabled={blocked||loading} onChange={event=>setQuery(event.target.value)}/>}
   list={<DialogRecordList sx={{'& > table':{minWidth:560}}} errorCause={noticeErrorCause||noticeDirectoryErrorCause} rows={visible} selectedKey={edit.selectionKey||null} columns={[{key:'name',label:t.partyName,width:'32%',value:row=><Stack sx={{alignItems:'flex-start',minWidth:0,maxWidth:'100%'}}><span data-truncate-text title={row.label}>{row.label}</span><Typography variant="caption" color="text.secondary">{row.recentShippingParty?source.recent:row.directoryParty?source.directory:row.registered?source.registered:source.saved}</Typography></Stack>},{key:'businessNumber',label:source.businessNumber,width:'26%',value:row=>row.businessNumber},{key:'country',label:t.country,width:64,value:row=>row.country},{key:'address',label:t.savedAddress,value:row=><span data-truncate-text title={row.data.address}>{row.data.address}</span>}]} onSelect={open} previewDisabled={dirty} disabled={blocked} loading={loading||historyLoading||directoryLoading} error={error||directoryError} onRetry={blocked?undefined:()=>{setReload(v=>v+1);setDirectoryReload(v=>v+1);}} languageCode={languageCode}/>}
   frameDetail detailTitle={edit.version!=null?t.updatePreset:edit.registered?t.registeredPartyDetails:t.newPreset} detail={<Stack spacing={2}>
 
     {!englishValid&&<Alert severity="error">{shippingEnglishText[languageCode]||shippingEnglishText.en}</Alert>}
    {saveError&&<Alert cause={noticeSaveErrorCause} languageCode={languageCode} severity="error">{t.failed}</Alert>}
-   <TextField fullWidth name="name" data-text-case={edit.partyId!=null?"preserve":"upper"} label={labels.name} required value={edit.name} disabled={blocked||edit.partyId!=null} slotProps={{htmlInput:{maxLength:200}}} onChange={event=>setEdit({...edit,name:event.target.value})}/>
+   <TextField inputRef={nameInput} fullWidth name="name" data-text-case={edit.partyId!=null?"preserve":"upper"} label={labels.name} required value={edit.name} disabled={blocked||edit.partyId!=null} slotProps={{htmlInput:{maxLength:200}}} onChange={event=>setEdit({...edit,name:event.target.value})}/>
    <TextField fullWidth name="businessNumber" label={source.businessNumber} value={edit.businessNumber} disabled={blocked||edit.partyId!=null} slotProps={{htmlInput:{maxLength:80,'data-text-case':'preserve'}}} onChange={event=>setEdit({...edit,businessNumber:event.target.value})}/>
    <EntityCountryPhoneFields countryField={<EntityCountryField label={t.country} languageCode={languageCode} value={edit.country} disabled={blocked} onChange={country=>setEdit({...edit,country,phone:edit.phone.startsWith('+')?splitEntityPhone(edit.phone,edit.country).local.replace(/\D/g,''):edit.phone})}/>} phoneField={<EntityPhoneField languageCode={languageCode} country={edit.country} digitsOnly localValue fullWidth label={labels.phone} value={displayEntityPhone(edit.phone,edit.country)} disabled={blocked} slotProps={{htmlInput:{maxLength:320,inputMode:'numeric',pattern:'[0-9]*'}}} onChange={event=>setEdit({...edit,phone:event.target.value.replace(/\D/g,'')})}/>}/>
    {['address','contactName','email'].map(key=><TextField key={key} name={key} fullWidth label={labels[key]} value={edit[key]} disabled={blocked} slotProps={{htmlInput:{maxLength:key==='address'?1000:320}}} onChange={event=>setEdit({...edit,[key]:event.target.value})}/>)}
 
   </Stack>}
   detailFooter={!edit.directoryParty&&<DialogRecordActions onDelete={edit.version?()=>mutate(true):undefined} deleteLabel={t.deletePreset} busy={busy} deleteDisabled={blocked} onSave={()=>mutate()} saveLabel={uncertain?t.retry:edit.version!=null?t.updatePreset:t.savePreset} saveDisabled={!uncertain&&(loading||error||!valid||!!edit.version&&!dirty)}/>}
-  actions={<PageActions secondary={<Button disabled={blocked} onClick={async()=>{if(await leave())onClose();}}>{t.close}</Button>} primary={<Button variant="contained" disabled={blocked||loading||error||!valid} onClick={()=>{onLoad({id:edit.partyId,...(edit.version!=null?{presetId:edit.id}:{}),directoryParty:edit.directoryParty,...(edit.country?{country:edit.country}:{}),...Object.fromEntries(fields.map(key=>[key,edit[key]]))});onClose();}}>{t.loadPreset}</Button>}/>}/>;
+  actions={<PageActions secondary={<Button disabled={blocked} onClick={async()=>{if(await leave())onClose();}}>{t.close}</Button>} primary={<Button variant="contained" disabled={blocked||loading||error||!valid||!!needsRole&&!nextRole} onClick={()=>{if(onLoad({id:edit.partyId,...(edit.version!=null?{presetId:edit.id}:{}),directoryParty:edit.directoryParty,...(edit.country?{country:edit.country}:{}),...Object.fromEntries(fields.map(key=>[key,edit[key]]))},needsRole?nextRole:null)!==false)onClose();}}>{t.loadPreset}</Button>}/>}/>;
 }

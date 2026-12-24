@@ -100,7 +100,25 @@ export default function FreightJobEditor({t,options,initial,onClose,onSave,prepa
   next[role+'Id']=null;next[role+'Party']=row?{name:row.name,phone:row.phone,address:row.address||'',country:row.country||''}:null;
   return {...v,data:next};
  });
- const setParty=(role,row)=>{if(['shipper','consignee'].includes(role)&&sameShippingParty(row,party(role==='shipper'?'consignee':'shipper'))){setFailed(partyConflictText);return;}if(generalCustomer?role===value.data.actualRequesterRole:role===value.data.customerRole&&row?.id!==value.customerId){setFailed(x.chooseCustomer);return;}setValue(v=>({...v,data:{...v.data,...(role==='notify'?{notifySameAsConsignee:!row}:{}),[role+'Id']:row?.id??null,[role+'Party']:row}}));};
+ // A customer assigned to a document role can move only by explicit choice.
+ const otherRole=partyRole==='shipper'?'consignee':'shipper';
+ const canReassign=customer&&!generalCustomer&&partyRole===value.data.customerRole&&['shipper','consignee'].includes(partyRole);
+ const customerRoles=canReassign?{
+  label:r.customerRole+' \u00b7 '+customer.name,
+  choices:[...(!party(otherRole)&&!value.data[otherRole+'Id']&&!value.data[otherRole]?[{id:otherRole,label:e[otherRole]}]:[]),{id:'forwarder',label:'FWDR'}],
+ }:null;
+ const setParty=(role,row,nextRole)=>{
+  if(['shipper','consignee'].includes(role)&&sameShippingParty(row,party(role==='shipper'?'consignee':'shipper'))){setFailed(partyConflictText);return false;}
+  const replacing=role===value.data.customerRole&&row?.id!==value.customerId;
+  if(generalCustomer?role===value.data.actualRequesterRole:replacing&&(!row||role!==partyRole||!customerRoles?.choices.some(choice=>choice.id===nextRole))){
+   setFailed(x.chooseCustomer);return false;
+  }
+  setValue(v=>({...v,data:{...v.data,
+   ...(replacing?{customerRole:nextRole}:{}),
+   ...(replacing&&nextRole===otherRole?{[otherRole+'Id']:v.customerId,[otherRole+'Party']:party(role)}:{}),
+   ...(role==='notify'?{notifySameAsConsignee:!row}:{}),[role+'Id']:row?.id??null,[role+'Party']:row}}));
+  return true;
+ };
  const shipment=value.data.shipmentType||(value.mode==='SEA'?'FCL':value.mode);
  const containers=value.data.containers||[{size:'',type:'',count:''}],packages=value.data.packages||[{quantity:'',lengthM:'',widthM:'',heightM:''}];
  const volume=packages.reduce((sum,row)=>sum+Number(row.quantity||0)*Number(row.lengthM||0)*Number(row.widthM||0)*Number(row.heightM||0),0);
@@ -173,6 +191,6 @@ export default function FreightJobEditor({t,options,initial,onClose,onSave,prepa
  {value.data.dangerousGoods&&value.data.dangerousGoodsDetails&&field('dangerousGoodsDetails','text',true)}
  </Stack></Section><TextField size="small" label={t.remark} multiline minRows={5} disabled={locked} value={value.data.remark||''} onChange={ev=>data('remark',ev.target.value)} inputProps={{maxLength:2000}}/>
  </Stack></DialogContent><DialogActions><PageActions secondary={embedded?null:<Button disabled={locked} onClick={close}>{x.close}</Button>} primary={<><SaveButton loading={busy||saving} disabled={busy||saving||!!initial.id&&!dirty&&!uncertain} onClick={async()=>{if(busy||saving)return;if(!canSave){setFailed(saveValidation);return;}setFailed('');pendingSave.current=pendingSave.current||JSON.parse(JSON.stringify(express?{...value,data:{...value.data,expressCargoVersion:1}}:value));setSaving(true);try{pendingApproval.current=pendingApproval.current||await (prepareApproval||approvalDialog.current.prepare)({menu:'SHIPPING',operation:initial.id?'UPDATE':'CREATE',sourceKind:initial.id?'shipping':'shippingDraft',sourceId:initial.id||pendingSave.current.clientKey,version:initial.id?pendingSave.current.version:undefined,payload:{entry:customerMode?'CUSTOMER':'FORWARDER',input:pendingSave.current}});if(!pendingApproval.current){pendingSave.current=null;return;}const saved=await onSave(pendingSave.current,pendingApproval.current);if(embedded||initial.id){const next=pendingApproval.current.status==='PENDING'?normalize(initial):normalize({...pendingSave.current,...saved});pendingSave.current=null;pendingApproval.current=null;setBaseline(next);commit(next);setUncertain(false);}}catch(error){const unknown=!isDefinitiveRequestError(error);setUncertain(unknown);if(!unknown)pendingSave.current=null;setFailed(error.message==='SHIPPING_CONFIRMED_STOPS_OUTSIDE_SCOPE'?x.confirmedStopsOutside:error.message==='SHIPPING_ENGLISH_REQUIRED'?(shippingEnglishText[languageCode]||shippingEnglishText.en):error.message==='SHIPPING_PARTIES_OVERLAP'?partyConflictText:error.message==='SHIPPING_ROUTE_REQUIRED'?x.routeRequired:error.message==='SHIPPING_CARGO_INVALID'?x.cargoInvalid:error.message==='SHIPPING_PORT_UNAVAILABLE'?portText.unavailable:t.failed);}finally{setSaving(false);}}}>{uncertain?x.retry:t.save}</SaveButton>{actions}</>}/></DialogActions>
- {partyRole&&<ShippingPresetDialog initialQuery={lookupQuery} key={value.customerId+':'+partyRole} orgId={orgId} customerId={value.customerId} kind="PARTY" title={e[partyRole]} excludedParty={['shipper','consignee'].includes(partyRole)?party(partyRole==='shipper'?'consignee':'shipper'):null} current={party(partyRole)} parties={[...counterparties,...(customerMode&&options.self?[options.self]:[])]} fixedPartyId={partyRole===value.data.customerRole?value.customerId:null} languageCode={languageCode} onClose={()=>setPartyRole(null)} onLoad={row=>setParty(partyRole,row)}/>}
+ {partyRole&&<ShippingPresetDialog initialQuery={lookupQuery} key={value.customerId+':'+partyRole} orgId={orgId} customerId={value.customerId} kind="PARTY" title={e[partyRole]} excludedParty={['shipper','consignee'].includes(partyRole)?party(partyRole==='shipper'?'consignee':'shipper'):null} current={party(partyRole)} parties={[...counterparties,...(customerMode&&options.self?[options.self]:[])]} customerRoles={customerRoles} fixedPartyId={!customerRoles&&partyRole===value.data.customerRole?value.customerId:null} languageCode={languageCode} onClose={()=>setPartyRole(null)} onLoad={(row,nextRole)=>setParty(partyRole,row,nextRole)}/>}
  </EditorShell></>;
 }
