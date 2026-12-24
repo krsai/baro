@@ -218,7 +218,11 @@ try{
   const houseLink=assignment.locator('[data-link-house="h-a2"]'),target=assignment.locator('[data-link-target="m-b"]');
   await assignment.locator('[data-link-house="h-standalone"]').waitFor();
   const group=assignment.locator('[data-link-group="m-a"]');
-  const masterBox=await group.getByText('MBL M-A',{exact:true}).boundingBox();
+  const looseBox=await assignment.locator('[data-link-group=""]').boundingBox();
+  const linkedBox=await group.boundingBox();
+  assert.ok(width>400?linkedBox.x<looseBox.x:linkedBox.y<looseBox.y);
+  assert.doesNotMatch(await assignment.innerText(),/\b[MH]BL\b/);
+  const masterBox=await group.getByText('Master BL M-A',{exact:true}).boundingBox();
   const issuerBox=await group.getByText('Korea Marine Transport Co., Ltd',{exact:true}).boundingBox();
   assert.ok(issuerBox.x>masterBox.x && Math.abs(issuerBox.y-masterBox.y)<6);
   assert.ok((await houseLink.boundingBox()).x>masterBox.x);
@@ -235,7 +239,7 @@ try{
   assert.equal(await page.locator('[data-link-needed]').count(),0);
   assert.equal(relationWrites.length,2);
   assert.doesNotMatch(await assignment.innerText(),/[?�]/);
-  assert.match(await assignment.innerText(),/HBL · H-A2/);
+  assert.match(await assignment.innerText(),/House BL · H-A2/);
   await page.keyboard.press('Escape');await assignment.waitFor({state:'hidden'});
   await tree.locator('[data-connected-bill="h-a2"]').getByRole('button',{name:'H-A2',exact:true}).click();await page.locator('[data-bl-editor-session]:visible [name=billNumber]').waitFor();assert.equal(await page.locator('[data-bl-editor-session]:visible [name=billNumber]').inputValue(),'H-A2');assert.equal(billWrites.length,writesBeforeTree);
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

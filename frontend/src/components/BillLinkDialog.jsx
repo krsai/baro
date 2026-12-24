@@ -5,16 +5,17 @@ import AppDialog from './AppDialog';
 import AppNotice from './AppNotice';
 
 const copy = {
-  ko: ['여기에 연결', 'MBL 찾기'],
-  en: ['Drop here', 'Find MBL'],
-  vi: ['Liên kết tại đây', 'Tìm MBL'],
+  ko: ['여기에 연결', '미연결'],
+  en: ['Drop here', 'Unlinked'],
+  vi: ['Liên kết tại đây', 'Chưa liên kết'],
 };
 
-export default function BillLinkDialog({masters, houses, languageCode, t, air, blocked, error, retry, onClose, onSearch, onRemove, onAssign}) {
+export default function BillLinkDialog({masters, houses, languageCode, t, air, blocked, error, retry, onClose, onRemove, onAssign}) {
   const [selected, select] = useState('');
   const [over, hover] = useState(null);
-  const [drop, search] = (copy[languageCode] || copy.en).map(label =>
-    air ? label.replaceAll('HBL','HAWB').replaceAll('MBL','MAWB') : label);
+  const [drop, unlinked] = copy[languageCode] || copy.en;
+  const masterLabel = air ? 'MAWB' : 'Master BL';
+  const houseLabel = air ? 'HAWB' : 'House BL';
   const current = houses.find(h => h.id === selected);
   const loose = houses.filter(h => !masters.some(m => m.id === h.masterId));
   const move = (id, target) => {
@@ -30,10 +31,10 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
     return <Stack key={target} data-link-group={target} sx={{border:1,borderColor:'divider',borderRadius:1,minWidth:0,overflow:'hidden'}}>
       <Stack direction="row" alignItems="center" gap={1} sx={{px:1.5,py:1,bgcolor:master?'action.selected':'action.hover',minHeight:44}}>
         <Typography noWrap title={master?.number} fontWeight={700} sx={{minWidth:0,flexShrink:0,maxWidth:master?.issuer?'58%':'75%'}}>
-          {master ? (air?'MAWB ':'MBL ')+master.number : t.standaloneHouse}
+          {master ? masterLabel+' '+master.number : unlinked}
         </Typography>
         {master?.issuer && <Typography noWrap title={master.issuer} variant="body2" color="text.secondary" sx={{minWidth:0}}>{master.issuer}</Typography>}
-        <Typography variant="caption" color="text.secondary" sx={{ml:'auto',whiteSpace:'nowrap'}}>{air?'HAWB':'HBL'} {items.length}</Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ml:'auto',whiteSpace:'nowrap'}}><Box component="span" sx={{display:master?{xs:'none',sm:'inline'}:'inline'}}>{houseLabel} </Box>({items.length})</Typography>
       </Stack>
       <Stack gap={1} sx={{p:1.5}}>
       {items.map((h,index) => <Box key={h.id} sx={master?{
@@ -46,7 +47,7 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
         startIcon={<DragIndicator/>} sx={{justifyContent:'start',cursor:'grab',overflowWrap:'anywhere'}}
         onDragStart={e=>{select(h.id);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-house-bl',h.id);}}
         onDragEnd={()=>hover(null)} onClick={()=>select(selected===h.id?'':h.id)}>
-        <span>{air?'HAWB':'HBL'} · {h.number}</span>
+        <span>{houseLabel} · {h.number}</span>
       </Button>
       </Box>)}
       {master && !items.length && <Button size="small" disabled={blocked} onClick={()=>onRemove(master)}>{t.unlink}</Button>}
@@ -66,18 +67,17 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
     <DialogTitle>{t.linkMaster}</DialogTitle>
     <DialogContent dividers>
       <Stack spacing={2}>
-        <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(0,1fr) minmax(0,2fr)'},alignItems:'start',gap:2,alignItems:'start'}}>
-          {group(null,loose)}
+        <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(0,2fr) minmax(0,1fr)'},alignItems:'start',gap:2}}>
           <Stack spacing={1.5} sx={{minWidth:0}}>
-            {!masters.length && <Typography color="text.secondary">{t.noMaster}</Typography>}
+            {!masters.length && <Typography color="text.secondary">{t.noMaster.replace('MBL',masterLabel)}</Typography>}
             {masters.map(m=>group(m,houses.filter(h=>h.masterId===m.id)))}
           </Stack>
+          {group(null,loose)}
         </Box>
       </Stack>
     </DialogContent>
     {error && <AppNotice severity="error">{error}</AppNotice>}
     <DialogActions>
-      <Button disabled={blocked} onClick={onSearch}>{search}</Button>
       {retry && <Button onClick={retry}>{t.retry}</Button>}
       <Button variant="contained" disabled={blocked} onClick={onClose}>{t.close}</Button>
     </DialogActions>
