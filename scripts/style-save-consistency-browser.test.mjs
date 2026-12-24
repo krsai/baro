@@ -23,7 +23,7 @@ try{
   await page.route('**/styles/1?*',async r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='GET')return r.fulfill({headers,json:style});writes++;await new Promise(resolve=>setTimeout(resolve,250));if(writes===1)return r.fulfill({headers,status:500,json:{error:'Simulated save failure'}});return r.fulfill({headers,json:{...style,processes:r.request().postDataJSON().processes}});});
   await page.route('**/styles/1/process-versions?*',r=>r.fulfill({headers,json:{versions:[{id:1,versionNumber:1,confirmedDate:'2026-10-27',processCount:1,name:'Ver.1'}],assignments:[],hasUnconfirmedChanges:false}}));
   await page.route('**/styles/1/process-versions/confirm?*',r=>{confirms++;return r.fulfill({headers,status:500,json:{error:'Unnecessary confirmation'}});});
-  await page.goto(`http://127.0.0.1:${port}/style-save-acceptance.html`);await page.getByRole('button',{name:'Edit process'}).click();
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/style-save-acceptance.html`);await page.getByRole('button',{name:'Edit process'}).click();
   const save=page.locator('button.MuiButton-contained').first();await save.waitFor();
   await save.evaluate(button=>{button.click();button.click();});
   await page.waitForFunction(()=>window.notices.some(n=>n.level==='error'));assert.equal(writes,1);assert.equal(await save.isDisabled(),false);

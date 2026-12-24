@@ -53,7 +53,7 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
    </Typography>}
    {!!findings.length&&!row.confirmedBy&&!row.stale&&<Typography variant="body2" color="text.secondary">{t.hintApply}</Typography>}
    {findings.length>0&&<TableContainer sx={{mt:1}}>
-    <Table size="small" aria-label={bill.number+' · '+t.issues} sx={{
+    <Table data-table-kind="review" size="small" aria-label={bill.number+' · '+t.issues} sx={{
      tableLayout:'fixed',
      '&& td, && th':{verticalAlign:'top',whiteSpace:'pre-wrap',overflowWrap:'anywhere',textOverflow:'clip',px:1.5,py:1.25},
      '& thead th:first-of-type':{width:'16%'},
@@ -79,7 +79,7 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
         </Box>
         {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:choices[index]==='actual'?actualLabel:t.useReference}</Typography>
          :!row.stale&&(row.options?.[index]?.expected||row.options?.[index]?.actual?
-          <ToggleButtonGroup size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
+          <ToggleButtonGroup data-focus-next="group" size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
             aria-label={t[finding.field]||finding.field} onChange={(_,side)=>choose(index,side)}
             sx={{flexShrink:0,'& button':{px:1.5,textTransform:'none'},'& button.Mui-selected':{color:'primary.contrastText',bgcolor:'primary.main','&:hover':{bgcolor:'primary.dark'}}}}>
            <ToggleButton value="keep">{t.keep}</ToggleButton>

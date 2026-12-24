@@ -30,9 +30,9 @@ try{
    if(r.request().method()==='PUT'){payload=r.request().postDataJSON();items=payload.items;}
    return r.fulfill({headers,json:{items,rates:[],versions,editRevision:'test-revision',currencyCode:'VND',defaultVersionStartMonth:'2026-10'}});
   });
-  await page.goto(`http://127.0.0.1:${port}/localized-name-acceptance.html`);
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/localized-name-acceptance.html`);
   await page.getByRole('button',{name:addItem,exact:true}).waitFor();
-  for(const [index,name] of [[0,'English only'],[1,'한국어만'],[2,'Chỉ tiếng Việt']]){
+  for(const [index,name] of [[0,'English Only'],[1,'한국어만'],[2,'Chỉ Tiếng Việt']]){
    await page.getByRole('button',{name:addItem,exact:true}).click();
    const dialog=page.getByRole('dialog');await dialog.waitFor();
    const names=dialog.getByRole('textbox');assert.equal(await names.count(),4,'exactly three names plus the optional cap');

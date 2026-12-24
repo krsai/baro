@@ -33,7 +33,7 @@ try {
     assert.equal(await one.locator('[data-record-presentation=modal] [data-testid=VisibilityOutlinedIcon]').count(),1);
     assert.equal(await two.locator('[data-record-presentation=page] [data-testid=DescriptionOutlinedIcon]').count(),1);
     assert.equal(await page.getByTestId('disabled').locator('[data-record-presentation=page]').isDisabled(),true);
-    const count = () => page.evaluate(() => window.counts);assert.equal(await one.locator('td').first().getByRole('button').count(),0);assert.deepEqual(await one.locator('[data-row-actions] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')||n.textContent)),['Delete one',recordDetailsText[lang],'PDF one']);assert.equal(await two.getByRole('button',{name:'Delete two'}).isDisabled(),true);
+    const count = () => page.evaluate(() => window.counts);assert.equal(await one.locator('td').first().getByRole('button').count(),0);assert.deepEqual(await one.locator('[data-row-actions] button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')||n.textContent)),[recordDetailsText[lang],'PDF one','Delete one']);assert.equal(await two.getByRole('button',{name:'Delete two'}).isDisabled(),true);
     const select = async locator => width === 390 ? locator.tap() : locator.click();
     await select(one.getByText('select one'));
     assert.equal(await one.getAttribute('data-record-selected'), 'true');
@@ -52,7 +52,7 @@ try {
     assert.equal((await count()).open, 3);
     await one.getByRole('button', {name: 'Child one'}).dblclick();
     assert.equal((await count()).open, 3, 'embedded actions never open the row');
-    await one.locator('[data-record-action=open]').focus();await page.keyboard.press('Tab');assert.equal(await one.getByRole('button',{name:'PDF one'}).evaluate(n=>n===document.activeElement),true);await one.getByRole('button',{name:'Delete one'}).focus();await page.keyboard.press('Tab');assert.equal(await one.locator('[data-record-action=open]').evaluate(n=>n===document.activeElement),true);await one.getByRole('button',{name:'Delete one'}).click();assert.equal((await count()).open,3);assert.equal((await count()).deleted,1);await one.focus(); await one.press(' ');
+    await one.locator('[data-record-action=open]').focus();await page.keyboard.press('Tab');assert.equal(await one.getByRole('button',{name:'PDF one'}).evaluate(n=>n===document.activeElement),true);await page.keyboard.press('Tab');assert.equal(await one.getByRole('button',{name:'Delete one'}).evaluate(n=>n===document.activeElement),true);await one.getByRole('button',{name:'Delete one'}).click();assert.equal((await count()).open,3);assert.equal((await count()).deleted,1);await one.focus(); await one.press(' ');
     assert.equal((await count()).open, 3);
     await one.press('Enter'); assert.equal((await count()).open, 4);
     await one.dispatchEvent('keydown', {key: 'Enter', isComposing: true, keyCode: 229});

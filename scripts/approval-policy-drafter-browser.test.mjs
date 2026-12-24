@@ -74,10 +74,11 @@ try{
   if(menu!=='INVOICE')assert.deepEqual(changes[0].settings.drafterRoles,['ADMIN','ACCOUNTANT']);
   if(menu==='WORK_TIME')assert.deepEqual(changes[0].settings.proxyRoles,['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],'drafter edits never change proxy authorization');
   if(menu==='WORK_TIME'&&mode==='LOCAL'&&lang==='ko'&&theme==='standard'&&width===1440){
-   await page.getByText(workTimeText.ko.proxyAll,{exact:true}).waitFor();
-   await page.getByRole('button',{name:workTimeText.ko.remove,exact:true}).click();
-   assert.equal(await save.isDisabled(),true,'leave cannot save an empty approval line');
-   await page.getByText(workTimeText.ko.noPolicy,{exact:true}).waitFor();
+   const create=page.locator('[data-approval-operation="CREATE"]');
+   await create.getByText(workTimeText.ko.proxyAll,{exact:true}).waitFor();
+   await create.getByRole('button',{name:workTimeText.ko.remove,exact:true}).click();
+   assert.equal(await save.isEnabled(),true,'explicit empty leave approval lines can be saved');
+   assert.equal(await create.getByRole('button',{name:workTimeText.ko.remove,exact:true}).count(),0);
   }
   if(menu==='INVOICE'){
    const scopes=page.locator('[data-approval-drafter-fields]');assert.equal(await scopes.count(),3,'registration, edit and deletion policies are independently editable');

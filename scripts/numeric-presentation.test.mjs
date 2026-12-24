@@ -27,7 +27,9 @@ test('app numeric input owners use the shared formatted field; identifiers keep 
     const text=name=>attr(name)?source.slice(attr(name).start,attr(name).end):'';
     const native=attr('type')?.value?.value==='number';
     const decimal=/inputMode\s*[:=]\s*['"](?:decimal|numeric)/.test([text('inputProps'),text('slotProps'),text('inputMode')].join(' '));
-    const identifier=/value\.data\.unNumber/.test(text('value'));
+    // Container sizes are catalogue labels (20', 40', 45'), not quantities.
+    const identifier=/value\.data\.unNumber/.test(text('value'))||
+      file.endsWith('ShippingCargoRows.jsx')&&text('inputProps').includes('params.inputProps')&&text('inputProps').includes('data-text-case');
     if(native||decimal&&!identifier)failures.push(file+':'+node.loc.start.line);
    }
    for(const [key,value] of Object.entries(node))if(!['loc','start','end'].includes(key)){

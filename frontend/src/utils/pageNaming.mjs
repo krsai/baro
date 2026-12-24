@@ -96,7 +96,7 @@ export function resolvePageNaming(path, languageCode, translate) {
     : base === '/inventory/movements' && rest === '/new' ? 'inventoryEntry' : key;
   const menuLabel = translate(`menu.${nameKey}`);
   const screenLabel=base==='/inventory/settings'?translate('menu.materials'):menuLabel;
-  return {path:pathname, key:nameKey, mode, menuLabel, title:formatPageTitle(screenLabel,mode,languageCode)};
+  return {path:pathname, key:nameKey, mode, menuLabel, title:mode==='list'&&['materials','inventoryHistory'].includes(nameKey)?screenLabel:formatPageTitle(screenLabel,mode,languageCode)};
 }
 
 export function applyPageMenuNames(items, languageCode, translate) {

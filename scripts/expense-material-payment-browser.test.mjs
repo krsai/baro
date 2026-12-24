@@ -90,7 +90,7 @@ try{
   await page.getByRole('dialog').getByRole('cell',{name:'40x50x60',exact:true}).dblclick();await page.getByRole('dialog').waitFor({state:'hidden'});
   assert.deepEqual(await page.evaluate(()=>[window.expenseTestLine.quantity,window.expenseTestLine.unitPrice,window.expenseTestLine.vatRate,window.expenseTestLine.details.evidenceFile]),['2','50','0','proof.pdf'],'direct material selection preserves financial and evidence inputs');
   await page.evaluate(()=>window.expenseTestShowExtra());await paidLine.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).click();
-  await page.locator('[data-testid="expense-line-links"] input[type="date"]').waitFor();assert.equal(await page.getByRole('dialog').count(),1,'actual additional details retain their editor');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.locator('[data-testid="expense-line-links"] [role=group] [role=spinbutton]').first().waitFor();assert.equal(await page.getByRole('dialog').count(),1,'actual additional details retain their editor');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
   if(paidOnly){assert.deepEqual(errors,[]);await page.close();console.log('PASS paid correction preserves evidence without opening evidence dialog',lang,width);continue;}
   const reply=(pattern,json)=>page.route(pattern,r=>r.fulfill({headers,json}));
   const code={id:2,code:'CTNV',taxTreatment:{suffix:'V'},base:{nameEn:'Cartons',entryMode:'GENERAL',cashDirection:'OUT'}};

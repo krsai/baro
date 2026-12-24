@@ -73,6 +73,19 @@ const OrganizationBoard = ({initialTab} = {}) => {
         <PageToolbar
           left={(
             <ToggleButtonGroup data-focus-next="group"
+              sx={theme => ({
+                maxWidth: '100%',
+                [theme.breakpoints.down('sm')]: {
+                  height: 'auto',
+                  flexWrap: 'wrap',
+                  '& .MuiToggleButton-root': {
+                    flex: '1 1 45%',
+                    height: 'auto',
+                    minHeight: 36,
+                    whiteSpace: 'normal',
+                  },
+                },
+              })}
               value={currentTab}
               exclusive
               disabled={employeeBusy||salaryBusy}

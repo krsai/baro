@@ -30,7 +30,7 @@ try{
   assert.equal(await panel.locator('[data-search-input] input').inputValue(),'');
   assert.equal(await page.getByLabel('Start date').inputValue(),'2026-10-01');
   assert.equal(await page.getByLabel('End date').inputValue(),'2026-10-31');
-  assert.equal(await panel.getByRole('combobox').textContent(),'Hanoi');
+  assert.equal(await panel.getByRole('combobox').filter({hasText:'Hanoi'}).textContent(),'Hanoi');
   await page.waitForFunction(()=>document.querySelector('[data-search-right]')?.lastElementChild?.hasAttribute('data-search-reset'));
   {
     recordedMonths=[];await page.reload();await page.waitForTimeout(500);

@@ -17,15 +17,16 @@ try{
  browser=await chromium.launch({executablePath,headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log(e.stack);});
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({navigateToPath:()=>{},showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}});'}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},navigateToPath:()=>{},showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/invoices/issued?*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{rows:['ISSUED','CANCELLED','SUPERSEDED'].map((status,i)=>({id:'inv'+i,status,invoiceNumber:'INV-'+i,issuedAt:'2026-11-11',buyerName:'CUSTOMER',currencyCode:'USD',total:'15956.95',receivedAmount:'0',familyBalanceAmount:'0',issuedByName:'EMPLOYEE',descriptions:['Description'],orders:[]})),hasMore:false}}));
-  await page.goto('http://127.0.0.1:'+port+'/cancelled-records-test.html?lang='+lang);await page.getByText('INV-1 / Description',{exact:true}).waitFor().catch(async e=>{console.log((await page.locator('body').innerText()).slice(0,2000));throw e;});
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));
+  await page.goto('http://127.0.0.1:'+port+'/cancelled-records-test.html?lang='+lang);await page.getByText('Description',{exact:true}).first().waitFor().catch(async e=>{console.log((await page.locator('body').innerText()).slice(0,2000));throw e;});
   const invoiceRows=page.locator('[data-search-results] tbody tr');assert.equal(await invoiceRows.count(),3);
   for(let i=0;i<3;i++){
    const row=invoiceRows.nth(i);assert.equal(await row.getAttribute('data-cancelled'),String(i===1));
-   for(const selector of ['td:first-child','td:nth-child(2)','td:nth-child(4) p','td:nth-child(6) .MuiTypography-root'])assert.equal(await row.locator(selector).evaluate(el=>getComputedStyle(el).textDecorationLine),i===1?'line-through':'none');
-   assert.equal(await row.locator('[data-table-actions] button').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+   for(const selector of ['td:first-child','td:nth-child(2)','td:nth-child(4) p','td:nth-child(6)'])assert.equal(await row.locator(selector).evaluate(el=>getComputedStyle(el).textDecorationLine),i===1?'line-through':'none');
+   assert.deepEqual(await row.locator('[data-table-actions] button').evaluateAll(nodes=>[...new Set(nodes.map(el=>getComputedStyle(el).textDecorationLine))]),['none']);
   }
   const blockedDelete=page.locator('#ledger [data-table-action="delete"]');assert.equal(await blockedDelete.count(),1);assert.equal(await blockedDelete.isDisabled(),true);assert.equal(await blockedDelete.getAttribute('title'),changeApprovalText[lang].pendingDeletionBlocked);assert.equal(changeApprovalError({message:'CHANGE_UPDATE_PENDING'},changeApprovalText[lang]),changeApprovalText[lang].CHANGE_UPDATE_PENDING);
   const ledgerRows=page.locator('#ledger tbody tr');assert.equal(await ledgerRows.count(),4);

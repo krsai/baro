@@ -10,7 +10,8 @@ const {approvalMenuOptions}=await import('data:text/javascript;base64,'+Buffer.f
 // Use explicit accountant grants; ADMIN inherits other roles' enabled menus.
 const auth=(orgType,features)=>({isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole:'ACCOUNTANT',industryMenuFeatures:[],accessPolicy:{__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[orgType]:{ACCOUNTANT:features}}}});
 test('approval subjects follow company menu access and retain system defaults',()=>{
-  assert.deepEqual(approvalMenuOptions(auth('SERVICE',['FREIGHT'])),['SHIPPING']);
+  assert.deepEqual(approvalMenuOptions(auth('SERVICE',['FREIGHT'])),[]);
+  assert.deepEqual(approvalMenuOptions(auth('SERVICE',['SHIPPING_REQUEST'])),['SHIPPING']);
   assert.deepEqual(approvalMenuOptions(auth('MANUFACTURER',['SHIPPING_REQUEST'])),['SHIPPING']);
   const forwarder=auth('SERVICE',['OUTSOURCING_RECORD','BANK_LEDGER','INVOICE','WORK_TIME','APPROVAL_SETTINGS']);
   assert.deepEqual(approvalMenuOptions(forwarder),['EXPENSE','BANK_LEDGER','INVOICE','WORK_TIME']);

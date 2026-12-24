@@ -119,7 +119,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
      const included=active(index)&&terminalWorkIncluded(value,node),Icon=terminal(node)?mode==='SEA'?Anchor:Flight:Warehouse;
      const optionalOrigin=node==='ORIGIN_DOOR'&&hasNamedOriginPickup(value);
      const detail=details[node]||{},entered=optionalOrigin&&!locations[node]?false:completed[node]??Boolean(locations[node]);
-     const location=mode==='SEA'&&terminal(node)?locations[node]?.toUpperCase():locations[node];
+     const location=locations[node];
      const info=[label(node),detail.label,detail.country,location,detail.contactName,detail.phone].filter(Boolean).join('\n');
      const secondary=location||(!included&&edits&&onNodeClick?r.clickLocation:null)||(optionalOrigin?handoff.optionalOrigin:included?(index===start||index===end?r.clickLocation:t.later):'—');
      const mobileSecondary=location||(!included&&edits&&onNodeClick?compact.enter:null)||(optionalOrigin?compact.optional:included?(index===start||index===end?compact.enter:compact.later):'—');

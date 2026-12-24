@@ -24,9 +24,10 @@ try{
    dates.push(url.searchParams.get('balanceDate'));return r.fulfill({headers,json:{accounts:[{id:'a',displayName:'Cash',currencyCode:'USD',currentBalance:url.searchParams.get('balanceDate')==='2026-01-02'?'1.00':'9.00'}]}});
   });
   await page.route('**/transaction-codes**',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:[]}));
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/ledger-balance-date-acceptance.html?lang=${lang}`);
   await page.getByLabel(t.actual+' Cash',{exact:true}).waitFor();
-  await page.getByLabel(t.date,{exact:true}).fill('2026-01-02');
+  for(const [index,part] of ['2026','01','02'].entries())await page.getByRole('group',{name:t.date,exact:true}).getByRole('spinbutton').nth(index).fill(part);
   await page.getByText('$1.00',{exact:true}).waitFor();
   await page.getByLabel(t.actual+' Cash',{exact:true}).fill('100');
   await page.getByLabel(t.reason,{exact:false}).fill('Actual cash at start of day');

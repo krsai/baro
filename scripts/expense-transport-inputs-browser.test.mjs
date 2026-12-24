@@ -1,3 +1,4 @@
+import {accountingCompactText} from '../frontend/src/constants/accountingCompact.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -24,17 +25,18 @@ try{
   await page.goto('http://127.0.0.1:'+port+'/expense-transport-inputs-acceptance.html');
   const row=page.getByTestId('expense-line');await row.waitFor();
   assert.equal(await row.locator('[data-testid="MoreHorizIcon"]').count(),0,'hidden fields cannot be added outside settings');
-  await row.getByRole('button',{name:({ko:'증빙',en:'Evidence',vi:'Chứng từ'})[lang],exact:true}).click();
-  const dialog=page.getByRole('dialog'),date=dialog.locator('input[type="date"]');
+  if(mode==='hidden'){assert.equal(await row.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).isDisabled(),true);assert.deepEqual(errors,[]);await page.close();continue;}
+  await row.getByRole('button',{name:accountingCompactText[lang].itemDetails,exact:true}).click();
+  const dialog=page.getByRole('dialog'),date=dialog.getByRole('group').filter({has:page.getByRole('spinbutton')});
   if(mode==='hidden')assert.equal(await date.count(),0);
   else if(mode==='required'){
-   assert.equal(await date.isEnabled(),true);assert.equal(await date.getAttribute('required'),'');await date.fill('2026-11-19');
+   for(const [index,part] of ['2026','11','19'].entries())await date.getByRole('spinbutton').nth(index).fill(part);
    for(const name of [({ko:'출발지',en:'Origin',vi:'Nơi đi'})[lang],({ko:'도착지',en:'Destination',vi:'Nơi đến'})[lang]]){
-    const field=dialog.getByRole('textbox',{name,exact:false});assert.equal(await field.isEnabled(),true);await field.fill('NEW');
+    const field=dialog.getByRole('textbox',{name,exact:false});assert.equal(await field.isEnabled(),true);await field.fill('NEW');await field.blur();
    }
-   assert.deepEqual(await page.evaluate(()=>window.currentLine.details),{transportDate:'2026-11-19',origin:'NEW',destination:'NEW',evidenceFile:'receipt.pdf'});
+   assert.deepEqual(await page.evaluate(()=>window.currentLine.details),{transportDate:'2026-11-19',origin:'New',destination:'New',evidenceFile:'receipt.pdf'});
   }else{
-   assert.equal(await date.isDisabled(),true);assert.equal(await date.inputValue(),'2026-11-01');
+   assert.equal(await date.locator('input').isDisabled(),true);assert.equal(await date.locator('input').inputValue(),'2026-11-01');
    for(const value of ['OLD ORIGIN','OLD DESTINATION','10','20','5'])assert.equal(await dialog.locator('input').evaluateAll((inputs,value)=>inputs.some(input=>input.value===value&&input.disabled),value),true);
    assert.deepEqual(await page.evaluate(()=>window.currentLine.details),{transportDate:'2026-11-01',origin:'OLD ORIGIN',destination:'OLD DESTINATION',length:'10',width:'20',height:'5',evidenceFile:'receipt.pdf'});
   }

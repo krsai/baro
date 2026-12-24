@@ -23,7 +23,7 @@ try{
    const payload=r.request().method()==='POST'?r.request().postDataJSON():null;if(payload)writes.push(payload);else reads.push(month);
    return r.fulfill({headers,json:{storageReady:true,locked:month==='2026-09',sourceSummary:{orderCount:1,workLogCount:1},rows:payload?.rows||[{rowId:month,orderId:1,orderNumber:'ORD-'+month,styleId:2,styleCode:'STYLE',orderQuantity:100,targetQuantity:100,confirmedQuantity:80,billableQuantity:80,payrollEligibleQuantity:80,estimatedQuantity:80,status:'ACTIVE'}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/settlement-range-acceptance.html`);const october=page.locator('[data-settlement-month="2026-10"]');await october.locator('tbody input').first().waitFor();await october.locator('tbody input').first().fill('123');
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/settlement-range-acceptance.html`);const october=page.locator('[data-settlement-month="2026-10"]');await october.locator('tbody input').first().waitFor();await october.locator('tbody input').first().fill('123');
   await page.getByLabel('Start date').fill('2026-09-01');const september=page.locator('[data-settlement-month="2026-09"]');await september.locator('tbody input').first().waitFor();assert.equal(await september.locator('tbody input').first().isDisabled(),true);
   await page.getByLabel('End date').fill('2026-09-30');assert.equal(await october.isVisible(),false);await page.getByLabel('End date').fill('2026-10-31');assert.equal(await october.locator('tbody input').first().inputValue(),'123');
   await october.getByRole('button').first().click({timeout:5000});await page.waitForTimeout(100);

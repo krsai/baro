@@ -18,7 +18,7 @@ export default function ShippingOperationalForm({kind,fields,setFields,blocked,t
  const update=patch=>setFields(old=>({...old,...patch}));
  return <InvoiceSheet data-shipping-trade-form={kind} sx={{p:2.5}}>
   <Stack gap={2.5}>
-   <Box className="invoice-document-top"><h1 className="invoice-heading">{titles[kind].toUpperCase()}</h1>
+   <Box className="invoice-document-top"><h1 className="invoice-heading">{titles[kind]}</h1>
     <Button variant="contained" disabled={blocked} onClick={()=>save({sourceMode:'FORM',fields})}>{t.save}</Button>
    </Box>
    <Box sx={grid}>{formKeys(kind).filter(k=>k!=='remarks').map(k=>input(k,fields[k],v=>update({[k]:v})))}</Box>

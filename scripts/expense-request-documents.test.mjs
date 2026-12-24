@@ -49,7 +49,7 @@ function harness({sourceEnabled=true}={}) {
       systemSetting: { findUnique: async ({where}) => where.key.startsWith('APPROVAL_MODE:')||where.key.startsWith('APPROVAL_DEFAULT:')?null:({ value: where.key.startsWith('EXPENSE_APPROVAL_POLICY:') ? {limits:{VND:{senior:'20000000',lead:'100000000'},USD:{senior:'1000',lead:'5000'},KRW:{senior:'1000000',lead:'5000000'}},seniorGradeId:1,leadGradeId:2} : { defaultVatRate: '10' } }) },
       organization: { findFirst: async () => ({ id: 11 }), findUnique: async () => ({ name: 'Vendor' }) },
       workOrder: { findFirst: async () => ({ id: 30 }) }, workOrderItem: { findFirst: async () => ({ id: 1 }) }, styleProcess: { findFirst: async () => ({ id: 50 }) },
-      assignmentPlan: { findMany: async () => [{ id: 60, factoryId: 1, isCompleted: false, assignmentCtSnapshot: { processes: [{ styleProcessId: 50 }] }, assignmentStSnapshot: { processes: [{ styleProcessId: 50 }] } }] },
+      assignmentPlan: { findMany: async () => [{ id: 60, orgId: 1, factoryId: 1, workOrderId: 30, styleId: 40, isCompleted: false, assignmentCtSnapshot: { processes: [{ styleProcessId: 50 }] }, assignmentStSnapshot: { processes: [{ styleProcessId: 50 }] } }] },
       workLog: { create: async ({ data: row }) => { const log = { id: data.logs.length + 1, ...row }; data.logs.push(log); return log; } },
       outsourcedWorkRecord: { create: async ({ data: row }) => { const record = { id: data.production.length + 1, ...row }; data.production.push(record); return record; } },
       $queryRaw: async () => [], $queryRawUnsafe: async()=>[],

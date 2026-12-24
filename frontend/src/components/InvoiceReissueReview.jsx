@@ -44,7 +44,7 @@ export default function InvoiceReissueReview({rows,languageCode}) {
       {expanded?t.changes:showAll} ({expanded?changedLines.length:lines.size})
     </Button>}
     {!!visible.length && <TableContainer sx={{maxHeight:'48vh'}}>
-      <Table stickyHeader size="small" aria-label={t.items} sx={{'& td, & th':{px:1,py:.75}}}>
+      <Table data-table-kind="review" stickyHeader size="small" aria-label={t.items} sx={{'& td, & th':{px:1,py:.75}}}>
         <TableHead><TableRow><TableCell>#</TableCell>{hasContext && <TableCell>{t.items}</TableCell>}
           {columns.map(key=><TableCell key={key} align={align(key)}>{labels.get(key)}</TableCell>)}
         </TableRow></TableHead>

@@ -14,7 +14,7 @@ import Range from '/src/components/DateRangeSelector.jsx'; import Costs from '/s
 function App(){const [start,setStart]=React.useState('2026-10-10'),[end,setEnd]=React.useState('2026-10-11');
 return React.createElement(MemoryRouter,null,location.search==='?costs' ? React.createElement(Costs) : React.createElement(React.Fragment,null,
 React.createElement(Range,{maxDate:location.search==='?limit'?'2026-08-31':undefined,monthOnly:false,startValue:start,endValue:end,onStartChange:v=>setStart(v.format('YYYY-MM-DD')),onEndChange:v=>setEnd(v.format('YYYY-MM-DD'))}),React.createElement('output',null,start+' / '+end)));}
-createRoot(document.getElementById('root')).render(React.createElement(App));</script></body></html>`);
+import {AppProvider} from '/src/context/AppContext.jsx';createRoot(document.getElementById('root')).render(React.createElement(AppProvider,null,React.createElement(App)));</script></body></html>`);
 const port = 43186;
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: path.resolve('frontend'), stdio: 'ignore' });
 let browser;
@@ -47,14 +47,14 @@ try {
   await page.route('**/outsourcing-requests?*', route => route.fulfill({ headers, json: ['2026-09-01', '2026-10-01', '2026-10-31', '2026-11-30', '2026-12-01'].map((date, id) => ({ id, transactionDate: date, partner: { name: `Partner${id}` }, expenseRequest:{remark:`Cost${id}`}, description: `Legacy title${id}`, currency: 'VND', amount: '100' })) }));
   await page.goto(`http://127.0.0.1:${port}/date-range-acceptance.html?costs`);
   await page.getByText('Partner1', { exact: true }).waitFor();
-  assert.equal(await page.locator('tbody tr').count(), 2);
+  assert.equal(await page.locator('tbody tr').filter({hasText:/Partner[0-9]/}).count(), 2);
   await page.getByRole('button', { name: '시작일을 이전 달 1일로', exact: true }).click();
   await page.getByText('Partner0', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'M+', exact: true }).isDisabled(), false);
   assert.equal(await page.getByText('Partner3', { exact: true }).count(), 0);
-  assert.equal(await page.locator('tbody tr').count(), 3);
+  assert.equal(await page.locator('tbody tr').filter({hasText:/Partner[0-9]/}).count(), 3);
   await page.getByPlaceholder(/신청번호/).fill('Partner2');
-  assert.equal(await page.locator('tbody tr').count(), 1);
+  assert.equal(await page.locator('tbody tr').filter({hasText:/Partner[0-9]/}).count(), 1);
   assert.deepEqual(errors, []);
   console.log('Date range browser checks passed: current-month ceiling, explicit tighter bounds, inclusive cost date filtering and combined search.');
 } finally {

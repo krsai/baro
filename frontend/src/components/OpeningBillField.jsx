@@ -22,8 +22,8 @@ export default function OpeningBillField({orgId,balanceDate,languageCode,t,value
  return <Stack spacing={.5}>
   <LookupInput allowEmpty label={t.billNumber} value={value} options={more?[]:options} getLabel={row=>row.reference} getCode={row=>row.billNumber||row.reference} getValues={row=>[row.reference,row.billNumber]} getOptionDisabled={row=>!!row.hasUnlinkedReceipt} getOptionKey={key} disabled={disabled} onChange={onChange} onInputChange={(_,input,reason)=>{if(reason!=='reset'){setOptions([]);setQuery(input.trim()?input:null);}}} onSearch={input=>{setQuery(input);setOpen(true);}}/>
   {busy&&<CircularProgress size={16}/>}
-  {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button disabled={disabled} onClick={retryLookup}>{t.reload}</Button>}>{t.failed}</Alert>}
-  {more&&<Alert severity="info">{t.more}</Alert>}
+  {!open&&error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button disabled={disabled} onClick={retryLookup}>{t.reload}</Button>}>{t.failed}</Alert>}
+  {!open&&more&&<Alert severity="info">{t.more}</Alert>}
   <LookupSearchDialog searchInputRef={searchInput} open={open} loading={busy} feedback={error?<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setRetry(v=>v+1)}>{t.reload}</Button>}>{t.failed}</Alert>:more?t.more:undefined} onClose={()=>setOpen(false)} title={t.billNumber} query={query||''} onQueryChange={input=>{setOptions([]);setBusy(true);setQuery(input);}} options={options} filterOptions={rows=>rows} getOptionKey={key} getOptionDisabled={row=>!!row.hasUnlinkedReceipt} languageCode={languageCode} onSelect={row=>{onChange(row);setOpen(false);}} columns={[
    {key:'reference',label:t.billNumber,value:row=>row.reference,width:180},
    {key:'party',label:t.party,value:row=>row.party,width:150},

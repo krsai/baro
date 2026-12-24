@@ -95,7 +95,7 @@ try{
   await customer.fill('Customer');await customer.press('Enter');
   const row=page.getByTestId('general-invoice-line').first();await row.waitFor();
   assert.equal(await page.locator('[data-invoice-form-header] input[name="number"]').count(),0,'automatic invoice number is not an input');
-  const columnLabels=await page.locator('[data-invoice-entry-grid] thead th').allTextContents();assert.deepEqual(columnLabels.slice(0,11),['#',t.code,t.description,t.currency,t.quantity,t.unit,t.price,t.vat,t.subtotal,t.tax,t.total]);
+  const columnLabels=await page.locator('[data-invoice-entry-grid] thead th').evaluateAll(nodes=>nodes.map(node=>node.querySelector('abbr')?.title||node.textContent));assert.deepEqual(columnLabels.slice(0,11),['#',t.code,t.description,t.currency,t.quantity,t.unit,t.price,t.vat,t.subtotal,t.tax,t.total]);
   if(process.argv.includes('--layout-only')||process.argv.includes('--codes-only')){
    const header=page.getByTestId('document-entry-header');
    assert.deepEqual(await header.locator('[data-entry-field]').evaluateAll(nodes=>nodes.map(n=>n.dataset.entryField)),['date','number','payee','schedule']);assert.ok((await header.locator('[data-document-party-name]').boundingBox()).width<=216);
@@ -195,7 +195,7 @@ try{
   assert.equal(await page.getByRole('checkbox',{name:roleName(t.review)}).count(),0);const issue=page.getByRole('button',{name:roleName(u.issue)});await issue.click();
 
   if(failure==='save'){await page.waitForFunction(message=>window.testNotices?.includes(message),t.uncertain);assert.equal(await row.getByRole('textbox',{name:roleName(t.description)}).isDisabled(),true);await issue.click();}
-  const approval=page.getByRole('dialog'),approvalText=changeApprovalText[lang];await approval.getByRole('button',{name:approvalText.request,exact:true}).click();if(failure==='issue')await approval.getByRole('button',{name:approvalText.retry,exact:true}).click();
+  const approval=page.getByRole('dialog'),approvalText=changeApprovalText[lang];if(failure==='issue')await approval.getByRole('button',{name:approvalText.retry,exact:true}).click();
   await page.waitForFunction(()=>window.issued===true).catch(async error=>{console.error({lang,width,failure,saves:saves.length,issues:issues.length,errors,alerts:await page.getByRole('alert').allTextContents(),dialogs:await page.getByRole('dialog').allTextContents(),issuePresent:await issue.count()});throw error;});
   assert.equal(await page.evaluate(message=>(window.testNotices||[]).includes(message),invoiceSubmissionUi[lang].issued),true,'successful invoice issuance reports issuance');
   if(process.argv.includes('--layout-only'))assert.match(saves[0].fields.expectedCollectionDate,/^\d{4}-\d{2}-15$/);

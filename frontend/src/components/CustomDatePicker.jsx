@@ -5,8 +5,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import dayjs from 'dayjs';
-import { useContext } from 'react';
-import { LanguageContext } from '../context/LanguageContext';
+import { useLanguage } from '../context/LanguageContext';
 import { enUS, koKR, viVN } from '@mui/x-date-pickers/locales';
 import 'dayjs/locale/en';
 import 'dayjs/locale/ko';
@@ -23,7 +22,7 @@ const CustomDatePicker = ({
   localeText,
   ...props
 }) => {
-  const language = useContext(LanguageContext);
+  const language = useLanguage({ optional: true });
   const resolvedLocale = adapterLocale || language?.languageCode || 'ko';
   const Picker = withTime ? DateTimePicker : DatePicker;
   const [year, month, day] = {ko:['연도','월','일'],vi:['Năm','Tháng','Ngày']}[resolvedLocale] || [];

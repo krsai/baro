@@ -93,7 +93,7 @@ function WriteOffHistory({languageCode,orgId,t,money}){
  if(!data.rows.length)return <Typography>{t.none}</Typography>;
  return <>
   <Typography fontWeight={600}>{t.total} · {data.totals.map(item=>item.currency+' '+money(item.amount,item.currency)).join(' · ')}</Typography>
-  <TableContainer sx={{maxHeight:'55vh'}}><Table size="small" stickyHeader sx={{minWidth:700}}>
+  <TableContainer sx={{maxHeight:'55vh'}}><Table data-table-kind="summary" size="small" stickyHeader sx={{minWidth:700}}>
    <TableHead><TableRow>{[t.date,t.invoice,t.party,t.currency,t.loss,t.reason].map((label,i)=><TableCell key={label} align={i===4?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>
    <TableBody>{data.rows.map(row=><TableRow key={row.id}>
     <TableCell>{row.date}</TableCell><TableCell>{row.invoice}</TableCell><TableCell>{row.party}</TableCell>

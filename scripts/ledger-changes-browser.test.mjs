@@ -18,12 +18,13 @@ try{
   await page.addInitScript(role=>{window.initialRole=role;},lang==='en'?'ACCOUNTANT':'ADMIN');
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>{const profile={entryType:'ORG',orgType:'MANUFACTURER',orgRole:window.currentRole,orgId:window.currentOrg};return {isAuthenticated:true,activeOrgId:window.currentOrg,activeProfile:profile,accessProfile:profile};};"}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"const actions={navigateToPath:p=>window.destination=p,showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}};export const useAppActions=()=>actions;export const useAppState=()=>({});"}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"const actions={setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},navigateToPath:p=>window.destination=p,showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}};export const AppActionsScope=({children})=>children;export const useAppActions=()=>actions;export const useAppState=()=>({});"}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
   await page.route('**/orders?*',r=>{orderReads++;return r.fulfill({headers,json:[]});});
   for(const endpoint of ['assignment-board-view','org-memberships','customers'])await page.route(`**/${endpoint}?*`,r=>r.fulfill({headers,json:endpoint==='assignment-board-view'?{assignments:[]}:[]}));
   await page.route('**/approval-reviews?*',r=>r.fulfill({headers,json:{rows:[],total:0}}));
   await page.route('**/bank-ledger/changes?*',r=>{queries.push(r.request().url());return r.fulfill({headers,json:{rows:[],total:0}});});
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/ledger-changes-acceptance.html`);
   await page.getByRole('heading',{level:1}).waitFor();
   assert.equal(await page.getByTestId('ledger-changes-dashboard').count(),0);assert.equal(queries.length,0);

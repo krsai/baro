@@ -71,7 +71,7 @@ function PartyPresets({orgId,customerId,current,parties=[],customerRoles,fixedPa
   onNew={()=>open()} newLabel={t.newPreset} newDisabled={blocked||loading}
   tools={needsRole&&<Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" spacing={1}>
    <Typography variant="body2">{customerRoles.label} *</Typography>
-   <ToggleButtonGroup size="small" exclusive disabled={blocked} value={nextRole} aria-label={customerRoles.label} onChange={(_,role)=>setNextRole(role)}>
+   <ToggleButtonGroup data-focus-next="group" size="small" exclusive disabled={blocked} value={nextRole} aria-label={customerRoles.label} onChange={(_,role)=>setNextRole(role)}>
     {customerRoles.choices.map(choice=><ToggleButton key={choice.id} value={choice.id}>{choice.label}</ToggleButton>)}
    </ToggleButtonGroup>
   </Stack>}

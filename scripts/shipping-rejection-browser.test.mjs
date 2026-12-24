@@ -38,7 +38,7 @@ try{
   await page.route('**/change-approval-preview?**',r=>r.fulfill({headers,json:{complete:true,drafter:{id:8,name:'Requester'},stages:automatic?[]:[{key:'step1',role:'ADMIN',gradeId:null,employeeId:9,name:'Approver',candidates:[{id:9,name:'Approver'}]}],policy:{menu:'SHIPPING',operation:'DELETE',resolvedStages:[{employeeId:automatic?8:9,role:'ADMIN',gradeId:null}],autoApproved:automatic,exemptionReason:automatic?'FINAL_DRAFTER':undefined}}}));
   await page.route('**/change-approval-requests?**',r=>{const req=r.request();writes.push({method:req.method(),body:req.postDataJSON()});if(failDelete){failDelete=false;return r.fulfill({headers,status:503,json:{error:'TEMPORARY'}});}if(automatic)deleted=true;return r.fulfill({headers,json:{id:'approval-1',status:automatic?'APPROVED':'PENDING',...(automatic?{result:{id:job.id,deleted:true}}:{})}});});
   await page.goto(`http://127.0.0.1:${port}/shipping-rejection-test.html?theme=${theme}`);
-  const row=page.locator('[data-shipping-row=job1]');await row.waitFor();assert.ok((await row.locator('td').first().textContent()).includes(t.ACCEPTED));
+  const row=page.locator('[data-shipping-row=job1]');await row.waitFor();assert.ok((await row.locator('td').nth(1).textContent()).includes(t.ACCEPTED));
   const remove=row.getByRole('button',{name:t.deleteUnused+' '+job.number,exact:true});
   assert.equal(await remove.isDisabled(),false);assert.equal(await page.locator('[data-shipping-reject]').count(),0);
   const activate=async target=>{if(width===390)await target.tap();else if(theme==='compact'){await target.focus();await target.press('Enter');}else await target.click();};

@@ -9,7 +9,7 @@ assert.ok(executablePath);
 const fixture=path.resolve('frontend/expense-code-link-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';import Settings from '/src/components/ExpenseCodeLinkSettings.jsx';
-createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Settings)));</script></body></html>`);
+import {AppProvider} from '/src/context/AppContext.jsx';createRoot(document.getElementById('root')).render(React.createElement(AppProvider,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Settings))));</script></body></html>`);
 const port=43212,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/expense-code-link-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -26,7 +26,7 @@ try{
     if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);return r.fulfill({headers,json:body});}
     return r.fulfill({headers,json:[{id:10,code:'BTH',nameKo:'단춧구멍',nameEn:'Buttonhole',nameVi:'Thùa khuyết',target:'NONE',inputSettings:{orderInput:'OPTIONAL',styleInput:'HIDDEN',processInput:'HIDDEN',requiredFields:[]}},{id:20,code:'PRT',nameKo:'인쇄',nameEn:'Printing',nameVi:'In ấn',target:'NONE',inputSettings:{orderInput:'OPTIONAL',styleInput:'HIDDEN',processInput:'HIDDEN',requiredFields:[]}}]});
    });
-   await page.goto(`http://127.0.0.1:${port}/expense-code-link-acceptance.html`);
+   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/expense-code-link-acceptance.html`);
    const t=EXPENSE_TEXT[lang];
    await page.getByRole('cell',{name:'BTH',exact:true}).waitFor();
    assert.equal(await page.locator('tbody tr').count(),2);
@@ -40,7 +40,7 @@ try{
     const order=dialog.getByRole('combobox',{name:t.order,exact:true});
     const style=dialog.getByRole('combobox',{name:t.style,exact:true});
     const required=page.getByRole('option',{name:t.REQUIRED,exact:true});
-    await select.click();assert.equal(await required.isDisabled(),true);await page.keyboard.press('Escape');
+    await select.click();assert.equal(await required.isEnabled(),true);await page.keyboard.press('Escape');
     await order.click();await required.click();
     assert.equal(await style.innerText(),t.HIDDEN);
     await style.click();await required.click();

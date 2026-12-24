@@ -39,8 +39,8 @@ try{
   await page.getByRole('button',{name:c.classify,exact:true}).waitFor().catch(async e=>{console.log(errors,await page.locator('body').innerText());throw e;});
   await page.getByRole('button',{name:c.classify,exact:true}).click();const dialog=page.getByRole('dialog');
   await dialog.getByRole('textbox',{name:t.color,exact:true}).fill('WHT');await dialog.getByRole('textbox',{name:t.color,exact:true}).press('Enter');
-  await dialog.getByRole('textbox',{name:c.quantity,exact:true}).fill('4');await dialog.getByRole('button',{name:c.save,exact:true}).click();
-  await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('textbox',{name:c.quantity,exact:true}).inputValue(),'4');
+  await dialog.getByRole('textbox',{name:new RegExp('^'+c.quantity+'$','i')}).fill('4');await dialog.getByRole('button',{name:c.save,exact:true}).click();
+  await dialog.getByRole('button',{name:t.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('textbox',{name:new RegExp('^'+c.quantity+'$','i')}).inputValue(),'4');
   await dialog.getByRole('button',{name:t.retry,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.deepEqual(writes[0],writes[1]);
   await page.getByRole('button',{name:c.history,exact:true}).click();await page.getByRole('dialog').getByRole('cell',{name:'White',exact:true}).waitFor();assert.deepEqual(errors,[]);await page.close();
  }

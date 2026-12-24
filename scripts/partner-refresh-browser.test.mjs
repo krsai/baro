@@ -27,7 +27,7 @@ try{
  const event=orgId=>page.evaluate(id=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:id,topics:['business-partners']}})),orgId);
  await page.evaluate(()=>{for(let i=0;i<5;i++)window.dispatchEvent(new Event('focus'));});await page.waitForTimeout(150);assert.equal(count,1);
  await event(8);await page.waitForTimeout(100);assert.equal(count,1);
- await page.getByRole('button',{name:'Refresh partner',exact:true}).click();await page.locator('#draft').fill('keep my draft');await event(7);await page.waitForTimeout(100);assert.equal(count,1);assert.equal(await page.locator('#draft').inputValue(),'keep my draft');
+ await page.getByText('Refresh partner',{exact:true}).dblclick();await page.locator('#draft').fill('keep my draft');await event(7);await page.waitForTimeout(100);assert.equal(count,1);assert.equal(await page.locator('#draft').inputValue(),'keep my draft');
  await page.getByRole('button',{name:'Close editor'}).click();await page.waitForFunction(()=>!document.querySelector('#draft'));await page.waitForTimeout(150);assert.equal(count,2);
  await page.evaluate(()=>window.setActive(false));await page.waitForTimeout(50);await event(7);await event(7);await page.waitForTimeout(100);assert.equal(count,2);
  await page.evaluate(()=>window.setActive(true));await page.waitForTimeout(150);assert.equal(count,3);

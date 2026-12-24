@@ -13,7 +13,7 @@ try{
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.setDefaultNavigationTimeout(60000);page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});await page.goto(`http://127.0.0.1:${port}/entity-phone-test.html?lang=${lang}`);
-  const phone=page.getByRole('textbox',{name:'Phone',exact:true}),local=page.getByRole('textbox',{name:'Shipping phone',exact:true});await phone.waitFor();
+  const phone=page.getByRole('textbox',{name:'Phone',exact:true}),local=page.getByRole('textbox',{name:/^Shipping phone$/i});await phone.waitFor();
   assert.equal(await phone.inputValue(),'010-1234-5678');assert.equal(await page.evaluate(()=>window.changes),0);assert.equal(await page.locator('[data-display]').innerText(),'+82 010-1234-5678');
   assert.equal(await phone.getAttribute('placeholder'),'010-1234-5678');assert.equal(await phone.getAttribute('inputmode'),'numeric');assert.ok((await phone.getAttribute('title')).includes({ko:'숫자만 입력',en:'Enter digits only',vi:'Chỉ nhập số'}[lang]));
   const group=page.locator('[data-entity-country-phone]'),countryBox=await group.getByRole('combobox').boundingBox(),phoneBox=await phone.boundingBox();assert.ok(phoneBox.width>countryBox.width);assert.ok(Math.abs(countryBox.y-phoneBox.y)<2);

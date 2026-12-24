@@ -13,7 +13,7 @@ test('all business dialogs and drawers use the shared workspace scope without na
     assert.doesNotMatch(source,/window\.(confirm|prompt|alert)\(/,file);
     // Header actions, inline panels, drag previews and a shared picker owner
     // may portal, while modal shells must retain the shared root.
-    const nonModalPortals={'TaskReportPanel.jsx':1,'EmployeeSystem.jsx':1,'SalarySystem.jsx':1,'FactoryBoard.jsx':1,'ShippingJobCharges.jsx':1,'ShippingBills.jsx':1,'CompanyConnections.jsx':2,'PartnerClassificationFields.jsx':1,'VersionAssignmentBoard.jsx':1,'AssignBoard.jsx':1,'OrganizationDetail.jsx':1,'MaterialMasterList.jsx':1,'PartnerHandledItemsFields.jsx':1,'MaterialSelectionDialog.jsx':1};
+    const nonModalPortals={'ShippingWorkDocuments.jsx':1,'TaskReportPanel.jsx':1,'EmployeeSystem.jsx':1,'SalarySystem.jsx':1,'FactoryBoard.jsx':1,'ShippingJobCharges.jsx':1,'ShippingBills.jsx':1,'CompanyConnections.jsx':2,'PartnerClassificationFields.jsx':1,'VersionAssignmentBoard.jsx':1,'AssignBoard.jsx':1,'OrganizationDetail.jsx':1,'MaterialMasterList.jsx':1,'PartnerHandledItemsFields.jsx':1,'MaterialSelectionDialog.jsx':1};
     const basename=file.split('/').pop(),portals=(source.match(/createPortal\(/g)||[]).length;
     assert.equal(portals,nonModalPortals[basename]||0,file);
     if(['EmployeeSystem.jsx','OrganizationDetail.jsx'].includes(basename))assert.match(source,/createPortal\(saveAction,headerActionsTarget\)/);

@@ -1,5 +1,6 @@
+import NumericTextField from './NumericTextField';
 import React, {cloneElement, useMemo, useState} from 'react';
-import {Button, Checkbox, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField, Tooltip, Typography} from '@mui/material';
+import {Button, Checkbox, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography} from '@mui/material';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import {useAuth} from '../context/AuthContext';
@@ -59,7 +60,7 @@ function Editor({items, labels, required, languageCode, reset, save}) {
               <Checkbox size="small" checked={!hidden} disabled={id === required} onChange={() => update(id, {hidden: !hidden})}/>
               <Typography variant="body2" color={hidden ? 'text.disabled' : 'text.primary'}>{labels[id]}</Typography>
             </Stack>
-            <TextField size="small" type="number" sx={{width:92}} value={value} error={invalid(value)}
+            <NumericTextField size="small" integerOnly allowNegative={false} sx={{width:92}} value={value} error={invalid(value)}
               inputProps={{min:44,max:600,'aria-label':labels[id]+' '+width}}
               onChange={event => update(id, {width:event.target.value === '' ? '' : Number(event.target.value)})}/>
           </Stack>

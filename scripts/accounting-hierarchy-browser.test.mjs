@@ -33,6 +33,7 @@ try{
    }
    reads++;return r.fulfill({headers,json:url.pathname.endsWith('/expense-types')?types:url.pathname.endsWith('/partner-roles')?roles:url.pathname.endsWith('/code-bases')?bases:services});
   });
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/accounting-hierarchy-acceptance.html${industries?'?industries':''}`);
   const nav=page.getByRole('navigation');await nav.waitFor();await nav.locator('[data-rfd-drag-handle-draggable-id]').first().waitFor();
   assert.equal(await nav.locator('[data-testid="ArrowUpwardIcon"],[data-testid="ArrowDownwardIcon"]').count(),0);

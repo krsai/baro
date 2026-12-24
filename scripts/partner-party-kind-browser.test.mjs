@@ -17,12 +17,12 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.goto(`http://127.0.0.1:${port}/partner-party-kind-acceptance.html?lang=${lang}`);
   const rows=page.locator('tbody tr');await rows.nth(4).waitFor();
-  assert.deepEqual(await rows.locator('td:nth-child(3)').allTextContents(),['Group corporation A','Group corporation B','Group person A','Group person B','Individual-looking legacy company']);
+  assert.deepEqual(await rows.locator('td:nth-child(4)').allTextContents(),['Group corporation A','Group corporation B','Group person A','Group person B','Individual-looking legacy company']);
   const labels={ko:['법인','개인','선택 필요'],en:['Corporation','Individual','Selection required'],vi:['Pháp nhân','Cá nhân','Cần chọn']}[lang];
-  assert.deepEqual(await rows.locator('td:first-child').allTextContents(),[labels[0],labels[0],labels[1],labels[1],labels[2]]);
-  assert.equal(await rows.nth(2).locator('td:nth-child(2)').innerText(),'-');
+  assert.deepEqual(await rows.locator('td:nth-child(2)').allTextContents(),[labels[0],labels[0],labels[1],labels[1],labels[2]]);
+  assert.equal(await rows.nth(2).locator('td:nth-child(3)').innerText(),'-');
   await rows.nth(2).dblclick();assert.equal(await page.evaluate(()=>window.openedPartner),1);
-  await page.getByRole('textbox').fill('Group');assert.equal(await rows.count(),4);assert.deepEqual(await rows.locator('td:first-child').allTextContents(),[labels[0],labels[0],labels[1],labels[1]]);
+  await page.getByRole('textbox').fill('Group');assert.equal(await rows.count(),4);assert.deepEqual(await rows.locator('td:nth-child(2)').allTextContents(),[labels[0],labels[0],labels[1],labels[1]]);
   await page.getByRole('textbox').fill('');assert.equal(await rows.count(),5);
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);await page.close();
  }

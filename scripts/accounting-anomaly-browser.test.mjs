@@ -15,13 +15,20 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/accounting-anomaly-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
-  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+  await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`
+    const actions={
+      showNotification(message,severity,{source}){window.warning={message,severity,source}},
+      removeNotification(source){if(window.warning?.source===source)window.warning=null}
+    };
+    export const useAppActions=()=>actions;
+  `}));
   await page.goto(`http://127.0.0.1:${port}/accounting-anomaly-acceptance.html?lang=${lang}`);
-  await page.getByRole('status').filter({hasText:accountingDirectionText[lang].mismatch}).waitFor();
+  await page.waitForFunction(message=>window.warning?.severity==='warning'&&window.warning.message===message,accountingDirectionText[lang].mismatch);
   assert.equal(await page.locator('input[aria-invalid=true]').count(),0);await page.getByRole('button',{name:'Save',exact:true}).click();assert.equal(await page.evaluate(()=>window.saved),1);
   await page.getByRole('textbox').focus();await page.keyboard.press('F2');const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('textbox').fill('');
   assert.equal(await dialog.getByRole('cell',{name:'RECEIPT',exact:true}).count(),1);await dialog.getByRole('cell',{name:'PAYMENT',exact:true}).dblclick();await dialog.waitFor({state:'hidden'});
-  assert.equal(await page.getByRole('status').count(),0);await page.getByRole('button',{name:'Save',exact:true}).click();assert.equal(await page.evaluate(()=>window.saved),2);assert.deepEqual(errors,[]);await page.close();
+  await page.waitForFunction(()=>!window.warning);await page.getByRole('button',{name:'Save',exact:true}).click();assert.equal(await page.evaluate(()=>window.saved),2);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Accounting anomaly: ko/en/vi PC/mobile warnings, both choices and non-blocking expense validation passed.');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

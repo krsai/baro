@@ -26,7 +26,7 @@ export default function ShippingBillView({job,orgId,languageCode,rows,onEdit,onC
   {current.analysis?.status==='READY'&&!current.bill&&<Button disabled={disabled} onClick={()=>onCorrect(current.analysis)}>{t.manual}</Button>}
   <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:fileId?'minmax(0,2fr) minmax(0,1fr)':'minmax(0,1fr)'},gap:2,alignItems:'start'}}>
    {fileId&&<ShippingBillFile key={fileId} jobId={job.id} orgId={orgId} importId={fileId} languageCode={languageCode}/>}
-   {Object.keys(data).length>0&&<Box sx={{overflowX:'auto'}}><Table size="small"><TableBody>{['shipper','consignee','notify','origin','destination','vessel','voyage','cargo','quantity','unit','weightKg','cbm'].filter(key=>data[key]!==undefined&&data[key]!=='').map(key=><TableRow key={key}><TableCell component="th" scope="row">{labels[key]||key}</TableCell><TableCell sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{String(data[key])}</TableCell></TableRow>)}</TableBody></Table></Box>}
+   {Object.keys(data).length>0&&<Box sx={{overflowX:'auto'}}><Table data-table-kind="document" size="small"><TableBody>{['shipper','consignee','notify','origin','destination','vessel','voyage','cargo','quantity','unit','weightKg','cbm'].filter(key=>data[key]!==undefined&&data[key]!=='').map(key=><TableRow key={key}><TableCell component="th" scope="row">{labels[key]||key}</TableCell><TableCell sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{String(data[key])}</TableCell></TableRow>)}</TableBody></Table></Box>}
   </Box>
  </Stack>;
 }

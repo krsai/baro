@@ -16,7 +16,7 @@ try {
     const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],customers=[];let reads=0,serverName='Real saved style';
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>({activeOrgId:window.company,activeOrgType:'MANUFACTURER',activeProfile:{orgName:'BARO'}});"}));
-    await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:window.reviewLanguage||'${lang}'});`}));
+    await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:window.reviewLanguage||'${lang}'});`}));
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
     await page.route(/\/styles\/1(?:\?|$)/,r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});reads++;return r.fulfill(reads===1?(lang==='en'?{headers,json:{}}:{headers,status:503,json:{error:'temporary unavailable'}}):{headers,json:{id:1,ownerOrgId:1,customerOrgId:2,styleCode:'REAL-1',name:serverName,customer:'THE SAN',processes:[]}});});
     await page.route(/\/customers(?:\?|$)/,r=>{const org=Number(new URL(r.request().url()).searchParams.get('orgId'));customers.push(org);return r.fulfill({headers,json:[{id:org*10,brandOrgId:org*10,name:'Company '+org+' customer'}]});});

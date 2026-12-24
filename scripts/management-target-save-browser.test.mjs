@@ -42,7 +42,7 @@ try {
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
     const module = (path, body) => page.route('**/src/' + path + '*', route => route.fulfill({ contentType: 'application/javascript', body }));
     await module('context/AppContext.jsx', 'const noop=()=>{};const actions={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;');
-    await module('context/AuthContext.jsx', 'export const useAuth=()=>({activeOrgId:1});');
+    await module('context/AuthContext.jsx', `export const useAuth=()=>({isAuthenticated:true,activeOrgId:1,activeOrgRole:'ADMIN',activeProfile:{entryType:'ORG',orgRole:'ADMIN'},accessProfile:{entryType:'ORG',orgRole:'ADMIN'}});`);
     await module('context/RequestScopeContext.jsx', "export const useRequestScopeContext=()=>({scopeId:'/order'});");
     await module('utils/apiClient.js', `
       export const buildQueryString=params=>'?' + new URLSearchParams(params);

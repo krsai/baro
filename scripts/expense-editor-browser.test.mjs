@@ -128,8 +128,8 @@ try {
       assert.equal(await number.evaluate(el=>el.readOnly),true);
       for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert.equal(await number.isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       if(evidenceOnly){
-       releaseCatalog();const e=documentEvidenceText[lang],files=page.locator('[data-document-evidence]');await files.waitFor();
-       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.getByRole('button',{name:e.add,exact:true}).count(),0);const path=files.getByRole('textbox',{name:e.path,exact:true});assert.equal(await path.inputValue(),'/evidence/original.pdf');assert.equal(await path.evaluate(n=>n.readOnly),true);assert.equal(await files.getByRole('button',{name:e.remove,exact:true}).count(),0);}
+       releaseCatalog();const e=documentEvidenceText[lang],files=page.locator('[data-document-evidence]');const trigger=page.locator('[data-evidence-input-action]');
+       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});await trigger.click();await files.waitFor();assert.match(await files.innerText(),/original\.pdf/);assert.equal(await files.getByRole('textbox',{name:e.path,exact:true}).count(),0);assert.equal(await files.locator('[data-evidence-file-row]').count(),1);assert.equal(submitted,undefined);await page.keyboard.press('Escape');await files.waitFor({state:'hidden'});}
        assert.deepEqual(errors,[]);await page.close();continue;
       }
       if(numberOnly){assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);await page.close();continue;}
@@ -161,17 +161,17 @@ try {
       assert.deepEqual(errors,[]);await page.close();continue;
     }
     if(scheduleOnly){
-      const date=page.getByLabel(cashScheduleText[lang].payment,{exact:true});await date.waitFor();assert.equal(await date.inputValue(),'2026-12-10');await date.fill('2026-12-20');assert.equal(await date.inputValue(),'2026-12-20');
+      const date=page.locator('[data-entry-field=schedule]');await date.waitFor();assert.ok((await date.innerText()).includes(cashScheduleText[lang].payment));const parts=date.getByRole('spinbutton');const values=()=>parts.evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute('aria-valuenow'))));assert.deepEqual(await values(),[2026,12,10]);await parts.last().fill('20');await parts.last().press('Tab');assert.deepEqual(await values(),[2026,12,20]);
       for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert.equal(await date.isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       assert.deepEqual(errors,[]);await page.close();continue;
     }
     if(remarkOnly){
-      if(mode==='SAVED')await page.getByText('EN: Saved EN',{exact:true}).waitFor();
+      if(mode==='SAVED')await page.waitForFunction(expected=>document.querySelector('[data-testid=expense-summary] textarea')?.value===expected,'Saved '+lang.toUpperCase());
       const remark=page.locator('[data-testid="expense-summary"] textarea').first();await remark.waitFor();assert.equal(await remark.getAttribute('placeholder'),accountingRemarkText[lang].hint);
       if(locked){assert.equal(await remark.isDisabled(),true);await page.close();continue;}
       await page.waitForFunction(()=>!document.querySelector('textarea')?.disabled);
       const save=page.locator('button.MuiButton-contained').first();
-      for(const width of [1440,390]){await page.setViewportSize({width,height:1000});for(const blank of ['', '   ']){await remark.fill(blank);await save.click();await page.waitForFunction(()=>document.querySelector('textarea[required]')?.getAttribute('aria-invalid')==='true');assert.equal(submitted,undefined);assert.equal(await remark.getAttribute('aria-invalid'),'true');}await remark.fill('Specific expense explanation');assert.equal(await remark.getAttribute('aria-invalid'),'false');assert.equal(await remark.getAttribute('required'),'');}
+      for(const width of [1440,390]){await page.setViewportSize({width,height:1000});for(const blank of ['', '   ']){await remark.focus();await remark.press('ControlOrMeta+a');await remark.press('Backspace');if(blank)await remark.pressSequentially(blank);await save.click();await page.waitForFunction(()=>document.querySelector('textarea[required]')?.getAttribute('aria-invalid')==='true');assert.equal(submitted,undefined);assert.equal(await remark.getAttribute('aria-invalid'),'true');}await remark.fill('Specific expense explanation');assert.equal(await remark.getAttribute('aria-invalid'),'false');assert.equal(await remark.getAttribute('required'),'');}
       assert.deepEqual(errors,[]);console.log('PASS required expense remark '+mode+' '+lang+' desktop/mobile');await page.close();continue;
     }
     const l=EXPENSE_REQUEST_TEXT[lang],lookup=EXPENSE_LOOKUP_TEXT[lang];
@@ -243,7 +243,7 @@ try {
     }
     assert.equal(await page.getByTestId('expense-line').count(),1);
     assert.equal(await page.getByLabel(l.price,{exact:false}).inputValue(),'3,000');
-    assert.equal(await page.getByLabel(l.quantity,{exact:false}).inputValue(),'170');
+    assert.equal(await page.getByRole('textbox',{name:l.quantity,exact:false}).inputValue(),'170');
     assert.equal(await page.getByRole('button',{name:l.remove,exact:true}).isDisabled(),true);
     if(mode==='SAVED'){
       const save=page.locator('button.MuiButton-contained').first(),description=page.getByLabel(/REMARK/i);

@@ -45,7 +45,7 @@ try {
   assert.equal(await page.getByTestId('screen-0').getByRole('heading',{level:1}).innerText(),'비용 신청 목록');
   await page.getByRole('button',{name:'en',exact:true}).click();
   await page.getByTestId('tab-1').click();
-  assert.equal(await page.getByTestId('screen-1').getByRole('heading',{level:1}).innerText(),'Edit Payment Request');
+  assert.equal(await page.getByTestId('screen-1').getByRole('heading',{level:1}).innerText(),'Payment Request Details');
   assert.equal(await page.getByTestId('screen-1').getByLabel('Draft').inputValue(),'unsaved value');
   assert.equal(await page.getByTestId('custom-header').getByRole('heading',{level:1}).innerText(),'Create Work Logs');
   assert.deepEqual(errors,[]);

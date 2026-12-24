@@ -49,7 +49,7 @@ try{
     });
   }
   await page.clock.install({time:new Date('2026-11-01T12:00:00+07:00')});
-  await page.goto(`http://127.0.0.1:${port}/service-company-acceptance.html?`+new URLSearchParams({screen,lang}));
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/service-company-acceptance.html?`+new URLSearchParams({screen,lang}));
   if(screen==='dashboard'){await page.getByTestId('approval-dashboard').waitFor();assert.equal(await page.getByTestId('ledger-changes-dashboard').count(),0);assert.ok(!requests.includes('bank-ledger/changes'));
     assert.ok(!requests.some(item=>item.startsWith('PRODUCTION:')&&item!=='PRODUCTION:3'));
     await page.getByRole('button',{name:({ko:'위젯 선택',en:'Select widgets',vi:'Chọn tiện ích'})[lang],exact:true}).click();
@@ -63,7 +63,7 @@ try{
   }
   if(screen==='workplace'){
    await page.getByText('DEX LOGIS',{exact:true}).waitFor();await page.getByRole('button',{name:t.add,exact:true}).click();const dialog=page.getByRole('dialog');
-   await dialog.getByLabel(t.name,{exact:false}).fill('DEX Office');await dialog.getByLabel(t.code,{exact:false}).fill('DN');await dialog.getByLabel(t.start,{exact:false}).fill('2026-11-01');await dialog.getByRole('button',{name:t.save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes[0].managementStartDate,'2026-11-01');assert.ok(!('wagePerSecond' in writes[0]));
+   await dialog.getByLabel(t.name,{exact:false}).fill('DEX Office');await dialog.getByLabel(t.code,{exact:false}).fill('DN');for(const [index,part] of ['2026','11','01'].entries())await dialog.getByRole('group',{name:t.start,exact:false}).getByRole('spinbutton').nth(index).fill(part);await dialog.getByRole('button',{name:t.save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes[0].managementStartDate,'2026-11-01');assert.ok(!('wagePerSecond' in writes[0]));
   }
   if(screen==='attendance'){await page.getByRole('heading',{level:1}).waitFor();await page.waitForFunction(()=>document.querySelector('body').innerText.includes('DEX LOGIS'));assert.ok(!(await page.locator('body').innerText()).includes('정동원'));}
   if(screen==='expense'){await page.getByTestId('expense-approval-stages').waitFor();await page.waitForFunction(()=>!document.querySelector('[data-testid="expense-approval-button"]').disabled);}
@@ -79,7 +79,7 @@ try{
   }
   if(screen==='registration'){
    await page.getByRole('button',{name:t.register,exact:true}).click();const dialog=page.getByRole('dialog');assert.equal(await dialog.getByLabel(t.admin,{exact:false}).inputValue(),'정동원');
-   await dialog.getByRole('combobox',{name:t.template,exact:true}).click();await page.getByRole('option',{name:'BARO GARMENT',exact:true}).click();await dialog.getByRole('button',{name:t.create,exact:true}).click();await dialog.waitFor({state:'hidden'});
+   await dialog.getByRole('combobox',{name:new RegExp('^'+t.template+'$','i')}).click();await page.getByRole('option',{name:'BARO GARMENT',exact:true}).click();await dialog.getByRole('button',{name:t.create,exact:true}).click();await dialog.waitFor({state:'hidden'});
    assert.equal(writes[0].name,'DEX LOGIS');assert.equal(writes[0].adminName,'정동원');assert.equal(writes[0].managementStartDate,'2026-11-01');assert.equal(writes[0].templateOrgId,1);assert.equal(writes[0].country,'VN');assert.equal(writes[0].currencyCode,'VND');
   }
   assert.ok(!requests.some(item=>item.startsWith('PRODUCTION:')&&item!=='PRODUCTION:3'),screen+' must not fetch manufacturing data');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,screen+' overflow');assert.deepEqual(errors,[]);await page.close();

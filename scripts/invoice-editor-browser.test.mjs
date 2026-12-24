@@ -58,7 +58,7 @@ try{
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{grades:[]}}));
   await page.route('**/change-approval-preview?*',r=>r.fulfill({headers,json:{complete:true,policy:{autoApproved:true},stages:[],drafter:{id:1,name:'Admin'}}}));
   await page.route('**/change-approval-requests?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});issues.push({path:'/change-approval-requests',body:r.request().postDataJSON()});if(failure==='issue'&&!failed){failed=true;return r.fulfill({headers,status:503,json:{error:'TEST_RESULT_UNCONFIRMED'}});}return r.fulfill({headers,json:{id:'approval',status:'APPROVED',result:{id:'issued-1'}}});});
-  const completeApproval=async()=>{const dialog=page.getByRole('dialog'),text=changeApprovalText[lang];await dialog.getByRole('button',{name:text.request,exact:true}).click();if(failure==='issue'){await dialog.getByRole('button',{name:text.retry,exact:true}).click();}await dialog.waitFor({state:'hidden'});};
+  const completeApproval=async()=>{const dialog=page.getByRole('dialog'),text=changeApprovalText[lang];if(failure==='issue'){await dialog.getByRole('button',{name:text.retry,exact:true}).click();}await dialog.waitFor({state:'hidden'});};
   await page.route('**/app-settings?*',r=>r.fulfill({headers,json:{defaultVatRate:'0'}}));
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.route('**/app-settings?*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{defaultVatRate:'0'}}));
@@ -160,7 +160,7 @@ try{
    const summary=page.locator('.invoice-summary');await page.locator('input[inputmode="decimal"][aria-label$=" PO-1"]').fill('50');
    assert.match(await summary.locator('.invoice-settlement').innerText(),/30\.00/);assert.match(await summary.locator('.invoice-total').innerText(),/15\.00/);
    assert.equal(await summary.locator('[data-testid=invoice-payment-account] dd').count(),5);
-   const treatment=page.getByRole('combobox').filter({hasText:'CMTE'});
+   await treatment.click();await page.getByRole('option',{name:/CMTE/}).click();assert.equal(await page.locator('[data-invoice-vat-rate] input').isDisabled(),true);
    await treatment.click();await page.getByRole('option',{name:/CMTV/}).click();
    await page.locator('[data-invoice-vat-rate] input').fill('10');
    assert.match(await summary.locator('.invoice-total').innerText(),/16\.50/);

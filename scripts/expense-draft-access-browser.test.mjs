@@ -8,7 +8,7 @@ assert.ok(!existsSync(fixture));
 // Vite HTML inline scripts do not transform JSX; keep this fixture native JS.
 const source=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Costs from'/src/pages/App/PartnerTransactionCosts';
-window.testReact=React;createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Costs,{onNewRequest:()=>window.opened=true}))));</script>`;
+import {AppProvider} from '/src/context/AppContext.jsx';window.testReact=React;createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(AppProvider,null,React.createElement(Costs,{onNewRequest:()=>window.opened=true})))));</script>`;
 writeFileSync(fixture,source);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{

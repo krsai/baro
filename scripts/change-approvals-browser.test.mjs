@@ -1,3 +1,4 @@
+import {invoiceEditText} from '../frontend/src/constants/invoiceEdit.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -18,17 +19,18 @@ try{
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers,json:{grades:[{id:2,name:'Senior'}]}}));
-  await page.route('**/change-approval-preview?*',r=>{if(noApprovalPreview)return r.fulfill({headers,json:{complete:true,policy:{noApprovalRequired:true},stages:[]}});if(autoPreview){const grade={id:4,name:'Chief',nameKo:'Chief',nameEn:'Chief',nameVi:'Chief'},drafter={id:20,name:'Self admin',orgRole:'ADMIN',gradeId:4,grade};return r.fulfill({headers,json:{complete:true,drafter,policy:{autoApproved:true},stages:[{key:'final-self',role:'ADMIN',gradeId:4,employeeId:20,candidates:[drafter]}]}});}if(failPreview&&r.request().method()==='POST'){pendingPreview=r;return;}return r.fulfill({headers,json:{complete:true,policy:{totals:[{currency:'USD',amount:'100'}]},stages:[{key:'senior',role:'ACCOUNTANT',gradeId:2,employeeId:10,candidates:[{id:10,name:'Senior accountant',gradeId:2}]}]}});});
+  await page.route('**/change-approval-preview?*',r=>{if(noApprovalPreview)return r.fulfill({headers,json:{reissue:menu==='INVOICE'&&operation==='UPDATE'?{number:'INV-1',before:{invoice:{snapshot:{fields:{notes:'Before'}}}},after:{invoice:{snapshot:{fields:{notes:'After'}}}}}:undefined,complete:true,policy:{noApprovalRequired:true},stages:[]}});if(autoPreview){const grade={id:4,name:'Chief',nameKo:'Chief',nameEn:'Chief',nameVi:'Chief'},drafter={id:20,name:'Self admin',orgRole:'ADMIN',gradeId:4,grade};return r.fulfill({headers,json:{complete:true,drafter,policy:{autoApproved:true},stages:[{key:'final-self',role:'ADMIN',gradeId:4,employeeId:20,candidates:[drafter]}]}});}if(failPreview&&r.request().method()==='POST'){pendingPreview=r;return;}return r.fulfill({headers,json:{complete:true,policy:{totals:[{currency:'USD',amount:'100'}]},stages:[{key:'senior',role:'ACCOUNTANT',gradeId:2,employeeId:10,candidates:[{id:10,name:'Senior accountant',gradeId:2}]}]}});});
   await page.route('**/change-approval-requests**',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers});if(r.request().method()==='POST'){posts.push({url:r.request().url(),body:r.request().postDataJSON()});if(failSubmission){failSubmission=false;return r.fulfill({headers,status:503,json:{error:'TEMPORARY_FAILURE'}});}return r.fulfill({headers,json:{id:'saved'}});}return r.fulfill({headers,status:405,json:{error:'Unexpected method'}});});
   await page.goto(`http://127.0.0.1:${port}/change-approvals-acceptance.html?lang=${lang}&operation=${operation}&menu=${menu}`);const t=changeApprovalText[lang];
   await page.getByRole('textbox').focus();await page.keyboard.press('F2');await page.getByRole('dialog').getByRole('cell',{name:'Vendor',exact:true}).dblclick();
   await page.getByRole('button',{name:'Open request'}).click();const dialog=page.getByRole('dialog');
   const waitPosts=async count=>{for(let i=0;i<200&&posts.length<count;i++)await page.waitForTimeout(20);assert.equal(posts.length,count);await dialog.waitFor({state:'hidden'});};
   if(process.argv.includes('--drafter-only-all')||process.argv.includes('--automatic-only')){
-   await waitPosts(1);assert.equal(posts[0].body.reason,'');assert.equal(posts[0].body.menu,menu);assert.equal(posts[0].body.operation,operation);
+   const confirmReissue=async()=>{if(menu==='INVOICE'&&operation==='UPDATE')await dialog.getByRole('button',{name:invoiceEditText[lang].confirm,exact:true}).click();};
+   await confirmReissue();await waitPosts(1);assert.equal(posts[0].body.reason,'');assert.equal(posts[0].body.menu,menu);assert.equal(posts[0].body.operation,operation);
    if(process.argv.includes('--automatic-only'))assert.equal(posts[0].body.selection['final-selfEmployeeId'],20);
-   await page.getByRole('button',{name:'Open request'}).click();await waitPosts(2);
-   failSubmission=true;await page.getByRole('button',{name:'Open request'}).click();await dialog.getByRole('alert').waitFor();const savedAttempt=posts.at(-1).body;
+   await page.getByRole('button',{name:'Open request'}).click();await confirmReissue();await waitPosts(2);
+   failSubmission=true;await page.getByRole('button',{name:'Open request'}).click();await confirmReissue();await dialog.getByRole('alert').waitFor();const savedAttempt=posts.at(-1).body;
    await dialog.getByRole('button',{name:t.retry,exact:true}).click();await waitPosts(4);assert.deepEqual(posts.at(-1).body,savedAttempt);
    assert.deepEqual(errors,[]);console.log('PASS direct submission and same-request retry',menu,operation,lang,width);await page.close();continue;
   }

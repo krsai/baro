@@ -9,7 +9,7 @@ import {bankLedgerMessages} from '../frontend/src/constants/bankLedgerMessages.j
 const fixture=path.resolve('frontend/business-accounts-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"></head><body><div id="root"></div><script type="module">
 import React from 'react';import{MemoryRouter,useLocation,useNavigate}from'react-router-dom';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Accounts from'/src/components/EntityBankAccounts.jsx';import Ledger from'/src/pages/App/BankLedger.jsx';import Approval from'/src/components/ExpenseApprovalActions.jsx';import Entry from'/src/pages/App/BankLedgerEntry.jsx';
-import Organization from '/src/pages/App/organization/OrganizationBoard.jsx';const p=new URLSearchParams(location.search);function Screen(){window.testNavigate=useNavigate();const loc=useLocation();return loc.pathname==='/bank-ledger/new'?React.createElement(Entry):p.get('screen')==='organization'?React.createElement(Organization):p.get('screen')==='approval'?React.createElement(Approval,{requestId:1,version:1,orgId:1,languageCode:p.get('lang')}):p.get('screen')==='ledger'?React.createElement(Ledger):React.createElement(Accounts,{entityId:Number(p.get('entity')||1),languageCode:p.get('lang')});}createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Screen))));</script></body></html>`);
+import * as Context from '/src/context/AppContext.jsx';import * as Language from '/src/context/LanguageContext.jsx';import Organization from '/src/pages/App/organization/OrganizationBoard.jsx';const p=new URLSearchParams(location.search);function Screen(){window.testNavigate=useNavigate();const loc=useLocation();return loc.pathname==='/bank-ledger/new'?React.createElement(Entry):p.get('screen')==='organization'?React.createElement(Language.LanguageContext.Provider,{value:{languageCode:'en'}},React.createElement(Context.AppProvider,null,React.createElement(Organization))):p.get('screen')==='approval'?React.createElement(Approval,{requestId:1,version:1,orgId:1,languageCode:p.get('lang')}):p.get('screen')==='ledger'?React.createElement(Ledger):React.createElement(Accounts,{entityId:Number(p.get('entity')||1),languageCode:p.get('lang')});}createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Screen))));</script></body></html>`);
 const port=43254,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/business-accounts-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -17,7 +17,7 @@ try{
  for(const lang of (process.env.ACCOUNTS_SERVICE_ONLY?[]:['ko','en','vi'])){
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],writes=[],labels=ENTITY_TEXT[lang],money=bankLedgerMessages[lang];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:1,activeOrgRole:window.testRole||'ADMIN',activeProfile:{orgRole:'ADMIN',orgName:'Company'}});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const a={setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},navigateToPath:path=>window.testNavigate(path)};export const useAppActions=()=>a;`}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const a={showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{},navigateToPath:path=>window.testNavigate(path)};export const useAppActions=()=>a;`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   const currencies=[{id:1,code:'VND'},{id:2,code:'USD'},{id:3,code:'KRW'}];let accounts=[1,1,2,3].map((currencyId,index)=>({id:'a'+index,displayName:'Cash '+index,accountKind:'CASH',currencyId,currency:currencies.find(c=>c.id===currencyId),ledgerAccounts:[{id:'l'+index,openingBalance:'0'}]}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
@@ -27,6 +27,7 @@ try{
    if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);accounts.push({id:'a4',...body,currency:currencies.find(c=>c.id===body.currencyId),ledgerAccounts:[]});return r.fulfill({headers,status:201,json:{id:'a4'}});}
    return r.fulfill({headers,json:{accounts,currencies,revision:'r1',canLedger:true}});
   });
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));
   await page.goto(`http://127.0.0.1:${port}/business-accounts-acceptance.html?lang=${lang}`);
   const rows=page.locator('[data-account-id]');await rows.nth(3).waitFor();assert.equal(await page.getByRole('checkbox').count(),0);assert.equal(await page.getByText(labels.default,{exact:true}).count(),0);
   const handle=page.locator('[data-rfd-drag-handle-draggable-id="a0"]');await handle.focus();await page.keyboard.press('Space');await page.waitForTimeout(100);await page.keyboard.press('ArrowDown');await page.waitForTimeout(100);await page.keyboard.press('Space');await page.waitForTimeout(150);
@@ -42,7 +43,7 @@ try{
   await page.getByRole('button',{name:labels.add,exact:true}).press('Enter');const dialog=page.getByRole('dialog');
   assert.equal(await dialog.getByRole('textbox',{name:labels.bank,exact:false}).count(),1);assert.equal(await dialog.getByRole('textbox',{name:labels.number,exact:false}).count(),1);assert.equal(await dialog.getByRole('textbox',{name:labels.holder,exact:false}).count(),1);assert.equal(await dialog.getByRole('checkbox').count(),1);const primary=dialog.getByRole('checkbox');await primary.focus();await primary.press('Space');assert.equal(await primary.isChecked(),true);await primary.press('Space');assert.equal(await primary.isChecked(),false);
   await dialog.getByLabel({ko:'구분',en:'Type',vi:'Loại'}[lang],{exact:true}).click();await page.getByRole('option',{name:{ko:'현금',en:'Cash',vi:'Tiền mặt'}[lang],exact:true}).click();
-  await dialog.getByLabel(new RegExp({ko:'계좌명',en:'Account name',vi:'Tên tài khoản'}[lang])).fill('VND cash extra');
+  await dialog.getByLabel(new RegExp({ko:'계좌명',en:'Account name',vi:'Tên tài khoản'}[lang],'i')).fill('VND cash extra');
   assert.equal(await dialog.getByLabel(money.openingDate,{exact:true}).count(),0);assert.equal(await dialog.getByLabel(money.openingBalance).count(),0);
   await dialog.getByRole('button',{name:labels.save,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes.at(-1).accountKind,'CASH');assert.equal(writes.at(-1).currencyId,1);assert.notEqual(writes.at(-1).isDefault,true,'cash must not become the primary bank account');assert.equal('isActive' in writes.at(-1),false);
   await page.locator('[data-account-id="a0"]').getByRole('button',{name:labels.edit,exact:true}).click();
@@ -71,9 +72,7 @@ try{
  }
  const service=await browser.newPage({viewport:{width:1440,height:1000}}),serviceErrors=[],requested=[];let fail=true;
  service.on('pageerror',e=>serviceErrors.push(e.message));
- await service.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from'/node_modules/.vite/deps/react.js';let org=1;const listeners=new Set();window.switchCompany=()=>{org=1845;listeners.forEach(fn=>fn());};export const useAuth=()=>{const id=React.useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn);},()=>org);return{activeOrgId:id,activeOrgRole:'ADMIN',activeProfile:{orgType:id===1?'MANUFACTURER':'SERVICE',orgRole:'ADMIN'},updateActiveProfile:()=>{}};};`}));
- await service.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAppActions=()=>({showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}});'}));
- await service.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export const useLanguage=()=>({languageCode:'en'});"}));
+ await service.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from'/node_modules/.vite/deps/react.js';let org=1;const listeners=new Set();window.switchCompany=()=>{org=1845;listeners.forEach(fn=>fn());};export const useAuth=()=>{const id=React.useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn);},()=>org);return{isAuthenticated:true,accessProfile:{entryType:'ORG',orgRole:'ADMIN',orgType:id===1?'MANUFACTURER':'SERVICE'},activeOrgId:id,activeOrgRole:'ADMIN',activeProfile:{orgType:id===1?'MANUFACTURER':'SERVICE',orgRole:'ADMIN'},updateActiveProfile:()=>{}};};`}));
  const serviceHeaders={'Access-Control-Allow-Origin':'*'};
  await service.route('**/organizations/primary*',r=>{const id=Number(new URL(r.request().url()).searchParams.get('orgId'));return r.fulfill({headers:serviceHeaders,json:{id,name:id===1?'BARO GARMENT':'DEX LOGIS',type:id===1?'MANUFACTURER':'SERVICE',code:id===1?'BARO':'DEXLOG'}});});
  await service.route('**/employees**',r=>r.fulfill({headers:serviceHeaders,json:[]}));
@@ -83,6 +82,17 @@ try{
  fail=false;await service.getByRole('button',{name:'Reload',exact:true}).click();await service.waitForFunction(()=>!document.querySelector('[role=progressbar]'));
  await service.evaluate(()=>window.switchCompany());
  await service.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(n=>n.value==='DEX LOGIS'));
+ await service.setViewportSize({width:390,height:844});
+  const tabs=service.locator('.MuiToggleButtonGroup-root[data-focus-next=group]').first();
+  await tabs.waitFor();
+  assert.ok(await tabs.evaluate(group=>{
+    const box=group.getBoundingClientRect();
+    return [...group.querySelectorAll('button')].every(button=>{
+      const rect=button.getBoundingClientRect();
+      return rect.left>=0&&rect.right<=innerWidth+1&&rect.top>=box.top-1&&rect.bottom<=box.bottom+1&&rect.height>=36;
+    });
+  }), 'Mobile organization tabs must fit inside the toolbar group');
+ await service.setViewportSize({width:1440,height:1000});
  await service.getByRole('button',{name:ENTITY_TEXT.en.add,exact:true}).click();const serviceDialog=service.getByRole('dialog');
  await serviceDialog.getByLabel(ENTITY_TEXT.en.currency,{exact:true}).click();
  for(const currency of ['USD','VND','KRW'])await service.getByRole('option',{name:currency,exact:true}).waitFor();

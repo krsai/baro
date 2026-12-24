@@ -70,9 +70,9 @@ export const LanguageProvider = ({ children }) => {
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 };
 
-export const useLanguage = () => {
+export const useLanguage = ({ optional = false } = {}) => {
   const context = useContext(LanguageContext);
-  if (!context) {
+  if (!context && !optional) {
     throw new Error('useLanguage must be used within a LanguageProvider');
   }
   return context;

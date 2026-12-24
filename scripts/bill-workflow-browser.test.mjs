@@ -42,10 +42,11 @@ try{
   await page.goto(`http://127.0.0.1:${port}/bill-workflow-test.html?lang=${lang}&theme=${theme}`,{waitUntil:'domcontentloaded',timeout:60000});
   await page.locator('[data-bl-tab=MASTER]').waitFor();
   for(const kind of ['MASTER','HOUSE']){const tab=page.locator('[data-bl-tab='+kind+']');assert.equal(await tab.locator('button').count(),2);assert.equal(await tab.locator('button button').count(),0);const bounds=await tab.boundingBox();for(const button of await tab.locator('button').all()){const b=await button.boundingBox();assert.ok(b.x>=bounds.x&&b.x+b.width<=bounds.x+bounds.width+1);assert.ok(Math.abs(b.y-(bounds.y+1))<=1,JSON.stringify({bounds,b}));assert.ok(Math.abs(b.height-(bounds.height-2))<=1,JSON.stringify({bounds,b}));if(await button.locator("svg").count()){const icon=await button.locator("svg").boundingBox();assert.ok(Math.abs(icon.y+icon.height/2-b.y-b.height/2)<=1);}}}
+  const closePreview=async()=>{await page.getByRole('button',{name:'Return',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});};
   for(const kind of ['MASTER','HOUSE']){
    const tab=page.locator('[data-bl-tab='+kind+']'),title=tab.locator('button').first(),add=tab.locator('button').last();
    for(const selected of [false,true]){
-    if(selected)await title.click();await add.hover();
+    if(selected){await title.click();await closePreview();}await add.hover();
     const bounds=await tab.boundingBox(),b=await add.boundingBox();assert.ok(Math.abs(b.y-bounds.y-1)<1);assert.ok(Math.abs(b.height-bounds.height+2)<1,JSON.stringify({bounds,b}));
     const colors=await add.evaluate(n=>({color:getComputedStyle(n.querySelector('svg')).color,background:getComputedStyle(n).backgroundColor}));
     const luminance=value=>{const channels=value.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;};
@@ -54,13 +55,13 @@ try{
    }
   }
   for(const kind of ['MASTER','HOUSE']){
-   const tab=page.locator('[data-bl-tab='+kind+']'),title=tab.locator('button').first(),add=tab.locator('button').last();await title.focus();await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'true');await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'false');
+   const tab=page.locator('[data-bl-tab='+kind+']'),title=tab.locator('button').first(),add=tab.locator('button').last();await title.focus();await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'true');await closePreview();await title.press('Enter');assert.equal(await title.getAttribute('aria-expanded'),'false');
    if(width===390)await add.tap();else{await add.focus();await add.press('Enter');}await page.locator('input[name="billNumber"]').waitFor();assert.equal(await page.getByRole('button',{name:t.direct,exact:true}).count(),0,'BLs are created independently');assert.equal(await title.getAttribute('aria-expanded'),'false');await page.getByRole('button',{name:'Return',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
   }
   if(process.argv.includes('--tabs-only')){console.log('PASS BL split tabs '+lang+' '+theme+' '+width);await page.close();continue;}
   await page.getByRole('button',{name:'Master BL (2)',exact:true}).click();
-  if(process.argv.includes('--shared-containers-only')){await page.getByTitle('M-1',{exact:true}).locator('..').locator('..').getByRole('button').first().click();const dialog=page.getByRole('dialog');const container=dialog.locator('[data-bl-region=containers] [data-container-row]');await container.waitFor();await checkCargoLayout(page,width,{containers:true});const count=container.locator('input').first();assert.equal(await count.inputValue(),'1');await count.fill('3');await dialog.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForTimeout(300);assert.equal(saves.length,1);assert.deepEqual(saves[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(errors,[]);console.log('PASS BL shared container edit',lang,theme,width);await page.close();continue;}
-  await page.getByTitle('M-1',{exact:true}).waitFor();assert.equal(saves.length,0);
+  if(process.argv.includes('--shared-containers-only')){await page.getByRole('dialog').waitFor();const dialog=page.getByRole('dialog');const container=dialog.locator('[data-bl-region=containers] [data-container-row]');await container.waitFor();await checkCargoLayout(page,width,{containers:true});const count=container.locator('input').first();assert.equal(await count.inputValue(),'1');await count.fill('3');await dialog.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForTimeout(300);assert.equal(saves.length,1);assert.deepEqual(saves[0].data.containers,[{size:'20',type:'DC',count:'3'}]);assert.deepEqual(errors,[]);console.log('PASS BL shared container edit',lang,theme,width);await page.close();continue;}
+  await page.getByRole('dialog').waitFor();assert.equal(await page.locator('input[name=billNumber]').inputValue(),'M-1');await closePreview();assert.equal(saves.length,0);
   await page.getByRole('button',{name:t.addMaster,exact:true}).click();
   const number=page.locator('input[name="billNumber"]');
   assert.equal(await number.inputValue(),'');assert.equal(await page.getByRole('button',{name:t.restart,exact:true}).count(),0);
@@ -77,7 +78,7 @@ try{
   await page.getByRole('textbox',{name:'Description Of Packages And Goods',exact:true}).fill('House Cargo');
   assert.equal(await page.locator('[data-bl-onboard-mark]').getByText('SURRENDERED',{exact:true}).count(),0);
   await page.getByRole('combobox',{name:/^Surrender/}).click();await page.getByRole('option',{name:t.confirmed,exact:true}).click();
-  await page.getByLabel(t.confirmDate,{exact:true}).fill('2026-11-27');await page.getByRole('textbox',{name:t.reference,exact:true}).fill('Carrier REF-1');
+  for(const [index,part] of ['2026','11','27'].entries())await page.getByRole('group',{name:t.confirmDate,exact:true}).getByRole('spinbutton').nth(index).fill(part);await page.getByRole('textbox',{name:t.reference,exact:true}).fill('Carrier REF-1');
   await page.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('input[name="billNumber"]')?.value==='DEXL2611001');
   assert.equal(saves.length,2);assert.equal(saves[1].number,'');assert.equal(saves[1].masterId,saves[0].id);assert.equal(saves[1].data.surrenderStatus,'CONFIRMED');assert.equal(data.cargo,'Original Cargo');
   for(const region of ['route','cargo','freight','delivery'])assert.equal(await page.locator('[data-bl-region="'+region+'"]').count(),1);
@@ -100,7 +101,7 @@ try{
   assert.equal(await number.inputValue(),'DEXL2611001');
   if(process.argv.includes('--screenshots')&&lang==='en'&&theme==='standard'){const dir=path.join(tmpdir(),'baro-bl-preview');mkdirSync(dir,{recursive:true});await page.locator('.MuiDialogContent-root').first().evaluate(n=>n.scrollTop=0);await page.screenshot({path:path.join(dir,'editor-'+width+'.png')});}
   await page.getByRole('button',{name:'Return',exact:true}).click();await page.getByRole('button',{name:'House BL (2)',exact:true}).click();
-  await page.getByText('DEXL2611001',{exact:true}).waitFor();
+  await page.getByRole('dialog').waitFor();await page.locator('input[name=billNumber]').waitFor();await closePreview();
   await page.locator('[data-bl-tab=HOUSE]').getByRole('button',{name:t.addHouse,exact:true}).click();
   assert.equal(await number.inputValue(),'');await page.getByRole('button',{name:bt.save,exact:true}).click();await page.waitForFunction(()=>document.querySelector('input[name=\"billNumber\"]')?.value==='DEXL2611002');assert.equal(saves.at(-1).masterId,null);
   job.bills=[];await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:t.addMaster,exact:true}).click();

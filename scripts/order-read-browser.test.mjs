@@ -77,7 +77,7 @@ try{
    assert.equal(await checks.count(),9);
    assert.ok(await checks.nth(1).isDisabled());
    await checks.first().uncheck();
-   await dialog.getByRole('spinbutton').nth(1).fill('195');
+   await dialog.getByRole('textbox').nth(1).fill('195');
    await dialog.getByRole('button').nth(1).press('ArrowDown');
    await save();
    assert.equal(await row.locator('td').count(),9);
@@ -85,7 +85,7 @@ try{
    await page.reload();await row.waitFor();
    assert.equal(await row.locator('td').count(),9);
    await edit.click();
-   assert.equal(await dialog.getByRole('spinbutton').nth(2).inputValue(),'195');
+   assert.equal(await dialog.getByRole('textbox').nth(2).inputValue(),'195');
    await dialog.getByText('Reset',{exact:true}).click();
    await dialog.getByText('Cancel',{exact:true}).click();
    await dialog.waitFor({state:'hidden'});

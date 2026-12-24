@@ -3,7 +3,9 @@ import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 const html='frontend/inventory-layout-acceptance.html',port=43495;
-async function mockMaterials(page){await page.route('**/material-items**',r=>{const url=new URL(r.request().url()),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'};return r.fulfill({headers,json:url.pathname.endsWith('/catalogue')?{codes:[],units:[],colors:[]}:[1,2,3].map(n=>({id:'m'+n,baseId:n,data:{nameEn:n===3?'HANIL':'Material '+n,baseSnapshot:{code:'MAT-00000'+n},unit:{nameEn:'Each'}}}))});});}
+async function mockMaterials(page){
+ await page.route('**/inventory-entry/stock*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:[1,2,3].map(n=>({id:'s'+n,revision:1,masterId:'m'+n,quantity:'2200',attributes:{},master:{nameEn:n===1?'FABRIC':n===3?'HANIL':'Paper',baseSnapshot:{code:'MAT'+n},unit:{nameEn:'Each'}}}))}));
+ await page.route('**/material-items**',r=>{const url=new URL(r.request().url()),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'};return r.fulfill({headers,json:url.pathname.endsWith('/catalogue')?{codes:[1,2,3].map(id=>({baseId:id,base:{id,code:'MAT-00000'+id,nameEn:id===3?'HANIL':'Material '+id,materialUnitId:1,materialSettings:{enabled:true,masterInputs:{}}}})),units:[{id:1,nameEn:'Each'}],colors:[]}:[1,2,3].map(n=>({id:'m'+n,baseId:n,data:{nameEn:n===3?'HANIL':'Material '+n,baseSnapshot:{code:'MAT-00000'+n},unit:{nameEn:'Each'}}}))});});}
 
 assert.ok(!existsSync(html));
 writeFileSync(html,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
@@ -21,15 +23,15 @@ try{
   await page.getByRole('heading',{name:expected,exact:true}).waitFor();await page.waitForFunction(()=>document.querySelectorAll('tbody tr').length===3);assert.equal(await page.locator('tbody tr').count(),3);
   if(view==='stock'){
    assert.equal(await page.locator('.MuiCard-root').count(),0,'stock is a quantity table, not fixed summary cards');
-   assert.equal(await page.locator('[data-inventory-stock] thead tr').count(),2);
-   assert.equal((await page.locator('[data-stock-available]').first().textContent()).replaceAll(',',''),'2200');
+   assert.equal(await page.locator('thead tr').count(),1);
+   assert.equal((await page.locator('tbody tr').first().locator('td').nth(2).textContent()).replaceAll(',',''),'2200');
   }
   await page.locator('[data-search-input] input').fill('HANIL');assert.equal(await page.locator('tbody tr').count(),1);
   await page.locator('[data-search-reset]').click();assert.equal(await page.locator('tbody tr').count(),3);
   const names=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');const {resolvePageNaming}=await import('/src/utils/pageNaming.mjs');return ['/inventory/materials','/inventory/movements','/inventory/settings'].map(path=>resolvePageNaming(path,lang,key=>getUiMessage(key,key,lang)));},lang);
   assert.ok(names.slice(0,2).every(n=>n.title===n.menuLabel),'menu/tab/heading use one name without appending list twice');
   assert.equal(names[2].title,names[0].title,'legacy reference URL opens the merged material screen');
-  if(lang==='ko')assert.deepEqual(names.map(n=>n.title),['자재 마스터','입출고','자재 마스터']);
+  if(lang==='ko')assert.deepEqual(names.map(n=>n.title),['자재 관리','입출고','자재 관리']);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'wide table scrolls inside the page');
   if(view==='materials'){assert.equal(await page.getByRole('tab').count(),0);assert.equal(await page.locator('[data-material-master-tabs]').count(),0);assert.equal(await page.getByRole('cell',{name:'MAT-000001',exact:true}).count(),1);}
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();console.log('PASS inventory layout',lang,width,view);

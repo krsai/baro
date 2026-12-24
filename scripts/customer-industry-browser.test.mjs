@@ -20,8 +20,8 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;'}));
   await page.route('**/partner-classifications/options?*',r=>{assert.equal(new URL(r.request().url()).searchParams.get('orgId'),'1');return r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{roles:[role],industries}});});
   await page.goto('http://127.0.0.1:'+port+'/customer-industry-acceptance.html');
-  const input=page.getByRole('combobox',{name:'CUSTOMER > '+PARTNER_CLASSIFICATION_TEXT[lang].industry,exact:true});await input.waitFor();
-  const label=industries[1][{ko:'nameKo',en:'nameEn',vi:'nameVi'}[lang]];await input.fill(label);await page.getByRole('option',{name:label,exact:true}).click();await page.keyboard.press('Escape');
+  const input=page.locator('.MuiAutocomplete-root').filter({hasText:PARTNER_CLASSIFICATION_TEXT[lang].industry}).getByRole('textbox');await input.waitFor();
+  const label=industries[1][{ko:'nameKo',en:'nameEn',vi:'nameVi'}[lang]];await input.fill(label);await input.press('Enter');
   const payload=JSON.parse(await page.getByTestId('payload').innerText());assert.deepEqual(payload.classification,{revision:2,roleIds:[1],industryIds:[94,96]});assert.ok(!('systemIndustryId'in payload));assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Customer industry ko/en/vi: saved classification display, multiple SYSTEM industry IDs and legacy scalar preservation passed.');

@@ -38,7 +38,7 @@ try{
    if(r.request().method()==='PUT'){mockRevision='r2';writes.push(r.request().postDataJSON());return r.fulfill({headers,json:{versions,editRevision:mockRevision}});}
    return r.fulfill({headers,json:{versions,assignments:[{assignmentPlanId:1,orderNo:'O-A',assignedAt:'2026-04-01',assignmentQuantity:10,versionId:1},{assignmentPlanId:2,orderNo:'O-B',assignedAt:'2026-04-02',assignmentQuantity:10,versionId:1,isVersionLocked:true},{assignmentPlanId:3,orderNo:'O-C',assignedAt:'2026-10-01',assignmentQuantity:10,versionId:1}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/version-boards-acceptance.html?screen=${screen}`);
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/version-boards-acceptance.html?screen=${screen}`);
   if(screen!=='process')assert.equal(await page.locator('input[type="month"]').count(),0,'effective months are edited only through version management');
   if(screen!=='process')await page.getByRole('button',{name:screen==='salary'?{ko:'버전 관리',en:'Version history',vi:'Lịch sử phiên bản'}[lang]:{ko:'버전 관리',en:'Version Management',vi:'Quản lý phiên bản'}[lang],exact:true}).click();
   const board=page.locator('[data-version-board]');await board.waitFor();

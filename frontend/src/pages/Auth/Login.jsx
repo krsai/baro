@@ -15,13 +15,14 @@ import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWall
 import { LOGIN_COPY } from './loginCopy';
 import './login.css';
 import AppVersionLabel from '../../components/AppVersionLabel';
-import CompanyChooser from './CompanyChooser';
 import LanguageSwitcher from '../../components/LanguageSwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { canAccessPath, resolveFirstAccessiblePath } from '../../utils/accessControl';
 import { readPersonalPreferences } from '../../utils/personalPreferences';
 import { LOGIN_COMPANIES, TEST_LOGIN_COMPANIES, readLoginCompany } from '../../utils/loginCompanySelection.mjs';
+
+const CompanyChooser = React.lazy(() => import('./CompanyChooser'));
 
 const Login = () => {
   const navigate = useNavigate();
@@ -202,7 +203,13 @@ const Login = () => {
           {loginError && <GlobalNotice cause={noticeLoginErrorCause} languageCode={languageCode} severity="error">{loginCopy.loginError}</GlobalNotice>}
           {isAuthenticated && accessError && <GlobalNotice cause={accessErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={handleRestartSession}>{loginCopy.restartSession}</Button>}>{loginCopy.authContextError}</GlobalNotice>}
           <p className="lineos-login-destination">{loginCopy.destination}</p>
-          {isAuthenticated && requiresWorkspaceSelection && <Box sx={{mt:2}}><CompanyChooser languageCode={languageCode} managementOnly/></Box>}
+          {isAuthenticated && requiresWorkspaceSelection && (
+            <Box sx={{mt:2}}>
+              <React.Suspense fallback={<CircularProgress size={24}/>}>
+                <CompanyChooser languageCode={languageCode} managementOnly/>
+              </React.Suspense>
+            </Box>
+          )}
         </section>
       </div>
       <aside className="lineos-login-tests" aria-label={loginCopy.testCompanies}>

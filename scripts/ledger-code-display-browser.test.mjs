@@ -22,7 +22,7 @@ try{
    const bounds=await input.evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth}));
    assert.ok(bounds.width>=48,JSON.stringify({lang,width,mode,...bounds}));assert.ok(bounds.scroll<=bounds.client+1,'whole saved code fits in the field');
    await input.fill('EXPV');await input.press('Tab');assert.equal(await input.inputValue(),'EXPV');assert.equal(await page.evaluate(()=>window.selectedCode),2);
-   await input.fill('EXP');await input.press('Enter');const lookup=page.locator('[data-lookup-dialog=true]');await lookup.waitFor();await lookup.getByRole('row').filter({hasText:'EXPV'}).getByRole('button').click();await lookup.waitFor({state:'hidden'});assert.equal(await input.inputValue(),'EXPV');
+   await input.fill('EXP');await input.press('Enter');const lookup=page.locator('[data-lookup-dialog=true]');await lookup.waitFor();await lookup.getByRole('row').filter({hasText:'EXPV'}).dblclick();await lookup.waitFor({state:'hidden'});assert.equal(await input.inputValue(),'EXPV');
    if(mode==='dashboard')await page.getByRole('button',{name:'Close',exact:true}).click();
   }
   assert.deepEqual(errors,[]);await page.close();console.log('PASS visible ledger codes, direct/dashboard, exact Tab and partial lookup',lang,width);
