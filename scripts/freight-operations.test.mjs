@@ -11,6 +11,21 @@ const {saveFreight,listFreight,freightDetail,saveFreightPackage,issueFreightDocu
 test('forwarding: master with multiple houses, Direct, split dispatches, immutable draft sources and company boundaries',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const operator=await db.employee.update({where:{id:s.people.junior.id},data:{orgRole:'OPERATOR'}});
+  const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+' '+path,fn)]));
+  let grants=['SHIPPING_REQUEST'];
+  const gates={requireOrgRole:async()=>({organization:s.company,employee:operator}),actorId:()=>operator.id,loadPolicy:async()=>({policy:{SERVICE:{OPERATOR:grants}}})};
+  registerFreightRoutes(app,db,gates);
+  for(const path of ['/freight/options','/freight/transport-jobs/options','/freight/transport-jobs']){
+   const get=routes.get('get '+path);
+   let result;
+   await get({query:{}},{json:value=>{result=value;}});
+   assert.ok(result,path);
+   grants=['FREIGHT'];
+   await assert.rejects(get({query:{}},{}),/FREIGHT_ACCESS_DENIED/);
+   grants=['SHIPPING_REQUEST'];
+  }
+  await assert.rejects(routes.get('get /freight/dispatches')({query:{}},{}),/FREIGHT_ACCESS_DENIED/);
   const save=(type,input,id)=>saveFreight(db,org,actor,type,input,id);
   const masterInput={clientKey:randomUUID(),number:'MAWB-001',mode:'AIR',data:{origin:'ICN',destination:'HAN'}};
   const master=await save('masters',masterInput);assert.equal((await save('masters',masterInput)).id,master.id);
@@ -52,7 +67,7 @@ test('freight routes require explicit saved feature and actual membership; SYSTE
  const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,fn)=>routes.set(method+' '+path,fn)]));
  const employee={findFirst:async()=>({id:1,name:'Admin',orgRole:'ADMIN'})},db={employee,organization:{findFirst:async()=>({id:1})},systemSetting:{findUnique:async()=>null},partnerClassification:{findUnique:async()=>null}};
  let enabled=false,ctx={organization:{id:1,type:'SERVICE'},employee:{orgRole:'ADMIN'}};
- registerFreightRoutes(app,db,{requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return ctx;},actorId:()=>1,loadPolicy:async()=>({policy:{SERVICE:{ADMIN:enabled?['FREIGHT']:[]}}})});
+ registerFreightRoutes(app,db,{requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return ctx;},actorId:()=>1,loadPolicy:async()=>({policy:{SERVICE:{ADMIN:enabled?['SHIPPING_REQUEST']:['FREIGHT']}}})});
  const route=routes.get('get /freight/options');await assert.rejects(route({},{}),/FREIGHT_ACCESS_DENIED/);
  await assert.rejects(routes.get('get /freight/transport-jobs')({query:{}},{}),/FREIGHT_ACCESS_DENIED/);
  enabled=true;db.$queryRawUnsafe=async()=>[];let result;await route({},{json:value=>{result=value;}});assert.deepEqual(result,[]);

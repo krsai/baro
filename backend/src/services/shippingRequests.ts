@@ -313,7 +313,8 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  route('post','/presets',(scope:any,req:any)=>saveShippingPreset(db,scope,req.body));
  route('delete','/presets/:presetId',(scope:any,req:any)=>saveShippingPreset(db,scope,{...req.body,id:req.params.presetId},true));
  route('get','/:id',({orgId,actorId}:any,req:any)=>readShippingRequest(db,orgId,actorId,req.params.id));
- const chargeAccess=async({orgId,actorId,org}:any)=>{const employee=await freightForwarder(db,orgId,actorId);if(!companyRoleFeatures((await gates.loadPolicy()).policy,org.type,employee.orgRole).includes('FREIGHT')||!(await companyIndustryMenuFeatures(db,orgId,org.type)).includes('FREIGHT'))fail('SHIPPING_ACCESS_DENIED',403);};
+ // The shared route guard already checked SHIPPING_REQUEST and the industry.
+ const chargeAccess=async({orgId,actorId}:any)=>freightForwarder(db,orgId,actorId);
  route('get','/charge-sources/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingChargeSource(db,scope.orgId,scope.actorId,req.params.chargeId);});
  route('get','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingCharges(db,scope.orgId,scope.actorId,req.params.id);});
  route('post','/:id/settlements/:chargeId/issue',async(scope:any,req:any)=>{await chargeAccess(scope);return issueShippingSettlement(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});

@@ -266,9 +266,22 @@ export async function issueFreightDocument(db:any,orgId:number,actorId:number,ty
  });
 }
 export function registerFreightRoutes(app:any,db:any,gates:any){
- const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await freightForwarder(db,orgId,actorId);const setting=await gates.loadPolicy();if(!companyRoleFeatures(setting.policy,ctx.organization.type,ctx.employee.orgRole).includes('FREIGHT')||!(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes('FREIGHT'))fail('FREIGHT_ACCESS_DENIED',403);return {orgId,actorId};};
+ const access=async(req:any,res:any,feature:'SHIPPING_REQUEST'|'FREIGHT'|'DOCUMENT'='SHIPPING_REQUEST')=>{
+  const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});
+  if(!ctx)return null;
+  const orgId=ctx.organization.id,actorId=gates.actorId();
+  await freightForwarder(db,orgId,actorId);
+  if(feature==='DOCUMENT'){
+   const [document]=await db.$queryRawUnsafe('SELECT "jobId" FROM "FreightDocument" WHERE id=$1 AND "orgId"=$2',req.params.id,orgId);
+   feature=document?.jobId?'SHIPPING_REQUEST':'FREIGHT';
+  }
+  const setting=await gates.loadPolicy();
+  if(!companyRoleFeatures(setting.policy,ctx.organization.type,ctx.employee.orgRole).includes(feature)||
+     !(await companyIndustryMenuFeatures(db,orgId,'SERVICE')).includes(feature))fail('FREIGHT_ACCESS_DENIED',403);
+  return {orgId,actorId};
+ };
  registerJobRoutes(app,db,access);
- const route=(method:string,path:string,work:any)=>app[method](path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await work(scope,req));});
+ const route=(method:string,path:string,work:any)=>app[method](path,async(req:any,res:any)=>{const scope=await access(req,res,path==='/freight/options'?'SHIPPING_REQUEST':path==='/freight/documents/:id'?'DOCUMENT':'FREIGHT');if(scope)res.json(await work(scope,req));});
  route('get','/freight/options',({orgId,actorId}:any)=>freightOptions(db,orgId,actorId));
  for(const type of Object.keys(tables) as (keyof typeof tables)[]){
   route('get',`/freight/${type}`,({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,type,req.query));
