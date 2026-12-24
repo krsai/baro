@@ -1,3 +1,4 @@
+import LocalizedTextField from './LocalizedTextField';
 import {explainUserNotice} from '../utils/userNotice';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import Dialog from './DashboardDialog';
@@ -78,7 +79,7 @@ export default function WorkRequestsCard({orgId,languageCode}){
    <TextField size="small" multiline minRows={4} label={t.message} value={message} disabled={busy||uncertain} onChange={e=>setMessage(e.target.value)} inputProps={{maxLength:4000}}/></>:<Box><Typography variant="subtitle1" fontWeight={700}>{title}</Typography>{message&&<Typography variant="body2" sx={{mt:1,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{message}</Typography>}</Box>}
    {!editing&&<FormControlLabel label={t.assignTask} control={<Checkbox checked={taskOptions.reportRequired} disabled={busy||uncertain} onChange={(_event,checked)=>setTaskOptions(checked?{...taskForm(null),reportRequired:true,dueInput:dayjs().add(1,'day').format('YYYY-MM-DD')+'T17:00',automaticWarning:true,warningMessage:t.defaultWarning}:taskForm(null))}/>}/>}
    {taskOptions.reportRequired&&<>
-    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(0,1.5fr) minmax(0,1fr)'},gap:1.5}}><TextField label={t.dueAt} type="datetime-local" value={taskOptions.dueInput} size="small" disabled={busy||uncertain||!canEditDetail||reportBusy} onChange={event=>setTaskOptions(current=>({...current,dueInput:event.target.value}))} slotProps={{inputLabel:{shrink:true}}}/>
+    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'minmax(0,1.5fr) minmax(0,1fr)'},gap:1.5}}><LocalizedTextField label={t.dueAt} type="datetime-local" value={taskOptions.dueInput} size="small" disabled={busy||uncertain||!canEditDetail||reportBusy} onChange={event=>setTaskOptions(current=>({...current,dueInput:event.target.value}))} slotProps={{inputLabel:{shrink:true}}}/>
     <TextField select label={t.timeZone} value={taskOptions.timeZone} size="small" disabled={busy||uncertain||!canEditDetail||reportBusy} onChange={event=>setTaskOptions(current=>({...current,timeZone:event.target.value}))}>{['Asia/Ho_Chi_Minh','Asia/Seoul'].map(zone=><MenuItem key={zone} value={zone}>{zone}</MenuItem>)}</TextField></Box>
     <FormControlLabel label={t.fileRequired} control={<Checkbox checked={taskOptions.reportFileRequired} disabled={busy||uncertain||!canEditDetail||reportBusy} onChange={(_event,checked)=>setTaskOptions(current=>({...current,reportFileRequired:checked}))}/>}/>
     <FormControlLabel label={t.automaticWarning} control={<Checkbox checked={taskOptions.automaticWarning} disabled={busy||uncertain||!canEditDetail||reportBusy} onChange={(_event,checked)=>setTaskOptions(current=>({...current,automaticWarning:checked}))}/>}/>

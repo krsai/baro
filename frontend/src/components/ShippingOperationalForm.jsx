@@ -1,12 +1,13 @@
+import LocalizedTextField from './LocalizedTextField';
 import React from 'react';
-import {Box,Button,Stack,TextField,Typography} from '@mui/material';
+import {Box,Button,Stack,Typography} from '@mui/material';
 import InvoiceSheet from './InvoiceSheet';
 import {formKeys,lineKeys,labelFor,titles} from '../utils/shippingForms.mjs';
 
 const dates=['date','expiry','eta','etd','deliveryDate'];
 const long=['shipper','consignee','notify','remarks','pickup','deliveryAddress','description','condition','issuer'];
 export default function ShippingOperationalForm({kind,fields,setFields,blocked,t,save}){
- const input=(key,value,change)=><TextField key={key} disabled={blocked} size="small" fullWidth
+ const input=(key,value,change)=><LocalizedTextField key={key} disabled={blocked} size="small" fullWidth
   label={labelFor(kind,key)} value={value??''} required={['number','date','description'].includes(key)}
   multiline={long.includes(key)} minRows={long.includes(key)?2:undefined}
   type={dates.includes(key)?'date':key==='receivedAt'?'time':'text'}

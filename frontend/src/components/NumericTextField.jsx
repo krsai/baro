@@ -1,5 +1,5 @@
+import LocalizedTextField from './LocalizedTextField';
 import React from 'react';
-import {TextField} from '@mui/material';
 import DecimalAmountField from './DecimalAmountField';
 
 // Existing field handlers receive the original ungrouped value, including an
@@ -10,7 +10,7 @@ function rawEvent(event,value){
 }
 
 export default function NumericTextField({numeric=true,type,onChange,onBlur,onFocus,onKeyDown,allowNegative=true,inputProps,integerOnly,...props}){
- if(!numeric)return <TextField {...props} inputProps={inputProps} type={type} onChange={onChange} onBlur={onBlur} onFocus={onFocus} onKeyDown={onKeyDown}/>;
+ if(!numeric)return <LocalizedTextField {...props} inputProps={inputProps} type={type} onChange={onChange} onBlur={onBlur} onFocus={onFocus} onKeyDown={onKeyDown}/>;
  const handler=callback=>callback?event=>callback(rawEvent(event,event.target.value.replace(/,/g,''))):undefined;
  return <DecimalAmountField {...props} inputProps={{...inputProps,pattern:undefined}} integerOnly={integerOnly??(inputProps?.inputMode==='numeric'||props.inputMode==='numeric'||props.slotProps?.htmlInput?.inputMode==='numeric')} type="text" allowNegative={allowNegative} onValueChange={(value,event)=>onChange?.(rawEvent(event,value))} onBlur={handler(onBlur)} onFocus={handler(onFocus)} onKeyDown={handler(onKeyDown)}/>;
 }

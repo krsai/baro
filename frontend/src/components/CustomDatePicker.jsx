@@ -3,6 +3,7 @@ import {advanceAfterSelection} from '../utils/formFocus.mjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import dayjs from 'dayjs';
 import { useContext } from 'react';
 import { LanguageContext } from '../context/LanguageContext';
@@ -16,6 +17,7 @@ const CustomDatePicker = ({
   onChange,
   slotProps,
   monthOnly = false,
+  withTime = false,
   allowEmpty = false,
   adapterLocale,
   localeText,
@@ -23,6 +25,13 @@ const CustomDatePicker = ({
 }) => {
   const language = useContext(LanguageContext);
   const resolvedLocale = adapterLocale || language?.languageCode || 'ko';
+  const Picker = withTime ? DateTimePicker : DatePicker;
+  const [year, month, day] = {ko:['연도','월','일'],vi:['Năm','Tháng','Ngày']}[resolvedLocale] || [];
+  const hints = year ? {
+    fieldYearPlaceholder: () => year,
+    fieldMonthPlaceholder: () => month,
+    fieldDayPlaceholder: () => day,
+  } : {};
   const translations = {en: enUS, ko: koKR, vi: viVN}[resolvedLocale] || enUS;
   const { minDate, maxDate, format, onOpen, onAccept, ...pickerProps } = props;
   const fieldRoot=useRef(null),opener=useRef(null);
@@ -72,11 +81,12 @@ const CustomDatePicker = ({
     <LocalizationProvider
       dateAdapter={AdapterDayjs}
       adapterLocale={resolvedLocale}
-      localeText={{...translations.components.MuiLocalizationProvider.defaultProps.localeText, ...localeText}}
+      localeText={{...translations.components.MuiLocalizationProvider.defaultProps.localeText, ...hints, ...localeText}}
     >
-      <DatePicker
+      <Picker
         {...pickerProps}
         {...monthPickerProps}
+        {...(withTime ? {ampm:false} : {})}
         minDate={safeMinDate}
         maxDate={safeMaxDate}
         value={dateValue}
@@ -86,7 +96,7 @@ const CustomDatePicker = ({
           onAccept?.(nextValue,context);
           if(nextValue?.isValid?.()&&!context?.validationError)advanceAfterSelection(opener.current,{afterContainer:fieldRoot.current,popup:document.activeElement?.closest('[role="dialog"]')});
         }}
-        format={format || (monthOnly ? 'YYYY-MM' : 'YYYY-MM-DD')}
+        format={format || (withTime ? 'YYYY-MM-DD HH:mm' : monthOnly ? 'YYYY-MM' : 'YYYY-MM-DD')}
         slotProps={mergedSlotProps}
       />
     </LocalizationProvider>

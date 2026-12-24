@@ -1,3 +1,4 @@
+import LocalizedTextField from '../../components/LocalizedTextField';
 import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import React,{useEffect,useRef,useState} from 'react';
@@ -111,7 +112,7 @@ function EmployeeFeedbackBody(){
      <TextField label={t.name} value={values.name} disabled={busy} onChange={event=>field('name',event.target.value)} size="small" required/>
      {options('task',['WORK_LOG_ENTRY','LEDGER_ENTRY','UNAUTHORIZED_ABSENCE','OTHER'])}
      <SearchableSelect label={t.factory} options={factories} value={factories.find(factory=>factory.id===draft.factoryId)||null} getOptionLabel={factory=>factory.name} isOptionEqualToValue={(a,b)=>a.id===b.id} disabled={busy} onChange={(_event,value)=>change('factoryId',value?.id||null)} textFieldProps={{size:'small',required:values.task==='WORK_LOG_ENTRY'}}/>
-     <TextField label={t.effectiveFrom} type="date" value={values.effectiveFrom} disabled={busy} onChange={event=>field('effectiveFrom',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
+     <LocalizedTextField label={t.effectiveFrom} type="date" value={values.effectiveFrom} disabled={busy} onChange={event=>field('effectiveFrom',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:2}}>
       <NumericTextField label={t.dueAfterDays} type="number" value={values.dueAfterDays} disabled={busy} onChange={event=>field('dueAfterDays',Number(event.target.value))} size="small" slotProps={{htmlInput:{min:values.task==='UNAUTHORIZED_ABSENCE'?1:0,max:30}}}/>
       <TextField label={t.deadlineTime} type="time" value={values.deadlineTime} disabled={busy} onChange={event=>field('deadlineTime',event.target.value)} size="small" slotProps={{inputLabel:{shrink:true}}}/>
@@ -128,8 +129,8 @@ function EmployeeFeedbackBody(){
     {category==='drafts'&&draft.version>0&&!final&&<PageActions><Button disabled={busy||dirty} onClick={()=>save('DISMISSED')}>{t.dismiss}</Button><Button variant="outlined" disabled={busy||dirty} onClick={()=>save('REVIEWED')}>{t.review}</Button></PageActions>}
     {category==='rules'&&<Box sx={{borderTop:1,borderColor:'divider',pt:2}}><Stack spacing={2}>
      <Typography variant="subtitle2">{t.sample}</Typography>
-     <TextField label={t.workDate} type="date" value={sample.workDate} disabled={busy} onChange={event=>{setSample({...sample,workDate:event.target.value});setResult(null);}} size="small" slotProps={{inputLabel:{shrink:true}}}/>
-     <TextField label={t.submittedAt} type="datetime-local" value={sample.submittedAt} disabled={busy} onChange={event=>{setSample({...sample,submittedAt:event.target.value});setResult(null);}} size="small" slotProps={{inputLabel:{shrink:true}}}/>
+     <LocalizedTextField label={t.workDate} type="date" value={sample.workDate} disabled={busy} onChange={event=>{setSample({...sample,workDate:event.target.value});setResult(null);}} size="small" slotProps={{inputLabel:{shrink:true}}}/>
+     <LocalizedTextField label={t.submittedAt} type="datetime-local" value={sample.submittedAt} disabled={busy} onChange={event=>{setSample({...sample,submittedAt:event.target.value});setResult(null);}} size="small" slotProps={{inputLabel:{shrink:true}}}/>
      <TextField select label={t.evidenceState} value={sample.evidenceState} disabled={busy} onChange={event=>{setSample({...sample,evidenceState:event.target.value});setResult(null);}} size="small">{['UNKNOWN','VERIFIED','SYSTEM_ERROR'].map(key=><MenuItem key={key} value={key}>{t[key]}</MenuItem>)}</TextField>
      <NumericTextField label={t.matchingCount} type="number" value={sample.matchingCount} disabled={busy} onChange={event=>{setSample({...sample,matchingCount:Number(event.target.value)});setResult(null);}} size="small"/>
      <FormControlLabel label={t.excludedDay} control={<Checkbox checked={sample.excludedDay} disabled={busy} onChange={(_event,checked)=>{setSample({...sample,excludedDay:checked});setResult(null);}}/>}/>

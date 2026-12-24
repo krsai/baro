@@ -1,3 +1,4 @@
+import LocalizedTextField from '../../../components/LocalizedTextField';
 import ResultViewport from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -7,7 +8,7 @@ import TableStatusRow from '../../../components/TableStatusRow';
 import {dialogTitle} from '../../../constants/dialogTitles';
 
 import React,{useEffect,useState} from 'react';
-import {Button, DialogActions, DialogContent, DialogTitle, Stack, TextField, Paper, Table, TableHead, TableRow, TableCell} from '@mui/material';
+import {Button, DialogActions, DialogContent, DialogTitle, Stack, Paper, Table, TableHead, TableRow, TableCell} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import {useAuth} from '../../../context/AuthContext';
 import {useLanguage} from '../../../context/LanguageContext';
@@ -26,6 +27,6 @@ export default function WorkplaceBoard(){
  }catch(e){setError(explainUserNotice(e, e.message||t.error, languageCode));}finally{setBusy(false);}};
  return <Stack spacing={2}>{error&&<Alert severity="error">{error}</Alert>}{canEdit&&<Button sx={{alignSelf:'flex-start'}} variant="contained" onClick={()=>setForm({name:'',factoryCode:'',managementStartDate:'',address:''})}>{t.add}</Button>}
  <Paper variant="outlined" sx={{overflowX:'auto'}}><ResultViewport><Table data-table-kind="records"><TableHead><TableRow>{['name','code','start','address'].map(key=><TableCell key={key}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>{!rows.length&&<TableStatusRow colSpan={(4)+1} languageCode={languageCode} state="empty"/>}{rows.map(row=><RecordRow openPresentation="modal" key={row.id} hover  recordKey={row.id} onOpen={()=>canEdit&&setForm({...row})} disabled={!canEdit}  sx={{cursor:canEdit?'pointer':undefined}}>{['name','factoryCode','managementStartDate','address'].map(key=><TableCell key={key}>{key==='name'?<RecordText  >{row[key]||'—'}</RecordText>:row[key]||'—'}</TableCell>)}<TableActionsCell languageCode={languageCode}/></RecordRow>)}</RecordInteractionScope></Table></ResultViewport></Paper>
- <Dialog open={Boolean(form)} onClose={()=>!busy&&setForm(null)} fullWidth maxWidth="sm"><DialogTitle>{dialogTitle(form?.id?'workplaceEdit':'workplaceCreate',languageCode)}</DialogTitle><DialogContent><Stack spacing={2}>{[['name','name'],['factoryCode','code'],['managementStartDate','start'],['address','address']].map(([key,label])=><TextField key={key} label={t[label]} value={form?.[key]||''} required={['name','factoryCode','managementStartDate'].includes(key)} type={key==='managementStartDate'?'date':'text'} InputLabelProps={key==='managementStartDate'?{shrink:true}:undefined} disabled={busy} onChange={e=>setForm(previous=>({...previous,[key]:e.target.value}))}/>)}</Stack></DialogContent><DialogActions><Button variant="contained" disabled={busy||!form?.name?.trim()||!(/^[A-Z]{2,3}$/).test(form?.factoryCode||'')||!form?.managementStartDate} onClick={save}>{t.save}</Button></DialogActions></Dialog>
+ <Dialog open={Boolean(form)} onClose={()=>!busy&&setForm(null)} fullWidth maxWidth="sm"><DialogTitle>{dialogTitle(form?.id?'workplaceEdit':'workplaceCreate',languageCode)}</DialogTitle><DialogContent><Stack spacing={2}>{[['name','name'],['factoryCode','code'],['managementStartDate','start'],['address','address']].map(([key,label])=><LocalizedTextField key={key} label={t[label]} value={form?.[key]||''} required={['name','factoryCode','managementStartDate'].includes(key)} type={key==='managementStartDate'?'date':'text'} InputLabelProps={key==='managementStartDate'?{shrink:true}:undefined} disabled={busy} onChange={e=>setForm(previous=>({...previous,[key]:e.target.value}))}/>)}</Stack></DialogContent><DialogActions><Button variant="contained" disabled={busy||!form?.name?.trim()||!(/^[A-Z]{2,3}$/).test(form?.factoryCode||'')||!form?.managementStartDate} onClick={save}>{t.save}</Button></DialogActions></Dialog>
  </Stack>;
 }
