@@ -150,3 +150,13 @@ const server = http.createServer(async (req, res) => {
 server.listen(port, host, () => {
   console.log(`Frontend running on http://${host}:${server.address().port}`);
 });
+
+let draining = false;
+function shutdown() {
+  if (draining) return;
+  draining = true;
+  server.close();
+  setTimeout(() => server.closeAllConnections(), 25000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

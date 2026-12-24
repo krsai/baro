@@ -134,6 +134,7 @@ import {loadOrderListCandidates} from './services/orderListCandidates';
 import {retryAssignmentProgress,startAssignmentProgressRetry} from './services/assignmentProgressRetry';
 import {startExpenseEvidencePublication} from './services/expenseEvidencePublication';
 import {registerLogisticsStatusRoutes} from './services/logisticsStatus';
+import { installShutdown } from './services/serverLifecycle';
 import {createWorkspaceEvents} from './services/workspaceEvents';
 import {savePartnerContacts} from './services/partnerContacts';
 import {companyDocumentContact,entityDocumentContactUpdate,companyDocumentContactUpdate,entityDocumentContactBaseline} from './services/companyDocumentContact';
@@ -24080,7 +24081,7 @@ const ensureProcessMasterOptionRelationSchemaReady = async () => {
   `);
 };
 
-type StartupLifecycleState = "booting" | "ready" | "error";
+type StartupLifecycleState = "booting" | "ready" | "error" | "draining";
 
 const AJ1867_UNASSIGNED_CARD_REFRESH_KEY =
   "maintenance.unassigned-card-refresh.AJ1867.2026-08-05-v1";
@@ -24160,17 +24161,25 @@ const startServer = async () => {
   await ensureDatabaseReady();
   await ensureRuntimeSchemaReady();
   await refreshScheduledDepartures();
-  scheduleDepartureRollover(refreshScheduledDepartures);
+  const stopDepartures = scheduleDepartureRollover(refreshScheduledDepartures);
   await refreshPayrollRelocks();
-  scheduleDepartureRollover(refreshPayrollRelocks);
-  startAssignmentProgressRetry(prisma, (orgId, assignmentPlanIds) => persistAssignmentPlanProgressSnapshot({orgId,assignmentPlanIds}));
-  startExpenseEvidencePublication(prisma);
-  startFeedbackAutomation(prisma,{canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
-  void loadReferenceExchangeRates(prisma).then(value=>console.info('[exchange-rates] Ready',value.source,value.date,value.stale?'cached':'current')).catch(()=>console.warn('[exchange-rates] Initial lookup unavailable; requests will retry.'));
+  const stopRelocks = scheduleDepartureRollover(refreshPayrollRelocks);
+  const stopProgress = startAssignmentProgressRetry(prisma, (orgId, assignmentPlanIds) => persistAssignmentPlanProgressSnapshot({orgId,assignmentPlanIds}));
+  const stopEvidence = startExpenseEvidencePublication(prisma);
+  const stopFeedback = startFeedbackAutomation(prisma,{canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
+  const rates = loadReferenceExchangeRates(prisma).then(value=>console.info('[exchange-rates] Ready',value.source,value.date,value.stale?'cached':'current')).catch(()=>console.warn('[exchange-rates] Initial lookup unavailable; requests will retry.'));
   startupLifecycleState = "ready";
-  app.listen(port, host, () => {
+  const server = app.listen(port, host, () => {
     console.log(`API running on http://${host}:${port}`);
   });
+  installShutdown(server, async () => {
+    startupLifecycleState = "draining";
+    const results = await Promise.allSettled([
+      workspaceEvents.close(), stopProgress(), stopEvidence(), stopFeedback(),
+      stopDepartures(), stopRelocks(), rates,
+    ]);
+    if (results.some(result => result.status === "rejected")) throw Error("Background drain failed");
+  }, () => prisma.$disconnect());
 };
 
 if (process.env.BARO_SKIP_API_START !== "1") {

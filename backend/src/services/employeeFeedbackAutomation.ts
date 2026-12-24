@@ -1,3 +1,4 @@
+import { startWorker } from './serverLifecycle';
 import {randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
@@ -156,8 +157,9 @@ export async function runFeedbackAutomation(db:any,gates:any,now=new Date()){
  return candidates.length;
 }
 export function startFeedbackAutomation(db:any,gates:any){
- let running=false;const run=async()=>{if(running)return;running=true;try{await runFeedbackAutomation(db,gates);await runTaskReportWarnings(db,gates);}catch{console.warn('[employee-feedback] automatic check unavailable; pending work retained');}finally{running=false;}};
- const timer=setInterval(()=>void run(),60000);timer.unref();void run();return ()=>clearInterval(timer);
+  return startWorker(async () => {
+    try{await runFeedbackAutomation(db,gates);await runTaskReportWarnings(db,gates);}catch{console.warn('[employee-feedback] automatic check unavailable; pending work retained');}
+  }, 60000);
 }
 
 export async function listFeedbackInbox(db:any,orgId:number,actorId:number,page=0,adminView=false){

@@ -1,3 +1,4 @@
+import { startWorker } from './serverLifecycle';
 import {createHash} from 'node:crypto';
 import {companyEvidenceStorageConfig,evidenceStorageForRoot,evidenceHistoryKey,readStoredEvidence,readOptionalStoredEvidence,webdavEvidenceStore} from './evidenceStorage';
 import {createHttpError} from '../utils/http';
@@ -82,7 +83,9 @@ export async function publishNextExpenseEvidence(db:any,storeFactory:any=webdavE
 }
 
 export function startExpenseEvidencePublication(db:any){
- let running=false;
- const tick=async()=>{if(running)return;running=true;try{for(let i=0;i<5;i++)if(!await publishNextExpenseEvidence(db))break;}catch(error:any){console.error('[expense-evidence-publication]',error?.code||'NAS_PUBLICATION_RETRY');}finally{running=false;}};
- const timer=setInterval(()=>{void tick();},5000);timer.unref();void tick();return()=>clearInterval(timer);
+  let stopped = false;
+  const stop = startWorker(async () => {
+    try{for(let i=0;!stopped && i<5;i++)if(!await publishNextExpenseEvidence(db))break;}catch(error:any){console.error('[expense-evidence-publication]',error?.code||'NAS_PUBLICATION_RETRY');}
+  }, 5000);
+  return () => { stopped = true; return stop(); };
 }

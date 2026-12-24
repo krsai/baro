@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "caches": {
+    "baro-assets-v1": { "directory": "/var/cache/baro-assets", "type": "locked" }
+  },
+  "steps": {
+    "build": { "caches": ["...", "baro-assets-v1"] }
+  }
+}

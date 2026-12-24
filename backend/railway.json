@@ -2,11 +2,13 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "RAILPACK",
+    "watchPatterns": ["/backend/**"],
     "buildCommand": "npm run prisma:prepare-client && npm run build"
   },
   "deploy": {
     "preDeployCommand": "npm run railway:predeploy",
-    "startCommand": "npm start",
+    "startCommand": "sh -c 'node scripts/railway-schema-preflight.js && exec node dist/index.js'",
+    "drainingSeconds": 30,
     "healthcheckPath": "/ready",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",

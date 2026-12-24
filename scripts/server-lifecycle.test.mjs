@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { installShutdown, startWorker } from '../backend/dist/services/serverLifecycle.js';
+
+test('shutdown rejects new connections and drains HTTP and active work before disconnect', async () => {
+  const worker = Promise.withResolvers();
+  const request = Promise.withResolvers();
+  const disconnected = Promise.withResolvers();
+  let runs = 0, drains = 0;
+  const stop = startWorker(async () => { runs++; await worker.promise; }, 5);
+  const server = createServer((req,res) => request.resolve(res));
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+  installShutdown(server,async () => { drains++; await stop(); },async () => disconnected.resolve());
+  const response = fetch(url);
+  const res = await request.promise;
+  process.emit('SIGTERM');
+  process.emit('SIGTERM');
+  assert.equal(server.listening,false);
+  assert.equal(drains,1);
+  res.end('completed');
+  assert.equal(await (await response).text(),'completed');
+  assert.equal(await Promise.race([disconnected.promise.then(()=>false),new Promise(r=>setTimeout(()=>r(true),25))]),true);
+  worker.resolve();
+  await disconnected.promise;
+  assert.equal(runs,1);
+});

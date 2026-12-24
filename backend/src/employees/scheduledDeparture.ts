@@ -42,10 +42,15 @@ export function scheduledDepartures(db: Pick<PrismaClient,"$transaction">, clock
 }
 
 export function scheduleDepartureRollover(refresh: () => Promise<void>) {
+  let stopped = false;
+  let timer: NodeJS.Timeout;
+  let active: Promise<void> | undefined;
   function schedule(delay: number) {
-    setTimeout(async () => {
+    if (stopped) return;
+    timer = setTimeout(async () => {
       try {
-        await refresh();
+        active = refresh();
+        await active;
         schedule(nextMidnightDelay());
       } catch (error) {
         console.error("Scheduled departure update failed", error);
@@ -58,4 +63,9 @@ export function scheduleDepartureRollover(refresh: () => Promise<void>) {
     return employmentDayStart(now) + dayMs - vietnamOffsetMs - now;
   }
   schedule(nextMidnightDelay());
+  return async () => {
+    stopped = true;
+    clearTimeout(timer);
+    await active?.catch(() => {});
+  };
 }

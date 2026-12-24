@@ -1,3 +1,4 @@
+import { startWorker } from './serverLifecycle';
 // A revision is acknowledged only after recomputing from current canonical records.
 // A dedicated advisory lock serializes workers without blocking record mutations
 // on the queue row while recomputation uses the application DB connection.
@@ -40,16 +41,8 @@ export async function retryAssignmentProgress(db: any, sync: (orgId: number, pla
 }
 
 export function startAssignmentProgressRetry(db: any, sync: (orgId: number, planIds: number[]) => Promise<unknown>) {
-  let running = false;
-  const run = async () => {
-    if (running) return;
-    running = true;
+  return startWorker(async () => {
     try { await retryAssignmentProgress(db, sync); }
     catch { console.warn('[assignment-progress] retry worker unavailable; pending revisions retained'); }
-    finally { running = false; }
-  };
-  const timer = setInterval(() => { void run(); }, 30000);
-  timer.unref();
-  void run();
-  return () => clearInterval(timer);
+  }, 30000);
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,42 @@ const response = (body, type = 'text/javascript', status = 200) => new Response(
 const json = assets => response(JSON.stringify({ version: 1, assets }), 'application/json');
 const readManifest = async dir => JSON.parse(await readFile(join(dir, 'asset-retention.json'), 'utf8')).assets;
 const notFound = () => response('', 'application/json', 404);
+
+test('warm builds use only live inventory, repair corrupt entries, and expire cached chunks', async t => {
+  const cacheDir = join(await buildOutput(t), 'cache');
+  const name = 'page-aaaaaaaa.js';
+  const body = 'previous lazy module'.repeat(500);
+  const sha256 = createHash('sha256').update(body).digest('hex');
+  const asset = {name, size:body.length, lastSeen:now, sha256};
+  let reads = 0;
+  const fetcher = async url => {
+    if (url.pathname === manifestPath) return json([asset]);
+    assert.equal(url.pathname, '/assets/' + name);
+    reads++;
+    return response(body);
+  };
+  const build = async time => {
+    const dir = await buildOutput(t, {'current-bbbbbbbb.js':'new'});
+    await finalizeFrontendAssets(dir,{origin,now:time,fetcher,cacheDir});
+    return dir;
+  };
+  await build(now);
+  assert.equal(reads,1);
+  const warm = await build(now+10);
+  assert.equal(reads,1);
+  assert.equal(await readFile(join(warm,'assets',name),'utf8'),body);
+  assert.equal(gunzipSync(await readFile(join(warm,'.compressed','assets',name+'.gz'))).toString(),body);
+  assert.deepEqual((await readManifest(warm)).find(entry=>entry.name===name),asset);
+  const file = join(cacheDir,sha256+'.gz');
+  await writeFile(file,gzipSync('X'.repeat(body.length)));
+  await build(now+20);
+  assert.equal(reads,2);
+  assert.equal(gunzipSync(await readFile(file)).toString(),body);
+  const expired = await build(now+RETENTION_MS+1);
+  assert.equal(reads,2);
+  await assert.rejects(readFile(file),{code:'ENOENT'});
+  await assert.rejects(readFile(join(expired,'assets',name)),{code:'ENOENT'});
+});
 
 test('recovery accepts only explicit Railway missing-deployment responses on both endpoints', async t => {
   const dir = await buildOutput(t, { 'index-aaaaaaaa.js': 'current' });

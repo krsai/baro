@@ -71,6 +71,7 @@ export const workspaceTopics=(path:string):string[]=>{
 };
 export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000,application_name:'baro-workspace-events'})){
  let client:any=null,connecting:Promise<void>|null=null;
+ let stopping=false;
  const subscribers=new Set<any>();
  const drop=()=>{client=null;for(const subscriber of subscribers)subscriber.close();subscribers.clear();};
  const connect=async()=>{
@@ -130,7 +131,9 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
  };
  const streamSystem=async(req:any,res:any)=>{
   const actor=await gates.requireSystemAdmin(req,res);if(!actor)return;
+  if(stopping)return res.status(503).end();
   await connect();
+  if(stopping)return res.status(503).end();
   res.set({'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.flushHeaders();
   let closed=false;
   const close=()=>{if(closed)return;closed=true;clearInterval(heartbeat);clearTimeout(expiry);subscribers.delete(subscriber);res.end();};
@@ -154,7 +157,9 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
   Object.assign(topicFeatures,{'inventory-movements':'INVENTORY_MOVEMENTS','inventory-stock':'INVENTORY_STOCK','account-overview':'ACCOUNT_OVERVIEW','approval-settings':'APPROVAL_SETTINGS','expense-approval-settings':'OUTSOURCING_RECORD','order-records':'ORDER','work-time':'WORK_TIME','work-time-policy':'APPROVAL_SETTINGS','attendance':'ATTENDANCE','employee-leaves':'EMPLOYEE','organization-profile':'BUSINESS','company-industries':'BUSINESS'});
   const offered=await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type),features=new Set<string>();
   for(const feature of new Set(Object.values(topicFeatures)))if(offered.includes(feature)&&await gates.canAccess({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))features.add(feature);
+  if(stopping)return res.status(503).end();
   await connect();
+  if(stopping)return res.status(503).end();
   res.set({'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.flushHeaders();
   let closed=false;
   const close=()=>{if(closed)return;closed=true;clearInterval(heartbeat);subscribers.delete(subscriber);res.end();};
@@ -174,5 +179,11 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
   let expiresAt=Date.now()+3600000;try{const claims=JSON.parse(Buffer.from(String(req.get('authorization')).split('.')[1]||'','base64url').toString());if(Number.isFinite(claims.exp))expiresAt=Math.min(expiresAt,claims.exp*1000);}catch{}
   const expiry=setTimeout(close,Math.max(1000,expiresAt-Date.now()));res.on('close',()=>clearTimeout(expiry));
  };
- return {middleware,stream,streamSystem,close:async()=>{for(const subscriber of [...subscribers])subscriber.close();await client?.end();client=null;}};
+ return {middleware,stream,streamSystem,close:async()=>{
+  stopping=true;
+  for(const subscriber of [...subscribers])subscriber.close();
+  await connecting?.catch(()=>{});
+  await client?.end();
+  client=null;
+ }};
 }

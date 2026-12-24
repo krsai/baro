@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {retentionOrigin} from '../frontend/build-with-retained-assets.mjs';
 const read=path=>JSON.parse(readFileSync(path,'utf8'));
+test('production deploys watch their own roots and give Node time to drain',()=>{
+ for(const root of ['frontend','backend']){
+  const config=read(root+'/railway.json');
+  assert.deepEqual(config.build.watchPatterns,['/'+root+'/**']);
+  assert.ok(Number(config.deploy.drainingSeconds)>25);
+  if(root==='backend')assert.match(config.deploy.startCommand,/node scripts\/railway-schema-preflight\.js && exec node dist\/index\.js/);
+  else assert.equal(config.deploy.startCommand,'node server.js');
+ }
+ const config=read('frontend/railpack.json');
+ assert.ok(config.steps.build.caches.includes('baro-assets-v1'));
+ assert.equal(config.caches['baro-assets-v1'].directory,'/var/cache/baro-assets');
+});
 test('frontend Railway uses a package-local build without leaking retention flags into TypeScript',()=>{
  const frontend=read('frontend/railway.json'),backend=read('backend/railway.json');
  assert.equal(frontend.build.buildCommand,'npm run build');
