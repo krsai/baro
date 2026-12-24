@@ -76,7 +76,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
 
    {actions}
   </Box>}
-  {connectionsTarget&&createPortal(<ShippingBillConnections job={job} t={t} languageCode={languageCode} disabled={blocked} canLink={hasBills&&canEdit&&!draftKinds.length} onLink={()=>{setError('');setLinking(true);}} onOpen={onOpen}/>,connectionsTarget)}
+  {connectionsTarget&&createPortal(<ShippingBillConnections job={job} t={t} languageCode={languageCode} disabled={blocked} canLink={hasBills&&canEdit} linkDisabled={draftKinds.length>0} onLink={()=>{setError('');setLinking(true);}} onOpen={onOpen}/>,connectionsTarget)}
   {linking&&<BillLinkDialog masters={masters} houses={houses} t={t} languageCode={languageCode} air={job.mode==='AIR'} blocked={blocked||!canEdit} error={!open&&error} retry={uncertain&&!working&&!busy&&!open?()=>assignPending.current?assignHouse():act({id:pending.current.masterId}):null} onClose={()=>{setError('');setLinking(false);}} onSearch={()=>{setSelected(null);setError('');setOpen(true);}} onRemove={row=>act(row,true)} onAssign={assignHouse}/>}
   {error&&!open&&!linking&&<AppNotice severity="error" action={uncertain?<Button onClick={()=>act({id:pending.current.masterId})}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
   {!editorKind&&!externalView&&panel&&billViewRows(job.bills,imports,panel).length>0&&<ShippingBillView initialId={viewRequest?.kind===panel?viewRequest.importId:undefined} key={panel+':'+(viewRequest?.token||'')} job={job} orgId={orgId} languageCode={languageCode} rows={billViewRows(job.bills,imports,panel)} onEdit={onOpen} onCorrect={onCorrect} onRetry={retryImport} disabled={blocked}/>}

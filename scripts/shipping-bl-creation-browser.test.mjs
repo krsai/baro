@@ -208,6 +208,9 @@ try{
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const tree=page.locator('[data-shipping-bill-connections]');await tree.waitFor();assert.equal(await tree.locator('[data-connected-bill]').count(),5);assert.equal(await tree.locator('[data-house-expected="m-a"]').count(),1);assert.equal(await tree.locator(':scope > li').count(),2);assert.equal(await tree.locator('[data-master-children="m-a"] [data-connected-bill]').count(),2);assert.equal(await tree.locator('[data-master-children="m-b"] [data-connected-bill]').count(),1);
   assert.ok(await tree.evaluate(node=>Boolean(node.closest('section').parentElement.previousElementSibling?.querySelector('[data-shipping-work-assignee]'))));assert.equal(await page.locator('[data-shipping-work-documents]').getByRole('button',{name:t.linkMaster,exact:true}).count(),0);
+  assert.equal(await tree.locator('[data-connected-bill] button svg').count(),0);
+  assert.equal(await tree.locator('[data-connected-bill] button').count(),5);
+  assert.equal(await tree.locator('[data-connected-bill="h-a2"] button').textContent(),'H-A2');
   assert.equal(await tree.getByRole('button',{name:t.unlink,exact:true}).count(),0);
   await page.locator('[data-link-needed]').waitFor();
   await page.getByRole('button',{name:t.linkMaster,exact:true}).click();
@@ -226,7 +229,7 @@ try{
   assert.equal(await page.locator('[data-link-needed]').count(),0);
   assert.equal(relationWrites.length,2);
   await page.keyboard.press('Escape');await assignment.waitFor({state:'hidden'});
-  await tree.locator('[data-connected-bill="h-a2"]').getByRole('button',{name:t.openDocument+' \u00b7 H-A2',exact:true}).click();await page.locator('[data-bl-editor-session]:visible [name=billNumber]').waitFor();assert.equal(await page.locator('[data-bl-editor-session]:visible [name=billNumber]').inputValue(),'H-A2');assert.equal(billWrites.length,writesBeforeTree);
+  await tree.locator('[data-connected-bill="h-a2"]').getByRole('button',{name:'H-A2',exact:true}).click();await page.locator('[data-bl-editor-session]:visible [name=billNumber]').waitFor();assert.equal(await page.locator('[data-bl-editor-session]:visible [name=billNumber]').inputValue(),'H-A2');assert.equal(billWrites.length,writesBeforeTree);
   assert.deepEqual(job.data,sourceBefore);assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 
   console.log('PASS manual/AI BL entry, document checklist layout, source preservation and exact retry',lang,width);await page.close();
