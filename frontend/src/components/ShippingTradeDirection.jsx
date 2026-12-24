@@ -12,16 +12,16 @@ export default function ShippingTradeDirection({job,companyCountry,languageCode,
  const direction=shippingTradeDirection(job,companyCountry);
  if(iconOnly){
   const Icon={IMPORT:ImportIcon,EXPORT:ExportIcon,DOMESTIC:DomesticIcon,CROSS_TRADE:CrossTradeIcon,UNCONFIRMED:UnknownIcon}[direction];
-  const background={IMPORT:'#1649D8',EXPORT:'#E55200'}[direction];
+  const arrowColor={IMPORT:'#477FC6',EXPORT:'#D17332'}[direction];
   return <Tooltip title={t[direction]}>
    <Box component="span" role="img" aria-label={t[direction]} data-shipping-trade-direction={direction}
     sx={{
      display:'inline-flex',alignItems:'center',justifyContent:'center',verticalAlign:'middle',
-     width:24,height:24,borderRadius:'7px',
-     color:background?'common.white':'text.secondary',
-     bgcolor:background??'transparent',
+     width:20,height:20,borderRadius:'5px',
+     color:arrowColor??'text.secondary',
+     bgcolor:arrowColor?'common.white':'transparent',
     }}>
-    <Icon fontSize="small"/>
+    <Icon sx={{fontSize:arrowColor?16:20}}/>
    </Box>
   </Tooltip>;
  }
