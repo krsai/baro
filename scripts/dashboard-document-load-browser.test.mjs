@@ -67,6 +67,11 @@ try{
   await page.getByRole('button',{name:'Open alert',exact:true}).click();
   if(financialLayoutOnly){
    const dialog=page.getByRole('dialog'),summary=dialog.locator('[data-document-entry-summary]'),remark=summary.getByRole('textbox').first();await remark.waitFor();await page.waitForFunction(()=>document.querySelector('[data-document-entry-summary] textarea')?.value==='Original source remark');
+   if(width>=1200&&mode!=='invoice'){
+    const field=await summary.locator('.MuiInputBase-multiline').first().boundingBox(),totals=await summary.locator('[data-document-entry-totals]').boundingBox();
+
+    assert.ok(Math.abs(field.height-totals.height)<2,JSON.stringify({field,totals}));
+   }
    assert.equal(await summary.count(),1,'dashboard renders the common financial summary');assert.equal(await dialog.getByTestId('document-entry-header').count(),1);
    assert.equal(await dialog.locator('[data-document-items]').getByText(/^(항목|Items|Hạng Mục)\s*[·:]?\s*\d+$/).count(),0,'dashboard has no legacy item number heading');
    assert.equal(await summary.locator('[data-document-entry-totals] input').count(),0,'computed totals remain text');
@@ -113,7 +118,7 @@ try{
    const cells=row.locator('td'),currency=cells.nth(3).getByRole('combobox');assert.equal(await currency.innerText(),'VND');assert.ok(await fits(currency),'full currency code fits');
    for(const index of [11,12])assert.ok(await fits(cells.nth(index).getByRole('button')),'full payment/evidence button text fits '+lang+' '+width+' column '+index+' '+await cells.nth(index).getByRole('button').evaluate(el=>JSON.stringify({text:el.textContent,width:el.clientWidth,padding:getComputedStyle(el).padding,font:getComputedStyle(el).font})));
    for(const index of [8,9,10])assert.ok(await cells.nth(index).evaluate(el=>el.scrollWidth<=el.clientWidth+1),'full monetary amount fits');
-   const description=cells.nth(2).locator('textarea').first();assert.ok(await description.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'long description wraps without hidden lines');
+   const description=cells.nth(2).locator('input');assert.ok(await description.evaluate(el=>el.closest('[title]')?.title===el.value),'single-line description retains full text');
    const scroll=table.locator('..');if(width>=1920)assert.equal(await scroll.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'desktop document uses available width');
    assert.equal(await cells.last().evaluate(el=>getComputedStyle(el).position),'sticky');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
    assert.equal(await remark.inputValue(),'Original source remark');assert.equal(await remark.isEnabled(),true);
