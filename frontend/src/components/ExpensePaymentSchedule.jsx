@@ -1,6 +1,7 @@
 import LocalizedDateField from './LocalizedDateField';
+import {usePageDialogs} from './PageDialogProvider';
 import React from 'react';
-import {Box,MenuItem,Stack,TextField,Typography,Table,TableBody,TableCell,TableHead,TableRow,TableContainer} from '@mui/material';
+import {Box,FormControlLabel,Switch,MenuItem,Stack,TextField,Typography,Table,TableBody,TableCell,TableHead,TableRow,TableContainer} from '@mui/material';
 import Alert from "./AppNotice";
 import DecimalAmountField from './DecimalAmountField';
 import DeleteActionButton from './DeleteActionButton';
@@ -16,9 +17,32 @@ export function ExpensePaymentScheduleView({rows=[],languageCode}){
 }
 
 const installment=(label,currency,date)=>({id:crypto.randomUUID(),label,scheduledDate:date,currency,amount:''});
-export function ExpensePaymentMode({rows=[],onChange,languageCode,disabled,currencies=['VND'],defaultDate='',hideLabel=false}){
- const t=expensePaymentText[languageCode]||expensePaymentText.en;
- return <TextField data-testid="expense-payment-mode" fullWidth select size="small" label={hideLabel?undefined:t.mode} slotProps={{select:{inputProps:{'aria-label':t.mode}}}} value={rows.length?'SPLIT':'SINGLE'} disabled={disabled} onChange={event=>onChange(event.target.value==='SINGLE'?[]:[installment('PAYMENT:ADVANCE',currencies[0]||'VND',defaultDate),installment('PAYMENT:BALANCE',currencies[0]||'VND',defaultDate)])}><MenuItem value="SINGLE">{t.single}</MenuItem><MenuItem value="SPLIT">{t.split}</MenuItem></TextField>;
+function ExpensePaymentMode({rows,onChange,t,disabled,newRow}){
+ const dialogs=usePageDialogs();
+ const [draft,setDraft]=React.useState(null);
+ const count=Number(draft);
+ const invalid=draft!==null&&(!Number.isInteger(count)||count<2||count>50);
+ const resize=async()=>{
+  setDraft(null);
+  if(disabled||draft===null||invalid||count===rows.length)return;
+  // Keep the last payment and its identity when inserting interim payments.
+  const next=rows.slice(0,-1);
+  if(count<rows.length&&!await dialogs.confirm(t.discard,{purpose:'discard'}))return;
+  while(next.length<count-1)next.push(newRow('PAYMENT:INTERIM'));
+  onChange([...next.slice(0,count-1),rows.at(-1)]);
+ };
+ const toggle=async event=>{
+  if(event.target.checked)onChange([newRow('PAYMENT:ADVANCE'),newRow('PAYMENT:BALANCE')]);
+  else if(!rows.some(row=>row.amount||row.scheduledDate)||await dialogs.confirm(t.discard,{purpose:'discard'}))onChange([]);
+ };
+ return <Box data-testid="expense-payment-mode" sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1}}>
+  <FormControlLabel control={<Switch checked={!!rows.length} disabled={disabled} onChange={toggle}/>} label={t.toggle}/>
+  {!!rows.length&&<TextField size="small" type="number" label={t.count} disabled={disabled}
+   sx={{width:180}} slotProps={{htmlInput:{min:2,max:50,step:1,inputMode:'numeric'}}}
+   value={draft??rows.length} error={invalid} helperText={invalid?'2 – 50':undefined}
+   onChange={event=>setDraft(event.target.value)} onBlur={resize}
+   onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.target.blur();}}}/>}
+ </Box>;
 }
 
 export default function ExpensePaymentSchedule({rows=[],onChange,languageCode,disabled,currencies=['VND'],defaultDate='',showMode=true}){
@@ -27,8 +51,9 @@ export default function ExpensePaymentSchedule({rows=[],onChange,languageCode,di
  const newRow=label=>installment(label,currencies[0]||'VND',defaultDate);
  const change=(id,patch)=>onChange(rows.map(row=>row.id===id?{...row,...patch}:row));
  return <Stack spacing={2} data-testid="expense-payment-schedule">
-  {showMode&&<ExpensePaymentMode rows={rows} onChange={onChange} languageCode={languageCode} disabled={disabled} currencies={currencies} defaultDate={defaultDate}/>}
+  {showMode&&<ExpensePaymentMode key={rows.length} rows={rows} onChange={onChange} t={t} disabled={disabled} newRow={newRow}/>}
   {rows.length>0&&<><Typography fontWeight={700}>{t.title}</Typography>{rows.map((row,index)=><Box key={row.id} sx={{display:'flex',gap:1,flexWrap:'wrap',alignItems:'center'}}>
+   <Typography variant="body2" fontWeight={700} sx={{width:20}}>{index+1}</Typography>
    <TextField select size="small" label={t.label} value={row.label} disabled={disabled} sx={{width:140}} title={paymentStageLabel(row.label,t)}
     slotProps={{select:{inputProps:{'aria-label':t.label}}}} onChange={event=>change(row.id,{label:event.target.value})}>
     {!paymentStages.has(row.label)&&<MenuItem value={row.label}>{row.label}</MenuItem>}

@@ -20,7 +20,19 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${path.basename(html)}?lang=${lang}`,{timeout:45000});
   const t=expensePaymentText[lang],lines=page.getByTestId('expense-line'),editors=page.getByTestId('expense-payment-schedule');
   await lines.nth(0).getByRole('button',{name:new RegExp(t.single,'i'),exact:true}).click();const schedule=page.getByRole('dialog');await schedule.getByTestId('expense-payment-mode').waitFor();assert.equal(await lines.nth(1).getByRole('button',{name:new RegExp(t.single,'i'),exact:true,includeHidden:true}).count(),1);
-  await schedule.getByRole('combobox',{name:new RegExp(t.mode,'i')}).click();await page.getByRole('option',{name:new RegExp(t.split,'i'),exact:true}).click();
+  const count=schedule.getByRole('spinbutton',{name:t.count});
+  assert.equal(await count.count(),0);
+  assert.ok((await schedule.boundingBox()).width<=361);
+  await schedule.getByText(t.toggle,{exact:true}).click();
+  assert.equal(await count.inputValue(),'2');
+  await count.fill('51');await count.press('Enter');
+  assert.equal(await count.inputValue(),'2');
+  const initial=await page.evaluate(()=>window.items[0].paymentSchedule.map(row=>row.id));
+  await count.fill('4');await count.press('Enter');
+  assert.equal(await page.evaluate(()=>window.items[0].paymentSchedule[3].id),initial[1]);
+  page.once('dialog',dialog=>dialog.accept());
+  await count.fill('2');await count.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>window.items[0].paymentSchedule.map(row=>row.id)),initial);
   const stages=schedule.getByRole('combobox',{name:new RegExp('^'+t.label,'i')});
   await stages.first().waitFor({timeout:4000});
   assert.deepEqual(await stages.allTextContents(),[t.advance,t.balance]);
@@ -47,7 +59,7 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.bank.map(row=>[row.paymentScheduleId,row.expenseItems[0].itemId,row.amount])),[['advance1','cost1','40000000'],['advance3','cost3','69120'],['advance4','cost4','1195648']]);
   assert.equal(await page.evaluate(()=>new Set(window.bank.map(row=>row.clientKey)).size),3);
 
-  await page.getByRole('button',{name:'Lock',exact:true}).click();assert.equal(await lines.nth(0).getByRole('button',{name:new RegExp(t.split,'i'),exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'Lock',exact:true}).click();assert.equal(await lines.nth(0).getByRole('button',{name:new RegExp(t.times(2),'i'),exact:true}).isDisabled(),true);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Expense item payment schedules: ko/en/vi, desktop/mobile, independent modes, exact totals, payload and read-only state passed.');
