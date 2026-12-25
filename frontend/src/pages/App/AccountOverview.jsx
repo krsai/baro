@@ -23,6 +23,19 @@ import {formatLedgerMoney} from '../../utils/bankLedgerMoney.mjs';
 import {convertAccountBalances,convertAccountFinalBalance} from '../../utils/accountBalanceConversion.mjs';
 import {accountCashflowItems,accountCashflowTotal,accountCashflowNet,cashflowColor,cashflowSegments,categorizeCashflow} from '../../utils/accountCashflow.mjs';
 import {accountOverviewText} from '../../constants/accountOverview';
+function PayableLines({lines,languageCode}){
+ const counts=new Map();
+ for(const line of lines){
+  const name=line.trim();
+  if(name)counts.set(name,(counts.get(name)||0)+1);
+ }
+ if(!counts.size)return '—';
+ return Array.from(counts,([name,count])=>{
+  const label={ko:count+'건',en:count+' lines',vi:count+' dòng'}[languageCode];
+  return <Typography key={name} variant="body2">{name}{count>1&&<Box component="span" sx={{ml:0.75,color:'text.secondary',whiteSpace:'nowrap',fontWeight:600}}>{label}</Box>}</Typography>;
+ });
+}
+
 const Money=({value,code,bold=false,...props})=><TableCell {...props} align="right" sx={{whiteSpace:'nowrap',fontWeight:bold?700:undefined,fontVariantNumeric:'tabular-nums'}}>{formatLedgerMoney(value,code)}</TableCell>;
 const Header=({labels,numericFrom=1})=><TableHead><TableRow>{labels.map((label,index)=><TableCell key={index} align={index>=numericFrom?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>;
 const Section=({title,children,actions,testId,bodySx,panelRef})=><Paper ref={panelRef} data-testid={testId} variant="outlined" sx={{minWidth:0,overflow:'hidden',height:'100%',...bodySx}}><Box data-section-header sx={{px:1.5,py:1,minHeight:52,boxSizing:'border-box',flexShrink:0,display:'flex',alignItems:'center',gap:1}}><Typography variant="h6" sx={{flex:1}}>{title}</Typography>{actions}</Box>{children}</Paper>;
@@ -75,7 +88,7 @@ function Report({orgId}){
   <TableBody>{rows.map(row=><TableRow key={row.key}>
    <TableCell sx={{whiteSpace:'nowrap'}}>{row.date||'—'}</TableCell><TableCell sx={{whiteSpace:'nowrap'}}>{row.number||'—'}</TableCell>
    <TableCell>{row.party}</TableCell><TableCell>{row.representativeCode||'—'}</TableCell>
-   <TableCell sx={{minWidth:140,overflowWrap:'anywhere'}}>{row.lines.length?row.lines.map((line,index)=><Typography key={index} variant="body2">{line}</Typography>):'—'}</TableCell>
+   <TableCell sx={{minWidth:140,overflowWrap:'anywhere'}}><PayableLines lines={row.lines} languageCode={languageCode}/></TableCell>
    <TableCell align="right">{row.currencyCode}</TableCell><Money value={row.debt} code={row.currencyCode}/><Money value={row.matched} code={row.currencyCode}/><Money value={row.balance} code={row.currencyCode} bold/>
   </TableRow>)}{!rows.length&&<TableStatusRow colSpan={9} languageCode={languageCode} state="empty"/>}</TableBody>
  </Table></TableContainer>;
