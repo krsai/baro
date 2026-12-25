@@ -46,6 +46,22 @@ test('full month import is atomic, scoped, retry safe and preserves existing row
   const retry=await importAttendanceFile(db,org,actor,body,normalize,date);assert.equal(retry.createdCount,0);assert.equal(retry.updatedCount,0);assert.equal(retry.unchangedCount,31);
   assert.equal(await db.attendanceEntry.count({where:{orgId:org}}),31);
   assert.equal(await db.payrollSnapshot.count({where:{orgId:org}}),0);
+  const {employeeLeaveBalance}=require('../backend/dist/employees/employeeLeave');
+  const worker=s.people.junior.id;
+  const balance=()=>employeeLeaveBalance(db,org,worker,2026);
+  const original=await balance();
+  const half={factoryId:factory.id,dailyEntries:[{workDate:'2026-10-05',entries:[{workerId:worker,clockIn:'12:00',clockOut:'17:00'}]},
+    {workDate:'2026-10-06',entries:[{workerId:worker,clockIn:'08:00',clockOut:'12:59'}]}]};
+  for(let i=0;i<2;i++)await importAttendanceFile(db,org,actor,half,normalize,date);
+  const after=await balance();
+  assert.equal(after.remaining,original.remaining-1);
+  assert.deepEqual(after.automaticLeave.map(d=>d.kind),['ANNUAL_AM','ANNUAL_PM']);
+  const events=()=>db.$queryRawUnsafe('SELECT action FROM "AttendanceHalfLeaveEvent" WHERE "orgId"=$1 AND "employeeId"=$2 ORDER BY id',org,worker);
+  assert.deepEqual((await events()).map(e=>e.action),['WARNING','WARNING']);
+  await db.attendanceEntry.updateMany({where:{workerId:worker,orgId:org,workDate:'2026-10-05'},data:{clockIn:'08:00',workedSeconds:32400}});
+  assert.equal((await balance()).remaining,original.remaining-0.5);
+  assert.deepEqual((await events()).map(e=>e.action),['WARNING','WARNING','CORRECTION']);
+  await assert.rejects(db.$executeRawUnsafe('DELETE FROM "AttendanceHalfLeaveEvent" WHERE "orgId"=$1',org),/HALF_LEAVE_HISTORY_IMMUTABLE/);
   for(const mutate of [input=>input.dailyEntries.push(input.dailyEntries[0]),input=>input.dailyEntries[0].entries[0].clockIn='30:00',input=>input.dailyEntries[0].workDate='2026-02-30']){
    const invalid=structuredClone(body);mutate(invalid);await assert.rejects(importAttendanceFile(db,org,actor,invalid,normalize,date),/INVALID_ATTENDANCE_IMPORT/);
   }

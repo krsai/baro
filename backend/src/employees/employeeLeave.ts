@@ -1,3 +1,6 @@
+import {attendanceFinding} from './dailyPayrollAttendance';
+import {resolvePayrollManagement,payrollManagementInclude} from './payrollManagement';
+import {toDateKeyInTimeZone} from '../utils/atTrainingMonthKey';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {randomUUID,createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -11,7 +14,7 @@ const reason=(value:any)=>typeof value==='string'&&value.trim().length>0&&value.
 const client=(value:any)=>typeof value==='string'&&/^[a-zA-Z0-9_-]{8,80}$/.test(value);
 async function employee(db:any,orgId:number,id:number){
  if(!Number.isSafeInteger(id)||id<=0)fail('LEAVE_INVALID_INPUT');
- const row=await db.employee.findFirst({where:{orgId,id,status:{notIn:['PENDING','REJECTED']}},include:{role:true}});
+ const row=await db.employee.findFirst({where:{orgId,id,status:{notIn:['PENDING','REJECTED']}},include:{role:true,payrollManagementVersions:payrollManagementInclude}});
  if(!row)fail('LEAVE_EMPLOYEE_NOT_FOUND',404);return row;
 }
 async function lock(db:any,orgId:number,id:number){
@@ -30,17 +33,40 @@ export function defaultAnnualLeaveDays(joinedAt:any,year:number){
  const joinedYear=Number(joined.slice(0,4));
  return year<joinedYear?0:12;
 }
+async function automaticHalfLeave(db:any,orgId:number,row:any,year:number,schedule:Awaited<ReturnType<typeof calendar>>,leaves:any[],approved:any[]){
+ const today=toDateKeyInTimeZone(new Date(),'Asia/Ho_Chi_Minh')!;
+ const joined=employmentDateKey(row.joinedAt),left=employmentDateKey(row.leftAt);
+ const excluded=new Set([...leaves.filter(d=>!d.cancelledAt).map(d=>d.leaveDate),...approved.map(d=>d.workDate)]);
+ const punches=await db.attendanceEntry.findMany({where:{orgId,workerId:row.id,managementExcluded:false,workDate:{startsWith:year+'-',lte:today}},
+   select:{workDate:true,clockIn:true,clockOut:true,workedSeconds:true,note:true},orderBy:{workDate:'asc'}});
+ const byDate=new Map<string,any[]>();
+ for(const punch of punches){
+   const date=punch.workDate;
+   if(date<joined||left&&date>left||excluded.has(date)||schedule.holidays.has(date)||!isPolicyWorkday(date,schedule.policy))continue;
+   const flags=resolvePayrollManagement(row,date.slice(0,7));
+   if(flags.alwaysFullAttendance||flags.payrollExcluded)continue;
+   byDate.set(date,[...(byDate.get(date)??[]),punch]);
+ }
+ const automatic=[];
+ for(const [workDate,rows] of byDate){
+   const {half}=attendanceFinding(rows,[],schedule.policy);
+   if(half)automatic.push({workDate,kind:half,portion:0.5,warning:'AUTOMATIC_HALF_LEAVE'});
+ }
+ return automatic;
+}
 export async function employeeLeaveBalance(db:any,orgId:number,id:number,year:number){
  const row=await employee(db,orgId,id),schedule=await calendar(db,orgId,row,year);
  const grants=await db.$queryRawUnsafe('SELECT * FROM "EmployeeLeaveGrant" WHERE "orgId"=$1 AND "employeeId"=$2 AND "year"=$3 ORDER BY "createdAt" DESC',orgId,id,year);
  const leaves=await db.$queryRawUnsafe('SELECT * FROM "EmployeeLeaveDay" WHERE "orgId"=$1 AND "employeeId"=$2 AND "leaveDate">=$3 AND "leaveDate"<=$4 ORDER BY "leaveDate" DESC,"createdAt" DESC',orgId,id,year+'-01-01',year+'-12-31');
  const counted=(entry:any)=>!entry.cancelledAt&&!schedule.holidays.has(entry.leaveDate)&&isPolicyWorkday(entry.leaveDate,schedule.policy);
- const approved=await db.workTimeDay.findMany({where:{orgId,workDate:{startsWith:year+'-'},request:{employeeId:id,status:'APPROVED',cancelsRequestId:null,kind:{in:['ANNUAL','ANNUAL_AM','ANNUAL_PM']}}},select:{portion:true,workDate:true}});
+ const approved=await db.workTimeDay.findMany({where:{orgId,workDate:{startsWith:year+'-'},request:{employeeId:id,status:'APPROVED',cancelsRequestId:null,kind:{notIn:['OVERTIME','SPECIAL']}}},select:{portion:true,workDate:true,request:{select:{kind:true}}}});
  const granted=grants.length?grants.reduce((sum:number,entry:any)=>sum+entry.days,0):defaultAnnualLeaveDays(row.joinedAt,year);
- const usage=new Map<string,number>();for(const day of approved)usage.set(day.workDate,(usage.get(day.workDate)||0)+Number(day.portion));
+ const usage=new Map<string,number>();for(const day of approved)if(day.request.kind.startsWith("ANNUAL"))usage.set(day.workDate,(usage.get(day.workDate)||0)+Number(day.portion));
  for(const entry of leaves)if(entry.kind==='ANNUAL'&&counted(entry))usage.set(entry.leaveDate,Math.max(1,usage.get(entry.leaveDate)||0));
+ const automaticLeave = await automaticHalfLeave(db,orgId,row,year,schedule,leaves,approved);
+ for(const entry of automaticLeave)usage.set(entry.workDate,0.5);
  const used=Array.from(usage.values()).reduce((sum,n)=>sum+Math.min(1,n),0);
- return {employee:{id:row.id,name:row.name,employeeNo:row.employeeNo},year,granted,used,remaining:granted-used,grants,leaves:leaves.map((entry:any)=>({...entry,counted:counted(entry)}))};
+ return {employee:{id:row.id,name:row.name,employeeNo:row.employeeNo},year,granted,used,automaticLeave,remaining:granted-used,grants,leaves:leaves.map((entry:any)=>({...entry,counted:counted(entry)}))};
 }
 export async function grantEmployeeLeave(db:any,orgId:number,id:number,actorId:number,input:any){
  if(!Number.isInteger(input?.year)||input.year<1900||input.year>2200||!Number.isInteger(input?.days)||!input.days||Math.abs(input.days)>366||!reason(input.reason)||!client(input.clientKey))fail('LEAVE_INVALID_INPUT');
@@ -102,7 +128,7 @@ export async function assertCompanyLeaveBalances(db:any,orgId:number){
   // administrator decision; a later calendar save cannot undo that request.
   const approved=await db.workTimeDay.findMany({where:{orgId,workDate:{startsWith:group.year+'-'},request:{employeeId:group.employeeId,status:'APPROVED',cancelsRequestId:null,kind:{in:['ANNUAL','ANNUAL_AM','ANNUAL_PM']}}},include:{request:{include:{steps:true,decisions:true}}}});
   const authorized=approved.filter((d:any)=>d.request.policy?.leavePolicyVersion==='20261129'&&(d.request.policy.noApprovalRequired===true&&Array.isArray(d.request.policy.approverIds)&&d.request.policy.approverIds.length===0||d.request.decisions.some((decision:any)=>decision.decision==='APPROVED'&&d.request.steps.some((step:any)=>step.position===decision.position&&step.role==='ADMIN'&&step.employeeId===decision.actorId)))).reduce((sum:number,d:any)=>sum+Number(d.portion),0);
-  if(balance.remaining+authorized<0)fail('LEAVE_INSUFFICIENT_BALANCE',409);
+  if(balance.remaining+authorized+balance.automaticLeave.length*0.5<0)fail('LEAVE_INSUFFICIENT_BALANCE',409);
  }
 }
 export function registerEmployeeLeaveRoutes(app:any,db:any,gates:any){

@@ -68,7 +68,7 @@ function CompanyRequests({orgId,mode}){
  const api=useCallback((path,options={})=>requestJSON('/work-time'+path+(path.includes('?')?'&':'?')+'orgId='+encodeURIComponent(orgId)+'&view='+mode,{...options,skipCache:true}),[orgId,mode]);
  useEffect(()=>{const timer=setTimeout(()=>setServerQuery(query),250);return()=>clearTimeout(timer);},[query]);
  const refresh=useCallback(()=>setReload(v=>v+1),[]);
- useWorkspaceRefreshOnEvent({orgId,topics:['work-time','work-time-policy','employees'],isBlocked:!!form||busy||!!detailId,onRefresh:refresh});
+ useWorkspaceRefreshOnEvent({orgId,topics:['work-time','work-time-policy','employees','attendance','holidays'],isBlocked:!!form||busy||!!detailId,onRefresh:refresh});
  useEffect(()=>{let alive=true;setLoading(true);setError('');Promise.all([api('/catalog'),api('/requests'+buildQueryString({start:period.start.format('YYYY-MM-DD'),end:period.end.format('YYYY-MM-DD'),q:serverQuery,status}))]).then(([c,r])=>{if(alive){setCatalog(mode==='personal'?{...c,canProxy:false,employees:c.employees.filter(p=>p.id===c.actor.id)}:c);setResult(r);}}).catch(e=>{if(alive){setResult(null);setError(explainUserNotice(e, errorText(t,e), languageCode));}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[api,period,reload,serverQuery,status]);
  // api() appends company scope to paths that may already contain a query string.
  useEffect(()=>{if(!detailId)return;let alive=true;setDetail(current=>current?.id===detailId?current:null);api('/requests/'+detailId).then(d=>{if(alive){setDetail(d);setMinutes(String(d.requestedMinutes||''));setDecisionReason('');setCertificateReviewed(false);}}).catch(e=>{if(alive)setError(explainUserNotice(e, errorText(t,e), languageCode));});return()=>{alive=false;};},[api,detailId,reload]);
@@ -86,6 +86,13 @@ function CompanyRequests({orgId,mode}){
  const half=form&&['ANNUAL_AM','ANNUAL_PM'].includes(form.kind),single=half||form&&['OVERTIME','SPECIAL'].includes(form.kind);
  const layout={ko:{period:'신청 기간',approval:'결재선',reviewer:'추가 관리자'},en:{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'},vi:{period:'Thời gian nghỉ',approval:'Phê duyệt',reviewer:'Quản trị bổ sung'}}[languageCode]||{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'};
  return <AppPageContainer header={mode==='inbox'?<></>:undefined} title={mode==='management'?personal.leaveManagement:mode==='inbox'?personal.leaveApprovals:t.title} titleActions={mode!=='inbox'&&<Stack direction="row" spacing={1}>{mode==='management'&&catalog?.canManage&&<LeaveBalanceManager orgId={orgId} employees={catalog.employees} languageCode={languageCode}/>}<Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
+  {mode==='personal'&&!loading&&result?.warnings?.map(day=><Alert key={day.workDate} severity="warning">
+    {day.workDate} · {languageCode==='ko'
+      ? (day.kind==='ANNUAL_AM'?'오전':'오후')+' 반차 경고 · 출퇴근 기록에 따라 연차 0.5일이 차감되었습니다. 기록이 다르면 관리자에게 정정을 요청하세요.'
+      : languageCode==='vi'
+        ? 'Cảnh báo nghỉ '+(day.kind==='ANNUAL_AM'?'buổi sáng':'buổi chiều')+' · Đã trừ 0,5 ngày phép theo giờ chấm công. Nếu có sai sót, hãy yêu cầu quản lý điều chỉnh.'
+        : (day.kind==='ANNUAL_AM'?'Morning':'Afternoon')+' half-day warning · Attendance deducted 0.5 day from your annual leave. Ask your manager to correct inaccurate records.'}
+  </Alert>)}
   {catalog?.approvalConfigured===false&&<Alert severity="warning">{t.noPolicy}</Alert>}
   <SearchPanel search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>} filters={<TextField select label={t.status} value={status} onChange={e=>setStatus(e.target.value)} sx={{minWidth:170}}><MenuItem value="">{t.all}</MenuItem>{Object.keys(tone).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>} dates={<DateRangeSelector startValue={period.start} endValue={period.end} onStartChange={value=>{if(value?.isValid())setPeriod(p=>({...p,start:value}));}} onEndChange={value=>{if(value?.isValid())setPeriod(p=>({...p,end:value}));}}/>} onReset={()=>{setPeriod(defaults());setQuery('');setStatus('');}}/>
   {error&&!form&&!detailId&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{error}</Alert>}{result?.hasMore&&<Alert severity="warning">{t.more}</Alert>}

@@ -47,7 +47,9 @@ export async function attendanceReview(db: any, orgId: number, factoryId: number
     for (const day of dates) {
       if (!byWorker.get(worker.id)?.has(day)) continue;
       if (day < joined || left && day > left || !isPolicyWorkday(day,policy)) continue;
-      const finding = attendanceFinding(byWorker.get(worker.id)?.get(day) ?? [], excuses.get(worker.id+':'+day) ?? [], policy, settings.latenessGraceMinutes);
+      const kinds = excuses.get(worker.id+':'+day) ?? [];
+      const finding = attendanceFinding(byWorker.get(worker.id)?.get(day) ?? [], kinds.filter(k=>k!=='PENDING'), policy, settings.latenessGraceMinutes);
+      if (finding.absent && kinds.includes('PENDING')) continue;
       if (finding.absent && day >= today) continue;
       if (finding.absent) absenceCount++;
       if (finding.late) lateCount++;

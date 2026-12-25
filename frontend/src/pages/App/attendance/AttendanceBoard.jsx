@@ -664,9 +664,9 @@ const AttendanceBoard = ({
                             {label('미출근 확인','Confirmed absent','Xác nhận vắng mặt')}
                           </label>}
                           {status?.review && <Chip size="small" label={label('기록 확인','Check punches','Kiểm tra chấm công')} />}
-                          {status?.half && <Chip size="small" color="info" label={status.half === 'ANNUAL_AM'
-                            ? label('자동 오전 반차','Auto AM leave','Tự động nghỉ sáng')
-                            : label('자동 오후 반차','Auto PM leave','Tự động nghỉ chiều')} />}
+                          {status?.half && <Chip size="small" color="warning" label={status.half === 'ANNUAL_AM'
+                            ? label('오전 반차 경고 · 연차 −0.5일','AM warning · −0.5 day','Cảnh báo nghỉ sáng · −0,5 ngày')
+                            : label('오후 반차 경고 · 연차 −0.5일','PM warning · −0.5 day','Cảnh báo nghỉ chiều · −0,5 ngày')} />}
                           {status?.late && <Chip size="small" label={label('지각','Late','Đi muộn')} />}
                           {status?.absent && <Chip size="small" color="error" label={label('무단결근','Unexcused absence','Vắng không phép')} />}
                           {status?.lateCount > 0 && <Chip size="small" color={status.lateCount >= 3 ? 'warning' : 'default'}

@@ -8,7 +8,7 @@ async function fixture(){
  const pg=new PGlite();await pg.exec('CREATE TABLE "Organization"(id INTEGER PRIMARY KEY);CREATE TABLE "Employee"(id INTEGER PRIMARY KEY,"orgId" INTEGER,name TEXT,"employeeNo" TEXT,status TEXT,"orgRole" TEXT,"payType" TEXT,"joinedAt" TEXT,"leftAt" TEXT,UNIQUE(id,"orgId"));CREATE TABLE "OrganizationHoliday"("orgId" INTEGER,"holidayDate" TEXT,UNIQUE("orgId","holidayDate"));INSERT INTO "Organization" VALUES(1),(2);INSERT INTO "Employee" VALUES(1,1,\'Worker\',\'W1\',\'ACTIVE\',\'WORKER\',\'OUTPUT\',\'2020-01-01\',NULL),(10,1,\'Admin\',\'A1\',\'ACTIVE\',\'ADMIN\',\'GENERAL\',\'2020-01-01\',NULL),(11,1,\'Operator\',\'O1\',\'ACTIVE\',\'OPERATOR\',\'GENERAL\',\'2020-01-01\',NULL),(20,2,\'Other\',\'X1\',\'ACTIVE\',\'ADMIN\',\'GENERAL\',\'2020-01-01\',NULL);');
  await pg.exec(readFileSync('backend/prisma/migrations/20261106200000_paid_holiday_calendar/migration.sql','utf8'));await pg.exec(readFileSync('backend/prisma/migrations/20261106210000_employee_leave_calendar/migration.sql','utf8'));
  const query=async(sql,...values)=>(await pg.query(sql,values)).rows;
- const db={workTimeDay:{findMany:async()=>[]},$queryRawUnsafe:query,$executeRawUnsafe:async(sql,...values)=>{await pg.query(sql,values);return 1;},employee:{findFirst:async({where})=>{const rows=await query('SELECT * FROM "Employee" WHERE "orgId"=$1 AND id=$2',where.orgId,where.id),row=rows[0];if(!row)return null;if(typeof where.status==='string'&&row.status!==where.status)return null;if(where.orgRole&&(typeof where.orgRole==='string'?row.orgRole!==where.orgRole:!where.orgRole.in.includes(row.orgRole)))return null;return row;}},employeePayTypePolicy:{findMany:async()=>[]},organizationHoliday:{findMany:async({where})=>query('SELECT * FROM "OrganizationHoliday" WHERE "orgId"=$1',where.orgId)},attendanceEntry:{findFirst:async()=>null}};
+ const db={workTimeDay:{findMany:async()=>[]},$queryRawUnsafe:query,$executeRawUnsafe:async(sql,...values)=>{await pg.query(sql,values);return 1;},employee:{findFirst:async({where})=>{const rows=await query('SELECT * FROM "Employee" WHERE "orgId"=$1 AND id=$2',where.orgId,where.id),row=rows[0];if(!row)return null;if(typeof where.status==='string'&&row.status!==where.status)return null;if(where.orgRole&&(typeof where.orgRole==='string'?row.orgRole!==where.orgRole:!where.orgRole.in.includes(row.orgRole)))return null;return row;}},employeePayTypePolicy:{findMany:async()=>[]},organizationHoliday:{findMany:async({where})=>query('SELECT * FROM "OrganizationHoliday" WHERE "orgId"=$1',where.orgId)},attendanceEntry:{findMany:async()=>[],findFirst:async()=>null}};
  db.$transaction=async fn=>{await pg.exec('BEGIN');try{const result=await fn(db);await pg.exec('COMMIT');return result;}catch(error){await pg.exec('ROLLBACK');throw error;}};
  return {pg,db,query};
 }
@@ -88,7 +88,7 @@ test('employee annual leave is a read-only current-year summary scoped to actual
  const {pg,db,query}=await fixture();try{
   const year=Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric'}).format(new Date()));
   await grant(db,1,1,10,{year,days:2,expectedGranted:12,reason:'Existing adjustment',clientKey:'annual-summary-test'});
-  db.workTimeDay.findMany=async()=>[{portion:.5,workDate:`${year}-11-02`}];
+  db.workTimeDay.findMany=async()=>[{request:{kind:'ANNUAL_AM'},portion:.5,workDate:`${year}-11-02`}];
   const routes=new Map(),app={get:(path,handler)=>routes.set(path,handler),post(){}};
   let permitted=true,feature=true;
   registerEmployeeLeaveRoutes(app,db,{requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return permitted?{organization:{id:1,type:'MANUFACTURER'}}:null;},actorId:()=>11,loadPolicy:async()=>({policy:{MANUFACTURER:{OPERATOR:feature?['EMPLOYEE']:[]}}})});
@@ -103,5 +103,26 @@ test('employee annual leave is a read-only current-year summary scoped to actual
   feature=false;res=response();await route(request,res);assert.equal(res.statusCode,403);
   feature=true;await query('UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');res=response();await route(request,res);assert.equal(res.statusCode,403);
   permitted=false;res=response();await route(request,res);assert.equal(res.body,null);
+ }finally{await pg.close();}
+});
+
+test('automatic leave consumes annual balance once and respects approved replacements and holidays',async()=>{
+ const {pg,db}=await fixture();
+ try{
+  const workDate='2025-06-02';
+  db.attendanceEntry.findMany=async({where})=>{
+   assert.equal(where.orgId,1);assert.equal(where.workerId,1);assert.equal(where.managementExcluded,false);
+   return [{workDate,clockIn:'12:00',clockOut:'17:00',workedSeconds:18000}];
+  };
+  const annual=()=>balance(db,1,1,2025);
+  assert.equal((await annual()).remaining,11.5);
+  db.workTimeDay.findMany=async()=>[{workDate,portion:.5,request:{kind:'ANNUAL_AM'}}];
+  assert.equal((await annual()).remaining,11.5);
+  assert.deepEqual((await annual()).automaticLeave,[]);
+  db.workTimeDay.findMany=async()=>[{workDate,portion:1,request:{kind:'BUSINESS_TRIP'}}];
+  assert.equal((await annual()).remaining,12);
+  db.workTimeDay.findMany=async()=>[];
+  db.organizationHoliday.findMany=async()=>[{holidayDate:workDate}];
+  assert.equal((await annual()).remaining,12);
  }finally{await pg.close();}
 });

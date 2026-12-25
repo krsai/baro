@@ -76,9 +76,10 @@ async function checkAnnualBalance(tx:any,orgId:number,employeeId:number,days:any
  for(const year of new Set<string>(days.map(d=>d.workDate.slice(0,4)))){
   const balance=await employeeLeaveBalance(tx,orgId,employeeId,Number(year));
   const legacy=new Set(balance.leaves.filter((d:any)=>d.kind==='ANNUAL'&&d.counted).map((d:any)=>d.leaveDate));
-  const incremental=days.filter(d=>d.workDate.startsWith(year+'-')&&!legacy.has(d.workDate)).reduce((sum,d)=>sum+Number(d.portion),0);
+  const replaced=new Set(balance.automaticLeave.map(d=>d.workDate));
+  const incremental=days.filter(d=>d.workDate.startsWith(year+'-')&&!legacy.has(d.workDate)).reduce((sum,d)=>sum+Number(d.portion)-(replaced.has(d.workDate)?0.5:0),0);
   const credit=creditDays.filter(d=>d.workDate.startsWith(year+'-')&&!legacy.has(d.workDate)).reduce((sum,d)=>sum+Number(d.portion),0);
-  if(balance.remaining+credit<incremental){shortage=true;if(!allowShortage)fail('WORK_TIME_LEAVE_BALANCE',409);}
+  if(incremental>0&&balance.remaining+credit<incremental){shortage=true;if(!allowShortage)fail('WORK_TIME_LEAVE_BALANCE',409);}
  }
  return shortage;
 }
@@ -241,7 +242,15 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   if(!validDate(req.query.start)||!validDate(req.query.end)||req.query.start>req.query.end)fail('WORK_TIME_INVALID_INPUT');const actor=await workTimeActor(db,orgId,actorId);
   const search=typeof req.query.q==='string'?req.query.q.trim().slice(0,200):'',status=typeof req.query.status==='string'?req.query.status:'';if(status&&!['PENDING','APPROVED','REJECTED','CANCELLED','WITHDRAWN'].includes(status))fail('WORK_TIME_INVALID_INPUT');
   const rows=await db.workTimeRequest.findMany({where:{orgId,...(status?{status}:{}),...(search?{AND:[{OR:[{reason:{contains:search,mode:'insensitive'}},{employee:{name:{contains:search,mode:'insensitive'}}},{employee:{employeeNo:{contains:search,mode:'insensitive'}}},{drafter:{name:{contains:search,mode:'insensitive'}}}]}]}:{}),startDate:{lte:req.query.end},endDate:{gte:req.query.start},...(req.query?.view==='personal'?{employeeId:actorId}:req.query?.view==='inbox'?{steps:{some:{employeeId:actorId}}}:req.query?.view==='management'||actor.orgRole==='ADMIN'?{}:{OR:[{employeeId:actorId},{drafterId:actorId},{steps:{some:{employeeId:actorId}}}]})},include:workTimeInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:201});
-  return {rows:rows.slice(0,200).map((r:any)=>({...r,days:r.days.map((d:any)=>({...d,portion:Number(d.portion)}))})),hasMore:rows.length>200};
+  const warnings=[];
+  if(req.query.view==='personal'){
+   const dates=await db.attendanceEntry.findMany({where:{orgId,workerId:actorId,managementExcluded:false,workDate:{gte:req.query.start,lte:req.query.end},workedSeconds:{gt:0}},select:{workDate:true}});
+   for(const year of new Set<number>(dates.map((d:any)=>Number(d.workDate.slice(0,4))))){
+    const balance=await employeeLeaveBalance(db,orgId,actorId,year);
+    warnings.push(...balance.automaticLeave.filter(d=>d.workDate>=req.query.start&&d.workDate<=req.query.end));
+   }
+  }
+  return {warnings,rows:rows.slice(0,200).map((r:any)=>({...r,days:r.days.map((d:any)=>({...d,portion:Number(d.portion)}))})),hasMore:rows.length>200};
  });
  route('get','/balance',async(o:number,a:number,r:any)=>{const actor=await workTimeActor(db,o,a),config=await workTimePolicy(db,o),id=Number(r.query.employeeId),year=String(r.query.year);if(!Number.isSafeInteger(id)||!/^20\d{2}$/.test(year))fail('WORK_TIME_INVALID_INPUT');if(id!==a&&actor.orgRole!=='ADMIN'&&!hasApprovalRole(config.proxyRoles,actor.orgRole))fail('WORK_TIME_ACCESS_DENIED',403);if(!await db.employee.findFirst({where:{id,orgId:o}}))fail('WORK_TIME_NOT_FOUND',404);return {remaining:await workTimeAnnualBalance(db,o,id,year)};});
  route('put','/policy',(o:number,a:number,r:any)=>saveWorkTimePolicy(db,o,a,r.body));
