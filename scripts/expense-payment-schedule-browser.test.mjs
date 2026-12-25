@@ -20,13 +20,21 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${path.basename(html)}?lang=${lang}`,{timeout:45000});
   const t=expensePaymentText[lang],lines=page.getByTestId('expense-line'),editors=page.getByTestId('expense-payment-schedule');
   await lines.nth(0).getByRole('button',{name:new RegExp(t.single,'i'),exact:true}).click();const schedule=page.getByRole('dialog');await schedule.getByTestId('expense-payment-mode').waitFor();assert.equal(await lines.nth(1).getByRole('button',{name:new RegExp(t.single,'i'),exact:true,includeHidden:true}).count(),1);
-  await schedule.getByRole('combobox',{name:new RegExp(t.mode,'i')}).click();await page.getByRole('option',{name:new RegExp(t.split,'i'),exact:true}).click();await editors.nth(0).getByRole('textbox',{name:new RegExp(t.label,'i'),exact:true}).first().waitFor();assert.equal(await page.evaluate(()=>window.items[1].paymentSchedule.length),0);
+  await schedule.getByRole('combobox',{name:new RegExp(t.mode,'i')}).click();await page.getByRole('option',{name:new RegExp(t.split,'i'),exact:true}).click();
+  const stages=schedule.getByRole('combobox',{name:new RegExp('^'+t.label,'i')});
+  await stages.first().waitFor({timeout:4000});
+  assert.deepEqual(await stages.allTextContents(),[t.advance,t.balance]);
+  await stages.first().click();await page.getByRole('option',{name:t.installment,exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.items[0].paymentSchedule[0].label),'PAYMENT:INTERIM');
+  await stages.first().click();await page.getByRole('option',{name:t.advance,exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.items[1].paymentSchedule.length),0);
   for(const [index,value]of ['2026-11-30','2026-12-10'].entries()){const field=editors.nth(0).locator('.compact-date-picker').nth(index),parts=value.split('-');for(const [partIndex,part]of parts.entries())await field.getByRole('spinbutton').nth(partIndex).fill(part);await field.getByRole('spinbutton').last().press('Tab');}
   await editors.nth(0).getByRole('textbox',{name:new RegExp(t.amount,'i'),exact:true}).nth(0).fill('40000000');await editors.nth(0).getByRole('textbox',{name:new RegExp(t.amount,'i'),exact:true}).nth(1).fill('60000000');
   const originalIds=await page.evaluate(()=>window.items[0].paymentSchedule.map(row=>row.id));await editors.nth(0).getByRole('button',{name:new RegExp(t.add,'i'),exact:true}).first().click();
+  assert.deepEqual(await stages.allTextContents(),[t.advance,t.installment,t.balance]);
   assert.equal(await page.evaluate(()=>window.items[0].paymentSchedule.length),3);assert.equal(await page.evaluate(()=>window.items[0].paymentSchedule[2].id),originalIds[1]);await editors.nth(0).getByRole('button',{name:new RegExp(t.remove,'i'),exact:true}).nth(1).click();assert.deepEqual(await page.evaluate(()=>window.items[0].paymentSchedule.map(row=>row.id)),originalIds);assert.equal(await editors.nth(0).getByRole('button',{name:new RegExp(t.remove,'i'),exact:true}).first().isDisabled(),true);
   await page.keyboard.press('Escape');await schedule.waitFor({state:'hidden'});await page.getByRole('button',{name:'Validate',exact:true}).click();assert.deepEqual(await page.evaluate(()=>window.errors),[null,null]);
-  assert.equal(await page.evaluate(()=>window.serialized[0].paymentSchedule.length),2);assert.equal(await page.evaluate(()=>window.serialized[1].paymentSchedule.length),0);
+  assert.equal(await page.evaluate(()=>window.serialized[0].paymentSchedule.length),2);assert.deepEqual(await page.evaluate(()=>window.serialized[0].paymentSchedule.map(row=>row.label)),['PAYMENT:ADVANCE','PAYMENT:BALANCE']);assert.equal(await page.evaluate(()=>window.serialized[1].paymentSchedule.length),0);
   await page.getByRole('combobox',{name:new RegExp('^'+t.select,'i')}).click();await page.getByRole('option',{name:/#1.*Advance/}).click();
   await page.getByRole('option',{name:/#1.*Balance/}).click();
   await page.getByRole('option',{name:new RegExp('#2.*'+t.single)}).click();

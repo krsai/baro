@@ -14,7 +14,7 @@ import {ledgerExpenseRows,changeLedgerExpenseItem,ledgerRowNeedsReview} from '..
 import {documentInputKeyDown} from '../utils/documentKeyboard.mjs';
 import ExpenseLookupField from './ExpenseLookupField';
 import AddActionButton from './AddActionButton';
-import {expensePaymentText} from '../constants/expensePaymentSchedule';
+import {expensePaymentText,paymentStageLabel} from '../constants/expensePaymentSchedule';
 import {allocateScheduledPayment} from '../utils/expensePaymentSchedule.mjs';
 import {formatCurrency} from '../utils/currencyFormat';
 import {formatEditableDecimal} from '../utils/editableDecimal.mjs';
@@ -59,7 +59,7 @@ function InstallmentSelect({row,rows,code,languageCode,locked,mutate,editing}){
   })),
   ...document.paymentSchedule.map(schedule=>{
    const item=document.items.find(cost=>cost.id===schedule.expenseItemId);
-   return {id:schedule.id,item,schedule,remaining:schedule.remaining,label:'#'+item?.line+' / '+schedule.label+' / '+schedule.scheduledDate+' / '+t.remaining+' '+formatCurrency(schedule.remaining,{currencyCode:schedule.currency,languageCode})};
+   return {id:schedule.id,item,schedule,remaining:schedule.remaining,label:'#'+item?.line+' / '+paymentStageLabel(schedule.label,t)+' / '+schedule.scheduledDate+' / '+t.remaining+' '+formatCurrency(schedule.remaining,{currencyCode:schedule.currency,languageCode})};
   })
  ];
  const close=event=>{
