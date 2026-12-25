@@ -21,6 +21,9 @@ const roles=['ADMIN','OPERATOR','ACCOUNTANT','WORKER'];
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 const key=(orgId:number,operation='CREATE')=>operation==='CREATE'?`WORK_TIME_POLICY:${orgId}`:`APPROVAL_POLICY:WORK_TIME:${operation}:${orgId}`;
 const inputOperation=(input:any)=>input.operation||(input.cancelsRequestId?'DELETE':'CREATE');
+const leaveKinds=new Set(['ANNUAL','ANNUAL_AM','ANNUAL_PM','SICK','PAID','UNPAID']);
+export const startedLeave=(row:{kind:string;startDate:string}|null|undefined,today=leaveToday())=>
+ Boolean(row&&leaveKinds.has(row.kind)&&row.startDate<=today);
 const lateAnnual=(kind:string,startDate:string,today:string)=>['ANNUAL','ANNUAL_AM','ANNUAL_PM'].includes(kind)&&startDate<=today;
 const validDate=(v:any)=>typeof v==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const reason=(v:any)=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=1000;
@@ -138,6 +141,9 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
    original=await tx.workTimeRequest.findFirst({where:{id:input.sourceRequestId||input.cancelsRequestId,orgId,employeeId:employee.id,cancelsRequestId:null,status:{in:operation==='UPDATE'?['PENDING','APPROVED']:['PENDING','APPROVED','REJECTED','WITHDRAWN']}},include:{days:true}});
    if(!original||input.sourceRevision!==undefined&&input.sourceRevision!==original.revision||await tx.workTimeRequest.findFirst({where:{orgId,status:'PENDING',OR:[{cancelsRequestId:original.id},{policy:{path:['sourceRequestId'],equals:original.id}}]}}))fail('WORK_TIME_SOURCE_CHANGED',409);
    await readWorkTimeRequest(tx,orgId,actorId,original.id,true);
+   const today=leaveToday(now);
+   if(actor.orgRole!=='ADMIN'&&(startedLeave(original,today)||operation==='UPDATE'&&startedLeave(input,today)))
+    fail('WORK_TIME_LEAVE_ADMIN_ONLY',403);
   }
   const deleting=operation==='DELETE';
   const source:any=deleting?{...original,reason:input.reason||'',days:[],requestedMinutes:original.requestedMinutes}:{...input,reason:input.reason||'',...await sourceDays(tx,orgId,employee,input)};
@@ -177,13 +183,25 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
 export async function readWorkTimeRequest(db:any,orgId:number,actorId:number,id:string,management=false){
  const actor=await workTimeActor(db,orgId,actorId);const row=await db.workTimeRequest.findFirst({where:{id,orgId},include:workTimeInclude});
  if(!row||!(management&&['ADMIN','ACCOUNTANT'].includes(actor.orgRole))&&actor.orgRole!=='ADMIN'&&row.drafterId!==actorId&&row.employeeId!==actorId&&!row.steps.some((s:any)=>s.employeeId===actorId))fail('WORK_TIME_NOT_FOUND',404);
+ const today=leaveToday();
+ const adminOnly=startedLeave(row,today);
+ const canChange=!adminOnly||actor.orgRole==='ADMIN';
  const actionPolicies=await Promise.all(['UPDATE','DELETE'].map(operation=>workTimePolicy(db,orgId,operation)));
  const allowed=await Promise.all(actionPolicies.map(config=>config.revision>0&&(row.employeeId===actorId?canDraftApprovalPolicy(db,orgId,actor,config):roles.includes(actor.orgRole))));
  const pendingChange=await db.workTimeRequest.findFirst({where:{orgId,status:'PENDING',OR:[{cancelsRequestId:row.id},{policy:{path:['sourceRequestId'],equals:row.id}}]},select:{id:true}});
  const next=row.steps.find((s:any)=>!row.decisions.some((d:any)=>d.position===s.position));
  const locked=await db.payrollSnapshot.findMany({where:{orgId,isProvisional:false,month:{gte:row.startDate.slice(0,7),lte:row.endDate.slice(0,7)}},select:{data:true}});
  const files=row.kind==='SICK'?await db.evidenceAttachmentLink.findMany({where:{orgId,workTimeRequestId:row.cancelsRequestId||row.id},include:{attachment:true}}):[];
- return {...row,files:files.map((l:any)=>({path:attachmentPath(l.attachment.id,l.attachment.originalFileName),reference:''})),drafter:{...row.drafter,orgRole:row.policy.drafterRole},days:row.days.map((d:any)=>({...d,portion:Number(d.portion)})),canDecide:await approvalParticipant(db,orgId,actorId)&&row.status==='PENDING'&&next?.employeeId===actorId&&next.role===actor.orgRole,canWithdraw:row.status==='PENDING'&&row.drafterId===actorId,canEdit:allowed[0]&&!pendingChange&&!row.cancelsRequestId&&['PENDING','APPROVED'].includes(row.status),canCancel:allowed[1]&&!pendingChange&&!row.cancelsRequestId&&['PENDING','APPROVED','REJECTED','WITHDRAWN'].includes(row.status),payrollLocked:locked.some((snapshot:any)=>Array.isArray(snapshot.data)&&snapshot.data.some((person:any)=>Number(person.workerId)===row.employeeId))};
+ // A proposal may cross midnight while waiting for a decision.
+ const sourceId=row.policy.sourceRequestId||row.cancelsRequestId;
+ let approvalBlocked=false;
+ if(sourceId&&row.status==='PENDING'&&next?.position===row.steps.length&&actor.orgRole!=='ADMIN'){
+  const source=await db.workTimeRequest.findFirst({where:{id:sourceId,orgId,employeeId:row.employeeId},select:{kind:true,startDate:true}});
+  if(adminOnly||startedLeave(source,today)){
+   approvalBlocked=row.policy.drafterRole!=='ADMIN'||!await db.employee.findFirst({where:{id:row.drafterId,orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true}});
+  }
+ }
+ return {...row,adminOnly,approvalBlocked,files:files.map((l:any)=>({path:attachmentPath(l.attachment.id,l.attachment.originalFileName),reference:''})),drafter:{...row.drafter,orgRole:row.policy.drafterRole},days:row.days.map((d:any)=>({...d,portion:Number(d.portion)})),canDecide:await approvalParticipant(db,orgId,actorId)&&row.status==='PENDING'&&next?.employeeId===actorId&&next.role===actor.orgRole,canWithdraw:(canChange||!!sourceId)&&row.status==='PENDING'&&row.drafterId===actorId,canEdit:canChange&&allowed[0]&&!pendingChange&&!row.cancelsRequestId&&['PENDING','APPROVED'].includes(row.status),canCancel:canChange&&allowed[1]&&!pendingChange&&!row.cancelsRequestId&&['PENDING','APPROVED','REJECTED','WITHDRAWN'].includes(row.status),payrollLocked:locked.some((snapshot:any)=>Array.isArray(snapshot.data)&&snapshot.data.some((person:any)=>Number(person.workerId)===row.employeeId))};
 }
 export async function decideWorkTimeRequest(db:any,orgId:number,actorId:number,id:string,input:any){
  if(!['APPROVED','REJECTED','WITHDRAWN'].includes(input?.decision)||input.decision==='REJECTED'&&!reason(input.reason))fail('WORK_TIME_INVALID_INPUT');
@@ -194,8 +212,9 @@ export async function decideWorkTimeRequest(db:any,orgId:number,actorId:number,i
   if(prior&&prior.decision===input.decision&&prior.reason===(input.reason?.trim()||null)&&!(prior.position===row.steps.length&&row.requestedMinutes!=null&&!row.cancelsRequestId&&input.decision==='APPROVED'&&Number(input.approvedMinutes)!==row.approvedMinutes))return row;
   if(row.status!=='PENDING'){if(row.status==='WITHDRAWN'&&input.decision==='WITHDRAWN'&&row.drafterId===actorId&&input.revision===row.revision-1)return row;fail('WORK_TIME_SOURCE_CHANGED',409);}
   if(input.revision!==row.revision)fail('WORK_TIME_SOURCE_CHANGED',409);
-  if(input.decision==='WITHDRAWN'){if(!row.canWithdraw)fail('WORK_TIME_ACCESS_DENIED',403);await tx.workTimeRequest.update({where:{id},data:{status:'WITHDRAWN',revision:{increment:1},decidedAt:new Date()}});return readWorkTimeRequest(tx,orgId,actorId,id);}
+  if(input.decision==='WITHDRAWN'){if(!row.canWithdraw&&row.adminOnly&&row.drafterId===actorId)fail('WORK_TIME_LEAVE_ADMIN_ONLY',403);if(!row.canWithdraw)fail('WORK_TIME_ACCESS_DENIED',403);await tx.workTimeRequest.update({where:{id},data:{status:'WITHDRAWN',revision:{increment:1},decidedAt:new Date()}});return readWorkTimeRequest(tx,orgId,actorId,id);}
   if(!row.canDecide||actorId===row.drafterId||actorId===row.employeeId)fail('WORK_TIME_ACCESS_DENIED',403);
+  if(input.decision==='APPROVED'&&row.approvalBlocked)fail('WORK_TIME_LEAVE_ADMIN_ONLY',403);
   const position=row.decisions.length+1,final=position===row.steps.length;
   let original:any=null;
   if(final&&input.decision==='APPROVED'&&row.policy.sourceRequestId){

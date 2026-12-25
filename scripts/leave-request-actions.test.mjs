@@ -140,3 +140,47 @@ test('legacy proxy settings normalize at execution while the original settings a
   assert.deepEqual((await db.systemSetting.findUnique({where:{key:'WORK_TIME_POLICY:'+company.id}})).value,legacy);
  }finally{await f.close();}
 });
+
+test('Vietnam start day locks annual, half-day, sick and legacy leave but not work or business trips',()=>{
+ const {startedLeave,leaveToday}=require('../backend/dist/services/workTimeRequests');
+ const before=leaveToday(new Date('2026-12-24T16:59:59Z')),today=leaveToday(new Date('2026-12-24T17:00:00Z'));
+ for(const kind of ['ANNUAL','ANNUAL_AM','ANNUAL_PM','SICK','PAID','UNPAID']){
+  const row={kind,startDate:'2026-12-25'};
+  assert.equal(startedLeave(row,before),false);
+  assert.equal(startedLeave(row,today),true);
+  assert.equal(startedLeave(row,'2026-12-26'),true);
+ }
+ for(const kind of ['BUSINESS_TRIP','OVERTIME','SPECIAL'])assert.equal(startedLeave({kind,startDate:today},today),false);
+});
+
+test('started leave requires the current company admin even with empty lines, proxy or a replacement date',async()=>{
+ const f=await fixture();try{
+  const {db,org,p,worker,request,settings}=f;
+  const original=await submit(db,org,worker.id,request({kind:'ANNUAL_AM',startDate:'2025-10-06',endDate:'2025-10-06'}));
+  assert.equal(original.canEdit,false);assert.equal(original.canCancel,false);assert.equal(original.canWithdraw,false);
+  await assert.rejects(decide(db,org,worker.id,original.id,{revision:0,decision:'WITHDRAWN'}),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  await assert.rejects(db.$transaction(async tx=>{
+   await tx.$queryRawUnsafe("SELECT set_config('baro.work_time_actor',$1,true)",String(worker.id));
+   await tx.workTimeRequest.update({where:{id:original.id},data:{status:'WITHDRAWN',revision:{increment:1},decidedAt:new Date()}});
+  }),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  const future=await submit(db,org,worker.id,request());
+  assert.equal(future.canEdit,true);assert.equal(future.canCancel,true);
+  const edit=request({operation:'UPDATE',sourceRequestId:original.id,sourceRevision:original.revision,startDate:'2030-10-08',endDate:'2030-10-08'});
+  await assert.rejects(submit(db,org,worker.id,edit),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  await assert.rejects(submit(db,org,worker.id,{...edit,sourceRequestId:future.id,startDate:'2025-10-07',endDate:'2025-10-07'}),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  const admin=await readWorkTimeRequest(db,org,p.admin.id,original.id,true);
+  assert.equal(admin.canEdit,true);assert.equal(admin.canCancel,true);
+  await saveApprovalActionBatch(db,org,p.admin.id,['UPDATE','DELETE'].map(operation=>({menu:'WORK_TIME',operation,settings:{...settings,revision:1,approverIds:[]}})));
+  const remove=request({operation:'DELETE',sourceRequestId:original.id,sourceRevision:original.revision,policyRevision:2});
+  await assert.rejects(submit(db,org,worker.id,remove),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  await assert.rejects(submit(db,org,p.senior.id,remove),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  await assert.rejects(submit(db,org,worker.id,request({operation:undefined,cancelsRequestId:original.id,policyRevision:2})),/WORK_TIME_LEAVE_ADMIN_ONLY/);
+  const changed=await submit(db,org,p.admin.id,{...edit,policyRevision:2,startDate:'2025-10-07',endDate:'2025-10-07'});
+  assert.equal(changed.status,'APPROVED');
+  const removal={...remove,sourceRequestId:changed.id,sourceRevision:changed.revision};
+  const receipt=await submit(db,org,p.admin.id,removal);
+  assert.equal(receipt.status,'APPROVED');
+  assert.equal((await submit(db,org,p.admin.id,removal)).id,receipt.id);
+  assert.equal((await readWorkTimeRequest(db,org,worker.id,changed.id)).status,'CANCELLED');
+ }finally{await f.close();}
+});
