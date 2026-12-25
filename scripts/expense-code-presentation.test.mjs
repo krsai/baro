@@ -16,7 +16,7 @@ test('material list descriptions show the code name once without repeating item 
  for(const language of ['ko','en','vi']){
   assert.equal(expenseLineListDescription(line,language),transactionCode[{ko:'nameKo',en:'nameEn',vi:'nameVi'}[language]]);
  }
- assert.equal(expenseLineDescription(line,'ko'),'심지 · 심지 · WHITE','detailed descriptions remain available');
+ assert.equal(expenseLineDescription(line,'ko'),'심지 · WHITE','detailed descriptions remain available');
  assert.equal(expenseLineListDescription({...line,transactionCode:{id:12,nameKo:'박스 포장용 테이프'},materialItemSnapshot:{nameKo:'박스 포장용 테이프'}},'ko'),'박스 포장용 테이프');
  assert.equal(expenseLineListDescription({description:'Saved legacy description'}),'Saved legacy description');
  assert.equal(expenseLineListDescription({materialItemSnapshot:{nameEn:'Carton'}} ,'en'),'Carton');

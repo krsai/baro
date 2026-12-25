@@ -126,7 +126,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
     <TableRow data-testid="expense-line">
       <TableCell sx={{ color: 'text.secondary' }}><Stack direction="row" alignItems="center"><IconButton {...dragHandleProps} size="small" disabled={disabled} aria-label={labels.reorder + ' ' + (index + 1)} sx={{ cursor: disabled ? 'default' : 'grab', touchAction: 'none' }}><DragIndicator fontSize="small" /></IconButton>{index + 1}</Stack></TableCell>
       <TableCell><AccountingCodeField resetKey={codeSelectionRevision} hideLabel codes={codes.filter(row=>row.isActive!==false&&row.base?.isActive!==false)} value={line.transactionCodeId} valueObject={code} disabled={disabled||selectingMaterial||lockCode} requireMaterialSelection={materialEnabled&&!line.materialItemSnapshot?.variantId} languageCode={languageCode} onSelect={chooseCode}/></TableCell>
-      <TableCell><ReadOnlyField hideLabel multiline label={labels.description} value={expenseLineDescription(line,languageCode,codes)}/></TableCell>
+      <TableCell><ReadOnlyField hideLabel sx={{'& input':{textOverflow:'ellipsis'}}} label={labels.description} value={expenseLineDescription(line,languageCode,codes)}/></TableCell>
       {payeeField&&<TableCell>{payeeField}</TableCell>}
       <TableCell><TextField {...field} select disabled={financialDisabled} label={labels.currency} value={currency} onChange={change('currency')}>{['VND','USD','KRW'].map(value=><MenuItem key={value} value={value}>{value}</MenuItem>)}</TextField></TableCell>
       <TableCell align="right"><NumericTextField {...field} required label={labels.quantity} disabled={disabled || line.productionLocked} value={line.quantity} onChange={change('quantity')} inputProps={{ inputMode: 'decimal' }} /></TableCell>
