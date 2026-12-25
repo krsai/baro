@@ -29,7 +29,7 @@ import DeleteActionButton from './DeleteActionButton';
 import DecimalAmountField from './DecimalAmountField';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
 import React,{useEffect,useState} from 'react';
-import {Button,DialogTitle,DialogContent,DialogActions,Box,Tooltip,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Checkbox,Button,DialogTitle,DialogContent,DialogActions,Box,Tooltip,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 
 import CustomDatePicker from './CustomDatePicker';
 import LedgerDocumentPicker from './LedgerDocumentPicker';
@@ -38,6 +38,61 @@ import {ledgerEvidenceText} from '../constants/ledgerEvidence';
 import {ledgerEntryText} from '../constants/ledgerEntry';
 import {ledgerWorkspaceText} from '../constants/ledgerWorkspace';
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+function installmentId(row){
+ const items=row.expenseItems||[];
+ if(row.paymentScheduleId)return row.paymentScheduleId;
+ if(items.length===1&&!row.document.paymentSchedule.some(s=>s.expenseItemId===items[0].itemId))return 'single:'+items[0].itemId;
+ return '';
+}
+
+function InstallmentSelect({row,rows,code,languageCode,locked,mutate,editing}){
+ const [pending,setPending]=useState(null);
+ const t=expensePaymentText[languageCode]||expensePaymentText.en;
+ const {document}=row;
+ const current=installmentId(row);
+ const selected=pending??(current?[current]:[]);
+ const taken=new Set(rows.filter(other=>other!==row&&other.evidenceType==='EXPENSE'&&other.document?.id===document.id&&other.document.paymentSchedule?.length).map(installmentId));
+ const money=value=>formatCurrency(value,{currencyCode:code,languageCode});
+ const options=[
+  ...document.items.filter(item=>!document.paymentSchedule.some(s=>s.expenseItemId===item.id)).map(item=>({
+   id:'single:'+item.id,item,remaining:item.remaining,label:'#'+item.line+' / '+t.single+' / '+money(item.remaining)
+  })),
+  ...document.paymentSchedule.map(schedule=>{
+   const item=document.items.find(cost=>cost.id===schedule.expenseItemId);
+   return {id:schedule.id,item,schedule,remaining:schedule.remaining,label:'#'+item?.line+' / '+schedule.label+' / '+schedule.scheduledDate+' / '+t.remaining+' '+formatCurrency(schedule.remaining,{currencyCode:schedule.currency,languageCode})};
+  })
+ ];
+ const close=event=>{
+  setPending(null);
+  if(!pending||locked||event?.key==='Escape'||(selected.length===1&&selected[0]===current))return;
+  // Keep the original key (and its fees) on the retained installment.
+  const ids=selected.includes(current)?[current,...selected.filter(id=>id!==current)]:selected;
+  const payments=(ids.length?ids:['']).map((id,index)=>{
+   if(id===current)return row;
+   const option=options.find(o=>o.id===id);
+   const item=option?.item;
+   const allocation=option&&!option.schedule
+    ?{paymentScheduleId:'',amount:item.remaining,expenseItems:[{itemId:item.id,amount:item.remaining,label:item.description,accountingCode:item.accountingCode}]}
+    :allocateScheduledPayment(document,option?.schedule);
+   return {...row,...allocation,clientKey:index?crypto.randomUUID():row.clientKey,
+    accountingCodeId:item?.accountingCode?.id??row.accountingCodeId,
+    subtotal:undefined,vatRate:undefined,vatAmount:undefined,
+    materialItemId:item?.materialItemId??null,materialItemSnapshot:item?.materialItemSnapshot??null};
+  });
+  mutate(previous=>previous.flatMap(source=>source.clientKey===row.clientKey?payments:[source]));
+ };
+ return <TextField select size="small" label={t.select} value={selected} disabled={locked}
+  sx={{width:360,maxWidth:'100%'}} SelectProps={{multiple:true,onClose:close,
+   renderValue:ids=>ids.map(id=>options.find(option=>option.id===id)?.label).join(', ')}}
+  onChange={event=>setPending(event.target.value)}>
+  {options.map(({id,item,label,remaining,schedule})=>{
+   const checked=selected.includes(id);
+   const disabled=!checked&&(!item||Number(remaining)<=0||taken.has(id)||(schedule&&schedule.currency!==code)||selected.length>=(editing?1:51-rows.length));
+   return <MenuItem key={id} value={id} disabled={disabled}><Checkbox checked={checked} size="small" tabIndex={-1} disableRipple/>{label}</MenuItem>;
+  })}
+ </TextField>;
+}
+
 export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvidence=false,defaultVatRate,errorRow,errorMessage,rows,accounts,codes,parties=[],languageCode,orgId,locked,headerFields=false,documentRemark=false,onAddRow,edit,resetEvidence,selectDocument,addChild,mutate,onAddFee,onExpenseCodeChange,onAccountingCodeSelect,expenseCodeRevision=0}){
  const t=bankLedgerMessages[languageCode]||bankLedgerMessages.en,e=ledgerEvidenceText[languageCode]||ledgerEvidenceText.en,w=ledgerWorkspaceText[languageCode]||ledgerWorkspaceText.en,l=ledgerEntryText[languageCode]||ledgerEntryText.en;
  const [evidenceKey,setEvidenceKey]=useState(null);
@@ -85,7 +140,7 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  {isFx&&ledgerTransferRate(row,code,transferCurrency)&&<TableRow><TableCell/><TableCell colSpan={columnCount-1}><Typography variant="caption">{flowText.rate}: {ledgerTransferRate(row,code,transferCurrency)}</Typography></TableCell></TableRow>}
  {isBank&&row.direction==='OUT'&&(row.counterparty?.status||parties.find(p=>p.kind===row.counterparty?.kind&&p.id===row.counterparty?.id)?.status)==='TERMINATED'&&<TableRow><TableCell colSpan={columnCount}><Typography color="warning.main" variant="body2">{(accountingAlertText[languageCode]||accountingAlertText.en).RETIRED_EMPLOYEE}</Typography></TableCell></TableRow>}
  {(errorRow===key||fees.some(fee=>fee.clientKey===errorRow))&&errorMessage&&<TableRow data-ledger-row-error={index}><TableCell colSpan={columnCount} sx={{bgcolor:'error.light',color:'error.contrastText',py:1}}><Typography variant="body2" fontWeight={600}>{errorMessage}</Typography></TableCell></TableRow>}
- {isBank&&row.evidenceType==='EXPENSE'&&row.document?.paymentSchedule?.length>0&&<TableRow><TableCell/><TableCell colSpan={columnCount-1}><TextField select size="small" label={(expensePaymentText[languageCode]||expensePaymentText.en).select} value={row.paymentScheduleId||(row.expenseItems.length===1&&!row.document.paymentSchedule.some(item=>item.expenseItemId===row.expenseItems[0].itemId)?'single:'+row.expenseItems[0].itemId:'')} disabled={locked} sx={{minWidth:280,maxWidth:'100%'}} onChange={event=>{const item=event.target.value.startsWith('single:')?row.document.items.find(item=>item.id===event.target.value.slice(7)):null;edit(key,item?{paymentScheduleId:'',amount:item.remaining,expenseItems:[{itemId:item.id,amount:item.remaining,label:item.description}]}:allocateScheduledPayment(row.document,row.document.paymentSchedule.find(item=>item.id===event.target.value)));}}><MenuItem value="" disabled>{(expensePaymentText[languageCode]||expensePaymentText.en).choose}</MenuItem>{row.document.items.filter(item=>!row.document.paymentSchedule.some(schedule=>schedule.expenseItemId===item.id)).map(item=><MenuItem key={item.id} value={'single:'+item.id}>#{item.line} / {(expensePaymentText[languageCode]||expensePaymentText.en).single} / {formatCurrency(item.remaining,{currencyCode:code,languageCode})}</MenuItem>)}{row.document.paymentSchedule.map(item=><MenuItem key={item.id} value={item.id} disabled={Number(item.remaining)<=0}>#{row.document.items.find(cost=>cost.id===item.expenseItemId)?.line} / {item.label} / {item.scheduledDate} / {(expensePaymentText[languageCode]||expensePaymentText.en).remaining} {formatCurrency(item.remaining,{currencyCode:item.currency,languageCode})}</MenuItem>)}</TextField></TableCell></TableRow>}
+ {isBank&&row.evidenceType==='EXPENSE'&&row.document?.paymentSchedule?.length>0&&<TableRow><TableCell/><TableCell colSpan={columnCount-1}><InstallmentSelect row={row} rows={rows} code={code} languageCode={languageCode} locked={locked} editing={Boolean(editingEntryId)} mutate={mutate}/></TableCell></TableRow>}
  {isBank&&!item&&row.evidenceType==='INVOICE'&&<TableRow data-ledger-details={index}><TableCell sx={{verticalAlign:'top',pt:2,color:'text.secondary',textAlign:'right'}}><span aria-hidden="true">└</span></TableCell><TableCell colSpan={columnCount-1} sx={{p:1.5}}><Stack direction="row" spacing={2} useFlexGap flexWrap="wrap" alignItems="center">
  {row.evidenceType==='EXPENSE'&&row.expenseItems.map((item,i)=><Stack key={item.itemId} direction="row" spacing={1} alignItems="center"><Typography variant="body2">{item.label}</Typography><DecimalAmountField currencyCode={code} size="small" label={e.allocated} value={item.amount} disabled={locked} inputProps={{style:{textAlign:'right'}}} sx={{width:160}} onValueChange={amount=>edit(key,{expenseItems:row.expenseItems.map((a,j)=>i===j?{...a,amount}:a)})}/></Stack>)}
  {row.evidenceType==='INVOICE'&&<AddActionButton aria-label={l.addLoss} disabled={locked||!row.document||rows.length>=50} onClick={()=>addChild(row,'WRITEOFF')}/>}
