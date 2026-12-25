@@ -112,25 +112,7 @@ const FORMULA_PARAMETER_GROUPS = [
   { label: '생산 실적', keys: ['PRODUCTION_ST_EXCESS_PERCENT'], incentiveOnly: true },
 ];
 const FORMULA_OPERATORS = ['+', '−', '×', '÷', '(', ')'];
-const DEFAULT_FORMULA = ['GRADE_RATE', '×', 'PAYABLE_WORKDAYS', '÷', 'SCHEDULED_WORKDAYS'];
-// 새 항목의 최초 급여 타입만 카테고리 기준으로 정하고, 이후에는 항목 목록의 체크박스로 직접 편집한다.
-const defaultPayTypesForCategory = (category) => (category === 'INCENTIVE' ? ['OUTPUT'] : PAY_TYPE_ORDER);
 const DEFAULT_DRAFT = { name: '', nameKo: '', nameEn: '', nameVi: '', category: 'ALLOWANCE', formula: ['GRADE_RATE'], payCycle: 'MONTHLY', paymentMonths: PAYMENT_MONTHS_BY_CYCLE.MONTHLY, capValue: '' };
-const item = (id, name, category, payCycle = 'MONTHLY', extra = {}) =>
-  ({ id, name: salaryText(name, 'en'), nameKo: name, nameEn: salaryText(name, 'en'), nameVi: salaryText(name, 'vi'), category, payTypes: defaultPayTypesForCategory(category), formula: ['GRADE_RATE'], payCycle, paymentMonths: PAYMENT_MONTHS_BY_CYCLE[payCycle], capValue: '', ...extra });
-const DEFAULT_ITEMS = [
-  item('baseSalary', '기본급', 'BASE', 'MONTHLY', { required: true, formula: DEFAULT_FORMULA }),
-  item('lunch', '점심수당', 'ALLOWANCE', 'MONTHLY', { formula: ['GRADE_RATE', '×', 'ACTUAL_WORKDAYS'] }),
-  item('phone', '통신비', 'ALLOWANCE'),
-  item('transport', '교통비', 'ALLOWANCE'),
-  item('position', '직책수당', 'ALLOWANCE'),
-  item('housing', '주거수당', 'ALLOWANCE'),
-  item('language', '어학수당', 'ALLOWANCE'),
-  item('holiday', '휴일근무수당', 'ALLOWANCE', 'MONTHLY', { formula: ['GRADE_RATE', '×', 'HOLIDAY_WORKDAYS'] }),
-  item('attendance', '만근수당', 'ALLOWANCE', 'MONTHLY', { formula: ['GRADE_RATE', '×', 'FULL_ATTENDANCE_FACTOR'] }),
-  item('seniority', '근속수당', 'ALLOWANCE', 'SEMIANNUAL', { formula: ['GRADE_RATE', '×', 'TENURE_YEARS'], capValue: '5' }),
-  item('incentiveTotal', '생산수당', 'INCENTIVE', 'MONTHLY', { formula: ['PRODUCTION_ALLOWANCE'], required: true }),
-];
 
 const money = (value) => {
   const digits = String(value ?? '').replace(/[^0-9]/g, '');
@@ -243,7 +225,12 @@ const FormulaCursorSlot = ({ position, active, onSelect, label }) => (
   />
 );
 
-const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
+function SalarySystem(props) {
+  const {activeOrgId,activeProfile} = useAuth();
+  return <SalarySettings key={`${activeOrgId}:${activeProfile?.orgType}`} {...props} />;
+}
+
+const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   const { activeOrgId, activeProfile } = useAuth();
   const isService=activeProfile?.orgType==='SERVICE', availablePayTypes=isService?['GENERAL']:PAY_TYPE_ORDER;
   const pathname=useLocation().pathname,embedded=headerActionsTarget!==undefined;
@@ -256,7 +243,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   const [factoryId, setFactoryId] = useState(null);
   const [rates, setRates] = useState({});
   const [currencyCode, setCurrencyCode] = useState('VND');
-  const [items, setItems] = useState(()=>isService?DEFAULT_ITEMS.filter(row=>row.category!=='INCENTIVE').map(row=>({...row,payTypes:['GENERAL']})):DEFAULT_ITEMS);
+  const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState('baseSalary');
   const [saving, setSaving] = useState(false);
   useEffect(()=>{onBusyChange?.(saving);return()=>onBusyChange?.(false);},[saving,onBusyChange]);
@@ -298,8 +285,9 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
         requestJSON(`/salary-system${buildQueryString({ orgId: activeOrgId, factoryId })}`, { forceRefresh: true }),
       ]);
       if (sequence !== loadSequence.current || scope !== loadScope.current) return null;
+      if (!Array.isArray(salarySystem?.items)) throw new Error(t('급여 기준을 불러오지 못했습니다.'));
       setGrades((Array.isArray(sets) ? sets : []).flatMap((set) => set.grades || []).filter((grade) => grade.isActive));
-      const loadedItems = (Array.isArray(salarySystem?.items) && salarySystem.items.length ? salarySystem.items : DEFAULT_ITEMS).filter(row=>!isService||row.category!=='INCENTIVE').map(row=>isService?{...row,payTypes:['GENERAL']}:row).map((row) => row.id === 'incentiveTotal'
+      const loadedItems = salarySystem.items.filter(row=>!isService||row.category!=='INCENTIVE').map(row=>isService?{...row,payTypes:['GENERAL']}:row).map((row) => row.id === 'incentiveTotal'
         ? { ...row, ...normalizeLocalizedName(row), payTypes: ['OUTPUT'], formula: ['PRODUCTION_ALLOWANCE'], payCycle: 'MONTHLY', paymentMonths: PAYMENT_MONTHS_BY_CYCLE.MONTHLY, capValue: '', required: true }
         : { ...row, ...normalizeLocalizedName(row), paymentMonths: Array.isArray(row.paymentMonths) ? row.paymentMonths : PAYMENT_MONTHS_BY_CYCLE[row.payCycle], capValue: optionalMoney(row.capValue) });
       const next = {};
@@ -315,10 +303,11 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
       setSavedSnapshot(salaryStateSignature({ currencyCode: loadedCurrencyCode, items: loadedItems, rates: next }));
       return salarySystem;
     } catch (error) {
+      if (sequence !== loadSequence.current || scope !== loadScope.current) return null;
       setMessage({ severity: 'error', text: error?.message || t('급여 기준을 불러오지 못했습니다.') });
       return null;
     }
-  }, [activeOrgId, factoryId, t, edit.accept]);
+  }, [activeOrgId, factoryId, isService, t, edit.accept]);
   useEffect(() => { load(); }, [load]);
 
   const isDirty = useMemo(
@@ -478,15 +467,15 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
       <Tabs value={factoryId} onChange={(_event, value) => { setSavedSnapshot(null); setSelectedId('baseSalary'); setFactoryId(value); }} sx={{ flex: 1, minWidth: 0 }}>
         {factories.map((factory) => <Tab key={factory.id} value={factory.id} label={languageCode === 'ko' ? (factory.nameKo || factory.name) : languageCode === 'vi' ? (factory.nameVi || factory.name) : factory.name} />)}
       </Tabs>
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ pb: 0.75, flexShrink: 0, justifyContent: 'flex-end' }}>
+      {savedSnapshot !== null && <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ pb: 0.75, flexShrink: 0, justifyContent: 'flex-end' }}>
         <FormControl size="small" sx={{minWidth:100}}><InputLabel>{t('통화')}</InputLabel><Select label={t('통화')} value={currencyCode} onChange={event=>setCurrencyCode(event.target.value)} disabled={saving||edit.stale}>{CURRENCY_CODES.map(code=><MenuItem key={code} value={code}>{code}</MenuItem>)}</Select></FormControl>
-        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || edit.stale || savedSnapshot === null} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, allowanceGroup: 'REGULAR', payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
+        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || edit.stale} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, allowanceGroup: 'REGULAR', payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
         {!embedded&&saveAction}
-      </Stack>
+      </Stack>}
     </Stack>}
     {message && <ActionNotice eventKey={message} severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 2 }}>{message.text}</ActionNotice>}
 
-    <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || edit.stale || savedSnapshot === null} />
+    {savedSnapshot !== null && <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || edit.stale} />}
     <Dialog open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{adding ? t('급여 항목 추가') : <>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</>}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
       <LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field, value) => setFormulaSettingsDraft(prev => ({ ...prev, [field]: value }))} />
       {(adding || formulaSettingsDraft.category === 'ALLOWANCE') && <FormControl fullWidth size="small">
@@ -564,7 +553,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
           </Paper>
         </Stack>
       </Box>
-    </Stack>}</DialogContent><DialogActions>{!adding&&!selected.required&&!isFixedIncentive&&<DeleteActionButton color="error" onClick={()=>{removeItem();setFormulaDialogOpen(false);}} sx={{mr:'auto'}} />}<Button variant="contained" onClick={saveFormula} disabled={!hasLocalizedName(formulaSettingsDraft)||(!isFixedIncentive&&(!completeFormula(formulaDraft) || !hasValidPaymentMonths(formulaSettingsDraft)))}>{adding ? t('추가') : languageCode === 'ko' ? '확인' : languageCode === 'vi' ? 'Xác nhận' : 'Confirm'}</Button></DialogActions></Dialog>
+    </Stack>}</DialogContent><DialogActions>{!adding&&selected&&!selected.required&&!isFixedIncentive&&<DeleteActionButton color="error" onClick={()=>{removeItem();setFormulaDialogOpen(false);}} sx={{mr:'auto'}} />}<Button variant="contained" onClick={saveFormula} disabled={!hasLocalizedName(formulaSettingsDraft)||(!isFixedIncentive&&(!completeFormula(formulaDraft) || !hasValidPaymentMonths(formulaSettingsDraft)))}>{adding ? t('추가') : languageCode === 'ko' ? '확인' : languageCode === 'vi' ? 'Xác nhận' : 'Confirm'}</Button></DialogActions></Dialog>
 
 
 

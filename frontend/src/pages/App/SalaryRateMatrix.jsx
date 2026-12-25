@@ -37,7 +37,7 @@ export default function SalaryRateMatrix({ items, grades, rates, languageCode, c
             </TableRow>
             <TableRow>{payTypes.flatMap(type => grades.length ? grades.map((grade, index) => <TableCell key={`${type}:${grade.id}`} align="center" sx={{ ...gradeBorder(index), whiteSpace: 'nowrap' }}>{name(grade)}<Typography variant="caption" display="block" color="text.secondary">{grade.code}</Typography></TableCell>) : <TableCell key={type}>—</TableCell>)}</TableRow>
           </TableHead>
-          {Object.entries(displayCategories).map(([category, label]) => <Droppable key={category} droppableId={`salary-items:${category}`}>
+          {Object.entries(displayCategories).filter(([category]) => items.some(row => salaryDisplayGroup(row) === category)).map(([category, label]) => <Droppable key={category} droppableId={`salary-items:${category}`}>
             {provided => <TableBody ref={provided.innerRef} {...provided.droppableProps} data-salary-group={category}>
               <TableRow><TableCell colSpan={1 + payTypes.length * Math.max(grades.length, 1)} sx={{ bgcolor: ui.color.header, color: ui.color.muted, fontWeight: 600 }}>{t(label)}</TableCell></TableRow>
               {items.filter(row => salaryDisplayGroup(row) === category).map((row, index) => <Draggable key={row.id} draggableId={String(row.id)} index={index} disableInteractiveElementBlocking>

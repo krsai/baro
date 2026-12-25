@@ -28,8 +28,22 @@ try{
   const endpoints={'approval-reviews':{rows:[],total:0,page:0,pageSize:10},'expense-approval-overview':{rows:[],total:0,page:0,pageSize:10},'bank-ledger/changes':{rows:[],total:0,page:0,pageSize:10},factories:[workplace],employees:[{id:1,orgId:2,factoryId:20,name:'정동원',payType:'GENERAL',payrollExcluded:true,status:'ACTIVE',joinedAt:'2026-11-01'}],'attendance-entries':[],'organization-holidays':[],'expense-payees':[],'transaction-codes':[],'expense-units':[],'app-settings':{defaultVatRate:'10'},'expense-approval-settings':{drafter:{id:1,name:'정동원',orgRole:'ADMIN'},candidates:[]},'auth/workspace-templates':[{id:1,name:'BARO GARMENT'}]};
   const grades=[{id:1,name:'Staff',grades:[{id:10,code:'STAFF',name:'Staff',nameEn:'Staff',nameKo:'직원',nameVi:'Nhân viên',isActive:true,isDefault:true}]}];
   Object.assign(endpoints,{'org-memberships':[],attributes:{roles:[{id:4,code:'WORKER_GENERAL',name:'직원',defaultPayType:'GENERAL'}],colors:[],categories:[],processes:[]},'employee-grades':grades,'salary-system':{factoryId:20,editRevision:'r1',currencyCode:'VND',items:[{id:'baseSalary',code:'baseSalary',name:'Base Salary',nameEn:'Base Salary',nameKo:'기본급',nameVi:'Lương cơ bản',category:'BASE',payTypes:['GENERAL'],formula:['GRADE_RATE'],payCycle:'MONTHLY',paymentMonths:[1,2,3,4,5,6,7,8,9,10,11,12],required:true,sortOrder:0}],rates:[],versions:[]}});
+  const salaryResponse=Promise.withResolvers(),emptySalary=Promise.withResolvers();
+  if(screen==='salary'){
+   const saved=endpoints['salary-system'];
+   delete endpoints['salary-system'];
+   await page.route('**/salary-system?*',async route=>{
+    requests.push('salary-system');
+    if(new URL(route.request().url()).searchParams.get('factoryId')==='21'){
+     await emptySalary.promise;
+     return route.fulfill({headers,json:{...saved,factoryId:21,items:[],rates:[]}});
+    }
+    await salaryResponse.promise;
+    return route.fulfill({headers,json:saved});
+   });
+  }
   for(const [endpoint,json] of Object.entries(endpoints))await page.route(`**/${endpoint}{,?*}`,r=>{requests.push(endpoint);return r.fulfill({headers,json});});
-  await page.route('**/factories?*',r=>{requests.push('factories');if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='POST')writes.push(r.request().postDataJSON());return r.fulfill({headers,json:r.request().method()==='POST'?workplace:[workplace]});});
+  await page.route('**/factories?*',r=>{requests.push('factories');if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='POST')writes.push(r.request().postDataJSON());return r.fulfill({headers,json:r.request().method()==='POST'?workplace:screen==='salary'?[workplace,{...workplace,id:21,name:'Branch'}]:[workplace]});});
   await page.route('**/auth/workspaces',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});writes.push(r.request().postDataJSON());return r.fulfill({headers,json:{id:2}});});
   page.on('request',r=>{if(/\/(orders|assignment-plans|work-logs|production-summary)(\?|$)/.test(r.url()))requests.push('PRODUCTION:'+new URL(r.url()).searchParams.get('orgId'));});
   let releasePolicy;
@@ -73,9 +87,19 @@ try{
    assert.ok(!(await drawer.innerText()).includes('봉제'));assert.ok(!(await drawer.innerText()).includes('OUTPUT'));
   }
   if(screen==='salary'){
+   await page.getByRole('tab',{name:workplace.name,exact:true}).waitFor();
+   assert.equal(await page.locator('[data-salary-item],[data-salary-rate-matrix]').count(),0);
+   salaryResponse.resolve();
    await page.locator('[data-salary-rate-matrix]').getByText('STAFF',{exact:true}).waitFor();
+   assert.deepEqual(await page.locator('[data-salary-item]').evaluateAll(rows=>rows.map(row=>row.dataset.salaryItem)),['baseSalary']);
+   assert.equal(await page.locator('[data-salary-group]').count(),1);
    assert.equal(await page.locator('[data-salary-rate-matrix] thead tr').first().locator('th').count(),2,'Only the general pay type is shown');
    assert.ok(!(await page.locator('[data-salary-rate-matrix]').innerText()).includes('Production'));
+   await page.getByRole('tab',{name:'Branch',exact:true}).click();
+   assert.equal(await page.locator('[data-salary-rate-matrix]').count(),0);
+   emptySalary.resolve();
+   await page.locator('[data-salary-rate-matrix]').waitFor();
+   assert.equal(await page.locator('[data-salary-group],[data-salary-item]').count(),0);
   }
   if(screen==='registration'){
    await page.getByRole('button',{name:t.register,exact:true}).click();const dialog=page.getByRole('dialog');assert.equal(await dialog.getByLabel(t.admin,{exact:false}).inputValue(),'정동원');
