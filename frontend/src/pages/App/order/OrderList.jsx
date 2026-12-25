@@ -1774,7 +1774,7 @@ const OrderList = () => {
     value,
     label: value === ORDER_FILTER_ALL
       ? ORDER_STATUS_TEXT.filterAllLabel
-      : ({ ko: '미마감', vi: 'Chưa chốt', en: 'Open' }[languageCode] || 'Open'),
+      : ({ ko: '진행', vi: 'Chưa chốt', en: 'Open' }[languageCode] || 'Open'),
   }));
   const genderOptionByCode = useMemo(
     () => new Map(genderSelectOptions.map((item) => [item.code, item])),
