@@ -98,17 +98,37 @@ export async function loadAccountOverview(db:any,orgId:number,query:any={}){
  },60000);
 }
 async function loadOutstanding(tx:any,orgId:number,asOf:string):Promise<any>{
+ const entrySelect={id:true,transactionDate:true,direction:true,bankFee:true,writeOffAmount:true,account:{select:{currencyCode:true}}} as const;
  const [invoices,requests,allocations,openings]=await Promise.all([
   tx.invoice.findMany({where:{sellerOrgId:orgId},select:{id:true,rootInvoiceId:true,buyerOrgId:true,currencyCode:true,snapshot:true,cashScheduleEvents:{orderBy:{revision:'desc'},take:1},status:true,invoiceNumber:true,receivableAdded:true,issuedAt:true,buyer:{select:{name:true}},credits:{where:{voidedAt:null},select:{amount:true}},payments:{where:{voidedAt:null,receivedAt:{lte:new Date(`${asOf}T23:59:59.999+07:00`)}},select:{kind:true,amount:true,currencyCode:true}}}}),
   tx.expenseRequest.findMany({where:{orgId,requestDate:{lte:asOf}},include:{partner:{select:{name:true}},payeeEmployee:{select:{name:true}},createdByEmployee:{select:{id:true,orgId:true,status:true,orgRole:true}},approvalSteps:{orderBy:{position:'asc'}},items:{orderBy:[{expenseRequestLine:'asc'},{id:'asc'}],select:{id:true,currency:true,amount:true,description:true,transactionCode:{select:{code:true,base:{select:{code:true}}}}}}}}),
-  tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,entry:{voidedAt:null,transactionDate:{lte:asOf}}},select:{invoiceId:true,expenseItemId:true,paymentScheduleId:true,amount:true,entry:{select:{direction:true,account:{select:{currencyCode:true}}}}}}),
-  tx.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,balanceDate:{lte:asOf}},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1},party:{select:{name:true}},employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}}),
+  tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,entry:{voidedAt:null,transactionDate:{lte:asOf}}},select:{invoiceId:true,expenseItemId:true,paymentScheduleId:true,amount:true,entry:{include:{account:{select:{currencyCode:true}}}}}}),
+  tx.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,balanceDate:{lte:asOf}},include:{cashScheduleEvents:{orderBy:{revision:'desc'},take:1},party:{select:{name:true}},employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}},include:{entry:{select:entrySelect}}}}}),
  ]);
  const correctedOpenings=await withOpeningCorrections(tx,orgId,openings,asOf);
  const approved=(await attachExpenseApprovalStates(tx,orgId,requests)).filter((row:any)=>row.approval.approved);
- const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lte:asOf.slice(0,7)}}},include:{document:true,employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}}}}});
+ const payroll=await tx.payrollPayableItem.findMany({where:{orgId,voidedAt:null,document:{snapshot:{payableManagementExcluded:false,OR:[{evidenceManagementExcluded:false},{evidenceManagementExcluded:null}]},month:{lte:asOf.slice(0,7)}}},include:{document:true,employee:{select:{name:true}},allocations:{where:{entry:{voidedAt:null,transactionDate:{lte:asOf}}},include:{entry:{select:entrySelect}}}}});
  const schedules=await tx.expensePaymentSchedule.findMany({where:{orgId,active:true,requestId:{in:approved.map((row:any)=>row.id)}}});
- return {...outstandingReport(invoices,approved,allocations,correctedOpenings,payroll),cashPlan:cashPlanRows(invoices,approved,allocations,correctedOpenings,payroll,schedules)};
+ const report=outstandingReport(invoices,approved,allocations,correctedOpenings,payroll);
+ const dueDates=new Map<string,string>();
+ const cashPlan=cashPlanRows(invoices,approved,allocations,correctedOpenings,payroll,schedules,(key,date)=>{
+   if(date&&(!dueDates.has(key)||date<dueDates.get(key)!))dueDates.set(key,date);
+ });
+ for(const row of report.payableRows)if(row.source==='EXPENSE_REQUEST')row.dueDate=dueDates.get(row.key)||null;
+ return {...report,cashPlan};
+}
+// An invoice allocation includes bank fees and write-offs. Expense allocations
+// already exclude bank fees. Preserve the original allocation for reconciliation.
+function settlementRows(rows:any[],code:string,invoice=false){
+ return rows.filter(row=>!row.voidedAt&&!row.entry?.voidedAt).map(row=>{
+  const entry=row.entry;
+  const incoming=invoice&&entry?.direction==='IN';
+  const fee=incoming?ledgerScale4(entry.bankFee||0):0n;
+  const loss=incoming?ledgerScale4(entry.writeOffAmount||0):0n;
+  const amount=ledgerScale4(row.amount)*(invoice&&entry?.direction==='OUT'?-1n:1n);
+  return {entryId:entry?.id,date:entry?.transactionDate,cash:ledgerMoney(amount-fee-loss,code),
+   fee:ledgerMoney(fee,code),writeOff:ledgerMoney(loss,code)};
+ });
 }
 export function outstandingReport(invoices:any[],requests:any[],allocations:any[],openings:any[]=[],payroll:any[]=[]){
  const receivable=new Map<string,any>(),payable=new Map<string,any>();
@@ -122,7 +142,12 @@ export function outstandingReport(invoices:any[],requests:any[],allocations:any[
   const separateReceived=invoice.payments.reduce((sum:bigint,row:any)=>sum+(row.kind==='REFUND'?-1n:1n)*ledgerScale4(row.amount),0n);
   group.debt+=debt;group.matched+=matched;group.separateReceived+=separateReceived;
   const detailKey=JSON.stringify(['INVOICE',invoice.rootInvoiceId||invoice.id,code]);
-  const detail=receivableDetails.get(detailKey)||{key:detailKey,source:'INVOICE',party:group.party,currencyCode:code,number:invoice.invoiceNumber,date:invoice.issuedAt,debt:0n,matched:0n,separateReceived:0n};
+  const detail=receivableDetails.get(detailKey)||{key:detailKey,source:'INVOICE',partyKey:key,entries:[],party:group.party,currencyCode:code,number:invoice.invoiceNumber,date:invoice.issuedAt,debt:0n,matched:0n,separateReceived:0n};
+  detail.entries.push(...settlementRows(allocations.filter(row=>row.invoiceId===invoice.id&&(!row.entry?.account?.currencyCode||row.entry.account.currencyCode===code)),code,true));
+  if(invoice.status==='ISSUED'){
+   detail.documentId=invoice.id;
+   detail.dueDate=invoice.cashScheduleEvents?.[0]?.scheduledDate||invoice.snapshot?.fields?.expectedCollectionDate||null;
+  }
   detail.debt+=debt;detail.matched+=matched;detail.separateReceived+=separateReceived;
   if(invoice.status==='ISSUED'){detail.number=invoice.invoiceNumber;detail.date=invoice.issuedAt?toDateKeyInTimeZone(new Date(invoice.issuedAt),'Asia/Ho_Chi_Minh'):null;}
   receivableDetails.set(detailKey,detail);
@@ -133,7 +158,8 @@ export function outstandingReport(invoices:any[],requests:any[],allocations:any[
   const debt=ledgerScale4(item.amount),matched=openingSum(openings.filter(row=>row.expenseItemId===item.id))+allocations.filter(row=>row.expenseItemId===item.id).reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
   group.debt+=debt;group.matched+=matched;
   const detailKey=JSON.stringify(['EXPENSE_REQUEST',request.id,item.currency]);
-  const detail=payableDetails.get(detailKey)||{key:detailKey,party:group.party,currencyCode:item.currency,number:request.managementNumber||legacyExpenseNumber(request.id),date:request.scheduledPaymentDate||null,debt:0n,matched:0n,lines:[],representativeCode:'',representativeAmount:0n};
+  const detail=payableDetails.get(detailKey)||{key:detailKey,partyKey:key,source:'EXPENSE_REQUEST',documentId:request.id,entries:[],issuedDate:request.requestDate,party:group.party,currencyCode:item.currency,number:request.managementNumber||legacyExpenseNumber(request.id),date:request.scheduledPaymentDate||null,debt:0n,matched:0n,lines:[],representativeCode:'',representativeAmount:0n};
+  detail.entries.push(...settlementRows(allocations.filter(row=>row.expenseItemId===item.id),item.currency));
   const itemCode=item.transactionCode?.base?.code||item.transactionCode?.code||'';
   if(itemCode&&(!detail.representativeCode||debt>detail.representativeAmount)){detail.representativeCode=itemCode;detail.representativeAmount=debt;}
   detail.debt+=debt;detail.matched+=matched;
@@ -145,14 +171,42 @@ export function outstandingReport(invoices:any[],requests:any[],allocations:any[
   const key=JSON.stringify(['EMPLOYEE',item.employeeId,item.currencyCode]),group=payable.get(key)||{partyKind:'EMPLOYEE',partyId:item.employeeId,party:item.employee.name,currencyCode:item.currencyCode,debt:0n,matched:0n,references:[]};
   const debt=ledgerScale4(item.amount),matched=openingSum(item.allocations)+openingSum(openings.filter(row=>row.payrollItemId===item.id));
   group.debt+=debt;group.matched+=matched;group.references.push({kind:'PAYROLL',id:item.id,number:item.document.managementNumber,date:item.document.month+'-01'});payable.set(key,group);
-  payableDetails.set('PAYROLL:'+item.id,{key:'PAYROLL:'+item.id,party:group.party,currencyCode:item.currencyCode,number:item.document.managementNumber,date:null,debt,matched,lines:[]});
+  payableDetails.set('PAYROLL:'+item.id,{key:'PAYROLL:'+item.id,partyKey:key,source:'PAYROLL',issuedDate:item.document.month,entries:settlementRows(item.allocations,item.currencyCode),party:group.party,currencyCode:item.currencyCode,number:item.document.managementNumber,date:null,debt,matched,lines:[]});
  }
  for(const item of openings.filter(row=>row.kind==='OPENING')){
   const map=item.side==='AR'?receivable:payable,key=JSON.stringify(item.side==='AR'?[item.employeeId?'EMPLOYEE:'+item.employeeId:item.partyOrgId,item.currencyCode]:[item.employeeId?'EMPLOYEE':'PARTNER',item.employeeId||item.partyOrgId,item.currencyCode]);
   const group=map.get(key)||{partyKind:item.employeeId?'EMPLOYEE':'PARTNER',partyId:item.partyOrgId||item.employeeId,party:item.party?.name||item.employee?.name||'',currencyCode:item.currencyCode,debt:0n,matched:0n,separateReceived:0n,references:[]};
   group.debt+=ledgerScale4(item.amount);group.matched+=openingSum(item.allocations);group.references.push({kind:'OPENING',id:item.id,number:item.reason,date:item.balanceDate});map.set(key,group);
-  if(item.side==='AR')receivableDetails.set('OPENING:'+item.id,{key:'OPENING:'+item.id,source:'OPENING',party:group.party,currencyCode:item.currencyCode,number:null,date:item.balanceDate,reason:item.reason,debt:ledgerScale4(item.amount),matched:openingSum(item.allocations),separateReceived:0n});
-  if(item.side!=='AR')payableDetails.set('OPENING:'+item.id,{key:'OPENING:'+item.id,party:group.party,currencyCode:item.currencyCode,number:null,date:null,debt:ledgerScale4(item.amount),matched:openingSum(item.allocations),lines:[item.reason].filter(Boolean)});
+  if(item.side==='AR')receivableDetails.set('OPENING:'+item.id,{key:'OPENING:'+item.id,partyKey:key,entries:settlementRows(item.allocations,item.currencyCode),dueDate:item.cashScheduleEvents?.[0]?.scheduledDate||null,issuedDate:item.balanceDate,source:'OPENING',party:group.party,currencyCode:item.currencyCode,number:null,date:item.balanceDate,reason:item.reason,debt:ledgerScale4(item.amount),matched:openingSum(item.allocations),separateReceived:0n});
+  if(item.side!=='AR')payableDetails.set('OPENING:'+item.id,{key:'OPENING:'+item.id,partyKey:key,entries:settlementRows(item.allocations,item.currencyCode),dueDate:item.cashScheduleEvents?.[0]?.scheduledDate||null,issuedDate:item.balanceDate,source:'OPENING',party:group.party,currencyCode:item.currencyCode,number:null,date:null,debt:ledgerScale4(item.amount),matched:openingSum(item.allocations),lines:[item.reason].filter(Boolean)});
+ }
+ // A discount belongs to a bank entry, not to every line of its allocation.
+ const discounts=new Map<string,{amount:bigint,total:bigint}>();
+ for(const {entry,amount} of allocations){
+  if(!entry?.id||!entry.discountAmount)continue;
+  const discount=ledgerScale4(entry.discountAmount);
+  if(discount>0n)discounts.set(entry.id,{amount:discount,total:(discounts.get(entry.id)?.total||0n)+ledgerScale4(amount)});
+ }
+ for(const detail of [...receivableDetails.values(),...payableDetails.values()]){
+  const entries=new Map<string,any>();
+  for(const line of detail.entries){
+   const previous=line.entryId&&entries.get(line.entryId);
+   if(previous)previous.cash=ledgerMoney(ledgerScale4(previous.cash)+ledgerScale4(line.cash),detail.currencyCode);
+   else entries.set(line.entryId||String(entries.size),line);
+  }
+  detail.entries=[...entries.values()].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  for(const line of detail.entries){
+   const discount=discounts.get(line.entryId);
+   if(!discount)continue;
+   const cash=ledgerScale4(line.cash);
+   if(cash+ledgerScale4(line.fee)+ledgerScale4(line.writeOff)===discount.total){
+    line.cash=ledgerMoney(cash-discount.amount,detail.currencyCode);
+    line.discount=ledgerMoney(discount.amount,detail.currencyCode);
+   }else{
+    line.unallocated=line.cash;
+    line.cash='0';
+   }
+  }
  }
  const format=(group:any)=>({...group,debt:ledgerMoney(group.debt,group.currencyCode),matched:ledgerMoney(group.matched,group.currencyCode),balance:ledgerMoney(BigInt(group.debt)-BigInt(group.matched),group.currencyCode),separateReceived:ledgerMoney(group.separateReceived||0n,group.currencyCode),hasUnlinkedReceipt:group.separateReceived>0n&&group.separateReceived!==group.matched});
  const receivables=[...receivable.values()].filter(row=>row.debt!==row.matched||row.separateReceived>0n&&row.separateReceived!==row.matched).map(format),payables=[...payable.values()].filter(row=>row.debt!==row.matched).map(format);
@@ -166,7 +220,7 @@ export function outstandingReport(invoices:any[],requests:any[],allocations:any[
  return {receivables,receivableRows,payables,payableRows,outstandingTotals:totals};
 }
 
-export function cashPlanRows(invoices:any[],requests:any[],allocations:any[],openings:any[],payroll:any[],schedules:any[]){
+export function cashPlanRows(invoices:any[],requests:any[],allocations:any[],openings:any[],payroll:any[],schedules:any[],onDue?:(key:string,date:string)=>void){
  const rows:any[]=[];
  const invoiceFamilies=new Map(invoices.map(invoice=>[invoice.id,invoice.rootInvoiceId||invoice.id]));
  const add=(direction:string,currencyCode:string,amount:bigint,date:any,reference:any)=>{if(amount>0n)rows.push({direction,currencyCode,amount:ledgerMoney(amount,currencyCode),date:date||null,reference});};
@@ -184,9 +238,11 @@ export function cashPlanRows(invoices:any[],requests:any[],allocations:any[],ope
     let amount=ledgerScale4(part.amount)-own.filter(row=>row.paymentScheduleId===part.id).reduce((sum:bigint,row:any)=>sum+ledgerScale4(row.amount),0n);
     if(amount<0n)amount=0n;const used=unassigned>0n?(unassigned<amount?unassigned:amount):0n;amount-=used;unassigned-=used;
     if(amount>remaining)amount=remaining;
+    if(amount>0n)onDue?.(JSON.stringify(['EXPENSE_REQUEST',request.id,item.currency]),part.scheduledDate);
     add('OUT',item.currency,amount,part.scheduledDate,request.managementNumber);remaining-=amount;
    }
   }
+  if(remaining>0n&&!parts.length)onDue?.(JSON.stringify(['EXPENSE_REQUEST',request.id,item.currency]),request.scheduledPaymentDate);
   add('OUT',item.currency,remaining,parts.length?null:request.scheduledPaymentDate,request.managementNumber);
  }
  for(const item of openings.filter(row=>row.kind==='OPENING'))add(item.side==='AR'?'IN':'OUT',item.currencyCode,ledgerScale4(item.amount)-openingSum(item.allocations),item.cashScheduleEvents?.[0]?.scheduledDate,item.reason);

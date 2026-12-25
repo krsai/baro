@@ -207,3 +207,46 @@ test('employee payables remain separate from partners with the same numeric ID a
  const report=outstandingReport([],[request(1,3,null),request(2,null,3),request(3,null,4)],[]);
  assert.equal(report.payables.length,3);assert.deepEqual(report.payables.map(r=>r.partyKind),['PARTNER','EMPLOYEE','EMPLOYEE']);assert.equal(report.outstandingTotals[0].payable,'300');
 });
+
+test('outstanding details reconcile cash, write-off, fee, refund and opening offsets across invoice revisions', async()=>{
+ const {outstandingGroups,decimal}=await import('../frontend/src/utils/outstandingGroups.mjs');
+ const make=(id,buyerOrgId,code='USD')=>({id,invoiceNumber:id,buyerOrgId,buyer:{name:'Same'},currencyCode:code,status:'ISSUED',credits:[],payments:[],receivableAdded:'1000',snapshot:{fields:{expectedCollectionDate:'2026-12-28'}}});
+ const invoices=[make('current',1),{...make('old',1),status:'SUPERSEDED'},make('other',2),make('vnd',1,'VND')];
+ invoices[0].rootInvoiceId='old';
+ invoices[0].cashScheduleEvents=[{scheduledDate:'2027-01-03'}];
+ const {receivableRows}=outstandingReport(invoices,[],[
+  {invoiceId:'old',amount:'250',entry:{id:'a',direction:'IN',transactionDate:'2026-12-12',bankFee:'10',writeOffAmount:'40',account:{currencyCode:'USD'}}},
+  {invoiceId:'current',amount:'20',entry:{id:'b',direction:'OUT',transactionDate:'2026-12-13',account:{currencyCode:'USD'}}}
+ ],[{invoiceId:'current',amount:'50'}]);
+ const {groups,totals}=outstandingGroups(receivableRows);
+ assert.equal(groups.length,3);
+ const group=groups.find(g=>g.rows[0].number==='current');
+ assert.equal(group.rows[0].documentId,'current');
+ assert.equal(group.rows[0].dueDate,'2027-01-03');
+ assert.deepEqual(group.rows[0].entries.map(e=>e.entryId),['a','b']);
+ assert.deepEqual([group.cash,group.adjustment,group.balance].map(decimal),['180.0000','100.0000','720.0000']);
+ assert.equal(decimal(totals.find(t=>t.currencyCode==='USD').balance),'1720.0000');
+ assert.equal(decimal(totals.find(t=>t.currencyCode==='VND').balance),'1000.0000');
+});
+test('expense payment splits use the next unpaid installment and one linked bank entry per document',async()=>{
+ const {cashPlanRows}=require('../backend/dist/services/accountOverview.js');
+ const {outstandingGroups,decimal}=await import('../frontend/src/utils/outstandingGroups.mjs');
+ const request={id:'r',partnerOrgId:1,partner:{name:'Vendor'},managementNumber:'EXP',requestDate:'2026-12-01',items:[{id:'a',currency:'USD',amount:'200'},{id:'b',currency:'USD',amount:'50'}]};
+ const entry={id:'shared',direction:'OUT',transactionDate:'2026-12-05',discountAmount:'10'};
+ const allocations=[{expenseItemId:'a',paymentScheduleId:'first',amount:'100',entry},{expenseItemId:'b',amount:'50',entry}];
+ const dates=[];
+ cashPlanRows([],[request],allocations,[],[],['first','second'].map((id,i)=>({id,expenseItemId:'a',amount:'100',scheduledDate:'2026-12-'+(10+i)})),(key,date)=>dates.push(date));
+ assert.deepEqual(dates,['2026-12-11']);
+ const {payableRows}=outstandingReport([],[request],allocations);
+ const [g]=outstandingGroups(payableRows).groups;
+ assert.equal(g.rows[0].entries.length,1);
+ assert.deepEqual([g.debt,g.cash,g.adjustment,g.balance].map(decimal),['250.0000','140.0000','10.0000','100.0000']);
+});
+
+test('customer credit does not cancel another customer’s balance in currency totals',async()=>{
+ const {outstandingGroups}=await import('../frontend/src/utils/outstandingGroups.mjs');
+ const item={party:'Same name',currencyCode:'USD',debt:'100',balance:'100',matched:'0'};
+ const {groups,totals}=outstandingGroups([{...item,partyKey:'1'},{...item,partyKey:'2',balance:'-10',matched:'110'}]);
+ assert.equal(groups.length,2);
+ assert.deepEqual(totals.map(row=>row.balance),[1000000n,-100000n]);
+});

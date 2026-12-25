@@ -37,9 +37,10 @@ try{
    }
    await panel.getByRole('button',{name:t.receivable,exact:true}).click();
    const detail=page.getByRole('dialog');await detail.getByText('Original USD party',{exact:true}).waitFor();
-   await detail.getByText('USD',{exact:true}).waitFor();await detail.getByText('$10.00',{exact:true}).first().waitFor();
+   await detail.getByText('USD',{exact:true}).first().waitFor();await detail.getByText('$10.00',{exact:true}).first().waitFor();
    await detail.getByRole('tab',{name:t.payable,exact:true}).click();
-   const descriptions=detail.locator('tbody tr').first().locator('td').nth(4);
+   await detail.getByText('Supplier',{exact:true}).click();
+   const descriptions=detail.locator('[data-outstanding-lines]');
    await descriptions.getByText('Delivery',{exact:true}).waitFor();
    assert.deepEqual(await descriptions.locator(':scope > *').allTextContents(),['Carton Box'+{ko:'3건',en:'3 lines',vi:'3 dòng'}[lang],'Delivery']);
    await detail.getByRole('button',{name:t.close,exact:true}).click();
