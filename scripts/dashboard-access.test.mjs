@@ -1,3 +1,4 @@
+import {approvalSections,canAccessPath} from '../frontend/src/utils/accessControl.js';
 import {ROLE_ACCESS_POLICY_SCHEMA_VERSION} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
 import {currentExpenseInput} from './helpers/ready-evidence.mjs';
 import test from 'node:test';
@@ -37,6 +38,7 @@ test('approval menus use persisted company features and actual employee role',as
  const db={systemSetting:{findUnique:async()=>null},partnerClassification:{findUnique:async()=>null}};
  const seen=[];
  assert.deepEqual(await dashboardApprovalMenus(db,1,'MANUFACTURER',{orgRole:'OPERATOR'},{canAccess:async scope=>{seen.push(scope);return scope.feature==='INVOICE';}}),['INVOICE']);
+ assert.deepEqual(await dashboardApprovalMenus(db,1,'BRAND',{orgRole:'OPERATOR'},{canAccess:async()=>true}),['SHIPPING']);
  assert.ok(seen.every(scope=>scope.orgRole==='OPERATOR'));
 });
 
@@ -58,8 +60,26 @@ test('operator tracks own applications without receiving unrelated company appro
   const unrelated=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,currentExpenseInput(s,input())));
   const rows=await listApprovalReviews(db,org,operator.id,{status:'ALL'},['EXPENSE']);
   assert.deepEqual(rows.rows.map(row=>row.id),[own.id]);
+  assert.deepEqual(await listApprovalReviews(db,org,operator.id,{status:'ALL',countOnly:'1'},['EXPENSE']),{total:rows.total});
   assert.equal((await approvalReviewDetail(db,org,operator.id,'EXPENSE_REQUEST',String(own.id))).canDecide,false);
   await assert.rejects(approvalReviewDetail(db,org,operator.id,'EXPENSE_REQUEST',String(unrelated.id)),/NOT_PARTICIPANT/);
   assert.equal((await listApprovalReviews(db,org,operator.id,{status:'ALL'},['INVOICE'])).total,0);
  }finally{await f.close();}
+});
+
+test('approval entry follows each source without granting dashboard or unrelated documents',()=>{
+ for(const [feature,section] of Object.entries({OUTSOURCING_RECORD:'finance',INVOICE:'finance',SHIPPING_REQUEST:'finance',INVENTORY_MOVEMENTS:'inventory',INVENTORY_MATERIALS:'material',WORK_TIME:'leave',BANK_LEDGER:'finance'})){
+  const state=auth('ACCOUNTANT',[feature]);
+  assert.equal(canAccessPath('/approval-inbox',state),true,feature);
+  assert.deepEqual(Object.keys(approvalSections(state)).filter(key=>approvalSections(state)[key]),[section]);
+  assert.equal(canAccessPath('/dashboard',state),false);
+ }
+ for(const orgRole of ['ADMIN','OPERATOR']){
+  const brand={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'BRAND',orgRole}};
+  assert.equal(canAccessPath('/shipping',brand),true);
+  assert.equal(canAccessPath('/approval-inbox',brand),true);
+  assert.equal(canShowApprovals(brand),true);
+  for(const path of ['/bank-ledger','/outsourcing-record','/invoices','/freight','/inventory/materials'])assert.equal(canAccessPath(path,brand),false);
+ }
+ assert.equal(canAccessPath('/approval-inbox',auth('OPERATOR',[])),false);
 });

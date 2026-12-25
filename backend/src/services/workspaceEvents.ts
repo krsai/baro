@@ -39,6 +39,7 @@ export const workspaceTopics=(path:string):string[]=>{
  if(/^\/management-targets\/INVOICE\/?$/i.test(route))return ['orders','invoice-drafts'];
  if(/(?:\/|-)(preview|validate|search|recipients)(?:\/|$)/.test(route))return [];
  const groups:[RegExp,string[]][]=[
+  [/^\/material-items\/(?:variants|registration-requests)(?:\/|$)/,['material-approvals','inventory-movements']],
   [/^\/material-items(?:\/variants(?:\/[^/]+)?)?\/?$/,['inventory-movements']],
   [/^\/inventory-entry(?:\/|$)/,['inventory-movements','inventory-stock']],
   [/^\/(shipping|freight|shipping-ports)/,['shipping','shipping-ports']],
@@ -154,7 +155,7 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
   const employee=employeeId&&await db.employee.findFirst({where:{id:employeeId,orgId:scope.organization.id,status:'ACTIVE'},select:{id:true,orgRole:true}});
   if(!employee)return res.status(403).json({error:'ACTIVE_EMPLOYEE_REQUIRED'});
   const topicFeatures:Record<string,string>={'accounting-alerts':'DASHBOARD','accounting-codes':'DASHBOARD','partner-classifications':'DASHBOARD','shipping':'SHIPPING_REQUEST','shipping-ports':'FREIGHT','styles':'STYLE','orders':'ORDER','order-shipments':'ORDER','invoice-drafts':'INVOICE','issued-invoices':'INVOICE','assignment-board':'ASSIGNMENT','holidays':'HOLIDAY','employees':'EMPLOYEE','sales-prices':'CUSTOMER','customers':'CUSTOMER','business-partners':'CUSTOMER','salary-system-settings':'SALARY_SYSTEM','production-allowance-settings':'SALARY_SYSTEM','payroll-sources':'PAYROLL','expense-requests':'OUTSOURCING_RECORD','expense-approvals':'OUTSOURCING_RECORD','change-approvals':'DASHBOARD','bank-ledger':'BANK_LEDGER','work-requests':'DASHBOARD'};
-  Object.assign(topicFeatures,{'inventory-movements':'INVENTORY_MOVEMENTS','inventory-stock':'INVENTORY_STOCK','account-overview':'ACCOUNT_OVERVIEW','approval-settings':'APPROVAL_SETTINGS','expense-approval-settings':'OUTSOURCING_RECORD','order-records':'ORDER','work-time':'WORK_TIME','work-time-policy':'APPROVAL_SETTINGS','attendance':'ATTENDANCE','employee-leaves':'EMPLOYEE','organization-profile':'BUSINESS','company-industries':'BUSINESS'});
+  Object.assign(topicFeatures,{'material-approvals':'INVENTORY_MATERIALS','inventory-movements':'INVENTORY_MOVEMENTS','inventory-stock':'INVENTORY_STOCK','account-overview':'ACCOUNT_OVERVIEW','approval-settings':'APPROVAL_SETTINGS','expense-approval-settings':'OUTSOURCING_RECORD','order-records':'ORDER','work-time':'WORK_TIME','work-time-policy':'APPROVAL_SETTINGS','attendance':'ATTENDANCE','employee-leaves':'EMPLOYEE','organization-profile':'BUSINESS','company-industries':'BUSINESS'});
   const offered=await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type),features=new Set<string>();
   for(const feature of new Set(Object.values(topicFeatures)))if(offered.includes(feature)&&await gates.canAccess({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))features.add(feature);
   if(stopping)return res.status(503).end();
@@ -165,7 +166,9 @@ export function createWorkspaceEvents(db:any,gates:any,clientFactory=()=>new Cli
   const close=()=>{if(closed)return;closed=true;clearInterval(heartbeat);subscribers.delete(subscriber);res.end();};
   const subscriber={orgId:scope.organization.id,origin:origin(req),close,send:async(event:any)=>{
    if(closed)return;
-   const topics=event.topics.filter((topic:string)=>['text-acronyms','navigation-policy'].includes(topic)||features.has(topicFeatures[topic]||''));if(!topics.length)return;
+   const topics=event.topics.filter((topic:string)=>
+    (topic==='change-approvals'&&['SHIPPING_REQUEST','BANK_LEDGER','OUTSOURCING_RECORD','INVOICE'].some(feature=>features.has(feature)))||
+    ['text-acronyms','navigation-policy'].includes(topic)||features.has(topicFeatures[topic]||''));if(!topics.length)return;
    // A connection is no authorization lease: recheck membership on each delivery.
    const current=await db.employee.findFirst({where:{id:employeeId,orgId:scope.organization.id,status:'ACTIVE',orgRole:employee.orgRole},select:{id:true}}).catch(()=>null);
    if(!current)return close();

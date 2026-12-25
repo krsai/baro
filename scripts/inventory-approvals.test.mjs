@@ -57,6 +57,9 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   await assert.rejects(call('POST','/inventory-entry',{body:{...receipt,quantity:'11'}}),/INVENTORY_RETRY_MISMATCH/);
   assert.deepEqual(await call('GET','/inventory-entry/stock'),[]);
   let [pending]=await call('GET','/inventory-entry/approvals');
+  const personal=await call('GET','/inventory-entry/approvals',{query:{view:'personal'}});
+  assert.ok(personal.length);
+  assert.deepEqual(await call('GET','/inventory-entry/approvals',{query:{view:'personal',countOnly:'1'}}),{total:personal.length});
   const decide=(actorId,revision,decision='APPROVED')=>call('POST','/inventory-entry/approvals/:id/decision',{actorId,params:{id:pending.id},body:{revision,decision}});
   await assert.rejects(decide(actor,1),/INVENTORY_APPROVAL_FORBIDDEN/);
   await assert.rejects(decide(reviewer,1),/INVENTORY_APPROVAL_FORBIDDEN/);

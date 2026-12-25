@@ -99,9 +99,19 @@ export function registerMaterialRegistrationRoutes(app:any,db:any,access:any){
  });
  app.get('/material-items/registration-requests',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
+  const personal=req.query?.view==='personal';
+  if(personal&&req.query?.countOnly==='1'){
+   const [count]=await db.$queryRaw`SELECT count(*)::int AS total FROM "MaterialRegistrationRequest" r
+    WHERE r."orgId"=${scope.orgId} AND r.status='PENDING' AND (r."drafterId"=${scope.actorId}
+     OR EXISTS(SELECT 1 FROM "MaterialRegistrationStep" mine WHERE mine."requestId"=r.id AND mine."employeeId"=${scope.actorId}))`;
+   return res.json(count);
+  }
   res.json(await db.$queryRaw`SELECT r.*,e.name AS "drafterName",(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.position) FROM "MaterialRegistrationStep" s WHERE s."requestId"=r.id) AS steps,
    ((SELECT s."employeeId" FROM "MaterialRegistrationStep" s WHERE s."requestId"=r.id AND s.decision IS NULL ORDER BY s.position LIMIT 1)=${scope.actorId} AND r.status='PENDING') AS "canDecide"
-   FROM "MaterialRegistrationRequest" r JOIN "Employee" e ON e.id=r."drafterId" AND e."orgId"=r."orgId" WHERE r."orgId"=${scope.orgId} ORDER BY r."createdAt" DESC,r.id`);
+   FROM "MaterialRegistrationRequest" r JOIN "Employee" e ON e.id=r."drafterId" AND e."orgId"=r."orgId" WHERE r."orgId"=${scope.orgId}
+   AND (${!personal} OR (r.status='PENDING' AND (r."drafterId"=${scope.actorId} OR EXISTS(
+     SELECT 1 FROM "MaterialRegistrationStep" mine WHERE mine."requestId"=r.id AND mine."employeeId"=${scope.actorId}))))
+   ORDER BY r."createdAt" DESC,r.id`);
  });
  app.post('/material-items/registration-requests/:id/decision',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;

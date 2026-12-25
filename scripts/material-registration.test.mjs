@@ -29,6 +29,11 @@ test('material policies support ordered approvals and immediate drafter registra
   assert.deepEqual(await call('post','/material-items/variants',{body:input}),{id:pending.id,pending:true,status:'PENDING',variantId:null});
   assert.equal(await db.materialItem.count(),0);assert.equal(await db.codeItemType.count(),0);assert.equal((await db.$queryRaw`SELECT id FROM "InventoryVariant"`).length,0);
   await assert.rejects(call('post','/material-items/variants',{body:{...input,typeText:'49.9'}}),/VARIANT_CHANGED/);
+  const personal=(person,extra={})=>call('get','/material-items/registration-requests',{actor:person,query:{view:'personal',...extra}});
+  assert.deepEqual(await personal(admin,{countOnly:'1'}),{total:1});
+  assert.equal((await personal(admin))[0].canDecide,true);
+  assert.deepEqual(await personal(s.people.senior.id),[]);
+  assert.deepEqual(await personal(s.people.senior.id,{countOnly:'1'}),{total:0});
   const decision=(id,body,person=admin,company=org)=>call('post','/material-items/registration-requests/:id/decision',{params:{id},body,actor:person,org:company});
   await assert.rejects(decision(pending.id,{revision:1,action:'APPROVE'},actor),/ACTIVE_EMPLOYEE_REQUIRED/);
   await assert.rejects(decision(pending.id,{revision:1,action:'APPROVE'},admin,s.other.id),/VARIANT_CHANGED/);

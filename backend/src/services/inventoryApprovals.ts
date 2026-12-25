@@ -38,6 +38,12 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
  });
  app.get('/inventory-entry/approvals',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
+  if(req.query?.view==='personal'&&req.query?.countOnly==='1'){
+   const [count]=await db.$queryRaw`SELECT count(*)::int AS total FROM "InventoryApprovalRequest" r
+    WHERE r."orgId"=${scope.orgId} AND r.status='PENDING' AND (r."drafterId"=${scope.actorId}
+     OR EXISTS(SELECT 1 FROM "InventoryApprovalStep" mine WHERE mine."requestId"=r.id AND mine."employeeId"=${scope.actorId}))`;
+   return res.json(count);
+  }
   res.json(await db.$queryRaw`SELECT r.id,r.operation,r.revision,r."beforeSnapshot",r."proposedSnapshot",r."movementId",m."movementDate"::text AS date,m.quantity::text,m.remark,m."userSnapshot",m."purchaseSnapshot",i.data AS master,v.attributes,
     jsonb_build_object('id',e.id,'name',e.name,'orgRole',e."orgRole",'gradeId',e."gradeId",'grade',(SELECT jsonb_build_object('id',g.id,'name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") FROM "EmployeeGrade" g WHERE g.id=e."gradeId" AND g."orgId"=e."orgId")) AS drafter,
     (SELECT jsonb_agg(jsonb_build_object('employeeId',s."employeeId",'name',s."employeeName",'decision',s.decision) ORDER BY s.position) FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id) AS stages,

@@ -43,6 +43,11 @@ test('personal, management and inbox leave views enforce separate server scopes 
   assert.equal((await call('post','/leave-grants',{query:{view:'management'},body})).granted,saved.granted,'same receipt cannot grant twice');
   assert.equal((await call('get','/requests',{query:{...period,view:'inbox'}})).rows.length,0);
   actorId=p.senior.id;
+  const outside={view:'inbox',status:'PENDING',start:'2031-01-01',end:'2031-01-31'};
+  assert.equal((await call('get','/requests',{query:outside})).rows.length,0);
+  assert.equal((await call('get','/requests',{query:{...outside,allPending:'1'}})).rows.length,2);
+  assert.deepEqual(await call('get','/pending-count',{query:{view:'inbox'}}),{total:2});
+  await assert.rejects(call('get','/pending-count',{query:{view:'personal'}}),/WORK_TIME_ACCESS_DENIED/);
   assert.equal((await call('get','/requests',{query:{...period,view:'inbox'}})).rows.length,2);
   assert.equal((await call('get','/requests/:id',{query:{view:'inbox'},params:{id:mine.id}})).canCancel,false);
  }finally{await f.close();}

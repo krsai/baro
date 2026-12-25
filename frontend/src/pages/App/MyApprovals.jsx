@@ -8,19 +8,23 @@ import WorkTimeRequests from './WorkTimeRequests';
 import {useAuth} from '../../context/AuthContext';
 import {useLanguage} from '../../context/LanguageContext';
 import {useAppActions} from '../../context/AppContext';
-import {canShowApprovals} from '../../utils/dashboardAccess.mjs';
-import {canAccessPath} from '../../utils/accessControl';
+import MaterialRegistrationApprovals from '../../components/MaterialRegistrationApprovals';
+import {changeApprovalText} from '../../constants/changeApprovals';
+import {materialRegistrationText} from '../../constants/materialRegistration';
+import {approvalSections} from '../../utils/accessControl';
 import {personalWorkspaceText} from '../../constants/personalWorkspace';
 
 export default function MyApprovals(){
  const location=useLocation();
  const auth=useAuth(),{languageCode}=useLanguage(),{navigateToPath}=useAppActions();
  const t=personalWorkspaceText[languageCode]||personalWorkspaceText.en;
- const finance=canShowApprovals(auth),leave=canAccessPath('/work-time',auth),inventory=canAccessPath('/inventory/movements',auth),[selected,setSelected]=useState('finance');
+ const brand=auth.accessProfile?.orgType==='BRAND';
+ const {finance,leave,inventory,material}=approvalSections(auth),[selected,setSelected]=useState('finance');
  useEffect(()=>{if(new URLSearchParams(location.search).has('requestId'))setSelected('leave');},[location.search]);
- const available=[...(finance?['finance']:[]),...(leave?['leave']:[]),...(inventory?['inventory']:[])],tab=available.includes(selected)?selected:available[0]||false;
- return <AppPageContainer title={t.myApprovals}><Stack spacing={2} key={auth.activeOrgId}>
-  <Tabs value={tab} onChange={(_,value)=>setSelected(value)} variant="scrollable">{finance&&<Tab value="finance" label={t.financialApprovals}/>} {leave&&<Tab value="leave" label={t.leaveApprovals}/>}{inventory&&<Tab value="inventory" label={t.inventoryApprovals}/>}</Tabs>
+ const available=[...(finance?['finance']:[]),...(leave?['leave']:[]),...(inventory?['inventory']:[]),...(material?['material']:[])],tab=available.includes(selected)?selected:available[0]||false;
+ return <AppPageContainer title={t.myApprovals}><Stack spacing={2} key={[auth.activeOrgId,auth.accessProfile?.employeeId,auth.accessProfile?.orgRole,auth.accessProfile?.email].join(':')}>
+  <Tabs value={tab} onChange={(_,value)=>setSelected(value)} variant="scrollable">{finance&&<Tab value="finance" label={brand?(changeApprovalText[languageCode]||changeApprovalText.en).SHIPPING:t.financialApprovals}/>} {leave&&<Tab value="leave" label={t.leaveApprovals}/>}{inventory&&<Tab value="inventory" label={t.inventoryApprovals}/>}{material&&<Tab value="material" label={(materialRegistrationText[languageCode]||materialRegistrationText.en).requests}/>}</Tabs>
+  {tab==='material'&&material&&<MaterialRegistrationApprovals orgId={auth.activeOrgId} languageCode={languageCode} emptyLabel={t.empty}/>}
   {tab==='finance'&&finance&&<ApprovalDashboardCard standalone orgId={auth.activeOrgId} languageCode={languageCode} onNavigate={navigateToPath}/>}
   {tab==='inventory'&&inventory&&<InventoryApprovalPanel personalOnly key={auth.activeOrgId} emptyLabel={t.empty} onChanged={()=>{}}/>}
   {!available.length&&<Typography color="text.secondary">{t.noAvailableApprovals}</Typography>}

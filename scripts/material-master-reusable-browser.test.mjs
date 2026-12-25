@@ -31,10 +31,12 @@ try{
    const req=r.request(),url=new URL(req.url()),path=url.pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
    let result;
    if(path==='/material-items/catalogue')result={codes:[code,paperCode],units:[unit]};
+   else if(path==='/material-items/registration-preview')result={policy:{revision:1},complete:true,stages:[],drafter:{name:'Employee'}};
    else if(path==='/material-items/variant-options')result={master,fields:{type:'REQUIRED',color:'REQUIRED'},colors:[color]};
    else if(path==='/code-item-options')result={owners:[owner],types,customers:[]};
    else if(path==='/material-items/variants'&&req.method()==='GET')result=rows;
    else if(path==='/material-items/options')result=rows.filter(row=>row.baseId===1).map(row=>({id:row.masterId,baseId:1,variantId:row.id,variantRevision:1,data:{...master.data,variantId:row.id,itemOwnerSnapshot:owner,itemAttributeSnapshot:{type:row.attributes.type},color}}));
+   else if(path==='/inventory-entry/options')result={fields:{color:'REQUIRED'},units:[{...unit,masterId:'saved-master'}],reportingUnit:unit,colors:[color]};
    else if(path==='/inventory-entry/items')result=rows.map(row=>({...row,master:master.data,materialSettings:base.materialSettings}));
    else if(path==='/inventory-entry/employees')result={currentEmployeeId:1,employees:[{id:1,name:'Employee',employeeNo:'001'}]};
    else if(path==='/inventory-entry/approval-preview')result={policy:{revision:0},stages:[],drafter:{name:'Employee'}};
@@ -43,6 +45,7 @@ try{
    else if(path==='/material-items/variants'&&req.method()==='POST'){
     const body=req.postDataJSON();writes.push(body);
     if(view==='picker'&&++attempt===1)return r.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
+    types=[{id:4,...names(body.typeText)}];
     rows=[rows[0],{id:body.clientKey,baseId:1,masterId:'saved-master',unit,revision:1,used:false,attributes:{owner,type:types[0],color,dimensions:{}}}];result={id:body.clientKey,revision:1};
    }else throw Error('Unexpected request '+req.method()+' '+path);
    return r.fulfill({headers,json:result});
@@ -82,7 +85,8 @@ try{
   if(view==='picker'){
    await form.getByRole('button',{name:t.retry,exact:true}).waitFor();
    assert.equal(await form.getByRole('textbox',{name:t.color,exact:false}).isDisabled(),true);
-   assert.equal(await form.getByRole('button',{name:t.close,exact:true}).isDisabled(),true);
+   assert.equal(await form.locator('[data-dialog-close]').isDisabled(),true);
+   assert.equal(await form.locator('.MuiDialogActions-root').getByRole('button',{name:t.close,exact:true}).isDisabled(),true);
    await form.getByRole('button',{name:t.retry,exact:true}).click();
    await form.getByRole('button',{name:t.select,exact:true}).click();
    await page.waitForFunction(()=>window.selected?.data?.color?.id===3);assert.deepEqual(writes[0],writes[1],'unknown result retries preserve the same item and attributes');
@@ -98,7 +102,7 @@ try{
    await page.waitForFunction(label=>Array.from(document.querySelectorAll('#inventory-entry-form input')).some(input=>input.getAttribute('aria-label')===label&&input.value==='Each'),t.unit);
    assert.equal(await page.locator('#inventory-entry-form input[inputmode="decimal"]').inputValue(),'7','registration preserves the movement draft');
   }
-  assert.equal(writes.at(-1).colorId,3);assert.equal(writes.at(-1).ownerId,2);assert.equal(writes.at(-1).typeId,4);assert.deepEqual(errors,[]);
+  assert.equal(writes.at(-1).colorId,3);assert.equal(writes.at(-1).ownerId,2);assert.equal(writes.at(-1).typeText,'30 x 40');assert.equal(writes.at(-1).approvalRevision,1);assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>window.sourceSaves||0),0,'item registration must not submit the source financial document');
   await page.close();console.log(`${compact?'compact':'standard'} ${view} ${lang} ${width}: unified selection / inline registration passed`);
  }

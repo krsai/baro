@@ -45,6 +45,7 @@ export async function listApprovalReviews(db:any,orgId:number,actorId:number,que
  const matches=(row:any)=>includeRejected?['REQUESTED','IN_REVIEW','UNKNOWN','REJECTED'].includes(row.status):base.status==='ALL'||row.status===base.status||base.status==='UNAPPROVED'&&['REQUESTED','IN_REVIEW','UNKNOWN'].includes(row.status);
  const extras=[...changes,...legacy].map((row:any)=>({...row,requestDate:day(row.createdAt,zone)})).filter(row=>row.requestDate>=base.start&&row.requestDate<=base.end&&matches(row));
  const rows=[...base.rows.map((row:any)=>({...row,menu:'EXPENSE',operation:'CREATE'})),...extras].filter(matches).sort((a:any,b:any)=>(includeRejected?Number(b.status==='REJECTED')-Number(a.status==='REJECTED'):0)||b.requestDate.localeCompare(a.requestDate)||String(a.kind+':'+a.id).localeCompare(String(b.kind+':'+b.id)));
+ if(query.countOnly==='1')return {total:rows.length};
  return {...base,status:includeRejected?'UNAPPROVED':base.status,rows:await approvalProgressRows(db,orgId,actorId,rows.slice(base.page*base.pageSize,(base.page+1)*base.pageSize)),total:rows.length};
 }
 async function people(db:any,orgId:number,ids:number[]){

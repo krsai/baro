@@ -244,11 +244,25 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   return null;
 };
 
+// The inbox is a composite destination, never a grant to underlying documents.
+export function approvalSections(authState) {
+  const context = buildAccessContext(authState || {});
+  if (context?.entryType !== 'ORG') return {};
+  const allowed = path => canAccessPath(path, authState);
+  const manager = hasOrgRole(context, 'ADMIN', 'ACCOUNTANT', 'OPERATOR');
+  return {
+    finance: manager && ['/outsourcing-record', '/invoices', '/bank-ledger', '/shipping'].some(allowed),
+    leave: allowed('/work-time'),
+    inventory: manager && allowed('/inventory/movements'),
+    material: manager && allowed('/inventory/materials'),
+  };
+}
+
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
   if(path==='/shipment-history'||path==='/order/shipment-history')return context?.entryType==='ORG'&&context.orgType==='MANUFACTURER'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(context.orgRole)&&canAccessFeatureByContext(FEATURE_KEYS.ORDER,context);
-  if(path.startsWith('/approval-inbox'))return context?.entryType==='ORG'&&(canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context)||canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context));
+  if(path.startsWith('/approval-inbox'))return context?.entryType==='ORG'&&(canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context)||Object.values(approvalSections(authState)).some(Boolean));
   if(path.startsWith('/leave-management'))return context?.entryType==='ORG'&&hasOrgRole(context,'ADMIN','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context);
   // Temporarily withdrawn menus: also reject restored tabs and direct URLs.
   if (['/my-feedback', '/employee-system/feedback'].some(base => path === base || path.startsWith(`${base}/`))) return false;

@@ -1,23 +1,53 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {subscribeWorkspaceDataChanged} from '../utils/workspaceDataEvents';
-export default function usePendingApprovals(orgId,enabled){
- const [result,setResult]=useState(null);
- useEffect(()=>{
-  if(!orgId||!enabled){setResult(null);return;}
-  let alive=true,sequence=0,running=false,again=false;const controllers=new Set();
-  const refresh=async()=>{
-   if(document.visibilityState==='hidden')return;if(running){again=true;return;}running=true;
-   const run=++sequence,controller=new AbortController();controllers.add(controller);
-   try{
-    const query=buildQueryString({orgId}),overviewQuery=buildQueryString({orgId,start:'0001-01-01',status:'UNAPPROVED',pageSize:10});
-    const values=await Promise.allSettled([requestJSON('/expense-approval-overview'+overviewQuery,{skipCache:true,skipGlobalLoading:true,signal:controller.signal}),requestJSON('/expense-deletion-requests'+query,{skipCache:true,skipGlobalLoading:true,signal:controller.signal}),requestJSON('/change-approval-requests'+query,{skipCache:true,skipGlobalLoading:true,signal:controller.signal})]);
-    if(alive&&run===sequence)setResult(previous=>{const counts=values.map((value,index)=>value.status==='fulfilled'?(index===0?Number(value.value.total)||0:Array.isArray(value.value)?value.value.length:0):(previous?.orgId===orgId?previous.counts?.[index]||0:0));return {orgId,counts,count:counts.reduce((sum,value)=>sum+value,0)};});
-   }finally{controllers.delete(controller);running=false;if(again&&alive){again=false;void refresh();}}
-  };
-  refresh();
-  const unsubscribe=subscribeWorkspaceDataChanged(event=>{if(Number(event.orgId)===Number(orgId)&&event.topics?.some(topic=>['expense-approvals','expense-requests','change-approvals','bank-ledger'].includes(topic)))refresh();});
-  return()=>{alive=false;unsubscribe();controllers.forEach(controller=>controller.abort());};
- },[orgId,enabled]);
- return result?.orgId===orgId?result.count:0;
+import {approvalSections} from '../utils/accessControl';
+
+const sources = {
+  finance: ['/approval-reviews',{status:'UNAPPROVED',countOnly:1},['expense-approvals','expense-requests','change-approvals','bank-ledger','issued-invoices','shipping']],
+  leave: ['/work-time/pending-count',{view:'inbox'},['work-time','work-time-policy']],
+  inventory: ['/inventory-entry/approvals',{view:'personal',countOnly:1},['inventory-movements','inventory-approvals']],
+  material: ['/material-items/registration-requests',{view:'personal',countOnly:1},['material-approvals','inventory-movements']],
+};
+
+export default function usePendingApprovals(orgId,auth){
+  const [result,setResult]=useState(null);
+  const scope=useMemo(()=>{
+    const sections=approvalSections(auth);
+    const keys=Object.keys(sources).filter(key=>sections[key]);
+    return orgId&&keys.length?{orgId,keys}:null;
+  },[orgId,auth]);
+  useEffect(()=>{
+    if(!scope)return;
+    const controller=new AbortController();
+    const counts={},running=new Set(),queued=new Set();
+    const refresh=async key=>{
+      if(document.visibilityState==='hidden'||controller.signal.aborted)return;
+      if(running.has(key)){queued.add(key);return;}
+      running.add(key);
+      const [path,query]=sources[key];
+      try{
+        const value=await requestJSON(path+buildQueryString({orgId:scope.orgId,...query}),{
+          skipCache:true,skipGlobalLoading:true,signal:controller.signal,
+        });
+        if(controller.signal.aborted||!Number.isSafeInteger(value.total))return;
+        counts[key]=value.total;
+        setResult({scope,count:Object.values(counts).reduce((a,b)=>a+b,0)});
+      }catch{
+        // Keep the last confirmed count for this section until the next refresh.
+      }finally{
+        running.delete(key);
+        if(queued.delete(key))void refresh(key);
+      }
+    };
+    const refreshAll=()=>scope.keys.forEach(refresh);
+    refreshAll();
+    document.addEventListener('visibilitychange',refreshAll);
+    const unsubscribe=subscribeWorkspaceDataChanged(event=>{
+      if(Number(event.orgId)!==Number(scope.orgId))return;
+      for(const key of scope.keys)if(event.topics?.some(topic=>sources[key][2].includes(topic)))void refresh(key);
+    });
+    return()=>{controller.abort();unsubscribe();document.removeEventListener('visibilitychange',refreshAll);};
+  },[scope]);
+  return scope&&result?.scope===scope?result.count:0;
 }

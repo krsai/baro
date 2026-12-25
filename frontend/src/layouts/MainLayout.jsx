@@ -515,7 +515,7 @@ const MainLayout = () => {
     [authState]
   );
   useWorkspaceLiveUpdates(activeProfile?.entryType==='SYSTEM'?'SYSTEM':activeProfile?.entryType==='ORG'?activeOrgId:null,session?.access_token);
-  const pendingApprovalCount=usePendingApprovals(activeOrgId,activeProfile?.entryType==='ORG'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(activeProfile?.orgRole)&&hasPathAccess('/dashboard'));
+  const pendingApprovalCount=usePendingApprovals(activeOrgId,authState);
   const canViewEmployeeMenu = hasPathAccess('/employee');
   const canViewCustomerMenu = activeProfile?.orgType==='MANUFACTURER' && hasPathAccess('/labor-quotation');
   const canViewSystemOnboardingMenu = hasPathAccess('/system-onboarding');
@@ -1678,7 +1678,7 @@ const MainLayout = () => {
                 >
                   <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
                     {item.label}
-                    {hasNotification && <NotificationIndicator label={item.path==='/dashboard'?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
+                    {hasNotification && <NotificationIndicator label={['/dashboard','/approval-inbox'].includes(item.path)?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
                   </Box>
                 </Typography>
               </Box>
@@ -1712,7 +1712,7 @@ const MainLayout = () => {
               primary={(
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <span>{item.label}</span>
-                  {item.notificationActive && <NotificationIndicator label={item.path==='/dashboard'?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
+                  {item.notificationActive && <NotificationIndicator label={['/dashboard','/approval-inbox'].includes(item.path)?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
                 </Box>
               )}
             />
@@ -1755,7 +1755,7 @@ const MainLayout = () => {
                 primary={(
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <span>{menu.label}</span>
-                    {hasNotification && <NotificationIndicator label={menu.path==='/dashboard'?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
+                    {hasNotification && <NotificationIndicator label={['/dashboard','/approval-inbox'].includes(menu.path)?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
                   </Box>
                 )}
               />

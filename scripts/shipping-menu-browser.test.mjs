@@ -13,9 +13,9 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const profile={entryType:'ORG',orgId:7,orgType:'${type}',orgRole:'ADMIN',orgName:'Test company',employeeName:'Admin',employeeId:1};export const useAuth=()=>({activeOrgId:7,activeOrgType:'${type}',activeProfile:profile,accessProfile:profile,isAuthenticated:true,user:{},signOut:()=>{}});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"const actions=new Proxy({},{get:()=>()=>{}}),state={sidebarOpen:true,openTabs:[{id:'/shipping',path:'/shipping',label:'Transport'}],notification:null};export const useAppActions=()=>actions;export const useAppState=()=>state;"}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}',setLanguageCode:()=>{}});`}));
-  await page.route('**/src/utils/accessControl*',r=>r.fulfill({contentType:'application/javascript',body:"export const resolveFeatureByPath=()=>null;export const canAccessPath=()=>true;export const resolveFirstAccessiblePath=()=>'/shipping';"}));
   const headers={'Access-Control-Allow-Origin':'*'};
-  await page.route('**/expense-approval-overview?*',r=>r.fulfill({headers,json:{total:0}}));
+  for(const endpoint of ['work-time/pending-count','material-items/registration-requests','inventory-entry/approvals'])await page.route('**/'+endpoint+'?*',r=>r.fulfill({headers,json:{total:0}}));
+  await page.route('**/approval-reviews?*',r=>r.fulfill({headers,json:{total:0}}));
   for(const path of ['expense-deletion-requests','change-approval-requests','customers','org-memberships'])await page.route('**/'+path+'?*',r=>r.fulfill({headers,json:[]}));
   await page.route('**/system/onboarding-requests',r=>r.fulfill({headers,json:{pendingCompanyRequests:[]}}));
   await page.goto(`http://127.0.0.1:${port}/shipping-menu-acceptance.html?theme=${themeName}`,{timeout:90000});

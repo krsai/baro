@@ -257,10 +257,15 @@ export function registerWorkTimeRoutes(app:any,db:any,gates:any){
   const reviewers=await approvalCandidateDb(db).employee.findMany({where:{orgId,status:'ACTIVE',orgRole:'ADMIN'},select:{id:true,name:true,orgRole:true},orderBy:{name:'asc'}});
   return {today:leaveToday(),policies,approvalRequired:config.approverIds.length>0,approvalConfigured:config.revision>0,reviewers,actor:{id:actor.id,name:actor.name,orgRole:actor.orgRole},employees,managers,approvers,policy:config,canDraft,canConfigure:actor.orgRole==='ADMIN',canProxy:proxy,canManage:['ADMIN','ACCOUNTANT'].includes(actor.orgRole)};
  });
+ route('get','/pending-count',async(orgId:number,actorId:number,req:any)=>{
+  if(req.query.view!=='inbox')fail('WORK_TIME_ACCESS_DENIED',403);
+  return {total:await db.workTimeRequest.count({where:{orgId,status:'PENDING',steps:{some:{employeeId:actorId}}}})};
+ });
  route('get','/requests',async(orgId:number,actorId:number,req:any)=>{
   if(!validDate(req.query.start)||!validDate(req.query.end)||req.query.start>req.query.end)fail('WORK_TIME_INVALID_INPUT');const actor=await workTimeActor(db,orgId,actorId);
   const search=typeof req.query.q==='string'?req.query.q.trim().slice(0,200):'',status=typeof req.query.status==='string'?req.query.status:'';if(status&&!['PENDING','APPROVED','REJECTED','CANCELLED','WITHDRAWN'].includes(status))fail('WORK_TIME_INVALID_INPUT');
-  const rows=await db.workTimeRequest.findMany({where:{orgId,...(status?{status}:{}),...(search?{AND:[{OR:[{reason:{contains:search,mode:'insensitive'}},{employee:{name:{contains:search,mode:'insensitive'}}},{employee:{employeeNo:{contains:search,mode:'insensitive'}}},{drafter:{name:{contains:search,mode:'insensitive'}}}]}]}:{}),startDate:{lte:req.query.end},endDate:{gte:req.query.start},...(req.query?.view==='personal'?{employeeId:actorId}:req.query?.view==='inbox'?{steps:{some:{employeeId:actorId}}}:req.query?.view==='management'||actor.orgRole==='ADMIN'?{}:{OR:[{employeeId:actorId},{drafterId:actorId},{steps:{some:{employeeId:actorId}}}]})},include:workTimeInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:201});
+  const allPending=req.query.view==='inbox'&&status==='PENDING'&&req.query.allPending==='1';
+  const rows=await db.workTimeRequest.findMany({where:{orgId,...(status?{status}:{}),...(search?{AND:[{OR:[{reason:{contains:search,mode:'insensitive'}},{employee:{name:{contains:search,mode:'insensitive'}}},{employee:{employeeNo:{contains:search,mode:'insensitive'}}},{drafter:{name:{contains:search,mode:'insensitive'}}}]}]}:{}),...(allPending?{}:{startDate:{lte:req.query.end},endDate:{gte:req.query.start}}),...(req.query?.view==='personal'?{employeeId:actorId}:req.query?.view==='inbox'?{steps:{some:{employeeId:actorId}}}:req.query?.view==='management'||actor.orgRole==='ADMIN'?{}:{OR:[{employeeId:actorId},{drafterId:actorId},{steps:{some:{employeeId:actorId}}}]})},include:workTimeInclude,orderBy:[{createdAt:'desc'},{id:'desc'}],take:201});
   const warnings=[];
   if(req.query.view==='personal'){
    const dates=await db.attendanceEntry.findMany({where:{orgId,workerId:actorId,managementExcluded:false,workDate:{gte:req.query.start,lte:req.query.end},workedSeconds:{gt:0}},select:{workDate:true}});
