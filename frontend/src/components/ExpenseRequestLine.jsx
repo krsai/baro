@@ -9,8 +9,9 @@ import MaterialItemPicker from './MaterialItemPicker';
 import CodeItemAttributeFields from './CodeItemAttributeFields';
 import {accountingCompactText} from '../constants/accountingCompact';
 import {expensePaymentText} from '../constants/expensePaymentSchedule';
-import {DialogTitle,DialogContent,DialogActions} from '@mui/material';
-import ExpensePaymentSchedule from './ExpensePaymentSchedule';
+import {Switch,DialogTitle,DialogContent,DialogActions} from '@mui/material';
+import {usePageDialogs} from './PageDialogProvider';
+import ExpensePaymentSchedule,{initialInstallments} from './ExpensePaymentSchedule';
 import AddActionButton from './AddActionButton';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import ReadOnlyField from './ReadOnlyField';
@@ -121,6 +122,17 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
   const amount = expenseLineAmounts(line, currency);
   const money = value => value == null ? '—' : formatCurrency(value, { currencyCode: currency, languageCode });
   const financialDisabled=disabled||paidCorrectionOnly;
+  const dialogs=usePageDialogs();
+  const schedule=line.paymentSchedule||[];
+  const openInstallments=()=>{
+    if(!schedule.length)onChange(line.key,{paymentSchedule:initialInstallments(currency)});
+    setPaymentOpen(true);
+  };
+  const cancelInstallments=async()=>{
+    if(schedule.some(row=>row.amount||row.scheduledDate)&&!await dialogs.confirm(payment.discard,{purpose:'discard'}))return;
+    setPaymentOpen(false);
+    onChange(line.key,{paymentSchedule:[]});
+  };
   const field = { size: 'small', fullWidth: true, disabled };
   return <><MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/>
     <TableRow data-testid="expense-line">
@@ -136,11 +148,31 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{money(amount?.subtotal)}</TableCell>
       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{money(amount?.vatAmount)}</TableCell>
       <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{money(amount?.amount)}</TableCell>
-      <TableCell><Button size="small" variant="text" sx={{minWidth:0,px:1,whiteSpace:'nowrap'}} title={payment.mode} disabled={financialDisabled} onClick={()=>setPaymentOpen(true)}>{line.paymentSchedule?.length?payment.times(line.paymentSchedule.length):payment.single}</Button></TableCell>
+      <TableCell>
+        <Stack direction="row" alignItems="center">
+          <Switch size="small" checked={!!schedule.length} disabled={financialDisabled}
+            slotProps={{input:{'aria-label':payment.toggle}}}
+            onChange={event=>event.target.checked?openInstallments():cancelInstallments()}/>
+          <Button size="small" variant="text" sx={{minWidth:0,whiteSpace:'nowrap'}} title={payment.mode}
+            disabled={financialDisabled} onClick={openInstallments}>
+            {schedule.length?payment.times(schedule.length):payment.toggle}
+          </Button>
+        </Stack>
+      </TableCell>
       <TableCell><IconButton size="small" aria-label={compact.itemDetails} color={validationAttempt&&!valid?'error':'primary'} disabled={!hasDetails||disabled||selectingMaterial} onClick={()=>{if(materialEnabled&&!hasAdditionalDetails)chooseCode(configuredCode||code);else setDetailsOpen(true);}} title={compact.itemDetails}><InfoOutlined fontSize="small"/></IconButton></TableCell>
       <TableActionsCell languageCode={languageCode} data-table-actions sx={{whiteSpace:'nowrap'}}><Stack direction="row" alignItems="center"><AddActionButton aria-label={labels.add} disabled={financialDisabled||bulk} onClick={()=>onAdd?.(line.key)}/><DeleteActionButton aria-label={labels.remove} title={labels.remove} disabled={financialDisabled||bulk||index===0||Boolean(line.sourceRecordId&&!line.itemId)} onClick={()=>onRemove(line.key)}/>{code&&optionalKeys.length>0&&<IconButton size="small" aria-label={addLabel} title={addLabel} disabled={financialDisabled} onClick={event=>setAddAnchor(event.currentTarget)}><MoreHoriz fontSize="small"/></IconButton>}</Stack><Menu anchorEl={addAnchor} open={Boolean(addAnchor)} onClose={()=>setAddAnchor(null)}>{optionalKeys.map(key=><MenuItem key={key} onClick={()=>{setDetailsOpen(true);setAdded(previous=>[...previous,key,...(key==='process'?['order','style']:key==='style'?['order']:[])]);setAddAnchor(null);}}>{labels[key]||common[key]}</MenuItem>)}</Menu></TableActionsCell>
     </TableRow>
-    <Dialog open={paymentOpen} onClose={()=>setPaymentOpen(false)} fullWidth maxWidth="xs" sx={{'& .MuiDialog-paper':{width:'100%',maxWidth:line.paymentSchedule?.length?840:360}}}><DialogTitle>{payment.mode}</DialogTitle><DialogContent><ExpensePaymentSchedule rows={line.paymentSchedule||[]} languageCode={languageCode} disabled={disabled} currencies={[currency]} onChange={paymentSchedule=>onChange(line.key,{paymentSchedule})}/></DialogContent><DialogActions><Button onClick={()=>setPaymentOpen(false)}>{compact.close}</Button></DialogActions></Dialog>
+    <Dialog open={paymentOpen&&!!schedule.length} onClose={()=>setPaymentOpen(false)} fullWidth maxWidth="md" sx={{'& .MuiDialog-paper':{width:'100%',maxWidth:840}}}>
+      <DialogTitle>{payment.mode}</DialogTitle>
+      <DialogContent>
+        <ExpensePaymentSchedule rows={schedule} languageCode={languageCode} disabled={financialDisabled}
+          currencies={[currency]} onChange={paymentSchedule=>onChange(line.key,{paymentSchedule})}/>
+      </DialogContent>
+      <DialogActions>
+        <Button color="error" disabled={financialDisabled} onClick={cancelInstallments} sx={{mr:'auto'}}>{payment.cancel}</Button>
+        <Button onClick={()=>setPaymentOpen(false)}>{compact.close}</Button>
+      </DialogActions>
+    </Dialog>
     <Dialog open={detailsOpen} onClose={()=>setDetailsOpen(false)} fullWidth maxWidth="md"><DialogTitle>{compact.itemDetails}</DialogTitle><DialogContent data-testid="expense-line-links"><Stack spacing={1.5}>
       {isProcess && currency !== 'VND' && <Alert severity="error">{labels.processCurrency}</Alert>}
       {expanded && <>
