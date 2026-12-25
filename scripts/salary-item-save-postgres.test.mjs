@@ -26,7 +26,7 @@ try {
    const saved=await run(tx);
    const newCode=suppliedPayload?.items.at(-1).code||'draft-ROLLBACK-TEST';
    assert.ok(saved.items.some(item=>item.code===newCode));
-   assert.equal(saved.versions[0].effectiveMonth,null);
+   assert.equal(saved.versions[0].effectiveMonth,saved.defaultVersionStartMonth);
    assert.ok(saved.versions[0].items.some(item=>item.code===newCode));
    rolledBack=true;throw Error('EXPECTED_ROLLBACK');
   },{timeout:60000}),

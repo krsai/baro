@@ -4,8 +4,6 @@ import Dialog from '../../components/AppDialog';
 import {activateOnKeyboard} from '../../utils/keyboardPolicy.mjs';
 import {calendarPayrollText} from '../../constants/calendarPayroll';
 import ActionNotice from '../../components/ActionNotice';
-import { applicableMonthVersion } from '../../utils/versionApplication.mjs';
-import MonthVersionBoard from '../../components/MonthVersionBoard';
 import LocalizedNameFields from '../../components/LocalizedNameFields';
 import { resolveLocalizedAttributeName } from '../../utils/appLanguage';
 import { normalizeLocalizedName, hasLocalizedName } from '../../utils/localizedName.mjs';
@@ -28,7 +26,7 @@ import AppPageContainer from '../../components/AppPageContainer';
 import {createPortal} from 'react-dom';
 import PageSettingsButton from '../../components/PageSettingsButton';
 import SaveButton from '../../components/SaveButton';
-import { currentVersionMonth, versionTimelineMonths } from '../../utils/versionApplication.mjs';
+import { currentVersionMonth } from '../../utils/versionApplication.mjs';
 import PayTypeScheduleSettingsDialog from './PayTypeScheduleSettingsDialog';
 import SalaryRateMatrix from './SalaryRateMatrix';
 import EmployeeSalaryPreview from './EmployeeSalaryPreview';
@@ -41,12 +39,11 @@ import { salaryText } from './salarySystemI18n';
 import { getPayTypeLabel } from '../../constants/payType';
 import { CURRENCY_CODES, currencySymbol } from '../../constants/currencies';
 import { emitWorkspaceDataChanged, WORKSPACE_DATA_TOPICS } from '../../utils/workspaceDataEvents';
-import { resolveFactoryManagementStartDateKey } from '../../utils/factoryManagementStart';
-
-const versionSavedMessage = language => language === 'ko'
-  ? '새 버전을 저장했습니다. 버전 관리에서 적용할 월로 드래그한 뒤 저장해 주세요.'
-  : language === 'vi' ? 'Đã lưu phiên bản mới. Kéo phiên bản đến tháng áp dụng trong Quản lý phiên bản rồi lưu.'
-    : 'New version saved. Drag it to its effective month in Version Management, then save.';
+const versionSavedMessage = (language, month) => ({
+  ko: `급여 설정을 저장했습니다. ${month} 급여부터 적용됩니다.`,
+  en: `Salary settings saved. Effective from ${month} payroll.`,
+  vi: `Đã lưu thiết lập lương. Áp dụng từ kỳ lương ${month}.`,
+})[language];
 
 const PAY_TYPE_ORDER = ['GENERAL', 'OUTPUT_FIXED', 'OUTPUT'];
 const CATEGORIES = { BASE: '기본급', ALLOWANCE: '기본 수당', ADDITIONAL_ALLOWANCE: '추가 수당', INCENTIVE: '성과급' };
@@ -180,18 +177,6 @@ const salaryStateSignature = ({ currencyCode, items, rates }) => {
   }).sort((left, right) => `${left.payType}:${left.gradeId}:${left.itemId}`.localeCompare(`${right.payType}:${right.gradeId}:${right.itemId}`));
   return JSON.stringify({ currencyCode, items: normalizedItems, rates: normalizedRates });
 };
-const monthKey = () => new Date().toISOString().slice(0, 7);
-const VERSION_GRAPH_COLORS = ['#1976d2', '#9c27b0', '#2e7d32', '#ed6c02', '#d32f2f', '#0288d1', '#6d4c41', '#5e35b1'];
-const monthRange = (startMonth, endMonth) => {
-  const months = [];
-  const cursor = new Date(`${startMonth}-01T00:00:00Z`);
-  const end = new Date(`${endMonth}-01T00:00:00Z`);
-  while (cursor <= end) {
-    months.push(cursor.toISOString().slice(0, 7));
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
-  }
-  return months;
-};
 const salaryItemName = resolveLocalizedAttributeName;
 const formulaTokenLabel = (token, t) => token.startsWith('CONST:')
   ? token.slice(6)
@@ -285,14 +270,11 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   // 버전 목록을 훑어보고, 하나를 고르면 그 시점 스냅샷을 읽기 전용으로 볼 수 있다.
   const [versions, setVersions] = useState([]);
   const [versionDialogOpen, setVersionDialogOpen] = useState(false);
-  const [versionBoundaries, setVersionBoundaries] = useState({});
-  const [savedVersionBoundaries, setSavedVersionBoundaries] = useState({});
-  const [versionBusy, setVersionBusy] = useState(false);
   const [versionDefaultMonth, setVersionDefaultMonth] = useState(currentVersionMonth);
   const [saving, setSaving] = useState(false);
-  useEffect(()=>{onBusyChange?.(saving||versionBusy);return()=>onBusyChange?.(false);},[saving,versionBusy,onBusyChange]);
+  useEffect(()=>{onBusyChange?.(saving);return()=>onBusyChange?.(false);},[saving,onBusyChange]);
   const [scheduleSettingsOpen, setScheduleSettingsOpen] = useState(false);
-  const edit = useEditRevision({ scope: `${activeOrgId}:${factoryId}`, url: `/salary-system/revision${buildQueryString({ orgId: activeOrgId, factoryId })}`, enabled: isRouteActive && Boolean(activeOrgId && factoryId), busy: saving || versionBusy });
+  const edit = useEditRevision({ scope: `${activeOrgId}:${factoryId}`, url: `/salary-system/revision${buildQueryString({ orgId: activeOrgId, factoryId })}`, enabled: isRouteActive && Boolean(activeOrgId && factoryId), busy: saving });
   const [message, setMessage] = useState(null);
   const [formulaDialogOpen, setFormulaDialogOpen] = useState(false);
   const [employeePreviewOpen, setEmployeePreviewOpen] = useState(false);
@@ -386,7 +368,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
     });
   };
   const saveDraft = async () => {
-    if (saving || versionBusy || !isDirty || edit.stale || !edit.revision) return;
+    if (saving || !isDirty || edit.stale || !edit.revision) return;
     setSaving(true);
     try {
       const editableItems = new Map(items.filter((itemRow) => itemRow.id !== 'incentiveTotal').map((itemRow) => [String(itemRow.id), itemRow]));
@@ -394,11 +376,10 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
         const [payType, gradeId] = key.split(':');
         return Object.entries(itemRates || {}).filter(([salaryItemCode]) => editableItems.get(String(salaryItemCode))?.payTypes?.includes(payType)).map(([salaryItemCode, amount]) => ({ payType, gradeId: Number(gradeId), salaryItemCode, amount: Number(String(amount).replace(/,/g, '')) || 0 }));
       });
-      await requestJSON(`/salary-system${buildQueryString({ orgId: activeOrgId, factoryId })}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedRevision: edit.revision, createVersion: true, currencyCode, items: items.map((row) => ({ ...row, code: row.code || row.id, capValue: row.capValue === '' || row.capValue == null ? null : Number(String(row.capValue).replace(/,/g, '')) })), rates: rateRows }) });
+      const result = await requestJSON(`/salary-system${buildQueryString({ orgId: activeOrgId, factoryId })}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedRevision: edit.revision, createVersion: true, currencyCode, items: items.map((row) => ({ ...row, code: row.code || row.id, capValue: row.capValue === '' || row.capValue == null ? null : Number(String(row.capValue).replace(/,/g, '')) })), rates: rateRows }) });
       emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.SALARY_SYSTEM_SETTINGS], orgId: activeOrgId, source: 'salary-system-version-create' });
-      const saved = await load();
-      showNotification(versionSavedMessage(languageCode), 'success');
-      openVersionDialog(saved?.versions);
+      await load();
+      showNotification(versionSavedMessage(languageCode, result.versions[0].effectiveMonth), 'success');
     } catch (error) {
       if (isStaleEditError(error)) { edit.markStale(); return; }
       showNotification(explainUserNotice(error, error?.message || 'Failed to save salary settings.', languageCode), 'error');
@@ -406,55 +387,8 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
       setSaving(false);
     }
   };
-  const openVersionDialog = (versionRows = versions) => {
-    const sourceVersions = Array.isArray(versionRows) ? versionRows : versions;
-    const next = {};
-    sourceVersions.forEach((version) => { if (version.versionNumber > 1 && version.effectiveMonth) next[version.id] = version.effectiveMonth; });
-    setVersionBoundaries(next);
-    setSavedVersionBoundaries(next);
-    setVersionDialogOpen(true);
-  };
-  const selectedFactory = useMemo(
-    () => factories.find((factory) => Number(factory.id) === Number(factoryId)) || null,
-    [factories, factoryId]
-  );
-  const managementStartMonth = useMemo(
-    () => resolveFactoryManagementStartDateKey(selectedFactory).slice(0, 7),
-    [selectedFactory]
-  );
-  const managedMonths = useMemo(() => versionTimelineMonths(monthRange(managementStartMonth, versionDefaultMonth), versionDefaultMonth, versionBoundaries), [managementStartMonth, versionDefaultMonth, versionBoundaries]);
-  const colorByVersionId = useMemo(() => new Map([...versions].sort((a, b) => a.versionNumber - b.versionNumber).map((version, index) => [version.id, VERSION_GRAPH_COLORS[index % VERSION_GRAPH_COLORS.length]])), [versions]);
-  const versionForMonth = useCallback(month => applicableMonthVersion(versions, versionBoundaries, month, 1), [versionBoundaries, versions]);
-  const assignVersionToMonth = (version, month) => {
-    if (versionBusy || saving || edit.stale || version.versionNumber === 1 || month && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < managementStartMonth)) return;
-    setVersionBoundaries((current) => {
-      const next = { ...current, [version.id]: month };
-      if (!month) { delete next[version.id]; return next; }
-      versions.forEach((other) => {
-        if (other.id === version.id || other.versionNumber === 1 || !next[other.id]) return;
-        const conflicts = other.versionNumber < version.versionNumber ? next[other.id] > month : next[other.id] < month;
-        if (conflicts) delete next[other.id];
-      });
-      return next;
-    });
-  };
-  const saveVersionBoundaries = async () => {
-    if (versionBusy || saving || edit.stale || !edit.revision) return;
-    setVersionBusy(true);
-    try {
-      const response = await requestJSON(`/salary-system/version-boundaries${buildQueryString({ orgId: activeOrgId, factoryId })}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedRevision: edit.revision, boundaries: Object.entries(versionBoundaries).map(([versionId, startMonth]) => ({ versionId: Number(versionId), startMonth })) }) });
-      edit.accept(response?.editRevision);
-      setVersions(Array.isArray(response?.versions) ? response.versions : versions);
-      setSavedVersionBoundaries(versionBoundaries);
-      emitWorkspaceDataChanged({ topics: [WORKSPACE_DATA_TOPICS.SALARY_SYSTEM_SETTINGS], orgId: activeOrgId, source: 'salary-system-version-boundaries' });
-      setVersionDialogOpen(false);
-      showNotification(t('급여 버전 적용 구간을 저장했습니다.'), 'success');
-    } catch (error) {
-      if (isStaleEditError(error)) { edit.markStale(); return; }
-      showNotification(explainUserNotice(error, error?.message || t('급여 버전 적용 구간을 저장하지 못했습니다.'), languageCode), 'error');
-    } finally { setVersionBusy(false); }
-  };
-  const hasVersionBoundaryChanges = JSON.stringify(versionBoundaries) !== JSON.stringify(savedVersionBoundaries);
+  const activeVersion = versions.filter(v => v.effectiveMonth && v.effectiveMonth <= versionDefaultMonth)
+    .sort((a,b) => b.effectiveMonth.localeCompare(a.effectiveMonth) || b.versionNumber - a.versionNumber)[0];
   const removeItem = () => {
     if (selected.required || isFixedIncentive) return;
     setItems((rows) => rows.filter((row) => row.id !== selected.id));
@@ -547,7 +481,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   </>;
 
   const Container=embedded?Box:AppPageContainer;
-  const saveAction=(<SaveButton onClick={saveDraft} loading={saving} disabled={!isDirty || edit.stale || !edit.revision || versionBusy}>{t('저장')}</SaveButton>);
+  const saveAction=(<SaveButton onClick={saveDraft} loading={saving} disabled={!isDirty || edit.stale || !edit.revision}>{t('저장')}</SaveButton>);
   const headerActions=(<>
     <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
       <Button variant="outlined" onClick={() => setEmployeePreviewOpen(true)}>{languageCode === 'ko' ? '직원별 예상 급여' : languageCode === 'vi' ? 'Lương dự kiến theo nhân viên' : 'Employee salary estimate'}</Button>
@@ -556,21 +490,21 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
 {embedded&&factories.length>0&&saveAction}</>);
   return <>{headerActionsTarget&&createPortal(headerActions,headerActionsTarget)}<Container {...(embedded?{sx:{minWidth:0,width:'100%'}}:{title:t('\uAE09\uC5EC \uC124\uC815'),titleActions:headerActions})}><Box sx={{ width: '100%' }}>
     <EmployeeSalaryPreview open={employeePreviewOpen} onClose={() => setEmployeePreviewOpen(false)} orgId={activeOrgId} languageCode={languageCode} />
-    <StaleEditNotice stale={edit.stale && isRouteActive} dirty={isDirty || hasVersionBoundaryChanges || formulaDialogOpen} busy={saving || versionBusy} languageCode={languageCode} onRefresh={async () => { const result = await load(); if (result) { setVersionDialogOpen(false); setFormulaDialogOpen(false); setVersionBoundaries({}); setSavedVersionBoundaries({}); } }} />
+    <StaleEditNotice stale={edit.stale && isRouteActive} dirty={isDirty || formulaDialogOpen} busy={saving} languageCode={languageCode} onRefresh={async () => { const result = await load(); if (result) { setVersionDialogOpen(false); setFormulaDialogOpen(false); } }} />
     {factories.length > 0 && <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'stretch', md: 'center' }} spacing={1} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
       <Tabs value={factoryId} onChange={(_event, value) => { setSavedSnapshot(null); setSelectedId('baseSalary'); setFactoryId(value); }} sx={{ flex: 1, minWidth: 0 }}>
         {factories.map((factory) => <Tab key={factory.id} value={factory.id} label={languageCode === 'ko' ? (factory.nameKo || factory.name) : languageCode === 'vi' ? (factory.nameVi || factory.name) : factory.name} />)}
       </Tabs>
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ pb: 0.75, flexShrink: 0, justifyContent: 'flex-end' }}>
-        <FormControl size="small" sx={{minWidth:100}}><InputLabel>{t('통화')}</InputLabel><Select label={t('통화')} value={currencyCode} onChange={event=>setCurrencyCode(event.target.value)} disabled={saving||versionBusy||edit.stale}>{CURRENCY_CODES.map(code=><MenuItem key={code} value={code}>{code}</MenuItem>)}</Select></FormControl>
-        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, allowanceGroup: 'REGULAR', payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
-        <Button variant="outlined" startIcon={<HistoryIcon />} onClick={openVersionDialog}>{t('버전 관리')}</Button>
+        <FormControl size="small" sx={{minWidth:100}}><InputLabel>{t('통화')}</InputLabel><Select label={t('통화')} value={currencyCode} onChange={event=>setCurrencyCode(event.target.value)} disabled={saving||edit.stale}>{CURRENCY_CODES.map(code=><MenuItem key={code} value={code}>{code}</MenuItem>)}</Select></FormControl>
+        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || edit.stale || savedSnapshot === null} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, allowanceGroup: 'REGULAR', payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
+        <Button variant="outlined" startIcon={<HistoryIcon />} onClick={() => setVersionDialogOpen(true)} disabled={saving || savedSnapshot === null}>{t('버전 관리')}</Button>
         {!embedded&&saveAction}
       </Stack>
     </Stack>}
     {message && <ActionNotice eventKey={message} severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 2 }}>{message.text}</ActionNotice>}
 
-    <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} />
+    <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || edit.stale || savedSnapshot === null} />
     <Dialog open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{adding ? t('급여 항목 추가') : <>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</>}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
       <LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field, value) => setFormulaSettingsDraft(prev => ({ ...prev, [field]: value }))} />
       {(adding || formulaSettingsDraft.category === 'ALLOWANCE') && <FormControl fullWidth size="small">
@@ -650,14 +584,34 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
       </Box>
     </Stack>}</DialogContent><DialogActions>{!adding&&!selected.required&&!isFixedIncentive&&<DeleteActionButton color="error" onClick={()=>{removeItem();setFormulaDialogOpen(false);}} sx={{mr:'auto'}} />}<Button variant="contained" onClick={saveFormula} disabled={!hasLocalizedName(formulaSettingsDraft)||(!isFixedIncentive&&(!completeFormula(formulaDraft) || !hasValidPaymentMonths(formulaSettingsDraft)))}>{adding ? t('추가') : languageCode === 'ko' ? '확인' : languageCode === 'vi' ? 'Xác nhận' : 'Confirm'}</Button></DialogActions></Dialog>
 
-    <Dialog open={versionDialogOpen} onClose={versionBusy ? undefined : () => setVersionDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{t('급여 설정 버전 관리')}</DialogTitle><DialogContent dividers>
-      <MonthVersionBoard versions={versions} months={managedMonths} boundaries={versionBoundaries} versionForMonth={versionForMonth}
-        onAssign={assignVersionToMonth} languageCode={languageCode} busy={versionBusy || saving || edit.stale} colors={colorByVersionId}
-        isVersionDisabled={version => version.versionNumber === 1}
-        getVersionLabel={version => version.confirmedAt + ' · Ver.' + version.versionNumber}
-        getVersionMeta={version => String(version.items?.length || 0) + t('개')}
-        getVersionSubtitle={version => version.versionNumber === 1 ? (languageCode === 'ko' ? '기본 버전' : languageCode === 'vi' ? 'Phiên bản cơ sở' : 'Base version') : versionBoundaries[version.id] || t('미지정')} />
-    </DialogContent><DialogActions><Button onClick={() => setVersionDialogOpen(false)} disabled={versionBusy}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button><Button variant="contained" onClick={saveVersionBoundaries} disabled={versionBusy || saving || edit.stale || !edit.revision || !hasVersionBoundaryChanges}>{t('저장')}</Button></DialogActions></Dialog>
+    <Dialog open={versionDialogOpen} onClose={() => setVersionDialogOpen(false)} fullWidth maxWidth="sm">
+      <DialogTitle>{t('급여 설정 버전 관리')}</DialogTitle>
+      <DialogContent dividers data-salary-history>
+        <Stack spacing={1}>
+          {versions.map(version => (
+            <Paper variant="outlined" key={version.id} sx={{p:1.5}} data-version-id={version.id}>
+              <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+                <Typography fontWeight={600}>Ver.{version.versionNumber}</Typography>
+                {activeVersion?.id === version.id && <Chip size="small" color="primary" label={{ko:'이번 달 적용',en:'Active this month',vi:'Áp dụng tháng này'}[languageCode]}/>}
+                {version.effectiveMonth > versionDefaultMonth && <Chip size="small" label={{ko:'예약',en:'Scheduled',vi:'Đã lên lịch'}[languageCode]}/>}
+                <Typography variant="body2" sx={{ml:'auto'}}>{version.versionNumber === 1
+                  ? {ko:'기본 버전',en:'Base version',vi:'Phiên bản cơ sở'}[languageCode]
+                  : version.effectiveMonth ? t('적용 시작월') + ' ' + version.effectiveMonth : t('미지정')}</Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{overflowWrap:'anywhere'}}>
+                {[version.confirmedAt, version.confirmedBy, version.currencyCode].filter(Boolean).join(' · ')}
+              </Typography>
+              <Box component="details" sx={{mt:1, '& summary':{cursor:'pointer'}}}>
+                <summary>{t('항목명')} · {version.items?.length || 0}</summary>
+                {version.items?.map(row => <Typography key={row.code || row.id} variant="body2" sx={{mt:1}}>
+                  {salaryItemName(row,languageCode)} · {formulaLabel(row.formula || [],t)}
+                </Typography>)}
+              </Box>
+            </Paper>
+          ))}
+        </Stack>
+      </DialogContent>
+      <DialogActions><Button onClick={() => setVersionDialogOpen(false)}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button></DialogActions></Dialog>
 
 
 

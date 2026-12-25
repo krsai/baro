@@ -191,14 +191,20 @@ test('simultaneous salary saves commit only one new version', async () => {
   assert.equal(app.data().versions.length, 2);
 });
 
-test('boundary-only changes invalidate both draft and boundary editors', async () => {
+test('salary saves use the server month and preserve future and prior versions', async () => {
   const app = salaryHarness();
-  const first = await app.call('get', '/salary-system/revision');
-  const saved = await app.call('put', '/salary-system', app.payload(first.editRevision));
-  await app.call('put', '/salary-system/version-boundaries', { expectedRevision: saved.editRevision, boundaries: [{ versionId: 2, startMonth: '2026-09' }] });
-  await assert.rejects(app.call('put', '/salary-system', app.payload(saved.editRevision)), error => error.status === 409);
-  await assert.rejects(app.call('put', '/salary-system/version-boundaries', { expectedRevision: saved.editRevision, boundaries: [] }), error => error.status === 409);
-  assert.equal(app.data().versions[1].effectiveMonth, '2026-09');
+  const versions=app.data().versions;
+  versions.push({...versions[0],id:2,versionNumber:2,effectiveMonth:'2099-12'});
+  const prior=structuredClone(versions);
+  const first=await app.call('get','/salary-system/revision');
+  const saved=await app.call('put','/salary-system',{...app.payload(first.editRevision),createVersion:false,effectiveMonth:'2020-01'});
+  const again=await app.call('put','/salary-system',app.payload(saved.editRevision));
+  assert.equal(again.versions[0].effectiveMonth,again.defaultVersionStartMonth);
+  assert.equal(again.versions[1].effectiveMonth,again.defaultVersionStartMonth);
+  assert.equal(again.versions[0].versionNumber,4);
+  const retired=await app.call('put','/salary-system/version-boundaries',{expectedRevision:again.editRevision,boundaries:[]});
+  assert.equal(retired.ok,false);
+  assert.deepEqual(app.data().versions.slice(0,2),prior);
 });
 
 test('missing revision is rejected and failed version creation rolls back item changes', async () => {

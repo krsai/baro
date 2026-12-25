@@ -41,7 +41,7 @@ try {
     await page.route('**/factories?*',r=>r.fulfill({headers,json:[{id:1,name:'Factory',managementStartDate:'2026-04-01'}]}));
     await page.route('**/employee-grades?*',r=>r.fulfill({headers,json:[{grades}]}));
     await page.route('**/salary-system/revision?*',r=>r.fulfill({headers,json:{editRevision:'r1'}}));
-    await page.route('**/salary-system?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);items.splice(0,items.length,...body.items);}return r.fulfill({headers,json:{items,rates,currencyCode:'VND',editRevision:'r1',versions:[]}});});
+    await page.route('**/salary-system?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);items.splice(0,items.length,...body.items);}return r.fulfill({headers,json:{items,rates,currencyCode:'VND',editRevision:'r1',defaultVersionStartMonth:'2026-10',versions:writes.length?[{id:2,versionNumber:2,effectiveMonth:'2026-10',items}]:[]}});});
     await page.route('**/text-acronyms',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/salary-matrix-acceptance.html`);
     const matrix=page.locator('[data-salary-rate-matrix]');
     const base=matrix.locator('[data-salary-item="baseSalary"]');
@@ -141,7 +141,10 @@ try {
     await add.click();
     assert.equal(writes.length,0);
     await page.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Lưu'}[lang],exact:true}).click();
-    await page.waitForFunction(()=>Boolean(document.querySelector('[data-version-board]')));
+    const history=page.getByRole('button',{name:{ko:'버전 관리',en:'Version history',vi:'Lịch sử phiên bản'}[lang],exact:true});
+    await history.click({timeout:5000});
+    await page.locator('[data-salary-history] [data-version-id="2"]').waitFor();
+    assert.equal(await page.locator('[data-version-board]').count(),0);
     assert.equal(writes.length,1);
     assert.equal(writes[0].expectedRevision,'r1');
     assert.equal(writes[0].createVersion,true);

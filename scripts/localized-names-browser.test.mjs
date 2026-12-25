@@ -21,7 +21,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:()=>{},showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   let items=[{id:'baseSalary',name:'Base salary',nameEn:'Base salary',nameKo:'기본급',nameVi:'Lương cơ bản',category:'BASE',payTypes:['GENERAL'],formula:['GRADE_RATE'],payCycle:'MONTHLY',paymentMonths:Array.from({length:12},(_,i)=>i+1),required:true}],payload;
-  const versions=Array.from({length:22},(_,i)=>({id:i+1,versionNumber:i+1,confirmedAt:'2026-10-25',items:[],effectiveFromMonth:i===21?'2026-10':null}));
+  const versions=Array.from({length:22},(_,i)=>({id:i+1,versionNumber:i+1,confirmedAt:'2026-10-25',items:[],effectiveMonth:i===21?'2026-10':null})).reverse();
   await page.route('**/factories?*',r=>r.fulfill({headers,json:[{id:1,name:'Factory',managementStartDate:'2026-04-01'}]}));
   await page.route('**/employee-grades?*',r=>r.fulfill({headers,json:[{grades:[{id:1,code:'G1',nameEn:'Staff',nameKo:'',nameVi:'',isActive:true}]}]}));
   await page.route('**/salary-system/revision?*',r=>r.fulfill({headers,json:{editRevision:'test-revision'}}));
@@ -35,17 +35,17 @@ try{
   for(const [index,name] of [[0,'English Only'],[1,'한국어만'],[2,'Chỉ Tiếng Việt']]){
    await page.getByRole('button',{name:addItem,exact:true}).click();
    const dialog=page.getByRole('dialog');await dialog.waitFor();
-   const names=dialog.getByRole('textbox');assert.equal(await names.count(),4,'exactly three names plus the optional cap');
+   const names=dialog.getByRole('textbox');assert.equal(await names.count(),5,'three names, formula constant and optional cap');
    assert.equal(await dialog.locator('input[required]').count(),0);
    assert.equal(await dialog.getByRole('button',{name:add,exact:true}).isDisabled(),true);
    await names.nth(index).fill(name);
    assert.equal(await dialog.getByRole('button',{name:add,exact:true}).isEnabled(),true);
    await dialog.getByRole('button',{name:add,exact:true}).click();
+   const reload=page.waitForResponse(r=>r.url().includes('/salary-system?')&&r.request().method()==='GET');
    await page.getByRole('button',{name:save,exact:true}).click();
-   await page.locator('[data-version-board]').waitFor();
-   await page.getByRole('dialog').getByRole('button',{name:{ko:'닫기',en:'Close',vi:'Đóng'}[lang],exact:true}).click();
-   await page.waitForFunction(()=>!document.querySelector('[role=dialog]'));
-   await page.waitForTimeout(200);
+   await reload;
+   await dialog.waitFor({state:'hidden'});
+   assert.equal(await page.locator('[data-salary-history]').count(),0);
    const row=payload?.items.find(row=>row.nameEn===name);assert.ok(row,`${lang}: English fallback persisted`);
    assert.equal(row.name,name);assert.equal(row.nameKo,index===1?name:'');assert.equal(row.nameVi,index===2?name:'');
   }

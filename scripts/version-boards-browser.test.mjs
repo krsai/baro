@@ -41,6 +41,17 @@ try{
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/version-boards-acceptance.html?screen=${screen}`);
   if(screen!=='process')assert.equal(await page.locator('input[type="month"]').count(),0,'effective months are edited only through version management');
   if(screen!=='process')await page.getByRole('button',{name:screen==='salary'?{ko:'버전 관리',en:'Version history',vi:'Lịch sử phiên bản'}[lang]:{ko:'버전 관리',en:'Version Management',vi:'Quản lý phiên bản'}[lang],exact:true}).click();
+  if(screen==='salary'){
+    const history=page.locator('[data-salary-history]');
+    await history.waitFor();
+    assert.match(await history.innerText(),/2026-10/);
+    assert.equal(await page.locator('[data-version-board]').count(),0);
+    await page.keyboard.press('Escape');
+    await history.waitFor({state:'hidden'});
+    assert.equal(writes.length,0);
+    assert.deepEqual(errors,[]);
+    await page.close();continue;
+  }
   const board=page.locator('[data-version-board]');await board.waitFor();
   for(const [portSelector,itemSelector] of [['[data-version-list]','[data-version-id]'],['[data-version-target-list]','[data-version-target]']]){
    const inset=await board.locator(portSelector).evaluate((port,selector)=>{const item=port.querySelector(selector),outer=port.getBoundingClientRect(),inner=item.getBoundingClientRect();return{left:inner.left-outer.left,right:outer.left+port.clientWidth-inner.right,top:inner.top-outer.top};},itemSelector);
@@ -71,29 +82,6 @@ try{
   await page.setViewportSize({width:1440,height:1100});
   await dialog.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Lưu'}[lang],exact:true}).click();await page.waitForTimeout(200);
   assert.equal(writes.length,1);assert.ok(writes[0].boundaries.some(row=>row.versionId===2&&(screen==='process'?row.startAssignmentPlanId===1:row.startMonth==='2026-04')));
-  if(screen==='salary') {
-   await dialog.waitFor({state:'hidden'});
-   let draftWrite;const savedVersions=[...versions,{id:3,versionNumber:3,confirmedAt:'2026-10-25',effectiveMonth:null,items:[]}];
-   await page.route('**/salary-system?*',r=>{
-    if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
-    if(r.request().method()==='PUT'){draftWrite=r.request().postDataJSON();mockRevision='r3';}
-    return r.fulfill({headers,json:{items:draftWrite?.items||[],rates:[],versions:savedVersions,editRevision:'r3',defaultVersionStartMonth:'2026-10'}});
-   });
-   await page.locator('[data-testid="AddIcon"]').first().locator('..').click();
-   const itemDialog=page.getByRole('dialog');
-   await itemDialog.getByRole('textbox').nth(1).fill('야근 수당');
-   await itemDialog.getByRole('button',{name:{ko:'추가',en:'Add',vi:'Thêm'}[lang],exact:true}).click();
-   await itemDialog.waitFor({state:'hidden'});
-   await page.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Lưu'}[lang],exact:true}).click();
-   await page.locator('[data-version-id="3"]').waitFor();
-   assert.equal(draftWrite.createVersion,true);assert.equal('effectiveMonth' in draftWrite,false);
-   assert.ok(draftWrite.items.some(item=>item.nameEn==='야근 수당'&&item.nameKo==='야근 수당'&&item.nameVi===''));
-   assert.equal(await page.locator('[data-version-target]').filter({hasText:'Ver.3'}).count(),0,'saving a draft must not apply it');
-   await drag(page,page.locator('[data-version-id="3"]'),page.locator('[data-version-target="2026-11"]'));
-   const newDialog=page.locator('[data-version-board]').locator('xpath=ancestor::*[@role="dialog"][1]');
-   await newDialog.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Lưu'}[lang],exact:true}).click();
-   await page.waitForTimeout(150);assert.ok(writes.at(-1).boundaries.some(row=>row.versionId===3&&row.startMonth==='2026-11'));
-  }
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   assert.deepEqual(errors,[]);console.log(`${lang}/${screen}: drag, locked/fixed rules, explicit save and original FK payload OK`);await page.close();
  }
