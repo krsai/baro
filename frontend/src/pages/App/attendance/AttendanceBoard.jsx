@@ -85,9 +85,11 @@ const buildAttendanceEntryRows = (entriesByWorker) => {
     const clockIn = String(value?.clockIn || '').trim();
     const clockOut = String(value?.clockOut || '').trim();
     const note = String(value?.note || '').trim();
-    if (!clockIn && !clockOut && !note) return acc;
+    const confirmed = !clockIn && !clockOut && typeof value.confirmedAbsent === 'boolean';
+    if (!clockIn && !clockOut && !note && !confirmed) return acc;
     acc.push({
       workerId: Math.round(parsedWorkerId),
+      ...(confirmed ? { confirmedAbsent: value.confirmedAbsent } : {}),
       clockIn: clockIn || null,
       clockOut: clockOut || null,
       note: note || null,
@@ -427,6 +429,7 @@ const AttendanceBoard = ({
             clockIn: String(row?.clockIn || ''),
             clockOut: String(row?.clockOut || ''),
             note: String(row?.note || ''),
+          ...(!row.clockIn && !row.clockOut && row.workedSeconds === 0 ? { confirmedAbsent: true } : {}),
           };
           return acc;
         }, {});
@@ -452,13 +455,28 @@ const AttendanceBoard = ({
     };
   }, [activeOrgId, dateKey, languageCode, selectedFactoryId, showNotification, reloadToken]);
 
+  const [reviewRevision, setReviewRevision] = useState(0);
+  const [review, setReview] = useState(null);
+  const reviewQuery = buildQueryString({ orgId: activeOrgId, factoryId: selectedFactoryId, workDate: dateKey, review: true });
+  useEffect(() => {
+    if (!selectedFactoryId || !activeOrgId) return;
+    const controller = new AbortController();
+    setReview(null);
+    requestJSON('/attendance-entries' + reviewQuery, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setReview({ query: reviewQuery, data }); })
+      .catch(() => { if (!controller.signal.aborted) setReview({ query: reviewQuery, error: true }); });
+    return () => controller.abort();
+  }, [reviewQuery, selectedFactoryId, activeOrgId, reloadToken, reviewRevision]);
+  const label = (ko, en, vi) => text({ ko, en, vi }, languageCode, en);
+
   const handleEntryChange = (workerId, field, value) => {
     const key = String(workerId || '');
     if (!key) return;
-    const nextValue = String(value || '');
+    const nextValue = field === 'confirmedAbsent' ? Boolean(value) : String(value || '');
     setEntriesByWorker((prev) => {
       const current = prev[key] || { clockIn: '', clockOut: '', note: '' };
       const next = { ...current, [field]: nextValue };
+      if (next.clockIn || next.clockOut) delete next.confirmedAbsent;
       return {
         ...prev,
         [key]: next,
@@ -488,11 +506,13 @@ const AttendanceBoard = ({
           clockIn: String(row?.clockIn || ''),
           clockOut: String(row?.clockOut || ''),
           note: String(row?.note || ''),
+          ...(!row.clockIn && !row.clockOut && row.workedSeconds === 0 ? { confirmedAbsent: true } : {}),
         };
         return acc;
       }, {});
       setEntriesByWorker(nextEntriesByWorker);
       setSavedEntriesSignature(buildAttendanceEntriesSignature(nextEntriesByWorker));
+      setReviewRevision(n => n + 1);
       showNotification(text(TEXT.saveSuccess, languageCode, 'Attendance entries saved.'), 'success');
     } catch (error) {
       showNotification(
@@ -630,12 +650,33 @@ const AttendanceBoard = ({
                 selectedFactoryId &&
                 filteredEmployees.map((employee) => {
                   const workerId = String(employee?.id || '');
+                  const status = !hasUnsavedEntryChanges && review?.query === reviewQuery && review.data?.[workerId];
                   const entry = entriesByWorker[workerId] || { clockIn: '', clockOut: '', note: '' };
                   const workedMinutes = calcWorkedMinutes(entry.clockIn, entry.clockOut);
 
                   return (
                     <TableRow key={workerId} hover>
-                      <TableCell sx={{ fontWeight: 600 }}>{employee.displayName}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{employee.displayName}
+                        <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
+                          {!entry.clockIn && !entry.clockOut && <label>
+                            <input type="checkbox" checked={Boolean(entry.confirmedAbsent)} disabled={savingEntries || loadingEntries}
+                              onChange={e => handleEntryChange(workerId, 'confirmedAbsent', e.target.checked)} />
+                            {label('미출근 확인','Confirmed absent','Xác nhận vắng mặt')}
+                          </label>}
+                          {status?.review && <Chip size="small" label={label('기록 확인','Check punches','Kiểm tra chấm công')} />}
+                          {status?.half && <Chip size="small" color="info" label={status.half === 'ANNUAL_AM'
+                            ? label('자동 오전 반차','Auto AM leave','Tự động nghỉ sáng')
+                            : label('자동 오후 반차','Auto PM leave','Tự động nghỉ chiều')} />}
+                          {status?.late && <Chip size="small" label={label('지각','Late','Đi muộn')} />}
+                          {status?.absent && <Chip size="small" color="error" label={label('무단결근','Unexcused absence','Vắng không phép')} />}
+                          {status?.lateCount > 0 && <Chip size="small" color={status.lateCount >= 3 ? 'warning' : 'default'}
+                            label={label('월 누적 지각','Late this month','Đi muộn trong tháng') + ' ' + status.lateCount} />}
+                          {status?.automaticLeaveDays > 0 && <Chip size="small" variant="outlined"
+                            label={label('월 누적 자동 반차(일)','Auto leave days this month','Số ngày nghỉ tự động trong tháng') + ' ' + status.automaticLeaveDays} />}
+                          {status?.absenceCount > 0 && <Chip size="small" color="error" variant="outlined"
+                            label={label('월 누적 무단결근','Unexcused this month','Vắng không phép trong tháng') + ' ' + status.absenceCount} />}
+                        </Stack>
+                      </TableCell>
                       <TableCell align="center" sx={{ width: 140 }}>
                         <CustomTimePicker
                           size="small"
@@ -714,6 +755,7 @@ const AttendanceBoard = ({
           )}
         />
       </Stack>
+      {review?.query === reviewQuery && review.error && <QueryFeedback error onRetry={() => setReviewRevision(n => n + 1)} />}
       <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => { (setNoticeQueryErrorCause(null), setQueryError(false)); setReloadToken(value => value + 1); }} />
     </AppPageContainer>
   );

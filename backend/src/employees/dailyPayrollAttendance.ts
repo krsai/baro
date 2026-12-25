@@ -1,6 +1,6 @@
 import { isPolicyWorkday, type EmployeePayTypePolicyValue } from './employeePayTypePolicy';
 
-type Punch = { workDate: string; clockIn?: string | null; clockOut?: string | null; workedSeconds?: number | null };
+type Punch = { note?: string | null; workDate: string; clockIn?: string | null; clockOut?: string | null; workedSeconds?: number | null };
 type ApprovedWork = { workDate: string; kind: 'OVERTIME' | 'SPECIAL'; approvedSeconds: number };
 const clockMinutes = (value?: string | null): number | null => {
   const match = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value || '');
@@ -50,4 +50,29 @@ export function dailyPayrollAttendance(input: {
   return { days, lateCount: days.filter(day => day.late).length, absenceCount: days.filter(day => day.absence).length,
     reviewCount: days.filter(day => day.needsReview).length, actualWorkdays: days.filter(day => day.scheduled && day.present).length,
     overtimeSeconds: days.reduce((sum, day) => sum + day.overtimeSeconds, 0), specialSeconds: days.reduce((sum, day) => sum + day.specialSeconds, 0) };
+}
+
+/** Only infer leave from an unambiguous pair of daytime punches. */
+export function attendanceFinding(rows: Punch[], kinds: string[], policy: EmployeePayTypePolicyValue, grace = 0) {
+  const start = clockMinutes(policy.standardClockIn)!;
+  const end = clockMinutes(policy.standardClockOut)!;
+  if (kinds.some(kind => !['OVERTIME','SPECIAL','ANNUAL_AM','ANNUAL_PM'].includes(kind))) return {};
+  if (!rows.length) return { review: true };
+  if (rows.every(r => !r.clockIn && !r.clockOut && r.workedSeconds === 0))
+    return { absent: true };
+  if (rows.some(r => /자동 생성|auto-filled|tự động bổ sung/.test(r.note ?? ''))) return { review: true };
+  if (rows.some(r => clockMinutes(r.clockIn) === null || clockMinutes(r.clockOut) === null || !(Number(r.workedSeconds) > 0)))
+    return { review: true };
+  const first = Math.min(...rows.map(r => clockMinutes(r.clockIn)!));
+  const last = Math.max(...rows.map(r => clockMinutes(r.clockOut)!));
+  const daytime = start < 720 && end >= 780;
+  const am = daytime && first >= 720;
+  const pm = daytime && last < 780;
+  if (daytime && (am && pm || rows.some(r => clockMinutes(r.clockIn)! >= clockMinutes(r.clockOut)!)))
+    return { review: true };
+  const half = am ? 'ANNUAL_AM' : pm ? 'ANNUAL_PM' : null;
+  return {
+    half: kinds.some(k => k.startsWith('ANNUAL')) ? null : half,
+    late: !am && !kinds.includes('ANNUAL_AM') && first > start + grace,
+  };
 }

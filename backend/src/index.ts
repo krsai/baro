@@ -1,3 +1,4 @@
+import { attendanceReview } from './employees/attendanceReview';
 import {loadReferenceExchangeRates} from './services/referenceExchangeRates';
 import {assertOutsourcedAssignmentScope,assertOutsourcedAssignmentChanges} from './work-records/outsourcedAssignment';
 import {saveOutsourcedRecordEdits} from './work-records/outsourcedRecordEditing';
@@ -4408,7 +4409,7 @@ const normalizeAttendanceEntryPayloadList = (entries: any) => {
     const clockInInput = resolveOptionalString(entry.clockIn, null);
     const clockOutInput = resolveOptionalString(entry.clockOut, null);
     const note = resolveOptionalString(entry.note, null);
-    const hasAnyInput = clockInInput !== null || clockOutInput !== null || note !== null;
+    const hasAnyInput = typeof entry.confirmedAbsent === "boolean" || clockInInput !== null || clockOutInput !== null || note !== null;
     if (!hasAnyInput) return;
 
     const workerId = toPositiveIntOrNull(entry.workerId);
@@ -4438,7 +4439,7 @@ const normalizeAttendanceEntryPayloadList = (entries: any) => {
       workerId,
       clockIn,
       clockOut,
-      workedSeconds: calculateWorkedSeconds(clockIn, clockOut),
+      workedSeconds: !clockIn && !clockOut && entry.confirmedAbsent === true ? 0 : calculateWorkedSeconds(clockIn, clockOut),
       note,
     });
   });
@@ -16270,6 +16271,7 @@ app.get("/attendance-entries", async (req, res) => {
   const period = await loadManagementPeriod(prisma,organization.id,factoryId);
   assertManagedDate(workDate,period.startDate);
   assertManagedDate(month,period.startDate,true);
+  if (workDate && req.query.review === 'true') return res.json(await attendanceReview(prisma, organization.id, factoryId, workDate, period.startDate, toDateKeyInTimeZone(new Date(), BUSINESS_TIME_ZONE)));
   if (monthsOnly) {
     const rows = await prisma.attendanceEntry.findMany({
       where: {

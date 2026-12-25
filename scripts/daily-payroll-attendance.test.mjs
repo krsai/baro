@@ -46,3 +46,26 @@ test('special work needs its own approved date and valid punches', () => {
   assert.equal(calculate([punch('2026-11-02', 2)], [], options).specialSeconds, 0);
   assert.equal(calculate([punch('2026-11-02', 2)], [{ workDate: '2026-11-02', kind: 'SPECIAL', approvedSeconds: 10800 }], options).specialSeconds, 7200);
 });
+
+test('automatic half days use complete daytime punches and preserve the original seconds', () => {
+  const policy = { standardClockIn: '08:00', standardClockOut: '17:00' };
+  const check = (clockIn, clockOut, kinds = [], note = '') => {
+    const row = Object.freeze({ clockIn, clockOut, workedSeconds: 10000, note });
+    return exports.attendanceFinding([row], kinds, policy, 30);
+  };
+  assert.equal(check('11:59','17:00').half, null);
+  assert.equal(check('12:00','17:00').half, 'ANNUAL_AM');
+  assert.equal(check('13:00','17:00').late, false);
+  assert.equal(check('08:00','12:59').half, 'ANNUAL_PM');
+  assert.equal(check('08:00','13:00').half, null);
+  assert.equal(check('12:01','12:59').review, true);
+  assert.equal(check('08:00',null).review, true);
+  assert.equal(check('13:00','17:00',[], 'Missing clock-out → 17:00 clock-out auto-filled').review, true);
+  assert.equal(check('13:00','17:00',['ANNUAL_AM']).half, null);
+  assert.deepEqual(check('13:00','17:00',['BUSINESS_TRIP']), {});
+  assert.equal(check('08:30','17:00').late, false);
+  assert.equal(check('08:31','17:00').late, true);
+  assert.equal(exports.attendanceFinding([],[],policy).review, true);
+  assert.equal(exports.attendanceFinding([{workedSeconds:0}],[],policy).absent, true);
+  assert.deepEqual(exports.attendanceFinding([{workedSeconds:0}],['PENDING'],policy), {});
+});
