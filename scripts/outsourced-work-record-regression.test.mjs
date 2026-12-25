@@ -114,7 +114,7 @@ test('WorkDetail supports a recordKind prop that gates the worker/vendor picker'
 });
 
 test('outsourcing menu reuses WorkList/WorkEntry via recordKind, not a duplicated page', () => {
-  assert.match(workList, /recordKind = 'EMPLOYEE'/);
+  assert.match(workList, /recordKind = 'ALL'/);
   assert.match(workEntry, /recordKind = 'EMPLOYEE'/);
   assert.match(workEntry, /recordKind=\{recordKind\}/);
 });

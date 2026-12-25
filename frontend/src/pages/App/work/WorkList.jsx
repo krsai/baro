@@ -89,6 +89,9 @@ const TEXT = {
     en: 'Search date or factory',
     vi: 'Tìm ngày hoặc nhà máy',
   },
+  kind: { ko: '구분', en: 'Type', vi: 'Loại' },
+  EMPLOYEE: { ko: '자체 작업', en: 'In-house', vi: 'Nội bộ' },
+  OUTSOURCING: { ko: '외주 작업', en: 'Outsourced', vi: 'Gia công' },
   workDate: { ko: '작업일자', en: 'Work Date', vi: 'Ngay lam viec' },
   factory: { ko: '공장', en: 'Factory', vi: 'Nhà máy' },
   selectFactory: { ko: '공장 선택', en: 'Select factory', vi: 'Chon nha may' },
@@ -234,13 +237,18 @@ const resolveWorkLogCoverageDayCount = (log) => {
 // is no way to tell from the list that it actually spans a period. Show the
 // real range whenever the log covers more than one day; a single-day log
 // still shows just its one date, unchanged.
-const formatWorkLogDateRangeLabel = (log) => {
-  const workDate = log?.workDate || '-';
-  const start = dayjs(log?.coverageStartDate);
-  const end = dayjs(log?.coverageEndDate);
-  if (!start.isValid() || !end.isValid()) return workDate;
-  if (start.format('YYYY-MM-DD') === end.format('YYYY-MM-DD')) return workDate;
-  return `${start.format('YYYY-MM-DD')} ~ ${end.format('YYYY-MM-DD')}`;
+const formatWorkLogDateRangeLabel = (log, languageCode = 'ko') => {
+  const label = value => {
+    if (!value || !dayjs(value).isValid()) return value || '-';
+    const day = dayjs(value);
+    const weekday = day.toDate().toLocaleDateString(languageCode, { weekday: 'short' });
+    return day.format('YYYY-MM-DD') + ' (' + weekday + ')';
+  };
+  const { coverageStartDate: start, coverageEndDate: end } = log || {};
+  if (!start || !end || !dayjs(start).isValid() || !dayjs(end).isValid() || dayjs(start).isSame(end, 'day')) {
+    return label(log?.workDate);
+  }
+  return label(start) + ' ~ ' + label(end);
 };
 
 const resolveAverageCtSecondsPerWorker = (log) => {
@@ -262,8 +270,19 @@ const resolveAverageCtSecondsPerWorker = (log) => {
 // visiting orders/styles. Scope it to the authenticated user and organization.
 const quantityReviewDrafts = new Map();
 
-const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
+const loadListRows = async options => {
+  if (options.recordKind !== 'ALL') return loadWorkLogs(options);
+  const groups = await Promise.all(['EMPLOYEE', 'OUTSOURCING'].map(async recordKind => {
+    const rows = await loadWorkLogs({ ...options, recordKind });
+    return rows.map(row => ({ ...row, recordKind }));
+  }));
+  return groups.flat().sort((a, b) => String(b.workDate).localeCompare(String(a.workDate)) || b.id - a.id);
+};
+
+const WorkList = ({ recordKind = 'ALL' } = {}) => {
   const pageDialogs = usePageDialogs();
+  const allKinds = recordKind === 'ALL';
+  const kindOf = log => allKinds ? log.recordKind : recordKind;
   const isOutsourcingMode = recordKind === 'OUTSOURCING';
   const { navigateToPath, showNotification } = useAppActions();
   const { activeOrgId, activeFactoryId, user } = useAuth();
@@ -386,7 +405,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
       setLoading(true);
       (setNoticeLoadErrorCause(null), setLoadError(false));
       try {
-        const rows = await loadWorkLogs({
+        const rows = await loadListRows({
           orgId: activeOrgId,
           factoryId: selectedFactoryIdNumber,
           dateFrom,
@@ -436,7 +455,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
   const refreshQueryRef=useRef(refreshQueryKey);refreshQueryRef.current=refreshQueryKey;
   useWorkspaceRefreshOnEvent({orgId:activeOrgId,topics:['assignment-board'],isBlocked:loading||importing||Boolean(deletingId)||Boolean(quantityReviewDraft),onRefresh:async()=>{
     try{
-      const rows=await loadWorkLogs({orgId:activeOrgId,factoryId:selectedFactoryIdNumber,dateFrom,dateTo,includeRecords:false,recordKind,skipGlobalLoading:true,forceRefresh:true,skipCache:true});
+      const rows=await loadListRows({orgId:activeOrgId,factoryId:selectedFactoryIdNumber,dateFrom,dateTo,includeRecords:false,recordKind,skipGlobalLoading:true,forceRefresh:true,skipCache:true});
       if(refreshQueryRef.current===refreshQueryKey){setLogs(Array.isArray(rows)?rows:[]);(setNoticeLoadErrorCause(null), setLoadError(false));}
     }catch(error){showNotification(explainUserNotice(error, resolveText(TEXT.fetchError,languageCode,'기록을 불러오지 못했습니다.'), languageCode),'error');throw error;}
   }});
@@ -494,7 +513,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
   const handleOpen = useCallback(
     (log) => {
       if (!log?.id) return;
-      navigateToPath(`${basePath}/${log.id}?recordKind=${recordKind}`, {
+      navigateToPath(`${basePath}/${log.id}?recordKind=${log.recordKind || recordKind}`, {
         label: buildWorkDetailTabLabel(
           buildWorkDateKey(log.workDate || log.updatedAt || log.createdAt),
           languageCode
@@ -673,7 +692,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
           />
       }
       toolbar={
-          <SearchPanel onReset={()=>{setSearchTerm('');setDateFilterStart(dayjs().startOf('month').toDate());setDateFilterEnd(dayjs().endOf('month').toDate());setSelectedFactoryId(String(factories.find(row=>String(row.id)===String(activeFactoryId))?.id||factories[0]?.id||''));}}
+          <SearchPanel onReset={()=>{if (!allKinds && !importing && !quantityReviewDraft) navigateToPath('/work-history?recordKind=ALL');setSearchTerm('');setDateFilterStart(dayjs().startOf('month').toDate());setDateFilterEnd(dayjs().endOf('month').toDate());setSelectedFactoryId(String(factories.find(row=>String(row.id)===String(activeFactoryId))?.id||factories[0]?.id||''));}}
             search={<SearchInput
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
@@ -760,7 +779,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                       }}
                     >
                       <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        <RecordOpenButton onOpen={()=>handleOpen(log)}>{formatWorkLogDateRangeLabel(log)}</RecordOpenButton>
+                        <RecordOpenButton onOpen={()=>handleOpen(log)}>{formatWorkLogDateRangeLabel(log, languageCode)}</RecordOpenButton>
                       </Typography>
                       <Tooltip title={getUiMessage('common.delete', '삭제', languageCode)}>
                         <span>
@@ -775,7 +794,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                       </Tooltip>
                     </Box>
                     <Typography variant="body2" color="text.secondary">
-                      {log.factoryName || '-'}
+                      {log.factoryName || '-'}{allKinds && ' · ' + resolveText(TEXT[log.recordKind], languageCode)}
                     </Typography>
                     <Box
                       sx={{
@@ -785,7 +804,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                       }}
                     >
                       <Typography variant="caption" color="text.secondary">
-                        {isOutsourcingMode
+                        {kindOf(log) === 'OUTSOURCING'
                           ? `${resolveText(TEXT.partnerCount, languageCode, '업체 수')} ${
                               log.partnerCount || 0
                             }`
@@ -799,7 +818,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                         }`}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {isOutsourcingMode
+                        {kindOf(log) === 'OUTSOURCING'
                           ? `${resolveText(TEXT.averageUnitPrice, languageCode, '평균 단가')} ${
                               log.averageUnitPrice == null
                                 ? '-'
@@ -826,9 +845,10 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
             <TableHead>
               <TableRow>
                 <TableCell>{resolveText(TEXT.workDate, languageCode, '작업일자')}</TableCell>
+                {allKinds && <TableCell>{resolveText(TEXT.kind, languageCode)}</TableCell>}
                 <TableCell>{resolveText(TEXT.factory, languageCode, '공장')}</TableCell>
                 <TableCell align="right">
-                  {isOutsourcingMode
+                  {allKinds ? [TEXT.workers, TEXT.partnerCount].map(label => resolveText(label, languageCode)).join(' / ') : isOutsourcingMode
                     ? resolveText(TEXT.partnerCount, languageCode, '업체 수')
                     : resolveText(TEXT.workers, languageCode, '작업자')}
                 </TableCell>
@@ -836,7 +856,7 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                   {resolveText(TEXT.items, languageCode, '기록 건수')}
                 </TableCell>
                 <TableCell>
-                  {isOutsourcingMode
+                  {allKinds ? [TEXT.averageCtPerWorker, TEXT.averageUnitPrice].map(label => resolveText(label, languageCode)).join(' / ') : isOutsourcingMode
                     ? resolveText(TEXT.averageUnitPrice, languageCode, '평균 단가')
                     : resolveText(TEXT.averageCtPerWorker, languageCode, '1인 일 평균 CT')}
                 </TableCell>
@@ -846,12 +866,12 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
             <RecordInteractionScope>
               {loading ? (
                 <TableStatusRow
-                  colSpan={7}
+                  colSpan={allKinds ? 7 : 6}
                   state="loading"
                 />
               ) : loadError || factoryError || filteredLogs.length === 0 ? (
                 <TableStatusRow errorCause={noticeLoadErrorCause||noticeFactoryErrorCause}
-                  colSpan={7}
+                  colSpan={allKinds ? 7 : 6}
                   state={loadError || factoryError ? 'error' : 'empty'} onRetry={() => setReloadNonce(value => value + 1)}
                 />
               ) : (
@@ -865,14 +885,15 @@ const WorkList = ({ recordKind = 'EMPLOYEE' } = {}) => {
                       '& td': { verticalAlign: 'middle' },
                     }}
                   >
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}><RecordText >{formatWorkLogDateRangeLabel(log)}</RecordText></TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}><RecordText >{formatWorkLogDateRangeLabel(log, languageCode)}</RecordText></TableCell>
+                    {allKinds && <TableCell>{resolveText(TEXT[log.recordKind], languageCode)}</TableCell>}
                     <TableCell>{log.factoryName || '-'}</TableCell>
                     <TableCell align="right">
-                      {isOutsourcingMode ? log.partnerCount || 0 : log.workerCount || 0}
+                      {kindOf(log) === 'OUTSOURCING' ? log.partnerCount || 0 : log.workerCount || 0}
                     </TableCell>
                     <TableCell align="right">{formatNumericValue(log.itemCount || 0)}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {isOutsourcingMode
+                      {kindOf(log) === 'OUTSOURCING'
                         ? log.averageUnitPrice == null
                           ? '-'
                           : formatCurrencyValue(log.averageUnitPrice, languageCode)

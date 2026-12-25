@@ -11,6 +11,7 @@ export default function WorkRecordKindSelect({ value, onChange, disabled = false
   }[languageCode] || ['Work record type', 'In-house work', 'Outsourced work'];
   return <TextField select size="small" label={labels[0]} value={value} disabled={disabled}
     onChange={event => onChange(event.target.value)} sx={{ minWidth: 180 }}>
+    <MenuItem value="ALL">{{ ko: "전체", en: "All", vi: "Tất cả" }[languageCode] || "All"}</MenuItem>
     <MenuItem value="EMPLOYEE">{labels[1]}</MenuItem>
     <MenuItem value="OUTSOURCING">{labels[2]}</MenuItem>
   </TextField>;

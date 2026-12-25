@@ -6,7 +6,7 @@ const file='frontend/work-list-layout-test.html',port=43535;
 assert.ok(!existsSync(file));
 writeFileSync(file,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import WorkList from'/src/pages/App/work/WorkList';
-createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:appThemes[new URLSearchParams(location.search).get('theme')||'standard']},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement('div',{'data-workspace-viewport':true,style:{height:'calc(100dvh - 106px)',marginTop:106,overflow:'auto'}},React.createElement(WorkList,{recordKind:new URLSearchParams(location.search).get('kind')||'EMPLOYEE'})))));</script>`);
+createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:appThemes[new URLSearchParams(location.search).get('theme')||'standard']},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement('div',{'data-workspace-viewport':true,style:{height:'calc(100dvh - 106px)',marginTop:106,overflow:'auto'}},React.createElement(WorkList,{recordKind:new URLSearchParams(location.search).get('kind')||(location.search.includes('mixed')?undefined:'EMPLOYEE')})))));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<150;i++){try{if((await fetch(`http://127.0.0.1:${port}/work-list-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -19,7 +19,7 @@ try{
   await stub('**/src/context/AppContext.jsx*','window.moves=[];const actions={navigateToPath:path=>window.moves.push(path),showNotification:()=>{}};export const useAppActions=()=>actions;');
   await stub('**/src/components/PageDialogProvider.jsx*','export const usePageDialogs=()=>({confirm:async()=>false});');
   await stub('**/src/hooks/useWorkspaceRefreshOnEvent.js*','export default ()=>{};');
-  await stub('**/src/pages/App/work/workLogStorage.js*',`window.exportQueries=[];export const deleteWorkLog=async()=>{};export const loadWorkLogs=options=>{if(options.includeRecords){window.exportQueries.push(options);return Promise.resolve([{id:options.recordKind==='EMPLOYEE'?1:2,recordKind:options.recordKind,records:[]}]);}return new Promise(resolve=>{window.resolveLogs=resolve});};`);
+  await stub('**/src/pages/App/work/workLogStorage.js*',`window.exportQueries=[];export const deleteWorkLog=async()=>{};export const loadWorkLogs=options=>{if(options.includeRecords){window.exportQueries.push(options);return Promise.resolve([{id:options.recordKind==='EMPLOYEE'?1:2,recordKind:options.recordKind,records:[]}]);}if(location.search.includes('mixed')){const external=options.recordKind==='OUTSOURCING';return Promise.resolve([{id:external?12:11,workDate:external?'2026-12-24':'2026-12-23',factoryId:1,factoryName:'HANOI',partnerCount:2,workerCount:8,itemCount:3,averageUnitPrice:3500}]);}return new Promise(resolve=>{window.resolveLogs=resolve});};`);
   await page.route('**/src/pages/App/work/workLogExport.js*',route=>route.request().url().includes('unmocked=1')?route.continue():route.fulfill({contentType:'application/javascript',body:`export {resolveWorkLogExportRange,loadMonthlyWorkLogDetails} from '/src/pages/App/work/workLogExport.js?unmocked=1';export const downloadWorkLogs=async(logs,from,to)=>{window.exported={logs,from,to};};`}));
   await page.route('**/factories?*',r=>r.fulfill({json:[{id:1,name:'HANOI'}]}));
   let baseline;
@@ -52,6 +52,14 @@ try{
   await page.getByRole('button',{name:'월별 상세 엑셀',exact:true}).click();await page.waitForFunction(()=>Boolean(window.exported));
   assert.deepEqual(await page.evaluate(()=>window.exportQueries.map(row=>row.recordKind)),['EMPLOYEE','OUTSOURCING']);
   assert.deepEqual(await page.evaluate(()=>window.exported.logs.map(row=>row.recordKind)),['EMPLOYEE','OUTSOURCING']);
+  await page.goto(`http://127.0.0.1:${port}/work-list-layout-test.html?theme=${theme}&mixed`);
+  const externalDate = page.getByText('2026-12-24 (목)', {exact:true}).filter({visible:true});
+  await externalDate.waitFor({timeout:7000});
+  assert.ok(await page.getByText('2026-12-23 (수)', {exact:true}).filter({visible:true}).isVisible());
+  assert.ok(await page.getByText('전체',{exact:true}).count());
+  if (await externalDate.getAttribute('data-action-text')) await externalDate.click();
+  else await externalDate.dblclick();
+  await page.waitForFunction(()=>window.moves.includes('/work-history/12?recordKind=OUTSOURCING'),null,{timeout:4000});
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Work list fills remaining workspace: loading, empty, short, long, both themes, desktop/mobile and resize passed.');
