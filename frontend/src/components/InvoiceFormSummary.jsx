@@ -20,7 +20,7 @@ export default function InvoiceFormSummary({remarkTranslation,orgId,fields,total
    </Stack>
   </DocumentEntrySummary>;
   return <Box className="invoice-summary invoice-form-summary">
-    <TranslatedRemarkField {...remarkTranslation} languageCode={languageCode} className="invoice-remark" fullWidth multiline minRows={3} label={ui.notes} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
+    <TranslatedRemarkField {...remarkTranslation} languageCode={languageCode} className="invoice-remark" fullWidth multiline minRows={4} label={ui.notes} value={fields.notes||''} onChange={e=>onRemark?.(e.target.value)} InputProps={{readOnly}} inputProps={{maxLength:2000}}/>
     <Stack className="invoice-summary-section" sx={{minWidth:0}}>
     <Stack direction="row" alignItems="center" sx={{mb:1.5}}><Typography variant="caption" color="text.secondary">{ui.amountSummary}</Typography></Stack>
     <Stack className="invoice-summary-details" spacing={1.5} sx={{minWidth:0,flex:1}}>

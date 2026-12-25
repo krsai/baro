@@ -30,8 +30,32 @@ try{
   assert.ok(count>1,'long invoice uses multiple pages');
  }
  for(const layout of await page.evaluate(()=>window.layouts)){assert.deepEqual(layout.partyTitles,['SUPPLIER','BILL TO']);assert.equal(layout.duplicateBilling,0);assert.ok(layout.brandRight<layout.identifiersLeft);if(layout.logo){assert.equal(layout.logo.loaded,true);assert.ok(layout.logo.width<120&&layout.logo.height<65);}for(const row of layout.partyRows)assert.ok(Math.abs(row[0]-row[1])<1);assert.ok(layout.remarkBottom<=layout.bankTop);assert.ok(Math.abs(layout.amountTop-layout.bankTop)<1);assert.ok(layout.bankBottom<=layout.signatureTop,'bank details finish before the final-page seal');assert.ok(Math.abs(layout.summaryRight-layout.tableRight)<1);assert.ok(Math.abs(layout.bankLeft-layout.tableLeft)<1);assert.ok(Math.abs(layout.signatureSpace*25.4/96-40)<0.1);assert.ok(layout.signatureTop>=layout.amountBottom);assert.ok(Math.abs(layout.signatureBottom-layout.lastPageStart-688*269/182)<1);assert.ok(Math.abs(layout.signatureRight-layout.tableRight)<1);assert.equal(layout.lang,'en');assert.equal(layout.title,'INVOICE');assert.match(layout.number,/INV-2026-000003/);assert.equal(layout.width,688);assert.equal(layout.scroll,688);assert.deepEqual(layout.overflows,[]);assert.equal(layout.currencyLabels,false);}
- for(const spacing of await page.evaluate(()=>window.sectionSpacing)){assert.equal(spacing.dateLabelAlign,'start');assert.equal(spacing.dateValueAlign,'right');assert.equal(spacing.totalSize,15);assert.ok(spacing.remarkHeight>=20,'empty remarks retain their section heading');assert.ok(Math.abs(spacing.identifierOffset)<=20,'compact number and date remain aligned within the title row');assert.ok(spacing.titleSize===9.5,'party section labels use the approved restrained size');assert.ok(spacing.titleGap>=8,'party title has room before fields');assert.ok(spacing.itemsGap>=38,'party and line items are separated');assert.ok(spacing.remarkGap>=22,'line items and remarks are separated');assert.ok(spacing.bankGap>=34,'remarks and payment section are separated');}
+ for(const spacing of await page.evaluate(()=>window.sectionSpacing)){assert.equal(spacing.dateLabelAlign,'start');assert.equal(spacing.dateValueAlign,'right');assert.equal(spacing.totalSize,15);assert.ok(spacing.remarkHeight>=88,'remarks reserve four lines plus their heading');assert.ok(Math.abs(spacing.identifierOffset)<=20,'compact number and date remain aligned within the title row');assert.ok(spacing.titleSize===9.5,'party section labels use the approved restrained size');assert.ok(spacing.titleGap>=4,'party title has room before fields');assert.ok(spacing.itemsGap>=16 && spacing.itemsGap<=20,'party and line items are separated');assert.ok(spacing.remarkGap>=14,'line items and remarks are separated');assert.ok(spacing.bankGap>=16,'remarks and payment section are separated');}
  const native=await browser.newPage();await native.emulateMedia({media:'print'});
+ const sample=structuredClone(invoice);
+ sample.snapshot.fields.seller.taxId='1234567890';
+ sample.snapshot.fields.buyer.address='Office 547\nIndustrial Center\nRepublic of Korea';
+ const heights=[];
+ await native.setViewportSize({width:688,height:1123});
+ for(const count of [0,4,6]){
+   sample.snapshot.fields.notes=Array(count).fill('Remark line').join('\n');
+   await native.setContent(buildIssuedInvoicePrintHtml(sample));
+   const layout=await native.evaluate(()=>{
+     const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+     return {
+       header:rect('.invoice-lines').top-rect('.invoice-document-top').bottom,
+       remark:rect('.invoice-remark').height,
+       contactsFit:[...document.querySelectorAll('.invoice-party-contacts')].every(el=>el.scrollWidth<=el.clientWidth+1),
+     };
+   });
+   assert.ok(layout.header<=170,'three address lines and full contacts fit a compact header');
+   assert.ok(layout.contactsFit);
+   heights.push(layout.remark);
+ }
+ assert.equal(heights[0],heights[1],'empty remarks reserve four lines');
+ assert.ok(heights[2]>=heights[1]+32,'longer remarks expand before payment details');
+ await native.setViewportSize({width:1280,height:720});
+
  for(const kind of ['FINANCIAL','COMMERCIAL_INVOICE','PACKING_LIST'])for(const count of [2,70]){
   const document=structuredClone(invoice);document.snapshot.lines=Array.from({length:count},(_,i)=>({...invoice.snapshot.lines[0],description:'Native print item '+i}));
   const trade={kind,snapshot:{source:{number:'SHIP-001'},tradeDocument:{sourceMode:'FORM',fields:{...document.snapshot.fields,currencyCode:'USD',total:'900',lines:document.snapshot.lines.map(line=>({...line,hsCode:'6109',origin:'VN',packages:'2',netWeightKg:'100',grossWeightKg:'110',cbm:'1.2'})),totals:{packages:'4',netWeightKg:'200',grossWeightKg:'220',cbm:'2.4'}}}}};
