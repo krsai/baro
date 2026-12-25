@@ -281,7 +281,7 @@ try {
         const b=ENTITY_TEXT[lang];await page.getByLabel(/REMARK/i).fill('Keep Request While Adding Account');
         await page.getByRole('button',{name:h.choosePayee,exact:true}).click();const picker=page.getByRole('dialog');await picker.getByText(h.noAccount,{exact:true}).waitFor();assert.equal(await picker.locator('.MuiDialogActions-root button').last().isDisabled(),true);
         await picker.getByRole('button',{name:h.information,exact:true}).click();await page.getByRole('dialog').last().getByRole('button',{name:b.add,exact:true}).click();
-        const account=page.getByRole('dialog').last();await account.getByRole('textbox',{name:b.bank,exact:false}).fill('Test bank');await account.getByLabel(b.number,{exact:false}).fill('001234');await account.getByLabel(b.holder,{exact:false}).fill('Selected vendor');await account.getByRole('button',{name:b.save,exact:true}).click();
+        const account=page.getByRole('dialog').last();await account.locator('input[name=bankName]').fill('Test bank');await account.getByLabel(b.number,{exact:false}).fill('001234');await account.getByLabel(b.holder,{exact:false}).fill('Selected vendor');await account.getByRole('button',{name:b.save,exact:true}).click();
         const profile=page.getByRole('dialog').filter({has:page.locator('[name="businessNumber"]')});await profile.getByText('001234',{exact:true}).waitFor();await profile.locator('[data-dialog-close]').click();await profile.waitFor({state:'hidden'});await picker.locator('.MuiDialogActions-root button').last().click();await picker.waitFor({state:'hidden'});
         assert.equal(await page.getByLabel(/REMARK/i).inputValue(),'Keep Request While Adding Account');
       }

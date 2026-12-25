@@ -18,10 +18,14 @@ try{
   await page.route('**/src/context/RequestScopeContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useRequestScopeContext=()=>({active:true,scopeId:'/employees'});export const RequestScopeBoundary=({children})=>children;`}));
   await page.route(url=>/\/org-memberships\/\d+$/.test(url.pathname),r=>{writes.push({endpoint:'membership-status',method:r.request().method()});return r.abort();});
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
-  const endpoints={'text-acronyms':{revision:1,entries:[]},factories:[{id:20,name:'Hanoi'},{id:21,name:'Other'}],employees:[{id:1,orgMembershipId:1,name:'Existing operator',joinedAt:'2020-01-01',factoryId:20,orgRole:'OPERATOR',gradeId:10,status:'ACTIVE'}],'org-memberships':[{id:1,email:'operator@example.test',role:'OPERATOR',status:'ACTIVE'}],attributes:{roles:[],colors:[],categories:[],processes:[]},'employee-grades':[{id:1,name:'Grades',grades:[{id:10,code:'STAFF',name:'Staff',isActive:true,isDefault:true}]}]};
+  const endpoints={'text-acronyms':{revision:1,entries:[]},factories:[{id:20,name:'Hanoi'},{id:21,name:'Other'}],employees:[{id:1,orgMembershipId:1,employeeNo:'0123',name:'Existing operator',joinedAt:'2020-01-01',factoryId:20,orgRole:'OPERATOR',gradeId:10,status:'ACTIVE'}],'org-memberships':[{id:1,email:'operator@example.test',role:'OPERATOR',status:'ACTIVE'}],attributes:{roles:[],colors:[],categories:[],processes:[]},'employee-grades':[{id:1,name:'Grades',grades:[{id:10,code:'STAFF',name:'Staff',isActive:true,isDefault:true}]}]};
   for(const [endpoint,json]of Object.entries(endpoints))await page.route(url=>url.pathname.endsWith('/'+endpoint),r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()!=='GET'){const body=r.request().postDataJSON();writes.push({endpoint,method:r.request().method(),body});return r.fulfill({headers,status:201,json:{id:2,orgId:2,role:body.role,status:body.status,requestedName:body.name}});}return r.fulfill({headers,json});});
   await page.goto(`http://127.0.0.1:${port}/employee-validation-acceptance.html`);
-  await page.getByText('Existing operator',{exact:true}).first().waitFor();await page.getByText('Existing operator',{exact:true}).first().dblclick();
+  await page.getByText('Existing operator',{exact:true}).first().waitFor();
+  const numberCell=page.locator('tbody td').filter({hasText:/^0123$/}).first();
+  await numberCell.waitFor({timeout:5000});
+  assert.ok(await numberCell.evaluate(cell=>cell.clientWidth>=104 && cell.scrollWidth<=cell.clientWidth+1),'Employee number must remain visible in full');
+  await page.getByText('Existing operator',{exact:true}).first().dblclick();
   const drawer=page.locator('.MuiDrawer-paper');await drawer.waitFor();
   assert.equal(await page.getByRole('alert').count(),0,'valid edit opens silently');
   const field=key=>drawer.locator(`[data-employee-field="${key}"]`),input=key=>field(key).locator('input');

@@ -21,14 +21,13 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:()=>{},showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   let items=[{id:'baseSalary',name:'Base salary',nameEn:'Base salary',nameKo:'기본급',nameVi:'Lương cơ bản',category:'BASE',payTypes:['GENERAL'],formula:['GRADE_RATE'],payCycle:'MONTHLY',paymentMonths:Array.from({length:12},(_,i)=>i+1),required:true}],payload;
-  const versions=Array.from({length:22},(_,i)=>({id:i+1,versionNumber:i+1,confirmedAt:'2026-10-25',items:[],effectiveMonth:i===21?'2026-10':null})).reverse();
   await page.route('**/factories?*',r=>r.fulfill({headers,json:[{id:1,name:'Factory',managementStartDate:'2026-04-01'}]}));
   await page.route('**/employee-grades?*',r=>r.fulfill({headers,json:[{grades:[{id:1,code:'G1',nameEn:'Staff',nameKo:'',nameVi:'',isActive:true}]}]}));
   await page.route('**/salary-system/revision?*',r=>r.fulfill({headers,json:{editRevision:'test-revision'}}));
   await page.route('**/salary-system?*',r=>{
    if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
    if(r.request().method()==='PUT'){payload=r.request().postDataJSON();items=payload.items;}
-   return r.fulfill({headers,json:{items,rates:[],versions,editRevision:'test-revision',currencyCode:'VND',defaultVersionStartMonth:'2026-10'}});
+   return r.fulfill({headers,json:{items,rates:[],editRevision:'test-revision',currencyCode:'VND'}});
   });
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/localized-name-acceptance.html`);
   await page.getByRole('button',{name:addItem,exact:true}).waitFor();
@@ -49,11 +48,9 @@ try{
    const row=payload?.items.find(row=>row.nameEn===name);assert.ok(row,`${lang}: English fallback persisted`);
    assert.equal(row.name,name);assert.equal(row.nameKo,index===1?name:'');assert.equal(row.nameVi,index===2?name:'');
   }
-  await page.getByRole('button',{name:history,exact:true}).click();
-  const cards=page.getByRole('dialog').locator('[data-version-id]');assert.equal(await cards.count(),22);
-  const bounds=await cards.evaluateAll(nodes=>nodes.map(n=>({top:n.getBoundingClientRect().top,bottom:n.getBoundingClientRect().bottom,height:n.getBoundingClientRect().height,scroll:n.scrollHeight,client:n.clientHeight})));
-  assert.ok(bounds.every(row=>row.height>=38&&row.scroll<=row.client+1),'version cards retain their full content height');
-  assert.ok(bounds.slice(1).every((row,i)=>row.top>=bounds[i].bottom),'version cards must not overlap');
-  assert.deepEqual(errors,[]);console.log(`${lang}: single-language salary add/save, English fallback, three fields, version layout OK`);await page.close();
+  assert.equal(await page.getByRole('button',{name:history,exact:true}).count(),0);
+  assert.equal(payload.createVersion,undefined);
+  assert.equal(items.filter(row=>['English Only','한국어만','Chỉ Tiếng Việt'].includes(row.nameEn)).length,3);
+  assert.deepEqual(errors,[]);console.log(`${lang}: single-language salary add/save, English fallback, three fields, saved without versions`);await page.close();
  }
 }finally{if(browser)await browser.close();vite.kill();unlinkSync(fixture);}

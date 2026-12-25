@@ -174,7 +174,7 @@ function PartnerEditorState({
         contactPhone: form.contactPhone.trim() || null,
         classification: {...classificationPayload({...displayedClassification,revision:form.classification.revision}),...(handledPayload?{handledItems:handledPayload}:{})},
         ...(form.companyConnection?{companyConnection:form.companyConnection}:{}),
-        ...(!isEdit&&pendingAccounts.length?{bankAccounts:pendingAccounts.map(account=>Object.fromEntries(['accountKind','displayName','bankName','accountNumber','accountHolder','currencyId'].map(key=>[key,account[key]])))}:{}),
+        ...(!isEdit&&pendingAccounts.length?{bankAccounts:pendingAccounts.map(account=>Object.fromEntries(['accountKind','displayName','bankName','bankAddress','accountNumber','accountHolder','swiftCode','currencyId'].map(key=>[key,account[key]])))}:{}),
 
       };
       if(form.linkedCompany){

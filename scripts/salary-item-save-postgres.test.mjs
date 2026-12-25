@@ -25,7 +25,8 @@ try {
    const saved=await run(tx);
    const newCode=suppliedPayload?.items.at(-1).code||'draft-ROLLBACK-TEST';
    assert.ok(saved.items.some(item=>item.code===newCode));
-   assert.ok(saved.items.some(item=>item.code===newCode));
+   assert.equal(saved.versions,undefined);
+   if(!suppliedPayload)assert.ok(saved.rates.some(rate=>rate.salaryItemCode===newCode&&Number(rate.amount)===20000));
    rolledBack=true;throw Error('EXPECTED_ROLLBACK');
   },{timeout:60000}),
  });
