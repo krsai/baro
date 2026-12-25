@@ -25,13 +25,10 @@ try{
    assert.equal(await page.evaluate(()=>window.rows[0].evidenceNumber),'receipt.pdf');
   }
   assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);assert.deepEqual(await page.locator('[data-ledger-entry-row] > td:first-child').allTextContents(),['1','2']);
-  const code=parent.getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[lang].code+' · '+ledgerEntryText[lang].bankFeeLabel,exact:true});assert.equal(await code.inputValue(),'BNFE');assert.equal(await code.getAttribute('readonly'),'');
-  const description=parent.getByRole('textbox',{name:ledgerEntryText[lang].codeDescription+' · '+ledgerEntryText[lang].bankFeeLabel,exact:true});assert.equal(await description.inputValue(),{ko:'은행 수수료',en:'Bank fee',vi:'Phí ngân hàng'}[lang]);
-  const input=fee.getByRole('textbox');const y=await input.evaluate(el=>el.getBoundingClientRect().y);
-  for(const field of [code,description])assert.ok(Math.abs(await field.evaluate(el=>el.getBoundingClientRect().y)-y)<3,'fee code, description and amount align below main amounts');
+  const input=fee.getByRole('textbox',{name:ledgerEntryText[lang].bankFeeLabel,exact:true});
+  assert.match(await fee.getAttribute('title'),/^BNFE/);
   await input.fill('3.25');assert.equal(await page.evaluate(()=>window.rows[0].amount),'100');assert.equal(await page.evaluate(()=>window.rows[1].amount),'3.25');
-  assert.equal(await parent.getByRole('button',{name:ledgerEntryText[lang].bankFeeLabel,exact:true}).isDisabled(),true);
-  await parent.getByRole('button',{name:ledgerWorkspaceText[lang].remove+' · '+ledgerEntryText[lang].bankFeeLabel,exact:true}).click();assert.equal(await fee.count(),0);assert.equal(await page.evaluate(()=>window.rows.length),2);assert.equal(await page.evaluate(()=>window.rows[0].amount),'100');if(!fx){
+  await input.press('Control+a');await input.press('Backspace');await fee.waitFor({state:'detached',timeout:3000});assert.equal(await page.evaluate(()=>window.rows.length),2);assert.equal(await page.evaluate(()=>window.rows[0].amount),'100');if(!fx){
    await page.route('**/bank-ledger/evidence/search*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({documents:[]})}));
    await page.evaluate(()=>window.setRows(current=>current.map(row=>({...row,evidenceType:'EXPENSE',document:null}))));
    assert.equal(await parent.getByRole('combobox',{name:ledgerEntryText[lang].evidenceKind,exact:true}).count(),0);
@@ -45,7 +42,13 @@ try{
   assert.equal(await page.locator('thead th').count(),headerCount-1,'document input omits duplicate evidence column');
   assert.equal(await parent.getByRole('button',{name:ledgerEntryText[lang].unlinked,exact:true}).count(),0);
   assert.equal(await page.locator('colgroup col').count(),await page.locator('thead th').count());
+  if(!fx){
+   await page.evaluate(()=>window.setRows(rows=>rows.map((row,i)=>i?row:{...row,evidenceType:'EXPENSE'})));
+   const label={ko:'할인',en:'Discount',vi:'Giảm giá'}[lang];
+   await parent.locator('input[aria-label="'+label+'"]').fill('10');
+   assert.equal(await page.evaluate(()=>window.rows[0].discountAmount),'10');
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS inline BNFE fee code/description/amount, shared numbering, alignment, FX and removal; ko/en/vi desktop/mobile.');
+ console.log('PASS inline BNFE fee and discount fields, shared numbering, FX and removal; ko/en/vi desktop/mobile.');
 }finally{await browser?.close();server.kill();unlinkSync(file);unlinkSync(entry);}

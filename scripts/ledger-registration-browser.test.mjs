@@ -155,10 +155,9 @@ try{
   assert.ok((await fxRow.getByRole('textbox',{name:roleName(l.codeDescription)}).boundingBox()).width>(await fxAnchor.boundingBox()).width,'description receives more space than endpoints');
   await fxRow.getByRole('combobox',{name:l.amountCurrency}).first().click();await page.getByRole('option',{name:roleName('VND')}).click();
   assert.equal(await fxRow.getByRole('textbox',{name:roleName(t.amount)}).inputValue(),'40');assert.equal(await fxRow.getByRole('textbox',{name:roleName(ledgerFlowText[lang].transferAmount+' VND')}).inputValue(),'1,000,000');
-  await fxRow.getByRole('button',{name:roleName(l.bankFeeLabel)}).click();
   const inlineFee=fxRow.locator('[data-ledger-inline-fee]');await inlineFee.waitFor();await inlineFee.getByRole('textbox').fill('10');
   assert.equal(await page.getByRole('dialog').count(),0,'fee is edited inline without another party or document dialog');
-  assert.equal(await fxRow.getByRole('button',{name:roleName(l.bankFeeLabel)}).isDisabled(),true,'one linked fee per source');
+  assert.equal(await inlineFee.count(),1,'one linked fee per source');
   assert.equal(await fxRow.getByRole('combobox',{name:l.feeCurrency}).count(),0,'fee inherits source account currency');
   assert.equal(await page.getByTestId('ledger-totals').locator('[data-currency="USD"]').count(),1);assert.equal(await page.getByTestId('ledger-totals').locator('[data-currency="VND"]').count(),1);
   await page.getByRole('button',{name:roleName(t.save)}).click();await page.getByRole('dialog').getByRole('button',{name:roleName(c.request)}).click();await page.getByRole('dialog').waitFor({state:'hidden'});

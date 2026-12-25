@@ -22,7 +22,7 @@ import {validateApprovalRules,resolveApprovalRules} from './approvalRules';
 import {defaultApprovalSettings} from './expenseApproval';
 import {canSkipApprovalStage} from './approvalStageAuthority';
 import {flexibleApprovalStages,hasApprovalGradeVacancy} from './flexibleApprovalStages';
-import {validateLedgerMoney,ledgerScale4} from './bankLedger';
+import {validateLedgerMoney,ledgerScale4,ledgerDiscount} from './bankLedger';
 const subject={key:'BANK_LEDGER',menuPath:'/bank-ledger',hasAmount:true,enabled:true};
 const fail=(code:string):never=>{throw createHttpError(400,code);};
 export async function defaultLedgerRegistration(db:any,orgId:number){
@@ -50,6 +50,8 @@ export async function validateLedgerRegistration(db:any,orgId:number,input:any){
 export async function ledgerRegistrationSource(db:any,orgId:number,input:any,previousEntry?:any){
  const payload=input.payload,parents=payload?.rows?.filter((r:any)=>r.entryKind==='BANK');
  if(!parents?.length||payload.rows.length>50||parents.some((r:any)=>r.transactionDate!==parents[0].transactionDate||r.evidenceType==='ADJUSTMENT'))fail('LEDGER_SINGLE_ACCOUNT_REQUIRED');
+ const feeParents=parents.map((row:any)=>row.feeForClientKey).filter(Boolean);
+ if(new Set(feeParents).size!==feeParents.length)fail('LEDGER_INVALID_SETTLEMENT');
  if(parents.some((fee:any)=>fee.feeForClientKey&&(fee.evidenceType!=='BANK_FEE'||!parents.some((parent:any)=>parent.clientKey===fee.feeForClientKey&&!['BANK_FEE','ADJUSTMENT'].includes(parent.evidenceType)&&parent.accountId===fee.accountId&&parent.transactionDate===fee.transactionDate))))fail('LEDGER_INVALID_SETTLEMENT');
  if(!payload.clientKey||input.sourceId!==payload.clientKey)fail('INVALID_TRANSACTION_KEY');
  if(previousEntry?.documentId&&payload.documentVersion!==1)fail('LEDGER_INVALID_BATCH');
@@ -78,7 +80,7 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   const allocations:any[]=[];
   if(!input.allowIncomplete)await assertLedgerExpenseAvailable(db,orgId,row,account.currencyCode,expenseReservations,excludedEntryIds);
   if(!input.allowIncomplete)await expensePaymentComparison(db,orgId,row,account.currencyCode,parentIndex===0?previousEntry?.id:undefined);
-  if(!input.allowIncomplete){if(row.evidenceType==='EXPENSE'&&Object.keys(ledgerTaxInput(row)).length)fail('LEDGER_INVALID_VAT');await ledgerTaxSnapshot(db,orgId,row.accountingCodeId,row,account.currencyCode);for(const item of row.expenseItems||[]){if(item.subtotal!=null||item.vatRate!=null){const cost=await db.partnerTransactionCost.findFirst({where:{id:item.itemId,orgId},select:{transactionCodeId:true}});if(!cost)fail('LEDGER_INVALID_EVIDENCE');await ledgerTaxSnapshot(db,orgId,cost.transactionCodeId,item,account.currencyCode,true);}}}
+  if(!input.allowIncomplete){ledgerDiscount(row,account.currencyCode);if(row.evidenceType==='EXPENSE'&&Object.keys(ledgerTaxInput(row)).length)fail('LEDGER_INVALID_VAT');await ledgerTaxSnapshot(db,orgId,row.accountingCodeId,row,account.currencyCode);for(const item of row.expenseItems||[]){if(item.subtotal!=null||item.vatRate!=null){const cost=await db.partnerTransactionCost.findFirst({where:{id:item.itemId,orgId},select:{transactionCodeId:true}});if(!cost)fail('LEDGER_INVALID_EVIDENCE');await ledgerTaxSnapshot(db,orgId,cost.transactionCodeId,item,account.currencyCode,true);}}}
   if(row.evidenceType==='INVOICE'){const invoice=await invoiceByManagementNumber(db,orgId,row.evidenceNumber,{select:{id:true}});if(!invoice)fail('LEDGER_INVOICE_NOT_FOUND');allocations.push({invoiceId:invoice.id});}
   if(row.evidenceType==='EXPENSE')for(const item of row.expenseItems||[])allocations.push({expenseItemId:item.itemId});
   const party=input.allowIncomplete&&!row.counterparty&&!allocations.length?{}:await resolveLedgerCounterparty(db,orgId,account,row,allocations);

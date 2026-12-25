@@ -12,6 +12,7 @@ export function ledgerInputIssue(rows,accounts,parties,evidenceFiles,previousEvi
  for(const [index,row] of rows.entries()){
   let field;
   if(!String(row.amount??'').trim())field='amount';
+  else if(row.discountAmount!=null&&(!scale(row.discountAmount)||scale(row.discountAmount)>=scale(row.amount)||scale(row.discountAmount)%(accounts.find(a=>a.id===row.accountId)?.currencyCode==='USD'?100n:10000n)!==0n))field='discount';
   else if(!row.accountingCodeId)field='code';
   else if(row.entryKind==='WRITEOFF'&&!row.purpose?.trim())field='purpose';
   else if(row.entryKind==='BANK'){

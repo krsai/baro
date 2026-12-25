@@ -10,6 +10,9 @@ ledgerWorkspaceText.ko.inputIssues={amount:'금액을 입력해 주세요.',code
 ledgerWorkspaceText.en.inputIssues={amount:'Enter the amount.',code:'Select an accounting code. Bank fees require BNFE.',purpose:'Enter a reason.',account:'Select the bank account.',transferAmount:'Enter the converted amount for the other account.',counterparty:'Select the sender and recipient.',evidence:'Enter the local evidence filename.',document:'Select the evidence document.',allocation:'Select the expense items to pay.',schedule:'Select the payment installment.'};
 ledgerWorkspaceText.vi.inputIssues={amount:'Nhập số tiền.',code:'Chọn mã kế toán. Phí ngân hàng cần mã BNFE.',purpose:'Nhập lý do.',account:'Chọn tài khoản ngân hàng.',transferAmount:'Nhập số tiền quy đổi của tài khoản đối ứng.',counterparty:'Chọn bên gửi và bên nhận.',evidence:'Nhập tên tệp chứng từ cục bộ.',document:'Chọn chứng từ liên kết.',allocation:'Chọn các khoản chi phí cần thanh toán.',schedule:'Chọn đợt thanh toán.'};
 
+ledgerWorkspaceText.ko.inputIssues.discount='통화 단위에 맞게 0보다 크고 정산 금액보다 작은 할인액을 입력해 주세요.';
+ledgerWorkspaceText.en.inputIssues.discount='Enter a discount above zero and below the settlement amount using the currency precision.';
+ledgerWorkspaceText.vi.inputIssues.discount='Nhập số tiền giảm lớn hơn 0 và nhỏ hơn số tiền thanh toán, đúng theo đơn vị tiền tệ.';
 ledgerWorkspaceText.ko.inputIssues.noEvidence='무증빙 허용 업종에 연결된 회계 코드와 거래처를 선택하고 무증빙 사유를 입력해 주세요.';
 ledgerWorkspaceText.en.inputIssues.noEvidence='Select an accounting code linked to an industry that allows no evidence, choose a counterparty and enter a reason.';
 ledgerWorkspaceText.vi.inputIssues.noEvidence='Chọn mã kế toán thuộc ngành cho phép không có chứng từ, chọn đối tác và nhập lý do.';

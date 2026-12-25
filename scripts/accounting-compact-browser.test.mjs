@@ -39,7 +39,12 @@ try{
   for(let i=0;i<4;i++)assert.equal(await rows.nth(i).locator('td').nth(3).locator('input').inputValue(),codes[i].code);
   await rows.first().getByRole('textbox',{name:bankLedgerMessages[lang].amount,exact:true}).fill('120');await page.keyboard.press('Tab');assert.ok((await page.getByTestId('ledger-totals').innerText()).includes('420'));
   await rows.first().getByRole('button',{name:ledgerWorkspaceText[lang].add,exact:true}).click();assert.equal(await rows.count(),5);await rows.last().getByRole('button',{name:ledgerWorkspaceText[lang].remove,exact:true}).click();assert.equal(await rows.count(),4);
-  await rows.first().getByRole('button',{name:ledgerEntryText[lang].bankFeeLabel,exact:true}).click();assert.equal(await rows.count(),4);const fee=page.locator('[data-ledger-inline-fee] input');await fee.fill('10');assert.ok((await page.getByTestId('ledger-totals').innerText()).includes('430'));await rows.first().getByRole('button',{name:ledgerWorkspaceText[lang].remove+' · '+ledgerEntryText[lang].bankFeeLabel,exact:true}).click();assert.equal(await fee.count(),0);assert.equal(await rows.count(),4);
+  const fee=rows.first().locator('[data-ledger-inline-fee] input');
+  await fee.fill('10');assert.ok((await page.getByTestId('ledger-totals').innerText()).includes('430'));
+  const discount=rows.first().locator('input[aria-label="'+({ko:'할인',en:'Discount',vi:'Giảm giá'})[lang]+'"]');
+  await discount.fill('20');assert.ok((await page.getByTestId('ledger-totals').innerText()).includes('410'));
+  await fee.fill('');await discount.fill('');assert.equal(await rows.count(),4);
+
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   await page.goto(url+'&mode=invoice');await page.locator('input[value="CUSTOMER"]').waitFor();const names=await page.locator('.invoice-party input').evaluateAll(nodes=>nodes.map(n=>n.value));assert.deepEqual(names.filter(name=>['CUSTOMER','SUPPLIER'].includes(name)),['SUPPLIER','CUSTOMER']);assert.equal(await page.locator('details').count(),0);assert.equal(await page.locator('input[value="buyer@example.test"]').count(),1);assert.equal(await page.locator('.invoice-metadata').count(),0);
   await page.goto(url+'&mode=list');await page.getByText(lang==='ko'?'CFSV 외 3건':lang==='en'?'CFSV + 3 more':'CFSV và 3 mục khác',{exact:true}).first().waitFor();

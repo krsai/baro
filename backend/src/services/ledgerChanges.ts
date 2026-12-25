@@ -5,7 +5,7 @@ import {ledgerDate,ledgerMoney,ledgerScale4} from './bankLedger';
 import {accountReportToday,shiftReportDate} from './accountOverview';
 import {legacyExpenseNumber} from './documentNumber';
 
-const snapshotSelect={id:true,accountId:true,transactionDate:true,direction:true,amount:true,purpose:true,accountingCodeId:true,evidenceType:true,evidenceNumber:true,bankFee:true,writeOffAmount:true,
+const snapshotSelect={id:true,accountId:true,transactionDate:true,direction:true,amount:true,purpose:true,accountingCodeId:true,evidenceType:true,evidenceNumber:true,bankFee:true,discountAmount:true,writeOffAmount:true,
  account:{select:{entityAccount:{select:{displayName:true}},bankName:true,accountNumber:true,currencyCode:true}},accountingCode:{select:{code:true}},
  settlementLines:{select:{kind:true,amount:true,purpose:true,accountingCodeId:true,accountingCode:{select:{code:true}}}},
  allocations:{select:{invoiceId:true,expenseItemId:true,requestVersion:true,amount:true}},
@@ -14,7 +14,7 @@ function snapshot(row:any,references:Map<string,string>){
  const currencyCode=row.account.currencyCode,money=(value:any)=>ledgerMoney(ledgerScale4(value||'0'),currencyCode);
  return {id:row.id,accountId:row.accountId,accountName:row.account.entityAccount?.displayName||[row.account.bankName,row.account.accountNumber].filter(Boolean).join(' / '),currencyCode,
   transactionDate:row.transactionDate,direction:row.direction,amount:money(row.amount),purpose:row.purpose,accountingCodeId:row.accountingCodeId??null,accountingCode:row.accountingCode?.code||'',evidenceType:row.evidenceType,evidenceNumber:row.evidenceNumber,
-  bankFee:money(row.bankFee),writeOffAmount:money(row.writeOffAmount),
+  discountAmount:money(row.discountAmount),bankFee:money(row.bankFee),writeOffAmount:money(row.writeOffAmount),
   settlementLines:row.settlementLines.map((line:any)=>({kind:line.kind,amount:money(line.amount),purpose:line.purpose,accountingCodeId:line.accountingCodeId??null,accountingCode:line.accountingCode?.code||''})),
   allocations:row.allocations.map((allocation:any)=>({invoiceId:allocation.invoiceId??null,expenseItemId:allocation.expenseItemId??null,requestVersion:allocation.requestVersion??null,amount:money(allocation.amount),reference:references.get((allocation.invoiceId?'INV:':'EXP:')+(allocation.invoiceId||allocation.expenseItemId))||null})),
  };
@@ -24,7 +24,7 @@ export function ledgerChangedFields(before:any,after:any){
  if(!after)return [];
  const keys=['accountId','currencyCode','transactionDate','direction','amount','accountingCodeId','purpose','evidenceType','evidenceNumber'];
  const changed=keys.filter(key=>before[key]!==after[key]);
- if(before.bankFee!==after.bankFee||before.writeOffAmount!==after.writeOffAmount||stableRows(before.settlementLines)!==stableRows(after.settlementLines))changed.push('settlementLines');
+ if(before.discountAmount!==after.discountAmount||before.bankFee!==after.bankFee||before.writeOffAmount!==after.writeOffAmount||stableRows(before.settlementLines)!==stableRows(after.settlementLines))changed.push('settlementLines');
  if(stableRows(before.allocations)!==stableRows(after.allocations))changed.push('allocations');
  return changed;
 }

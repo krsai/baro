@@ -15,7 +15,7 @@ export function ledgerApprovalSource(source={},payload={}){
   addAccount(entry,entry.account||(!parent?source.account:null));addCode(entry.accountingCode);
   const allocations=entry.expenseItems||(entry.evidenceAllocations||entry.allocations)?.filter(row=>row.expenseItemId).map(row=>({...row,itemId:row.expenseItemId}))||(!parent&&entry.id===source.entry?.id?source.taxAllocations?.map(row=>({...row,itemId:row.expenseItemId})):null)||[];
   allocations.forEach(item=>addCode(item.accountingCode));
-  rows.push({...entry,clientKey:key,entryKind:entry.entryKind||'BANK',expenseItems:allocations,counterparty:party,...(parent?{feeForClientKey:parent,evidenceType:'BANK_FEE'}:{}),...(entry.transferCurrencyCode||!source.transfer?{}:{transferCurrencyCode:source.transfer.currencyCode,transferAmount:source.transfer.amount})});
+  rows.push({...entry,...(source.entry?{persistedMovement:true}:{}),clientKey:key,entryKind:entry.entryKind||'BANK',expenseItems:allocations,counterparty:party,...(parent?{feeForClientKey:parent,evidenceType:'BANK_FEE'}:{}),...(entry.transferCurrencyCode||!source.transfer?{}:{transferCurrencyCode:source.transfer.currencyCode,transferAmount:source.transfer.amount})});
   (entry.bankFeeLinks||[]).forEach((link,i)=>{if(link.fee)add(link.fee,index+'-fee-'+i,key);});
   const settlements=[...(entry.settlementLines||[])];
   if(!entry.bankFeeLinks?.length&&!settlements.some(line=>line.kind==='FEE')&&Number(entry.bankFee)>0)settlements.push({kind:'FEE',amount:entry.bankFee});

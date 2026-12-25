@@ -22,7 +22,7 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
   const retry=await postLedgerSettlementBatch(db,org,s.people.drafter.email,payload);assert.deepEqual(retry.entryIds,approved.result.entryIds);assert.equal(await db.bankLedgerEntry.count(),2);
   await assert.rejects(db.bankLedgerFeeLink.update({where:{feeEntryId:feeId},data:{parentEntryId:feeId}}),/immutable/);
   await assert.rejects(db.bankLedgerEntry.update({where:{id:parentId},data:{voidedAt:new Date(),voidedBy:'actor',voidReason:'Unpaired deletion'}}));
-  const nextMain={...main,clientKey:randomUUID()},nextFee={...fee,clientKey:randomUUID(),amount:'3',feeForClientKey:nextMain.clientKey};
+  const nextMain={...main,discountAmount:'10',clientKey:randomUUID()},nextFee={...fee,clientKey:randomUUID(),amount:'3',feeForClientKey:nextMain.clientKey};
   const next={...payload,clientKey:randomUUID(),rows:[nextMain,nextFee]};
   const update=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'UPDATE',reason:'Correct recorded details',sourceKind:'ledger',sourceId:parentId,revision:source.revision,clientKey:randomUUID(),selection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id},payload:next});
   const blockedDeletion=id=>({menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:id,clientKey:randomUUID(),reason:'Must wait for pending edit',payload:{}});
@@ -38,7 +38,12 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
    if(index<update.policy.resolvedStages.length-1)await assert.rejects(previewChangeApproval(db,org,s.people.junior.id,blockedDeletion(parentId)),/CHANGE_UPDATE_PENDING/);
   }
   assert.equal(await db.bankLedgerEntry.count({where:{voidedAt:null}}),2);assert.ok((await db.bankLedgerEntry.findUnique({where:{id:feeId}})).voidedAt);
-  assert.equal((await readLedgerAccounts(db,org)).find(row=>row.id===s.account.id).currentBalance,'-103.00');
+  const discounted=await db.bankLedgerEntry.findFirst({where:{clientKey:nextMain.clientKey},include:{allocations:true}});
+  assert.equal(String(discounted.amount),'90');
+  assert.equal(String(discounted.discountAmount),'10');
+  assert.equal(String(discounted.allocations[0].amount),'100');
+  assert.equal((await readLedgerEdit(db,org,discounted.id)).amount,'100.00');
+  assert.equal((await readLedgerAccounts(db,org)).find(row=>row.id===s.account.id).currentBalance,'-93.00');
   const edited=await readLedgerEdit(db,org,changed.result.entryIds[0]);assert.equal(edited.bankFees[0].amount,'3');assert.equal(edited.drafter.id,s.people.junior.id);
   const deletion=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:edited.id,revision:edited.revision,clientKey:randomUUID(),selection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id},reason:'Delete both original and fee',payload:{}});
   for(const stage of deletion.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,deletion.id,{decision:'APPROVED'});
@@ -68,5 +73,19 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
   const fxDelete=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:mirror.id,revision:fromMirror.revision,clientKey:randomUUID(),selection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id},reason:'Delete currency pair and bank fee',payload:{}});
   assert.equal(fxDelete.ledgerEntryId,fxId);for(const stage of fxDelete.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,fxDelete.id,{decision:'APPROVED'});
   assert.equal(await db.bankLedgerEntry.count({where:{voidedAt:null}}),0);assert.ok((await readLedgerAccounts(db,org)).every(row=>Number(row.currentBalance)===0));
+  const receipt=await appLedgerRow(db,s,{entryKind:'BANK',accountId:s.account.id,clientKey:randomUUID(),transactionDate:main.transactionDate,direction:'IN',accountingCodeId:s.code.id,counterparty:main.counterparty,amount:'100',subtotal:'100',vatRate:'0',vatAmount:'0',discountAmount:'10',remark:'Discounted receipt'},{documentAmount:'100'});
+  const incoming={...payload,clientKey:randomUUID(),rows:[receipt]};
+  const submitReceipt=payload=>requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
+  for(const discountAmount of ['100','0','-1','10.001']){
+   await assert.rejects(submitReceipt({...incoming,rows:[{...receipt,discountAmount}]}),/LEDGER_INVALID_AMOUNT/);
+  }
+  const charge={...fee,feeForClientKey:receipt.clientKey,clientKey:randomUUID()};
+  await assert.rejects(submitReceipt({...incoming,rows:[receipt,charge,{...charge,clientKey:randomUUID()}]}),/LEDGER_INVALID_SETTLEMENT/);
+  const approval=await submitReceipt(incoming);
+  let result;
+  for(const stage of approval.policy.resolvedStages)result=(await decideChangeApproval(db,org,stage.employeeId,approval.id,{decision:'APPROVED'})).result;
+  const paid=await db.bankLedgerEntry.findUnique({where:{id:result.entryIds[0]},include:{allocations:true}});
+  assert.deepEqual([paid.amount,paid.subtotal,paid.discountAmount,paid.allocations[0].amount].map(String),['90','100','10','100']);
+  assert.deepEqual((await postLedgerSettlementBatch(db,org,s.people.drafter.email,incoming)).entryIds,result.entryIds);
  }finally{await f.close()}
 });

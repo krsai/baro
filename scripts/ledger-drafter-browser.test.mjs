@@ -30,18 +30,25 @@ try{
   const source={id:'source',revision:'revision',accountId:'account',transactionDate:'2026-11-06',direction:'OUT',amount:'100',purpose:'Saved remark',accountingCodeId:1,evidenceType:'FILE',evidenceNumber:'receipt.pdf',counterparty:{kind:'PARTNER',id:2,name:'Vendor'},settlementLines:[],expenseItems:[],bankFee:'0',drafter:{id:1,name:'Saved author'}};await reply('**/bank-ledger/entries/source?*',source);
   await page.goto(`http://127.0.0.1:${port}/ledger-drafter-acceptance.html`);
   const summary=page.getByTestId('document-entry-approval');await summary.getByText('Saved author',{exact:true}).waitFor();
-  const remark=page.getByRole('textbox',{name:ledgerEntryText[language].documentRemark,exact:true});await remark.fill('Edited remark');await summary.getByText('Current editor',{exact:true}).waitFor();
+  const remark=page.locator('[data-document-remarks] textarea:not([aria-hidden])').first();await remark.fill('Edited remark');await summary.getByText('Current editor',{exact:true}).waitFor();
   await remark.fill('Saved remark');await summary.getByText('Saved author',{exact:true}).waitFor();
   const row=page.locator('[data-ledger-entry-row="0"]'),text=ledgerEntryText[language],codeInput=row.getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[language].code,exact:true}),rate=row.getByRole('textbox',{name:text.vatRate,exact:true});
   assert.equal(await rate.inputValue(),'0');assert.equal(await rate.getAttribute('readonly'),'');
   await codeInput.fill('GENV');await codeInput.press('Enter');await page.waitForFunction(()=>document.querySelector('[aria-label="VAT (%)"]').value==='8');
   await rate.fill('10');await row.getByRole('textbox',{name:bankLedgerMessages[language].amount,exact:true}).fill('1000');assert.equal(await row.getByRole('textbox',{name:text.vatAmount,exact:true}).inputValue(),'100.00');assert.ok((await page.getByTestId('ledger-totals').textContent()).includes('1,100.00'));
   await codeInput.fill('GENZ');await codeInput.press('Enter');assert.equal(await rate.inputValue(),'0');assert.equal(await rate.getAttribute('readonly'),'');
-  await row.getByRole('button',{name:text.bankFeeLabel,exact:true}).click();const fee=page.locator('[data-ledger-inline-fee]');await fee.waitFor();assert.equal(await page.locator('[data-ledger-entry-row]').count(),1);assert.equal(await row.getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[language].code+' \u00b7 '+text.bankFeeLabel,exact:true}).inputValue(),'BNFE');assert.equal(await row.getByRole('textbox',{name:ACCOUNTING_CODE_TEXT[language].code+' \u00b7 '+text.bankFeeLabel,exact:true}).getAttribute('readonly'),'');await fee.getByRole('textbox').fill('10');
+  const fee=row.locator('[data-ledger-inline-fee]');await fee.getByRole('textbox').fill('10');
+  assert.match(await fee.getAttribute('title'),/^BNFE/);assert.equal(await page.locator('[data-ledger-entry-row]').count(),1);
   const from=row.getByRole('textbox',{name:ledgerFlowText[language].from,exact:true});await from.fill('Second cash');await from.press('Enter');assert.equal(await from.inputValue(),'Second cash');assert.equal(await fee.getByRole('textbox').inputValue(),'10');assert.equal(await page.locator('[data-ledger-entry-row]').count(),1);
   assert.equal(await row.locator('svg[data-testid="SearchIcon"]').count(),0);
-  await row.getByRole('combobox',{name:text.evidenceKind,exact:true}).click();assert.equal(await page.getByRole('option').count(),2);await page.getByRole('option',{name:text.server,exact:true}).click();
-  assert.equal(await summary.getByText('Current editor',{exact:true}).count(),1);for(const type of ['OPENING','PAYROLL']){source.evidenceType=type;source.document={id:'legacy-document',reference:'Legacy linked document'};await page.goto(page.url());await summary.getByText('Saved author',{exact:true}).waitFor();await row.getByRole('combobox',{name:text.evidenceKind,exact:true}).click();assert.equal(await page.getByRole('option').count(),2);await page.getByRole('option',{name:text.app,exact:true}).click();await row.getByRole('button',{name:text.connected,exact:true}).click();await page.getByRole('dialog').getByRole('heading',{name:text.link+' '+String.fromCharCode(183)+' '+text[type],exact:true}).waitFor();await page.keyboard.press('Escape');}
+  assert.equal(await summary.getByText('Current editor',{exact:true}).count(),1);
+  // Evidence selection is now in the document header, including historical sources.
+  for(const type of ['OPENING','PAYROLL']){
+   source.evidenceType=type;source.document={id:'legacy-document',reference:'Legacy linked document'};
+   await page.goto(page.url());await summary.getByText('Saved author',{exact:true}).waitFor();
+   assert.equal(await row.getByRole('combobox',{name:text.evidenceKind,exact:true}).count(),0);
+   assert.equal(await row.locator('[data-ledger-inline-fee]').count(),1);
+  }
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.close();
  }
  console.log('PASS ledger drafter: saved author, modifying employee, reverted draft; ko/en/vi desktop/mobile.');

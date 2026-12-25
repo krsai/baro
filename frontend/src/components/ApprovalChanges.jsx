@@ -1,3 +1,4 @@
+import {discountLabels,ledgerCashAmount} from '../utils/ledgerEntryTotals.mjs';
 import {serviceName,TRANSACTION_TEXT} from './OutsourcingServiceDialog';
 import {currencySymbol} from '../constants/currencies';
 import {invoiceDecimal} from '../utils/invoiceEditComparison.mjs';
@@ -109,6 +110,7 @@ export function approvalChangeRows({detail,languageCode}){
   const evidenceLabel=(documentEvidenceText[languageCode]||documentEvidenceText.en).title;
   const showEvidence=approvalEvidenceText;
   add('document-evidence',evidenceLabel,showEvidence(documentEvidence(before.ledgerDocument,before.evidenceType==='FILE'?[before]:[])),showEvidence(documentEvidence(detail.after||{},[])));
+  const discountLabel=discountLabels[languageCode]||discountLabels.en;
   const documentRows=before.documentEntries?.filter(item=>item.documentPosition!=null&&!item.bankFeeParent)||[];
   const nextRows=(detail.after?.rows?.filter(item=>item.entryKind==='BANK')||[]).map(item=>({...item,...detail.before?.proposedRows?.find(row=>row.clientKey===item.clientKey),accountingCode:item.accountingCode}));
   const documentMode=documentRows.length>0||detail.after?.documentVersion===1,additionalRows=[];
@@ -123,7 +125,8 @@ export function approvalChangeRows({detail,languageCode}){
     add(key+'party',t.party,old?.counterpartyName,next?.counterparty?.name||next?.counterpartyName);
     add(key+'direction',t.direction,t[old?.direction],t[next?.direction],old?.direction,next?.direction);
     add(key+'code',x.code,codeText(old?.accountingCode,languageCode),codeText(next?.accountingCode,languageCode),old?.accountingCodeId,next?.accountingCodeId);
-    add(key+'amount',t.amount,old?formatInvoiceMoney(String(old.amount),oldCurrency):null,next?formatInvoiceMoney(String(next.amount),newCurrency):null,old?oldCurrency+':'+canonical(old.amount):'',next?newCurrency+':'+canonical(next.amount):'');
+    add(key+'discount',discountLabel,formatInvoiceMoney(String(old?.discountAmount||0),oldCurrency),formatInvoiceMoney(String(next?.discountAmount||0),newCurrency));
+    add(key+'amount',t.amount,old?formatInvoiceMoney(String(old.amount),oldCurrency):null,next?formatInvoiceMoney(String(ledgerCashAmount(next)),newCurrency):null,old?oldCurrency+':'+canonical(old.amount):'',next?newCurrency+':'+canonical(ledgerCashAmount(next)):'');
     for(const [field,label] of [['subtotal',ledgerLabels.subtotal],['vatRate',ledgerLabels.vatRate],['vatAmount',ledgerLabels.vatAmount]])if(old?.[field]!=null||next?.[field]!=null)add(key+field,label,old?.[field]==null?null:field==='vatRate'?old[field]+'%':formatInvoiceMoney(String(old[field]),oldCurrency),next?.[field]==null?null:field==='vatRate'?next[field]+'%':formatInvoiceMoney(String(next[field]),newCurrency),old?.[field]==null?'':oldCurrency+':'+canonical(old[field]),next?.[field]==null?'':newCurrency+':'+canonical(next[field]));
     add(key+'remark',v.note,old?.remark||old?.purpose,next?.remark||next?.purpose);
     add(key+'evidenceType',ledgerLabels.evidenceKind,ledgerLabels[old?.evidenceType]||old?.evidenceType,ledgerLabels[next?.evidenceType]||next?.evidenceType);
@@ -144,7 +147,8 @@ export function approvalChangeRows({detail,languageCode}){
   add('party',t.party,before.counterpartyName,detail.before?.proposedCounterparty?.name||after.counterparty?.name,before.counterpartyOrgId?`PARTNER:${before.counterpartyOrgId}`:before.counterpartyEmployeeId?`EMPLOYEE:${before.counterpartyEmployeeId}`:before.counterpartyAccountId?`ACCOUNT:${before.counterpartyAccountId}`:before.counterpartyName,after.counterparty?`${after.counterparty.kind}:${after.counterparty.id}`:detail.before?.proposedCounterparty?.name);
   add('direction',t.direction,t[before.direction],t[after.direction],before.direction,after.direction);
   add('code',x.code,codeText(before.accountingCode,languageCode),codeText(after.accountingCode,languageCode),before.accountingCodeId,after.accountingCodeId);
-  add('amount',t.amount,formatInvoiceMoney(String(before.amount||0),currency),formatInvoiceMoney(String(after.amount||0),afterCurrency),currency+':'+canonical(before.amount),afterCurrency+':'+canonical(after.amount));
+  add('discount',discountLabel,formatInvoiceMoney(String(before.discountAmount||0),currency),formatInvoiceMoney(String(after.discountAmount||0),afterCurrency));
+  add('amount',t.amount,formatInvoiceMoney(String(before.amount||0),currency),formatInvoiceMoney(String(ledgerCashAmount(after)||0),afterCurrency),currency+':'+canonical(before.amount),afterCurrency+':'+canonical(ledgerCashAmount(after)));
   if(before.subtotal!=null||after.subtotal!=null){const taxLabels=ledgerEntryText[languageCode]||ledgerEntryText.en;for(const [key,label] of [['subtotal',taxLabels.subtotal],['vatRate',taxLabels.vatRate],['vatAmount',taxLabels.vatAmount]])add(key,label,before[key]==null?null:key==='vatRate'?before[key]+'%':formatInvoiceMoney(String(before[key]),currency),after[key]==null?null:key==='vatRate'?after[key]+'%':formatInvoiceMoney(String(after[key]),afterCurrency),before[key]==null?'':canonical(before[key]),after[key]==null?'':canonical(after[key]));}
   add('purpose',v.note,before.remark||before.purpose,after.remark||after.purpose);
   add('reference',t.reference,evidenceFileName({path:evidenceReference(before.evidenceNumber)}),evidenceFileName({path:evidenceReference(after.evidenceNumber)}));

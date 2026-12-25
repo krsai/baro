@@ -81,6 +81,14 @@ export async function saveLedgerAccount(db:any,orgId:number,actor:string,body:an
   });
 }
 export async function postLedgerEntry(db:any,orgId:number,actor:string,accountId:string,body:any){return retryEditTransaction(db,tx=>postLedgerEntryInTransaction(tx,orgId,actor,accountId,body));}
+// Input, VAT and evidence use gross amounts. Only the bank movement is net.
+export function ledgerDiscount(row:any,currency:string){
+ if(row.discountAmount===undefined)return 0n;
+ if(!['EXPENSE','INVOICE'].includes(row.evidenceType)||row.counterparty?.kind==='ACCOUNT')return fail('LEDGER_INVALID_SETTLEMENT');
+ const discount=ledgerScale4(validateLedgerMoney(row.discountAmount,currency));
+ if(discount>=ledgerScale4(validateLedgerMoney(row.amount,currency)))return fail('LEDGER_INVALID_AMOUNT');
+ return discount;
+}
 export async function postLedgerEntryInTransaction(tx:any,orgId:number,actor:string,accountId:string,body:any,settlement?:{fee:string,writeOff:string,revisesEntryId?:string|undefined,internalTransferSourceId?:string,documentId?:string,documentPosition?:number}){
     if(body.evidenceType==='BANK_FEE')body={...body,accountingCodeId:(await bankFeeAccountingCode(tx,orgId)).id};
     if(body.counterparty?.kind==='ACCOUNT'&&!body.evidenceNumber)body={...body,evidenceNumber:'IBT:'+body.clientKey};
@@ -118,15 +126,22 @@ export async function postLedgerEntryInTransaction(tx:any,orgId:number,actor:str
     const noncash=settlement&&body.direction==='IN'&&body.evidenceType==='INVOICE'&&ledgerScale4(settlement.fee)===0n&&ledgerScale4(settlement.writeOff)>0n&&/^0+(\.0+)?$/.test(String(body.amount));
     if(noncash&&Object.keys(ledgerTaxInput(body)).length)return fail('LEDGER_INVALID_VAT');
     const data:any={orgId,accountId:account.id,clientKey:clientKey(body.clientKey),transactionDate,direction:body.direction,amount:validateLedgerMoney(body.amount,account.currencyCode,Boolean(noncash)),...await ledgerTaxSnapshot(tx,orgId,codeId,body,account.currencyCode),purpose,...(codeId===null?{}:{accountingCodeId:codeId})};
+    const gross=data.amount,discount=ledgerDiscount(body,account.currencyCode);
+    if(discount){
+      if(!settlement)return fail('LEDGER_INVALID_SETTLEMENT');
+      data.discountAmount=ledgerMoney(discount,account.currencyCode);
+      data.amount=ledgerMoney(ledgerScale4(gross)-discount,account.currencyCode);
+    }
     const previous=await tx.bankLedgerEntry.findUnique({where:{orgId_clientKey:{orgId,clientKey:data.clientKey}},include:{ledgerDocument:true,managementIdentity:{select:{managementNumber:true}},bankFeeParent:true,allocations:true}});
     if(previous){
+      if(ledgerScale4(previous.discountAmount||'0')!==discount)return fail('LEDGER_RETRY_CONFLICT',409);
       if(ledgerScale4(previous.internalTransferAmount||'0')!==ledgerScale4(transferAmount||'0'))return fail('LEDGER_RETRY_CONFLICT',409);
       const requestedParty=counterpartyInput(body.counterparty),savedParty=entryCounterparty(previous);
       if(requestedParty&&(!savedParty||requestedParty.kind!==savedParty.kind||requestedParty.id!==savedParty.id))return fail('LEDGER_COUNTERPARTY_MISMATCH');
       if((body.materialItemId||null)!==(previous.materialItemId??null)||(body.materialVariantId??null)!==(previous.materialItemSnapshot?.variantId??null))return fail('LEDGER_RETRY_CONFLICT',409);
       if((previous.accountingCodeId??null)!==codeId)return fail('LEDGER_RETRY_CONFLICT',409);
       if(generatedPurpose)data.purpose=previous.purpose;
-      if((previous.subtotal!=null)!==('subtotal' in data)||Object.entries(data).some(([field,value])=>['amount','subtotal','vatRate','vatAmount'].includes(field)?!new Prisma.Decimal(previous[field]).eq(value as any):previous[field]!==value))return fail('LEDGER_RETRY_CONFLICT',409);
+      if((previous.subtotal!=null)!==('subtotal' in data)||Object.entries(data).some(([field,value])=>['amount','discountAmount','subtotal','vatRate','vatAmount'].includes(field)?!new Prisma.Decimal(previous[field]).eq(value as any):previous[field]!==value))return fail('LEDGER_RETRY_CONFLICT',409);
       const type=body.evidenceType||'FILE',fee=validateLedgerMoney(settlement?.fee||body.bankFee||'0',account.currencyCode,true),loss=settlement?.writeOff||'0';
       const requested=type==='EXPENSE'?(body.expenseItems||[]).map((r:any)=>`${r.itemId}:${ledgerScale4(r.amount)}:${body.paymentScheduleId||''}`).sort():[];
       const saved=type==='EXPENSE'?(previous.allocations||[]).map((r:any)=>`${r.expenseItemId}:${ledgerScale4(r.amount)}:${r.paymentScheduleId||''}`).sort():[];
@@ -140,7 +155,7 @@ export async function postLedgerEntryInTransaction(tx:any,orgId:number,actor:str
      body={...body,evidenceNumber:document.evidenceFiles[0].path};
     }
     if(!settlement?.revisesEntryId&&(body.evidenceType||'FILE')==='FILE'&&body.counterparty?.kind!=='ACCOUNT')return fail('LEDGER_INVALID_EVIDENCE');
-    const evidence=await resolveEvidence(tx,orgId,account,{...body,comparisonSourceEntryId:settlement?.revisesEntryId,amount:data.amount,bankFee:settlement?.fee||body.bankFee,writeOffAmount:settlement?.writeOff||'0'},Boolean(settlement?.documentId));
+    const evidence=await resolveEvidence(tx,orgId,account,{...body,comparisonSourceEntryId:settlement?.revisesEntryId,amount:gross,bankFee:settlement?.fee||body.bankFee,writeOffAmount:settlement?.writeOff||'0'},Boolean(settlement?.documentId));
     const {allocations,openingItemId,payrollItemId,...fields}=evidence as any;
     const party=await resolveLedgerCounterparty(tx,orgId,account,body,allocations);
     const priorMaterial=settlement?.revisesEntryId?await tx.bankLedgerEntry.findFirst({where:{id:settlement.revisesEntryId,orgId}}):undefined;
@@ -222,7 +237,7 @@ export async function postLedgerSettlementBatch(db:any,orgId:number,actor:string
   if(r.entryKind!=='BANK'){if(Object.keys(ledgerTaxInput(r)).length)return fail('LEDGER_INVALID_VAT');return {...base,parentClientKey:clientKey(r.parentClientKey)};}
   if(typeof r.accountId!=='string'||r.accountId.length>100||r.bankFee&&ledgerScale4(r.bankFee)!==0n||r.writeOffAmount&&ledgerScale4(r.writeOffAmount)!==0n)return fail('LEDGER_INVALID_SETTLEMENT');
   if(r.expenseItems!==undefined&&!Array.isArray(r.expenseItems))return fail('LEDGER_INVALID_SETTLEMENT');
-  return {...base,...(r.counterparty===undefined?{}:{counterparty:counterpartyInput(r.counterparty)}),...(r.transferAmount===undefined?{}:{transferAmount:r.transferAmount}),...(r.transferCurrencyCode===undefined?{}:{transferCurrencyCode:r.transferCurrencyCode}),accountId:r.accountId,transactionDate:r.transactionDate,direction:r.direction,evidenceType:r.evidenceType||'FILE',...(r.evidenceType==='OPENING'?{openingItemId:r.openingItemId}:{}),...(r.evidenceType==='PAYROLL'?{payrollItemId:r.payrollItemId}:{}),evidenceNumber:r.evidenceNumber||'',expenseRequestId:r.expenseRequestId,expenseVersion:r.expenseVersion,...(r.paymentScheduleId?{paymentScheduleId:r.paymentScheduleId}:{}),expenseItems:(r.expenseItems||[]).map((i:any)=>({...ledgerTaxInput(i),itemId:i.itemId,amount:i.amount}))};
+  return {...base,...(r.discountAmount===undefined?{}:{discountAmount:r.discountAmount}),...(r.counterparty===undefined?{}:{counterparty:counterpartyInput(r.counterparty)}),...(r.transferAmount===undefined?{}:{transferAmount:r.transferAmount}),...(r.transferCurrencyCode===undefined?{}:{transferCurrencyCode:r.transferCurrencyCode}),accountId:r.accountId,transactionDate:r.transactionDate,direction:r.direction,evidenceType:r.evidenceType||'FILE',...(r.evidenceType==='OPENING'?{openingItemId:r.openingItemId}:{}),...(r.evidenceType==='PAYROLL'?{payrollItemId:r.payrollItemId}:{}),evidenceNumber:r.evidenceNumber||'',expenseRequestId:r.expenseRequestId,expenseVersion:r.expenseVersion,...(r.paymentScheduleId?{paymentScheduleId:r.paymentScheduleId}:{}),expenseItems:(r.expenseItems||[]).map((i:any)=>({...ledgerTaxInput(i),itemId:i.itemId,amount:i.amount}))};
  });
  if(new Set(normalized.map((r:any)=>r.clientKey)).size!==rows.length)return fail('LEDGER_INVALID_BATCH');
  const parents=normalized.filter((r:any)=>r.entryKind==='BANK');
@@ -234,6 +249,7 @@ export async function postLedgerSettlementBatch(db:any,orgId:number,actor:string
   await tx.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',orgId);
   const previous=await tx.bankLedgerBatch.findUnique({where:{orgId_clientKey:{orgId,clientKey:key}}});
   if(previous){if(previous.requestHash!==requestHash||previous.createdBy!==actor)return fail('LEDGER_RETRY_CONFLICT',409);return {entryIds:previous.entryIds};}
+  if(new Set(linked.map((fee:any)=>fee.feeForClientKey)).size!==linked.length)return fail('LEDGER_INVALID_SETTLEMENT');
   const old=revisesEntryId?await tx.bankLedgerEntry.findFirst({where:{id:revisesEntryId,orgId},include:{ledgerDocument:true}}):null;
   if(old?.documentId&&body.documentVersion!==1)return fail('LEDGER_INVALID_BATCH');
   const evidenceFiles=body.documentVersion===1?normalizeDocumentEvidence(body.evidenceFiles,old?.ledgerDocument?.evidenceFiles||(old?.evidenceType==='FILE'&&!old.evidenceNumber?.startsWith('IBT:')?[{path:old.evidenceNumber,reference:''}]:[])):undefined;

@@ -836,6 +836,7 @@ model BankLedgerEntry {
   noEvidencePolicy Json?
   evidenceType String @default("FILE")
   bankFee Decimal @default(0) @db.Decimal(24, 4)
+  discountAmount Decimal @default(0) @db.Decimal(24, 4)
   writeOffAmount Decimal @default(0) @db.Decimal(24, 4)
   settlementMode String @default("LEGACY")
   settlementLines BankLedgerSettlementLine[]

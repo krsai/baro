@@ -38,25 +38,18 @@ try{
   await page.route('**/change-approval-requests?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers});requests.push(r.request().postDataJSON());return r.fulfill({headers,json:{id:'pending'}});});
   await page.goto(`http://127.0.0.1:${port}/ledger-fee-submit.html`);
   const l=ledgerEntryText[lang],c=changeApprovalText[lang],e=documentEvidenceText[lang];
-  const evidence=page.locator('[data-document-evidence]');await evidence.waitFor().catch(async error=>{throw Error(error.message+' PAGE '+errors.join(';')+' TEXT '+await page.locator('body').innerText());});assert.equal(await evidence.count(),1);
-  await evidence.getByRole('button',{name:e.add,exact:true}).click();
-  await evidence.getByRole('textbox',{name:e.path,exact:true}).nth(1).fill('/proof/extra.pdf');
-  await evidence.getByRole('textbox',{name:e.reference,exact:true}).nth(1).fill('INV-2');
-  await page.getByRole('button',{name:l.bankFeeLabel,exact:true}).first().click().catch(async error=>{throw Error(error.message+' PAGE '+errors.join(';')+' TEXT '+(await page.locator('body').innerText()));});
+  // Existing direct evidence is preserved. Adding new file paths is disabled.
+  await page.locator('[data-ledger-entry-row]').first().waitFor();
+  assert.equal(await page.locator('[data-document-evidence]').count(),0);
   assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);
-  await page.getByRole('button',{name:bankLedgerMessages[lang].save,exact:true}).click();
-  const alert=page.getByRole('alert').first();assert.ok((await alert.textContent()).includes(ledgerWorkspaceText[lang].inputIssues.amount));
-  assert.equal(await page.getByRole('dialog').count(),0);
-  const other=lang==='en'?'ko':'en';await page.evaluate(code=>window.switchLanguage(code),other);await page.waitForFunction(text=>document.querySelector('[role="alert"]')?.textContent.includes(text),ledgerWorkspaceText[other].inputIssues.amount);
-  await page.evaluate(code=>window.switchLanguage(code),lang);
-  await page.locator('[data-ledger-inline-fee]').getByRole('textbox').fill('8.86');
+  await page.locator('[data-ledger-inline-fee]').first().getByRole('textbox').fill('8.86');
   await page.getByRole('button',{name:bankLedgerMessages[lang].save,exact:true}).click();
   const dialog=page.getByRole('dialog');await dialog.waitFor();await dialog.getByRole('textbox',{name:c.reason,exact:false}).fill('Add missing bank fee');
   await dialog.getByRole('button',{name:c.request,exact:true}).click().catch(async error=>{throw Error(error.message+' DIALOG '+await dialog.innerText());});await dialog.waitFor({state:'hidden'});
   assert.equal(requests.length,1);assert.equal(requests[0].operation,'UPDATE');assert.equal(requests[0].sourceId,'source');
-  assert.equal(requests[0].payload.documentVersion,1);assert.deepEqual(requests[0].payload.evidenceFiles,[{path:'/proof/original.pdf',reference:'INV-1'},{path:'/proof/extra.pdf',reference:'INV-2'}]);assert.equal(requests[0].payload.rows.filter(row=>row.entryKind==='BANK'&&row.evidenceType!=='BANK_FEE').length,2);
+  assert.equal(requests[0].payload.documentVersion,1);assert.deepEqual(requests[0].payload.evidenceFiles,[{path:'/proof/original.pdf',reference:'INV-1'}]);assert.equal(requests[0].payload.rows.filter(row=>row.entryKind==='BANK'&&row.evidenceType!=='BANK_FEE').length,2);
   const [main,fee]=requests[0].payload.rows;assert.equal(main.amount,'16100.75');assert.equal(main.direction,'IN');assert.equal(fee.amount,'8.86');assert.equal(fee.accountingCodeId,9);assert.equal(fee.evidenceType,'BANK_FEE');assert.equal(fee.direction,'OUT');assert.equal(fee.accountId,main.accountId);assert.equal(fee.transactionDate,main.transactionDate);assert.equal(fee.feeForClientKey,main.clientKey);assert.equal(fee.counterparty,undefined);assert.equal(fee.evidenceNumber,'');assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS grouped ledger document edit: two transaction rows + two document evidence files + inline BNFE USD 8.86, request reason and payload; missing fee amount stays editable, errors follow language; ko/en/vi desktop/mobile.');
+ console.log('PASS grouped ledger document edit: two transaction rows + existing document evidence + inline BNFE USD 8.86, request reason and payload; single fee input; ko/en/vi desktop/mobile.');
 }finally{await browser?.close();server.kill();unlinkSync(file);unlinkSync(entry);}

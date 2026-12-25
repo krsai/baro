@@ -1,3 +1,4 @@
+import {ledgerCashAmount} from '../utils/ledgerEntryTotals.mjs';
 import React from 'react';
 import {Paper, Typography} from '@mui/material';
 import {formatDecimalUnits, parseDecimalUnits} from '../utils/invoiceBilling.mjs';
@@ -20,7 +21,7 @@ function amountRows(detail, side) {
  return (source?.rows||[]).filter(row=>row.entryKind==='BANK').flatMap(row=>{
   const proposed=original?.proposedRows?.find(item=>item.clientKey&&item.clientKey===row.clientKey);
   const account=original?.proposedAccounts?.find(item=>item.accountId===row.accountId||item.masterId===row.accountId);
-  return withPeer([{...row,currency:account?.currency||original?.proposedAccount?.currencyCode||currency}],row,{
+  return withPeer([{...row,amount:ledgerCashAmount(row),currency:account?.currency||original?.proposedAccount?.currencyCode||currency}],row,{
    amount:proposed?.transferAmount??row.transferAmount,
    currencyCode:proposed?.transferCurrencyCode??row.transferCurrencyCode,
   });

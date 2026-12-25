@@ -25,3 +25,11 @@ test('actual bank movement stays separate by currency and does not double count 
 test('blank and invalid amounts do not create NaN totals',()=>{
  assert.deepEqual(ledgerEntryTotals([{entryKind:'BANK',accountId:'a',direction:'IN',amount:''},{entryKind:'BANK',accountId:'a',direction:'OUT',amount:'x'}],[{id:'a',currencyCode:'USD'}]),[{currency:'USD',incoming:'0.00',outgoing:'0.00',net:'0.00'}]);
 });
+
+test('discount settles gross and fees affect cash separately, including saved snapshots',()=>{
+ const main={entryKind:'BANK',accountId:'a',direction:'OUT',amount:'100.00',discountAmount:'10.25'};
+ const fee={entryKind:'BANK',accountId:'a',direction:'OUT',amount:'2.00',evidenceType:'BANK_FEE'};
+ const totals=row=>ledgerEntryTotals([row,fee],[{id:'a',currencyCode:'USD'}])[0].outgoing;
+ assert.equal(totals(main),'91.75');
+ assert.equal(totals({...main,amount:'89.75',persistedMovement:true}),'91.75');
+});
