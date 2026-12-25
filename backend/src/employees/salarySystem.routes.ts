@@ -155,6 +155,9 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
     for (const raw of items) {
       const code = String(raw?.code || raw?.id || "").trim();
       const category = String(raw?.category || "").toUpperCase();
+      if (raw?.allowanceGroup != null && (category !== "ALLOWANCE" || !["REGULAR","ADDITIONAL"].includes(raw.allowanceGroup))) {
+        return res.status(400).json({ ok: false, error: "invalid allowance group" });
+      }
       const payCycle = String(raw?.payCycle || "").toUpperCase();
       const payTypes: string[] = Array.isArray(raw?.payTypes) ? raw.payTypes.map((value: unknown) => String(value).toUpperCase()) : [];
       const paymentMonths: number[] = Array.isArray(raw?.paymentMonths) ? raw.paymentMonths.map(Number).sort((a: number, b: number) => a - b) : [];
@@ -187,7 +190,7 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
         // forced to the INCENTIVE-wide rule (output-only, monthly).
         const isFixedIncentiveTotal = code === "incentiveTotal";
         const { nameKo, nameEn, nameVi } = normalizeLocalizedName(raw);
-        const data = { name: nameEn, nameKo, nameEn, nameVi, category, payTypes: category === "INCENTIVE" ? ["OUTPUT"] : payTypesByCode.get(code)!, formula: isFixedIncentiveTotal ? ["PRODUCTION_ALLOWANCE"] : calendarSalaryFormula(raw.formula,category,raw.payCycle), payCycle: category === "INCENTIVE" ? "MONTHLY" : raw.payCycle, paymentMonths: category === "INCENTIVE" ? PAYMENT_MONTHS_BY_CYCLE.MONTHLY : raw.paymentMonths, capValue: isFixedIncentiveTotal ? null : raw.capValue === "" || raw.capValue == null ? null : Number(raw.capValue), required: isFixedIncentiveTotal || raw.required === true, sortOrder, isActive: true };
+        const data = { name: nameEn, nameKo, nameEn, nameVi, category, allowanceGroup: category === "ALLOWANCE" ? raw.allowanceGroup ?? undefined : null, payTypes: category === "INCENTIVE" ? ["OUTPUT"] : payTypesByCode.get(code)!, formula: isFixedIncentiveTotal ? ["PRODUCTION_ALLOWANCE"] : calendarSalaryFormula(raw.formula,category,raw.payCycle), payCycle: category === "INCENTIVE" ? "MONTHLY" : raw.payCycle, paymentMonths: category === "INCENTIVE" ? PAYMENT_MONTHS_BY_CYCLE.MONTHLY : raw.paymentMonths, capValue: isFixedIncentiveTotal ? null : raw.capValue === "" || raw.capValue == null ? null : Number(raw.capValue), required: isFixedIncentiveTotal || raw.required === true, sortOrder, isActive: true };
         const saved = await tx.salaryItem.upsert({ where: { factoryId_code: { factoryId: factory.id, code } }, create: { orgId: org.id, factoryId: factory.id, code, ...data }, update: data }); ids.set(code, saved.id);
       }
       await tx.salaryItem.updateMany({ where: { orgId: org.id, factoryId: factory.id, code: { notIn: [...codes] }, required: false }, data: { isActive: false } });

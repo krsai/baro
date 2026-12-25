@@ -49,7 +49,7 @@ const versionSavedMessage = language => language === 'ko'
     : 'New version saved. Drag it to its effective month in Version Management, then save.';
 
 const PAY_TYPE_ORDER = ['GENERAL', 'OUTPUT_FIXED', 'OUTPUT'];
-const CATEGORIES = { BASE: '기본급', ALLOWANCE: '급여 수당', INCENTIVE: '성과급' };
+const CATEGORIES = { BASE: '기본급', ALLOWANCE: '기본 수당', ADDITIONAL_ALLOWANCE: '추가 수당', INCENTIVE: '성과급' };
 const PAY_CYCLES = {
   MONTHLY: '1개월', QUARTERLY: '3개월', SEMIANNUAL: '6개월', ANNUAL: '12개월',
 };
@@ -465,13 +465,18 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
     const initialFormula = ensureFormulaHasBasis(row.formula);
     setFormulaDraft(initialFormula);
     setCursorIndex(initialFormula.length);
-    setFormulaSettingsDraft({ ...row, payTypes: [...(row.payTypes || [])] });
+    setFormulaSettingsDraft({
+      ...row, payTypes: [...(row.payTypes || [])],
+      ...(row.category === 'ALLOWANCE' && { allowanceGroup: salaryDisplayGroup(row) === 'ADDITIONAL_ALLOWANCE' ? 'ADDITIONAL' : 'REGULAR' }),
+    });
     setConstantDraft('');
     setFormulaDialogOpen(true);
   };
-  const changeCategory = category => {
+  const changeCategory = group => {
+    const category = group === 'ADDITIONAL_ALLOWANCE' ? 'ALLOWANCE' : group;
+    const allowanceGroup = category === 'ALLOWANCE' ? (group === 'ALLOWANCE' ? 'REGULAR' : 'ADDITIONAL') : null;
     setFormulaSettingsDraft(previous => ({
-      ...previous, category,
+      ...previous, category, allowanceGroup,
       payTypes: category === 'INCENTIVE' ? ['OUTPUT'] : previous.category === 'INCENTIVE' ? availablePayTypes : previous.payTypes,
     }));
     if (category === 'BASE' && formulaDraft[0] === 'BASE_SALARY') {
@@ -558,7 +563,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
       </Tabs>
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ pb: 0.75, flexShrink: 0, justifyContent: 'flex-end' }}>
         <FormControl size="small" sx={{minWidth:100}}><InputLabel>{t('통화')}</InputLabel><Select label={t('통화')} value={currencyCode} onChange={event=>setCurrencyCode(event.target.value)} disabled={saving||versionBusy||edit.stale}>{CURRENCY_CODES.map(code=><MenuItem key={code} value={code}>{code}</MenuItem>)}</Select></FormControl>
-        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
+        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, allowanceGroup: 'REGULAR', payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
         <Button variant="outlined" startIcon={<HistoryIcon />} onClick={openVersionDialog}>{t('버전 관리')}</Button>
         {!embedded&&saveAction}
       </Stack>
@@ -568,10 +573,10 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
     <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} />
     <Dialog open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{adding ? t('급여 항목 추가') : <>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</>}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
       <LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field, value) => setFormulaSettingsDraft(prev => ({ ...prev, [field]: value }))} />
-      {adding && <FormControl fullWidth size="small">
+      {(adding || formulaSettingsDraft.category === 'ALLOWANCE') && <FormControl fullWidth size="small">
         <InputLabel id="salary-category">{t('급여 구분')}</InputLabel>
-        <Select labelId="salary-category" label={t('급여 구분')} value={formulaSettingsDraft.category} onChange={event => changeCategory(event.target.value)}>
-          {Object.entries(CATEGORIES).filter(([key]) => !isService || key !== 'INCENTIVE').map(([key,label]) =>
+        <Select labelId="salary-category" label={t('급여 구분')} value={salaryDisplayGroup(formulaSettingsDraft)} onChange={event => changeCategory(event.target.value)}>
+          {Object.entries(CATEGORIES).filter(([key]) => adding ? !isService || key !== 'INCENTIVE' : ['ALLOWANCE','ADDITIONAL_ALLOWANCE'].includes(key)).map(([key,label]) =>
             <MenuItem key={key} value={key} disabled={key !== 'INCENTIVE' && formulaDraft.includes('PRODUCTION_ST_EXCESS_PERCENT')}>{t(label)}</MenuItem>)}
         </Select>
       </FormControl>}

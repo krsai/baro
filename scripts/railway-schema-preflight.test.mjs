@@ -87,6 +87,7 @@ ALTER TABLE "WorkLog" ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF
 ALTER TABLE "AttendanceEntry" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS "workDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
 ALTER TABLE "OrganizationHoliday" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "holidayDate" text,ADD COLUMN IF NOT EXISTS "createdAt" timestamp;
 ALTER TABLE "PayrollSnapshot" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer,ADD COLUMN IF NOT EXISTS month text,ADD COLUMN IF NOT EXISTS "lockedAt" timestamp;
+ALTER TABLE "SalaryItem" ADD COLUMN IF NOT EXISTS category text;
 ALTER TABLE "SalaryItemRate" ADD COLUMN IF NOT EXISTS "orgId" integer,ADD COLUMN IF NOT EXISTS "factoryId" integer;
 ALTER TABLE "CustomerSalesPrice" ADD COLUMN IF NOT EXISTS "salesPriceListId" integer;
 ALTER TABLE "CustomerSalesPriceList" ADD COLUMN IF NOT EXISTS "manufacturerOrgId" integer, ADD COLUMN IF NOT EXISTS "brandOrgId" integer;

@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {salaryDisplayGroup,isMonthlyBaseSalaryItem} from '../frontend/src/pages/App/salaryAllowanceGroups.mjs';
 
 const allowance={category:'ALLOWANCE',payCycle:'MONTHLY',formula:['GRADE_RATE']};
+test('explicit groups take priority over names and changes to calculation parameters',()=>{
+  for(const formula of [['GRADE_RATE'],['GRADE_RATE','×','TENURE_YEARS']]){
+    const row={...allowance,formula,payTypes:['GENERAL']};
+    assert.equal(isMonthlyBaseSalaryItem({...row,allowanceGroup:'ADDITIONAL'}),false);
+    assert.equal(isMonthlyBaseSalaryItem({...row,id:'seniority',allowanceGroup:'REGULAR'}),true);
+  }
+});
 test('overtime, holiday and tenure conditions form additional allowances and never enter monthly base totals',()=>{
   for(const token of ['OVERTIME_HOURS','HOLIDAY_HOURS','HOLIDAY_WORKDAYS','TENURE_YEARS']){
     const item={...allowance,id:'opaque',formula:['GRADE_RATE','×',token]};

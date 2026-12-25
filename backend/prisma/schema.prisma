@@ -1561,6 +1561,7 @@ model EmployeePayTypePolicy {
 }
 
 model SalaryItem {
+  allowanceGroup String?
   id        Int      @id @default(autoincrement())
   orgId     Int
   factoryId Int
