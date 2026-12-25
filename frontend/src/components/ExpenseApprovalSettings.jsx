@@ -49,11 +49,12 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  const drafterState=existingDocument&&!draftDirty?'submitted':'draft';
  const progressState=id=>draftDirty?'unconfirmed':approvalStepState(approvalStatus,id);
  const progress=id=>' · '+stateLabels[progressState(id)];
- const selfDirected=approvalStatus?.exempt===true||applied?.policy?.exempt===true||approvalStatus?.exemptionReason==='ADMIN_DRAFTER'||(!existingDocument&&!approvalStatus&&!drafter&&!applied&&state?.drafter?.orgRole==='ADMIN'&&!state?.settings?.rules?.some(rule=>['ALL','ADMIN'].includes(rule.drafterRole)));
+ const viewingSource=Boolean(sourceKind && sourceId && !existingDocument && !draftDirty);
+ const selfDirected=approvalStatus?.exempt===true||applied?.policy?.exempt===true||approvalStatus?.exemptionReason==='ADMIN_DRAFTER'||(!existingDocument&&!viewingSource&&!approvalStatus&&!drafter&&!applied&&state?.drafter?.orgRole==='ADMIN'&&!state?.settings?.rules?.some(rule=>['ALL','ADMIN'].includes(rule.drafterRole)));
  const selfAuthorized=!documentLoading&&!draftDirty&&(approvalStatus?.exempt===true||approvalStatus?.exemptionReason==='ADMIN_DRAFTER');
  const summary=documentLoading?[]:applied?.stages?.filter(stage=>!stage.vacant&&stage.employeeId).map(stage=>({id:stage.employeeId,name:stage.name||name(stage.employeeId)}))||steps.map(step=>({id:step.employeeId,name:step.employee?.name||name(step.employeeId)}));
  const stageText=({ko:{review:'중간 결재',final:'최종 결재'},en:{review:'Review',final:'Final approval'},vi:{review:'Duyệt trung gian',final:'Duyệt cuối'}})[languageCode]||{review:'Review',final:'Final approval'};
- const actualDrafter=documentLoading?null:drafter||(!existingDocument?state?.drafter:null);
+ const actualDrafter=documentLoading?null:drafter||(!existingDocument&&!viewingSource?state?.drafter:null);
  const cells=[{key:'drafter',label:t.drafter,name:actualDrafter?.name||'—',description:(actualDrafter?.name||'—')+' · '+stateLabels[drafterState],status:'drafter'},...(summary.length?summary.map((step,index)=>({key:step.id,label:index===summary.length-1?stageText.final:`${stageText.review} ${index+1}`,name:step.name,description:step.name+progress(step.id),status:progressState(step.id)})):[{key:'review',label:stageText.review,name:'—',status:'unconfirmed'},{key:'final',label:stageText.final,name:selfDirected?actualDrafter?.name||'—':'—',status:selfAuthorized?'approved':'unconfirmed'}])];
  const previewStages=preview?.stages?.filter(stage=>!stage.vacant)||[],previewDrafter=preview?.drafter||actualDrafter;
  const flowStages=preview?.policy?.exempt&&previewDrafter?[{key:'final-self',role:previewDrafter.orgRole,gradeId:previewDrafter.gradeId,employeeId:previewDrafter.id,candidates:[previewDrafter],final:true}]:previewStages;

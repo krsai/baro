@@ -206,7 +206,7 @@ try {
       const mobileRemark=await page.getByLabel(/REMARK/i).boundingBox(),mobileTotals=await page.getByTestId('expense-totals').boundingBox();assert.ok(mobileRemark.y<mobileTotals.y);
       await page.setViewportSize({width:1600,height:1000});
     }
-    if(!locked&&mode!=='SAVED'){assert.equal(await page.getByTestId('expense-approval-button').isDisabled(),false);await page.getByTestId('expense-approval-button').getByText('Current editor',{exact:true}).first().waitFor();}
+    if(!locked&&mode!=='SAVED'){assert.equal(await page.getByTestId('expense-approval-button').isDisabled(),false);const summary=page.getByTestId('expense-approval-button');await summary.getByText('Original author',{exact:true}).first().waitFor();assert.equal(await summary.getByText('Current editor',{exact:true}).count(),0);}
     if(!locked&&mode!=='SAVED'){
       await page.locator('button.MuiButton-contained').first().click();
       await page.getByTestId('expense-validation').waitFor();assert.equal(submitted,undefined);assert.equal(await page.getByRole('dialog').count(),0);
