@@ -4,7 +4,7 @@ import { loadInvoiceBillingCoverage, billingCoversProduction } from './invoiceWo
 import {loadOrderReceiptSettlement} from './orderReceiptSettlement';
 export { orderAssignmentPlans } from './orderAssignments';
 
-export type OrderWorkflowStatus = 'RECEIVED' | 'PRODUCTION' | 'BILLING' | 'COLLECTION' | 'COMPLETED';
+export type OrderWorkflowStatus = 'RECEIVED' | 'PRODUCTION' | 'COLLECTION' | 'COMPLETED';
 
 // A production percentage is never evidence of an approved completion.
 export function orderWorkflowStatus(
@@ -13,12 +13,6 @@ export function orderWorkflowStatus(
   production?: { isCompleted: boolean; assignments?: Array<{ completed: boolean }> },
   viewerOrgId?: number,
 ): OrderWorkflowStatus {
-  const target = order.invoiceTargetPolicy;
-  if (viewerOrgId && viewerOrgId === order.sellerOrgId && target?.orgId === viewerOrgId && target.excluded === true) {
-    return 'COMPLETED';
-  }
-  if(order.isBillingComplete===true&&order.isReceiptSettled===true&&(!viewerOrgId||viewerOrgId===order.sellerOrgId))return 'COMPLETED';
-  if(order.isBillingComplete===true)return 'COLLECTION';
   const related = orderAssignmentPlans(order.id, plans);
   const prior = (order.priorCompletions || []).filter((entry: any) => !entry.canceledAt);
   const history = prior.length > 0 || related.some(plan => plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0 || plan.isCompleted);
@@ -34,13 +28,18 @@ export function orderWorkflowStatus(
   // Use the same completion evidence as the assignment board/report, never a
   // rounded percentage or just the legacy manual-completion flag. Retain the
   // allocation-coverage and reopened-plan guards even with historical credit.
-  if (production !== undefined) {
-    if (covered && hasCompletionEvidence && production.isCompleted &&
-      production.assignments?.length === related.length && production.assignments.every(row => row.completed)) return 'BILLING';
-    return history ? 'PRODUCTION' : 'RECEIVED';
-  }
-  if (covered && hasCompletionEvidence && related.every(plan => plan.isCompleted === true)) return 'BILLING';
-  return history ? 'PRODUCTION' : 'RECEIVED';
+  const finished = covered && hasCompletionEvidence && (production
+    ? production.isCompleted && production.assignments?.length === related.length &&
+      production.assignments.every(row => row.completed)
+    : related.every(plan => plan.isCompleted === true));
+  if (!finished) return history ? 'PRODUCTION' : 'RECEIVED';
+
+  const sellerView = !viewerOrgId || viewerOrgId === order.sellerOrgId;
+  const excluded = viewerOrgId && order.invoiceTargetPolicy?.orgId === viewerOrgId &&
+    order.invoiceTargetPolicy.excluded === true;
+  const settled = order.isReceiptSettled === true &&
+    (order.isBillingComplete === true || order.isFullyInvoiced === true);
+  return sellerView && (excluded || settled) ? 'COMPLETED' : 'COLLECTION';
 }
 
 export async function loadOrderWorkflowStatuses(

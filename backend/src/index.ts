@@ -21194,7 +21194,7 @@ app.get("/orders", async (req, res) => {
   if(req.query.orderId!==undefined&&(!orderKey||orderKey.length>120))return res.status(400).json({error:'INVALID_ORDER_ID'});
   const {orders,invoiceCoverage,receiptSettlement}=await loadOrderListCandidates(
     prisma,organization.id,getOrderAccessWhere(organization.id),WORK_ORDER_RESPONSE_INCLUDE,
-    !orderKey&&req.query.excludeClosed==='true',orderKey,
+    orderKey,
   );
   // Match DELETE's history guard across both direct and card links, regardless
   // of the viewing party. Zero-quantity records and other factories still count.
@@ -21253,7 +21253,7 @@ app.get("/orders", async (req, res) => {
           producedQuantity: production.producedQuantity,
           productionAssignments: production.assignments };
       }
-    )
+    ).filter(order => orderKey || req.query.excludeClosed !== 'true' || order.workflowStatus !== 'COMPLETED')
   );
 });
 

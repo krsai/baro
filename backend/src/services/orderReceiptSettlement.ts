@@ -4,7 +4,14 @@ import type {invoiceBillingCoverage} from './invoiceWorkflow';
 // Only posted bank-ledger evidence settles an order. A memo, direct legacy receipt,
 // opening-balance adjustment or a company/name match is not that evidence.
 export async function loadOrderReceiptSettlement(db:any,orders:any[],coverage:Map<number,ReturnType<typeof invoiceBillingCoverage>>,viewerOrgId?:number){
- const eligible=orders.filter(order=>coverage.get(order.id)?.complete===true&&order.sellerOrgId&&(!viewerOrgId||order.sellerOrgId===viewerOrgId));
+ // Legacy full invoices can settle without changing the explicit final-billing lock.
+ const eligible=orders.filter(order=>{
+  if(!order.sellerOrgId || (viewerOrgId && order.sellerOrgId!==viewerOrgId))return false;
+  const bill=coverage.get(order.id);
+  if(bill?.complete)return true;
+  const items=(order.workOrderItems||[]).filter((item:any)=>item.totalQuantity>0);
+  return items.length>0 && items.every((item:any)=>bill?.styles?.has(item.styleId));
+ });
  const result=new Map<number,boolean>();
  if(!eligible.length)return result;
  const statements=await db.invoiceOrder.findMany({where:{workOrderId:{in:eligible.map(order=>order.id)},invoice:{status:'ISSUED',sellerOrgId:{in:[...new Set(eligible.map(order=>order.sellerOrgId))]}}},include:{invoice:{select:{id:true,status:true,sellerOrgId:true,buyerOrgId:true,currencyCode:true,receivableAdded:true,rootInvoiceId:true,orders:{select:{id:true,workOrderId:true,sourceOrderId:true}},credits:{where:{voidedAt:null},select:{amount:true}}}}}});

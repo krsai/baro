@@ -12,12 +12,12 @@ const plans=[{externalId:'a',workOrderId:1,styleId:7,assignmentQuantity:40,orgId
 const progress=plans.map(plan=>({id:plan.externalId,workOrderId:1,styleId:7,plannedQuantity:plan.assignmentQuantity,producedQuantity:plan.assignmentQuantity,isCompleted:true}));
 function fixture(statements=[statement],rows=progress){return {orderInvoicePolicy:{findMany:async()=>[]},invoiceOrder:{findMany:async()=>statements},workOrder:{findMany:async()=>[order]},assignmentPlan:{findMany:async()=>plans},progress:async(_org,ids)=>rows.filter(row=>ids.includes(row.id))};}
 
-test('only an explicit current final declaration enters collection, regardless of production or percentage',async()=>{
+test('a final invoice does not bypass unfinished production',async()=>{
  const final={...statement,billingPercentage:'70',billingComplete:true,lines:[]};
  const unfinished=progress.map(row=>({...row,isCompleted:false,producedQuantity:0}));
  const db=fixture([final],unfinished);
  assert.equal(invoiceBillingCoverage(order,[final]).complete,true);
- assert.equal((await loadOrderWorkflowStatuses(db,[order],db.progress)).get(1),'COLLECTION');
+ assert.equal((await loadOrderWorkflowStatuses(db,[order],db.progress)).get(1),'PRODUCTION');
  for(const invalid of [{...final,billingComplete:false},{...final,sourceOrderId:'other'},
   ...['CANCELLED','SUPERSEDED'].map(status=>({...final,invoice:{...final.invoice,status}})),
   {...final,invoice:{...final.invoice,buyerOrgId:999}},{...final,invoice:{...final.invoice,sellerOrgId:999}}]){
@@ -40,8 +40,8 @@ test('excluded assignments leave the forecast queue without fabricating producti
  const row=buildFactoryMonthCapacityBoardRows({factoryScopes:[{id:'1',name:'Factory'}],assignments:[{id:'excluded',factoryId:'1',quantity:100,isManagementClosed:true,isCompleted:false,isProgressUnknown:true,remainingStTotalSeconds:500}],planningMonthKeys:['2026-11'],visibleMonthKeys:['2026-11'],holidaySet:new Set(),todayDateKey:'2026-11-01',backendRows:[]})[0];
  assert.equal(row.progressUnknownAssignmentCount,0);assert.equal(row.queuedAssignments.length,0);assert.equal(row.reviewRequiredAssignments.length,0);assert.equal(row.completedAssignments[0].isCompleted,false);assert.equal(row.completedAssignments[0].isManagementClosed,true);assert.equal(row.completedAssignments[0].remainingStTotalSeconds,0);
 });
-test('100% without a final billing declaration stays in billing',async()=>{
- const db=fixture();const statuses=await loadOrderWorkflowStatuses(db,[order],db.progress);assert.equal(statuses.get(1),'BILLING');
+test('100% without settlement stays in collection',async()=>{
+ const db=fixture();const statuses=await loadOrderWorkflowStatuses(db,[order],db.progress);assert.equal(statuses.get(1),'COLLECTION');
  const result=await annotateAssignmentInvoiceWorkflow(db,1,progress,db.progress);assert.ok(result.every(row=>row.isManagementClosed));assert.equal(progress.some(row=>'isManagementClosed' in row),false);
 });
 test('cumulative partial statements, wrong organizations, cancelled revisions and missing sizes cannot complete billing',()=>{
@@ -63,8 +63,8 @@ test('partial progress queries inspect sibling assignments before hiding a style
  assert.equal((await annotateAssignmentInvoiceWorkflow(pending,1,[progress[0]],pending.progress))[0].isManagementClosed,false);
  assert.equal((await loadOrderWorkflowStatuses(pending,[order],pending.progress)).get(1),'PRODUCTION');
 });
-test('cancelling the invoice returns orders to billing and brings completed assignments back',async()=>{
- const db=fixture([{...statement,invoice:{...statement.invoice,status:'CANCELLED'}}]);assert.equal((await loadOrderWorkflowStatuses(db,[order],db.progress)).get(1),'BILLING');
+test('cancelling the invoice returns orders to collection and brings completed assignments back',async()=>{
+ const db=fixture([{...statement,invoice:{...statement.invoice,status:'CANCELLED'}}]);assert.equal((await loadOrderWorkflowStatuses(db,[order],db.progress)).get(1),'COLLECTION');
  assert.ok((await annotateAssignmentInvoiceWorkflow(db,1,progress,db.progress)).every(row=>!row.isManagementClosed));
 });
 test('a fully invoiced style can close while another style on the same order still needs billing',async()=>{
@@ -74,7 +74,7 @@ test('a fully invoiced style can close while another style on the same order sti
  const allRows=[...progress,{id:'c',workOrderId:1,styleId:8,plannedQuantity:20,producedQuantity:20,isCompleted:true}];db.assignmentPlan.findMany=async()=>allPlans;db.progress=async()=>allRows;
  const result=await annotateAssignmentInvoiceWorkflow(db,1,allRows,db.progress);
  assert.ok(result.slice(0,2).every(row=>row.isManagementClosed));assert.equal(result[2].isManagementClosed,false);
- assert.equal((await loadOrderWorkflowStatuses(db,[mixed],db.progress)).get(1),'BILLING');
+ assert.equal((await loadOrderWorkflowStatuses(db,[mixed],db.progress)).get(1),'COLLECTION');
 });
 test('excess unbilled production and rounded 100% do not close work',()=>{
  const coverage=invoiceBillingCoverage(order,[statement]);assert.equal(billingCoversProduction(coverage,{styles:[{styleId:7,producedQuantity:101}]}),false);
@@ -107,7 +107,26 @@ test('30% and 100% advances can be issued before production finishes without clo
   assert.equal((await loadOrderWorkflowStatuses(db,[advanceOrder],async()=>rows())).get(1),'PRODUCTION');
   assert.equal((await annotateAssignmentInvoiceWorkflow(db,1,rows(),async()=>rows()))[0].isManagementClosed,false);
   finished=true;
-  assert.equal((await loadOrderWorkflowStatuses(db,[advanceOrder],async()=>rows())).get(1),'BILLING');
+  assert.equal((await loadOrderWorkflowStatuses(db,[advanceOrder],async()=>rows())).get(1),'COLLECTION');
   assert.equal((await annotateAssignmentInvoiceWorkflow(db,1,rows(),async()=>rows()))[0].isManagementClosed,percentage==='100');
  }
+});
+
+test('full write-off settles a completed legacy order without changing its final billing flag',async()=>{
+ const issued={...statement,billingComplete:false,invoice:{...statement.invoice,id:'writeoff',currencyCode:'USD',receivableAdded:'780',credits:[],orders:[statement]}};
+ const db=fixture([issued]);
+ const entry={orgId:1,direction:'IN',account:{orgId:1,currencyCode:'USD'},amount:'0',writeOffAmount:'780',voidedAt:null};
+ const allocation={invoiceId:'writeoff',orgId:1,amount:'780',entry};
+ db.bankLedgerEvidenceAllocation={findMany:async()=>[allocation]};
+ const status=async()=> (await loadOrderWorkflowStatuses(db,[order],db.progress,1)).get(order.id);
+ assert.equal(await status(),'COMPLETED');
+ entry.voidedAt=new Date();
+ assert.equal(await status(),'COLLECTION');
+ entry.voidedAt=null;
+ allocation.amount=entry.writeOffAmount='700';
+ assert.equal(await status(),'COLLECTION');
+ allocation.amount=entry.writeOffAmount='780';
+ issued.billingPercentage='30';
+ assert.equal(await status(),'COLLECTION');
+ assert.equal(issued.billingComplete,false);
 });

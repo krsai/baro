@@ -53,14 +53,14 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   const code = ts.transpileModule(route, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function(...Object.keys(deps), code)(...Object.values(deps));
   await handler({query:{}}, { json: value => { response = value; } });
-  assert.deepEqual(response.map(order => order.workflowStatus), ['COMPLETED', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
+  assert.deepEqual(response.map(order => order.workflowStatus), ['PRODUCTION', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
   assert.equal(response[0].productionProgressPercent, 0);
   assert.deepEqual(response.map(row=>row.shippingManagementExcluded),[true,false,false,false,false]);
   assert.ok(page.includes('disabled={Boolean(order.shippingManagementExcluded)}'));
   assert.deepEqual(response.map(order => order.hasProductionRecords), [true, true, true, false, false]);
   assert.deepEqual(response.map(order => order.hasAssignments), [true, true, true, true, false]);
-  expectedIds=[2,3,4,5];await handler({query:{excludeClosed:'true'}},{json:value=>{response=value;}});
-  assert.deepEqual(response.map(order=>order.id),expectedIds,'closed orders are omitted before assignment/progress/pricing work');
+  await handler({query:{excludeClosed:'true'}},{json:value=>{response=value;}});
+  assert.deepEqual(response.map(order=>order.id),expectedIds,'excluded orders in production stay visible');
   assert.match(page, /const deletable = !order\?\.isModificationLocked && !order.hasProductionRecords && !order.hasAssignments/);
 });
 

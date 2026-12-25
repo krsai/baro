@@ -38,9 +38,9 @@ test('historical revision evidence counts once only within its actual company, c
  for(const other of [{...original,sellerOrgId:99},{...original,currencyCode:'VND'},{...original,orders:[{workOrderId:99,sourceOrderId:'different'}]}])assert.equal((await settled({invoices:[current],ancestors:[other],allocations:[cash('100','original')]})).result.get(1),false);
 });
 test('closed is a financial or seller exclusion projection and never fabricates production completion',()=>{
- assert.equal(orderWorkflowStatus({...order,isBillingComplete:true,isReceiptSettled:true},[],undefined,7),'COMPLETED');
+ assert.equal(orderWorkflowStatus({...order,isBillingComplete:true,isReceiptSettled:true},[],undefined,7),'RECEIVED');
  assert.equal(orderWorkflowStatus({...order,isBillingComplete:false,isReceiptSettled:true},[],undefined,7),'RECEIVED');
- assert.equal(orderWorkflowStatus({...order,invoiceTargetPolicy:{orgId:7,excluded:true}},[],undefined,7),'COMPLETED');
+ assert.equal(orderWorkflowStatus({...order,invoiceTargetPolicy:{orgId:7,excluded:true}},[],undefined,7),'RECEIVED');
  assert.equal(orderWorkflowStatus({...order,invoiceTargetPolicy:{orgId:7,excluded:true}},[],undefined,8),'RECEIVED');
  assert.equal(orderWorkflowStatus({...order,invoiceTargetPolicy:{orgId:7,excluded:false}},[],undefined,7),'RECEIVED');
  assert.equal(order.status,undefined);

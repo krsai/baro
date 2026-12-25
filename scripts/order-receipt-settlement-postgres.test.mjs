@@ -13,7 +13,7 @@ const {issueInvoiceDraft}=require('../backend/dist/services/invoiceIssueStore');
 const {buildInvoiceSource}=require('../backend/dist/services/invoiceSource');
 const {previewChangeApproval,requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 const {saveManagementTargets}=require('../backend/dist/services/managementTargets');
-test('posted invoice evidence closes the actual fully billed order; pending/partial payments do not, reversal reopens and exclusions project closed without writes',async()=>{
+test('posted invoice evidence closes the actual fully billed order; pending/partial payments do not, reversal reopens and unstarted exclusions stay open without writes',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
   await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
@@ -27,7 +27,10 @@ test('posted invoice evidence closes the actual fully billed order; pending/part
   const draft=await saveInvoiceDraft(db,org,'actor',{...input,clientKey:randomUUID(),orders:combined.orders.map(order=>({...order,billingComplete:true}))});
   const invoice=await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision),coverage=await loadInvoiceBillingCoverage(db,[work]);assert.equal(coverage.get(work.id).complete,true);
   const isSettled=async()=>Boolean((await loadOrderReceiptSettlement(db,[work],coverage,org)).get(work.id));
-  const status=async()=> (await loadOrderWorkflowStatuses(db,[work],async()=>[],org)).get(work.id);
+  const status=async()=> (await loadOrderWorkflowStatuses({
+    invoiceOrder:db.invoiceOrder,bankLedgerEvidenceAllocation:db.bankLedgerEvidenceAllocation,invoice:db.invoice,
+    assignmentPlan:{findMany:async()=>[{orgId:org,workOrderId:work.id,styleId:null,assignmentQuantity:10,isCompleted:true}]},
+  },[work],undefined,org)).get(work.id);
   assert.equal(await isSettled(),false);assert.equal(await status(),'COLLECTION');
   assert.equal(invoice.snapshot.orders[0].billingComplete,true);
   assert.equal(invoice.receivableAdded.toString(),'70');
@@ -53,7 +56,7 @@ test('posted invoice evidence closes the actual fully billed order; pending/part
   const excluded=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,buyerOrgId:s.vendor.id,orderId:randomUUID(),orderNumber:'EXCLUDED-ORDER'}});
   await saveManagementTargets(db,org,s.people.admin.id,'INVOICE',{rows:[{id:excluded.id,excluded:true,revision:0,clientKey:randomUUID()}]});
   const withPolicy=await db.workOrder.findUnique({where:{id:excluded.id},include:{invoiceTargetPolicy:true,workOrderItems:true}});
-  assert.equal((await loadOrderWorkflowStatuses(db,[withPolicy],async()=>[],org)).get(excluded.id),'COMPLETED');
+  assert.equal((await loadOrderWorkflowStatuses(db,[withPolicy],async()=>[],org)).get(excluded.id),'RECEIVED');
   assert.equal((await loadOrderWorkflowStatuses(db,[withPolicy],async()=>[],s.vendor.id)).get(excluded.id),'RECEIVED');
   assert.equal(await db.orderInvoicePolicyEvent.count(),1);assert.equal(await db.invoice.count(),2);
  }finally{await f.close();}

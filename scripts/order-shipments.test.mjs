@@ -160,9 +160,9 @@ test('shipment migration rolls back its guard changes and detail queries select 
   assert.equal((await f.pg.query("SELECT to_regprocedure('baro_order_shipment_guard_v2()') IS NULL AS absent")).rows[0].absent,true);
  }});try{
   const s=await seed(f.db);await f.db.workOrder.create({data:{orgId:s.org,sellerOrgId:s.org,buyerOrgId:s.buyer.id,customerId:s.buyer.id,orderId:randomUUID(),orderNumber:'Other',totalQuantity:0}});
-  const result=await loadOrderListCandidates(f.db,s.org,[{orgId:s.org}],{workOrderItems:true},false,s.order.orderId);
+  const result=await loadOrderListCandidates(f.db,s.org,[{orgId:s.org}],{workOrderItems:true},s.order.orderId);
   assert.equal(result.orders.length,1);assert.equal(result.orders[0].id,s.order.id);
-  const other=await seed(f.db);assert.equal((await loadOrderListCandidates(f.db,other.org,[{orgId:other.org}],{workOrderItems:true},false,s.order.orderId)).orders.length,0);
+  const other=await seed(f.db);assert.equal((await loadOrderListCandidates(f.db,other.org,[{orgId:other.org}],{workOrderItems:true},s.order.orderId)).orders.length,0);
  }finally{await f.close();}
 });
 

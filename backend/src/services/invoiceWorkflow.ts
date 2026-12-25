@@ -32,7 +32,8 @@ export function invoiceBillingCoverage(order: any, statements: any[]) {
 }
 
 export function billingCoversProduction(coverage: ReturnType<typeof invoiceBillingCoverage> | undefined, production: any) {
-  return coverage?.complete === true && (production?.styles || []).every((style: any) => style.producedQuantity != null && (coverage.quantities.get(style.styleId) || 0) >= style.producedQuantity);
+  if (!coverage || !production?.styles?.length) return false;
+  return production.styles.every((style: any) => style.producedQuantity != null && (coverage.quantities.get(style.styleId) || 0) >= style.producedQuantity);
 }
 
 export async function loadInvoiceBillingCoverage(db: any, orders: any[]) {
