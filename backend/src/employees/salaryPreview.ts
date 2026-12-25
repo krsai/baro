@@ -1,3 +1,4 @@
+import {currentSalary} from './currentSalary';
 import {calendarSalaryFormula} from './calendarSalaryFormula';
 import {type SalaryHoliday} from './salaryMonthCalendar';
 import {recognizedTenureParameters} from './tenureRecognition';
@@ -14,10 +15,7 @@ export const buildSalaryPreview = ({ month, employees, factories, policies, holi
   const visible = employees.filter(employee => ['ACTIVE', 'SUSPENDED', 'TERMINATED'].includes(employee.status)
     && (includeInactive || (employee.status === 'ACTIVE' && (!employmentDateKey(employee.joinedAt) || employmentDateKey(employee.joinedAt) <= today) && (!employmentDateKey(employee.leftAt) || employmentDateKey(employee.leftAt) >= today))));
   const groups = factories.map(factory => {
-    const version = factory.salarySystemVersions?.[0];
-    const snapshot = version?.snapshot;
-    const items: any[] = Array.isArray(snapshot?.items) ? snapshot.items : [];
-    const rates: any[] = Array.isArray(snapshot?.rates) ? snapshot.rates : [];
+    const {items, rates} = currentSalary(factory);
     const productionVersion = factory.productionAllowanceRates?.[0];
     const configuredWage = productionVersion ? Number(productionVersion.wagePerSecond)
       : factory._count?.productionAllowanceRates > 0 ? NaN : factory.wagePerSecond == null ? NaN : Number(factory.wagePerSecond);
@@ -70,15 +68,15 @@ export const buildSalaryPreview = ({ month, employees, factories, policies, holi
           return { code, amount: rounded, reason: rounded === 0 && isTenureSalaryItem(item) && formula.includes('TENURE_YEARS') && parameters.TENURE_YEARS === 0 ? 'TENURE_ZERO_YEARS' : null };
         } catch { return { code, amount: null, reason: 'INVALID_FORMULA' }; }
       });
-      const complete = Boolean(version && items.length) && salaryItems.every(item => item.amount !== null);
+      const complete = Boolean(items.length) && salaryItems.every(item => item.amount !== null);
       return { id: employee.id, name: employee.name || employee.email || String(employee.id), employeeNo: employee.employeeNo,
         status: employee.status, grade: employee.grade, payType, payrollExcluded: management.payrollExcluded,
         tenureEligible, tenureYears: parameters.TENURE_YEARS, actualTenureYears: parameters.ACTUAL_TENURE_YEARS, additionalTenureYears: parameters.ADDITIONAL_TENURE_YEARS, tenureRecognitionId: parameters.TENURE_RECOGNITION_ID, scheduledWorkdays: parameters.SCHEDULED_WORKDAYS, actualWorkdays:parameters.ACTUAL_WORKDAYS, payableWorkdays:parameters.PAYABLE_WORKDAYS, paidHolidayWorkdays:parameters.PAID_HOLIDAY_WORKDAYS, unpaidHolidayWorkdays:parameters.UNPAID_HOLIDAY_WORKDAYS, paidLeaveWorkdays:parameters.PAID_LEAVE_WORKDAYS,unpaidLeaveWorkdays:parameters.UNPAID_LEAVE_WORKDAYS,annualLeaveWorkdays:parameters.ANNUAL_LEAVE_WORKDAYS, regularHours,
         salaryItems, subtotal: salaryItems.reduce((sum, item) => sum + (item.amount || 0), 0), total: complete ? salaryItems.reduce((sum, item) => sum + (item.amount || 0), 0) : null,
-        error: !version || !items.length ? 'MISSING_SALARY_VERSION' : !complete ? 'INCOMPLETE' : null };
+        error: !items.length ? 'MISSING_SALARY_SETTINGS' : !complete ? 'INCOMPLETE' : null };
     });
-    return { id: factory.id, name: factory.name, currencyCode: snapshot?.currencyCode || factory.salaryCurrency?.code || factory.organization?.salaryCurrency?.code || 'VND',
-      versionNumber: version?.versionNumber || null, items, standards, employees: rows };
+    return { id: factory.id, name: factory.name, currencyCode: factory.salaryCurrency?.code || factory.organization?.salaryCurrency?.code || 'VND',
+      items, standards, employees: rows };
   }).filter(group => group.employees.length);
   const unassigned = visible.filter(employee => !factories.some(factory => factory.id === employee.factoryId)).map(employee => ({id:employee.id,name:employee.name || employee.employeeNo || String(employee.id)}));
   return {month, factories: groups, unassigned, assumptions: {fullAttendance:true, overtimeHours:0, holidayHours:0, tenureBasis:'EMPLOYMENT_DATE', productionEfficiencyPercent:100}};

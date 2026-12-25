@@ -1,3 +1,4 @@
+import {salaryRows} from './helpers/salary-rows.mjs';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ test('25 scheduled days, 2 paid national holidays, 1 annual day and 3 unpaid lea
  const formula=calendarSalaryFormula(['GRADE_RATE'],'BASE');assert.equal(evaluateSalaryFormula(formula,{...result,GRADE_RATE:10000000}),8800000);
  const calendar=salaryMonthCalendar('2026-11',policy,holidays),entries=calendar.days.filter(day=>day.regular&&!leaves.some(leave=>leave.leaveDate===day.dateKey)).map(day=>({workDate:day.dateKey,workedSeconds:8*3600}));
  assert.deepEqual(attendance({month:'2026-11',payType:'OUTPUT',holidayDateKeys:holidays,attendanceEntries:entries,leaveEntries:leaves}),result);
- const preview=buildSalaryPreview({month:'2026-11',today:'2026-11-06',employees:[{id:1,factoryId:1,gradeId:1,status:'ACTIVE',payType:'OUTPUT',joinedAt:'2020-01-01'}],factories:[{id:1,salarySystemVersions:[{versionNumber:1,snapshot:{items:[{code:'baseSalary',category:'BASE',payTypes:['OUTPUT'],formula:['GRADE_RATE']}],rates:[{salaryItemCode:'baseSalary',payType:'OUTPUT',gradeId:1,amount:10000000}]}}]}],holidays,leaves:leaves.map(row=>({...row,employeeId:1})),policies:[]});
+ const preview=buildSalaryPreview({month:'2026-11',today:'2026-11-06',employees:[{id:1,factoryId:1,gradeId:1,status:'ACTIVE',payType:'OUTPUT',joinedAt:'2020-01-01'}],factories:[{id:1,...salaryRows({items:[{code:'baseSalary',category:'BASE',payTypes:['OUTPUT'],formula:['GRADE_RATE']}],rates:[{salaryItemCode:'baseSalary',payType:'OUTPUT',gradeId:1,amount:10000000}]})}],holidays,leaves:leaves.map(row=>({...row,employeeId:1})),policies:[]});
  assert.equal(preview.factories[0].employees[0].total,8800000);assert.equal(preview.factories[0].employees[0].actualWorkdays,19);
 });
 test('paid and unpaid company holidays use the confirmed 25/26 rule without fixed month lengths',()=>{

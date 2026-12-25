@@ -113,7 +113,7 @@ function salaryHarness() {
     rates: [], versions: [{ id: 1, versionNumber: 1, effectiveMonth: '1900-01', confirmedDate: new Date('2026-01-01'), snapshot: {} }], currency: 'VND',
   };
   let generation = 0;
-  let failVersion = false;
+  let failRate = false;
   const client = (get) => ({
     factory: { findFirst: async () => ({ id: 1, salaryCurrency: { code: get().currency }, organization: {} }), update: async () => ({}) },
     employeeGrade: { findMany: async () => [] },
@@ -123,17 +123,7 @@ function salaryHarness() {
       upsert: async ({ update }) => { Object.assign(get().items[0], update); return get().items[0]; },
       updateMany: async () => ({ count: 0 }),
     },
-    salaryItemRate: { findMany: async () => structuredClone(get().rates), deleteMany: async () => { get().rates = []; }, createMany: async ({ data }) => { get().rates = data; } },
-    salarySystemVersion: {
-      findMany: async ({ orderBy }) => structuredClone([...get().versions].sort((a, b) => orderBy.versionNumber === 'asc' ? a.versionNumber - b.versionNumber : b.versionNumber - a.versionNumber)),
-      create: async ({ data }) => {
-        if (failVersion) throw new Error('simulated version failure');
-        const row = { id: get().versions.length + 1, confirmedDate: new Date('2026-09-08'), ...data };
-        get().versions.push(row); return row;
-      },
-      updateMany: async () => { get().versions.filter(v => v.versionNumber > 1).forEach(v => { v.effectiveMonth = null; }); },
-      update: async ({ where, data }) => Object.assign(get().versions.find(v => v.id === where.id), data),
-    },
+    salaryItemRate: { findMany: async () => structuredClone(get().rates), deleteMany: async () => { if(failRate) throw new Error("simulated rate failure"); get().rates = []; }, createMany: async ({ data }) => { get().rates = data; } },
   });
   const db = client(() => data);
   db.$transaction = async (run, options) => {
@@ -161,7 +151,7 @@ function salaryHarness() {
   exports.createSalarySystemRouter({ requireSalarySystemManager: async () => true });
   return {
     data: () => data,
-    failVersion: () => { failVersion = true; },
+    failRate: () => { failRate = true; },
     async call(method, path, body = {}) {
       const response = { status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; } };
       await routes.get(`${method} ${path}`)({ query: { factoryId: 1 }, body }, response);
@@ -175,23 +165,23 @@ test('second salary editor cannot overwrite first editor; reload permits next sa
   const app = salaryHarness();
   const first = await app.call('get', '/salary-system/revision');
   const saved = await app.call('put', '/salary-system', app.payload(first.editRevision));
-  assert.equal(app.data().versions.length, 2);
+  assert.equal(app.data().versions.length, 1);
   await assert.rejects(app.call('put', '/salary-system', app.payload(first.editRevision)), error => error.status === 409);
-  assert.equal(app.data().versions.length, 2);
+  assert.equal(app.data().versions.length, 1);
   await app.call('put', '/salary-system', app.payload(saved.editRevision));
-  assert.equal(app.data().versions.length, 3);
+  assert.equal(app.data().versions.length, 1);
 });
 
-test('simultaneous salary saves commit only one new version', async () => {
+test('simultaneous salary saves commit only once without creating versions', async () => {
   const app = salaryHarness();
   const { editRevision } = await app.call('get', '/salary-system/revision');
   const results = await Promise.allSettled([app.call('put', '/salary-system', app.payload(editRevision)), app.call('put', '/salary-system', app.payload(editRevision))]);
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal(results.find(r => r.status === 'rejected').reason.status, 409);
-  assert.equal(app.data().versions.length, 2);
+  assert.equal(app.data().versions.length, 1);
 });
 
-test('salary saves use the server month and preserve future and prior versions', async () => {
+test('salary saves ignore retired dates and preserve archived versions', async () => {
   const app = salaryHarness();
   const versions=app.data().versions;
   versions.push({...versions[0],id:2,versionNumber:2,effectiveMonth:'2099-12'});
@@ -199,21 +189,17 @@ test('salary saves use the server month and preserve future and prior versions',
   const first=await app.call('get','/salary-system/revision');
   const saved=await app.call('put','/salary-system',{...app.payload(first.editRevision),createVersion:false,effectiveMonth:'2020-01'});
   const again=await app.call('put','/salary-system',app.payload(saved.editRevision));
-  assert.equal(again.versions[0].effectiveMonth,again.defaultVersionStartMonth);
-  assert.equal(again.versions[1].effectiveMonth,again.defaultVersionStartMonth);
-  assert.equal(again.versions[0].versionNumber,4);
-  const retired=await app.call('put','/salary-system/version-boundaries',{expectedRevision:again.editRevision,boundaries:[]});
-  assert.equal(retired.ok,false);
-  assert.deepEqual(app.data().versions.slice(0,2),prior);
+  assert.equal(again.versions,undefined);
+  assert.deepEqual(app.data().versions,prior);
 });
 
-test('missing revision is rejected and failed version creation rolls back item changes', async () => {
+test('missing revision is rejected and failed rate update rolls back item changes', async () => {
   const app = salaryHarness();
   await assert.rejects(app.call('put', '/salary-system', app.payload()), error => error.status === 409);
   const before = structuredClone(app.data());
   const current = await app.call('get', '/salary-system/revision');
-  app.failVersion();
-  await assert.rejects(app.call('put', '/salary-system', app.payload(current.editRevision)), /simulated version failure/);
+  app.failRate();
+  await assert.rejects(app.call('put', '/salary-system', app.payload(current.editRevision)), /simulated rate failure/);
   assert.deepEqual(app.data(), before);
 });
 

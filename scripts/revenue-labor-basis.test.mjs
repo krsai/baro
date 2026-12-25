@@ -1,3 +1,4 @@
+import {salaryRows} from './helpers/salary-rows.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -9,7 +10,7 @@ test('factory payroll uses confirmed salary formulas and regular hours, separate
  const employees=types.map((payType,index)=>({id:index+1,orgId:1,factoryId:1,gradeId:index+1,payType,status:'ACTIVE',name:'CONFIDENTIAL',joinedAt:'2020-01-01'}));
  const items=[{code:'baseSalary',category:'BASE',payTypes:types,formula:['GRADE_RATE']},{code:'allowanceTotal',category:'ALLOWANCE',payTypes:types,formula:['GRADE_RATE']},{code:'incentiveTotal',category:'INCENTIVE',payTypes:['OUTPUT'],formula:['PRODUCTION_ALLOWANCE']}];
  const rates=employees.flatMap(e=>[{salaryItemCode:'baseSalary',payType:e.payType,gradeId:e.gradeId,amount:e.payType==='GENERAL'?8000000:6000000},{salaryItemCode:'allowanceTotal',payType:e.payType,gradeId:e.gradeId,amount:e.payType==='GENERAL'?2000000:1000000}]);
- const factory={id:1,name:'Factory',salarySystemVersions:[{versionNumber:1,effectiveMonth:'2026-01',snapshot:{currencyCode:'VND',items,rates}}],productionAllowanceRates:[{wagePerSecond:10}],_count:{productionAllowanceRates:1}};
+ const factory={id:1,name:'Factory',...salaryRows({currencyCode:'VND',items,rates}),productionAllowanceRates:[{wagePerSecond:10}],_count:{productionAllowanceRates:1}};
  const db={workTimeDay:{findMany:async()=>[]},$queryRawUnsafe:async()=>[],employee:{findMany:async({where})=>{assert.deepEqual(where,{orgId:1,status:'ACTIVE'});return [...employees,{...employees[1],id:4,payrollExcluded:true}];}},factory:{findMany:async({where})=>{assert.deepEqual(where,{orgId:1});return [structuredClone(factory)];}},employeePayTypePolicy:{findMany:async()=>types.map(payType=>({payType,workWeekdays:[1,2,3,4,5],standardClockIn:'08:00',standardClockOut:'17:00',breakMinutes:60}))},organizationHoliday:{findMany:async()=>[{holidayDate:'2026-11-09'}]}};
  const result=await revenueLaborBasis(db,1,'2026-11'),basis=result.factories[0];
  assert.equal(basis.directCount,2);assert.equal(basis.supportCount,1);assert.equal(basis.employeeCount,3);
@@ -23,6 +24,6 @@ test('factory payroll uses confirmed salary formulas and regular hours, separate
  db.factory.findMany=originalFactories;
  db.employee.findMany=async()=>[...employees,{...employees[0],id:5,factoryId:null}];
  const unassigned=await revenueLaborBasis(db,1,'2026-11');assert.equal(unassigned.company.employeeCount,4);assert.equal(unassigned.company.unassignedCount,1);assert.equal(unassigned.company.unresolvedCount,1);assert.equal(unassigned.company.pools.find(pool=>pool.currencyCode==='UNKNOWN').officeFixedMonthly,null);
- db.factory.findMany=async()=>[{...factory,salarySystemVersions:[]}];
+ db.factory.findMany=async()=>[{...factory,salaryItems:[],salaryItemRates:[]}];
  const missing=(await revenueLaborBasis(db,1,'2026-11')).factories[0];assert.equal(missing.baseHourly,null);assert.equal(missing.allowanceHourly,null);
 });

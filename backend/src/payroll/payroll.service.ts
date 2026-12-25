@@ -3,6 +3,7 @@ import {approvedWorkTime} from '../services/workTimeRequests';
 import {loadPayrollLeaves} from '../employees/employeeLeave';
 import {salaryMonthCalendar} from '../employees/salaryMonthCalendar';
 import {companySalaryCalendar} from '../employees/companySalaryCalendar';
+import {currentSalary,currentSalaryInclude} from '../employees/currentSalary';
 import {calendarSalaryFormula} from '../employees/calendarSalaryFormula';
 import {tenureRecognitionInclude,recognizedTenureParameters} from '../employees/tenureRecognition';
 import { defaultVersionStartMonth } from "../utils/versionApplication";
@@ -652,14 +653,9 @@ const buildIntegratedPayrollEmployees = async (
     prisma.factory.findMany({
       where: { orgId, id: factoryId },
       include: {
+        ...currentSalaryInclude,
         salaryCurrency: { select: { code: true } },
         organization: { select: { salaryCurrency: { select: { code: true } } } },
-        salarySystemVersions: {
-          where: { effectiveMonth: { lte: month } },
-          orderBy: [{ effectiveMonth: "desc" }, { versionNumber: "desc" }],
-          take: 1,
-        },
-        salaryItems: { where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { rates: true } },
       },
     }),
     loadEmployeePayTypePolicies(orgId),
@@ -677,7 +673,7 @@ const buildIntegratedPayrollEmployees = async (
   const productionByWorkerId = new Map(
     productionEmployeesInput.map((employee) => [Number(employee?.workerId), normalizePayrollSnapshotEmployee(employee)])
   );
-  const factoryById = new Map(factories.map((factory) => [factory.id, factory]));
+  const factoryById = new Map(factories.map((factory) => [factory.id, {...factory, settings: currentSalary(factory)}]));
   const soleFactory = factories.length === 1 ? factories[0] : null;
 
   return employees
@@ -693,21 +689,9 @@ const buildIntegratedPayrollEmployees = async (
           ? `employee ${employee.id} has no payroll factory in a multi-factory organization`
           : `employee ${employee.id} has no payroll factory`);
       }
-      const version = factory?.salarySystemVersions?.[0] || null;
-      if (!version) {
-        throw createHttpError(409, `factory ${factory.id} has no salary system version for ${month}`);
-      }
-      const versionSnapshot = version?.snapshot && typeof version.snapshot === "object" && !Array.isArray(version.snapshot)
-        ? version.snapshot as any
-        : null;
-      if (!versionSnapshot || !Array.isArray(versionSnapshot.items) || !Array.isArray(versionSnapshot.rates)) {
-        throw createHttpError(409, `factory ${factory.id} salary system version ${version.id} is invalid`);
-      }
-      const items = versionSnapshot.items;
-      const rates = versionSnapshot.rates;
-      const currencyCode = resolveOptionalString(versionSnapshot?.currencyCode, null)
-        || factory?.salaryCurrency?.code
-        || factory?.organization?.salaryCurrency?.code
+      const {items, rates, revision} = factory.settings;
+      if (!items.length) throw createHttpError(409, `factory ${factory.id} has no salary settings for ${month}`);
+      const currencyCode = factory.salaryCurrency?.code || factory?.organization?.salaryCurrency?.code
         || "VND";
       const allWorkerAttendance = attendanceByWorker.get(employee.id) || [];
       const foreignFactoryAttendance = allWorkerAttendance.find((entry) => Number(entry.factoryId) !== Number(payrollFactoryId));
@@ -832,7 +816,7 @@ const buildIntegratedPayrollEmployees = async (
         factoryId: payrollFactoryId,
         gradeId: employee.gradeId,
         payType,
-        versionId: version?.id || null,
+        currencyCode, salarySettingsRevision: revision,
         items: salaryItems.map((item) => [item.code, item.amount]),
         parameters,
         payTypePolicy,
@@ -851,8 +835,6 @@ const buildIntegratedPayrollEmployees = async (
         factoryId: payrollFactoryId,
         gradeId: employee.gradeId,
         currencyCode,
-        salarySystemVersionId: version?.id || null,
-        salarySystemVersionNumber: version?.versionNumber || null,
         parameters,
         salaryItems,
         productionAllowance,

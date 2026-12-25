@@ -1,3 +1,4 @@
+import {salaryRows} from './helpers/salary-rows.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -23,7 +24,7 @@ const items=[
 ];
 const employee={id:1,orgId:1,factoryId:1,name:'Active',employeeNo:'E1',gradeId:7,grade:{id:7,nameEn:'Staff'},status:'ACTIVE',payType:'OUTPUT',joinedAt:'2024-01-01'};
 const rates=['GENERAL','OUTPUT_FIXED','OUTPUT'].flatMap(payType=>[['base',1000000],['lunch',10000],['night',20000],['tenure',100000]].map(([salaryItemCode,amount])=>({payType,gradeId:7,salaryItemCode,amount})));
-const factory={id:1,name:'Factory',wagePerSecond:2,productionAllowanceRates:[{wagePerSecond:2}],_count:{productionAllowanceRates:1},salarySystemVersions:[{id:1,versionNumber:3,snapshot:{currencyCode:'VND',items,rates}}]};
+const factory={id:1,name:'Factory',wagePerSecond:2,productionAllowanceRates:[{wagePerSecond:2}],_count:{productionAllowanceRates:1},...salaryRows({currencyCode:'VND',items,rates})};
 const fixture=(overrides={})=>({month:'2026-06',today:'2026-10-29',employees:[employee],factories:[factory],policies:[],holidays:['2026-06-01'],...overrides});
 
 test('previous-year six calendar months includes July 1 through December 31, excludes July 2 and missing dates',()=>{
@@ -68,7 +69,7 @@ test('preview distinguishes ineligible, under-one-year and unpaid-month tenure i
   row=buildSalaryPreview(fixture({month:'2026-10'})).factories[0].employees[0];
   assert.equal(row.tenureYears,2);assert.equal(row.salaryItems.find(item=>item.code==='tenure').reason,'NOT_PAYMENT_MONTH');
   const flatItem={...items.find(item=>item.code==='tenure'),code:'draft-opaque',nameKo:'근속 수당',formula:['GRADE_RATE'],payCycle:'MONTHLY',paymentMonths:[1,2,3,4,5,6,7,8,9,10,11,12]};
-  const configured={...factory,salarySystemVersions:[{versionNumber:4,snapshot:{items:[flatItem],rates:[{payType:'OUTPUT',gradeId:7,salaryItemCode:'draft-opaque',amount:200000}],currencyCode:'VND'}}]};
+  const configured={...factory,...salaryRows({items:[flatItem],rates:[{payType:'OUTPUT',gradeId:7,salaryItemCode:'draft-opaque',amount:200000}],currencyCode:'VND'})};
   row=buildSalaryPreview(fixture({factories:[configured],employees:[{...employee,joinedAt:'2025-07-02'}]})).factories[0].employees[0];
   assert.equal(row.salaryItems[0].reason,'TENURE_INELIGIBLE','legacy user-defined fixed tenure allowances still enforce eligibility');
 });
@@ -83,15 +84,15 @@ test('active default, all-employees filter, excluded payroll and unassigned empl
 });
 
 test('missing rate or effective version cannot turn into a complete zero estimate; future production rates are not borrowed',()=>{
-  const missingRate={...factory,salarySystemVersions:[{...factory.salarySystemVersions[0],snapshot:{currencyCode:'VND',items,rates:rates.filter(row=>row.salaryItemCode!=='base')}}]};
+  const missingRate={...factory,...salaryRows({currencyCode:'VND',items,rates:rates.filter(row=>row.salaryItemCode!=='base')})};
   let row=buildSalaryPreview(fixture({factories:[missingRate]})).factories[0].employees[0];
   assert.equal(row.total,null);assert.equal(row.salaryItems[0].reason,'MISSING_RATE');
   row=buildSalaryPreview(fixture({factories:[{...factory,productionAllowanceRates:[]}]})).factories[0].employees[0];
   assert.equal(row.salaryItems.at(-1).reason,'MISSING_PRODUCTION_RATE');assert.equal(row.total,null);
   row=buildSalaryPreview(fixture({factories:[{...factory,productionAllowanceRates:[{wagePerSecond:0}]}]})).factories[0].employees[0];
   assert.equal(row.salaryItems.at(-1).reason,'MISSING_PRODUCTION_RATE');assert.equal(row.total,null);
-  row=buildSalaryPreview(fixture({factories:[{...factory,salarySystemVersions:[]}]})).factories[0].employees[0];
-  assert.equal(row.error,'MISSING_SALARY_VERSION');assert.equal(row.total,null);
+  row=buildSalaryPreview(fixture({factories:[{...factory,salaryItems:[],salaryItemRates:[]}]})).factories[0].employees[0];
+  assert.equal(row.error,'MISSING_SALARY_SETTINGS');assert.equal(row.total,null);
 });
 
 test('real payroll applies previous-year tenure gate while preserving actual completed tenure for eligible employees',async()=>{
@@ -102,7 +103,7 @@ test('real payroll applies previous-year tenure gate while preserving actual com
   const employees=[{...employee,payType:'GENERAL',joinedAt:'2025-07-02'},{...employee,id:2,payType:'GENERAL',joinedAt:'2024-01-01'}];
   const prisma={employee:{findMany:async()=>employees},attendanceEntry:{findMany:async()=>[]},organizationHoliday:{findMany:async()=>[]},factory:{findMany:async()=>[factory]}};
   let approvedRows=[];
-  const deps={approvedWorkTime:async()=>approvedRows,loadPayrollLeaves:async()=>[],...require('../backend/dist/employees/calendarSalaryFormula.js'),...comp,...policy,...attendance,...formula,...tenure,...management,...common,...service,prisma,resolveNextPaymentMonthKey:nextPayment,
+  const deps={...require('../backend/dist/employees/currentSalary.js'),approvedWorkTime:async()=>approvedRows,loadPayrollLeaves:async()=>[],...require('../backend/dist/employees/calendarSalaryFormula.js'),...comp,...policy,...attendance,...formula,...tenure,...management,...common,...service,prisma,resolveNextPaymentMonthKey:nextPayment,
     loadManagementPeriod:async()=>({startDate:'2020-01-01'}),loadEmployeePayTypePolicies:async()=>[],
     employeePayTypePolicyMap:()=>new Map(['GENERAL','OUTPUT_FIXED','OUTPUT'].map(type=>[type,policy.normalizeEmployeePayTypePolicy(null,type)])),
     getPayrollMonthRange:month=>({start:new Date(`${month}-01T00:00:00Z`),endExclusive:new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),1))}),
@@ -132,13 +133,13 @@ test('real payroll applies previous-year tenure gate while preserving actual com
   const unpaid=await fn(1,'2026-10',[],1);const item=unpaid.find(row=>row.workerId===2).salaryItems.find(row=>row.code==='tenure');
   assert.equal(item.amount,0);assert.equal(item.isPaymentMonth,false);assert.equal(item.nextPaymentMonthKey,'2026-12');
   const custom={...items.find(item=>item.code==='tenure'),code:'draft-opaque',nameKo:'근속 수당',formula:['GRADE_RATE'],payCycle:'MONTHLY',paymentMonths:[1,2,3,4,5,6,7,8,9,10,11,12]};
-  prisma.factory.findMany=async()=>[{...factory,salarySystemVersions:[{id:1,versionNumber:4,snapshot:{currencyCode:'VND',items:[custom],rates:[{payType:'GENERAL',gradeId:7,salaryItemCode:'draft-opaque',amount:200000}]}}]}];
+  prisma.factory.findMany=async()=>[{...factory,...salaryRows({currencyCode:'VND',items:[custom],rates:[{payType:'GENERAL',gradeId:7,salaryItemCode:'draft-opaque',amount:200000}]})}];
   const legacy=await fn(1,'2026-12',[],1);
   assert.equal(legacy.find(row=>row.workerId===1).salaryItems[0].amount,0);
   assert.equal(legacy.find(row=>row.workerId===2).salaryItems[0].amount,200000);
   const overtime={code:'night',category:'ALLOWANCE',payTypes:['GENERAL'],formula:['BASE_SALARY','÷','CONST:26','÷','CONST:8','×','OVERTIME_HOURS','×','CONST:1.5'],paymentMonths:[],payCycle:'MONTHLY'};
   const base={...items[0],code:'baseSalary'};
-  prisma.factory.findMany=async()=>[{...factory,salarySystemVersions:[{id:1,versionNumber:5,snapshot:{currencyCode:'VND',items:[base,overtime],rates:[{payType:'GENERAL',gradeId:7,salaryItemCode:'baseSalary',amount:2600000},{payType:'GENERAL',gradeId:7,salaryItemCode:'night',amount:999999}]}}]}];
+  prisma.factory.findMany=async()=>[{...factory,...salaryRows({currencyCode:'VND',items:[base,overtime],rates:[{payType:'GENERAL',gradeId:7,salaryItemCode:'baseSalary',amount:2600000},{payType:'GENERAL',gradeId:7,salaryItemCode:'night',amount:999999}]})}];
   prisma.attendanceEntry.findMany=async()=>[{workerId:1,factoryId:1,workDate:'2026-12-01',workedSeconds:10*3600}];
   const unapproved=await fn(1,'2026-12',[],1);assert.equal(unapproved.find(row=>row.workerId===1).salaryItems.find(row=>row.code==='night').amount,0);
   approvedRows=[{requestId:'approved-final',employeeId:1,workDate:'2026-12-01',kind:'OVERTIME',approvedMinutes:120,portion:0}];
@@ -150,12 +151,12 @@ test('real payroll applies previous-year tenure gate while preserving actual com
 test('preview uses base-rate formulas without an own allowance rate and fails closed when the base is unavailable',()=>{
  const night={code:'night',category:'ALLOWANCE',payTypes:['OUTPUT'],formula:['BASE_SALARY','÷','CONST:26','÷','CONST:8','×','OVERTIME_HOURS'],payCycle:'MONTHLY'};
  const snapshot={currencyCode:'VND',items:[items[0],night],rates:rates.filter(row=>row.salaryItemCode==='base')};
- let row=buildSalaryPreview(fixture({factories:[{...factory,salarySystemVersions:[{versionNumber:1,snapshot}]}]})).factories[0].employees[0];
+ let row=buildSalaryPreview(fixture({factories:[{...factory,...salaryRows(snapshot)}]})).factories[0].employees[0];
  assert.equal(row.salaryItems.find(item=>item.code==='night').amount,0,'full-attendance preview still has zero overtime');assert.notEqual(row.total,null);
  const mixed={...night,formula:['BASE_SALARY','+','GRADE_RATE']};
- row=buildSalaryPreview(fixture({factories:[{...factory,salarySystemVersions:[{versionNumber:1,snapshot:{...snapshot,items:[items[0],mixed]}}]}]})).factories[0].employees[0];
+ row=buildSalaryPreview(fixture({factories:[{...factory,...salaryRows({...snapshot,items:[items[0],mixed]})}]})).factories[0].employees[0];
  assert.equal(row.salaryItems.find(item=>item.code==='night').reason,'MISSING_RATE','mixed formulas still require their own rate');
- row=buildSalaryPreview(fixture({factories:[{...factory,salarySystemVersions:[{versionNumber:1,snapshot:{...snapshot,items:[night]}}]}]})).factories[0].employees[0];
+ row=buildSalaryPreview(fixture({factories:[{...factory,...salaryRows({...snapshot,items:[night]})}]})).factories[0].employees[0];
  assert.equal(row.salaryItems[0].reason,'MISSING_BASE_SALARY');assert.equal(row.total,null);
 });
 
@@ -164,7 +165,7 @@ test('preview route enforces salary access and company scope, validates month, a
   const section=src.slice(src.indexOf("  router.get('/salary-system/employee-preview'"),src.indexOf('  const resolveFactory'));
   let handler,allowed=false,calls=0;
   const scoped=(value)=>async args=>{calls++;assert.equal(args.where.orgId,17);return value;};
-  const deps={loadPayrollLeaves:async()=>[],...management,...tenure,router:{get:(_path,fn)=>{handler=fn;}},getOrganizationByQuery:async()=>({id:17}),requireSalarySystemManager:async(_req,res)=>{if(!allowed)res.status(403).json({error:'denied'});return allowed;},
+  const deps={...require('../backend/dist/employees/currentSalary.js'),loadPayrollLeaves:async()=>[],...management,...tenure,router:{get:(_path,fn)=>{handler=fn;}},getOrganizationByQuery:async()=>({id:17}),requireSalarySystemManager:async(_req,res)=>{if(!allowed)res.status(403).json({error:'denied'});return allowed;},
     prisma:{employee:{findMany:scoped([{...employee,orgId:17}])},factory:{findMany:scoped([factory])},organizationHoliday:{findMany:scoped([])}},
     loadEmployeePayTypePolicies:async orgId=>{assert.equal(orgId,17);return [];},buildSalaryPreview};
   new Function(...Object.keys(deps),ts.transpileModule(section,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)(...Object.values(deps));

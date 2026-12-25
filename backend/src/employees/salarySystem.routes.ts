@@ -1,14 +1,14 @@
+import {currentSalaryInclude} from './currentSalary';
 import {loadPayrollLeaves} from './employeeLeave';
 import {companySalaryCalendar} from './companySalaryCalendar';
 import {calendarSalaryFormula} from './calendarSalaryFormula';
 import {tenureRecognitionInclude} from './tenureRecognition';
 import { normalizeLocalizedName, validLocalizedName } from '../utils/localizedName';
-import { defaultVersionStartMonth } from "../utils/versionApplication";
 
 import { editRevision, assertEditRevision, editTransaction } from "../utils/editRevision";
 import { Router } from "express";
 import { prisma } from "../db";
-import { getOrganizationByQuery, getRequesterEmail, requireOrgRole } from "../middleware/access";
+import { getOrganizationByQuery, requireOrgRole } from "../middleware/access";
 import { validateSalaryFormula } from "./salaryFormula";
 import { normalizeCurrencyCode } from "../currency";
 import { buildSalaryPreview } from './salaryPreview';
@@ -23,7 +23,6 @@ const PAYMENT_MONTHS_BY_CYCLE = {
   SEMIANNUAL: [6, 12],
   ANNUAL: [12],
 } as const;
-const toJsonSnapshot = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) => {
   const router = Router();
@@ -43,7 +42,7 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
       prisma.employee.findMany({where:{orgId:org.id,status:{in:['ACTIVE','SUSPENDED','TERMINATED']}},include:{role:true,grade:true,payrollManagementVersions:payrollManagementInclude,tenureRecognitions:tenureRecognitionInclude},orderBy:[{name:'asc'},{id:'asc'}]}),
       prisma.factory.findMany({where:{orgId:org.id},include:{
         salaryCurrency:{select:{code:true}},organization:{select:{salaryCurrency:{select:{code:true}}}},
-        salarySystemVersions:{where:{effectiveMonth:{lte:month}},orderBy:[{effectiveMonth:'desc'},{versionNumber:'desc'}],take:1},
+        ...currentSalaryInclude,
         productionAllowanceRates:{where:{effectiveMonth:{lte:month}},orderBy:[{effectiveMonth:'desc'},{versionNumber:'desc'}],take:1},
         _count:{select:{productionAllowanceRates:true}},
       },orderBy:{id:'asc'}}),
@@ -59,23 +58,18 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
     return prisma.factory.findFirst({ where: { orgId }, orderBy: { id: "asc" } });
   };
   const state = async (orgId: number, factoryId: number, db: typeof prisma | import("@prisma/client").Prisma.TransactionClient = prisma) => {
-    const [factory, items, rates, versions] = await Promise.all([
+    const [factory, items, rates] = await Promise.all([
       db.factory.findFirst({ where: { id: factoryId, orgId }, select: { salaryCurrency: { select: { code: true } }, organization: { select: { salaryCurrency: { select: { code: true } } } } } }),
       db.salaryItem.findMany({ where: { orgId, factoryId, isActive: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
       db.salaryItemRate.findMany({ where: { orgId, factoryId }, orderBy: [{ payType: "asc" }, { gradeId: "asc" }, { salaryItemId: "asc" }] }),
-      db.salarySystemVersion.findMany({ where: { orgId, factoryId }, orderBy: { versionNumber: "desc" } }),
     ]);
     const result = {
       factoryId,
       currencyCode: factory?.salaryCurrency?.code || factory?.organization.salaryCurrency?.code || "VND",
       items: items.map(({ id, ...item }) => ({ ...item, id: item.code, databaseId: id })),
       rates: rates.map((rate) => ({ ...rate, salaryItemCode: items.find((item) => item.id === rate.salaryItemId)?.code })),
-      versions: versions.map((version) => {
-        const snapshot = version.snapshot && typeof version.snapshot === "object" && !Array.isArray(version.snapshot) ? version.snapshot as any : {};
-        return { ...version, confirmedAt: version.confirmedDate.toISOString().slice(0, 10), currencyCode: normalizeCurrencyCode(snapshot.currencyCode) || "VND", items: Array.isArray(snapshot.items) ? snapshot.items : [], rates: Array.isArray(snapshot.rates) ? snapshot.rates : [] };
-      }),
     };
-    return { ...result, defaultVersionStartMonth: defaultVersionStartMonth(), editRevision: editRevision(result) };
+    return { ...result, editRevision: editRevision(result) };
   };
   const ensureInitialDraft = async (orgId: number, factoryId: number, service=false) => {
     if (await prisma.salaryItem.findFirst({ where: { orgId, factoryId }, select: { id: true } })) return;
@@ -113,11 +107,6 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
       && fixedItem.required && fixedItem.isActive;
     if (!isCanonical) await prisma.salaryItem.update({ where: { id: fixedItem.id }, data });
   };
-  const ensureV1 = async (orgId: number, factoryId: number, actor: string) => {
-    if (await prisma.salarySystemVersion.findFirst({ where: { orgId, factoryId }, select: { id: true } })) return;
-    const current = await state(orgId, factoryId);
-    await prisma.salarySystemVersion.create({ data: { orgId, factoryId, versionNumber: 1, effectiveMonth: "1900-01", confirmedBy: actor, snapshot: toJsonSnapshot({ currencyCode: current.currencyCode, items: current.items, rates: current.rates }) } });
-  };
 
   router.get("/salary-system", async (req, res) => {
     const org = await getOrganizationByQuery(req);
@@ -127,7 +116,6 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
     if (!factory) return res.status(404).json({ ok: false, error: "factory not found" });
     await ensureInitialDraft(org.id, factory.id,org.type==='SERVICE');
     await ensureFixedIncentiveItem(org.id, factory.id,org.type==='SERVICE');
-    await ensureV1(org.id, factory.id, getRequesterEmail(req) || "system@baro.local");
     const result=await state(org.id,factory.id);res.json({...result,items:result.items.map((item:any)=>({...item,formula:calendarSalaryFormula(item.formula,item.category,item.payCycle)}))});
   });
 
@@ -140,15 +128,6 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
     res.json({ editRevision: (await state(org.id, factory.id)).editRevision });
   });
 
-  const saveCurrentVersion = async (tx: import("@prisma/client").Prisma.TransactionClient, orgId: number, factoryId: number, actor?: string | null) => {
-    const current = await state(orgId, factoryId, tx);
-    // Payroll selects the latest effective month, then the highest version in that month.
-    return tx.salarySystemVersion.create({ data: {
-      orgId, factoryId, versionNumber: (current.versions[0]?.versionNumber || 0) + 1,
-      effectiveMonth: current.defaultVersionStartMonth, confirmedBy: actor || "system@baro.local",
-      snapshot: toJsonSnapshot({ currencyCode: current.currencyCode, items: current.items, rates: current.rates }),
-    } });
-  };
 
   router.put("/salary-system", async (req, res) => {
     const org = await getOrganizationByQuery(req);
@@ -211,29 +190,10 @@ export const createSalarySystemRouter = ({ requireSalarySystemManager }: Args) =
         retainedRates.push(rate.id);
       }
       await tx.salaryItemRate.deleteMany({where:{orgId:org.id,factoryId:factory.id,id:{notIn:retainedRates}}});
-      await saveCurrentVersion(tx, org.id, factory.id, getRequesterEmail(req));
       return state(org.id, factory.id, tx);
     });
     res.json(result);
   });
 
-  router.post("/salary-system/versions", async (req, res) => {
-    const org = await getOrganizationByQuery(req); if (!org) return res.status(404).json({ ok: false, error: "organization not found" });
-    if (!(await requireSalarySystemManager(req, res, org.id))) return;
-    const factory = await resolveFactory(org.id, req.query.factoryId); if (!factory) return res.status(404).json({ ok: false, error: "factory not found" });
-    const created = await editTransaction(prisma, async (tx) => {
-      const current = await state(org.id, factory.id, tx);
-      assertEditRevision(req.body?.expectedRevision, current.editRevision);
-      return saveCurrentVersion(tx, org.id, factory.id, getRequesterEmail(req));
-    });
-    res.status(201).json(created);
-  });
-
-  router.put("/salary-system/version-boundaries", async (req, res) => {
-    const org = await getOrganizationByQuery(req); if (!org) return res.status(404).json({ ok: false, error: "organization not found" });
-    if (!(await requireSalarySystemManager(req, res, org.id))) return;
-    const factory = await resolveFactory(org.id, req.query.factoryId); if (!factory) return res.status(404).json({ ok: false, error: "factory not found" });
-    return res.status(410).json({ ok: false, error: "Salary version history is read-only" });
-  });
   return router;
 };

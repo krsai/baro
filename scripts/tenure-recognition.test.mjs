@@ -1,3 +1,4 @@
+import {salaryRows} from './helpers/salary-rows.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -18,7 +19,7 @@ test('actual service is independent of credits; application month and latest sam
 });
 test('salary estimate uses recognized years but preserves actual prior-year eligibility',()=>{
  const employees=[{id:1,name:'Eligible',status:'ACTIVE',factoryId:1,gradeId:7,payType:'GENERAL',joinedAt:'2023-01-01',tenureRecognitions:[{id:9,effectiveMonth:'2026-06',additionalYears:2}]},{id:2,name:'New hire',status:'ACTIVE',factoryId:1,gradeId:7,payType:'GENERAL',joinedAt:'2026-01-01',tenureRecognitions:[{id:10,effectiveMonth:'2026-06',additionalYears:2}]}];
- const factories=[{id:1,name:'Factory',salarySystemVersions:[{id:1,versionNumber:1,snapshot:{currencyCode:'VND',items:[{code:'seniority',category:'ALLOWANCE',payTypes:['GENERAL'],formula:['GRADE_RATE','×','TENURE_YEARS'],payCycle:'MONTHLY',paymentMonths:[6]}],rates:[{salaryItemCode:'seniority',payType:'GENERAL',gradeId:7,amount:100000}]}}]}];
+ const factories=[{id:1,name:'Factory',...salaryRows({currencyCode:'VND',items:[{code:'seniority',category:'ALLOWANCE',payTypes:['GENERAL'],formula:['GRADE_RATE','×','TENURE_YEARS'],payCycle:'MONTHLY',paymentMonths:[6]}],rates:[{salaryItemCode:'seniority',payType:'GENERAL',gradeId:7,amount:100000}]})}];
  const result=buildSalaryPreview({month:'2026-06',today:'2026-06-30',employees,factories,policies:[],holidays:[]}).factories[0].employees;
  assert.equal(result[0].actualTenureYears,3);assert.equal(result[0].tenureYears,5);assert.equal(result[0].salaryItems[0].amount,500000);
  assert.equal(result[1].tenureYears,2);assert.equal(result[1].tenureEligible,false);assert.equal(result[1].salaryItems[0].amount,0);

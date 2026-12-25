@@ -628,7 +628,7 @@ const PayrollEntry = () => {
       ] : []),
       [payslipInfoText.fullAttendance, Number(parameters.FULL_ATTENDANCE_FACTOR || 0) >= 1 ? payslipInfoText.yes : payslipInfoText.no],
       ...[["actual",parameters.ACTUAL_TENURE_YEARS??parameters.TENURE_YEARS??0],["additional",parameters.ADDITIONAL_TENURE_YEARS??0],["recognized",parameters.TENURE_YEARS??0]].map(([key,value])=>[(tenureRecognitionText[languageCode]||tenureRecognitionText.en)[key],String(value)]),
-      [payslipInfoText.salaryVersion, payslipEmployee.salarySystemVersionNumber ? `Ver.${payslipEmployee.salarySystemVersionNumber}` : "-"],
+      ...(payslipEmployee.salarySystemVersionNumber ? [[payslipInfoText.salaryVersion, `Ver.${payslipEmployee.salarySystemVersionNumber}`]] : []),
     ].map(([label, value]) => `<b>${escapePrintText(label)}</b><span>${escapePrintText(value)}</span>`).join("");
     const productionHtml = productionAllowanceOf(payslipEmployee) > 0
       ? `<section class="page production-page"><h1>${escapePrintText(payslipInfoText.productionBasis)} · ${escapePrintText(month)}</h1><div class="employee-name">${escapePrintText(payslipEmployee.workerName || "-")}</div><table><thead><tr><th>${escapePrintText(payslipInfoText.styleName)}</th><th>${escapePrintText(text.process)}</th><th>${escapePrintText(text.quantity)}</th><th>${escapePrintText(text.allowance)}</th></tr></thead><tbody>${(payslipEmployee.processes || []).map((process) => `<tr><td>${escapePrintText(process.styleName || process.styleCode || "-")}</td><td>${escapePrintText(process.processName || process.processCode || "-")}</td><td>${escapePrintText(formatNumberWithCommas(process.totalQuantity || 0))}</td><td>${escapePrintText(formatDong(process.totalEarnings))}</td></tr>`).join("")}</tbody></table></section>`
@@ -886,8 +886,8 @@ const PayrollEntry = () => {
                 <Box sx={infoGridSx}>
                   <Typography variant="body2" color="text.secondary">{(tenureRecognitionText[languageCode]||tenureRecognitionText.en).recognized}</Typography>
                   <Typography variant="body2">{formatNumberWithCommas(Number(payslipEmployee?.parameters?.TENURE_YEARS || 0), { maximumFractionDigits: 2 })} {payslipInfoText.years}</Typography>
-                  <Typography variant="body2" color="text.secondary">{payslipInfoText.salaryVersion}</Typography>
-                  <Typography variant="body2">{payslipEmployee?.salarySystemVersionNumber ? `Ver.${payslipEmployee.salarySystemVersionNumber}` : "-"}</Typography>
+                  {payslipEmployee?.salarySystemVersionNumber ? <><Typography variant="body2" color="text.secondary">{payslipInfoText.salaryVersion}</Typography>
+                  <Typography variant="body2">{`Ver.${payslipEmployee.salarySystemVersionNumber}`}</Typography></> : null}
                 </Box>
               </Stack>;
             })()}

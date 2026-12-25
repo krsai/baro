@@ -40,14 +40,11 @@ try{
   });
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/version-boards-acceptance.html?screen=${screen}`);
   if(screen!=='process')assert.equal(await page.locator('input[type="month"]').count(),0,'effective months are edited only through version management');
-  if(screen!=='process')await page.getByRole('button',{name:screen==='salary'?{ko:'버전 관리',en:'Version history',vi:'Lịch sử phiên bản'}[lang]:{ko:'버전 관리',en:'Version Management',vi:'Quản lý phiên bản'}[lang],exact:true}).click();
+  if(screen!=='process'&&screen!=='salary')await page.getByRole('button',{name:screen==='salary'?{ko:'버전 관리',en:'Version history',vi:'Lịch sử phiên bản'}[lang]:{ko:'버전 관리',en:'Version Management',vi:'Quản lý phiên bản'}[lang],exact:true}).click();
   if(screen==='salary'){
-    const history=page.locator('[data-salary-history]');
-    await history.waitFor();
-    assert.match(await history.innerText(),/2026-10/);
+    await page.locator('[data-salary-rate-matrix]').waitFor();
+    assert.equal(await page.locator('[data-salary-history]').count(),0);
     assert.equal(await page.locator('[data-version-board]').count(),0);
-    await page.keyboard.press('Escape');
-    await history.waitFor({state:'hidden'});
     assert.equal(writes.length,0);
     assert.deepEqual(errors,[]);
     await page.close();continue;
