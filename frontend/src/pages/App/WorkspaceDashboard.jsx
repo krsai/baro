@@ -246,7 +246,7 @@ const SUMMARY_CARD_SX = {
 };
 
 const SUMMARY_TITLE_SX = {
-  fontSize: 13,
+  fontSize: 'var(--ui-body-font-size)',
   lineHeight: 1.35,
   fontWeight: 700,
 };
@@ -254,7 +254,7 @@ const SUMMARY_TITLE_SX = {
 const SUMMARY_BADGE_SX = {
   height: 22,
   borderRadius: '11px',
-  fontSize: 11,
+  fontSize: 'var(--ui-caption-font-size)',
   fontWeight: 500,
   '& .MuiChip-label': {
     px: 0.85,
@@ -262,12 +262,12 @@ const SUMMARY_BADGE_SX = {
 };
 
 const SUMMARY_LABEL_SX = {
-  fontSize: 12,
+  fontSize: 'var(--ui-body-font-size)',
   lineHeight: 1.45,
 };
 
 const SUMMARY_VALUE_SX = {
-  fontSize: 13,
+  fontSize: 'var(--ui-body-font-size)',
   lineHeight: 1.45,
   fontWeight: 600,
   fontVariantNumeric: 'tabular-nums',
@@ -277,7 +277,7 @@ const SUMMARY_VALUE_SX = {
 const SUMMARY_DESCRIPTION_SX = {
   display: 'block',
   mt: 0.75,
-  fontSize: 11.5,
+  fontSize: 'var(--ui-caption-font-size)',
   lineHeight: 1.45,
 };
 

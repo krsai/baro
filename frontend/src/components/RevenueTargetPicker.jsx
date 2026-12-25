@@ -26,7 +26,7 @@ export default function RevenueTargetPicker({open,onClose,onSelect,orders,orderS
  const choose=()=>{if(mode==='ORDER'&&order)onSelect({mode,orderId:order.id});else if(mode==='STYLE'&&style&&valid)onSelect({mode,style,quantity:Number(quantity),gender:gender||null});};
  return <Dialog resultLayout="list" open={open} onClose={onClose} fullWidth maxWidth="md" fullScreen={false} sx={{'& .MuiDialog-paper':{m:{xs:1.5,sm:4},width:{xs:'calc(100% - 24px)',sm:'100%'},maxHeight:{xs:'calc(100% - 24px)',sm:'calc(100% - 64px)'}}}}>
   <DialogTitle>{flowSteps.length?f.input:t.title}</DialogTitle><DialogContent dividers><Stack spacing={2}>
-   {flowSteps.length>0&&<Stepper activeStep={step} alternativeLabel sx={{'& .MuiStepLabel-label':{fontSize:12}}}>{f.steps.slice(0,flowSteps.length+1).map(label=><Step key={label}><StepLabel>{label}</StepLabel></Step>)}</Stepper>}
+   {flowSteps.length>0&&<Stepper activeStep={step} alternativeLabel sx={{'& .MuiStepLabel-label':{fontSize: 'var(--ui-body-font-size)'}}}>{f.steps.slice(0,flowSteps.length+1).map(label=><Step key={label}><StepLabel>{label}</StepLabel></Step>)}</Stepper>}
    {step>0&&<Typography variant="subtitle2">{mode==='ORDER'?order?.orderNumber:style?.code}{mode==='STYLE'?' / '+Number(quantity).toLocaleString('en-US'):''}</Typography>}
    <Box hidden={step!==0}><Stack spacing={2}>
    <Tabs value={mode} onChange={(_,value)=>{setMode(value);setSearch('');}} variant="fullWidth"><Tab value="ORDER" label={t.orders}/><Tab value="STYLE" label={t.styles}/></Tabs>

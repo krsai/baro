@@ -92,7 +92,7 @@ export default function OutstandingDetails({rows,payable,asOf,t,languageCode,onN
     {groups.map(g=>{
      const open=expanded.includes(g.key);
      return <Fragment key={g.key}>
-      <TableRow hover data-outstanding-group onClick={()=>toggle(setExpanded,g.key)} sx={{cursor:'pointer'}}>
+      <TableRow hover data-record-interaction="expand" data-outstanding-group onClick={()=>toggle(setExpanded,g.key)} sx={{cursor:'pointer'}}>
        <TableCell colSpan={2}>
         <ButtonBase aria-expanded={open} sx={{gap:.5,color:'text.primary',textAlign:'left',borderRadius:1,'&.Mui-focusVisible':{outline:'2px solid',outlineColor:'primary.main'}}}>
          {open?<KeyboardArrowDownIcon fontSize="small" color="action"/>:<KeyboardArrowRightIcon fontSize="small" color="action"/>}

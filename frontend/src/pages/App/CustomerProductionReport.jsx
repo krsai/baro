@@ -357,7 +357,7 @@ const CustomerProductionReport = () => {
             const weekdayLabels = Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2026, 7, 23 + day)).toLocaleDateString(reportLocale(languageCode), { weekday: 'short', timeZone: 'UTC' }));
             return <Stack spacing={1.5}>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', '& > div': { width: '14.285714%', boxSizing: 'border-box' }, borderTop: '1px solid', borderLeft: '1px solid', borderColor: 'divider' }}>
-                {weekdayLabels.map((label, index) => <Box key={`${label}-${index}`} sx={{ py: 0.75, textAlign: 'center', bgcolor: 'grey.50', borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider' }}><Typography sx={{ fontSize: '0.68rem' }} color={index === 0 ? 'error.main' : index === 6 ? 'primary.main' : 'text.secondary'}>{label}</Typography></Box>)}
+                {weekdayLabels.map((label, index) => <Box key={`${label}-${index}`} sx={{ py: 0.75, textAlign: 'center', bgcolor: 'grey.50', borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider' }}><Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color={index === 0 ? 'error.main' : index === 6 ? 'primary.main' : 'text.secondary'}>{label}</Typography></Box>)}
                 {calendarDays.map((date, index) => {
                   const production = date ? productionByDate.get(date) : null;
                   const styleBreakdown = production
@@ -369,15 +369,15 @@ const CustomerProductionReport = () => {
                   const showMonth = index === 0 || day === 1;
                   const dateLabel = new Date(`${date}T00:00:00Z`).toLocaleDateString(reportLocale(languageCode), showMonth ? { month: 'short', day: 'numeric', timeZone: 'UTC' } : { day: 'numeric', timeZone: 'UTC' });
                   return <Box key={date} sx={{ minHeight: 108, p: 0.75, borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-                    <Typography sx={{ fontSize: '0.68rem' }} color={index % 7 === 0 ? 'error.main' : index % 7 === 6 ? 'primary.main' : 'text.secondary'}>{dateLabel}</Typography>
+                    <Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color={index % 7 === 0 ? 'error.main' : index % 7 === 6 ? 'primary.main' : 'text.secondary'}>{dateLabel}</Typography>
                     {production ? <Box sx={{ mt: 0.5, px: 0.75, py: 0.6, borderRadius: 1, bgcolor: 'action.hover', minWidth: 0 }}>
                       <Typography align="right" sx={{ fontSize: '1rem', lineHeight: 1.2, fontWeight: 800, color: 'primary.dark', textAlign: 'right' }}>{fmt(production.quantity)}</Typography>
                       <Stack spacing={0.25} sx={{ mt: 0.5 }}>
                         {styleBreakdown.map((style, styleIndex) => <Stack key={`${style.label}-${styleIndex}`} direction="row" spacing={0.5} alignItems="baseline" justifyContent="flex-end" sx={{ minWidth: 0 }}>
-                          <Typography noWrap title={style.label} sx={{ minWidth: 0, fontSize: '0.62rem', lineHeight: 1.25, color: 'text.secondary' }}>
+                          <Typography noWrap title={style.label} sx={{ minWidth: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1.25, color: 'text.secondary' }}>
                             {style.label}
                           </Typography>
-                          <Typography align="right" sx={{ flexShrink: 0, fontSize: '0.68rem', lineHeight: 1.25, fontWeight: 700, color: 'text.secondary' }}>
+                          <Typography align="right" sx={{ flexShrink: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1.25, fontWeight: 700, color: 'text.secondary' }}>
                             {fmt(style.quantity)}
                           </Typography>
                         </Stack>)}

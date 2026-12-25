@@ -3176,15 +3176,11 @@ const OrderList = () => {
                     >
                       {orderPageText.orderNumber}
                     </TableCell>,
-                    buyer: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.buyer, fontSize: 0 }}>
-                      <Box component="span" sx={{ fontSize: '0.875rem' }}>
-                        {orderPartyText.buyerWithType}
-                      </Box>
+                    buyer: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.buyer }}>
+                      {orderPartyText.buyerWithType}
                     </TableCell>,
-                    seller: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.seller, fontSize: 0 }}>
-                      <Box component="span" sx={{ fontSize: '0.875rem' }}>
-                        {orderPartyText.sellerWithType}
-                      </Box>
+                    seller: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.seller }}>
+                      {orderPartyText.sellerWithType}
                     </TableCell>,
                     style: <TableCell sx={{ fontWeight: 'bold', width: ORDER_LIST_COLUMN_WIDTHS.style }}>
                       {orderPageText.styleColumn}
@@ -3232,6 +3228,16 @@ const OrderList = () => {
                       : order.hasAssignments ? orderPageText.deleteAssignmentBlocked : orderPageText.modificationLocked;
                     const canControlProduction=canManageInvoiceTargets && Number(order.sellerOrgId)===Number(activeOrgId) && !!order.dbId;
                     const progressStageLabel = getOrderWorkflowLabel(order.workflowStatus, languageCode);
+                    const progressContent = <>
+                      {order.productionProgressPercent == null
+                        ? '—'
+                        : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
+                      <Typography variant="caption" display="block" color="text.secondary">
+                        {order.producedQuantity == null
+                          ? '—'
+                          : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
+                      </Typography>
+                    </>;
                     return (
                       <RecordRow openPresentation="page"
                         key={order.id}
@@ -3292,19 +3298,14 @@ const OrderList = () => {
                             {order.dueDate || '-'}
                           </TableCell>,
                           productionProgress: <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                            <Box component={canControlProduction?'button':'span'} type={canControlProduction?'button':undefined}
-                              sx={canControlProduction?{cursor:'pointer',background:'none',border:0,p:0,font:'inherit',color:'primary.main',textAlign:'right','&:hover':{textDecoration:'underline'}}:{}}
-                              onDoubleClick={canControlProduction?e=>e.stopPropagation():undefined}
-                              onClick={canControlProduction?e=>{e.stopPropagation();setProductionControl({scope:productionScope,order});}:undefined}>
-                            {order.productionProgressPercent == null
-                              ? '—'
-                              : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
-                            <Typography variant="caption" display="block" color="text.secondary">
-                              {order.producedQuantity == null
-                                ? '—'
-                                : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
-                            </Typography>
-                            </Box>
+                            {canControlProduction ? (
+                              <Box component="button" type="button"
+                                sx={{cursor:'pointer',background:'none',border:0,p:0,font:'inherit',color:'primary.main',textAlign:'right','&:hover':{textDecoration:'underline'}}}
+                                onDoubleClick={event=>event.stopPropagation()}
+                                onClick={event=>{event.stopPropagation();setProductionControl({scope:productionScope,order});}}>
+                                {progressContent}
+                              </Box>
+                            ) : <span>{progressContent}</span>}
                           </TableCell>,
                         })}
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
@@ -3701,10 +3702,6 @@ const OrderList = () => {
                 sx={{
                   width: '100%',
                   tableLayout: 'fixed',
-                  '& .MuiTableCell-root': {
-                    px: 0.75,
-                    py: 0.75,
-                  },
                 }}
               >
               <TableHead>
@@ -3991,7 +3988,7 @@ const OrderList = () => {
                                     textAlign: 'right',
                                     px: 0.75,
                                     py: 0.625,
-                                    fontSize: 12,
+                                    fontSize: 'var(--ui-body-font-size)',
                                     color: getQuantityTextColor(sizeValue),
                                   },
                                 }}
@@ -4044,10 +4041,6 @@ const OrderList = () => {
                       ? Math.max(924, 564 + visibleHorizontalQuantityColumnCount * 72)
                       : Math.max(1124, 564 + currentSizeColumns.length * 72),
                     tableLayout: 'fixed',
-                    '& .MuiTableCell-root': {
-                      px: 0.75,
-                      py: 0.75,
-                    },
                   }}
                 >
                   <TableHead>
@@ -4423,7 +4416,7 @@ const OrderList = () => {
                                           textAlign: 'right',
                                           px: 0.6,
                                           py: 0.45,
-                                          fontSize: 12,
+                                          fontSize: 'var(--ui-body-font-size)',
                                           color: getQuantityTextColor(horizontalSizeValue),
                                         },
                                       }}

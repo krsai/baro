@@ -892,7 +892,7 @@ const PayrollEntry = () => {
               </Stack>;
             })()}
             <Divider />
-            <Table data-table-kind="summary" size="small" sx={{ "& .MuiTableCell-root": { fontSize: 13, py: 0.75 } }}>
+            <Table data-table-kind="summary" size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>{unifiedPayrollText.item}</TableCell>
@@ -940,7 +940,7 @@ const PayrollEntry = () => {
               </Stack>
               {(payslipEmployee.processes || []).length > 0 ? (
                 <TableContainer component={Paper} variant="outlined">
-                  <Table data-table-kind="summary" size="small" sx={{ "& .MuiTableCell-root": { fontSize: 13, py: 0.9 } }}>
+                  <Table data-table-kind="summary" size="small">
                     <TableHead>
                       <TableRow>
                         <TableCell>{payslipInfoText.styleName}</TableCell>

@@ -523,28 +523,11 @@ const formatSecondsOrDash = (value, languageCode = 'ko') => {
   return formatSeconds(parsed, languageCode);
 };
 
-const AT_RELIABILITY_CHIP_SX = {
-  height: 18,
-  '& .MuiChip-label': {
-    px: 0.75,
-    fontSize: '0.65rem',
-    lineHeight: 1.1,
-  },
-};
 
 const resolveAtReliabilityPalette = (reliability) =>
   reliability?.percent == null ? { bg: 'grey.200', text: 'text.secondary' } : resolveReliabilityRiskColor(reliability.percent);
 
 
-const ST_AT_GAP_CHIP_SX = {
-  height: 18,
-  '& .MuiChip-label': {
-    px: 0.75,
-    fontSize: '0.65rem',
-    lineHeight: 1.1,
-    fontWeight: 700,
-  },
-};
 
 const resolveAtReliabilityPercentLabel = (reliability) => {
   const percent = Number(reliability?.percent);
@@ -2899,7 +2882,7 @@ const StyleProcess = ({
           size="small"
           label={label}
           sx={{
-            ...ST_AT_GAP_CHIP_SX,
+
             backgroundColor: palette.bg,
             color: palette.text,
           }}
@@ -3211,7 +3194,7 @@ const StyleProcess = ({
                                               sx={{
                                                 width: 18,
                                                 height: 18,
-                                                fontSize: '0.68rem',
+                                                fontSize: 'var(--ui-caption-font-size)',
                                                 fontWeight: 800,
                                                 bgcolor: getLabelPalette('yellow').background,
                                                 color: getLabelPalette('yellow').text,
@@ -3246,7 +3229,7 @@ const StyleProcess = ({
                                             sx={{
                                               width: 18,
                                               height: 18,
-                                              fontSize: '0.68rem',
+                                              fontSize: 'var(--ui-caption-font-size)',
                                               fontWeight: 800,
                                               bgcolor: getLabelPalette('yellow').background,
                                               color: getLabelPalette('yellow').text,
@@ -3352,7 +3335,7 @@ const StyleProcess = ({
                                               sx={{
                                                 width: 18,
                                                 height: 18,
-                                                fontSize: '0.68rem',
+                                                fontSize: 'var(--ui-caption-font-size)',
                                                 fontWeight: 800,
                                                 bgcolor: getLabelPalette('yellow').background,
                                                 color: getLabelPalette('yellow').text,
@@ -3387,7 +3370,7 @@ const StyleProcess = ({
                                             sx={{
                                               width: 18,
                                               height: 18,
-                                              fontSize: '0.68rem',
+                                              fontSize: 'var(--ui-caption-font-size)',
                                               fontWeight: 800,
                                               bgcolor: getLabelPalette('yellow').background,
                                               color: getLabelPalette('yellow').text,
@@ -3633,7 +3616,7 @@ const StyleProcess = ({
                           label={`${styleAtReliability.percent == null ? '—' : `${styleAtReliability.percent}%`}${styleAtReliability.percent != null && !styleAtReliability.complete ? (languageCode === 'ko' ? ' (일부)' : languageCode === 'vi' ? ' (một phần)' : ' (partial)') : ''}`}
                           title={languageCode === 'ko' ? `전체 수량 기록의 제외 검증 오차를 합산한 AT 추정 전체 신뢰도입니다. 표시 수량과 무관합니다. 100% − 합산 예상 절대오차/합산 예측 시간. 적중 확률이 아닙니다. 검증 공정 ${styleAtReliability.validatedProcessCount}/${styleAtReliability.processCount}, 시간 비중 ${styleAtReliability.coveragePercent}%.` : languageCode === 'vi' ? `Độ tin cậy AT trên toàn bộ số lượng, không phụ thuộc số lượng hiển thị. 100% − tổng sai số tuyệt đối/tổng thời gian dự đoán; không phải xác suất. Công đoạn ${styleAtReliability.validatedProcessCount}/${styleAtReliability.processCount}; tỷ trọng ${styleAtReliability.coveragePercent}%.` : `Overall AT reliability across all quantities, independent of display quantity. 100% − summed absolute errors/summed predicted times; not a probability. Validated processes ${styleAtReliability.validatedProcessCount}/${styleAtReliability.processCount}; time coverage ${styleAtReliability.coveragePercent}%.`}
                           sx={{
-                            ...AT_RELIABILITY_CHIP_SX,
+
                             backgroundColor: resolveAtReliabilityPalette(styleAtReliability).bg,
                             color: resolveAtReliabilityPalette(styleAtReliability).text,
                           }}
@@ -3662,16 +3645,16 @@ const StyleProcess = ({
 
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={5} align="right" sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
+                  <TableCell colSpan={5} align="right" sx={{ fontWeight: 700, fontSize: 'var(--ui-body-font-size)' }}>
                     {getStyleProcessMessage(languageCode, 'total')}
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
+                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: 'var(--ui-body-font-size)' }}>
                     {hasPT ? formatSeconds(totalPT, languageCode) : '-'}
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: '0.875rem', color: 'primary.main' }}>
+                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: 'var(--ui-body-font-size)', color: 'primary.main' }}>
                     {hasST ? formatSeconds(totalST, languageCode) : '-'}
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
+                  <TableCell align="right" sx={{ fontWeight: 700, fontSize: 'var(--ui-body-font-size)' }}>
                     {hasAT ? formatSecondsOrDash(totalAT, languageCode) : '-'}
                   </TableCell>
                   <TableCell sx={{ width: PROCESS_ACTION_COLUMN_WIDTH }} />

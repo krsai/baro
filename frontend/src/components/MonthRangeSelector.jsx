@@ -107,7 +107,7 @@ const MonthRangeSelector = ({
         variant="outlined"
         onClick={() => onShift?.(1,forwardRange)}
         disabled={disabled || !startValue || !endValue || !start.isValid() || !end.isValid() || forwardRange.startValue.isAfter(forwardRange.endValue,'day')}
-        sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 11, lineHeight: 1 }}
+        sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1 }}
       >
         M+
       </Button>
@@ -116,7 +116,7 @@ const MonthRangeSelector = ({
         variant="outlined"
         onClick={() => onShift?.(-1,backwardRange)}
         disabled={disabled || !startValue || !endValue || !start.isValid() || !end.isValid() || Boolean(floor && start.subtract(1,'month').startOf('month').isBefore(floor, monthOnly ? 'month' : 'day'))}
-        sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 11, lineHeight: 1 }}
+        sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1 }}
       >
         M-
       </Button>

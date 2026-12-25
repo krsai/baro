@@ -574,14 +574,6 @@ const AT_RELIABILITY_COLOR = {
   [AT_RELIABILITY_STATUS.TRUSTED]: 'success',
   [AT_RELIABILITY_STATUS.VERIFIED]: 'primary',
 };
-const AT_RELIABILITY_CHIP_SX = {
-  height: 18,
-  '& .MuiChip-label': {
-    px: 0.75,
-    fontSize: '0.65rem',
-    lineHeight: 1.1,
-  },
-};
 const resolveAtReliabilityColor = (reliability) =>
   AT_RELIABILITY_COLOR[reliability?.status] ||
   AT_RELIABILITY_COLOR[AT_RELIABILITY_STATUS.COLLECTING];
@@ -7432,7 +7424,6 @@ const AssignBoard = () => {
                                     variant="outlined"
                                     color={resolveAtReliabilityColor(row.atReliability)}
                                     label={resolveAtReliabilityPercentLabel(row.atReliability)}
-                                    sx={AT_RELIABILITY_CHIP_SX}
                                   />
                                 </Stack>
                               </TableCell>
@@ -7458,7 +7449,7 @@ const AssignBoard = () => {
                                     '& .MuiInputBase-input': {
                                       textAlign: 'right',
                                       py: 0.5,
-                                      fontSize: '0.8125rem',
+                                      fontSize: 'var(--ui-body-font-size)',
                                     },
                                   }}
                                 />
@@ -7485,7 +7476,7 @@ const AssignBoard = () => {
                                     '& .MuiInputBase-input': {
                                       textAlign: 'right',
                                       py: 0.5,
-                                      fontSize: '0.8125rem',
+                                      fontSize: 'var(--ui-body-font-size)',
                                     },
                                   }}
                                 />
@@ -7667,7 +7658,7 @@ const AssignBoard = () => {
               pointerEvents: 'none',
               userSelect: 'none',
               whiteSpace: 'nowrap',
-              fontSize: 12,
+              fontSize: 'var(--ui-body-font-size)',
               fontWeight: 600,
               lineHeight: 1.3,
             }}

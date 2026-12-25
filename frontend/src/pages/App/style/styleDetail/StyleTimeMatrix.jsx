@@ -34,17 +34,17 @@ import {
   resolveLocalizedProcessName,
 } from '../../../../utils/processDisplay';
 
-const BORDER = '1px solid rgba(17,24,39,0.1)';
+const BORDER = '1px solid var(--color-border)';
 const PROCESS_CELL_W = 240;
 const METRIC_CELL_W = 40;
 const ST_CELL_W = 76;
-const GROUP_BORDER = '2px solid #CBD5E1';
-const GROUP_BOTTOM_BORDER = '1px solid #CBD5E1';
+const GROUP_BORDER = '2px solid var(--label-gray-border)';
+const GROUP_BOTTOM_BORDER = '1px solid var(--label-gray-border)';
 const PAIR_DIVIDER = '1px dashed rgba(100,116,139,0.2)';
 const STICKY_COLUMN_DIVIDER = '1px solid rgba(100,116,139,0.22)';
 const AT_TONE_COLORS = {
   'st-fallback': '#D32F2F',
-  fitted: '#374151',
+  fitted: 'var(--color-text-dark)',
   extrapolated: '#6D28D9',
   provisional: '#B45309',
   'provisional-extrapolated': '#B45309',
@@ -383,7 +383,7 @@ const dk = (id, qty) => `${id}::${qty}`;
 // 공정 하나(ST행+AT행)를 한 블록으로 인식하도록 같은 배경을 쓰고,
 // 홀수/짝수 공정끼리는 뚜렷이 구분되도록 대비를 준다.
 const PROCESS_GROUP_TONES = [
-  { bg: '#FFFFFF' },
+  { bg: 'var(--color-surface)' },
   { bg: '#EAF0F6' },
 ];
 
@@ -590,7 +590,7 @@ const StyleTimeMatrix = ({
       <Paper
         className="style-time-matrix-print"
         variant="outlined"
-        sx={{ borderRadius: 1, overflow: 'hidden', borderColor: '#D7DEE8' }}
+        sx={{ borderRadius: 1, overflow: 'hidden', borderColor: 'var(--color-border)' }}
       >
       <Box className="style-time-matrix-print-title" sx={{ display: 'none', px: 1, pb: 1.5 }}>
         <Typography variant="h6" sx={{ fontWeight: 800 }}>
@@ -598,7 +598,7 @@ const StyleTimeMatrix = ({
         </Typography>
       </Box>
       {/* 헤더 */}
-      <Box sx={{ px: 2.5, py: 1.5, borderBottom: BORDER, backgroundColor: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+      <Box sx={{ px: 2.5, py: 1.5, borderBottom: BORDER, backgroundColor: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{msg.title}</Typography>
         <Stack className="style-time-matrix-print-actions" direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
           <Button
@@ -669,20 +669,20 @@ const StyleTimeMatrix = ({
             ))}
           </colgroup>
           <TableHead>
-            <TableRow sx={{ backgroundColor: '#EEF2F6' }}>
+            <TableRow sx={{ backgroundColor: 'var(--color-background-dark)' }}>
               <TableCell
                 sx={{
                   width: PROCESS_CELL_W,
                   minWidth: PROCESS_CELL_W,
                   fontWeight: 700,
-                  fontSize: 12,
+                  fontSize: 'var(--ui-body-font-size)',
                   pl: 2,
                   position: 'sticky',
                   left: 0,
                   zIndex: 4,
-                  backgroundColor: '#EEF2F6',
+                  backgroundColor: 'var(--color-background-dark)',
                   borderRight: STICKY_COLUMN_DIVIDER,
-                  borderBottom: '2px solid #B8C2CF',
+                  borderBottom: '2px solid var(--label-gray-border)',
                 }}
               >
                 {msg.process}
@@ -692,37 +692,36 @@ const StyleTimeMatrix = ({
                   width: METRIC_CELL_W,
                   minWidth: METRIC_CELL_W,
                   fontWeight: 700,
-                  fontSize: 12,
+                  fontSize: 'var(--ui-body-font-size)',
                   position: 'sticky',
                   left: PROCESS_CELL_W,
                   zIndex: 4,
-                  backgroundColor: '#EEF2F6',
+                  backgroundColor: 'var(--color-background-dark)',
                   borderRight: STICKY_COLUMN_DIVIDER,
-                  borderBottom: '2px solid #B8C2CF',
+                  borderBottom: '2px solid var(--label-gray-border)',
                 }}
               />
               {visibleBuckets.map((q) => (
                 <TableCell
                   key={q}
                   align="right"
-                  sx={{ width: ST_CELL_W + 8, fontWeight: 700, fontSize: 12, fontVariantNumeric: 'tabular-nums', pr: 1.5, borderBottom: '2px solid #B8C2CF' }}
+                  sx={{ width: ST_CELL_W + 8, fontWeight: 700, fontSize: 'var(--ui-body-font-size)', fontVariantNumeric: 'tabular-nums', pr: 1.5, borderBottom: '2px solid var(--label-gray-border)' }}
                 >
                   {`${formatNumberWithCommas(q, { maximumFractionDigits: 0 })}~`}
                 </TableCell>
               ))}
             </TableRow>
-            <TableRow sx={{ backgroundColor: '#FFFBEB' }}>
+            <TableRow sx={{ backgroundColor: 'var(--label-yellow-background)' }}>
               <TableCell
                 sx={{
                   pl: 2,
-                  py: 0.75,
                   fontWeight: 700,
-                  fontSize: 11,
-                  color: '#92400E',
+                  fontSize: 'var(--ui-caption-font-size)',
+                  color: 'var(--label-yellow-text)',
                   position: 'sticky',
                   left: 0,
                   zIndex: 3,
-                  backgroundColor: '#FFFBEB',
+                  backgroundColor: 'var(--label-yellow-background)',
                   borderRight: STICKY_COLUMN_DIVIDER,
                 }}
               >
@@ -730,14 +729,13 @@ const StyleTimeMatrix = ({
               </TableCell>
               <TableCell
                 sx={{
-                  py: 0.75,
-                  fontSize: 11,
-                  color: '#92400E',
+                  fontSize: 'var(--ui-caption-font-size)',
+                  color: 'var(--label-yellow-text)',
                   fontWeight: 700,
                   position: 'sticky',
                   left: PROCESS_CELL_W,
                   zIndex: 3,
-                  backgroundColor: '#FFFBEB',
+                  backgroundColor: 'var(--label-yellow-background)',
                   borderRight: STICKY_COLUMN_DIVIDER,
                 }}
               >
@@ -747,24 +745,23 @@ const StyleTimeMatrix = ({
                 <TableCell
                   key={visibleBuckets[i]}
                   align="right"
-                  sx={{ py: 0.75, fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: total > 0 ? '#92400E' : 'text.disabled', pr: 1.5 }}
+                  sx={{ fontSize: 'var(--ui-body-font-size)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: total > 0 ? 'var(--label-yellow-text)' : 'text.disabled', pr: 1.5 }}
                 >
                   {total > 0 ? fmtSec(total) : '-'}
                 </TableCell>
               ))}
             </TableRow>
-            <TableRow sx={{ backgroundColor: '#F5F3FF' }}>
+            <TableRow sx={{ backgroundColor: 'var(--label-purple-background)' }}>
               <TableCell
                 sx={{
                   pl: 2,
-                  py: 0.75,
                   fontWeight: 700,
-                  fontSize: 11,
-                  color: '#374151',
+                  fontSize: 'var(--ui-caption-font-size)',
+                  color: 'var(--color-text-dark)',
                   position: 'sticky',
                   left: 0,
                   zIndex: 3,
-                  backgroundColor: '#F5F3FF',
+                  backgroundColor: 'var(--label-purple-background)',
                   borderRight: STICKY_COLUMN_DIVIDER,
                   borderBottom: '3px solid #94A3B8',
                 }}
@@ -773,14 +770,13 @@ const StyleTimeMatrix = ({
               </TableCell>
               <TableCell
                 sx={{
-                  py: 0.75,
-                  fontSize: 11,
+                  fontSize: 'var(--ui-caption-font-size)',
                   color: '#6B7280',
                   fontWeight: 700,
                   position: 'sticky',
                   left: PROCESS_CELL_W,
                   zIndex: 3,
-                  backgroundColor: '#F5F3FF',
+                  backgroundColor: 'var(--label-purple-background)',
                   borderRight: STICKY_COLUMN_DIVIDER,
                   borderBottom: '3px solid #94A3B8',
                 }}
@@ -794,8 +790,7 @@ const StyleTimeMatrix = ({
                     key={visibleBuckets[i]}
                     align="right"
                     sx={{
-                      py: 0.75,
-                      fontSize: 12,
+                      fontSize: 'var(--ui-body-font-size)',
                       fontWeight: hasValue ? 700 : 400,
                       fontVariantNumeric: 'tabular-nums',
                       color: hasValue
@@ -857,7 +852,7 @@ const StyleTimeMatrix = ({
                   zIndex: 2,
                   borderRight: STICKY_COLUMN_DIVIDER,
                   fontWeight: 700,
-                  fontSize: 10.5,
+                  fontSize: 'var(--ui-caption-font-size)',
                   letterSpacing: 0,
                   textAlign: 'center',
                 };
@@ -883,7 +878,7 @@ const StyleTimeMatrix = ({
                         )}
                         {!isUniform && minSt != null && (
                           <Box sx={{ mt: 0.25 }}>
-                            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10, fontVariantNumeric: 'tabular-nums' }}>
+                            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 'var(--ui-caption-font-size)', fontVariantNumeric: 'tabular-nums' }}>
                               {fmtSec(minSt)} ~ {fmtSec(maxSt)}
                             </Typography>
                           </Box>
@@ -950,7 +945,7 @@ const StyleTimeMatrix = ({
                                   textAlign: 'right',
                                   px: 0.75,
                                   py: 0.5,
-                                  fontSize: 12,
+                                  fontSize: 'var(--ui-body-font-size)',
                                   fontVariantNumeric: 'tabular-nums',
                                   fontWeight: 400,
                                   color: requiresReview ? 'error.main' : 'text.primary',
@@ -969,7 +964,7 @@ const StyleTimeMatrix = ({
                               sx={{
                                 display: 'none',
                                 color: requiresReview ? 'error.main' : 'text.primary',
-                                fontSize: 12,
+                                fontSize: 'var(--ui-body-font-size)',
                                 fontVariantNumeric: 'tabular-nums',
                                 textAlign: 'right',
                               }}
@@ -1011,7 +1006,7 @@ const StyleTimeMatrix = ({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'flex-end',
-                            fontSize: 12,
+                            fontSize: 'var(--ui-body-font-size)',
                             fontVariantNumeric: 'tabular-nums',
                             color: atColor,
                             fontStyle: shouldDisplayAtVal ? 'normal' : 'italic',

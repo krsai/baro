@@ -69,8 +69,8 @@ export default function QuantityImportReviewTable({ rows, items, approvedKeys, o
   const fmt = value => Number(value || 0).toLocaleString('en-US');
   const difference = value => value === 0 ? text.equal : `${fmt(Math.abs(value))}${value > 0 ? text.excess : text.shortage}`;
   const historyCell = (quantity, history) => <Stack direction="row" spacing={0.5} justifyContent="flex-end" alignItems="baseline" sx={{ whiteSpace: 'nowrap' }}>
-    <Typography align="right" component="span" sx={{ fontSize: 12, fontWeight: 600 }}>{fmt(quantity)}</Typography>
-    {summarizeProductionMonths(history).map(item => <Typography component="span" key={item.month} color="text.secondary" sx={{ fontSize: 10 }}>{item.month || '—'}: {fmt(item.quantity)}</Typography>)}
+    <Typography align="right" component="span" sx={{ fontSize: 'var(--ui-body-font-size)', fontWeight: 600 }}>{fmt(quantity)}</Typography>
+    {summarizeProductionMonths(history).map(item => <Typography component="span" key={item.month} color="text.secondary" sx={{ fontSize: 'var(--ui-caption-font-size)' }}>{item.month || '—'}: {fmt(item.quantity)}</Typography>)}
   </Stack>;
   const estimateText = languageCode === 'ko' ? { title: '예상 완성', total: '합계', remnants: '잔여 공정 수량', none: '없음', exists: '있음', basis: '주문량 우선 충족 기준의 예상입니다. 실제 완성·검수 수량은 아닙니다. 잔여는 완성 세트에 포함되지 않은 공정 실적이며 폐기를 뜻하지 않습니다.' } : languageCode === 'vi' ? { title: 'Dự kiến hoàn thành', total: 'Tổng', remnants: 'SL công đoạn còn lại', none: 'Không có', exists: 'Có', basis: 'Ước tính ưu tiên đáp ứng đơn hàng; không phải số lượng đã kiểm tra. Phần dư công đoạn không đồng nghĩa với phế phẩm.' } : { title: 'Estimated finished sets', total: 'Total', remnants: 'Unmatched process quantity', none: 'None', exists: 'Present', basis: 'Estimate prioritizing ordered quantities, not inspected finished goods. Unmatched process output does not mean scrap.' };
   const range = (min, max) => min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`;
@@ -86,10 +86,10 @@ export default function QuantityImportReviewTable({ rows, items, approvedKeys, o
       const allApproved = groupKeys.length > 0 && approvedCount === groupKeys.length;
       return <Paper key={group.key} variant="outlined" sx={{ overflow: 'hidden' }}>
     <Stack spacing={0.25} sx={{ px: 1, py: 0.75 }}>
-      <Typography sx={{ fontSize: 13, fontWeight: 700 }}>{group.orderNumber} / {group.styleName}</Typography>
+      <Typography sx={{ fontSize: 'var(--ui-body-font-size)', fontWeight: 700 }}>{group.orderNumber} / {group.styleName}</Typography>
     </Stack>
-    <TableContainer><Table data-table-kind="entry" data-table-layout="wide" size="small" sx={{ minWidth: 850, '& th, & td': { px: 1, py: 0.5, fontSize: 12, lineHeight: 1.4 }, '& th': { whiteSpace: 'nowrap' }, '& .MuiCheckbox-root': { p: 0.25 }, '& .MuiSvgIcon-root': { fontSize: 18 } }}>
-      <TableHead><TableRow>{['process', 'scope', 'target', 'previous', 'incoming', 'total', 'difference', 'remnants', 'approve'].map((key, index) => <TableCell key={key} align={index >= 2 && index <= 5 ? 'right' : 'left'}>{key === 'approve' ? <FormControlLabel sx={{ m: 0, '& .MuiTypography-root': { fontSize: 11 }, '& .MuiCheckbox-root': { p: 0.25 } }} label={genderText.all} control={<Checkbox size="small" disabled={disabled || !groupKeys.length} checked={allApproved} indeterminate={approvedCount > 0 && !allApproved} onChange={event => onToggleAll(groupKeys, event.target.checked)} />} /> : key === 'remnants' ? estimateText.remnants : text[key]}</TableCell>)}</TableRow></TableHead>
+    <TableContainer><Table data-table-kind="entry" data-table-layout="wide" size="small" sx={{ minWidth: 850, '& th': { whiteSpace: 'nowrap' }, '& .MuiSvgIcon-root': { fontSize: 18 } }}>
+      <TableHead><TableRow>{['process', 'scope', 'target', 'previous', 'incoming', 'total', 'difference', 'remnants', 'approve'].map((key, index) => <TableCell key={key} align={index >= 2 && index <= 5 ? 'right' : 'left'}>{key === 'approve' ? <FormControlLabel sx={{ m: 0, '& .MuiTypography-root': { fontSize: 'var(--ui-caption-font-size)' }, '& .MuiCheckbox-root': { p: 0.25 } }} label={genderText.all} control={<Checkbox size="small" disabled={disabled || !groupKeys.length} checked={allApproved} indeterminate={approvedCount > 0 && !allApproved} onChange={event => onToggleAll(groupKeys, event.target.checked)} />} /> : key === 'remnants' ? estimateText.remnants : text[key]}</TableCell>)}</TableRow></TableHead>
       <TableBody>{group.rows.map(row => {
         const review = items.find(item => item.styleProcessId === row.styleProcessId && item.orderId === row.orderId && item.styleId === row.styleId);
         const remnant = estimate?.remnants.find(item => item.styleProcessId === row.styleProcessId);
@@ -108,15 +108,15 @@ export default function QuantityImportReviewTable({ rows, items, approvedKeys, o
     </Table></TableContainer>
     <Stack spacing={0.25} sx={{ px: 1, py: 0.75, bgcolor: 'grey.50' }}>
       {estimate ? <>
-        <Typography sx={{ fontSize: 12, fontWeight: 600 }}>
+        <Typography sx={{ fontSize: 'var(--ui-body-font-size)', fontWeight: 600 }}>
           {[
             { label: genderText.male, ordered: group.orderMaleQuantity, min: estimate.maleMin, max: estimate.maleMax },
             { label: genderText.female, ordered: group.orderFemaleQuantity, min: estimate.femaleMin, max: estimate.femaleMax },
             { label: unisexLabel, ordered: group.orderUnisexQuantity, min: estimate.unisexMin, max: estimate.unisexMax },
           ].filter(item => item.ordered > 0).map(item => `${item.label} ${orderLabel} ${fmt(item.ordered)} · ${productionLabel} ${range(item.min, item.max)}${item.min === item.max && item.min !== item.ordered ? ` (${difference(item.min - item.ordered)})` : ''}`).join(' / ')}
         </Typography>
-        <Typography sx={{ fontSize: 11 }}>{estimateText.total} {fmt(estimate.total)} · {estimateText.remnants} {estimate.hasRemnants ? estimateText.exists : estimateText.none}</Typography>
-      </> : <Typography sx={{ fontSize: 11 }} color="text.secondary">{text.partial}</Typography>}
+        <Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }}>{estimateText.total} {fmt(estimate.total)} · {estimateText.remnants} {estimate.hasRemnants ? estimateText.exists : estimateText.none}</Typography>
+      </> : <Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color="text.secondary">{text.partial}</Typography>}
     </Stack>
   </Paper>; })}</Stack>;
 }

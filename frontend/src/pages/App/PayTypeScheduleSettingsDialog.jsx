@@ -100,7 +100,7 @@ const PayTypeScheduleSettingsDialog = ({ open, onClose, orgId, languageCode, sho
                 mb: 2, gap: 0.75, flexWrap: 'wrap',
                 '& .MuiToggleButtonGroup-grouped': {
                   border: '1px solid', borderColor: 'divider', borderRadius: '50% !important',
-                  m: 0, width: 34, height: 34, minWidth: 34, p: 0, fontSize: '0.72rem', fontWeight: 600,
+                  m: 0, width: 34, height: 34, minWidth: 34, p: 0, fontSize: 'var(--ui-caption-font-size)', fontWeight: 600,
                 },
               }}
             >

@@ -309,15 +309,11 @@ const createBlankRow = (patch = {}) => ({
   outsourceUnitPrice: '',
   ...patch,
 });
-const DESKTOP_INLINE_FIELD_HEIGHT = 40;
+const DESKTOP_INLINE_FIELD_HEIGHT = 'var(--ui-control-height)';
 const DESKTOP_INLINE_FIELD_SX = {
   '& .MuiInputBase-root': {
     minHeight: DESKTOP_INLINE_FIELD_HEIGHT,
     alignItems: 'center',
-  },
-  '& .MuiInputBase-input': {
-    py: 1.125,
-    fontSize: '0.95rem',
   },
 };
 const DESKTOP_INLINE_TEXT_SX = {
@@ -349,17 +345,17 @@ const DESKTOP_INLINE_TEXT_SECONDARY_SX = {
   whiteSpace: 'nowrap',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
-  fontSize: '0.72rem',
+  fontSize: 'var(--ui-caption-font-size)',
   lineHeight: 1.2,
 };
 // The row's worker/style/process SearchableSelect dropdown options
 // otherwise render at MUI's default (larger) option font size, which
-// visibly mismatches the table's own body2 (0.875rem) text.
+// visibly mismatches the table's own body2 text.
 const ROW_OPTION_LISTBOX_SLOT_PROPS = {
   listbox: {
     sx: {
-      fontSize: '0.875rem',
-      '& .MuiAutocomplete-option': { fontSize: '0.875rem' },
+      fontSize: 'var(--ui-body-font-size)',
+      '& .MuiAutocomplete-option': { fontSize: 'var(--ui-body-font-size)' },
     },
   },
 };
@@ -2059,7 +2055,7 @@ const WorkDetail = ({
                     height: 20,
                     '& .MuiChip-label': {
                       px: 0.75,
-                      fontSize: '0.68rem',
+                      fontSize: 'var(--ui-caption-font-size)',
                       fontWeight: 700,
                     },
                   }}
@@ -2903,7 +2899,7 @@ const WorkDetail = ({
             </Box>
             {!isOutsourcingMode && !isLegacyPeriod && <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
               <Tooltip title={languageCode === 'ko' ? '일별 입력을 기본으로 사용하고, 기간 합계가 필요한 경우에만 선택하세요.' : languageCode === 'vi' ? 'Ưu tiên nhập theo ngày; chỉ chọn khi cần tổng hợp theo khoảng thời gian.' : 'Use daily entry by default. Choose a period only for a combined quantity.'}>
-                <span><Button size="small" variant="text" disabled={saving || loading || baseLoading || factoryScopeDataLoading} sx={{ fontSize: 12, minWidth: 0, px: .5 }} onClick={()=>{
+                <span><Button size="small" variant="text" disabled={saving || loading || baseLoading || factoryScopeDataLoading} sx={{ fontSize: 'var(--ui-body-font-size)', minWidth: 0, px: .5 }} onClick={()=>{
                   if (showPeriod) { setPeriodInput(false); setCoverageStartDate(workDate); coverageStartDateEditedRef.current=false; }
                   else { setPeriodInput(true); coverageStartDateEditedRef.current=true; }
                   setFormError('');
@@ -3127,7 +3123,7 @@ const WorkDetail = ({
                                     color="text.secondary"
                                     sx={{
                                       mr: 0.35,
-                                      fontSize: '0.72rem',
+                                      fontSize: 'var(--ui-caption-font-size)',
                                       lineHeight: 1.2,
                                       whiteSpace: 'nowrap',
                                       pointerEvents: 'none',
@@ -3190,7 +3186,7 @@ const WorkDetail = ({
                                   color="text.secondary"
                                   sx={{
                                     mr: 0.35,
-                                    fontSize: '0.72rem',
+                                    fontSize: 'var(--ui-caption-font-size)',
                                     lineHeight: 1.2,
                                     whiteSpace: 'nowrap',
                                     pointerEvents: 'none',
@@ -3419,8 +3415,6 @@ const WorkDetail = ({
                           <TableCell
                             align="center"
                             sx={{
-                              py: 0.75,
-                              verticalAlign: 'middle',
                               cursor: isAggregateLegacyLog ? 'default' : 'grab',
                             }}
                             {...dragProvided.dragHandleProps}
@@ -3432,7 +3426,7 @@ const WorkDetail = ({
                               </Typography>
                             </Stack>
                           </TableCell>
-                          <TableCell sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableCell>
                             {isEditingRow ? (
                               <Stack spacing={0.5}>
                               <SearchableSelect
@@ -3491,7 +3485,7 @@ const WorkDetail = ({
                               </Box>
                             )}
                           </TableCell>
-                          <TableCell sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableCell>
                             {isEditingRow ? (
                               <Stack spacing={0.35}>
                                 <SearchableSelect
@@ -3533,7 +3527,7 @@ const WorkDetail = ({
                                         color="text.secondary"
                                         sx={{
                                           mr: 0.35,
-                                          fontSize: '0.72rem',
+                                          fontSize: 'var(--ui-caption-font-size)',
                                           lineHeight: 1.2,
                                           whiteSpace: 'nowrap',
                                           pointerEvents: 'none',
@@ -3584,7 +3578,7 @@ const WorkDetail = ({
                               </Box>
                             )}
                           </TableCell>
-                          <TableCell sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableCell>
                             {isEditingRow ? (
                               <SearchableSelect
                                 options={processOptions}
@@ -3624,7 +3618,7 @@ const WorkDetail = ({
                                       color="text.secondary"
                                       sx={{
                                         mr: 0.35,
-                                        fontSize: '0.72rem',
+                                        fontSize: 'var(--ui-caption-font-size)',
                                         lineHeight: 1.2,
                                         whiteSpace: 'nowrap',
                                         pointerEvents: 'none',
@@ -3669,7 +3663,7 @@ const WorkDetail = ({
                               </Box>
                             )}
                           </TableCell>
-                          <TableCell align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableCell align="right">
                             {row?.worker?.isOutsourced && isEditingRow ? (
                               <NumericTextField
                                 type="number"
@@ -3705,7 +3699,7 @@ const WorkDetail = ({
                               </Typography>
                             )}
                           </TableCell>
-                          <TableCell align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableCell align="right">
                             {isEditingRow ? (
                               <NumericTextField
                                 type="number"
@@ -3761,12 +3755,12 @@ const WorkDetail = ({
                               </Box>
                             )}
                           </TableCell>
-                          <TableCell align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableCell align="right">
                             <Typography align="right" variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                               {formatNumericValue(totalCtValue)}
                             </Typography>
                           </TableCell>
-                          <TableActionsCell languageCode={languageCode} align="right" sx={{ py: 0.75, verticalAlign: 'middle' }}>
+                          <TableActionsCell languageCode={languageCode} align="right">
                             <Stack
                               direction="row"
                               spacing={0.5}

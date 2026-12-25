@@ -128,7 +128,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
        <Box component={onNodeClick?ButtonBase:'div'} data-route-node={node} data-complete={entered}
         aria-label={onNodeClick?label(node):undefined} tabIndex={!onNodeClick&&info?0:undefined}
         disabled={onNodeClick?!edits:undefined} onClick={onNodeClick?()=>onNodeClick(node):undefined}
-        sx={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'1.5em auto',fontSize:'0.75rem',rowGap:.5,alignContent:'start',px:{xs:.625,sm:1.25},py:1,flex:1,minWidth:0,textAlign:'center',opacity:included?1:.56,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main',outlineOffset:-2}}}>
+        sx={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'1.5em auto',fontSize: 'var(--ui-body-font-size)',rowGap:.5,alignContent:'start',px:{xs:.625,sm:1.25},py:1,flex:1,minWidth:0,textAlign:'center',opacity:included?1:.56,'&:focus-visible':{outline:'2px solid',outlineColor:'primary.main',outlineOffset:-2}}}>
         <Icon aria-hidden="true" sx={{position:'absolute',right:4,bottom:0,fontSize:48,opacity:.07,color:'primary.main',pointerEvents:'none'}}/>
         <Typography data-card-title noWrap variant="caption" fontWeight={650} sx={{gridColumn:1,gridRow:1,lineHeight:1.5,minWidth:0,textAlign:'center'}}>
          <Box component="span" sx={{display:{xs:'none',sm:'inline'}}}>{label(node)}</Box><Box component="span" sx={{display:{xs:'inline',sm:'none'}}}>{compact[nodeLabelKey(node)]}</Box>
@@ -136,7 +136,7 @@ export default function FreightRouteScope({mode,service,incoterms,namedPlace,val
         <Typography data-card-address noWrap variant="caption" color="text.secondary" sx={{gridColumn:1,gridRow:2,lineHeight:1.5,minWidth:0,textAlign:'center'}}>
          <Box component="span" sx={{display:{xs:'none',sm:'inline'}}}>{secondary}</Box><Box component="span" sx={{display:{xs:'inline',sm:'none'}}}>{mobileSecondary}</Box>
         </Typography>
-        {entered&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{position:'absolute',top:3,right:3,fontSize:11}}/>}
+        {entered&&<CheckCircleOutline titleAccess={r.entered} color="success" sx={{position:'absolute',top:3,right:3,fontSize: 'var(--ui-caption-font-size)'}}/>}
        </Box>
       </Tooltip>
      </Stack>;

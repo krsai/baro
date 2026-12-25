@@ -2,7 +2,7 @@ import { standardUi, compactUi } from './ui';
 import FieldFeedback from '../components/FieldFeedback';
 import ActionTextRoot from '../components/ActionTextRoot';
 import BusinessTextInput,{BusinessInputLabel} from '../components/BusinessTextInput';
-import {responsiveTableStyles} from './tableLayout';
+import {responsiveTableStyles,tableActionStyles} from './tableLayout';
 import {resultTableContainerSx} from '../components/ResultViewport';
 import { getLabelPalette, LABEL_PALETTE } from './labelPalette';
 import { createTheme } from '@mui/material/styles';
@@ -140,26 +140,26 @@ const baseTheme = createTheme({
     MuiInputBase: {
       styleOverrides: {
         root: {
-          fontSize: '0.8125rem',
+          fontSize: ui.control.fontSize,
         },
       },
     },
     MuiPickersInputBase: {
       styleOverrides: {
         root: {
-          fontSize: '0.8125rem',
+          fontSize: ui.control.fontSize,
           lineHeight: 1.4375,
           fontFamily: 'inherit',
           fontWeight: 400,
         },
         input: {
-          fontSize: '0.8125rem',
+          fontSize: ui.control.fontSize,
           lineHeight: 1.4375,
           fontFamily: 'inherit',
           fontWeight: 400,
         },
         sectionContent: {
-          fontSize: '0.8125rem',
+          fontSize: ui.control.fontSize,
           lineHeight: 1.4375,
           fontFamily: 'inherit',
           fontWeight: 400,
@@ -169,13 +169,13 @@ const baseTheme = createTheme({
     MuiPickersSectionList: {
       styleOverrides: {
         root: {
-          fontSize: '0.8125rem',
+          fontSize: ui.control.fontSize,
           lineHeight: 1.4375,
           fontFamily: 'inherit',
           fontWeight: 400,
         },
         sectionContent: {
-          fontSize: '0.8125rem',
+          fontSize: ui.control.fontSize,
           lineHeight: 1.4375,
           fontFamily: 'inherit',
           fontWeight: 400,
@@ -377,10 +377,13 @@ const theme = createTheme(baseTheme, {
     body2: { fontSize: ui.typography.bodyFontSize, lineHeight: 1.5 },
     caption: { fontSize: ui.typography.captionFontSize },
     h5: { fontSize: ui.typography.titleFontSize, fontWeight: ui.typography.titleFontWeight, letterSpacing: ui.typography.titleLetterSpacing },
-    h6: { fontSize: '1rem', fontWeight: 650, letterSpacing: '-0.02em' },
+    subtitle1: { fontSize: '0.875rem' },
+    subtitle2: { fontSize: ui.typography.bodyFontSize },
+    h6: { fontSize: '0.9375rem', fontWeight: 650, letterSpacing: '-0.02em' },
   },
   components: {
     MuiCssBaseline: { styleOverrides: {
+      ...tableActionStyles(ui),
       'input.MuiInputBase-input:not(:focus)': {minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
       'input.MuiInputBase-input:focus': {textOverflow:'clip'},
       '[data-action-text]': {display:'block',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
@@ -425,6 +428,8 @@ const theme = createTheme(baseTheme, {
         '--ui-control-font-size': ui.control.fontSize,
         '--ui-control-line-height': ui.control.lineHeight,
         '--ui-table-font-size': ui.table.fontSize,
+        '--ui-table-row-height': ui.table.rowHeight+'px',
+        '--ui-table-small-row-height': ui.table.smallRowHeight+'px',
         '--ui-table-padding': ui.table.cellPadding,
         '--ui-table-compact-padding': ui.table.compactPadding,
         '--color-primary': ui.color.primary,
@@ -450,7 +455,7 @@ const theme = createTheme(baseTheme, {
           borderColor: palette.border,
           borderRadius: 999,
           fontWeight: 600,
-          fontSize: '0.75rem',
+          fontSize: ui.typography.captionFontSize,
           '&:hover': { backgroundColor: palette.background },
           '&.MuiChip-clickable:hover, &.Mui-focusVisible': {
             backgroundColor: palette.background,
@@ -480,9 +485,9 @@ const theme = createTheme(baseTheme, {
     MuiTable: {styleOverrides:{root:responsiveTableStyles}},
     MuiTableContainer: { styleOverrides: { root: { backgroundColor: ui.color.surface, borderRadius: ui.radius.control,...resultTableContainerSx } } },
     MuiTableCell: { styleOverrides: {
-      root: { padding: ui.table.cellPadding, borderBottom: '1px solid ' + ui.color.border, fontSize: ui.table.fontSize, lineHeight: ui.control.lineHeight, verticalAlign:'middle', fontVariantNumeric: 'tabular-nums' },
-      sizeSmall: { padding: ui.table.compactPadding },
-      head: { backgroundColor: ui.color.header, color: ui.color.muted, fontWeight: 600, fontSize: '0.75rem', whiteSpace: 'nowrap' },
+      root: { height: ui.table.rowHeight, boxSizing: "border-box", padding: ui.table.cellPadding, borderBottom: '1px solid ' + ui.color.border, fontSize: ui.table.fontSize, lineHeight: ui.control.lineHeight, verticalAlign:'middle', fontVariantNumeric: 'tabular-nums' },
+      sizeSmall: { height: ui.table.smallRowHeight, padding: ui.table.compactPadding },
+      head: { backgroundColor: ui.color.header, color: ui.color.muted, fontWeight: 600, fontSize: ui.typography.captionFontSize, whiteSpace: 'nowrap' },
       stickyHeader: { backgroundColor: ui.color.header },
     } },
     MuiTableRow: { styleOverrides: { root: {

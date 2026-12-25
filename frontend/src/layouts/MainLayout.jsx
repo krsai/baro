@@ -303,7 +303,7 @@ const WorkspaceTabsBar = React.memo(function WorkspaceTabsBar({
                 minWidth: 'unset',
               }}
               label={
-                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap:1, fontSize: '0.875rem',lineHeight:'20px',whiteSpace:'nowrap',minWidth:0,maxWidth:'100%' }}>
+                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap:1, fontSize: 'var(--ui-body-font-size)',lineHeight:'20px',whiteSpace:'nowrap',minWidth:0,maxWidth:'100%' }}>
                   <Box component="span" data-tab-title title={String(resolveRenderedTabLabel(tab)||'')} sx={{lineHeight:'20px',minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{resolveRenderedTabLabel(tab)}</Box>
                   <TabStateIndicators editing={tab.isEditing} refreshed={tab.hasExternalChanges} loading={isTabLoading} languageCode={languageCode}/>
                   {!tab.isOptimistic && (
@@ -1607,7 +1607,7 @@ const MainLayout = () => {
       const baseSx = {
         mx: 1.25, my: 0.35, width: 'auto', borderRadius: 'var(--ui-control-radius, 8px)', minHeight: 'var(--ui-navigation-height, 42px)',
         cursor: disabled ? 'default' : 'pointer', color: 'text.secondary',
-        '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: selected ? 650 : 500 },
+        '& .MuiListItemText-primary': { fontSize: 'var(--ui-body-font-size)', fontWeight: selected ? 650 : 500 },
         '& .MuiSvgIcon-root': { fontSize: 20 },
         ...(nestedLevel > 0 ? { pl: 2 + nestedLevel * 1.5 } : {}),
       };

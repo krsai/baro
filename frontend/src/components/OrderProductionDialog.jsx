@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Alert, Box, Button, Checkbox, DialogActions, DialogContent, DialogTitle, Stack, Table,
+import Alert from './AppNotice';
+import {Box, Button, Checkbox, DialogActions, DialogContent, DialogTitle, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Typography} from '@mui/material';
 import Dialog from './AppDialog';
 import {buildQueryString,requestJSON} from '../utils/apiClient';
@@ -176,7 +177,7 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
             <Alert severity="info">{closing?t.explanation:t.undo}</Alert>
             {!!data.unassigned.length&&<Alert severity="warning">{t.unassigned} · {[...new Set(data.unassigned)].join(', ')}</Alert>}
             <Box sx={{overflow:'auto',maxHeight:'43vh'}}>
-              <Table stickyHeader size="small" sx={{minWidth:740}}>
+              <Table data-table-kind="entry" stickyHeader size="small" sx={{minWidth:740}}>
                 <TableHead><TableRow>
                   <TableCell padding="checkbox">{!review&&<Checkbox inputProps={{'aria-label':t.all}} disabled={!available.length}
                     checked={!!available.length&&selected.length===available.length} indeterminate={!!selected.length&&selected.length<available.length}

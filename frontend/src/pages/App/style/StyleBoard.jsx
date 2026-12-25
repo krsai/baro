@@ -56,14 +56,6 @@ const TIME_REFERENCE_QUANTITY_LABEL = formatNumberWithCommas(DEFAULT_TIME_REF_QU
 });
 const formatTimeReferenceColumnLabel = (label) => `${label}(${TIME_REFERENCE_QUANTITY_LABEL})`;
 
-const AT_RELIABILITY_CHIP_SX = {
-  height: 18,
-  '& .MuiChip-label': { px: 0.75, fontSize: '0.65rem', lineHeight: 1.1, fontWeight: 400 },
-};
-const ST_AT_GAP_CHIP_SX = {
-  height: 18,
-  '& .MuiChip-label': { px: 0.75, fontSize: '0.65rem', lineHeight: 1.1, fontWeight: 400 },
-};
 const formatAtReliabilityLabel = (reliability) => {
   if (reliability?.percent == null) return '—';
   const percent = Number(reliability?.percent);
@@ -738,7 +730,6 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
                                 size="small"
                                 label={formatDivergencePercentLabel(style.stGapPercent)}
                                 sx={{
-                                  ...ST_AT_GAP_CHIP_SX,
                                   backgroundColor: resolveStAtGapPalette(style.stGapMeta).bg,
                                   color: resolveStAtGapPalette(style.stGapMeta).text,
                                 }}
@@ -758,7 +749,6 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
                               label={formatAtReliabilityBadgeLabel(style.styleAtReliability, languageCode)}
                               title={languageCode === 'ko' ? `전체 수량 기록을 검증하며 표시 수량과 무관합니다. 신뢰도 = 100% − 검증 예상 상대오차.${style.styleAtReliability.percent == null ? ' 전체 예측 오차를 검증할 기록이 부족합니다.' : ` 합산 예상 절대오차 약 ${formatLocalizedSeconds(style.styleAtReliability.errorSeconds, languageCode)}.`} 적중 확률이나 통계적 신뢰구간이 아닙니다. 검증 공정 ${style.styleAtReliability.validatedProcessCount}/${style.styleAtReliability.processCount} · 시간 비중 ${style.styleAtReliability.coveragePercent}%.${style.styleAtReliability.complete ? '' : ' 검증 가능한 공정만의 값입니다.'}` : languageCode === 'vi' ? `Độ tin cậy = 100% − sai số tương đối dự kiến, không phải xác suất hay khoảng tin cậy. Sai số tuyệt đối ${style.styleAtReliability.percent == null ? '—' : formatLocalizedSeconds(style.styleAtReliability.errorSeconds, languageCode)}. Công đoạn kiểm định ${style.styleAtReliability.validatedProcessCount}/${style.styleAtReliability.processCount}; tỷ trọng thời gian ${style.styleAtReliability.coveragePercent}%.` : `Overall reliability across all quantities, independent of display quantity = 100% − expected relative validation error; not a probability or confidence interval. Summed expected absolute error: ${style.styleAtReliability.percent == null ? 'unavailable' : formatLocalizedSeconds(style.styleAtReliability.errorSeconds, languageCode)}. Validated processes ${style.styleAtReliability.validatedProcessCount}/${style.styleAtReliability.processCount}; time coverage ${style.styleAtReliability.coveragePercent}%.`}
                               sx={{
-                                ...AT_RELIABILITY_CHIP_SX,
                                 backgroundColor: style.styleAtReliability.percent == null ? 'grey.200' : resolveReliabilityRiskColor(style.styleAtReliability.percent).bg,
                                 color: style.styleAtReliability.percent == null ? 'text.secondary' : resolveReliabilityRiskColor(style.styleAtReliability.percent).text,
                               }}

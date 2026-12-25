@@ -74,7 +74,7 @@ const MonthSelector = ({
           variant="outlined"
           onClick={() => shift(1)}
           disabled={disabled || cannotMoveNext}
-          sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 11, lineHeight: 1 }}
+          sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1 }}
         >
           M+
         </Button>
@@ -84,7 +84,7 @@ const MonthSelector = ({
           variant="outlined"
           onClick={() => shift(-1)}
           disabled={disabled || cannotMovePrevious}
-          sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 11, lineHeight: 1 }}
+          sx={{ minWidth: 32, height: ui.control.shiftHeight, minHeight: ui.control.shiftHeight, px: 0.5, py: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1 }}
         >
           M-
         </Button>

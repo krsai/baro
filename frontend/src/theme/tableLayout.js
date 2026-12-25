@@ -32,3 +32,32 @@ export const responsiveTableStyles={
  '&.MuiTable-stickyHeader > thead > tr > th':{zIndex:3},
  [`${hasActions}.MuiTable-stickyHeader > thead > tr:first-of-type > th:last-child`]:{zIndex:4},
 };
+
+export function tableActionStyles(tokens) {
+ // Keep actions including tooltip wrappers within the plain row height.
+ const size = tokens.control.iconSmallHeight;
+ const cell = ':is(.MuiTable-root,.data-table):not([data-table-layout="document"]) > :is(thead,tbody) > tr:not([data-table-status]) > :is(td,th)';
+ const action = ':is(.MuiButton-root,.MuiIconButton-root,.MuiCheckbox-root,.MuiRadio-root)';
+ const targets = [
+  cell+' > '+action,
+  cell+' > :is(span,.MuiStack-root,[data-row-actions]) > '+action,
+  cell+' > :is(.MuiStack-root,[data-row-actions]) > span > '+action,
+  cell+' > [data-row-actions] > .MuiStack-root > '+action,
+  cell+' > [data-row-actions] > .MuiStack-root > span > '+action,
+ ];
+ return {
+  '@media (pointer:coarse)': {
+   [cell]: {height:tokens.table.touchRowHeight,paddingBlock:3},
+   [cell+'.MuiTableCell-sizeSmall']: {height:tokens.table.touchSmallRowHeight,paddingBlock:1},
+   [targets.join(', ')]: {minHeight:44,verticalAlign:'middle','&:not(.MuiButton-root)':{minWidth:44}},
+  },
+  '@media (pointer:fine)': {
+   [targets.join(', ')]: {
+    boxSizing:'border-box', verticalAlign:'middle', marginBlock:0, paddingBlock:0,
+    minHeight:size, height:'auto',
+    '&.MuiButton-root':{minWidth:0,paddingInline:8},
+    '&:not(.MuiButton-root)':{width:size,height:size,padding:2},
+   },
+  },
+ };
+}

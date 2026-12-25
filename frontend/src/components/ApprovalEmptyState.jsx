@@ -12,6 +12,6 @@ export default function ApprovalEmptyState({languageCode,label,policy=false,sx,.
   ...(policy?{width:208,minWidth:208,flexShrink:0}:{}),
  },...(Array.isArray(sx)?sx:[sx])]}>
   <InfoOutlined aria-hidden="true" sx={{fontSize:18,flexShrink:0,color:'text.secondary'}}/>
-  <Typography component="span" variant="body2" sx={{fontSize:12,fontWeight:500,lineHeight:1.5,whiteSpace:'normal',overflowWrap:'anywhere'}}>{label||(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval}</Typography>
+  <Typography component="span" variant="body2" sx={{fontSize: 'var(--ui-body-font-size)',fontWeight:500,lineHeight:1.5,whiteSpace:'normal',overflowWrap:'anywhere'}}>{label||(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval}</Typography>
  </Box>;
 }

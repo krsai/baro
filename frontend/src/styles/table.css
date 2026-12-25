@@ -22,7 +22,9 @@
   width: 100%;
   border-collapse: collapse;
   margin-bottom: var(--spacing-md);
-  background-color: #ffffff;
+  background-color: var(--color-surface);
+  font-size: var(--ui-table-font-size);
+  line-height: var(--ui-control-line-height);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-md);
   overflow: hidden; /* Ensures rounded corners apply to children */
@@ -30,7 +32,8 @@
 
 .data-table th,
 .data-table td {
-  padding: var(--spacing-sm) var(--spacing-md);
+  height: var(--ui-table-row-height);
+  padding: var(--ui-table-padding);
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid var(--color-border);
@@ -46,9 +49,9 @@
 
 .data-table th {
   background-color: var(--color-background-dark);
-  color: #667085;
+  color: var(--color-text-muted);
   font-weight: 600;
-  font-size: var(--font-size-sm);
+  font-size: var(--ui-caption-font-size);
   white-space: nowrap; /* Prevent header text wrapping */
 }
 

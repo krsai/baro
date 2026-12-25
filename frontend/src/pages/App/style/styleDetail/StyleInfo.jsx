@@ -482,7 +482,7 @@ const StyleInfo = ({
                           left: -4,
                           top: -8,
                           height: 18,
-                          '& .MuiChip-label': { px: 0.75, fontSize: 10, fontWeight: 700 },
+                          '& .MuiChip-label': { px: 0.75, fontSize: 'var(--ui-caption-font-size)', fontWeight: 700 },
                         }}
                       />
                     ) : null}

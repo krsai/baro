@@ -251,7 +251,7 @@ const CompactBoardCard = ({
                     height: 18,
                     '& .MuiChip-label': {
                       px: 0.625,
-                      fontSize: '0.64rem',
+                      fontSize: 'var(--ui-caption-font-size)',
                     },
                   }}
                 />
