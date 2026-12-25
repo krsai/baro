@@ -1,7 +1,7 @@
 import {invoiceNativePrintScript} from './invoiceNativePrint.mjs';
 import {invoiceBrandHtml,invoiceSignatureHtml} from './invoicePrintBrand.mjs';
 import {generalInvoiceColumns} from './generalInvoiceLayout.mjs';
-import {paymentAccountsHtml} from './invoicePaymentAccount.mjs';
+import {issuedPaymentFields,paymentAccountsHtml} from './invoicePaymentAccount.mjs';
 import {invoicePartyPairHtml} from './invoicePartyLayout.mjs';
 import {escapeInvoiceHtml as e} from './invoiceDraft.mjs';
 import {invoiceDocumentCss,invoicePrintCss} from './invoiceDocumentStyle.mjs';
@@ -13,7 +13,7 @@ import {invoiceUi} from '../constants/invoiceUi.js';
 
 export function buildGeneralInvoicePrintHtml(invoice,languageCode='en'){
  languageCode='en';
- const s=invoice.snapshot,f=s.fields,t=generalInvoiceText[languageCode]||generalInvoiceText.en,d=invoiceDocumentText[languageCode]||invoiceDocumentText.en,ui=invoiceUi[languageCode]||invoiceUi.en;
+ const s=invoice.snapshot,f=issuedPaymentFields(invoice),t=generalInvoiceText[languageCode]||generalInvoiceText.en,d=invoiceDocumentText[languageCode]||invoiceDocumentText.en,ui=invoiceUi[languageCode]||invoiceUi.en;
  const money=(value,currency=s.currencyCode)=>e(formatInvoiceMoney(value,currency)),num=value=>e(invoiceNumber(value));
  const cell=(label,value)=>`<div class="invoice-cell"><span class="invoice-cell-label">${e(label)}</span><span class="invoice-cell-value">${e(value)}</span></div>`;
  return `<!doctype html><html lang="${['ko','en','vi'].includes(languageCode)?languageCode:'en'}"><head><meta charset="utf-8"><title>${e(f.number)} · ${e(d.title)}</title><style>@page{size:A4;margin:14mm}body{margin:0;padding:0;background:white}${invoiceDocumentCss}${invoicePrintCss}thead{display:table-header-group}tr,section{break-inside:avoid}.invoice-lines{margin:16px 0}</style></head><body><main class="invoice-sheet invoice-print"><header class="invoice-document-top">${invoiceBrandHtml(f)}<div class="invoice-document-identifiers">${cell(d.number,f.number)}${cell(ui.date,f.date)}</div></header>${invoice.status!=='ISSUED'?`<p>${e(invoice.status==='CANCELLED'?ui.cancelled:ui.superseded)}</p>`:''}${invoicePartyPairHtml(d.buyer,f.buyer,d.seller,f.seller,languageCode)}

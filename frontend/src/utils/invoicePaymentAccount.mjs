@@ -16,3 +16,14 @@ export function paymentAccountsHtml(fields,languageCode,escape){
  return `<div class="invoice-bank-grid"${accounts.some(row=>row.snapshot?.bankAddress)?' data-bank-address':''} style="--invoice-bank-count:${accounts.length};--invoice-bank-tablet-count:${Math.min(2,accounts.length)}">${accounts.map(account=>`<dl class="invoice-bank-card">${paymentAccountRows(account.snapshot,languageCode).map(row=>`<dt>${escape(row.label)}</dt><dd>${escape(row.value)}</dd>`).join('')}</dl>`).join('')}</div>`;
 }
 export const paymentAccountError=(error,languageCode='en')=>['INVOICE_BANK_ACCOUNT_INVALID','INVOICE_BANK_ACCOUNT_CHANGED'].includes(error)?(invoicePaymentAccountText[languageCode]||invoicePaymentAccountText.en).invalid:'';
+
+export function issuedPaymentFields(invoice) {
+ const fields=invoice.snapshot?.fields||{};
+ if(invoice.status!=='ISSUED'||!invoice.issuedBankAddresses?.length)return fields;
+ const bankAccounts=paymentAccountSelections(fields).map(row=>{
+  const extra=invoice.issuedBankAddresses.find(item=>item.id===row.id);
+  if(!extra||row.snapshot?.bankAddress?.trim())return row;
+  return {...row,snapshot:{...row.snapshot,bankAddress:extra.bankAddress}};
+ });
+ return {...fields,bankAccounts};
+}

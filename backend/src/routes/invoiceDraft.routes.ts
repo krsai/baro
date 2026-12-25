@@ -12,7 +12,7 @@ import { invoiceFinalReview } from '../services/invoiceFinalReview';
 import { invoiceFamily, invoiceFamilyBalance, attachInvoiceBankReceipts } from '../services/invoiceSettlement';
 import {generalInvoiceSource} from '../services/generalInvoice';
 import {ACCOUNTING_CODE_INCLUDE,resolveAccountingCode} from '../services/accountingCode';
-import {listInvoicePaymentAccounts} from '../services/invoicePaymentAccount';
+import {issuedBankAddresses,listInvoicePaymentAccounts} from '../services/invoicePaymentAccount';
 import { createInvoiceCredit, voidInvoiceCredit } from '../services/invoiceCredit';
 import {companyNameCodeSearch} from '../services/companySearch';
 import {attachLedgerActorNames} from '../services/ledgerActors';
@@ -181,7 +181,7 @@ export function registerInvoiceDraftRoutes(app: any, { db, requireAccess, actor 
       credits: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       finalLockEvents: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
     if (!row) return res.status(404).json({ error: "INVOICE_NOT_FOUND" });
-    res.setHeader("Cache-Control", "no-store"); return res.json({ ...row, expectedCollectionDate:invoiceCollectionDate(row),receivedTotals:await invoiceReceivedTotals(db,access.organization.id,row.id),editRevision:invoiceEditRevision(row),editLockedReason:await invoiceEditLock(db,row),currencyTotals:(row.snapshot as any)?.currencyTotals,subtotal:row.currencyCode==='MIX'?null:String(row.subtotal),total:row.currencyCode==='MIX'?null:String(row.total) });
+    res.setHeader("Cache-Control", "no-store"); return res.json({ ...row, issuedBankAddresses:await issuedBankAddresses(db,access.organization.id,row), expectedCollectionDate:invoiceCollectionDate(row),receivedTotals:await invoiceReceivedTotals(db,access.organization.id,row.id),editRevision:invoiceEditRevision(row),editLockedReason:await invoiceEditLock(db,row),currencyTotals:(row.snapshot as any)?.currencyTotals,subtotal:row.currencyCode==='MIX'?null:String(row.subtotal),total:row.currencyCode==='MIX'?null:String(row.total) });
   });
   app.put('/invoices/issued/:id',async(req:any,res:any)=>{
     const access=await requireAccess(req,res);if(!access)return;

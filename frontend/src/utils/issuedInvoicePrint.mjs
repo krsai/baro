@@ -1,6 +1,6 @@
 import {invoiceNativePrintScript} from './invoiceNativePrint.mjs';
 import {invoiceBrandHtml,invoiceSignatureHtml} from './invoicePrintBrand.mjs';
-import {paymentAccountsHtml} from './invoicePaymentAccount.mjs';
+import {issuedPaymentFields,paymentAccountsHtml} from './invoicePaymentAccount.mjs';
 import {invoicePartyPairHtml} from './invoicePartyLayout.mjs';
 import {escapeInvoiceHtml as e} from './invoiceDraft.mjs';
 import {buildGeneralInvoicePrintHtml} from './generalInvoicePrint.mjs';
@@ -25,7 +25,7 @@ export function buildIssuedInvoicePrintHtml(invoice,languageCode='en') {
   if(s.documentKind==='GENERAL')return buildGeneralInvoicePrintHtml(invoice,languageCode);
   const ui=invoiceUi[languageCode]||invoiceUi.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const text=invoiceDocumentText[languageCode]||invoiceDocumentText.en;
-  const f=s.fields||{},money=value=>e(formatInvoiceMoney(value,s.currencyCode)),num=value=>e(invoiceNumber(value));
+  const f=issuedPaymentFields(invoice),money=value=>e(formatInvoiceMoney(value,s.currencyCode)),num=value=>e(invoiceNumber(value));
   const cell=(label,value)=>`<div class="invoice-cell"><span class="invoice-cell-label">${e(label)}</span><span class="invoice-cell-value">${e(value)}</span></div>`;
   const orders=new Map(s.orders.map(order=>[order.sourceOrderId,order.sourceOrderNumber]));
   const rows=invoiceStyleRows(s.lines.filter(line=>line.quantity>0));

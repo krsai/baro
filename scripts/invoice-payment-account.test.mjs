@@ -78,3 +78,29 @@ test('bank account migration retries preserve original snapshots and enforce own
   await assert.rejects(db.exec(`DELETE FROM "OrganizationBankAccount" WHERE id='own'`),/foreign key/);
  }finally{await db.close();}
 });
+
+test('issued address lookup matches company, account slot and identity without changing the snapshot',async()=>{
+ const {issuedBankAddresses}=require('../backend/dist/services/invoicePaymentAccount');
+ const {issuedPaymentFields}=await import('../frontend/src/utils/invoicePaymentAccount.mjs');
+ const live={...account,bankAddress:'12 Main St, Hanoi'};
+ const db={organizationBankAccount:{findMany:async({where})=>{
+  assert.deepEqual(where,{orgId:1,entityId:1,accountKind:'BANK',id:{in:['chosen']}});return [live];
+ }}};
+ for(const fields of [paymentAccountFields(account),paymentAccountsFields([account])]){
+  const invoice={status:'ISSUED',sellerOrgId:1,bankAccountId:account.id,snapshot:{templateVersion:'BARO_INVOICE_V1',fields,lines:[],orders:[],currencyCode:'USD',total:'0',subtotal:'0',vatAmount:'0'}};
+  const original=structuredClone(invoice.snapshot);
+  for(const patch of [{status:'CANCELLED'},{sellerOrgId:2},{bankAccountId:'other'}])
+   assert.deepEqual(await issuedBankAddresses(db,1,{...invoice,...patch}),[]);
+  invoice.issuedBankAddresses=await issuedBankAddresses(db,1,invoice);
+  assert.match(paymentAccountText(issuedPaymentFields(invoice)),/12 Main St, Hanoi/);
+  for(const documentKind of ['ORDER','GENERAL'])
+   assert.match(buildIssuedInvoicePrintHtml({...invoice,snapshot:{...invoice.snapshot,documentKind}}),/12 Main St, Hanoi/);
+  assert.deepEqual(invoice.snapshot,original);
+  live.accountNumber='different';
+  assert.deepEqual(await issuedBankAddresses(db,1,invoice),[]);
+  live.accountNumber=account.accountNumber;
+  fields.bankAccountSnapshot.bankAddress='Issued address';
+  assert.deepEqual(await issuedBankAddresses(db,1,invoice),[]);
+  assert.match(paymentAccountText(issuedPaymentFields(invoice)),/Issued address/);
+ }
+});

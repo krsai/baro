@@ -43,3 +43,26 @@ export async function resolveInvoicePaymentAccount(db:any,orgId:number,fields:an
  fields.bank=['Bank Name: '+account.bankName,...(account.bankAddress?['Bank Address: '+account.bankAddress]:[]),'Account Number: '+account.accountNumber,'Account Holder: '+account.accountHolder,'Currency: '+account.currency.code,'SWIFT Code: '+(account.swiftCode||'—')].join('\n');
 }
 export const invoiceBankLinks=(fields:any)=>fields.bankAccountId===undefined?{}:{bankAccountId:fields.bankAccountId,bankAccountId2:fields.bankAccounts?.[1]?.id??null,bankAccountId3:fields.bankAccounts?.[2]?.id??null};
+
+// Display-only enrichment for issued invoices. Never feed live account data into edit revisions.
+export async function issuedBankAddresses(db:any, orgId:number, invoice:any) {
+  if (invoice.status !== 'ISSUED' || invoice.sellerOrgId !== orgId) return [];
+  const fields = invoice.snapshot?.fields;
+  const links = [invoice.bankAccountId, invoice.bankAccountId2, invoice.bankAccountId3];
+  const selected = fields?.bankAccounts ?? [{id:fields?.bankAccountId, snapshot:fields?.bankAccountSnapshot}];
+  if (!Array.isArray(selected)) return [];
+  const missing = selected.filter((row,index) => row?.id && row.id === links[index] &&
+    row.snapshot && !String(row.snapshot.bankAddress ?? '').trim());
+  if (!missing.length) return [];
+  const accounts = await db.organizationBankAccount.findMany({
+    where:{orgId,entityId:orgId,accountKind:'BANK',id:{in:missing.map(row=>row.id)}},
+    select:{id:true,bankName:true,bankAddress:true,accountNumber:true,accountHolder:true,currency:{select:{code:true}}},
+  });
+  return missing.flatMap(({id,snapshot}) => {
+    const account = accounts.find((item:any)=>item.id===id);
+    const bankAddress = account?.bankAddress?.trim();
+    if (!bankAddress || account.bankName !== snapshot.bankName || account.accountNumber !== snapshot.accountNumber ||
+        account.accountHolder !== snapshot.accountHolder || account.currency.code !== snapshot.currencyCode) return [];
+    return [{id,bankAddress}];
+  });
+}

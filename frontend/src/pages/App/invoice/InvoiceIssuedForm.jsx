@@ -1,3 +1,4 @@
+import {issuedPaymentFields} from '../../../utils/invoicePaymentAccount.mjs';
 import ApprovalRemarkField from '../../../components/ApprovalRemarkField';
 import AccountingReviewNotes from '../../../components/AccountingReviewNotes';
 import React from 'react';
@@ -20,7 +21,7 @@ export default function InvoiceIssuedForm({invoice,languageCode,hideSettlementDa
 }
 function InvoiceIssuedDocument({invoice,languageCode,preview}){
   if(invoice.snapshot?.documentKind==='GENERAL')return <GeneralInvoiceDocument invoice={invoice} languageCode={languageCode} preview={preview}/>;
-  const snapshot=invoice.snapshot,fields=snapshot.fields||{},currency=snapshot.currencyCode;
+  const snapshot=invoice.snapshot,fields=issuedPaymentFields(invoice),currency=snapshot.currencyCode;
   const ui=invoiceUi[languageCode]||invoiceUi.en,text=invoiceDocumentText[languageCode]||invoiceDocumentText.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const rows=invoiceStyleRows(snapshot.lines.filter(line=>line.quantity>0));
   const orders=new Map(snapshot.orders.map(order=>[order.sourceOrderId,order.sourceOrderNumber]));

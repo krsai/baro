@@ -1,7 +1,7 @@
 import {invoicePartyOrder} from './invoicePartyLayout.mjs';
 import {buildIssuedInvoicePrintHtml} from './issuedInvoicePrint.mjs';
 import {invoiceStyleRows} from './invoiceStyleRows.mjs';
-import {paymentAccountRows,paymentAccountSelections} from './invoicePaymentAccount.mjs';
+import {issuedPaymentFields,paymentAccountRows,paymentAccountSelections} from './invoicePaymentAccount.mjs';
 
 const ink='24445E',muted='69798A',rule='C5D2DC';
 // Excel supports 15 significant digits. Keep larger stored decimals as text.
@@ -16,7 +16,7 @@ const linesIn=(value,width)=>String(value||'').split('\n').reduce((sum,line)=>su
 export async function buildIssuedInvoiceExcel(invoice){
  buildIssuedInvoicePrintHtml(invoice);
  const {default:ExcelJS}=await import('exceljs');
- const book=new ExcelJS.Workbook(),s=invoice.snapshot,f=s.fields||{},general=s.documentKind==='GENERAL';
+ const book=new ExcelJS.Workbook(),s=invoice.snapshot,f=issuedPaymentFields(invoice),general=s.documentKind==='GENERAL';
  book.creator='BARO';book.title=f.number||invoice.invoiceNumber||'Invoice';
  const sheet=book.addWorksheet('Invoice',{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.55,right:0.55,top:0.55,bottom:0.55,header:0,footer:0}}});
  sheet.columns=Array.from({length:12},()=>({width:9}));
