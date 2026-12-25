@@ -131,6 +131,7 @@ import {registerFeedbackAutomationRoutes,startFeedbackAutomation} from './servic
 import {registerTaskReportRoutes} from './services/taskReports';
 import {loadOrderInvoiceCounts} from './services/orderInvoiceList';
 import {loadOrderReceiptSettlement} from './services/orderReceiptSettlement';
+import {registerOrderProductionControl} from './services/orderProductionControl';
 import {loadOrderListCandidates} from './services/orderListCandidates';
 import {retryAssignmentProgress,startAssignmentProgressRetry} from './services/assignmentProgressRetry';
 import {startExpenseEvidencePublication} from './services/expenseEvidencePublication';
@@ -1821,9 +1822,10 @@ const collectStaleStoredAtTrainingMonthKeysForOrg = async ({
     work_record_months AS (
       SELECT
         LEFT(wl."workDate", 7) AS month_key,
-        MAX(wr."updatedAt") AS latest_work_record_updated_at
+        MAX(GREATEST(wr."updatedAt", CASE WHEN ap."atTrainingExcluded" OR ap."completionAdjustmentHistory" @> '[{"source":"ORDER_ADMIN"}]'::jsonb THEN ap."updatedAt" END)) AS latest_work_record_updated_at
       FROM "WorkLog" wl
       JOIN "WorkRecord" wr ON wr."workLogId" = wl.id
+      LEFT JOIN "AssignmentPlan" ap ON ap.id = wr."assignmentPlanId" AND ap."orgId" = wl."orgId"
       WHERE wl."orgId" = ${orgId}
         AND LEFT(wl."workDate", 7) <= ${maxMonthKey}
       GROUP BY LEFT(wl."workDate", 7)
@@ -1986,6 +1988,12 @@ const loadAtTrainingDataFromBuckets = async ({
       "attendanceCoverage"
     FROM "AtTrainingBucket"
     WHERE "orgId" = ${orgId} AND "monthKey" <= ${normalizedUpToMonthKey} AND ${completedAtBucketSql(scopes)}
+      AND NOT EXISTS (
+        SELECT 1 FROM "AtTrainingBucketProcess" bp
+        JOIN "AssignmentPlan" ap ON ap.id=bp."assignmentPlanId" AND ap."orgId"=bp."orgId"
+        WHERE bp."bucketId"="AtTrainingBucket".id AND bp."orgId"="AtTrainingBucket"."orgId"
+          AND ap."atTrainingExcluded"
+      )
     ORDER BY "workDate" ASC, "id" ASC
   `);
   if (bucketRows.length === 0) {
@@ -2953,9 +2961,10 @@ const buildAtSyncStatusForOrg = async (
       SELECT
         LEFT(wl."workDate", 7) AS month_key,
         COUNT(wr.id)::int AS work_record_count,
-        MAX(wr."updatedAt") AS latest_work_record_updated_at
+        MAX(GREATEST(wr."updatedAt", CASE WHEN ap."atTrainingExcluded" OR ap."completionAdjustmentHistory" @> '[{"source":"ORDER_ADMIN"}]'::jsonb THEN ap."updatedAt" END)) AS latest_work_record_updated_at
       FROM "WorkLog" wl
       JOIN "WorkRecord" wr ON wr."workLogId" = wl.id
+      LEFT JOIN "AssignmentPlan" ap ON ap.id = wr."assignmentPlanId" AND ap."orgId" = wl."orgId"
       WHERE wl."orgId" = ${orgId}
         AND LEFT(wl."workDate", 7) <= ${trainingMonthKey}
         AND wl."recordKind"='EMPLOYEE' AND ${completedAtSourceSql(sourceScopes,'wl')}
@@ -10247,7 +10256,7 @@ const toAssignmentPlanResponse = (plan: any) => {
     closeMode,
     closeBasis,
     completionReason: resolveOptionalString(plan?.completionReason, null),
-    completionAdjustmentHistory: ensureArray(plan?.completionAdjustmentHistory),
+    completionAdjustmentHistory: ensureArray(plan?.completionAdjustmentHistory).filter((entry:any)=>entry?.source!=="ORDER_ADMIN"),
     atTrainingExcluded: plan?.atTrainingExcluded === true,
     atTrainingExclusionReason: resolveOptionalString(plan?.atTrainingExclusionReason, null),
     isPayrollLocked: Boolean(plan?.isPayrollLocked),
@@ -14278,6 +14287,7 @@ registerEmployeeFeedbackRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequ
 registerFeedbackAutomationRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
 registerTaskReportRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature,industryFeatures:companyIndustryMenuFeatures});
 registerProductionExcessRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature,loadQuantities:loadStyleGenderQuantityMapForWorkOrderIds,targetForProcess:resolveStyleProcessRowApplicableQuantity});
+registerOrderProductionControl(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,progress:buildAssignmentPlanProgressRows});
 registerManagementTargetRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId});
 registerOrderShipmentRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature});
 registerCompanyWorkspaceRoutes(app,prisma,{getEmail:getRequesterEmail,requireOrgRole});
@@ -15205,7 +15215,7 @@ const persistAssignmentPlanProgressSnapshot = async ({
     .map((plan) => {
       const row = rowByExternalId.get(plan.externalId);
       if (!row) return null;
-      const resolvedProducedQuantity = Math.max(
+      const resolvedProducedQuantity = plan.isCompleted && plan.closeBasis === "MANUAL" && plan.closedQty != null ? plan.closedQty : Math.max(
         0,
         Math.round(Number(row?.producedQuantity ?? 0) || 0)
       );
@@ -15400,7 +15410,7 @@ const buildAssignmentPlanCloseResponse = (plan: any) => {
     isCompleted,
     finalQuantity,
     completionReason: resolveOptionalString(plan?.completionReason, null),
-    completionAdjustmentHistory: ensureArray(plan?.completionAdjustmentHistory),
+    completionAdjustmentHistory: ensureArray(plan?.completionAdjustmentHistory).filter((entry:any)=>entry?.source!=="ORDER_ADMIN"),
     atTrainingExcluded: plan?.atTrainingExcluded === true,
     atTrainingExclusionReason: resolveOptionalString(plan?.atTrainingExclusionReason, null),
     qcPassedTotal,
@@ -15918,7 +15928,7 @@ app.patch([
   "/assignment-plans/:externalId/manual-production-complete",
   "/assignment-plans/:externalId/record-omission-complete",
 ], async (req, res) => {
-  const accessContext = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES });
+  const accessContext = await requireOrgRole(req, res, { allowedRoles: ["ADMIN"], allowSystemAdmin: false });
   if (!accessContext) return;
   const { organization } = accessContext;
   const externalId = resolveOptionalString(req.params.externalId, null);
@@ -16099,7 +16109,7 @@ app.patch([
 // the "생산 완료" list and becomes editable again (AGENTS.md §31: "완료 후 추가 생산이
 // 필요하면 먼저 assignment를 미완료로 되돌린 뒤 작업기록을 추가한다").
 app.patch("/assignment-plans/:externalId/reopen", async (req, res) => {
-  const accessContext = await requireOrgRole(req, res, { allowedRoles: ORG_MANAGEMENT_ROLES });
+  const accessContext = await requireOrgRole(req, res, { allowedRoles: ["ADMIN"], allowSystemAdmin: false });
   if (!accessContext) return;
   const { organization } = accessContext;
   const externalId = resolveOptionalString(req.params.externalId, null);
@@ -16112,6 +16122,7 @@ app.patch("/assignment-plans/:externalId/reopen", async (req, res) => {
     include: ASSIGNMENT_PLAN_DISPLAY_JOIN_INCLUDE,
   });
   if (!plan) return res.status(404).json({ ok: false, error: "assignment plan not found" });
+  if (plan.atTrainingExclusionReason === "ORDER_ADMIN") return res.status(409).json({ error: "REOPEN_FROM_ORDER" });
   if (!plan.isCompleted) {
     return res.status(409).json({ ok: false, error: "assignment plan is not completed" });
   }

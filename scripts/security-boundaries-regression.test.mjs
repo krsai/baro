@@ -35,7 +35,7 @@ test('high-impact mutations require an explicit non-worker management role', asy
     'app.patch("/assignment-plans/:externalId/final-quantity"',
     'app.post("/assignment-plans/:externalId/close"',
     'app.patch("/assignment-plans/:externalId/production-complete"',
-    'app.patch("/assignment-plans/:externalId/reopen"',
+
     'app.post("/qc-pass-events"',
     'app.patch("/qc-pass-events/:id/cancel"',
     'app.post("/work-logs/import"',
@@ -63,7 +63,9 @@ test('high-impact mutations require an explicit non-worker management role', asy
     source.indexOf('"/assignment-plans/:externalId/manual-production-complete"'),
     source.indexOf('app.patch("/assignment-plans/:externalId/reopen"')
   );
-  assert.match(manualCompletion, /requireOrgRole\(req, res, \{ allowedRoles: ORG_MANAGEMENT_ROLES \}\)/);
+  for (const handler of [manualCompletion,routeBody(source,'app.patch("/assignment-plans/:externalId/reopen"')]) {
+    assert.ok(handler.includes('allowedRoles: ["ADMIN"], allowSystemAdmin: false'));
+  }
 });
 
 test('payroll and quantity settlement controllers exclude workers from reads and writes', async () => {

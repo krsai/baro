@@ -7046,7 +7046,7 @@ const AssignBoard = () => {
             {languageCode === 'ko' ? '수량 확인' : languageCode === 'vi' ? 'Kiểm tra số lượng' : 'Quantity review'}
           </MenuItem>
           <Divider />
-          {contextMenuTargetAssignment?.isCompleted ? (
+          {activeProfile?.orgRole === 'ADMIN' && (contextMenuTargetAssignment?.isCompleted ? (
             <MenuItem
               onClick={handleContextReopenCompletion}
               disabled={controlsDisabled || contextReopenCompletionDisabled}
@@ -7068,7 +7068,7 @@ const AssignBoard = () => {
                   ? 'Điều chỉnh hoàn tất'
                   : 'Adjust completion'}
             </MenuItem>
-          )}
+          ))}
         </Menu>
 
         <Dialog
@@ -7560,7 +7560,7 @@ const AssignBoard = () => {
                   </Alert>
                 )}
 
-                {Array.isArray(detailAssignment?.completionAdjustmentHistory) &&
+                {activeProfile?.orgRole === 'ADMIN' && Array.isArray(detailAssignment?.completionAdjustmentHistory) &&
                 detailAssignment.completionAdjustmentHistory.length > 0 ? (
                   <Paper variant="outlined" sx={{ p: 2 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1.25 }}>

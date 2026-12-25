@@ -3,6 +3,7 @@ import {localWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
+import OrderProductionDialog from '../../../components/OrderProductionDialog';
 import OrderInvoicesDialog from '../../../components/OrderInvoicesDialog';
 import OrderInvoiceAction from '../../../components/OrderInvoiceAction';
 import {initialChoice} from '../../../utils/initialChoice.mjs';
@@ -1328,6 +1329,9 @@ const OrderList = () => {
     activeProfile?.entryType === 'SYSTEM' && activeProfile?.systemRole === 'SYSTEM_ADMIN';
   const [queryFailed, setQueryFailed] = useState(false);
   const [orders, setOrders] = useState([]);
+  const [productionControl,setProductionControl]=useState(null);
+  const productionScope=JSON.stringify([activeOrgId,activeProfile?.employeeId,activeProfile?.id,activeProfile?.orgRole]);
+  useEffect(()=>setProductionControl(null),[productionScope]);
   const [invoiceOrderId,setInvoiceOrderId]=useState(null);
   useEffect(()=>setInvoiceOrderId(null),[activeOrgId]);
   const [styles, setStyles] = useState([]);
@@ -3085,6 +3089,15 @@ const OrderList = () => {
   if (!isDetailMode) {
     return (
       <>
+      {canManageInvoiceTargets && productionControl?.scope===productionScope && <OrderProductionDialog
+        key={productionScope+':'+productionControl.order.dbId} order={productionControl.order} orgId={activeOrgId}
+        languageCode={languageCode} onClose={()=>setProductionControl(null)}
+        onSaved={()=>{
+          setProductionControl(null);
+          emitOrderDataChanged(productionControl.order.id);
+          loadOrdersFromDb({forceRefresh:true});
+          showNotification(({ko:'생산 상태를 변경했습니다.',en:'Production status updated.',vi:'Đã cập nhật trạng thái sản xuất.'})[languageCode],'success');
+        }}/>}
       {invoiceOrderId&&canAccessPath('/invoices',authState)&&<OrderInvoicesDialog key={activeOrgId+':'+invoiceOrderId} orgId={activeOrgId} orderId={invoiceOrderId} languageCode={languageCode} canCreate={orders.some(order=>order.id===invoiceOrderId&&Number(order.sellerOrgId)===Number(activeOrgId)&&!order.invoiceManagementExcluded)} onCreate={path=>{setInvoiceOrderId(null);navigateToPath(path);}} onClose={()=>setInvoiceOrderId(null)}/>}
       <AppPageContainer
         title={orderPageText.listTitle}
@@ -3217,6 +3230,7 @@ const OrderList = () => {
                     const deleteDisabledReason = order.hasProductionRecords
                       ? orderPageText.deleteProductionBlocked
                       : order.hasAssignments ? orderPageText.deleteAssignmentBlocked : orderPageText.modificationLocked;
+                    const canControlProduction=canManageInvoiceTargets && Number(order.sellerOrgId)===Number(activeOrgId) && !!order.dbId;
                     const progressStageLabel = getOrderWorkflowLabel(order.workflowStatus, languageCode);
                     return (
                       <RecordRow openPresentation="page"
@@ -3278,6 +3292,10 @@ const OrderList = () => {
                             {order.dueDate || '-'}
                           </TableCell>,
                           productionProgress: <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                            <Box component={canControlProduction?'button':'span'} type={canControlProduction?'button':undefined}
+                              sx={canControlProduction?{cursor:'pointer',background:'none',border:0,p:0,font:'inherit',color:'primary.main',textAlign:'right','&:hover':{textDecoration:'underline'}}:{}}
+                              onDoubleClick={canControlProduction?e=>e.stopPropagation():undefined}
+                              onClick={canControlProduction?e=>{e.stopPropagation();setProductionControl({scope:productionScope,order});}:undefined}>
                             {order.productionProgressPercent == null
                               ? '—'
                               : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
@@ -3286,6 +3304,7 @@ const OrderList = () => {
                                 ? '—'
                                 : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
                             </Typography>
+                            </Box>
                           </TableCell>,
                         })}
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>

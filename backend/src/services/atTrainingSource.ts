@@ -347,6 +347,7 @@ const loadAtTrainingSourceWorkLogs = async ({
             },
             assignmentPlan: {
               select: {
+                atTrainingExcluded: true,
                 // orderNo/customer dropped in Phase E - workOrder.orderNumber
                 // is the only source now (customer itself was already unused
                 // here).
@@ -395,6 +396,7 @@ const loadAtTrainingSourceWorkLogs = async ({
             },
             assignmentPlan: {
               select: {
+                atTrainingExcluded: true,
                 // orderNo/customer dropped in Phase E - workOrder.orderNumber
                 // is the only source now (customer itself was already unused
                 // here).
@@ -1298,6 +1300,11 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
     members.push(key);
     memberKeysByRoot.set(root, members);
   });
+  // A worker's shared attendance time cannot be reassigned to their other
+  // processes when part of the output was manually closed with missing records.
+  const excludedPlanIds = new Set(workLogs.flatMap(log => log.workRecords
+    .filter((row:any) => row.assignmentPlan?.atTrainingExcluded)
+    .map((row:any) => row.assignmentPlanId)));
   const safeDrafts = Array.from(memberKeysByRoot.values()).map((memberKeys) => {
     const memberDrafts = memberKeys.map((key) => draftByBucketKey.get(key)!).filter(Boolean);
     if (memberDrafts.length === 1) return memberDrafts[0]!;
@@ -1339,7 +1346,7 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
       diagnosticActualWorkerDayCount: claimedDateKeys.filter((dateKey) => resolveWorkerSecondsForDate(dateKey, first.workerId).source === "ACTUAL").length,
       diagnosticFallbackWorkerDayCount: claimedDateKeys.filter((dateKey) => resolveWorkerSecondsForDate(dateKey, first.workerId).source === "FALLBACK").length,
     };
-  });
+  }).filter(draft => !draft.processRows.some(row => row.assignmentPlanId != null && excludedPlanIds.has(row.assignmentPlanId)));
   diagnostics.ambiguousOverlappingWorkerDayCount = overlapState.ambiguousWorkerDateKeys.size;
   diagnostics.ambiguousOverlapExcludedWorkerBucketCount = crossStageBucketKeys.size;
   diagnostics.ambiguousOverlapExcludedRecordCount = drafts

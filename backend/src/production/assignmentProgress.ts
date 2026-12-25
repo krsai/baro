@@ -908,7 +908,7 @@ export const buildAssignmentPlanProgressRows = async (
       closeMode,
       closeBasis,
       completionReason: resolveOptionalString(plan?.completionReason, null),
-      completionAdjustmentHistory: ensureArray(plan?.completionAdjustmentHistory),
+      completionAdjustmentHistory: ensureArray(plan?.completionAdjustmentHistory).filter((entry:any)=>entry?.source!=="ORDER_ADMIN"),
       firstWorkDate,
       lastWorkDate,
       elapsedDays,

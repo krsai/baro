@@ -64,7 +64,7 @@ async function configurePage(page, language, orgType, orgRole) {
     const url = new URL(request.url());
     const headers = {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
       'Access-Control-Allow-Headers': request.headers()['access-control-request-headers'] || '*',
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
@@ -86,10 +86,20 @@ async function configurePage(page, language, orgType, orgRole) {
       } });
     }
     if (url.pathname === '/text-acronyms') return route.fulfill({headers,json:{revision:1,entries:[]}});
+    if(url.pathname==='/orders/17/production-control'){
+      assert.equal(orgRole,'ADMIN');
+      if(request.method()==='POST'){
+        saved.control=request.postDataJSON();
+        return route.fulfill({headers,json:{ok:true}});
+      }
+      return route.fulfill({headers,json:{today:'2026-12-25',version:'v1',unassigned:[],plans:[
+        {id:1,version:'p1',style:'Jacket',factory:'Hanoi',planned:10,ordered:10,recorded:0,percent:0,action:'COMPLETE',history:[]}
+      ]}});
+    }
     if (url.pathname === '/orders') {
       const workflowStatus = (saved.INVOICE.excluded || saved.receiptClosed) ? 'COMPLETED' : 'RECEIVED';
       orderReads.push(workflowStatus);orderQueries.push(Object.fromEntries(url.searchParams));
-      return route.fulfill({ headers, json: [{ id: 'order-001', dbId: 17, orderNumber: 'ORDER-001', createdAt:new Date().toISOString(), sellerOrgId:1,shippingManagementExcluded:false,issuedInvoiceCount:1,items: [], workflowStatus },{id:'empty-order',dbId:18,orderNumber:'EMPTY-ORDER',sellerOrgId:1,shippingManagementExcluded:true,issuedInvoiceCount:0,items:[],workflowStatus:'RECEIVED'}].filter(row=>!url.searchParams.has('orderId')||row.id===url.searchParams.get('orderId')).filter(row=>url.searchParams.get('excludeClosed')!=='true'||row.workflowStatus!=='COMPLETED') });
+      return route.fulfill({ headers, json: [{ id: 'order-001', dbId: 17, orderNumber: 'ORDER-001', productionProgressPercent:42, createdAt:new Date().toISOString(), sellerOrgId:1,shippingManagementExcluded:false,issuedInvoiceCount:1,items: [], workflowStatus },{id:'empty-order',dbId:18,orderNumber:'EMPTY-ORDER',sellerOrgId:1,shippingManagementExcluded:true,issuedInvoiceCount:0,items:[],workflowStatus:'RECEIVED'}].filter(row=>!url.searchParams.has('orderId')||row.id===url.searchParams.get('orderId')).filter(row=>url.searchParams.get('excludeClosed')!=='true'||row.workflowStatus!=='COMPLETED') });
     }
     if (url.pathname === '/invoices/issued/scope-invoice') return route.fulfill({headers,json:{id:'scope-invoice',invoiceNumber:'INV-SCOPED'}});
     if (url.pathname === '/orders/17/shipments') return route.fulfill({headers,json:{order:{id:17,orderNumber:'ORDER-001'},cells:[],shipments:[],totals:{ordered:20,shipped:8,remaining:12,excess:0}}});
@@ -149,6 +159,20 @@ try {
       await current.waitFor({state:'hidden',timeout:5000});
       await page.getByRole('button',{name:'M+',exact:true}).click();
       await current.waitFor({timeout:5000});
+    }
+    if(language==='ko'){
+      await page.getByRole('row',{name:/ORDER-001/}).getByRole('button',{name:/42/}).click();
+      const control=page.getByRole('dialog',{name:/생산 관리/});
+      await control.getByRole('checkbox',{name:/Jacket/}).check();
+      await control.getByLabel(/실제 완성 Jacket/).fill('9');
+      await control.locator('input[type=date]').fill('2026-12-24');
+      await control.getByLabel(/처리 사유/).fill('작업 기록 누락');
+      await control.getByRole('button',{name:'생산 완료',exact:true}).last().click();
+      assert.ok(!saved.control);
+      await control.getByRole('button',{name:'확인',exact:true}).click();
+      await control.waitFor({state:'hidden',timeout:5000});
+      assert.deepEqual(saved.control.items,[{id:1,version:'p1',quantity:9}]);
+      assert.equal(saved.control.completedDate,'2026-12-24');
     }
     const table=page.getByRole('table').first();
     assert.ok(await table.locator('thead').evaluate(head=>head.getBoundingClientRect().height<head.closest('.MuiTableContainer-root').clientHeight),'the sticky header must leave room for actionable rows on mobile');
@@ -267,6 +291,8 @@ try {
     const { reads, writes } = await configurePage(page, 'en', orgType, orgRole);
     await page.goto(origin + '/' + filename);
     await page.getByRole('heading', { level: 1 }).waitFor();
+    await page.getByRole('row',{name:/ORDER-001/}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/42/}).count(),0);
     assert.equal(await page.getByRole('button', { name: managementTargetText.en.SHIPPING, exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: managementTargetText.en.INVOICE, exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: managementTargetText.en.targets, exact: true }).count(), 0);
