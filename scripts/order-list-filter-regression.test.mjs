@@ -98,8 +98,9 @@ test('order row style search matches style code/name only, not the shared custom
 });
 
 test('order list filters use the same derived workflow status as row labels', () => {
-  assert.match(page, /order.workflowStatus === progressFilter/);
-  assert.match(page, /orderWorkflowOptions\(languageCode\)/);
+  assert.match(page, /order.workflowStatus !== 'COMPLETED'/);
+  assert.doesNotMatch(page, /orderWorkflowOptions/);
+  assert.match(page, /order.invoiceManagementExcluded && order.workflowStatus === 'COMPLETED'/);
   assert.match(page, /getOrderWorkflowLabel\(order.workflowStatus, languageCode\)/);
 });
 

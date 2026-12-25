@@ -25,7 +25,7 @@ import {OrderColorDragHandle, OrderColorDropRow, OrderItemsTableContainer} from 
 import {reorderOrderColorItems} from '../../../utils/orderColorOrder.mjs';
 import SearchPanel from '../../../components/SearchPanel';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
-import { getOrderWorkflowLabel, orderWorkflowOptions, ORDER_WORKFLOW_TONES } from '../../../constants/orderWorkflow.mjs';
+import { getOrderWorkflowLabel, ORDER_WORKFLOW_TONES } from '../../../constants/orderWorkflow.mjs';
 import StatusLabel from '../../../components/StatusLabel';
 import { orderWorkflowInformation } from '../../../constants/orderWorkflowInformation.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1629,9 +1629,7 @@ const OrderList = () => {
   const filteredOrders = useMemo(() => {
     const lowerTerm = deferredSearchTerm.toLowerCase();
     return orders.filter((order) => {
-      const matchesProgress = progressFilter === ORDER_FILTER_ALL || (progressFilter === ORDER_FILTER_EXCLUDE_CLOSED
-        ? order.workflowStatus !== 'COMPLETED'
-        : order.workflowStatus === progressFilter);
+      const matchesProgress = progressFilter === ORDER_FILTER_ALL || order.workflowStatus !== 'COMPLETED';
       if (!matchesProgress) return false;
 
       if (!deferredSearchTerm) return true;
@@ -1772,10 +1770,12 @@ const OrderList = () => {
   }, []);
   const currentSizeColumnWidth = getOrderDetailSizeColumnWidth(currentSizeColumns);
   const currentLastSizeColumn = currentSizeColumns[currentSizeColumns.length - 1] || '';
-  const orderProgressFilterOptions = useMemo(() => [
-    ...ORDER_FILTER_INITIAL_ORDER.map(value => ({ value, label: value === ORDER_FILTER_ALL ? ORDER_STATUS_TEXT.filterAllLabel : languageCode === 'ko' ? '마감 제외' : languageCode === 'vi' ? 'Trừ Đã Đóng' : 'Exclude Closed' })),
-    ...orderWorkflowOptions(languageCode),
-  ], [languageCode]);
+  const orderProgressFilterOptions = ORDER_FILTER_INITIAL_ORDER.map(value => ({
+    value,
+    label: value === ORDER_FILTER_ALL
+      ? ORDER_STATUS_TEXT.filterAllLabel
+      : ({ ko: '미마감', vi: 'Chưa chốt', en: 'Open' }[languageCode] || 'Open'),
+  }));
   const genderOptionByCode = useMemo(
     () => new Map(genderSelectOptions.map((item) => [item.code, item])),
     [genderSelectOptions]
@@ -3208,6 +3208,11 @@ const OrderList = () => {
                         {listColumns.cells({
                           progress: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
                             <StatusLabel label={progressStageLabel} tone={ORDER_WORKFLOW_TONES[order.workflowStatus]} />
+                            {order.invoiceManagementExcluded && order.workflowStatus === 'COMPLETED' && (
+                              <Typography variant="caption" display="block" color="text.secondary" sx={{ whiteSpace: 'normal' }}>
+                                {{ ko: '청구 제외', vi: 'Không lập hóa đơn', en: 'Billing excluded' }[languageCode] || 'Billing excluded'}
+                              </Typography>
+                            )}
                           </TableCell>,
                           orderNumber: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}><RecordText >{order.orderNumber}</RecordText></TableCell>,
                           buyer: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>

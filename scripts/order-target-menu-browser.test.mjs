@@ -135,7 +135,10 @@ try {
     assert.equal(await settingsButton().count(),1);
     await orderStatus('RECEIVED').waitFor();
     assert.equal(orderQueries[0].excludeClosed,'true');assert.deepEqual(editorReads,[],'list does not preload editor catalogs');
-    async function filter(value){await page.getByRole('combobox').click();await page.locator('[role=option][data-value="'+value+'"]').click();}
+    async function filter(value){await page.getByRole('combobox').click();
+      await page.getByRole('listbox').waitFor();
+      assert.deepEqual(await page.getByRole('option').evaluateAll(rows=>rows.map(row=>row.dataset.value)),['EXCLUDE_CLOSED','ALL']);
+      await page.locator('[role=option][data-value="'+value+'"]').click();}
     const shippingText=orderShipmentText[language];
     if(!informationOnly){
     await filter('ALL');
