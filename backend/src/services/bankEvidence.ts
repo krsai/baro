@@ -181,8 +181,8 @@ export async function resolveEvidence(tx:any,orgId:number,account:any,body:any,v
    const rate=cost.vatRate==null?null:new Prisma.Decimal(cost.vatRate);
    const precision=code==='USD'?2:0;
    const subtotal=rate&&row.subtotal==null?new Prisma.Decimal(value).div(new Prisma.Decimal(1).add(rate.div(100))).toDecimalPlaces(precision,Prisma.Decimal.ROUND_HALF_UP):null;
-   const taxRow=subtotal?{...row,subtotal:subtotal.toString(),vatRate:rate!.toString()}:row;
-   allocations.push({...await ledgerTaxSnapshot(tx,orgId,cost.transactionCodeId,taxRow,code),expenseItemId:row.itemId,requestVersion:state.version,amount:value,...(schedule?{paymentScheduleId:schedule.id}:{})});
+   const taxRow=subtotal?{...row,subtotal:subtotal.toString(),vatRate:rate!.toString(),vatAmount:row.vatAmount??new Prisma.Decimal(value).sub(subtotal).toString()}:row;
+   allocations.push({...await ledgerTaxSnapshot(tx,orgId,cost.transactionCodeId,taxRow,code,true),expenseItemId:row.itemId,requestVersion:state.version,amount:value,...(schedule?{paymentScheduleId:schedule.id}:{})});
   }
   if(schedule){
    const paid=await tx.bankLedgerEvidenceAllocation.findMany({where:{orgId,paymentScheduleId:schedule.id,entry:{voidedAt:null}}});

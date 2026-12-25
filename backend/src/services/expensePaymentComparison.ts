@@ -18,7 +18,7 @@ export async function expensePaymentComparison(db:any,orgId:number,body:any,curr
   const cost=await db.partnerTransactionCost.findFirst({where:{id:row.itemId,orgId}});
   if(!cost||cost.currency!==currency)throw createHttpError(400,'LEDGER_INVALID_EVIDENCE');
   if(rows.length===1&&Number(cost.vatRate)>0){const selected=await db.transactionCode.findFirst({where:{id:body.accountingCodeId,ownerOrgId:orgId},select:{taxTreatment:{select:{suffix:true}}}});if(selected?.taxTreatment?.suffix!=='V')throw createHttpError(400,'LEDGER_EXPENSE_VAT_MISMATCH');}
-  if(cost.vatRate!=null&&row.vatRate!=null&&!decimal(cost.vatRate).eq(row.vatRate))throw createHttpError(400,'LEDGER_EXPENSE_VAT_MISMATCH');
+  if(Number(cost.vatRate)>0&&row.vatRate!=null&&decimal(row.vatRate).eq(0))throw createHttpError(400,'LEDGER_EXPENSE_VAT_MISMATCH');
   const schedule=body.paymentScheduleId?await db.expensePaymentSchedule.findFirst({where:{id:body.paymentScheduleId,orgId,expenseItemId:cost.id,active:true,currency}}):null;
   if(body.paymentScheduleId&&!schedule)throw createHttpError(400,'INVALID_EXPENSE_PAYMENT_SCHEDULE');
   const paid=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,...(schedule?{paymentScheduleId:schedule.id}:{expenseItemId:cost.id}),entry:{voidedAt:null},...(excludeEntryId?{entryId:{not:excludeEntryId}}:{})}});

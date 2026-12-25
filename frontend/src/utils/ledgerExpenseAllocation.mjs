@@ -1,4 +1,4 @@
-import {splitLedgerGross} from './ledgerVat.mjs';
+import {splitExpenseGross} from './ledgerVat.mjs';
 // Legacy settlement fees are already included in their parent cash amount.
 // New bank fees use ordinary BANK rows and are counted independently.
 export function syncSingleExpenseAllocations(rows,accounts=[]){
@@ -10,7 +10,7 @@ export function syncSingleExpenseAllocations(rows,accounts=[]){
   const value=allocated===null||allocated<0n?'':String(allocated/100n)+'.'+String(allocated%100n).padStart(2,'0');
   const item=row.expenseItems[0],currency=accounts.find(account=>account.id===row.accountId)?.currencyCode;
   const changedTax=item.subtotal!=null&&currency&&parse(item.amount)!==allocated;
-  const tax=changedTax?splitLedgerGross(value,item.vatRate,currency):null;
+  const tax=changedTax?splitExpenseGross(value,item.vatRate,currency):null;
   return {...row,expenseItems:[{...item,...(changedTax?(tax||{subtotal:undefined,vatRate:undefined,vatAmount:undefined}):{}),amount:value}]};
  });
 }

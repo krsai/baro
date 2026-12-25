@@ -1,11 +1,13 @@
 export const ledgerVatEnabled=code=>(code?.taxTreatment?.suffix||String(code?.code||'').slice(-1))==='V';
-export function splitLedgerGross(amount,rate,currency){
+export function splitLedgerGross(amount,rate,currency,expense=false){
  const total=ledgerVatAmounts(amount,'0',currency),percent=/^(\d{1,3})(?:\.(\d{0,2}))?$/.exec(String(rate??''));if(!total||!percent)return null;
  const precision=currency==='USD'?2:0,scale=precision?100n:1n;
  const units=BigInt(total.amount.replace('.','')),hundredths=BigInt(percent[1])*100n+BigInt((percent[2]||'').padEnd(2,'0'));
  if(hundredths>10000n)return null;
  const base=(units*10000n+(10000n+hundredths)/2n)/(10000n+hundredths),text=precision?`${base/scale}.${String(base%scale).padStart(2,'0')}`:String(base);
- const result=ledgerVatAmounts(text,rate,currency);return result?.amount===total.amount?result:null;
+ const result=ledgerVatAmounts(text,rate,currency);if(!result||result.amount===total.amount)return result;
+ if(!expense)return null;
+ return {...result,amount:total.amount,vatAmount:formatUnits(units-base,currency)};
 }
 export function ledgerVatAmounts(subtotal,rate,currency){
  const precision=currency==='USD'?2:0;
@@ -53,8 +55,26 @@ export function syncLedgerBankFees(rows,accounts){
  });
 }
 export const ledgerTaxPayload=row=>row.subtotal==null&&row.vatRate==null?{}:{subtotal:String(row.subtotal??'').replace(/\.$/,''),vatRate:String(row.vatRate??'').replace(/\.$/,''),vatAmount:row.vatAmount};
-export function validLedgerTax(row,code,currency){
+const minor=value=>BigInt(value.replace('.',''));
+const formatUnits=(value,currency)=>currency==='USD'?String(value/100n)+'.'+String(value%100n).padStart(2,'0'):String(value);
+export const splitExpenseGross=(amount,rate,currency)=>splitLedgerGross(amount,rate,currency,true);
+export function editExpenseTax(item,patch,code,currency,defaultRate){
+ if('subtotal' in patch)return updateLedgerVat(item,patch,code,currency,defaultRate);
+ if('vatRate' in patch){
+  const tax=splitExpenseGross(item.amount,patch.vatRate,currency);
+  return {...item,...(tax||{subtotal:'',vatAmount:''}),...patch};
+ }
+ const total=ledgerVatAmounts(item.amount,'0',currency),vat=ledgerVatAmounts(patch.vatAmount,'0',currency);
+ const subtotal=total&&vat&&minor(total.amount)>=minor(vat.amount)?formatUnits(minor(total.amount)-minor(vat.amount),currency):'';
+ return {...item,subtotal,vatRate:item.vatRate??defaultRate,...patch};
+}
+export function validLedgerTax(row,code,currency,expense=false){
  if(row.subtotal==null&&row.vatRate==null&&row.vatAmount==null)return true;
  const expected=ledgerVatAmounts(row.subtotal,row.vatRate,currency),cash=ledgerVatAmounts(row.amount,'0',currency);
- return Boolean(expected&&cash&&BigInt(expected.subtotal.replace('.',''))>0n&&expected.amount===cash.amount&&(ledgerVatEnabled(code)||Number(row.vatRate)===0));
+ if(!expected||!cash||minor(expected.subtotal)<=0n||(!ledgerVatEnabled(code)&&Number(row.vatRate)!==0))return false;
+ const vat=ledgerVatAmounts(row.vatAmount??expected.vatAmount,'0',currency);
+ if(!vat||minor(expected.subtotal)+minor(vat.amount)!==minor(cash.amount))return false;
+ const delta=minor(vat.amount)-minor(expected.vatAmount);
+ const limit=expense&&Number(row.vatRate)>0&&['VND','KRW','USD'].includes(currency)?10n:0n;
+ return delta>=-limit&&delta<=limit;
 }

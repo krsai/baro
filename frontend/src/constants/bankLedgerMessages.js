@@ -72,9 +72,9 @@ for (const language of ['ko','en','vi']) Object.assign(bankLedgerMessages[langua
 Object.assign(bankLedgerMessages.ko.errors,{MATERIAL_ITEM_REQUIRED:'등록된 자재 품목을 선택해 주세요.',INVALID_MATERIAL_ITEM:'이 회사와 코드의 등록 자재를 선택해 주세요.'});
 Object.assign(bankLedgerMessages.en.errors,{MATERIAL_ITEM_REQUIRED:'Select a registered material item.',INVALID_MATERIAL_ITEM:'Select a material registered for this company and code.'});
 Object.assign(bankLedgerMessages.vi.errors,{MATERIAL_ITEM_REQUIRED:'Chọn mặt hàng vật tư đã đăng ký.',INVALID_MATERIAL_ITEM:'Chọn vật tư đã đăng ký cho công ty và mã này.'});
-Object.assign(bankLedgerMessages.ko.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'비용 신청 증빙과 부가세율을 맞춰 주세요.',LEDGER_EXPENSE_DIFFERENCE_REASON_REQUIRED:'비용 신청과 지급 금액이 다른 이유를 리마크에 입력해 주세요.'});
-Object.assign(bankLedgerMessages.en.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'Match the VAT rate to the expense evidence.',LEDGER_EXPENSE_DIFFERENCE_REASON_REQUIRED:'Explain the expense / payment amount difference in Remark.'});
-Object.assign(bankLedgerMessages.vi.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'Thuế suất phải khớp chứng từ đề nghị chi.',LEDGER_EXPENSE_DIFFERENCE_REASON_REQUIRED:'Nhập lý do chênh lệch đề nghị chi và thanh toán vào ghi chú.'});
+Object.assign(bankLedgerMessages.ko.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'과세 비용은 과세 코드와 0%보다 큰 VAT 세율을 사용해 주세요.',expenseVatLimit:'비용 지급 시 계산 세액과의 허용 차이는 ±10동, ±10원, ±0.10달러입니다.',LEDGER_EXPENSE_DIFFERENCE_REASON_REQUIRED:'비용 신청과 지급 금액이 다른 이유를 리마크에 입력해 주세요.'});
+Object.assign(bankLedgerMessages.en.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'Use a taxable code and a positive VAT rate for taxed expenses.',expenseVatLimit:'Expense VAT may differ from calculated tax by up to VND 10, KRW 10 or USD 0.10.',LEDGER_EXPENSE_DIFFERENCE_REASON_REQUIRED:'Explain the expense / payment amount difference in Remark.'});
+Object.assign(bankLedgerMessages.vi.errors,{LEDGER_EXPENSE_VAT_MISMATCH:'Dùng mã chịu thuế và thuế suất lớn hơn 0% cho chi phí có thuế.',expenseVatLimit:'Chênh lệch VAT khi thanh toán chi phí tối đa là 10 VND, 10 KRW hoặc 0,10 USD.',LEDGER_EXPENSE_DIFFERENCE_REASON_REQUIRED:'Nhập lý do chênh lệch đề nghị chi và thanh toán vào ghi chú.'});
 
 bankLedgerMessages.ko.errors.LEDGER_REMARK_REQUIRED='리마크를 입력해 주세요.';
 bankLedgerMessages.en.errors.LEDGER_REMARK_REQUIRED='Enter a remark.';

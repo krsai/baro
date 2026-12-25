@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
-import {ledgerVatAmounts,updateLedgerVat,syncLedgerBankFees,splitLedgerGross,validLedgerTax,ledgerTaxPayload} from '../frontend/src/utils/ledgerVat.mjs';
+import {splitExpenseGross,editExpenseTax,ledgerVatAmounts,updateLedgerVat,syncLedgerBankFees,splitLedgerGross,validLedgerTax,ledgerTaxPayload} from '../frontend/src/utils/ledgerVat.mjs';
 import {ledgerEntryTotals} from '../frontend/src/utils/ledgerEntryTotals.mjs';
 import {syncSingleExpenseAllocations} from '../frontend/src/utils/ledgerExpenseAllocation.mjs';
 const require=createRequire(import.meta.url);
@@ -26,6 +26,20 @@ test('linking expense items preserves the new cash amount and validates VAT only
  assert.equal(taxed.amount,'1080');assert.deepEqual(ledgerTaxPayload(taxed),{});assert.equal(taxed.expenseItems[0].vatAmount,'80');
  assert.equal(syncSingleExpenseAllocations([taxed],[account])[0].expenseItems[0].amount,'1080.00');
  assert.equal(validLedgerTax({...item,vatRate:'10'},vatCode,'VND'),false,'Mismatched allocation VAT is still rejected');
+});
+test('expense gross split and manual tolerance in currency minor units',()=>{
+ const code={code:'CTNV'};
+ const split=splitExpenseGross('1195648.00','8','VND');
+ assert.deepEqual(split,{amount:'1195648',subtotal:'1107081',vatAmount:'88567',vatRate:'8'});
+ const changed=editExpenseTax(split,{vatAmount:'88569'},code,'VND');
+ assert.equal(changed.subtotal,'1107079');
+ assert.equal(editExpenseTax(changed,{vatRate:'10'},code,'VND').amount,'1195648');
+ for(const currency of ['USD','VND','KRW'])for(const delta of [-11,-10,10,11]){
+  const money=n=>String(currency==='USD'?n/100:n);
+  const row={subtotal:money(1000),vatAmount:money(80+delta),amount:money(1080+delta),vatRate:'8'};
+  assert.equal(validLedgerTax(row,code,currency,true),Math.abs(delta)<=10);
+  assert.equal(validLedgerTax(row,code,currency),false);
+ }
 });
 test('exact VAT split, code restrictions, inherited fee accounts and preserved historical amounts',()=>{
  assert.deepEqual(ledgerVatAmounts('1000','10','VND'),{subtotal:'1000',vatRate:'10',vatAmount:'100',amount:'1100'});
@@ -70,7 +84,11 @@ test('real ledger VAT snapshots: cash totals, approved replacement, allocation F
   const paid=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,body({subtotal:undefined,vatRate:undefined,vatAmount:undefined,evidenceType:'EXPENSE',evidenceNumber:'',expenseItems:[{itemId:expense.items[0].id,amount:'1080',subtotal:'1000',vatRate:'8',vatAmount:'80'}]}));
   const edit=await readLedgerEdit(db,org,paid.id);assert.equal(edit.expenseItems[0].vatAmount,'80');
   const allocation=await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:paid.id}});assert.equal(allocation.subtotal.toString(),'1000');assert.equal(allocation.expenseItemId,expense.items[0].id);
+  const adjusted=await postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,body({amount:'1100.10',vatRate:'10',vatAmount:'100.10'}));
+  assert.equal((await readLedgerEdit(db,org,adjusted.id)).expenseItems[0].vatAmount,'100.1');
+  await assert.rejects(postDocumentLedgerEntry(db,s,org,'admin@example.test',s.account.id,body({amount:'1100.11',vatRate:'10',vatAmount:'100.11'})),/LEDGER_INVALID_VAT/);
   await f.pg.exec(readFileSync('backend/prisma/migrations/20261113010000_ledger_vat_breakdown/migration.sql','utf8'));
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261225010000_ledger_expense_vat/migration.sql','utf8'));
   assert.equal((await db.bankLedgerEntry.findUnique({where:{id:paid.id}})).amount.toString(),'1080');assert.equal((await db.bankLedgerEntry.findUnique({where:{id:legacy.id}})).subtotal,null);
  }finally{await f.close();}
 });
