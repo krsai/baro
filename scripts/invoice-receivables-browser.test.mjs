@@ -35,6 +35,17 @@ try{
   await panel.locator('input[type=search]').fill('urid');
   await panel.getByText('URIDEUL',{exact:true}).click();
   assert.equal(await rows.count(),2);
+  assert.equal(await panel.locator('table table').count(),0);
+  const toggle=panel.getByRole('button',{name:'URIDEUL',exact:true});
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  assert.ok(await rows.first().evaluate(row=>{
+   const parent=row.previousElementSibling;
+   return [...row.cells].slice(-4).every((cell,i)=>Math.abs(cell.getBoundingClientRect().right-[...parent.cells].slice(-4)[i].getBoundingClientRect().right)<1);
+  }));
+  await toggle.press('Enter');
+  assert.equal(await rows.count(),0);
+  await toggle.press('Space');
+  assert.equal(await rows.count(),2);
   const invoice=rows.filter({hasText:'BARO-INV-2611002'}),opening=rows.filter({hasText:'26AW1 opening balance'});
   assert.ok((await invoice.innerText()).includes(t.invoiceSource));
   assert.equal(await invoice.getByText('$780.00',{exact:true}).count(),1);
