@@ -104,8 +104,19 @@ test('order list filters use the same derived workflow status as row labels', ()
   assert.match(page, /getOrderWorkflowLabel\(order.workflowStatus, languageCode\)/);
 });
 
-test('order list does not filter by a date or month range', () => {
-  assert.doesNotMatch(page, /MonthRangeSelector|dueDateFilterStart|dueDateFilterEnd|shiftDueDateFilterMonth/);
+test('order registration range rolls over at Vietnam midnight and includes both endpoints', async () => {
+  const { orderListPeriod, matchesOrderPeriod } = await import('../frontend/src/utils/orderListPeriod.mjs');
+  const dates = range => [range.from, range.to].map(day => day.format('YYYY-MM-DD'));
+  assert.deepEqual(dates(orderListPeriod('2026-12-31T16:59:59Z')), ['2026-01-01', '2026-12-31']);
+  const january = orderListPeriod('2026-12-31T17:00:00Z');
+  assert.deepEqual(dates(january), ['2026-02-01', '2027-01-31']);
+  assert.deepEqual(dates(orderListPeriod('2028-02-12')), ['2027-03-01', '2028-02-29']);
+  assert.equal(matchesOrderPeriod('2026-01-31T16:59:59Z', january), false);
+  assert.equal(matchesOrderPeriod('2026-01-31T17:00:00Z', january), true);
+  assert.equal(matchesOrderPeriod('2027-01-31T16:59:59Z', january), true);
+  assert.equal(matchesOrderPeriod('2027-01-31T17:00:00Z', january), false);
+  assert.match(page, /matchesOrderPeriod\(order.createdAt, period\)/);
+  assert.match(page, /setPeriod\(orderListPeriod\(\)\)/);
 });
 
 test('order list displays the same batched production progress used by invoice preparation', () => {

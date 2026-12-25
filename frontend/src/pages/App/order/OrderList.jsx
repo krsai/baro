@@ -23,6 +23,8 @@ import RecordDetails from '../../../components/RecordDetails';
 import {DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter} from '@dnd-kit/core';
 import {OrderColorDragHandle, OrderColorDropRow, OrderItemsTableContainer} from '../../../components/OrderColorDrag';
 import {reorderOrderColorItems} from '../../../utils/orderColorOrder.mjs';
+import DateRangeSelector from '../../../components/DateRangeSelector';
+import { orderListPeriod, matchesOrderPeriod } from '../../../utils/orderListPeriod.mjs';
 import SearchPanel from '../../../components/SearchPanel';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
 import { getOrderWorkflowLabel, ORDER_WORKFLOW_TONES } from '../../../constants/orderWorkflow.mjs';
@@ -1340,6 +1342,7 @@ const OrderList = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
+  const [period, setPeriod] = useState(orderListPeriod);
   const [progressFilter, setProgressFilter] = useState(() => initialChoice(ORDER_FILTER_INITIAL_ORDER));
   const excludeClosed = !isDetailMode && progressFilter === ORDER_FILTER_EXCLUDE_CLOSED;
   const [loadedExcludeClosed, setLoadedExcludeClosed] = useState(null);
@@ -1630,7 +1633,7 @@ const OrderList = () => {
     const lowerTerm = deferredSearchTerm.toLowerCase();
     return orders.filter((order) => {
       const matchesProgress = progressFilter === ORDER_FILTER_ALL || order.workflowStatus !== 'COMPLETED';
-      if (!matchesProgress) return false;
+      if (!matchesProgress || !matchesOrderPeriod(order.createdAt, period)) return false;
 
       if (!deferredSearchTerm) return true;
 
@@ -1651,6 +1654,7 @@ const OrderList = () => {
     languageCode,
     orders,
     progressFilter,
+    period,
     deferredSearchTerm,
   ]);
 
@@ -3098,7 +3102,23 @@ const OrderList = () => {
           </Stack>
         )}
         toolbar={(
-          <SearchPanel onReset={()=>{setSearchTerm('');setProgressFilter(initialChoice(ORDER_FILTER_INITIAL_ORDER));}}
+          <SearchPanel
+            onReset={() => {
+              setSearchTerm('');
+              setProgressFilter(initialChoice(ORDER_FILTER_INITIAL_ORDER));
+              setPeriod(orderListPeriod());
+            }}
+            dates={(
+              <DateRangeSelector
+                languageCode={languageCode}
+                startLabel={{ ko: '등록 시작일', en: 'Created from', vi: 'Ngày tạo từ' }[languageCode]}
+                endLabel={{ ko: '등록 종료일', en: 'Created to', vi: 'Ngày tạo đến' }[languageCode]}
+                startValue={period.from}
+                endValue={period.to}
+                onStartChange={from => setPeriod(current => ({ ...current, from }))}
+                onEndChange={to => setPeriod(current => ({ ...current, to }))}
+              />
+            )}
 
             search={(
               <SearchInput
