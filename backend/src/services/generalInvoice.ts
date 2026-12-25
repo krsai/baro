@@ -26,7 +26,7 @@ export async function generalInvoiceSource(db:any,sellerOrgId:number,buyerOrgId:
  ]);
  if(!seller||!localBuyer)return invalid('GENERAL_INVOICE_BUYER_INVALID');
  const [buyer]=await attachLinkedCompanies(db,sellerOrgId,[{...localBuyer,entityId:localBuyer.id}]);
- const accounts=await db.organizationBankAccount.findMany({where:{orgId:sellerOrgId,entityId:sellerOrgId,accountKind:'BANK'},select:{id:true,isDefault:true,isActive:true,bankName:true,accountNumber:true,accountHolder:true,swiftCode:true,updatedAt:true,currency:{select:{code:true}}},orderBy:[{sortOrder:'asc'},{createdAt:'asc'},{id:'asc'}]});
+ const accounts=await db.organizationBankAccount.findMany({where:{orgId:sellerOrgId,entityId:sellerOrgId,accountKind:'BANK'},select:{id:true,isDefault:true,isActive:true,bankName:true,accountNumber:true,accountHolder:true,bankAddress:true,swiftCode:true,updatedAt:true,currency:{select:{code:true}}},orderBy:[{sortOrder:'asc'},{createdAt:'asc'},{id:'asc'}]});
  return {buyerOrgId,sellerOrgId,seller:party(seller),buyer:party(buyer),sellerBankAccounts:accounts};
 }
 export function normalizeGeneralInvoiceLines(lines:any){

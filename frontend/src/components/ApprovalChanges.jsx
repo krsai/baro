@@ -69,7 +69,7 @@ export function approvalChangeRows({detail,languageCode}){
    if(fraction.length<=(currency==='USD'?2:0))return money;
    return (exact.startsWith('-')?'-':'')+currencySymbol(currency)+quantityText(exact.replace(/^-/,''));
   };
-  const bank=fields=>fields?.bankAccounts?.map(({snapshot:s})=>[s?.currencyCode,s?.bankName,s?.accountNumber,s?.accountHolder,s?.swiftCode].filter(Boolean).join(' · ')).join('\n')||fields?.bank;
+  const bank=fields=>fields?.bankAccounts?.map(({snapshot:s})=>[s?.currencyCode,s?.bankName,s?.bankAddress,s?.accountNumber,s?.accountHolder,s?.swiftCode].filter(Boolean).join(' · ')).join('\n')||fields?.bank;
   add('invoice-bank',ui.bank,bank(before.fields),bank(after.fields));
   add('invoice-code',x.code,before.accounting?.code,after.accounting?.code);
   add('invoice-collection',(cashScheduleText[languageCode]||cashScheduleText.en).collection,before.fields?.expectedCollectionDate,after.fields?.expectedCollectionDate);

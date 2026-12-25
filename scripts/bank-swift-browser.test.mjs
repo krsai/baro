@@ -18,8 +18,8 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'const actions={showNotification:()=>{},removeNotification:()=>{}};export const useAppActions=()=>actions;'}));
   await page.goto(`http://127.0.0.1:${port}/${path.basename(file)}?lang=${lang}`);
-  const swift=page.locator('input[name="swiftCode"]');await swift.waitFor({timeout:5000}).catch(async error=>{console.error({errors,body:(await page.locator('body').innerText()).slice(0,900)});throw error;});await swift.fill('ascbvnvx');assert.equal(await swift.inputValue(),'ASCBVNVX');
-  await page.getByRole('button',{name:new RegExp('^'+RegExp.escape(ENTITY_TEXT[lang].save)+'$','i')}).click();await page.waitForFunction(()=>window.savedBank?.swiftCode==='ASCBVNVX');
+  const swift=page.locator('input[name="swiftCode"]');await swift.waitFor({timeout:5000}).catch(async error=>{console.error({errors,body:(await page.locator('body').innerText()).slice(0,900)});throw error;});await page.locator('input[name=bankAddress]').fill('12 Main St, Hanoi');await swift.fill('ascbvnvx');assert.equal(await swift.inputValue(),'ASCBVNVX');
+  await page.getByRole('button',{name:new RegExp('^'+RegExp.escape(ENTITY_TEXT[lang].save)+'$','i')}).click();await page.waitForFunction(()=>window.savedBank?.swiftCode==='ASCBVNVX'&&window.savedBank.bankAddress==='12 Main St, Hanoi');
   await swift.fill('invalid');await page.getByRole('button',{name:new RegExp('^'+RegExp.escape(ENTITY_TEXT[lang].save)+'$','i')}).click();assert.equal(await swift.getAttribute('aria-invalid'),'true');assert.equal(await page.evaluate(()=>window.savedBank.swiftCode),'ASCBVNVX');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);await page.close();
  }

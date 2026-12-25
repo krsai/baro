@@ -1,0 +1,1 @@
+ALTER TABLE "OrganizationBankAccount" ADD COLUMN IF NOT EXISTS "bankAddress" TEXT NOT NULL DEFAULT '';

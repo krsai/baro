@@ -1043,6 +1043,7 @@ model ExpenseApprovalDecision {
 }
 
 model OrganizationBankAccount {
+  bankAddress String @default("")
   swiftCode String @default("")
  counterpartyEntries BankLedgerEntry[] @relation("LedgerPartyAccount")
   id String @id @default(uuid())

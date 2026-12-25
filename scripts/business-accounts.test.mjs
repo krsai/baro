@@ -19,9 +19,12 @@ function memory(){
  }};db.$transaction=async run=>run(db);return {db,accounts,ledgers,staff};
 }
 test('bank SWIFT is optional, normalized, retained by unrelated edits and rejects invalid formats',async()=>{
- const {db}=memory();const body={currencyId:1,accountKind:'BANK',bankName:'Test Bank',accountNumber:'000123',accountHolder:'BARO',swiftCode:'ascbvnvx'};
+ const {db}=memory();const body={currencyId:1,accountKind:'BANK',bankName:'Test Bank',accountNumber:'000123',accountHolder:'BARO',bankAddress:'  12 Main St, Hanoi  ',swiftCode:'ascbvnvx'};
  const row=await saveEntityBankAccount(db,1,7,1,null,body);assert.equal(row.swiftCode,'ASCBVNVX');
- const {swiftCode,...update}=row;const saved=await saveEntityBankAccount(db,1,7,1,row.id,{...update,bankName:'Renamed Bank'});assert.equal(saved.swiftCode,'ASCBVNVX');
+ assert.equal(row.bankAddress,'12 Main St, Hanoi');
+ const {swiftCode,bankAddress,...update}=row;const saved=await saveEntityBankAccount(db,1,7,1,row.id,{...update,bankName:'Renamed Bank'});assert.equal(saved.swiftCode,'ASCBVNVX');assert.equal(saved.bankAddress,bankAddress);
+ await assert.rejects(saveEntityBankAccount(db,1,7,1,row.id,{...body,bankAddress:'a'.repeat(501)}),/INVALID_BANK_ACCOUNT/);
+ assert.equal((await saveEntityBankAccount(db,1,7,1,row.id,{...body,bankAddress:''})).bankAddress,'');
  await assert.rejects(saveEntityBankAccount(db,1,7,1,row.id,{...body,swiftCode:'bad'}),/INVALID_BANK_ACCOUNT/);
 });
 test('business registration supports VND twice, USD and KRW cash accounts without bank numbers or default/active settings',async()=>{

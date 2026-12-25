@@ -91,6 +91,10 @@ export const invoiceModernCss = `
 .invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card{gap:1px 10px!important;padding-bottom:6px!important}
 .invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card dt,.invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card dd{line-height:1.25!important}
 .invoice-sheet.invoice-print .invoice-bank-grid:has(.invoice-bank-card:nth-child(2)) .invoice-bank-card:last-child{padding-bottom:0!important}
+.invoice-sheet.invoice-print .invoice-bank-grid[data-bank-address]:has(.invoice-bank-card:nth-child(3)) .invoice-bank-card{grid-template-columns:102px auto max-content minmax(78px,1fr);row-gap:0!important}
+.invoice-sheet.invoice-print .invoice-bank-grid[data-bank-address]:has(.invoice-bank-card:nth-child(3)) .invoice-bank-card dd:not(:nth-last-child(-n+4)){grid-column:2/-1}
+.invoice-sheet.invoice-print .invoice-bank-grid[data-bank-address]:has(.invoice-bank-card:nth-child(3)) .invoice-bank-card :is(dt,dd){font-size:10px!important;line-height:1.1!important}
+
 .invoice-sheet.invoice-readonly .invoice-document-identifiers .invoice-cell:last-child input{text-align:right}
 .invoice-sheet.invoice-readonly [data-invoice-bank-actions]{border-bottom:1px solid #c5d2dc;padding-bottom:8px;margin-bottom:10px}
 .invoice-sheet.invoice-readonly [data-invoice-bank-actions]>.MuiTypography-root{font-size:9.5px;letter-spacing:.8px;font-weight:700;color:#24445e}

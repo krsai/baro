@@ -21791,7 +21791,7 @@ app.get(["/invoices/order-source/:orderId", "/orders/:orderId/invoice-source"], 
       ...(buyerOrgId !== null ? { buyerOrgId } : {}) },
     include: { workOrderItems: WORK_ORDER_ITEM_WITH_COLOR_INCLUDE, priorCompletions: { where: { canceledAt: null } }, buyerOrg: true,
       sellerOrg: { include: { bankAccounts: { where: { orgId: organization.id, entityId: organization.id, accountKind: "BANK" },
-        select: { id:true,isDefault:true,isActive:true,bankName: true, accountNumber: true, accountHolder: true, swiftCode:true,updatedAt:true,currency: { select: { code: true } } },
+        select: { id:true,isDefault:true,isActive:true,bankName: true, accountNumber: true, accountHolder: true, bankAddress:true,swiftCode:true,updatedAt:true,currency: { select: { code: true } } },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] } } } },
   });
   if (!order) return res.status(404).json({ error: "seller order not found" });

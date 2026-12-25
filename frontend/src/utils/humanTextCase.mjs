@@ -61,6 +61,7 @@ export function textFieldCase(meta={}){
  if(meta.select||meta.disabled||meta.InputProps?.readOnly||meta.readOnly||meta.inputProps?.readOnly||meta.inputProps?.role==='combobox')return 'preserve';
  if(meta.type&&!['text',''].includes(meta.type))return 'preserve';
  const key=fieldKey(meta.name||meta.inputProps?.name||meta.slotProps?.htmlInput?.name),label=typeof meta.label==='string'?meta.label:meta.inputProps?.['aria-label']||meta.slotProps?.htmlInput?.['aria-label']||meta['aria-label']||'';
+ if(key==='bankaddress')return 'preserve';
  if(personKeys.has(key))return 'person';
  if(key==='employeename'||/employee name|직원명|tên nhân viên/i.test(label))return 'person';
  if(bankUpperKeys.has(key)||/bank\s*name|account\s*name|account\s*holder|swift(?:\s*code)?|은행|계좌명|예금주|ngân hàng|tên tài khoản|chủ tài khoản/i.test(label))return 'upper';

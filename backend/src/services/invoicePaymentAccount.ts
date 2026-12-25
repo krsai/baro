@@ -1,6 +1,6 @@
 import {createHttpError} from '../utils/http';
 export async function listInvoicePaymentAccounts(db:any,orgId:number){
- return db.organizationBankAccount.findMany({where:{orgId,entityId:orgId,accountKind:'BANK',isActive:true},select:{id:true,bankName:true,accountNumber:true,accountHolder:true,swiftCode:true,updatedAt:true,currency:{select:{code:true}}},orderBy:[{sortOrder:'asc'},{createdAt:'asc'},{id:'asc'}]});
+ return db.organizationBankAccount.findMany({where:{orgId,entityId:orgId,accountKind:'BANK',isActive:true},select:{id:true,bankName:true,accountNumber:true,accountHolder:true,bankAddress:true,swiftCode:true,updatedAt:true,currency:{select:{code:true}}},orderBy:[{sortOrder:'asc'},{createdAt:'asc'},{id:'asc'}]});
 }
 
 // Resolve an explicit account FK. Legacy document text is preserved verbatim.
@@ -19,7 +19,7 @@ export async function resolveInvoicePaymentAccount(db:any,orgId:number,fields:an
   }
   fields.bankAccounts=resolved;fields.bankAccountId=resolved[0]?.id??null;fields.bankAccountRevision=resolved[0]?.revision||'';
   if(resolved.length)fields.bankAccountSnapshot=resolved[0]!.snapshot;else delete fields.bankAccountSnapshot;
-  fields.bank=resolved.map(row=>['Bank Name: '+row.snapshot.bankName,'Account Number: '+row.snapshot.accountNumber,'Account Holder: '+row.snapshot.accountHolder,'Currency: '+row.snapshot.currencyCode,'SWIFT Code: '+(row.snapshot.swiftCode||'—')].join('\n')).join('\n\n');
+  fields.bank=resolved.map(row=>['Bank Name: '+row.snapshot.bankName,...(row.snapshot.bankAddress?['Bank Address: '+row.snapshot.bankAddress]:[]),'Account Number: '+row.snapshot.accountNumber,'Account Holder: '+row.snapshot.accountHolder,'Currency: '+row.snapshot.currencyCode,'SWIFT Code: '+(row.snapshot.swiftCode||'—')].join('\n')).join('\n\n');
   return;
  }
  if(fields.bankAccountId===undefined)return;
@@ -30,7 +30,7 @@ export async function resolveInvoicePaymentAccount(db:any,orgId:number,fields:an
  const account=await db.organizationBankAccount.findFirst({where:{id,orgId,entityId:orgId,accountKind:'BANK',isActive:true},include:{currency:true}});
  if(!account)throw createHttpError(400,'INVOICE_BANK_ACCOUNT_INVALID');
  const revision=account.updatedAt?.toISOString?.()||String(account.updatedAt||'');
- const snapshot={bankName:account.bankName,accountNumber:account.accountNumber,accountHolder:account.accountHolder,currencyCode:account.currency.code,swiftCode:account.swiftCode||''};
+ const snapshot={bankName:account.bankName,...(account.bankAddress?.trim()?{bankAddress:account.bankAddress.trim()}:{}),accountNumber:account.accountNumber,accountHolder:account.accountHolder,currencyCode:account.currency.code,swiftCode:account.swiftCode||''};
  if(fields.bankAccountRevision&&fields.bankAccountRevision!==revision){
   // An issued bank name correction can retain the pre-correction account timestamp.
   // Only trust the stored invoice and the active, locked company account.
@@ -40,6 +40,6 @@ export async function resolveInvoicePaymentAccount(db:any,orgId:number,fields:an
  }
  fields.bankAccountRevision=revision;
  fields.bankAccountSnapshot=snapshot;
- fields.bank=['Bank Name: '+account.bankName,'Account Number: '+account.accountNumber,'Account Holder: '+account.accountHolder,'Currency: '+account.currency.code,'SWIFT Code: '+(account.swiftCode||'—')].join('\n');
+ fields.bank=['Bank Name: '+account.bankName,...(account.bankAddress?['Bank Address: '+account.bankAddress]:[]),'Account Number: '+account.accountNumber,'Account Holder: '+account.accountHolder,'Currency: '+account.currency.code,'SWIFT Code: '+(account.swiftCode||'—')].join('\n');
 }
 export const invoiceBankLinks=(fields:any)=>fields.bankAccountId===undefined?{}:{bankAccountId:fields.bankAccountId,bankAccountId2:fields.bankAccounts?.[1]?.id??null,bankAccountId3:fields.bankAccounts?.[2]?.id??null};

@@ -13,8 +13,8 @@ function CompactPaymentAccounts({selected,bank,languageCode,label}){
  if(!selected.length&&!bank)return null;
  return <Box data-invoice-bank-scroll role="region" aria-label={label} tabIndex={0} sx={{overflowX:'auto',minWidth:0}}>
   {selected.length?<Stack spacing={.75} sx={{width:'max-content',minWidth:'100%'}}>{selected.map((account,index)=><Box component="dl" key={account.id||index} data-invoice-bank-card sx={{display:'flex',alignItems:'baseline',gap:1.5,m:0,whiteSpace:'nowrap'}}>
-   {['currencyCode','bankName','accountNumber','accountHolder','swiftCode'].filter(key=>account.snapshot?.[key]).map(key=><Box key={key} component="div" sx={{display:'flex',alignItems:'baseline',gap:.5}}>
-    <Typography component="dt" variant="caption" color="text.secondary" sx={key==='swiftCode'?undefined:visuallyHidden}>{t[key]}</Typography>
+   {['currencyCode','bankName','accountNumber','accountHolder','swiftCode','bankAddress'].filter(key=>account.snapshot?.[key]).map(key=><Box key={key} component="div" sx={{display:'flex',alignItems:'baseline',gap:.5}}>
+    <Typography component="dt" variant="caption" color="text.secondary" sx={key==='swiftCode'||key==='bankAddress'?undefined:visuallyHidden}>{t[key]}</Typography>
     <Typography component="dd" variant="body2" sx={{m:0,fontWeight:key==='currencyCode'?600:400}}>{account.snapshot[key]}</Typography>
    </Box>)}
   </Box>)}</Stack>:<Box sx={{width:'max-content',minWidth:'100%'}}>{String(bank).split(/\r?\n/).map((line,index)=><Typography variant="body2" key={index} sx={{whiteSpace:'pre'}}>{line}</Typography>)}</Box>}

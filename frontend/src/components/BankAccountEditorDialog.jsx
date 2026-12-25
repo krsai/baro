@@ -1,3 +1,4 @@
+import {invoicePaymentAccountText} from '../constants/invoicePaymentAccount';
 import {bankAccountWarning} from '../utils/warningDetails.mjs';
 import Dialog from './AppDialog';
 import {Checkbox,FormControlLabel} from '@mui/material';
@@ -24,6 +25,7 @@ export default function BankAccountEditorDialog({open,title,value,onChange,onSav
    {showName&&<TextField name="accountName" label={t.name} required={value?.accountKind==='CASH'} value={value?.displayName||''} disabled={locked} inputProps={{maxLength:160}} onChange={e=>change({displayName:e.target.value})}/>}
    <TextField required select label={labels.currency} SelectProps={{'aria-label':labels.currency}} value={value?.[currencyKey]||''} disabled={locked} onChange={e=>change({[currencyKey]:e.target.value})}>{currencies.map(row=><MenuItem key={row.value} value={row.value}>{row.label}</MenuItem>)}</TextField>
    {value?.accountKind!=='CASH'&&['bankName','accountNumber','accountHolder'].map((key,index)=><TextField key={key} name={key} required disabled={locked} label={labels[['bank','number','holder'][index]]} value={value?.[key]||''} inputProps={{maxLength:maxLengths[key]}} onChange={e=>change({[key]:e.target.value})}/>)}
+   {showSwift&&value?.accountKind!=='CASH'&&<TextField name="bankAddress" label={(invoicePaymentAccountText[languageCode]||invoicePaymentAccountText.en).bankAddress} value={value?.bankAddress||''} disabled={locked} inputProps={{maxLength:500}} onChange={event=>change({bankAddress:event.target.value})}/>}
    {showSwift&&value?.accountKind!=='CASH'&&<TextField name="swiftCode" label="SWIFT Code" value={value?.swiftCode||''} disabled={locked} inputProps={{maxLength:11}} error={Boolean(value?.swiftCode&&!/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(value.swiftCode))} onChange={event=>change({swiftCode:event.target.value.toUpperCase().replace(/\s/g,'')})}/>}
    {showPrimary&&value?.accountKind!=='CASH'&&<FormControlLabel control={<Checkbox checked={Boolean(value?.isDefault)} disabled={locked} onChange={e=>change({isDefault:e.target.checked})}/>} label={(accountingCompactText[languageCode]||accountingCompactText.en).primary}/>}
    {value?.accountKind==='CASH'&&<Alert severity="info">{t.cash}</Alert>}
