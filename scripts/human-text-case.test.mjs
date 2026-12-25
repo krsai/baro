@@ -9,6 +9,23 @@ const backend=require('../backend/dist/utils/humanTextCase');
 const {humanTextCaseInput,createHumanTextCaseInput}=require('../backend/dist/middleware/humanTextCase');
 const {mergeAttendancePunches}=require('../backend/dist/services/attendanceImport');
 
+test('shipping preview and submission preserve selected parties and port codes',()=>{
+ const data={origin:'Haiphong (VNHPH)',destination:'Busan (KRPUS)',shipperParty:{name:'iTrade LLC',address:'B/L Office'}};
+ for(const normalize of [normalizeHumanPayload,backend.normalizeHumanPayload]){
+  for(const entry of ['CUSTOMER','FORWARDER'])for(const path of ['/change-approval-preview','/change-approval-requests?orgId=7']){
+   const proposal={menu:'SHIPPING',payload:{entry,input:{data}}};
+   assert.deepEqual(normalize(proposal,{path}),proposal);
+  }
+ }
+});
+
+test('freight package labels preserve the original mixed-case identifier on both sides',()=>{
+ for(const normalize of [normalizeHumanPayload,backend.normalizeHumanPayload]){
+  const input={label:'pKG-001a'};
+  assert.deepEqual(normalize(input,{path:'/freight/jobs/job2/packages?orgId=7'}),input);
+ }
+});
+
 test('bank fields use uppercase while route company labels keep addresses and express people separate',async()=>{
  const {shippingEndpointLabel}=await import('data:text/javascript,'+encodeURIComponent(readFileSync('frontend/src/utils/shippingPresentation.js','utf8').slice(readFileSync('frontend/src/utils/shippingPresentation.js','utf8').indexOf('export function shippingEndpointLabel'))));
  const {shippingRouteFields}=require('../backend/dist/services/shippingRoute');

@@ -1,4 +1,4 @@
-import {useLocation} from 'react-router-dom';
+import useWorkspaceParams from '../../hooks/useWorkspaceParams';
 import InventoryApprovalPanel from './inventory/InventoryApprovalPanel';
 import React,{useEffect,useState} from 'react';
 import {Tabs,Tab,Stack,Typography} from '@mui/material';
@@ -15,12 +15,13 @@ import {approvalSections} from '../../utils/accessControl';
 import {personalWorkspaceText} from '../../constants/personalWorkspace';
 
 export default function MyApprovals(){
- const location=useLocation();
+ const [params]=useWorkspaceParams();
+ const linkedRequest=params.get('requestId');
  const auth=useAuth(),{languageCode}=useLanguage(),{navigateToPath}=useAppActions();
  const t=personalWorkspaceText[languageCode]||personalWorkspaceText.en;
  const brand=auth.accessProfile?.orgType==='BRAND';
  const {finance,leave,inventory,material}=approvalSections(auth),[selected,setSelected]=useState('finance');
- useEffect(()=>{if(new URLSearchParams(location.search).has('requestId'))setSelected('leave');},[location.search]);
+ useEffect(()=>{if(linkedRequest&&/^[-\w]{1,100}$/.test(linkedRequest))setSelected('leave');},[linkedRequest]);
  const available=[...(finance?['finance']:[]),...(leave?['leave']:[]),...(inventory?['inventory']:[]),...(material?['material']:[])],tab=available.includes(selected)?selected:available[0]||false;
  return <AppPageContainer title={t.myApprovals}><Stack spacing={2} key={[auth.activeOrgId,auth.accessProfile?.employeeId,auth.accessProfile?.orgRole,auth.accessProfile?.email].join(':')}>
   <Tabs value={tab} onChange={(_,value)=>setSelected(value)} variant="scrollable">{finance&&<Tab value="finance" label={brand?(changeApprovalText[languageCode]||changeApprovalText.en).SHIPPING:t.financialApprovals}/>} {leave&&<Tab value="leave" label={t.leaveApprovals}/>}{inventory&&<Tab value="inventory" label={t.inventoryApprovals}/>}{material&&<Tab value="material" label={(materialRegistrationText[languageCode]||materialRegistrationText.en).requests}/>}</Tabs>

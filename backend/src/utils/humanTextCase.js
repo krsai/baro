@@ -77,6 +77,10 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
  // Dictionary spelling/expansions are authored verbatim, including mixed case.
  if(isSourceTextPayload(path))return value;
  if(depth>40||value===null||value===undefined)return value;
+ // Shipping approval wraps the same selected party and route snapshots.
+ if(depth===0&&value.menu==='SHIPPING'&&/^\/change-approval-(?:preview|requests)\/?$/.test(path.split('?')[0])){
+  path=value.payload?.entry==='CUSTOMER'?'/shipping-requests':'/freight/transport-jobs';
+ }
  const normalizedKey=fieldKey(key);
  if(protectedTrees.has(normalizedKey)||/snapshots?$/.test(normalizedKey)||['contactdefaults','contactlocal','contactbase','contactoverrides','rawrow','originalrow','rawcells','sourcerow'].includes(normalizedKey))return value;
  // Existing selected source records carry their saved spelling into new work.
@@ -90,8 +94,9 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
   if(normalizedKey==='name'&&['seller','buyer'].includes(fieldKey(ancestors.at(-1)))&&ancestors.includes('fields')&&/^(?:\/invoices\/(?:drafts|issued)(?:\/|$)|\/freight\/transport-jobs\/[^/]+\/trade-documents(?:\/|$))/.test(path.split('?')[0]))return value;
   // REQUESTER is authored in its address book; selecting it must preserve the
   // exact same name/address as the copied shipping party and role checks.
-  if(['actualrequestername','actualrequesteraddress'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0]))return value;
+  if(['actualrequestername','actualrequesteraddress','origin','destination'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0]))return value;
   if(/^\/freight\/transport-jobs\/[^/]+\/bills(?:\/|$)/.test(path.split('?')[0])&&['origin','destination','placeofreceipt','placeofdelivery','finaldestination','issueplace'].includes(normalizedKey))return value;
+  if(normalizedKey==='label'&&!ancestors.length&&/^\/freight\/jobs\/[^/]+\/packages\/?$/.test(path.split('?')[0]))return value;
   if(normalizedKey==='note'&&/^\/attendance-entries(?:\/|$)/.test(path.split('?')[0]))return value;
   if(personKeys.has(normalizedKey))return personMasterName(value);
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();

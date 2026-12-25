@@ -9,8 +9,13 @@ import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace
 import {approvalWorkflowText} from '../frontend/src/constants/approvalWorkflow.js';
 const fixture=path.resolve('frontend/approval-inbox-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module">
-import React from'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline}from'@mui/material';import{MemoryRouter}from'react-router-dom';import theme from'/src/theme';import Dashboard from'/src/pages/App/MyApprovals.jsx';
-function App(){const[orgId,setOrg]=React.useState(7);window.setOrg=setOrg;window.currentOrg=orgId;return React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(Dashboard)));}createRoot(document.getElementById('root')).render(React.createElement(App));
+import React from'react';import{createRoot}from'react-dom/client';import{ThemeProvider,CssBaseline}from'@mui/material';import{MemoryRouter,useNavigate,useLocation}from'react-router-dom';import{RequestScopeBoundary}from'/src/context/RequestScopeContext.jsx';import theme from'/src/theme';import Dashboard from'/src/pages/App/MyApprovals.jsx';
+function CachedApprovals(){
+ window.navigateTest=useNavigate();
+ const {pathname}=useLocation();
+ return React.createElement(RequestScopeBoundary,{active:pathname==='/'},React.createElement(Dashboard));
+}
+function App(){const[orgId,setOrg]=React.useState(7);window.setOrg=setOrg;window.currentOrg=orgId;return React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(MemoryRouter,null,React.createElement(CachedApprovals)));}createRoot(document.getElementById('root')).render(React.createElement(App));
 </script></body></html>`);
 const port=43265,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
@@ -42,6 +47,10 @@ try{
   await card.locator('[data-list-pagination]').getByRole('button').last().click();await page.waitForFunction(()=>document.querySelector('[data-dashboard-card]')?.textContent.includes('EXP-000011'));
   await card.locator('[data-dashboard-card-main] button').first().click();await page.getByRole('dialog').locator('#approval-review-title').waitFor();assert.equal(await page.evaluate(()=>window.destination),undefined);await page.getByRole('dialog').getByRole('button',{name:approvalReviewText[lang].close,exact:true}).click();
   await card.locator('#approval-overview-status').click();await page.getByRole('option',{name:t.overviewStatuses.APPROVED,exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-dashboard-card]')?.textContent.includes('EXP-000001'));assert.equal(queries.at(-1).status,'APPROVED');assert.equal(queries.at(-1).page,'0');
+  await page.evaluate(()=>window.navigateTest('/other?requestId=unrelated'));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  assert.equal(await page.getByRole('tab',{name:personal.financialApprovals,exact:true}).getAttribute('aria-selected'),'true');
+  await page.evaluate(()=>window.navigateTest('/'));
   await Promise.all([page.waitForResponse(r=>r.url().includes('/work-time/requests?')),page.getByRole('tab',{name:personal.leaveApprovals,exact:true}).click()]);assert.ok(scopes.filter(u=>u.pathname.startsWith('/work-time')).every(u=>u.searchParams.get('view')==='inbox'));
   await Promise.all([page.waitForResponse(r=>r.url().includes('/work-time/requests?')&&r.url().includes('allPending=1')),page.getByRole('checkbox').first().check()]);
   assert.equal(scopes.filter(u=>u.pathname.endsWith('/work-time/requests')).at(-1).searchParams.get('status'),'PENDING');

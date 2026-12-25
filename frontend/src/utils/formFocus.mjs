@@ -131,11 +131,21 @@ export function installKeyboardNavigation(doc=document){
   if(choice)advanceAfterSelection(choice,{afterGroup:true});
  };
  const changed=event=>{if(event.target.tagName==='SELECT'&&!event.target.multiple)advanceAfterSelection(event.target);};
+ let spaceButton=null;
  const keyCapture=event=>{
   interacted(event);
+  if(!event.repeat)spaceButton=null;
   if(event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey)return;
-  // A held Space activates a native button on keyup. Its click then advances focus.
+  if(event.key===' '&&event.target.matches?.('[data-focus-next="group"] button'))spaceButton=event.target;
   if(event.key==='Enter'||event.key===' '&&event.target.closest?.('[role="option"],input[type="radio"]'))clicked(event);
+ };
+ // Some button components confirm Space on keyup without dispatching a DOM
+ // click. A native click replaces this pending move for the same button.
+ const keyRelease=event=>{
+  if(event.key!==' ')return;
+  const origin=spaceButton;
+  spaceButton=null;
+  if(event.target===origin&&!event.isComposing&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)clicked(event);
  };
  const keyDown=event=>{
   if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.ctrlKey||event.altKey||event.metaKey)return;
@@ -160,8 +170,8 @@ export function installKeyboardNavigation(doc=document){
   textInputKeyDown(event);
  };
  state.observer=new MutationObserver(schedule);state.observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','readonly','aria-disabled','aria-hidden','hidden','inert','style','class']});
- doc.addEventListener('focusin',focused,true);doc.addEventListener('pointerdown',interacted,true);doc.addEventListener('input',interacted,true);doc.addEventListener('compositionstart',interacted,true);doc.addEventListener('keydown',keyCapture,true);doc.addEventListener('keydown',keyDown);doc.addEventListener('click',clicked,true);doc.addEventListener('change',changed,true);schedule();
- state.cleanup=()=>{state.observer.disconnect();cancelAnimationFrame(state.frame);doc.removeEventListener('focusin',focused,true);doc.removeEventListener('pointerdown',interacted,true);doc.removeEventListener('input',interacted,true);doc.removeEventListener('compositionstart',interacted,true);doc.removeEventListener('keydown',keyCapture,true);doc.removeEventListener('keydown',keyDown);doc.removeEventListener('click',clicked,true);doc.removeEventListener('change',changed,true);};
+ doc.addEventListener('focusin',focused,true);doc.addEventListener('pointerdown',interacted,true);doc.addEventListener('input',interacted,true);doc.addEventListener('compositionstart',interacted,true);doc.addEventListener('keydown',keyCapture,true);doc.addEventListener('keyup',keyRelease,true);doc.addEventListener('keydown',keyDown);doc.addEventListener('click',clicked,true);doc.addEventListener('change',changed,true);schedule();
+ state.cleanup=()=>{state.observer.disconnect();cancelAnimationFrame(state.frame);doc.removeEventListener('focusin',focused,true);doc.removeEventListener('pointerdown',interacted,true);doc.removeEventListener('input',interacted,true);doc.removeEventListener('compositionstart',interacted,true);doc.removeEventListener('keydown',keyCapture,true);doc.removeEventListener('keyup',keyRelease,true);doc.removeEventListener('keydown',keyDown);doc.removeEventListener('click',clicked,true);doc.removeEventListener('change',changed,true);};
  return release;
 }
 function release(){if(installed&&!--installed.references){installed.cleanup();installed=null;}}
