@@ -16,3 +16,6 @@
 .cc-results-summary{padding:10px 16px;border-bottom:1px solid var(--cc-border)}
 
 .cc-list-text{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-table-scroll td.cc-payee{width:200px;max-width:200px}
+.cc-table-scroll td.cc-description{width:34%}
+.cc-description .cc-list-text{max-width:clamp(300px,28vw,560px)}
