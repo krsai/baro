@@ -68,17 +68,18 @@ export const invoiceModernCss = `
   .invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-document-identifiers{width:auto;grid-template-columns:116px 78px;gap:20px;margin-left:auto;flex-shrink:0}.invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-document-identifiers .invoice-cell:last-child .invoice-cell-value{text-align:right}.invoice-sheet:is(.invoice-print,.invoice-readonly) .invoice-document-identifiers .invoice-cell-value{white-space:nowrap}
 
 /* Keep financial invoices compact without changing trade documents. */
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties{margin:12px 0 16px;row-gap:4px}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-party-title{padding-bottom:4px!important}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties .invoice-party-row{align-content:start;row-gap:2px}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-party .invoice-party-row{margin-top:4px}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties .invoice-cell .invoice-cell-value{min-height:0;padding:0;line-height:1.35;overflow-wrap:anywhere!important}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties .invoice-party-contacts{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties{margin:22px 0 36px;row-gap:9px}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-party-title{padding-bottom:7px!important}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties .invoice-party-row{align-content:start;row-gap:5px}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-party .invoice-party-row{margin-top:9px}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties .invoice-cell .invoice-cell-value{min-height:0;padding:0;line-height:1.5;overflow-wrap:anywhere!important}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-parties .invoice-party-contacts{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
 .invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-party-contacts .invoice-cell{flex:0 0 auto;max-width:100%}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-lines{margin-bottom:14px!important}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-party-contacts .invoice-cell:last-child{flex-basis:100%}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-lines{margin-bottom:22px!important}
 .invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-lines td{padding-top:7px!important;padding-bottom:7px!important}
-.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-summary{row-gap:16px}
-.invoice-sheet.invoice-print:not(.invoice-trade) .invoice-remark{display:grid;grid-template-rows:auto minmax(4lh,auto);align-content:start;font-size:10px;line-height:1.65}
+.invoice-sheet:is(.invoice-print,.invoice-readonly):not(.invoice-trade) .invoice-summary{row-gap:22px}
+.invoice-sheet.invoice-print:not(.invoice-trade) .invoice-remark{display:grid;grid-template-rows:auto minmax(4lh,auto);align-content:start;padding-bottom:6px;border-bottom:1px solid #b6c7d4;font-size:10px;line-height:1.65}
 .invoice-sheet.invoice-print:not(.invoice-trade) .invoice-remark>.invoice-cell-label{padding-bottom:4px!important;margin-bottom:6px!important}
 
 .invoice-sheet.invoice-readonly [data-invoice-form-header="readonly"]{border:0;padding:20px 20px 0}
