@@ -1853,11 +1853,11 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
         <Paper variant="outlined" sx={{ p: 3, width: '100%' }}>
           <Typography variant="h6" sx={{ mb: 2 }}>{tenantText('activeListTitle', languageCode)}</Typography>
           <TableContainer>
-            <Table data-table-kind="records" size="small">
+            <Table data-table-kind="records" data-table-layout="columns" size="small">
               <TableHead>
                 <TableRow><TableCell>{tenantText('statusLabel', languageCode)}</TableCell>
-                  <TableCell>{tenantText('nameColumn', languageCode)}</TableCell>
-                  <TableCell>{tenantText('employeeNoColumn', languageCode)}</TableCell>
+                  <TableCell sx={{ width: '17%' }}>{tenantText('nameColumn', languageCode)}</TableCell>
+                  <TableCell sx={{ width: 110, minWidth: 104 }}>{tenantText('employeeNoColumn', languageCode)}</TableCell>
                   <TableCell>{tenantText('emailOrCodeColumn', languageCode)}</TableCell>
                   <TableCell>{tenantText('factoryLabel', languageCode)}</TableCell>
                   <TableCell>{tenantText('roleLabel', languageCode)}</TableCell>
