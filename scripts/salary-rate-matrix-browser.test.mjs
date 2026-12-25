@@ -125,6 +125,16 @@ try {
     await page.keyboard.press('ArrowUp');await page.waitForTimeout(100);
     await page.keyboard.press('Space');await page.waitForTimeout(300);
     assert.deepEqual(await matrix.locator('[data-salary-item]').evaluateAll(nodes=>nodes.map(node=>node.dataset.salaryItem)),['baseSalary','phone','lunch','tenure','custom-night','incentiveTotal']);
+    await page.getByRole('button',{name:{ko:'항목 추가',en:'Add item',vi:'Thêm khoản mục'}[lang],exact:true}).click();
+    const add=dialog.getByRole('button',{name:{ko:'추가',en:'Add',vi:'Thêm'}[lang],exact:true});
+    for(const [index,name] of ['Transport','교통비','Đi lại'].entries())await dialog.getByRole('textbox').nth(index).fill(name);
+    for(const [op,label] of [['×',{ko:'지급 근무일수',en:'Payable workdays',vi:'Ngày được trả lương'}],['÷',{ko:'기준 근무일수',en:'Scheduled workdays',vi:'Ngày công tiêu chuẩn'}]]){
+      await dialog.getByRole('button',{name:op,exact:true}).click();
+      assert.equal(await add.isDisabled(),true);
+      await dialog.getByRole('button',{name:new RegExp('^'+label[lang]+' ·')}).click();
+    }
+    await add.click();
+    assert.equal(writes.length,0);
     await page.getByRole('button',{name:{ko:'저장',en:'Save',vi:'Lưu'}[lang],exact:true}).click();
     await page.waitForFunction(()=>Boolean(document.querySelector('[data-version-board]')));
     assert.equal(writes.length,1);
@@ -133,7 +143,9 @@ try {
     const productionItem=writes[0].items.find(item=>item.id==='incentiveTotal');
     assert.equal(productionItem.nameEn,renamedProduction);assert.deepEqual(productionItem.formula,['PRODUCTION_ALLOWANCE']);assert.deepEqual(productionItem.payTypes,['OUTPUT']);assert.equal(productionItem.required,true);assert.equal(productionItem.capValue,null);
     assert.equal(writes[0].rates.find(row=>row.payType==='OUTPUT_FIXED' && row.gradeId===4 && row.salaryItemCode==='baseSalary').amount,0,'display formatting preserves stored zero');
-    assert.deepEqual(writes[0].items.map(row=>row.id),['baseSalary','phone','lunch','tenure','custom-night','incentiveTotal']);
+    const transport=writes[0].items.at(-1);
+    assert.deepEqual(transport.formula,['GRADE_RATE','×','PAYABLE_WORKDAYS','÷','SCHEDULED_WORKDAYS']);
+    assert.deepEqual(writes[0].items.slice(0,-1).map(row=>row.id),['baseSalary','phone','lunch','tenure','custom-night','incentiveTotal']);
     assert.equal(writes[0].items.find(row=>row.id==='custom-night').category,'ALLOWANCE','display grouping preserves stored category');
     assert.deepEqual(writes[0].items.find(row=>row.id==='custom-night').formula,['BASE_SALARY','÷','CONST:26','÷','CONST:8','×','OVERTIME_HOURS','×','CONST:1.5'],'basis switch preserves the rest of the formula');
     assert.equal(writes[0].rates.find(row=>row.salaryItemCode==='custom-night').amount,500,'excluded display totals preserve additional rates');
@@ -142,6 +154,10 @@ try {
     assert.equal(writes[0].rates.find(row=>row.payType==='OUTPUT' && row.gradeId===1 && row.salaryItemCode==='lunch').amount,200);
     await page.getByRole('dialog').getByRole('button',{name:{ko:'닫기',en:'Close',vi:'Đóng'}[lang],exact:true}).click();
     assert.match(await production.innerText(),new RegExp(renamedProduction),'name survives save and reload');
+    await matrix.locator('[data-salary-item="'+transport.id+'"]').getByRole('button',{name:new RegExp(editLabel)}).click();
+    assert.equal(await dialog.locator('.MuiChip-root').count(),5);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
     await page.setViewportSize({width:390,height:844});
     assert.equal(await matrix.evaluate(node=>node.scrollWidth>node.clientWidth),true);
     assert.deepEqual(errors,[]);

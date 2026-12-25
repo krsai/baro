@@ -228,6 +228,16 @@ const canInsertTokenAt = (formula, cursorIndex, token) => {
     ? canAppendOperand(hypothetical)
     : canAppendOperatorToken(hypothetical, right);
 };
+const completeFormula = tokens => {
+  let depth = 0;
+  for (const [index, token] of tokens.entries()) {
+    const operand = index === 0 || isOperatorSymbolToken(tokens[index - 1]) || tokens[index - 1] === '(';
+    if (operand ? !isOperandToken(token) && token !== '(' : !isOperatorSymbolToken(token) && token !== ')') return false;
+    if (token === '(') depth++;
+    if (token === ')' && --depth < 0) return false;
+  }
+  return depth === 0 && !canAppendOperand(tokens);
+};
 // Keep the chosen grade-rate/base-salary basis when reopening an existing formula.
 const ensureFormulaHasBasis = (formula) => {
   const normalized = Array.isArray(formula) ? formula : [];
@@ -271,7 +281,6 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   const [currencyCode, setCurrencyCode] = useState('VND');
   const [items, setItems] = useState(()=>isService?DEFAULT_ITEMS.filter(row=>row.category!=='INCENTIVE').map(row=>({...row,payTypes:['GENERAL']})):DEFAULT_ITEMS);
   const [selectedId, setSelectedId] = useState('baseSalary');
-  const [dialogOpen, setDialogOpen] = useState(false);
   // 저장(=버전 확정)할 때마다 그 시점의 항목/단가 스냅샷이 쌓인다. 공정 버전 관리처럼
   // 버전 목록을 훑어보고, 하나를 고르면 그 시점 스냅샷을 읽기 전용으로 볼 수 있다.
   const [versions, setVersions] = useState([]);
@@ -284,7 +293,6 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   useEffect(()=>{onBusyChange?.(saving||versionBusy);return()=>onBusyChange?.(false);},[saving,versionBusy,onBusyChange]);
   const [scheduleSettingsOpen, setScheduleSettingsOpen] = useState(false);
   const edit = useEditRevision({ scope: `${activeOrgId}:${factoryId}`, url: `/salary-system/revision${buildQueryString({ orgId: activeOrgId, factoryId })}`, enabled: isRouteActive && Boolean(activeOrgId && factoryId), busy: saving || versionBusy });
-  const [draft, setDraft] = useState(DEFAULT_DRAFT);
   const [message, setMessage] = useState(null);
   const [formulaDialogOpen, setFormulaDialogOpen] = useState(false);
   const [employeePreviewOpen, setEmployeePreviewOpen] = useState(false);
@@ -353,7 +361,8 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   useUnsavedChanges(isDirty);
 
   const selected = items.find((row) => row.id === selectedId) || items[0];
-  const isFixedIncentive = selected.id === 'incentiveTotal';
+  const adding = formulaSettingsDraft.id == null;
+  const isFixedIncentive = formulaSettingsDraft.id === 'incentiveTotal';
   const toggleDraftPayType = payType => {
     if (formulaSettingsDraft.category === 'INCENTIVE') return;
     const current = formulaSettingsDraft.payTypes || [];
@@ -363,15 +372,6 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   const changeRate = (itemId, payType, gradeId, value) => {
     const key = payType + ':' + gradeId;
     setRates(previous => ({...previous,[key]:{...previous[key],[itemId]:money(value)}}));
-  };
-  const addItem = () => {
-    if (!hasLocalizedName(draft)) return;
-    const next = { ...draft, ...normalizeLocalizedName(draft), id: `draft-${Date.now()}`, payTypes: isService?['GENERAL']:defaultPayTypesForCategory(draft.category) };
-    setItems((rows) => [...rows, next]);
-    setSelectedId(next.id);
-    setDialogOpen(false);
-    setDraft(DEFAULT_DRAFT);
-    showNotification(t('급여 항목을 추가했습니다. 저장하면 새 버전으로 등록됩니다.'), 'info');
   };
   const reorderItems = ({ source, destination }) => {
     if (!destination || source.droppableId !== destination.droppableId || source.index === destination.index) return;
@@ -461,7 +461,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
     setSelectedId('baseSalary');
   };
   const openFormulaDialog = (row = selected) => {
-    setSelectedId(row.id);
+    if (row.id != null) setSelectedId(row.id);
     const initialFormula = ensureFormulaHasBasis(row.formula);
     setFormulaDraft(initialFormula);
     setCursorIndex(initialFormula.length);
@@ -469,7 +469,16 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
     setConstantDraft('');
     setFormulaDialogOpen(true);
   };
-  const isFirstTokenLocked = selected.id !== 'incentiveTotal';
+  const changeCategory = category => {
+    setFormulaSettingsDraft(previous => ({
+      ...previous, category,
+      payTypes: category === 'INCENTIVE' ? ['OUTPUT'] : previous.category === 'INCENTIVE' ? availablePayTypes : previous.payTypes,
+    }));
+    if (category === 'BASE' && formulaDraft[0] === 'BASE_SALARY') {
+      setFormulaDraft(tokens => ['GRADE_RATE', ...tokens.slice(1)]);
+    }
+  };
+  const isFirstTokenLocked = !isFixedIncentive;
   const minCursorIndex = isFirstTokenLocked ? 1 : 0;
   const resetFormulaDraft = () => {
     const resetFormula = isFirstTokenLocked ? [formulaDraft[0] === 'BASE_SALARY' ? 'BASE_SALARY' : 'GRADE_RATE'] : [];
@@ -495,6 +504,14 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
   };
   const saveFormula = () => {
     const names = normalizeLocalizedName(formulaSettingsDraft);
+    if (adding) {
+      const next = { ...formulaSettingsDraft, ...names, name: names.nameEn, formula: formulaDraft, id: `draft-${Date.now()}` };
+      setItems(rows => [...rows, next]);
+      setSelectedId(next.id);
+      setFormulaDialogOpen(false);
+      showNotification(t('급여 항목을 추가했습니다. 저장하면 새 버전으로 등록됩니다.'), 'info');
+      return;
+    }
     if (isFixedIncentive) {
       setItems(rows=>rows.map(row=>row.id===selected.id?{...row,...names}:row));
       setFormulaDialogOpen(false);
@@ -534,14 +551,14 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
 {embedded&&factories.length>0&&saveAction}</>);
   return <>{headerActionsTarget&&createPortal(headerActions,headerActionsTarget)}<Container {...(embedded?{sx:{minWidth:0,width:'100%'}}:{title:t('\uAE09\uC5EC \uC124\uC815'),titleActions:headerActions})}><Box sx={{ width: '100%' }}>
     <EmployeeSalaryPreview open={employeePreviewOpen} onClose={() => setEmployeePreviewOpen(false)} orgId={activeOrgId} languageCode={languageCode} />
-    <StaleEditNotice stale={edit.stale && isRouteActive} dirty={isDirty || hasVersionBoundaryChanges || dialogOpen || formulaDialogOpen} busy={saving || versionBusy} languageCode={languageCode} onRefresh={async () => { const result = await load(); if (result) { setVersionDialogOpen(false); setDialogOpen(false); setFormulaDialogOpen(false); setVersionBoundaries({}); setSavedVersionBoundaries({}); } }} />
+    <StaleEditNotice stale={edit.stale && isRouteActive} dirty={isDirty || hasVersionBoundaryChanges || formulaDialogOpen} busy={saving || versionBusy} languageCode={languageCode} onRefresh={async () => { const result = await load(); if (result) { setVersionDialogOpen(false); setFormulaDialogOpen(false); setVersionBoundaries({}); setSavedVersionBoundaries({}); } }} />
     {factories.length > 0 && <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'stretch', md: 'center' }} spacing={1} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
       <Tabs value={factoryId} onChange={(_event, value) => { setSavedSnapshot(null); setSelectedId('baseSalary'); setFactoryId(value); }} sx={{ flex: 1, minWidth: 0 }}>
         {factories.map((factory) => <Tab key={factory.id} value={factory.id} label={languageCode === 'ko' ? (factory.nameKo || factory.name) : languageCode === 'vi' ? (factory.nameVi || factory.name) : factory.name} />)}
       </Tabs>
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ pb: 0.75, flexShrink: 0, justifyContent: 'flex-end' }}>
         <FormControl size="small" sx={{minWidth:100}}><InputLabel>{t('통화')}</InputLabel><Select label={t('통화')} value={currencyCode} onChange={event=>setCurrencyCode(event.target.value)} disabled={saving||versionBusy||edit.stale}>{CURRENCY_CODES.map(code=><MenuItem key={code} value={code}>{code}</MenuItem>)}</Select></FormControl>
-        <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)}>{t('항목 추가')}</Button>
+        <Button variant="outlined" startIcon={<AddIcon />} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} onClick={() => openFormulaDialog({ ...DEFAULT_DRAFT, payTypes: availablePayTypes })}>{t('항목 추가')}</Button>
         <Button variant="outlined" startIcon={<HistoryIcon />} onClick={openVersionDialog}>{t('버전 관리')}</Button>
         {!embedded&&saveAction}
       </Stack>
@@ -549,8 +566,15 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
     {message && <ActionNotice eventKey={message} severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 2 }}>{message.text}</ActionNotice>}
 
     <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || versionBusy || edit.stale || savedSnapshot === null} />
-    <Dialog open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
+    <Dialog open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{adding ? t('급여 항목 추가') : <>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</>}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
       <LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field, value) => setFormulaSettingsDraft(prev => ({ ...prev, [field]: value }))} />
+      {adding && <FormControl fullWidth size="small">
+        <InputLabel id="salary-category">{t('급여 구분')}</InputLabel>
+        <Select labelId="salary-category" label={t('급여 구분')} value={formulaSettingsDraft.category} onChange={event => changeCategory(event.target.value)}>
+          {Object.entries(CATEGORIES).filter(([key]) => !isService || key !== 'INCENTIVE').map(([key,label]) =>
+            <MenuItem key={key} value={key} disabled={key !== 'INCENTIVE' && formulaDraft.includes('PRODUCTION_ST_EXCESS_PERCENT')}>{t(label)}</MenuItem>)}
+        </Select>
+      </FormControl>}
       <Box><Typography variant="body2" fontWeight={600}>{languageCode === 'ko' ? '적용 대상' : languageCode === 'vi' ? 'Đối tượng áp dụng' : 'Applies to'}</Typography><Stack direction="row" useFlexGap flexWrap="wrap">{availablePayTypes.map(payType=><FormControlLabel key={payType} label={getPayTypeLabel(payType,payType,languageCode)} control={<Checkbox size="small" checked={(formulaSettingsDraft.payTypes||[]).includes(payType)} disabled={formulaSettingsDraft.category==='INCENTIVE'} onChange={()=>toggleDraftPayType(payType)} inputProps={{'aria-label':getPayTypeLabel(payType,payType,languageCode)}}/>}/>)}</Stack></Box>
       <Paper variant="outlined" sx={{ p: 2, minHeight: 80, bgcolor: 'background.default' }}>
         <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
@@ -619,7 +643,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
           </Paper>
         </Stack>
       </Box>
-    </Stack>}</DialogContent><DialogActions>{!selected.required&&!isFixedIncentive&&<DeleteActionButton color="error" onClick={()=>{removeItem();setFormulaDialogOpen(false);}} sx={{mr:'auto'}} />}<Button variant="contained" onClick={saveFormula} disabled={!hasLocalizedName(formulaSettingsDraft)||(!isFixedIncentive&&(formulaDraft.length === 0 || !hasValidPaymentMonths(formulaSettingsDraft)))}>{languageCode === 'ko' ? '확인' : languageCode === 'vi' ? 'Xác nhận' : 'Confirm'}</Button></DialogActions></Dialog>
+    </Stack>}</DialogContent><DialogActions>{!adding&&!selected.required&&!isFixedIncentive&&<DeleteActionButton color="error" onClick={()=>{removeItem();setFormulaDialogOpen(false);}} sx={{mr:'auto'}} />}<Button variant="contained" onClick={saveFormula} disabled={!hasLocalizedName(formulaSettingsDraft)||(!isFixedIncentive&&(!completeFormula(formulaDraft) || !hasValidPaymentMonths(formulaSettingsDraft)))}>{adding ? t('추가') : languageCode === 'ko' ? '확인' : languageCode === 'vi' ? 'Xác nhận' : 'Confirm'}</Button></DialogActions></Dialog>
 
     <Dialog open={versionDialogOpen} onClose={versionBusy ? undefined : () => setVersionDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{t('급여 설정 버전 관리')}</DialogTitle><DialogContent dividers>
       <MonthVersionBoard versions={versions} months={managedMonths} boundaries={versionBoundaries} versionForMonth={versionForMonth}
@@ -630,11 +654,7 @@ const SalarySystem = ({headerActionsTarget,active=true,onBusyChange} = {}) => {
         getVersionSubtitle={version => version.versionNumber === 1 ? (languageCode === 'ko' ? '기본 버전' : languageCode === 'vi' ? 'Phiên bản cơ sở' : 'Base version') : versionBoundaries[version.id] || t('미지정')} />
     </DialogContent><DialogActions><Button onClick={() => setVersionDialogOpen(false)} disabled={versionBusy}>{languageCode === 'ko' ? '닫기' : languageCode === 'vi' ? 'Đóng' : 'Close'}</Button><Button variant="contained" onClick={saveVersionBoundaries} disabled={versionBusy || saving || edit.stale || !edit.revision || !hasVersionBoundaryChanges}>{t('저장')}</Button></DialogActions></Dialog>
 
-    <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{t('급여 항목 추가')}</DialogTitle><DialogContent><Stack spacing={2}>
-      <LocalizedNameFields value={draft} languageCode={languageCode} onChange={(field, value) => setDraft(prev => ({ ...prev, [field]: value }))} />
-      <FormControl fullWidth size="small"><InputLabel>{t('급여 구분')}</InputLabel><Select label={t('급여 구분')} value={draft.category} onChange={(e) => setDraft((prev) => ({ ...prev, category: e.target.value }))}>{Object.entries(CATEGORIES).filter(([key])=>!isService||key!=='INCENTIVE').map(([key, label]) => <MenuItem key={key} value={key}>{t(label)}</MenuItem>)}</Select></FormControl>
-      {calculationFields(draft, (field, value) => setDraft((prev) => ({ ...prev, [field]: value })))}
-    </Stack></DialogContent><DialogActions><Button variant="contained" onClick={addItem} disabled={!hasValidPaymentMonths(draft) || !hasLocalizedName(draft)}>{t('추가')}</Button></DialogActions></Dialog>
+
 
     <PayTypeScheduleSettingsDialog open={scheduleSettingsOpen} onClose={() => setScheduleSettingsOpen(false)} orgId={activeOrgId} languageCode={languageCode} showNotification={showNotification} />
   </Box></Container></>;
