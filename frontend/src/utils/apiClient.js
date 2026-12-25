@@ -51,7 +51,7 @@ const CACHE_INVALIDATION_MAP = {
   '/orders': ['/orders', '/order-parties', '/assignment-cards'],
   '/styles': ['/styles', '/assignment-cards'],
   '/work-logs': ['/work-logs', '/factory-month-capacity', '/assignment-plan-progress', '/styles', '/payroll/readiness', '/at-sync/status'],
-  '/attendance-entries': ['/attendance-entries', '/payroll/readiness', '/at-sync/status'],
+  '/attendance-entries': ['/attendance-entries', '/annual-leave', '/work-time/', '/payroll/readiness', '/at-sync/status'],
   '/work-orders': ['/work-orders', '/assignment-cards'],
 };
 
@@ -551,6 +551,7 @@ export const requestJSON = async (path, options = {}) => {
         const inFlight = inFlightGetRequests.get(inFlightKey);
         if (inFlight) {
           const shared = await inFlight;
+          requireStartingContext();
           return cloneResponseData(shared);
         }
       }
@@ -647,6 +648,8 @@ export const requestJSON = async (path, options = {}) => {
           headers: nextHeaders,
         });
         const data = await readResponsePayload(response);
+        // A read can finish after switching companies or signing back in.
+        if (method === 'GET') requireStartingContext();
         return { response, data };
       };
 
@@ -744,6 +747,7 @@ export const requestJSON = async (path, options = {}) => {
   }
   try {
     const data = await networkPromise;
+    requireStartingContext();
     if (getCacheWriteOwners.get(cacheKey) === cacheWriteOwner) {
       getResponseCache.set(cacheKey, {
         data,

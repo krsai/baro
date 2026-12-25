@@ -60,6 +60,36 @@ try {
     const writes=await page.evaluate(()=>window.requests.filter(row=>row.method!=='GET'));assert.equal(writes.length,2);
     for(const write of writes){assert.equal(write.method,'POST');assert.equal(write.body.dailyEntries.length,31);assert.equal(write.body.dailyEntries[30].workDate,'2026-10-31');assert.equal(write.body.dailyEntries.reduce((n,d)=>n+d.entries.length,0),31);}
     assert.deepEqual(writes[0].body,writes[1].body);
+    await mock('**/src/hooks/useUnsavedChanges*', 'export default ()=>{};');
+    await mock('**/src/pages/App/attendance/AttendanceList.jsx*', 'export {default} from "/src/pages/App/attendance/AttendanceBoard.jsx";');
+    await mock('**/src/components/AppPageContainer.jsx*', `import React from "/node_modules/.vite/deps/react.js";
+      export default ({children,titleActions,toolbar})=>React.createElement('main',{},React.createElement('div',{id:'actions'},titleActions),toolbar,children);`);
+    await mock('**/src/utils/apiClient.js*', `export const buildQueryString=o=>'?' + new URLSearchParams(o);
+      export async function requestJSON(url,options={}) {
+        if(url.startsWith('/factories'))return [{id:1,name:'Hanoi'},{id:2,name:'Saigon'}];
+        if(url.startsWith('/employees'))return [{id:3,name:'Employee A'},{id:4,name:'Employee B'}];
+        if(options.method==='PUT'){
+          window.saved=JSON.parse(options.body);
+          await new Promise(resolve=>window.complete=resolve);
+          return [{workerId:3,workedSeconds:0}];
+        }
+        return url.includes('review=true')?{}:[];
+      }`);
+    await page.reload();
+    const absent=page.locator('tbody input[type=checkbox]').first();
+    await absent.waitFor({timeout:12000}).catch(async err=>{throw Error(JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,300),error:err.message}));});
+    await absent.check();
+    const factory=page.locator('#attendance-factory-select-label + div [role=combobox], [aria-labelledby*=attendance-factory-select-label][role=combobox]').first();
+    assert.equal(await factory.getAttribute('aria-disabled'),'true');
+    await page.locator('#actions button').first().click();
+    await page.waitForFunction(()=>!!window.complete);
+    assert.equal(await absent.isDisabled(),true);
+    assert.equal(await page.locator('tbody input:not([type=checkbox])').first().isDisabled(),true);
+    assert.deepEqual(await page.evaluate(()=>window.saved.entries),[{workerId:3,confirmedAbsent:true,clockIn:null,clockOut:null,note:null}]);
+    await page.evaluate(()=>window.complete());
+    await page.waitForFunction(()=>!document.querySelector('tbody input[type=checkbox]').disabled);
+    assert.equal(await absent.isChecked(),true);
+    assert.notEqual(await factory.getAttribute('aria-disabled'),'true');
     assert.deepEqual(errors, []);
     await page.close();
   }

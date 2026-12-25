@@ -1,3 +1,4 @@
+import { attendanceByWorker, attendanceChanges, buildAttendanceEntriesSignature } from '../frontend/src/pages/App/attendance/attendanceChanges.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,9 +15,10 @@ const code = ts.transpileModule(source.slice(start, source.indexOf('app.get("/wo
 }).outputText;
 const office = { id: 2, orgRole: 'OPERATOR', status: 'TERMINATED', joinedAt: '2025-10-24', leftAt: '2026-06-18' };
 
-async function save(workDate, employee = office) {
+async function save(workDate, employee = office, change = { entries: [{ workerId: 2, clockIn: '08:00', clockOut: '17:00' }] }) {
   let handler, status = 200, writes = [];
   const tx = { attendanceEntry: {
+    deleteMany: async ({where}) => writes.push({deleted:where}),
     upsert: async ({ create }) => { writes.push(create); return create; },
     findMany: async () => writes,
   } };
@@ -46,7 +48,7 @@ async function save(workDate, employee = office) {
   };
   new Function(...Object.keys(dependencies), code)(...Object.values(dependencies));
   const res = { status: value => { status = value; return res; }, json: value => value };
-  await handler({ body: { factoryId: 3, workDate, entries: [{ workerId: 2, clockIn: '08:00', clockOut: '17:00' }] } }, res);
+  await handler({ body: { factoryId: 3, workDate, ...change } }, res);
   return { status, writes };
 }
 
@@ -101,4 +103,26 @@ test('attendance screens load office and retired staff and import errors use a d
   const handlers = source.slice(source.indexOf('  const handleImportFile ='), source.indexOf('\n  return (', source.indexOf('  const handleImportFile =')));
   assert.doesNotMatch(handlers, /window.confirm|showNotification\(/);
   assert.match(source, /<Dialog open=\{Boolean\(importError\)\}/);
+});
+
+test('empty or malformed attendance saves cannot erase a day and clearing one worker is scoped', async () => {
+  const date = '2026-04-08';
+  for (const change of [{}, {entries:null}, {entries:[]}, {entries:[], clearWorkerIds:[0]}, {entries:[{workerId:2}],clearWorkerIds:[2]}]) {
+    assert.deepEqual(await save(date, office, change), {status:400,writes:[]});
+  }
+  const where = {managementExcluded:false,orgId:1,factoryId:3,workDate:date};
+  assert.deepEqual((await save(date, office, {entries:[],clearWorkerIds:[2]})).writes,[{deleted:{...where,workerId:{in:[2]}}}]);
+  assert.deepEqual((await save(date, office, {entries:[],deleteDay:true})).writes,[{deleted:where}]);
+});
+
+test('attendance editing sends only changed workers and never turns a cleared checkbox into a day deletion', () => {
+  const saved = attendanceByWorker([{workerId:1,clockIn:'08:00',clockOut:'17:00'}, {workerId:2,workedSeconds:0}]);
+  const signature = buildAttendanceEntriesSignature(saved);
+  assert.deepEqual(attendanceChanges(saved,signature),{entries:[],clearWorkerIds:[]});
+  saved[2].confirmedAbsent=false;
+  assert.deepEqual(attendanceChanges(saved,signature),{entries:[],clearWorkerIds:[2]});
+  saved[1].clockIn='12:00';
+  assert.deepEqual(attendanceChanges(saved,signature),{entries:[{workerId:1,clockIn:'12:00',clockOut:'17:00',note:null}],clearWorkerIds:[2]});
+  assert.throws(()=>attendanceByWorker({ok:true}),/INVALID_ATTENDANCE_RESPONSE/);
+  assert.throws(()=>attendanceByWorker([{workerId:1},{workerId:1}]),/INVALID_ATTENDANCE_RESPONSE/);
 });

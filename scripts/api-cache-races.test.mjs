@@ -190,7 +190,7 @@ test('logout and same-account login isolate both cached and pending reads', asyn
   const pending = h.requestJSON('/customers');
   h.setRequestContext({});
   h.setRequestContext({...h.context, accessToken: 'new-session'});
-  h.reply(1, 'old customer'); await pending;
+  h.reply(1, 'old customer'); await assert.rejects(pending, error => error.status === 499);
   const orders = h.requestJSON('/orders');
   const customers = h.requestJSON('/customers');
   assert.equal(h.calls.length, 4);
@@ -236,3 +236,23 @@ test('failed mutations keep valid cache and failed refreshes can be retried', as
 });
 
 test('used-record deletion errors retain a stable code and localized explanation',async()=>{const h=harness();const pending=h.requestJSON('/styles/1',{method:'DELETE'}).catch(e=>e);h.reply(0,{error:'RECORD_DELETE_IN_USE'},false,409);const error=await pending;assert.equal(error.code,'RECORD_DELETE_IN_USE');assert.equal(error.message,unusedDeletionText.ko.blocked);assert.equal(h.events.length,0);});
+
+test('a completed read from a former workspace cannot deliver data or renew the current login', async () => {
+  for (const options of [{}, {skipCache:true}, {signal:new AbortController().signal}]) {
+    let renewals=0;
+    const h=harness({supabase:{auth:{refreshSession:async()=>{renewals++;return {data:{session:null}};}}}});
+    const pending=h.requestJSON('/employees',options);
+    const shared=h.requestJSON('/employees',options);
+    const checked=Promise.all([pending,shared].map(request=>assert.rejects(request,
+      error=>error.status===499&&error.details.reason==='workspace_context_changed')));
+    h.setRequestContext({...h.context,orgId:2});
+    h.setRequestContext(h.context);
+    h.calls.forEach((_,i)=>h.reply(i,[{name:'old'}]));
+    await checked;
+    const expired=h.requestJSON('/employees',options);
+    h.setRequestContext({...h.context,orgId:2});
+    h.reply(h.calls.length-1,{},false,401);
+    await assert.rejects(expired,error=>error.status===499);
+    assert.equal(renewals,0);
+  }
+});

@@ -301,7 +301,17 @@ const AttendanceList = () => {
   const [loadingRows, setLoadingRows] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [importingFile, setImportingFile] = useState(false);
-  const [importReview, setImportReview] = useState(null);
+  const [pendingReview, setImportReview] = useState(null);
+  const importScope = useMemo(() => ({ activeOrgId, selectedFactoryId }), [activeOrgId, selectedFactoryId]);
+  const latestScope = useRef(importScope);
+  useEffect(() => {
+    latestScope.current = importScope;
+    setImportReview(null);
+    setImportingFile(false);
+    setImportError('');
+    return () => { latestScope.current = null; };
+  }, [importScope]);
+  const importReview = pendingReview?.scope === importScope ? pendingReview : null;
   const [importError, setImportError] = useState(null);
   const [deletingWorkDate, setDeletingWorkDate] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
@@ -333,17 +343,10 @@ const AttendanceList = () => {
           return;
         }
 
-        const hasActiveFactory = list.some(
-          (factory) => String(factory?.id) === String(activeFactoryId)
-        );
-        if (hasActiveFactory) {
-          setSelectedFactoryId(String(activeFactoryId));
-          return;
-        }
-
-        setSelectedFactoryId((prev) => {
-          const hasPrev = list.some((factory) => String(factory?.id) === String(prev));
-          return hasPrev ? prev : String(list[0]?.id || '');
+        setSelectedFactoryId(previous => {
+          const options = new Set(list.map(factory => String(factory.id)));
+          const candidates = [previous, activeFactoryId];
+          return candidates.map(String).find(id => options.has(id)) || String(list[0].id);
         });
       } catch (error) {
         if (!cancelled) (setNoticeFactoryErrorCause(error), setFactoryError(true));
@@ -552,7 +555,7 @@ const AttendanceList = () => {
           body: JSON.stringify({
             factoryId: Number(selectedFactoryId),
             workDate,
-            entries: [],
+            entries: [], deleteDay: true,
           }),
         });
         setRows((prev) =>
@@ -593,6 +596,7 @@ const AttendanceList = () => {
         body:JSON.stringify({factoryId:Number(selectedFactoryId),dailyEntries:importPlan.dailyEntries}),
       });
       if(result?.dayCount!==importPlan.dailyEntries.length||result?.entryCount!==importPlan.dailyEntries.reduce((sum,day)=>sum+day.entries.length,0))throw new Error(text(TEXT.importFail,languageCode));
+      if (latestScope.current !== importScope) return;
       const updatedDayCount=result.dayCount;
 
       refreshRows();
@@ -610,7 +614,7 @@ const AttendanceList = () => {
         'success'
       );
     },
-    [activeOrgId, languageCode, refreshRows, selectedFactoryId, showNotification]
+    [activeOrgId, languageCode, refreshRows, selectedFactoryId, showNotification, importScope]
   );
 
   const handleImportFile = useCallback(
@@ -627,12 +631,14 @@ const AttendanceList = () => {
       setImportingFile(true);
       try {
         const parsed = await parseAttendanceImportFile(file);
+        if (latestScope.current !== importScope) return;
         if (!parsed.events.length) {
           setImportError(text(TEXT.importNoRows, languageCode, 'No importable attendance rows found.'));
           return;
         }
 
         const workers = await loadWorkersForFactory();
+        if (latestScope.current !== importScope) return;
         if (!workers.length) {
           setImportError(text(TEXT.importNoWorkers, languageCode, 'No workers found. Cannot import this file.'));
           return;
@@ -648,15 +654,15 @@ const AttendanceList = () => {
           return;
         }
 
-        setImportReview({ importPlan });
+        setImportReview({ scope: importScope, importPlan });
       } catch (error) {
-        setImportError(explainUserNotice(error, error?.message ||
+        if (latestScope.current === importScope) setImportError(explainUserNotice(error, error?.message ||
             text(TEXT.importFail, languageCode, 'Failed to import file.'), languageCode));
       } finally {
-        setImportingFile(false);
+        if (latestScope.current === importScope) setImportingFile(false);
       }
     },
-    [languageCode, loadWorkersForFactory, selectedFactoryId]
+    [languageCode, loadWorkersForFactory, selectedFactoryId, importScope]
   );
 
   const handleCancelImportReview = useCallback(() => {
@@ -665,18 +671,19 @@ const AttendanceList = () => {
 
   const handleConfirmImportReview = useCallback(async () => {
     const importPlan = importReview?.importPlan;
-    if (!importPlan || !importPlan.dailyEntries.length) return;
+    if (importingFile || latestScope.current !== importScope || !importPlan || !importPlan.dailyEntries.length) return;
 
     setImportingFile(true);
     try {
       await commitImportPlan(importPlan);
+      if (latestScope.current !== importScope) return;
       setImportReview(null);
     } catch (error) {
-      setImportError(explainUserNotice(error, error?.message || text(TEXT.importFail, languageCode, 'Failed to import file.'), languageCode));
+      if (latestScope.current === importScope) setImportError(explainUserNotice(error, error?.message || text(TEXT.importFail, languageCode, 'Failed to import file.'), languageCode));
     } finally {
-      setImportingFile(false);
+      if (latestScope.current === importScope) setImportingFile(false);
     }
-  }, [commitImportPlan, importReview, languageCode]);
+  }, [commitImportPlan, importReview, languageCode, importScope, importingFile]);
 
   return (
     <>
@@ -729,7 +736,7 @@ const AttendanceList = () => {
                 value={selectedFactoryId}
                 label={text(TEXT.factory, languageCode, 'Factory')}
                 onChange={(event) => setSelectedFactoryId(String(event.target.value || ''))}
-                disabled={loadingFactories || factories.length === 0}
+                disabled={importingFile || Boolean(importReview) || loadingFactories || factories.length === 0}
               >
                 {factories.map((factory) => (
                   <MenuItem key={factory.id} value={String(factory.id)}>
@@ -935,4 +942,7 @@ const AttendanceList = () => {
   );
 };
 
-export default AttendanceList;
+export default function CompanyAttendanceList(props) {
+  const { activeOrgId } = useAuth();
+  return <AttendanceList key={activeOrgId} {...props} />;
+}

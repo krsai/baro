@@ -10,12 +10,12 @@ import { enUS, koKR, viVN } from '@mui/x-date-pickers/locales';
 
 // Native time inputs may follow the OS locale even with an explicit lang.
 // Keep the persisted HH:mm string while the app owns 24-hour rendering.
-export default function CustomTimePicker({ value, onChange, languageCode = 'en', ...textFieldProps }) {
+export default function CustomTimePicker({ value, onChange, languageCode = 'en', disabled = false, ...textFieldProps }) {
   const locale = { ko: koKR, vi: viVN, en: enUS }[languageCode] || enUS;
   const parsed = /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '') ? dayjs(`2000-01-01T${value}`) : null;
   return <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={languageCode}
     localeText={locale.components.MuiLocalizationProvider.defaultProps.localeText}>
-    <TimePicker value={parsed} ampm={false} format="HH:mm" timeSteps={{ minutes: 1 }}
+    <TimePicker disabled={disabled} value={parsed} ampm={false} format="HH:mm" timeSteps={{ minutes: 1 }}
       enableAccessibleFieldDOMStructure={false}
       onChange={(next, context) => {
         if (next === null) onChange?.({ target: { value: '' } });

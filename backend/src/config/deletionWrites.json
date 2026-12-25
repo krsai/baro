@@ -52,7 +52,7 @@
     "file": "backend/src/index.ts",
     "target": "AttendanceEntry",
     "kind": "prisma",
-    "signature": "3e741d57e706898dd53e",
+    "signature": "cc0ca204319d3d0724b6",
     "policy": "unused-only"
   },
   {

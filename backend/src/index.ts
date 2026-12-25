@@ -16338,7 +16338,15 @@ app.put("/attendance-entries", async (req, res) => {
     return res.status(404).json({ ok: false, error: "factory not found" });
   }
 
-  const normalized = normalizeAttendanceEntryPayloadList(req.body?.entries);
+  const inputEntries = req.body?.entries;
+  const clearWorkerIds: number[] = req.body?.clearWorkerIds ?? [];
+  const deleteDay = req.body?.deleteDay === true;
+  if (!Array.isArray(inputEntries) || !Array.isArray(clearWorkerIds)
+    || clearWorkerIds.some(id => !Number.isSafeInteger(id) || id <= 0)
+    || deleteDay !== (inputEntries.length === 0 && clearWorkerIds.length === 0)) {
+    return res.status(400).json({ ok: false, error: 'INVALID_ATTENDANCE_CHANGE' });
+  }
+  const normalized = normalizeAttendanceEntryPayloadList(inputEntries);
   if (normalized.invalidWorkerEntryIndex >= 0) {
     return res.status(400).json({
       ok: false,
@@ -16364,7 +16372,10 @@ app.put("/attendance-entries", async (req, res) => {
     });
   }
 
-  const workerIds = Array.from(new Set(normalized.rows.map((row) => row.workerId)));
+  const workerIds = Array.from(new Set([...normalized.rows.map(row => row.workerId), ...clearWorkerIds]));
+  if (workerIds.length !== inputEntries.length + clearWorkerIds.length) {
+    return res.status(400).json({ ok: false, error: 'INVALID_ATTENDANCE_CHANGE' });
+  }
   const writableRows = normalized.rows;
   if (workerIds.length > 0) {
     const workers = await prisma.employee.findMany({
@@ -16438,16 +16449,17 @@ app.put("/attendance-entries", async (req, res) => {
   }
 
   const savedRows = await prisma.$transaction(async (tx) => {
-    if (normalized.rows.length === 0) {
+    if (deleteDay || clearWorkerIds.length) {
       await tx.attendanceEntry.deleteMany({
         where: {
+          ...(deleteDay ? {} : { workerId: { in: clearWorkerIds } }),
           managementExcluded: false,
           orgId: organization.id,
           factoryId,
           workDate,
         },
       });
-      return [];
+      if (deleteDay) return [];
     }
 
     if (writableRows.length > 0) {

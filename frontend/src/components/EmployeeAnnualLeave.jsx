@@ -12,7 +12,7 @@ export default function EmployeeAnnualLeave({orgId,employeeId,languageCode}){
  const t=employeeAnnualLeaveText[languageCode]||employeeAnnualLeaveText.en,key=String(orgId)+':'+employeeId;
  const [state,setState]=useState(null),[revision,setRevision]=useState(0);
  useEffect(()=>subscribeWorkspaceDataChanged(event=>{
-  if(Number(event.orgId)===Number(orgId)&&event.topics?.some(topic=>['employees','work-time','work-time-policy','employee-leaves','holidays','salary-system-settings'].includes(topic)))setRevision(value=>value+1);
+  if(Number(event.orgId)===Number(orgId)&&event.topics?.some(topic=>['employees','attendance','work-time','work-time-policy','employee-leaves','holidays','salary-system-settings'].includes(topic)))setRevision(value=>value+1);
  }),[orgId]);
  useEffect(()=>{
   if(!orgId||!employeeId)return;

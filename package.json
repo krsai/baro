@@ -239,7 +239,7 @@
     "test:ledger-expense-code": "npm --prefix backend run build && node --test scripts/paid-expense-correction.test.mjs scripts/change-approvals.test.mjs && node scripts/ledger-expense-code-browser.test.mjs",
     "test:relationship-bucket-integration": "npm --prefix backend run build && node scripts/relationship-time-bucket-integration.test.mjs",
     "test:attendance-fallback": "npm --prefix backend run build && node --test scripts/attendance-fallback-regression.test.mjs",
-    "test:attendance-import": "node --test scripts/attendance-import-regression.test.mjs scripts/attendance-day-summary-import-regression.test.mjs scripts/attendance-employment-regression.test.mjs scripts/attendance-management-regression.test.mjs",
+    "test:attendance-import": "npm --prefix backend run build && node --test scripts/attendance-review.test.mjs scripts/daily-payroll-attendance.test.mjs scripts/attendance-import-regression.test.mjs scripts/attendance-day-summary-import-regression.test.mjs scripts/attendance-employment-regression.test.mjs scripts/attendance-management-regression.test.mjs",
     "test:at-training": "npm --prefix backend run build && node --test scripts/at-training-regression.test.mjs",
     "test:at-source-completion": "npm --prefix backend run build && node --test scripts/at-source-completion.test.mjs",
     "test:style-loading-browser": "node scripts/style-loading-browser.test.mjs",

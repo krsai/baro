@@ -1,3 +1,4 @@
+import { attendanceByWorker, attendanceChanges, buildAttendanceEntriesSignature } from './attendanceChanges.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {workplaceText} from '../../../utils/serviceCompany.mjs';
@@ -78,29 +79,7 @@ const calcWorkedMinutes = (clockIn, clockOut) => {
   return 24 * 60 - inMinutes + outMinutes;
 };
 
-const buildAttendanceEntryRows = (entriesByWorker) => {
-  const rows = Object.entries(entriesByWorker || {}).reduce((acc, [workerId, value]) => {
-    const parsedWorkerId = Number(workerId);
-    if (!Number.isFinite(parsedWorkerId) || parsedWorkerId <= 0) return acc;
-    const clockIn = String(value?.clockIn || '').trim();
-    const clockOut = String(value?.clockOut || '').trim();
-    const note = String(value?.note || '').trim();
-    const confirmed = !clockIn && !clockOut && typeof value.confirmedAbsent === 'boolean';
-    if (!clockIn && !clockOut && !note && !confirmed) return acc;
-    acc.push({
-      workerId: Math.round(parsedWorkerId),
-      ...(confirmed ? { confirmedAbsent: value.confirmedAbsent } : {}),
-      clockIn: clockIn || null,
-      clockOut: clockOut || null,
-      note: note || null,
-    });
-    return acc;
-  }, []);
-  return rows.sort((a, b) => a.workerId - b.workerId);
-};
 
-const buildAttendanceEntriesSignature = (entriesByWorker) =>
-  JSON.stringify(buildAttendanceEntryRows(entriesByWorker));
 
 const formatWorkedHours = (minutes) => {
   const value = Number(minutes);
@@ -271,7 +250,8 @@ const AttendanceBoard = ({
     () => buildAttendanceEntriesSignature(entriesByWorker) !== savedEntriesSignature,
     [entriesByWorker, savedEntriesSignature]
   );
-  useUnsavedChanges(hasUnsavedEntryChanges);
+  const scopeLocked = hasUnsavedEntryChanges || savingEntries;
+  useUnsavedChanges(scopeLocked);
   useWorkspaceRefreshOnEvent({
     orgId: activeOrgId,
     topics: [WORKSPACE_DATA_TOPICS.EMPLOYEES, 'attendance', 'holidays', 'work-time'],
@@ -325,25 +305,10 @@ const AttendanceBoard = ({
           return;
         }
 
-        const normalizedInitialFactoryId = String(initialFactoryId || '').trim();
-        const hasInitialFactory = normalizedInitialFactoryId
-          ? list.some((factory) => String(factory?.id) === normalizedInitialFactoryId)
-          : false;
-        if (hasInitialFactory) {
-          setSelectedFactoryId(normalizedInitialFactoryId);
-          return;
-        }
-
-        const hasActiveFactory = list.some(
-          (factory) => String(factory?.id) === String(activeFactoryId)
-        );
-        if (hasActiveFactory) {
-          setSelectedFactoryId(String(activeFactoryId));
-          return;
-        }
-        setSelectedFactoryId((prev) => {
-          const hasPrev = list.some((factory) => String(factory?.id) === String(prev));
-          return hasPrev ? prev : String(list[0]?.id || '');
+        setSelectedFactoryId(previous => {
+          const options = new Set(list.map(factory => String(factory.id)));
+          const candidates = [previous, initialFactoryId, activeFactoryId];
+          return candidates.map(String).find(id => options.has(id)) || String(list[0].id);
         });
       } catch (error) { if (!cancelled) (setNoticeQueryErrorCause(error), setQueryError(true));
       } finally {
@@ -422,17 +387,7 @@ const AttendanceBoard = ({
           signal: controller.signal,
         });
         if (cancelled) return;
-        const nextEntriesByWorker = (Array.isArray(rows) ? rows : []).reduce((acc, row) => {
-          const workerId = String(row?.workerId || '').trim();
-          if (!workerId) return acc;
-          acc[workerId] = {
-            clockIn: String(row?.clockIn || ''),
-            clockOut: String(row?.clockOut || ''),
-            note: String(row?.note || ''),
-          ...(!row.clockIn && !row.clockOut && row.workedSeconds === 0 ? { confirmedAbsent: true } : {}),
-          };
-          return acc;
-        }, {});
+        const nextEntriesByWorker = attendanceByWorker(rows);
         setEntriesByWorker(nextEntriesByWorker);
         setSavedEntriesSignature(buildAttendanceEntriesSignature(nextEntriesByWorker));
       } catch (_error) {
@@ -453,7 +408,7 @@ const AttendanceBoard = ({
       cancelled = true;
       controller.abort();
     };
-  }, [activeOrgId, dateKey, languageCode, selectedFactoryId, showNotification, reloadToken]);
+  }, [activeOrgId, dateKey, selectedFactoryId, reloadToken]);
 
   const [reviewRevision, setReviewRevision] = useState(0);
   const [review, setReview] = useState(null);
@@ -462,7 +417,7 @@ const AttendanceBoard = ({
     if (!selectedFactoryId || !activeOrgId) return;
     const controller = new AbortController();
     setReview(null);
-    requestJSON('/attendance-entries' + reviewQuery, { signal: controller.signal })
+    requestJSON('/attendance-entries' + reviewQuery, { skipCache: true, signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setReview({ query: reviewQuery, data }); })
       .catch(() => { if (!controller.signal.aborted) setReview({ query: reviewQuery, error: true }); });
     return () => controller.abort();
@@ -470,6 +425,7 @@ const AttendanceBoard = ({
   const label = (ko, en, vi) => text({ ko, en, vi }, languageCode, en);
 
   const handleEntryChange = (workerId, field, value) => {
+    if (savingEntries) return;
     const key = String(workerId || '');
     if (!key) return;
     const nextValue = field === 'confirmedAbsent' ? Boolean(value) : String(value || '');
@@ -485,10 +441,10 @@ const AttendanceBoard = ({
   };
 
   const handleSaveEntries = async () => {
-    if (!selectedFactoryId || queryError || loadingFactories || loadingEmployees || loadingEntries) return;
+    if (savingEntries || !selectedFactoryId || queryError || loadingFactories || loadingEmployees || loadingEntries) return;
     setSavingEntries(true);
     try {
-      const entries = buildAttendanceEntryRows(entriesByWorker);
+      const { entries, clearWorkerIds } = attendanceChanges(entriesByWorker, savedEntriesSignature);
       const query = buildQueryString({ orgId: activeOrgId });
       const rows = await requestJSON('/attendance-entries' + query, {
         method: 'PUT',
@@ -496,20 +452,10 @@ const AttendanceBoard = ({
         body: JSON.stringify({
           factoryId: Number(selectedFactoryId),
           workDate: dateKey,
-          entries,
+          entries, clearWorkerIds,
         }),
       });
-      const nextEntriesByWorker = (Array.isArray(rows) ? rows : []).reduce((acc, row) => {
-        const workerId = String(row?.workerId || '').trim();
-        if (!workerId) return acc;
-        acc[workerId] = {
-          clockIn: String(row?.clockIn || ''),
-          clockOut: String(row?.clockOut || ''),
-          note: String(row?.note || ''),
-          ...(!row.clockIn && !row.clockOut && row.workedSeconds === 0 ? { confirmedAbsent: true } : {}),
-        };
-        return acc;
-      }, {});
+      const nextEntriesByWorker = attendanceByWorker(rows);
       setEntriesByWorker(nextEntriesByWorker);
       setSavedEntriesSignature(buildAttendanceEntriesSignature(nextEntriesByWorker));
       setReviewRevision(n => n + 1);
@@ -573,9 +519,9 @@ const AttendanceBoard = ({
                 label={text(TEXT.workDate, languageCode, 'Work date')}
                 value={managedDate}
                 minDate={operationStartDay}
-                disabled={loadingFactories || !selectedFactoryId}
+                disabled={scopeLocked || loadingFactories || !selectedFactoryId}
                 onChange={(value) => {
-                  if (!value || !value.isValid?.()) return;
+                  if (scopeLocked || !value || !value.isValid?.()) return;
                   if (!value.isBefore(operationStartDay,'day')) setSelectedDate(value.startOf('day'));
                 }}
                 slotProps={{ textField: { sx: { minWidth: 160 } } }}
@@ -588,8 +534,8 @@ const AttendanceBoard = ({
                   labelId="attendance-factory-select-label"
                   value={selectedFactoryId}
                   label={text(TEXT.factory, languageCode, 'Factory')}
-                  onChange={(event) => setSelectedFactoryId(String(event.target.value || ''))}
-                  disabled={loadingFactories || factories.length === 0}
+                  onChange={(event) => !scopeLocked && setSelectedFactoryId(String(event.target.value || ''))}
+                  disabled={scopeLocked || loadingFactories || factories.length === 0}
                 >
                   {factories.map((factory) => (
                     <MenuItem key={factory.id} value={String(factory.id)}>
@@ -678,7 +624,7 @@ const AttendanceBoard = ({
                         </Stack>
                       </TableCell>
                       <TableCell align="center" sx={{ width: 140 }}>
-                        <CustomTimePicker
+                        <CustomTimePicker disabled={savingEntries}
                           size="small"
                           languageCode={languageCode}
                           value={entry.clockIn}
@@ -689,7 +635,7 @@ const AttendanceBoard = ({
                         />
                       </TableCell>
                       <TableCell align="center" sx={{ width: 140 }}>
-                        <CustomTimePicker
+                        <CustomTimePicker disabled={savingEntries}
                           size="small"
                           languageCode={languageCode}
                           value={entry.clockOut}
@@ -706,6 +652,7 @@ const AttendanceBoard = ({
                         <TextField
                           size="small"
                           fullWidth
+                          disabled={savingEntries}
                           placeholder={text(TEXT.notePlaceholder, languageCode, 'Note')}
                           value={entry.note}
                           onChange={(event) =>
@@ -761,4 +708,7 @@ const AttendanceBoard = ({
   );
 };
 
-export default AttendanceBoard;
+export default function CompanyAttendanceBoard(props) {
+  const { activeOrgId } = useAuth();
+  return <AttendanceBoard key={activeOrgId} {...props} />;
+}
