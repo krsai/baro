@@ -48,10 +48,11 @@ try{
   await route.fulfill({response,body});
  });
  await page.route(url=>url.origin===apiOrigin,route=>{
-  const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,orderId:url.searchParams.get('orderId'),method:req.method()});
+  const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,projection:url.searchParams.get('projection'),orderId:url.searchParams.get('orderId'),method:req.method()});
   assert.ok(['GET','OPTIONS'].includes(req.method()),'this browser inspection must not save business data');
   let json=[];
   if(url.pathname==='/orders')json=url.searchParams.has('orderId')?orders.filter(o=>o.id===url.searchParams.get('orderId')):orders;
+  if(url.pathname==='/orders'&&url.searchParams.get('projection')==='numberKeys')json=orders.map(({orderNumber,buyerOrgId,sellerOrgId})=>({orderNumber,buyerOrgId,sellerOrgId}));
   if(url.pathname==='/styles')json=[{id:7,name:'Large Shirt',styleCode:'LS',customerOrgId:2}];
   if(url.pathname==='/attributes')json={colors};
   if(url.pathname==='/order-parties')json={buyerOrgOptions:[{id:2,name:'Customer'}],sellerOrgOptions:[{id:1,name:'Factory'}],currentOrg:{id:1,name:'Factory'},roleHint:'MANUFACTURER',relationshipPairs:[{brandOrgId:2,manufacturerOrgId:1}]};
@@ -68,7 +69,25 @@ try{
  const excludedButton=excludedRow.getByRole('button',{name:t.title,exact:true});
  assert.equal(await excludedButton.isDisabled(),true);
  assert.deepEqual(await excludedButton.evaluate(el=>({filter:getComputedStyle(el).filter,opacity:getComputedStyle(el).opacity})),{filter:'grayscale(1)',opacity:'0.38'});
- if(process.argv.includes('--columns-only')){
+ if(process.argv.includes('--entry-only')){
+   await row.locator('td').nth(1).dblclick();
+   const field=page.locator('[data-order-quantity] input').first();
+   await field.waitFor();
+   await field.fill('123');
+   await frames();
+   assert.equal(await field.inputValue(),'123');
+   await field.fill('100');
+   await frames();
+   const startAt=requests.length;
+   const keys=page.waitForResponse(response=>new URL(response.url()).searchParams.get('projection')==='numberKeys');
+   await page.evaluate(()=>window.testNavigate('/order/new'));
+   await page.locator('input[name="orderNumber"]').waitFor();
+   await keys;
+   const calls=requests.slice(startAt).filter(r=>r.path==='/orders'&&r.method==='GET');
+   assert.ok(calls.length>0&&calls.every(r=>r.projection==='numberKeys'));
+   assert.deepEqual(errors,[]);
+   console.log('PASS editable quantity and new order number-only lookup');
+ }else if(process.argv.includes('--columns-only')){
    const edit=page.getByRole('button',{name:'Edit columns',exact:true});
    const dialog=page.getByRole('dialog');
    const save=async()=>{await dialog.getByText('Save',{exact:true}).click();await dialog.waitFor({state:'hidden'});};

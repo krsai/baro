@@ -21,6 +21,8 @@ export async function prismaPGlite(){
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const port=server.address().port,url=`postgresql://postgres:local@127.0.0.1:${port}/postgres?sslmode=disable&connection_limit=1&connect_timeout=5`;
- const db=new PrismaClient({datasources:{db:{url}}});
+ // In-process WASM and Prisma share CPU during parallel local regressions.
+ // Allow for that overhead only on this loopback test database.
+ const db=new PrismaClient({datasources:{db:{url}},transactionOptions:{timeout:60000}});
  return {db,pg,url,close:async()=>{await db.$disconnect();for(const socket of sockets)socket.destroy();await new Promise(resolve=>server.close(resolve));await queue;await pg.close();}};
 }

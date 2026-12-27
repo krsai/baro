@@ -132,7 +132,7 @@ import {registerTaskReportRoutes} from './services/taskReports';
 import {loadOrderInvoiceCounts} from './services/orderInvoiceList';
 import {loadOrderReceiptSettlement} from './services/orderReceiptSettlement';
 import {registerOrderProductionControl} from './services/orderProductionControl';
-import {loadOrderListCandidates} from './services/orderListCandidates';
+import {loadAccessibleOrders,loadOrderBilling,loadOrderNumberKeys} from './services/orderListCandidates';
 import {retryAssignmentProgress,startAssignmentProgressRetry} from './services/assignmentProgressRetry';
 import {startExpenseEvidencePublication} from './services/expenseEvidencePublication';
 import {registerLogisticsStatusRoutes} from './services/logisticsStatus';
@@ -190,7 +190,8 @@ import {registerPartnerEditorRoutes} from './services/partnerEditor';
 import {registerCompanyConnectionRoutes,connectPartnerCompany,assertPartnerProfileEditable,linkedPartnerCompany} from './services/companyConnections';
 
 import { loadInvoiceBillingCoverage, billingCoversProduction, annotateAssignmentInvoiceWorkflow } from './services/invoiceWorkflow';
-import { loadOrderWorkflowStatuses, orderWorkflowStatus, orderAssignmentPlans } from "./services/orderWorkflow";
+import {groupOrderPlans} from "./services/orderAssignments";
+import { loadOrderWorkflowStatuses, orderWorkflowStatus } from "./services/orderWorkflow";
 import { assignmentCardNeedsWrite } from "./utils/assignmentCardWrite";
 import { annotateProcessVersionProtection } from "./services/processVersionProtection";
 import { payrollManagementInclude, resolvePayrollManagement } from "./employees/payrollManagement";
@@ -298,7 +299,7 @@ import {attachLinkedCompanies} from './services/companyConnections';
 import { registerInvoiceDraftRoutes } from "./routes/invoiceDraft.routes";
 import { buildInvoiceSource } from "./services/invoiceSource";
 import { invoiceFamily, invoiceSettlement } from "./services/invoiceSettlement";
-import { createInvoiceOrderProgressReader, invoiceOrderProgress, invoiceProducedQuantity } from "./services/invoiceOrderProgress";
+import { createInvoiceOrderProgressReader, invoiceProducedQuantity } from "./services/invoiceOrderProgress";
 import { isOrderReadyForAssignment } from "./utils/orderAssignmentReadiness";
 import { calculateOrderSalesValue } from "./utils/orderSalesValue";
 import { guardOrderSaveAssignments } from "./services/orderSaveAssignmentGuard";
@@ -4287,11 +4288,12 @@ const toOrderResponse = (
 const loadCurrentOrderValueByOrderDbId = async (orders: any[], db = prisma) => {
   const issuedOrderValues = await loadIssuedOrderSalesValues(db, orders);
   const result = new Map<number, any>();
-  const pairs = Array.from(new Map(ensureArray(orders).map((order) => [
+  const unpriced = orders.filter(order=>!issuedOrderValues.has(order.id));
+  const pairs = Array.from(new Map(unpriced.map((order) => [
     `${order?.sellerOrgId}:${order?.buyerOrgId}`,
     { manufacturerOrgId: toPositiveIntOrNull(order?.sellerOrgId), brandOrgId: toPositiveIntOrNull(order?.buyerOrgId) },
   ] as const)).values()).filter((pair) => pair.manufacturerOrgId && pair.brandOrgId);
-  const styleIds = Array.from(new Set(ensureArray(orders).flatMap((order) =>
+  const styleIds = Array.from(new Set(unpriced.flatMap((order) =>
     ensureArray(order?.workOrderItems).map((item) => toPositiveIntOrNull(item?.styleId)).filter(Boolean)
   ))) as number[];
   const relationships = pairs.length && styleIds.length ? await db.orgRelationship.findMany({
@@ -21203,10 +21205,12 @@ app.get("/orders", async (req, res) => {
 
   const orderKey=typeof req.query.orderId==='string'?req.query.orderId.trim():'';
   if(req.query.orderId!==undefined&&(!orderKey||orderKey.length>120))return res.status(400).json({error:'INVALID_ORDER_ID'});
-  const {orders,invoiceCoverage,receiptSettlement}=await loadOrderListCandidates(
-    prisma,organization.id,getOrderAccessWhere(organization.id),WORK_ORDER_RESPONSE_INCLUDE,
-    orderKey,
-  );
+  const accessWhere=getOrderAccessWhere(organization.id);
+  if(!orderKey && req.query.projection==='numberKeys'){
+    return res.json(await loadOrderNumberKeys(prisma,accessWhere));
+  }
+  const dashboardOnly=!orderKey && req.query.projection==='dashboard';
+  const orders=await loadAccessibleOrders(prisma,accessWhere,WORK_ORDER_RESPONSE_INCLUDE,orderKey);
   // Match DELETE's history guard across both direct and card links, regardless
   // of the viewing party. Zero-quantity records and other factories still count.
   const deletionPlansPromise = orders.length ? prisma.assignmentPlan.findMany({
@@ -21227,9 +21231,15 @@ app.get("/orders", async (req, res) => {
     ] },
     select: { externalId: true, workOrderId: true, styleId: true, assignmentCard: { select: { workOrderId: true } }, style: { select: { name: true } } },
   }) : Promise.resolve([]);
-  const [invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId,deletionPlans,orderPlans,shippingExclusions]=await Promise.all([
-    loadOrderInvoiceCounts(prisma,organization.id,orders),loadOrderAssignmentModificationLockMap(orders),loadCurrentOrderValueByOrderDbId(orders),
-    deletionPlansPromise,orderPlansPromise,loadOrderShippingExclusions(prisma,organization.id,orders),
+  const [{invoiceCoverage,receiptSettlement},invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId,deletionPlans,orderProgress,shippingExclusions]=await Promise.all([
+    loadOrderBilling(prisma,organization.id,orders),
+    dashboardOnly ? new Map() : loadOrderInvoiceCounts(prisma,organization.id,orders),
+    dashboardOnly ? new Map() : loadOrderAssignmentModificationLockMap(orders),
+    dashboardOnly ? new Map() : loadCurrentOrderValueByOrderDbId(orders),
+    deletionPlansPromise,orderPlansPromise.then(async orderPlans=>{
+      const orderProgressRows=orderPlans.length?await buildAssignmentPlanProgressRows(organization.id,orderPlans.map(plan=>plan.externalId)):[];
+      return createInvoiceOrderProgressReader(orderPlans, orderProgressRows);
+    }),dashboardOnly ? new Set() : loadOrderShippingExclusions(prisma,organization.id,orders),
   ]);
   const assignedOrderIds = new Set<number>();
   const productionOrderIds = new Set<number>();
@@ -21241,20 +21251,23 @@ app.get("/orders", async (req, res) => {
       if (plan._count.workRecords || plan._count.outsourcedWorkRecords) productionOrderIds.add(id);
     }
   }
-  const orderProgressRows = orderPlans.length
-    ? await buildAssignmentPlanProgressRows(organization.id, orderPlans.map((plan) => plan.externalId))
-    : [];
-  const readOrderProgress = createInvoiceOrderProgressReader(orderPlans, orderProgressRows);
+  const workflowPlans=groupOrderPlans(deletionPlans);
+  const hideClosed=!orderKey && req.query.excludeClosed==='true';
   res.json(
     orders.map((order) =>
       {
         const orderKey = resolveOptionalString(order?.orderId ?? order?.id, null) ?? "";
-        const production = readOrderProgress(order);
+        const production = orderProgress(order);
         const workflowStatus = orderWorkflowStatus({
           ...order,
           isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production),
           isBillingComplete:invoiceCoverage.get(order.id)?.complete===true,isReceiptSettled:receiptSettlement.get(order.id)===true,
-        }, deletionPlans, production, organization.id);
+        }, workflowPlans.get(order.id)||[], production, organization.id);
+        if(hideClosed && workflowStatus==="COMPLETED")return null;
+        if(dashboardOnly)return {
+          orderNumber:order.orderNumber, workflowStatus, hasAssignments:assignedOrderIds.has(order.id),
+          productionAssignments:production.assignments.filter(row=>row.missingRecordProcesses?.length),
+        };
         return { ...toOrderResponse(order, {
           isAssignmentModificationLocked: Boolean(assignmentLockMap.get(orderKey)),
           currentOrderValue: currentOrderValueByOrderDbId.get(order.id),
@@ -21264,7 +21277,7 @@ app.get("/orders", async (req, res) => {
           producedQuantity: production.producedQuantity,
           productionAssignments: production.assignments };
       }
-    ).filter(order => orderKey || req.query.excludeClosed !== 'true' || order.workflowStatus !== 'COMPLETED')
+    ).filter(order => order!==null)
   );
 });
 
@@ -21304,10 +21317,10 @@ app.get("/customer-production-reports", async (req, res) => {
     },
     orderBy: [{ workOrderId: "asc" }, { styleId: "asc" }, { id: "asc" }],
   });
-  const progressRows = await buildAssignmentPlanProgressRows(
+  const progressRows = plans.length ? await buildAssignmentPlanProgressRows(
     organization.id,
     plans.map((plan) => plan.externalId)
-  );
+  ) : [];
   const progressByExternalId = new Map(
     progressRows.map((row) => [String(row?.id || ""), row])
   );
@@ -21327,9 +21340,13 @@ app.get("/customer-production-reports", async (req, res) => {
     select: { workOrderId: true, styleId: true, assignmentQuantity: true, isCompleted: true,
       assignmentCard: { select: { workOrderId: true } }, _count: { select: { workRecords: true, outsourcedWorkRecords: true } } },
   });
+  const reportPlansByOrder=groupOrderPlans(reportWorkflowPlans);
+  const readReportProgress=createInvoiceOrderProgressReader(plans,progressRows);
   const rows: any[] = [];
   orders.forEach((order) => {
-    const production = invoiceOrderProgress(order, plans, progressRows);
+    const production = readReportProgress(order);
+    const workflowPlans=reportPlansByOrder.get(order.id)||[];
+    const orderStatus=orderWorkflowStatus({ ...order,isBillingComplete:invoiceCoverage.get(order.id)?.complete===true,isReceiptSettled:receiptSettlement.get(order.id)===true, isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production) }, workflowPlans, production,organization.id);
     const itemsByStyle = new Map<string, any>();
     ensureArray(order.workOrderItems).forEach((item) => {
       const key = String(item?.styleId ?? `item:${item?.id}`);
@@ -21377,7 +21394,7 @@ app.get("/customer-production-reports", async (req, res) => {
         },
         { weight: 0, value: 0 }
       );
-      const hasWorkRecords = orderAssignmentPlans(order.id, reportWorkflowPlans).some(plan =>
+      const hasWorkRecords = workflowPlans.some(plan =>
         plan.styleId === item.styleId && (plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0)
       );
       const isCompleted = styleProduction.isCompleted;
@@ -21458,7 +21475,7 @@ app.get("/customer-production-reports", async (req, res) => {
         orderId: order.orderId,
         workOrderId: order.id,
         orderNumber: order.orderNumber,
-        orderStatus: orderWorkflowStatus({ ...order,isBillingComplete:invoiceCoverage.get(order.id)?.complete===true,isReceiptSettled:receiptSettlement.get(order.id)===true, isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production) }, reportWorkflowPlans, production,organization.id),
+        orderStatus,
         orderProgressPercent: production.progressPercent,
         orderProductionCompleted: production.isCompleted,
         orderProducedQuantity: production.producedQuantity,
@@ -21796,7 +21813,8 @@ app.get("/invoices/orders", async (req, res) => {
     billingByOrder.set(row.workOrderId, byCurrency);
   }
   const moneyText = (value: bigint) => { const text = value.toString().padStart(5, "0"); return `${text.slice(0, -4)}.${text.slice(-4)}`; };
-  return res.json({ rows: visible.map(order => ({ ...invoiceOrderProgress(order, plans, progress),
+  const readInvoiceProgress=createInvoiceOrderProgressReader(plans,progress);
+  return res.json({ rows: visible.map(order => ({ ...readInvoiceProgress(order),
     billingPercent: billingPercentByOrder.get(order.id) || 0,
     billingHistory: Object.entries(billingByOrder.get(order.id) || {}).map(([currencyCode, value]) => ({ currencyCode, receivableAdded: moneyText(value) })) })),
     hasMore: orders.length > 50 });

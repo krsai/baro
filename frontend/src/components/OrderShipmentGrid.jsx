@@ -1,3 +1,4 @@
+import OrderQuantityStyles,{quantityInputProps} from './OrderQuantityStyles';
 import {shipmentControlsText} from '../constants/shipmentControls';
 import NumericTextField from './NumericTextField';
 import React,{memo,useMemo} from 'react';
@@ -25,25 +26,32 @@ export default function OrderShipmentGrid({data,text:t,languageCode,values={},on
  },[data.cells,data.order.sizeSetCode,Boolean(onChange),remainingOnly]);
  const totalsText=shipmentControlsText[languageCode]||shipmentControlsText.en;
  const totalCells=visibleGroups.flatMap(([,cells])=>cells);
- const quantity=cell=>onChange?Number(values[shipmentCellKey(cell)]||0):cell.shipped;
+ const columnTotals=new Map();
+ let totalQuantity=0;
+ for(const cell of totalCells){
+  const quantity=onChange?Number(values[shipmentCellKey(cell)]||0):cell.shipped;
+  const key=cell.gender+':'+cell.size;
+  columnTotals.set(key,(columnTotals.get(key)??0)+quantity);
+  totalQuantity+=quantity;
+ }
  const styleWidth=180,colorWidth=120;
  const pinned=(left,header=false)=>({position:'sticky',left,zIndex:header?5:2});
  const totalSx={position:'sticky',right:0,zIndex:2,width:{xs:64,sm:88},minWidth:{xs:64,sm:88},bgcolor:'background.paper',borderLeft:'2px solid',borderColor:'divider',px:1.5};
- return <OrderItemsTableContainer doubleHeader sx={{border:'1px solid',borderColor:'divider',borderRadius:1,'& thead tr:first-of-type th:first-of-type, & thead tr:first-of-type th:nth-of-type(2), & thead tr:first-of-type th:last-of-type':{zIndex:5}}}><Table data-testid="order-shipment-grid" data-table-kind={onChange?'entry':'summary'} data-table-layout={onChange?undefined:'fixed'} size="small" sx={{tableLayout:'fixed',minWidth:300+genders.length*sizes.length*(onChange?68:84)+(onChange?88:176),'& th, & td':{px:.75,py:.75},'& input':{textAlign:'right',px:.5},...(!onChange?{'& tbody tr:hover > td':{boxShadow:'inset 0 0 0 999px rgba(0,102,204,0.025)'}}:{})}}>
+ return <>{onChange&&<OrderQuantityStyles/>}<OrderItemsTableContainer doubleHeader sx={{border:'1px solid',borderColor:'divider',borderRadius:1,'& thead tr:first-of-type th:first-of-type, & thead tr:first-of-type th:nth-of-type(2), & thead tr:first-of-type th:last-of-type':{zIndex:5}}}><Table data-testid="order-shipment-grid" data-table-kind={onChange?'entry':'summary'} data-table-layout={onChange?undefined:'fixed'} size="small" sx={{tableLayout:'fixed',minWidth:300+genders.length*sizes.length*(onChange?68:84)+(onChange?88:176),'& th, & td':{px:.75,py:.75},'& input':{textAlign:'right',px:.5},...(!onChange?{'& tbody tr:hover > td':{boxShadow:'inset 0 0 0 999px rgba(0,102,204,0.025)'}}:{})}}>
   <TableHead><TableRow><TableCell rowSpan={2} sx={{width:styleWidth,minWidth:styleWidth,...pinned(0,true)}}>{t.style}</TableCell><TableCell rowSpan={2} sx={{width:colorWidth,minWidth:colorWidth,...pinned(styleWidth,true)}}>{t.color}</TableCell>{genders.map(gender=><TableCell key={gender} colSpan={sizes.length} align="center" sx={{borderLeft:'2px solid',borderColor:'divider'}}>{getGenderLabel(gender,gender,languageCode)}</TableCell>)}<TableCell rowSpan={2} align="right" sx={{width:88}}>{onChange?t.total:t.shipped}</TableCell>{!onChange&&<TableCell rowSpan={2} align="right" sx={{...totalSx,zIndex:5}}>{t.totalRemaining}</TableCell>}</TableRow>
    <TableRow>{genders.flatMap(gender=>sizes.map((size,index)=><TableCell key={gender+':'+size} align="right" sx={{minWidth:onChange?62:46,...(!index?{borderLeft:'2px solid',borderColor:'divider'}:{})}}>{size}</TableCell>))}</TableRow></TableHead>
   <TableBody>{visibleGroups.map(([key,cells],index)=><ShipmentGridRow key={key} cells={cells} styleRowSpan={index>0&&styleKey(visibleGroups[index-1][1][0])===styleKey(cells[0])?0:styleSpans.get(styleKey(cells[0]))} styleIndex={styles.indexOf(styleKey(cells[0]))} sizes={sizes} genders={genders} onChange={onChange} t={t} languageCode={languageCode} values={values} disabled={disabled}/>)}</TableBody>
  <TableFooter sx={{'& td':{position:'sticky',bottom:0,zIndex:3,bgcolor:'background.paper',fontWeight:700,borderTop:'2px solid',borderColor:'divider'}}}><TableRow>
   <TableCell colSpan={2} sx={{left:0,zIndex:4}}>{totalsText.inputTotal}</TableCell>
-  {genders.flatMap(gender=>sizes.map(size=><TableCell key={gender+':'+size} align="right">{shipmentNumber(totalCells.filter(cell=>cell.gender===gender&&cell.size===size).reduce((sum,cell)=>sum+quantity(cell),0))}</TableCell>))}
-  <TableCell align="right" data-testid="shipment-input-total" sx={onChange?{right:0,zIndex:4}:undefined}>{shipmentNumber(totalCells.reduce((sum,cell)=>sum+quantity(cell),0))}</TableCell>
+  {genders.flatMap(gender=>sizes.map(size=><TableCell key={gender+':'+size} align="right">{shipmentNumber(columnTotals.get(gender+':'+size)??0)}</TableCell>))}
+  <TableCell align="right" data-testid="shipment-input-total" sx={onChange?{right:0,zIndex:4}:undefined}>{shipmentNumber(totalQuantity)}</TableCell>
   {!onChange&&<TableCell align="right" sx={{right:0,zIndex:4}}>{shipmentNumber(totalCells.reduce((sum,cell)=>sum+cell.remaining,0))}</TableCell>}
  </TableRow></TableFooter>
- </Table></OrderItemsTableContainer>;
+ </Table></OrderItemsTableContainer></>;
 }
 
 const ShipmentQuantityInput=memo(function ShipmentQuantityInput({cell,value,disabled,onChange,languageCode,text:t}){
- return <NumericTextField size="small" value={value} placeholder={String(cell.remaining)} disabled={disabled} onChange={event=>onChange(shipmentCellKey(cell),event.target.value)} sx={{minWidth:48,'& .MuiOutlinedInput-root':{bgcolor:cell.ordered===0?'action.selected':'background.paper'}}} inputProps={{inputMode:'numeric',pattern:'[0-9]*','data-unordered':cell.ordered===0?'true':'false','aria-label':[shipmentStyleLabel(cell.style),shipmentLabel(cell.color,languageCode),getGenderLabel(cell.gender,cell.gender,languageCode),cell.size,t.current].filter(Boolean).join(' ')}}/>;
+ return <NumericTextField data-order-quantity InputProps={quantityInputProps} size="small" value={value} placeholder={String(cell.remaining)} disabled={disabled} onChange={event=>onChange(shipmentCellKey(cell),event.target.value)} sx={{minWidth:48,'& .MuiOutlinedInput-root':{bgcolor:cell.ordered===0?'action.selected':'background.paper'}}} inputProps={{inputMode:'numeric',pattern:'[0-9]*','data-unordered':cell.ordered===0?'true':'false','aria-label':[shipmentStyleLabel(cell.style),shipmentLabel(cell.color,languageCode),getGenderLabel(cell.gender,cell.gender,languageCode),cell.size,t.current].filter(Boolean).join(' ')}}/>;
 });
 
 const ShipmentGridRow=memo(function ShipmentGridRow({cells,styleIndex,styleRowSpan,sizes,genders,onChange,t,languageCode,values,disabled}){

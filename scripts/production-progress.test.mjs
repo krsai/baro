@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { loadSourceBindings } from './helpers/source-bindings.mjs';
 const require = createRequire(import.meta.url);
 const { displayProductionProgress, summarizeStyleProduction } = require('../backend/dist/services/productionProgress.js');
-const { invoiceOrderProgress } = require('../backend/dist/services/invoiceOrderProgress.js');
-const { orderWorkflowStatus, orderAssignmentPlans } = require('../backend/dist/services/orderWorkflow.js');
+const { invoiceOrderProgress, createInvoiceOrderProgressReader } = require('../backend/dist/services/invoiceOrderProgress.js');
+const { groupOrderPlans } = require('../backend/dist/services/orderAssignments.js');
+const { orderWorkflowStatus } = require('../backend/dist/services/orderWorkflow.js');
 const ts = require('../backend/node_modules/typescript');
 const row = (overrides = {}) => ({ id: 'a', plannedQuantity: 100, producedQuantity: 25, operationalProgressRatio: .75, isCompleted: false, ...overrides });
 const order = { id: 1, orderId: 'o', totalQuantity: 100, workOrderItems: [{ styleId: 7, totalQuantity: 100 }], priorCompletions: [] };
@@ -198,7 +199,7 @@ test('actual customer report route uses the same order and style aggregates as i
     getOrganizationByQuery: async () => ({ id: 1 }), toPositiveIntOrNull: value => Number(value) || null,
     getOrderAccessWhere: () => [{ orgId: 1 }], WORK_ORDER_RESPONSE_INCLUDE: {},
     prisma: { invoiceOrder: { findMany: async () => [] }, workOrder: { findMany: async () => [order] }, assignmentPlan: { findMany: async () => [plan] } },
-    buildAssignmentPlanProgressRows: async () => rows, invoiceOrderProgress, orderWorkflowStatus, orderAssignmentPlans,
+    buildAssignmentPlanProgressRows: async () => rows, createInvoiceOrderProgressReader, orderWorkflowStatus, groupOrderPlans,
     ensureArray: value => Array.isArray(value) ? value : [],
     invoiceProducedQuantity: value => value.producedQuantity, normalizeDateKey: () => '',
     resolveOptionalString: (value, fallback) => value ?? fallback,

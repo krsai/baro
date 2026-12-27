@@ -22,6 +22,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   const deps = {
     ...require('../backend/dist/services/invoiceWorkflow.js'),
     ...require('../backend/dist/services/orderListCandidates.js'),
+    ...require('../backend/dist/services/orderAssignments.js'),
     ...require('../backend/dist/services/orderInvoiceList.js'),
     orderWorkflowStatus: require('../backend/dist/services/orderWorkflow.js').orderWorkflowStatus,
     loadOrderShippingExclusions: async (_db,org,rows) => {assert.equal(org,99);return new Set(rows.filter(row=>row.id===1).map(row=>row.id));},
@@ -35,7 +36,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
     toOrderResponse: order => order,
     prisma: {
       invoiceOrder: { findMany: async () => [],groupBy:async()=>[] },
-      workOrder: { findMany: async () => orders },
+      workOrder: { findMany: async query => { if(query.select){assert.deepEqual(query.select,{orderNumber:true,buyerOrgId:true,sellerOrgId:true,customerId:true});return [{orderNumber:'PO1'}];} return orders;} },
       assignmentPlan: { findMany: async query => {
         if (!query.select._count) return [];
         assert.equal(query.where.orgId, undefined);
@@ -52,8 +53,15 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   };
   const code = ts.transpileModule(route, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function(...Object.keys(deps), code)(...Object.values(deps));
+  await handler({query:{projection:'numberKeys'}},{json:value=>{response=value;}});
+  assert.deepEqual(response,[{orderNumber:'PO1'}]);
   await handler({query:{}}, { json: value => { response = value; } });
   assert.deepEqual(response.map(order => order.workflowStatus), ['PRODUCTION', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
+  const statuses=response.map(row=>row.workflowStatus);
+  let dashboard;
+  await handler({query:{projection:'dashboard'}},{json:rows=>{dashboard=rows;}});
+  assert.deepEqual(dashboard.map(row=>row.workflowStatus),statuses);
+  assert.deepEqual(Object.keys(dashboard[0]).sort(),['hasAssignments','orderNumber','productionAssignments','workflowStatus']);
   assert.equal(response[0].productionProgressPercent, 0);
   assert.deepEqual(response.map(row=>row.shippingManagementExcluded),[true,false,false,false,false]);
   assert.ok(page.includes('disabled={Boolean(order.shippingManagementExcluded)}'));

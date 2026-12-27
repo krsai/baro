@@ -36,3 +36,19 @@ test('matching requires the original order FK and exact seller, buyer and source
  const invalid=[issued({workOrderId:99}),issued({sourceOrderId:'wrong'}),issued({invoice:{...issued().invoice,sellerOrgId:9}}),issued({invoice:{...issued().invoice,buyerOrgId:9}})];
  assert.equal((await loadIssuedOrderSalesValues({invoiceOrder:{findMany:async()=>invalid}},[order])).size,0);
 });
+
+test('list batches issued invoices by exact trading pair and skips unused price books',async()=>{
+ const orders=Array.from({length:1000},(_,i)=>({...order,id:i+1,orderId:'src-'+i,buyerOrgId:i%2+2}));
+ const rows=orders.map(o=>issued({workOrderId:o.id,sourceOrderId:o.orderId,invoice:{...issued().invoice,buyerOrgId:o.buyerOrgId}}));
+ const db={invoiceOrder:{findMany:async({where})=>{
+  assert.equal(where.OR.length,2);
+  for(const group of where.OR){
+   assert.equal(group.workOrderId.in.length,500);
+   assert.ok(group.workOrderId.in.every(id=>orders[id-1].buyerOrgId===group.invoice.buyerOrgId));
+  }
+  return rows;
+ }},orgRelationship:{findMany:async()=>assert.fail('issued values must not load price books')}};
+ const result=await load(db,orders);
+ assert.equal(result.size,1000);
+ assert.equal(result.get(1000).amount,'212.34');
+});

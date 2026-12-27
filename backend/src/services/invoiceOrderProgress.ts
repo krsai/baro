@@ -1,5 +1,5 @@
 import { assignmentProgressRatio, displayProductionProgress, productionProducedQuantity, summarizeStyleProduction } from './productionProgress';
-import { orderAssignmentPlans } from './orderAssignments';
+import { groupOrderPlans, orderAssignmentPlans } from './orderAssignments';
 export { productionProducedQuantity as invoiceProducedQuantity } from './productionProgress';
 
 // Shared by orders, invoice selection, and the customer production report.
@@ -12,13 +12,7 @@ export function invoiceOrderProgress(order: any, plans: any[], progress: any[]) 
 // Request-local indexes only: retain source order and direct-FK precedence.
 export function createInvoiceOrderProgressReader(plans: any[], progress: any[]) {
   const byId = new Map(progress.map(row => [row.id, row]));
-  const byOrder = new Map<number, any[]>();
-  for (const plan of plans) {
-    const orderId = plan.workOrderId ?? plan.assignmentCard?.workOrderId;
-    const related = byOrder.get(orderId) || [];
-    related.push(plan);
-    byOrder.set(orderId, related);
-  }
+  const byOrder = groupOrderPlans(plans);
   return (order: any) => summarizeOrderProgress(order, byOrder.get(order.id) || [], byId);
 }
 

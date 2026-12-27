@@ -659,7 +659,7 @@ const WorkspaceDashboard = () => {
           includeCards: 0,
         });
         const [orders, boardState, memberships, customers] = await Promise.all([
-          canAccessPath('/order',authState)?fetchOrders({ orgId: activeOrgId, forceRefresh }):[],
+          canAccessPath('/order',authState)?fetchOrders({ orgId: activeOrgId, forceRefresh, projection:'dashboard' }):[],
           canAccessPath('/assignment',authState)?requestJSON('/assignment-board-view' + boardQuery, {
             forceRefresh,
             skipGlobalLoading: true,

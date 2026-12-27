@@ -1,3 +1,4 @@
+import OrderQuantityStyles,{quantityInputProps} from '../../../components/OrderQuantityStyles';
 import useListColumns from '../../../components/useListColumns';
 import {localWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
@@ -757,8 +758,7 @@ const getStyleDisplayNames = (items = []) => {
   return names;
 };
 
-const formatStyleSummary = (items = [], languageCode = 'ko') => {
-  const names = getStyleDisplayNames(items);
+const formatStyleSummary = (names, languageCode) => {
   if (names.length === 0) return '-';
   if (names.length === 1) return names[0];
   if (languageCode === 'vi') {
@@ -769,6 +769,27 @@ const formatStyleSummary = (items = [], languageCode = 'ko') => {
   }
   return `${names[0]} 외 ${names.length - 1}개`;
 };
+
+// Keep current group/row callbacks after edits and drag operations, while
+// letting unchanged quantity inputs skip the expensive MUI render.
+const QuantityField = React.memo(function QuantityField({value,horizontal,events,inputRefKey,inputRefs,last}){
+  return <NumericTextField data-order-quantity InputProps={quantityInputProps}
+    value={value} onChange={event=>events.current.change(event.target.value)}
+    onKeyDown={last?event=>events.current.keyDown(event):undefined}
+    inputRef={inputRefs?node=>setInputElementInMap(inputRefs,inputRefKey,node):undefined}
+    size="small" type="text" placeholder="-" fullWidth
+    sx={{minWidth:0,'& .MuiInputBase-input':{
+      textAlign:'right',px:horizontal?0.6:0.75,py:horizontal?0.45:0.625,
+      fontSize:'var(--ui-body-font-size)',color:getQuantityTextColor(value),
+    }}}
+    inputProps={{inputMode:'numeric',pattern:'[0-9]*',style:{textAlign:'right'}}}
+  />;
+});
+function OrderQuantity({change,keyDown,...props}){
+  const events=useRef({change,keyDown});
+  React.useLayoutEffect(()=>{events.current={change,keyDown};},[change,keyDown]);
+  return <QuantityField {...props} last={Boolean(keyDown)} events={events}/>;
+}
 
 const OrderList = () => {
   const pageDialogs = usePageDialogs();
@@ -1359,7 +1380,7 @@ const OrderList = () => {
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [loadedOrderScope,setLoadedOrderScope]=useState(null);
   const orderLoadRevisionRef=useRef(0);
-  const requestedOrderScope=String(activeOrgId)+':'+(isDetailMode&&!isNewOrder?orderId:'list');
+  const requestedOrderScope=String(activeOrgId)+':'+(isNewOrder?'numberKeys':isDetailMode?orderId:'list');
   const detailInitKeyRef = useRef(null);
   const styleAddButtonRef = useRef(null);
   const styleInputRefs = useRef(new Map());
@@ -1428,7 +1449,7 @@ const OrderList = () => {
     }
     setQueryFailed(false);
     try {
-      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, orderId:isDetailMode&&!isNewOrder?orderId:null });
+      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, projection:isNewOrder?'numberKeys':null, orderId:isDetailMode&&!isNewOrder?orderId:null });
       if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setOrders(Array.isArray(items) ? items : []);
         setLoadedExcludeClosed(excludeClosed);
@@ -1633,34 +1654,28 @@ const OrderList = () => {
     showNotification,
   ]);
 
+  // Compute searchable text once per list revision and language. Detail
+  // pages (including the new-order number projection) never use this index.
+  const orderSearch = useMemo(() => {
+    const index = new Map();
+    if (!isDetailMode) for (const order of orders) {
+      const names = getStyleDisplayNames(order.items);
+      const summary = formatStyleSummary(names, languageCode);
+      const fields = [order.orderNumber, order.buyerOrgName || order.customerName || order.customer,
+        order.sellerOrgName, summary, names.join(' ')].map(value => String(value || '').toLowerCase());
+      index.set(order, {summary, fields});
+    }
+    return index;
+  }, [isDetailMode, orders, languageCode]);
+  const periodOrders = useMemo(() => isDetailMode ? [] : orders.filter(order =>
+    (progressFilter === ORDER_FILTER_ALL || order.workflowStatus !== 'COMPLETED') &&
+    matchesOrderPeriod(order.createdAt, period)
+  ), [orders, isDetailMode, progressFilter, period]);
   const filteredOrders = useMemo(() => {
-    const lowerTerm = deferredSearchTerm.toLowerCase();
-    return orders.filter((order) => {
-      const matchesProgress = progressFilter === ORDER_FILTER_ALL || order.workflowStatus !== 'COMPLETED';
-      if (!matchesProgress || !matchesOrderPeriod(order.createdAt, period)) return false;
-
-      if (!deferredSearchTerm) return true;
-
-      const orderNumber = order.orderNumber || '';
-      const buyer = order.buyerOrgName || order.customerName || order.customer || '';
-      const seller = order.sellerOrgName || '';
-      const styleSummary = formatStyleSummary(order.items || [], languageCode);
-      const styleNames = getStyleDisplayNames(order.items || []).join(' ');
-      return (
-        orderNumber.toLowerCase().includes(lowerTerm) ||
-        buyer.toLowerCase().includes(lowerTerm) ||
-        seller.toLowerCase().includes(lowerTerm) ||
-        styleSummary.toLowerCase().includes(lowerTerm) ||
-        styleNames.toLowerCase().includes(lowerTerm)
-      );
-    });
-  }, [
-    languageCode,
-    orders,
-    progressFilter,
-    period,
-    deferredSearchTerm,
-  ]);
+    if (!deferredSearchTerm) return periodOrders;
+    const term = deferredSearchTerm.toLowerCase();
+    return periodOrders.filter(order => orderSearch.get(order).fields.some(field => field.includes(term)));
+  }, [deferredSearchTerm, periodOrders, orderSearch]);
 
   const styleOptions = useMemo(
     () =>
@@ -3087,6 +3102,7 @@ const OrderList = () => {
   }, 'orderNumber', languageCode);
 
   if (!isDetailMode) {
+    const canOpenInvoices = canAccessPath('/invoices',authState);
     return (
       <>
       {canManageInvoiceTargets && productionControl?.scope===productionScope && <OrderProductionDialog
@@ -3265,7 +3281,7 @@ const OrderList = () => {
                             {order.sellerOrgName || '-'}
                           </TableCell>,
                           style: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
-                            {formatStyleSummary(order.items, languageCode)}
+                            {orderSearch.get(order).summary}
                           </TableCell>,
                           totalQuantity: <TableCell
                             sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
@@ -3310,7 +3326,7 @@ const OrderList = () => {
                         })}
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
                           {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} disabled={Boolean(order.shippingManagementExcluded)} sx={{'&.Mui-disabled':{filter:'grayscale(1)',opacity:0.38}}} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+order.dbId+'/shipments');}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
-                          <OrderInvoiceAction order={order} orgId={activeOrgId} canAccess={canAccessPath('/invoices',authState)} languageCode={languageCode} onView={id=>setInvoiceOrderId(id)} onCreate={navigateToPath}/>
+                          <OrderInvoiceAction order={order} orgId={activeOrgId} canAccess={canOpenInvoices} languageCode={languageCode} onView={id=>setInvoiceOrderId(id)} onCreate={navigateToPath}/>
                           <DeleteActionButton
                             disabled={!deletable}
                             title={deletable ? orderPageText.deleteOrder : deleteDisabledReason}
@@ -3689,6 +3705,7 @@ const OrderList = () => {
 
           <DndContext sensors={orderDragSensors} collisionDetection={closestCenter} onDragEnd={handleOrderDragEnd}>
           <Paper variant="outlined" sx={{ mb: 2 }}>
+            <OrderQuantityStyles/>
             <OrderItemsTableContainer doubleHeader={detailViewMode === ORDER_DETAIL_VIEW_MODES.HORIZONTAL}
               sx={{
                 width: '100%',
@@ -3972,32 +3989,10 @@ const OrderList = () => {
                           );
                           return (
                             <TableCell key={`${item.id}-${size}`} sx={{ textAlign: 'center', px: 0.25 }}>
-                              <NumericTextField
-                                value={sizeValue}
-                                onChange={(event) => handleSizeQuantityChange(item.id, size, event.target.value)}
-                                onKeyDown={size === currentLastSizeColumn ? handleLastSizeInputKeyDown : undefined}
-                                inputRef={(node) =>
-                                  setInputElementInMap(sizeInputRefs, `${item.id}::${size}`, node)
-                                }
-                                size="small"
-                                type="text"
-                                placeholder="-"
-                                sx={{
-                                  minWidth: 0,
-                                  '& .MuiInputBase-input': {
-                                    textAlign: 'right',
-                                    px: 0.75,
-                                    py: 0.625,
-                                    fontSize: 'var(--ui-body-font-size)',
-                                    color: getQuantityTextColor(sizeValue),
-                                  },
-                                }}
-                                inputProps={{
-                                  inputMode: 'numeric',
-                                  pattern: '[0-9]*',
-                                  style: { textAlign: 'right' },
-                                }}
-                                fullWidth
+                              <OrderQuantity value={sizeValue}
+                                change={value=>handleSizeQuantityChange(item.id,size,value)}
+                                keyDown={size===currentLastSizeColumn?handleLastSizeInputKeyDown:undefined}
+                                inputRefs={sizeInputRefs} inputRefKey={`${item.id}::${size}`}
                               />
                             </TableCell>
                           );
@@ -4396,36 +4391,8 @@ const OrderList = () => {
                                           : undefined,
                                     }}
                                   >
-                                    <NumericTextField
-                                      value={horizontalSizeValue}
-                                      onChange={(event) =>
-                                        handleHorizontalSizeQuantityChange(
-                                          group,
-                                          colorRow,
-                                          genderCode,
-                                          size,
-                                          event.target.value
-                                        )
-                                      }
-                                      size="small"
-                                      type="text"
-                                      placeholder="-"
-                                      sx={{
-                                        minWidth: 0,
-                                        '& .MuiInputBase-input': {
-                                          textAlign: 'right',
-                                          px: 0.6,
-                                          py: 0.45,
-                                          fontSize: 'var(--ui-body-font-size)',
-                                          color: getQuantityTextColor(horizontalSizeValue),
-                                        },
-                                      }}
-                                      inputProps={{
-                                        inputMode: 'numeric',
-                                        pattern: '[0-9]*',
-                                        style: { textAlign: 'right' },
-                                      }}
-                                      fullWidth
+                                    <OrderQuantity horizontal value={horizontalSizeValue}
+                                      change={value=>handleHorizontalSizeQuantityChange(group,colorRow,genderCode,size,value)}
                                     />
                                   </TableCell>
                                 );
