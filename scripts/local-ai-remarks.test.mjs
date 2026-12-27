@@ -75,6 +75,7 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261214010000_local_ai_bill_import/migration.sql',import.meta.url),'utf8'));
   await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261222050000_shipping_document_review_queue/migration.sql',import.meta.url),'utf8'));
   await pg.exec('CREATE TABLE "ShippingDocumentRemoval"("orgId" integer,"sourceKind" text,"sourceId" text)');
+  await pg.exec(readFileSync('backend/prisma/migrations/20261227010000_sr_analysis/migration.sql','utf8'));
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
   db.organization.findFirst=async({where})=>(await pg.query('SELECT * FROM "Organization" WHERE id=$1',[where.id])).rows[0];
   registerLocalAiRemarkRoutes(app,db,{requireSystemAdmin:async(req,res)=>{if(req.headers['x-test-system']==='yes')return true;res.status(403).json({error:'SYSTEM_ADMIN_REQUIRED'});return false;},canAccess:async()=>true,actorId:()=>11,requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return{organization:{id:1}};}});
@@ -91,6 +92,12 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    const draftView=await fetch(base+'/local-ai/remarks/INVOICE_DRAFT/draft-1');assert.equal(draftView.status,200);
    assert.equal((await draftView.json()).rows.length,2);
    assert.equal((await fetch(base+'/local-ai/remarks/INVOICE_DRAFT/draft-2')).status,404);
+   await pg.exec(`INSERT INTO "SrAnalysis"(id,"orgId","employeeId",mime,base64,"createdAt") VALUES('test-sr',1,11,'application/pdf','JVBERi0=',now()-interval '1 minute')`);
+   const srPost=(path,body)=>fetch(base+'/local-ai/worker/'+path,{method:'POST',headers:{'Content-Type':'application/json','x-local-ai-token':token},body:JSON.stringify(body)});
+   const sr=(await (await srPost('claim',{capabilities:['SR_ANALYSIS']})).json()).job;
+   assert.equal(sr.id,'sr:test-sr');assert.equal(sr.base64,'JVBERi0=');
+   assert.equal((await srPost('results/'+sr.id,{leaseToken:sr.leaseToken,result:{kind:'MASTER',shipper:'Agent'}})).status,200);
+   assert.deepEqual((await pg.query('SELECT result FROM "SrAnalysis"')).rows[0].result,{kind:'MASTER',data:{}});
    const financial=(await (await call(token)).json()).job;assert.ok(financial.id.startsWith('financial:'));
    const finalBody={leaseToken:financial.leaseToken,translations,model:'nemotron-test'};
    const financialResult=await fetch(base+'/local-ai/worker/results/'+financial.id,{method:'POST',headers:{'Content-Type':'application/json','x-local-ai-token':token},body:JSON.stringify(finalBody)});

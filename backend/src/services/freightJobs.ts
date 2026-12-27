@@ -1,3 +1,4 @@
+import {srRoutes} from './srAnalysis';
 import {removeShippingDocument} from './shippingDocumentRemoval';
 import {confirmBillReview,queueBillReviews,readBillReviews,requestBillReviews} from './localAiBillReviews';
 import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis';
@@ -140,6 +141,7 @@ export function prepareTransportJobInput(input:any,previous:any=null){
 }
 export function registerJobRoutes(app:any,db:any,access:any){
  const route=(method:string,path:string,work:any)=>app[method]('/freight/transport-jobs'+path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await work(scope,req));});
+ srRoutes(route,db);
  route('get','',({orgId,actorId}:any,req:any)=>listFreight(db,orgId,actorId,'jobs',req.query));
  route('put','/bill-branding',({orgId,actorId}:any,req:any)=>saveBillBranding(db,orgId,actorId,req.body));
  route('get','/options',({orgId,actorId}:any)=>jobOptions(db,orgId,actorId));

@@ -2,7 +2,7 @@ import React,{useRef,useState} from 'react';
 import {Box,Button} from '@mui/material';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
-export default function BillUploadButton({disabled,languageCode,label,onFile,onError,variant='contained'}){
+export default function BillUploadButton({accept="application/pdf,image/png,image/jpeg,text/plain",disabled,languageCode,label,onFile,onError,variant='contained'}){
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en;
  const [dragging,setDragging]=useState(false),depth=useRef(0);
  const hasFiles=event=>event.dataTransfer?.files?.length||Array.from(event.dataTransfer?.types||[]).includes('Files');
@@ -14,6 +14,6 @@ export default function BillUploadButton({disabled,languageCode,label,onFile,onE
   onDragLeave={event=>{if(depth.current>0)depth.current--;if(!depth.current)setDragging(false);}}
   onDrop={event=>{if(!hasFiles(event))return;stop(event);depth.current=0;setDragging(false);receive(Array.from(event.dataTransfer.files||[]));}}
   sx={{borderRadius:1,outline:dragging&&!disabled?'2px dashed':'none',outlineColor:'primary.main',outlineOffset:4,bgcolor:dragging&&!disabled?'action.selected':undefined}}>
-  <Button fullWidth component="label" variant={variant} disabled={disabled}>{label}<input type="file" hidden accept="application/pdf,image/png,image/jpeg,text/plain" onChange={event=>{const files=Array.from(event.target.files||[]);event.target.value='';receive(files);}}/></Button>
+  <Button fullWidth component="label" variant={variant} disabled={disabled}>{label}<input type="file" hidden accept={accept} onChange={event=>{const files=Array.from(event.target.files||[]);event.target.value='';receive(files);}}/></Button>
  </Box>;
 }

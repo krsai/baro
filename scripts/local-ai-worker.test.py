@@ -16,6 +16,33 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_sr_combined_documents(self):
+        m = 'MASTER BILL OF LADING\nShipper Agent'
+        h = 'HOUSE BILL OF LADING\nShipper Factory'
+        with patch.object(worker, 'sr_fields', return_value={'kind':'HOUSE'}) as read:
+            for pages in ([m,h],[h,m]):
+                self.assertEqual(worker.sr_pages(pages,'local')['kind'],'HOUSE')
+                read.assert_called_with(h,'local')
+            for pages in ([h,h],[m,h,h],[m+'\n'+h],[m,h,'unmarked']):
+                self.assertEqual(worker.sr_pages(pages,'local')['kind'],'MIXED')
+            self.assertEqual(read.call_count,2)
+
+    def test_sr_grounding_and_master_guard(self):
+        def extract(text, kind='HOUSE'):
+            def local(url, payload, timeout):
+                self.assertEqual(url, 'http://127.0.0.1:11434/api/chat')
+                values = dict.fromkeys(payload['format']['required'], '')
+                values.update(kind=kind, shipper='Agent', consignee='Invented', weightKg='1,240')
+                return {'message': {'content': json.dumps(values)}}
+            with patch.object(worker, 'request', side_effect=local):
+                return worker.sr_fields(text, 'local')
+        self.assertEqual(extract('Master B/L Shipper Agent'), {'kind':'MASTER'})
+        self.assertEqual(extract('Master B/L Agent House B/L'), {'kind':'MIXED'})
+        self.assertEqual(extract('House B/L Shipper Agent 1,240 kg'), {'kind':'HOUSE','weightKg':'1240','shipper':'Agent'})
+        self.assertEqual(extract('Bill of Lading Shipper Agent')['kind'], 'BL')
+        self.assertEqual(extract('Seller Agent', 'INVOICE'), {'kind':'INVOICE'})
+
+
     def test_manual_review_rereads_original_even_without_differing_checks(self):
         file = {'mime': 'text/plain', 'base64': 'YQ=='}
         with patch.object(worker, 'extract_bill', return_value={'number': 'BL1'}) as read:

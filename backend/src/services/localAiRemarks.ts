@@ -1,3 +1,4 @@
+import {claimSr,finishSr,purgeSr} from './srAnalysis';
 import {claimBillReview,completeBillReview} from './localAiBillReviews';
 import {claimBillAnalysis,completeBillAnalysis} from './localAiBills';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -116,7 +117,7 @@ async function changeFeature(db:any,orgId:number,id:string){
  return row?.menu==='EXPENSE'?'OUTSOURCING_RECORD':row?.menu==='BANK_LEDGER'?'BANK_LEDGER':row?.menu==='INVOICE'?'INVOICE':null;
 }
 const workerTables=['LocalAiRemark','LocalAiFinancialRemark','LocalAiBillImport','LocalAiBillReview'];
-const workerTarget=(id:string)=>id.startsWith('review:')?{table:'LocalAiBillReview',id:id.slice(7)}:id.startsWith('bill:')?{table:'LocalAiBillImport',id:id.slice(5)}:id.startsWith('financial:')?{table:'LocalAiFinancialRemark',id:id.slice(10)}:{table:'LocalAiRemark',id};
+const workerTarget=(id:string)=>id.startsWith('sr:')?{table:'SrAnalysis',id:id.slice(3)}:id.startsWith('review:')?{table:'LocalAiBillReview',id:id.slice(7)}:id.startsWith('bill:')?{table:'LocalAiBillImport',id:id.slice(5)}:id.startsWith('financial:')?{table:'LocalAiFinancialRemark',id:id.slice(10)}:{table:'LocalAiRemark',id};
 export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/worker.py',(_req:any,res:any)=>{
   res.setHeader('Cache-Control','no-store');res.type('text/plain').send(readFileSync(path.resolve(__dirname,'../../scripts/local-ai-worker.py'),'utf8'));
@@ -154,24 +155,30 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
   const job=await db.$transaction(async(tx:any)=>{
    const [guard]=await tx.$queryRawUnsafe('SELECT pg_try_advisory_xact_lock(7140214) AS locked');
    if(!guard.locked)return null;
+   await purgeSr(tx);
+   await tx.$executeRawUnsafe(`UPDATE "SrAnalysis" SET status='PENDING',"leaseUntil"=NULL,"leaseToken"=NULL WHERE status='PROCESSING' AND "leaseUntil"<now()`);
    // Expired execution leases indicate interruption, not a model failure.
    // Reset them without consuming the finite model-error retry budget.
    for(const table of workerTables)await tx.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL WHERE status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP`);
-   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillReview") q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
+   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillReview" UNION ALL SELECT status,"leaseUntil" FROM "SrAnalysis") q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
    if(active.busy)return null;
   let job=await claimRemark(tx,null,[]);
   if(!job){
-   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillReview") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
+   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillReview" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "SrAnalysis") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
    for(const company of companies){
     const features:string[]=[];
     for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','WORK_TIME','INVENTORY_MOVEMENTS','INVENTORY_MATERIALS','FREIGHT'])try{await remarkCompanyAccess(tx,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
-    if(features.length)job=await claimFinancialRemark(tx,company.orgId,features)||await claimRemark(tx,company.orgId,features)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_IMPORT')?await claimBillAnalysis(tx,company.orgId):null)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_REVIEW')?await claimBillReview(tx,company.orgId):null);
+    if(Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('SR_ANALYSIS')){
+     try{await remarkCompanyAccess(tx,gates,company.orgId,'SHIPPING_REQUEST');job=await claimSr(tx,company.orgId);}
+     catch(error:any){if(error.status!==403)throw error;}
+    }
+    if(!job&&features.length)job=await claimFinancialRemark(tx,company.orgId,features)||await claimRemark(tx,company.orgId,features)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_IMPORT')?await claimBillAnalysis(tx,company.orgId):null)||(features.includes('FREIGHT')&&Array.isArray(req.body?.capabilities)&&req.body.capabilities.includes('BILL_REVIEW')?await claimBillReview(tx,company.orgId):null);
     if(job)break;
    }
   }
    return job;
   },{timeout:30000});
-  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(job.type==='BILL_IMPORT'?{mime:job.mime,base64:job.base64,...(job.kind==='REFERENCE'?{documentKind:job.documentKind}:{})}: {}),...(job.type==='BILL_REVIEW'?{checks:job.snapshot.checks,...(job.file?{file:job.file}:{})}: {})}:null});
+  res.setHeader('Cache-Control','no-store');res.json({job:job?{id:job.id,type:job.type,sourceText:job.sourceText,leaseToken:job.leaseToken,...(['SR_ANALYSIS','BILL_IMPORT'].includes(job.type)?{mime:job.mime,base64:job.base64,...(job.kind==='REFERENCE'?{documentKind:job.documentKind}:{})}: {}),...(job.type==='BILL_REVIEW'?{checks:job.snapshot.checks,...(job.file?{file:job.file}:{})}: {})}:null});
  });
  app.post('/local-ai/worker/results/:id',async(req:any,res:any)=>{
   await worker(req);
@@ -181,6 +188,7 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
    if(!count)throw createHttpError(409,'LOCAL_AI_LEASE_EXPIRED');
    return res.json({ok:true});
   }
+  if(req.params.id.startsWith('sr:'))return res.json(await finishSr(db,req.params.id.slice(3),req.body,orgId=>remarkCompanyAccess(db,gates,orgId,'SHIPPING_REQUEST')));
   if(req.params.id.startsWith('review:')){
    const id=req.params.id.slice(7),[row]=await db.$queryRawUnsafe('SELECT "orgId" FROM "LocalAiBillReview" WHERE id=$1',id);
    if(!row)throw createHttpError(404,'LOCAL_AI_JOB_NOT_FOUND');

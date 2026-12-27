@@ -115,6 +115,7 @@ versions.push('20261225030000_bank_address');
 versions.push('20261225040000_attendance_half_leave');
 versions.push('20261225050000_started_leave_admin');
 versions.push('20261225060000_ledger_discount');
+versions.push('20261227010000_sr_analysis');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');

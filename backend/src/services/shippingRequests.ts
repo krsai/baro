@@ -1,3 +1,4 @@
+import {srRoutes} from './srAnalysis';
 import {listSalesDocumentParties,resolveSalesDocumentParty} from './shippingSalesParties';
 import {assertShippingDeletable} from './shippingDeletionReasons';
 import {FINANCIAL_CURRENCIES,financialCurrencySupported} from './financialCurrency';
@@ -293,6 +294,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
   return {orgId,actorId,org};
  };
  const route=(method:string,path:string,work:any)=>app[method]('/shipping-requests'+path,async(req:any,res:any)=>{const scope=await access(req,res);if(scope)res.json(await work(scope,req));});
+ srRoutes(route,db);
  route('get','',({orgId,actorId}:any)=>listShippingRequests(db,orgId,actorId));
  route('delete','/:id',({orgId,actorId}:any,req:any)=>deleteUnusedShippingRequest(db,orgId,actorId,req.params.id,req.body));
  route('get','/options',async({orgId,actorId,org}:any)=>({self:await db.organization.findUnique({where:{id:orgId},select:{id:true,code:true,name:true,nameKo:true,nameVi:true,country:true,address:true,phone:true,email:true,representative:true}}).then((row:any)=>row?{...row,contactName:row.representative}:row),customers:await freightOptions(db,orgId,actorId),forwarders:org.type==='SERVICE'?[]:(await transportPartners(db,orgId)).filter((p:any)=>p.type==='SERVICE')}));
