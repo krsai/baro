@@ -410,3 +410,42 @@ test('login normalization preserves current grants and denials through route che
   }
  }
 });
+
+test('shipment screens match the manufacturer shipment API without changing ordinary order access', () => {
+  for (const orgType of Object.values(ORG_TYPE_KEYS)) for (const orgRole of Object.values(ORG_ROLE_KEYS)) {
+    for (const granted of [true, false]) {
+      const features = granted ? ['ORDER'] : [];
+      const policy = {__schemaVersion: ROLE_ACCESS_POLICY_SCHEMA_VERSION,
+        [orgType]: Object.fromEntries(Object.values(ORG_ROLE_KEYS).map(role => [role, features]))};
+      const auth = {isAuthenticated:true, accessProfile:{entryType:'ORG', orgType, orgRole, accessPolicy:policy}};
+      const allowed = granted && orgType === 'MANUFACTURER' && ['ADMIN','ACCOUNTANT','OPERATOR'].includes(orgRole);
+      for (const path of ['/shipment-history','/order/shipment-history','/order/po123/shipments','/order/po123/shipment-status']) {
+        for (const suffix of ['', '/', '//?tab=1#row']) {
+          assert.equal(canAccessPath(path + suffix, auth), allowed, [orgType,orgRole,granted,path,suffix].join(' '));
+          assert.equal(canAccessPath(path + suffix, {...auth,isAuthenticated:false}), false);
+        }
+      }
+      assert.equal(canAccessPath('/order/po123', auth), canAccessPath('/order', auth));
+    }
+  }
+});
+
+test('every workspace route respects signed-out and empty company policies across roles', t => {
+  const router = readFileSync('frontend/src/router.jsx','utf8').split('element: <MainLayout />')[1];
+  const paths = [...router.matchAll(/\bpath:\s*['"]([^'"]+)['"]/g)]
+    .map(match => '/' + match[1].replace(/:\w+/g,'123').replace('*','sample'))
+    .filter(path => path !== '/workspace');
+  assert.ok(paths.length > 80);
+  const types = Object.values(ORG_TYPE_KEYS), roles = Object.values(ORG_ROLE_KEYS);
+  const accessPolicy = {__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,
+    ...Object.fromEntries(types.map(type => [type, Object.fromEntries(roles.map(role => [role, []]))]))};
+  for (const path of paths) {
+    assert.equal(canAccessPath(path, {isAuthenticated:false}), false, path);
+    for (const orgType of types) for (const orgRole of roles) {
+      const auth = {isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy}};
+      const fixed = ['/profile','/personal-settings'].includes(path);
+      assert.equal(canAccessPath(path,auth), fixed, [orgType,orgRole,path].join(' '));
+    }
+  }
+  t.diagnostic(paths.length + ' routes across ' + types.length * roles.length + ' company and role combinations');
+});

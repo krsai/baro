@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import Alert from './AppNotice';
+import NumericTextField from './NumericTextField';
 import {Box, Button, Checkbox, DialogActions, DialogContent, DialogTitle, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Typography} from '@mui/material';
 import Dialog from './AppDialog';
@@ -191,8 +192,8 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
                   <TableCell>{p.style} · {p.factory} #{p.id}<Typography display="block" variant="caption">
                     {p.completed?t.completed:t.open} {p.completedDate||p.lastDate} {!p.action&&t.locked}</Typography></TableCell>
                   {[p.ordered,p.planned,p.recorded,p.percent==null?'—':p.percent+'%'].map((v,i)=><TableCell align="right" key={i}>{v??'—'}</TableCell>)}
-                  <TableCell align="right">{closing&&p.action===mode&&!review?<TextField size="small" sx={{width:108}} disabled={!checked.includes(p.id)}
-                    value={values[p.id]} inputProps={{inputMode:'numeric','aria-label':t.actual+' '+p.style,maxLength:10}}
+                  <TableCell align="right">{closing&&p.action===mode&&!review?<NumericTextField integerOnly allowNegative={false} maxIntegerDigits={10} size="small" sx={{width:148}} disabled={!checked.includes(p.id)}
+                    value={values[p.id]} inputProps={{inputMode:'numeric','aria-label':t.actual+' '+p.style}}
                     error={checked.includes(p.id)&&invalid(p)} onChange={e=>setValues({...values,[p.id]:e.target.value})}/>:p.completed?p.quantity??'—':review?values[p.id]:'—'}</TableCell>
                 </TableRow>)}</TableBody>
               </Table>

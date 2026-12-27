@@ -96,14 +96,14 @@ const createRoutes = ({ type = 'MANUFACTURER', allowed = true, found = true, ord
     invoiceOrder: { async findMany(query) { queries.push(query); return issued; } },
     currency: { async findMany() { return [{ code: 'USD' }]; } },
   };
-  new Function('requireOrgRole', 'hasRoleAccessPolicyFeature', 'prisma', 'buildInvoiceSource', 'buildAssignmentPlanProgressRows', 'WORK_ORDER_ITEM_WITH_COLOR_INCLUDE', 'app', 'invoiceOrderProgress', 'registerInvoiceDraftRoutes', 'getRequesterEmail', 'ORG_MANAGEMENT_ROLES','generalInvoiceBuyerScope','attachPartnerClassifications',routeCode)(
+  new Function('requireOrgRole', 'hasRoleAccessPolicyFeature', 'prisma', 'buildInvoiceSource', 'buildAssignmentPlanProgressRows', 'WORK_ORDER_ITEM_WITH_COLOR_INCLUDE', 'app', 'createInvoiceOrderProgressReader', 'registerInvoiceDraftRoutes', 'getRequesterEmail', 'ORG_MANAGEMENT_ROLES','generalInvoiceBuyerScope','attachPartnerClassifications',routeCode)(
     async () => ({ organization: { id: 7, type }, orgMembership: { role: 'ACCOUNTANT' } }),
     async ({ feature }) => { assert.equal(feature, 'INVOICE'); return allowed; }, prisma,
     () => ({ ready: false }), (orgId, ids) => { assert.equal(orgId, 7); assert.ok(ids.length); return progress; }, {},
     Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, (paths, handler) => {
       for (const path of [paths].flat()) routes.set(method === 'get' ? path : `${method} ${path}`, handler);
     }])),
-    require('../backend/dist/services/invoiceOrderProgress.js').invoiceOrderProgress,
+    require('../backend/dist/services/invoiceOrderProgress.js').createInvoiceOrderProgressReader,
     require('../backend/dist/routes/invoiceDraft.routes.js').registerInvoiceDraftRoutes,
     () => 'invoice-test@example.com',['ADMIN','ACCOUNTANT','OPERATOR'],require('../backend/dist/services/generalInvoice').generalInvoiceBuyerScope,async (db,orgId,rows)=>{assert.equal(db,prisma);assert.equal(orgId,7);return rows.map(row=>({...row,linkedCompany:linked[row.id]||null}));});
   return { routes, response, queries };

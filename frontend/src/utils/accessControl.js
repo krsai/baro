@@ -74,7 +74,7 @@ const normalizePathname = (value) => {
   if (!raw) return '/';
   const withoutHash = raw.split('#')[0];
   const pathname = withoutHash.split('?')[0];
-  return pathname.toLowerCase() || '/';
+  return pathname.toLowerCase().replace(/\/+$/, '') || '/';
 };
 
 const hasOrgRole = (context, ...roles) =>
@@ -258,10 +258,15 @@ export function approvalSections(authState) {
   };
 }
 
+// Match the same manufacturer and management scope as shippingActor.
+const isOrderShipmentPath = path =>
+  path === '/shipment-history' || path === '/order/shipment-history' ||
+  /^\/order\/[^/]+\/(shipments|shipment-status)$/.test(path);
+
 export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
-  if(path==='/shipment-history'||path==='/order/shipment-history')return context?.entryType==='ORG'&&context.orgType==='MANUFACTURER'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(context.orgRole)&&canAccessFeatureByContext(FEATURE_KEYS.ORDER,context);
+  if(isOrderShipmentPath(path))return context?.entryType==='ORG'&&context.orgType==='MANUFACTURER'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(context.orgRole)&&canAccessFeatureByContext(FEATURE_KEYS.ORDER,context);
   if(path.startsWith('/approval-inbox'))return context?.entryType==='ORG'&&(canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context)||Object.values(approvalSections(authState)).some(Boolean));
   if(path.startsWith('/leave-management'))return context?.entryType==='ORG'&&hasOrgRole(context,'ADMIN','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context);
   // Temporarily withdrawn menus: also reject restored tabs and direct URLs.

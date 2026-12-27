@@ -23,7 +23,14 @@ test('every page/component follows shared focus and single-choice declarations',
   if(name==='ToggleButtonGroup'&&has('exclusive')){groups++;if(!has('data-focus-next'))violations.push(where+' single-choice group lacks common keyboard marker');}
   // These retain keyboard actions on their child radio/button or DnD listener;
   // a row used only for highlighting must not confirm its value on focus.
-  const childOwned=['LookupSearchDialog.jsx','RevenueTargetPicker.jsx','PartnerDirectory.jsx'].some(name=>file.endsWith(name));
+  // OutstandingDetails uses a native button for each drill-down. The group
+  // button bubbles its Enter/Space click to the row, keeping one tab stop.
+  const outstandingControl=file.endsWith('/OutstandingDetails.jsx')&&(
+   (name==='Amount'&&/<Button[^>]*onClick=\{onClick\}/.test(source))||
+   (name==='TableRow'&&has('data-outstanding-group')&&
+    /^\s*<TableCell[^>]*>\s*<ButtonBase aria-expanded=\{open\}/.test(source.slice(node.end)))
+  );
+  const childOwned=outstandingControl||['LookupSearchDialog.jsx','RevenueTargetPicker.jsx','PartnerDirectory.jsx'].some(name=>file.endsWith(name));
   if(has('onContextMenu')&&['Box','TableRow','tr','Paper'].includes(name)&&!has('data-keyboard-context-menu'))violations.push(where+' pointer-only context menu');
   const component=value('component'),componentSource=component?source.slice(component.start,component.end):'';
   const nativeComponent=/ButtonBase|Button|["'](?:button|a)["']/.test(componentSource);
