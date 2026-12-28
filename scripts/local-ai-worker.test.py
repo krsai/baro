@@ -500,6 +500,25 @@ class BillImportTests(unittest.TestCase):
         self.assertTrue(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.'))
         self.assertFalse(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.\nConsignee\nREAL BUYER'))
 
+    def test_shipping_marks_restore_missing_pair_from_this_file_only(self):
+        import base64
+        first, second = 'BEAU2841550/KSD038151', 'SEGU3000214/KSD038164'
+        text = 'Container No. & Seal No.\nMarks & No.\n' + first + '\n' + second + '\n' + first
+        def local(url, payload, **kwargs):
+            values = {key: second if key == 'marks' else '' for key in payload['format']['required']}
+            return {'message': {'content': json.dumps(values)}}
+        with patch.object(worker, 'request', side_effect=local):
+            result = worker.extract_bill({'mime':'text/plain','base64':base64.b64encode(text.encode()).decode()}, 'local')
+        self.assertEqual(result['data']['marks'], first + ', ' + second)
+        data = {'marks': 'LOT A\n' + second}
+        worker.complete_shipping_marks(text, data)
+        self.assertEqual(data['marks'], 'LOT A\n' + second + '\n' + first)
+        data = {'marks': second}
+        worker.complete_shipping_marks(text + '\n' + first.replace('151', '159'), data)
+        self.assertEqual(data['marks'], second)
+        worker.complete_shipping_marks('Marks\n' + second, data)
+        self.assertEqual(data['marks'], second)
+
     def test_on_board_is_not_a_schedule_even_when_model_copies_it(self):
         import base64
         def local(url, payload, **kwargs):

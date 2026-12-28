@@ -322,6 +322,35 @@ def sr_pages(pages, model):
     return result
 
 
+CONTAINER_SEAL = re.compile(
+    r'(?<![A-Z0-9])([A-Z]{3}[UJZ]\d{7})[ \t]*/[ \t]*([A-Z0-9][A-Z0-9-]{2,24})(?![A-Z0-9/-])', re.I)
+
+
+def complete_shipping_marks(text, data):
+    # Work from this file alone. Never copy missing numbers from an earlier reading.
+    def pairs(source):
+        return dict.fromkeys((box.upper(), seal.upper()) for box, seal in CONTAINER_SEAL.findall(source))
+
+    marks = data.get('marks', '')
+    found, extracted = pairs(text), pairs(marks)
+    if not found or not extracted.keys() <= found.keys():
+        return
+    if not extracted and not re.search(r'\b(?:MARKS|CONTAINER\s+NO\.?\s*(?:&|AND|/)\s*SEAL)\b', text, re.I):
+        return
+    # Do not guess between two seals for the same container.
+    if len({box for box, seal in found}) != len(found):
+        return
+    missing = [box + '/' + seal for box, seal in found if (box, seal) not in extracted]
+    if not missing:
+        return
+    if CONTAINER_SEAL.sub('', marks).strip(' ,;\t\r\n'):
+        combined = marks + '\n' + '\n'.join(missing)
+    else:
+        combined = ', '.join(box + '/' + seal for box, seal in found)
+    if len(combined) <= 2000:
+        data['marks'] = combined
+
+
 def booking_containers(text):
     # Only explicit count x size/type. Repeated titles and conflicting
     # subtotals are not evidence of additional containers.
@@ -526,6 +555,7 @@ def extract_bill(job, model):
             result.update({key: value.strip() for key, value in values.items()})
         else:
             result['data'].update({key: normalized for key, value in values.items() if (normalized := bill_form_value(key, value))})
+    complete_shipping_marks(text, result['data'])
     verify_bill_schedules(pages or [text], result['data'])
     resolve_notify_reference(text, result['data'], result['issuer'])
     fill_labelled_sailing(text, result['data'])

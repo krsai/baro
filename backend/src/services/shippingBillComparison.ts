@@ -56,6 +56,14 @@ function partyKey(value:unknown,ignoreFax=false){
   .replace(/(?<!\d)[,.]|[,.](?!\d)/g,' ').replace(/\s+/g,' ').trim();
 }
 
+// Only compare unordered pairs when the entire marks field consists of container/seal IDs.
+function sealPairs(value:any){
+ const text=normalized(value).replace(/\s*\/\s*/g,'/');
+ const pairs=text.split(/[\s,;]+/);
+ if(!pairs.every(pair=>/^[A-Z]{3}[UJZ]\d{7}\/[A-Z0-9][A-Z0-9-]{2,24}$/.test(pair)))return null;
+ return [...new Set(pairs)].sort().join(',');
+}
+
 export function equivalentBillCheck(check:any,checks:any[]=[]){
  if(['shipper','consignee','notify'].includes(check.field)){
   // BARO does not collect fax numbers. Only disregard BL-only fax data
@@ -64,6 +72,10 @@ export function equivalentBillCheck(check:any,checks:any[]=[]){
   return partyKey(check.expected)===partyKey(check.actual,ignoreFax);
  }
  if(normalized(check.expected)===normalized(check.actual))return true;
+ if(check.field==='marks'){
+  const expected=sealPairs(check.expected);
+  return expected!==null&&expected===sealPairs(check.actual);
+ }
  if(['quantity','weightKg','cbm'].includes(check.field)){
   const expected=canonicalBillNumber(check.expected),actual=canonicalBillNumber(check.actual);return expected!==null&&actual!==null&&expected===actual;
  }

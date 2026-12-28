@@ -125,6 +125,15 @@ test('port choices require one matching port and preserve attached terminal deta
  job.data.routeLocationDetails={DESTINATION_TERMINAL:{label:'Existing berth'}};
  assert.equal((await reviewChoices(db,job,findings,{}))[0].actual,undefined);
 });
+test('shipping marks preserve each container and seal regardless of order or separators',()=>{
+ const a='BEAU2841550/KSD038151',b='SEGU3000214/KSD038164';
+ const matches=actual=>equivalentBillCheck({field:'marks',expected:a+', '+b,actual});
+ assert.ok(matches(b+'\n'+a.replace('/',' / ')));
+ assert.ok(!matches(b));
+ assert.ok(!matches(a+', '+b.replace('164','165')));
+ assert.ok(!matches('OTHER '+a+', '+b));
+});
+
 test('port spacing and case are immaterial but other countries and port codes remain distinct',()=>{
  for(const field of ['origin','destination']){
   assert.ok(equivalentBillCheck({field,expected:'Haiphong, Vietnam',actual:'HAIPHONG,VIETNAM'}));
