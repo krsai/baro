@@ -87,10 +87,24 @@ try{
    if(process.argv.includes('--port-conflict'))job.seaVoyage={vessel:'BLUE SEA',voyage:'001S',conflict:true,conflicts:['destination']};
    analyses.push({id:'blocked',kind:'MASTER',fileName:'other.pdf',status:'READY',registrationError:'FREIGHT_VOYAGE_MISMATCH'});
   }
+  if(process.argv.includes('--review-sailing')){
+   job.bills=[{id:'hbl',kind:'HOUSE',number:'WBKO2611054',data:{voyage:'WBKO2611054'}}];
+   job.seaVoyage={conflict:true,conflicts:['destination']};
+   reviews.push({id:'read',billId:'hbl',kind:'HOUSE',status:'READY',snapshot:{fileId:'hbl',checks:[{field:'vessel',source:'FILE',expected:'SKY IRIS'}]},result:{findings:[{field:'voyage',source:'REREAD',actual:'WBKO2611054',expected:'2618S'}]}});
+  }
   const sourceBefore=structuredClone(job.data);
   if(!process.argv.includes('--links-only')){
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
+  if(process.argv.includes('--review-sailing')){
+   await form.locator('[data-sailing-choices] button').filter({hasText:'SKY IRIS / 2618S'}).click();
+   assert.equal(await form.locator('[name=vessel]').inputValue(),'SKY IRIS');
+   assert.equal(await form.locator('[name=voyageNumber]').inputValue(),'2618S');
+   assert.equal(writes.length,0);
+   await Promise.all([page.waitForResponse(r=>r.url().includes('/operation-details')),page.locator('.app-page-header').getByRole('button',{name:b.save,exact:true}).click()]);
+   assert.deepEqual(writes[0].fields,{vessel:'SKY IRIS',voyage:'2618S'});
+   assert.deepEqual(errors,[]);await page.close();console.log('PASS reviewed sailing',lang,width);continue;
+  }
   if(process.argv.includes('--voyage-only')){
    await form.getByText(/other\.pdf/).waitFor();
    assert.ok((await form.getByText(/other\.pdf/).innerText()).includes(voyageText(lang).mismatch));

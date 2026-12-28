@@ -92,6 +92,7 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
   // Invoice parties are copied from their actual company/person masters.
   // Their document fields have no legal-form metadata: never guess CORPORATE.
   if(normalizedKey==='name'&&['seller','buyer'].includes(fieldKey(ancestors.at(-1)))&&ancestors.includes('fields')&&/^(?:\/invoices\/(?:drafts|issued)(?:\/|$)|\/freight\/transport-jobs\/[^/]+\/trade-documents(?:\/|$))/.test(path.split('?')[0]))return value;
+  if(normalizedKey==='vessel'&&/^\/freight\/transport-jobs\/[^/]+\/operation-details\/?$/.test(path.split('?')[0]))return value;
   // REQUESTER is authored in its address book; selecting it must preserve the
   // exact same name/address as the copied shipping party and role checks.
   if(['actualrequestername','actualrequesteraddress','origin','destination'].includes(normalizedKey)&&/^\/(?:shipping-requests|freight\/(?:jobs|transport-jobs))(?:\/|$)/.test(path.split('?')[0]))return value;

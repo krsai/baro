@@ -32,3 +32,23 @@ export function shippingWorkValues(job){
  result.routeStops=result.workScope.stops;result.routeLocations=routeLocations(job.data||{},job.mode);result.routeLocationDetails=job.data?.routeLocationDetails||{};for(const key of ['originPortCode','destinationPortCode'])result[key]=d[key]??job[key]??null;
  result.confirmedHandover=job.data?.workDetails?.confirmedHandover||{};result.stagePartnerIds=job.stagePartnerIds||Object.fromEntries(Object.entries(job.stagePartners||{}).map(([stage,id])=>[stage,[id]]));result.customerId=job.customerId??job.data?.customer?.id??null;result.trucks=d.trucks||[];result.containers=d.containers||[];result.packages=d.packages||[];return result;
 }
+
+// The first reading is stored in FILE checks. Rechecks only store differences.
+// Keep each pair with its source BL, including when only one field changed.
+export function reviewedSailings(job,reviews=[]){
+ if(job.mode!=='SEA')return [];
+ const choices=[];
+ for(const bill of job.bills||[]){
+  const review=reviews.find(row=>row.billId===bill.id&&!row.stale&&row.status==='READY'&&row.snapshot?.fileId&&!row.snapshot.targetType);
+  const fields={};
+  for(const key of ['vessel','voyage']){
+   const reread=review?.result?.findings?.find(f=>f.source==='REREAD'&&f.field===key);
+   const initial=review?.snapshot.checks?.find(c=>c.source==='FILE'&&c.field===key);
+   const text=String(reread?.expected??initial?.expected??bill.data?.[key]??'').trim();
+   if(!text||key==='voyage'&&text.toUpperCase()===bill.number?.trim().toUpperCase())continue;
+   fields[key]=text;
+  }
+  if(Object.keys(fields).length)choices.push({id:bill.id,number:bill.number,fields});
+ }
+ return choices;
+}

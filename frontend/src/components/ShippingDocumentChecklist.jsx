@@ -56,7 +56,7 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  useEffect(()=>{if(reviewAnchor&&!reviewAnchor.el.isConnected)setReviewAnchor(null);},[billRevision,reviewAnchor]);
  useUnsavedChanges(reviewBusy||reviewUncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
+ useEffect(()=>{onStateChange?.({jobId:job.id,orgId,version:job.version,reviews,busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[job.id,orgId,job.version,reviews,reviewBusy,reviewUncertain,fileState,onStateChange]);
  const [repeatIds,setRepeatIds]=useState(null);
  const repeatText=reviewRepeatText[languageCode]||reviewRepeatText.en;
  const startReview=()=>{
