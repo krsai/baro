@@ -48,6 +48,12 @@ try{
   assert.equal(await items.locator('tbody tr').count(),3);assert.equal(await items.getByRole('cell',{name:'THE SAN',exact:true}).count(),2);
   await items.getByRole('cell',{name:'30 \u00d7 40 \u00d7 50',exact:true}).waitFor();
   const action=items.locator('tbody tr').first().locator('td').last();assert.equal(await action.evaluate(cell=>getComputedStyle(cell).position),'sticky');
+  await page.keyboard.press('ArrowDown');
+  await items.locator('tbody tr').first().focus();
+  await action.evaluate(cell=>{
+   const row=cell.parentElement,style=getComputedStyle(cell),color=getComputedStyle(row).outlineColor;
+   if(!row.matches(':focus-visible')||style.borderBottomColor!==color||!style.boxShadow.includes(color))throw Error('Sticky actions must continue the focused row outline');
+  });
   const search=dialog.getByRole('textbox').first();await search.fill('THE SAN');assert.equal(await items.locator('tbody tr').count(),2);assert.equal(await items.getByRole('cell',{name:'BARO',exact:true}).count(),0);
   await search.fill('10x10x10');assert.equal(await items.locator('tbody tr').count(),1);await search.fill('Missing material');await items.locator('[data-table-status="empty"]').waitFor();
   assert.deepEqual(writes,[]);await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
