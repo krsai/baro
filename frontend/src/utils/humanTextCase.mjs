@@ -103,7 +103,7 @@ export function normalizeHumanPayload(value,{path='',key='',ancestors=[],depth=0
   if(bankUpperKeys.has(normalizedKey)||normalizedKey==='displayname'&&/\/(?:bank-accounts|expense-bank-accounts)(?:\/|$)/i.test(path))return value.toUpperCase();
   if(companyKeys.has(normalizedKey))return normalizeTextValue(value,person?'person':'upper');
   const companyPath=/\/(organizations?|business-partners|customers|partner-editor|company-profile|company-identity|system-entities|entities|onboarding|auth\/workspaces)(\/|$)/i.test(path)&&!/(employees?|users?)(\/|$)/i.test(path);
-  const companyRecord=companyContainers.has(fieldKey(ancestors.at(-1)))||companyPath&&ancestors.length===0||companyPath&&ancestors.some(part=>['patch','contacts'].includes(part));
+  const companyRecord=(path.includes('/system/entities/')&&ancestors.at(-1)==='profile')||companyContainers.has(fieldKey(ancestors.at(-1)))||companyPath&&ancestors.length===0||companyPath&&ancestors.some(part=>['patch','contacts'].includes(part));
   if(/^name(en|ko|vi)?$/.test(normalizedKey)&&companyRecord)return person?personMasterName(value):value.toUpperCase();
   if(['shipper','consignee','notify','deliveryagent'].includes(normalizedKey)){
    // Composite document text has no reliable company/person type.

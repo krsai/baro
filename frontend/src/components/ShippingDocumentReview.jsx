@@ -117,9 +117,9 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
    </Typography>}
    {!!findings.length&&!row.confirmedBy&&!row.stale&&<Typography variant="body2" color="text.secondary">{t.hintApply}</Typography>}
    {findings.length>0&&<TableContainer sx={{mt:1}}>
-    <Table data-table-kind="review" size="small" aria-label={bill.number+' · '+t.issues} sx={{
+    <Table data-table-kind="review" data-table-layout="document" size="small" aria-label={bill.number+' · '+t.issues} sx={{
      tableLayout:'fixed',
-     '&& td, && th':{verticalAlign:'top',whiteSpace:'pre-wrap',overflowWrap:'anywhere',textOverflow:'clip',px:1.5,py:1.25},
+     '&& td, && th':{height:'auto',verticalAlign:'top',whiteSpace:'pre-wrap',overflowWrap:'anywhere',textOverflow:'clip',px:1.5,py:1.25},
      '& thead th:first-of-type':{width:'16%'},
      '& thead':{display:{xs:'none',sm:'table-header-group'}},
      '& tbody, & tr, & td, & th':{display:{xs:'block',sm:'revert'}}

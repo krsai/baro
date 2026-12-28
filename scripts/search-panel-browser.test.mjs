@@ -29,7 +29,7 @@ try{
   await panel.getByRole('button',{name:collapse}).click();assert.equal(await panel.locator('[data-search-body]').isVisible(),false);assert.equal(await panel.getByPlaceholder('Find order').isVisible(),false);assert.equal(await panel.locator('[data-search-reset]').isVisible(),false);assert.equal(await panel.locator('[data-search-filters]').isVisible(),false);
   assert.equal(await page.locator('output').textContent(),'PO-7:open');
   await panel.getByRole('button',{name:expand}).click();assert.equal(await page.getByRole('combobox',{name:'Status'}).textContent(),'Open');
-  await panel.getByRole('button',{name:clear}).click();assert.equal(await page.locator('output').textContent(),':open');
+  await panel.getByRole('button',{name:clear}).click();assert.ok(await page.getByPlaceholder('Find order').evaluate(el=>el===document.activeElement));assert.equal(await page.locator('output').textContent(),':open');
   await panel.getByRole('button',{name:reset,exact:true}).click();assert.equal(await page.locator('output').textContent(),':all');
   const styles=page.getByRole('region',{name:'Styles'});await styles.getByRole('button',{name:collapse}).click();assert.equal(await styles.getByPlaceholder('Find style').isVisible(),false);await styles.getByRole('button',{name:expand}).click();assert.equal(await styles.getByPlaceholder('Find style').isVisible(),true);
   await page.setViewportSize({width:375,height:812});

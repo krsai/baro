@@ -1,3 +1,4 @@
+import useSearchDelay from '../../hooks/useSearchDelay';
 import {compactMeasureHeading} from '../../components/CompactHeading';
 import React,{useEffect,useState} from 'react';
 import {Button,MenuItem,Paper,Table,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
@@ -30,6 +31,7 @@ export default function OrderShipmentHistory(){const {activeOrgId}=useAuth();ret
 function History({orgId}){
  const {navigateToPath,showNotification}=useAppActions();
  const {languageCode}=useLanguage(),{active:isActive}=useRequestScopeContext(),t=orderShipmentHistoryText[languageCode]||orderShipmentHistoryText.en;
+ const searchDelay=useSearchDelay();
  const [range,setRange]=useState(shipmentHistoryMonth),[q,setQ]=useState(''),[status,setStatus]=useState('active'),[page,setPage]=useState(0);
  const [data,setData]=useState({rows:[],total:0}),[loading,setLoading]=useState(true),[failure,setFailure]=useState(null),[reload,setReload]=useState(0),[selected,setSelected]=useState(null);
  const [removing,setRemoving]=useState(null),actions=shipmentEditingText[languageCode]||shipmentEditingText.en;
@@ -38,7 +40,7 @@ function History({orgId}){
   if(!orgId||!isActive)return;
   let live=true;const controller=new AbortController();setLoading(true);setData({rows:[],total:0});setFailure(null);
   const timer=setTimeout(()=>requestJSON('/orders/shipment-history'+buildQueryString({orgId,from,to,q,status,page}),{skipCache:true,signal:controller.signal})
-   .then(result=>{if(live)setData(result);}).catch(error=>{if(live&&error.name!=='AbortError')setFailure(error);}).finally(()=>{if(live)setLoading(false);}),200);
+   .then(result=>{if(live)setData(result);}).catch(error=>{if(live&&error.name!=='AbortError')setFailure(error);}).finally(()=>{if(live)setLoading(false);}),searchDelay(q,200));
   return()=>{live=false;clearTimeout(timer);controller.abort();};
  },[orgId,isActive,from,to,q,status,page,reload]);
  useWorkspaceRefreshOnEvent({orgId,topics:['orders','order-shipments'],isActive,isBlocked:!!removing,onRefresh:()=>setReload(value=>value+1)});

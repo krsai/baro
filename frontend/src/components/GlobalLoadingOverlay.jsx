@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import useDocumentVisible from '../hooks/useDocumentVisible';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   CircularProgress,
@@ -44,13 +45,6 @@ const formatElapsed = (elapsedMs) => {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 };
 
-const estimateProgress = (elapsedMs, activeRequestCount) => {
-  const cap = activeRequestCount > 1 ? 96 : 92;
-  const eased = 1 - Math.exp(-elapsedMs / 2600);
-  const estimated = Math.max(5, Math.round(eased * cap));
-  return Math.min(cap, estimated);
-};
-
 const GlobalLoadingOverlay = ({
   open = false,
   startedAt = null,
@@ -59,35 +53,17 @@ const GlobalLoadingOverlay = ({
   fullscreen = false,
 }) => {
   const { languageCode } = useLanguage();
+  const visible = useDocumentVisible();
   const [now, setNow] = useState(() => Date.now());
-  const [visible, setVisible] = useState(open);
-
   useEffect(() => {
-    setVisible(open);
-  }, [open]);
-
-  useEffect(() => {
-    if (!visible) return undefined;
+    if (!open || !visible || !startedAt) return;
     setNow(Date.now());
-    const timerId = setInterval(() => {
-      setNow(Date.now());
-    }, 120);
+    const timerId = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timerId);
-  }, [visible, startedAt]);
+  }, [open, visible, startedAt]);
 
-  const elapsedMs = useMemo(() => {
-    if (!visible) return 0;
-    if (!startedAt) return 0;
-    return Math.max(0, now - startedAt);
-  }, [now, visible, startedAt]);
-
-  const progressValue = useMemo(
-    () => estimateProgress(elapsedMs, activeRequestCount),
-    [elapsedMs, activeRequestCount]
-  );
-
-  if (!visible) return null;
-
+  if (!open) return null;
+  const elapsedMs = startedAt ? Math.max(0, now - startedAt) : 0;
   const requestStatusText = getLocalizedText(languageCode, 'requests', {
     count: activeRequestCount,
   });
@@ -143,28 +119,7 @@ const GlobalLoadingOverlay = ({
         <Paper elevation={6} sx={{ p: 2.5, borderRadius: 2 }}>
           <Stack spacing={1.5}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Box sx={{ position: 'relative', display: 'inline-flex' }}>
-                <CircularProgress
-                  variant="determinate"
-                  value={progressValue}
-                  size={62}
-                  thickness={4}
-                />
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Typography variant="caption" sx={{ fontWeight: 700 }}>
-                    {`${Math.round(progressValue)}%`}
-                  </Typography>
-                </Box>
-              </Box>
-
+              <CircularProgress size={44} thickness={4} aria-label={getLocalizedText(languageCode, 'title')} />
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   {title ?? getLocalizedText(languageCode, 'title')}

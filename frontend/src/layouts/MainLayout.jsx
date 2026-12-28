@@ -1710,6 +1710,7 @@ const MainLayout = () => {
                 if (isItemDisabled) return;
                 handleMenuItemClick(item.path);
               }}
+              aria-current={isItemSelected?'page':undefined}
               selected={isItemSelected}
               sx={getMenuItemSx({
                 selected: isItemSelected,
@@ -1758,6 +1759,8 @@ const MainLayout = () => {
                 }
                 handleMenuItemClick(menu.path);
               }}
+              aria-expanded={menu.isParent?Boolean(menu.isOpen):undefined}
+              aria-current={isMenuSelected?'page':undefined}
               selected={isMenuSelected}
               sx={getMenuItemSx({ selected: isMenuSelected, disabled: isMenuDisabled })}
             >

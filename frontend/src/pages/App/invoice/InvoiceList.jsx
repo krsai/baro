@@ -1,3 +1,4 @@
+import useSearchDelay from '../../../hooks/useSearchDelay';
 import {usePageDialogs} from '../../../components/PageDialogProvider';
 import ResultViewport from '../../../components/ResultViewport';
 import {orderFinalSettlementText} from '../../../constants/orderFinalSettlement';
@@ -74,6 +75,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
   const ui=invoiceUi[languageCode]||invoiceUi.en,d=invoiceDetailText[languageCode]||invoiceDetailText.en;
   const [start,setStart]=useState(()=>sourceOrderId?null:dayjs().startOf('month')),[end,setEnd]=useState(()=>sourceOrderId?null:dayjs());
   const entry=ledgerEntryText[languageCode]||ledgerEntryText.en,bank=bankLedgerMessages[languageCode]||bankLedgerMessages.en,workspace=ledgerWorkspaceText[languageCode]||ledgerWorkspaceText.en;
+ const searchDelay=useSearchDelay();
   const [search,setSearch]=useState(''),[status,setStatus]=useState('ISSUED'),[detail,setDetail]=useState(null),[pdfBusy,setPdfBusy]=useState(false);
   const labels=invoiceListUi[languageCode]||invoiceListUi.en;
   const presentation=invoiceListPresentationText[languageCode]||invoiceListPresentationText.en;
@@ -115,7 +117,7 @@ export default function InvoiceList({ orgId, languageCode, invoiceId,sourceOrder
     const timer=setTimeout(()=>requestJSON(`/invoices/issued${invoiceId?'/'+encodeURIComponent(invoiceId):''}${buildQueryString({ orgId, ...(!invoiceId?{page, search, status,includeDrafts:'1',origin,orderId:sourceOrderId||undefined,start:start?.format('YYYY-MM-DD'),end:end?.format('YYYY-MM-DD')}:{}) })}`, { skipCache:true })
       .then(invoices=>{if(!cancelled){loadedQuery.current=queryKey;if(invoiceId)setDetail({...invoices,isFinalLocked:invoices.orders?.some(order=>order.workOrder?.invoiceFinalLockedAt&&order.workOrder.invoiceFinalLockInvoiceId===invoices.id)});else setIssued(invoices);}})
       .catch((noticeFailure)=>{if(!cancelled)setError(explainUserNotice(noticeFailure, ui.failed, languageCode));})
-      .finally(()=>{if(!cancelled)setLoading(false);}),200);
+      .finally(()=>{if(!cancelled)setLoading(false);}),searchDelay(search,200));
     return () => { cancelled = true; clearTimeout(timer); };
   }, [orgId, invoiceId,sourceOrderId, page, reload, search, status, origin, start, end, ui.failed]);
   const printIssued = async row => {

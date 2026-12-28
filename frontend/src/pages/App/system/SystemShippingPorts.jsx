@@ -1,3 +1,4 @@
+import useSearchDelay from '../../../hooks/useSearchDelay';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {isDefinitiveRequestError} from '../../../utils/requestFailure.mjs';
 import {TableActionsCell} from '../../../components/TableActions';
@@ -23,6 +24,7 @@ const api='/system/shipping-ports';
 export default function SystemShippingPorts({embedded=false,onLockChange}){
  const {active}=useRequestScopeContext();
  const {languageCode}=useLanguage(),t=systemShippingPortText[languageCode]||systemShippingPortText.en,{showNotification}=useAppActions(),dialogs=usePageDialogs();
+ const searchDelay=useSearchDelay();
  const [query,setQuery]=useState(''),[page,setPage]=useState(0),[rows,setRows]=useState([]),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[pending,setPending]=useState(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const alive=useRef(true),lock=useRef(false);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const locked=busy||!!pending;
@@ -31,7 +33,7 @@ export default function SystemShippingPorts({embedded=false,onLockChange}){
  const message=code=>code==='SHIPPING_PORT_IN_USE'?t.blocked:code==='SHIPPING_PORT_CHANGED'||code?.startsWith('STALE_EDIT')?t.changed:t.failed;
  useChangeDrivenEffect(()=>{if(!active||lock.current||pending)return;let live=true;setLoading(true);setError('');const timer=setTimeout(()=>{
   requestJSON(api+buildQueryString({q:query,state:'ALL',page}),{skipCache:true}).then(value=>{if(live){setRows(value.rows);setTotal(value.total);if(page>0&&page*50>=value.total)setPage(Math.max(0,Math.ceil(value.total/50)-1));}}).catch(e=>{if(live){setRows([]);setError(explainUserNotice(e, e.message||'FAILED', languageCode));}}).finally(()=>live&&setLoading(false));
- },180);return()=>{live=false;clearTimeout(timer);};},[query,page,reload],{active:active,blocked:locked});
+ },searchDelay(query,180));return()=>{live=false;clearTimeout(timer);};},[query,page,reload],{active:active,blocked:locked});
  const change=async request=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
   await requestJSON(api+'/'+request.code,{method:'PUT',body:JSON.stringify(request.body)});
   if(alive.current){setPending(null);setReload(v=>v+1);showNotification(t.saved,'success');emitWorkspaceDataChanged({topics:[WORKSPACE_DATA_TOPICS.SHIPPING_PORTS],source:'system-shipping-ports'});}

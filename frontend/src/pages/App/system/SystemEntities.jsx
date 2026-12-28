@@ -1,3 +1,4 @@
+import useSearchDelay from '../../../hooks/useSearchDelay';
 import {classificationWarning} from '../../../utils/warningDetails.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
@@ -33,13 +34,14 @@ const draftFor=detail=>({profile:{...Object.fromEntries(profileKeys.map(key=>[ke
 const snapshot=draft=>JSON.stringify(draft);
 export default function SystemEntities(){
  const {languageCode}=useLanguage(),t=systemEntityText[languageCode]||systemEntityText.en,legal=businessLegalFormText[languageCode]||businessLegalFormText.en,{showNotification}=useAppActions();
+ const searchDelay=useSearchDelay();
  const [query,setQuery]=useState(''),[status,setStatus]=useState('all'),[page,setPage]=useState(0),[reload,setReload]=useState(0),[data,setData]=useState({rows:[],total:0}),[catalogue,setCatalogue]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [detail,setDetail]=useState(null),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[deletion,setDeletion]=useState(null);
  const baseline=useRef(''),request=useRef(null),mounted=useRef(true),loadSerial=useRef(0),mutation=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;loadSerial.current++;};},[]);
  const dirty=!!draft&&snapshot(draft)!==baseline.current;useUnsavedChanges(dirty);
  const message=e=>companyDocumentContactError(e,languageCode,String(e.message).includes('STALE_EDIT')||e.message==='PARTNER_CLASSIFICATION_CHANGED'?t.changed:e.message==='ENTITY_IN_USE'?t.used:e.message==='ENTITY_SHARED_IDENTITY_LOCKED'?t.identityLocked:e.message==='ENTITY_CODE_CONFLICT'?t.conflict:e.status===403?t.denied:e.status===400?t.invalid:t.failed);
- useEffect(()=>{let live=true;const timer=setTimeout(()=>{setLoading(true);setError('');requestJSON(path+buildQueryString({q:query,status,page}),{skipCache:true}).then(result=>{if(live)setData(result);}).catch(e=>{if(live)setError(explainUserNotice(e, message(e), languageCode));}).finally(()=>{if(live)setLoading(false);});},200);return()=>{live=false;clearTimeout(timer);};},[query,status,page,reload]);
+ useEffect(()=>{let live=true;const timer=setTimeout(()=>{setLoading(true);setError('');requestJSON(path+buildQueryString({q:query,status,page}),{skipCache:true}).then(result=>{if(live)setData(result);}).catch(e=>{if(live)setError(explainUserNotice(e, message(e), languageCode));}).finally(()=>{if(live)setLoading(false);});},searchDelay(query,200));return()=>{live=false;clearTimeout(timer);};},[query,status,page,reload]);
  useEffect(()=>{let live=true;requestJSON(path+'/catalogue',{skipCache:true}).then(value=>{if(live)setCatalogue(value);}).catch(e=>{if(live)setError(explainUserNotice(e, message(e), languageCode));});return()=>{live=false;};},[]);
  const open=async(id,remove=false)=>{const serial=++loadSerial.current;setBusy(true);try{const value=await requestJSON(path+'/'+id,{skipCache:true});if(!mounted.current||serial!==loadSerial.current)return;if(remove){if(!value.canDelete){showNotification(t.used,'warning');return;}setDeletion(value);}else{const next=draftFor(value);baseline.current=snapshot(next);setDraft(next);setDetail(value);request.current=null;}}catch(e){if(mounted.current&&serial===loadSerial.current)showNotification(explainUserNotice(e, message(e), languageCode),'error');}finally{if(mounted.current&&serial===loadSerial.current)setBusy(false);}};
  const close=()=>{loadSerial.current++;setDetail(null);setDraft(null);request.current=null;};

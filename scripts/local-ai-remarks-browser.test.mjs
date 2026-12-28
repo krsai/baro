@@ -21,10 +21,11 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{if(window.clipboardFails)throw new Error('Clipboard unavailable');window.testClipboard=value;}}}));
   await page.route('**/src/utils/apiClient.js*',route=>route.fulfill({contentType:'application/javascript',body:`
-export const API_BASE='https://api.example.test';export const buildQueryString=({orgId})=>'?orgId='+orgId;
+export const activateRequestScope=()=>{},deactivateRequestScope=()=>{};export const API_BASE='https://api.example.test';export const buildQueryString=({orgId})=>'?orgId='+orgId;
 const state={configured:false,counts:[]};export async function requestJSON(path,options={}){
 if(path.startsWith('/local-ai/remarks/INVOICE_DRAFT/'))return{rows:[{status:'READY',sourceText:'Header remark',translations:{ko:'헤더 비고',en:'Header translation',vi:'Ghi chú đầu'}},{status:'READY',sourceText:'Row remark',translations:{ko:'행 비고',en:'Row translation',vi:'Ghi chú dòng'}}]};
 if(path.startsWith('/local-ai/remarks/'))return{status:'READY',sourceText:'Sai Giao Dich',translations:{ko:'거래 오류',en:'Incorrect transaction',vi:'Sai Giao Dich'}};
+if(path==='/local-ai/connection'&&(!options.method||options.method==='GET'))window.reads=(window.reads||0)+1;
 if(options.method==='POST'&&path.startsWith('/local-ai/connection')){state.configured=true;state.enabled=true;return{token:'a'.repeat(64)};}
 if(options.method==='DELETE')state.enabled=false;
 if(path.startsWith('/local-ai/test')){state.lastSeenAt=new Date().toISOString();state.test={status:'READY',model:'qwen2.5:0.5b',elapsedSeconds:12.4,translations:{ko:'운송비 USD 100',en:'Freight USD 100',vi:'Cước USD 100'}};}
@@ -34,6 +35,8 @@ return {...state};}` }));
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1});'}));
   await page.route('**/src/components/AppPageContainer.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export default function Page({children}){return children;}'}));
   await page.goto(`http://127.0.0.1:${port}/local-ai-remarks-test.html`);
+  await page.getByRole('button',{name:'상태 새로고침'}).click();
+  assert.equal(await page.evaluate(()=>window.reads),2);
   await page.getByRole('button',{name:'연결 키 발급 / 교체'}).click();
   const key=page.getByLabel('NAS 연결 키 (이 화면에서만 표시)');await key.waitFor();assert.equal(await key.getAttribute('type'),'password');
   assert.equal(await key.inputValue(),'a'.repeat(64));

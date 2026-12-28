@@ -1,3 +1,4 @@
+import {visiblePoll} from '../utils/visiblePoll';
 import React,{useEffect,useState} from 'react';
 import {Button,Typography} from '@mui/material';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
@@ -18,11 +19,11 @@ export default function ShippingFileConversion({row,jobId,orgId,labels,onView,on
     const data=await requestJSON(base+'/trade-documents/'+encodeURIComponent(row.id)+'/conversion'+query,{skipCache:true});
     if(!active)return;
     setState(data);
-    if(['PENDING','PROCESSING'].includes(data.status))timer=setTimeout(read,5000);
+    if(['PENDING','PROCESSING'].includes(data.status))timer=visiblePoll(read,5000);
    }catch{if(active)setState({status:'ERROR'});}
   };
   read();
-  return()=>{active=false;clearTimeout(timer);};
+  return()=>{active=false;timer?.();};
  },[base,query,row.id,attempt]);
  const again=async()=>{
   const failed=state.status==='FAILED';

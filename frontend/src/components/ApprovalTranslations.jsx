@@ -1,3 +1,4 @@
+import {visiblePoll} from '../utils/visiblePoll';
 import React,{useEffect,useState} from 'react';
 import {Box,Button,Stack,Typography} from '@mui/material';
 import {useAuth} from '../context/AuthContext';
@@ -19,13 +20,15 @@ export default function ApprovalTranslations({kind,id,sourceVersion,languageCode
  const t=languageCode==='ko'?{title:'비고·사유 번역',pending:'번역 대기 / 처리 중',failed:'번역 실패',error:'번역을 불러오지 못했습니다.',retry:'새로고침'}:languageCode==='vi'?{title:'Bản dịch ghi chú và lý do',pending:'Đang chờ / đang dịch',failed:'Dịch thất bại',error:'Không thể tải bản dịch.',retry:'Làm mới'}:{title:'Remark and reason translations',pending:'Translation pending / processing',failed:'Translation failed',error:'Could not load translations.',retry:'Refresh'};
  useEffect(()=>{
   if(!id||!activeOrgId)return;
+  const relevant=renderReason?new Set([sourceText].filter(text=>typeof text==='string'&&text.trim())):visibleTexts(sourceVersion);
+  if(!relevant.size)return;
   let live=true,timer;
-  const load=()=>requestJSON(`/local-ai/approval-texts/${kind}/${encodeURIComponent(id)}${buildQueryString({orgId:activeOrgId})}`,{skipCache:true}).then(data=>{
+  const load=()=>requestJSON(`/local-ai/approval-texts/${kind}/${encodeURIComponent(id)}${buildQueryString({orgId:activeOrgId})}`,{skipCache:true,skipGlobalLoading:true}).then(data=>{
    if(!live)return;setState({key,rows:data.rows});
-   if(data.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,10000);
+   if(data.rows.some(row=>relevant.has(row.sourceText)&&['PENDING','PROCESSING'].includes(row.status)))timer=visiblePoll(load,10000);
   }).catch(error=>{if(live)setState({key,error:![403,404].includes(error.status),rows:[]});});
-  load();return()=>{live=false;clearTimeout(timer);};
- },[key,reload]);
+  load();return()=>{live=false;timer?.();};
+ },[key,reload,sourceText,Boolean(renderReason)]);
  if(renderReason){const row=state?.key===key?state.rows?.find(row=>row.sourceText===sourceText):null;return renderReason(row?.status==='READY'&&row.translations?.[languageCode]||sourceText,row?.status||'NOT_REQUESTED');}
  if(state?.key!==key)return null;
  const visible=visibleTexts(sourceVersion),rows=(state.rows||[]).filter(row=>visible.has(row.sourceText));

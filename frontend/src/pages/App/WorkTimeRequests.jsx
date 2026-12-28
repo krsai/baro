@@ -72,7 +72,18 @@ function CompanyRequests({orgId,mode}){
  useEffect(()=>{const timer=setTimeout(()=>setServerQuery(query),250);return()=>clearTimeout(timer);},[query]);
  const refresh=useCallback(()=>setReload(v=>v+1),[]);
  useWorkspaceRefreshOnEvent({orgId,topics:['work-time','work-time-policy','employees','attendance','holidays'],isBlocked:!!form||busy||!!detailId,onRefresh:refresh});
- useEffect(()=>{let alive=true;setLoading(true);setError('');Promise.all([api('/catalog'),api('/requests'+buildQueryString({start:period.start.format('YYYY-MM-DD'),end:period.end.format('YYYY-MM-DD'),q:serverQuery,status,...(allPending?{allPending:1,status:'PENDING'}:{})}))]).then(([c,r])=>{if(alive){setCatalog(mode==='personal'?{...c,canProxy:false,employees:c.employees.filter(p=>p.id===c.actor.id)}:c);setResult(r);}}).catch(e=>{if(alive){setResult(null);setError(explainUserNotice(e, errorText(t,e), languageCode));}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[api,period,reload,serverQuery,status,allPending]);
+ // Employee choices and policy depend on the workspace and refresh cycle, not list filters.
+ const catalogRead=useRef(null);
+ useEffect(()=>{
+  let alive=true;
+  const controller=new AbortController();
+  setLoading(true);setError('');
+  if(catalogRead.current?.api!==api||catalogRead.current.reload!==reload){
+   const read={api,reload,promise:api('/catalog')};
+   catalogRead.current=read;
+   read.promise.catch(()=>{if(catalogRead.current===read)catalogRead.current=null;});
+  }
+  Promise.all([catalogRead.current.promise,api('/requests'+buildQueryString({start:period.start.format('YYYY-MM-DD'),end:period.end.format('YYYY-MM-DD'),q:serverQuery,status,...(allPending?{allPending:1,status:'PENDING'}:{})}),{signal:controller.signal})]).then(([c,r])=>{if(alive){setCatalog(mode==='personal'?{...c,canProxy:false,employees:c.employees.filter(p=>p.id===c.actor.id)}:c);setResult(r);}}).catch(e=>{if(alive){setResult(null);setError(explainUserNotice(e, errorText(t,e), languageCode));}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;controller.abort();};},[api,period,reload,serverQuery,status,allPending]);
  // api() appends company scope to paths that may already contain a query string.
  useEffect(()=>{if(!detailId)return;let alive=true;setDetail(current=>current?.id===detailId?current:null);api('/requests/'+detailId).then(d=>{if(alive){setDetail(d);setMinutes(String(d.requestedMinutes||''));setDecisionReason('');setCertificateReviewed(false);}}).catch(e=>{if(alive)setError(explainUserNotice(e, errorText(t,e), languageCode));});return()=>{alive=false;};},[api,detailId,reload]);
  useEffect(()=>{setBalance(null);if(!form?.employeeId||!form.startDate)return;let alive=true;api('/balance'+buildQueryString({employeeId:form.employeeId,year:form.startDate.slice(0,4)})).then(d=>{if(alive)setBalance(d.remaining);}).catch(e=>{if(alive)setError(explainUserNotice(e, errorText(t,e), languageCode));});return()=>{alive=false;};},[api,form?.employeeId,form?.startDate,reload]);

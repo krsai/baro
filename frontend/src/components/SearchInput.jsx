@@ -28,7 +28,12 @@ const SearchInput = ({ value, onChange, placeholder, sx, inputProps = {}, slotPr
               size="small"
               disabled={props.disabled}
               aria-label={getUiMessage('common.clearSearch', 'Clear search')}
-              onClick={() => onChange?.({ target: { value: '' } })}
+              type="button"
+              onMouseDown={event=>event.preventDefault()}
+              onClick={event=>{
+                event.currentTarget.closest('.MuiInputBase-root')?.querySelector('input')?.focus();
+                onChange?.({target:{value:''}});
+              }}
               edge="end"
             >
               <ClearIcon fontSize="small" />

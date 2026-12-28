@@ -1,3 +1,4 @@
+import useSearchDelay from '../../../hooks/useSearchDelay';
 import TableStatusRow from '../../../components/TableStatusRow';
 import SearchPanel from '../../../components/SearchPanel';
 import SearchInput from '../../../components/SearchInput';
@@ -16,9 +17,10 @@ const text={
 };
 export default function SystemShippingAirports({embedded=false}){
  const {languageCode}=useLanguage(),t=text[languageCode]||text.en,{active}=useRequestScopeContext();
+ const searchDelay=useSearchDelay();
  const [query,setQuery]=useState(''),[rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
- useChangeDrivenEffect(()=>{if(!active)return;let live=true;setLoading(true);(setNoticeErrorCause(null), setError(false));const timer=setTimeout(()=>requestJSON('/system/shipping-airports'+buildQueryString({q:query}),{skipCache:true}).then(value=>{if(live)setRows(value.rows);}).catch((noticeFailure)=>{if(live)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(live)setLoading(false);}),180);return()=>{live=false;clearTimeout(timer);};},[query,reload],{active:active});
+ useChangeDrivenEffect(()=>{if(!active)return;let live=true;setLoading(true);(setNoticeErrorCause(null), setError(false));const timer=setTimeout(()=>requestJSON('/system/shipping-airports'+buildQueryString({q:query}),{skipCache:true}).then(value=>{if(live)setRows(value.rows);}).catch((noticeFailure)=>{if(live)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(live)setLoading(false);}),searchDelay(query,180));return()=>{live=false;clearTimeout(timer);};},[query,reload],{active:active});
  const Container=embedded?React.Fragment:AppPageContainer;
  return <Container {...(embedded?{}:{title:t.title})}><Stack spacing={2}>
  <SearchPanel onReset={()=>setQuery('')} search={<SearchInput size="small" placeholder={t.search} inputProps={{'aria-label':t.search}} value={query} slotProps={{htmlInput:{maxLength:160}}} onChange={e=>setQuery(e.target.value)}/>}/>

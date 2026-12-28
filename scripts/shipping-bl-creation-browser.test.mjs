@@ -143,7 +143,7 @@ try{
     await queued.getByText(queue.offline).waitFor();
     task.workerOnline=true;
     await queued.getByText(queue.queued).waitFor();
-    assert.ok(importReads>=4&&reviewReads>=3);
+    assert.equal(importReads,4);assert.equal(reviewReads,3);
     assert.equal(await page.getByText(/서류 목록을 불러오지/).count(),0);
     task.status='PROCESSING';
     await queued.getByText(queue.working).waitFor();
@@ -297,7 +297,7 @@ try{
    const reviewText=shippingDocumentReviewText[lang],savedBillCount=billWrites.length;
    await page.getByRole('button',{name:reviewText.request,exact:true}).click();
    await page.locator('[data-shipping-document-checklist]').getByRole('button',{name:reviewText.retry,exact:true}).click();
-   await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.PENDING)}).click();const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.match(reviewWrites[0].clientKey,/^[0-9a-f-]{36}$/);assert.deepEqual(reviewWrites,[{clientKey:reviewWrites[0].clientKey},{clientKey:reviewWrites[0].clientKey}]);
+   await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.PENDING)}).click();const reviewRow=page.locator('[data-bill-review="'+reviews[0].billId+'"]');await reviewRow.getByText(new RegExp(reviewText.PENDING)).waitFor();assert.match(reviewWrites[0].clientKey,/^[0-9a-f-]{36}$/);assert.deepEqual(reviewWrites,[{clientKey:reviewWrites[0].clientKey,repeatIds:[]},{clientKey:reviewWrites[0].clientKey,repeatIds:[]}]);
    reviews[0].status='PROCESSING';await reviewRow.getByText(new RegExp(reviewText.PROCESSING)).waitFor();
    reviews[0].status='READY';reviews[0].jobVersion=job.version;reviews[0].options=[{actual:'DIFFERENT BUYER'}];reviews[0].result={findings:[{field:'consignee',source:'TRANSPORT',expected:'THAI HIEN ORIGINAL\n'+ 'X'.repeat(150)+' 7127',actual:'DIFFERENT BUYER\n'+ 'X'.repeat(150)+' 7128',severity:'WARNING',messages:{ko:'CNEE differs',en:'CNEE differs',vi:'CNEE differs'}}]};
    await page.keyboard.press('Escape');await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.issues)}).waitFor();await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(reviewText.issues)}).click();await reviewRow.getByText(new RegExp(reviewText.issues)).waitFor();assert.equal(await reviewRow.locator('summary').count(),0);assert.equal(await reviewRow.getByRole('table').count(),1);await reviewRow.getByText('CNEE differs',{exact:true}).waitFor();assert.ok((await reviewRow.innerText()).includes('THAI HIEN ORIGINAL'));assert.ok((await reviewRow.innerText()).includes('DIFFERENT BUYER'));

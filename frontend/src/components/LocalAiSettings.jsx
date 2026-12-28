@@ -1,3 +1,5 @@
+import useDocumentVisible from '../hooks/useDocumentVisible';
+import {useRequestScopeContext} from '../context/RequestScopeContext';
 import {explainUserNotice} from '../utils/userNotice';
 import React,{useEffect,useState} from 'react';
 import {Button,Paper,Stack,TextField,Typography} from '@mui/material';
@@ -17,9 +19,25 @@ export default function LocalAiSettings({languageCode}){
  const copyKey=async()=>{setCopied(false);(setNoticeCopyErrorCause(null), setCopyError(false));try{await navigator.clipboard.writeText(token);setCopied(true);}catch (noticeFailure){(setNoticeCopyErrorCause(noticeFailure), setCopyError(true));}};
  const help=languageCode==='ko'?'모든 SaaS 사용 회사에 공통으로 사용하는 NAS AI 연결입니다. 한 번 연결하면 새 비고와 모든 업무 결재의 신청·승인·반려 사유를 한국어·영어·베트남어로 별도 저장합니다. 원문과 회사별 데이터는 보존하며, 신규 가입 회사도 자동 적용됩니다.':languageCode==='vi'?'Một kết nối NAS AI dùng chung cho mọi công ty SaaS, bao gồm công ty mới. Ghi chú và lý do đề nghị/phê duyệt/từ chối mới được lưu riêng bằng tiếng Hàn, Anh và Việt. Giữ nguyên nội dung gốc và phân tách dữ liệu từng công ty.':'One NAS AI connection serves all SaaS companies, including new companies. New remarks and application/approval/rejection reasons for every workflow are stored separately in Korean, English and Vietnamese. Original text and company data isolation are preserved.';
  const [status,setStatus]=useState(null),[token,setToken]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const query='';
- useEffect(()=>{let alive=true;const load=()=>requestJSON('/local-ai/connection'+query,{skipCache:true}).then(value=>{if(alive)setStatus(value);}).catch(err=>{if(alive&&err.status!==403)setError(explainUserNotice(err, t.error, languageCode));});load();const timer=setInterval(load,15000);return()=>{alive=false;clearInterval(timer);};},[query,t.error]);
- const action=async(path,method)=>{setBusy(true);setError('');try{const result=await requestJSON(path+query,{method});if(result.token){setToken(result.token);setShowKey(false);setCopied(false);(setNoticeCopyErrorCause(null), setCopyError(false));}if(method==='DELETE'){setToken('');setShowKey(false);setCopied(false);(setNoticeCopyErrorCause(null), setCopyError(false));}setStatus(await requestJSON('/local-ai/connection'+query,{skipCache:true}));}catch (noticeFailure){setError(explainUserNotice(noticeFailure, t.error, languageCode));}finally{setBusy(false);}};
+ const {active}=useRequestScopeContext(),visible=useDocumentVisible();
+ const actionLock=React.useRef(false),readId=React.useRef(0);
+ useEffect(()=>{
+  if(!active||!visible)return;
+  let alive=true,timer;
+  const load=async()=>{
+   const id=readId.current;
+   try{
+    if(actionLock.current)return;
+    const value=await requestJSON('/local-ai/connection',{skipCache:true,skipGlobalLoading:true});
+    if(alive&&id===readId.current)setStatus(value);
+   }catch(err){
+    if(alive&&id===readId.current&&!actionLock.current&&err.status!==403)setError(explainUserNotice(err,t.error,languageCode));
+   }finally{if(alive)timer=setTimeout(load,15000);}
+  };
+  void load();
+  return()=>{alive=false;clearTimeout(timer);};
+ },[active,visible,languageCode,t.error]);
+ const action=async(path,method)=>{if(actionLock.current)return;actionLock.current=true;readId.current++;setBusy(true);setError('');try{const result=await requestJSON(path,{method,skipCache:true});if(result.token){setToken(result.token);setShowKey(false);setCopied(false);(setNoticeCopyErrorCause(null), setCopyError(false));}if(method==='DELETE'){setToken('');setShowKey(false);setCopied(false);(setNoticeCopyErrorCause(null), setCopyError(false));}setStatus(method==='GET'?result:await requestJSON('/local-ai/connection',{skipCache:true}));}catch (noticeFailure){setError(explainUserNotice(noticeFailure, t.error, languageCode));}finally{actionLock.current=false;setBusy(false);}};
  if(!status&&!error)return null;
  const connected=status?.enabled&&status.lastSeenAt&&Date.now()-new Date(status.lastSeenAt).getTime()<60000;
  const testLabel=languageCode==='ko'?'연결 번역 시험':languageCode==='vi'?'Thử dịch kết nối':'Test translation';

@@ -1,3 +1,4 @@
+import {visiblePoll} from '../utils/visiblePoll';
 import React,{useEffect,useState} from 'react';
 import {Button,Stack,Typography} from '@mui/material';
 import {useAuth} from '../context/AuthContext';
@@ -12,10 +13,10 @@ export default function RemarkTranslations({orgId,kind,id,sourceText,sourceTexts
  useEffect(()=>{
   if(!id||!texts.length)return;
   let alive=true,timer;
-  const load=()=>requestJSON(`/local-ai/remarks/${kind}/${encodeURIComponent(id)}${buildQueryString({orgId:activeOrgId})}`,{skipCache:true}).then(data=>{
-   if(!alive)return;setState({key,data});if((data.rows||[data]).some(row=>texts.includes(row.sourceText)&&['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,10000);
+  const load=()=>requestJSON(`/local-ai/remarks/${kind}/${encodeURIComponent(id)}${buildQueryString({orgId:activeOrgId})}`,{skipCache:true,skipGlobalLoading:true}).then(data=>{
+   if(!alive)return;setState({key,data});if((data.rows||[data]).some(row=>texts.includes(row.sourceText)&&['PENDING','PROCESSING'].includes(row.status)))timer=visiblePoll(load,10000);
   }).catch(error=>{if(alive)setState({key,error:![403,404].includes(error.status)});});
-  load();return()=>{alive=false;clearTimeout(timer);};
+  load();return()=>{alive=false;timer?.();};
  },[key,revision]);
  if(renderTexts)return renderTexts(text=>{const row=state?.key===key?(state.data?.rows||[state.data]).find(row=>row?.sourceText===text):null;return row?.status==='READY'&&row.translations?.[languageCode]||text;});
  if(renderReason){const row=state?.key===key?(state.data?.rows||[state.data]).find(row=>row?.sourceText===sourceText):null;return renderReason(row?.status==='READY'&&row.translations?.[languageCode]||sourceText,row?.status||'NOT_REQUESTED');}

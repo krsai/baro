@@ -22,6 +22,7 @@ try{
   let scope={orgId:1,entityId:1,owner:{id:1,name:'BARO'},classification:{revision:1,explicit:true,roleIds:[1],industryIds:[7],industries:[industry]}};
   const unused={id:13,name:'Unused vendor',code:'UNUS',isActive:true,classifications:[],usage:[],canDelete:true,subscriber:false,owner:{name:'BARO'}};
   const detail=()=>({requested:entity,entity,classifications:[scope],usage:[{kind:'finance',count:1}],canDelete:false,identityLocked:true,revision:'r'+scope.classification.revision});
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{revision:0,entries:[]}}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/partner-classifications/**',()=>{throw Error('SYSTEM must not borrow company membership to load its catalogue');});
   await page.route('**/system/entities**',r=>{

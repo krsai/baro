@@ -1,3 +1,4 @@
+import useSearchDelay from '../../hooks/useSearchDelay';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import {rowActionsText} from '../../constants/rowActions';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -45,6 +46,7 @@ function Board({orgId}){
  const auth=useAuth(),canOpen=canAccessPath('/shipping',auth);
  const {languageCode}=useLanguage(),t=logisticsBoardText[languageCode]||logisticsBoardText.en,statusText={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en)};
  const {navigateToPath}=useAppActions(),{active}=useRequestScopeContext();
+ const searchDelay=useSearchDelay();
  const [search,setSearch]=useState(''),[customerId,setCustomerId]=useState(''),[includeCompleted,setIncludeCompleted]=useState(false),[offset,setOffset]=useState(0),[reload,setReload]=useState(0);
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(false);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
@@ -55,7 +57,7 @@ function Board({orgId}){
   const timer=setTimeout(()=>{lastAttempt.current=Date.now();return requestJSON('/logistics-status-reports'+buildQueryString({orgId,search,customerId,includeCompleted,offset}),{skipCache:true})
    .then(value=>{if(alive&&id===requestId.current){if(offset>0&&offset>=value.total){setOffset(Math.max(0,Math.floor((value.total-1)/50)*50));return;}setData(value);}})
    .catch((noticeFailure)=>{if(alive&&id===requestId.current)(setNoticeErrorCause(noticeFailure), setError(true));})
-   .finally(()=>{if(alive&&id===requestId.current)setLoading(false);});},180);
+   .finally(()=>{if(alive&&id===requestId.current)setLoading(false);});},searchDelay(search,180));
   return()=>{alive=false;clearTimeout(timer);};
  },[active,orgId,search,customerId,includeCompleted,offset,reload]);
  useEffect(()=>{const onFocus=()=>{if(active&&!loading&&!error&&document.visibilityState==='visible'&&Date.now()-lastAttempt.current>=30000)refresh();};window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus);},[active,loading,error,refresh]);

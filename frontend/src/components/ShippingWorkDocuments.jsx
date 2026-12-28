@@ -22,7 +22,7 @@ import {usePageDialogs} from './PageDialogProvider';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {shippingOperationText} from '../constants/shippingOperations';
 
-export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false,connectionsTarget,viewRequest,refreshKey=0,onCorrect,onImportsChange}){
+export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,compact=false,toolbar=false,externalView=false,actions,onOpen,onCreate,onChanged,onDirtyChange,onReturnDetail,onPanelChange,onSelectPanel,editorKind,draftKinds=[],returnVersion=0,busy=false,connectionsTarget,viewRequest,refreshKey=0,onCorrect,onImportsChange,sharedImports,polling=true}){
  const flow=billWorkflowText[languageCode]||billWorkflowText.en;
  const labels=shippingOperationText[languageCode]||shippingOperationText.en,t=job.mode==='AIR'&&job.service!=='EXPRESS'?Object.fromEntries(Object.entries(labels).map(([key,value])=>[key,value.replaceAll('MBL','MAWB').replaceAll('HBL','HAWB').replaceAll('mBL','MAWB').replaceAll('hBL','HAWB').replaceAll('B/L','AWB')])):labels,dialogs=usePageDialogs();
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0),[working,setWorking]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
@@ -30,10 +30,11 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  const [linking,setLinking]=useState(false);
  const assignPending=useRef(null);
  const pending=useRef(null),lock=useRef(false),canEdit=job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED',masters=job.bills.filter(row=>row.kind==='MASTER'),houses=job.bills.filter(row=>row.kind==='HOUSE');
- const [imports,setImports]=useState([]),[importReload,setImportReload]=useState(0);
- useEffect(()=>{let active=true,timer;const load=async()=>{try{const result=await requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports'+buildQueryString({orgId}),{skipCache:true});if(!active)return;setImports(result.rows);if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);}catch{if(active)setImports([]);}};if(job.receiptStatus==='ACCEPTED')void load();return()=>{active=false;clearTimeout(timer);};},[job.id,orgId,job.version,refreshKey,importReload]);
+ const [localImports,setImports]=useState([]),[importReload,setImportReload]=useState(0);
+ const imports=sharedImports??localImports;
+ useEffect(()=>{if(!polling||sharedImports!==undefined)return;let active=true,timer;const load=async()=>{try{const result=await requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports'+buildQueryString({orgId}),{skipCache:true});if(!active)return;setImports(result.rows);if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);}catch{if(active)setImports([]);}};if(job.receiptStatus==='ACCEPTED')void load();return()=>{active=false;clearTimeout(timer);};},[job.id,orgId,job.version,refreshKey,importReload,sharedImports!==undefined,polling]);
  useEffect(()=>{if(viewRequest)setPanel(viewRequest.kind);},[viewRequest]);
- useEffect(()=>{onImportsChange?.(imports);},[imports,onImportsChange]);
+ useEffect(()=>{if(sharedImports===undefined)onImportsChange?.(localImports);},[localImports,onImportsChange,sharedImports===undefined]);
  const [panel,setPanel]=useState(null),hasBills=job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||job.bills.length>0||imports.some(row=>['MASTER','HOUSE'].includes(row.kind));
  useEffect(()=>{setPanel(null);setOpen(false);setLinking(false);},[returnVersion,job.id]);
  useEffect(()=>{onPanelChange?.(panel);},[panel,onPanelChange]);

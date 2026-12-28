@@ -19,7 +19,7 @@ try{
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:window.orgId});'}));
   await page.route('**/src/utils/apiClient.js*',route=>route.fulfill({contentType:'application/javascript',body:`
 export const buildQueryString=({orgId})=>'?orgId='+orgId;
-export async function requestJSON(path){if(path.includes('orgId=2')){const e=new Error('Forbidden');e.status=403;throw e;}if(window.translationMode==='REQUEST_ERROR')throw new Error('Translation lookup unavailable');return{rows:[{status:window.translationMode||'READY',sourceText:'Original reason',translations:{ko:'한국어 번역',en:'English translation',vi:'Bản dịch tiếng Việt'}},{status:'READY',sourceText:'Other revision',translations:{ko:'OLD',en:'OLD',vi:'OLD'}}]};}` }));
+export async function requestJSON(path){window.translationReads=(window.translationReads||0)+1;if(path.includes('orgId=2')){const e=new Error('Forbidden');e.status=403;throw e;}if(window.translationMode==='REQUEST_ERROR')throw new Error('Translation lookup unavailable');return{rows:[{status:window.translationMode||'READY',sourceText:'Original reason',translations:{ko:'한국어 번역',en:'English translation',vi:'Bản dịch tiếng Việt'}},{status:'READY',sourceText:'Other revision',translations:{ko:'OLD',en:'OLD',vi:'OLD'}}]};}` }));
   await page.goto(`http://127.0.0.1:${port}/all-approval-translations-test.html`);
   for(const languageCode of ['ko','en','vi'])for(const kind of ['EXPENSE_REQUEST','CHANGE_APPROVAL','EXPENSE_DELETION','WORK_TIME','INVENTORY','MATERIAL']){
    await page.evaluate(({kind,languageCode})=>window.renderApproval(kind,languageCode),{kind,languageCode});
@@ -34,7 +34,11 @@ export async function requestJSON(path){if(path.includes('orgId=2')){const e=new
   await page.evaluate(()=>{window.translationMode='PENDING';window.renderApproval('WORK_TIME');});
   await page.getByText('번역 대기 / 처리 중',{exact:true}).waitFor();
   assert.equal(await page.getByTestId('saved-original').textContent(),'Original reason');
-  await page.evaluate(()=>{window.translationMode='PROCESSING';});
+  const reads=await page.evaluate(()=>{window.translationMode='PROCESSING';Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});return window.translationReads;});
+  await page.clock.fastForward(15000);
+  assert.equal(await page.evaluate(()=>window.translationReads),reads);
+  await page.evaluate(()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+  await page.waitForFunction(n=>window.translationReads===n+1,reads);
   await page.clock.fastForward(10001);
   assert.equal(await page.getByTestId('saved-original').textContent(),'Original reason');
   await page.evaluate(()=>{window.translationMode='READY';});

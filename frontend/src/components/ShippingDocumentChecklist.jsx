@@ -27,7 +27,7 @@ import {shippingTradeText} from '../constants/shippingTrade';
 import {freightText} from '../constants/freight';
 import {shippingDocumentRows} from '../utils/shippingDocumentRows.mjs';
 
-export default function ShippingDocumentChecklist({job,workDirty,companyCountry,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
+export default function ShippingDocumentChecklist({job,onImportsChange,polling=true,workDirty,companyCountry,orgId,languageCode,disabled,onCreateBill,onOpenBill,onManage,onChanged,refreshKey=0,canCreateBills=true,onStateChange}){
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en,trade=shippingTradeText[languageCode]||shippingTradeText.en,f=freightText[languageCode]||freightText.en;
  const indicatorWidth=languageCode==='ko'?40:languageCode==='vi'?84:64;
  const reviewRequest=useRef(null);
@@ -66,15 +66,17 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  };
  const requestReview=async(ids=[])=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);setRepeatIds(null);reviewRequest.current??={clientKey:crypto.randomUUID(),repeatIds:ids};try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(reviewRequest.current)});reviewRequest.current=null;if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){if(isDefinitiveRequestError(error))reviewRequest.current=null;setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
+ useEffect(()=>{setImports([]);setReviews([]);},[orgId,job.id,job.version,billRevision]);
  useEffect(()=>{
+  if(!polling)return;
   let active=true,timer,failures=0;
   const controller=new AbortController();
-  known.current=null;setImports([]);setReviews([]);setError(null);
+  known.current=null;setError(null);
   const paths=['bl-imports','document-reviews'];
   const pending=new Set();
   const load=async(targets=paths)=>{
    const results=await Promise.allSettled(targets.map(path=>requestJSON(endpoint+'/'+path+buildQueryString({orgId}),{
-    skipCache:true,cache:'no-store',signal:controller.signal
+    skipCache:true,skipGlobalLoading:true,cache:'no-store',signal:controller.signal
    })));
    if(!active)return;
    const retry=[];
@@ -92,7 +94,7 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
     if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))pending.add(path);
     else pending.delete(path);
     if(path==='document-reviews'){setReviews(result.rows);return;}
-    setImports(result.rows);
+    setImports(result.rows);onImportsChange?.(result.rows);
     const ids=result.rows.map(row=>row.registeredBillId).filter(Boolean),missing=ids.some(id=>!(job.bills||[]).some(row=>row.id===id));
     const revision=JSON.stringify([ids,result.jobVersion]);
     if((missing||result.jobVersion>job.version)&&revision!==known.current){known.current=revision;onChanged?.();}
@@ -100,9 +102,9 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
    if(terminal){setError(terminal);return;}
    if(retry.length){
     failures++;
-    if(failures>=3)setError(temporary);
-    const delay=failures===1?1500:failures===2?4000:15000;
-    timer=setTimeout(()=>load(failures>=3&&pending.size?paths:retry),delay);
+    if(failures>=3){setError(temporary);return;}
+    const delay=failures===1?1500:4000;
+    timer=setTimeout(()=>load(retry),delay);
     return;
    }
    failures=0;setError(null);
@@ -110,7 +112,7 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
   };
   if(job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED')void load();
   return()=>{active=false;clearTimeout(timer);controller.abort();};
- },[orgId,job.id,job.version,refreshKey,reload,billRevision]);
+ },[orgId,job.id,job.version,refreshKey,reload,billRevision,onImportsChange,polling]);
  const label=kind=>kind==='MASTER'?(job.mode==='AIR'?'Master AWB':'Master BL'):kind==='HOUSE'?(job.mode==='AIR'?'House AWB':'House BL'):trade[kind]||f[kind]||kind;
  const documentRows=shippingDocumentRows(job,imports);
  const reviewTargets=kind=>{

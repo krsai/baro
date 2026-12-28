@@ -39,6 +39,7 @@ try {
     await page.goto(`http://127.0.0.1:${port}/loading-language-acceptance.html`);
     const title={ko:'작업 화면을 불러오는 중',en:'Loading workspace',vi:'Đang tải man hinh lam viec'}[expected];
     await page.getByText(title,{exact:true}).waitFor();
+    assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'),null);
     assert.equal(await page.evaluate(()=>window.beforeProvider),expected);
     assert.ok((await page.evaluate(()=>window.loadingFrames)).every(text=>text.includes(title)));
     assert.equal(await page.locator('html').getAttribute('lang'),expected);
