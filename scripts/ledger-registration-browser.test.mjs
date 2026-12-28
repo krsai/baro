@@ -55,6 +55,12 @@ try{
   if(process.argv.includes('--expense-balance-only'))await reply('**/bank-ledger/evidence/search?*',{documents:[{id:22,version:3,selectionKey:'EXPENSE:22:VND',currencyCode:'VND',direction:'OUT',reference:'EXP-2026-000004',remark:'Two distinct equal-price costs',amount:'200',remaining:'200',counterparty:{kind:'PARTNER',id:11,name:'BARO'},items:[{id:'cic',description:'CIC cost',amount:'100',remaining:'100',vatRate:'0',accountingCode:{id:7,code:'GENE'}},{id:'thc',description:'THC cost',amount:'100',remaining:'100',vatRate:'0',accountingCode:{id:7,code:'GENE'}}]}]});
   if(!process.argv.includes('--partners-only')){
   await page.goto(`http://127.0.0.1:${port}/ledger-registration-acceptance.html?theme=${themeName}`);const t=bankLedgerMessages[lang],e=ledgerEvidenceText[lang],w=ledgerWorkspaceText[lang],l=ledgerEntryText[lang],c=changeApprovalText[lang];
+  const submitApproval=async()=>{
+   const dialog=page.getByRole('dialog');
+   const submit=dialog.getByRole('button',{name:roleName(c.request)});
+   await dialog.getByRole('textbox',{name:new RegExp(RegExp.escape(c.reason),'i')}).fill('Confirm bank transfer');
+   await submit.click();
+  };
   if(process.argv.includes('--no-evidence-only')){
    const row=page.locator('[data-ledger-entry-row="0"]');
    await row.getByRole('combobox',{name:roleName(l.evidenceKind)}).click();
@@ -79,7 +85,7 @@ try{
     await amount.fill('101');await page.getByRole('button',{name:roleName(t.save)}).click();
     await page.getByText(w.inputIssues.allocationBalance,{exact:false}).first().waitFor();assert.equal(requests.length,0);assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await amount.inputValue(),'101');
     await amount.fill('100');await page.getByRole('button',{name:roleName(t.save)}).click();
-    const approval=page.getByRole('dialog');await approval.getByRole('button',{name:roleName(c.request)}).click();await approval.waitFor({state:'hidden'});
+    const approval=page.getByRole('dialog');await submitApproval();await approval.waitFor({state:'hidden'});
     assert.equal(requests.length,1);assert.deepEqual(requests[0].payload.rows[0].expenseItems.map(item=>[item.itemId,item.amount]),[['cic','100'],['thc','100']]);assert.deepEqual(errors,[]);await page.close();console.log('PASS early expense balance rejection preserves inputs and equal-price distinct IDs',lang,width);continue;
    }
    const own=row.first().getByRole('textbox',{name:roleName(ledgerFlowText[lang].from)});await own.fill('Bank VND');await own.press('Enter');
@@ -91,7 +97,7 @@ try{
    assert.equal(requests.length,0);
    await tax.fill('615997');
    assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);assert.equal((await page.getByTestId('ledger-totals').innerText()).match(/7,050,950/g)?.length,2);
-   await page.getByRole('button',{name:roleName(t.save)}).click();const approval=page.getByRole('dialog');await approval.getByRole('button',{name:roleName(c.request)}).click();await approval.waitFor({state:'hidden'});
+   await page.getByRole('button',{name:roleName(t.save)}).click();const approval=page.getByRole('dialog');await submitApproval();await approval.waitFor({state:'hidden'});
    assert.equal(requests.length,1);const payment=requests[0].payload.rows[0];assert.equal(payment.amount,'7050950');assert.equal(payment.expenseRequestId,22);assert.equal('subtotal' in payment,false);assert.equal('vatRate' in payment,false);assert.equal('vatAmount' in payment,false);
    assert.equal(payment.expenseItems[0].vatAmount,'615997');assert.deepEqual(payment.expenseItems.map(item=>[item.itemId,item.amount,item.vatRate]),[['electricity','6775950','10'],['water','275000','0']]);assert.deepEqual(errors,[]);console.log('PASS expense VAT cash total and approval payload',lang,width);await page.close();continue;
   }
@@ -100,7 +106,7 @@ try{
    const row=page.locator('[data-ledger-entry-row="0"]');const from=row.getByRole('textbox',{name:new RegExp(RegExp.escape(ledgerFlowText[lang].from),'i')});await from.fill('Bank A');await from.press('Enter');const to=row.getByRole('textbox',{name:new RegExp(RegExp.escape(ledgerFlowText[lang].to),'i')});await to.fill('BARO');await to.press('Enter');await row.getByRole('textbox',{name:roleName(t.amount)}).fill('10');
    await row.getByRole('combobox',{name:roleName(l.evidenceKind)}).click();await page.getByRole('option',{name:roleName(l.app)}).click();await remark.fill('Manual note');await row.getByRole('button',{name:roleName(l.unlinked)}).click();const proof=page.getByRole('dialog');await proof.getByRole('textbox',{name:roleName(l.search)}).fill('EXP-42');await selectEvidence(proof,'EXP-42');assert.equal(await remark.inputValue(),'Manual note\n\nChi phí vận chuyển / Shipping expense');
    await remark.fill('   ');await page.getByRole('button',{name:roleName(t.save)}).click();await page.waitForFunction(()=>document.querySelector('textarea[required]')?.getAttribute('aria-invalid')==='true');assert.equal(requests.length,0);
-   await remark.fill('Chi phí vận chuyển / Shipping expense\nAdditional payment note');await page.getByRole('button',{name:roleName(t.save)}).click();await page.getByRole('dialog').getByRole('button',{name:roleName(c.request)}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(requests.length,1);assert.equal(requests[0].payload.rows[0].expenseRequestId,42);assert.equal(requests[0].payload.rows[0].expenseItems[0].itemId,101);assert.equal(requests[0].payload.rows[0].remark,'Chi phí vận chuyển / Shipping expense\nAdditional payment note');assert.deepEqual(errors,[]);console.log('PASS linked expense remark, manual additions, required hint',lang,width);await page.close();continue;
+   await remark.fill('Chi phí vận chuyển / Shipping expense\nAdditional payment note');await page.getByRole('button',{name:roleName(t.save)}).click();await submitApproval();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(requests.length,1);assert.equal(requests[0].payload.rows[0].expenseRequestId,42);assert.equal(requests[0].payload.rows[0].expenseItems[0].itemId,101);assert.equal(requests[0].payload.rows[0].remark,'Chi phí vận chuyển / Shipping expense\nAdditional payment note');assert.deepEqual(errors,[]);console.log('PASS linked expense remark, manual additions, required hint',lang,width);await page.close();continue;
   }
   const header=page.getByTestId('document-entry-header');assert.equal(await header.getByRole('textbox',{name:roleName(t.account)}).count(),0);
   if(width>=1000)assert.ok(await header.getByTestId('document-entry-approval').evaluate(element=>Math.abs(element.getBoundingClientRect().right-element.parentElement.getBoundingClientRect().right+parseFloat(getComputedStyle(element.parentElement).paddingRight))<=2),'Ledger approval stays at the right edge');assert.ok(await header.getByTestId('document-entry-fields').evaluate(element=>{const fields=[...element.firstElementChild.children].filter(field=>field.getBoundingClientRect().width>0);return fields[0].getBoundingClientRect().width<=157;}));await page.waitForFunction(()=>document.querySelectorAll('[data-testid="document-entry-header"] [data-approval-summary-title]').length===3);assert.ok(await header.locator('[data-approval-summary-title]').evaluateAll(elements=>elements.length===3&&elements.every(element=>getComputedStyle(element).textAlign==='center')));if(!process.argv.includes('--source-picker-only')){await page.getByRole('button',{name:roleName(w.add)}).click();assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);}
@@ -123,25 +129,34 @@ try{
    const remark=page.getByRole('textbox',{name:new RegExp(RegExp.escape(l.documentRemark),'i')});await remark.fill('Preserved Manual Note');
    // Selecting an already-linked source neither duplicates nor overwrites drafts.
    lookup=await open();await lookup.getByRole('checkbox').first().check();await lookup.locator('.MuiDialogActions-root button').last().click();await lookup.waitFor({state:'hidden'});assert.equal(await page.locator('[data-ledger-entry-row]').count(),2);assert.equal(await remark.inputValue(),'Preserved Manual Note');
-   await page.getByRole('button',{name:roleName(t.save)}).click();const approval=page.getByRole('dialog');await approval.getByRole('button',{name:roleName(c.request)}).click();await approval.waitFor({state:'hidden'});assert.equal(requests.length,1);const payments=requests[0].payload.rows;assert.deepEqual(payments.map(p=>[p.expenseRequestId,p.accountId,p.amount]),[[42,'v','100'],[43,'a','20']]);assert.ok(searches.some(q=>q.search==='EXP'));assert.deepEqual(errors,[]);console.log('PASS document-first evidence and matching-account preservation',lang,width);await page.close();continue;
+   await page.getByRole('button',{name:roleName(t.save)}).click();const approval=page.getByRole('dialog');await submitApproval();await approval.waitFor({state:'hidden'});assert.equal(requests.length,1);const payments=requests[0].payload.rows;assert.deepEqual(payments.map(p=>[p.expenseRequestId,p.accountId,p.amount]),[[42,'v','100'],[43,'a','20']]);assert.ok(searches.some(q=>q.search==='EXP'));assert.deepEqual(errors,[]);console.log('PASS document-first evidence and matching-account preservation',lang,width);await page.close();continue;
   }
+  const day=header.getByRole('spinbutton').nth(2),saveDate=page.getByRole('button',{name:roleName(t.save)});
+  await day.click();await day.press('Delete');
+  assert.ok(await saveDate.isDisabled(),'an incomplete ledger date must block saving');
+  await day.fill('01');
+  assert.ok(await saveDate.isEnabled(),'restoring the ledger date must enable saving');
   if(process.argv.includes('--header-only')){
    const proof=documentEvidenceText[lang];assert.equal(await header.getByRole('button',{name:proof.add,exact:true}).count(),0);assert.equal(await header.locator('input[type=file]').count(),1);assert.equal(await page.getByRole('textbox',{name:proof.path,exact:true}).count(),0);assert.equal(requests.length,0);assert.equal(direct.length,0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(errors,[]);await page.close();continue;
   }
   await reply('**/bank-ledger/evidence/search?*',{documents:[1,2].map(id=>({id:'invoice-'+id,selectionKey:'INVOICE:invoice-'+id+':USD',currencyCode:'USD',direction:'IN',reference:'INV-TEST-'+id,amount:'50',remaining:'50',accountingCodeId:7,counterparty:{kind:'PARTNER',id:11,name:'BARO'},items:[]}))});
-  await page.locator('[data-evidence-input-action]').click();await page.getByRole('menuitem',{name:evidenceInputText[lang].appAction,exact:true}).click();const proofs=page.getByRole('dialog');await proofs.getByRole('button',{name:l.INVOICE,exact:true}).click();for(const id of [1,2])await proofs.getByRole('row').filter({hasText:'INV-TEST-'+id}).getByRole('checkbox').check();await proofs.locator('.MuiDialogActions-root button').last().click();await proofs.waitFor({state:'hidden'});
+  await page.locator('[data-evidence-input-action]').press('ArrowDown');
+  const appOption=page.getByRole('menuitem',{name:evidenceInputText[lang].appAction,exact:true});
+  await appOption.waitFor();
+  assert.ok(await appOption.evaluate(node=>node===document.activeElement),'the evidence menu must focus its first enabled option');
+  await appOption.press('Enter');const proofs=page.getByRole('dialog');await proofs.getByRole('button',{name:l.INVOICE,exact:true}).click();for(const id of [1,2])await proofs.getByRole('row').filter({hasText:'INV-TEST-'+id}).getByRole('checkbox').check();await proofs.locator('.MuiDialogActions-root button').last().click();await proofs.waitFor({state:'hidden'});
   for(const [i,amount] of ['10','20'].entries()){
    const row=page.locator('[data-ledger-entry-row="'+i+'"]'),own=row.getByRole('textbox',{name:ledgerFlowText[lang].to});await own.fill(i?'Bank A':'Bank B');await own.press('Enter');await row.getByRole('textbox',{name:roleName(t.amount)}).fill(amount);assert.equal(await row.getByRole('combobox',{name:roleName(l.evidenceKind)}).count(),0,'direct file evidence controls stay absent');
   }
-  await page.getByRole('textbox',{name:new RegExp(RegExp.escape(l.documentRemark),'i')}).fill('Received');await page.getByRole('button',{name:roleName(t.save)}).click();await page.getByRole('dialog').getByRole('button',{name:roleName(c.request)}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
-  assert.equal(requests.length,1);assert.equal(requests[0].operation,'CREATE');assert.deepEqual(requests[0].payload.rows.map(r=>r.accountId),['b','a']);assert.equal(new Set(requests[0].payload.rows.map(r=>r.transactionDate)).size,1);assert.equal(direct.length,0);
+  await page.getByRole('textbox',{name:new RegExp(RegExp.escape(l.documentRemark),'i')}).fill('Received');await page.getByRole('button',{name:roleName(t.save)}).click();await submitApproval();await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.equal(requests.length,1);assert.equal(requests[0].operation,'CREATE');assert.deepEqual(requests[0].payload.rows.map(r=>r.accountId),['b','a']);assert.equal(new Set(requests[0].payload.rows.map(r=>r.transactionDate)).size,1);assert.ok(requests[0].payload.rows.every(r=>r.transactionDate.endsWith('-01')));assert.equal(direct.length,0);
   await page.goto(`http://127.0.0.1:${port}/ledger-registration-acceptance.html`);
   console.log('Selecting internal endpoints');
   const anchorAccount=page.locator('[data-ledger-entry-row="0"]').getByRole('textbox',{name:new RegExp(RegExp.escape(ledgerFlowText[lang].from),'i')});await anchorAccount.fill('Bank A');await anchorAccount.press('Enter');
   const transferRow=page.locator('[data-ledger-entry-row="0"]');const destination=transferRow.getByRole('textbox',{name:new RegExp(RegExp.escape(ledgerFlowText[lang].to),'i')});await destination.fill('Bank B');await destination.press('Enter');
   const origin=transferRow.getByRole('textbox',{name:new RegExp(RegExp.escape(ledgerFlowText[lang].from),'i')});await page.waitForFunction(element=>element.value==='Bank A',await origin.elementHandle(),{timeout:12000});assert.equal(await origin.inputValue(),'Bank A');assert.equal(await destination.inputValue(),'Bank B');
   await page.getByRole('textbox',{name:new RegExp(RegExp.escape(l.documentRemark),'i')}).fill('Internal transfer');await transferRow.getByRole('textbox',{name:roleName(t.amount)}).fill('40.25');await transferRow.getByRole('textbox',{name:new RegExp(RegExp.escape(ACCOUNTING_CODE_TEXT[lang].code),'i')}).fill('GENE');await page.keyboard.press('Enter');
-  await page.getByRole('button',{name:roleName(t.save)}).click();await page.getByRole('dialog').getByRole('button',{name:roleName(c.request)}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:roleName(t.save)}).click();await submitApproval();await page.getByRole('dialog').waitFor({state:'hidden'});
   assert.equal(requests.length,2);const internal=requests[1].payload.rows;assert.equal(internal.length,1);assert.equal(internal[0].accountId,'a');assert.equal(internal[0].direction,'OUT');assert.equal(internal[0].counterparty.kind,'ACCOUNT');assert.equal(internal[0].counterparty.id,'mb');assert.equal(internal[0].amount,'40.25');assert.equal(direct.length,0);
   await page.goto(`http://127.0.0.1:${port}/ledger-registration-acceptance.html`);
   console.log('Selecting FX endpoints');
@@ -160,7 +175,7 @@ try{
   assert.equal(await inlineFee.count(),1,'one linked fee per source');
   assert.equal(await fxRow.getByRole('combobox',{name:l.feeCurrency}).count(),0,'fee inherits source account currency');
   assert.equal(await page.getByTestId('ledger-totals').locator('[data-currency="USD"]').count(),1);assert.equal(await page.getByTestId('ledger-totals').locator('[data-currency="VND"]').count(),1);
-  await page.getByRole('button',{name:roleName(t.save)}).click();await page.getByRole('dialog').getByRole('button',{name:roleName(c.request)}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:roleName(t.save)}).click();await submitApproval();await page.getByRole('dialog').waitFor({state:'hidden'});
   assert.equal(requests.length,3);const fx=requests[2].payload.rows;assert.equal(fx.length,2);assert.equal(fx[1].entryKind,'BANK');assert.equal(fx[1].accountId,'a');assert.equal(fx[1].amount,'10');assert.equal(fx[1].feeForClientKey,fx[0].clientKey);assert.equal(fx[1].direction,'OUT');assert.equal(fx[1].evidenceNumber,'');assert.equal(fx[1].evidenceType,'BANK_FEE');assert.equal(fx[1].accountingCodeId,9);assert.equal(fx[1].counterparty,undefined);assert.equal(fx[1].parentClientKey,undefined);assert.equal(fx[0].accountingCodeId,8);assert.equal(fx[0].amount,'40.00');assert.equal(fx[0].transferAmount,'1000000');assert.equal(fx[0].counterparty.id,'mv');
   await reply('**/expense-payees?*',[{id:11,name:'BARO',code:'BARO',isActive:true,type:'BRAND',serviceTypes:[]}]);await reply('**/app-settings?*',{});await reply('**/expense-units?*',[]);await reply('**/orders?*',[]);await reply('**/expense-approval-settings?*',{drafter:{id:1,name:'Drafter',orgRole:'ADMIN'},settings:{},candidates:[]});
   await page.goto(`http://127.0.0.1:${port}/ledger-registration-acceptance.html?expense=1`);

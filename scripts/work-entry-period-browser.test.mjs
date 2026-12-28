@@ -13,7 +13,7 @@ createRoot(document.getElementById('root')).render(React.createElement(ThemeProv
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/work-period-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   const stub=(pattern,body)=>page.route(pattern,r=>r.fulfill({contentType:'application/javascript',body}));
@@ -32,9 +32,20 @@ try{
   }
   assert.equal(await page.getByTestId('work-entry-start').count(),0);
   const note=page.getByTestId('work-note').locator('textarea').first();await note.fill('Keep Note');
-  const save=page.getByRole('button',{name:'Save',exact:true});await save.click();await page.waitForFunction(()=>window.saved.length===1);
+  const save=page.getByRole('button',{name:'Save',exact:true});
+  const restoreDate=async id=>{
+    const day=page.getByTestId(id).getByRole('spinbutton').nth(2);
+    await day.click();await day.press('Delete');
+    assert.ok(await save.isDisabled(),'partial '+id+' should block saving');
+    await day.fill('22');
+    assert.ok(await save.isEnabled());
+    assert.equal(await note.inputValue(),'Keep Note');
+  };
+  await restoreDate('work-entry-end');
+  await save.click();await page.waitForFunction(()=>window.saved.length===1);
   assert.equal(await page.evaluate(()=>window.saved[0].entryMode),'daily');
   await page.getByRole('button',{name:/Enter a period/i}).click();
+  await restoreDate('work-entry-start');
   for(const [id,label,day] of [['work-entry-start','Work Start Date','1'],['work-entry-end','Work End Date','23']]){
     await page.getByTestId(id).getByRole('button').click();const calendar=page.getByRole('dialog',{name:label,exact:true});
     await calendar.getByRole('gridcell',{name:day,exact:true}).click();

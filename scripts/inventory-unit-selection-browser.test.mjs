@@ -55,7 +55,7 @@ try{
   await form.getByRole('button',{name:t.cancel,exact:true}).click();
   await dialog.getByRole('button',{name:t.select,exact:true}).click();await dialog.waitFor({state:'hidden'});
   const unitField=lines.getByRole('textbox',{name:t.unit,exact:true});await unitField.fill('yd');await unitField.press('Enter');
-  await lines.locator('tbody td').nth(3).getByRole('textbox').fill('7');
+  await lines.getByRole('textbox',{name:{ko:'수량',en:'Quantity',vi:'Số lượng'}[lang],exact:true}).fill('7');
   await page.getByRole('button',{name:t.save,exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:a.submit,exact:true}).click();await page.getByText('Movement saved',{exact:true}).waitFor();
   assert.equal(moves.length,1);assert.equal(moves[0].variantId,'lining');assert.equal(moves[0].unitId,2);assert.equal(moves[0].quantity,'7');assert.deepEqual(errors,[]);

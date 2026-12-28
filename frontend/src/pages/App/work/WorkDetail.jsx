@@ -1037,6 +1037,10 @@ const WorkDetail = ({
     return initialFactory ? [initialFactory] : [];
   });
   const [selectedFactory, setSelectedFactory] = useState(() => buildFactorySelection(initialLog));
+  // Keep partial edits out of the date keys used to load workers and reset rows.
+  const [workDateDraft, setWorkDateDraft] = useState(undefined);
+  const [startDateDraft, setStartDateDraft] = useState(undefined);
+  const hasInvalidDate = workDateDraft !== undefined || (showPeriod && startDateDraft !== undefined);
   const [workDate, setWorkDate] = useState(() => buildInitialWorkDate(initialLog));
   const [coverageStartDate, setCoverageStartDate] = useState(() =>
     buildInitialCoverageStartDate(initialLog)
@@ -1225,6 +1229,8 @@ const WorkDetail = ({
     setPersistedSnapshotText(null);
     setFactoryScopeContextReady(false);
     setSelectedFactory(initialFactoryOption);
+    setWorkDateDraft(undefined);
+    setStartDateDraft(undefined);
     setWorkDate(buildInitialWorkDate(initialLog));
     setCoverageStartDate(buildInitialCoverageStartDate(initialLog));
     setCoverageSuggestion({
@@ -2264,7 +2270,13 @@ const WorkDetail = ({
     setSearchTerm('');
     initialRowsHydratedRef.current = Boolean(initialLog?.id);
   }, [initialLog?.id, workDate, workLogOperationStartDateKey, saving, selectedFactoryId]);
-  const handleWorkDateChange = useCallback((nextDate) => {
+  const handleWorkDateChange = useCallback((nextDate, context) => {
+    if (!nextDate?.isValid() || context?.validationError) {
+      setWorkDateDraft(nextDate ?? null);
+      return;
+    }
+    setWorkDateDraft(undefined);
+    if (nextDate.isSame(workDate, 'day')) return;
     const resolvedNextDate = clampWorkLogDay(
       nextDate || dayjs(),
       workLogOperationStartDateKey
@@ -2285,8 +2297,13 @@ const WorkDetail = ({
     setEditingField(null);
     setSearchTerm('');
     if (!showPeriod) initialRowsHydratedRef.current = Boolean(initialLog?.id);
-  }, [initialLog?.id, workLogOperationStartDateKey, showPeriod]);
-  const handleCoverageStartDateChange = useCallback((nextDate) => {
+  }, [initialLog?.id, workLogOperationStartDateKey, showPeriod, workDate]);
+  const handleCoverageStartDateChange = useCallback((nextDate, context) => {
+    if (!nextDate?.isValid() || context?.validationError) {
+      setStartDateDraft(nextDate ?? null);
+      return;
+    }
+    setStartDateDraft(undefined);
     coverageStartDateEditedRef.current = true;
     setCoverageStartDate(
       clampWorkLogDay(nextDate || workDate || dayjs(), workLogOperationStartDateKey)
@@ -2403,6 +2420,7 @@ const WorkDetail = ({
     setQuantityReview(result?.quantityReviewItems?{...result,payload,quantityAlternatives:(result.quantityAlternatives||[]).map(item=>({...item,selectable:sortedAssignmentOptionsByFactoryScope.some(option=>Number(option.dbId)===Number(item.assignmentPlanId))}))}:null);
   },[onSave,sortedAssignmentOptionsByFactoryScope]);
   const handleSave = useCallback(() => {
+    if (hasInvalidDate) return;
     setFormError('');
     if (initialLog?.id && !isDirty) {
       return;
@@ -2494,7 +2512,7 @@ const WorkDetail = ({
         employmentAutoNote: savedEmploymentAutoNote,
       }),
     });
-  }, [rows, contextReady, factoryScopeDataLoading, autoExceededNote, coverageStartDateKey, currentFactory?.name, duplicateGroups, entryMode, hasFactoryWage, initialLog?.id, isDirty, isOutsourcingMode, languageCode, factoryScopeWorkers, missingAssignmentPlanLinkMessage, note, saveWithQuantityReview, recordKind, savedEmploymentAutoNote, selectedFactoryId, selectedFactoryWagePerSecond, currentFactory?.name, selectedFactoryId, summary.records, summary.workLogCtTotalSeconds, summary.workerCount, workDateKey, workLogOperationStartDateKey, workLogOperationStartErrorMessage]);
+  }, [hasInvalidDate, rows, contextReady, factoryScopeDataLoading, autoExceededNote, coverageStartDateKey, currentFactory?.name, duplicateGroups, entryMode, hasFactoryWage, initialLog?.id, isDirty, isOutsourcingMode, languageCode, factoryScopeWorkers, missingAssignmentPlanLinkMessage, note, saveWithQuantityReview, recordKind, savedEmploymentAutoNote, selectedFactoryId, selectedFactoryWagePerSecond, currentFactory?.name, selectedFactoryId, summary.records, summary.workLogCtTotalSeconds, summary.workerCount, workDateKey, workLogOperationStartDateKey, workLogOperationStartErrorMessage]);
   const rowOrderIndexById = useMemo(() => {
     const map = new Map();
     rows.forEach((row, index) => {
@@ -2854,7 +2872,7 @@ const WorkDetail = ({
 
         <SaveButton
           onClick={handleSave}
-          disabled={loading || baseLoading || !contextReady || factoryScopeDataLoading || isAggregateLegacyLog || (Boolean(initialLog?.id) && !isDirty)}
+          disabled={hasInvalidDate || loading || baseLoading || !contextReady || factoryScopeDataLoading || isAggregateLegacyLog || (Boolean(initialLog?.id) && !isDirty)}
           loading={saving}
         />
       </Stack>}
@@ -2886,11 +2904,11 @@ const WorkDetail = ({
           <Stack spacing={1.5}>
             <Box data-testid="work-entry-header-fields" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: showPeriod ? 'repeat(2, minmax(0, 1fr))' : 'minmax(160px, 220px) minmax(0, 1fr)', md: showPeriod ? 'minmax(150px, 200px) minmax(150px, 200px) minmax(200px, 1fr)' : 'minmax(160px, 220px) minmax(200px, 1fr)' }, alignItems: 'start' }}>
               {showPeriod && <Box data-testid="work-entry-start"><LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={languageCode} localeText={buildDatePickerLocaleText(languageCode)}>
-                <DatePicker disabled={saving || isLegacyPeriod} label={LABELS.coverageStartDate} value={coverageStartDate} onChange={handleCoverageStartDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
+                <DatePicker disabled={saving || isLegacyPeriod} label={LABELS.coverageStartDate} value={startDateDraft === undefined ? coverageStartDate : startDateDraft} onChange={handleCoverageStartDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
               </LocalizationProvider></Box>}
               <Box data-testid="work-entry-end">
               <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={languageCode} localeText={buildDatePickerLocaleText(languageCode)}>
-                <DatePicker disabled={saving || isLegacyPeriod} label={showPeriod ? LABELS.workDate : languageCode === 'ko' ? '작업일' : languageCode === 'vi' ? 'Ngày Làm Việc' : 'Work Date'} value={workDate} onChange={handleWorkDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
+                <DatePicker disabled={saving || isLegacyPeriod} label={showPeriod ? LABELS.workDate : languageCode === 'ko' ? '작업일' : languageCode === 'vi' ? 'Ngày Làm Việc' : 'Work Date'} value={workDateDraft === undefined ? workDate : workDateDraft} onChange={handleWorkDateChange} minDate={workLogOperationStartDay} format="YYYY-MM-DD" slotProps={{ textField: { size: 'small', fullWidth: true } }} />
               </LocalizationProvider>
               </Box>
               <Box data-testid="work-entry-factory" sx={{ gridColumn: { sm: showPeriod ? '1 / -1' : 'auto', md: 'auto' }, minWidth: 0 }}>
@@ -2900,7 +2918,7 @@ const WorkDetail = ({
             {!isOutsourcingMode && !isLegacyPeriod && <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
               <Tooltip title={languageCode === 'ko' ? '일별 입력을 기본으로 사용하고, 기간 합계가 필요한 경우에만 선택하세요.' : languageCode === 'vi' ? 'Ưu tiên nhập theo ngày; chỉ chọn khi cần tổng hợp theo khoảng thời gian.' : 'Use daily entry by default. Choose a period only for a combined quantity.'}>
                 <span><Button size="small" variant="text" disabled={saving || loading || baseLoading || factoryScopeDataLoading} sx={{ fontSize: 'var(--ui-body-font-size)', minWidth: 0, px: .5 }} onClick={()=>{
-                  if (showPeriod) { setPeriodInput(false); setCoverageStartDate(workDate); coverageStartDateEditedRef.current=false; }
+                  if (showPeriod) { setStartDateDraft(undefined); setPeriodInput(false); setCoverageStartDate(workDate); coverageStartDateEditedRef.current=false; }
                   else { setPeriodInput(true); coverageStartDateEditedRef.current=true; }
                   setFormError('');
                 }}>{showPeriod ? languageCode === 'ko' ? '종료일 하루로 입력' : languageCode === 'vi' ? 'Chỉ nhập ngày kết thúc' : 'Use end date only' : languageCode === 'ko' ? '기간으로 입력' : languageCode === 'vi' ? 'Nhập theo khoảng thời gian' : 'Enter a period'}</Button></span>

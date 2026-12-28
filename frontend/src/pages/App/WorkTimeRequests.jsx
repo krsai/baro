@@ -95,7 +95,8 @@ function CompanyRequests({orgId,mode}){
  const submit=()=>{if(attachmentBusy)return;return run(async()=>{const payload={...form,attachmentIds:(form.files||[]).map(f=>f.path.split('/')[2])};delete payload.files;const d=await api('/requests',{method:'POST',body:JSON.stringify(payload)});if(live.current){setForm(null);setDetailId(d.id);}});};
  const decide=decision=>run(async()=>{const d=await api('/requests/'+detail.id+'/decision',{method:'POST',body:JSON.stringify({decision,revision:detail.revision,reason:decisionReason,certificateReviewed,approvedMinutes:Number(minutes)})});if(live.current)setDetail(d);});
  const closeForm=async()=>{if(busy||attachmentBusy)return false;if(dirty&&!await dialogs.confirm(t.discard,{purpose:'discard'}))return false;setForm(null);setError('');return true;};
- const rows=(result?.rows||[]).filter(r=>(!status||r.status===status)&&(!query||[r.employee.name,r.employee.employeeNo,r.drafter.name,r.reason].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())));
+ const visibleStatus=allPending?'PENDING':status;
+ const rows=(result?.rows||[]).filter(r=>(!visibleStatus||r.status===visibleStatus)&&(!query||[r.employee.name,r.employee.employeeNo,r.drafter.name,r.reason].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())));
  const formPolicy=catalog?.policies?.[form?.operation]||catalog?.policy;
  const restrictedEdit=form?.operation==='UPDATE'&&catalog?.actor?.orgRole!=='ADMIN'&&form.startDate<=catalog?.today;
  const isLate=form&&form.operation!=='DELETE'&&form.kind.startsWith('ANNUAL')&&form.startDate<=(catalog?.today||dayjs().format('YYYY-MM-DD'));

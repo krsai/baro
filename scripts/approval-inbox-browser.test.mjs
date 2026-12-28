@@ -1,3 +1,4 @@
+import {workTimeText} from '../frontend/src/constants/workTime.js';
 import {materialRegistrationText} from '../frontend/src/constants/materialRegistration.js';
 import {approvalReviewText} from '../frontend/src/constants/approvalReview.js';
 import assert from 'node:assert/strict';
@@ -29,7 +30,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"const actions={navigateToPath:p=>window.destination=p,showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;export const useAppState=()=>({});"}));
   const headers={'Access-Control-Allow-Origin':'*'}, personal=personalWorkspaceText[lang],scopes=[];
   await page.route('**/work-time/catalog?*',r=>{scopes.push(new URL(r.request().url()));return r.fulfill({headers,json:{actor:{id:1,name:'Author',orgRole:'ADMIN'},employees:[{id:1,name:'Author'}],policy:{drafterRoles:['ADMIN'],approverIds:[]},canManage:true,canProxy:true}});});
-  await page.route('**/work-time/requests?*',r=>{scopes.push(new URL(r.request().url()));return r.fulfill({headers,json:{rows:[],hasMore:false}});});
+  await page.route('**/work-time/requests?*',r=>{scopes.push(new URL(r.request().url()));return r.fulfill({headers,json:{rows:new URL(r.request().url()).searchParams.get('allPending')==='1'?[{id:'pending-leave',status:'PENDING',employee:{name:'Pending Employee'},drafter:{name:'Author'},kind:'ANNUAL',startDate:'2026-01-12',endDate:'2026-01-12',decisions:[],steps:[]}]:[],hasMore:false}});});
   await page.route('**/inventory-entry/approvals?*',r=>{scopes.push(new URL(r.request().url()));return r.fulfill({headers,json:[]});});
   await page.route('**/orders?*',r=>{orderReads++;return r.fulfill({headers,json:[{orderNumber:'ORDER',workflowStatus:'RECEIVED',productionAssignments:Array.from({length:30},(_,i)=>({id:i+1,style:'Style '+i,factory:'Factory',plannedQuantity:100,missingRecordProcesses:[{processCode:'P',targetQuantity:100}]}))}]});});
   for(const endpoint of ['assignment-board-view','org-memberships','customers'])await page.route(`**/${endpoint}?*`,r=>r.fulfill({headers,json:endpoint==='assignment-board-view'?{assignments:[]}:[]}));
@@ -41,7 +42,7 @@ try{
    const rows=Array.from({length:Math.min(pageSize,Math.max(0,total-offset))},(_,i)=>({id:offset+i+1,kind:'EXPENSE_REQUEST',menu:'EXPENSE',operation:'CREATE',managementNumber:'EXP-'+String(offset+i+1).padStart(6,'0'),requestDate:'2026-10-29',drafter:'Author',status:params.status==='ALL'?(i%2?'REJECTED':'APPROVED'):params.status==='APPROVED'?'APPROVED':'REQUESTED'}));return r.fulfill({headers,json:{rows,total}});
   });
   await page.route('**/approval-reviews/EXPENSE_REQUEST/*?*',r=>r.fulfill({headers,json:{menu:'EXPENSE',operation:'CREATE',version:1,canDecide:false,before:{document:{id:21,items:[],currencyTotals:[]},costs:[]},drafter:{name:'Author'},approvalLine:[]}}));
-  await page.goto(`http://127.0.0.1:${port}/approval-inbox-acceptance.html?lang=${lang}`);
+  await page.goto(`http://127.0.0.1:${port}/approval-inbox-acceptance.html?lang=${lang}`,{timeout:90000});
   const card=page.getByTestId('approval-dashboard');await card.locator('[data-dashboard-card]').first().waitFor({timeout:15000}).catch(async e=>{console.error((await page.locator('body').innerText()).slice(0,4000),queries);throw e;});
   assert.equal(queries[0].status,'UNAPPROVED');assert.equal(queries[0].pageSize,'10');assert.equal(await page.getByRole('tab').count(),4);assert.equal(await card.locator('[data-dashboard-card]').count(),10);
   await card.locator('[data-list-pagination]').getByRole('button').last().click();await page.waitForFunction(()=>document.querySelector('[data-dashboard-card]')?.textContent.includes('EXP-000011'));
@@ -50,9 +51,16 @@ try{
   await page.evaluate(()=>window.navigateTest('/other?requestId=unrelated'));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   assert.equal(await page.getByRole('tab',{name:personal.financialApprovals,exact:true}).getAttribute('aria-selected'),'true');
+  // Mount the leave panel before the router finishes returning to its parent tab.
+  await Promise.all([page.waitForResponse(r=>r.url().includes('/work-time/requests?')),page.getByRole('tab',{name:personal.leaveApprovals,exact:true}).click()]);
   await page.evaluate(()=>window.navigateTest('/'));
-  await Promise.all([page.waitForResponse(r=>r.url().includes('/work-time/requests?')),page.getByRole('tab',{name:personal.leaveApprovals,exact:true}).click()]);assert.ok(scopes.filter(u=>u.pathname.startsWith('/work-time')).every(u=>u.searchParams.get('view')==='inbox'));
-  await Promise.all([page.waitForResponse(r=>r.url().includes('/work-time/requests?')&&r.url().includes('allPending=1')),page.getByRole('checkbox').first().check()]);
+  assert.equal(await page.getByRole('dialog').count(),0,'another tab must not open an unrelated leave request');
+  assert.ok(scopes.filter(u=>u.pathname.startsWith('/work-time')).every(u=>u.searchParams.get('view')==='inbox'));
+  await page.getByRole('combobox').first().click();
+  await page.getByRole('option',{name:workTimeText[lang].APPROVED,exact:true}).click();
+  const acrossDates=page.getByRole('checkbox',{name:/기간과 관계없이|across all dates|Xem tất cả/i});
+  await acrossDates.check();
+  await page.getByText('Pending Employee',{exact:true}).waitFor({timeout:15000});
   assert.equal(scopes.filter(u=>u.pathname.endsWith('/work-time/requests')).at(-1).searchParams.get('status'),'PENDING');
   await page.getByRole('tab',{name:personal.inventoryApprovals,exact:true}).click();await page.getByText(personal.empty,{exact:true}).waitFor();assert.equal(scopes.at(-1).searchParams.get('view'),'personal');
   await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));

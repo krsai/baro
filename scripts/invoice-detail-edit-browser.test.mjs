@@ -15,7 +15,7 @@ const party=name=>({name,address:'Saved Address',taxId:'123',phone:'',email:'',c
 const orderSource={orderId:'o1',orderNumber:'PO-1',sourceUpdatedAt:'2026-11-27T00:00:00.000Z',sellerOrgId:1,buyerOrgId:2,seller:party('Seller'),buyer:party('Buyer'),currencies:['USD'],styles:[{styleId:10,orderedQuantity:10,producedQuantity:10,ready:true,prices:[{pricingBasis:'MANUFACTURING_SERVICE_PRICE',currencyCode:'USD',entries:[{quantity:1,unitPrice:'2'}]}]}],lines:[{key:'item1:S',itemId:1,styleId:10,description:'Shirt',orderedQuantity:10,quantity:'10'}],sellerBankAccounts:[]};
 try{
  for(let n=0;n<100;n++){try{if((await fetch(`http://127.0.0.1:${port}/${path.basename(file)}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const kind of ['ORDER','GENERAL'])for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
   if(process.argv.includes('--smoke')&&(lang!=='ko'||width!==1440))continue;
   if(process.argv.includes('--general-only')&&kind!=='GENERAL')continue;
@@ -32,10 +32,11 @@ try{
   const approvalHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/app-settings?*',r=>r.fulfill({headers:approvalHeaders,json:{defaultVatRate:'0'}}));
   await page.route('**/approval-action-settings?*',r=>r.fulfill({headers:approvalHeaders,json:{grades:[]}}));
-  await page.route('**/change-approval-preview?*',r=>r.fulfill({headers:approvalHeaders,json:{reissue:{number:invoice.invoiceNumber,before:{invoice},after:{invoice:{snapshot:{...invoice.snapshot,...(kind==='ORDER'?{lines:lines.map(line=>({...line,unitPrice:'3',amount:'30'})),total:'30'}:{}),reissueNumber:1,fields:{...fields,notes:'Corrected'}}}}},complete:true,policy:{autoApproved:kind==='ORDER'},stages:[],drafter:{id:1,name:'Admin'}}}));
+  await page.route('**/change-approval-preview?*',r=>r.fulfill({headers:approvalHeaders,json:{reissue:{number:invoice.invoiceNumber,before:{invoice},after:{invoice:{snapshot:{...invoice.snapshot,...(kind==='ORDER'?{lines:lines.map(line=>({...line,unitPrice:'3',amount:'30'})),total:'30'}:{}),reissueNumber:1,fields:{...fields,notes:'Corrected'}}}}},complete:true,policy:{autoApproved:kind==='ORDER'},stages:kind==='ORDER'?[]:[{key:'final',role:'ADMIN',employeeId:2,name:'Reviewer',required:true,candidates:[{id:2,name:'Reviewer'}]}],drafter:{id:1,name:'Admin'}}}));
   await page.route('**/change-approval-requests?*',r=>{
    if(r.request().method()==='OPTIONS')return r.fulfill({headers:approvalHeaders});
    const request=r.request().postDataJSON();assert.equal(request.menu,'INVOICE');assert.equal(request.operation,'UPDATE');assert.equal(request.sourceId,'i1');
+   if(kind==='GENERAL')assert.equal(request.reason,'Correct Invoice Remark');
    writes.push(request.payload);invoice.snapshot.fields=request.payload.fields;invoice.editRevision='revision-2';
    return r.fulfill({headers:approvalHeaders,json:{id:'change-1',status:'APPROVED',result:{id:'i1'}}});
   });
@@ -88,7 +89,7 @@ try{
   assert.equal(writes.length,0);assert.equal(await remark.inputValue(),'Corrected');
   await save.click();await approval.getByText('INV-001 · REV.1').waitFor();
   if(kind==='ORDER')assert.equal(await approval.getByRole('textbox').count(),0);
-  else await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct invoice remark');
+  else await approval.getByRole('textbox',{name:changeApprovalText[lang].reason,exact:false}).fill('Correct Invoice Remark');
   assert.equal(writes.length,0);assert.equal(invoice.snapshot.fields.notes,'Original','opening the approval request preserves the issued source');
   await approval.getByRole('button',{name:kind==="ORDER"?invoiceEditText[lang].confirm:invoiceEditText[lang].request,exact:true}).click();await approval.waitFor({state:'hidden'});
   for(let n=0;n<100&&!writes.length;n++)await page.waitForTimeout(30);
