@@ -39,7 +39,8 @@ try{
   await page.setViewportSize({width:390,height:900});assert.ok(await scrolling.evaluate(node=>node.scrollWidth>node.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.setViewportSize({width:1630,height:1000});
   if(lang==='en'&&theme==='standard'){
    const firstDate=await rows.first().locator('td').nth(2).innerText();
-   const edit=page.locator('thead').getByRole('button',{name:'Edit columns'});
+   const edit=page.locator('thead [data-table-actions]').getByRole('button',{name:'Edit columns',exact:true});
+   await edit.locator('[data-testid=SwapHorizIcon]').waitFor();
    await edit.click();
    assert.equal(await page.getByRole('dialog').count(),0);
    const head=page.locator('thead');

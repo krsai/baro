@@ -1,7 +1,7 @@
 import NumericTextField from './NumericTextField';
 import React, {cloneElement, useMemo, useState} from 'react';
-import {Button, Checkbox, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography} from '@mui/material';
-import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
+import {Button, Checkbox, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Typography} from '@mui/material';
+import ColumnOrderButton from './ColumnOrderButton';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import {useAuth} from '../context/AuthContext';
 import AppDialog from './AppDialog';
@@ -39,7 +39,7 @@ function Editor({items, labels, required, languageCode, reset, save}) {
   };
   const invalid = value => !Number.isInteger(value) || value < 44 || value > 600;
   return <>
-    <Tooltip title={title}><IconButton aria-label={title} onClick={() => setDraft(items)}><ViewColumnOutlined/></IconButton></Tooltip>
+    <ColumnOrderButton title={title} onClick={() => setDraft(items)}/>
     <AppDialog open={!!draft} onClose={close} fullWidth maxWidth="xs">
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>

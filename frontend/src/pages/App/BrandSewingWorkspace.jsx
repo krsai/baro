@@ -67,10 +67,10 @@ function Page({orgId,mode}){
   </>;
  };
  return <>
-  {mode==='styles' ? <StyleBoard refreshKey={reload} onOpenStyle={row=>edit(row)}/> : <AppPageContainer title={t[mode]} titleActions={orders?layout.editor(t):mode==='styles'?<Button variant="contained" disabled={loading||error} onClick={()=>edit(null)}>{t.add}</Button>:null}>
+  {mode==='styles' ? <StyleBoard refreshKey={reload} onOpenStyle={row=>edit(row)}/> : <AppPageContainer title={t[mode]} titleActions={mode==='styles'?<Button variant="contained" disabled={loading||error} onClick={()=>edit(null)}>{t.add}</Button>:null}>
   <SearchPanel search={<SearchInput placeholder={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>} onReset={()=>setSearch('')}/>
   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&<LinearProgress/>}
-  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="records" size="small" sx={orders&&layout.customized?{tableLayout:"fixed",width:layout.width+100,"& td":{overflow:"hidden",textOverflow:"ellipsis"}}:undefined}><TableHead><TableRow>{columns.map(({id:key,width})=><TableCell key={key} sx={orders&&layout.customized?{width}:undefined} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>
+  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="records" size="small" sx={orders&&layout.customized?{tableLayout:"fixed",width:layout.width+128,"& td":{overflow:"hidden",textOverflow:"ellipsis"}}:undefined}><TableHead><TableRow>{columns.map(({id:key,width})=><TableCell key={key} sx={orders&&layout.customized?{width}:undefined} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode} headerAction={orders&&layout.editor(t)}/></TableRow></TableHead><RecordInteractionScope>
    {!loading&&!error&&!rows.length&&<TableStatusRow colSpan={columns.length+1} languageCode={languageCode} state="empty"/>}
    {rows.map(row=><RecordRow openPresentation="modal" key={row.id} hover  sx={{cursor:'pointer'}} recordKey={row.id} onOpen={()=>mode==='styles'?edit(row):setSelected(row)} >
     {renderCells(row)}

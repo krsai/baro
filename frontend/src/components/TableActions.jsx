@@ -19,7 +19,11 @@ export function RowActions({children,sx}){
  return <Box data-row-actions sx={{display:'flex',alignItems:'center',gap:1,flexWrap:'nowrap',...sx,justifyContent:'flex-end'}}>{ordered(children)}</Box>;
 }
 export function TableActionsHeader({as:Component=TableCell,languageCode,when=true,headerAction,children,...props}){
- return <Component {...props} data-table-actions={when?'':undefined} align={when?'right':props.align} style={when?{...props.style,textAlign:'right'}:props.style}>{when&&headerAction}{when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children}</Component>;
+ const label=when?getRowActionsLabel(languageCode||getCurrentLanguageCode()):children;
+ return <Component {...props} data-table-actions={when?'':undefined} align={when?'right':props.align} style={when?{...props.style,textAlign:'right'}:props.style}>{when&&headerAction?
+  <Box component="span" sx={{display:'inline-flex',alignItems:'center',gap:.5,whiteSpace:'nowrap',verticalAlign:'middle'}}>
+    {label}{headerAction}
+  </Box>:label}</Component>;
 }
 export function TableActionsCell({as:Component=TableCell,children,languageCode,showOpen=true,previewAction,...props}){
  const record=useContext(RecordActionContext);

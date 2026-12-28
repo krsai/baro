@@ -1,7 +1,7 @@
 import React, {useRef, useState} from 'react';
-import {Box, Button, Checkbox, IconButton, Stack, Tooltip, Typography} from '@mui/material';
+import {Box, Button, Checkbox, IconButton, Stack, Typography} from '@mui/material';
 import DragIndicator from '@mui/icons-material/DragIndicator';
-import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
+import ColumnOrderButton from './ColumnOrderButton';
 
 const copy = {
   ko: ['목록 편집','열을 체크하고 손잡이로 순서를, 경계선으로 너비를 바꾸세요.','순서 변경','너비','기본값 복원','취소','저장','브라우저 저장 권한을 확인해 주세요.'],
@@ -30,9 +30,7 @@ export function useShippingColumns(layout, languageCode) {
   };
   return {
     draft, drop,
-    button: layout.key && !draft && <Tooltip title={title}>
-      <IconButton size="small" aria-label={title} onClick={() => change(layout.items)}><ViewColumnOutlined fontSize="small"/></IconButton>
-    </Tooltip>,
+    button: layout.key && !draft && <ColumnOrderButton title={title} onClick={() => change(layout.items)}/>,
     toolbar: draft && <Stack role="group" aria-label={title} direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap" sx={{px:1.5,py:1}}>
       <Typography variant="body2" sx={{flex:'1 1 250px'}} color={draft.failed?'error':'text.secondary'} role="status">{draft.failed?error:hint}</Typography>
       <Button size="small" onClick={() => change(layout.reset())}>{reset}</Button>

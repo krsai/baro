@@ -3120,10 +3120,6 @@ const OrderList = () => {
         context={<OrderWorkflowInformationButton languageCode={languageCode} />}
         titleActions={(
           <Stack direction="row" spacing={1} alignItems="center">
-          {listColumns.editor({
-            ...orderPageText, progress: (orderWorkflowInformation[languageCode] || orderWorkflowInformation.en).title,
-            buyer: orderPartyText.buyerWithType, seller: orderPartyText.sellerWithType, style: orderPageText.styleColumn,
-          })}
           {canManageInvoiceTargets && <ManagementTargetSettingsButton key={activeOrgId} orgId={activeOrgId} languageCode={languageCode} kinds={['INVOICE','SHIPPING']} />}
           <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
             {orderPageText.addOrder}
@@ -3221,6 +3217,10 @@ const OrderList = () => {
                     </TableCell>,
                   }, true)}
                   <TableActionsHeader languageCode={languageCode}
+                    headerAction={listColumns.editor({
+                      ...orderPageText, progress: (orderWorkflowInformation[languageCode] || orderWorkflowInformation.en).title,
+                      buyer: orderPartyText.buyerWithType, seller: orderPartyText.sellerWithType, style: orderPageText.styleColumn,
+                    })}
                     sx={{
                       fontWeight: 'bold',
                       width: ORDER_LIST_COLUMN_WIDTHS.actions,

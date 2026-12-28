@@ -88,7 +88,14 @@ try{
    assert.deepEqual(errors,[]);
    console.log('PASS editable quantity and new order number-only lookup');
  }else if(process.argv.includes('--columns-only')){
-   const edit=page.getByRole('button',{name:'Edit columns',exact:true});
+   const edit=page.locator('thead [data-table-actions]').getByRole('button',{name:'Edit columns',exact:true});
+   await edit.locator('[data-testid=SwapHorizIcon]').waitFor();
+   assert.ok(await edit.evaluate(button=>{
+     const label=document.createRange();
+     label.selectNodeContents(button.parentElement.firstChild);
+     const text=label.getBoundingClientRect(),icon=button.getBoundingClientRect();
+     return text.width>0&&text.right<=icon.left&&text.top<icon.bottom&&text.bottom>icon.top;
+   }),'column button follows the actions label on the same line');
    const dialog=page.getByRole('dialog');
    const save=async()=>{await dialog.getByText('Save',{exact:true}).click();await dialog.waitFor({state:'hidden'});};
    await edit.click();

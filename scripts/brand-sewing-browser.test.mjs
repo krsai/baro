@@ -39,7 +39,9 @@ try{
    const orderRow=page.getByRole('cell',{name:'ORDER-2',exact:true}).locator('xpath=ancestor::tr');if(mode==='progress'){await orderRow.getByRole('cell',{name:'60 / 100',exact:true}).waitFor();await orderRow.getByText('60%',{exact:true}).waitFor();}await orderRow.focus();await orderRow.press('Enter');const dialog=page.getByRole('dialog');await dialog.getByRole('cell',{name:'TS-2',exact:true}).waitFor();await dialog.getByRole('cell',{name:'Blue',exact:true}).waitFor();if(mode==='progress')await dialog.getByRole('cell',{name:'2026-11-01',exact:true}).waitFor();await dialog.getByRole('button',{name:t.close,exact:true}).click();assert.equal(writes.length,0,'order and production reads do not rewrite manufacturer records');
   }
   if(mode==='orders'&&lang==='en'){
-   await page.getByRole('button',{name:'Edit columns'}).click();
+   const edit=page.locator('thead [data-table-actions]').getByRole('button',{name:'Edit columns',exact:true});
+   await edit.locator('[data-testid=SwapHorizIcon]').waitFor();
+   await edit.click();
    const columns=page.getByRole('dialog');
    await columns.getByRole('checkbox').nth(1).uncheck();
    await columns.getByText('Save',{exact:true}).click();
