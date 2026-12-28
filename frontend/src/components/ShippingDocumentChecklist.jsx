@@ -59,19 +59,50 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
  const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);reviewRequest.current??=crypto.randomUUID();try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({clientKey:reviewRequest.current})});reviewRequest.current=null;if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){if(isDefinitiveRequestError(error))reviewRequest.current=null;setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
- useEffect(()=>{let active=true,timer,waiting=false;known.current=null;setImports([]);setReviews([]);setError(false);
-  const load=async()=>{try{const [result,reviewResult]=await Promise.all([requestJSON(endpoint+'/bl-imports'+buildQueryString({orgId}),{skipCache:true}),requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{skipCache:true})]);if(!active)return;setImports(result.rows);setReviews(reviewResult.rows);setError(false);
-   const ids=result.rows.map(row=>row.registeredBillId).filter(Boolean),missing=ids.some(id=>!(job.bills||[]).some(row=>row.id===id));
-   if((missing||result.jobVersion>job.version)&&JSON.stringify([ids,result.jobVersion])!==known.current){known.current=JSON.stringify([ids,result.jobVersion]);onChanged?.();}
-   waiting=[...result.rows,...reviewResult.rows].some(row=>['PENDING','PROCESSING'].includes(row.status));
-   if(waiting)timer=setTimeout(load,5000);
-  }catch(error){
+ useEffect(()=>{
+  let active=true,timer,failures=0;
+  const controller=new AbortController();
+  known.current=null;setImports([]);setReviews([]);setError(null);
+  const paths=['bl-imports','document-reviews'];
+  const pending=new Set();
+  const load=async(targets=paths)=>{
+   const results=await Promise.allSettled(targets.map(path=>requestJSON(endpoint+'/'+path+buildQueryString({orgId}),{
+    skipCache:true,cache:'no-store',signal:controller.signal
+   })));
    if(!active)return;
-   setError(true);
-   if(waiting&&(!error.status||error.status>=500||error.status===429))timer=setTimeout(load,15000);
-  }};
+   const retry=[];
+   let terminal=null,temporary=null;
+   results.forEach((response,index)=>{
+    const path=targets[index];
+    if(response.status==='rejected'||!Array.isArray(response.value?.rows)){
+     const cause=response.reason??new Error('Invalid document list response'),status=cause.status;
+     if(!status||status>=500||status===408||status===429||(status===499&&cause.details?.reason==='request_timeout')){
+      retry.push(path);temporary=cause;
+     }else terminal=cause;
+     return;
+    }
+    const result=response.value;
+    if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))pending.add(path);
+    else pending.delete(path);
+    if(path==='document-reviews'){setReviews(result.rows);return;}
+    setImports(result.rows);
+    const ids=result.rows.map(row=>row.registeredBillId).filter(Boolean),missing=ids.some(id=>!(job.bills||[]).some(row=>row.id===id));
+    const revision=JSON.stringify([ids,result.jobVersion]);
+    if((missing||result.jobVersion>job.version)&&revision!==known.current){known.current=revision;onChanged?.();}
+   });
+   if(terminal){setError(terminal);return;}
+   if(retry.length){
+    failures++;
+    if(failures>=3)setError(temporary);
+    const delay=failures===1?1500:failures===2?4000:15000;
+    timer=setTimeout(()=>load(failures>=3&&pending.size?paths:retry),delay);
+    return;
+   }
+   failures=0;setError(null);
+   if(pending.size)timer=setTimeout(()=>load(),5000);
+  };
   if(job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED')void load();
-  return()=>{active=false;clearTimeout(timer);};
+  return()=>{active=false;clearTimeout(timer);controller.abort();};
  },[orgId,job.id,job.version,refreshKey,reload,billRevision]);
  const label=kind=>kind==='MASTER'?(job.mode==='AIR'?'Master AWB':'Master BL'):kind==='HOUSE'?(job.mode==='AIR'?'House AWB':'House BL'):trade[kind]||f[kind]||kind;
  const documentRows=shippingDocumentRows(job,imports);
@@ -91,7 +122,7 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  return <EntityDetailSection title={t.title} actions={hasReviewTargets&&<Button type="button" size="small" title={reviewText.fullReview} disabled={reviewBusy||disabled&&!reviewUncertain} onClick={requestReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
   {imports.filter(item=>item.registrationError==='FREIGHT_VOYAGE_MISMATCH'&&!item.registeredBillId).map(item=><Box key={item.id} role="alert" sx={{color:'warning.main',overflowWrap:'anywhere'}}>{item.fileName} · {voyageText(languageCode).mismatch}</Box>)}
   {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={requestReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
-  {error&&<AppNotice severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
+  {error&&<AppNotice cause={error} languageCode={languageCode} severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
   <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed',minWidth:(hasHouseEditor?264:232)+2*indicatorWidth,'& thead th':{whiteSpace:'nowrap'},'& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>
    <TableHead><TableRow><TableCell>{t.document}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.status}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.review}</TableCell><TableActionsHeader languageCode={languageCode} sx={{width:hasHouseEditor?168:136}}/></TableRow></TableHead>
    <TableBody>{documentRows.filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{

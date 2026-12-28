@@ -43,9 +43,15 @@ try{
   if(mode==='AIR')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_TERMINAL'};
   if(mode==='LCL')job.bills=[{id:'shared-master',jobId:'source-job',kind:'MASTER',number:'M-001',data:{}},{id:'own-house',jobId:'job1',kind:'HOUSE',number:'H-001',data:{}}];
   if(process.argv.includes('--sea-details-only')){job.data.workScope={start:'DESTINATION_TERMINAL',end:'DESTINATION_DOOR'};job.data.origin='Haiphong (VNHPH)';job.data.destination='Full warehouse address';job.data.routeLocations={DESTINATION_TERMINAL:'Haiphong (VNHPH)',DESTINATION_DOOR:'Full warehouse address'};job.data.routeLocationDetails={DESTINATION_TERMINAL:{label:'Green Terminal',country:'VN'},DESTINATION_DOOR:{label:'Factory A',country:'VN'}};}
+  let importReads=0,reviewReads=0;
   const analyses=[],importWrites=[],importRetries=[],reviews=[],reviewWrites=[],removalWrites=[],relationWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
+   if(process.argv.includes('--queue-status')&&req.method()==='GET'){
+    if(key==='transport-jobs/job1/bl-imports'&&++importReads===1)return route.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
+    if(key==='transport-jobs/job1/bl-imports'&&importReads===2)return route.fulfill({headers,status:200,json:{}});
+    if(key==='transport-jobs/job1/document-reviews'&&++reviewReads===2)return route.abort('failed');
+   }
    if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,country:exportHouse?'VN':'KR',name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');const decision=req.postDataJSON();assert.deepEqual(decision.choices,reviewOnly?['keep','actual']:['actual']);assert.equal(decision.version,job.version);Object.assign(reviews.find(row=>row.id==='review-1'),{choices:decision.choices,confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&key.endsWith('/retry')&&req.method()==='POST'){const id=key.split('/').at(-2);importRetries.push(id);analyses.find(row=>row.id===id).status='PENDING';json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='DELETE'){removalWrites.push({key,body:req.postDataJSON()});if(removalWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const id=key.split('/').at(-1),index=analyses.findIndex(row=>row.id===id);if(index>=0)analyses.splice(index,1);job.removedImportIds=[...(job.removedImportIds||[]),id];json={ok:true};}
@@ -111,6 +117,8 @@ try{
     await queued.getByText(queue.offline).waitFor();
     task.workerOnline=true;
     await queued.getByText(queue.queued).waitFor();
+    assert.ok(importReads>=4&&reviewReads>=3);
+    assert.equal(await page.getByText(/서류 목록을 불러오지/).count(),0);
     task.status='PROCESSING';
     await queued.getByText(queue.working).waitFor();
     task.status='READY';
