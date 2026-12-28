@@ -199,7 +199,10 @@ try{
     }),'Long values must wrap before the check');
     assert.equal(await voyage.locator('td').first().locator('[role=img]').count(),1);
     assert.equal(await modal.getByText(text.reread,{exact:false}).count(),0);
-    await modal.getByRole('button',{name:text.useNew,exact:true}).click();
+    await voyage.locator('td').last().click();
+    await voyage.locator('td').first().click();
+    await checkRightEdge(voyage);
+    await voyage.locator('td').last().click();
     assert.equal(await voyage.locator('td').nth(1).getAttribute('data-selected'),'true');
     await checkRightEdge(voyage);
     assert.deepEqual(errors,[]);await page.close();console.log('PASS different formats and selection');continue;
@@ -215,7 +218,7 @@ try{
    await checkRightEdge(reread);
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
-   await modal.getByRole('button',{name:text.useFirst,exact:true}).click();
+   await reread.locator('td').nth(1).getByRole('button').press('Enter');
    assert.equal(await reread.locator('td').nth(1).getAttribute('data-selected'),'true');
    assert.equal(await reread.locator('[data-selected]').count(),1);
    await checkRightEdge(reread);

@@ -4,7 +4,7 @@ import AppDialog from './AppDialog';
 import AppDialogTitle from './AppDialogTitle';
 import ShippingBillFile from './ShippingBillFile';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
-import {Box,Button,DialogContent,ToggleButton,ToggleButtonGroup,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
+import {Box,Button,DialogContent,ButtonBase,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
 import {shippingDocumentReviewText,reviewFailures,reviewQueueText} from '../constants/shippingDocumentReview';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
@@ -50,10 +50,16 @@ function valueStyle(selected){
 }
 
 function SelectionCheck({label}){
- return <Box component="span" role="img" aria-label={label} sx={{position:'absolute',right:12,top:10,color:'#165fc8',fontWeight:800}}>✓</Box>;
+ return <Box component="span" role="img" aria-label={label} sx={{pointerEvents:'none',position:'absolute',right:12,top:10,color:'#165fc8',fontWeight:800}}>✓</Box>;
 }
 
-function comparisonCells(finding,sources,headers,choice,t,currentSide,saved){
+function ValueAction({label,selected,disabled,onClick}){
+ return <ButtonBase aria-label={label} aria-pressed={selected} disabled={disabled} onClick={onClick}
+  sx={{position:'absolute',inset:0,width:'100%',height:'100%',borderRadius:0,
+   '&:hover':{bgcolor:'rgba(22,95,200,0.055)'},'&.Mui-focusVisible':{outline:'2px solid #165fc8',outlineOffset:-2}}}/>;
+}
+
+function comparisonCells(finding,sources,headers,choice,t,currentSide,saved,action){
  const values=displaySides(finding).map(side=>reviewValue(finding.field,finding[side]));
  const positional=values.every(text=>/^[A-Za-z0-9./_-]+$/.test(text))&&
   (values.every(text=>/\d/.test(text))||/^(voyage|number|bill|container|seal)$/.test(finding.field));
@@ -64,7 +70,8 @@ function comparisonCells(finding,sources,headers,choice,t,currentSide,saved){
   const parts=positional?codeParts(values,side):changes?.filter(change=>side?!change.removed:!change.added);
   const chars=Array.from(value);
   let offset=0;
-  return <TableCell key={side} data-selected={selected||undefined} sx={valueStyle(selected)}>
+  return <TableCell key={side} data-table-content="" data-selected={selected||undefined} sx={valueStyle(selected)}>
+   {action(current?'keep':displaySides(finding)[side],current?t.keep:sources[side+2])}
    {selected&&<SelectionCheck label={t.selected}/>}
    <Typography variant="caption" color="text.secondary" display={{xs:'block',sm:headers[side]===sources[side]?'none':'block'}}>{sources[side]}</Typography>
    {!value?'—':parts?.map((part,index)=>{
@@ -144,37 +151,32 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
       const keep=canChoose&&choices[index]==='keep';
       // With two choices the read-only comparison cell also shows the saved value.
       const currentSide=!canChoose?-1:transport?0:separateCurrent?-1:displaySides(finding).findIndex(side=>!option[side]);
+      const action=(side,label)=>{
+       if(!canChoose||row.stale||row.confirmedBy||(side!=='keep'&&!option[side]))return null;
+       return <ValueAction label={label} selected={choices[index]===side} disabled={disabled||workDirty} onClick={()=>choose(index,side)}/>;
+      };
+      const message=finding.messages?.[languageCode]||finding.messages?.en;
       return <React.Fragment key={index}>
       <TableRow data-review-finding={finding.field}>
        <TableCell component="th" scope="row">
         {t[finding.field]||finding.field}
         {finding.source==='DOCUMENT'&&<Typography variant="caption" display="block" color="text.secondary">{documentLabel}</Typography>}
        </TableCell>
-       {separateCurrent&&<TableCell data-selected={keep&&!transport||undefined} sx={valueStyle(keep&&!transport)}>
+       {separateCurrent&&<TableCell data-table-content="" data-selected={keep&&!transport||undefined} sx={valueStyle(keep&&!transport)}>
         {canChoose&&!transport&&<>
+         {action('keep',t.keep)}
          {keep&&<SelectionCheck label={t.selected}/>}
          <Typography variant="caption" display={{xs:'block',sm:'none'}}>{t.transport}</Typography>
          {saved}
         </>}
        </TableCell>}
-       {comparisonCells(finding,sources[index],headers,choices[index],t,currentSide,transport?undefined:saved)}
+       {comparisonCells(finding,sources[index],headers,choices[index],t,currentSide,transport?undefined:saved,action)}
       </TableRow>
-      <TableRow><TableCell colSpan={separateCurrent?4:3}>
-       <Stack direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}} justifyContent="space-between">
-        <Box>
-         <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>
-        </Box>
-        {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:sources[index][2+displaySides(finding).indexOf(choices[index])]}</Typography>
-         :!row.stale&&(canChoose?
-          <ToggleButtonGroup data-focus-next="group" size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
-            aria-label={t[finding.field]||finding.field} onChange={(_,side)=>choose(index,side)}
-            sx={{maxWidth:'100%',bgcolor:'background.paper','& button':{px:1.5,textTransform:'none'},
-             '& button.Mui-selected':{color:'#165fc8',bgcolor:selectionBackground,'&:hover':{bgcolor:'#d5e7ff'}}}}>
-           <ToggleButton value="keep">{t.keep}</ToggleButton>
-           {displaySides(finding).map((side,i)=>row.options[index][side]&&<ToggleButton key={side} value={side}>{sources[index][2+i]}</ToggleButton>)}
-          </ToggleButtonGroup>:<Typography variant="caption" color="text.secondary">{t.noChoice}</Typography>)}
-       </Stack>
-      </TableCell></TableRow>
+      {(message||row.confirmedBy||(!row.stale&&!canChoose))&&<TableRow><TableCell colSpan={separateCurrent?4:3}>
+       {message&&<Typography variant="body2" color="text.secondary">{message}</Typography>}
+       {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:sources[index][2+displaySides(finding).indexOf(choices[index])]}</Typography>
+        :!row.stale&&!canChoose&&<Typography variant="caption" color="text.secondary">{t.noChoice}</Typography>}
+      </TableCell></TableRow>}
      </React.Fragment>;})}</TableBody>
     </Table>
    </TableContainer>}
