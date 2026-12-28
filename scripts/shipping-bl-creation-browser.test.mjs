@@ -163,15 +163,23 @@ try{
     const voyage=modal.locator('[data-review-finding="voyage"]');
     assert.deepEqual(await voyage.locator('mark').allTextContents(),['WBKO2611054','2618S']);
     await modal.getByText(/2617S/).waitFor();
+    assert.equal(await voyage.locator('th[data-selected] [role=img]').count(),1);
+    assert.equal(await modal.getByText(text.reread,{exact:false}).count(),0);
     await modal.getByRole('button',{name:text.useNew,exact:true}).click();
     assert.equal(await voyage.locator('td').nth(1).getAttribute('data-selected'),'true');
     assert.deepEqual(errors,[]);await page.close();console.log('PASS different formats and selection');continue;
    }
    const reread=modal.locator('[data-review-finding="marks"]');
+   const selectedColor=()=>reread.locator('[data-selected]').evaluate(el=>getComputedStyle(el).backgroundColor);
+   assert.equal(await selectedColor(),'rgb(220, 247, 239)');
    assert.deepEqual(await reread.locator('td').allTextContents(),[text.firstRead+'2615',text.newRead+'2635']);
    assert.deepEqual(await reread.locator('mark').allTextContents(),['1','3']);
    await modal.getByRole('button',{name:text.useNew,exact:true}).click();
    assert.equal(await reread.locator('td').nth(1).getAttribute('data-selected'),'true');
+   assert.equal(await reread.locator('[data-selected] [role=img]').count(),1);
+   assert.equal(await reread.locator('th[data-selected]').count(),0);
+   assert.equal(await selectedColor(),'rgb(227, 239, 255)');
+   assert.equal(await reread.locator('th').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 251, 248)');
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
    await modal.getByRole('button',{name:text.useFirst,exact:true}).click();
