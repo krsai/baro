@@ -418,6 +418,38 @@ def fill_labelled_sailing(text, data):
     data.update(vessel=name, voyage=number)
 
 
+# A BL's on-board date is evidence of loading only. Never trust a model's
+# schedule unless the document itself pairs that field with a date.
+BL_DATE_LABELS = {
+    'etd': r'E\.?T\.?D\.?|(?:ESTIMATED |EXPECTED )?(?:DEPARTURE DATE|(?:DATE|TIME) OF DEPARTURE)',
+    'eta': r'E\.?T\.?A\.?|(?:ESTIMATED |EXPECTED )?(?:ARRIVAL DATE|(?:DATE|TIME) OF ARRIVAL)',
+    'deliveryDate': r'(?:ESTIMATED |EXPECTED )?(?:DELIVERY DATE|DATE OF DELIVERY)',
+    'onBoardDate': r'(?:SHIPPED )?ON[ -]?BOARD(?: DATE)?|DATE (?:SHIPPED )?ON[ -]?BOARD',
+}
+BL_DATE_VALUE = r'\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2} [A-Z]{3,9} \d{4}|[A-Z]{3,9}\.? *\d{1,2}, *\d{4}'
+
+
+def verify_bill_schedules(pages, data):
+    for key, label in BL_DATE_LABELS.items():
+        dates = set()
+        pattern = re.compile(r'(?:' + label + r')(?: *[:\-] *| +|\n| *: *\n)(' + BL_DATE_VALUE + r')', re.I)
+        for page in pages:
+            lines = [' '.join(line.split()) for line in page.splitlines()]
+            for index, line in enumerate(lines):
+                match = pattern.fullmatch(line)
+                if not match and index + 1 < len(lines):
+                    match = pattern.fullmatch(line + '\n' + lines[index + 1])
+                if match:
+                    raw = re.sub(r'^([A-Za-z]+)\.? *(\d)', r'\1 \2', match[1])
+                    date = bill_form_value(key, re.sub(r', *', ', ', raw))
+                    if date:
+                        dates.add(date)
+        if key != 'onBoardDate':
+            data.pop(key, None)
+        if len(dates) == 1:
+            data[key] = dates.pop()
+
+
 def resolve_notify_reference(text, data, issuer=""):
     # Embedded PDF values and OCR labels can appear in separate text runs.
     marker = r'SAME\s+AS\s+(?:THE\s+)?(?:CONSIGNEE|CNEE)\.?'
@@ -444,6 +476,7 @@ def resolve_notify_reference(text, data, issuer=""):
 def extract_bill(job, model):
     import base64
     raw = base64.b64decode(job['base64'], validate=True)
+    pages = []
     if job['mime'].startswith('application/vnd.'):
         text = office_text(raw, job['mime'])
         if job.get('type') == 'SR_ANALYSIS':
@@ -457,7 +490,6 @@ def extract_bill(job, model):
             if len(original) > 10:
                 raise ValueError('Maximum ten pages')
             document = original if original.is_pdf else pymupdf.open('pdf', original.convert_to_pdf())
-            pages = []
             for page in document:
                 content = bill_page_text(page)
                 if legal_only_bill_page(content):
@@ -494,6 +526,7 @@ def extract_bill(job, model):
             result.update({key: value.strip() for key, value in values.items()})
         else:
             result['data'].update({key: normalized for key, value in values.items() if (normalized := bill_form_value(key, value))})
+    verify_bill_schedules(pages or [text], result['data'])
     resolve_notify_reference(text, result['data'], result['issuer'])
     fill_labelled_sailing(text, result['data'])
     if containers := booking_containers(text):

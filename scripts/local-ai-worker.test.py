@@ -500,6 +500,25 @@ class BillImportTests(unittest.TestCase):
         self.assertTrue(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.'))
         self.assertFalse(worker.legal_only_bill_page('Standard Conditions (1997) governing Bill of Lading\nCarrier and Merchant liability.\nConsignee\nREAL BUYER'))
 
+    def test_on_board_is_not_a_schedule_even_when_model_copies_it(self):
+        import base64
+        def local(url, payload, **kwargs):
+            values = {key: '2026-12-01' if key in ('etd', 'eta', 'deliveryDate') else ''
+                      for key in payload['format']['required']}
+            return {'message': {'content': json.dumps(values)}}
+        text = b'Place of Delivery\nHAIPHONG,VIETNAM\nON BOARD DATE:\nDEC.01,2026'
+        with patch.object(worker, 'request', side_effect=local):
+            result = worker.extract_bill({'mime':'text/plain','base64':base64.b64encode(text).decode()}, 'local')
+        self.assertEqual(result['data'], {'onBoardDate': '2026-12-01'})
+
+    def test_schedules_need_their_own_label_and_date(self):
+        data = {'eta':'2026-12-01', 'deliveryDate':'2026-12-01'}
+        worker.verify_bill_schedules(['ON BOARD DATE: DEC.01,2026\nETD: 2026-12-01\nE.T.A.\n06 DEC 2026\nDate of Delivery: December 7, 2026'], data)
+        self.assertEqual(data, dict(onBoardDate='2026-12-01', etd='2026-12-01', eta='2026-12-06', deliveryDate='2026-12-07'))
+        data = dict(etd='2026-12-01', eta='2026-12-01', deliveryDate='2026-12-01')
+        worker.verify_bill_schedules(['ETD: 2026-12-01\nETD: 2026-12-03\nDelivery Date: 01/02/2026\nETA:', '2026-12-01'], data)
+        self.assertEqual(data, {})
+
     def test_extracted_dates_and_numbers_fit_app_fields_without_guessing(self):
         for key in ('etd', 'eta', 'deliveryDate'):
             self.assertIn(key, worker.BILL_KEYS)
