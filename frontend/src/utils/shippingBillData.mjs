@@ -15,7 +15,7 @@ export function initialBillData(job,bill,parent,forwarder){
   result.placeOfDelivery=String(source.placeOfDelivery||source.destination||'');
  }
  result.billTo=source.billTo||source.customer?.name||'';
- result.containers=structuredClone(source.containers||[]);
+ result.containers=job.bills?.some(b=>b.kind===bill.kind)?[]:structuredClone(source.containers||[]);
  if(parent)for(const key of routeFields)if(parent.data?.[key]!==undefined)result[key]=parent.data[key];
  if(usesForwarderParties(job,bill)){
   // Carrier parties are selected explicitly; the current forwarder is not the carrier.

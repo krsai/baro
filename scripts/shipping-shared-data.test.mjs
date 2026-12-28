@@ -18,6 +18,7 @@ test('SR, waybill and BL common values synchronize atomically in both directions
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const migration=readFileSync('backend/prisma/migrations/20261127080000_shipping_shared_data/migration.sql','utf8');await f.pg.exec(migration);await f.pg.exec(migration);
+  await f.pg.exec(readFileSync('backend/prisma/migrations/20261228020000_sr_source_documents/migration.sql','utf8'));
   let job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'FCA',origin:'Hanoi',destination:'Busan',shipper:'SELLER\nOld Address',consignee:'BUYER',cargo:'Original Cargo',quantity:'10',weightKg:'100',cbm:'5'}});
   const patch=async fields=>{job=await saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),fields});return job;};
   await patch({containers:containers(1)});
@@ -36,7 +37,7 @@ test('SR, waybill and BL common values synchronize atomically in both directions
   assert.deepEqual(job.data.containers,containers(3));
   house=await saveJobBill(db,org,actor,job.id,{...house,data:{...house.data,containers:containers(5),cargo:'From House'}},house.id);
   job=await read(db,'FreightJob',job.id);master=await read(db,'FreightBill',master.id);
-  assert.deepEqual(job.data.containers,containers(5));assert.deepEqual(job.requestSnapshot.data.containers,containers(5));assert.deepEqual(master.data.containers,containers(5));assert.equal(master.data.cargo,'From House');
+  assert.equal(job.requestSnapshot.data.containerCount,'5');assert.deepEqual(job.data.containers,containers(5));assert.deepEqual(job.requestSnapshot.data.containers,containers(5));assert.deepEqual(master.data.containers,containers(5));assert.equal(master.data.cargo,'From House');
   assert.equal((await saveJobBill(db,org,actor,job.id,{...house,version:house.version-1,data:house.data},house.id)).version,house.version);
   assert.deepEqual((await read(db,'FreightDocument',output.id)).snapshot,output.snapshot);
   assert.equal(job.customerId,s.vendor.id);assert.equal(job.requesterOrgId,afterRetry.requesterOrgId);

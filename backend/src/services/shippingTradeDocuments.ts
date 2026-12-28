@@ -70,19 +70,19 @@ export function documentFields(value:any,extracted=false){
  if(extracted&&![...Object.values(fields),...items.flatMap((line:any)=>Object.values(line))].some(Boolean))fail();
  return {...fields,lines:items};
 }
-function file(value:any){
+function file(value:any,fromSr=false){
  if(!value||Object.keys(value).some(key=>!['name','mimeType','base64'].includes(key)))fail();
- const name=text(value.name,200,true),mimeType=text(value.mimeType,120,true),base64=text(value.base64,2796204,true);
- if(/[\x00-\x1f\\/]/.test(name)||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))fail();
- const bytes=Buffer.from(base64,'base64');if(!bytes.length||bytes.length>2*1024*1024||bytes.toString('base64')!==base64)fail();
+ const name=text(value.name,200,true),mimeType=text(value.mimeType,120,true),base64=text(value.base64,fromSr?8388608:2796204,true);
+ if(/[\x00-\x1f\\/]/.test(name)||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))fail();
+ const bytes=Buffer.from(base64,'base64');if(!bytes.length||bytes.length>(fromSr?6:2)*1024*1024||bytes.toString('base64')!==base64)fail();
  const extension=name.split('.').pop()?.toLowerCase(),hex=bytes.subarray(0,8).toString('hex');
  const valid=extension==='pdf'&&mimeType==='application/pdf'&&bytes.subarray(0,5).toString()==='%PDF-'||extension==='png'&&mimeType==='image/png'&&hex==='89504e470d0a1a0a'||['jpg','jpeg'].includes(extension||'')&&mimeType==='image/jpeg'&&hex.startsWith('ffd8ff')||['xlsx','docx'].includes(extension||'')&&['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(mimeType)&&hex.startsWith('504b0304')||extension==='xls'&&mimeType==='application/vnd.ms-excel'&&hex==='d0cf11e0a1b11ae1';
  if(!valid)fail();return {name,mimeType,base64,byteLength:bytes.length,sha256:digest(bytes)};
 }
-export async function saveShippingTradeDocument(db:any,orgId:number,actorId:number,jobId:string,input:any){
+export async function saveShippingTradeDocument(db:any,orgId:number,actorId:number,jobId:string,input:any,fromSr=false){
  await freightForwarder(db,orgId,actorId);
  if(!input||Object.keys(input).some(key=>!['clientKey','version','kind','sourceMode','fields','file'].includes(key))||typeof input.clientKey!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.clientKey)||!Number.isSafeInteger(input.version)||!['COMMERCIAL_INVOICE','PACKING_LIST',...operational].includes(input.kind)||!['FILE','FORM'].includes(input.sourceMode)||input.sourceMode==='FILE'&&input.fields!==undefined||input.sourceMode==='FORM'&&input.file!==undefined)fail();
- const tradeDocument=input.sourceMode==='FILE'?{sourceMode:'FILE',file:file(input.file)}:{sourceMode:'FORM',fields:operational.includes(input.kind)?documentFields(input.fields):form(input.kind,input.fields)};
+ const tradeDocument=input.sourceMode==='FILE'?{sourceMode:'FILE',file:file(input.file,fromSr)}:{sourceMode:'FORM',fields:operational.includes(input.kind)?documentFields(input.fields):form(input.kind,input.fields)};
  const requestHash=digest(JSON.stringify({version:input.version,kind:input.kind,tradeDocument}));
  return retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',`freight-document:${orgId}:${input.clientKey}`);

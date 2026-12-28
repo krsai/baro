@@ -117,7 +117,7 @@ function amounts(s:any,payload:any){
 }
 export async function previewChangeApproval(db:any,orgId:number,actorId:number,input:any,lock=false){
  const actor=await db.employee.findFirst({where:{id:actorId,orgId,status:'ACTIVE',orgRole:{in:['ADMIN','ACCOUNTANT','OPERATOR']}},select:person});if(!actor)fail('ACTIVE_EMPLOYEE_REQUIRED',403);
- const s=await source(db,orgId,input,lock,actorId);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
+ const s=await source(db,orgId,input.menu==='SHIPPING'?{...input,id:undefined}:input,lock,actorId);assertParticipant(actor,s);if(s.evidencePayload)input={...input,payload:s.evidencePayload};
  if(s.menu==='SHIPPING'){
   if(input.version!=null&&input.version!==s.version||input.revision&&input.revision!==s.revision)fail('CHANGE_SOURCE_CHANGED');
   const selected=await approvalActionSettings(db,orgId,'SHIPPING',s.operation);

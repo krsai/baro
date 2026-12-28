@@ -16,6 +16,12 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_booking_containers(self):
+        self.assertEqual(worker.booking_containers("2 x 40'HC + 1 X 20GP"), [
+            {'size':'40','type':'HQ','count':'2'}, {'size':'20','type':'DC','count':'1'}])
+        self.assertEqual(worker.booking_containers('3X40HQ 2X40HQ'), [])
+        self.assertEqual(worker.booking_containers('500 cartons / 40HQ'), [])
+
     def test_sr_combined_documents(self):
         m = 'MASTER BILL OF LADING\nShipper Agent'
         h = 'HOUSE BILL OF LADING\nShipper Factory'

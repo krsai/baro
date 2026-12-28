@@ -1,4 +1,5 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
+import {billData} from './freightBillData';
 import {createHttpError} from '../utils/http';
 
 const fail=(status:number):never=>{throw createHttpError(status,'SR_ANALYSIS_INVALID');};
@@ -14,6 +15,9 @@ export function srResult(value:any){
   if(['MASTER','UNKNOWN','MIXED'].includes(value.kind)&&!['number','origin','destination'].includes(key))continue;
   data[key]=v.trim();
  }
+ if(['HOUSE','BL','MASTER'].includes(value.kind)&&value.containers?.length){
+  return {kind:value.kind,data:{...data,...billData({containers:value.containers})}};
+ }
  return {kind:value.kind,data};
 }
 export function srRoutes(route:any,db:any){
@@ -23,6 +27,8 @@ export function srRoutes(route:any,db:any){
   const file=Buffer.from(base64,'base64');
   const signature=new Map([['application/pdf','255044462d'],['image/jpeg','ffd8ff'],['image/png','89504e470d0a1a0a']]).get(mime);
   if(!signature||!file.subarray(0,8).toString('hex').startsWith(signature)||file.toString('base64')!==base64)fail(400);
+  const name=body.fileName;
+  if(name!==undefined&&(typeof name!=='string'||!name.trim()||!(mime==='application/pdf'?/\.pdf$/i:mime==='image/png'?/\.png$/i:/\.jpe?g$/i).test(name)||name.length>200||/[\\/\x00-\x1f]/.test(name)))fail(400);
   const id=randomUUID();
   await db.$transaction(async(tx:any)=>{
    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock($1::integer,$2::integer)::text',orgId,actorId);
@@ -30,12 +36,26 @@ export function srRoutes(route:any,db:any){
    const [count]=await tx.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "SrAnalysis" WHERE "orgId"=$1 AND "employeeId"=$2 AND status IN ('PENDING','PROCESSING')`,orgId,actorId);
    if(count.n>=6)fail(429);
    await tx.$executeRawUnsafe('INSERT INTO "SrAnalysis"(id,"orgId","employeeId",mime,base64) VALUES($1,$2,$3,$4,$5)',id,orgId,actorId,mime,base64);
+   if(name)await tx.$executeRawUnsafe('UPDATE "SrAnalysis" SET "sourceFile"=base64,"sourceName"=$2,"sourceHash"=$3 WHERE id=$1',id,name,createHash('sha256').update(file).digest('hex'));
   });
   return {id};
  });
  route('get','/sr-analysis/:id',async({orgId,actorId}:any,req:any)=>{
   const [row]=await db.$queryRawUnsafe(`SELECT status,result FROM "SrAnalysis" WHERE id=$1 AND "orgId"=$2 AND "employeeId"=$3 AND "createdAt">now()-interval '1 hour'`,req.params.id,orgId,actorId);
-  return row||fail(404);
+  if(!row)fail(404);
+  const number=row.result?.data?.number;
+  if(number&&['INVOICE','BL','HOUSE'].includes(row.result.kind)){
+   // An early hint is limited to the requesting company. Cross-company
+   // matching at approval only returns a generic conflict.
+   const [match]=await db.$queryRawUnsafe(`SELECT j.id,j.number FROM "ChangeApprovalRequest" a
+    CROSS JOIN LATERAL jsonb_array_elements(a."beforeSnapshot"->'srDocuments') d
+    LEFT JOIN "FreightJob" j ON j.id=a.result->>'id' AND j."orgId"=$1 AND baro_shipping_active(j.id)
+    WHERE a.menu='SHIPPING' AND a.operation='CREATE' AND a."orgId"=$1 AND a.status IN ('PENDING','APPROVED')
+     AND upper(d->>'number')=upper($2) AND (CASE WHEN $3::boolean THEN d->>'role'='INVOICE' ELSE d->>'role' IN ('HOUSE','DIRECT') END)
+    LIMIT 1`,orgId,number,row.result.kind==='INVOICE');
+   if(match)row.match=match;
+  }
+  return row;
  });
 }
 export async function purgeSr(db:any){

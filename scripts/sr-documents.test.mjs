@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
+const require=createRequire(import.meta.url);
+const {approvalActionSettings,saveApprovalActionBatch}=require('../backend/dist/services/approvalActions');
+const {previewChangeApproval,requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
+const body=s=>({clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',service:'GENERAL',data:{incoterms:'FCA',cargoSchemaVersion:1,shipmentType:'FCL',outOfGauge:false,origin:'Factory',destination:'Buyer',cargo:'Garments',shipperId:s.vendor.id,shipperParty:{name:'Vendor'},consigneeParty:{name:'Buyer'},customerRole:'shipper',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'Factory',DESTINATION_DOOR:'Buyer'}}});
+const input=(value,id,entry='FORWARDER')=>({clientKey:randomUUID(),menu:'SHIPPING',operation:id?'UPDATE':'CREATE',sourceKind:id?'shipping':'shippingDraft',sourceId:id||value.clientKey,...(id?{version:value.version,reason:'Correct transport details'}:{reason:'Book transport'}),payload:{entry,input:value}});
+async function configure(db,s,operation,stages){const current=(await approvalActionSettings(db,s.company.id,'SHIPPING',operation)).value;return saveApprovalActionBatch(db,s.company.id,s.people.admin.id,[{menu:'SHIPPING',operation,settings:{revision:current.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);}
+
+const {srRoutes,claimSr,finishSr,purgeSr}=require('../backend/dist/services/srAnalysis');
+const {saveJobBill}=require('../backend/dist/services/freightJobs');
+const containers=n=>[{size:'40',type:'HQ',count:String(n)}];
+test('SR originals follow approval, retain their scope and bind once',async()=>{
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,author=s.people.junior.id,admin=s.people.admin.id;
+  await configure(db,s,'CREATE',[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);
+  const routes={};srRoutes((method,path,fn)=>routes[method]=fn,db);
+  async function upload(kind,number){
+   const {id}=await routes.post({orgId:org,actorId:author},{body:{fileName:kind+'.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.7 '+number).toString('base64')}});
+   const task=await claimSr(db,org);
+   await finishSr(db,id,{leaseToken:task.leaseToken,result:{kind,number,cargo:'Garments',containers:containers(1)}},async()=>{});
+   return {id,role:kind};
+  }
+  const refs=[await upload('HOUSE','H-1'),await upload('MASTER','M-1'),await upload('PACKING','PL-1'),await upload('INVOICE','CI-1')];
+  const proposal=()=>{const v=input(body(s));v.payload.input.data.containers=containers(1);v.payload.srDocuments=refs;return v;};
+  await assert.rejects(previewChangeApproval(db,org,admin,proposal()),/SR_DOCUMENT/);
+  const submission=proposal();
+  const pending=await requestChangeApproval(db,org,author,submission);
+  assert.equal(pending.status,'PENDING');
+  await assert.rejects(requestChangeApproval(db,org,author,proposal()),/SR_DOCUMENT_DUPLICATE/);
+  await db.$executeRawUnsafe(`UPDATE "SrAnalysis" SET "createdAt"=now()-interval '2 hours'`);
+  await purgeSr(db);
+  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob"')).length,0);
+  const approved=await decideChangeApproval(db,org,admin,pending.id,{decision:'APPROVED'});
+  const job=approved.result;
+  const bills=await db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE "jobId"=$1 ORDER BY kind',job.id);
+  assert.equal(bills.length,2);
+  assert.equal(bills[0].masterId,bills[1].id);
+  assert.equal(bills[0].data.sourceImportId,refs[0].id);
+  assert.equal((await db.$queryRawUnsafe('SELECT kind FROM "FreightDocument" WHERE "jobId"=$1',job.id)).length,2);
+  assert.equal((await requestChangeApproval(db,org,author,submission)).id,pending.id);
+  const read=async()=> (await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',job.id))[0];
+  const extra=await saveJobBill(db,org,author,job.id,{id:randomUUID(),kind:'HOUSE',masterId:bills[1].id,number:'H-2',data:{containers:containers(2)}});
+  assert.deepEqual((await read()).data.containers,containers(3));
+  assert.equal((await read()).requestSnapshot.data.containerCount,'3');
+  const edited=await saveJobBill(db,org,author,job.id,{...extra,data:{containers:containers(4)}},extra.id);
+  assert.deepEqual((await read()).data.workDetails.containers,containers(5));
+  await saveJobBill(db,org,author,job.id,edited,extra.id,true);
+  assert.deepEqual((await read()).data.containers,containers(1));
+  refs[0]=await upload('HOUSE','H-1');
+  refs.splice(1);
+  const info=await routes.get({orgId:org,actorId:author},{params:{id:refs[0].id}});
+  assert.equal(info.match.id,job.id);
+  const duplicateInvoice=await upload('INVOICE','CI-1');
+  const notice=await routes.get({orgId:org,actorId:author},{params:{id:duplicateInvoice.id}});
+  assert.equal(notice.match.id,job.id);
+  await assert.rejects(requestChangeApproval(db,org,author,proposal()),/SR_DOCUMENT_DUPLICATE/);
+  refs.splice(0,1,await upload('HOUSE','H-3'),await upload('MASTER','M-1'),duplicateInvoice);
+  const other=await requestChangeApproval(db,org,author,proposal());
+  const second=await decideChangeApproval(db,org,admin,other.id,{decision:'APPROVED'});
+  const [otherHouse]=await db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE "jobId"=$1',second.result.id);
+  assert.equal(otherHouse.masterId,bills[1].id);
+  assert.equal((await db.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE kind='MASTER'`)).length,1);
+ }finally{await f.close();}
+});
+test('customer documents bind on forwarder acceptance only',async()=>{
+ const f=await changeApprovalFixture();try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,admin=s.people.admin.id,author=s.people.junior.id,forwarder=s.other.id;
+  await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
+  const set=await db.employeeGradeSet.create({data:{orgId:forwarder,code:'FORWARDER',name:'Forwarder grades'}});
+  const grade=await db.employeeGrade.create({data:{orgId:forwarder,setId:set.id,code:'ADMIN',name:'Admin',nameKo:'Admin',nameEn:'Admin',nameVi:'Admin',sortOrder:1}});
+  const operator=await db.employee.create({data:{orgId:forwarder,gradeId:grade.id,name:'Forwarder',orgRole:'ADMIN',status:'ACTIVE'}});
+  await db.companyPartnerLink.create({data:{orgId:org,entityId:s.vendor.id,targetOrgId:forwarder,createdByEmployeeId:admin,matchMethod:'SELECTED'}});
+  const local=await db.organization.create({data:{name:'Forwarder customer',type:'MATERIAL_SUPPLIER',ownerOrgId:forwarder}});
+  await db.companyPartnerLink.create({data:{orgId:forwarder,entityId:local.id,targetOrgId:org,createdByEmployeeId:operator.id,matchMethod:'SELECTED'}});
+  for(const op of ['CREATE','UPDATE'])await configure(db,s,op,[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);
+  const value={clientKey:randomUUID(),forwarderOrgId:forwarder,mode:'ROAD',data:{origin:'Factory',destination:'Buyer',shipper:'Sender',consignee:'Buyer',cargo:'Garments',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}};
+
+  const routes={};srRoutes((method,path,fn)=>routes[method]=fn,db);
+  const {id}=await routes.post({orgId:org,actorId:author},{body:{fileName:'h.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.7 customer').toString('base64')}});
+  const task=await claimSr(db,org);
+  await finishSr(db,id,{leaseToken:task.leaseToken,result:{kind:'HOUSE',number:'CUSTOMER-HBL'}},async()=>{});
+  const submission=input(value,null,'CUSTOMER');
+  submission.payload.srDocuments=[{id,role:'HOUSE'}];
+  const queued=await requestChangeApproval(db,org,author,submission);
+  const {result:job}=await decideChangeApproval(db,org,admin,queued.id,{decision:'APPROVED'});
+  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightBill"')).length,0);
+  await db.$executeRawUnsafe(`UPDATE "SrAnalysis" SET "createdAt"=now()-interval '2 hours'`);
+  await purgeSr(db);
+  const {actOnShippingRequest}=require('../backend/dist/services/shippingRequests');
+  await actOnShippingRequest(db,forwarder,operator.id,job.id,{action:'ACCEPT',version:job.version});
+  const bills=await db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE "jobId"=$1',job.id);
+  assert.equal(bills.length,1);assert.equal(bills[0].orgId,forwarder);assert.equal(bills[0].number,'CUSTOMER-HBL');
+ }finally{await f.close();}
+});

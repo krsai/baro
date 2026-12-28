@@ -154,6 +154,11 @@ export async function actOnShippingRequest(db:any,orgId:number,actorId:number,id
   let updated;
   if(input.action==='ACCEPT'&&owner&&row.receiptStatus==='PENDING'){
    updated=await tx.$queryRawUnsafe(`UPDATE "FreightJob" SET "receiptStatus"='ACCEPTED',"updatedByEmployeeId"=$1,version=version+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2 RETURNING *`,actorId,id);
+   const [schema]=await tx.$queryRawUnsafe(`SELECT to_regclass('"SrAnalysis"') IS NOT NULL AS ready`);
+   if(schema.ready){
+    const {attachSrDocuments}=await import('./srDocuments.js');
+    updated[0]=await attachSrDocuments(tx,orgId,actorId,updated[0]);
+   }
   }else if(input.action==='PUBLISH'&&owner&&row.receiptStatus==='ACCEPTED'){
    const snapshot=transportSnapshot(row);
    updated=await tx.$queryRawUnsafe('UPDATE "FreightJob" SET "sharedSnapshot"=$1::jsonb,"updatedByEmployeeId"=$2,version=version+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$3 RETURNING *',JSON.stringify(snapshot),actorId,id);

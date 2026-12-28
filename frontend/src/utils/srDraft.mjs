@@ -64,7 +64,7 @@ export async function screenSrFile(file,files){
 }
 
 export function usableSrResult({kind,data}){
- if(kind==='MASTER')return true;
+ if(kind==='MASTER'||['BL','HOUSE'].includes(kind)&&(data.number||data.containers?.length))return true;
  if(!['HOUSE','BL','PACKING','INVOICE'].includes(kind))return false;
  return Object.keys(srCandidates([{kind,data,role:'HOUSE'}])).length>0;
 }

@@ -1,3 +1,4 @@
+import {resolveSrDocuments,bindSrDocuments} from './srDocuments';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {freightForwarder,validateFreightJob,saveFreight} from './freightOperations';
@@ -55,15 +56,23 @@ export async function shippingWriteSource(db:any,orgId:number,actorId:number,inp
   const target=entry==='CUSTOMER'?raw.forwarderOrgId:orgId;
   if((await db.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE "orgId"=$1 AND "clientKey"=$2',target,key)).length)fail('CHANGE_SOURCE_CHANGED');
  }
+ if(!create&&input.payload.srDocuments!==undefined)fail('SR_DOCUMENT_INVALID');
+ const docs=await resolveSrDocuments(db,orgId,actorId,entry==='CUSTOMER'?raw.forwarderOrgId:orgId,input.payload.srDocuments,input.id,lock);
+ const sr=docs.length?{srDocuments:docs}:{};
  const proposed=transportSnapshot({...previous,...value,data:value.data});
  return {menu:'SHIPPING',operation:input.operation,kind:input.sourceKind,id:input.sourceId,version:previous?.version??null,
-  revision:digest(previous||{entry,input:raw}),snapshot:{...(previous?{shipping:{id:previous.id,number:previous.number,version:previous.version,...transportSnapshot(previous)}}:{}),proposedShipping:{id:previous?.id??null,number:previous?.number??'',...proposed}},items:[],write,entry};
+  revision:digest(previous||{entry,input:raw,...sr}),snapshot:{...sr,...(previous?{shipping:{id:previous.id,number:previous.number,version:previous.version,...transportSnapshot(previous)}}:{}),proposedShipping:{id:previous?.id??null,number:previous?.number??'',...proposed}},items:[],write,entry};
 }
 
 export async function applyShippingWrite(tx:any,orgId:number,actorId:number,row:any,source:any){
  const db=transaction(tx);
+ if(row.operation==='CREATE'){
+  const job=source.entry==='FORWARDER'?await saveFreight(db,orgId,actorId,'jobs',source.write,undefined,true):await submitShippingRequest(db,orgId,actorId,source.write);
+  if(source.snapshot.srDocuments)return bindSrDocuments(tx,orgId,actorId,job,source.snapshot.srDocuments);
+  return job;
+ }
  if(source.entry==='FORWARDER')return saveFreight(db,orgId,actorId,'jobs',source.write,row.operation==='UPDATE'?row.sourceId:undefined,true);
- if(row.operation==='CREATE')return submitShippingRequest(db,orgId,actorId,source.write);
+
  return actOnShippingRequest(db,orgId,actorId,row.sourceId,{action:'EDIT',version:row.sourceVersion,mode:source.write.mode,data:source.write.data});
 }
 

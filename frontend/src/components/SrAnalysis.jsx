@@ -8,9 +8,9 @@ import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {srCandidates,fillSr} from '../utils/srDraft.mjs';
 
 const copy={
- ko:['서류로 작성','로컬 AI 분석 중 · 직접 입력 가능','분석 실패 · 파일 확인 후 다시 시도하세요','B/L · 패킹리스트 · 상업송장','B/L 유형 확인','House · 실제 화주 확인','Direct · House 없음, 실제 화주 확인','Master · 참조 전용','삭제','서류를 분리하거나 B/L 유형을 확인하세요. 의뢰당 House 한 건만 선택하세요.','같은 화물의 서류이며 당사자와 수치를 원본과 대조했습니다','운송의뢰에 반영','직접 입력','직접 확인','Master의 당사자와 합산 화물은 적용하지 않습니다','선택','원본 보기','이미 입력한 값은 유지합니다. 반영 후 운송의뢰 화면에서 확인하고 저장하세요.','분석 중단','적용 완료 · 아래에서 확인하세요'],
- en:['Fill from file','Local AI running · manual entry available','Analysis failed. Check the file and retry.','B/L · Packing List · Commercial Invoice','Confirm B/L type','House · actual parties checked','Direct · no House, actual parties checked','Master · reference only','Remove','Separate documents or confirm B/L type. Only one House per request.','Same shipment, parties and values checked against originals','Apply to request','Manual entry','Review','Master parties and totals excluded','Select','View original','Existing values are kept. Review and save the request after applying.','Stop waiting','Applied · review below'],
- vi:['Nhập từ tệp','AI nội bộ đang xử lý · có thể nhập tay','Phân tích lỗi. Kiểm tra tệp và thử lại.','B/L · Phiếu đóng gói · Hóa đơn thương mại','Xác nhận loại B/L','House · đã kiểm tra chủ hàng','Direct · không có House, đã kiểm tra chủ hàng','Master · chỉ tham khảo','Xóa','Tách chứng từ hoặc xác nhận loại B/L. Chỉ một House mỗi yêu cầu.','Cùng lô hàng, đã đối chiếu các bên và số liệu với bản gốc','Áp dụng vào yêu cầu','Nhập tay','Kiểm tra','Loại trừ các bên và tổng của Master','Chọn','Xem bản gốc','Giữ nguyên dữ liệu đã nhập. Kiểm tra và lưu yêu cầu sau khi áp dụng.','Dừng chờ','Đã áp dụng · kiểm tra bên dưới']
+ ko:['서류로 작성','로컬 AI 분석 중 · 직접 입력 가능','분석 실패 · 파일 확인 후 다시 시도하세요','B/L · 패킹리스트 · 상업송장','B/L 유형 확인','House · 실제 화주 확인','Direct · House 없음, 실제 화주 확인','Master · 운송건 연결만','삭제','서류를 분리하거나 B/L 유형을 확인하세요. 의뢰당 House 한 건만 선택하세요.','같은 화물의 서류이며 당사자와 수치를 원본과 대조했습니다','운송의뢰에 반영','직접 입력','직접 확인','Master의 당사자와 합산 화물은 적용하지 않습니다','선택','원본 보기','이미 입력한 값은 유지합니다. 반영 후 운송의뢰 화면에서 확인하고 저장하세요.','분석 중단','적용 완료 · 아래에서 확인하세요'],
+ en:['Fill from file','Local AI running · manual entry available','Analysis failed. Check the file and retry.','B/L · Packing List · Commercial Invoice','Confirm B/L type','House · actual parties checked','Direct · no House, actual parties checked','Master · link only','Remove','Separate documents or confirm B/L type. Only one House per request.','Same shipment, parties and values checked against originals','Apply to request','Manual entry','Review','Master parties and totals excluded','Select','View original','Existing values are kept. Review and save the request after applying.','Stop waiting','Applied · review below'],
+ vi:['Nhập từ tệp','AI nội bộ đang xử lý · có thể nhập tay','Phân tích lỗi. Kiểm tra tệp và thử lại.','B/L · Phiếu đóng gói · Hóa đơn thương mại','Xác nhận loại B/L','House · đã kiểm tra chủ hàng','Direct · không có House, đã kiểm tra chủ hàng','Master · chỉ liên kết','Xóa','Tách chứng từ hoặc xác nhận loại B/L. Chỉ một House mỗi yêu cầu.','Cùng lô hàng, đã đối chiếu các bên và số liệu với bản gốc','Áp dụng vào yêu cầu','Nhập tay','Kiểm tra','Loại trừ các bên và tổng của Master','Chọn','Xem bản gốc','Giữ nguyên dữ liệu đã nhập. Kiểm tra và lưu yêu cầu sau khi áp dụng.','Dừng chờ','Đã áp dụng · kiểm tra bên dưới']
 };
 const mime='application/pdf,image/jpeg,image/png';
 import Upload from '@mui/icons-material/Upload';
@@ -23,9 +23,9 @@ const messages={
  vi:{add:'Chọn hoặc thả tệp vào đây',start:'Phân tích tệp đã chọn',invalid:'Kiểm tra loại hoặc kích thước',duplicate:'Tệp trùng',limit:'Tối đa 5 tệp',skip:'Kiểm tra loại chứng từ hoặc dữ liệu',close:'Đóng',ready:'Đang chờ',busy:'Đang phân tích',stop:'Dừng chờ',done:'Đã áp dụng'}
 };
 const reviewText={
- ko:{drop:'같은 운송 건의 서류를 여기에 끌어 놓으세요',limits:'PDF, JPG, PNG  ·  최대 5개  ·  파일당 6 MiB, 10페이지 이하',files:'선택한 서류',review:'분석 결과',skip:'반영 제외',keep:'기존 값 유지',none:'새로 반영할 항목이 없습니다.',hint:'서류를 분석하면 운송의뢰에 입력할 내용을 검토할 수 있습니다.'},
- en:{drop:'Drop documents for one shipment here',limits:'PDF, JPG, PNG  ·  Up to 5 files  ·  6 MiB and 10 pages per file',files:'Selected files',review:'Analysis results',skip:'Excluded',keep:'Existing value kept',none:'No new fields to apply.',hint:'Analyze the files to review the shipment details.'},
- vi:{drop:'Thả chứng từ của cùng một lô hàng tại đây',limits:'PDF, JPG, PNG  ·  Tối đa 5 tệp  ·  6 MiB và 10 trang mỗi tệp',files:'Tệp đã chọn',review:'Kết quả phân tích',skip:'Không áp dụng',keep:'Giữ giá trị hiện tại',none:'Không có mục mới để áp dụng.',hint:'Phân tích chứng từ để kiểm tra thông tin vận chuyển.'}
+ ko:{drop:'같은 운송 건의 서류를 여기에 끌어 놓으세요',limits:'PDF, JPG, PNG  ·  최대 5개  ·  파일당 6 MiB, 10페이지 이하',files:'선택한 서류',review:'분석 결과',skip:'반영 제외',keep:'기존 값 유지',none:'입력값은 그대로 두고 서류만 연결합니다.',hint:'서류를 분석하면 운송의뢰에 입력할 내용을 검토할 수 있습니다.'},
+ en:{drop:'Drop documents for one shipment here',limits:'PDF, JPG, PNG  ·  Up to 5 files  ·  6 MiB and 10 pages per file',files:'Selected files',review:'Analysis results',skip:'Excluded',keep:'Existing value kept',none:'Only the documents will be linked.',hint:'Analyze the files to review the shipment details.'},
+ vi:{drop:'Thả chứng từ của cùng một lô hàng tại đây',limits:'PDF, JPG, PNG  ·  Tối đa 5 tệp  ·  6 MiB và 10 trang mỗi tệp',files:'Tệp đã chọn',review:'Kết quả phân tích',skip:'Không áp dụng',keep:'Giữ giá trị hiện tại',none:'Chỉ liên kết chứng từ.',hint:'Phân tích chứng từ để kiểm tra thông tin vận chuyển.'}
 };
 function Original({file,label}){
  const [url,setUrl]=useState('');
@@ -72,12 +72,12 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
  const analyze=async ({file},token)=>{
    const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
    if(run.current!==token)return;
-   const {id}=await api('',{base64,mime:file.type});
+   const {id}=await api('',{base64,mime:file.type,fileName:file.name});
    const deadline=Date.now()+900000;
    while(Date.now()<deadline){
     await new Promise(resolve=>setTimeout(resolve,3500));
     if(run.current!==token)return;
-    const {status,result}=await api('/'+id);
+    const {status,result,match}=await api('/'+id);
     if(run.current!==token)return;
     if(status==='FAILED')throw Error();
     if(status!=='READY')continue;
@@ -90,7 +90,7 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
       if(matches.length===1)ports[q]=matches[0];
      }catch{ /* Manual lookup remains available. */ }
     }
-    return {...result,id,ports,role:''};
+    return {...result,id,ports,match,role:['BL','HOUSE'].includes(result.kind)?'':result.kind,number:result.data.number||''};
    }
    throw Error();
  };
@@ -118,10 +118,22 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
  const preview=open&&rows&&files.length?fillSr(job,fields,ports,units).data:job.data;
  const target={origin:'originPortCode',destination:'destinationPortCode',shipper:'shipperParty',consignee:'consigneeParty'};
  const changed=key=>preview[target[key]||key]!==job.data[target[key]||key];
- const count=Object.keys(fields).filter(changed).length;
- const reviewing=!!Object.keys(fields).length&&!queue.length;
+ const booking=files.find(f=>['HOUSE','DIRECT'].includes(f.role))?.data?.containers;
+ const fillBooking=!!booking?.length&&job.mode==='SEA'&&job.data.shipmentType!=='LCL'&&!job.data.containers?.some(c=>c.count||c.type||c.size);
+ const count=Object.keys(fields).filter(changed).length+Number(fillBooking);
+ const bills=files.filter(f=>['BL','MASTER','HOUSE'].includes(f.kind));
+ const repeated=files.find(f=>f.match&&['HOUSE','DIRECT'].includes(f.role));
+ const invoice=files.find(f=>f.match&&f.kind==='INVOICE');
+ const warning=({ko:['같은 B/L로 이미 등록했거나 결재 중인 운송의뢰가 있습니다.','같은 송장 번호가 있습니다. 분할 선적 여부를 확인하세요.'],en:['This B/L has already been submitted.','Invoice number already used. Check for split shipments.'],vi:['B/L này đã được gửi.','Số hóa đơn đã dùng. Kiểm tra giao hàng từng phần.']})[languageCode];
+ const validNumbers=!repeated&&bills.every(f=>f.number?.trim()&&f.number.length<=120)&&bills.filter(f=>f.role==='MASTER').length<=1;
+ const note=({ko:'반영한 서류 원본은 승인·접수 후 운송건에 등록됩니다.',en:'Original files will be registered after approval and acceptance.',vi:'Chứng từ gốc sẽ được lưu sau khi phê duyệt và tiếp nhận.'})[languageCode];
+ const reviewing=!!rows&&!!files.length&&!queue.length;
  const apply=()=>{
-  setValue(v=>fillSr(v,fields,ports,units));
+  setValue(v=>{
+   const next=fillSr(v,fields,ports,units);
+   if(fillBooking)next.data.containers=booking;
+   return {...next,srDocuments:files.map(({id,role,number})=>({id,role,number}))};
+  });
   setApplied(true);close();
  };
  return <>
@@ -153,7 +165,7 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
       {files.map(f=><Stack key={f.key} direction="row" alignItems="center" sx={{borderRadius:1,pr:0.5,bgcolor:f===active?'action.selected':undefined}}>
        <Button aria-pressed={f===active} sx={{flex:1,justifyContent:'flex-start',textAlign:'left',textTransform:'none'}} startIcon={<DocumentIcon/>} color={f===active?"primary":"inherit"} onClick={()=>select(f.key)}><Typography component="span" variant="body2" noWrap title={f.name}>{f.name}</Typography></Button>
        <Typography variant="caption" role="status">{f.kind|| (busy===f.key?m.busy:m.ready)} {f.data?.number}</Typography>
-       <IconButton size="small" aria-label={t[8]+' '+f.name} disabled={disabled} onClick={()=>update(files.filter(x=>x!==f))}><Close fontSize="small"/></IconButton>
+       <IconButton size="small" aria-label={t[8]+' '+f.name} disabled={disabled} onClick={()=>{update(files.filter(x=>x!==f));if(job.srDocuments?.some(d=>d.id===f.id))setValue(v=>({...v,srDocuments:v.srDocuments.filter(d=>d.id!==f.id)}));}}><Close fontSize="small"/></IconButton>
       </Stack>)}
       <Original key={active.key} file={active.file} label={t[16]}/>
      </Stack>
@@ -164,8 +176,15 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
       {files.filter(f=>['HOUSE','BL'].includes(f.kind)).map(f=><TextField key={f.key} fullWidth size="small" select label={t[4]+' · '+f.name} value={f.role} disabled={disabled} onChange={e=>update(files.map(x=>x===f?{...x,role:e.target.value}:x))}>
        <MenuItem value="HOUSE">{t[5]}</MenuItem>{f.kind==='BL'&&<MenuItem value="DIRECT">{t[6]}</MenuItem>}<MenuItem value="MASTER">{t[7]}</MenuItem>
       </TextField>)}
+      {bills.map(f=><TextField key={f.id} size="small" label={'B/L No. · '+f.name} required value={f.number} disabled={disabled||!!f.data.number} onChange={e=>update(files.map(x=>x===f?{...x,number:e.target.value}:x))}/>)}
+      {(repeated||invoice)&&<Typography role="alert" color="warning.main" variant="body2">
+       {warning?.[repeated?0:1]} {(repeated||invoice).data.number}
+       {!customerMode&&(repeated||invoice).match.id&&<Button component="a" target="_blank" rel="noopener noreferrer" href={'/shipping/'+encodeURIComponent((repeated||invoice).match.id)}>{(repeated||invoice).match.number}</Button>}
+      </Typography>}
+      {booking?.length>0&&<Typography variant="body2">{booking.map(c=>c.count+' × '+c.size+c.type).join(' + ')} {!fillBooking&&r.keep}</Typography>}
+      {reviewing&&<Typography variant="body2">{note}</Typography>}
       {files.some(f=>f.kind==='MASTER'||f.role==='MASTER')&&<Typography color="warning.main">{t[14]}</Typography>}
-      {!rows&&<Typography color="warning.main">{t[9]}</Typography>}
+      {(!rows||bills.filter(f=>f.role==='MASTER').length>1)&&<Typography color="warning.main">{t[9]}</Typography>}
       {Object.entries(rows||{}).map(([key,list])=><Box key={key} sx={{display:'grid',gridTemplateColumns:'30% minmax(0,1fr)',gap:1,borderBottom:1,borderColor:'divider',pb:1}}>
        <Typography variant="subtitle2" color={list.length>1?'warning.main':'text.primary'}>{labels[key]||key}{list.length>1?' · '+t[13]:''}
         {fields[key]&&!changed(key)&&<Typography component="span" display="block" variant="caption" color="text.secondary">{job.data[target[key]||key]||job.data[key+'Id']?r.keep:r.skip}</Typography>}
@@ -179,11 +198,11 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
     </Box>}
    </Stack>
   </DialogContent>
-  {(busy||queue.length>0||reviewing&&count>0)&&<DialogActions sx={{flexWrap:'wrap',gap:1}}>
+  {(busy||queue.length>0||reviewing)&&<DialogActions sx={{flexWrap:'wrap',gap:1}}>
    {reviewing&&<FormControlLabel sx={{flex:'1 1 300px',m:0}} control={<Checkbox checked={checked} disabled={disabled} onChange={e=>check(e.target.checked)}/>} label={<Typography variant="body2">{t[10]}</Typography>}/>}
    {busy?<Button onClick={()=>{run.current++;setBusy('');}}>{m.stop}</Button>:queue.length?
     <Button variant="contained" disabled={locked} onClick={start}>{m.start} ({queue.length})</Button>:
-    <Button variant="contained" disabled={locked||!checked||!count||Object.keys(fields).some(invalid)} onClick={apply}>{t[11]} ({count})</Button>}
+    <Button variant="contained" disabled={locked||!checked||!validNumbers||Object.keys(fields).some(invalid)} onClick={apply}>{t[11]}{count?" ("+count+")":""}</Button>}
   </DialogActions>}
  </AppDialog>
  </>;

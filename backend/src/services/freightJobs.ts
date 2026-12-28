@@ -5,7 +5,7 @@ import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis'
 import {enqueueBillAnalysis,readBillAnalyses,retryBillAnalysis,registerBillAnalysis} from './localAiBills';
 import {logisticsIndustryAssignments} from './logisticsStageIndustries';
 import {jobStagePartners,jobStagePartnerIds} from './jobStagePartners';
-import {syncJobFromBill} from './shippingSharedData';
+import {syncJobFromBill,bookingDifference} from './shippingSharedData';
 import {billPortLabels} from './billPortLabels';
 import {linkedJobBills,searchJobMasters,changeJobMasterLink} from './freightMasterLinks';
 import {randomUUID} from 'node:crypto';
@@ -30,7 +30,7 @@ export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
  const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC,id',orgId,id);
  const removedImports=await db.$queryRawUnsafe('SELECT "sourceId" FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND ("jobId"=$2 OR "sourceId"=ANY($3::text[])) AND "sourceKind"=\'IMPORT\'',orgId,id,bills.map((bill:any)=>bill.data?.sourceImportId).filter(Boolean));
  const assignee=Number.isSafeInteger(row.data?.assigneeId)?await db.employee.findFirst({where:{id:row.data.assigneeId,orgId},select:{id:true,name:true,employeeNo:true}}):null;
- return {...row,scopeChanged:Boolean(row.data?.routeScopeChangedAt),stagePartners:await jobStagePartners(db,orgId,id),stagePartnerIds:await jobStagePartnerIds(db,orgId,id),bills,documents,removedImportIds:removedImports.map((row:any)=>row.sourceId),assignee,billPorts:await billPortLabels(db,row)};
+ return {...row,bookingDifference:bookingDifference(row,bills),scopeChanged:Boolean(row.data?.routeScopeChangedAt),stagePartners:await jobStagePartners(db,orgId,id),stagePartnerIds:await jobStagePartnerIds(db,orgId,id),bills,documents,removedImportIds:removedImports.map((row:any)=>row.sourceId),assignee,billPorts:await billPortLabels(db,row)};
 }
 export async function jobOptions(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
@@ -50,6 +50,11 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   const kind=before?.kind||input.kind;if(!['MASTER','HOUSE'].includes(kind)||before&&input.kind&&input.kind!==kind||input.masterIds!==undefined)fail('FREIGHT_INVALID_INPUT');
   let number=remove?before.number:text(input.number??'');const issuer=remove?before.issuer:text(input.issuer??'',200);
   if(!number&&(kind==='MASTER'||current.mode!=='SEA'))fail('FREIGHT_REQUIRED');
+  if(!remove&&kind==='MASTER'&&number&&(!before||before.number!==number)){
+   const conflict=await tx.$queryRawUnsafe(`SELECT b.id FROM "FreightBill" b JOIN "FreightJobMaster" l ON l."orgId"=b."orgId" AND l."masterBillId"=b.id
+     WHERE b."orgId"=$1 AND l."jobId"=$2 AND l."deletedAt" IS NULL AND b."deletedAt" IS NULL AND upper(b.number)=upper($3) AND b.id<>$4 LIMIT 1`,orgId,jobId,number,id||input.id||'');
+   if(conflict.length)fail('FREIGHT_CHANGED',409);
+  }
   if(before?.houseNumberManaged&&!remove&&number&&number!==before.number)fail('FREIGHT_HBL_NUMBER_IMMUTABLE',409);
   if(before?.houseNumberManaged&&!number)number=before.number;
   const masterId=remove?before.masterId:input.masterId==null||input.masterId===''?null:text(input.masterId,100);
@@ -59,7 +64,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
    if(before?.data?.sourceImportId&&data.sourceImportId!==before.data.sourceImportId)fail('FREIGHT_INVALID_INPUT');
    if(data.sourceImportId){
     const [source]=await tx.$queryRawUnsafe('SELECT id,registration,"registeredBillId" FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND kind=$4 AND status=\'READY\' FOR UPDATE',data.sourceImportId,orgId,before?.jobId||jobId,kind);
-    if(!source)fail('FREIGHT_INVALID_INPUT');
+    if(!source||source.registration?.sharedMasterId)fail('FREIGHT_INVALID_INPUT');
     if(source.registration?.autoRegister&&source.registeredBillId&&source.registeredBillId!==(before?.id||input.id))fail('FREIGHT_CHANGED',409);
     if(!number)fail('FREIGHT_REQUIRED');
    }
@@ -104,7 +109,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   }
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'bills\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,billId,rows[0].version,actorId,before?JSON.stringify(before):null,JSON.stringify(rows[0]));
   if(!remove&&data.sourceImportId)await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registeredBillId"=$2,"registrationError"=NULL WHERE id=$1 AND registration->>\'autoRegister\'=\'true\' AND "registeredBillId" IS NULL',data.sourceImportId,billId);
-  if(!remove&&!data.sourceImportId)await syncJobFromBill(tx,actorId,current,before,rows[0]);
+  await syncJobFromBill(tx,actorId,current,before,rows[0]);
   if(!remove)await queueBillReviews(tx,orgId,jobId);
   return rows[0];
  });

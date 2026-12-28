@@ -7,7 +7,7 @@ import {documentFields} from './shippingTradeDocuments';
 import {fillDocumentOperations} from './shippingDocumentOperations';
 
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
-export const extractedBillKeys=['shipper','consignee','notify','vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','issueDate','issuePlace','marks','cargo','quantity','unit','weightKg','cbm','freightTerms','preCarriage','finalDestination','onBoardDate','etd','eta','deliveryDate'];
+export const extractedBillKeys=['containers','shipper','consignee','notify','vessel','voyage','origin','destination','placeOfReceipt','placeOfDelivery','issueDate','issuePlace','marks','cargo','quantity','unit','weightKg','cbm','freightTerms','preCarriage','finalDestination','onBoardDate','etd','eta','deliveryDate'];
 export function validateBillExtraction(value:any){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['number','issuer','data'].includes(k))||typeof value.number!=='string'||value.number.length>120||typeof value.issuer!=='string'||value.issuer.length>200||!value.data||Object.keys(value.data).some(k=>!extractedBillKeys.includes(k)))fail('BL_ANALYSIS_INVALID');
  return {number:value.number.trim(),issuer:value.issuer.trim(),data:billData(value.data)};
@@ -38,7 +38,7 @@ export async function enqueueBillAnalysis(db:any,orgId:number,actorId:number,job
 export async function readBillAnalyses(db:any,orgId:number,actorId:number,jobId:string){
  await scope(db,orgId,actorId,jobId);
  const [current]=await db.$queryRawUnsafe('SELECT version FROM "FreightJob" WHERE id=$1 AND "orgId"=$2',jobId,orgId);
- return {jobVersion:current.version,rows:await db.$queryRawUnsafe(`SELECT id,kind,(SELECT d.kind FROM "FreightDocument" d WHERE d.id="LocalAiBillImport".id AND d."orgId"="LocalAiBillImport"."orgId") AS "documentKind","fileName",mime,status,result,"errorCode","createdAt",registration,"registeredBillId","registrationError" FROM "LocalAiBillImport" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) ORDER BY "createdAt" DESC,id DESC LIMIT 50`,orgId,jobId)};
+ return {jobVersion:current.version,rows:await db.$queryRawUnsafe(`SELECT id,kind,(SELECT d.kind FROM "FreightDocument" d WHERE d.id="LocalAiBillImport".id AND d."orgId"="LocalAiBillImport"."orgId") AS "documentKind","fileName",mime,status,result,"errorCode","createdAt",registration,COALESCE("registeredBillId",registration->>'sharedMasterId') AS "registeredBillId","registrationError" FROM "LocalAiBillImport" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) ORDER BY "createdAt" DESC,id DESC LIMIT 50`,orgId,jobId)};
 }
 async function registerAnalysis(tx:any,row:any){
  if(row.registeredBillId)return {id:row.registeredBillId};

@@ -317,6 +317,20 @@ def sr_pages(pages, model):
     return result
 
 
+def booking_containers(text):
+    # Only explicit count x size/type. Repeated titles and conflicting
+    # subtotals are not evidence of additional containers.
+    rows = {}
+    for count, size, kind in re.findall(r"(?<![\d.,])([1-9]\d{0,5})\s*[X×]\s*(20|40|45)\s*['’]?\s*(DC|GP|HQ|HC|RF|RH|OT|OH|FR|FH|TK)\b", text.upper()):
+        kind = {'HC': 'HQ', 'GP': 'DC'}.get(kind, kind)
+        if size + kind not in '20DC 40DC 40HQ 45HQ 20RF 40RF 40RH 20OT 40OT 40OH 20FR 40FR 40FH 20TK'.split():
+            return []
+        if (size, kind) in rows and rows[size, kind] != count:
+            return []
+        rows[size, kind] = count
+    return [{'size': size, 'type': kind, 'count': count} for (size, kind), count in rows.items()]
+
+
 def sr_fields(text, model):
     keys = ['kind', 'number', 'shipper', 'consignee', 'cargo', 'quantity', 'unit',
             'weightKg', 'cbm', 'origin', 'destination', 'incoterms']
@@ -356,6 +370,8 @@ def sr_fields(text, model):
     elif kind == 'HOUSE' and not house:
         kind = 'BL'
     out = {'kind': kind}
+    if kind in ('HOUSE', 'BL', 'MASTER') and (containers := booking_containers(text)):
+        out['containers'] = containers
     for key in keys[1:]:
         val = ' '.join(result[key].split())
         if not val or val.upper() not in source:
@@ -423,6 +439,8 @@ def extract_bill(job, model):
             result.update({key: value.strip() for key, value in values.items()})
         else:
             result['data'].update({key: normalized for key, value in values.items() if (normalized := bill_form_value(key, value))})
+    if containers := booking_containers(text):
+        result['data']['containers'] = containers
     combined = re.fullmatch(r'([\d., ]+)\s*([A-Za-z][A-Za-z .-]*)', result['data'].get('unit', ''))
     if combined and bill_form_value('quantity', combined[1]) == result['data'].get('quantity'):
         result['data']['unit'] = combined[2].strip()

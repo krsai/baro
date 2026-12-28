@@ -48,7 +48,9 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
   finally{if(locked.current===attempt)locked.current=false;if(scope.current===company&&generation.current===attempt)setBusy(false);}
  };
  useEffect(()=>{if(input&&!reissue&&!input.selectionOnly&&withoutApproval&&!loading&&!error&&!uncertain&&!automaticAttempt.current){automaticAttempt.current=true;void send();}},[input,preview,loading,error,uncertain]);
- const errorText=changeApprovalError(error?.cause||error,t);
+ const srError=(error?.cause||error)?.message;
+ const srText=({ko:['이미 등록했거나 결재 중인 서류입니다. 기존 운송건을 확인하세요.','서류를 다시 분석하고 B/L 번호와 유형을 확인하세요.'],en:['Document already registered or pending approval. Check the existing shipment.','Analyze the documents again and check the B/L number and type.'],vi:['Chứng từ đã đăng ký hoặc đang chờ duyệt. Kiểm tra lô hàng hiện có.','Phân tích lại và kiểm tra số và loại B/L.']})[languageCode];
+ const errorText=input?.menu==='SHIPPING'&&srText&&srError?.startsWith('SR_DOCUMENT_')?srText[Number(srError!=='SR_DOCUMENT_DUPLICATE')]:changeApprovalError(error?.cause||error,t);
  const policyError=error?.phase==='preview'&&isDefinitiveRequestError(error?.cause)&&!errorText.includes(t.error);
  const loadError=['settings','preview'].includes(error?.phase)&&!policyError&&!(reissue&&error?.phase==='preview'&&isDefinitiveRequestError(error.cause));
  return <Dialog open={!!input&&(!!error||uncertain||!!preview&&(input.selectionOnly||reissue||!withoutApproval))} onClose={()=>{if(!busy&&!uncertain)finish(null);}} fullWidth maxWidth="lg"><ApprovalDialogTitle languageCode={languageCode} sourcePath={approvalSourcePath(input,{},activeOrgType)} onClose={()=>finish(null)} disabled={busy||uncertain} dirty={reason!==String(input?.reason||'')}>{t[input?.menu]} · {reissue?edit.save:input?.operation==='CREATE'?t.CREATE:input?.operation==='DELETE'?t.requestDelete:t.requestUpdate}</ApprovalDialogTitle><DialogContent><Stack spacing={1.25}>
