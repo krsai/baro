@@ -77,8 +77,14 @@ export async function readBillReviews(db:any,orgId:number,actorId:number,jobId:s
   const row=rows.find((item:any)=>item.billId===target.id);
   if(!row)return [];
   const {runNumber,...record}=row;
-  const result=row.result?.findings?{...row.result,findings:row.result.findings.filter((finding:any)=>
-   !['shipper','consignee','notify','origin','destination'].includes(finding.field)||!equivalentBillCheck(finding))}:row.result;
+  const result=row.result?.findings?{...row.result,findings:row.result.findings.filter((finding:any)=>{
+   // Keep saved choice indexes intact. Older rechecks omitted the first extraction's count.
+   if(!row.confirmedBy&&finding.source==='REREAD'&&finding.field==='unit'){
+    const fileUnit=row.snapshot.checks.find((c:any)=>c.source==='FILE'&&c.field==='unit');
+    return !equivalentBillCheck({...finding,actualQuantity:fileUnit?.expectedQuantity});
+   }
+   return !['shipper','consignee','notify','origin','destination'].includes(finding.field)||!equivalentBillCheck(finding);
+  })}:row.result;
   return [{...record,number:target.number,result,stale:basis(row)!==target.sourceHash}];
  });
  for(const row of reviews)if(!row.confirmedBy&&!row.stale&&row.result?.findings?.length){
@@ -185,7 +191,7 @@ export async function completeBillReview(db:any,id:string,input:any){
      const actual=String(reading[field]??'');
      if(!actual)continue;
      rereadCount++;
-     if(!equivalentBillCheck({field,expected,actual,source:'TRANSPORT'}))findings.push({field,expected,actual,source:'TRANSPORT',severity:'WARNING',
+     if(!equivalentBillCheck({field,expected,actual,source:'TRANSPORT',expectedQuantity:row.snapshot.fallback.quantity,actualQuantity:reading.quantity}))findings.push({field,expected,actual,source:'TRANSPORT',severity:'WARNING',
       messages:{ko:'파일 재판독값과 운송 정보가 다릅니다.',en:'The new reading differs from the shipment.',vi:'Dữ liệu đọc lại khác với lô hàng.'}});
     }
    }else{
@@ -195,7 +201,9 @@ export async function completeBillReview(db:any,id:string,input:any){
      const expected=after[field]||'',actual=before[field]||'';
      if(!expected&&!actual)continue;
      rereadCount++;
-     if(equivalentBillCheck({field:field.split('.').pop(),expected,actual}))continue;
+     const quantityKey=field.replace(/[^.]+$/,'quantity');
+     if(equivalentBillCheck({field:field.split('.').pop(),expected,actual,
+      expectedQuantity:after[quantityKey],actualQuantity:before[quantityKey]}))continue;
      findings.push({field,expected,actual,source:'REREAD',severity:'WARNING',messages:{
       ko:'다시 판독한 값과 최초 판독값이 다릅니다. 원본을 확인해 주세요.',
       en:'The new reading differs from the first reading. Check the original file.',

@@ -12,7 +12,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import OpenIcon from '@mui/icons-material/VisibilityOutlined';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
 import ShippingDocumentReview from './ShippingDocumentReview';
-import {shippingDocumentReviewText} from '../constants/shippingDocumentReview';
+import InformationButton from './InformationButton';
+import {shippingDocumentReviewText,reviewSourceHelp} from '../constants/shippingDocumentReview';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
@@ -106,7 +107,10 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
   <AppDialog data-result-dialog="document" open={Boolean(reviewAnchor)} fullWidth maxWidth="lg" onClose={()=>setReviewAnchor(null)}
     slotProps={{paper:{sx:{m:{xs:1,sm:3},width:'100%',maxHeight:'calc(100dvh - 48px)'}}}}>
    <DialogTitle sx={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
-    {reviewAnchor&&label(reviewAnchor.kind)} · {reviewText.request}
+    <Stack component="span" direction="row" alignItems="center" gap={1}>
+     <span>{reviewAnchor&&label(reviewAnchor.kind)} · {reviewText.request}</span>
+     <InformationButton content={reviewSourceHelp} languageCode={languageCode}/>
+    </Stack>
     <IconButton aria-label={t.close} onClick={()=>setReviewAnchor(null)}><CloseIcon/></IconButton>
    </DialogTitle>
    <DialogContent dividers sx={{p:{xs:1,sm:3}}}>

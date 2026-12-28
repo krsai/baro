@@ -5,16 +5,34 @@ import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
 import {diffChars} from 'diff';
 
-function comparisonCells(finding,t){
- const values=[String(finding.expected??''),String(finding.actual??'')];
+function reviewSources(row,finding,t){
+ const bill=['HOUSE','MASTER'].includes(row.kind)&&!row.snapshot?.targetType;
+ const target=row.snapshot?.fallback?t.newRead:bill?t.savedBill:row.snapshot?.targetType==='IMPORT'?t.firstRead:t.documentValue;
+ const useTarget=row.snapshot?.fallback?t.useNew:bill?t.useBill:row.snapshot?.targetType==='IMPORT'?t.useFirst:t.useActual;
+ switch(finding.source){
+  case 'REREAD':return [t.newRead,t.firstRead,t.useNew,t.useFirst];
+  case 'FILE':return [t.firstRead,target,t.useFirst,useTarget];
+  case 'RELATED':return [t.related,target,t.useRelated,useTarget];
+  case 'HOUSES':return [t.houses,target,null,useTarget];
+  case 'DOCUMENT':return [t.required,t.registered,null,useTarget];
+  default:return [t.transport,target,null,useTarget];
+ }
+}
+
+function reviewValue(field,value){
+ const text=String(value??'');
+ return /(^|\.)unit$/.test(field)?text.replace(/^(\s*(?:[\d.,]+\s*)?)(?:PLT|PALLETS?)\.?\s*$/i,'$1PLT'):text;
+}
+
+function comparisonCells(finding,sources,headers){
+ const values=[reviewValue(finding.field,finding.expected),reviewValue(finding.field,finding.actual)];
  const changes=diffChars(...values,{ignoreCase:true,maxEditLength:1500});
  return values.map((value,side)=>{
   const parts=changes?.filter(change=>side?!change.removed:!change.added);
   const chars=Array.from(value);
   let offset=0;
   return <TableCell key={side}>
-   <Typography variant="caption" display={{xs:'block',sm:'none'}}>{side?(finding.source==='REREAD'?t.firstRead:t.actual):t.reference}</Typography>
-   {side===1&&finding.source==='REREAD'&&<Typography variant="caption" color="text.secondary" display={{xs:'none',sm:'block'}}>{t.firstRead}</Typography>}
+   <Typography variant="caption" color="text.secondary" display={{xs:'block',sm:headers[side]===sources[side]?'none':'block'}}>{sources[side]}</Typography>
    {!value?'—':parts?.map((part,index)=>{
     const text=chars.slice(offset,offset+part.count).join('');
     offset+=part.count;
@@ -35,7 +53,8 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
  return <Stack spacing={.5} data-document-reviews>{bills.map(bill=>{
   const row=rows.find(item=>item.billId===bill.id),findings=row?.status==='READY'||row?.stale?row?.result?.findings||[]:[];
   const choices=findings.map((_,i)=>row.choices?.[i]||drafts[row.id]?.[i]||'keep');
-  const actualLabel=['HOUSE','MASTER'].includes(row?.kind)&&!row?.snapshot?.targetType?t.useBill:t.useActual;
+  const sources=findings.map(finding=>reviewSources(row,finding,t));
+  const headers=[t.reference,t.actual].map((fallback,i)=>sources.length&&sources.every(pair=>pair[i]===sources[0][i])?sources[0][i]:fallback);
   const changed=choices.some(side=>side!=='keep'),selected=new Map();
   const conflict=choices.some((side,i)=>{
    if(side==='keep')return false;
@@ -60,7 +79,7 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
      '& thead':{display:{xs:'none',sm:'table-header-group'}},
      '& tbody, & tr, & td, & th':{display:{xs:'block',sm:'revert'}}
     }}>
-     <TableHead><TableRow><TableCell>{t.field}</TableCell><TableCell>{t.reference}</TableCell><TableCell>{t.actual}</TableCell></TableRow></TableHead>
+     <TableHead><TableRow><TableCell>{t.field}</TableCell><TableCell>{headers[0]}</TableCell><TableCell>{headers[1]}</TableCell></TableRow></TableHead>
      <TableBody>{findings.map((finding,index)=><React.Fragment key={index}>
       <TableRow data-review-finding={finding.field}>
        <TableCell component="th" scope="row">
@@ -69,22 +88,22 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
          {finding.source==='REREAD'?t.reread:finding.source==='RELATED'?t.related:finding.source==='FILE'?t.file:finding.source==='DOCUMENT'?documentLabel:finding.source==='HOUSES'?t.houses:t.transport}
         </Typography>
        </TableCell>
-       {comparisonCells(finding,t)}
+       {comparisonCells(finding,sources[index],headers)}
       </TableRow>
       <TableRow><TableCell colSpan={3}>
        <Stack direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}} justifyContent="space-between">
         <Box>
          <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>
-         {finding.source!=='TRANSPORT'&&row.options?.[index]?.current&&<Typography variant="caption">{t.transport} · {row.options[index].current}</Typography>}
+         {finding.source!=='TRANSPORT'&&row.options?.[index]?.current&&<Typography variant="caption">{t.transport} · {reviewValue(finding.field,row.options[index].current)}</Typography>}
         </Box>
-        {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:choices[index]==='actual'?actualLabel:t.useReference}</Typography>
+        {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:sources[index][choices[index]==='actual'?3:2]}</Typography>
          :!row.stale&&(row.options?.[index]?.expected||row.options?.[index]?.actual?
           <ToggleButtonGroup data-focus-next="group" size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
             aria-label={t[finding.field]||finding.field} onChange={(_,side)=>choose(index,side)}
-            sx={{flexShrink:0,'& button':{px:1.5,textTransform:'none'},'& button.Mui-selected':{color:'primary.contrastText',bgcolor:'primary.main','&:hover':{bgcolor:'primary.dark'}}}}>
+            sx={{maxWidth:'100%','& button':{px:1.5,textTransform:'none'},'& button.Mui-selected':{color:'primary.contrastText',bgcolor:'primary.main','&:hover':{bgcolor:'primary.dark'}}}}>
            <ToggleButton value="keep">{t.keep}</ToggleButton>
-           {row.options[index].expected&&<ToggleButton value="expected">{t.useReference}</ToggleButton>}
-           {row.options[index].actual&&<ToggleButton value="actual">{finding.source==='REREAD'?t.firstRead:actualLabel}</ToggleButton>}
+           {row.options[index].expected&&<ToggleButton value="expected">{sources[index][2]}</ToggleButton>}
+           {row.options[index].actual&&<ToggleButton value="actual">{sources[index][3]}</ToggleButton>}
           </ToggleButtonGroup>:<Typography variant="caption" color="text.secondary">{t.noChoice}</Typography>)}
        </Stack>
       </TableCell></TableRow>

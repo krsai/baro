@@ -44,12 +44,13 @@ test('automatic document review without BL, linked comparisons and retry-safe fu
    const result={findings:[]};
    if(task.billId===doc.id){
     assert.equal(task.file.base64,file.base64);assert.equal(task.file.documentKind,'PACKING_LIST');
-    result.readback={document:{...document,lines:[{...document.lines[0],quantity:'39'}]}};
+    result.readback={document:{...document,lines:[{...document.lines[0],quantity:'39',unit:'39 PALLET'}]}};
    }
    await completeBillReview(db,task.id.slice(7),{leaseToken:task.leaseToken,result});
   }
   const ready=(await readBillReviews(db,org,actor,job.id)).rows;
   assert.ok(ready.every(row=>row.status==='READY'));
+  assert.ok(!ready.find(r=>r.billId===doc.id).result.findings.some(c=>c.source==='REREAD'&&c.field==='1.unit'));
   assert.ok(ready.find(r=>r.billId===doc.id).result.findings.some(c=>c.source==='REREAD'&&c.expected==='39'&&c.actual==='38'));
   const next=await requestBillReviews(db,org,actor,job.id,randomUUID());
   assert.ok(next.rows.every(row=>row.status==='PENDING'&&!ready.some(old=>old.id===row.id)));

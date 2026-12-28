@@ -13,10 +13,28 @@ Object.assign(shippingDocumentReviewText.ko,{confirmed:'이상 없음',confirm:'
 Object.assign(shippingDocumentReviewText.en,{confirmed:'Reviewed · No issues',confirm:'Mark this BL as reviewed with no issues',confirmFailed:'Could not confirm. Check the latest review.'});
 Object.assign(shippingDocumentReviewText.vi,{confirmed:'Đã kiểm tra · Không có vấn đề',confirm:'Xác nhận BL này không có vấn đề',confirmFailed:'Không thể xác nhận. Vui lòng kiểm tra kết quả mới nhất.'});
 
-Object.assign(shippingDocumentReviewText.ko,{fullReview:'저장된 운송 정보와 전체 서류를 다시 검토합니다.',actual:'검토 대상 값',confirm:'검토 완료 · 이상 없음',reread:'파일 재판독',firstRead:'최초 판독값',related:'연계 서류',bill:'BL 번호',marks:'화인'});
-Object.assign(shippingDocumentReviewText.en,{fullReview:'Recheck the saved shipment and all documents.',actual:'Value under review',confirm:'Reviewed · No issues',reread:'New file reading',firstRead:'First reading',related:'Related document',bill:'BL number',marks:'Marks'});
+Object.assign(shippingDocumentReviewText.ko,{fullReview:'저장된 운송 정보와 전체 서류를 다시 검토합니다.',actual:'검토 대상 값',confirm:'검토 완료 · 이상 없음',reread:'파일 재판독',firstRead:'처음 읽은 값',related:'연계 서류',bill:'BL 번호',marks:'화인'});
+Object.assign(shippingDocumentReviewText.en,{fullReview:'Recheck the saved shipment and all documents.',actual:'Value under review',confirm:'Reviewed · No issues',reread:'New file reading',firstRead:'First file reading',related:'Related document',bill:'BL number',marks:'Marks'});
 Object.assign(shippingDocumentReviewText.vi,{fullReview:'Kiểm tra lại lô hàng đã lưu và tất cả chứng từ.',actual:'Giá trị cần kiểm tra',confirm:'Đã kiểm tra · Không có vấn đề',reread:'Đọc lại tệp',firstRead:'Giá trị đọc lần đầu',related:'Chứng từ liên quan',bill:'Số BL',marks:'Ký mã hiệu'});
 
-Object.assign(shippingDocumentReviewText.ko,{keep:'운송 유지',useReference:'비교 기준값 적용',useBill:'BL 값 적용',useActual:'대상 값 적용',noChoice:'자동 적용 불가 · 운송 유지',confirm:'검토 결과 저장',confirmed:'검토 완료',apply:'운송 상세에 적용',hintApply:'선택한 값만 운송 상세에 반영합니다. BL과 서류 원본은 유지됩니다.',dirtyWork:'입력 중인 운송 상세를 먼저 저장해 주세요.',conflictChoice:'같은 항목에 서로 다른 값을 적용할 수 없습니다.'});
-Object.assign(shippingDocumentReviewText.en,{keep:'Keep shipment',useReference:'Use reference',useBill:'Use BL value',useActual:'Use reviewed value',noChoice:'Manual check · Keep shipment',confirm:'Save review',confirmed:'Review complete',apply:'Apply to shipment',hintApply:'Only selected fields in shipment details change. BLs and original files stay unchanged.',dirtyWork:'Save your shipment edits first.',conflictChoice:'Choose only one value for each field.'});
-Object.assign(shippingDocumentReviewText.vi,{keep:'Giữ vận chuyển',useReference:'Dùng giá trị tham chiếu',useBill:'Dùng giá trị BL',useActual:'Dùng giá trị kiểm tra',noChoice:'Kiểm tra thủ công · Giữ nguyên',confirm:'Lưu kết quả',confirmed:'Đã kiểm tra',apply:'Áp dụng cho lô hàng',hintApply:'Chỉ cập nhật các mục đã chọn của lô hàng. BL và chứng từ gốc được giữ nguyên.',dirtyWork:'Hãy lưu các thay đổi của lô hàng trước.',conflictChoice:'Chỉ chọn một giá trị cho mỗi mục.'});
+Object.assign(shippingDocumentReviewText.ko,{keep:'저장된 운송값 유지',newRead:'다시 읽은 값',savedBill:'저장된 BL 값',documentValue:'서류에 기록된 값',useNew:'다시 읽은 값 적용',useFirst:'처음 읽은 값 적용',useRelated:'연계 서류 값 적용',required:'필요한 서류',registered:'등록된 서류',useBill:'BL 값 적용',useActual:'서류 값 적용',noChoice:'자동 적용 불가 · 운송 유지',confirm:'검토 결과 저장',confirmed:'검토 완료',apply:'운송 상세에 적용',hintApply:'선택한 값만 운송 상세에 반영합니다. BL과 서류 원본은 유지됩니다.',dirtyWork:'입력 중인 운송 상세를 먼저 저장해 주세요.',conflictChoice:'같은 항목에 서로 다른 값을 적용할 수 없습니다.'});
+Object.assign(shippingDocumentReviewText.en,{keep:'Keep shipment value',newRead:'New file reading',savedBill:'Saved BL value',documentValue:'Document value',useNew:'Use new reading',useFirst:'Use first reading',useRelated:'Use related document',required:'Required document',registered:'Registered document',useBill:'Use BL value',useActual:'Use document value',noChoice:'Manual check · Keep shipment',confirm:'Save review',confirmed:'Review complete',apply:'Apply to shipment',hintApply:'Only selected fields in shipment details change. BLs and original files stay unchanged.',dirtyWork:'Save your shipment edits first.',conflictChoice:'Choose only one value for each field.'});
+Object.assign(shippingDocumentReviewText.vi,{keep:'Giữ giá trị lô hàng',newRead:'Giá trị đọc lại',savedBill:'Giá trị BL đã lưu',documentValue:'Giá trị trên chứng từ',useNew:'Dùng lần đọc lại',useFirst:'Dùng lần đọc đầu',useRelated:'Dùng chứng từ liên quan',required:'Chứng từ cần có',registered:'Chứng từ đã đăng ký',useBill:'Dùng giá trị BL',useActual:'Dùng giá trị chứng từ',noChoice:'Kiểm tra thủ công · Giữ nguyên',confirm:'Lưu kết quả',confirmed:'Đã kiểm tra',apply:'Áp dụng cho lô hàng',hintApply:'Chỉ cập nhật các mục đã chọn của lô hàng. BL và chứng từ gốc được giữ nguyên.',dirtyWork:'Hãy lưu các thay đổi của lô hàng trước.',conflictChoice:'Chỉ chọn một giá trị cho mỗi mục.'});
+
+export const reviewSourceHelp={
+ ko:{title:'두 값은 어디에서 왔나요?',paragraphs:[
+  '파일 재판독 행에서는 AI가 같은 파일을 두 번 읽은 결과를 비교합니다. 왼쪽은 이번 검토에서 다시 읽은 값이고, 오른쪽은 파일을 처음 읽었을 때 저장한 값(최초 판독값)입니다.',
+  '왼쪽의 비교 기준값은 행에 따라 운송 상세, 연계 서류, 등록된 HBL 합계 또는 파일에서 가져옵니다. 오른쪽의 검토 대상값은 해당 BL이나 서류에 기록된 값입니다. 파일 재판독 행에서는 처음 읽은 값이 검토 대상입니다.',
+  '색은 두 값이 다른 부분을 표시합니다. 어느 쪽이 맞는지 원본 파일에서 확인해 주세요. 저장된 운송값을 유지하면 해당 항목은 바뀌지 않습니다. 다른 값을 적용해도 운송 상세만 바뀌고 BL과 파일 원본은 그대로입니다. 현재 값과 같거나 적용할 수 없는 선택지는 숨깁니다.'
+ ]},
+ en:{title:'Where do these values come from?',paragraphs:[
+  'For a file recheck, AI reads the same file again. The left side shows the new reading. The right side shows the first reading saved for that file.',
+  'The reference on the left comes from shipment details, a related document, HBL totals or a file. The value under review on the right comes from the BL or document, or from the first reading for a recheck.',
+  'Highlights show differences. Check the original file before choosing. Keep leaves the field unchanged. Applying a value updates shipment details only. Matching or unavailable options are hidden. The BL and original file stay unchanged.'
+ ]},
+ vi:{title:'Các giá trị này lấy từ đâu?',paragraphs:[
+  'Khi kiểm tra lại, AI đọc lại cùng một tệp. Bên trái là kết quả đọc lại lần này. Bên phải là kết quả đã lưu khi đọc tệp lần đầu.',
+  'Giá trị tham chiếu bên trái lấy từ lô hàng, chứng từ liên quan, tổng HBL hoặc tệp. Giá trị cần kiểm tra bên phải lấy từ BL, chứng từ hoặc lần đọc đầu khi đọc lại tệp.',
+  'Màu đánh dấu phần khác nhau. Hãy xem tệp gốc trước khi chọn. Giữ nguyên sẽ không đổi mục đó. Áp dụng chỉ cập nhật chi tiết lô hàng. Các lựa chọn trùng giá trị hiện tại hoặc không thể áp dụng sẽ bị ẩn. BL và tệp gốc được giữ nguyên.'
+ ]}
+};

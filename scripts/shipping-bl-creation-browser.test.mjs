@@ -45,7 +45,7 @@ try{
   const analyses=[],importWrites=[],importRetries=[],reviews=[],reviewWrites=[],removalWrites=[],relationWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,country:exportHouse?'VN':'KR',name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');const decision=req.postDataJSON();assert.deepEqual(decision.choices,['actual']);assert.equal(decision.version,job.version);Object.assign(reviews[0],{choices:decision.choices,confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
+   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,country:exportHouse?'VN':'KR',name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');const decision=req.postDataJSON();assert.deepEqual(decision.choices,reviewOnly?['keep','actual']:['actual']);assert.equal(decision.version,job.version);Object.assign(reviews[0],{choices:decision.choices,confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&key.endsWith('/retry')&&req.method()==='POST'){const id=key.split('/').at(-2);importRetries.push(id);analyses.find(row=>row.id===id).status='PENDING';json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='DELETE'){removalWrites.push({key,body:req.postDataJSON()});if(removalWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const id=key.split('/').at(-1),index=analyses.findIndex(row=>row.id===id);if(index>=0)analyses.splice(index,1);job.removedImportIds=[...(job.removedImportIds||[]),id];json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='GET'){const row=analyses.find(row=>row.id===key.split('/').at(-1));json={base64:row.base64,mime:row.mime};}
@@ -65,7 +65,7 @@ try{
    else if(key==='job1/charges')json={rows:charges,currencies:[{code:'USD'}],parties:[customer]};else json=[];return route.fulfill({headers,json});});
   if(reviewOnly){
    job.documents=[{id:'doc-1',kind:'PACKING_LIST',number:'Packing.pdf',sourceMode:'FILE'}];
-   reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'}]}});
+   reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',jobVersion:job.version,options:[{},{expected:'A',actual:'B'}],result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'},{field:'marks',source:'REREAD',expected:'A',actual:'B'}]}});
   }
   const sourceBefore=structuredClone(job.data);
   if(!process.argv.includes('--links-only')){
@@ -83,6 +83,17 @@ try{
    await row.getByRole('button',{name:new RegExp(text.issues)}).click();
    const modal=page.locator('[data-bill-review="doc-1"]');
    await modal.getByText('CI-123').waitFor();await modal.getByText(text.noChoice,{exact:true}).waitFor();assert.ok((await modal.innerText()).includes('Packing.pdf'));
+   await page.locator('[data-result-dialog="document"] [data-information-button]').click();
+   await page.locator('[data-information-dialog]').waitFor();
+   await page.keyboard.press('Escape');
+   await page.locator('[data-information-dialog]').waitFor({state:'hidden'});
+   const reread=modal.locator('[data-review-finding="marks"]');
+   await reread.getByText(text.newRead,{exact:true}).waitFor();
+   await reread.getByText(text.firstRead,{exact:true}).waitFor();
+   await modal.getByRole('button',{name:text.useFirst,exact:true}).click();
+   await modal.getByRole('button',{name:text.apply,exact:true}).click();
+   await modal.getByText(/Test Reviewer/).waitFor();
+   await modal.getByText(text.useFirst,{exact:true}).waitFor();
    await page.keyboard.press('Escape');
    const checklist=page.locator('[data-shipping-document-checklist]');
    const full=page.getByRole('button',{name:text.request,exact:true});
