@@ -1,5 +1,5 @@
 import {departureFields} from './scheduledDeparture';
-import {personalProfileEmployee} from './personalProfile';
+import {personalProfileEmployee,profileResponse,savePersonalProfile} from './personalProfile';
 import {loadEmployeeGrades,deleteUnusedEmployeeGrade} from './employeeGrades';
 import {assertCompanyLeaveBalances} from './employeeLeave';
 import { normalizeLocalizedName } from '../utils/localizedName';
@@ -314,18 +314,7 @@ export const createEmployeeRouter = ({
 
     const employee = await personalProfileEmployee(prisma,await getRequestAccessContext(req));
 
-    if (!employee) {
-      return res.status(404).json({ ok: false, error: "employee record not found" });
-    }
-
-    return res.json({
-      email: employee.email,
-      name: employee.name ?? null,
-      phone: (employee as any)?.phone ?? null,
-      bankName: employee.bankName ?? null,
-      bankAccountNumber: employee.bankAccountNumber ?? null,
-      employeeId: employee.id ?? null,
-    });
+    return res.json(profileResponse(employee));
   });
 
   employeeRouter.patch("/employees/me", async (req, res) => {
@@ -336,31 +325,7 @@ export const createEmployeeRouter = ({
 
     const employee = await personalProfileEmployee(prisma,await getRequestAccessContext(req));
 
-    if (!employee) {
-      return res.status(404).json({ ok: false, error: "employee record not found" });
-    }
-
-    const { name, phone, bankName, bankAccountNumber } = req.body ?? {};
-    const trim = (value: any) => (typeof value === "string" ? value.trim() || null : null);
-
-    const updated = await (prisma.employee as any).update({
-      where: { id: employee.id },
-      data: {
-        ...(name !== undefined ? { name: trim(name) } : {}),
-        ...(phone !== undefined ? { phone: trim(phone) } : {}),
-        ...(bankName !== undefined ? { bankName: trim(bankName) } : {}),
-        ...(bankAccountNumber !== undefined ? { bankAccountNumber: trim(bankAccountNumber) } : {}),
-      },
-    });
-
-    return res.json({
-      email: employee.email,
-      name: updated.name ?? null,
-      phone: updated.phone ?? null,
-      bankName: updated.bankName ?? null,
-      bankAccountNumber: updated.bankAccountNumber ?? null,
-      employeeId: updated.id,
-    });
+    return res.json(await savePersonalProfile(prisma,employee,req.body));
   });
 
   employeeRouter.get("/employees", async (req, res) => {

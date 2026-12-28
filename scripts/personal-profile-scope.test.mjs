@@ -39,3 +39,33 @@ test('fixed personal settings keep company, role and feedback checks separate',a
   await assert.rejects(personalProfileEmployee(db,context),/MENU_ACCESS_DENIED/);
  }
 });
+
+test('profile saves require a complete read, matching account confirmation and an unchanged employee',async()=>{
+ const {profileResponse,savePersonalProfile}=require('../backend/dist/employees/personalProfile');
+ const {changeApprovalFixture,seedChangeApproval}=await import('./helpers/change-approval-fixture.mjs');
+ const fixture=await changeApprovalFixture({registration:true});
+ try{
+  const {db}=fixture;
+  const {people,company}=await seedChangeApproval(db);
+  const read=()=>db.employee.findUniqueOrThrow({where:{id:people.admin.id}});
+  const initial=await read();
+  assert.equal(initial.orgId,company.id);
+  const {revision}=profileResponse(initial);
+  const save=body=>savePersonalProfile(db,initial,body);
+  await assert.rejects(save({phone:''}),/PROFILE_CHANGED/);
+  await assert.rejects(save({revision,bankAccountNumber:'0123'}),/ACCOUNT_CONFIRMATION_REQUIRED/);
+  await assert.rejects(save({revision,bankAccountNumber:'0123',accountConfirmation:'123'}),/ACCOUNT_CONFIRMATION_REQUIRED/);
+  const saved=await save({revision,bankAccountNumber:'0123',accountConfirmation:'0123',orgRole:'WORKER'});
+  assert.equal(saved.bankAccountNumber,'0123');
+  assert.notEqual(saved.revision,revision);
+  const current=await read();
+  assert.equal(current.orgRole,initial.orgRole);
+  assert.equal(current.phone,initial.phone);
+  await assert.rejects(savePersonalProfile(db,current,{revision,name:'Stale'}),/PROFILE_CHANGED/);
+  await assert.rejects(save({revision,name:'Racing write'}),/PROFILE_CHANGED/);
+  assert.equal((await read()).name,initial.name);
+  const removal={revision:saved.revision,bankAccountNumber:''};
+  await assert.rejects(savePersonalProfile(db,current,removal),/ACCOUNT_CONFIRMATION_REQUIRED/);
+  assert.equal((await savePersonalProfile(db,current,{...removal,confirmRemoval:true})).bankAccountNumber,null);
+ }finally{await fixture.close();}
+});
