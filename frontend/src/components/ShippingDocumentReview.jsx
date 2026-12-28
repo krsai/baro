@@ -45,20 +45,20 @@ function codeParts(values,side){
 }
 
 function valueStyle(current,selected){
- return {'&&':{bgcolor:selected?(current?'#dcf7ef':'#e3efff'):current?'#f1fbf8':'background.paper'}};
+ return {'&&&':{position:'relative',pr:selected?4:1.5,bgcolor:selected?(current?'#dcf7ef':'#e3efff'):current?'#f1fbf8':'background.paper'}};
 }
 
 function SelectionCheck({label,current=false}){
- return <Box component="span" role="img" aria-label={label} sx={{float:'left',mr:1,color:current?'#08775e':'#165fc8',fontWeight:800}}>✓</Box>;
+ return <Box component="span" role="img" aria-label={label} sx={{position:'absolute',right:12,top:10,color:current?'#08775e':'#165fc8',fontWeight:800}}>✓</Box>;
 }
 
-function comparisonCells(finding,sources,headers,choice,t,canChoose){
+function comparisonCells(finding,sources,headers,choice,t,currentSide,saved){
  const values=displaySides(finding).map(side=>reviewValue(finding.field,finding[side]));
  const positional=values.every(text=>/^[A-Za-z0-9./_-]+$/.test(text))&&
   (values.every(text=>/\d/.test(text))||/^(voyage|number|bill|container|seal)$/.test(finding.field));
  const changes=positional?null:diffChars(...values,{ignoreCase:true,maxEditLength:1500});
  return values.map((value,side)=>{
-  const current=canChoose&&side===0&&sources[0]===t.transport;
+  const current=side===currentSide;
   const selected=choice===displaySides(finding)[side]||(current&&choice==='keep');
   const parts=positional?codeParts(values,side):changes?.filter(change=>side?!change.removed:!change.added);
   const chars=Array.from(value);
@@ -74,6 +74,9 @@ function comparisonCells(finding,sources,headers,choice,t,canChoose){
      textDecoration:'underline',textUnderlineOffset:'2px',whiteSpace:'pre-wrap'
     }}>{text}</Box>:text;
    })??<mark>{value}</mark>}
+   {current&&saved!==undefined&&<Box sx={{mt:.5,color:'#08775e'}}>
+    <Typography variant="caption">{t.transport} · {saved}</Typography>
+   </Box>}
    {!side&&finding.documents?.length>0&&<Typography variant="caption" display="block" color="text.secondary">{finding.documents.join(', ')}</Typography>}
   </TableCell>;
  });
@@ -91,6 +94,7 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
   const choices=findings.map((_,i)=>row.choices?.[i]||drafts[row.id]?.[i]||'keep');
   const sources=findings.map(finding=>reviewSources(row,finding,t));
   const headers=[t.reference,t.actual].map((fallback,i)=>sources.length&&sources.every(pair=>pair[i]===sources[0][i])?sources[0][i]:fallback);
+  const separateCurrent=findings.some((_,i)=>row.options?.[i]?.expected&&row.options[i].actual);
   const changed=choices.some(side=>side!=='keep'),selected=new Map();
   const conflict=choices.some((side,i)=>{
    if(side==='keep')return false;
@@ -130,25 +134,31 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
      '& thead':{display:{xs:'none',sm:'table-header-group'}},
      '& tbody, & tr, & td, & th':{display:{xs:'block',sm:'revert'}}
     }}>
-     <TableHead><TableRow><TableCell>{t.field}</TableCell><TableCell>{headers[0]}</TableCell><TableCell>{headers[1]}</TableCell></TableRow></TableHead>
+     <TableHead><TableRow><TableCell>{t.field}</TableCell>{separateCurrent&&<TableCell>{t.transport}</TableCell>}<TableCell>{headers[0]}</TableCell><TableCell>{headers[1]}</TableCell></TableRow></TableHead>
      <TableBody>{findings.map((finding,index)=>{
       const option=row.options?.[index];
       const canChoose=Boolean(option?.expected||option?.actual);
-      const showCurrent=canChoose&&sources[index][0]!==t.transport;
-      const keep=showCurrent&&choices[index]==='keep';
+      const transport=sources[index][0]===t.transport;
+      const saved=reviewValue(finding.field,option?.current)||'—';
+      const keep=canChoose&&choices[index]==='keep';
+      // With two choices the read-only comparison cell also shows the saved value.
+      const currentSide=!canChoose?-1:transport?0:separateCurrent?-1:displaySides(finding).findIndex(side=>!option[side]);
       return <React.Fragment key={index}>
       <TableRow data-review-finding={finding.field}>
-       <TableCell component="th" scope="row" data-selected={keep||undefined} sx={valueStyle(showCurrent,keep)}>
+       <TableCell component="th" scope="row">
         {t[finding.field]||finding.field}
-        {showCurrent?<Box sx={{mt:.5,fontWeight:400}}>
-         {keep&&<SelectionCheck label={t.selected} current/>}
-         <Typography component="span" variant="caption" color="#08775e">{t.transport} · </Typography>
-         {reviewValue(finding.field,option.current)||'—'}
-        </Box>:finding.source==='DOCUMENT'&&<Typography variant="caption" display="block" color="text.secondary">{documentLabel}</Typography>}
+        {finding.source==='DOCUMENT'&&<Typography variant="caption" display="block" color="text.secondary">{documentLabel}</Typography>}
        </TableCell>
-       {comparisonCells(finding,sources[index],headers,choices[index],t,canChoose)}
+       {separateCurrent&&<TableCell data-selected={keep&&!transport||undefined} sx={valueStyle(canChoose&&!transport,keep&&!transport)}>
+        {canChoose&&!transport&&<>
+         {keep&&<SelectionCheck label={t.selected} current/>}
+         <Typography variant="caption" display={{xs:'block',sm:'none'}}>{t.transport}</Typography>
+         {saved}
+        </>}
+       </TableCell>}
+       {comparisonCells(finding,sources[index],headers,choices[index],t,currentSide,transport?undefined:saved)}
       </TableRow>
-      <TableRow><TableCell colSpan={3}>
+      <TableRow><TableCell colSpan={separateCurrent?4:3}>
        <Stack direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}} justifyContent="space-between">
         <Box>
          <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>

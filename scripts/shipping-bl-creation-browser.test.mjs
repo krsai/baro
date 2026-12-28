@@ -13,6 +13,11 @@ const reviewOnly=process.argv.includes('--review-only');
 const exportHouse=process.argv.includes('--export-house-only');
 const html='frontend/shipping-bl-creation-test.html',port=43568;
 async function dragFiles(page,files){return page.evaluateHandle(files=>{const transfer=new DataTransfer();for(const file of files)transfer.items.add(new File([file.size?new Uint8Array(file.size):file.text||'BL FILE'],file.name,{type:file.type||'text/plain'}));return transfer;},files);}
+async function checkRightEdge(row){
+ const gap=await row.locator('td[data-selected] [role=img]').evaluate(icon=>
+  icon.closest('td').getBoundingClientRect().right-icon.getBoundingClientRect().right);
+ assert.ok(gap>=8&&gap<=16,'Check must stay at the right edge of the selected value cell');
+}
 async function dropFiles(zone,transfer){assert.equal(await zone.evaluate((node,transfer)=>{const event=new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true});node.dispatchEvent(event);return event.defaultPrevented;},transfer),true);}
 assert.ok(!existsSync(html));
 writeFileSync(html,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
@@ -162,8 +167,18 @@ try{
    if(process.argv.includes('--code-diff')){
     const voyage=modal.locator('[data-review-finding="voyage"]');
     assert.deepEqual(await voyage.locator('mark').allTextContents(),['WBKO2611054','2618S']);
-    await modal.getByText(/2617S/).waitFor();
-    assert.equal(await voyage.locator('th[data-selected] [role=img]').count(),1);
+    await voyage.locator('td').first().getByText(/2617S/).waitFor();
+    assert.equal(await voyage.locator('th').innerText(),text.voyage);
+    await checkRightEdge(voyage);
+    const cell=voyage.locator('td').first();
+    assert.ok(await cell.evaluate(el=>{
+     const mark=el.querySelector('mark'),original=mark.textContent;
+     mark.textContent=original.repeat(12);
+     const fits=mark.getBoundingClientRect().right<=el.querySelector('[role=img]').getBoundingClientRect().left;
+     mark.textContent=original;
+     return fits;
+    }),'Long values must wrap before the check');
+    assert.equal(await voyage.locator('td').first().locator('[role=img]').count(),1);
     assert.equal(await modal.getByText(text.reread,{exact:false}).count(),0);
     await modal.getByRole('button',{name:text.useNew,exact:true}).click();
     assert.equal(await voyage.locator('td').nth(1).getAttribute('data-selected'),'true');
@@ -171,20 +186,23 @@ try{
    }
    const reread=modal.locator('[data-review-finding="marks"]');
    const selectedColor=()=>reread.locator('[data-selected]').evaluate(el=>getComputedStyle(el).backgroundColor);
+   await checkRightEdge(reread);
    assert.equal(await selectedColor(),'rgb(220, 247, 239)');
-   assert.deepEqual(await reread.locator('td').allTextContents(),[text.firstRead+'2615',text.newRead+'2635']);
+   assert.deepEqual(await reread.locator('td').allTextContents().then(values=>values.slice(1)),[text.firstRead+'2615',text.newRead+'2635']);
    assert.deepEqual(await reread.locator('mark').allTextContents(),['1','3']);
    await modal.getByRole('button',{name:text.useNew,exact:true}).click();
-   assert.equal(await reread.locator('td').nth(1).getAttribute('data-selected'),'true');
+   assert.equal(await reread.locator('td').last().getAttribute('data-selected'),'true');
    assert.equal(await reread.locator('[data-selected] [role=img]').count(),1);
    assert.equal(await reread.locator('th[data-selected]').count(),0);
+   await checkRightEdge(reread);
    assert.equal(await selectedColor(),'rgb(227, 239, 255)');
-   assert.equal(await reread.locator('th').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 251, 248)');
+   assert.equal(await reread.locator('td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 251, 248)');
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
    await modal.getByRole('button',{name:text.useFirst,exact:true}).click();
-   assert.equal(await reread.locator('td').first().getAttribute('data-selected'),'true');
+   assert.equal(await reread.locator('td').nth(1).getAttribute('data-selected'),'true');
    assert.equal(await reread.locator('[data-selected]').count(),1);
+   await checkRightEdge(reread);
    await modal.getByRole('button',{name:text.viewOriginal}).click();
    await page.locator('iframe[src^="blob:"]').waitFor();
    await page.keyboard.press('Escape');
