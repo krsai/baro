@@ -12,7 +12,7 @@ import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 const html='frontend/shipping-work-layout-test.html',port=43563;
 assert.ok(!existsSync(html));
 writeFileSync(html,`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
-import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/pages/App/FreightJobs';import'/src/styles/form.css';
+import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/pages/App/FreightJobs';import'/src/styles/base.css';import'/src/styles/form.css';
 const theme=new URLSearchParams(location.search).get('theme');createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['${(process.argv.includes('--shared-sr-only')||process.argv.includes('--incoterms-only'))?'/shipping':'/shipping/job1'}']},React.createElement(ThemeProvider,{theme:appThemes[theme]},React.createElement(CssBaseline),React.createElement(Routes,null,React.createElement(Route,{path:'/shipping/:jobId?',element:React.createElement(Page)})))));
 </script></html>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
@@ -160,6 +160,14 @@ try{
   }
 
   if(process.argv.includes('--route-stops-only')){
+   if(width===1440&&lang==='ko'){
+    const number=page.locator('span').getByText(job.number,{exact:true}).first();
+    await number.waitFor({timeout:5000});
+    const box=await number.boundingBox(), y=box.y+box.height/2;
+    await page.mouse.move(box.x+1,y);await page.mouse.down();
+    await page.mouse.move(box.x+box.width-1,y,{steps:12});await page.mouse.up();
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),job.number);
+   }
    const scope=form.getByTestId('freight-route-scope');await scope.waitFor();
    assert.equal(await form.locator('[data-stage-partner=pickup] input').inputValue(),'');
    assert.equal(await form.locator('[data-stage-partner=mainCarriage] input').inputValue(),'');
