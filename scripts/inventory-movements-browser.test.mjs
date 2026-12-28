@@ -47,10 +47,25 @@ try{
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto('http://127.0.0.1:'+port+'/inventory-movement-acceptance.html',{timeout:60000});
   await page.getByRole('heading',{name:a.register,exact:true}).waitFor().catch(async error=>{console.error('DIAGNOSTIC',JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,2400)}));throw error;});
   const header=page.getByTestId('document-entry-header'),lines=page.getByTestId('inventory-entry-lines');
-  assert.equal(await header.getByRole('textbox',{name:e.user,exact:true}).count(),0);
-  assert.equal(await header.getByRole('combobox').count(),0,'header contains date and approval summary only');
-  assert.deepEqual(await lines.locator('thead th').allTextContents(),[e.user,e.direction,e.material,({ko:'수량',en:'Quantity',vi:'Số lượng'})[lang],t.unit]);
-  const user=lines.getByRole('textbox',{name:e.user,exact:true});await user.fill('E004');await user.press('Enter');assert.match(await user.inputValue().catch(async error=>{console.error(JSON.stringify({lang,width,mode,errors,writes,body:await page.locator('body').innerText()}));throw error;}),/Warehouse user/);
+  const initialEvidence=header.locator('[data-evidence-input-action]');
+  assert.ok(await initialEvidence.isVisible()&&await initialEvidence.isEnabled());
+  if(mode==='other'){
+   await initialEvidence.click();
+   await page.getByText(e.hint,{exact:true}).waitFor();
+   await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  }
+  assert.ok(await lines.evaluate(container=>{
+   const table=container.querySelector('table'),cell=table.querySelector('tbody td:nth-last-child(2)');
+   const field=cell.querySelector('.MuiFormControl-root');
+   return table.offsetWidth>=container.clientWidth-1&&field.offsetWidth>=cell.offsetWidth-20;
+  }),'the initial table and unit control fill their available width');
+  assert.equal(await lines.getByRole('textbox',{name:e.user,exact:true}).count(),0);
+  assert.deepEqual((await lines.locator('thead th').allTextContents()).slice(0,3),['#',e.direction,e.material]);
+  await lines.getByRole('button',{name:e.addRow}).click();
+  assert.equal(await lines.locator('tbody tr').count(),2);
+  await lines.getByRole('button',{name:e.removeRow}).last().click();
+  assert.equal(await lines.locator('tbody tr').count(),1);
+  const user=header.getByRole('textbox',{name:e.user,exact:true});await user.fill('E004');await user.press('Enter');assert.match(await user.inputValue().catch(async error=>{console.error(JSON.stringify({lang,width,mode,errors,writes,body:await page.locator('body').innerText()}));throw error;}),/Warehouse user/);
   if(mode==='issue'){await lines.getByRole('combobox',{name:e.direction,exact:true}).click();await page.getByRole('option').nth(1).click();}
   const material=lines.getByRole('textbox',{name:e.material,exact:true});await material.fill('CTN');await material.press('Enter');
   const chooser=page.getByRole('dialog');await chooser.waitFor();
@@ -73,6 +88,7 @@ try{
   const evidence=header.locator('[data-evidence-input-action]');
   const count=mode!=='self'||lang==='vi'?0:lang==='ko'?2:1;
   if(mode==='self'){
+   assert.ok(await evidence.isEnabled());
    await evidence.click();
    const dialog=page.getByRole('dialog');
    await dialog.getByRole('checkbox',{name:/EXP-1/}).check();
@@ -85,15 +101,33 @@ try{
     await dialog.waitFor({state:'hidden'});
    }
    if(count===2)assert.match(await evidence.innerText(),/EXP-1.*\+1/);
-  }else assert.equal(await evidence.count(),0);
-  await lines.locator('tbody td').nth(mode==='other'?4:3).getByRole('textbox').fill('1250');await page.getByRole('textbox',{name:new RegExp(e.remark,'i')}).fill('Remark test');
-  if(width===1440){const boxes=await lines.locator('tbody td').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));assert.ok(Math.max(...boxes)-Math.min(...boxes)<1);}
+  }else assert.equal(await evidence.count(),1);
+  await lines.locator('tbody td').nth(mode==='other'?5:4).getByRole('textbox').fill('1250');await page.getByRole('textbox',{name:new RegExp(e.remark,'i')}).fill('Remark test');
+  const multi=mode==='self'&&lang==='ko';
+  if(multi){
+   await page.getByRole('button',{name:e.addRow,exact:true}).last().click();
+   const second=lines.locator('tbody tr').nth(1);
+   const next=second.getByRole('textbox',{name:e.material,exact:true});
+   await next.fill('CTN');await next.press('Enter');await chooser.waitFor();
+   const other=chooser.getByRole('row').filter({has:page.getByRole('cell',{name:'THE SAN',exact:true})});
+   await other.click();await other.getByRole('button',{name:materialItemText[lang].select,exact:true}).click();
+   await chooser.waitFor({state:'hidden'});
+   await second.locator('td').nth(4).getByRole('textbox').fill('12');
+   assert.equal(await header.getByRole('textbox',{name:e.user,exact:true}).count(),1);
+  }
+  if(width===1440){const boxes=await lines.locator('tbody tr:first-child td').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));assert.ok(Math.max(...boxes)-Math.min(...boxes)<1);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'table scroll stays inside page');
   if(process.argv.includes('--screenshots')&&lang==='ko'&&width===1440&&mode==='other')await page.screenshot({path:'logs/inventory-entry-preview.png'});
   await page.getByRole('button',{name:t.save,exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0,'server-authorized self processing skips the approval dialog');
   await page.getByRole('cell',{name:mode==='issue'?'-1,250':'1,250',exact:true}).waitFor();
-  assert.equal(writes.length,1);assert.equal(writes[0].unitId,master.data.unit.id);assert.equal(writes[0].colorId,mode==='other'?1:null);assert.equal(writes[0].masterId,'box');assert.equal(writes[0].variantId,item.id);assert.equal(writes[0].variantRevision,item.revision);assert.equal(writes[0].userEmployeeId,4);assert.equal(writes[0].quantity,mode==='issue'?'-1250':'1250');assert.equal(writes[0].remark,'Remark Test');assert.deepEqual(writes[0].purchaseLinks,[{expenseItemId:'purchase-line',expenseRequestVersion:1},{expenseItemId:'second',expenseRequestVersion:2}].slice(0,count));
+  assert.equal(writes.length,1);if(multi){
+   assert.equal(writes[0].lines.length,2);
+   assert.equal(writes[0].lines[1].quantity,'12');
+   assert.deepEqual(writes[0].lines[1].purchaseLinks,[]);
+   Object.assign(writes[0],writes[0].lines[0]);
+  }
+  assert.equal(writes[0].unitId,master.data.unit.id);assert.equal(writes[0].colorId,mode==='other'?1:null);assert.equal(writes[0].masterId,'box');assert.equal(writes[0].variantId,item.id);assert.equal(writes[0].variantRevision,item.revision);assert.equal(writes[0].userEmployeeId,4);assert.equal(writes[0].quantity,mode==='issue'?'-1250':'1250');assert.equal(writes[0].remark,'Remark Test');assert.deepEqual(writes[0].purchaseLinks,[{expenseItemId:'purchase-line',expenseRequestVersion:1},{expenseItemId:'second',expenseRequestVersion:2}].slice(0,count));
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS ko/en/vi PC/mobile: date header, employee/direction/item/quantity/unit row, registered item picker, selectable unit FK, remark, purchase and approval flow.');
+ console.log('PASS ko/en/vi PC/mobile: date/employee/evidence header, multi-row receipt and issue, registered item picker, selectable unit FK, remark, purchase and approval flow.');
 }finally{await browser?.close();server.kill();if(existsSync(fixture))unlinkSync(fixture);}

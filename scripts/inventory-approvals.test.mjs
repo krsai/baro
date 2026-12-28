@@ -110,6 +110,13 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   assert.equal((await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${org}`).length,1,'a variant referenced by another movement must survive');
   assert.equal((await call('GET','/inventory-entry/history')).length,1);
   assert.deepEqual(await call('GET','/inventory-entry/stock'),[]);
+  const batchLine={masterId:master.id,variantId:purchaseVariant.id,variantRevision:(await db.$queryRaw`SELECT revision FROM "InventoryVariant" WHERE id=${purchaseVariant.id}`)[0].revision,quantity:'3'};
+  const batch={clientKey:randomUUID(),date:receipt.date,remark:'Two materials',userEmployeeId:actor,approvalRevision:1,approvalSelection:receipt.approvalSelection,lines:[batchLine,{...batchLine,quantity:'4'}]};
+  await assert.rejects(call('POST','/inventory-entry',{body:{...batch,lines:[batchLine,{...batchLine,quantity:'0'}]}}),/INVALID_INVENTORY_MOVEMENT/);
+  const savedBatch=await call('POST','/inventory-entry',{body:batch});
+  assert.equal(new Set(savedBatch.ids).size,2);
+  assert.deepEqual(await call('POST','/inventory-entry',{body:batch}),savedBatch);
+  await assert.rejects(call('POST','/inventory-entry',{body:{...batch,lines:[batchLine]}}),/INVENTORY_RETRY_MISMATCH/);
   const free=await call('POST','/inventory-entry',{body:{...receipt,clientKey:randomUUID(),expenseItemId:null,expenseRequestVersion:null}});
   assert.equal((await call('GET','/inventory-entry/history')).find(row=>row.id===free.id).purchaseSnapshot,null);
   const other=await seedInventoryPurchase(db,s,master.id);

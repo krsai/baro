@@ -91,15 +91,14 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
  });
  app.post('/inventory-entry',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
-  const {orgId,actorId}=scope,body=req.body??{};
-  if(typeof body.clientKey!=='string'||!/^[\w-]{8,100}$/.test(body.clientKey)||typeof body.masterId!=='string'||typeof body.quantity!=='string'||!quantityPattern.test(body.quantity)||Number(body.quantity)===0||!/^\d{4}-\d{2}-\d{2}$/.test(body.date||'')||typeof body.remark!=='string'||body.remark.length>500)throw invalid();
-  const date=new Date(body.date+'T00:00:00Z');
-  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==body.date||date.getUTCFullYear()<1900)throw invalid();
-  const hash=digest(body);
-  const result=await db.$transaction(async(tx:any)=>{
-   // Serialize company stock writes so retries and simultaneous variant creation reuse one identity.
-   await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${orgId} FOR UPDATE`;
-   await tx.$queryRaw`SELECT set_config('baro.inventory_actor',${String(actorId)},true)`;
+  const {orgId,actorId}=scope,input=req.body??{};
+  const batch=input.lines!==undefined;
+  if(batch&&(!Array.isArray(input.lines)||!input.lines.length||input.lines.length>50))throw invalid();
+  const saveLine=async(tx:any,body:any)=>{
+   if(typeof body.clientKey!=='string'||!/^[\w-]{8,100}$/.test(body.clientKey)||typeof body.masterId!=='string'||typeof body.quantity!=='string'||!quantityPattern.test(body.quantity)||Number(body.quantity)===0||!/^\d{4}-\d{2}-\d{2}$/.test(body.date||'')||typeof body.remark!=='string'||body.remark.length>500)throw invalid();
+   const date=new Date(body.date+'T00:00:00Z');
+   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==body.date||date.getUTCFullYear()<1900)throw invalid();
+   const hash=digest(body);
    const [prior]=await tx.$queryRaw`SELECT id,"actorId","requestHash" FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "clientKey"=${body.clientKey}`;
    if(prior){
     if(prior.actorId!==actorId||prior.requestHash!==hash)throw createHttpError(409,'INVENTORY_RETRY_MISMATCH');
@@ -158,6 +157,22 @@ export function registerInventoryMovementRoutes(app:any,db:any,access:any){
     VALUES (${id},${orgId},${variantId},${actorId},${user.id},${JSON.stringify(user)}::jsonb,${body.clientKey},${hash},${body.date}::date,${body.quantity}::numeric,${body.remark.trim()},'PENDING',${purchase.required},${purchase.source?.expenseItemId??null},${purchase.source?.requestId??null},${purchase.source?.version??null},${purchase.source?JSON.stringify(purchase.source):null}::jsonb)`;
    await createInventoryApproval(tx,scope,{id,revision:1},'CREATE',body);
    return {id};
+  };
+  const result=await db.$transaction(async(tx:any)=>{
+   // Serialize company stock writes so retries and simultaneous variant creation reuse one identity.
+   await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${orgId} FOR UPDATE`;
+   await tx.$queryRaw`SELECT set_config('baro.inventory_actor',${String(actorId)},true)`;
+   if(!batch)return saveLine(tx,input);
+   // Bind every retry, including the first line, to the entire ordered submission.
+   const batchHash=digest(input),ids=[];
+   for(const [index,line] of input.lines.entries()){
+    if(!line||typeof line.variantId!=='string'||!line.variantId||!Number.isSafeInteger(line.variantRevision))throw invalid();
+    const saved=await saveLine(tx,{...line,date:input.date,remark:input.remark,userEmployeeId:input.userEmployeeId,
+     approvalRevision:input.approvalRevision,approvalSelection:input.approvalSelection,batchHash,
+     clientKey:index===0?input.clientKey:digest([input.clientKey,index])});
+    ids.push(saved.id);
+   }
+   return {ids};
   });
   res.status(201).json(result);
  });
