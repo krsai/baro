@@ -31,19 +31,38 @@ function reviewValue(field,value){
 
 const displaySides=finding=>finding.source==='REREAD'?['actual','expected']:['expected','actual'];
 
-function comparisonCells(finding,sources,headers){
+// Codes are positional. A shared substring at another offset is not a match.
+function codeParts(values,side){
+ const shape=text=>text.replace(/[0-9]/g,'0').replace(/[a-z]/gi,'A');
+ const differentFormat=shape(values[0])!==shape(values[1]);
+ const parts=[];
+ for(let i=0;i<values[side].length;i++){
+  const changed=differentFormat||values[0][i].toUpperCase()!==values[1][i].toUpperCase();
+  if(parts.at(-1)?.changed===changed)parts.at(-1).count++;
+  else parts.push({changed,count:1});
+ }
+ return parts;
+}
+
+function comparisonCells(finding,sources,headers,choice,t){
  const values=displaySides(finding).map(side=>reviewValue(finding.field,finding[side]));
- const changes=diffChars(...values,{ignoreCase:true,maxEditLength:1500});
+ const positional=values.every(text=>/^[A-Za-z0-9./_-]+$/.test(text))&&
+  (values.every(text=>/\d/.test(text))||/^(voyage|number|bill|container|seal)$/.test(finding.field));
+ const changes=positional?null:diffChars(...values,{ignoreCase:true,maxEditLength:1500});
  return values.map((value,side)=>{
-  const parts=changes?.filter(change=>side?!change.removed:!change.added);
+  const selected=choice===displaySides(finding)[side];
+  const parts=positional?codeParts(values,side):changes?.filter(change=>side?!change.removed:!change.added);
   const chars=Array.from(value);
   let offset=0;
-  return <TableCell key={side}>
+  return <TableCell key={side} data-selected={selected||undefined} sx={selected?{
+   '&&':{bgcolor:'action.selected',boxShadow:theme=>'inset 3px 0 '+theme.palette.primary.main}
+  }:undefined}>
+   {selected&&<Typography component="span" variant="caption" color="primary.main" sx={{float:'right',ml:1,fontWeight:700}}>✓ {t.selected}</Typography>}
    <Typography variant="caption" color="text.secondary" display={{xs:'block',sm:headers[side]===sources[side]?'none':'block'}}>{sources[side]}</Typography>
    {!value?'—':parts?.map((part,index)=>{
     const text=chars.slice(offset,offset+part.count).join('');
     offset+=part.count;
-    return part.added||part.removed?<Box component="mark" key={index} sx={{
+    return part.changed||part.added||part.removed?<Box component="mark" key={index} sx={{
      bgcolor:side?'#ffdfdf':'#fff0b5',color:side?'#941b24':'#694400',fontWeight:700,
      textDecoration:'underline',textUnderlineOffset:'2px',whiteSpace:'pre-wrap'
     }}>{text}</Box>:text;
@@ -114,13 +133,15 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
          {finding.source==='REREAD'?t.reread:finding.source==='RELATED'?t.related:finding.source==='FILE'?t.file:finding.source==='DOCUMENT'?documentLabel:finding.source==='HOUSES'?t.houses:t.transport}
         </Typography>
        </TableCell>
-       {comparisonCells(finding,sources[index],headers)}
+       {comparisonCells(finding,sources[index],headers,choices[index],t)}
       </TableRow>
       <TableRow><TableCell colSpan={3}>
        <Stack direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}} justifyContent="space-between">
         <Box>
          <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>
-         {finding.source!=='TRANSPORT'&&row.options?.[index]?.current&&<Typography variant="caption">{t.transport} · {reviewValue(finding.field,row.options[index].current)}</Typography>}
+         {row.options?.[index]&&(row.options[index].expected||row.options[index].actual)&&<Typography variant="caption" color={choices[index]==='keep'?'primary.main':'text.secondary'} sx={{fontWeight:choices[index]==='keep'?700:400}}>
+          {choices[index]==='keep'&&'✓ '+t.selected+' · '}{t.transport} · {reviewValue(finding.field,row.options[index].current)||'—'}
+         </Typography>}
         </Box>
         {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:sources[index][2+displaySides(finding).indexOf(choices[index])]}</Typography>
          :!row.stale&&(row.options?.[index]?.expected||row.options?.[index]?.actual?

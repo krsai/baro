@@ -78,7 +78,12 @@ try{
    }
    analyses.push({id:'doc-1',kind:'REFERENCE',documentKind:'PACKING_LIST',status:'READY',fileName:'Packing.pdf',mime:'application/pdf',base64:'JVBERi0xLjQK'});
    job.documents=[{id:'doc-1',kind:'PACKING_LIST',number:'Packing.pdf',sourceMode:'FILE'}];
-   reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',jobVersion:job.version,options:[{},{expected:'A',actual:'B'}],result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'},{field:'marks',source:'REREAD',expected:'A',actual:'B'}]}});
+   reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',jobVersion:job.version,options:[{},{expected:'2635',actual:'2615'}],result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'},{field:'marks',source:'REREAD',expected:'2635',actual:'2615'}]}});
+  }
+  if(reviewOnly&&process.argv.includes('--code-diff')){
+   const task=reviews.find(r=>r.id==='review-1');
+   Object.assign(task.result.findings[1],{field:'voyage',actual:'WBKO2611054',expected:'2618S'});
+   task.options[1]={expected:'2618S',current:'2617S'};
   }
   if(reviewOnly&&process.argv.includes('--queue-status'))Object.assign(reviews.find(r=>r.id==='review-1'),{status:'PENDING',workerOnline:false});
   if(process.argv.includes('--voyage-only')){
@@ -154,11 +159,24 @@ try{
    await page.locator('[data-information-dialog]').waitFor();
    await page.keyboard.press('Escape');
    await page.locator('[data-information-dialog]').waitFor({state:'hidden'});
+   if(process.argv.includes('--code-diff')){
+    const voyage=modal.locator('[data-review-finding="voyage"]');
+    assert.deepEqual(await voyage.locator('mark').allTextContents(),['WBKO2611054','2618S']);
+    await modal.getByText(/2617S/).waitFor();
+    await modal.getByRole('button',{name:text.useNew,exact:true}).click();
+    assert.equal(await voyage.locator('td').nth(1).getAttribute('data-selected'),'true');
+    assert.deepEqual(errors,[]);await page.close();console.log('PASS different formats and selection');continue;
+   }
    const reread=modal.locator('[data-review-finding="marks"]');
-   assert.deepEqual(await reread.locator('td').allTextContents(),[text.firstRead+'B',text.newRead+'A']);
+   assert.deepEqual(await reread.locator('td').allTextContents(),[text.firstRead+'2615',text.newRead+'2635']);
+   assert.deepEqual(await reread.locator('mark').allTextContents(),['1','3']);
+   await modal.getByRole('button',{name:text.useNew,exact:true}).click();
+   assert.equal(await reread.locator('td').nth(1).getAttribute('data-selected'),'true');
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
    await modal.getByRole('button',{name:text.useFirst,exact:true}).click();
+   assert.equal(await reread.locator('td').first().getAttribute('data-selected'),'true');
+   assert.equal(await reread.locator('[data-selected]').count(),1);
    await modal.getByRole('button',{name:text.viewOriginal}).click();
    await page.locator('iframe[src^="blob:"]').waitFor();
    await page.keyboard.press('Escape');
