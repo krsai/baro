@@ -120,6 +120,7 @@ versions.push('20261228010000_approval_request_reason');
 versions.push('20261228020000_sr_source_documents');
 versions.push('20261228030000_inventory_optional_evidence');
 versions.push('20261228040000_order_instructions');
+versions.push('20261228050000_logistics_customer');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');

@@ -22,9 +22,13 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'window.notifications=[];const actions={navigateToPath:()=>{},showNotification:(message,level)=>window.notifications.push({message,level}),setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+  await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
   const role={id:1,code:screen==='customer'?'CUSTOMER':screen==='supplier'?'MATERIAL_SUPPLIER':'PROCESS_OUTSOURCING',nameKo:'Category',nameEn:'Category',nameVi:'Category'};
   const source={id:screen==='customer'?31:1,code:'DETAIL',nameKo:'Detail',nameEn:'Detail',nameVi:'Detail',partnerRoleId:1,partnerRole:role,isActive:true};
-  await page.route('**/partner-classifications/options?*',r=>{requestedCatalogue=new URL(r.request().url());return r.fulfill({headers,json:{roles:[role],industries:[source]}});});
+  const logistics={id:5,code:'LOGISTICS_CUSTOMER',nameKo:'물류 고객',nameEn:'Logistics customers',nameVi:'Khách hàng logistics'};
+  const corporate={id:51,code:'GENERAL_CORPORATE_CUSTOMER',nameKo:'일반 법인 고객',nameEn:'General corporate customer',nameVi:'Khách hàng doanh nghiệp thông thường',partnerRoleId:5,partnerRole:logistics,isActive:true};
+  await page.route('**/partner-classifications/options?*',r=>{requestedCatalogue=new URL(r.request().url());return r.fulfill({headers,json:{roles:[role,logistics],industries:[source,corporate]}});});
+  await page.route('**/partner-handled-items/options?*',r=>r.fulfill({headers,json:{industries:[],bases:[]}}));
   await page.route('**/bank-account-currencies?*',r=>r.fulfill({headers,json:[{id:1,code:'VND'}]}));
   await page.route('**/entities/*/bank-accounts?*',r=>r.fulfill({headers,json:{accounts:[],currencies:[]}}));
   for(const endpoint of ['customers','business-partners'])await page.route(`**/${endpoint}?*`,r=>{
@@ -35,7 +39,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/partner-registration-acceptance.html${screen==='customer'?'':'?'+screen}`);
   const panel=partnerClassificationPanelText[lang];
   if(screen==='customer'){const category=page.getByRole('combobox',{name:PARTNER_CLASSIFICATION_TEXT[lang].category,exact:true});await category.fill('Category');await page.getByRole('option',{name:'Category',exact:true}).click();await page.keyboard.press('Escape');}
-  else{await page.getByRole('button',{name:panel.select,exact:true}).click();await page.getByRole('complementary').getByRole('checkbox',{name:'Category',exact:true}).check();}
+  else{await page.getByRole('button',{name:panel.select,exact:true}).click();await page.getByRole('complementary').getByText('Category',{exact:true}).waitFor();}
   assert.equal(await page.evaluate(async()=>{const {resolveCustomerDisplayName}=await import('/src/utils/appLanguage.js');return resolveCustomerDisplayName({name:'English company',nameKo:'',nameVi:''},'${lang}');}),'English company');
   const industry=page.getByRole('combobox',{name:'Category > '+PARTNER_CLASSIFICATION_TEXT[lang].industry,exact:true});
   if(screen==='customer'){
@@ -58,12 +62,16 @@ try{
     const bounds=await page.locator(selector).boundingBox();assert.ok(bounds.y>=0 && bounds.y+bounds.height<=541,'Modal title and actions must stay inside viewport');
    }
    await page.setViewportSize({width:1280,height:600});
-   await page.getByRole('complementary').getByRole('checkbox',{name:'Detail',exact:true}).check();await page.getByRole('button',{name:panel.close,exact:true}).click();await page.getByRole('complementary').waitFor({state:'hidden'});
+   if(screen==='partner'&&lang==='ko'){
+    await page.getByRole('checkbox',{name:'일반 법인 고객',exact:true}).check();
+    assert.equal(await page.getByLabel('실제 업종 (선택)').inputValue(),'');
+   }else await page.getByRole('complementary').getByRole('checkbox',{name:'Detail',exact:true}).check();
+   await page.getByRole('button',{name:panel.close,exact:true}).click();await page.getByRole('complementary').waitFor({state:'hidden'});
    await page.getByRole('dialog').getByRole('button',{name:{ko:'등록',en:'Add',vi:'Thêm'}[lang],exact:true}).click();
    await page.waitForFunction(()=>document.documentElement.dataset.saved==='true');
    assert.equal(requestedCatalogue.searchParams.get('orgId'),'1');assert.equal(requestedCatalogue.pathname,'/partner-classifications/options');
-   assert.ok(!('serviceTypeIds'in payload));assert.deepEqual(payload.classification,{revision:0,roleIds:[1],industryIds:[1]});assert.equal(payload.type,screen==='supplier'?'MATERIAL_SUPPLIER':'PROCESS_OUTSOURCING');
-   assert.equal(payload.name,'New vendor');assert.equal(payload.contactName,'Contact person');assert.equal(payload.code,'VEND');
+   assert.ok(!('serviceTypeIds'in payload));assert.deepEqual(payload.classification,screen==='partner'&&lang==='ko'?{revision:0,roleIds:[5],industryIds:[51]}:{revision:0,roleIds:[1],industryIds:[1]});assert.equal(payload.type,screen==='supplier'?'MATERIAL_SUPPLIER':'PROCESS_OUTSOURCING');
+   assert.equal(payload.name,'New Vendor');assert.equal(payload.contactName,'Contact Person');assert.equal(payload.code,'VEND');
   }
   assert.deepEqual(await page.evaluate(()=>window.notifications.filter(row=>row.level==='error')),[]);assert.deepEqual(errors,[]);await page.close();
  }

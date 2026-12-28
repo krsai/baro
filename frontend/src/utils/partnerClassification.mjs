@@ -1,5 +1,5 @@
 export const emptyPartnerClassification=()=>({revision:0,roleIds:[],industryIds:[],industries:[]});
-export const classificationPayload=value=>({revision:value?.revision??0,roleIds:value?.roleIds||[],industryIds:value?.industryIds||[]});
+export const classificationPayload=value=>({...(value?.logisticsIndustryNote!==undefined?{logisticsIndustryNote:value.logisticsIndustryNote}:{}),revision:value?.revision??0,roleIds:value?.roleIds||[],industryIds:value?.industryIds||[]});
 export function classificationComplete(value){
  return Boolean(value?.roleIds?.length&&value?.industryIds?.length&&value.roleIds.every(id=>value.industries?.some(row=>row.partnerRoleId===id&&value.industryIds.includes(row.id)))&&value.industryIds.every(id=>value.industries?.some(row=>row.id===id&&row.code!=='GENERAL'&&value.roleIds.includes(row.partnerRoleId))));
 }

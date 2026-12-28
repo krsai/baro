@@ -3565,6 +3565,7 @@ model SettingServiceDefault {
 }
 
 model PartnerClassification {
+  logisticsIndustryNote String? @db.VarChar(120)
   orgId Int
   entityId Int
   updatedBySystemUserId Int?

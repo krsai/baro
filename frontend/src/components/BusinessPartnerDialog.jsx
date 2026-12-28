@@ -125,6 +125,7 @@ function PartnerEditorState({
   const officialClassification=form.linkedCompany&&(form.linkedCompany.officialClassification||record?.officialClassification);
   const hasOfficialClassification=Boolean(officialClassification?.industryIds?.length);
   const displayedClassification=hasOfficialClassification?officialClassification:form.classification;
+  const corporateCustomer=displayedClassification.industries?.some(row=>row.code==='GENERAL_CORPORATE_CUSTOMER');
   const classificationText=PARTNER_CLASSIFICATION_TEXT[languageCode]||PARTNER_CLASSIFICATION_TEXT.en;
 
   useEffect(() => {
@@ -161,6 +162,7 @@ function PartnerEditorState({
      finally{saveLock.current=false;if(live.current)setSaving(false);}return;
     }
     if (!hasLocalizedName(form, 'name')) return setError(labels.required);
+    if(corporateCustomer&&form.partyKind!=='CORPORATE')return setError(({ko:'일반 법인 고객은 거래처 유형을 법인으로 선택해 주세요.',en:'Select Corporate for a general corporate customer.',vi:'Chọn loại doanh nghiệp cho khách hàng doanh nghiệp.'})[languageCode]);
     if(!classificationLoaded||!optionsReady||!classificationComplete(displayedClassification))return setError(classificationText.required);
     saveLock.current=true;setSaving(true);
     setError('');
@@ -214,7 +216,11 @@ function PartnerEditorState({
           <PartnerProfileFields hideGuidance value={form} languageCode={languageCode} disabled={locked} fieldLocks={profileLocked||isEdit&&form.linkedCompany?['partyKind','code','businessNumber','country']:[]} defaultSourceKind={record?.contactDefaultSource?.kind||'REGISTRATION'} onUseLocal={form.linkedCompany||profileLocked?()=>setForm(current=>({...current,...(current.localContactDraft||record?.contactLocal||record?.contactDefaults||{}),contactMode:'LOCAL'})):undefined} onUseDefaults={form.linkedCompany||profileLocked?()=>setForm(current=>({...current,...(record?.contactDefaults||Object.fromEntries(['name','nameKo','nameVi','contactName','contactPhone','email','address'].map(key=>[key,form.linkedCompany?.[{contactName:'representative',contactPhone:'phone'}[key]||key]||'']))),...(current.contactMode==='LOCAL'?{localContactDraft:Object.fromEntries(['name','nameKo','nameVi','contactName','contactPhone','email','address'].map(key=>[key,current[key]]))}:{}),contactMode:'DEFAULT'})):undefined} onChange={(key,value)=>setForm(current=>({...current,[key]:value,...(['name','nameKo','nameVi','contactName','contactPhone','email','address'].includes(key)?{contactMode:'LOCAL',...(current.contactMode==='DEFAULT'?{contactBaseMode:'DEFAULT'}:{}),contactPatch:{...current.contactPatch,[key]:value}}:{})}))}/>
           <EntityBankAccounts hideGuidance entityId={record?.id} orgId={activeOrgId} languageCode={languageCode} onAccountsChange={onAccountsChange} pendingAccounts={pendingAccounts} onPendingAccountsChange={isEdit?undefined:setPendingAccounts} disabled={locked}/>
 
-          <PartnerClassificationFields onIndustrySelect={industryId=>setHandledPanelRequest({industryId})} title={common.role} expandable sidePanelTarget={panelKind==='classification'?panelTarget:null} sidePanelOpen={panelOpen&&panelKind==='classification'} onPanelOpenChange={togglePanel} value={displayedClassification} onChange={classification=>setForm(current=>({...current,classification}))} orgId={activeOrgId} enabled={open} disabled={locked||profileLocked||!classificationLoaded||hasOfficialClassification} languageCode={languageCode} onReady={setOptionsReady}/>
+          <PartnerClassificationFields partyKind={form.partyKind} onIndustrySelect={industryId=>setHandledPanelRequest({industryId})} title={common.role} expandable sidePanelTarget={panelKind==='classification'?panelTarget:null} sidePanelOpen={panelOpen&&panelKind==='classification'} onPanelOpenChange={togglePanel} value={displayedClassification} onChange={classification=>setForm(current=>({...current,classification}))} orgId={activeOrgId} enabled={open} disabled={locked||profileLocked||!classificationLoaded||hasOfficialClassification} languageCode={languageCode} onReady={setOptionsReady}/>
+          {corporateCustomer&&!hasOfficialClassification&&!profileLocked&&<TextField fullWidth size="small"
+           label={({ko:'실제 업종 (선택)',en:'Actual industry (optional)',vi:'Ngành nghề thực tế (tùy chọn)'})[languageCode]}
+           disabled={locked} inputProps={{maxLength:120}} value={form.classification.logisticsIndustryNote||''}
+           onChange={event=>{const note=event.target.value;setForm(current=>({...current,classification:{...current.classification,logisticsIndustryNote:note}}));}}/>}
           <PartnerHandledItemsFields autoOpenRequest={handledPanelRequest} expandable sidePanelTarget={panelKind==='handled-items'?panelTarget:null} sidePanelOpen={panelOpen&&panelKind==='handled-items'} onPanelOpenChange={next=>togglePanel(next,'handled-items')} value={form.handledItems} classification={displayedClassification} onChange={handledItems=>setForm(current=>({...current,handledItems}))} orgId={activeOrgId} enabled={open&&classificationLoaded} disabled={locked} languageCode={languageCode} onValidationChange={setHandledValidation} showErrors={showHandledErrors}/>
 
 

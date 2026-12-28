@@ -34,7 +34,7 @@ export function effectiveClassification(stored:any){
 export async function readClassification(db:any,orgId:number,entityId:number){
   await classificationTarget(db,orgId,entityId);
   const stored=await db.partnerClassification.findUnique({where:{orgId_entityId:{orgId,entityId}},include:CLASSIFICATION_INCLUDE});
-  return effectiveClassification(stored);
+  return {...effectiveClassification(stored),...(stored?.logisticsIndustryNote?{logisticsIndustryNote:stored.logisticsIndustryNote}:{})};
 }
 export async function attachPartnerClassifications(db:any,orgId:number,rows:any[]){
   if(!rows.length)return rows;
@@ -50,7 +50,10 @@ export async function validateClassification(db:any,body:any,orgId:number,entity
   const industries=await db.settingServiceDefault.findMany({where:{retirement:null,id:{in:industryIds}},include:{partnerRole:true}});
   if(industries.length!==industryIds.length||industries.some((row:any)=>row.code==='GENERAL'||!row.partnerRoleId||!row.isActive&&!retained.has(row.id))||
     roleIds.some(id=>!industries.some((row:any)=>row.partnerRoleId===id))||industries.some((row:any)=>!roleIds.includes(row.partnerRoleId)))throw createHttpError(400,'PARTNER_CLASSIFICATION_REQUIRED');
-  return {revision:body.revision,roleIds,industryIds};
+  const corporateCustomer=industries.some((row:any)=>row.code==='GENERAL_CORPORATE_CUSTOMER');
+  const note=body.logisticsIndustryNote;
+  if(corporateCustomer&&note!=null&&(typeof note!=='string'||note.length>120))throw createHttpError(400,'PARTNER_CLASSIFICATION_REQUIRED');
+  return {revision:body.revision,roleIds,industryIds,...(corporateCustomer?{corporateCustomer:true}:{})};
 }
 export async function saveClassification(db:any,orgId:number,entityId:number,employeeId:number|null,body:any){
   const target=await classificationTarget(db,orgId,entityId);
@@ -59,10 +62,12 @@ export async function saveClassification(db:any,orgId:number,entityId:number,emp
   await db.$queryRawUnsafe('SELECT id FROM "Organization" WHERE id=$1 FOR UPDATE',entityId);
   if(Array.isArray(body?.industryIds)&&body.industryIds.every((id:any)=>Number.isSafeInteger(id)&&id>0))await db.$queryRawUnsafe('SELECT id FROM "SettingServiceDefault" WHERE id=ANY($1::int[]) ORDER BY id FOR SHARE',body.industryIds);
   const data=await validateClassification(db,body,orgId,entityId);
+  if(data.corporateCustomer&&target.entity.partyKind!=='CORPORATE')throw createHttpError(400,'PARTNER_CLASSIFICATION_REQUIRED');
+  const logisticsIndustryNote=data.corporateCustomer?(body.logisticsIndustryNote===undefined?undefined:body.logisticsIndustryNote?.trim()||null):null;
   if(data.revision){
-    const updated=await db.partnerClassification.updateMany({where:{orgId,entityId,revision:data.revision},data:{revision:{increment:1},updatedByEmployeeId:employeeId,updatedBySystemUserId:null}});
+    const updated=await db.partnerClassification.updateMany({where:{orgId,entityId,revision:data.revision},data:{logisticsIndustryNote,revision:{increment:1},updatedByEmployeeId:employeeId,updatedBySystemUserId:null}});
     if(updated.count!==1)throw createHttpError(409,'PARTNER_CLASSIFICATION_CHANGED');
-  }else await db.partnerClassification.create({data:{orgId,entityId,updatedByEmployeeId:employeeId}});
+  }else await db.partnerClassification.create({data:{orgId,entityId,logisticsIndustryNote,updatedByEmployeeId:employeeId}});
   await db.partnerClassificationIndustry.deleteMany({where:{orgId,entityId}});
   await db.partnerClassificationIndustry.createMany({data:data.industryIds.map(systemIndustryId=>({orgId,entityId,systemIndustryId}))});
   // Explicit classification replaces the old single customer type. Retaining

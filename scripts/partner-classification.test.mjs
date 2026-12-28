@@ -1,6 +1,26 @@
 import test from 'node:test';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
 
+test('general corporate customers need no product details and never qualify as carriers by this category alone',async()=>{
+ const f=await changeApprovalFixture({registration:true});try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,id=s.vendor.id;
+  const industry=await db.settingServiceDefault.findUniqueOrThrow({where:{code:'GENERAL_CORPORATE_CUSTOMER'},include:{partnerRole:true}});
+  assert.equal(industry.partnerRole.code,'LOGISTICS_CUSTOMER');
+  assert.equal(industry.handledItemSelection,false);
+  const write=(revision,fields={})=>db.$transaction(tx=>saveClassification(tx,org,id,s.people.admin.id,{revision,roleIds:[industry.partnerRoleId],industryIds:[industry.id],...fields}));
+  await db.organization.update({where:{id},data:{partyKind:'INDIVIDUAL'}});
+  await assert.rejects(write(0),/PARTNER_CLASSIFICATION_REQUIRED/);
+  await db.organization.update({where:{id},data:{partyKind:'CORPORATE',code:'LCUS'}});
+  const first=await write(0);
+  assert.deepEqual(first.industryIds,[industry.id]);
+  const {logisticsIndustryAssignments}=require('../backend/dist/services/logisticsStageIndustries.js');
+  assert.deepEqual(await logisticsIndustryAssignments(db,org,[id]),[]);
+  const second=await write(first.revision,{logisticsIndustryNote:'  Chemicals  '});
+  assert.equal(second.logisticsIndustryNote,'Chemicals');
+  assert.equal((await write(second.revision,{logisticsIndustryNote:''})).logisticsIndustryNote,undefined);
+ }finally{await f.close();}
+});
+
 test('explicit vendor classification removes only superseded legacy assignments in its company',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,vendor=s.vendor.id;

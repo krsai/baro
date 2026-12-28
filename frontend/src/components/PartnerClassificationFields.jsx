@@ -11,7 +11,7 @@ import {partnerClassificationPanelText} from '../constants/partnerClassification
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {classificationName,PARTNER_CLASSIFICATION_TEXT} from '../utils/partnerClassification.mjs';
 
-export default function PartnerClassificationFields({value,onChange,orgId,enabled=true,disabled=false,languageCode='ko',onReady,inline=false,expandable=false,sidePanelTarget,sidePanelOpen=false,onPanelOpenChange,catalogue,deriveRoles=false,title,onIndustrySelect}){
+export default function PartnerClassificationFields({partyKind,value,onChange,orgId,enabled=true,disabled=false,languageCode='ko',onReady,inline=false,expandable=false,sidePanelTarget,sidePanelOpen=false,onPanelOpenChange,catalogue,deriveRoles=false,title,onIndustrySelect}){
  const text=PARTNER_CLASSIFICATION_TEXT[languageCode]||PARTNER_CLASSIFICATION_TEXT.en;
  const [options,setOptions]=useState({roles:[],industries:[]}),[error,setError]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
@@ -26,7 +26,7 @@ export default function PartnerClassificationFields({value,onChange,orgId,enable
   }).catch((noticeFailure)=>{if(alive)(setNoticeErrorCause(noticeFailure), setError(true));}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
  },[orgId,enabled,reload,catalogue]);
- const industries=[...options.industries,...(value?.industries||[]).filter(row=>!options.industries.some(option=>option.id===row.id))].filter(row=>row.code!=='GENERAL');
+ const industries=[...options.industries,...(value?.industries||[]).filter(row=>!options.industries.some(option=>option.id===row.id))].filter(row=>row.code!=='GENERAL'&&(row.code!=='GENERAL_CORPORATE_CUSTOMER'||partyKind!=='INDIVIDUAL'||value.industryIds.includes(row.id)));
  const roles=options.roles;
  const name=row=>classificationName(row,languageCode);
  const filterOptions=createFilterOptions({stringify:row=>[row.code,row.nameEn,row.nameKo,row.nameVi].join(' ')});
@@ -34,7 +34,7 @@ export default function PartnerClassificationFields({value,onChange,orgId,enable
  const toggleIndustry=row=>{const ids=value.industryIds.includes(row.id)?value.industryIds.filter(id=>id!==row.id):[...value.industryIds,row.id];change([...new Set(industries.filter(item=>ids.includes(item.id)).map(item=>item.partnerRoleId))],ids);if(!value.industryIds.includes(row.id))onIndustrySelect?.(row.id);};
  if(expandable){
   const matches=filterOptions(industries.map(row=>({...row,nameEn:[row.nameEn,roles.find(role=>role.id===row.partnerRoleId)?.nameEn].join(' '),nameKo:[row.nameKo,roles.find(role=>role.id===row.partnerRoleId)?.nameKo].join(' '),nameVi:[row.nameVi,roles.find(role=>role.id===row.partnerRoleId)?.nameVi].join(' ')})),{inputValue:search,getOptionLabel:name});
-  const visible=roles.filter(role=>!search||filterOptions([role],{inputValue:search,getOptionLabel:name}).length||matches.some(row=>row.partnerRoleId===role.id));
+  const visible=roles.filter(role=>role.code!=='LOGISTICS_CUSTOMER'||industries.some(row=>row.partnerRoleId===role.id)).filter(role=>!search||filterOptions([role],{inputValue:search,getOptionLabel:name}).length||matches.some(row=>row.partnerRoleId===role.id));
   return <Stack spacing={1}>
    {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{text.retry}</Button>}>{text.loadError}</Alert>}
    <SelectionSummaryRow title={title||text.industry} action={<Button size="small" startIcon={<ViewSidebarOutlined/>} disabled={disabled||loading||error} aria-label={panelText.select} aria-expanded={sidePanelOpen} onClick={()=>{setSearch('');onPanelOpenChange(!sidePanelOpen);}}>{panelText.select}</Button>}>
