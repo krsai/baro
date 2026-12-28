@@ -14,6 +14,9 @@ const exportHouse=process.argv.includes('--export-house-only');
 const html='frontend/shipping-bl-creation-test.html',port=43568;
 async function dragFiles(page,files){return page.evaluateHandle(files=>{const transfer=new DataTransfer();for(const file of files)transfer.items.add(new File([file.size?new Uint8Array(file.size):file.text||'BL FILE'],file.name,{type:file.type||'text/plain'}));return transfer;},files);}
 async function checkRightEdge(row){
+ const colors=await row.locator('td').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell).backgroundColor));
+ const index=await row.locator('td').evaluateAll(cells=>cells.findIndex(cell=>cell.hasAttribute('data-selected')));
+ assert.deepEqual(colors,colors.map((_,i)=>i===index?'rgb(227, 239, 255)':'rgb(255, 255, 255)'));
  const gap=await row.locator('td[data-selected] [role=img]').evaluate(icon=>
   icon.closest('td').getBoundingClientRect().right-icon.getBoundingClientRect().right);
  assert.ok(gap>=8&&gap<=16,'Check must stay at the right edge of the selected value cell');
@@ -198,12 +201,11 @@ try{
     assert.equal(await modal.getByText(text.reread,{exact:false}).count(),0);
     await modal.getByRole('button',{name:text.useNew,exact:true}).click();
     assert.equal(await voyage.locator('td').nth(1).getAttribute('data-selected'),'true');
+    await checkRightEdge(voyage);
     assert.deepEqual(errors,[]);await page.close();console.log('PASS different formats and selection');continue;
    }
    const reread=modal.locator('[data-review-finding="marks"]');
-   const selectedColor=()=>reread.locator('[data-selected]').evaluate(el=>getComputedStyle(el).backgroundColor);
    await checkRightEdge(reread);
-   assert.equal(await selectedColor(),'rgb(220, 247, 239)');
    assert.deepEqual(await reread.locator('td').allTextContents().then(values=>values.slice(1)),[text.firstRead+'2615',text.newRead+'2635']);
    assert.deepEqual(await reread.locator('mark').allTextContents(),['1','3']);
    await modal.getByRole('button',{name:text.useNew,exact:true}).click();
@@ -211,8 +213,6 @@ try{
    assert.equal(await reread.locator('[data-selected] [role=img]').count(),1);
    assert.equal(await reread.locator('th[data-selected]').count(),0);
    await checkRightEdge(reread);
-   assert.equal(await selectedColor(),'rgb(227, 239, 255)');
-   assert.equal(await reread.locator('td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 251, 248)');
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
    await modal.getByRole('button',{name:text.useFirst,exact:true}).click();

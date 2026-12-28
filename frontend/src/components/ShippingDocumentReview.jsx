@@ -44,12 +44,13 @@ function codeParts(values,side){
  return parts;
 }
 
-function valueStyle(current,selected){
- return {'&&&':{position:'relative',pr:selected?4:1.5,bgcolor:selected?(current?'#dcf7ef':'#e3efff'):current?'#f1fbf8':'background.paper'}};
+const selectionBackground='#e3efff';
+function valueStyle(selected){
+ return {'&&&':{position:'relative',pr:selected?4:1.5,bgcolor:selected?selectionBackground:'background.paper'}};
 }
 
-function SelectionCheck({label,current=false}){
- return <Box component="span" role="img" aria-label={label} sx={{position:'absolute',right:12,top:10,color:current?'#08775e':'#165fc8',fontWeight:800}}>✓</Box>;
+function SelectionCheck({label}){
+ return <Box component="span" role="img" aria-label={label} sx={{position:'absolute',right:12,top:10,color:'#165fc8',fontWeight:800}}>✓</Box>;
 }
 
 function comparisonCells(finding,sources,headers,choice,t,currentSide,saved){
@@ -63,8 +64,8 @@ function comparisonCells(finding,sources,headers,choice,t,currentSide,saved){
   const parts=positional?codeParts(values,side):changes?.filter(change=>side?!change.removed:!change.added);
   const chars=Array.from(value);
   let offset=0;
-  return <TableCell key={side} data-selected={selected||undefined} sx={valueStyle(current,selected)}>
-   {selected&&<SelectionCheck label={t.selected} current={current}/>}
+  return <TableCell key={side} data-selected={selected||undefined} sx={valueStyle(selected)}>
+   {selected&&<SelectionCheck label={t.selected}/>}
    <Typography variant="caption" color="text.secondary" display={{xs:'block',sm:headers[side]===sources[side]?'none':'block'}}>{sources[side]}</Typography>
    {!value?'—':parts?.map((part,index)=>{
     const text=chars.slice(offset,offset+part.count).join('');
@@ -74,7 +75,7 @@ function comparisonCells(finding,sources,headers,choice,t,currentSide,saved){
      textDecoration:'underline',textUnderlineOffset:'2px',whiteSpace:'pre-wrap'
     }}>{text}</Box>:text;
    })??<mark>{value}</mark>}
-   {current&&saved!==undefined&&<Box sx={{mt:.5,color:'#08775e'}}>
+   {current&&saved!==undefined&&<Box sx={{mt:.5,color:'text.secondary'}}>
     <Typography variant="caption">{t.transport} · {saved}</Typography>
    </Box>}
    {!side&&finding.documents?.length>0&&<Typography variant="caption" display="block" color="text.secondary">{finding.documents.join(', ')}</Typography>}
@@ -149,9 +150,9 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
         {t[finding.field]||finding.field}
         {finding.source==='DOCUMENT'&&<Typography variant="caption" display="block" color="text.secondary">{documentLabel}</Typography>}
        </TableCell>
-       {separateCurrent&&<TableCell data-selected={keep&&!transport||undefined} sx={valueStyle(canChoose&&!transport,keep&&!transport)}>
+       {separateCurrent&&<TableCell data-selected={keep&&!transport||undefined} sx={valueStyle(keep&&!transport)}>
         {canChoose&&!transport&&<>
-         {keep&&<SelectionCheck label={t.selected} current/>}
+         {keep&&<SelectionCheck label={t.selected}/>}
          <Typography variant="caption" display={{xs:'block',sm:'none'}}>{t.transport}</Typography>
          {saved}
         </>}
@@ -168,7 +169,7 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
           <ToggleButtonGroup data-focus-next="group" size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
             aria-label={t[finding.field]||finding.field} onChange={(_,side)=>choose(index,side)}
             sx={{maxWidth:'100%',bgcolor:'background.paper','& button':{px:1.5,textTransform:'none'},
-             '& button.Mui-selected':{color:choices[index]==='keep'?'#08775e':'#165fc8',bgcolor:choices[index]==='keep'?'#dcf7ef':'#e3efff','&:hover':{bgcolor:choices[index]==='keep'?'#cff1e7':'#d5e7ff'}}}}>
+             '& button.Mui-selected':{color:'#165fc8',bgcolor:selectionBackground,'&:hover':{bgcolor:'#d5e7ff'}}}}>
            <ToggleButton value="keep">{t.keep}</ToggleButton>
            {displaySides(finding).map((side,i)=>row.options[index][side]&&<ToggleButton key={side} value={side}>{sources[index][2+i]}</ToggleButton>)}
           </ToggleButtonGroup>:<Typography variant="caption" color="text.secondary">{t.noChoice}</Typography>)}
