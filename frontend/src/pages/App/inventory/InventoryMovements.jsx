@@ -1,3 +1,6 @@
+import StatusLabel from '../../../components/StatusLabel';
+import DocumentItemsSection from '../../../components/DocumentItemsSection';
+import ReadOnlyField from '../../../components/ReadOnlyField';
 import {PageResultTable} from '../../../components/ResultViewport';
 import AddActionButton from '../../../components/AddActionButton';
 import DeleteActionButton from '../../../components/DeleteActionButton';
@@ -92,6 +95,29 @@ function movementLine(line){
  return {...line,master,variant,colorMode,entryAttributes,validQuantity,missingWinding,payload};
 }
 
+// Only combine quantities in the same input unit. Four decimal places match movementLine.
+function MovementTotals({lines,text}){
+ const totals=new Map();
+ for(const {selectedUnit,validQuantity,direction,quantity} of lines){
+  if(!selectedUnit||!validQuantity)continue;
+  const [whole,fraction='']=quantity.split('.');
+  const group=totals.get(selectedUnit.id)||{unit:selectedUnit,IN:0n,OUT:0n};
+  group[direction]+=BigInt(whole+fraction.padEnd(4,'0'));
+  totals.set(selectedUnit.id,group);
+ }
+ const format=value=>value?quantityText(String(value/10000n)+'.'+String(value%10000n).padStart(4,'0')):'—';
+ return <Box data-inventory-totals sx={{display:'grid',gridTemplateColumns:'minmax(0,1fr) repeat(2,minmax(0,1.1fr))',alignItems:'center',gap:1,fontVariantNumeric:'tabular-nums',overflowWrap:'anywhere'}}>
+  <Typography variant="subtitle2">{text.totals}</Typography>
+  <Typography variant="subtitle2" align="right" color="primary.main">{text.receipt}</Typography>
+  <Typography variant="subtitle2" align="right">{text.issue}</Typography>
+  {[...totals.values()].map(({unit,IN,OUT})=><React.Fragment key={unit.id}>
+   <Typography variant="body2" color="text.secondary">{unit.code}</Typography>
+   <Typography variant="body2" align="right" fontWeight={600}>{format(IN)}</Typography>
+   <Typography variant="body2" align="right" fontWeight={600}>{format(OUT)}</Typography>
+  </React.Fragment>)}
+ </Box>;
+}
+
 function MovementForm({orgId,onClose,onSaved}){
  const canRegister=useMaterialRegistrationAccess(orgId);
  const [itemDialog,setItemDialog]=useState(null);
@@ -104,6 +130,7 @@ function MovementForm({orgId,onClose,onSaved}){
  const [receipt,issue,itemLabel,add,ownerLabel,typeLabel,qty,dateLabel,remarkLabel,saved,directionLabel]=labels[languageCode]||labels.en;
  const [items,setItems]=useState(null),[employees,setEmployees]=useState(null),[user,setUser]=useState(null);
  const [date,setDate]=useState(today),[remark,setRemark]=useState('');
+ const grid=useRef(null);
  const [entries,setEntries]=useState(()=>[blankMovement()]);
  const lines=entries.map(movementLine);
  const update=(key,patch)=>setEntries(current=>current.map(line=>line.key===key?{...line,...patch}:line));
@@ -134,7 +161,8 @@ function MovementForm({orgId,onClose,onSaved}){
  const dirty=Boolean(lines.length>1||lines.some(line=>line.selectedItem||line.quantity||line.direction!=='IN')||remark||date!==initialDate.current||user&&user.id!==initialUser.current);
  const showRate=lines.some(line=>requiresMaterialMeasure(line.selectedUnit,line.stockOptions?.reportingUnit));
  const showColor=lines.some(line=>line.colorMode!=='HIDDEN');
- const entryWidth=880+(showRate?140:0)+(showColor?160:0);
+ const showLength=lines.some(line=>line.entryAttributes.winding?.lengthMeters&&isWindingUnit(line.selectedUnit));
+ const entryWidth=880+(showRate?192:0)+(showLength?138:0)+(showColor?148:0);
  const eligible=lines.filter(line=>line.direction==='IN'&&Number(line.variant?.attributes.owner?.id)===Number(orgId));
  const links=lines.flatMap(line=>line.links);
  const picking=selection!==null;
@@ -200,42 +228,58 @@ function MovementForm({orgId,onClose,onSaved}){
   </Stack></DocumentEntryHeader>
   <Box>
   {(!items||!employees)&&!error&&<LinearProgress/>}
-  <TableContainer data-testid="inventory-entry-lines" data-document-keyboard onKeyDown={documentInputKeyDown}>
-   <Table data-table-kind="entry" size="small" data-table-layout="wide" sx={{width:'100%',minWidth:entryWidth,tableLayout:'fixed','& th,& td':{px:.5},'& td':{py:.75},'& [data-material-document-unit] > .MuiStack-root':{flex:1,minWidth:0},'& .MuiFormControl-root':{minWidth:0}}}>
+  <DocumentItemsSection><TableContainer ref={grid} data-testid="inventory-entry-lines" data-document-keyboard onKeyDown={documentInputKeyDown}>
+   <Table data-table-kind="entry" size="small" data-table-layout="wide" sx={{width:'100%',minWidth:entryWidth,tableLayout:'fixed','& th,& td':{px:.5},'& td':{py:.75,verticalAlign:'middle'},'& th,& .MuiSelect-select':{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'},'& .MuiFormControl-root':{minWidth:0}}}>
    <colgroup>
-    <col style={{width:32}}/><col style={{width:showColor?'11%':'13%'}}/><col/><col style={{width:showColor?'14%':'18%'}}/>
-    {showColor&&<col style={{width:'12%'}}/>}
-    <col style={{width:showColor?'11%':'14%'}}/><col style={{width:showRate?264:'15%'}}/><col style={{width:76}}/>
+    <col style={{width:32}}/><col style={{width:124}}/><col/><col style={{width:154}}/>
+    {showColor&&<col style={{width:148}}/>}
+    <col style={{width:134}}/><Box component="col" sx={{width:{xs:112,sm:134}}}/>
+    {showRate&&<Box component="col" sx={{width:{xs:156,sm:192}}}/>}{showLength&&<col style={{width:138}}/>}<col style={{width:76}}/>
    </colgroup>
    <TableHead><TableRow>
     <TableCell align="right">#</TableCell><TableCell>{e.direction}</TableCell><TableCell>{e.material}</TableCell><TableCell>{ownerLabel}</TableCell>
     {showColor&&<TableCell>{t.color}</TableCell>}<TableCell align="right">{qty}</TableCell><TableCell>{t.unit}</TableCell>
+    {showRate&&<TableCell>{e.conversion}</TableCell>}{showLength&&<TableCell align="right">{w.total} (m)</TableCell>}
     <TableActionsHeader languageCode={languageCode}/>
    </TableRow></TableHead>
    <TableBody>{lines.map((line,index)=>{
     const {key,selectedItem,variant,master,selectedUnit,direction,stockOptions,colorMode,color,colorError,quantity,winding,bundle,entryAttributes,missingWinding,validQuantity}=line;
     const patch=values=>update(key,values);
-    return <TableRow key={key}><TableCell align="right">{index+1}</TableCell>
-    <TableCell><TextField id={key} select size="small" value={direction} slotProps={{select:{inputProps:{'aria-label':e.direction}}}} disabled={unavailable} onChange={e=>patch({direction:e.target.value,links:[]})} fullWidth><MenuItem value="IN">{receipt}</MenuItem><MenuItem value="OUT">{issue}</MenuItem></TextField></TableCell>
+    const totalLength=validQuantity&&isWindingUnit(selectedUnit)?windingTotalMeters(entryAttributes,quantity):'';
+    return <TableRow key={key} data-inventory-line={index}><TableCell align="right">{index+1}</TableCell>
+    <TableCell><TextField id={key} select size="small" sx={{'& .MuiSelect-select':{fontWeight:600,color:direction==='IN'?'primary.main':'text.primary'}}} value={direction} slotProps={{select:{inputProps:{'aria-label':e.direction}}}} disabled={unavailable} onChange={e=>patch({direction:e.target.value,links:[]})} fullWidth><MenuItem value="IN">{receipt}</MenuItem><MenuItem value="OUT">{issue}</MenuItem></TextField></TableCell>
     <TableCell><LookupInput label={e.material} hideLabel required disabled={unavailable||!items} options={items||[]} value={selectedItem} onChange={item=>selectItem(key,item)} onSearch={()=>setItemDialog({key})} searchLabel={t.select} getCode={row=>row.master.baseSnapshot.code} getLabel={row=>[materialItemName(row.master,languageCode),variantName({...row.attributes,owner:null},languageCode)].filter(Boolean).join(' / ')}/></TableCell>
-    <TableCell>{ownerName(variant?.attributes.owner,languageCode)||'—'}</TableCell>
-    {showColor&&(colorMode==='HIDDEN'?<TableCell>{variant?.attributes.color?.code||'—'}</TableCell>:<TableCell><ExpenseLookupField label={t.color} hideLabel required={colorMode==='REQUIRED'} disabled={unavailable||!stockOptions} options={stockOptions?.colors||[]} value={color} onChange={color=>patch({color})} languageCode={languageCode} getCode={row=>row.code} getOptionLabel={row=>[row.code,materialItemName(row,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:row=>row.code},{key:'name',label:t.color,value:row=>materialItemName(row,languageCode)}]}/>{colorError&&<AppNotice cause={colorError} languageCode={languageCode} severity="error" action={<Button onClick={()=>loadOptions(key,variant)}>{t.retry}</Button>}>{t.failed}</AppNotice>}</TableCell>)}
-    <TableCell align="right"><NumericTextField required fullWidth size="small" value={quantity} disabled={unavailable} slotProps={{htmlInput:{inputMode:'decimal','aria-label':qty}}} onChange={event=>patch({quantity:event.target.value})}/></TableCell>
-    <TableCell><MaterialDocumentUnit line={{key:variant?.id,unitId:selectedUnit?.id,unit:selectedUnit,materialItemSnapshot:{...variant?.attributes,unitId:variant?.master.unit.id},materialMeasure:{winding,bundle}}}
+    <TableCell><ReadOnlyField hideLabel label={ownerLabel} value={ownerName(variant?.attributes.owner,languageCode)}/></TableCell>
+    {showColor&&(colorMode==='HIDDEN'?<TableCell><ReadOnlyField hideLabel label={t.color} value={variant?.attributes.color?.code}/></TableCell>:<TableCell><ExpenseLookupField label={t.color} hideLabel required={colorMode==='REQUIRED'} disabled={unavailable||!stockOptions} options={stockOptions?.colors||[]} value={color} onChange={color=>patch({color})} languageCode={languageCode} getCode={row=>row.code} getOptionLabel={row=>[row.code,materialItemName(row,languageCode)].filter(Boolean).join(' / ')} columns={[{key:'code',label:t.code,value:row=>row.code},{key:'name',label:t.color,value:row=>materialItemName(row,languageCode)}]}/>{colorError&&<AppNotice cause={colorError} languageCode={languageCode} severity="error" action={<Button onClick={()=>loadOptions(key,variant)}>{t.retry}</Button>}>{t.failed}</AppNotice>}</TableCell>)}
+    <TableCell align="right"><NumericTextField required fullWidth size="small" value={quantity} disabled={unavailable} slotProps={{htmlInput:{inputMode:'decimal','aria-label':qty,style:{textAlign:'right',fontVariantNumeric:'tabular-nums'}}}} onChange={event=>patch({quantity:event.target.value})}/></TableCell>
+    <MaterialDocumentUnit line={{key:variant?.id,unitId:selectedUnit?.id,unit:selectedUnit,materialItemSnapshot:{...variant?.attributes,unitId:variant?.master.unit.id},materialMeasure:{winding,bundle}}}
      units={stockOptions?.units||[]} measureUnits={stockOptions?.measureUnits||[]} presets={stockOptions?.measurePresets||[]} reportingUnit={stockOptions?.reportingUnit}
      disabled={unavailable||!stockOptions} languageCode={languageCode} renderUnit={choose=>lookup(t.unit,stockOptions?.units||[selectedItem?.master.unit].filter(Boolean),selectedUnit,choose,languageCode,row=>materialItemName(row,languageCode),{hideLabel:true,required:true,disabled:unavailable||!stockOptions,getCode:row=>row.code})}
-     onChange={({unit,materialMeasure})=>{patch({selectedUnit:unit,...materialMeasure,links:unit.id===selectedUnit?.id?line.links:[]});}}/>{colorError&&colorMode==='HIDDEN'&&<AppNotice cause={colorError} languageCode={languageCode} severity="error" action={<Button onClick={()=>loadOptions(key,variant)}>{t.retry}</Button>}>{t.failed}</AppNotice>}
-  {missingWinding&&!stockOptions?.measureUnits?.length&&<AppNotice severity="info" action={canRegister?<Button disabled={unavailable} onClick={()=>setItemDialog({key,startNew:true})}>{t.add}</Button>:undefined}>{w.legacy}</AppNotice>}
-  {entryAttributes.winding?.lengthMeters&&isWindingUnit(selectedUnit)&&<Typography variant="body2">{windingSpecLabel(entryAttributes,materialItemName(master?.data.unit,languageCode))}{validQuantity?' · '+w.total+': '+windingTotalMeters(entryAttributes,quantity)+' m':''}</Typography>}
-    </TableCell>
+     onChange={({unit,materialMeasure})=>{
+      patch({selectedUnit:unit,...materialMeasure,links:unit.id===selectedUnit?.id?line.links:[]});
+      if(requiresMaterialMeasure(unit,stockOptions?.reportingUnit))requestAnimationFrame(()=>{
+       const container=grid.current;
+       const cell=container?.querySelector('[data-inventory-line="'+index+'"] [data-inventory-conversion]');
+       if(!cell)return;
+       const right=container.getBoundingClientRect().right-cell.parentElement.lastElementChild.offsetWidth;
+       container.scrollLeft+=Math.max(0,cell.getBoundingClientRect().right-right);
+      });
+     }}
+     renderFields={(field,conversion)=><>
+      <TableCell data-material-document-unit>{field}
+       {colorError&&colorMode==='HIDDEN'&&<AppNotice cause={colorError} languageCode={languageCode} severity="error" action={<Button onClick={()=>loadOptions(key,variant)}>{t.retry}</Button>}>{t.failed}</AppNotice>}
+       {missingWinding&&!stockOptions?.measureUnits?.length&&<AppNotice severity="info" action={canRegister?<Button disabled={unavailable} onClick={()=>setItemDialog({key,startNew:true})}>{t.add}</Button>:undefined}>{w.legacy}</AppNotice>}
+      </TableCell>
+      {showRate&&<TableCell data-inventory-conversion><Box sx={{display:'flex',minWidth:0}}>{conversion}</Box></TableCell>}
+      {showLength&&<TableCell align="right" sx={{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>{totalLength||'—'}</TableCell>}
+     </>}/>
     <TableActionsCell languageCode={languageCode} showOpen={false}>
      <AddActionButton aria-label={e.addRow} disabled={unavailable||lines.length>=50} onClick={()=>insert(index)}/>
      <DeleteActionButton aria-label={e.removeRow} title={e.removeRow} disabled={unavailable||lines.length===1} onClick={()=>setEntries(current=>current.filter(row=>row.key!==key))}/>
     </TableActionsCell>
    </TableRow>;
    })}</TableBody>
-  </Table></TableContainer>
-  <Box sx={{px:2,py:1}}><AddActionButton aria-label={e.addRow} disabled={unavailable||lines.length>=50} onClick={()=>insert(lines.length-1)}/></Box>
+  </Table></TableContainer></DocumentItemsSection>
   {items?.length===0&&<AppNotice severity="info" action={canRegister?<Button disabled={unavailable} onClick={()=>setItemDialog({key:lines[0].key,startNew:true})}>{t.add}</Button>:undefined}>{t.noItems}</AppNotice>}
   {picking&&<LookupSearchDialog open multiple languageCode={languageCode} title={e.link+' · '+a.purchase}
    query={search} onQueryChange={setSearch} onClose={()=>setSelection(null)} selected={selection}
@@ -247,7 +291,7 @@ function MovementForm({orgId,onClose,onSaved}){
    confirmLabel={!selection.length&&links.length?e.unlink:e.link+' ('+selection.length+')'} confirmDisabled={unavailable||!selection.length&&!links.length}
    onConfirm={()=>{setEntries(current=>current.map(line=>({...line,links:selection.filter(row=>row.lineKey===line.key)})));setSelection(null);}}/>}
   </Box>
-  <DocumentEntrySummary><TextField fullWidth size="small" label={e.remark} multiline minRows={2} value={remark} disabled={unavailable} slotProps={{htmlInput:{maxLength:500}}} onChange={e=>setRemark(e.target.value)}/>
+  <DocumentEntrySummary totals={<MovementTotals lines={lines} text={e}/>}><TextField fullWidth size="small" label={e.remark} multiline minRows={2} value={remark} disabled={unavailable} slotProps={{htmlInput:{maxLength:500}}} onChange={e=>setRemark(e.target.value)}/>
  </DocumentEntrySummary></Paper></Box>
  {itemDialog&&<MaterialItemDialog orgId={orgId} context="INVENTORY" baseId={lines.find(line=>line.key===itemDialog.key)?.variant?.baseId} startNew={itemDialog.startNew} languageCode={languageCode} canRegister={canRegister} onClose={()=>setItemDialog(null)} onSelect={row=>{selectItem(itemDialog.key,row);setItems(current=>current.some(item=>item.id===row.id)?current:[...current,row]);setItemDialog(null);}}/>}
  <Dialog open={approvalOpen} fullWidth maxWidth="md" onClose={()=>{if(!unavailable)setApprovalOpen(false);}}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={()=>setApprovalOpen(false)} disabled={unavailable}>{a.title} / {a.CREATE}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
@@ -260,7 +304,7 @@ function MovementForm({orgId,onClose,onSaved}){
  </Stack></DialogContent><DialogActions><Button variant="outlined" disabled={unavailable} onClick={()=>setApprovalOpen(false)}>{a.cancel}</Button><SaveButton loading={busy} disabled={!approvalOnly&&needsApprovalReason(approval)&&!requestReason.trim()||!approval||!!error&&!pending.current||approval.stages.some(stage=>!stage.employeeId)} onClick={()=>approvalOnly?setApprovalOpen(false):save()}>{pending.current&&error?t.retry:approvalOnly?t.save:a.submit}</SaveButton></DialogActions></Dialog></PageContentStack></AppPageContainer>;
 }
 
-export function InventoryRows({view,keyword='',start='',end=''}){
+export function InventoryRows({view,keyword='',start='',end='',direction='',status=''}){
  const {activeOrgId:orgId}=useAuth(),{languageCode}=useLanguage();
  const t=materialItemText[languageCode]||materialItemText.en;
  const [, ,itemLabel,, , ,qty,dateLabel,remarkLabel]=labels[languageCode]||labels.en;
@@ -278,14 +322,37 @@ export function InventoryRows({view,keyword='',start='',end=''}){
   return()=>{active=false;};
  },[orgId,history,reload,variantId]);
  useWorkspaceRefreshOnEvent({orgId,topics:[history?'inventory-movements':'inventory-stock'],isBlocked:Boolean(classifying||editing||deleting),onRefresh:()=>setReload(n=>n+1)});
- const columns=[...(history?[dateLabel,(inventoryEntryText[languageCode]||inventoryEntryText.en).user]:[]),masterLabels[languageCode]||masterLabels.en,itemLabel,qty,t.unit,...(history?[a.purchase,remarkLabel,a.status,a.actions]:[t.color,a.actions])];
- const displayed=rows?.filter(row=>(!history||(!start||row.date>=start)&&(!end||row.date<=end))&&[row.master.baseSnapshot.code,materialItemName(row.master,languageCode),variantName(row.attributes,languageCode),row.remark,row.userSnapshot?.name,row.userSnapshot?.employeeNo,...(row.sources||[]).flatMap(source=>[variantName(source.attributes,languageCode),source.master.unit?.code])].join(' ').toLowerCase().includes(keyword.trim().toLowerCase()));
- return <Stack spacing={2}>{error&&<AppNotice cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}{history&&<InventoryApprovalPanel onChanged={()=>setReload(n=>n+1)}/>}{!history&&<>{rows?.some(row=>row.conversionUnavailable)&&<AppNotice severity="info">{conversionText.unconverted}</AppNotice>}{rows?.some(row=>row.representativeMissing)&&<AppNotice severity="info">{conversionText.notConfigured}</AppNotice>}{rows?.some(row=>row.colorMissing)&&<AppNotice severity="warning">{c.missing}</AppNotice>}</>}<PageResultTable component={Paper} variant="outlined" aria-busy={loading}><Table data-table-kind="summary" size="small">
-  <TableHead><TableRow>{columns.map((column,index)=><TableActionsHeader when={index===columns.length-1} languageCode={languageCode} key={column} align={index===(history?4:2)?'right':undefined} sx={history&&index===columns.length-1?{position:'sticky',right:0,bgcolor:'background.paper'}:undefined}>{column}</TableActionsHeader>)}</TableRow></TableHead>
-  <TableBody>{displayed?.map(row=><TableRow key={row.id}>
-   {history&&<><TableCell>{row.date}</TableCell><TableCell>{row.userSnapshot?[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / '):'\u2014'}</TableCell></>}<TableCell>{materialItemName(row.master,languageCode)}</TableCell>
-   <TableCell>{variantName(row.attributes,languageCode)}</TableCell><TableCell align="right">{quantityText(row.quantity)}{row.attributes?.winding&&<Typography variant="caption" component="div">{windingTotalMeters(row.attributes,row.quantity)} m</Typography>}</TableCell>
-   <TableCell>{materialUnitLabel(row.master.unit,row.attributes,languageCode)}</TableCell>{!history&&<><TableCell>{materialItemName(row.attributes.color,languageCode)||row.attributes.color?.code||'\u2014'}</TableCell><TableCell>{(row.sources||[row]).filter(source=>source.colorMissing).map(source=><Button key={source.id} onClick={()=>setClassifying(source)}>{c.classify}{row.sources?.length>1?' ? '+materialUnitLabel(source.master.unit,source.attributes,languageCode):''}</Button>)}</TableCell></>}{history&&<><TableCell>{row.purchaseSnapshot?[row.purchaseSnapshot,...(row.purchaseSnapshot.additional||[])].map(item=>[item.managementNumber||item.requestId,item.line].join(' / ')).join(', '):'\u2014'}</TableCell><TableCell>{row.remark}</TableCell><TableCell>{row.updatePending?a.UPDATE+' \u00b7 '+a.PENDING:row.deletePending?a.DELETE+' \u00b7 '+a.PENDING:a[row.status]}</TableCell><TableActionsCell showOpen={false} sx={{position:'sticky',right:0,bgcolor:'background.paper'}}><Button disabled={row.status!=='APPROVED'||row.deletePending||row.updatePending} onClick={()=>setEditing(row)}>{a.edit}</Button><Button disabled={!!deleting||!!editing||row.deletePending||row.updatePending} onClick={()=>setDeleting(row)}>{a.delete}</Button></TableActionsCell></>}
+ const e=inventoryEntryText[languageCode]||inventoryEntryText.en;
+ const movementDirection=row=>Number(row.quantity)<0?'OUT':'IN';
+ const movementStatus=row=>row.updatePending||row.deletePending?'PENDING':row.status;
+ const statusLabel=row=>row.updatePending?a.UPDATE+' · '+a.PENDING:row.deletePending?a.DELETE+' · '+a.PENDING:a[row.status];
+ const materialLabel=masterLabels[languageCode]||masterLabels.en;
+ const columns=history
+  ?[a.status,dateLabel,e.direction,materialLabel,itemLabel,qty,t.unit,a.purchase,remarkLabel,e.user,a.actions]
+  :[materialLabel,itemLabel,qty,t.unit,t.color,a.actions];
+ const query=keyword.trim().toLowerCase();
+ const displayed=rows?.filter(row=>{
+  if(history&&((direction&&movementDirection(row)!==direction)||(status&&movementStatus(row)!==status)||
+   (start&&row.date<start)||(end&&row.date>end)))return false;
+  if(!query)return true;
+  return [row.master.baseSnapshot.code,materialItemName(row.master,languageCode),variantName(row.attributes,languageCode),
+   row.remark,row.master.unit?.code,row.userSnapshot?.name,row.userSnapshot?.employeeNo,
+   ...[row.purchaseSnapshot,...(row.purchaseSnapshot?.additional||[])].map(link=>link?.managementNumber||link?.requestId),
+   ...(row.sources||[]).flatMap(source=>[variantName(source.attributes,languageCode),source.master.unit?.code])
+  ].join(' ').toLowerCase().includes(query);
+ });
+ return <Stack spacing={2}>{error&&<AppNotice cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}{history&&<InventoryApprovalPanel onChanged={()=>setReload(n=>n+1)}/>}{!history&&<>{rows?.some(row=>row.conversionUnavailable)&&<AppNotice severity="info">{conversionText.unconverted}</AppNotice>}{rows?.some(row=>row.representativeMissing)&&<AppNotice severity="info">{conversionText.notConfigured}</AppNotice>}{rows?.some(row=>row.colorMissing)&&<AppNotice severity="warning">{c.missing}</AppNotice>}</>}<PageResultTable component={Paper} variant="outlined" aria-busy={loading}><Table data-table-kind="summary" size="small" sx={{'--table-readable-min-width':history?'1100px':'720px',
+   '&& thead th':{whiteSpace:'nowrap'},'&& tbody td':{verticalAlign:'middle'}}}>
+  <TableHead><TableRow>{columns.map((column,index)=><TableActionsHeader when={index===columns.length-1} languageCode={languageCode} key={column} align={column===qty?'right':undefined}>{column}</TableActionsHeader>)}</TableRow></TableHead>
+  <TableBody>{displayed?.map(row=><TableRow hover key={row.id}>
+   {history&&<>
+    <TableCell><StatusLabel label={statusLabel(row)} tone={{APPROVED:'success',PENDING:'warning',REJECTED:'error'}[movementStatus(row)]}/></TableCell>
+    <TableCell sx={{whiteSpace:'nowrap'}}>{row.date}</TableCell>
+    <TableCell sx={{whiteSpace:'nowrap',fontWeight:600,color:movementDirection(row)==='IN'?'primary.main':'text.primary'}}>{movementDirection(row)==='IN'?e.receipt:e.issue}</TableCell>
+   </>}
+   <TableCell>{materialItemName(row.master,languageCode)}</TableCell>
+   <TableCell>{variantName(row.attributes,languageCode)}</TableCell><TableCell align="right" sx={{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>{quantityText(row.quantity)}{windingTotalMeters(row.attributes,row.quantity)&&<Typography variant="caption" component="span" color="text.secondary"> · {windingTotalMeters(row.attributes,row.quantity)} m</Typography>}</TableCell>
+   <TableCell>{materialUnitLabel(row.master.unit,row.attributes,languageCode)}</TableCell>{!history&&<><TableCell>{materialItemName(row.attributes.color,languageCode)||row.attributes.color?.code||'\u2014'}</TableCell><TableCell>{(row.sources||[row]).filter(source=>source.colorMissing).map(source=><Button key={source.id} onClick={()=>setClassifying(source)}>{c.classify}{row.sources?.length>1?' ? '+materialUnitLabel(source.master.unit,source.attributes,languageCode):''}</Button>)}</TableCell></>}{history&&<><TableCell>{row.purchaseSnapshot?[row.purchaseSnapshot,...(row.purchaseSnapshot.additional||[])].map(item=>[item.managementNumber||item.requestId,item.line].join(' / ')).join(', '):'\u2014'}</TableCell><TableCell>{row.remark}</TableCell><TableCell>{row.userSnapshot?[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / '):'\u2014'}</TableCell><TableActionsCell showOpen={false}><Button disabled={row.status!=='APPROVED'||row.deletePending||row.updatePending} onClick={()=>setEditing(row)}>{a.edit}</Button><Button disabled={!!deleting||!!editing||row.deletePending||row.updatePending} onClick={()=>setDeleting(row)}>{a.delete}</Button></TableActionsCell></>}
   </TableRow>)}{(loading||error||!displayed?.length)&&<TableStatusRow errorCause={noticeErrorCause} colSpan={columns.length} languageCode={languageCode} loading={loading} error={error} onRetry={()=>setReload(n=>n+1)}/>}</TableBody>
  </Table></PageResultTable>{classifying&&<StockColorDialog row={classifying} orgId={orgId} languageCode={languageCode} onClose={()=>setClassifying(null)} onSaved={()=>{setClassifying(null);setReload(n=>n+1);}}/>}{editing&&<InventoryUpdateDialog key={orgId+':'+editing.id} row={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);setReload(n=>n+1);}}/>}{deleting&&<InventoryDeleteDialog key={orgId+':'+deleting.id} row={deleting} onClose={()=>setDeleting(null)} onSaved={()=>{setDeleting(null);setReload(n=>n+1);}}/>}</Stack>;
 }

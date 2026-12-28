@@ -28,6 +28,7 @@ const MonthRangeSelector = ({
   disabled = false,
   slotProps,
   independentDateBounds = false,
+  allowEmpty = false,
 }) => {
   const { minimum, maximum, loading } = useQueryDateBounds({ min: minDate, max: maxDate, independentDateBounds });
   minDate = minimum ? dayjs(minimum) : undefined;
@@ -76,6 +77,7 @@ const MonthRangeSelector = ({
       disabled={disabled || !startValue || !start.isValid() || Boolean(minDate && previous.isBefore(dayjs(minDate), monthOnly ? 'month' : 'day'))}
       onClick={() => onStartChange?.(previous)} sx={buttonSx}><ChevronLeftIcon sx={{ fontSize: ui.control.dateNavigationIconSize }} /></Button>
     <CustomDatePicker
+      allowEmpty={allowEmpty}
       monthOnly={monthOnly}
       label={startLabel || (monthOnly ? labels.startMonth : labels.start)}
       adapterLocale={languageCode}
@@ -88,6 +90,7 @@ const MonthRangeSelector = ({
     />
     <Typography color="text.secondary" aria-hidden="true">–</Typography>
     <CustomDatePicker
+      allowEmpty={allowEmpty}
       monthOnly={monthOnly}
       label={endLabel || (monthOnly ? labels.endMonth : labels.end)}
       adapterLocale={languageCode}

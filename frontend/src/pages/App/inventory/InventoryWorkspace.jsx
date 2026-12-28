@@ -1,3 +1,5 @@
+import DateRangeSelector from '../../../components/DateRangeSelector';
+import {inventoryEntryText} from '../../../constants/inventoryEntry';
 import {useAppActions} from '../../../context/AppContext';
 import {getUiMessage} from '../../../constants/uiMessages';
 import {inventoryApprovalText} from '../../../constants/inventoryApproval';
@@ -6,7 +8,7 @@ import MaterialMasterList from '../../../components/MaterialMasterList';
 import SearchPanel from '../../../components/SearchPanel';
 import React, { useEffect,useState } from 'react';
 import { useLocation,useNavigate } from 'react-router-dom';
-import {Box,Button,Paper,Stack,Tab,Table,TableBody,TableCell,TableHead,TableRow,Tabs} from '@mui/material';
+import {Box,Button,MenuItem,TextField,Paper,Stack,Tab,Table,TableBody,TableCell,TableHead,TableRow,Tabs} from '@mui/material';
 import {useLanguage} from '../../../context/LanguageContext';
 import {useAuth} from '../../../context/AuthContext';
 import {canAccessPath} from '../../../utils/accessControl';
@@ -67,15 +69,33 @@ const InventoryWorkspace = ({ view = 'stock' }) => {
   const [keyword, setKeyword] = useState('');
   const [materialActionContainer,setMaterialActionContainer]=useState(null);
   const [searchResetVersion, setSearchResetVersion] = useState(0);
-  const resetSearch = () => { setKeyword(''); setSearchResetVersion(value => value + 1); };
+  const entry=inventoryEntryText[languageCode]||inventoryEntryText.en;
+  const [status,setStatus]=useState('');
+  const [direction,setDirection]=useState('');
+  const [start,setStart]=useState(null);
+  const [end,setEnd]=useState(null);
+  const resetSearch = () => { setKeyword('');setDirection('');setStatus('');setStart(null);setEnd(null); setSearchResetVersion(value => value + 1); };
   if(view==='entry')return <InventoryEntry/>;
   const titleActions = view==='materials'&&canViewMaterials ? <Box ref={setMaterialActionContainer}/> : view === 'history' ? (
     <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigateToPath?navigateToPath('/inventory/movements/new'):navigate('/inventory/movements/new')}>{movementText.register}</Button>
   ) : null;
   const toolbar = view==='stock'||view==='history'||view==='materials'&&canViewMaterials ? (
-    <SearchPanel key={searchResetVersion} onReset={resetSearch} search={<SearchInput value={keyword} onChange={event=>setKeyword(event.target.value)}/>} />
+    <SearchPanel sx={view==='history'?{'& [data-date-range]':{rowGap:1.5}}:undefined} key={searchResetVersion} onReset={resetSearch}
+      controls={view==='history'&&<><TextField select size="small" label={entry.direction} value={direction}
+        onChange={event=>setDirection(event.target.value)} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true}}}>
+        <MenuItem value="">{entry.all}</MenuItem><MenuItem value="IN">{entry.receipt}</MenuItem><MenuItem value="OUT">{entry.issue}</MenuItem>
+      </TextField>
+      <TextField select size="small" label={movementText.status} value={status}
+        onChange={event=>setStatus(event.target.value)} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true}}}>
+        <MenuItem value="">{entry.all}</MenuItem>
+        {['PENDING','APPROVED','REJECTED'].map(value=><MenuItem key={value} value={value}>{movementText[value]}</MenuItem>)}
+      </TextField></>}
+      dates={view==='history'&&<DateRangeSelector allowEmpty independentDateBounds languageCode={languageCode} startValue={start} endValue={end}
+        onStartChange={setStart} onEndChange={setEnd}/>}
+      search={<SearchInput value={keyword} onChange={event=>setKeyword(event.target.value)}/>} />
   ) : null;
-  const content = mergedMaterials ? (view==='materials' ? canViewMaterials?<MaterialMasterList key={auth.activeOrgId} keyword={keyword} actionContainer={materialActionContainer}/>:null : canViewReference?<SettingsView/>:null) : view==='entry' ? <InventoryEntry/> : <InventoryRows key={auth.activeOrgId} view={view} keyword={keyword}/>;
+  const content = mergedMaterials ? (view==='materials' ? canViewMaterials?<MaterialMasterList key={auth.activeOrgId} keyword={keyword} actionContainer={materialActionContainer}/>:null : canViewReference?<SettingsView/>:null) : view==='entry' ? <InventoryEntry/> : <InventoryRows key={auth.activeOrgId} view={view} keyword={keyword} direction={direction} status={status}
+    start={start?.format('YYYY-MM-DD')} end={end?.format('YYYY-MM-DD')}/>;
   return (
     <>
       <AppPageContainer

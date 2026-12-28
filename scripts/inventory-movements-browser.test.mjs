@@ -80,8 +80,16 @@ try{
    await unit.fill('M');await unit.press('Enter');
    const modal=page.locator('[data-material-conversion-dialog]');
    await modal.locator('[data-material-conversion-amount] input').first().fill('2');
+   if(process.argv.includes('--screenshots'))await modal.screenshot({path:'logs/inventory-modal-'+width+'.png'});
    await modal.getByRole('button',{name:'적용',exact:true}).click();
    await lines.locator('[data-material-conversion-rate]').filter({hasText:'1 M ≈ 2 PCS'}).waitFor();
+   await modal.waitFor({state:'hidden'});
+   const conversion=lines.locator('[data-inventory-conversion] button');
+   const [rateBox,unitBox]=await Promise.all([conversion.boundingBox(),unit.boundingBox()]);
+   assert.ok(Math.abs(rateBox.y+rateBox.height/2-unitBox.y-unitBox.height/2)<3);
+   assert.equal(await lines.locator('tbody tr').count(),1);
+   assert.ok(await conversion.evaluate(button=>button.getBoundingClientRect().right<=button.closest('tr').lastElementChild.getBoundingClientRect().left+1));
+   if(process.argv.includes('--screenshots'))await page.screenshot({path:'logs/inventory-conversion-'+width+'.png'});
    await unit.fill('PCS');await unit.press('Enter');
    await page.waitForFunction(()=>!document.querySelector('[data-material-conversion-edit]'));
   }
@@ -115,6 +123,9 @@ try{
    await second.locator('td').nth(4).getByRole('textbox').fill('12');
    assert.equal(await header.getByRole('textbox',{name:e.user,exact:true}).count(),1);
   }
+  const totals=page.locator('[data-inventory-totals]');
+  assert.match(await totals.innerText(),multi?/1,262/:/1,250/);
+  assert.equal(await totals.getByText('PCS',{exact:true}).count(),1);
   if(width===1440){const boxes=await lines.locator('tbody tr:first-child td').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));assert.ok(Math.max(...boxes)-Math.min(...boxes)<1);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'table scroll stays inside page');
   if(process.argv.includes('--screenshots')&&lang==='ko'&&width===1440&&mode==='other')await page.screenshot({path:'logs/inventory-entry-preview.png'});
