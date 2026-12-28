@@ -18,7 +18,7 @@ import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {emitWorkspaceDataChanged} from '../utils/workspaceDataEvents';
 import {formatInvoiceMoney} from '../utils/invoiceItemGrid.mjs';
 import {isDrafterOnlyApproval} from '../utils/drafterOnlyApproval.mjs';
-export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko',summary},ref){
+export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko',summary,onLedgerPreviewError},ref){
  const activeOrgType=useAuth()?.activeOrgType;
  const t=changeApprovalText[languageCode]||changeApprovalText.en,v=approvalPresentationText[languageCode]||approvalPresentationText.en;
  const [input,setInput]=useState(null),[selection,setSelection]=useState({}),[reason,setReason]=useState(''),[preview,setPreview]=useState(null),[grades,setGrades]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
@@ -30,7 +30,7 @@ export default forwardRef(function ChangeApprovalDialog({orgId,languageCode='ko'
  useEffect(()=>{if(!input)return;let alive=true;requestJSON('/approval-action-settings'+buildQueryString({orgId,menu:input.menu,operation:input.menu==='INVOICE'&&input.operation==='UPDATE'?'CREATE':input.operation}),{skipCache:true}).then(data=>{if(alive)setGrades(data.grades);}).catch(e=>{if(alive)setError({cause:e,phase:'settings'});});return()=>{alive=false;};},[orgId,input?.menu,input?.operation,reload]);
  const ledgerCreate=input?.menu==='BANK_LEDGER'&&input.operation==='CREATE'&&!input.selectionOnly;
  const selected=JSON.stringify(selection);
- useEffect(()=>{if(!input||uncertain)return;let alive=true;setLoading(true);setError('');const timer=setTimeout(()=>requestJSON('/change-approval-preview'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({...input,selection})}).then(data=>{if(alive)setPreview(data);}).catch(e=>{if(alive){setPreview(null);if(ledgerCreate&&isDefinitiveRequestError(e)){finish({previewError:e});return;}setError({cause:e,phase:'preview'});}}).finally(()=>{if(alive)setLoading(false);}),120);return()=>{alive=false;clearTimeout(timer);};},[orgId,input,selected,uncertain,reload]);
+ useEffect(()=>{if(!input||uncertain)return;let alive=true;setLoading(true);setError('');const timer=setTimeout(()=>requestJSON('/change-approval-preview'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({...input,selection})}).then(data=>{if(alive)setPreview(data);}).catch(e=>{if(alive){setPreview(null);if(ledgerCreate&&onLedgerPreviewError&&isDefinitiveRequestError(e)){onLedgerPreviewError(e);finish(null);return;}setError({cause:e,phase:'preview'});}}).finally(()=>{if(alive)setLoading(false);}),120);return()=>{alive=false;clearTimeout(timer);};},[orgId,input,selected,uncertain,reload]);
  const withoutApproval=isDrafterOnlyApproval(preview);
  const readyLedger=ledgerCreate&&preview?.complete===true&&preview.stages?.some(stage=>!stage.vacant)
   &&preview.stages.every(stage=>!stage.invalid&&(stage.vacant||stage.employeeId))&&!automaticAttempt.current;

@@ -143,11 +143,6 @@ function Entry({orgId,entryId}){
   busy.current=true;setSaving(true);try{
    const body={documentVersion:1,evidenceFiles,schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey.current,rows:payload()};
    if(entryId){const result=await changeRef.current.prepare({menu:'BANK_LEDGER',operation:'UPDATE',sourceKind:'ledger',sourceId:canonicalSourceId.current||entryId,revision:sourceRevision.current,payload:body});if(!result)return;}else {const result=await changeRef.current.prepare({menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:body.clientKey,payload:body,selection:approvalSelection});
-    if(result?.previewError){
-     const err=result.previewError;
-     setError(explainUserNotice(err,changeApprovalError(err,changeApprovalText[languageCode]||changeApprovalText.en),languageCode));
-     return;
-    }
     if(!result)return;}
    await personalDraft.current?.clear().catch(()=>{});
    const next=[newRow()];initial.current=snapshot(next);setRows(next);setEvidenceFiles([]);setOriginalEvidenceFiles([]);setRemark('');batchKey.current=crypto.randomUUID();setUncertain(false);setExpanded({});emitWorkspaceDataChanged({orgId,source:'bank-ledger',topics:['bank-ledger']});if(activeRef.current)navigateToPath('/bank-ledger',{closeTabId:path.current,skipUnsavedChangesCheck:true});
@@ -184,5 +179,5 @@ function Entry({orgId,entryId}){
  <DocumentEntrySummary remarkNotes={entryId?<AccountingReviewNotes orgId={orgId} path={"/bank-ledger/edit/"+(canonicalSourceId.current||entryId)} languageCode={languageCode}/>:undefined} data-testid="ledger-summary" totalsProps={{'data-testid':'ledger-totals'}} totals={totals.map(total=><Box key={total.currency} data-currency={total.currency}><DocumentCurrencyTotal currency={total.currency} rows={[{key:'incoming',label:t.IN,value:formatLedgerMoney(total.incoming,total.currency)},{key:'outgoing',label:t.OUT,value:formatLedgerMoney(total.outgoing,total.currency)}]} totalLabel={l.netChange} total={formatLedgerMoney(total.net,total.currency)}/></Box>)}>
   <TranslatedRemarkField kind={rows[0]?.documentId?"BANK_LEDGER":"BANK_ENTRY"} id={rows[0]?.documentId||entryId} languageCode={languageCode} fullWidth multiline minRows={4} required placeholder={(accountingRemarkText[languageCode]||accountingRemarkText.en).hint} error={Boolean(error||checks.difference)&&!remark.trim()} label={checks.difference?checkText.reason:l.documentRemark} value={remark} disabled={locked} inputProps={{maxLength:1000}} onChange={event=>{if(locked)return;batchKey.current=crypto.randomUUID();setRemark(event.target.value);}}/>
  </DocumentEntrySummary>
- </Paper></Box><MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/><ChangeApprovalDialog summary={codeCorrectionSummary} ref={changeRef} orgId={orgId} languageCode={languageCode}/></PageContentStack></AppPageContainer>;
+ </Paper></Box><MaterialSelectionDialog ref={materialRef} orgId={orgId} languageCode={languageCode}/><ChangeApprovalDialog onLedgerPreviewError={err=>setError(explainUserNotice(err,changeApprovalError(err,changeApprovalText[languageCode]||changeApprovalText.en),languageCode))} summary={codeCorrectionSummary} ref={changeRef} orgId={orgId} languageCode={languageCode}/></PageContentStack></AppPageContainer>;
 }
