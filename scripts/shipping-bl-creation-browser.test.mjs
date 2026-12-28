@@ -255,6 +255,14 @@ try{
   const houseLink=assignment.locator('[data-link-house="h-a2"]'),target=assignment.locator('[data-link-target="m-b"]');
   await assignment.locator('[data-link-house="h-standalone"]').waitFor();
   const group=assignment.locator('[data-link-group="m-a"]');
+  for(const header of [tree.locator('[data-connected-bill="m-a"]'),group.locator(':scope > :first-child')]){
+   assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  }
+  const branchStyle=el=>{
+   const bend=getComputedStyle(el,'::before'),dot=getComputedStyle(el.firstElementChild,'::before');
+   return [bend.borderBottomLeftRadius,bend.borderLeftColor,dot.borderRadius,dot.backgroundColor];
+  };
+  assert.deepEqual(await houseLink.locator('../..').evaluate(branchStyle),await branch.first().evaluate(branchStyle));
   const looseBox=await assignment.locator('[data-link-group=""]').boundingBox();
   const linkedBox=await group.boundingBox();
   assert.ok(width>400?linkedBox.x<looseBox.x:linkedBox.y<looseBox.y);
@@ -275,6 +283,11 @@ try{
   await tree.locator('[data-master-children="m-a"] [data-connected-bill="h-standalone"]').waitFor({state:'attached'});
   assert.equal(await page.locator('[data-link-needed]').count(),0);
   assert.equal(relationWrites.length,2);
+  await group.locator('[data-link-house="h-standalone"]').click();
+  await assignment.locator('[data-link-target=""]').click();
+  await assignment.locator('[data-link-group=""] [data-link-house="h-standalone"]').waitFor();
+  assert.equal(relationWrites.length,3);
+  assert.ok(!relationWrites[2].masterId);
   assert.doesNotMatch(await assignment.innerText(),/[?�]/);
   assert.match(await assignment.innerText(),/House BL · H-A2/);
   await page.keyboard.press('Escape');await assignment.waitFor({state:'hidden'});

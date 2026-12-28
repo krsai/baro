@@ -1,3 +1,4 @@
+import {billNode,billBranch} from './billConnectionStyles';
 import React, {useState} from 'react';
 import {Box, Button, DialogActions, DialogContent, DialogTitle, Stack, Typography} from '@mui/material';
 import DragIndicator from '@mui/icons-material/DragIndicator';
@@ -29,19 +30,16 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
     const target = master?.id || '';
     const active = current && (current.masterId || '') !== target && !blocked;
     return <Stack key={target} data-link-group={target} sx={{border:1,borderColor:'divider',borderRadius:1,minWidth:0,overflow:'hidden'}}>
-      <Stack direction="row" alignItems="center" gap={1} sx={{px:1.5,py:1,bgcolor:master?'action.selected':'action.hover',minHeight:44}}>
+      <Stack direction="row" alignItems="center" gap={1} sx={{px:1.5,py:1,minHeight:44,...(master&&billNode(true,items.length>0))}}>
         <Typography noWrap title={master?.number} fontWeight={700} sx={{minWidth:0,flexShrink:0,maxWidth:master?.issuer?'58%':'75%'}}>
           {master ? masterLabel+' '+master.number : unlinked}
         </Typography>
         {master?.issuer && <Typography noWrap title={master.issuer} variant="body2" color="text.secondary" sx={{minWidth:0}}>{master.issuer}</Typography>}
         <Typography variant="caption" color="text.secondary" sx={{ml:'auto',whiteSpace:'nowrap'}}><Box component="span" sx={{display:master?{xs:'none',sm:'inline'}:'inline'}}>{houseLabel} </Box>({items.length})</Typography>
       </Stack>
-      <Stack gap={1} sx={{p:1.5}}>
-      {items.map((h,index) => <Box key={h.id} sx={master?{
-        position:'relative',pl:3,
-        '&::before':{content:'""',position:'absolute',left:6,top:index?-8:-12,bottom:index===items.length-1?'50%':0,borderLeft:2,borderColor:'primary.light'},
-        '&::after':{content:'""',position:'absolute',left:6,top:'50%',right:'calc(100% - 24px)',borderTop:2,borderColor:'primary.light'},
-      }:undefined}>
+      <Box>
+      {items.map(h => <Box key={h.id} sx={master?billBranch:undefined}>
+      <Box sx={{py:.5,pr:1.5,...(master?billNode(false):{pl:1.5})}}>
       <Button fullWidth data-link-house={h.id} draggable={!blocked} disabled={blocked}
         aria-pressed={selected===h.id} variant={selected===h.id?'contained':'outlined'}
         startIcon={<DragIndicator/>} sx={{justifyContent:'start',cursor:'grab',overflowWrap:'anywhere'}}
@@ -49,7 +47,10 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
         onDragEnd={()=>hover(null)} onClick={()=>select(selected===h.id?'':h.id)}>
         <span>{houseLabel} · {h.number}</span>
       </Button>
+      </Box>
       </Box>)}
+      </Box>
+      <Stack gap={1} sx={{px:1.5,pt:.5,pb:1.5}}>
       {master && !items.length && <Button size="small" disabled={blocked} onClick={()=>onRemove(master)}>{t.unlink}</Button>}
       <Button data-link-target={target} aria-disabled={!active}
         onClick={()=>active && move(selected,target)}
