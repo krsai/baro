@@ -1,13 +1,16 @@
 import React,{useState,useEffect,useRef} from 'react';
-import {Stack,Typography,Button,MenuItem,TextField,Box,Dialog,DialogTitle,DialogContent,DialogActions,IconButton,Checkbox,FormControlLabel} from '@mui/material';
+import {Stack,Typography,Button,MenuItem,TextField,Box,LinearProgress,DialogContent,DialogActions,IconButton,Checkbox,FormControlLabel} from '@mui/material';
+import AppDialog from './AppDialog';
+import AppDialogTitle from './AppDialogTitle';
+import DocumentIcon from '@mui/icons-material/DescriptionOutlined';
 import BillUploadButton from './BillUploadButton';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {srCandidates,fillSr} from '../utils/srDraft.mjs';
 
 const copy={
- ko:['서류로 작성','로컬 AI 분석 중 · 직접 입력 가능','분석 실패 · 파일 확인 후 다시 시도하세요','B/L · 패킹리스트 · 상업송장','B/L 유형 확인','House · 실제 화주 확인','Direct · House 없음, 실제 화주 확인','Master · 참조 전용','삭제','서류를 분리하거나 B/L 유형을 확인하세요. 의뢰당 House 한 건만 선택하세요.','같은 화물의 서류이며 당사자와 수치를 원본과 대조했습니다','빈칸에 적용','직접 입력','직접 확인','Master의 당사자와 합산 화물은 적용하지 않습니다','선택','원본 보기','입력값 유지 · 고객과 업무 범위는 직접 선택','분석 중단','적용 완료 · 아래에서 확인하세요'],
- en:['Fill from file','Local AI running · manual entry available','Analysis failed. Check the file and retry.','B/L · Packing List · Commercial Invoice','Confirm B/L type','House · actual parties checked','Direct · no House, actual parties checked','Master · reference only','Remove','Separate documents or confirm B/L type. Only one House per request.','Same shipment, parties and values checked against originals','Fill blanks','Manual entry','Review','Master parties and totals excluded','Select','View original','Existing entries kept · select customer and scope manually','Stop waiting','Applied · review below'],
- vi:['Nhập từ tệp','AI nội bộ đang xử lý · có thể nhập tay','Phân tích lỗi. Kiểm tra tệp và thử lại.','B/L · Phiếu đóng gói · Hóa đơn thương mại','Xác nhận loại B/L','House · đã kiểm tra chủ hàng','Direct · không có House, đã kiểm tra chủ hàng','Master · chỉ tham khảo','Xóa','Tách chứng từ hoặc xác nhận loại B/L. Chỉ một House mỗi yêu cầu.','Cùng lô hàng, đã đối chiếu các bên và số liệu với bản gốc','Điền ô trống','Nhập tay','Kiểm tra','Loại trừ các bên và tổng của Master','Chọn','Xem bản gốc','Giữ dữ liệu đã nhập · tự chọn khách hàng và phạm vi','Dừng chờ','Đã áp dụng · kiểm tra bên dưới']
+ ko:['서류로 작성','로컬 AI 분석 중 · 직접 입력 가능','분석 실패 · 파일 확인 후 다시 시도하세요','B/L · 패킹리스트 · 상업송장','B/L 유형 확인','House · 실제 화주 확인','Direct · House 없음, 실제 화주 확인','Master · 참조 전용','삭제','서류를 분리하거나 B/L 유형을 확인하세요. 의뢰당 House 한 건만 선택하세요.','같은 화물의 서류이며 당사자와 수치를 원본과 대조했습니다','운송의뢰에 반영','직접 입력','직접 확인','Master의 당사자와 합산 화물은 적용하지 않습니다','선택','원본 보기','이미 입력한 값은 유지합니다. 반영 후 운송의뢰 화면에서 확인하고 저장하세요.','분석 중단','적용 완료 · 아래에서 확인하세요'],
+ en:['Fill from file','Local AI running · manual entry available','Analysis failed. Check the file and retry.','B/L · Packing List · Commercial Invoice','Confirm B/L type','House · actual parties checked','Direct · no House, actual parties checked','Master · reference only','Remove','Separate documents or confirm B/L type. Only one House per request.','Same shipment, parties and values checked against originals','Apply to request','Manual entry','Review','Master parties and totals excluded','Select','View original','Existing values are kept. Review and save the request after applying.','Stop waiting','Applied · review below'],
+ vi:['Nhập từ tệp','AI nội bộ đang xử lý · có thể nhập tay','Phân tích lỗi. Kiểm tra tệp và thử lại.','B/L · Phiếu đóng gói · Hóa đơn thương mại','Xác nhận loại B/L','House · đã kiểm tra chủ hàng','Direct · không có House, đã kiểm tra chủ hàng','Master · chỉ tham khảo','Xóa','Tách chứng từ hoặc xác nhận loại B/L. Chỉ một House mỗi yêu cầu.','Cùng lô hàng, đã đối chiếu các bên và số liệu với bản gốc','Áp dụng vào yêu cầu','Nhập tay','Kiểm tra','Loại trừ các bên và tổng của Master','Chọn','Xem bản gốc','Giữ nguyên dữ liệu đã nhập. Kiểm tra và lưu yêu cầu sau khi áp dụng.','Dừng chờ','Đã áp dụng · kiểm tra bên dưới']
 };
 const mime='application/pdf,image/jpeg,image/png';
 import Upload from '@mui/icons-material/Upload';
@@ -15,9 +18,14 @@ import Close from '@mui/icons-material/Close';
 import {screenSrFile,usableSrResult,srLimit} from '../utils/srDraft.mjs';
 
 const messages={
- ko:{add:'파일 선택 또는 여기로 끌어 놓기',start:'선택한 서류 분석',invalid:'형식 또는 용량 확인',duplicate:'중복 파일',limit:'최대 5개',skip:'서류 종류 또는 추출 항목 확인 필요',close:'닫기',ready:'분석 대기',busy:'분석 중',stop:'대기 중단',done:'적용됨'},
+ ko:{add:'파일 선택',start:'서류 분석',invalid:'형식 또는 용량 확인',duplicate:'중복 파일',limit:'최대 5개',skip:'서류 종류 또는 추출 항목 확인 필요',close:'닫기',ready:'분석 대기',busy:'분석 중',stop:'대기 중단',done:'반영됨'},
  en:{add:'Choose files or drop here',start:'Analyze selected files',invalid:'Check format or size',duplicate:'Duplicate file',limit:'Up to 5 files',skip:'Check document type or missing fields',close:'Close',ready:'Queued',busy:'Analyzing',stop:'Stop waiting',done:'Applied'},
  vi:{add:'Chọn hoặc thả tệp vào đây',start:'Phân tích tệp đã chọn',invalid:'Kiểm tra loại hoặc kích thước',duplicate:'Tệp trùng',limit:'Tối đa 5 tệp',skip:'Kiểm tra loại chứng từ hoặc dữ liệu',close:'Đóng',ready:'Đang chờ',busy:'Đang phân tích',stop:'Dừng chờ',done:'Đã áp dụng'}
+};
+const reviewText={
+ ko:{drop:'같은 운송 건의 서류를 여기에 끌어 놓으세요',limits:'PDF, JPG, PNG  ·  최대 5개  ·  파일당 6 MiB, 10페이지 이하',files:'선택한 서류',review:'분석 결과',skip:'반영 제외',keep:'기존 값 유지',none:'새로 반영할 항목이 없습니다.',hint:'서류를 분석하면 운송의뢰에 입력할 내용을 검토할 수 있습니다.'},
+ en:{drop:'Drop documents for one shipment here',limits:'PDF, JPG, PNG  ·  Up to 5 files  ·  6 MiB and 10 pages per file',files:'Selected files',review:'Analysis results',skip:'Excluded',keep:'Existing value kept',none:'No new fields to apply.',hint:'Analyze the files to review the shipment details.'},
+ vi:{drop:'Thả chứng từ của cùng một lô hàng tại đây',limits:'PDF, JPG, PNG  ·  Tối đa 5 tệp  ·  6 MiB và 10 trang mỗi tệp',files:'Tệp đã chọn',review:'Kết quả phân tích',skip:'Không áp dụng',keep:'Giữ giá trị hiện tại',none:'Không có mục mới để áp dụng.',hint:'Phân tích chứng từ để kiểm tra thông tin vận chuyển.'}
 };
 function Original({file,label}){
  const [url,setUrl]=useState('');
@@ -28,7 +36,7 @@ function Original({file,label}){
  <Button component="a" href={url} target="_blank" rel="noopener noreferrer">{label}</Button></Box>;
 }
 
-export default function SrAnalysis({orgId,customerMode,locked,languageCode,labels,setValue,units}){
+export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,labels,setValue,units}){
  const t=copy[languageCode]||copy.en,m=messages[languageCode]||messages.en;
  const [open,show]=useState(false),[files,setFiles]=useState([]),[errors,setErrors]=useState([]);
  const [selected,select]=useState(''),[busy,setBusy]=useState('');
@@ -105,8 +113,14 @@ export default function SrAnalysis({orgId,customerMode,locked,languageCode,label
   setBusy('');
  };
  const close=()=>{show(false);check(false);};
+ const r=reviewText[languageCode]||reviewText.en;
+ const ports=Object.assign(Object.create(null),...files.map(f=>f.ports));
+ const preview=open&&rows&&files.length?fillSr(job,fields,ports,units).data:job.data;
+ const target={origin:'originPortCode',destination:'destinationPortCode',shipper:'shipperParty',consignee:'consigneeParty'};
+ const changed=key=>preview[target[key]||key]!==job.data[target[key]||key];
+ const count=Object.keys(fields).filter(changed).length;
+ const reviewing=!!Object.keys(fields).length&&!queue.length;
  const apply=()=>{
-  const ports=Object.assign(Object.create(null),...files.map(f=>f.ports));
   setValue(v=>fillSr(v,fields,ports,units));
   setApplied(true);close();
  };
@@ -114,50 +128,63 @@ export default function SrAnalysis({orgId,customerMode,locked,languageCode,label
  <Button size="small" startIcon={<Upload/>} disabled={locked} onClick={()=>show(true)}>
   {t[0]}{busy?' · '+m.busy:applied?' · '+m.done:files.length?' ('+files.length+')':''}
  </Button>
- <Dialog open={open} onClose={close} fullWidth maxWidth={files.length?'lg':'sm'} aria-labelledby="sr-analysis-title">
-  <DialogTitle id="sr-analysis-title" sx={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
-   {t[0]}<IconButton aria-label={m.close} onClick={close}><Close/></IconButton>
-  </DialogTitle>
+ <AppDialog open={open} onClose={close} fullWidth maxWidth={active?'lg':'sm'} aria-labelledby="sr-analysis-title">
+  <AppDialogTitle id="sr-analysis-title" languageCode={languageCode} onClose={close}>{t[0]}</AppDialogTitle>
   <DialogContent dividers sx={{overflowWrap:'anywhere'}}>
-   <Stack spacing={1.5}>
-    <Stack spacing={1} sx={{p:1.5,border:'1px dashed',borderColor:'divider',borderRadius:1,textAlign:'center'}}>
-     <BillUploadButton accept={mime} disabled={disabled||files.length>=srLimit} label={m.add} languageCode={languageCode} onFiles={receive} variant="text"/>
-     <Typography variant="body2" color="text.secondary">{t[3]} · PDF / JPG / PNG · 6 MiB · ≤10 p. · {m.limit}</Typography>
+   <Stack spacing={2}>
+    <Stack direction={active?'row':'column'} alignItems="center" justifyContent="space-between" gap={1}>
+     <Box>
+      <Typography variant="subtitle2">{active?r.files+' ('+files.length+'/'+srLimit+')':t[3]}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{mt:0.5}}>{r.limits}</Typography>
+     </Box>
+     {files.length<srLimit&&<Box sx={active?{flexShrink:0}:{width:'100%',pt:1,'& .MuiButton-root':{height:'auto',py:3.5,border:'1px dashed',borderColor:'divider',bgcolor:'action.hover',textTransform:'none','&:hover':{borderColor:'primary.main',bgcolor:'action.selected'}}}}>
+      <BillUploadButton accept={mime} disabled={disabled} label={active?m.add:
+       <Stack component="span" alignItems="center" gap={1}>
+        <Upload sx={{fontSize:32}}/>
+        <Typography component="span" variant="body2" color="text.primary">{r.drop}</Typography>
+        <Typography component="span" variant="subtitle2" sx={{mt:0.5,px:2.5,py:0.75,bgcolor:'primary.main',color:'primary.contrastText',borderRadius:1}}>{m.add}</Typography>
+       </Stack>} languageCode={languageCode} onFiles={receive} variant={active?'outlined':'text'}/>
+     </Box>}
     </Stack>
+    {busy&&<LinearProgress/>}
     {!!errors.length&&<Typography role="alert" color="warning.main" variant="body2" sx={{whiteSpace:'pre-line'}}>{errors.join('\n')}</Typography>}
     {active&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'minmax(0,1fr) minmax(0,1fr)'},gap:2}}>
-     <Stack spacing={1} sx={{minWidth:0}}>
-      {files.map(f=><Stack key={f.key} direction="row" alignItems="center" sx={{borderRadius:1,bgcolor:f===active?'action.selected':undefined}}>
-       <Button aria-pressed={f===active} sx={{flex:1,justifyContent:'flex-start',textAlign:'left',textTransform:'none'}} onClick={()=>select(f.key)}>{f.name}</Button>
+     <Stack spacing={1} sx={{minWidth:0,alignSelf:'start',position:{md:'sticky'},top:0}}>
+      {files.map(f=><Stack key={f.key} direction="row" alignItems="center" sx={{borderRadius:1,pr:0.5,bgcolor:f===active?'action.selected':undefined}}>
+       <Button aria-pressed={f===active} sx={{flex:1,justifyContent:'flex-start',textAlign:'left',textTransform:'none'}} startIcon={<DocumentIcon/>} color={f===active?"primary":"inherit"} onClick={()=>select(f.key)}><Typography component="span" variant="body2" noWrap title={f.name}>{f.name}</Typography></Button>
        <Typography variant="caption" role="status">{f.kind|| (busy===f.key?m.busy:m.ready)} {f.data?.number}</Typography>
        <IconButton size="small" aria-label={t[8]+' '+f.name} disabled={disabled} onClick={()=>update(files.filter(x=>x!==f))}><Close fontSize="small"/></IconButton>
       </Stack>)}
       <Original key={active.key} file={active.file} label={t[16]}/>
      </Stack>
-     <Stack spacing={1.5} sx={{minWidth:0,pt:1}}>
+     <Stack spacing={1.5} sx={{minWidth:0,pl:{md:2},borderLeft:{md:1},borderColor:{md:'divider'}}}>
+      <Typography variant="subtitle1" fontWeight={600}>{r.review}</Typography>
+      {queue.length>0&&<Typography variant="body2" color="text.secondary">{busy?t[1]:r.hint}</Typography>}
+      {reviewing&&<Typography variant="body2" color="text.secondary">{t[17]}</Typography>}
       {files.filter(f=>['HOUSE','BL'].includes(f.kind)).map(f=><TextField key={f.key} fullWidth size="small" select label={t[4]+' · '+f.name} value={f.role} disabled={disabled} onChange={e=>update(files.map(x=>x===f?{...x,role:e.target.value}:x))}>
        <MenuItem value="HOUSE">{t[5]}</MenuItem>{f.kind==='BL'&&<MenuItem value="DIRECT">{t[6]}</MenuItem>}<MenuItem value="MASTER">{t[7]}</MenuItem>
       </TextField>)}
       {files.some(f=>f.kind==='MASTER'||f.role==='MASTER')&&<Typography color="warning.main">{t[14]}</Typography>}
       {!rows&&<Typography color="warning.main">{t[9]}</Typography>}
-      {Object.entries(rows||{}).map(([key,list])=><Box key={key} sx={{display:'grid',gridTemplateColumns:'32% minmax(0,1fr)',gap:1,borderBottom:1,borderColor:'divider',pb:1}}>
-       <Typography variant="subtitle2" color={list.length>1?'warning.main':'text.primary'}>{labels[key]||key}{list.length>1?' · '+t[13]:''}</Typography>
+      {Object.entries(rows||{}).map(([key,list])=><Box key={key} sx={{display:'grid',gridTemplateColumns:'30% minmax(0,1fr)',gap:1,borderBottom:1,borderColor:'divider',pb:1}}>
+       <Typography variant="subtitle2" color={list.length>1?'warning.main':'text.primary'}>{labels[key]||key}{list.length>1?' · '+t[13]:''}
+        {fields[key]&&!changed(key)&&<Typography component="span" display="block" variant="caption" color="text.secondary">{job.data[target[key]||key]||job.data[key+'Id']?r.keep:r.skip}</Typography>}
+       </Typography>
        <Stack spacing={0.5}>{list.map(({value,sources})=>list.length===1?
         <TextField key={value} error={invalid(key)} size="small" disabled={disabled} slotProps={{htmlInput:{'aria-label':labels[key]||key}}} value={choices[key]??value} helperText={sources.join(', ')} onChange={e=>{choose({...choices,[key]:e.target.value});check(false);setApplied(false);}}/>:
         <Button key={value} disabled={disabled} variant={choices[key]===value?'contained':'outlined'} onClick={()=>{choose({...choices,[key]:value});check(false);setApplied(false);}}>{value} · {sources.join(', ')}</Button>)}</Stack>
       </Box>)}
-      <Typography variant="body2" color="text.secondary">{busy?t[1]:t[17]}</Typography>
-      {!!Object.keys(fields).length&&!queue.length&&<FormControlLabel control={<Checkbox checked={checked} disabled={disabled} onChange={e=>check(e.target.checked)}/>} label={t[10]}/>}
+      {reviewing&&!count&&!Object.keys(fields).some(invalid)&&<Typography variant="body2">{r.none}</Typography>}
      </Stack>
     </Box>}
    </Stack>
   </DialogContent>
-  <DialogActions>
-   <Button onClick={close}>{m.close}</Button>
+  {(busy||queue.length>0||reviewing&&count>0)&&<DialogActions sx={{flexWrap:'wrap',gap:1}}>
+   {reviewing&&<FormControlLabel sx={{flex:'1 1 300px',m:0}} control={<Checkbox checked={checked} disabled={disabled} onChange={e=>check(e.target.checked)}/>} label={<Typography variant="body2">{t[10]}</Typography>}/>}
    {busy?<Button onClick={()=>{run.current++;setBusy('');}}>{m.stop}</Button>:queue.length?
     <Button variant="contained" disabled={locked} onClick={start}>{m.start} ({queue.length})</Button>:
-    <Button variant="contained" disabled={locked||!checked||!Object.keys(fields).length||Object.keys(fields).some(invalid)} onClick={apply}>{t[11]}</Button>}
-  </DialogActions>
- </Dialog>
+    <Button variant="contained" disabled={locked||!checked||!count||Object.keys(fields).some(invalid)} onClick={apply}>{t[11]} ({count})</Button>}
+  </DialogActions>}
+ </AppDialog>
  </>;
 }
