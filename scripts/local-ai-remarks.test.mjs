@@ -76,6 +76,7 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261222050000_shipping_document_review_queue/migration.sql',import.meta.url),'utf8'));
   await pg.exec('CREATE TABLE "ShippingDocumentRemoval"("orgId" integer,"sourceKind" text,"sourceId" text)');
   await pg.exec(readFileSync('backend/prisma/migrations/20261227010000_sr_analysis/migration.sql','utf8'));
+  await pg.exec('ALTER TABLE "SrAnalysis" ADD COLUMN "sourceFile" text, ADD COLUMN "sourceJobId" text');
   await pg.exec('CREATE TABLE "WorkOrder"(id integer PRIMARY KEY,"orgId" int,"buyerOrgId" int,"sellerOrgId" int)');
   await pg.exec(readFileSync('backend/prisma/migrations/20261228040000_order_instructions/migration.sql','utf8'));
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
@@ -149,6 +150,19 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    assert.equal((await fetch(base+'/local-ai/worker/heartbeat',{method:'POST',headers:{'x-local-ai-token':token}})).status,200);
    const connection=await (await fetch(base+'/local-ai/connection',{headers:{'x-test-system':'yes'}})).json();
    assert.equal(connection.test.model,'test');assert.ok(connection.test.elapsedSeconds>=0);
+   const adminHeaders={'x-test-system':'yes'};
+   const count=(data,status)=>data.counts.find(r=>r.status===status)?.count||0;
+   const statusView=async()=>await (await fetch(base+'/local-ai/connection',{headers:adminHeaders})).json();
+   await pg.exec(`INSERT INTO "SrAnalysis"(id,"orgId","employeeId",mime,"sourceFile",status) VALUES
+    ('retry-sr',1,11,'application/pdf','JVBERi0=','FAILED'),('missing-sr',1,11,'application/pdf',NULL,'FAILED');
+    INSERT INTO "OrderInstruction"(id,"orgId","employeeId","fileName",mime,content,status,"workOrderId") VALUES
+    ('saved',1,11,'saved.xls','application/vnd.ms-excel','x','FAILED',99),('draft',1,11,'draft.xls','application/vnd.ms-excel','x','FAILED',NULL)`);
+   assert.equal(count(await statusView(),'FAILED'),count(connection,'FAILED')+3);
+   assert.equal((await fetch(base+'/local-ai/retry',{method:'POST',headers:adminHeaders})).status,200);
+   assert.deepEqual((await pg.query(`SELECT status FROM "OrderInstruction" WHERE id IN ('draft','saved') ORDER BY id`)).rows.map(r=>r.status),['PENDING','FAILED']);
+   assert.deepEqual((await pg.query(`SELECT status,base64 FROM "SrAnalysis" WHERE id IN ('missing-sr','retry-sr') ORDER BY id`)).rows,[{status:'FAILED',base64:null},{status:'PENDING',base64:'JVBERi0='}]);
+   assert.ok(count(await statusView(),'PENDING')>=2);
+   await pg.exec(`DELETE FROM "OrderInstruction" WHERE id IN ('draft','saved');DELETE FROM "SrAnalysis" WHERE id IN ('retry-sr','missing-sr')`);
    await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=false WHERE id=1');
    assert.equal((await call(token)).status,401);
    await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=true WHERE id=1; UPDATE "Employee" SET status=\'TERMINATED\' WHERE id=11');

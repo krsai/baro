@@ -7,7 +7,7 @@ const require=createRequire(path.resolve('frontend/package.json')),{parse}=requi
 const files=[];
 // MUI/native controls own activation; the small wrapper list delegates to those
 // controls. Everything else with a click action needs an explicit keyboard path.
-const activationOwners=new Set(['button','a','input','Button','IconButton','ButtonBase','MenuItem','Chip','ListItemButton','Autocomplete','Checkbox','Radio','Switch','Tab','Tabs','ToggleButton','ToggleButtonGroup','Link','Select','TextField','SearchableSelect','PageSettingsButton','DeleteActionButton','SaveButton','AddActionButton','SplitActionTab','ColorPicker','DatePicker','CustomDatePicker','CompactBoardCard','Draggable','DashboardAlertItem','ApprovalLineSummary','ReportStatusChip','TableSortLabel','FreightMainCarriage']);
+const activationOwners=new Set(['button','a','input','Button','IconButton','ButtonBase','MenuItem','Chip','ListItemButton','Autocomplete','Checkbox','Radio','Switch','Tab','Tabs','ToggleButton','ToggleButtonGroup','Link','Select','TextField','SearchableSelect','PageSettingsButton','DeleteActionButton','SaveButton','AddActionButton','SplitActionTab','ColorPicker','DatePicker','CustomDatePicker','CompactBoardCard','Draggable','DashboardAlertItem','ApprovalLineSummary','ReportStatusChip','TableSortLabel','FreightMainCarriage','ColumnOrderButton']);
 function collect(dir){for(const row of readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,row.name);if(row.isDirectory())collect(p);else if(/\.(js|jsx|mjs)$/.test(p))files.push(p);}}
 collect('frontend/src/pages');collect('frontend/src/components');collect('frontend/src/layouts');
 function walk(node,visit){if(!node||typeof node!=='object')return;visit(node);for(const [key,value]of Object.entries(node)){if(['loc','start','end'].includes(key))continue;if(Array.isArray(value))value.forEach(row=>walk(row,visit));else if(value&&typeof value==='object')walk(value,visit);}}
@@ -25,7 +25,7 @@ test('every page/component follows shared focus and single-choice declarations',
   // a row used only for highlighting must not confirm its value on focus.
   // OutstandingDetails uses a native button for each drill-down. The group
   // button bubbles its Enter/Space click to the row, keeping one tab stop.
-  const outstandingControl=file.endsWith('/OutstandingDetails.jsx')&&(
+  const outstandingControl=path.basename(file)==='OutstandingDetails.jsx'&&(
    (name==='Amount'&&/<Button[^>]*onClick=\{onClick\}/.test(source))||
    (name==='TableRow'&&has('data-outstanding-group')&&
     /^\s*<TableCell[^>]*>\s*<ButtonBase aria-expanded=\{open\}/.test(source.slice(node.end)))

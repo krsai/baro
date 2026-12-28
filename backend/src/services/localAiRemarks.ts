@@ -118,6 +118,12 @@ async function changeFeature(db:any,orgId:number,id:string){
  return row?.menu==='EXPENSE'?'OUTSOURCING_RECORD':row?.menu==='BANK_LEDGER'?'BANK_LEDGER':row?.menu==='INVOICE'?'INVOICE':null;
 }
 const workerTables=['LocalAiRemark','LocalAiFinancialRemark','LocalAiBillImport','LocalAiBillReview','OrderInstruction'];
+const queueScope=(table:string)=> {
+ if(table==='OrderInstruction')return '"workOrderId" IS NULL';
+ if(table==='LocalAiBillImport')return `NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id)`;
+ if(table==='LocalAiBillReview')return `COALESCE("errorCode",'')<>'SUPERSEDED'`;
+ return 'TRUE';
+};
 const workerTarget=(id:string)=>id.startsWith('instruction:')?{table:'OrderInstruction',id:id.slice(12)}:id.startsWith('sr:')?{table:'SrAnalysis',id:id.slice(3)}:id.startsWith('review:')?{table:'LocalAiBillReview',id:id.slice(7)}:id.startsWith('bill:')?{table:'LocalAiBillImport',id:id.slice(5)}:id.startsWith('financial:')?{table:'LocalAiFinancialRemark',id:id.slice(10)}:{table:'LocalAiRemark',id};
 export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/worker.py',(_req:any,res:any)=>{
@@ -161,12 +167,12 @@ export function registerLocalAiWorkerRoutes(app:any,db:any,gates:any){
    await tx.$executeRawUnsafe(`UPDATE "SrAnalysis" SET status='PENDING',"leaseUntil"=NULL,"leaseToken"=NULL WHERE status='PROCESSING' AND "leaseUntil"<now()`);
    // Expired execution leases indicate interruption, not a model failure.
    // Reset them without consuming the finite model-error retry budget.
-   for(const table of workerTables)await tx.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL WHERE status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP`);
-   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillReview" UNION ALL SELECT status,"leaseUntil" FROM "SrAnalysis" UNION ALL SELECT status,"leaseUntil" FROM "OrderInstruction") q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
+   for(const table of workerTables)await tx.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL WHERE status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP AND ${queueScope(table)}`);
+   const [active]=await tx.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM (SELECT status,"leaseUntil" FROM "LocalAiRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiFinancialRemark" UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT status,"leaseUntil" FROM "LocalAiBillReview" UNION ALL SELECT status,"leaseUntil" FROM "SrAnalysis" UNION ALL SELECT status,"leaseUntil" FROM "OrderInstruction" WHERE "workOrderId" IS NULL) q WHERE status='PROCESSING' AND "leaseUntil">CURRENT_TIMESTAMP) AS busy`);
    if(active.busy)return null;
   let job=await claimRemark(tx,null,[]);
   if(!job){
-   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillReview" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "SrAnalysis" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "OrderInstruction") q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
+   const companies=await tx.$queryRawUnsafe(`SELECT "orgId" FROM (SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiFinancialRemark" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "LocalAiBillReview" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "SrAnalysis" UNION ALL SELECT "orgId",status,"leaseUntil","createdAt" FROM "OrderInstruction" WHERE "workOrderId" IS NULL) q WHERE "orgId" IS NOT NULL AND (status='PENDING' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)) GROUP BY "orgId" ORDER BY min("createdAt")`);
    for(const company of companies){
     const features:string[]=[];
     for(const feature of ['OUTSOURCING_RECORD','INVOICE','BANK_LEDGER','WORK_TIME','INVENTORY_MOVEMENTS','INVENTORY_MATERIALS','FREIGHT'])try{await remarkCompanyAccess(tx,gates,company.orgId,feature);features.push(feature);}catch(error:any){if(error.status!==403)throw error;}
@@ -241,7 +247,9 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  app.get('/local-ai/connection',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);
-  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (SELECT status FROM "LocalAiRemark" UNION ALL SELECT status FROM "LocalAiFinancialRemark" UNION ALL SELECT status FROM "LocalAiBillImport" WHERE NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) UNION ALL SELECT status FROM "LocalAiBillReview" WHERE COALESCE("errorCode",'')<>'SUPERSEDED') q GROUP BY status`);
+  const sources=workerTables.map(table=>`SELECT status FROM "${table}" WHERE ${queueScope(table)}`);
+  sources.push(`SELECT status FROM "SrAnalysis" WHERE "createdAt">now()-interval '1 hour' AND result->>'kind' IS DISTINCT FROM 'DEFERRED'`);
+  const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (${sources.join(' UNION ALL ')}) q GROUP BY status`);
   const [test]=await db.$queryRawUnsafe(`SELECT status,translations,model,"errorCode",CASE WHEN "completedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("completedAt"-"createdAt"))::float END AS "elapsedSeconds" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
   res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});
  });
@@ -257,7 +265,15 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
  });
  app.post('/local-ai/retry',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
-  for(const table of workerTables)await db.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL WHERE (status='FAILED' AND COALESCE("errorCode",'')<>'SUPERSEDED') OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP)`);res.json({ok:true});
+  await db.$transaction(async(tx:any)=>{
+   for(const table of workerTables)await tx.$executeRawUnsafe(`UPDATE "${table}" SET status='PENDING',attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL
+    WHERE ${queueScope(table)} AND ((status='FAILED' AND COALESCE("errorCode",'')<>'SUPERSEDED') OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP))`);
+   // finishSr clears the worker copy even on failure. Only retry a live, unlinked upload.
+   await tx.$executeRawUnsafe(`UPDATE "SrAnalysis" SET status='PENDING',base64=COALESCE(base64,"sourceFile"),attempts=0,"leaseToken"=NULL,"leaseUntil"=NULL,"errorCode"=NULL
+    WHERE "sourceJobId" IS NULL AND "createdAt">now()-interval '1 hour' AND COALESCE(base64,"sourceFile") IS NOT NULL
+    AND (status='FAILED' OR (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP))`);
+  });
+  res.json({ok:true});
  });
  app.post('/local-ai/test',async(req:any,res:any)=>{
   if(!await admin(req,res))return;

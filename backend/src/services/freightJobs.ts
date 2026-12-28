@@ -65,7 +65,7 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   if(!remove&&kind==='MASTER'&&number&&(!before||before.number!==number)){
    const conflict=await tx.$queryRawUnsafe(`SELECT b.id FROM "FreightBill" b JOIN "FreightJobMaster" l ON l."orgId"=b."orgId" AND l."masterBillId"=b.id
      WHERE b."orgId"=$1 AND l."jobId"=$2 AND l."deletedAt" IS NULL AND b."deletedAt" IS NULL AND b.data->>'excludedFromJobAt' IS NULL AND upper(b.number)=upper($3) AND b.id<>$4 LIMIT 1`,orgId,jobId,number,id||input.id||'');
-   if(conflict.length)fail('FREIGHT_CHANGED',409);
+   if(conflict.length)fail('FREIGHT_MBL_NUMBER_EXISTS',409);
   }
   if(before?.houseNumberManaged&&!remove&&number&&number!==before.number)fail('FREIGHT_HBL_NUMBER_IMMUTABLE',409);
   if(before?.houseNumberManaged&&!number)number=before.number;

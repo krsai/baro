@@ -81,8 +81,8 @@ test('SR jobs allow standalone House bills with optional scoped Master links and
   await assert.rejects(saveJobBill(db,org,actor,job.id,{version:master.version},master.id,true),/RECORD_DELETE_IN_USE/);
   const unused=await add('HOUSE','UNUSED');await saveJobBill(db,org,actor,job.id,{version:unused.version},unused.id,true);
   detail=await jobDetail(db,org,actor,job.id);assert.ok(detail.bills.some(row=>row.id===house.id));assert.ok(detail.bills.some(row=>row.id===unlinked.id));assert.ok(detail.bills.some(row=>row.id===master.id));assert.ok(!detail.bills.some(row=>row.id===unused.id));
-  // Same number and issuer never imply identity or global uniqueness.
-  const same=await add('MASTER','MASTER-2');assert.notEqual(same.id,second.id);
+  // An active Master number cannot be repeated within this job.
+  await assert.rejects(add('MASTER','master-2'),e=>e.status===409&&e.message==='FREIGHT_MBL_NUMBER_EXISTS');
   const retry={id:randomUUID(),kind:'HOUSE',number:'RETRY',issuer:'',masterId:second.id};const a=await saveJobBill(db,org,actor,job.id,retry);assert.equal((await saveJobBill(db,org,actor,job.id,retry)).id,a.id);
   // Database constraints independently reject cross-job links and deletion.
   await assert.rejects(db.$executeRawUnsafe('UPDATE "FreightBill" SET "masterId"=$1,version=version+1 WHERE id=$2',foreign.id,a.id),/FREIGHT_MASTER_SCOPE|foreign key/);
