@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {prismaPGlite} from './helpers/prisma-pglite.mjs';
 import {srCandidates,fillSr} from '../frontend/src/utils/srDraft.mjs';
-import {srRoutes,claimSr,finishSr,srResult} from '../backend/dist/services/srAnalysis.js';
+import {purgeSr,srRoutes,claimSr,finishSr,srResult} from '../backend/dist/services/srAnalysis.js';
 const master=srResult({kind:'MASTER',shipper:'Forwarder',consignee:'Agent',weightKg:'7000',origin:'Busan'});
 const house={...srResult({kind:'HOUSE',shipper:'Factory',consignee:'Store',weightKg:'600'}),role:'HOUSE',name:'h.pdf'};
 test('Master never supplies parties or consolidated totals. House works in either order',()=>{
@@ -54,6 +54,11 @@ test('private pre-job queue validates files, scopes reads, checks lease and drop
   await finish(job.leaseToken);
   assert.deepEqual(await routes.get(scope,req),{status:'READY',result:{kind:'MASTER',data:{}}});
   assert.equal((await f.pg.query('SELECT base64 FROM "SrAnalysis"')).rows[0].base64,null);
+  await purgeSr(f.db);
+  assert.equal((await f.pg.query('SELECT id FROM "SrAnalysis"')).rows.length,1);
+  await f.pg.exec(`UPDATE "SrAnalysis" SET "createdAt"=now()-interval '61 minutes'`);
+  await purgeSr(f.db);
+  assert.equal((await f.pg.query('SELECT id FROM "SrAnalysis"')).rows.length,0);
  }finally{await f.close();}
 });
 

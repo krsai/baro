@@ -77,6 +77,8 @@
     "AssignmentProgressSync"
   ],
   "owned": [
+    "SrAnalysis",
+    "OrderInstruction",
     "ProcessMasterOptionRelation",
     "StyleProcessComponent",
     "WorkLogWorkerReview",

@@ -49,12 +49,25 @@ try{
  });
  await page.route(url=>url.origin===apiOrigin,route=>{
   const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,from:url.searchParams.get("from"),to:url.searchParams.get("to"),projection:url.searchParams.get('projection'),orderId:url.searchParams.get('orderId'),method:req.method()});
+  if(process.argv.includes('--instructions')&&url.pathname==='/orders'&&req.method()==='POST'){
+   const data=req.postDataJSON();
+   orders.push({...data,dbId:101});
+   return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:orders.at(-1)});
+  }
+  if(process.argv.includes('--instructions')&&url.pathname==='/orders/instructions/upload'&&req.method()==='POST'){
+   const {fileName,analyze}=req.postDataJSON();
+   assert.equal(analyze,true);
+   return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{id:fileName,fileName,status:'PENDING'}});
+  }
   assert.ok(['GET','OPTIONS'].includes(req.method()),'this browser inspection must not save business data');
   let json=[];
   if(url.pathname==='/orders')json=url.searchParams.has('orderId')?orders.filter(o=>o.id===url.searchParams.get('orderId')):orders;
   if(url.pathname==='/orders'&&url.searchParams.get('projection')==='numberKeys')json=orders.map(({orderNumber,buyerOrgId,sellerOrgId})=>({orderNumber,buyerOrgId,sellerOrgId}));
   if(url.pathname==='/styles')json=[{id:7,name:'Large Shirt',styleCode:'LS',customerOrgId:2}];
   if(url.pathname==='/attributes')json={colors};
+  if(url.pathname==='/orders/instructions/files'&&url.searchParams.get('ids')){
+   json=url.searchParams.get('ids').split(',').map(fileName=>({id:fileName,fileName,status:'READY',result:{orderNumber:'AI-001',buyer:'Customer',dueDate:'2026-12-31',rows:[{style:'LS',color:'C0',size:'S',gender:'M',quantity:20}]}}));
+  }
   if(url.pathname==='/order-parties')json={buyerOrgOptions:[{id:2,name:'Customer'}],sellerOrgOptions:[{id:1,name:'Factory'}],currentOrg:{id:1,name:'Factory'},roleHint:'MANUFACTURER',relationshipPairs:[{brandOrgId:2,manufacturerOrgId:1}]};
   if(url.pathname==='/orders/1/shipments')json=shipmentData;
   if(url.pathname==='/text-acronyms')json={revision:1,entries:[]};
@@ -91,6 +104,21 @@ try{
    const calls=requests.slice(startAt).filter(r=>r.path==='/orders'&&r.method==='GET');
    assert.ok(calls.length>0&&calls.every(r=>r.projection==='numberKeys'));
    assert.deepEqual(errors,[]);
+   if(process.argv.includes('--instructions')){
+    await page.locator('input[type=file][multiple]').first().setInputFiles(['first.xlsx','second.xlsx'].map(name=>({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('PKtest')})));
+    await page.getByRole('button',{name:'Apply',exact:true}).first().click({timeout:9000});
+    assert.equal(await page.locator('input[name=orderNumber]').inputValue(),'AI-001');
+    await page.getByText(/20 [+] 20 = 40/).waitFor({timeout:5000});
+    await page.getByRole('button',{name:'Confirm addition'}).click();
+    assert.ok((await page.locator('[data-order-quantity] input').evaluateAll(ns=>ns.map(n=>n.value))).includes('40'));
+    const saving=page.waitForRequest(req=>req.method()==='POST'&&new URL(req.url()).pathname==='/orders',{timeout:5000});
+    await page.getByRole('button',{name:'Save',exact:true}).first().click({timeout:5000});
+    const payload=(await saving).postDataJSON();
+    assert.deepEqual(payload.instructionIds,['first.xlsx','second.xlsx']);
+    assert.equal(payload.totalQuantity,40);
+    assert.equal(payload.orderNumber,'AI-001');
+    assert.deepEqual(errors,[]);
+   }
    console.log('PASS editable quantity and new order number-only lookup');
  }else if(process.argv.includes('--columns-only')){
    const edit=page.locator('thead [data-table-actions]').getByRole('button',{name:'Edit columns',exact:true});

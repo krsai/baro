@@ -1,3 +1,4 @@
+import OrderInstructions from '../../../components/OrderInstructions';
 import OrderQuantityStyles,{quantityInputProps} from '../../../components/OrderQuantityStyles';
 import useListColumns from '../../../components/useListColumns';
 import {localWarning} from '../../../utils/warningDetails.mjs';
@@ -1537,6 +1538,49 @@ const OrderList = () => {
   }, [activeOrgId, orderPageText.partiesLoadError, showNotification, isDetailMode]);
 
   useEffect(() => {
+    if (!isDetailMode) {
+      detailInitKeyRef.current = null;
+      return;
+    }
+
+    const initKey = isNewOrder ? 'new' : orderId || '';
+    if (!isNewOrder && (!ordersLoaded || loadedExcludeClosed !== excludeClosed || loadedOrderScope!==requestedOrderScope)) {
+      return;
+    }
+    if (detailInitKeyRef.current === initKey) {
+      return;
+    }
+    detailInitKeyRef.current = initKey;
+
+    if (isNewOrder) {
+      setFormData(buildInitialFormData());
+      return;
+    }
+
+    const targetOrder = orders.find((order) => order.id === orderId);
+    if (!targetOrder) {
+      showNotification(orderPageText.orderNotFound, 'error');
+      navigateToPath('/order', { label: orderPageText.listTitle });
+      return;
+    }
+    setFormData(normalizeOrderForm(targetOrder));
+  }, [
+    isDetailMode,
+    isNewOrder,
+    navigateToPath,
+    orderId,
+    orderPageText.listTitle,
+    orderPageText.orderNotFound,
+    orders,
+    ordersLoaded,
+    loadedExcludeClosed,
+    loadedOrderScope,
+    requestedOrderScope,
+    excludeClosed,
+    showNotification,
+  ]);
+
+  useEffect(() => {
     if (buyerOptions.length === 0 && sellerOptions.length === 0) return;
 
     setFormData((prev) => {
@@ -1611,50 +1655,7 @@ const OrderList = () => {
 
       return changed ? next : prev;
     });
-  }, [buyerOptions, sellerOptions, fixedSellerOrg]);
-
-  useEffect(() => {
-    if (!isDetailMode) {
-      detailInitKeyRef.current = null;
-      return;
-    }
-
-    const initKey = isNewOrder ? 'new' : orderId || '';
-    if (!isNewOrder && (!ordersLoaded || loadedExcludeClosed !== excludeClosed || loadedOrderScope!==requestedOrderScope)) {
-      return;
-    }
-    if (detailInitKeyRef.current === initKey) {
-      return;
-    }
-    detailInitKeyRef.current = initKey;
-
-    if (isNewOrder) {
-      setFormData(buildInitialFormData());
-      return;
-    }
-
-    const targetOrder = orders.find((order) => order.id === orderId);
-    if (!targetOrder) {
-      showNotification(orderPageText.orderNotFound, 'error');
-      navigateToPath('/order', { label: orderPageText.listTitle });
-      return;
-    }
-    setFormData(normalizeOrderForm(targetOrder));
-  }, [
-    isDetailMode,
-    isNewOrder,
-    navigateToPath,
-    orderId,
-    orderPageText.listTitle,
-    orderPageText.orderNotFound,
-    orders,
-    ordersLoaded,
-    loadedExcludeClosed,
-    loadedOrderScope,
-    requestedOrderScope,
-    excludeClosed,
-    showNotification,
-  ]);
+  }, [buyerOptions, sellerOptions, fixedSellerOrg, orderId]);
 
   // Compute searchable text once per list revision and language. Detail
   // pages (including the new-order number projection) never use this index.
@@ -2167,10 +2168,18 @@ const OrderList = () => {
     const currentSnapshot = toComparableOrderSnapshot(formData, fixedSellerOrg);
     return toStableJsonText(currentSnapshot) !== toStableJsonText(baselineSnapshot);
   }, [currentDetailOrder, fixedSellerOrg, formData, isNewOrder]);
+  const instructionScope=JSON.stringify([activeOrgId,activeProfile?.employeeId,orderId]);
+  const [instructionState,setInstructionState]=useState({scope:instructionScope,files:[],uploading:false});
+  const instructionFiles=instructionState.scope===instructionScope?instructionState.files:[];
+  const uploadingInstructions=instructionState.scope===instructionScope&&instructionState.uploading;
+  const updateInstructions=(key,value)=>setInstructionState(previous=>{
+    const state=previous.scope===instructionScope?previous:{scope:instructionScope,files:[],uploading:false};
+    return {...state,[key]:typeof value==='function'?value(state[key]):value};
+  });
   const hasUnsavedChanges = useMemo(() => {
     if (!isDetailMode) return false;
-    return hasFormChanges;
-  }, [hasFormChanges, isDetailMode]);
+    return hasFormChanges||uploadingInstructions||instructionFiles.length>0;
+  }, [hasFormChanges, isDetailMode, uploadingInstructions, instructionFiles.length]);
   useUnsavedChanges(hasUnsavedChanges);
   const orderDraftInUse = useRef(false);
   orderDraftInUse.current = hasUnsavedChanges || isSavingOrder;
@@ -2191,7 +2200,7 @@ const OrderList = () => {
       return;
     }
     setOrders(latest);
-    if(target) setFormData(normalizeOrderForm(target));
+    if(target){setFormData(normalizeOrderForm(target));if(discardConfirmed)updateInstructions('files',[]);}
     else {
       showNotification(orderPageText.orderNotFound, 'warning');
       navigateToPath('/order', {closeTabId:`/order/${orderId}`,label:orderPageText.listTitle,skipUnsavedChangesCheck:true});
@@ -3001,7 +3010,8 @@ const OrderList = () => {
       showNotification(orderPageText.modificationLocked, 'warning');
       return;
     }
-    if (!hasFormChanges) {
+    if(uploadingInstructions)return;
+    if (!hasUnsavedChanges) {
       showNotification(orderPageText.noChanges, 'info');
       return;
     }
@@ -3018,6 +3028,7 @@ const OrderList = () => {
 
     const payload = {
       ...formData,
+      ...(instructionFiles.length?{instructionIds:instructionFiles.map(f=>f.id)}:{}),
       buyerOrgId: toOrgId(formData.buyerOrgId),
       buyerOrgName: formData.buyerOrgName,
       sellerOrgId: toOrgId(fixedSellerOrg?.id ?? formData.sellerOrgId),
@@ -3063,6 +3074,7 @@ const OrderList = () => {
         setOrders((prev) => [created, ...prev]);
       }
 
+      updateInstructions('files',[]);
       emitOrderDataChanged(createdOrder?.id || orderId);
       showNotification(orderPageText.orderSaved, 'success');
       if (isNewOrder && createdOrder?.id) {
@@ -3495,13 +3507,19 @@ const OrderList = () => {
           <SaveButton
             onClick={handleSave}
             disabled={
-              isSavingOrder || orderChangedElsewhere || reloadingOrder || !hasFormChanges || isCurrentOrderModificationLocked
+              isSavingOrder || orderChangedElsewhere || reloadingOrder || uploadingInstructions || !hasUnsavedChanges || isCurrentOrderModificationLocked
             }
             loading={isSavingOrder}
           />
         </Stack>
       )}
     >
+      <OrderInstructions key={instructionScope} orgId={activeOrgId} order={currentDetailOrder?.dbId} revision={currentDetailOrder?.updatedAt}
+        languageCode={languageCode} disabled={isCurrentOrderModificationLocked||isSavingOrder||orderChangedElsewhere||reloadingOrder}
+        uploading={uploadingInstructions} setUploading={value=>updateInstructions('uploading',value)}
+        files={instructionFiles} setFiles={value=>updateInstructions('files',value)}
+        form={formData} setForm={setFormData} buyers={buyerOptions} selectBuyer={handleBuyerChange}
+        options={{styles:availableStyleOptions,colors:normalizedColorOptions,sizes:currentSizeColumns,genders:currentHorizontalGenderCodes,create:()=>createOrderItem(currentSizeSetCode)}}/>
       <Box
         sx={{
           display: 'none',
@@ -3545,7 +3563,7 @@ const OrderList = () => {
             <SaveButton
               onClick={handleSave}
               disabled={
-                isSavingOrder || orderChangedElsewhere || reloadingOrder || !hasFormChanges || isCurrentOrderModificationLocked
+                isSavingOrder || orderChangedElsewhere || reloadingOrder || uploadingInstructions || !hasUnsavedChanges || isCurrentOrderModificationLocked
               }
               loading={isSavingOrder}
             />

@@ -37,6 +37,7 @@ columns.push(...['orgId','jobId','sourceKind','sourceId','createdByEmployeeId','
 columns.push(...['runKey','documentType','documentId','orgId','beforeDocument','afterDocument','createdAt'].map(column=>['InvoiceBankNameCorrection',column]));
 columns.push(...['id','orgId','jobId','billId','kind','sourceHash','snapshot','status','result','leaseToken','leaseUntil'].map(column=>['LocalAiBillReview',column]));
 columns.push(...['sourceFile','sourceName','sourceHash','sourceJobId','sourceRole','sourceNumber','id','orgId','employeeId','mime','base64','status','attempts','leaseToken','leaseUntil','errorCode','result','createdAt'].map(column=>['SrAnalysis',column]));
+columns.push(...['id','orgId','employeeId','workOrderId','fileName','mime','content','status','result','errorCode','attempts','leaseToken','leaseUntil','createdAt'].map(column=>['OrderInstruction',column]));
 columns.push(...['id','orgId','jobId','kind','base64','status','result','leaseToken','leaseUntil','registration','registeredBillId','registrationError'].map(column=>['LocalAiBillImport',column]));
 columns.push(...['workTimeRequestId','expenseDeletionRequestId','inventoryRequestId','materialRequestId'].map(column=>['LocalAiRemark',column]));
 columns.push(...['id','tokenHash','enabled','lastSeenAt','createdAt'].map(column=>['SystemLocalAiConnection',column]),['LocalAiRemark','changeRequestId']);

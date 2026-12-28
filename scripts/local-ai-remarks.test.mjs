@@ -76,6 +76,8 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec(readFileSync(new URL('../backend/prisma/migrations/20261222050000_shipping_document_review_queue/migration.sql',import.meta.url),'utf8'));
   await pg.exec('CREATE TABLE "ShippingDocumentRemoval"("orgId" integer,"sourceKind" text,"sourceId" text)');
   await pg.exec(readFileSync('backend/prisma/migrations/20261227010000_sr_analysis/migration.sql','utf8'));
+  await pg.exec('CREATE TABLE "WorkOrder"(id integer PRIMARY KEY,"orgId" int,"buyerOrgId" int,"sellerOrgId" int)');
+  await pg.exec(readFileSync('backend/prisma/migrations/20261228040000_order_instructions/migration.sql','utf8'));
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});
   db.organization.findFirst=async({where})=>(await pg.query('SELECT * FROM "Organization" WHERE id=$1',[where.id])).rows[0];
   registerLocalAiRemarkRoutes(app,db,{requireSystemAdmin:async(req,res)=>{if(req.headers['x-test-system']==='yes')return true;res.status(403).json({error:'SYSTEM_ADMIN_REQUIRED'});return false;},canAccess:async()=>true,actorId:()=>11,requireOrgRole:async(req,res,options)=>{assert.equal(options.allowSystemAdmin,false);return{organization:{id:1}};}});
@@ -94,7 +96,32 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
    assert.equal((await fetch(base+'/local-ai/remarks/INVOICE_DRAFT/draft-2')).status,404);
    await pg.exec(`INSERT INTO "SrAnalysis"(id,"orgId","employeeId",mime,base64,"createdAt") VALUES('test-sr',1,11,'application/pdf','JVBERi0=',now()-interval '1 minute')`);
    const srPost=(path,body)=>fetch(base+'/local-ai/worker/'+path,{method:'POST',headers:{'Content-Type':'application/json','x-local-ai-token':token},body:JSON.stringify(body)});
+   const {registerOrderInstructions,attachInstructions}=require('../backend/dist/services/orderInstructions');
+   const routes={};
+   registerOrderInstructions({post:(p,h)=>routes[p]=h,get:(p,h)=>routes[p]=h},db,async req=>({orgId:req.orgId||1,actor:11}));
+   const run=(p,request)=>routes['/orders/instructions/'+p](request,{json:x=>x,setHeader(){}});
+   const docs=[];
+   for(const name of ['one.xlsx','two.xlsx']){
+    const data={fileName:name,base64:'UEsDBA==',analyze:name==='one.xlsx'};
+    let row;
+    await routes['/orders/instructions/upload']({body:data},{json:x=>{row=x;}});
+    docs.push(row.id);
+   }
+   const instruction=(await (await srPost('claim',{capabilities:['ORDER_INSTRUCTION']})).json()).job;
+   assert.equal(instruction.id,'instruction:'+docs[0]);
+   assert.equal((await srPost('results/'+instruction.id,{leaseToken:instruction.leaseToken,result:{orderNumber:'T1',rows:[]}})).status,200);
+   await pg.exec('INSERT INTO "WorkOrder" VALUES(99,1,2,1)');
+   await attachInstructions(db,{id:99,orgId:1},1,11,docs);
+   await attachInstructions(db,{id:99,orgId:1},1,11,docs,true);
+   let files;
+   await routes['/orders/instructions/files']({query:{order:99}},{json:x=>{files=x;},setHeader(){}});
+   assert.equal(files.length,2);
+   assert.equal(files[0].result.orderNumber,'T1');
+   await assert.rejects(run('files/:id',{orgId:2,params:{id:docs[0]}}));
+   await pg.exec(`UPDATE "OrderInstruction" SET "createdAt"=now()-interval '8 days';
+    INSERT INTO "OrderInstruction"(id,"orgId","employeeId","fileName",mime,content,status,"createdAt") VALUES ('unused',1,11,'old.xls','application/vnd.ms-excel','x','ATTACHED',now()-interval '8 days')`);
    const sr=(await (await srPost('claim',{capabilities:['SR_ANALYSIS']})).json()).job;
+   assert.deepEqual((await pg.query('SELECT "workOrderId" FROM "OrderInstruction"')).rows.map(r=>r.workOrderId),[99,99]);
    assert.equal(sr.id,'sr:test-sr');assert.equal(sr.base64,'JVBERi0=');
    assert.equal((await srPost('results/'+sr.id,{leaseToken:sr.leaseToken,result:{kind:'MASTER',shipper:'Agent'}})).status,200);
    assert.deepEqual((await pg.query('SELECT result FROM "SrAnalysis"')).rows[0].result,{kind:'MASTER',data:{}});

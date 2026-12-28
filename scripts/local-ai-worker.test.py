@@ -16,6 +16,18 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_instruction_sparse_excel(self):
+        import zipfile
+        import base64
+        source = io.BytesIO()
+        with zipfile.ZipFile(source, 'w') as book:
+            book.writestr('xl/worksheets/sheet1.xml', '<worksheet><row><c r="A1"><v>S</v></c><c r="C1"><v>XL</v></c></row><row><c r="C2"><v>40</v></c></row></worksheet>')
+        with patch.object(worker, 'request', return_value={'message': {'content': '{"orderNumber":"A","rows":[]}'}}) as chat:
+            result = worker.extract_bill({'type': 'ORDER_INSTRUCTION', 'mime': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                          'base64': base64.b64encode(source.getvalue())}, 'local')
+            self.assertEqual(result['orderNumber'], 'A')
+            self.assertEqual(chat.call_args.args[1]['messages'][-1]['content'], 'S\t\tXL\n\t\t40')
+
     def test_booking_containers(self):
         self.assertEqual(worker.booking_containers("2 x 40'HC + 1 X 20GP"), [
             {'size':'40','type':'HQ','count':'2'}, {'size':'20','type':'DC','count':'1'}])

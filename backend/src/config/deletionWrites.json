@@ -413,6 +413,13 @@
     "policy": "domain-exception"
   },
   {
+    "file": "backend/src/services/localAiRemarks.ts",
+    "target": "OrderInstruction",
+    "kind": "sql",
+    "signature": "d1c212a8be781c97310d",
+    "policy": "owned-input"
+  },
+  {
     "file": "backend/src/services/partnerClassification.ts",
     "target": "OrganizationOutsourcingServiceType",
     "kind": "prisma",
@@ -453,6 +460,13 @@
     "kind": "sql",
     "signature": "4756a42253f171f63ca7",
     "policy": "domain-exception"
+  },
+  {
+    "file": "backend/src/services/srAnalysis.ts",
+    "target": "SrAnalysis",
+    "kind": "sql",
+    "signature": "e124551c5418f3365438",
+    "policy": "owned-input"
   },
   {
     "file": "backend/src/services/styleIdentity.ts",

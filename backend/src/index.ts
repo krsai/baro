@@ -1,3 +1,4 @@
+import {registerOrderInstructions,attachInstructions} from './services/orderInstructions';
 import { attendanceReview } from './employees/attendanceReview';
 import {loadReferenceExchangeRates} from './services/referenceExchangeRates';
 import {assertOutsourcedAssignmentScope,assertOutsourcedAssignmentChanges} from './work-records/outsourcedAssignment';
@@ -4123,8 +4124,9 @@ const findSharedOrderConflict = async ({
 };
 
 const createOrReuseSharedOrder = async ({
-  normalized,
+  normalized,instructions,
 }: {
+  instructions?:{orgId:number,ids:unknown};
   normalized: any;
 }) => {
   const resolvedOwnerOrgId = toPositiveIntOrNull(normalized?.sellerOrgId);
@@ -4139,6 +4141,7 @@ const createOrReuseSharedOrder = async ({
           // Every successful create/reuse branch commits both organizations'
           // cards with the order. Never refresh existing CT/ST on order save.
           const finish = async (order: any, created: boolean, previousOrgId?: number) => {
+            if(instructions)await attachInstructions(tx,order,instructions.orgId,getCurrentRequestActorEmployeeId(),instructions.ids,!created);
             await rebuildOrderPartyCardsTx(tx, [
               previousOrgId, order.orgId, order.buyerOrgId, order.sellerOrgId,
             ], [order.id]);
@@ -21197,6 +21200,14 @@ app.post("/prior-production-completions/:id/cancel", async (req, res) => {
   return res.json(await cancelPriorCompletion(prisma, access.organization.id, actorId, req.params.id, req.body?.note));
 });
 
+registerOrderInstructions(app,prisma,async(req:any,res:any)=>{
+ const scope=await requireOrgRole(req,res,{allowedRoles:ORG_MANAGEMENT_ROLES});
+ if(!scope)return;
+ const actor=getCurrentRequestActorEmployeeId();
+ if(!actor)throw createHttpError(403,'ACTIVE_EMPLOYEE_REQUIRED');
+ return {orgId:scope.organization.id,actor};
+});
+
 app.get("/orders", async (req, res) => {
   const organization = await getOrganizationByQuery(req);
   if (!organization) {
@@ -21556,7 +21567,7 @@ app.post("/orders", async (req, res) => {
     0
   );
   const { order, created } = await createOrReuseSharedOrder({
-    normalized,
+    normalized,instructions:{orgId:organization.id,ids:req.body?.instructionIds},
   });
   if(created)res.locals.workspaceOrder={id:order.orderId,orgIds:[order.orgId,order.buyerOrgId,order.sellerOrgId]};
   const orderLockState = await getOrderModificationLockState(order);
@@ -21699,6 +21710,7 @@ app.put("/orders/:orderId", async (req, res) => {
         items: Prisma.JsonNull,
       },
     });
+    await attachInstructions(tx,updatedOrder,organization.id,getCurrentRequestActorEmployeeId(),req.body?.instructionIds);
     const storedItems = await tx.workOrderItem.findMany({
       where: { workOrderId: existing.id }, select: { id: true, itemId: true },
     });
