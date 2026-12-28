@@ -45,7 +45,7 @@ try{
   const analyses=[],importWrites=[],importRetries=[],reviews=[],reviewWrites=[],removalWrites=[],relationWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
-   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,country:exportHouse?'VN':'KR',name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');const decision=req.postDataJSON();assert.deepEqual(decision.choices,reviewOnly?['keep','actual']:['actual']);assert.equal(decision.version,job.version);Object.assign(reviews[0],{choices:decision.choices,confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
+   if(key==='options')json=[customer];else if(key==='transport-jobs/options')json={forwarder:{id:7,country:exportHouse?'VN':'KR',name:'DEX LOGIS',address:'Forwarder Address',representative:'Forwarder Representative',phone:'+84 111',email:'ops@example.test'},employees:[],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1')json=job;else if(key==='transport-jobs/job1/document-reviews/review-1/confirm'){assert.equal(req.method(),'POST');const decision=req.postDataJSON();assert.deepEqual(decision.choices,reviewOnly?['keep','actual']:['actual']);assert.equal(decision.version,job.version);Object.assign(reviews.find(row=>row.id==='review-1'),{choices:decision.choices,confirmedBy:7,confirmedName:'Test Reviewer',confirmedAt:new Date().toISOString()});json={rows:reviews};}else if(key==='transport-jobs/job1/document-reviews'){if(req.method()==='POST'){reviewWrites.push(req.postDataJSON());if(!reviews.length){const bill=job.bills.find(row=>row.kind==='HOUSE')||job.bills[0];reviews.push({id:'review-1',billId:bill.id,kind:bill.kind,status:'PENDING',stale:false,result:null});}if(reviewWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}json={rows:reviews};}else if(key==='transport-jobs/job1/bl-imports'){if(req.method()==='POST'){const body=req.postDataJSON();importWrites.push(body);if(importWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(!analyses.some(row=>row.id===body.id))analyses.push({...body,status:'PENDING',registration:{autoRegister:body.autoRegister,masterId:body.masterId}});json={id:body.id,status:'PENDING'};}else json={rows:analyses};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&key.endsWith('/retry')&&req.method()==='POST'){const id=key.split('/').at(-2);importRetries.push(id);analyses.find(row=>row.id===id).status='PENDING';json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='DELETE'){removalWrites.push({key,body:req.postDataJSON()});if(removalWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const id=key.split('/').at(-1),index=analyses.findIndex(row=>row.id===id);if(index>=0)analyses.splice(index,1);job.removedImportIds=[...(job.removedImportIds||[]),id];json={ok:true};}
    else if(key.startsWith('transport-jobs/job1/bl-imports/')&&req.method()==='GET'){const row=analyses.find(row=>row.id===key.split('/').at(-1));json={base64:row.base64,mime:row.mime};}
@@ -64,6 +64,12 @@ try{
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
    else if(key==='job1/charges')json={rows:charges,currencies:[{code:'USD'}],parties:[customer]};else json=[];return route.fulfill({headers,json});});
   if(reviewOnly){
+   if(process.argv.includes('--failed-review')){
+    job.bills=[{id:'house-1',kind:'HOUSE',number:'HBL-1',version:1,data:{sourceImportId:'house-file'}}];
+    reviews.push({id:'review-failed',billId:'house-1',kind:'HOUSE',status:'FAILED'});
+    analyses.push({id:'house-file',kind:'HOUSE',status:'READY',fileName:'House.pdf',mime:'application/pdf',base64:'JVBERi0xLjQK'});
+   }
+   analyses.push({id:'doc-1',kind:'REFERENCE',documentKind:'PACKING_LIST',status:'READY',fileName:'Packing.pdf',mime:'application/pdf',base64:'JVBERi0xLjQK'});
    job.documents=[{id:'doc-1',kind:'PACKING_LIST',number:'Packing.pdf',sourceMode:'FILE'}];
    reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',jobVersion:job.version,options:[{},{expected:'A',actual:'B'}],result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'},{field:'marks',source:'REREAD',expected:'A',actual:'B'}]}});
   }
@@ -91,6 +97,11 @@ try{
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
    await modal.getByRole('button',{name:text.useFirst,exact:true}).click();
+   await modal.getByRole('button',{name:text.viewOriginal}).click();
+   await page.locator('iframe[src^="blob:"]').waitFor();
+   await page.keyboard.press('Escape');
+   await page.locator('iframe[src^="blob:"]').waitFor({state:'detached'});
+   assert.equal(await modal.getByRole('button',{name:text.useFirst,exact:true}).getAttribute('aria-pressed'),'true');
    await modal.getByRole('button',{name:text.apply,exact:true}).click();
    await modal.getByText(/Test Reviewer/).waitFor();
    await modal.getByText(text.useFirst,{exact:true}).waitFor();
@@ -102,7 +113,13 @@ try{
    assert.equal(reviewWrites.length,3);assert.ok(reviewWrites[0].clientKey);
    assert.equal(reviewWrites[0].clientKey,reviewWrites[1].clientKey);
    assert.notEqual(reviewWrites[1].clientKey,reviewWrites[2].clientKey);
-   assert.deepEqual(errors,[]);await page.close();console.log('PASS file review and distinct manual requests without BL');continue;
+   if(process.argv.includes('--failed-review')){
+    await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(text.FAILED)}).click();
+    await Promise.all([page.waitForResponse(r=>r.url().includes('/bl-imports/house-file')&&r.status()===200),
+     page.locator('[data-bill-review="house-1"]').getByRole('button',{name:text.viewOriginal}).click()]);
+    await page.locator('iframe[src^="blob:"]').waitFor();
+   }
+   assert.deepEqual(errors,[]);await page.close();console.log('PASS review originals and distinct manual requests');continue;
   }
   assert.equal(await page.getByRole('dialog').count(),0);
   assert.equal(await page.locator('[data-shipping-bill-connections]').count(),1);assert.equal(await page.locator('[data-shipping-bill-connections]').locator('[data-connected-bill]').count(),0);assert.equal((await page.getByRole('button',{name:t.viewSr,exact:true}).textContent()).trim(),'');

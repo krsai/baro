@@ -75,7 +75,10 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
   for(const review of reviews)if(review.kind===kind&&!items.some(item=>item.id===review.billId)){
    items.push({id:review.billId,number:review.number});
   }
-  return items;
+  return items.map(item=>{
+   const fileId=item.data?.sourceImportId||source?.analyses.find(file=>file.id===item.id||file.registeredBillId===item.id)?.id;
+   return {...item,originalId:job.removedImportIds?.includes(fileId)?null:fileId};
+  });
  };
  const hasReviewTargets=documentRows.some(r=>r.bills.length||r.documents.length||r.analyses.length);
  const hasHouseEditor=isExportHouse(job,companyCountry,'HOUSE');
@@ -114,7 +117,7 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
     <IconButton aria-label={t.close} onClick={()=>setReviewAnchor(null)}><CloseIcon/></IconButton>
    </DialogTitle>
    <DialogContent dividers sx={{p:{xs:1,sm:3}}}>
-    {reviewAnchor&&<ShippingDocumentReview workDirty={workDirty} onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={reviewTargets(reviewAnchor.kind)} languageCode={languageCode}/>}
+    {reviewAnchor&&<ShippingDocumentReview key={[orgId,job.id,reviewAnchor.kind].join(":")} jobId={job.id} orgId={orgId} workDirty={workDirty} onConfirm={confirmReview} disabled={disabled||reviewBusy||reviewUncertain} confirmError={confirmError} rows={reviews.filter(row=>row.kind===reviewAnchor.kind)} bills={reviewTargets(reviewAnchor.kind)} languageCode={languageCode}/>}
    </DialogContent>
   </AppDialog>
  </Stack></EntityDetailSection>;

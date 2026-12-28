@@ -1,5 +1,9 @@
 import React from 'react';
-import {Box,Button,ToggleButton,ToggleButtonGroup,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
+import AppDialog from './AppDialog';
+import AppDialogTitle from './AppDialogTitle';
+import ShippingBillFile from './ShippingBillFile';
+import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
+import {Box,Button,DialogContent,ToggleButton,ToggleButtonGroup,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
 import {shippingDocumentReviewText} from '../constants/shippingDocumentReview';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
@@ -46,7 +50,8 @@ function comparisonCells(finding,sources,headers){
  });
 }
 
-export default function ShippingDocumentReview({rows,bills,languageCode,onConfirm,disabled,confirmError,workDirty}){
+export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageCode,onConfirm,disabled,confirmError,workDirty}){
+ const [preview,setPreview]=React.useState(null);
  const [drafts,setDrafts]=React.useState({});
  const t={...(shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en),houseBill:'HBL'},documentLabel=(shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en).document;
  if(!bills.length)return null;
@@ -65,7 +70,14 @@ export default function ShippingDocumentReview({rows,bills,languageCode,onConfir
   const choose=(i,side)=>{if(side)setDrafts(old=>({...old,[row.id]:{...old[row.id],[i]:side}}));};
   const status=!row?t.none:row.stale?t.stale:row.confirmedBy?t.confirmed:row.status==='READY'?(row.result?.checkedCount===0?t.insufficient:findings.length?t.issues+' '+findings.length:t.READY+' · '+t.clear):t[row.status];
   return <Box key={bill.id} data-bill-review={bill.id}>
-   <Typography variant="subtitle1" fontWeight={700}>{bill.number} · {status}</Typography>
+   <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+    <Typography variant="subtitle1" fontWeight={700}>{bill.number} · {status}</Typography>
+    {bill.originalId&&<Button size="small" startIcon={<OriginalIcon/>} onClick={()=>setPreview(bill.id)}>{t.viewOriginal}</Button>}
+   </Stack>
+   {bill.originalId&&preview===bill.id&&<AppDialog open fullWidth maxWidth="lg" onClose={()=>setPreview(null)}>
+    <AppDialogTitle languageCode={languageCode} onClose={()=>setPreview(null)}>{bill.number} · {t.viewOriginal}</AppDialogTitle>
+    <DialogContent><ShippingBillFile key={bill.originalId} jobId={jobId} orgId={orgId} importId={bill.originalId} languageCode={languageCode}/></DialogContent>
+   </AppDialog>}
    {row?.result?.rereadCount>0&&<Typography color="text.secondary" variant="caption">{t.reread} · {row.result.rereadCount}</Typography>}
    {row?.confirmedBy&&<Typography variant="body2" color={row.stale?'text.secondary':'success.main'}>
     {t.confirmed} · {row.confirmedName||row.confirmedBy} · {new Date(row.confirmedAt).toLocaleString(languageCode,{timeZone:'Asia/Ho_Chi_Minh'})}
