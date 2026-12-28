@@ -53,14 +53,20 @@ async function reviewSources(db:any,orgId:number,jobId:string){
  return {job,targets:await shippingReviewTargets(db,job,bills,billReviewSnapshot)};
 }
 const basis=(row:any)=>row.resolvedHash||row.snapshot.basisHash||row.sourceHash;
-export async function queueBillReviews(db:any,orgId:number,jobId:string,requestKey?:string){
+export async function queueBillReviews(db:any,orgId:number,jobId:string,requestKey?:string,repeatIds:string[]=[]){
  const {job,targets}=await reviewSources(db,orgId,jobId);
  if(job.receiptStatus!=='ACCEPTED'||job.status==='CANCELLED')return;
  const previous=await latestReviews(db,orgId,jobId);
  for(const target of targets){
   if(!requestKey&&target.snapshot.fallback)continue;
   const last=previous.find((r:any)=>r.billId===target.id);
-  if(!requestKey&&last&&basis(last)===target.sourceHash&&last.errorCode!=='SUPERSEDED')continue;
+  if(last&&basis(last)===target.sourceHash){
+   if(!requestKey&&last.errorCode!=='SUPERSEDED')continue;
+   if(last.status==='READY'&&!repeatIds.includes(last.id))continue;
+   if(last.status==='PROCESSING')continue;
+   // An automatic comparison waiting to run can be upgraded to a full file read.
+   if(last.status==='PENDING'&&(last.snapshot.requestKey||!target.fileId))continue;
+  }
   const snapshot={...target.snapshot,basisHash:target.sourceHash,...(requestKey?{requestKey,fileId:target.fileId}: {})};
   const hash=createHash('sha256').update(JSON.stringify([target.sourceHash,requestKey||last?.id||'initial'])).digest('hex');
   await db.$executeRawUnsafe(`UPDATE "LocalAiBillReview" SET status='FAILED',"errorCode"='SUPERSEDED' WHERE "orgId"=$1 AND "jobId"=$2 AND "billId"=$3 AND "sourceHash"<>$4 AND status='PENDING'`,orgId,jobId,target.id,hash);
@@ -135,7 +141,8 @@ export async function confirmBillReview(db:any,orgId:number,actorId:number,jobId
  });
 }
 
-export async function requestBillReviews(db:any,orgId:number,actorId:number,jobId:string,clientKey:string=randomUUID()){
+export async function requestBillReviews(db:any,orgId:number,actorId:number,jobId:string,clientKey:string=randomUUID(),repeatIds:string[]=[]){
+ if(!Array.isArray(repeatIds)||repeatIds.some(id=>typeof id!=='string'))fail('BL_REVIEW_INVALID');
  if(typeof clientKey!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(clientKey))fail('BL_REVIEW_INVALID');
  await retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);
@@ -155,7 +162,7 @@ export async function requestBillReviews(db:any,orgId:number,actorId:number,jobI
     orgId,jobId,id:requestKey,createdByEmployeeId:actorId,result:{data}
    });
   }
-  await queueBillReviews(tx,orgId,jobId,requestKey);
+  await queueBillReviews(tx,orgId,jobId,requestKey,repeatIds);
  });
  return readBillReviews(db,orgId,actorId,jobId);
 }

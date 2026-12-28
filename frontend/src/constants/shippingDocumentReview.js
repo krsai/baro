@@ -13,9 +13,9 @@ Object.assign(shippingDocumentReviewText.ko,{confirmed:'이상 없음',confirm:'
 Object.assign(shippingDocumentReviewText.en,{confirmed:'Reviewed · No issues',confirm:'Mark this BL as reviewed with no issues',confirmFailed:'Could not confirm. Check the latest review.'});
 Object.assign(shippingDocumentReviewText.vi,{confirmed:'Đã kiểm tra · Không có vấn đề',confirm:'Xác nhận BL này không có vấn đề',confirmFailed:'Không thể xác nhận. Vui lòng kiểm tra kết quả mới nhất.'});
 
-Object.assign(shippingDocumentReviewText.ko,{fullReview:'저장된 운송 정보와 전체 서류를 다시 검토합니다.',actual:'검토 대상 값',confirm:'검토 완료 · 이상 없음',reread:'파일 재판독',firstRead:'처음 읽은 값',related:'연계 서류',bill:'BL 번호',marks:'화인'});
-Object.assign(shippingDocumentReviewText.en,{fullReview:'Recheck the saved shipment and all documents.',actual:'Value under review',confirm:'Reviewed · No issues',reread:'New file reading',firstRead:'First file reading',related:'Related document',bill:'BL number',marks:'Marks'});
-Object.assign(shippingDocumentReviewText.vi,{fullReview:'Kiểm tra lại lô hàng đã lưu và tất cả chứng từ.',actual:'Giá trị cần kiểm tra',confirm:'Đã kiểm tra · Không có vấn đề',reread:'Đọc lại tệp',firstRead:'Giá trị đọc lần đầu',related:'Chứng từ liên quan',bill:'Số BL',marks:'Ký mã hiệu'});
+Object.assign(shippingDocumentReviewText.ko,{fullReview:'저장된 운송 정보와 선적 서류를 검토합니다.',actual:'검토 대상 값',confirm:'검토 완료 · 이상 없음',reread:'파일 재판독',firstRead:'처음 읽은 값',related:'연계 서류',bill:'BL 번호',marks:'화물 식별 표시(Shipping Marks)'});
+Object.assign(shippingDocumentReviewText.en,{fullReview:'Review the saved shipment and shipping documents.',actual:'Value under review',confirm:'Reviewed · No issues',reread:'New file reading',firstRead:'First file reading',related:'Related document',bill:'BL number',marks:'Marks'});
+Object.assign(shippingDocumentReviewText.vi,{fullReview:'Kiểm tra lô hàng đã lưu và chứng từ vận chuyển.',actual:'Giá trị cần kiểm tra',confirm:'Đã kiểm tra · Không có vấn đề',reread:'Đọc lại tệp',firstRead:'Giá trị đọc lần đầu',related:'Chứng từ liên quan',bill:'Số BL',marks:'Ký mã hiệu'});
 
 Object.assign(shippingDocumentReviewText.ko,{viewOriginal:'원본 파일 보기',keep:'저장된 운송값 유지',newRead:'다시 읽은 값',savedBill:'저장된 BL 값',documentValue:'서류에 기록된 값',useNew:'다시 읽은 값 적용',useFirst:'처음 읽은 값 적용',useRelated:'연계 서류 값 적용',required:'필요한 서류',registered:'등록된 서류',useBill:'BL 값 적용',useActual:'서류 값 적용',noChoice:'자동 적용 불가 · 운송 유지',confirm:'검토 결과 저장',confirmed:'검토 완료',apply:'운송 상세에 적용',hintApply:'선택한 값만 운송 상세에 반영합니다. BL과 서류 원본은 유지됩니다.',dirtyWork:'입력 중인 운송 상세를 먼저 저장해 주세요.',conflictChoice:'같은 항목에 서로 다른 값을 적용할 수 없습니다.'});
 Object.assign(shippingDocumentReviewText.en,{viewOriginal:'View original file',keep:'Keep shipment value',newRead:'New file reading',savedBill:'Saved BL value',documentValue:'Document value',useNew:'Use new reading',useFirst:'Use first reading',useRelated:'Use related document',required:'Required document',registered:'Registered document',useBill:'Use BL value',useActual:'Use document value',noChoice:'Manual check · Keep shipment',confirm:'Save review',confirmed:'Review complete',apply:'Apply to shipment',hintApply:'Only selected fields in shipment details change. BLs and original files stay unchanged.',dirtyWork:'Save your shipment edits first.',conflictChoice:'Choose only one value for each field.'});
@@ -88,4 +88,10 @@ export const reviewQueueText={
   queued:'AI xử lý từng tác vụ một. Khi đến lượt, chứng từ này sẽ được kiểm tra tự động. Không cần gửi lại yêu cầu.',
   working:'AI đang kiểm tra chứng từ này. Bạn có thể đóng cửa sổ mà không làm gián đoạn việc kiểm tra.'
  }
+};
+
+export const reviewRepeatText={
+ ko:{question:'AI 검토가 끝난 서류도 다시 확인할까요?',hint:'확인 필요 항목이 있는 서류도 완료 건에 포함됩니다. 대기 중이거나 검토 중인 서류는 중복 요청하지 않습니다.',skip:'미완료만 검토',repeat:'완료 건도 다시 검토',cancel:'취소'},
+ en:{question:'Review completed documents again?',hint:'Completed reviews include documents with findings. Queued and running reviews will not be duplicated.',skip:'Review unfinished only',repeat:'Include completed reviews',cancel:'Cancel'},
+ vi:{question:'Kiểm tra lại cả chứng từ AI đã kiểm tra?',hint:'Bao gồm cả chứng từ có mục cần xác nhận. Không gửi trùng các yêu cầu đang chờ hoặc đang xử lý.',skip:'Chỉ kiểm tra chứng từ chưa xong',repeat:'Kiểm tra lại cả chứng từ đã xong',cancel:'Hủy'}
 };

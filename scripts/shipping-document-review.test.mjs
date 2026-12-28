@@ -52,7 +52,9 @@ test('automatic document review without BL, linked comparisons and retry-safe fu
   assert.ok(ready.every(row=>row.status==='READY'));
   assert.ok(!ready.find(r=>r.billId===doc.id).result.findings.some(c=>c.source==='REREAD'&&c.field==='1.unit'));
   assert.ok(ready.find(r=>r.billId===doc.id).result.findings.some(c=>c.source==='REREAD'&&c.expected==='39'&&c.actual==='38'));
-  const next=await requestBillReviews(db,org,actor,job.id,randomUUID());
+  const skipped=await requestBillReviews(db,org,actor,job.id,randomUUID());
+  assert.deepEqual(skipped.rows.map(r=>r.id),ready.map(r=>r.id));
+  const next=await requestBillReviews(db,org,actor,job.id,randomUUID(),ready.map(r=>r.id));
   assert.ok(next.rows.every(row=>row.status==='PENDING'&&!ready.some(old=>old.id===row.id)));
   for(const code of ['BL_REVIEW_READBACK_FAILED','private worker message']){
    const task=await claimBillReview(db,org);

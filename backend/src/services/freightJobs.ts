@@ -197,7 +197,7 @@ export function registerJobRoutes(app:any,db:any,access:any){
  });
  route('post','/:id/document-reviews/:reviewId/confirm',({orgId,actorId}:any,req:any)=>confirmBillReview(db,orgId,actorId,req.params.id,req.params.reviewId,req.body));
  route('get','/:id/document-reviews',({orgId,actorId}:any,req:any)=>readBillReviews(db,orgId,actorId,req.params.id));
- route('post','/:id/document-reviews',({orgId,actorId}:any,req:any)=>requestBillReviews(db,orgId,actorId,req.params.id,req.body?.clientKey));
+ route('post','/:id/document-reviews',({orgId,actorId}:any,req:any)=>requestBillReviews(db,orgId,actorId,req.params.id,req.body?.clientKey,req.body?.repeatIds));
  route('get','/:id/bl-imports',({orgId,actorId}:any,req:any)=>readBillAnalyses(db,orgId,actorId,req.params.id));
  route('post','/:id/bl-imports/:importId/register',({orgId,actorId}:any,req:any)=>registerBillAnalysis(db,orgId,actorId,req.params.id,req.params.importId));
  route('get','/:id/trade-documents/:documentId/conversion',async({orgId,actorId}:any,req:any)=>{

@@ -2,7 +2,7 @@ import {voyageText} from '../constants/shippingVoyage.mjs';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import ShippingBillFile from './ShippingBillFile';
 import AppDialog from './AppDialog';
-import {DialogTitle,DialogContent,MenuItem,TextField} from '@mui/material';
+import {DialogTitle,DialogContent,DialogActions,MenuItem,TextField} from '@mui/material';
 import {DocumentStatus,DocumentReviewStatus} from './ShippingDocumentStatus';
 import ShippingDocumentRemovalDialog from './ShippingDocumentRemovalDialog';
 import DeleteActionButton from './DeleteActionButton';
@@ -14,7 +14,7 @@ import OpenIcon from '@mui/icons-material/VisibilityOutlined';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
 import ShippingDocumentReview from './ShippingDocumentReview';
 import InformationButton from './InformationButton';
-import {shippingDocumentReviewText,reviewSourceHelp} from '../constants/shippingDocumentReview';
+import {reviewRepeatText,shippingDocumentReviewText,reviewSourceHelp} from '../constants/shippingDocumentReview';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import React,{useEffect,useRef,useState} from 'react';
@@ -57,7 +57,14 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  useUnsavedChanges(reviewBusy||reviewUncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
- const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);reviewRequest.current??=crypto.randomUUID();try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({clientKey:reviewRequest.current})});reviewRequest.current=null;if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){if(isDefinitiveRequestError(error))reviewRequest.current=null;setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
+ const [repeatIds,setRepeatIds]=useState(null);
+ const repeatText=reviewRepeatText[languageCode]||reviewRepeatText.en;
+ const startReview=()=>{
+  const completed=reviews.filter(row=>row.status==='READY'&&!row.stale).map(row=>row.id);
+  if(!reviewRequest.current&&completed.length)setRepeatIds(completed);
+  else void requestReview();
+ };
+ const requestReview=async(ids=[])=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);setRepeatIds(null);reviewRequest.current??={clientKey:crypto.randomUUID(),repeatIds:ids};try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(reviewRequest.current)});reviewRequest.current=null;if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){if(isDefinitiveRequestError(error))reviewRequest.current=null;setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
  useEffect(()=>{
   let active=true,timer,failures=0;
@@ -119,9 +126,18 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  };
  const hasReviewTargets=documentRows.some(r=>r.bills.length||r.documents.length||r.analyses.length);
  const hasHouseEditor=isExportHouse(job,companyCountry,'HOUSE');
- return <EntityDetailSection title={t.title} actions={hasReviewTargets&&<Button type="button" size="small" title={reviewText.fullReview} disabled={reviewBusy||disabled&&!reviewUncertain} onClick={requestReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
+ return <EntityDetailSection title={t.title} actions={hasReviewTargets&&<Button type="button" size="small" title={reviewText.fullReview} disabled={reviewBusy||disabled&&!reviewUncertain} onClick={startReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
   {imports.filter(item=>item.registrationError==='FREIGHT_VOYAGE_MISMATCH'&&!item.registeredBillId).map(item=><Box key={item.id} role="alert" sx={{color:'warning.main',overflowWrap:'anywhere'}}>{item.fileName} · {voyageText(languageCode).mismatch}</Box>)}
-  {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={requestReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
+  {repeatIds&&<AppDialog open maxWidth="sm" onClose={()=>setRepeatIds(null)}>
+   <DialogTitle>{repeatText.question}</DialogTitle>
+   <DialogContent>{repeatText.hint}</DialogContent>
+   <DialogActions>
+    <Button onClick={()=>setRepeatIds(null)}>{repeatText.cancel}</Button>
+    <Button disabled={disabled||reviewBusy} onClick={()=>requestReview(repeatIds)}>{repeatText.repeat}</Button>
+    <Button variant="contained" disabled={disabled||reviewBusy} onClick={()=>requestReview()}>{repeatText.skip}</Button>
+   </DialogActions>
+  </AppDialog>}
+  {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={startReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
   {error&&<AppNotice cause={error} languageCode={languageCode} severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
   <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed',minWidth:(hasHouseEditor?264:232)+2*indicatorWidth,'& thead th':{whiteSpace:'nowrap'},'& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>
    <TableHead><TableRow><TableCell>{t.document}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.status}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.review}</TableCell><TableActionsHeader languageCode={languageCode} sx={{width:hasHouseEditor?168:136}}/></TableRow></TableHead>
