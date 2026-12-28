@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Box,Button,Stack,Typography} from '@mui/material';
+import AppNotice from './AppNotice';
+import {Box,Button,MenuItem,Select,Stack,Typography} from '@mui/material';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {visiblePoll} from '../utils/visiblePoll';
 import {instructionDraft} from '../utils/instructionRows.mjs';
@@ -77,7 +78,7 @@ export default function OrderInstructions({orgId,order,revision,languageCode,dis
    </Button>)}
    {!disabled&&<Typography variant="caption" color="text.secondary">{uploading?t[22]:ids?t[21]:t[3]}</Typography>}
   </Stack>
-  {error&&<Alert severity="error" action={<Button onClick={()=>{setError('');setReload(n=>n+1);}}>{t[11]}</Button>}>{error}</Alert>}
+  {error&&<AppNotice languageCode={languageCode} severity="error" action={<Button onClick={()=>{setError('');setReload(n=>n+1);}}>{t[11]}</Button>}>{error}</AppNotice>}
   {[...saved,...files].map(file=>{
    const draft=files.includes(file),r=draft&&!file.applied&&file.result;
    const plan=r&&instructionDraft(form,r,options);
@@ -103,18 +104,18 @@ export default function OrderInstructions({orgId,order,revision,languageCode,dis
         {fields.map(field=>{
          const choices={style:options.styles,color:options.colors,size:options.sizes,gender:options.genders}[field];
          const label=(fieldLabels[languageCode]||fieldLabels.en)[field];
-         return <select key={field} disabled={busy} aria-label={label} style={{maxWidth:230,padding:6}} value="" onChange={event=>{
+         return <Select key={field} disabled={busy} displayEmpty size="small" inputProps={{"aria-label":label}} sx={{maxWidth:230}} value="" onChange={event=>{
           const value=event.target.value;
           setFiles(old=>old.map(f=>f.id===file.id?{...f,result:{...r,rows:r.rows.map((a,i)=>i===index?{...a,[field]:value}:a)}}:f));
          }}>
-          <option value="" disabled>{label}</option>
-          {choices.map(o=><option key={o.id??o} value={o.code||o.name||o}>{typeof o==='string'?o:[o.code,o.displayName||o.name].filter(Boolean).join(' · ')}</option>)}
-         </select>;
+          <MenuItem value="" disabled>{label}</MenuItem>
+          {choices.map(o=><MenuItem key={o.id??o} value={o.code||o.name||o}>{typeof o==='string'?o:[o.code,o.displayName||o.name].filter(Boolean).join(' · ')}</MenuItem>)}
+         </Select>;
         })}
        </Stack>;
       })}
      </Box>}
-     {!!plan.overlaps.length&&<Alert severity="warning" sx={{whiteSpace:'pre-line',maxHeight:150,overflow:'auto'}}>{[t[15],t[20],...plan.overlaps].join('\n')}</Alert>}
+     {!!plan.overlaps.length&&<Box role="note" sx={{color:"warning.dark",p:1,whiteSpace:'pre-line',maxHeight:150,overflow:'auto'}}>{[t[15],t[20],...plan.overlaps].join('\n')}</Box>}
      <Stack direction="row" gap={1} alignItems="center">
       <Button variant="contained" disabled={busy||!!reason} onClick={()=>{setForm(plan.next);setFiles(old=>old.map(f=>f.id===file.id?{...f,applied:true}:f));}}>{plan.overlaps.length?t[16]:t[7]}</Button>
       <Typography variant="caption">{t[23]}</Typography>

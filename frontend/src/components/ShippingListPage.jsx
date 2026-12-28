@@ -1,3 +1,4 @@
+import {PageResultTable} from './ResultViewport';
 import {useShippingColumns} from './ShippingColumnControls';
 import useListColumns from './useListColumns';
 import {shippingListFinancialText} from '../constants/shippingListFinancials';
@@ -5,7 +6,7 @@ import {formatShippingCharge} from '../utils/shippingChargeTotals.mjs';
 import React from 'react';
 import ShippingTradeDirection from './ShippingTradeDirection';
 import {shippingTradeDirectionText} from '../utils/shippingTradeDirection.mjs';
-import {IconButton,MenuItem,Paper,Stack,Table,TableCell,TableContainer,TableHead,TableRow,TableSortLabel,TextField,Tooltip,Typography} from '@mui/material';
+import {IconButton,MenuItem,Paper,Stack,Table,TableCell,TableHead,TableRow,TableSortLabel,TextField,Tooltip,Typography} from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ImportExportIcon from '@mui/icons-material/ImportExport';
 import AppPageContainer from './AppPageContainer';
@@ -59,7 +60,7 @@ function ShippingList({labels,layout,languageCode,rows,total,offset,onOffset,sor
    <TextField select size="small" label={w.source} value={source} onChange={event=>onQuery('source',event.target.value)}>{['','CUSTOMER','FORWARDER'].map(key=><MenuItem key={key} value={key}>{key?w[key]:w.all}</MenuItem>)}</TextField>
    <TextField select size="small" label={t.status} value={status} onChange={event=>onQuery('status',event.target.value)}>{['',...statuses].map(key=><MenuItem key={key} value={key}>{key?t[key]:w.all}</MenuItem>)}</TextField>
   </>} search={<SearchInput placeholder={t.search} inputProps={{'aria-label':t.search}} value={search} onChange={event=>onQuery('search',event.target.value)}/>}/>
-  <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}>{editor.toolbar}<TableContainer>
+  <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}>{editor.toolbar}<PageResultTable>
    <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:tableWidth,...((layout.customized||editing)&&{width:tableWidth}), '& th[data-drop]':{boxShadow:'inset 0 -3px var(--color-primary, #1976d2)',backgroundColor:'action.selected'}}}>
     <TableHead><TableRow>{items.map((item,index)=>{
      const key=item.id;
@@ -89,6 +90,6 @@ function ShippingList({labels,layout,languageCode,rows,total,offset,onOffset,sor
      </TableActionsCell>
     </RecordRow>)}{(loading||error||!rows.length)&&<TableStatusRow colSpan={items.length+1} languageCode={languageCode} loading={loading} error={Boolean(error)} onRetry={onRetry}/>}</RecordInteractionScope>
    </Table>
-  </TableContainer><ListPagination languageCode={languageCode} onPrevious={()=>onOffset(offset-50)} onNext={()=>onOffset(offset+50)} previousDisabled={!offset||loading} nextDisabled={offset+50>=total||loading} previousLabel={t.previous} nextLabel={t.next}/></Paper>
+  </PageResultTable><ListPagination languageCode={languageCode} onPrevious={()=>onOffset(offset-50)} onNext={()=>onOffset(offset+50)} previousDisabled={!offset||loading} nextDisabled={offset+50>=total||loading} previousLabel={t.previous} nextLabel={t.next}/></Paper>
  </>;
 }

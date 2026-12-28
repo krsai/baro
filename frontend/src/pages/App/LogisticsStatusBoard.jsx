@@ -1,8 +1,9 @@
+import {PageResultTable} from '../../components/ResultViewport';
 import useSearchDelay from '../../hooks/useSearchDelay';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import {rowActionsText} from '../../constants/rowActions';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Box,Button,LinearProgress,MenuItem,Paper,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {Box,Button,LinearProgress,MenuItem,Paper,Table,TableBody,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import {RecordInteractionScope,RecordRow,RecordOpenButton, RecordText} from '../../components/RecordInteraction';
 import AppPageContainer from '../../components/AppPageContainer';
@@ -72,7 +73,7 @@ function Board({orgId}){
    {!loading&&!error&&data?.rows.length===0&&<Paper variant="outlined" sx={{p:4,textAlign:'center'}}><Typography>{t.empty}</Typography></Paper>}
    <RecordInteractionScope>
    {data?.rows.length>0&&<Box component="section" aria-label={t.title}>
-    <TableContainer component={Paper} variant="outlined"><Table data-table-kind="records" size="small" data-table-layout="wide" aria-label={t.title} sx={{tableLayout:'fixed',width:'100%'}}>
+    <PageResultTable component={Paper} variant="outlined"><Table data-table-kind="records" size="small" data-table-layout="wide" aria-label={t.title} sx={{tableLayout:'fixed',width:'100%'}}>
      <colgroup>{[10,18,10,10,10,10,14,10,8].map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>
      <TableHead><TableRow>{[t.status,t.customer,'CGO','ETD','ETA','DLV',t.information,t.remark].map(title=><TableCell key={title}>{title}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
      <TableBody>{data.rows.map(row=><RecordRow openPresentation="page" key={row.id} recordKey={row.id} disabled={loading||!canOpen} onOpen={()=>navigateToPath('/shipping/'+encodeURIComponent(row.id))} data-logistics-row={row.id}>
@@ -84,7 +85,7 @@ function Board({orgId}){
       <TableCell>{information({...row,vehicleUnit:languageCode==='ko'?'대':languageCode==='vi'?'Xe':'Vehicles'})}</TableCell>
       <TableCell sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.remark||'—'}</TableCell>
      <TableActionsCell languageCode={languageCode}/></RecordRow>)}</TableBody>
-    </Table></TableContainer>
+    </Table></PageResultTable>
    </Box>}
    </RecordInteractionScope>
    {data&&<ListPagination languageCode={languageCode} previousDisabled={loading||offset===0} nextDisabled={loading||offset+50>=data.total} onPrevious={()=>setOffset(v=>Math.max(0,v-50))} onNext={()=>setOffset(v=>v+50)} leading={<Typography variant="body2">{data.total.toLocaleString('en-US')} {t.count}{data.total>0?` · ${offset+1}–${Math.min(offset+50,data.total)}`:''}</Typography>}/>}

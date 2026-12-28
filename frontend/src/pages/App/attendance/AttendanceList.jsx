@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -757,7 +758,7 @@ const AttendanceList = () => {
       />
 
       <Paper variant="outlined" sx={{ overflow: 'hidden', borderRadius: 2 }}>
-        <TableContainer>
+        <PageResultTable>
           <Table data-table-kind="records" size="small">
             <TableHead>
               <TableRow>
@@ -855,7 +856,7 @@ const AttendanceList = () => {
               )}
             </RecordInteractionScope>
           </Table>
-        </TableContainer>
+        </PageResultTable>
       </Paper>
     </AppPageContainer>
     <PayrollSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} orgId={activeOrgId} languageCode={languageCode} showNotification={showNotification} />

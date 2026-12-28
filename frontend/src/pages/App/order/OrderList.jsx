@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import OrderInstructions from '../../../components/OrderInstructions';
 import OrderQuantityStyles,{quantityInputProps} from '../../../components/OrderQuantityStyles';
 import useListColumns from '../../../components/useListColumns';
@@ -3189,7 +3190,7 @@ const OrderList = () => {
         )}
       >
         <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden' }}>
-          <TableContainer sx={{ width: '100%', overflowX: 'auto' }}>
+          <PageResultTable sx={{ width: '100%', overflowX: 'auto' }}>
             <Table data-table-kind="records" data-table-layout="fixed" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: listColumns.customized ? listColumns.width + 280 : 980, ...(listColumns.customized && {width: listColumns.width + 280}) }}>
               <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                 <TableRow>
@@ -3356,7 +3357,7 @@ const OrderList = () => {
                 )}
               </RecordInteractionScope>
             </Table>
-          </TableContainer>
+          </PageResultTable>
         </Paper>
       </AppPageContainer>
       <Dialog open={Boolean(orderValueDetail)} onClose={() => setOrderValueDetailId(null)} maxWidth="md" fullWidth>

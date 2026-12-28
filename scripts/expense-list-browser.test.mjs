@@ -74,7 +74,12 @@ assert.equal(await page.locator('tbody tr').count(),2);
     assert.equal(await page.locator('.cc-grid-tools').count(),0);
     assert.equal(await page.getByRole('checkbox',{name:text.dense,exact:true}).count(),0);
     assert.equal(await page.locator('.cc-table-scroll.is-dense').count(),1);
-    assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontSize),'20px');
+    const tokenSize=key=>page.evaluate(name=>{
+      const probe=document.createElement('span');probe.style.fontSize='var(--ui-'+name+'-font-size)';
+      document.body.append(probe);const size=getComputedStyle(probe).fontSize;probe.remove();return size;
+    },key);
+    assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontSize),await tokenSize('title'));
+    await page.waitForFunction(()=>Math.abs(innerHeight-document.querySelector('.cc-footer').getBoundingClientRect().bottom-24)<4,null,{timeout:3000});
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontWeight),'600');
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(52, 64, 84)');
     const dates=()=>page.locator('[data-search-dates] input').evaluateAll(els=>els.map(el=>el.value));
@@ -113,7 +118,7 @@ assert.equal(await page.locator('tbody tr').count(),2);
     assert.equal((await page.getByRole('button',{name:'M+',exact:true}).boundingBox()).height,17);
     assert.equal(await page.getByRole('button',{name:'M+',exact:true}).evaluate(el=>getComputedStyle(el).fontSize),'11px');
     for(const selector of ['.cc-primary','[data-search-panel] input[type="text"]','tbody td']) {
-      assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).fontSize),'13px',selector+' uses global text size');
+      assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).fontSize),await tokenSize('body'),selector+' uses global text size');
     }
     assert.equal((await page.locator('[data-search-dates] [data-testid="ChevronLeftIcon"]').boundingBox()).width,16);
     // Exercise the real HTML table's token bridge, not just an isolated MUI preview.

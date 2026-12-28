@@ -13,7 +13,13 @@ test('query tables use a shared result frame and do not restore count-dependent 
    const opening=p.node.openingElement,name=opening.name.name;
    if(['ListDetailDialog','LookupSearchDialog'].includes(name)&&opening.attributes.some(a=>a.name?.name==='fitContent'))failures.push(`${file}: count-dependent dialog height`);
    if(!['Table','table'].includes(name)||!opening.attributes.some(a=>a.name?.name==='data-table-kind'&&['records','lookup'].includes(a.value?.value)))return;
-   if(!p.findParent(q=>q.isJSXElement()&&['TableContainer','ResultViewport'].includes(q.node.openingElement.name.name)))failures.push(`${file}:${opening.loc.start.line}: query table needs TableContainer or ResultViewport`);
+   const frame=p.findParent(q=>q.isJSXElement()&&['TableContainer','PageResultTable','ResultViewport'].includes(q.node.openingElement.name.name));
+   if(!frame)failures.push(file+':'+opening.loc.start.line+': missing query frame');
+   if(!opening.attributes.some(a=>a.name?.name==='data-table-kind'&&a.value?.value==='records'))return;
+   const page=p.findParent(q=>q.isJSXElement()&&q.node.openingElement.name.name==='AppPageContainer');
+   const separate=p.findParent(q=>q.isJSXElement()&&['Accordion','ListDetailLayout','AppDialog','Dialog'].includes(q.node.openingElement.name.name));
+   const fills=p.findParent(q=>q.isJSXElement()&&(q.node.openingElement.name.name==='PageResultTable'||q.node.openingElement.attributes.some(a=>a.name?.name==='fillAvailable')));
+   if(page&&!separate&&!fills)failures.push(file+':'+opening.loc.start.line+': primary results must fill the workspace');
   }});
  }}scan('frontend/src');assert.deepEqual(failures,[]);
 });

@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {factoryLifecycleText,factoryUsageMessage} from '../../../constants/factoryLifecycle';
@@ -8,7 +9,7 @@ import DeleteActionButton from '../../../components/DeleteActionButton';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
 import { createPortal } from 'react-dom';
 ﻿import React, { useEffect, useState, useRef } from 'react';
-import {Button, Chip, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography} from '@mui/material';
+import {Button, Chip, Paper, Stack, Table, TableCell, TableHead, TableRow, Tooltip, Typography} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import AppPageContainer from '../../../components/AppPageContainer';
 import PageToolbar from '../../../components/PageToolbar';
@@ -255,7 +256,7 @@ const FactoryList = ({ embedded = false, headerActionsTarget = null }) => {
     >
       {embedded && headerActionsTarget ? createPortal(addFactoryAction, headerActionsTarget) : null}
       <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden', borderRadius: 2 }}>
-        <TableContainer>
+        <PageResultTable>
           <Table data-table-kind="records" stickyHeader size="small">
             <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
               <TableRow>
@@ -333,7 +334,7 @@ const FactoryList = ({ embedded = false, headerActionsTarget = null }) => {
               )}
             </RecordInteractionScope>
           </Table>
-        </TableContainer>
+        </PageResultTable>
       </Paper>
 
       <FactoryDetail

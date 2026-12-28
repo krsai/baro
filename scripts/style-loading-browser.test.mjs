@@ -31,6 +31,7 @@ try{
       seen=true;if(scenario!=='normal')await new Promise(resolve=>{release=resolve;});
       await route.fulfill({headers,...(scenario==='close-failure'?{status:500,json:{error:'Simulated failure'}}:{json:styles})});
     });
+    await page.route('**/text-acronyms*',r=>r.fulfill({headers,json:{revision:1,entries:[{acronym:'AT',description:'Actual time'}]}}));
     let detailReads=0;
     await page.route('**/styles/1?*',r=>{detailReads++;return r.fulfill({headers,json:{...styles[0],bom:[{material:'DETAIL_ONLY'}]}});});
     await page.route('**/at-sync/status?*',r=>{statusReads++;return r.fulfill({headers,json:{needsUpdate:statusOverride??polls===0,trainingMonthKey:'2026-09'}});});
@@ -39,6 +40,24 @@ try{
     await page.goto(`http://127.0.0.1:${port}/style-loading-acceptance.html`);
     if(scenario==='normal'){
       const used=page.locator('tbody tr').filter({hasText:'SAN049'});await used.waitFor();
+      const frame=page.locator('.MuiTableContainer-root').filter({has:used});
+      const checkFill=async()=>{
+        await page.waitForFunction(()=>{
+          const table=document.querySelector('table[data-table-kind="records"]').parentElement;
+          const padding=parseFloat(getComputedStyle(table.closest('.app-page-layout')).paddingBottom);
+          return Math.abs(innerHeight-table.getBoundingClientRect().bottom-padding-1)<3;
+        },null,{timeout:3500});
+        return (await frame.boundingBox()).height;
+      };
+      await page.setViewportSize({width:1528,height:1100});
+      const expanded=await checkFill();
+      assert.ok(expanded>640);
+      await page.getByRole('button',{name:'조건 접기'}).click();
+      await page.waitForTimeout(400);
+      assert.ok(await checkFill()>expanded);
+      await page.getByRole('button',{name:'조건 펼치기'}).click();
+      await page.setViewportSize({width:1300,height:900});
+      await checkFill();
       assert.equal(historyReads,0);
       await used.getByRole('button',{name:'주문 내역',exact:true}).click();
       const historyDialog=page.getByRole('dialog');
@@ -70,11 +89,11 @@ try{
         await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.textContent==='AT \uAC31\uC2E0'&&!button.disabled));
         assert.ok(statusReads>before,source);
         statusOverride=false;
-        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['payroll-sources']}})));
         await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.textContent==='AT \uAC31\uC2E0'&&button.disabled));
       }
       statusOverride=true;
-      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['payroll-sources']}})));
       await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.textContent==='AT \uAC31\uC2E0'&&!button.disabled));
       assert.equal(await atButton.isDisabled(),false);
     }else{

@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
 import {todayDateKey} from '../../../utils/dateKey.mjs';
@@ -1852,7 +1853,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
 
         <Paper variant="outlined" sx={{ p: 3, width: '100%' }}>
           <Typography variant="h6" sx={{ mb: 2 }}>{tenantText('activeListTitle', languageCode)}</Typography>
-          <TableContainer>
+          <PageResultTable>
             <Table data-table-kind="records" data-table-layout="columns" size="small">
               <TableHead>
                 <TableRow><TableCell>{tenantText('statusLabel', languageCode)}</TableCell>
@@ -1935,7 +1936,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
                 )}
               </RecordInteractionScope>
             </Table>
-          </TableContainer>
+          </PageResultTable>
         </Paper>
       </Box>
     <TenureRecognitionDialog open={tenureOpen} onClose={()=>setTenureOpen(false)} orgId={activeOrgId} employeeId={employeeByMembership.get(selectedMemberId)?.id} languageCode={languageCode}/>

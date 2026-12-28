@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import NumericTextField from '../../../components/NumericTextField';
 import Dialog from '../../../components/AppDialog';
@@ -949,7 +950,7 @@ const CustomerPricingBoard = () => {
   if (!selectedCustomerId) return <AppPageContainer title={text.title} toolbar={
     <SearchPanel search={<SearchInput value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} placeholder={customerListLabel} />} onReset={() => setCustomerSearch('')} />
   }>
-    <TableContainer component={Paper} variant="outlined"><Table size="small" data-table-kind="records">
+    <PageResultTable component={Paper} variant="outlined"><Table size="small" data-table-kind="records">
       <TableHead><TableRow><TableCell>{codeLabel}</TableCell><TableCell>{text.customer}</TableCell><TableCell align="right">{missingLabel}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
       <RecordInteractionScope>
         {loadingCustomers || customerLoadError ? <TableStatusRow errorCause={noticeCustomerLoadErrorCause} colSpan={4} loading={loadingCustomers} error={customerLoadError} onRetry={() => setCustomerReloadKey(value => value + 1)} languageCode={languageCode}/> : visibleCustomers.map(customer =>
@@ -960,7 +961,7 @@ const CustomerPricingBoard = () => {
         )}
         {!loadingCustomers && !customerLoadError && visibleCustomers.length === 0 && <TableStatusRow colSpan={4} languageCode={languageCode}/>}
       </RecordInteractionScope>
-    </Table></TableContainer>
+    </Table></PageResultTable>
   </AppPageContainer>;
 
   return (

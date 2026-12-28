@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -658,7 +659,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
     >
       {loadError && <AppNotice cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>refreshStyles({forceRefresh:true})}>{languageCode === 'ko' ? '\uB2E4\uC2DC \uC870\uD68C' : languageCode === 'vi' ? 'T\u1EA3i l\u1EA1i' : 'Reload'}</Button>}>{getUiMessage('styleBoard.fetchError', '', languageCode)}</AppNotice>}
       <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden', borderRadius: 2 }}>
-        <TableContainer>
+        <PageResultTable>
           <Table data-table-kind="records"
             stickyHeader
             aria-label={getUiMessage('styleBoard.tableAriaLabel', 'Style list table', languageCode)}
@@ -785,7 +786,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
               })}
             </RecordInteractionScope>
           </Table>
-        </TableContainer>
+        </PageResultTable>
       </Paper>
       <Dialog open={Boolean(historyStyle)} onClose={() => setHistoryStyle(null)} fullWidth maxWidth="sm" aria-labelledby="style-order-history-title">
         <DialogTitle id="style-order-history-title">{getUiMessage('styleBoard.orderHistory', '주문 내역', languageCode)}</DialogTitle>

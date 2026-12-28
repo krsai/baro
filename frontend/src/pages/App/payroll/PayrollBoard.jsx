@@ -1,3 +1,4 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -17,7 +18,7 @@ import SearchInput from '../../../components/SearchInput';
 import {periodMonthKeys} from "../../../utils/periodRange.mjs";
 import { usePageDialogs } from '../../../components/PageDialogProvider';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {Box, Button, Chip, DialogActions, DialogContent, DialogTitle, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, Typography, Tooltip} from '@mui/material';
+import {Box, Button, Chip, DialogActions, DialogContent, DialogTitle, Paper, Stack, Table, TableCell, TableHead, TableRow, Typography, Tooltip} from '@mui/material';
 import Alert from "../../../components/AppNotice";
 import CalculateIcon from '@mui/icons-material/Calculate';
 
@@ -485,7 +486,7 @@ const PayrollBoard = () => {
 
 
       <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden', borderRadius: 2 }}>
-          <TableContainer>
+          <PageResultTable>
             <Table data-table-kind="records" stickyHeader size="small">
               <TableHead><TableRow><TableCell sx={{ fontWeight: 700 }} align="center">{text.status}</TableCell>
                 <TableCell sx={{ fontWeight: 700 }}>{text.month}</TableCell>
@@ -568,7 +569,7 @@ const PayrollBoard = () => {
                     })}
               </RecordInteractionScope>
             </Table>
-          </TableContainer>
+          </PageResultTable>
         </Paper>
       </Box>
       <Dialog open={Boolean(calculationErrors)} onClose={() => setCalculationErrors(null)} fullWidth maxWidth="sm">

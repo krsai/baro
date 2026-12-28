@@ -277,7 +277,7 @@ const CustomerProductionReport = () => {
   >
     <PageContentStack  className="customer-production-report">
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <ResultViewport>{loading ? <Box sx={{ py: 8, textAlign: 'center' }}><CircularProgress size={30} /></Box> : rows.length === 0 ? <Paper variant="outlined" sx={{ p: 5, textAlign: 'center' }}><Typography color="text.secondary">{text.empty}</Typography></Paper> :
+      <ResultViewport fillAvailable>{loading ? <Box sx={{ py: 8, textAlign: 'center' }}><CircularProgress size={30} /></Box> : rows.length === 0 ? <Paper variant="outlined" sx={{ p: 5, textAlign: 'center' }}><Typography color="text.secondary">{text.empty}</Typography></Paper> :
         <TableContainer component={Paper} variant="outlined">
           <Table data-table-kind="review" data-table-layout="wide" size="small">
             <TableHead><TableRow><TableCell>{text.status}</TableCell><TableCell>{text.customer}</TableCell><TableCell>{text.order}</TableCell><TableCell>{text.style}</TableCell><TableCell>{text.due}</TableCell><TableCell align="right">{text.quantity}</TableCell><TableCell sx={{ minWidth: 150 }}>{text.progress}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>

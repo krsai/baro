@@ -1,9 +1,10 @@
+import {PageResultTable} from './ResultViewport';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from './RecordInteraction';
 import SearchPanel from './SearchPanel';
 import {PARTY_KIND_TEXT} from '../constants/partyKind';
 import React,{useMemo,useState} from 'react';
-import {Button, Paper, Stack, Table, TableCell, TableContainer, TableHead, TableRow, Typography} from '@mui/material';
+import {Button, Paper, Stack, Table, TableCell, TableHead, TableRow, Typography} from '@mui/material';
 import AppPageContainer from './AppPageContainer';
 import PartnerListPanel from './PartnerListPanel';
 import SearchInput from './SearchInput';
@@ -28,7 +29,7 @@ export default function PartnerDirectory({embedded=false,title,rows,loading,erro
  const partyText=PARTY_KIND_TEXT[languageCode]||PARTY_KIND_TEXT.en;
  const filtered=useMemo(()=>{const term=search.trim().toLocaleLowerCase();const rank=row=>({CORPORATE:0,INDIVIDUAL:1}[row.source?.partyKind]??2);const ordered=[...rows].sort((a,b)=>rank(a)-rank(b));return term?ordered.filter(row=>[row.source?.linkedCompany?.code,row.code,row.name,row.subtitle,row.contactName,row.phone,row.email,row.searchText,getStaticOptionLabel('country',row.country,row.country||'',languageCode)].filter(Boolean).join(' ').toLocaleLowerCase().includes(term)):ordered;},[rows,search,languageCode]);
  return <Container title={title} titleActions={<Button variant="contained" disabled={!canAdd} onClick={onAdd}>{labels.add}</Button>} toolbar={<SearchPanel title={title} onReset={()=>setSearch('')} search={<SearchInput value={search} onChange={event=>setSearch(event.target.value)} placeholder={labels.search}/>} />}>
-  <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}><TableContainer>
+  <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}><PageResultTable>
    <Table data-table-kind="records" size="small" sx={{minWidth:1040,tableLayout:'fixed'}} data-testid="partner-directory">
     <colgroup>{[95,100,75,190,80,100,125,150,110,220].map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
     <TableHead><TableRow><TableCell>{labels.status}</TableCell><TableCell>{partyText.label}</TableCell>{['code','name','country','contact','phone','email','registered','actions'].map(key=><TableActionsHeader languageCode={languageCode} when={key==='actions'} key={key} align={key==='actions'?'right':'left'}>{labels[key]}</TableActionsHeader>)}</TableRow></TableHead>
@@ -49,6 +50,6 @@ export default function PartnerDirectory({embedded=false,title,rows,loading,erro
      </RecordRow>)}
     </RecordInteractionScope>
    </Table>
-  </TableContainer></Paper>{children}
+  </PageResultTable></Paper>{children}
  </Container>;
 }

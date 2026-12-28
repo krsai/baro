@@ -1,10 +1,11 @@
+import {PageResultTable} from '../../../components/ResultViewport';
 import useSearchDelay from '../../../hooks/useSearchDelay';
 import TableStatusRow from '../../../components/TableStatusRow';
 import SearchPanel from '../../../components/SearchPanel';
 import SearchInput from '../../../components/SearchInput';
 import useChangeDrivenEffect from '../../../hooks/useChangeDrivenEffect';
 ﻿import React,{useEffect,useState} from 'react';
-import {Button,LinearProgress,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
+import {Button,LinearProgress,Paper,Stack,Table,TableBody,TableCell,TableHead,TableRow,Typography} from '@mui/material';
 import AppNotice from '../../../components/AppNotice';
 import AppPageContainer from '../../../components/AppPageContainer';
 import {useLanguage} from '../../../context/LanguageContext';
@@ -26,6 +27,6 @@ export default function SystemShippingAirports({embedded=false}){
  <SearchPanel onReset={()=>setQuery('')} search={<SearchInput size="small" placeholder={t.search} inputProps={{'aria-label':t.search}} value={query} slotProps={{htmlInput:{maxLength:160}}} onChange={e=>setQuery(e.target.value)}/>}/>
  {error&&<AppNotice cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={()=>setReload(v=>v+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}
  {loading&&<LinearProgress/>}
- <Paper variant="outlined"><TableContainer data-result-viewport><Table data-table-kind="summary" size="small"><TableHead><TableRow>{['code','icao','name','city','country'].map(key=><TableCell key={key}>{t[key]}</TableCell>)}</TableRow></TableHead><TableBody>{rows.map(row=><TableRow key={row.id}><TableCell>{row.code}</TableCell><TableCell>{row.icao}</TableCell><TableCell>{row.name}</TableCell><TableCell>{row.city}</TableCell><TableCell>{row.country}</TableCell></TableRow>)}{!loading&&!error&&!rows.length&&<TableStatusRow colSpan={5} languageCode={languageCode} state="empty"/>}</TableBody></Table></TableContainer>{!error&&<Typography variant="caption" component="div" sx={{p:1}}>{t.total.replace('{count}',String(rows.length))}</Typography>}</Paper>
+ <Paper variant="outlined"><PageResultTable><Table data-table-kind="summary" size="small"><TableHead><TableRow>{['code','icao','name','city','country'].map(key=><TableCell key={key}>{t[key]}</TableCell>)}</TableRow></TableHead><TableBody>{rows.map(row=><TableRow key={row.id}><TableCell>{row.code}</TableCell><TableCell>{row.icao}</TableCell><TableCell>{row.name}</TableCell><TableCell>{row.city}</TableCell><TableCell>{row.country}</TableCell></TableRow>)}{!loading&&!error&&!rows.length&&<TableStatusRow colSpan={5} languageCode={languageCode} state="empty"/>}</TableBody></Table></PageResultTable>{!error&&<Typography variant="caption" component="div" sx={{p:1}}>{t.total.replace('{count}',String(rows.length))}</Typography>}</Paper>
  </Stack></Container>;
 }
