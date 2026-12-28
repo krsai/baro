@@ -1,3 +1,4 @@
+import ApprovalReasonField,{needsApprovalReason} from './ApprovalReasonField';
 import {explainUserNotice} from '../utils/userNotice';
 import PageActions from './PageActions';
 import Dialog from './AppDialog';
@@ -22,10 +23,11 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  const lineText=approvalLineText[languageCode]||approvalLineText.en,ruleText=approvalRuleText[languageCode]||approvalRuleText.en;
  const t=expenseHeaderActions[languageCode]||expenseHeaderActions.en,rules=approvalSettingsText[languageCode]||approvalSettingsText.en;
  const [open,setOpen]=useState(false),[draft,setDraft]=useState({}),[preview,setPreview]=useState(null),[applied,setApplied]=useState(null),[state,setState]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+ const [requestReason,setRequestReason]=useState('');
  const [viewOnly,setViewOnly]=useState(true),pending=useRef(null);
  const close=()=>{setOpen(false);pending.current?.(null);pending.current=null;};
  useImperativeHandle(ref,()=>({prepare:()=>new Promise(resolve=>{
-  pending.current=resolve;setPreview(null);setBusy(true);setDraft(value||{});setError('');setViewOnly(false);setOpen(true);
+  setRequestReason(value?.requestReason||'');pending.current=resolve;setPreview(null);setBusy(true);setDraft(value||{});setError('');setViewOnly(false);setOpen(true);
  })}),[value,state]);
  useEffect(()=>{setOpen(false);setApplied(null);return()=>{pending.current?.(null);pending.current=null;};},[orgId,sourceKind,sourceId]);
  const input=JSON.stringify({items,sourceKind,sourceId}),selection=JSON.stringify(open?draft:value);
@@ -59,7 +61,10 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
  const previewStages=preview?.stages?.filter(stage=>!stage.vacant)||[],previewDrafter=preview?.drafter||actualDrafter;
  const flowStages=preview?.policy?.exempt&&previewDrafter?[{key:'final-self',role:previewDrafter.orgRole,gradeId:previewDrafter.gradeId,employeeId:previewDrafter.id,candidates:[previewDrafter],final:true}]:previewStages;
  const flowCardCount=Math.max(2,flowStages.length+1,preview?0:summary.length+1);
- const confirm=()=>{const selected={...draft,...Object.fromEntries(previewStages.filter(stage=>stage.employeeId).map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};setApplied(preview);onChange(selected);setOpen(false);pending.current?.(selected);pending.current=null;};
+ const confirm=()=>{const selected={...draft,...Object.fromEntries(previewStages.filter(stage=>stage.employeeId).map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};
+ if(pending.current&&needsApprovalReason(preview))selected.requestReason=requestReason.trim();
+ else if(!needsApprovalReason(preview))delete selected.requestReason;
+ setApplied(preview);onChange(selected);setOpen(false);pending.current?.(selected);pending.current=null;};
  const automatic=isDrafterOnlyApproval(preview);
  useEffect(()=>{if(open&&pending.current&&automatic&&!busy&&!error)confirm();},[open,preview,busy,error]);
  return <>
@@ -69,11 +74,12 @@ export default forwardRef(function ExpenseApprovalSettings({orgId,languageCode,s
    <DialogContent dividers><Stack spacing={1.5}>
     {busy&&<LinearProgress/>}
     {error&&<Alert severity="warning">{error}</Alert>}
+    {pending.current&&needsApprovalReason(preview)&&<ApprovalReasonField languageCode={languageCode} value={requestReason} onChange={setRequestReason} disabled={busy}/>}
     <ApprovalStageFlow drafter={previewDrafter} stages={flowStages} grades={state?.grades} languageCode={languageCode} value={draft} onChange={(key,employeeId)=>setDraft(current=>({...current,[key+'EmployeeId']:employeeId}))} disabled={busy}/>
 
     {preview?.stages?.some(stage=>stage.required)&&<Alert severity="error">{rules.accountantRequired}</Alert>}
    </Stack></DialogContent>
-   <DialogActions><PageActions secondary={<Button disabled={busy} onClick={close}>{t.cancel}</Button>} primary={<Button variant="contained" disabled={busy||!preview?.complete||!!error} onClick={confirm}>{t.confirmSave}</Button>}/></DialogActions>
+   <DialogActions><PageActions secondary={<Button disabled={busy} onClick={close}>{t.cancel}</Button>} primary={<Button variant="contained" disabled={busy||Boolean(pending.current)&&needsApprovalReason(preview)&&!requestReason.trim()||!preview?.complete||!!error} onClick={confirm}>{t.confirmSave}</Button>}/></DialogActions>
   </Dialog>
  </>;
 });

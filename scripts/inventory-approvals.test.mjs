@@ -36,7 +36,7 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   await assert.rejects(saveApprovalActionBatch(db,org,reviewer,[{menu:'INVENTORY',operation:'CREATE',settings}]),/APPROVAL_SETTINGS_CHANGED/);
   const purchase=await seedInventoryPurchase(db,s,master.id);
   const unapprovedPurchase=await seedInventoryPurchase(db,s,master.id,actor);
-  const receipt={clientKey:randomUUID(),masterId:systemMaster.id,ownerId:org,dimensions:{},date:'2026-11-20',quantity:'10',remark:'Receive',approvalRevision:1,...purchase};
+  const receipt={clientKey:randomUUID(),masterId:systemMaster.id,ownerId:org,dimensions:{},date:'2026-11-20',quantity:'10',remark:'Receive',approvalRevision:1,approvalSelection:{requestReason:'Restock'},...purchase};
   const [purchaseVariant]=await db.$queryRaw`SELECT id FROM "InventoryVariant" WHERE "orgId"=${org} AND "masterId"=${master.id}`;
   const purchaseOptions=await call('GET','/inventory-entry/purchase-expenses',{query:{masterId:master.id,variantId:purchaseVariant.id}});
   assert.equal(purchaseOptions.length,1,'unapproved purchase expenses cannot be selected');
@@ -70,7 +70,7 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   assert.equal((await call('GET','/inventory-entry/stock'))[0].quantity,'10.0000');
   const history=await call('GET','/inventory-entry/history');assert.equal(history[0].status,'APPROVED');
   assert.equal(history[0].purchaseSnapshot.expenseItemId,purchase.expenseItemId);
-  const deleteBody={clientKey:randomUUID(),revision:history[0].revision,approvalRevision:1};
+  const deleteBody={clientKey:randomUUID(),revision:history[0].revision,approvalRevision:1,approvalSelection:{requestReason:'Duplicate movement'}};
   const requestDelete=body=>call('POST','/inventory-entry/:id/delete-request',{params:{id:submitted.id},body});
   const deletion=await requestDelete(deleteBody);
   assert.deepEqual(await requestDelete(deleteBody),deletion);
@@ -89,11 +89,11 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   const fresh=await call('POST','/inventory-entry',{body:{...receipt,clientKey:randomUUID()}});
   await assert.rejects(db.$executeRaw`DELETE FROM "InventoryMovement" WHERE id=${fresh.id}`,/approval required/);
   await assert.rejects(db.$executeRaw`UPDATE "InventoryMovement" SET status='APPROVED',revision=revision+1 WHERE id=${fresh.id}`,/approval mismatch/);
-  const freshDelete=await call('POST','/inventory-entry/:id/delete-request',{params:{id:fresh.id},body:{clientKey:randomUUID(),revision:1,approvalRevision:1}});
+  const freshDelete=await call('POST','/inventory-entry/:id/delete-request',{params:{id:fresh.id},body:{clientKey:randomUUID(),revision:1,approvalRevision:1,approvalSelection:{requestReason:'Duplicate movement'}}});
   pending={id:fresh.id};await assert.rejects(decide(s.people.senior.id,1),/INVENTORY_DELETE_PENDING/);
   pending=freshDelete;await decide(s.people.senior.id,1,'REJECTED');
   assert.equal((await call('GET','/inventory-entry/history'))[0].status,'PENDING');
-  const retryDelete=await call('POST','/inventory-entry/:id/delete-request',{params:{id:fresh.id},body:{clientKey:randomUUID(),revision:1,approvalRevision:1}});
+  const retryDelete=await call('POST','/inventory-entry/:id/delete-request',{params:{id:fresh.id},body:{clientKey:randomUUID(),revision:1,approvalRevision:1,approvalSelection:{requestReason:'Duplicate movement'}}});
   pending=retryDelete;await decide(s.people.senior.id,1);await decide(reviewer,2);
   assert.equal((await db.$queryRaw`SELECT status FROM "InventoryApprovalRequest" WHERE id=${fresh.id}`)[0].status,'CANCELLED');
   assert.deepEqual(await call('GET','/inventory-entry/history'),[]);
@@ -106,7 +106,7 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   await db.employee.update({where:{id:reviewer},data:{status:'ACTIVE'}});
   const shared=await call('POST','/inventory-entry',{body:{...receipt,clientKey:randomUUID(),quantity:'5'}});
   pending=shared;await decide(s.people.senior.id,1);await decide(reviewer,2);
-  const deleteShared=await call('POST','/inventory-entry/:id/delete-request',{params:{id:shared.id},body:{clientKey:randomUUID(),revision:2,approvalRevision:1}});
+  const deleteShared=await call('POST','/inventory-entry/:id/delete-request',{params:{id:shared.id},body:{clientKey:randomUUID(),revision:2,approvalRevision:1,approvalSelection:{requestReason:'Duplicate movement'}}});
   pending=deleteShared;await decide(s.people.senior.id,1);await decide(reviewer,2);
   assert.equal((await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE "orgId"=${org}`).length,1,'a variant referenced by another movement must survive');
   assert.equal((await call('GET','/inventory-entry/history')).length,1);
@@ -143,7 +143,7 @@ test('inventory approval lines, final-only stock, independent deletion, physical
   const roleReceipt={...otherReceipt,clientKey:randomUUID(),approvalRevision:2};
   await assert.rejects(call('POST','/inventory-entry',{body:roleReceipt}),/EXPENSE_APPROVER_REQUIRED/);
   await assert.rejects(call('POST','/inventory-entry',{body:{...roleReceipt,approvalSelection:{step1EmployeeId:actor,step2EmployeeId:reviewer}}}),/EXPENSE_APPROVER_REQUIRED/);
-  const selected={step1EmployeeId:s.people.lead.id,step2EmployeeId:reviewer};
+  const selected={requestReason:'Receive materials',step1EmployeeId:s.people.lead.id,step2EmployeeId:reviewer};
   const roleSubmitted=await call('POST','/inventory-entry',{body:{...roleReceipt,approvalSelection:selected}});
   const [snapshot]=await db.$queryRaw`SELECT policy FROM "InventoryApprovalRequest" WHERE id=${roleSubmitted.id}`;
   assert.deepEqual(snapshot.policy.approverIds,[s.people.lead.id,reviewer]);assert.deepEqual(snapshot.policy.config,savedPolicy);

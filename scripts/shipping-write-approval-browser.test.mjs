@@ -38,7 +38,7 @@ try{
   await page.goto(`http://127.0.0.1:${port}/${fixture.split('/').at(-1)}?lang=${lang}&theme=${theme}&operation=${operation}&customer=${customer?1:0}`);
   const editor=page.locator('[data-testid="shipping-editor"],[data-testid="shipping-detail-form"]'),remark=editor.getByRole('textbox',{name:new RegExp('^'+t.remark+'$','iu')});await remark.fill('First Proposal');
   const save=editor.getByRole('button',{name:t.save,exact:true}),activate=async target=>width===390?target.tap():theme==='compact'?(await target.focus(),target.press('Enter')):target.click();
-  const approvalDialog=()=>page.getByRole('dialog').filter({has:page.getByRole('textbox',{name:c.reason,exact:false})});
+  const approvalDialog=()=>page.getByRole('dialog').filter({has:page.getByRole('button',{name:c.cancel,exact:true})});
   let dialog;
   if(automatic){
    await remark.fill('Changed After Cancel');await activate(save);dialog=approvalDialog();

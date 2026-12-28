@@ -1,3 +1,4 @@
+import {validateApprovalReason} from './approvalReason';
 import {approvalParticipant} from './approvalParticipation';
 import {approvalCandidateDb} from './approvalParticipation';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
@@ -170,6 +171,7 @@ export async function submitWorkTimeRequest(db:any,orgId:number,actorId:number,i
    if(!admin)fail('WORK_TIME_ADMIN_REQUIRED',409);
    approverIds.push(admin.id);people=[...people,admin];
   }
+  validateApprovalReason(actorId,approverIds,input.reason);
   const noApprovalRequired=!approverIds.length;
   if(noApprovalRequired&&config.revision<=0)fail('WORK_TIME_APPROVERS_REQUIRED');
   const row=await tx.workTimeRequest.create({data:{createdAt:now,orgId,employeeId:employee.id,drafterId:actorId,kind:source.kind,startDate:source.startDate,endDate:source.endDate,startTime:['OVERTIME','SPECIAL'].includes(source.kind)?source.startTime:null,endTime:['OVERTIME','SPECIAL'].includes(source.kind)?source.endTime:null,requestedMinutes:source.requestedMinutes,reason:source.reason.trim(),...(noApprovalRequired?{status:'APPROVED',approvedMinutes:source.requestedMinutes,decidedAt:now}:{}),policy:{...config,noApprovalRequired,approverIds,baseApproverIds:config.approverIds,leavePolicyVersion:LEAVE_POLICY_VERSION,shortageRequested:!!shortage,medicalCertificate,drafterRole:actor.orgRole,calendarSnapshot:source.calendarSnapshot||null,requestedDays:source.days,operation,lateApplication,lateWarningCode:lateApplication?'LATE_ANNUAL_LEAVE':null,...(original?{sourceRequestId:original.id,sourceRevision:original.revision,sourceSnapshot:JSON.parse(JSON.stringify({...original,policy:undefined,medicalCertificate:original.policy?.medicalCertificate,days:original.days.map((d:any)=>({...d,portion:Number(d.portion)}))}))}:{})},clientKey:input.clientKey,requestHash:hash,cancelsRequestId:deleting?original.id:null}});

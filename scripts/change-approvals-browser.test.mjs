@@ -26,8 +26,13 @@ try{
   await page.getByRole('button',{name:'Open request'}).click();const dialog=page.getByRole('dialog');
   const waitPosts=async count=>{for(let i=0;i<200&&posts.length<count;i++)await page.waitForTimeout(20);assert.equal(posts.length,count);await dialog.waitFor({state:'hidden'});};
   if(operation==='CREATE'&&!noApprovalPreview&&!autoPreview){
+   const field=dialog.getByRole('textbox',{name:t.reason,exact:false});
+   await field.waitFor();
+   assert.equal(await dialog.getByRole('button',{name:t.request,exact:true}).isDisabled(),true);
+   await field.fill('Payment');
+   await dialog.getByRole('button',{name:t.request,exact:true}).click();
    await waitPosts(1);
-   assert.equal(posts[0].body.reason,'');
+   assert.equal(posts[0].body.reason,'Payment');
    assert.equal(posts[0].body.selection.seniorEmployeeId,10);
    failPreview=true;
    await page.getByRole('button',{name:'Open request'}).click();
@@ -81,19 +86,21 @@ try{
   await page.goto(`http://127.0.0.1:${port}/change-approvals-acceptance.html?lang=${lang}&menu=INVOICE&operation=CREATE`);
   const before=posts.length;
   await page.getByRole('button',{name:'Open request'}).click();
-  await dialog.locator('[data-approval-flow-card="senior"] ').waitFor();
-  assert.equal(posts.length,before,'invoice requiring approval waits for explicit submission');
-  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await dialog.getByRole('textbox',{name:t.reason,exact:false}).fill('Invoice');
+  await dialog.getByRole('button',{name:t.request,exact:true}).click();
+  await waitPosts(before+1);
+  assert.equal(posts.at(-1).body.reason,'Invoice');
+  assert.equal(posts.at(-1).body.selection.seniorEmployeeId,10);
   noApprovalPreview=true;await page.getByRole('button',{name:'Open request'}).click();
-  for(let i=0;i<100&&posts.length===before;i++)await page.waitForTimeout(20);
-  assert.equal(posts.length,before+1);
+  for(let i=0;i<100&&posts.length===before+1;i++)await page.waitForTimeout(20);
+  assert.equal(posts.length,before+2);
   assert.equal(posts.at(-1).body.menu,'INVOICE');assert.equal(posts.at(-1).body.operation,'CREATE');
   assert.equal(await dialog.count(),0,'no-approval invoice registration does not open an approval dialog');
   failSubmission=true;await page.getByRole('button',{name:'Open request'}).click();
   await dialog.getByRole('alert').waitFor();const retryBody=posts.at(-1).body;
   await dialog.getByRole('button',{name:t.retry,exact:true}).click();await dialog.waitFor({state:'hidden'});
   assert.deepEqual(posts.at(-1).body,retryBody,'unknown results retry the same request');
-  assert.equal(posts.length,before+3,'automatic submission runs once per explicit registration');
+  assert.equal(posts.length,before+4,'automatic submission runs once per explicit registration');
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.close();
  }
  console.log('PASS: final drafter name/grade, edit/deletion reasons, trimmed submission and toast error/language preservation in ko/en/vi desktop/mobile.');

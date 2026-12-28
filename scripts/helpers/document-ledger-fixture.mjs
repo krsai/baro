@@ -15,7 +15,7 @@ export async function postDocumentLedgerEntry(db,orgId,actor,accountId,body,evid
   const people=await db.employee.findMany({where:{orgId,status:'ACTIVE'},include:{grade:true},orderBy:{id:'asc'}});
   const author=people.find(person=>person.email===actor)||people.find(person=>person.orgRole==='ADMIN');
   const accountants=people.filter(person=>person.orgRole==='ACCOUNTANT'&&person.id!==author.id);
-  let request=await requestChangeApproval(db,orgId,author.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:body.clientKey,clientKey:body.clientKey,payload,selection:{step1EmployeeId:accountants[0]?.id,step2EmployeeId:accountants.at(-1)?.id}});
+  let request=await requestChangeApproval(db,orgId,author.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record payment',sourceKind:'batch',sourceId:body.clientKey,clientKey:body.clientKey,payload,selection:{step1EmployeeId:accountants[0]?.id,step2EmployeeId:accountants.at(-1)?.id}});
   for(const stage of request.policy.resolvedStages||[])if(request.status!=='APPROVED')request=await decideChangeApproval(db,orgId,stage.employeeId,request.id,{decision:'APPROVED'});
   result=request.result;
  }else result=await postLedgerSettlementBatch(db,orgId,actor,payload);

@@ -1,3 +1,4 @@
+import {validateApprovalReason} from './approvalReason';
 import {prepareCompositeSpecs,isBundleUnit,assertMaterialReportingUnit} from './materialConversion';
 import {canDraftApprovalPolicy,approvalPolicyDrafterFields,automaticApprovalCandidate} from './approvalDrafterScope';
 import {createHash} from 'node:crypto';
@@ -86,8 +87,9 @@ export function registerMaterialRegistrationRoutes(app:any,db:any,access:any){
    const resolved=await preview(tx,scope,body.approvalSelection);
    if(body.approvalRevision!==resolved.policy.revision)fail('APPROVAL_SETTINGS_CHANGED');
    if(!resolved.complete)fail('EXPENSE_APPROVER_REQUIRED',400);
+   const requestReason=validateApprovalReason(scope.actorId,resolved.stages.map(stage=>stage.employeeId),body.approvalSelection?.requestReason);
    const data=await candidate(tx,scope,body);
-   await tx.$executeRaw`INSERT INTO "MaterialRegistrationRequest" (id,"orgId","baseId","drafterId","requestHash",payload,policy) VALUES (${id},${scope.orgId},${data.baseId},${scope.actorId},${hash},${JSON.stringify(data)}::jsonb,${JSON.stringify(resolved.policy)}::jsonb)`;
+   await tx.$executeRaw`INSERT INTO "MaterialRegistrationRequest" (id,"orgId","baseId","drafterId","requestHash",payload,policy) VALUES (${id},${scope.orgId},${data.baseId},${scope.actorId},${hash},${JSON.stringify(data)}::jsonb,${JSON.stringify(requestReason?{...resolved.policy,requestReason}:resolved.policy)}::jsonb)`;
    for(const [position,stage] of resolved.stages.entries())await tx.$executeRaw`INSERT INTO "MaterialRegistrationStep" ("requestId","orgId",position,"employeeId",stage) VALUES (${id},${scope.orgId},${position},${stage.employeeId},${JSON.stringify(stage)}::jsonb)`;
    if(!resolved.stages.length){
     const variantId=String((await approveMaterialCandidate(tx,scope,data,id)).id);

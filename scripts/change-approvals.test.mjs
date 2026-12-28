@@ -76,7 +76,7 @@ test('real Prisma and PostgreSQL guards: required parties, inherited policies, s
   });
   await t.test('expense edit approval applies a new audited version; linked payments block deletion at final approval',async()=>{
    const item={transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'EXP-1'}};
-   const document=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{evidenceFiles:[s.expenseEvidence],remark:'Expense purpose',partnerOrgId:s.vendor.id,requestDate:'2026-04-02',scheduledPaymentDate:'2026-04-02',clientKey:randomUUID(),items:[item]}),{timeout:30000});
+   const document=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,{approvalSelection:{requestReason:'Office supplies'},evidenceFiles:[s.expenseEvidence],remark:'Expense purpose',partnerOrgId:s.vendor.id,requestDate:'2026-04-02',scheduledPaymentDate:'2026-04-02',clientKey:randomUUID(),items:[item]}),{timeout:30000});
    const source=await loadExpenseEditorSource(db,org,'request',String(document.id));
    const payload={evidenceFiles:document.evidenceFiles,remark:document.remark,partnerOrgId:s.vendor.id,requestDate:document.requestDate,revision:expenseEditorRevision(source),version:document.version,clientKey:randomUUID(),items:[{...item,itemId:document.items[0].id,unitPrice:'120'}]};
    const editor=(await db.employee.create({data:{orgId:org,name:'Another editor',orgRole:'ADMIN',gradeId:s.people.lead.gradeId,status:'ACTIVE'}})).id,editApprover=s.people.admin.id;
@@ -145,7 +145,8 @@ test('new edit/deletion reasons are required in service and SQL; earlier blank r
   const valid=await requestChangeApproval(db,org,actor,input);assert.equal(valid.reason,'x'.repeat(1000));assert.equal((await requestChangeApproval(db,org,actor,input)).id,valid.id);
   const batchKey=randomUUID();const creation={selection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:s.people.lead.id},menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),payload:{...legacyInput.payload,clientKey:batchKey,rows:legacyInput.payload.rows.map(row=>({...row,clientKey:randomUUID()}))}};
   assert.ok((await previewChangeApproval(db,org,actor,{...input,reason:''})).preview.complete,'previews do not require a reason');
-  assert.ok((await requestChangeApproval(db,org,actor,creation)).id,'registration keeps its existing optional-reason policy');
+  await assert.rejects(requestChangeApproval(db,org,actor,{...creation,reasonRequired:false}),/CHANGE_REASON_REQUIRED/);
+  assert.ok((await requestChangeApproval(db,org,actor,{...creation,reason:'Record payment'})).id);
   const migration=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261113060000_change_request_reason_required');await f.pg.exec(migration.sql);await f.pg.exec(migration.sql);
   assert.equal((await db.changeApprovalRequest.findUnique({where:{id:legacy.id}})).reason,'');
  }finally{await f.close();}

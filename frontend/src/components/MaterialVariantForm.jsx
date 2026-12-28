@@ -1,3 +1,4 @@
+import ApprovalReasonField,{needsApprovalReason,approvalSelectionWithReason} from './ApprovalReasonField';
 import MaterialMeasureFields from './MaterialMeasureFields';
 import ReadOnlyField from './ReadOnlyField';
 import {requiresMaterialMeasure,validWinding,validBundle,materialConversionError,usesLegacyWinding} from '../constants/materialConversion';
@@ -23,6 +24,7 @@ const normalized=value=>titleCaseWords(String(value||'').normalize('NFKC').trim(
 // The same fields and save request serve inline creation and existing-item edits.
 export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,languageCode,onSaved,onCancel,guard,onGuardChange,onValuesChange}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en;
+ const [requestReason,setRequestReason]=useState('');
  const [approval,setApproval]=useState(null),[approvalSelection,setApprovalSelection]=useState({});
  const [options,setOptions]=useState(null),[attributes,setAttributes]=useState(null),[reload,setReload]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [owner,setOwner]=useState(row?.attributes.owner||null),[typeText,setTypeText]=useState(materialItemName(row?.attributes.type,languageCode)),[color,setColor]=useState(row?.attributes.color||null);
@@ -34,7 +36,7 @@ export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,lan
  const unit=representativeRegistration?options.reportingUnit:options?.units?.find(unit=>unit.id===(selectedUnitId??selectedMaster?.unitId))||(row?.unit?.id===selectedUnitId?row.unit:null)||selectedMaster?.data?.unit,unitChanged=Boolean(row&&selectedUnitId!==row.unit?.id),canEditMeasure=!row?.used||unitChanged,requiresWinding=usesLegacyWinding(unit,winding,bundle);
  const windingOptions=(options?.windingOptions||[]).filter(option=>option.unitId===unit?.id).map(option=>requiresWinding?option.winding:option.bundle||option.winding).filter(Boolean);
  const initial=useRef(JSON.stringify([owner,typeText,color,winding,bundle])),defaultOwnerInitialized=useRef(false),pending=useRef(null),createdType=useRef(null),clientKey=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false);
- const changed=JSON.stringify([owner,typeText,color,winding,bundle])!==initial.current||selectedUnitId!==(row?.unit?.id??null)||Object.keys(approvalSelection).length>0,readOnly=row?.editable===false;
+ const changed=Boolean(requestReason)||JSON.stringify([owner,typeText,color,winding,bundle])!==initial.current||selectedUnitId!==(row?.unit?.id??null)||Object.keys(approvalSelection).length>0,readOnly=row?.editable===false;
  const locked=busy||Boolean(pending.current),isLocked=locked||readOnly;
  if(guard)guard.current={dirty:changed,locked};
  useUnsavedChanges(changed);
@@ -57,7 +59,7 @@ export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,lan
  },[orgId,baseId,reload,m.failed]);
  useEffect(()=>{if(row)return;let active=true;setApproval(null);requestJSON('/material-items/registration-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(data=>{if(active)setApproval(data);}).catch(e=>{if(active)setError(explainUserNotice(e,m.failed,languageCode));});return()=>{active=false;};},[orgId,row,approvalSelection,reload]);
  const typeEnabled=options?.fields.type!=='HIDDEN';
- const invalid=(!row&&(!approval||!approval.complete))||!options||!attributes||!unit||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&(!row?.used||unitChanged)||(requiresWinding&&canEditMeasure&&!validWinding(winding)||requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&canEditMeasure&&!validBundle(bundle));
+ const invalid=!row&&needsApprovalReason(approval)&&!requestReason.trim()||(!row&&(!approval||!approval.complete))||!options||!attributes||!unit||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&(!row?.used||unitChanged)||(requiresWinding&&canEditMeasure&&!validWinding(winding)||requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&canEditMeasure&&!validBundle(bundle));
  const save=async()=>{
   if(readOnly||lock.current||!pending.current&&invalid)return;
   lock.current=true;if(guard)guard.current.locked=true;setBusy(true);setError('');
@@ -70,7 +72,7 @@ export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,lan
      if(text&&!type){type=await requestJSON('/code-item-types'+buildQueryString({orgId,context:'MATERIAL'}),{method:'POST',body:JSON.stringify({baseId,nameEn:text,nameKo:text,nameVi:text})});createdType.current=type;}
      if(!live.current)return;typeId=type?.id??null;
     }
-    pending.current={...(!row?{typeText:typeText.trim(),approvalRevision:approval.policy.revision,approvalSelection:Object.fromEntries(approval.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))}:{}),clientKey:clientKey.current,baseId,masterId:row?.masterId||selectedMaster.id,unitId:unit.id,revision:row?.revision,ownerId:owner.id,typeId,colorId:color?.id??null,...(requiresWinding&&canEditMeasure&&winding?{winding}:{}),...(requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&canEditMeasure&&bundle?{bundle}:{})};
+    pending.current={...(!row?{typeText:typeText.trim(),approvalRevision:approval.policy.revision,approvalSelection:approvalSelectionWithReason(approval,requestReason)}:{}),clientKey:clientKey.current,baseId,masterId:row?.masterId||selectedMaster.id,unitId:unit.id,revision:row?.revision,ownerId:owner.id,typeId,colorId:color?.id??null,...(requiresWinding&&canEditMeasure&&winding?{winding}:{}),...(requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&canEditMeasure&&bundle?{bundle}:{})};
    }
    const saved=await requestJSON('/material-items/variants'+(row?'/'+row.id:'')+buildQueryString({orgId}),{method:row?'PUT':'POST',body:JSON.stringify(pending.current)});
    if(live.current){pending.current=null;if(guard)guard.current={dirty:false,locked:false};onSaved(saved);}
@@ -82,6 +84,7 @@ export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,lan
   <Stack spacing={2}>
    {error&&<AppNotice severity="error" action={!options||!attributes||!row&&!approval?<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>:undefined}>{error}</AppNotice>}
    {!options&&!error&&<LinearProgress/>}
+  {!row&&needsApprovalReason(approval)&&<ApprovalReasonField languageCode={languageCode} value={requestReason} onChange={setRequestReason} disabled={isLocked}/>}
    {!row&&approval?.stages.map((stage,index)=><ApprovalPersonSelect key={stage.key} languageCode={languageCode} disabled={isLocked} options={stage.candidates} value={stage.candidates.find(p=>p.id===stage.employeeId)||null} getOptionLabel={p=>p.name||''} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={(_,person)=>setApprovalSelection(current=>({...current,[stage.key+'EmployeeId']:person?.id??null}))} textFieldProps={{label:(languageCode==='ko'?'\uacb0\uc7ac\uc790':languageCode==='vi'?'Ng\u01b0\u1eddi duy\u1ec7t':'Approver')+' '+(index+1)}}/>)}
    <Box data-material-attribute-fields sx={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:1.5,alignItems:'start',pt:.5,'& > *':{minWidth:0}}}>
     {attributes&&<ExpenseLookupField label={t.owner} required options={attributes.owners} value={owner} onChange={setOwner} disabled={isLocked} helperText={languageCode==='ko'?'자사 구매 자재는 현재 회사, 고객이 맡긴 자재는 해당 고객 회사를 선택하세요.':languageCode==='vi'?'Chọn công ty hiện tại cho vật tư tự mua; chọn công ty khách hàng cho vật tư khách giao.':'Choose the current company for your own purchases, or the customer company for customer-supplied materials.'} languageCode={languageCode} getCode={value=>value.code} getOptionLabel={value=>value[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||value.name||''} columns={[{key:'code',label:t.code,value:value=>value.code},{key:'name',label:t.owner,value:value=>value.name}]}/>}

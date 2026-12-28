@@ -29,7 +29,7 @@ test('configured highest active company administrator can approve own legacy del
   await postLedgerEntry(db,orgId,'admin@example.test',s.account.id,{clientKey:randomUUID(),transactionDate:'2026-04-02',direction:'OUT',amount:'100',purpose:'Payment',accountingCodeId:s.code.id,evidenceType:'EXPENSE',expenseRequestId:paid.id,expenseVersion:paid.version,expenseItems:[{itemId:paid.items[0].id,amount:'100'}]});
   await assert.rejects(decideExpenseDeletion(db,orgId,admin,paidRequest.id,{decision:'APPROVED'}),/EXPENSE_ALREADY_RECONCILED/);
   assert.equal((await db.expenseRequest.findUnique({where:{id:paid.id}})).deletedAt,null);
-  const next=await create(admin),change=await requestChangeApproval(db,orgId,admin,{menu:'EXPENSE',operation:'DELETE',sourceKind:'request',sourceId:String(next.id),version:next.version,payload:{},reason:'Duplicate',clientKey:randomUUID()});
+  const next=await create(admin),change=await requestChangeApproval(db,orgId,admin,{menu:'EXPENSE',operation:'DELETE',sourceKind:'request',sourceId:String(next.id),version:next.version,payload:{},reason:'',clientKey:randomUUID()});
   assert.equal(change.policy.highestSelfDeletion,true);assert.equal(change.policy.resolvedStages[0].employeeId,admin);assert.equal((await listChangeApprovals(db,orgId,admin)).find(row=>row.id===change.id).canDecide,true);
   const unflagged={...change.policy};delete unflagged.highestSelfDeletion;
   await assert.rejects(db.changeApprovalRequest.create({data:{...change,id:randomUUID(),clientKey:randomUUID(),policy:unflagged}}),/CHANGE_INVALID_REQUEST/);

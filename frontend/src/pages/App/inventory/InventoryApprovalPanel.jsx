@@ -1,3 +1,4 @@
+import ApprovalReasonField,{needsApprovalReason,approvalSelectionWithReason} from '../../../components/ApprovalReasonField';
 import {isDrafterOnlyApproval} from '../../../utils/drafterOnlyApproval.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {windingSpecLabel,windingTotalMeters} from '../../../utils/materialWinding.mjs';
@@ -32,12 +33,13 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
  const t=inventoryApprovalText[languageCode]||inventoryApprovalText.en,m=materialItemText[languageCode]||materialItemText.en;
  const [selection,setSelection]=useState({});
  const [preview,setPreview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+ const [requestReason,setRequestReason]=useState('');
  const pending=useRef(null),lock=useRef(false),live=useRef(true),automaticAttempt=useRef(false);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{let active=true;setPreview(null);requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,operation:'DELETE',selection:JSON.stringify(selection)}),{skipCache:true}).then(value=>{if(active)setPreview(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed,selection]);
  const save=async()=>{
   if(lock.current||!preview||preview.stages.some(stage=>!stage.employeeId))return;lock.current=true;setBusy(true);setError('');
-  pending.current??={clientKey:crypto.randomUUID(),revision:row.revision,approvalRevision:preview.policy.revision,approvalSelection:Object.fromEntries(preview.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};
+  pending.current??={clientKey:crypto.randomUUID(),revision:row.revision,approvalRevision:preview.policy.revision,approvalSelection:approvalSelectionWithReason(preview,requestReason)};
   try{await request('/'+row.id+'/delete-request',orgId,{method:'POST',body:JSON.stringify(pending.current)});if(!live.current)return;pending.current=null;changed(orgId);showNotification(preview?.stages.length?t.submitted:(approvalDefaultsText[languageCode]||approvalDefaultsText.en).noApproval,'success');onSaved();}
   catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));}}
   finally{lock.current=false;if(live.current)setBusy(false);}
@@ -47,8 +49,9 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
  return <Dialog open={!!error||!!preview&&!automatic} fullWidth maxWidth="md" onClose={()=>!busy&&!pending.current&&onClose()}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={onClose} disabled={busy||Boolean(pending.current)}>{t.deleteTitle}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
   <Typography>{[row.date,materialItemName(row.master,languageCode),row.quantity,materialUnitLabel(row.master.unit,row.attributes,languageCode)].join(' · ')}</Typography><Typography>{t.deleteConfirm}</Typography>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?save():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}
+  {needsApprovalReason(preview)&&<ApprovalReasonField languageCode={languageCode} value={requestReason} onChange={setRequestReason} disabled={busy||Boolean(pending.current)}/>}
   {preview?<ApprovalStageFlow drafter={preview.drafter} stages={stagesFor(preview.stages)} languageCode={languageCode} value={selection} onChange={(key,id)=>setSelection(current=>({...current,[key+'EmployeeId']:id}))} disabled={busy||Boolean(pending.current)}/>:<Button onClick={()=>navigate('/approval-settings?menu=INVENTORY')}>{t.settings}</Button>}
- </Stack></DialogContent><DialogActions><Button variant="outlined" disabled={busy||Boolean(pending.current)} onClick={onClose}>{t.cancel}</Button><SaveButton loading={busy} disabled={!preview||preview.stages.some(stage=>!stage.employeeId)} onClick={save}>{t.submit}</SaveButton></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button variant="outlined" disabled={busy||Boolean(pending.current)} onClick={onClose}>{t.cancel}</Button><SaveButton loading={busy} disabled={needsApprovalReason(preview)&&!requestReason.trim()||!preview||preview.stages.some(stage=>!stage.employeeId)} onClick={save}>{t.submit}</SaveButton></DialogActions></Dialog>;
 }
 
 export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnly=false}){
@@ -71,6 +74,7 @@ export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnl
   {row.attributes?.winding&&<Typography variant="body2">{windingSpecLabel(row.attributes,materialItemName(row.master.unit,languageCode))} · {windingTotalMeters(row.attributes,row.quantity)} m</Typography>}
   {row.userSnapshot&&<Typography variant="body2">{(inventoryEntryText[languageCode]||inventoryEntryText.en).user} ? {[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / ')}</Typography>}
   {row.purchaseSnapshot&&<Typography variant="body2">{t.purchase} · {row.purchaseSnapshot.managementNumber||row.purchaseSnapshot.requestId} / {row.purchaseSnapshot.line} · {row.purchaseSnapshot.description}</Typography>}
+  {row.requestReason&&<Typography>{row.requestReason}</Typography>}
   {row.operation==='UPDATE'&&<Stack spacing={1}>{[['date',t.date],['quantity',t.quantity],['remark',(inventoryEntryText[languageCode]||inventoryEntryText.en).remark]].filter(([key])=>String(row.beforeSnapshot?.[key==='date'?'movementDate':key]??'')!==String(row.proposedSnapshot?.[key]??'')).map(([key,label])=><Typography key={key} color="error.main">{label}: {String(row.beforeSnapshot?.[key==='date'?'movementDate':key]??'')} {'\u2192'} {row.proposedSnapshot?.[key]}</Typography>)}</Stack>}<ApprovalTranslations kind="INVENTORY" id={row.id} sourceVersion={row} languageCode={languageCode}/><ApprovalStageFlow drafter={row.drafter} stages={stagesFor(row.stages).map((stage,index)=>({...stage,status:stage.decision==='APPROVED'?'approved':stage.decision==='REJECTED'?'rejected':row.stages.some(item=>item.decision==='REJECTED')?'stopped':index===row.stages.findIndex(item=>!item.decision)?'pending':'waiting'}))} languageCode={languageCode} readOnly/>
   {row.canDecide&&<Stack direction="row" spacing={1} justifyContent="flex-end"><Button disabled={busy||Boolean(pending.current)} onClick={()=>decide(row,'REJECTED')}>{t.reject}</Button><Button variant="contained" disabled={busy||Boolean(pending.current)} onClick={()=>decide(row,'APPROVED')}>{t.approve}</Button></Stack>}
  </Stack></Paper>)}</Stack>;

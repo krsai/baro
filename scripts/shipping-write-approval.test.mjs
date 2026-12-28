@@ -12,7 +12,7 @@ const {registerJobRoutes}=require('../backend/dist/services/freightJobs');
 const {saveFreight}=require('../backend/dist/services/freightOperations');
 const {approvalReviewDetail}=require('../backend/dist/services/approvalReview');
 const body=s=>({clientKey:randomUUID(),customerId:s.vendor.id,mode:'ROAD',service:'GENERAL',data:{origin:'Factory',destination:'Buyer',cargo:'Garments',shipperId:s.vendor.id,shipperParty:{name:'Vendor'},consigneeParty:{name:'Buyer'},customerRole:'shipper',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'},routeLocations:{ORIGIN_DOOR:'Factory',DESTINATION_DOOR:'Buyer'}}});
-const input=(value,id,entry='FORWARDER')=>({clientKey:randomUUID(),menu:'SHIPPING',operation:id?'UPDATE':'CREATE',sourceKind:id?'shipping':'shippingDraft',sourceId:id||value.clientKey,...(id?{version:value.version,reason:'Correct transport details'}:{}),payload:{entry,input:value}});
+const input=(value,id,entry='FORWARDER')=>({clientKey:randomUUID(),menu:'SHIPPING',operation:id?'UPDATE':'CREATE',sourceKind:id?'shipping':'shippingDraft',sourceId:id||value.clientKey,...(id?{version:value.version,reason:'Correct transport details'}:{reason:'Book transport'}),payload:{entry,input:value}});
 async function configure(db,s,operation,stages){const current=(await approvalActionSettings(db,s.company.id,'SHIPPING',operation)).value;return saveApprovalActionBatch(db,s.company.id,s.people.admin.id,[{menu:'SHIPPING',operation,settings:{revision:current.revision,drafterRoles:['ADMIN','ACCOUNTANT','OPERATOR'],drafterScope:{role:'ALL',gradeId:null},stages}}]);}
 
 test('shipping registration and editing use independent configured lines and preserve source until approval',async()=>{
@@ -22,6 +22,7 @@ test('shipping registration and editing use independent configured lines and pre
   for(const op of ['CREATE','UPDATE'])await configure(db,s,op,[{role:'ADMIN',gradeId:null,gradeMatch:'ANY'}]);
   await assert.rejects(saveFreight(db,org,author,'jobs',body(s)),/SHIPPING_APPROVAL_REQUIRED/);
   const value=body(s),submission=input(value),before=await db.$queryRawUnsafe('SELECT * FROM "CompanyDocumentNumberCounter"');
+  await assert.rejects(requestChangeApproval(db,org,author,{...submission,reason:' ',reasonRequired:false}),/CHANGE_REASON_REQUIRED/);
   const preview=await previewChangeApproval(db,org,author,submission);assert.equal(preview.preview.complete,true);
   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob"')).length,0);
   assert.deepEqual(await db.$queryRawUnsafe('SELECT * FROM "CompanyDocumentNumberCounter"'),before);
@@ -68,7 +69,7 @@ test('shipping final drafter and empty lines apply atomically; the public save r
   assert.equal(edited.status,'APPROVED');assert.equal(edited.result.data.cargo,'Self-approved edit');
   const routes=new Map(),app=Object.fromEntries(['get','post','put','delete'].map(method=>[method,(path,handler)=>routes.set(method+path,handler)]));
   registerJobRoutes(app,db,async()=>({orgId:org,actorId:s.people.junior.id}));
-  let pending;await routes.get('post/freight/transport-jobs')({params:{},body:body(s)},{json:value=>{pending=value;}});
+  let pending;await routes.get('post/freight/transport-jobs')({params:{},body:{...body(s),approval:{reason:'Book transport'}}},{json:value=>{pending=value;}});
   assert.equal(pending.approvalPending,true);assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob"')).length,1);
   const express={...body(s),clientKey:randomUUID(),customerId:null,mode:'AIR',service:'EXPRESS'};
   express.data={...express.data,shipperId:null,shipperParty:{name:'KIM',phone:'00123'},customerRole:null,generalCustomer:true,actualRequesterRole:'shipper',actualRequesterName:'KIM',actualRequesterPhone:'00123'};

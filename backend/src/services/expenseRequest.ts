@@ -1,3 +1,4 @@
+import {validateApprovalReason} from './approvalReason';
 import {reservedExpenseNumber} from './expenseEvidenceNaming';
 import {validateAttachmentEvidence} from './evidenceAttachments';
 import {shippingChargeReference,linkShippingCharge} from './shippingChargeDocuments';
@@ -95,6 +96,7 @@ export async function registerExpenseRequest(tx: any, orgId: number, actorId: nu
     if (previous.createdByEmployeeId !== actorId || previous.submissionHash !== submissionHash) throw createHttpError(409, 'EXPENSE_REQUEST_RETRY_MISMATCH');
     return { ...previous, ...expenseRequestTotals(previous.items) };
   }
+  const requestReason=validateApprovalReason(actorId,approverEmployeeIds,body.approvalSelection?.requestReason);
   if(requestedNumber)throw createHttpError(400,'DOCUMENT_NUMBER_AUTOMATIC');
   await requirePayeeBankAccount(tx,orgId,payeeIds.partnerOrgId,payeeIds.payeeEmployeeId);
   const auditKey = `EXPENSE_REQUEST_CREATE:${orgId}:${body.clientKey}`;
@@ -119,6 +121,6 @@ export async function registerExpenseRequest(tx: any, orgId: number, actorId: nu
   const saved = await tx.expenseRequest.findUnique({ where: { id: document.id }, include: EXPENSE_REQUEST_INCLUDE });
   const after = await loadExpenseEditorSource(tx,orgId,'request',String(document.id));
   await tx.expenseRequestAudit.create({ data: { orgId,requestId:document.id,actorId,version:document.version,action:'CREATE',
-    clientKey:auditKey,inputHash:submissionHash,beforeSnapshot:{costs:[],record:null},afterSnapshot:JSON.parse(JSON.stringify({...after,approvalPolicy:approval.policy})) } });
+    clientKey:auditKey,inputHash:submissionHash,beforeSnapshot:{costs:[],record:null},afterSnapshot:JSON.parse(JSON.stringify({...after,approvalPolicy:approval.policy,...(requestReason?{requestReason}:{})})) } });
   return { ...saved, ...expenseRequestTotals(saved.items) };
 }

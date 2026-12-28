@@ -1,3 +1,4 @@
+import {approvalReasonRequired,validateApprovalReason} from './approvalReason';
 import {shippingDeletionSource,shippingApprovalLine} from './shippingDeletionApproval';
 import {shippingWriteSource,applyShippingWrite} from './shippingWriteApproval';
 import {deleteUnusedShippingRequestTx} from './shippingRequests';
@@ -183,7 +184,7 @@ export async function requestChangeApproval(db:any,orgId:number,actorId:number,i
  return retryEditTransaction(db,async(tx:any)=>{
   const prior=await tx.changeApprovalRequest.findUnique({where:{orgId_clientKey:{orgId,clientKey:input.clientKey}}});if(prior){if(prior.requestHash!==requestHash||prior.requestedByEmployeeId!==actorId)fail('CHANGE_RETRY_CONFLICT');return prior;}
   const {source:s,preview,policy}=await previewChangeApproval(tx,orgId,actorId,input,true);if(!preview.complete||!policy.resolvedStages.length&&!(policy as any).noApprovalRequired)fail('EXPENSE_APPROVER_REQUIRED',400);
-  if(['UPDATE','DELETE'].includes(input.operation)&&!reason&&!(policy as any).noApprovalRequired&&!policy.autoApproved)fail('CHANGE_REASON_REQUIRED',400);
+  validateApprovalReason(actorId,policy.resolvedStages.map((stage:any)=>stage.employeeId),reason);
   const pending=await tx.changeApprovalRequest.findFirst({where:{orgId,menu:s.menu,sourceKind:s.kind,sourceId:s.transferPeerId?{in:[s.id,s.transferPeerId]}:s.id,status:'PENDING'}});if(pending)fail('CHANGE_ALREADY_PENDING');
   const payload=input.operation!=='DELETE'?json(s.evidencePayload||input.payload):{};
   if(payload.evidenceFiles!==undefined){const previous=s.menu==='EXPENSE'?storedDocumentEvidence(s.expense?.document,s.expense?.costs||[]):storedDocumentEvidence(s.entry?.ledgerDocument,s.entry?.evidenceType==='FILE'?[s.entry]:[]);payload.evidenceFiles=normalizeDocumentEvidence(payload.evidenceFiles,previous,s.menu==='EXPENSE');await validateAttachmentEvidence(tx,orgId,payload.evidenceFiles,s.menu);}
@@ -273,7 +274,8 @@ export function registerChangeApprovalRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','ACCOUNTANT','OPERATOR'],allowSystemAdmin:false});if(!ctx)return null;const actorId=gates.actorId();const employee=actorId&&await db.employee.findFirst({where:{id:actorId,orgId:ctx.organization.id,status:'ACTIVE'}});if(!employee)fail('ACTIVE_EMPLOYEE_REQUIRED',403);const menus=await dashboardApprovalMenus(db,ctx.organization.id,ctx.organization.type,employee,gates);return {orgId:ctx.organization.id,actorId,ctx,employee,menus};};
  const submission=async(req:any,res:any)=>{const scope=await access(req,res);if(!scope)return null;if(!scope.menus.includes(req.body?.menu))fail(req.body?.menu==='INVOICE'?'INVOICE_ACCESS_DENIED':req.body?.menu==='BANK_LEDGER'?'LEDGER_ACCESS_DENIED':'APPROVAL_ACCESS_DENIED',403);if(req.body?.menu==='INVOICE'){if(!['ADMIN','ACCOUNTANT','OPERATOR'].includes(scope.employee?.orgRole)||!await gates.canAccess?.({orgType:scope.ctx.organization.type,orgRole:scope.employee.orgRole,feature:'INVOICE'}))fail('INVOICE_ACCESS_DENIED',403);}if(req.body?.menu==='BANK_LEDGER'){const policy=(await gates.loadPolicy()).policy;if(!['ADMIN','ACCOUNTANT'].includes(scope.employee?.orgRole)||!companyRoleFeatures(policy,scope.ctx.organization.type,scope.employee.orgRole).includes('BANK_LEDGER'))fail('LEDGER_ACCESS_DENIED',403);}return scope;};
  app.post('/change-approval-preview',async(req:any,res:any)=>{const scope=await submission(req,res);if(!scope)return;
-  const {source,preview}=await previewChangeApproval(db,scope.orgId,scope.actorId,req.body);
+  const {source,preview:line,policy}=await previewChangeApproval(db,scope.orgId,scope.actorId,req.body);
+  const preview={...line,reasonRequired:approvalReasonRequired(scope.actorId,policy.resolvedStages.map((stage:any)=>stage.employeeId))};
   if(source.menu==='INVOICE'&&source.operation==='UPDATE'){
    const {invoice,proposedInvoice}=source.snapshot;
    const reissueNumber=await nextInvoiceReissueNumber(db,scope.orgId,invoice.id);

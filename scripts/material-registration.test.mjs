@@ -24,7 +24,7 @@ test('material policies support ordered approvals and immediate drafter registra
   const config=await approvalActionSettings(db,org,'MATERIAL','CREATE');assert.equal(config.value.stages.at(-1).role,'ADMIN');
   const preview=await call('get','/material-items/registration-preview');assert.equal(preview.policy.revision,0);
   const options=await call('get','/material-items/variant-options',{query:{baseId:base.id}});
-  const input={clientKey:randomUUID(),baseId:base.id,masterId:options.master.id,ownerId:org,typeText:'50',approvalRevision:0,approvalSelection:{step1EmployeeId:admin}};
+  const input={clientKey:randomUUID(),baseId:base.id,masterId:options.master.id,ownerId:org,typeText:'50',approvalRevision:0,approvalSelection:{requestReason:'New material',step1EmployeeId:admin}};
   const pending=await call('post','/material-items/variants',{body:input});assert.equal(pending.pending,true);
   assert.deepEqual(await call('post','/material-items/variants',{body:input}),{id:pending.id,pending:true,status:'PENDING',variantId:null});
   assert.equal(await db.materialItem.count(),0);assert.equal(await db.codeItemType.count(),0);assert.equal((await db.$queryRaw`SELECT id FROM "InventoryVariant"`).length,0);
@@ -52,7 +52,7 @@ test('material policies support ordered approvals and immediate drafter registra
   await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:0,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null},{role:'ADMIN',gradeMatch:'ANY',gradeId:null}]}}]);
   assert.equal((await call('get','/material-items/registration-preview',{actor:admin})).policy.revision,1,'administrator inherits drafter permission without changing the required approval stages');
   await assert.rejects(call('post','/material-items/variants',{body:{...input,clientKey:randomUUID()}}),/APPROVAL_SETTINGS_CHANGED/);
-  const multi=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'60',approvalRevision:1,approvalSelection:{step1EmployeeId:s.people.senior.id,step2EmployeeId:admin}}});
+  const multi=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'60',approvalRevision:1,approvalSelection:{requestReason:'New material',step1EmployeeId:s.people.senior.id,step2EmployeeId:admin}}});
   await assert.rejects(decision(multi.id,{revision:1,action:'APPROVE'}),/ACTIVE_EMPLOYEE_REQUIRED/);
   assert.equal((await decision(multi.id,{revision:1,action:'APPROVE'},s.people.senior.id)).status,'PENDING');
   assert.equal((await db.$queryRaw`SELECT id FROM "InventoryVariant"`).length,1,'intermediate approval cannot create an item');
@@ -68,7 +68,7 @@ test('material policies support ordered approvals and immediate drafter registra
   assert.equal((await db.$queryRaw`SELECT * FROM "MaterialRegistrationStep" WHERE "requestId"=${direct.id}`).length,0);
   await assert.rejects(call('post','/material-items/variants',{body:{...directInput,typeText:'71'}}),/VARIANT_CHANGED/);
   await saveApprovalActionBatch(db,org,admin,[{menu:'MATERIAL',operation:'CREATE',settings:{revision:2,drafterRoles:['ACCOUNTANT'],stages:[{role:'ACCOUNTANT',gradeMatch:'ANY',gradeId:null}]}}]);
-  const nonAdmin=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'80',approvalRevision:3,approvalSelection:{step1EmployeeId:s.people.senior.id}}});
+  const nonAdmin=await call('post','/material-items/variants',{body:{...input,clientKey:randomUUID(),typeText:'80',approvalRevision:3,approvalSelection:{requestReason:'New material',step1EmployeeId:s.people.senior.id}}});
   assert.equal((await decision(nonAdmin.id,{revision:1,action:'APPROVE'},s.people.senior.id)).status,'APPROVED');
   const registrationBefore=(await db.$queryRaw`SELECT * FROM "MaterialRegistrationRequest" WHERE id=${direct.id}`)[0];
   const [directVariant]=await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${direct.variantId}`;

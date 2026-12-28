@@ -17,19 +17,20 @@ async function fixture(){
   await db.systemSetting.upsert({where:{key:'ROLE_ACCESS_POLICY'},create:{key:'ROLE_ACCESS_POLICY',value:{SERVICE:Object.fromEntries(['ADMIN','ACCOUNTANT','WORKER','OPERATOR'].map(role=>[role,['WORK_TIME','APPROVAL_SETTINGS']]))}},update:{}});
   const settings={revision:0,drafterRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],proxyRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],approverIds:[p.senior.id,p.lead.id]};
   await saveApprovalActionBatch(db,org,p.admin.id,['CREATE','UPDATE','DELETE'].map(operation=>({menu:'WORK_TIME',operation,settings})));
-  const request=(extra={})=>({clientKey:randomUUID(),operation:'CREATE',policyRevision:1,employeeId:worker.id,kind:'ANNUAL',startDate:'2030-10-07',endDate:'2030-10-07',...extra});
+  const request=(extra={})=>({clientKey:randomUUID(),operation:'CREATE',reason:'Annual leave',policyRevision:1,employeeId:worker.id,kind:'ANNUAL',startDate:'2030-10-07',endDate:'2030-10-07',...extra});
   const approve=async row=>{row=await decide(db,org,p.senior.id,row.id,{revision:row.revision,decision:'APPROVED',certificateReviewed:true});return decide(db,org,p.lead.id,row.id,{revision:row.revision,decision:'APPROVED',certificateReviewed:true});};
   return {...f,db,org,p,worker,request,approve,settings};
  }catch(error){await f.close();throw error;}
 }
 
-test('reasonless late annual and half-day applications retain the actual proxy and a server-derived warning',async()=>{
+test('staged late annual and half-day applications retain the actual proxy and a server-derived warning',async()=>{
  const f=await fixture();try{
   const {db,org,p,worker,request}=f;
   const now=new Date('2026-12-16T00:00:00Z');
+  await assert.rejects(submit(db,org,p.admin.id,request({reason:'  '}),now),/CHANGE_REASON_REQUIRED/);
   for(const [kind,date,late] of [['ANNUAL','2026-12-15',true],['ANNUAL_AM','2026-12-16',true],['ANNUAL_PM','2026-12-16',true],['ANNUAL','2026-12-17',false]]){
    const row=await submit(db,org,p.admin.id,request({kind,startDate:date,endDate:date}),now);
-   assert.equal(row.reason,'');assert.equal(row.employeeId,worker.id);assert.equal(row.drafterId,p.admin.id);
+   assert.equal(row.reason,'Annual leave');assert.equal(row.employeeId,worker.id);assert.equal(row.drafterId,p.admin.id);
    assert.equal(row.policy.lateApplication,late);assert.equal(row.policy.lateWarningCode,late?'LATE_ANNUAL_LEAVE':null);
   }
   assert.equal(await db.employeeFeedbackDelivery.count(),0,'an advisory does not create HR punishment or feedback');

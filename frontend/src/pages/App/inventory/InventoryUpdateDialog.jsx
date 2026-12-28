@@ -1,3 +1,4 @@
+import ApprovalReasonField,{needsApprovalReason,approvalSelectionWithReason} from '../../../components/ApprovalReasonField';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,DialogActions,DialogContent,Stack,TextField,Typography} from '@mui/material';
 import Dialog from '../../../components/AppDialog';
@@ -28,6 +29,7 @@ export default function InventoryUpdateDialog({row,onClose,onSaved}){
  const t=inventoryApprovalText[languageCode]||inventoryApprovalText.en,m=materialItemText[languageCode]||materialItemText.en,e=inventoryEntryText[languageCode]||inventoryEntryText.en;
  const [date,setDate]=useState(row.date),[quantity,setQuantity]=useState(String(row.quantity).replace(/^-/,'')),[remark,setRemark]=useState(row.remark);
  const [preview,setPreview]=useState(null),[selection,setSelection]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+ const [requestReason,setRequestReason]=useState('');
  const pending=useRef(null),lock=useRef(false),live=useRef(true),locked=busy||Boolean(pending.current);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{let active=true;setPreview(null);setError('');requestJSON('/inventory-entry/approval-preview'+buildQueryString({orgId,operation:'UPDATE',selection:JSON.stringify(selection)}),{skipCache:true}).then(value=>{if(active)setPreview(value);}).catch(err=>{if(active)setError(explainUserNotice(err,inventoryApprovalError(err,t,m.failed),languageCode));});return()=>{active=false;};},[orgId,selection,reload,t,m.failed,languageCode]);
@@ -37,7 +39,7 @@ export default function InventoryUpdateDialog({row,onClose,onSaved}){
  const valid=/^\d{1,16}(\.\d{1,4})?$/.test(quantity)&&Number(quantity)>0&&date&&remark.length<=500;
  const save=async()=>{
   if(lock.current||!preview||!valid||preview.stages.some(stage=>!stage.employeeId))return;
-  lock.current=true;setBusy(true);setError('');pending.current??={clientKey:crypto.randomUUID(),revision:row.revision,date,quantity:(Number(row.quantity)<0?'-':'')+quantity,remark,approvalRevision:preview.policy.revision,approvalSelection:Object.fromEntries(preview.stages.map(stage=>[stage.key+'EmployeeId',stage.employeeId]))};
+  lock.current=true;setBusy(true);setError('');pending.current??={clientKey:crypto.randomUUID(),revision:row.revision,date,quantity:(Number(row.quantity)<0?'-':'')+quantity,remark,approvalRevision:preview.policy.revision,approvalSelection:approvalSelectionWithReason(preview,requestReason)};
   try{await requestJSON('/inventory-entry/'+row.id+'/update-request'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(pending.current)});if(!live.current)return;pending.current=null;emitWorkspaceDataChanged({orgId,topics:['inventory-movements','inventory-stock','inventory-approvals']});showNotification(preview.stages.length&&!preview.automatic?t.submitted:t.decided,'success');onSaved();}
   catch(err){if(live.current){if(isDefinitiveRequestError(err))pending.current=null;setError(explainUserNotice(err,inventoryApprovalError(err,t,m.failed),languageCode));}}
   finally{lock.current=false;if(live.current)setBusy(false);}
@@ -49,6 +51,7 @@ export default function InventoryUpdateDialog({row,onClose,onSaved}){
   <NumericTextField label={t.quantity} value={quantity} disabled={locked} onChange={event=>setQuantity(event.target.value)}/>
   <TextField label={e.remark} value={remark} disabled={locked} onChange={event=>setRemark(event.target.value)} multiline minRows={2} slotProps={{htmlInput:{maxLength:500}}}/>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?save():setReload(value=>value+1)}>{m.retry}</Button>}>{error}</AppNotice>}
+  {needsApprovalReason(preview)&&<ApprovalReasonField languageCode={languageCode} value={requestReason} onChange={setRequestReason} disabled={locked}/>}
   {preview&&<ApprovalStageFlow drafter={preview.drafter} stages={preview.stages.map(stage=>({...stage,candidates:stage.candidates||[{id:stage.employeeId,name:stage.name}]}))} languageCode={languageCode} value={selection} disabled={locked} onChange={(key,id)=>setSelection(value=>({...value,[key+'EmployeeId']:id}))}/>}
- </Stack></DialogContent><DialogActions><Button disabled={locked} onClick={close}>{t.cancel}</Button><SaveButton loading={busy} disabled={!preview||!valid||!dirty||preview.stages.some(stage=>!stage.employeeId)||!!error&&!pending.current} onClick={save}>{pending.current?m.retry:t.submit}</SaveButton></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button disabled={locked} onClick={close}>{t.cancel}</Button><SaveButton loading={busy} disabled={needsApprovalReason(preview)&&!requestReason.trim()||!preview||!valid||!dirty||preview.stages.some(stage=>!stage.employeeId)||!!error&&!pending.current} onClick={save}>{pending.current?m.retry:t.submit}</SaveButton></DialogActions></Dialog>;
 }

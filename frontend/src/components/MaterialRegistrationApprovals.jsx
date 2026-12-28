@@ -74,6 +74,7 @@ function Review({orgId,languageCode,t,row,close}){
     <DialogContent><Stack spacing={2}>
       <Typography>{t.drafter} · {row.drafterName} · {row.createdAt?.slice(0,10)}</Typography>
       <Typography>{description(row.payload,languageCode)}</Typography>
+      {row.policy?.requestReason&&<Typography>{row.policy.requestReason}</Typography>}
       <ApprovalStageFlow readOnly languageCode={languageCode} drafter={{name:row.drafterName}}
         stages={row.steps.map(step=>({...step.stage,key:String(step.position),status:step.decision?'approved':step===next?'pending':'waiting',reason:step.decision?.reason}))}/>
       {row.steps.map(step=>step.decision?.reason&&<Typography key={step.position}>{step.stage.name} · {step.decision.reason}</Typography>)}

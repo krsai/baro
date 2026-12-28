@@ -1,3 +1,4 @@
+import {validateApprovalReason} from './approvalReason';
 import {applyInventoryUpdate,registerInventoryUpdateRoute} from './inventoryUpdates';
 import {randomUUID,createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -10,10 +11,11 @@ export async function createInventoryApproval(tx:any,scope:any,movement:any,oper
  const {orgId,actorId}=scope;
  const resolved=await resolveInventoryApproval(tx,orgId,actorId,operation,body.approvalRevision,body.approvalSelection??{});
  if(!Number.isSafeInteger(body.approvalRevision))throw createHttpError(409,'APPROVAL_SETTINGS_CHANGED');
+ const requestReason=validateApprovalReason(actorId,resolved.stages.map((stage:any)=>stage.employeeId),body.approvalSelection?.requestReason);
  const id=update?.id??(operation==='CREATE'?movement.id:randomUUID()),hash=update?.hash??approvalHash(operation,movement.id,body);
  const policy=!resolved.stages.length?{...resolved.policy,...noApprovalPolicy(resolved.policy,actorId),approverIds:[]}:resolved.policy.version===2?{...resolved.policy,...(('automatic' in resolved&&resolved.automatic)?{...resolved.authority,autoApproved:true,drafterId:actorId}:{}),config:resolved.policy,approverIds:resolved.stages.map((stage:any)=>stage.employeeId),resolvedStages:resolved.stages.map((stage:any)=>{const person=stage.candidates.find((p:any)=>p.id===stage.employeeId);return {employeeId:person.id,role:person.orgRole,gradeId:person.gradeId,grade:person.grade};})}:resolved.policy;
- await tx.$executeRaw`INSERT INTO "InventoryApprovalRequest" (id,"orgId","movementId",operation,"targetRevision","drafterId","clientKey","requestHash",policy,"beforeSnapshot","proposedSnapshot")
- VALUES (${id},${orgId},${movement.id},${operation},${movement.revision},${actorId},${body.clientKey},${hash},${JSON.stringify(policy)}::jsonb,${update?JSON.stringify(update.before):null}::jsonb,${update?JSON.stringify(update.proposed):null}::jsonb)`;
+ await tx.$executeRaw`INSERT INTO "InventoryApprovalRequest" (id,"orgId","movementId",operation,"targetRevision","drafterId","clientKey","requestHash",policy,"requestReason","beforeSnapshot","proposedSnapshot")
+ VALUES (${id},${orgId},${movement.id},${operation},${movement.revision},${actorId},${body.clientKey},${hash},${JSON.stringify(policy)}::jsonb,${requestReason||null},${update?JSON.stringify(update.before):null}::jsonb,${update?JSON.stringify(update.proposed):null}::jsonb)`;
  for(const [position,stage] of resolved.stages.entries())await tx.$executeRaw`INSERT INTO "InventoryApprovalStep" ("requestId","orgId",position,"employeeId","employeeName") VALUES (${id},${orgId},${position},${stage.employeeId},${stage.name})`;
  if(!resolved.stages.length||'automatic' in resolved&&resolved.automatic){
   if(operation==='CREATE')await validateInventoryPurchase(tx,orgId,movement.id);
@@ -44,7 +46,7 @@ export function registerInventoryApprovalRoutes(app:any,db:any,access:any){
      OR EXISTS(SELECT 1 FROM "InventoryApprovalStep" mine WHERE mine."requestId"=r.id AND mine."employeeId"=${scope.actorId}))`;
    return res.json(count);
   }
-  res.json(await db.$queryRaw`SELECT r.id,r.operation,r.revision,r."beforeSnapshot",r."proposedSnapshot",r."movementId",m."movementDate"::text AS date,m.quantity::text,m.remark,m."userSnapshot",m."purchaseSnapshot",i.data AS master,v.attributes,
+  res.json(await db.$queryRaw`SELECT r.id,r."requestReason",r.operation,r.revision,r."beforeSnapshot",r."proposedSnapshot",r."movementId",m."movementDate"::text AS date,m.quantity::text,m.remark,m."userSnapshot",m."purchaseSnapshot",i.data AS master,v.attributes,
     jsonb_build_object('id',e.id,'name',e.name,'orgRole',e."orgRole",'gradeId',e."gradeId",'grade',(SELECT jsonb_build_object('id',g.id,'name',g.name,'nameKo',g."nameKo",'nameEn',g."nameEn",'nameVi',g."nameVi") FROM "EmployeeGrade" g WHERE g.id=e."gradeId" AND g."orgId"=e."orgId")) AS drafter,
     (SELECT jsonb_agg(jsonb_build_object('employeeId',s."employeeId",'name',s."employeeName",'decision',s.decision) ORDER BY s.position) FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id) AS stages,
     ((SELECT s."employeeId" FROM "InventoryApprovalStep" s WHERE s."requestId"=r.id AND s.decision IS NULL ORDER BY s.position LIMIT 1)=${scope.actorId}
