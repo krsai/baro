@@ -25,9 +25,11 @@ export async function independentMenuActor(db:any,orgId:number,actorId:number,fe
  if(!row)throw createHttpError(403,'MENU_ACCESS_DENIED');
  const type=row.organization.type,role=row.orgRole;
  if(!['MANUFACTURER','SERVICE','BRAND'].includes(type)||type==='BRAND'&&feature!=='PROFILE')throw createHttpError(403,'MENU_ACCESS_DENIED');
+ if(!['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].includes(role))throw createHttpError(403,'MENU_ACCESS_DENIED');
+ // Personal settings are fixed for active members. The caller resolves only the authenticated employee.
+ if(feature==='PROFILE')return row;
  const setting=await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'},select:{value:true}});
  const raw=setting?.value;
- if(!['ADMIN','ACCOUNTANT','OPERATOR','WORKER'].includes(role))throw createHttpError(403,'MENU_ACCESS_DENIED');
  const features=Array.isArray(raw?.[type]?.[role])?raw[type][role].filter((key:any)=>typeof key==='string').map((key:string)=>key.trim().toUpperCase()):['PROFILE',...(type==='BRAND'?[]:['FEEDBACK_INBOX',...(role==='ADMIN'?['EMPLOYEE_FEEDBACK']:[])])];
  const effective=upgradeIndependentMenuPolicy({[type]:{[role]:features}},Number(raw?.__schemaVersion??raw?.schemaVersion??0));
  if(!effective[type][role].includes(feature))throw createHttpError(403,'MENU_ACCESS_DENIED');
