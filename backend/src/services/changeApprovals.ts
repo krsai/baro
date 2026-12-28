@@ -38,6 +38,12 @@ const fail=(code:string,status=409):never=>{throw createHttpError(status,code);}
 const json=(v:any)=>JSON.parse(JSON.stringify(v));
 const digest=(v:any)=>createHash('sha256').update(JSON.stringify(json(v))).digest('hex');
 const person={approvalExcluded:true,orgId:true,id:true,name:true,orgRole:true,gradeId:true,status:true,grade:{select:{id:true,name:true,nameKo:true,nameEn:true,nameVi:true,sortOrder:true,setId:true,isActive:true,set:{select:{isActive:true}}}}};
+function expenseEvidenceChanged(current:any,payload:any){
+ if(payload?.evidenceFiles===undefined)return false;
+ const files=storedDocumentEvidence(current.document,current.costs);
+ return !isDeepStrictEqual(normalizeDocumentEvidence(payload.evidenceFiles,files,true),files);
+}
+
 async function source(db:any,orgId:number,input:any,lock=false,actorId?:number):Promise<any>{
  const menu=String(input.menu),operation=String(input.operation),kind=String(input.sourceKind||'request'),id=String(input.sourceId||'');
  approvalActionKey(orgId,menu,operation);if(!/^[-\w]{1,100}$/.test(id))fail('CHANGE_INVALID_SOURCE',400);
@@ -91,6 +97,9 @@ async function source(db:any,orgId:number,input:any,lock=false,actorId?:number):
   if(entry.evidenceType!=='EXPENSE'||!revisionMatches||!entry.allocations.some((allocation:any)=>allocation.expenseItemId===origin.itemId))fail('CHANGE_SOURCE_CHANGED');
  }
  if(input.payload?.evidenceOnly===true&&operation!=='UPDATE')fail('CHANGE_INVALID_PAYLOAD');
+ if(current.document?.bankReconciled&&operation==='UPDATE'&&(input.payload?.evidenceOnly===true||expenseEvidenceChanged(current,input.payload))){
+  fail('PAID_EXPENSE_EVIDENCE_LOCKED');
+ }
  const evidencePayload=input.payload?.evidenceOnly===true?expenseEvidencePayload(current,input.payload):null;
  if(!evidencePayload&&operation==='UPDATE'&&!current.document?.bankReconciled&&(typeof input.payload?.remark!=='string'||!input.payload.remark.trim()||input.payload.remark.trim().length>500))throw createHttpError(400,'INVALID_EXPENSE_REMARK');
  if(current.document?.bankReconciled&&!evidencePayload){if(operation!=='UPDATE')fail('EXPENSE_ALREADY_RECONCILED');await assertPaidExpenseCorrection(current,input.payload,db);await paidExpenseEntries(db,orgId,current);}
@@ -124,7 +133,7 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   const preview=await shippingApprovalLine(db,orgId,actor,selected.value,input.selection,s.operation);
   return {source:s,preview,policy:preview.policy};
  }
- const evidenceChanged=s.menu==='EXPENSE'&&s.operation==='UPDATE'&&input.payload?.evidenceFiles!==undefined&&digest(normalizeDocumentEvidence(input.payload.evidenceFiles,storedDocumentEvidence(s.expense.document,s.expense.costs),true))!==digest(storedDocumentEvidence(s.expense.document,s.expense.costs));
+ const evidenceChanged=s.menu==='EXPENSE'&&s.operation==='UPDATE'&&expenseEvidenceChanged(s.expense,input.payload);
  if(s.menu==='BANK_LEDGER'&&s.operation==='UPDATE'){
   const proposed=input.payload?.rows?.find((r:any)=>r.entryKind==='BANK');if(!proposed)fail('CHANGE_INVALID_PAYLOAD',400);
   const target=await db.bankLedgerAccount.findFirst({where:{id:proposed.accountId,orgId}});
@@ -158,11 +167,8 @@ export async function previewChangeApproval(db:any,orgId:number,actorId:number,i
   const finalDrafterStage={role:'ADMIN',gradeId:actor.gradeId};
   Object.assign(preview.policy,{exemptionReason:'FINAL_DRAFTER',finalDrafterStage,config:{...preview.policy.config,registrationStages:[finalDrafterStage]}});
  }
- // Temporary evidence maintenance exception: reuse verified highest-admin authority.
- const evidenceMaintenance=Boolean(s.evidencePayload)&&await isHighestCompanyApprover(db,orgId,actor);
- if(evidenceMaintenance){const finalDrafterStage={role:'ADMIN',gradeId:actor.gradeId};Object.assign(preview.policy,{noApprovalRequired:false,exempt:true,exemptionReason:'FINAL_DRAFTER',evidenceMaintenance:true,finalDrafterStage,config:{...preview.policy.config,registrationStages:[finalDrafterStage]}});}
  const noApproval=(preview.policy as any).noApprovalRequired===true;
- const automatic=(!evidenceChanged||evidenceMaintenance)&&preview.policy.exempt&&preview.policy.exemptionReason==='FINAL_DRAFTER';
+ const automatic=!evidenceChanged&&preview.policy.exempt&&preview.policy.exemptionReason==='FINAL_DRAFTER';
  if(automatic){preview.stages=[{key:'final-self',role:actor.orgRole,gradeId:actor.gradeId,employeeId:actor.id,name:actor.name,candidates:[actor]}];preview.ids=[actor.id];preview.complete=true;}else if(!noApproval&&preview.policy.exempt&&s.menu==='EXPENSE'&&s.operation==='DELETE'&&s.expense.document&&await isHighestCompanyApprover(db,orgId,actor)){
   highestSelfDeletion=true;preview.stages=[{key:'changeAdmin',role:'ADMIN',gradeId:actor.gradeId,employeeId:actor.id,candidates:[{id:actor.id,name:actor.name,gradeId:actor.gradeId}]}];preview.ids=[actor.id];preview.complete=true;
  }else if(!noApproval&&preview.policy.exempt){

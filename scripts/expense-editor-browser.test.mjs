@@ -4,7 +4,8 @@ import {expenseBulkText} from '../frontend/src/constants/expenseBulk.js';
 const bulkOnly=process.argv.includes('--bulk-only')||ownerFailureOnly;
 import {changeApprovalText} from '../frontend/src/constants/changeApprovals.js';
 import {documentEvidenceText} from '../frontend/src/utils/documentEvidence.mjs';
-const evidenceOnly=process.argv.includes('--evidence-only');
+const paidEvidence=process.argv.includes('--paid-evidence');
+const evidenceOnly=paidEvidence||process.argv.includes('--evidence-only');
 import {accountingRemarkText} from '../frontend/src/constants/accountingRemark.js';
 import {accountingCompactText} from '../frontend/src/constants/accountingCompact.js';
 import {expensePaymentText} from '../frontend/src/constants/expensePaymentSchedule.js';
@@ -77,7 +78,7 @@ try {
       if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
       if(r.request().method()==='PUT'){if(mode==='SAVED'){submitted=r.request().postDataJSON();return r.fulfill({headers,status:409,json:{error:'EXPENSE_REQUEST_CHANGED'}});}submitted=r.request().postDataJSON();attempts.push(submitted);if(mode==='BACKGROUND')await saveGate;if(mode==='PROCESS'&&lang==='ko'&&attempts.length===1)return r.fulfill({headers,status:500,json:{error:'internal server error'}});return r.fulfill({headers,json:{requestId:1}});}
       if(mode==='SAVED')await documentGate;
-      return r.fulfill({headers,json:{evidenceFiles:[{path:'/evidence/original.pdf',reference:'INV-1'}],scheduledPaymentDate:'2026-12-10',managementNumber:mode==='SAVED'?'EXP-2026-000008':'',remark:mode==='SAVED'?'Saved Expense':'',approvalSelection:mode==='SAVED'?{seniorEmployeeId:21}:null,approverEmployeeIds:[],canonicalSource:mode==='SAVED'?{kind:'request',id:'18'}:{kind:'legacy',id:'78'},requestDate:'2026-07-31',partnerOrgId:11,partner:{id:11,name:'Selected vendor'},createdByEmployee:{id:21,name:'Original author'},revision:'server-revision',version:mode==='SAVED'?3:null,updatedAt:mode==='SAVED'?'2026-10-19T09:00:00Z':null,updatedByEmployee:mode==='SAVED'?{id:20,name:'Latest editor'}:null,readOnly:locked,
+      return r.fulfill({headers,json:{bankReconciled:paidEvidence,paidCorrectionOnly:paidEvidence,evidenceFiles:[{path:'/evidence/original.pdf',reference:'INV-1'}],scheduledPaymentDate:'2026-12-10',managementNumber:mode==='SAVED'?'EXP-2026-000008':'',remark:mode==='SAVED'?'Saved Expense':'',approvalSelection:mode==='SAVED'?{seniorEmployeeId:21}:null,approverEmployeeIds:[],canonicalSource:mode==='SAVED'?{kind:'request',id:'18'}:{kind:'legacy',id:'78'},requestDate:'2026-07-31',partnerOrgId:11,partner:{id:11,name:'Selected vendor'},createdByEmployee:{id:21,name:'Original author'},revision:'server-revision',version:mode==='SAVED'?3:null,updatedAt:mode==='SAVED'?'2026-10-19T09:00:00Z':null,updatedByEmployee:mode==='SAVED'?{id:20,name:'Latest editor'}:null,readOnly:locked,
         items:[{sourceRecordId:78,itemId:null,transactionCodeId:mode==='SAVED'?7:'',currency:'VND',quantity:'170',unitPrice:'3000',vatRate:'0',description:'Original buttonhole expense',details:{reference:'REF-001'},workOrderId:30,styleId:40,styleProcessId:50,assignmentPlanId:60,productionLinked:true,productionLocked:mode==='PROCESS',enabled:{order:true,style:true,process:true},
           preservedReferences:{order:{id:30,orderNumber:'L17-1'},style:{id:40,name:'Shirt',code:'AM02058',styleProcesses:[{id:50,processName:'Buttonhole',processCode:'BH'}]},plan:{id:60,styleId:40,processIds:[50]}}}]}});
     });
@@ -129,7 +130,13 @@ try {
       for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert.equal(await number.isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       if(evidenceOnly){
        releaseCatalog();const e=documentEvidenceText[lang],files=page.locator('[data-document-evidence]');const trigger=page.locator('[data-evidence-input-action]');
-       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});await trigger.click();await files.waitFor();assert.match(await files.innerText(),/original\.pdf/);assert.equal(await files.getByRole('textbox',{name:e.path,exact:true}).count(),0);assert.equal(await files.locator('[data-evidence-file-row]').count(),1);assert.equal(submitted,undefined);await page.keyboard.press('Escape');await files.waitFor({state:'hidden'});}
+       if(paidEvidence)await page.getByText(changeApprovalText[lang].PAID_EXPENSE_EVIDENCE_LOCKED,{exact:true}).waitFor();
+       for(const width of [1600,390]){await page.setViewportSize({width,height:1000});await trigger.click();await files.waitFor();
+        if(paidEvidence){
+         assert.equal(await page.locator('input[type=file]').count(),0);
+         assert.equal(await files.locator('[data-evidence-file-action]').count(),0);
+        }
+        assert.match(await files.innerText(),/original\.pdf/);assert.equal(await files.getByRole('textbox',{name:e.path,exact:true}).count(),0);assert.equal(await files.locator('[data-evidence-file-row]').count(),1);assert.equal(submitted,undefined);await page.keyboard.press('Escape');await files.waitFor({state:'hidden'});}
        assert.deepEqual(errors,[]);await page.close();continue;
       }
       if(numberOnly){assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);await page.close();continue;}

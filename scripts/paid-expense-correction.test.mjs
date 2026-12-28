@@ -11,7 +11,7 @@ const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'
 const {loadExpenseEditorSource,expenseEditorRevision,expenseEditorForm}=require('../backend/dist/services/expenseRequestEditor');
 const {requestChangeApproval,decideChangeApproval}=require('../backend/dist/services/changeApprovals');
 
-test('paid code/evidence edit replaces payment atomically, preserves money/history, rejects financial edits and retries once',async()=>{
+test('paid code edit replaces payment atomically, preserves money/history, rejects financial edits and retries once',async()=>{
  const f=await changeApprovalFixture({registration:true}),db=f.db;
  try{
   const s=await seedChangeApproval(db),org=s.company.id,author=s.people.admin.id;
@@ -29,8 +29,8 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const variant=await db.settingTransactionCodeDefault.create({data:{code:'FIXE',...names,serviceTypeId:base.serviceTypeId,baseId:correctedBase.id,taxTreatmentId:s.code.taxTreatmentId}});
   const correctedCode=await db.transactionCode.create({data:{code:'FIXE',...names,ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:correctedBase.id,taxTreatmentId:s.code.taxTreatmentId,systemDefaultId:variant.id}});
   const newProof=await readyEvidence(db,org,editor.id);
-  const payload={...expenseEditorForm(source),evidenceFiles:[newProof],clientKey:randomUUID(),items:expenseEditorForm(source).items.map(i=>({...i,transactionCodeId:correctedCode.id,quantity:'2',unitPrice:'50',details:{...i.details}}))};
-  const change=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Correct evidence',clientKey:randomUUID(),payload,selection:{changeAdminEmployeeId:approver.id}});
+  const payload={...expenseEditorForm(source),clientKey:randomUUID(),items:expenseEditorForm(source).items.map(i=>({...i,transactionCodeId:correctedCode.id,quantity:'2',unitPrice:'50',details:{...i.details}}))};
+  const change=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Correct code',clientKey:randomUUID(),payload,selection:{changeAdminEmployeeId:approver.id}});
   // Existing pending edits must remain approvable when a payment arrives later.
   // Use the real approved registration flow for the payment.
   const {requestChangeApproval:request}=require('../backend/dist/services/changeApprovals');
@@ -44,10 +44,11 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
     return {...target.bankLedgerEntry,create:args=>target.bankLedgerEntry.create({...args,data:{...args.data,expenseComparison:require('../backend/node_modules/@prisma/client').Prisma.DbNull}})};
    }})),options);
   }});
-  const registration=await request(historicalDb,org,author,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:bank.clientKey,payload:bank,selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},clientKey:randomUUID()});
+  const registration=await request(historicalDb,org,author,{reason:'Approve payment',menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:bank.clientKey,payload:bank,selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},clientKey:randomUUID()});
   if(registration.status==='PENDING'){await decideChangeApproval(historicalDb,org,s.people.junior.id,registration.id,{decision:'APPROVED'});await decideChangeApproval(historicalDb,org,s.people.lead.id,registration.id,{decision:'APPROVED'});}
   const original=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.ok(original);
   const paid=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(paid.document.bankReconciled,true);assert.equal(expenseEditorRevision(paid),payload.revision);
+  await assert.rejects(request(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Mixed correction',clientKey:randomUUID(),payload:{...payload,evidenceFiles:[newProof],clientKey:randomUUID()}}),/PAID_EXPENSE_EVIDENCE_LOCKED/);
   const {inspectExpenseChange}=require('../backend/scripts/audit-expense-change');
   const diagnosis=await db.$transaction(async tx=>{await tx.$executeRawUnsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');return inspectExpenseChange(tx,await tx.changeApprovalRequest.findUnique({where:{id:change.id}}));});
   assert.equal(diagnosis.expenseRevisionMatches,true);assert.equal(diagnosis.payloadRevisionMatches,true);assert.equal(diagnosis.versionMatches,true);assert.equal(diagnosis.requesterActive,true);assert.equal(diagnosis.requesterRoleMatches,true);assert.equal(diagnosis.requesterGradeMatches,true);assert.deepEqual(diagnosis.changedCostFields,[]);assert.ok(diagnosis.changedDocumentFields.includes('bankReconciled'));assert.equal((await db.changeApprovalRequest.findUnique({where:{id:change.id}})).status,'PENDING');
@@ -56,7 +57,7 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const done=await decideChangeApproval(db,org,approver.id,change.id,{decision:'APPROVED'});assert.equal(done.status,'APPROVED');
   assert.ok((await require('../backend/dist/services/approvalTranslations').readApprovalTranslations(db,org,'CHANGE_APPROVAL',change.id)).length);
   assert.equal((await db.$queryRawUnsafe('SELECT "expenseComparison" IS NULL AS absent FROM "BankLedgerEntry" WHERE "revisesEntryId"=$1',original.id))[0].absent,true);
-  const after=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(after.document.version,2);assert.deepEqual(after.document.evidenceFiles,[newProof]);assert.equal(String(after.costs[0].amount),'100');assert.equal(String(after.costs[0].quantity),'2');assert.equal(String(after.costs[0].unitPrice),'50');
+  const after=await loadExpenseEditorSource(db,org,'request',String(doc.id));assert.equal(after.document.version,2);assert.deepEqual(after.document.evidenceFiles,doc.evidenceFiles);assert.equal(String(after.costs[0].amount),'100');assert.equal(String(after.costs[0].quantity),'2');assert.equal(String(after.costs[0].unitPrice),'50');
   const replacement=await db.bankLedgerEntry.findFirst({where:{orgId:org,voidedAt:null}});assert.ok(original.documentId);assert.equal(replacement.documentId,original.documentId);assert.equal(replacement.documentPosition,original.documentPosition);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(replacement.revisesEntryId,original.id);assert.equal(String(replacement.amount),'40');assert.equal(replacement.accountId,original.accountId);assert.equal(replacement.transactionDate,original.transactionDate);assert.equal(replacement.accountingCodeId,correctedCode.id);assert.equal(after.costs[0].transactionCodeId,correctedCode.id);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:original.id}})).accountingCodeId,s.code.id);
   assert.equal((await db.bankLedgerEvidenceAllocation.findFirst({where:{entryId:replacement.id}})).paymentScheduleId,installment);
   assert.ok((await db.bankLedgerEntry.findUnique({where:{id:original.id}})).voidedAt);assert.equal((await db.$queryRawUnsafe('SELECT * FROM "PaidExpenseCorrection"')).length,1);
@@ -65,8 +66,8 @@ test('paid code/evidence edit replaces payment atomically, preserves money/histo
   const next={...expenseEditorForm(after),clientKey:randomUUID(),items:expenseEditorForm(after).items.map(i=>({...i,unitPrice:'101'}))};
   await assert.rejects(requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Change amount',clientKey:randomUUID(),payload:next}),/PAID_EXPENSE_CORRECTION_ONLY/);
   await assert.rejects(db.$executeRawUnsafe('DELETE FROM "PaidExpenseCorrection"'),/IMMUTABLE/);
-  const retryPayload={...expenseEditorForm(after),evidenceFiles:[await readyEvidence(db,org,editor.id)],clientKey:randomUUID(),items:expenseEditorForm(after).items.map(i=>({...i,details:{...i.details}}))};
-  const retry=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Correct evidence again',clientKey:randomUUID(),payload:retryPayload,selection:{changeAdminEmployeeId:approver.id}});
+  const retryPayload={...expenseEditorForm(after),clientKey:randomUUID(),items:expenseEditorForm(after).items.map(i=>({...i,details:{...i.details}}))};
+  const retry=await requestChangeApproval(db,org,editor.id,{menu:'EXPENSE',operation:'UPDATE',sourceKind:'request',sourceId:String(doc.id),reason:'Correct code again',clientKey:randomUUID(),payload:retryPayload,selection:{changeAdminEmployeeId:approver.id}});
   await f.pg.exec(`CREATE FUNCTION reject_test_replacement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'FORCED_REPLACEMENT_FAILURE'; END $$; CREATE TRIGGER test_replacement BEFORE INSERT ON "BankLedgerEntry" FOR EACH ROW EXECUTE FUNCTION reject_test_replacement();`);
   await assert.rejects(decideChangeApproval(db,org,approver.id,retry.id,{decision:'APPROVED'}),/FORCED_REPLACEMENT_FAILURE/);
   assert.equal((await db.changeApprovalRequest.findUnique({where:{id:retry.id}})).status,'PENDING');assert.equal((await db.expenseRequest.findUnique({where:{id:doc.id}})).version,2);assert.equal((await db.bankLedgerEntry.findUnique({where:{id:replacement.id}})).voidedAt,null);assert.equal((await db.$queryRawUnsafe('SELECT * FROM "PaidExpenseCorrection"')).length,1);
