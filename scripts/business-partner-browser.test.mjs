@@ -26,9 +26,10 @@ try {
   await page.route('**/partner-editor/entity/*?*',route=>route.fulfill({headers,json:partners.find(row=>row.id===Number(new URL(route.request().url()).pathname.split('/').at(-1)))}));
   await page.route('**/partner-classifications/options?*',route=>route.fulfill({headers,json:{roles:[role],industries:[industry]}}));
   await page.route('**/partner-handled-items/options?*',route=>route.fulfill({headers,json:{industries:[],bases:[]}}));
+  let historyReads=0;
   await page.route('**/business-partners**', async route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ headers, status: 204 });
-    if (new URL(route.request().url()).pathname.endsWith('/history')) return route.fulfill({ headers, json: { records: [{ id: 1, workDate: '2026-10-10', styleCode: 'TEST', processName: 'Buttonhole', quantity: 10, unitPrice: 100, amount: 1000 }], costs: [] } });
+    if (new URL(route.request().url()).pathname.endsWith('/history')) { historyReads++; return route.fulfill({headers,json:{records:[],costs:[]}}); }
     if (route.request().method() === 'PUT') { partners[0] = { ...partners[0], ...route.request().postDataJSON() }; return route.fulfill({ headers, json: partners[0] }); }
     if (route.request().method() === 'DELETE') {
       if (new URL(route.request().url()).pathname.endsWith('/13')) { partners.find(row => row.id === 13).hasUsageHistory = true; return route.fulfill({ headers, status: 409, json: { error: 'PARTNER_HAS_TRANSACTION_HISTORY' } }); }
@@ -54,7 +55,10 @@ try {
   assert.equal(await page.getByText('외주 작업 내역', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await used.getAttribute('data-record-selected'),'true');
   await used.getByRole('button', { name: recordDetailsText.ko, exact: true }).click();
-  await page.getByText('Buttonhole', { exact: true }).waitFor();
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await page.getByText('거래 내역',{exact:true}).count(),0);
+  assert.equal(await page.getByText('외주 작업 내역',{exact:true}).count(),0);
+  assert.equal(historyReads,0);
   assert.equal(await page.getByText('거래 비용', { exact: true }).count(), 0);
   assert.equal(await page.getByText('비용 신청 내역', { exact: true }).count(), 0);
   await page.keyboard.press('Escape');
