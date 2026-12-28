@@ -11,7 +11,7 @@ import RadioButtonUnchecked from '@mui/icons-material/RadioButtonUnchecked';
 import {evidenceInputText} from '../constants/evidenceInput';
 
 // Selection only opens the existing owner-controlled picker; it never mutates a document.
-export default function EvidenceInputAction({scope,languageCode,onApp,onFile,registered=false,fileDisabled,fileStatus,disabled,preparationOnly=false,buttonLabel,content,reviewDialog=false,closeDisabled=false}){
+export default function EvidenceInputAction({scope,languageCode,onDirect, onApp,onFile,registered=false,fileDisabled,fileStatus,disabled,preparationOnly=false,buttonLabel,content,reviewDialog=false,closeDisabled=false}){
  const t=evidenceInputText[languageCode]||evidenceInputText.en;
  const menuId=useId(),statusId=useId();
  const [anchor,setAnchor]=useState(null);
@@ -24,6 +24,7 @@ export default function EvidenceInputAction({scope,languageCode,onApp,onFile,reg
   if(disabled||preparationOnly||unavailable||!action||event.detail>1)return;
   if(!keepOpen)setAnchor(null);action();
  };
+ if(onDirect)return <Button variant="outlined" disabled={disabled} data-evidence-input-action data-evidence-registered={registered} aria-haspopup="dialog" onClick={onDirect} startIcon={registered?<CheckCircleOutline fontSize="small" color="success"/>:<RadioButtonUnchecked fontSize="small" color="disabled"/>} sx={{maxWidth:"100%",textTransform:"none"}}><Box component="span" sx={{overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{buttonLabel}</Box></Button>;
  if(!preparationOnly&&!onApp&&!onFile&&!content)return null;
  const options=<>
    {(onApp||preparationOnly)&&<MenuItem disabled={disabled||preparationOnly} aria-label={t.appAction} onClick={event=>run(event,onApp)}><ListItemIcon><DescriptionOutlined fontSize="small"/></ListItemIcon><ListItemText primary={t.appAction} secondary={preparationOnly?t.preparing:undefined}/></MenuItem>}

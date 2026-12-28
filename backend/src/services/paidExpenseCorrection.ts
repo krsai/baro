@@ -32,7 +32,7 @@ export async function assertPaidExpenseCorrection(source:any,body:any,db:any){
    if(!data?.variantId)fail('MATERIAL_ITEM_REQUIRED');
    for(const key of ['itemCustomerId','itemTypeId','itemOwnerOrgId','unitId'])if(scalar(item[key])!==scalar(data[key]))fail();
    for(const key of ['length','width','height'])if(scalar(item.details?.[key])!==scalar(data.details?.[key]))fail();
-   if((await db.$queryRaw`SELECT id FROM "InventoryMovement" WHERE "orgId"=${doc.orgId} AND "expenseItemId"=${cost.id} AND "variantId"<>${data.variantId} LIMIT 1`).length)fail('VARIANT_IN_USE');
+   if((await db.$queryRaw`SELECT id FROM "InventoryMovement" WHERE "orgId"=${doc.orgId} AND ("expenseItemId"=${cost.id} OR id IN (SELECT "movementId" FROM "InventoryEvidence" WHERE "orgId"=${doc.orgId} AND "expenseItemId"=${cost.id})) AND "variantId"<>${data.variantId} LIMIT 1`).length)fail('VARIANT_IN_USE');
   }else if(scalar(item.unitId)!==scalar(cost.unitId))fail();
   for(const key of ['workOrderId','styleId','styleProcessId'])if(scalar(item[key])!==scalar(cost[key]))fail();
   if(cost.outsourcedWorkRecordId||cost.referenceLinks?.length||cost.processLinks?.length)fail('PAID_EXPENSE_CORRECTION_COMPLEX');

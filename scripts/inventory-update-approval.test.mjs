@@ -28,7 +28,7 @@ test('inventory update keeps source pending, revalidates final receipt, rejects 
   for(const operation of ['CREATE','UPDATE','DELETE'])await db.systemSetting.create({data:{key:'APPROVAL_POLICY:INVENTORY:'+operation+':'+org,value:{revision:1,drafterRoles:['ADMIN','ACCOUNTANT'],approverIds:operation==='UPDATE'?[reviewer]:[]}}});
   const created=await call('POST','/inventory-entry',{body:{clientKey:randomUUID(),masterId:master.id,ownerId:s.vendor.id,date:'2026-12-01',quantity:'10',remark:'Original',approvalRevision:1}});
   let [source]=await call('GET','/inventory-entry/history');
-  const body={clientKey:randomUUID(),revision:source.revision,date:'2026-12-02',quantity:'15',remark:'Proposed',approvalRevision:1};
+  const body={clientKey:randomUUID(),revision:source.revision,date:'2026-12-02',quantity:'15',remark:'Proposed',approvalRevision:1,approvalSelection:{requestReason:'Correct receipt quantity'}};
   const submit=(value=body,id=created.id)=>call('POST','/inventory-entry/:id/update-request',{params:{id},body:value});
   const submitted=await submit();assert.equal(submitted.status,'PENDING');
   assert.deepEqual(await submit(),submitted);
