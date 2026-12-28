@@ -194,7 +194,8 @@ function MovementForm({orgId,onClose,onSaved}){
  useEffect(()=>{let active=true;setError('');setItems(null);setEmployees(null);Promise.all([request('/items',orgId),request('/employees',orgId)]).then(([rows,people])=>{if(!active)return;setItems(rows);setEmployees(people.employees);if(initialUser.current===null){initialUser.current=people.currentEmployeeId;setUser(people.employees.find(person=>person.id===people.currentEmployeeId)||null);}}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, t.failed, languageCode));});return()=>{active=false;};},[orgId,reload,t.failed]);
  const unavailable=busy||Boolean(pending.current);
  const save=async()=>{
-  if(locked.current||!canSave||!approval||approval.stages.some(stage=>!stage.employeeId)||picking)return;
+  if(locked.current||picking)return;
+  if(!pending.current&&(!canSave||!approval||approval.stages.some(stage=>!stage.employeeId)))return;
   locked.current=true;setBusy(true);setError('');
   const payload=pending.current||{clientKey:crypto.randomUUID(),userEmployeeId:user.id,date,remark,
    approvalRevision:approval.policy.revision,approvalSelection:approvalSelectionWithReason(approval,requestReason),
@@ -215,14 +216,14 @@ function MovementForm({orgId,onClose,onSaved}){
  };
  const b=approvalBandText[languageCode]||approvalBandText.en;
  const summary=[{key:'drafter',label:b.drafter,name:approval?.drafter?.name||'—',status:'drafter'},...(approval?.stages||[]).map((stage,index,all)=>({key:stage.key,label:index===all.length-1?b.final:b.middle,name:stage.name||b[stage.role]||'—',status:stage.employeeId?'draft':'unconfirmed'}))];
- return <AppPageContainer keyboardEntry title={a.register} titleActions={<Stack direction="row" spacing={1}><Button disabled={unavailable} onClick={close}>{a.cancel}</Button><SaveButton type="submit" form="inventory-entry-form" disabled={unavailable||!canSave}>{t.save}</SaveButton></Stack>}><PageContentStack>
+ return <AppPageContainer keyboardEntry title={a.register} titleActions={<Stack direction="row" spacing={1}><Button disabled={unavailable} onClick={close}>{a.cancel}</Button><SaveButton type="submit" form="inventory-entry-form" loading={busy} disabled={!pending.current&&!canSave}>{pending.current?t.retry:t.save}</SaveButton></Stack>}><PageContentStack>
   {error&&!approvalOpen&&<AppNotice severity="error" action={<Button onClick={()=>pending.current?save():(setError(''),setReload(n=>n+1))}>{t.retry}</Button>}>{error}</AppNotice>}
-  <Box component="form" id="inventory-entry-form" noValidate onSubmit={event=>{event.preventDefault();if(!unavailable&&canSave){setApprovalOnly(false);if(!error&&isDrafterOnlyApproval({...approval,complete:Array.isArray(approval?.stages)&&approval.stages.every(stage=>!!stage.employeeId)}))void save();else setApprovalOpen(true);}}}><Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2.5}}>
+  <Box component="form" id="inventory-entry-form" noValidate onSubmit={event=>{event.preventDefault();if(pending.current){void save();return;}if(!unavailable&&canSave){setApprovalOnly(false);if(!error&&isDrafterOnlyApproval({...approval,complete:Array.isArray(approval?.stages)&&approval.stages.every(stage=>!!stage.employeeId)}))void save();else setApprovalOpen(true);}}}><Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2.5}}>
   <DocumentEntryHeader actions={<EvidenceInputAction languageCode={languageCode} disabled={unavailable} registered={links.length>0}
     buttonLabel={references.length?e.link+' · '+references[0]+(references.length>1?' +'+(references.length-1):''):e.link}
     onDirect={openEvidence}/>} approval={<ApprovalLineSummary cells={summary} languageCode={languageCode} label={a.settings} disabled={unavailable||!approval} onClick={()=>{setApprovalOnly(true);setApprovalOpen(true);}}/>}>
   <Stack direction={{xs:'column',sm:'row'}} spacing={2}>
-   <CustomDatePicker label={dateLabel} value={date} adapterLocale={languageCode} disabled={unavailable} slotProps={{textField:{fullWidth:true,size:'small'}}} onChange={(value,context)=>{if(value?.isValid()&&!context?.validationError)setDate(value.format('YYYY-MM-DD'));}}/>
+   <CustomDatePicker allowEmpty label={dateLabel} value={date} adapterLocale={languageCode} disabled={unavailable} slotProps={{textField:{fullWidth:true,size:'small'}}} onChange={(value,context)=>setDate(value?.isValid()&&!context?.validationError?value.format('YYYY-MM-DD'):'')}/>
 
    <Box data-entry-field="reference">{lookup(e.user,employees||[],user,setUser,languageCode,row=>row.name||row.employeeNo||'',{required:true,disabled:unavailable||!employees,getCode:row=>row.employeeNo,columns:[{key:'code',label:e.employeeNo,value:row=>row.employeeNo},{key:'name',label:e.user,value:row=>row.name}]})}</Box>
   </Stack></DocumentEntryHeader>

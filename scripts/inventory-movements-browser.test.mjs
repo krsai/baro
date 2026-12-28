@@ -32,6 +32,7 @@ try{
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext(null);export const useLanguage=()=>({languageCode:'+JSON.stringify(lang)+'});'}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   await page.route('**/material-items/catalogue?*',r=>r.fulfill({headers,json:{codes:[{baseId:1,base:{id:1,code:'CTN',nameEn:'Carton Box',nameKo:'Carton Box',nameVi:'Carton Box'}}]}}));
+  const lostResponse=width===390&&mode==='issue';
   await page.route('**/inventory-entry**',r=>{
    const req=r.request(),path=new URL(req.url()).pathname;if(req.method()==='OPTIONS')return r.fulfill({headers,status:204});
    if(path.endsWith('/approval-preview')){const drafter={id:3,name:'Drafter',orgRole:'ADMIN',gradeId:1,grade:{id:1,name:'Director',nameEn:'Director',nameKo:'Director',nameVi:'Director'}};return r.fulfill({headers,json:{policy:{revision:1},drafter,automatic:true,stages:[{employeeId:3,name:'Drafter',role:'ADMIN',key:'final-self',candidates:[drafter]}]}});}
@@ -42,7 +43,9 @@ try{
    if(path.endsWith('/employees'))return r.fulfill({headers,json:{currentEmployeeId:3,employees:people}});
    if(path.endsWith('/history'))return r.fulfill({headers,json:[{id:'one',status:'PENDING',revision:1,date:'2026-11-20',quantity:mode==='issue'?'-1250.0000':'1250.0000',remark:'Remark test',master:master.data,attributes:item.attributes,userSnapshot:people[1]}]});
    if(req.method()!=='POST')throw Error('Unexpected endpoint '+path);
-   writes.push(req.postDataJSON());return r.fulfill({headers,status:201,json:{id:'one'}});
+   writes.push(req.postDataJSON());
+   if(lostResponse&&writes.length===1)return r.fulfill({headers,status:500,json:{error:'UNKNOWN_RESULT'}});
+   return r.fulfill({headers,status:201,json:{id:'one'}});
   });
   await page.route('**/text-acronyms*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},json:{revision:1,entries:[]}}));await page.goto('http://127.0.0.1:'+port+'/inventory-movement-acceptance.html',{timeout:60000});
   await page.getByRole('heading',{name:a.register,exact:true}).waitFor().catch(async error=>{console.error('DIAGNOSTIC',JSON.stringify({errors,body:(await page.locator('body').innerText()).slice(0,2400)}));throw error;});
@@ -129,9 +132,24 @@ try{
   if(width===1440){const boxes=await lines.locator('tbody tr:first-child td').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));assert.ok(Math.max(...boxes)-Math.min(...boxes)<1);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'table scroll stays inside page');
   if(process.argv.includes('--screenshots')&&lang==='ko'&&width===1440&&mode==='other')await page.screenshot({path:'logs/inventory-entry-preview.png'});
-  await page.getByRole('button',{name:t.save,exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0,'server-authorized self processing skips the approval dialog');
+  const saveButton=page.getByRole('button',{name:t.save,exact:true});
+  const dateParts=header.getByRole('spinbutton');
+  await dateParts.nth(2).click();await dateParts.nth(2).press('Delete');
+  assert.ok(await saveButton.isDisabled(),'an incomplete date must block registration');
+  await dateParts.nth(2).fill('01');
+  await saveButton.click();assert.equal(await page.getByRole('dialog').count(),0,'server-authorized self processing skips the approval dialog');
+  if(lostResponse){
+   const retryButton=page.getByRole('button',{name:t.retry,exact:true});
+   await retryButton.waitFor();
+   assert.ok(await material.isDisabled());
+   assert.ok(await lines.getByRole('button',{name:e.addRow}).isDisabled());
+   await retryButton.click();
+   await page.waitForFunction(()=>!document.querySelector('#inventory-entry-form'));
+   assert.equal(writes.length,2);
+   assert.deepEqual(writes[0],writes[1],'a retry must reuse the exact request and client key');
+  }
   await page.getByRole('cell',{name:mode==='issue'?'-1,250':'1,250',exact:true}).waitFor();
-  assert.equal(writes.length,1);if(multi){
+  assert.equal(writes.length,lostResponse?2:1);assert.match(writes[0].date,/-01$/);if(multi){
    assert.equal(writes[0].lines.length,2);
    assert.equal(writes[0].lines[1].quantity,'12');
    assert.deepEqual(writes[0].lines[1].purchaseLinks,[]);

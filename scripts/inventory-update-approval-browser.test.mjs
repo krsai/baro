@@ -41,10 +41,15 @@ try{
   let dialog=page.getByRole('dialog',{name:t.UPDATE});await dialog.waitFor();
   await dialog.getByRole('button',{name:t.cancel,exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(writes.length,0);
   await edit.click();dialog=page.getByRole('dialog',{name:t.UPDATE});await dialog.waitFor();await dialog.getByRole('textbox',{name:new RegExp('^'+t.quantity+'$','i')}).fill('15');await dialog.getByRole('textbox',{name:new RegExp('^'+e.remark+'$','i')}).fill('Proposed');
-  const submit=dialog.getByRole('button',{name:t.submit,exact:true});await submit.click();
+  const submit=dialog.getByRole('button',{name:t.submit,exact:true});
+  const day=dialog.getByRole('spinbutton').nth(2);
+  await day.click();await day.press('Delete');
+  assert.ok(await submit.isDisabled(),'an incomplete date must block an update even when the quantity changed');
+  await day.fill('02');
+  await submit.click();
   await dialog.getByRole('button',{name:m.retry,exact:true}).last().waitFor();assert.equal(await dialog.getByRole('button',{name:t.cancel,exact:true}).isDisabled(),true);assert.equal(await dialog.getByRole('textbox',{name:new RegExp('^'+t.quantity+'$','i')}).isDisabled(),true);
   await dialog.getByRole('button',{name:m.retry,exact:true}).last().click();await dialog.waitFor({state:'hidden'});
-  assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);assert.equal(writes[0].approvalRevision,7);assert.equal(writes[0].quantity,'15');assert.equal(writes[0].revision,2);
+  assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);assert.equal(writes[0].approvalRevision,7);assert.equal(writes[0].quantity,'15');assert.equal(writes[0].revision,2);assert.equal(writes[0].date,'2026-12-02');
   await page.waitForFunction(label=>[...document.querySelectorAll('button')].some(button=>button.textContent===label&&button.disabled),t.edit);assert.equal(await edit.isDisabled(),true);assert.equal(await page.getByText('Proposed',{exact:true}).count(),0);assert.deepEqual(errors,[]);
   await page.close();console.log('PASS inventory update '+[language,theme,touch?'touch':'keyboard'].join('/'));
  }

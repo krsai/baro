@@ -47,7 +47,7 @@ export default function InventoryUpdateDialog({row,onClose,onSaved}){
  return <Dialog open fullWidth maxWidth="md" onClose={close}><ApprovalDialogTitle languageCode={languageCode} onOpenSource={close} disabled={locked}>{t.UPDATE}</ApprovalDialogTitle><DialogContent><Stack spacing={2}>
   <Typography>{[materialItemName(row.master,languageCode),row.userSnapshot?.name,row.quantity,materialUnitLabel(row.master.unit,row.attributes,languageCode)].filter(Boolean).join(' / ')}</Typography>
   {row.attributes?.winding&&<Typography variant="body2">{windingSpecLabel(row.attributes,materialItemName(row.master.unit,languageCode))} · {windingTotalMeters(row.attributes,quantity)} m</Typography>}
-  <CustomDatePicker label={t.date} value={date} adapterLocale={languageCode} disabled={locked} onChange={(value,context)=>{if(value?.isValid()&&!context?.validationError)setDate(value.format('YYYY-MM-DD'));}}/>
+  <CustomDatePicker allowEmpty label={t.date} value={date} adapterLocale={languageCode} disabled={locked} onChange={(value,context)=>setDate(value?.isValid()&&!context?.validationError?value.format('YYYY-MM-DD'):'')}/>
   <NumericTextField label={t.quantity} value={quantity} disabled={locked} onChange={event=>setQuantity(event.target.value)}/>
   <TextField label={e.remark} value={remark} disabled={locked} onChange={event=>setRemark(event.target.value)} multiline minRows={2} slotProps={{htmlInput:{maxLength:500}}}/>
   {error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?save():setReload(value=>value+1)}>{m.retry}</Button>}>{error}</AppNotice>}
