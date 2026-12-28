@@ -7,7 +7,7 @@ import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
 export function billViewRows(bills,imports,kind){
  const rows=bills.filter(row=>row.kind===kind).map(bill=>({id:bill.id,bill,analysis:imports.find(row=>row.id===bill.data?.sourceImportId||row.registeredBillId===bill.id)}));
- for(const analysis of imports.filter(row=>row.kind===kind))if(!rows.some(row=>row.analysis?.id===analysis.id))rows.push({id:analysis.id,analysis});
+ for(const analysis of imports.filter(row=>row.kind===kind&&!row.registeredBillId))if(!rows.some(row=>row.analysis?.id===analysis.id))rows.push({id:analysis.id,analysis});
  return rows;
 }
 export default function ShippingBillView({job,orgId,languageCode,rows,onEdit,onCorrect,onRetry,disabled,initialId}){

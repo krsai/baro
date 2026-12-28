@@ -41,16 +41,23 @@ import AppDialog from './AppDialog';
 import {DialogTitle,DialogContent} from '@mui/material';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
-export default function ShippingBills({job,orgId,languageCode,forwarder,branding,onBrandingSaved,partyMode,createHouseAfterMaster=false,onBeginHouse,onBillSaved,onBillSelected,onDirtyChange,onStateChange,onChanged,documentOnly=false,saveActionsTarget,initialBillId,initialKind,initialMasterId,initialImportId,sourceImports=[],onImportSelected}){
+export default function ShippingBills({job,orgId,languageCode,forwarder,branding,onBrandingSaved,partyMode,createHouseAfterMaster=false,onBeginHouse,onBillExcluded,onBillSaved,onBillSelected,onDirtyChange,onStateChange,onChanged,documentOnly=false,saveActionsTarget,initialBillId,initialKind,initialMasterId,initialImportId,sourceImports=[],onImportSelected}){
  const t=shippingBillText[languageCode]||shippingBillText.en,dialogs=usePageDialogs();
  const [rows,setRows]=useState(job.bills||[]),[selected,setSelected]=useState(()=>initialBillId?(job.bills?.some(row=>row.id===initialBillId)?initialBillId:null):billHierarchy(job.bills||[])[0]?.id||null),[draft,setDraft]=useState(()=>['MASTER','HOUSE'].includes(initialKind)?{id:crypto.randomUUID(),kind:initialKind,partyMode:partyMode==='FORWARDER'?'FORWARDER':'DIRECT',number:'',issuer:isExportHouse(job,forwarder?.country,initialKind)&&!initialImportId?forwarder.name||'':'',masterId:initialKind==='HOUSE'&&job.bills.some(row=>row.id===initialMasterId&&row.kind==='MASTER')?initialMasterId:null,data:{}}:null),[formDirty,setFormDirty]=useState(false),[chargeDirty,setChargeDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [importLoading,setImportLoading]=useState(Boolean(initialImportId)),[importError,setImportError]=useState(false),[importReload,setImportReload]=useState(0);
  useEffect(()=>{if(!initialImportId)return;let active=true;setImportLoading(true);setImportError(false);requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports'+buildQueryString({orgId}),{skipCache:true}).then(result=>{const source=result.rows.find(row=>row.id===initialImportId&&row.kind===initialKind&&row.status==='READY');if(!source)throw Error('BL_ANALYSIS_INVALID');if(active)setDraft(old=>old?{...old,...source.result,data:{...source.result.data,sourceImportId:source.id}}:old);}).catch(()=>{if(active)setImportError(true);}).finally(()=>{if(active)setImportLoading(false);});return()=>{active=false;};},[orgId,job.id,initialImportId,importReload]);
  const houseStarted=useRef(false),autoHouse=useRef(createHouseAfterMaster);const flow=billWorkflowText[languageCode]||billWorkflowText.en;
- const dirty=formDirty||chargeDirty,blocked=dirty||busy;
+ const [retryRemoval,setRetryRemoval]=useState(null);
+ const removing=useRef(false);
+ const dirty=formDirty||chargeDirty,blocked=dirty||busy||!!retryRemoval;
+ const exclude=({
+  ko:['B/L 제외','이 운송건에서 제외할까요? 연결된 컨테이너 수량을 다시 계산합니다. 원본 파일과 이력은 보존됩니다.','이 운송건과의 연결만 해제할까요? 다른 운송건의 MBL은 유지됩니다.','제외 결과 확인'],
+  en:['Exclude B/L','Exclude from this shipment and recalculate containers? The file and history will be kept.','Unlink from this shipment only? Other shipments keep this MBL.','Check exclusion'],
+  vi:['Loại B/L','Loại khỏi lô hàng và tính lại số container? Tệp gốc và lịch sử vẫn được giữ.','Chỉ hủy liên kết với lô hàng này? Các lô hàng khác vẫn giữ MBL.','Kiểm tra kết quả']
+ })[languageCode]||['Exclude B/L','Exclude from shipment?','Unlink from shipment?','Check exclusion'];
  const [formState,setFormState]=useState({busy:false,uncertain:false}),[chargeState,setChargeState]=useState({busy:false,uncertain:false});
  const markFormState=useCallback(value=>setFormState(value),[]),markChargeState=useCallback(value=>setChargeState(value),[]);
- useEffect(()=>{onStateChange?.({busy:busy||importLoading||formState.busy||chargeState.busy,uncertain:formState.uncertain||chargeState.uncertain});return()=>onStateChange?.({busy:false,uncertain:false});},[busy,importLoading,formState,chargeState,onStateChange]);
+ useEffect(()=>{onStateChange?.({busy:busy||importLoading||formState.busy||chargeState.busy,uncertain:!!retryRemoval||formState.uncertain||chargeState.uncertain});return()=>onStateChange?.({busy:false,uncertain:false});},[busy,retryRemoval,importLoading,formState,chargeState,onStateChange]);
  useEffect(()=>{onDirtyChange?.(blocked);return()=>onDirtyChange?.(false);},[blocked,onDirtyChange]);
  useEffect(()=>{if(!blocked)setRows(job.bills||[]);},[job.bills]);
  const canEdit=job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED';
@@ -60,25 +67,45 @@ export default function ShippingBills({job,orgId,languageCode,forwarder,branding
  const [originalOpen,setOriginalOpen]=useState(false),entry=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en;
  const originalId=current?.data?.sourceImportId;
  const discard=async()=>!dirty||await dialogs.confirm('',{purpose:'discard'});
- const choose=async row=>{if(busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain||row.id===selected&&!draft)return;if(!await discard())return;setDraft(null);setSelected(row.id);setError('');onBillSelected?.(row);};
+ const choose=async row=>{if(busy||retryRemoval||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain||row.id===selected&&!draft)return;if(!await discard())return;setDraft(null);setSelected(row.id);setError('');onBillSelected?.(row);};
 
  const saved=row=>{setRows(old=>[...old.filter(value=>value.id!==row.id),{...old.find(value=>value.id===row.id),...row}]);if(autoHouse.current&&row.kind==='MASTER'&&!houseStarted.current){houseStarted.current=true;setSelected(null);setDraft({id:crypto.randomUUID(),kind:'HOUSE',number:'',issuer:'',masterId:row.id,data:{}});onBeginHouse?.(row.id,row);}else{setSelected(row.id);setDraft(null);onBillSaved?.(row);}onChanged?.();};
  const remove=async row=>{
-  if(busy||!canEdit||!await discard()||!await dialogs.confirm(t.remove+' '+row.number+'?'))return;
-  setBusy(true);setError('');try{await requestJSON('/freight/transport-jobs/'+job.id+'/bills/'+row.id+buildQueryString({orgId}),{method:'DELETE',body:JSON.stringify({version:row.version})});const next=rows.filter(value=>value.id!==row.id);setRows(next);setSelected(billHierarchy(next)[0]?.id||null);setDraft(null);onChanged?.();}
-  catch(e){setError(explainUserNotice(e, e.message==='FREIGHT_BILL_HAS_DOCUMENTS'?t.hasDocuments:e.message==='FREIGHT_BILL_HAS_CHARGES'?t.hasCharges:e.message==='FREIGHT_MASTER_HAS_HOUSES'?t.hasHouses:t.failed, languageCode));}finally{setBusy(false);}
+  if(removing.current||busy||!canEdit||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain)return;
+  removing.current=true;
+  const shared=row.kind==='MASTER'&&(row.jobId!==job.id||row.linkedJobCount>1);
+  const request=retryRemoval||{
+   url:'/freight/transport-jobs/'+job.id+(shared?'/master-links/':'/bills/')+row.id+buildQueryString({orgId}),
+   body:JSON.stringify(shared?{version:job.version,requestId:crypto.randomUUID()}:{version:row.version,jobVersion:job.version,exclude:true})
+  };
+  try{
+   if(!retryRemoval&&(!await discard()||!await dialogs.confirm(exclude[shared?2:1],{title:exclude[0]+' · '+row.number,confirmLabel:exclude[0]})))return;
+   setBusy(true);setError('');
+   await requestJSON(request.url,{method:'DELETE',body:request.body});
+   const next=rows.filter(value=>value.id!==row.id);
+   setRetryRemoval(null);setRows(next);setSelected(next.find(item=>item.kind===row.kind)?.id||null);setDraft(null);
+   onBillExcluded?.(row);onChanged?.();
+  }catch(e){
+   setRetryRemoval(isDefinitiveRequestError(e)?null:request);
+   setError(explainUserNotice(e,e.message==='FREIGHT_BILL_HAS_DOCUMENTS'?t.hasDocuments:e.message==='FREIGHT_BILL_HAS_CHARGES'?t.hasCharges:e.message==='FREIGHT_MASTER_HAS_HOUSES'?t.hasHouses:t.failed,languageCode));
+  }finally{removing.current=false;setBusy(false);}
  };
  const markForm=useCallback(value=>setFormDirty(value),[]),markCharges=useCallback(value=>setChargeDirty(value),[]);
  const pickerRows=rows.filter(row=>row.kind===current?.kind);
- const pendingImports=sourceImports.filter(row=>row.kind===current?.kind&&!rows.some(bill=>bill.id===row.registeredBillId||bill.data?.sourceImportId===row.id));
+ const pendingImports=sourceImports.filter(row=>!row.registeredBillId&&row.kind===current?.kind&&!rows.some(bill=>bill.id===row.registeredBillId||bill.data?.sourceImportId===row.id));
  return <Stack spacing={2} data-shipping-bills>
   {error&&<AppNotice severity="error">{error}</AppNotice>}
-  {documentOnly&&!draft&&pickerRows.length+pendingImports.length>1&&<TextField select size="small" data-bl-document-picker label={current.kind==='MASTER'?flow.master:flow.house} value={selected||''} disabled={busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain} sx={{width:'100%',maxWidth:440}} onChange={async e=>{const row=pickerRows.find(item=>item.id===e.target.value);if(row)choose(row);else{const source=pendingImports.find(item=>'import:'+item.id===e.target.value);if(source&&await discard())onImportSelected?.(source);}}}>{pickerRows.map(row=><MenuItem key={row.id} value={row.id}>{row.number}{row.kind==='HOUSE'?' · '+(rows.find(master=>master.id===row.masterId)?.number||flow.standalone):''}</MenuItem>)}{pendingImports.map(row=><MenuItem key={'import:'+row.id} value={'import:'+row.id}>{row.result?.number||row.fileName}</MenuItem>)}</TextField>}
+  {(documentOnly&&current?.version||originalId)&&<Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" justifyContent="flex-end">
+  {documentOnly&&!draft&&pickerRows.length+pendingImports.length>1&&<TextField select size="small" data-bl-document-picker label={current.kind==='MASTER'?flow.master:flow.house} value={selected||''} disabled={busy||!!retryRemoval||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain} sx={{flex:'1 1 200px',maxWidth:440,mr:'auto'}} onChange={async e=>{const row=pickerRows.find(item=>item.id===e.target.value);if(row)choose(row);else{const source=pendingImports.find(item=>'import:'+item.id===e.target.value);if(source&&await discard())onImportSelected?.(source);}}}>{pickerRows.map(row=><MenuItem key={row.id} value={row.id}>{row.number}{row.kind==='HOUSE'?' · '+(rows.find(master=>master.id===row.masterId)?.number||flow.standalone):''}</MenuItem>)}{pendingImports.map(row=><MenuItem key={'import:'+row.id} value={'import:'+row.id}>{row.result?.number||row.fileName}</MenuItem>)}</TextField>}
+  {documentOnly&&current?.version&&canEdit&&<Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={1}>
+   <Button data-exclude-bill color="error" size="small" disabled={busy||formState.busy||formState.uncertain||chargeState.busy||chargeState.uncertain} onClick={()=>remove(current)}>{retryRemoval?exclude[3]:exclude[0]}</Button>
+  </Stack>}
   {originalId&&!job.removedImportIds?.includes(originalId)&&<Button sx={{alignSelf:'flex-end'}} onClick={()=>setOriginalOpen(true)}>{entry.original}</Button>}
+  </Stack>}
   {originalOpen&&originalId&&<AppDialog open fullWidth maxWidth="lg" onClose={()=>setOriginalOpen(false)}><DialogTitle>{entry.original}</DialogTitle><DialogContent><ShippingBillFile jobId={job.id} orgId={orgId} importId={originalId} languageCode={languageCode}/></DialogContent></AppDialog>}
   <ListDetailLayout viewportBound listWidth="minmax(220px,280px)" detailWidth="minmax(0,1fr)" list={!documentOnly&&rows.length>0&&<DialogRecordList rows={billHierarchy(rows)} selectedKey={selected} onSelect={choose} onPreview={row=>{if(!blocked&&!draft){setSelected(row.id);setError('');}}} previewDisabled={blocked||!!draft} disabled={busy} languageCode={languageCode} columns={[{key:'number',label:t.number,value:row=><Box component="span" sx={{pl:row.depth?2:0}}>{row.kind==='MASTER'?flow.master:flow.house} · {row.number}{row.unlinked&&<Typography variant="caption" display="block">{t.unlinked}</Typography>}</Box>}]}/>}
    detail={importLoading?<Typography>{t.loading||'...'}</Typography>:importError?<AppNotice severity="error" action={<Button onClick={()=>setImportReload(value=>value+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>:current?<Stack spacing={2}>
-    <BillForm saveActionsTarget={saveActionsTarget} key={current.id+':'+(current.version?'saved':'new')} initial={current} rows={rows} job={job} forwarder={forwarder} branding={branding} onBrandingSaved={onBrandingSaved} orgId={orgId} languageCode={languageCode} readOnly={!canEdit} disabled={busy} onBusyChange={setBusy} onDirtyChange={markForm} onStateChange={markFormState} onSaved={saved} onDocumentSaved={onChanged} onDelete={current.version&&(current.kind!=='MASTER'||current.jobId===job.id&&!(current.linkedJobCount>1))?()=>remove(current):undefined}/>
+    <BillForm saveActionsTarget={saveActionsTarget} key={current.id+':'+(current.version?'saved':'new')} initial={current} rows={rows} job={job} forwarder={forwarder} branding={branding} onBrandingSaved={onBrandingSaved} orgId={orgId} languageCode={languageCode} readOnly={!canEdit} disabled={busy||!!retryRemoval} onBusyChange={setBusy} onDirtyChange={markForm} onStateChange={markFormState} onSaved={saved} onDocumentSaved={onChanged} onDelete={!documentOnly&&current.version?()=>remove(current):undefined}/>
     {current.version&&canEdit&&current.jobId!==job.id&&current.kind==='MASTER'&&<Typography variant="caption" color="text.secondary">{({ko:'MBL 금액은 등록 업무에서 관리합니다.',en:'MBL charges are managed in its source job.',vi:'Chi Phí MBL Được Quản Lý Trong Công Việc Gốc.'})[languageCode]}</Typography>}
     {current.version&&canEdit&&current.jobId===job.id&&<ShippingChargeDrafts key={current.id} billId={current.id} orgId={orgId} jobId={job.id} languageCode={languageCode} readOnly onDirtyChange={markCharges} onStateChange={markChargeState} refreshKey={job.version+':'+chargeRevision} onSaved={chargesSaved}/>}
    </Stack>:null}/>

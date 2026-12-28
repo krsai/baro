@@ -45,14 +45,23 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   if(id){const source=await tx.$queryRawUnsafe('SELECT "jobId" FROM "FreightBill" WHERE id=$1 AND "orgId"=$2',id,orgId);if(source.length)await tx.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE baro_shipping_active(id) AND "orgId"=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE',orgId,[jobId,source[0].jobId]);}
   const current=await job(tx,orgId,jobId,true);
   if(current.receiptStatus!=='ACCEPTED'||current.status==='CANCELLED')fail('SHIPPING_NOT_ACCEPTED',409);
-  const before=id?(await tx.$queryRawUnsafe('SELECT b.* FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND ("jobId"=$3 OR kind=\'MASTER\' AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL)) AND "deletedAt" IS NULL',id,orgId,jobId))[0]:null;
+  const before=id?(await tx.$queryRawUnsafe('SELECT b.* FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND (kind=\'HOUSE\' AND "jobId"=$3 OR kind=\'MASTER\' AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL)) AND "deletedAt" IS NULL',id,orgId,jobId))[0]:null;
+  if(remove&&id&&!before&&Number.isSafeInteger(input?.version)){
+   const [done]=await tx.$queryRawUnsafe(`SELECT * FROM "FreightBill" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND ("deletedAt" IS NOT NULL OR data->>'excludedFromJobAt' IS NOT NULL) AND version=$4 AND "updatedByEmployeeId"=$5`,id,orgId,jobId,input.version+1,actorId);
+   if(done)return done;
+  }
+  if(before?.data?.excludedFromJobAt){
+   if(remove&&input.exclude===true&&before.jobId===jobId&&before.version===input.version+1&&before.updatedByEmployeeId===actorId)return before;
+   fail('FREIGHT_NOT_FOUND',404);
+  }
   if(id&&!before)fail('FREIGHT_NOT_FOUND',404);
+  if(remove&&input.jobVersion!==undefined&&input.jobVersion!==current.version)fail('FREIGHT_CHANGED',409);
   const kind=before?.kind||input.kind;if(!['MASTER','HOUSE'].includes(kind)||before&&input.kind&&input.kind!==kind||input.masterIds!==undefined)fail('FREIGHT_INVALID_INPUT');
   let number=remove?before.number:text(input.number??'');const issuer=remove?before.issuer:text(input.issuer??'',200);
   if(!number&&(kind==='MASTER'||current.mode!=='SEA'))fail('FREIGHT_REQUIRED');
   if(!remove&&kind==='MASTER'&&number&&(!before||before.number!==number)){
    const conflict=await tx.$queryRawUnsafe(`SELECT b.id FROM "FreightBill" b JOIN "FreightJobMaster" l ON l."orgId"=b."orgId" AND l."masterBillId"=b.id
-     WHERE b."orgId"=$1 AND l."jobId"=$2 AND l."deletedAt" IS NULL AND b."deletedAt" IS NULL AND upper(b.number)=upper($3) AND b.id<>$4 LIMIT 1`,orgId,jobId,number,id||input.id||'');
+     WHERE b."orgId"=$1 AND l."jobId"=$2 AND l."deletedAt" IS NULL AND b."deletedAt" IS NULL AND b.data->>'excludedFromJobAt' IS NULL AND upper(b.number)=upper($3) AND b.id<>$4 LIMIT 1`,orgId,jobId,number,id||input.id||'');
    if(conflict.length)fail('FREIGHT_CHANGED',409);
   }
   if(before?.houseNumberManaged&&!remove&&number&&number!==before.number)fail('FREIGHT_HBL_NUMBER_IMMUTABLE',409);
@@ -85,8 +94,8 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
    if(before.version===input.version||before.version===input.version+1)return before;
   }
   if(before&&before.version!==input.version)fail('FREIGHT_CHANGED',409);
-  if(masterId&&(kind!=='HOUSE'||!(await tx.$queryRawUnsafe('SELECT b.id FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND kind=\'MASTER\' AND "deletedAt" IS NULL AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL) FOR SHARE',masterId,orgId,jobId)).length))fail('FREIGHT_MASTER_SCOPE');
-  if(remove&&kind==='MASTER'&&(await tx.$queryRawUnsafe('SELECT id FROM "FreightBill" WHERE "masterId"=$1 AND "orgId"=$2 AND "deletedAt" IS NULL',id,orgId)).length)fail('FREIGHT_MASTER_HAS_HOUSES',409);
+  if(masterId&&(kind!=='HOUSE'||!(await tx.$queryRawUnsafe('SELECT b.id FROM "FreightBill" b WHERE id=$1 AND "orgId"=$2 AND kind=\'MASTER\' AND "deletedAt" IS NULL AND data->>\'excludedFromJobAt\' IS NULL AND EXISTS(SELECT 1 FROM "FreightJobMaster" l WHERE l."jobId"=$3 AND l."orgId"=$2 AND l."masterBillId"=b.id AND l."deletedAt" IS NULL) FOR SHARE',masterId,orgId,jobId)).length))fail('FREIGHT_MASTER_SCOPE');
+  if(remove&&kind==='MASTER'&&(await tx.$queryRawUnsafe('SELECT id FROM "FreightBill" WHERE "masterId"=$1 AND "orgId"=$2 AND "deletedAt" IS NULL AND data->>\'excludedFromJobAt\' IS NULL',id,orgId)).length)fail('FREIGHT_MASTER_HAS_HOUSES',409);
   if(remove&&(await tx.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE "billId"=$1 AND "orgId"=$2 UNION ALL SELECT "chargeId" AS id FROM "ShippingChargeSettlement" WHERE "targetBillId"=$1 AND "orgId"=$2 LIMIT 1',id,orgId)).length)fail('FREIGHT_BILL_HAS_CHARGES',409);
   if(remove&&(await tx.$queryRawUnsafe(`SELECT id FROM "FreightDocument" WHERE "orgId"=$1 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"='DOCUMENT' AND r."sourceId"="FreightDocument".id) AND (snapshot->'source'->'bill'->>'id'=$2 OR snapshot->'source'->'master'->>'id'=$2) LIMIT 1`,orgId,id)).length)fail('FREIGHT_BILL_HAS_DOCUMENTS',409);
   if(remove&&kind==='MASTER'){
@@ -97,12 +106,17 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   const billId=id||text(input.id,80);if(!billId)fail('FREIGHT_REQUIRED');
   let rows;
   if(before&&!remove&&kind==='HOUSE')await houseBillNumber(tx,orgId,number,before.id);
-  if(before){
+  if(remove&&input.exclude===true){
+   // Keep the registered row and the original import FK. Audit retains the previous Master allocation.
+   if(!before||before.jobId!==jobId||!Number.isSafeInteger(input.jobVersion))fail('FREIGHT_CHANGED',409);
+   rows=await tx.$queryRawUnsafe(`UPDATE "FreightBill" SET "masterId"=NULL,data=data||jsonb_build_object('excludedFromJobAt',CURRENT_TIMESTAMP),
+    version=version+1,"updatedByEmployeeId"=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2 AND "orgId"=$3 RETURNING *`,actorId,id,orgId);
+  }else if(before){
    if(!remove&&data.logoDataUrl&&data.logoDataUrl!==before.data?.logoDataUrl&&data.logoDataUrl!==(await billBranding(tx,orgId)).logoDataUrl)fail('FREIGHT_COMPANY_LOGO_REQUIRED');
    rows=await tx.$queryRawUnsafe('UPDATE "FreightBill" SET number=$1,issuer=$2,"masterId"=$3,"deletedAt"=$4,version=version+1,"updatedByEmployeeId"=$5,"updatedAt"=CURRENT_TIMESTAMP,data=$8::jsonb WHERE id=$6 AND "orgId"=$7 RETURNING *',number,issuer,masterId,remove?new Date():null,actorId,billId,orgId,JSON.stringify(data));
   }else{
    const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE id=$1',billId))[0];
-   if(previous){if(kind==='MASTER'&&previous.data?.logoDataUrl==='')data.logoDataUrl='';if(input.data?.logoDataUrl===undefined&&previous.data?.logoDataUrl!==undefined)data.logoDataUrl=previous.data.logoDataUrl;const sameData=(value:any)=>JSON.stringify(billData(Object.fromEntries(Object.entries(value).filter(([key])=>!['surrenderRecordedBy','surrenderRecordedAt'].includes(key)))));if(previous.orgId!==orgId||previous.jobId!==jobId||previous.kind!==kind||number&&previous.number!==number||previous.issuer!==issuer||previous.masterId!==masterId||sameData(previous.data||{})!==sameData(data)||previous.deletedAt)fail('FREIGHT_CHANGED',409);return previous;}
+   if(previous){if(kind==='MASTER'&&previous.data?.logoDataUrl==='')data.logoDataUrl='';if(input.data?.logoDataUrl===undefined&&previous.data?.logoDataUrl!==undefined)data.logoDataUrl=previous.data.logoDataUrl;const sameData=(value:any)=>JSON.stringify(billData(Object.fromEntries(Object.entries(value).filter(([key])=>!['surrenderRecordedBy','surrenderRecordedAt'].includes(key)))));if(previous.data?.excludedFromJobAt||previous.orgId!==orgId||previous.jobId!==jobId||previous.kind!==kind||number&&previous.number!==number||previous.issuer!==issuer||previous.masterId!==masterId||sameData(previous.data||{})!==sameData(data)||previous.deletedAt)fail('FREIGHT_CHANGED',409);return previous;}
    const logo=kind==='MASTER'?'':(await billBranding(tx,orgId)).logoDataUrl;if(kind==='MASTER')data.logoDataUrl='';else if(data.logoDataUrl===undefined)data.logoDataUrl=logo;else if(data.logoDataUrl&&data.logoDataUrl!==logo)fail('FREIGHT_COMPANY_LOGO_REQUIRED');
    if(kind==='HOUSE')number=await houseBillNumber(tx,orgId,number);
    rows=await tx.$queryRawUnsafe('INSERT INTO "FreightBill"(id,"orgId","jobId",kind,number,issuer,"masterId",data,"createdByEmployeeId","updatedByEmployeeId","houseNumberManaged") VALUES($1,$2,$3,$4,$5,$6,$7,$9::jsonb,$8,$8,$10) RETURNING *',billId,orgId,jobId,kind,number,issuer,masterId,actorId,JSON.stringify(data),kind==='HOUSE'&&!data.sourceImportId);
@@ -127,7 +141,7 @@ export async function saveDocumentSetup(db:any,orgId:number,actorId:number,jobId
   if(JSON.stringify(current.data.documentSetup)===JSON.stringify(setup))return current;
   if(current.version!==input.version)fail('FREIGHT_CHANGED',409);
   // Changing a display preference must never remove or reclassify saved bills.
-  const bills=await tx.$queryRawUnsafe('SELECT kind FROM "FreightBill" WHERE "orgId"=$1 AND "jobId"=$2 AND "deletedAt" IS NULL',orgId,jobId);
+  const bills=await tx.$queryRawUnsafe('SELECT kind FROM "FreightBill" WHERE "orgId"=$1 AND "jobId"=$2 AND "deletedAt" IS NULL AND data->>\'excludedFromJobAt\' IS NULL',orgId,jobId);
   if(bills.some((bill:any)=>input.composition==='MASTER_ONLY'&&bill.kind==='HOUSE'||input.composition==='HOUSE_ONLY'&&bill.kind==='MASTER'))fail('FREIGHT_COMPOSITION_HAS_BILLS',409);
   if(input.composition==='MASTER_ONLY'&&bills.filter((bill:any)=>bill.kind==='MASTER').length>1)fail('FREIGHT_COMPOSITION_HAS_BILLS',409);
   if(bills.length&&current.data.documentSetup?.documentType&&current.data.documentSetup.documentType!==input.documentType)fail('FREIGHT_COMPOSITION_HAS_BILLS',409);

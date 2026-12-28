@@ -44,6 +44,27 @@ test('SR originals follow approval, retain their scope and bind once',async()=>{
   assert.equal((await db.$queryRawUnsafe('SELECT kind FROM "FreightDocument" WHERE "jobId"=$1',job.id)).length,2);
   assert.equal((await requestChangeApproval(db,org,author,submission)).id,pending.id);
   const read=async()=> (await db.$queryRawUnsafe('SELECT * FROM "FreightJob" WHERE id=$1',job.id))[0];
+  const {enqueueBillAnalysis,claimBillAnalysis,completeBillAnalysis,readBillAnalyses}=require('../backend/dist/services/localAiBills');
+  const uploadId=randomUUID();
+  await enqueueBillAnalysis(db,org,author,job.id,{id:uploadId,fileName:'extra.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.7 extra').toString('base64'),kind:'HOUSE',masterId:bills[1].id,autoRegister:true});
+  let task=await claimBillAnalysis(db,org);
+  while(task&&task.kind==='REFERENCE'){
+   await completeBillAnalysis(db,task.id.slice(5),{leaseToken:task.leaseToken,errorCode:'BL_ANALYSIS_FAILED'});
+   task=await claimBillAnalysis(db,org);
+  }
+  assert.equal(task.id,'bill:'+uploadId);
+  await completeBillAnalysis(db,uploadId,{leaseToken:task.leaseToken,result:{number:'H-AI',issuer:'Issuer',data:{containers:containers(3)}}});
+  const tracked=async()=> (await readBillAnalyses(db,org,author,job.id)).rows.some(x=>x.id===uploadId);
+  assert.ok(await tracked());
+  const revised=await read();
+  assert.equal(revised.data.containerCount,'4');
+  const exclude={exclude:true,jobVersion:revised.version,version:1};
+  await assert.rejects(saveJobBill(db,org,author,job.id,{...exclude,jobVersion:0},uploadId,true),/FREIGHT_CHANGED/);
+  await saveJobBill(db,org,author,job.id,exclude,uploadId,true);
+  await saveJobBill(db,org,author,job.id,exclude,uploadId,true);
+  assert.equal((await read()).data.containerCount,'1');
+  assert.equal(await tracked(),false);
+  assert.ok((await db.$queryRawUnsafe('SELECT base64 FROM "LocalAiBillImport" WHERE id=$1',uploadId))[0].base64);
   const extra=await saveJobBill(db,org,author,job.id,{id:randomUUID(),kind:'HOUSE',masterId:bills[1].id,number:'H-2',data:{containers:containers(2)}});
   assert.deepEqual((await read()).data.containers,containers(3));
   assert.equal((await read()).requestSnapshot.data.containerCount,'3');
@@ -64,7 +85,22 @@ test('SR originals follow approval, retain their scope and bind once',async()=>{
   const second=await decideChangeApproval(db,org,admin,other.id,{decision:'APPROVED'});
   const [otherHouse]=await db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE "jobId"=$1',second.result.id);
   assert.equal(otherHouse.masterId,bills[1].id);
+  await saveJobBill(db,org,author,second.result.id,{...otherHouse,masterId:null},otherHouse.id);
+  const {changeJobMasterLink}=require('../backend/dist/services/freightMasterLinks');
+  await changeJobMasterLink(db,org,author,second.result.id,bills[1].id,{version:second.result.version,requestId:randomUUID()},true);
+  assert.equal((await readBillAnalyses(db,org,author,second.result.id)).rows.some(x=>x.kind==='MASTER'),false);
+  assert.ok((await readBillAnalyses(db,org,author,job.id)).rows.some(x=>x.kind==='MASTER'));
   assert.equal((await db.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE kind='MASTER'`)).length,1);
+  const {jobDetail}=require('../backend/dist/services/freightJobs');
+  const master=bills[1],house=bills[0];
+  const removal=async b=>saveJobBill(db,org,author,job.id,{exclude:true,version:b.version,jobVersion:(await read()).version},b.id,true);
+  await assert.rejects(removal(master),/FREIGHT_MASTER_HAS_HOUSES/);
+  await removal(house);
+  await removal(master);
+  await removal(master);
+  assert.equal((await jobDetail(db,org,author,job.id)).bills.length,0);
+  await assert.rejects(saveJobBill(db,org,author,job.id,{...house,version:house.version+1},house.id),/FREIGHT_NOT_FOUND/);
+  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightBill" WHERE id=$1 AND "deletedAt" IS NULL',house.id)).length,1);
  }finally{await f.close();}
 });
 test('customer documents bind on forwarder acceptance only',async()=>{

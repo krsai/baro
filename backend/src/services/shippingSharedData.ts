@@ -78,7 +78,7 @@ async function audit(tx:any,orgId:number,actorId:number,entity:string,before:any
  await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)',randomUUID(),orgId,entity,after.id,after.version,actorId,JSON.stringify(before),JSON.stringify(after));
 }
 async function ownBills(tx:any,job:any){
- return tx.$queryRawUnsafe(`SELECT b.*, (SELECT count(*)::int FROM "FreightJobMaster" l WHERE l."masterBillId"=b.id AND l."orgId"=b."orgId" AND l."deletedAt" IS NULL) AS "linkedJobs" FROM "FreightBill" b WHERE b."orgId"=$1 AND b."jobId"=$2 AND b."deletedAt" IS NULL ORDER BY b.id FOR UPDATE OF b`,job.orgId,job.id);
+ return tx.$queryRawUnsafe(`SELECT b.*, (SELECT count(*)::int FROM "FreightJobMaster" l WHERE l."masterBillId"=b.id AND l."orgId"=b."orgId" AND l."deletedAt" IS NULL) AS "linkedJobs" FROM "FreightBill" b WHERE b."orgId"=$1 AND b."jobId"=$2 AND b."deletedAt" IS NULL AND b.data->>'excludedFromJobAt' IS NULL AND NOT EXISTS(SELECT 1 FROM "FreightJobMaster" detached WHERE detached."orgId"=$1 AND detached."jobId"=$2 AND detached."masterBillId"=b.id AND detached."deletedAt" IS NOT NULL) ORDER BY b.id FOR UPDATE OF b`,job.orgId,job.id);
 }
 function allowed(bill:any,bills:any[],key:string){
  // With a House, shipment parties belong to the House; Master parties are
@@ -140,7 +140,7 @@ async function syncBooking(tx:any,actorId:number,job:any,before:any,after:any,bi
  if(current.length&&!equal(current,loadRows(previous)))return job;
  // A manual form may have copied the entire booking as its default.
  if(!before&&!after.data.sourceImportId&&current.length&&equal(groupContainers(after.data.containers),current))return job;
- if(before&&after.deletedAt&&!previous.some(b=>b.kind===after.kind))return job;
+ if(before&&(after.deletedAt||after.data?.excludedFromJobAt)&&!previous.some(b=>b.kind===after.kind))return job;
  const data={...job.data,containers:next,workDetails:{...job.data.workDetails,containers:next}};
  const prepared=prepareSharedJob(job,data);
  const [saved]=await tx.$queryRawUnsafe('UPDATE "FreightJob" SET data=$1::jsonb,"requestSnapshot"=$2::jsonb,version=version+1,"updatedByEmployeeId"=$3,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$4 AND "orgId"=$5 RETURNING *',JSON.stringify(prepared.data),JSON.stringify(prepared.requestSnapshot),actorId,job.id,job.orgId);
@@ -151,8 +151,9 @@ async function syncBooking(tx:any,actorId:number,job:any,before:any,after:any,bi
 export async function syncJobFromBill(tx:any,actorId:number,job:any,before:any,after:any){
  const bills=await ownBills(tx,job),bill=bills.find((b:any)=>b.id===after.id);
  if(after.jobId!==job.id||bill?.kind==='MASTER'&&bill.linkedJobs>1)return job;
- if(after.deletedAt||!before||after.data?.sourceImportId||bills.filter((b:any)=>b.kind===after.kind).length>1){
-  if(after.deletedAt||!equal(before?.data?.containers,after.data?.containers))job=await syncBooking(tx,actorId,job,before,bill||after,bills);
+ const excluded=after.deletedAt||after.data?.excludedFromJobAt;
+ if(excluded||!before||after.data?.sourceImportId||bills.filter((b:any)=>b.kind===after.kind).length>1){
+  if(excluded||!equal(before?.data?.containers,after.data?.containers))job=await syncBooking(tx,actorId,job,before,bill||after,bills);
   if(!bill||!before)return job;
  }
  const source=sharedBillSource({...job,billPorts:await billPortLabels(tx,job)}),data=copy(job.data),working={...data.workDetails};let changed=false;

@@ -38,7 +38,7 @@ export async function resolveSrDocuments(db:any,org:number,actor:number,target:n
  AND ($1::text IS NULL OR a.id<>$1) AND d->>'target'=$2 AND d->>'role'<>'MASTER'
  AND (d->>'hash'=ANY($3::text[]) OR (d->>'role' IN ('HOUSE','DIRECT') AND upper(regexp_replace(d->>'number','[[:space:]]','','g'))=ANY($4::text[]))) LIMIT 1`,approvalId||null,String(target),hashes,keys);
  if(conflict)duplicate();
- if(keys.length&&(await db.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE "orgId"=$1 AND "deletedAt" IS NULL AND upper(regexp_replace(number,'[[:space:]]','','g'))=ANY($2::text[]) LIMIT 1`,target,keys)).length)duplicate();
+ if(keys.length&&(await db.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE "orgId"=$1 AND "deletedAt" IS NULL AND data->>'excludedFromJobAt' IS NULL AND upper(regexp_replace(number,'[[:space:]]','','g'))=ANY($2::text[]) LIMIT 1`,target,keys)).length)duplicate();
  return docs;
 }
 
@@ -80,8 +80,8 @@ export async function attachSrDocuments(tx:any,org:number,actor:number,job:any){
    }
    const extracted={...data};delete extracted.sourceImportId;
    const hash=createHash('sha256').update(kind).update(mime).update(bytes).digest('hex');
-   if(role==='DIRECT'&&(await tx.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE "orgId"=$1 AND "deletedAt" IS NULL AND upper(number)=upper($2) LIMIT 1`,org,number)).length)duplicate();
-   const existing=role==='MASTER'?await tx.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE "orgId"=$1 AND kind='MASTER' AND upper(number)=upper($2) AND "deletedAt" IS NULL AND baro_shipping_active("jobId")`,org,number):[];
+   if(role==='DIRECT'&&(await tx.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE "orgId"=$1 AND "deletedAt" IS NULL AND data->>'excludedFromJobAt' IS NULL AND upper(number)=upper($2) LIMIT 1`,org,number)).length)duplicate();
+   const existing=role==='MASTER'?await tx.$queryRawUnsafe(`SELECT id FROM "FreightBill" WHERE "orgId"=$1 AND kind='MASTER' AND upper(number)=upper($2) AND "deletedAt" IS NULL AND data->>'excludedFromJobAt' IS NULL AND baro_shipping_active("jobId")`,org,number):[];
    if(existing.length>1)fail();
    const linked=existing[0]?.id;
    if(linked){

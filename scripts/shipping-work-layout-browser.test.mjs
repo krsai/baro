@@ -20,6 +20,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-work-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS',...(process.argv.includes('--request-summary-only')?['ROAD']:[])])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only')||process.argv.includes('--incoterms-only')||process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only')||process.argv.includes('--stage-partners-only'))?['standard','compact']:[null]){
+  if(process.argv.includes('--exclude-bl-only')&&mode!=='FCL')continue;
   if(process.argv.includes('--inline-smoke')&&(lang!=='ko'||width!==1440))continue;
   if((process.argv.includes('--info-layout-only')||process.argv.includes('--numeric-only')||process.argv.includes('--close-ui-only')||process.argv.includes('--empty-bl-only')||process.argv.includes('--inline-bl-only')||process.argv.includes('--multi-bl-only'))&&mode!=='FCL')continue;
   if((process.argv.includes('--shared-sr-only')||process.argv.includes('--stage-partners-only'))&&mode!=='FCL')continue;
@@ -46,7 +47,7 @@ try{
    job.data.routeLocationDetails={ORIGIN_DOOR:{country:'VN'},DESTINATION_DOOR:{country:'KR'}};
   }
   if(process.argv.includes('--shared-sr-only')||process.argv.includes('--incoterms-only')||process.argv.includes('--request-summary-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
-  if(process.argv.includes('--multi-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
+  if(process.argv.includes('--multi-bl-only')||process.argv.includes('--exclude-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
   if(process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))job.customerId=11;
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
   if(!['FCL','LCL'].includes(mode)){job.data.incoterms='CIP';original.incoterms='CIP';}
@@ -85,6 +86,11 @@ try{
   await page.route('**/change-approval-requests?*',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({headers});const request=route.request().postDataJSON(),body=request.payload.input;assert.equal(request.menu,'SHIPPING');assert.equal(request.operation,'UPDATE');writes.push(body);if(theme!=='compact')return route.fulfill({headers,json:{id:'shipping-edit-approval',status:'PENDING'}});Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);return route.fulfill({headers,json:{id:'shipping-edit-approval',status:'APPROVED',result:job}});});
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
    if(key==='transport-jobs')json={rows:[job],total:1};else if(key==='options')json=[customer,{id:12,code:'NEW',name:'NEW CUSTOMER'},...(process.argv.includes('--stage-partners-only')?partnerFixtures:process.argv.includes('--route-stops-only')?[pickupPartner]:[])];else if(key==='transport-jobs/options')json={forwarder:{id:7,name:'DEX LOGIS',country:'KR',isLogisticsPartner:true,logisticsIndustries:[forwarding]},employees:[{id:21,name:'Forwarder Operator',employeeNo:'FW001'}],currencies:[{code:'USD'}]};else if(key==='transport-jobs/job1'){if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(body);Object.assign(job,body);job.version++;job.requestSnapshot.data=structuredClone(job.data);}json=job;}
+   else if(process.argv.includes('--exclude-bl-only')&&key==='transport-jobs/job1/bills/h-a'&&req.method()==='DELETE'){
+    billWrites.push(req.postDataJSON());
+    if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});
+    job.bills=job.bills.filter(b=>b.id!=='h-a');json={id:'h-a'};
+   }
    else if(process.argv.includes('--inline-bl-only')&&key==='transport-jobs/job1/documents'){
     const body=req.postDataJSON();outputWrites.push(body);if(outputWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});const bill=job.bills.find(row=>row.id===body.billId);json={id:'output-1',number:'HOUSE_DRAFT-OUTPUT',kind:'HOUSE_DRAFT',sourceVersion:job.version,snapshot:{layout:'bill-form-v3',issuer:{name:'DEX LOGIS'},source:{mode:'SEA',bill:{id:bill.id,number:bill.number,kind:bill.kind,issuer:bill.issuer},data:structuredClone(bill.data)}}};
    }
@@ -215,6 +221,19 @@ try{
    await page.reload({waitUntil:'domcontentloaded'});await form.waitFor();assert.equal(await scope.locator('[data-stop-id]').count(),1);assert.equal(await form.locator('[name=vessel]').inputValue(),'New Vessel');assert.equal(await form.locator('[name=incoterms]').inputValue(),'FOB');
    assert.deepEqual(errors,[]);assert.equal(chargeWrites.length,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    console.log('PASS unified route, inline partners, vessel, stored contact snapshot and explicit save',lang,width,theme);await page.close();continue;
+  }
+  if(process.argv.includes('--exclude-bl-only')){
+   await page.locator('[data-bl-tab=HOUSE] button').first().click();
+   const editor=page.locator('[data-shipping-bills]:visible'),exclude=editor.locator('[data-exclude-bill]');
+   await exclude.waitFor();
+   assert.equal(await editor.locator('[name=billNumber]').inputValue(),'H-A');
+   await exclude.click();assert.equal(billWrites.length,0);
+   page.removeAllListeners('dialog');page.on('dialog',d=>d.accept());
+   await exclude.click();await page.waitForFunction(()=>document.querySelector('[name=billNumber]')?.disabled);
+   await exclude.click();await page.waitForFunction(()=>document.querySelector('[name=billNumber]')?.value==='H-B');
+   assert.equal(billWrites.length,2);assert.deepEqual(billWrites[0],billWrites[1]);
+   assert.equal(await editor.locator('[data-bl-document-picker]').count(),0);
+   assert.deepEqual(errors,[]);console.log('PASS exclude one HBL, cancel and retry',lang,width);await page.close();continue;
   }
   if(process.argv.includes('--multi-bl-only')){
    const flow=billWorkflowText[lang];
