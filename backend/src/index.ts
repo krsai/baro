@@ -132,7 +132,7 @@ import {registerTaskReportRoutes} from './services/taskReports';
 import {loadOrderInvoiceCounts} from './services/orderInvoiceList';
 import {loadOrderReceiptSettlement} from './services/orderReceiptSettlement';
 import {registerOrderProductionControl} from './services/orderProductionControl';
-import {loadAccessibleOrders,loadOrderBilling,loadOrderNumberKeys} from './services/orderListCandidates';
+import {orderRegistrationRange,loadAccessibleOrders,loadOrderBilling,loadOrderNumberKeys} from './services/orderListCandidates';
 import {retryAssignmentProgress,startAssignmentProgressRetry} from './services/assignmentProgressRetry';
 import {startExpenseEvidencePublication} from './services/expenseEvidencePublication';
 import {registerLogisticsStatusRoutes} from './services/logisticsStatus';
@@ -21210,7 +21210,12 @@ app.get("/orders", async (req, res) => {
     return res.json(await loadOrderNumberKeys(prisma,accessWhere));
   }
   const dashboardOnly=!orderKey && req.query.projection==='dashboard';
-  const orders=await loadAccessibleOrders(prisma,accessWhere,WORK_ORDER_RESPONSE_INCLUDE,orderKey);
+  const listOnly=!orderKey && req.query.projection==='list';
+  const range=listOnly?orderRegistrationRange(req.query.from,req.query.to):{};
+  if(!range)return res.status(400).json({error:'INVALID_ORDER_PERIOD'});
+  const include=listOnly?{...WORK_ORDER_RESPONSE_INCLUDE,priorCompletions:true}:WORK_ORDER_RESPONSE_INCLUDE;
+  const orders=await loadAccessibleOrders(prisma,accessWhere,include,orderKey,range);
+  if(!orders.length)return res.json([]);
   // Match DELETE's history guard across both direct and card links, regardless
   // of the viewing party. Zero-quantity records and other factories still count.
   const deletionPlansPromise = orders.length ? prisma.assignmentPlan.findMany({
@@ -21234,7 +21239,7 @@ app.get("/orders", async (req, res) => {
   const [{invoiceCoverage,receiptSettlement},invoiceCounts,assignmentLockMap,currentOrderValueByOrderDbId,deletionPlans,orderProgress,shippingExclusions]=await Promise.all([
     loadOrderBilling(prisma,organization.id,orders),
     dashboardOnly ? new Map() : loadOrderInvoiceCounts(prisma,organization.id,orders),
-    dashboardOnly ? new Map() : loadOrderAssignmentModificationLockMap(orders),
+    dashboardOnly || listOnly ? new Map() : loadOrderAssignmentModificationLockMap(orders),
     dashboardOnly ? new Map() : loadCurrentOrderValueByOrderDbId(orders),
     deletionPlansPromise,orderPlansPromise.then(async orderPlans=>{
       const orderProgressRows=orderPlans.length?await buildAssignmentPlanProgressRows(organization.id,orderPlans.map(plan=>plan.externalId)):[];
@@ -21268,14 +21273,16 @@ app.get("/orders", async (req, res) => {
           orderNumber:order.orderNumber, workflowStatus, hasAssignments:assignedOrderIds.has(order.id),
           productionAssignments:production.assignments.filter(row=>row.missingRecordProcesses?.length),
         };
-        return { ...toOrderResponse(order, {
+        const response = toOrderResponse(order, {
           isAssignmentModificationLocked: Boolean(assignmentLockMap.get(orderKey)),
           currentOrderValue: currentOrderValueByOrderDbId.get(order.id),
-        }),issuedInvoiceCount:invoiceCounts.get(order.id)||0, invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
+        });
+        const items=listOnly?response.items.map(({styleId,styleCode,styleName})=>({styleId,styleCode,styleName})):response.items;
+        return { ...response,items,issuedInvoiceCount:invoiceCounts.get(order.id)||0,...(listOnly?{}:{productionAssignments:production.assignments}), invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
           hasProductionRecords: productionOrderIds.has(order.id),
           hasAssignments: assignedOrderIds.has(order.id),
           producedQuantity: production.producedQuantity,
-          productionAssignments: production.assignments };
+        };
       }
     ).filter(order => order!==null)
   );

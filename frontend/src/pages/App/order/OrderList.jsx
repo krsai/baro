@@ -1380,7 +1380,9 @@ const OrderList = () => {
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [loadedOrderScope,setLoadedOrderScope]=useState(null);
   const orderLoadRevisionRef=useRef(0);
-  const requestedOrderScope=String(activeOrgId)+':'+(isNewOrder?'numberKeys':isDetailMode?orderId:'list');
+  const from=!isDetailMode && period.from?.isValid()?period.from.format('YYYY-MM-DD'):undefined;
+  const to=!isDetailMode && period.to?.isValid()?period.to.format('YYYY-MM-DD'):undefined;
+  const requestedOrderScope=String(activeOrgId)+':'+(isNewOrder?'numberKeys':isDetailMode?orderId:['list',from,to].join(':'));
   const detailInitKeyRef = useRef(null);
   const styleAddButtonRef = useRef(null);
   const styleInputRefs = useRef(new Map());
@@ -1449,7 +1451,7 @@ const OrderList = () => {
     }
     setQueryFailed(false);
     try {
-      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, projection:isNewOrder?'numberKeys':null, orderId:isDetailMode&&!isNewOrder?orderId:null });
+      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, from,to,projection:isNewOrder?'numberKeys':isDetailMode?null:'list', orderId:isDetailMode&&!isNewOrder?orderId:null });
       if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setOrders(Array.isArray(items) ? items : []);
         setLoadedExcludeClosed(excludeClosed);
@@ -1467,7 +1469,7 @@ const OrderList = () => {
         setOrdersLoaded(true);
       }
     }
-  }, [activeOrgId, orderPageText.ordersLoadError, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope]);
+  }, [activeOrgId, orderPageText.ordersLoadError, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope, from, to]);
 
   useEffect(() => {
     const cancelledRef = { current: false };

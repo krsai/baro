@@ -1,7 +1,7 @@
 import { buildQueryString, requestJSON } from './apiClient';
 
-export const fetchOrders = async ({ orgId = null, forceRefresh = false, excludeClosed = false, orderId = null, projection = null } = {}) => {
-  const query = buildQueryString({ orgId, ...(orderId?{orderId}:projection?{projection}:{}), ...(excludeClosed ? {excludeClosed:true} : {}) });
+export const fetchOrders = async ({ orgId = null, forceRefresh = false, excludeClosed = false, orderId = null, projection = null, from, to } = {}) => {
+  const query = buildQueryString({ orgId, ...(orderId?{orderId}:projection?{projection}:{}), ...(projection==='list'?{from,to}:{}), ...(excludeClosed ? {excludeClosed:true} : {}) });
   const data = await requestJSON('/orders' + query, {
     forceRefresh: Boolean(forceRefresh),
   });

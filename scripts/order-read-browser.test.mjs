@@ -48,7 +48,7 @@ try{
   await route.fulfill({response,body});
  });
  await page.route(url=>url.origin===apiOrigin,route=>{
-  const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,projection:url.searchParams.get('projection'),orderId:url.searchParams.get('orderId'),method:req.method()});
+  const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,from:url.searchParams.get("from"),to:url.searchParams.get("to"),projection:url.searchParams.get('projection'),orderId:url.searchParams.get('orderId'),method:req.method()});
   assert.ok(['GET','OPTIONS'].includes(req.method()),'this browser inspection must not save business data');
   let json=[];
   if(url.pathname==='/orders')json=url.searchParams.has('orderId')?orders.filter(o=>o.id===url.searchParams.get('orderId')):orders;
@@ -63,6 +63,11 @@ try{
  const frames=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const start=performance.now();await page.goto(origin+'/'+filename);await page.getByText('PERF-100',{exact:true}).waitFor();await frames();
  const listMs=performance.now()-start;
+ const reads=requests.filter(r=>r.path==='/orders'&&r.method==='GET');
+ assert.equal(reads.length,1);
+ assert.equal(reads[0].projection,'list');
+ assert.ok(reads[0].from && reads[0].to);
+ console.log('Synthetic list first render (ms)',Math.round(listMs));
  const row=page.getByRole('row').filter({has:page.getByText('PERF-001',{exact:true})});
  assert.equal(await row.getByRole('button',{name:t.title,exact:true}).count(),1);
  const excludedRow=page.getByRole('row').filter({has:page.getByText('PERF-002',{exact:true})});

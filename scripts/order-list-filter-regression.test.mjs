@@ -18,7 +18,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   orders[0].invoiceTargetPolicy = { orgId: 99, excluded: true };
   orders[1].invoiceTargetPolicy = { orgId: 99, excluded: false };
   orders[2].invoiceTargetPolicy = { orgId: 77, excluded: true };
-  let handler, response,expectedIds=[1,2,3,4,5];
+  let handler, response,registration,expectedIds=[1,2,3,4,5];
   const deps = {
     ...require('../backend/dist/services/invoiceWorkflow.js'),
     ...require('../backend/dist/services/orderListCandidates.js'),
@@ -33,10 +33,10 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
     loadCurrentOrderValueByOrderDbId: async () => new Map(),
     resolveOptionalString: value => value,
     createInvoiceOrderProgressReader: () => () => ({ progressPercent: 0, producedQuantity: 0, assignments: [] }),
-    toOrderResponse: order => order,
+    toOrderResponse: order => ({...order,items:[{styleId:1,styleName:'Shirt',styleCode:'AB',sizeQuantities:{M:3}}]}),
     prisma: {
       invoiceOrder: { findMany: async () => [],groupBy:async()=>[] },
-      workOrder: { findMany: async query => { if(query.select){assert.deepEqual(query.select,{orderNumber:true,buyerOrgId:true,sellerOrgId:true,customerId:true});return [{orderNumber:'PO1'}];} return orders;} },
+      workOrder: { findMany: async query => { registration=query.where.createdAt;if(query.select){assert.deepEqual(query.select,{orderNumber:true,buyerOrgId:true,sellerOrgId:true,customerId:true});return [{orderNumber:'PO1'}];} return orders;} },
       assignmentPlan: { findMany: async query => {
         if (!query.select._count) return [];
         assert.equal(query.where.orgId, undefined);
@@ -58,6 +58,17 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   await handler({query:{}}, { json: value => { response = value; } });
   assert.deepEqual(response.map(order => order.workflowStatus), ['PRODUCTION', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
   const statuses=response.map(row=>row.workflowStatus);
+  let list;
+  deps.prisma.invoiceOrder.groupBy=async()=>[{workOrderId:1,_count:{invoiceId:2}}];
+  await handler({query:{projection:'list',from:'2026-04-01',to:'2026-12-31'}},{json:rows=>{list=rows;}});
+  assert.deepEqual(registration,{gte:new Date('2026-03-31T17:00:00Z'),lt:new Date('2026-12-31T17:00:00Z')});
+  assert.deepEqual(list.map(row=>row.workflowStatus),statuses);
+  assert.deepEqual(list[0].items,[{styleId:1,styleName:'Shirt',styleCode:'AB'}]);
+  assert.equal('productionAssignments' in list[0],false);
+  assert.equal(list[0].issuedInvoiceCount,2);
+  assert.equal(deps.orderRegistrationRange('2026-02-29',undefined),null);
+  assert.deepEqual(deps.orderRegistrationRange(undefined,'2024-02-29'),{lt:new Date('2024-02-29T17:00:00Z')});
+  deps.prisma.invoiceOrder.groupBy=async()=>[];
   let dashboard;
   await handler({query:{projection:'dashboard'}},{json:rows=>{dashboard=rows;}});
   assert.deepEqual(dashboard.map(row=>row.workflowStatus),statuses);
