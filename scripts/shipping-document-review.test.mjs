@@ -346,3 +346,23 @@ test('one shared AI slot recovers repeated power interruptions, renews only the 
   assert.equal((await readBillReviews(db,org,actor,job.id)).rows[0].status,'READY');
  }finally{if(server)await new Promise(resolve=>server.close(resolve));await f.close();}
 });
+
+test('manual review persists agreed sailing blanks once before snapshotting legacy BLs',async()=>{
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{shipper:'SENDER',consignee:'BUYER',cargo:'Jackets'}});
+  await saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number:'HOUSE-A',data:{shipper:'SENDER',consignee:'BUYER',cargo:'Jackets',vessel:'BLUE SEA',voyage:'002S'}});
+  const key=randomUUID();
+  const read=async()=> (await db.$queryRawUnsafe('SELECT data,version FROM "FreightJob" WHERE id=$1',job.id))[0];
+  const before=await read();
+  const run=await requestBillReviews(db,org,actor,job.id,key);
+  const after=await read();
+  assert.equal(after.version,before.version+1);
+  assert.equal(after.data.vessel,'BLUE SEA');
+  assert.equal(after.data.voyage,'002S');
+  assert.equal(run.rows[0].stale,false);
+  await requestBillReviews(db,org,actor,job.id,key);
+  assert.deepEqual(await read(),after);
+ }finally{await f.close();}
+});

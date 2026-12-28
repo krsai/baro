@@ -1,3 +1,6 @@
+import {agreedSailingFields} from './shippingVoyage';
+import {linkedJobBills} from './freightMasterLinks';
+import {fillDocumentOperations} from './shippingDocumentOperations';
 import {reviewChoices,reviewPatch} from './shippingReviewChoices';
 import {billPortLabels} from './billPortLabels';
 import {billPartyBasis,forwarderPartyReferences} from './shippingBillPartyBasis';
@@ -136,12 +139,23 @@ export async function requestBillReviews(db:any,orgId:number,actorId:number,jobI
  if(typeof clientKey!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(clientKey))fail('BL_REVIEW_INVALID');
  await retryEditTransaction(db,async(tx:any)=>{
   await freightForwarder(tx,orgId,actorId);
-  const [job]=await tx.$queryRawUnsafe(`SELECT id FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 AND baro_shipping_active(id) AND "receiptStatus"='ACCEPTED' AND status<>'CANCELLED' FOR UPDATE`,jobId,orgId);
+  const [job]=await tx.$queryRawUnsafe(`SELECT id,mode,data FROM "FreightJob" WHERE id=$1 AND "orgId"=$2 AND baro_shipping_active(id) AND "receiptStatus"='ACCEPTED' AND status<>'CANCELLED' FOR UPDATE`,jobId,orgId);
   if(!job)fail('BL_REVIEW_STALE',409);
   const requestKey=createHash('sha256').update(JSON.stringify([orgId,jobId,actorId,clientKey])).digest('hex');
   const inserted=await tx.$executeRawUnsafe(`INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","after")
    VALUES($1,$2,'document-review-request',$3,1,$4,$5::jsonb) ON CONFLICT DO NOTHING`,randomUUID(),orgId,requestKey,actorId,JSON.stringify({jobId}));
-  if(inserted)await queueBillReviews(tx,orgId,jobId,requestKey);
+  if(!inserted)return;
+  // Fill before taking comparison snapshots so this request cannot invalidate its own reviews.
+  if(job.mode==='SEA'){
+   const work={...job.data,...job.data.workDetails};
+   const bills=await linkedJobBills(tx,orgId,jobId);
+   const data=agreedSailingFields(bills.map((bill:any)=>bill.data));
+   for(const field of Object.keys(data))if(String(work[field]??'').trim())delete data[field];
+   if(Object.keys(data).length)await fillDocumentOperations(tx,{
+    orgId,jobId,id:requestKey,createdByEmployeeId:actorId,result:{data}
+   });
+  }
+  await queueBillReviews(tx,orgId,jobId,requestKey);
  });
  return readBillReviews(db,orgId,actorId,jobId);
 }

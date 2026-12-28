@@ -85,16 +85,13 @@ export async function assertSailing(db:any,job:any,bills:any[],candidate:any,exc
 export function seaVoyage(job:any,bills:any[]){
  if(job.mode!=='SEA'||!bills.length)return null;
  const sources=[jobSailing(job),...bills.map(b=>b.data)];
+ const conflicts:string[]=[];
  for(const side of sides){
   const ports=routePorts(sources,side);
-  if(ports.some((item,index)=>ports.some((other,j)=>j<index&&differentPort(item,other))))return {conflict:true};
+  if(ports.some((item,index)=>ports.some((other,j)=>j<index&&differentPort(item,other))))conflicts.push(side);
  }
- const values:Record<string,string>={};
- for(const field of fields){
-  const known=sources.map(data=>clean(data?.[field])).filter(Boolean);
-  if(new Set(known.map(value=>identity(field,value))).size>1)return {conflict:true};
-  values[field]=known[0]||'';
- }
+ const values=agreedSailingFields(sources,conflicts);
+ if(conflicts.length)return {...values,conflict:true,conflicts};
  const houses=bills.filter(b=>b.kind==='HOUSE'),masters=bills.filter(b=>b.kind==='MASTER');
  const cargo:any[]=[];
  let incomplete=false;
@@ -116,4 +113,14 @@ export function seaVoyage(job:any,bills:any[]){
  const packages=[...units].map(([unit,rows])=>({unit,quantity:sumBillAmounts(rows,'quantity')}));
  return {...values,incomplete,numbers:cargo.map(b=>b.number),packages,
   weightKg:sumBillAmounts(cargo,'weightKg'),cbm:sumBillAmounts(cargo,'cbm')};
+}
+
+export function agreedSailingFields(sources:any[],conflicts:string[]=[]){
+ const values:Record<string,string>={};
+ for(const field of fields){
+  const known=sources.map(data=>clean(data?.[field])).filter(Boolean);
+  if(new Set(known.map(value=>identity(field,value))).size>1)conflicts.push(field);
+  else if(known.length)values[field]=known[0]!;
+ }
+ return values;
 }

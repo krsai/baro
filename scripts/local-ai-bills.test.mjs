@@ -230,7 +230,8 @@ test('voyage totals count houses or their master once, separate units and omit u
  assert.equal(seaVoyage(job,rows).weightKg,'0.2');
  assert.equal(seaVoyage(job,rows).incomplete,true);
  rows[0].data.voyage='01';rows[1].data.voyage='02';
- assert.deepEqual(seaVoyage(job,rows),{conflict:true});
+ rows[0].data.vessel='BLUE SEA';
+ assert.deepEqual(seaVoyage(job,rows),{vessel:'BLUE SEA',conflict:true,conflicts:['voyage']});
  assert.equal(seaVoyage({...job,mode:'AIR'},rows),null);
 });
 
@@ -248,6 +249,6 @@ test('selected sea ports take precedence over doors, terminal names and port spe
  for(const candidate of [{origin:'Kwangyang (KRKWA)'},{origin:'BUSAN, KOREA'},{destination:'DANANG'},{destination:'HAIPHONG, CHINA'}]){
   await assert.rejects(assertSailing(db,job,[],candidate),/FREIGHT_VOYAGE_MISMATCH/);
  }
- assert.deepEqual(seaVoyage(job,[{id:'old',kind:'MASTER',data:{destination:'Da Nang (VNDAD)'}}]),{conflict:true});
+ assert.deepEqual(seaVoyage(job,[{id:'old',kind:'MASTER',data:{destination:'Da Nang (VNDAD)',vessel:'BLUE SEA',voyage:'002S'}}]),{conflict:true,conflicts:['destination'],vessel:'BLUE SEA',voyage:'002S'});
  await assertSailing(db,{...job,mode:'AIR'},[],{origin:'Incheon'});
 });

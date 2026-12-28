@@ -127,7 +127,7 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
     <EntityDetailSection title={t.cargo}><Stack spacing={2}>
      <Box data-shipping-cargo-summary sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:'minmax(0,2fr) repeat(4,minmax(0,1fr))'},gap:1,alignItems:'start'}}><Box sx={{gridColumn:{xs:'1 / -1',sm:'auto'},minWidth:0}}>{field('cargo',e.cargo,/[\r\n]/.test(value.cargo||''),1)}</Box>{numeric('quantity',t.packageCount)}{choice('unit',e.unit,packagingUnits)}{numeric('weightKg',e.weightKg)}{numeric('cbm',e.cbm)}</Box>
 
-     {sailing&&(sailing.conflict?<Typography color="warning.main" role="alert">{vt.mismatch}</Typography>:
+     {sailing&&(sailing.conflict?<Typography color="warning.main" role="alert">{sailing.conflicts?.length>0&&<strong>{sailing.conflicts.map(key=>vt.fields[key]).join(" · ")} — </strong>}{vt.mismatch}</Typography>:
       <Box data-voyage-totals sx={{borderTop:1,borderColor:'divider',pt:1.25}}>
        <Stack direction="row" flexWrap="wrap" alignItems="center" gap={2}>
         <Typography variant="subtitle2" color="primary.main">{sailing.incomplete?vt.partial:vt.title}</Typography>

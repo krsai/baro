@@ -84,6 +84,7 @@ try{
   if(process.argv.includes('--voyage-only')){
    job.data.vessel='';job.data.voyage='';
    job.seaVoyage={vessel:'BLUE SEA',voyage:'001S',packages:[{unit:'PLT',quantity:'6'},{unit:'CTN',quantity:'3'}],numbers:['H1','H2','M2'],weightKg:'135.3',cbm:'0.015003'};
+   if(process.argv.includes('--port-conflict'))job.seaVoyage={vessel:'BLUE SEA',voyage:'001S',conflict:true,conflicts:['destination']};
    analyses.push({id:'blocked',kind:'MASTER',fileName:'other.pdf',status:'READY',registrationError:'FREIGHT_VOYAGE_MISMATCH'});
   }
   const sourceBefore=structuredClone(job.data);
@@ -95,6 +96,12 @@ try{
    assert.ok((await form.getByText(/other\.pdf/).innerText()).includes(voyageText(lang).mismatch));
    assert.equal(await form.locator('[name=vessel]').inputValue(),'BLUE SEA');
    assert.equal(await form.locator('[name=voyageNumber]').inputValue(),'001S');
+   if(process.argv.includes('--port-conflict')){
+    assert.equal(await form.locator('[data-voyage-totals]').count(),0);
+    await form.getByText(voyageText(lang).fields.destination+' —',{exact:true}).waitFor();
+    assert.equal(writes.length,0);assert.deepEqual(errors,[]);
+    await page.close();console.log('PASS sailing with port conflict',lang,width);continue;
+   }
    const totals=form.locator('[data-voyage-totals]');
    for(const text of ['6 PLT','3 CTN','135.3','0.015003','H1, H2, M2'])assert.ok((await totals.innerText()).includes(text));
    assert.ok(await totals.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
