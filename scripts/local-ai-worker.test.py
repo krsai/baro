@@ -450,6 +450,16 @@ class BillImportTests(unittest.TestCase):
         worker.fill_labelled_sailing(label, data)
         self.assertEqual(data, {'vessel': 'OTHER'})
 
+    def test_combined_vessel_and_voyage(self):
+        for voyage in ('2618S', 'WBKO2611054', ''):
+            data = {'vessel': 'SKY IRIS 2618S', 'voyage': voyage}
+            worker.fill_labelled_sailing('Vessel / Voyage No.\nSKY IRIS 2618S', data, 'WBKO2611054')
+            self.assertEqual(data, {'vessel': 'SKY IRIS', 'voyage': '2618S'})
+        for name in ('SKY IRIS 2', 'SKY IRIS 2619S'):
+            data = {'vessel': name, 'voyage': '2618S'}
+            worker.fill_labelled_sailing('', data)
+            self.assertEqual(data, {'vessel': name, 'voyage': '2618S'})
+
     def test_bill_number_is_not_a_voyage(self):
         data = {'voyage': 'WBKO2611054'}
         worker.fill_labelled_sailing('Vessel / Voyage No.\nSKY IRIS 2618S', data, 'WBKO2611054')

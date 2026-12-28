@@ -95,7 +95,7 @@ try{
   if(process.argv.includes('--review-sailing')){
    job.bills=[{id:'hbl',kind:'HOUSE',number:'WBKO2611054',data:{voyage:'WBKO2611054'}}];
    job.seaVoyage={conflict:true,conflicts:['destination']};
-   reviews.push({id:'read',billId:'hbl',kind:'HOUSE',status:'READY',snapshot:{fileId:'hbl',checks:[{field:'vessel',source:'FILE',expected:'SKY IRIS'}]},result:{findings:[{field:'voyage',source:'REREAD',actual:'WBKO2611054',expected:'2618S'}]}});
+   reviews.push({id:'read',billId:'hbl',kind:'HOUSE',status:'READY',snapshot:{fileId:'hbl',checks:[{field:'vessel',source:'FILE',expected:'SKY IRIS 2618S'}]},result:{findings:[{field:'voyage',source:'REREAD',actual:'WBKO2611054',expected:'2618S'}]}});
   }
   const sourceBefore=structuredClone(job.data);
   if(!process.argv.includes('--links-only')){

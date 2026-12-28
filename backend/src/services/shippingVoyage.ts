@@ -11,10 +11,16 @@ const identity=(key:string,value:any)=>clean(value).toUpperCase().replace(key===
 // Keep the source intact but do not use that placeholder as sailing evidence.
 export function billSailing(bill:any){
  const data=bill.data;
- if(data?.sourceImportId&&clean(bill.number)&&identity('voyage',data.voyage)===clean(bill.number).toUpperCase()){
-  return {...data,voyage:''};
+ if(!data?.sourceImportId)return data;
+ const wrongNumber=clean(bill.number)&&identity('voyage',data.voyage)===clean(bill.number).toUpperCase();
+ const voyage=wrongNumber?'':identity('voyage',data.voyage);
+ const pair=clean(data.vessel).match(/^(.+?)(?:\s*\/\s*|\s+)(?:V(?:OY)?\.\s*)?([A-Z0-9-]*\d[A-Z0-9-]*)$/i);
+ // Preserve numeric vessel names and never replace a conflicting explicit voyage.
+ if(pair&&/[A-Z]/i.test(pair[1]!)&&pair[2]!.toUpperCase()!==clean(bill.number).toUpperCase()&&
+    (voyage===pair[2]!.toUpperCase()||(!voyage&&/^\d{3,6}[NSEW]$/i.test(pair[2]!)))){
+  return {...data,vessel:pair[1],voyage:voyage||pair[2]};
  }
- return data;
+ return wrongNumber?{...data,voyage:''}:data;
 }
 const sides=['origin','destination'] as const;
 const countryName=(value:string)=>value.replace(/^(?:KR|SOUTH KOREA|REPUBLIC OF KOREA|KOREA, REPUBLIC OF)$/,'KOREA').replace(/^(?:VN|VIET NAM)$/,'VIETNAM');

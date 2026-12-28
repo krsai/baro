@@ -48,6 +48,14 @@ export function reviewedSailings(job,reviews=[]){
    if(!text||key==='voyage'&&text.toUpperCase()===bill.number?.trim().toUpperCase())continue;
    fields[key]=text;
   }
+  if(review||bill.data?.sourceImportId){
+   const pair=fields.vessel?.match(/^(.+?)(?:\s*\/\s*|\s+)(?:V(?:OY)?\.\s*)?([A-Z0-9-]*\d[A-Z0-9-]*)$/i);
+   const voyage=fields.voyage?.replace(/^V(?:OY(?:AGE)?)?\.\s*/i,'').toUpperCase();
+   if(pair&&/[A-Z]/i.test(pair[1])&&pair[2].toUpperCase()!==bill.number?.toUpperCase()&&
+      (voyage===pair[2].toUpperCase()||(!voyage&&/^\d{3,6}[NSEW]$/i.test(pair[2])))){
+    fields.vessel=pair[1];fields.voyage=voyage||pair[2];
+   }
+  }
   if(Object.keys(fields).length)choices.push({id:bill.id,number:bill.number,fields});
  }
  return choices;

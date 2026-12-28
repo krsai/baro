@@ -414,3 +414,21 @@ test('an imported BL number never overrides real voyage or port conflicts',async
  await assert.rejects(check([old,{number:'M',data:{voyage:'2619S'}}]),/FREIGHT_VOYAGE_MISMATCH/);
  await assert.rejects(check([{...old,data:{voyage:old.number}}]),/FREIGHT_VOYAGE_MISMATCH/);
 });
+
+test('combined HBL vessel and voyage agree with separate Master fields without rewriting the file',async()=>{
+ const {seaVoyage,assertJobSailing,billSailing}=require('../backend/dist/services/shippingVoyage');
+ const sailing={vessel:'SKY IRIS',voyage:'2618S'};
+ const master={kind:'MASTER',id:'m',number:'M',data:sailing};
+ const job={mode:'SEA',data:{voyage:'2618S'}};
+ for(const voyage of ['2618S','WBKO2611054','']){
+  const house={kind:'HOUSE',masterId:'m',number:'WBKO2611054',data:{sourceImportId:'h',vessel:'SKY IRIS 2618S',voyage}};
+  const summary=seaVoyage(job,[master,house]);
+  assert.equal(summary.vessel,'SKY IRIS');assert.equal(summary.voyage,'2618S');
+  await assertJobSailing({},job,[master,house],sailing);
+  assert.equal(house.data.vessel,'SKY IRIS 2618S');assert.equal(house.data.voyage,voyage);
+ }
+ for(const vessel of ['SKY IRIS 2','SKY IRIS 2619S']){
+  const data={sourceImportId:'h',vessel,voyage:'2618S'};
+  assert.deepEqual(billSailing({data}),data);
+ }
+});

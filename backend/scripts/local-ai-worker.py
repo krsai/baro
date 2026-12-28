@@ -425,6 +425,16 @@ def sr_fields(text, model):
 def fill_labelled_sailing(text, data, bill_number=""):
     if bill_number and data.get("voyage", "").strip().upper() == bill_number.strip().upper():
         data.pop("voyage")
+    # Some readings keep the complete Vessel / Voyage cell in vessel, even
+    # when the model also returned the voyage separately.
+    combined = re.fullmatch(r'(.+?)(?:\s*/\s*|\s+)(?:V(?:OY)?\.\s*)?([A-Z0-9-]*\d[A-Z0-9-]*)',
+                            data.get('vessel', '').strip(), re.I)
+    if combined and re.search('[A-Z]', combined[1], re.I):
+        suffix = combined[2].upper()
+        known = re.sub(r'^V(?:OY(?:AGE)?)?\.\s*', '', data.get('voyage', '').strip().upper())
+        if suffix != bill_number.strip().upper() and (known == suffix or (
+                not known and re.fullmatch(r'\d{3,6}[NSEW]', suffix))):
+            data.update(vessel=combined[1].strip(), voyage=suffix)
     # Without a slash, require a wrapped voyage to end in a short numeric sailing code.
     vessel = r'(?:OCEAN\s+)?(?:VESSEL|VSL)(?:\s+NAME)?'
     voyage = r'VOY(?:AGE)?\.?(?:\s*(?:NO\.?|NUMBER))?'
