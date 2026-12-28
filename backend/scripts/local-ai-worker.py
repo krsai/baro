@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import subprocess
 import time
 import threading
 import urllib.error
@@ -552,6 +553,28 @@ def connection_heartbeat(base, token, job=None):
         thread.join(timeout=1)
 
 
+def check_local_model(model, next_start):
+    """Recover a stopped Windows Ollama without claiming work before it is ready."""
+    try:
+        request('http://127.0.0.1:11434/api/show', {'model': model}, timeout=10)
+        return True, next_start
+    except urllib.error.URLError as error:
+        # A slow model, missing model or HTTP error is not a stopped server.
+        if not isinstance(error.reason, ConnectionRefusedError) or sys.platform != 'win32':
+            raise
+    now = time.monotonic()
+    root = os.environ.get('LOCALAPPDATA')
+    if not root or now < next_start:
+        return False, next_start
+    executable = os.path.join(root, 'Programs', 'Ollama', 'ollama.exe')
+    if os.path.isfile(executable):
+        subprocess.Popen([executable, 'serve'], creationflags=subprocess.CREATE_NO_WINDOW,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env={**os.environ, 'OLLAMA_HOST': '127.0.0.1:11434'})
+        print('Local AI server was stopped. Starting Ollama.', flush=True)
+    return False, now + 60
+
+
 def main():
     if '--prepare-documents' in sys.argv:
         prepare_bill_ocr()
@@ -603,6 +626,7 @@ def main():
         config = json.load(stream)
     base, token, model = config['base'], config['token'], config['model']
     owner = hashlib.sha256((base + token).encode()).hexdigest()
+    next_start = 0
     code_version = os.path.getmtime(__file__)
     print('BARO local AI connector started.', flush=True)
     while True:
@@ -632,7 +656,10 @@ def main():
                 os.execv(sys.executable, [sys.executable, '-u', os.path.abspath(__file__), *sys.argv[1:]])
             # At Windows sign-in Ollama and the connector may start in either
             # order. Do not claim business work until the local model exists.
-            request('http://127.0.0.1:11434/api/show', {'model': model}, timeout=10)
+            ready, next_start = check_local_model(model, next_start)
+            if not ready:
+                time.sleep(5)
+                continue
             job = request(base + '/local-ai/worker/claim', {'capabilities': ['BILL_IMPORT', 'BILL_REVIEW', 'SR_ANALYSIS']}, token)['job']
             if not job:
                 time.sleep(10)

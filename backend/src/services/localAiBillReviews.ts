@@ -91,6 +91,13 @@ export async function readBillReviews(db:any,orgId:number,actorId:number,jobId:s
   row.options=await reviewChoices(db,job,row.result.findings,row.snapshot);
   row.jobVersion=job.version;
  }
+ // Expose only liveness, never the identity or work of another company.
+ const waiting=reviews.filter((row:any)=>!row.stale&&['PENDING','PROCESSING'].includes(row.status));
+ if(waiting.length){
+  const [worker]=await db.$queryRawUnsafe(`SELECT EXISTS(SELECT 1 FROM "SystemLocalAiConnection"
+   WHERE id=1 AND enabled AND "lastSeenAt">CURRENT_TIMESTAMP-INTERVAL '60 seconds') AS online`);
+  for(const row of waiting)row.workerOnline=worker.online;
+ }
  return {rows:reviews};
 }
 // Each review ID identifies one immutable comparison. Retries retain the first reviewer.

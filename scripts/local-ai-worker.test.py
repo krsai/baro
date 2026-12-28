@@ -175,6 +175,46 @@ class WorkerTests(unittest.TestCase):
             request.assert_called_once_with('http://127.0.0.1:11434/api/show', {'model': 'nemotron-9b'}, timeout=10)
             self.assertNotIn('private-test-token', output.getvalue())
 
+    def test_windows_stopped_engine_recovers_once_and_rechecks_model(self):
+        refused = worker.urllib.error.URLError(ConnectionRefusedError())
+        with patch.object(worker.sys, 'platform', 'win32'), patch.dict(worker.os.environ, {'LOCALAPPDATA': 'local'}), \
+                patch.object(worker.os.path, 'isfile', return_value=True), patch.object(worker.time, 'monotonic', return_value=100), \
+                patch.object(worker.subprocess, 'CREATE_NO_WINDOW', 0x08000000, create=True), patch.object(worker.subprocess, 'Popen') as launch, \
+                patch.object(worker, 'request', side_effect=[refused, refused, {}, TimeoutError]), contextlib.redirect_stdout(io.StringIO()):
+            ready, retry = worker.check_local_model('local', 0)
+            self.assertFalse(ready)
+            self.assertEqual(worker.check_local_model('local', retry), (False, 160))
+            self.assertTrue(worker.check_local_model('local', retry)[0])
+            with self.assertRaises(TimeoutError):
+                worker.check_local_model('local', 0)
+            launch.assert_called_once()
+            self.assertEqual(launch.call_args.args[0][-1], 'serve')
+            self.assertEqual(launch.call_args.kwargs['env']['OLLAMA_HOST'], '127.0.0.1:11434')
+
+    def test_two_queued_reviews_drain_without_sleep_or_another_user_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config, outbox = Path(directory)/'connection.json', Path(directory)/'result.json'
+            config.write_text(json.dumps({'base':'https://example.test','token':'test','model':'local'}), encoding='utf8')
+            events = []
+            jobs = iter(['review:a', 'review:b', None])
+            def transport(url, body, *args, **kwargs):
+                if url.endswith('/api/show'):
+                    return {}
+                if url.endswith('/claim'):
+                    identifier = next(jobs)
+                    events.append(('claim', identifier))
+                    return {'job': {'id':identifier, 'leaseToken':'lease', 'type':'BILL_REVIEW', 'checks':[]} if identifier else None}
+                self.assertEqual(body['result'], {'findings': []})
+                events.append(('finish', url.split('/')[-1]))
+                return {'ok': True}
+            with patch.object(worker, 'CONFIG', str(config)), patch.object(worker, 'OUTBOX', str(outbox)), \
+                    patch.object(worker.sys, 'argv', ['worker.py']), patch.object(worker, 'request', side_effect=transport), \
+                    patch.object(worker.time, 'sleep', side_effect=KeyboardInterrupt) as sleep, contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt):
+                    worker.main()
+            self.assertEqual(events, [('claim','review:a'),('finish','review:a'),('claim','review:b'),('finish','review:b'),('claim',None)])
+            sleep.assert_called_once_with(10)
+
     def test_language_calls_are_local_and_return_all_languages(self):
         values = ['운송비 USD 100', 'Freight USD 100', 'Cước vận chuyển USD 100']
         calls = []

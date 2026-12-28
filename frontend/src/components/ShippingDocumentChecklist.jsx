@@ -59,12 +59,17 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  useEffect(()=>{onStateChange?.({busy:reviewBusy||fileState.busy,uncertain:reviewUncertain||fileState.uncertain});},[reviewBusy,reviewUncertain,fileState,onStateChange]);
  const requestReview=async()=>{if(reviewLock.current)return;reviewLock.current=true;setReviewBusy(true);setReviewError(false);reviewRequest.current??=crypto.randomUUID();try{const result=await requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify({clientKey:reviewRequest.current})});reviewRequest.current=null;if(live.current){setReviews(result.rows);setReviewUncertain(false);setReload(value=>value+1);onChanged?.();}}catch(error){if(live.current){if(isDefinitiveRequestError(error))reviewRequest.current=null;setReviewError(true);setReviewUncertain(!isDefinitiveRequestError(error));}}finally{reviewLock.current=false;if(live.current)setReviewBusy(false);}};
  const [imports,setImports]=useState([]),[error,setError]=useState(false),[reload,setReload]=useState(0),known=useRef(null);
- useEffect(()=>{let active=true,timer;known.current=null;setImports([]);setReviews([]);setError(false);
+ useEffect(()=>{let active=true,timer,waiting=false;known.current=null;setImports([]);setReviews([]);setError(false);
   const load=async()=>{try{const [result,reviewResult]=await Promise.all([requestJSON(endpoint+'/bl-imports'+buildQueryString({orgId}),{skipCache:true}),requestJSON(endpoint+'/document-reviews'+buildQueryString({orgId}),{skipCache:true})]);if(!active)return;setImports(result.rows);setReviews(reviewResult.rows);setError(false);
    const ids=result.rows.map(row=>row.registeredBillId).filter(Boolean),missing=ids.some(id=>!(job.bills||[]).some(row=>row.id===id));
    if((missing||result.jobVersion>job.version)&&JSON.stringify([ids,result.jobVersion])!==known.current){known.current=JSON.stringify([ids,result.jobVersion]);onChanged?.();}
-   if([...result.rows,...reviewResult.rows].some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);
-  }catch{if(active)setError(true);}};
+   waiting=[...result.rows,...reviewResult.rows].some(row=>['PENDING','PROCESSING'].includes(row.status));
+   if(waiting)timer=setTimeout(load,5000);
+  }catch(error){
+   if(!active)return;
+   setError(true);
+   if(waiting&&(!error.status||error.status>=500||error.status===429))timer=setTimeout(load,15000);
+  }};
   if(job.receiptStatus==='ACCEPTED'&&job.status!=='CANCELLED')void load();
   return()=>{active=false;clearTimeout(timer);};
  },[orgId,job.id,job.version,refreshKey,reload,billRevision]);

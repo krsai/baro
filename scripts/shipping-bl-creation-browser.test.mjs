@@ -6,7 +6,7 @@ import {chromium} from 'playwright-core';
 import {shippingOperationText} from '../frontend/src/constants/shippingOperations.js';
 import {shippingBillText} from '../frontend/src/constants/shippingBills.js';
 import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench.js';
-import {shippingDocumentReviewText,reviewFailures} from '../frontend/src/constants/shippingDocumentReview.js';
+import {shippingDocumentReviewText,reviewFailures,reviewQueueText} from '../frontend/src/constants/shippingDocumentReview.js';
 import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
 const reviewOnly=process.argv.includes('--review-only');
@@ -74,6 +74,7 @@ try{
    job.documents=[{id:'doc-1',kind:'PACKING_LIST',number:'Packing.pdf',sourceMode:'FILE'}];
    reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',jobVersion:job.version,options:[{},{expected:'A',actual:'B'}],result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'},{field:'marks',source:'REREAD',expected:'A',actual:'B'}]}});
   }
+  if(reviewOnly&&process.argv.includes('--queue-status'))Object.assign(reviews.find(r=>r.id==='review-1'),{status:'PENDING',workerOnline:false});
   if(process.argv.includes('--voyage-only')){
    job.data.vessel='';job.data.voyage='';
    job.seaVoyage={vessel:'BLUE SEA',voyage:'001S',packages:[{unit:'PLT',quantity:'6'},{unit:'CTN',quantity:'3'}],numbers:['H1','H2','M2'],weightKg:'135.3',cbm:'0.015003'};
@@ -103,6 +104,20 @@ try{
   if(reviewOnly){
    const text=shippingDocumentReviewText[lang];
    const row=page.locator('[data-shipping-document-kind=PACKING_LIST]');
+   if(process.argv.includes('--queue-status')){
+    const task=reviews.find(item=>item.id==='review-1'),queue=reviewQueueText[lang];
+    await row.getByRole('button',{name:new RegExp(text.PENDING)}).click();
+    const queued=page.locator('[data-bill-review="doc-1"]');
+    await queued.getByText(queue.offline).waitFor();
+    task.workerOnline=true;
+    await queued.getByText(queue.queued).waitFor();
+    task.status='PROCESSING';
+    await queued.getByText(queue.working).waitFor();
+    task.status='READY';
+    await queued.getByText('CI-123').waitFor();
+    assert.equal(reviewWrites.length,0);
+    assert.deepEqual(errors,[]);await page.close();console.log('PASS disconnected, queued, running and ready without resubmission');continue;
+   }
    await row.getByRole('button',{name:new RegExp(text.issues)}).click();
    const modal=page.locator('[data-bill-review="doc-1"]');
    await modal.getByText('CI-123').waitFor();await modal.getByText(text.noChoice,{exact:true}).waitFor();assert.ok((await modal.innerText()).includes('Packing.pdf'));

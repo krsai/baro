@@ -71,3 +71,21 @@ export const reviewFailures={
   retry:'Đóng cửa sổ này và chọn AI kiểm tra trong phần chứng từ vận chuyển để kiểm tra lại lô hàng đã lưu và tất cả chứng từ.'
  }
 };
+
+export const reviewQueueText={
+ ko:{
+  offline:'AI PC와 연결이 확인되지 않습니다. 연결이 복구되면 자동으로 이어서 검토합니다. AI PC의 LINEOS 연결 프로그램과 Ollama 실행 상태를 확인해 주세요.',
+  queued:'AI가 한 번에 한 건씩 처리합니다. 앞 작업이 끝나면 순서대로 자동 검토하므로 다시 요청할 필요가 없습니다.',
+  working:'AI가 이 서류를 검토하고 있습니다. 창을 닫아도 계속 진행됩니다.'
+ },
+ en:{
+  offline:'The AI PC has not checked in recently. Review resumes automatically on reconnection. Check the LINEOS connector and Ollama on the AI PC.',
+  queued:'AI handles one task at a time. This review starts automatically when its turn comes. No new request is needed.',
+  working:'AI is reviewing this document. You can close this window without stopping the review.'
+ },
+ vi:{
+  offline:'Chưa nhận được tín hiệu gần đây từ máy AI. Việc kiểm tra sẽ tự tiếp tục khi kết nối lại. Hãy kiểm tra trình kết nối LINEOS và Ollama trên máy AI.',
+  queued:'AI xử lý từng tác vụ một. Khi đến lượt, chứng từ này sẽ được kiểm tra tự động. Không cần gửi lại yêu cầu.',
+  working:'AI đang kiểm tra chứng từ này. Bạn có thể đóng cửa sổ mà không làm gián đoạn việc kiểm tra.'
+ }
+};

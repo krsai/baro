@@ -4,7 +4,7 @@ import AppDialogTitle from './AppDialogTitle';
 import ShippingBillFile from './ShippingBillFile';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
 import {Box,Button,DialogContent,ToggleButton,ToggleButtonGroup,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
-import {shippingDocumentReviewText,reviewFailures} from '../constants/shippingDocumentReview';
+import {shippingDocumentReviewText,reviewFailures,reviewQueueText} from '../constants/shippingDocumentReview';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
 import {diffChars} from 'diff';
@@ -54,6 +54,7 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
  const [preview,setPreview]=React.useState(null);
  const [drafts,setDrafts]=React.useState({});
  const t={...(shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en),houseBill:'HBL'},documentLabel=(shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en).document;
+ const queue=reviewQueueText[languageCode]||reviewQueueText.en;
  const failures=reviewFailures[languageCode]||reviewFailures.en;
  if(!bills.length)return null;
  return <Stack spacing={.5} data-document-reviews>{bills.map(bill=>{
@@ -79,6 +80,9 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
     <AppDialogTitle languageCode={languageCode} onClose={()=>setPreview(null)}>{bill.number} · {t.viewOriginal}</AppDialogTitle>
     <DialogContent><ShippingBillFile key={bill.originalId} jobId={jobId} orgId={orgId} importId={bill.originalId} languageCode={languageCode}/></DialogContent>
    </AppDialog>}
+   {row&&!row.stale&&['PENDING','PROCESSING'].includes(row.status)&&<Typography role="status" variant="body2" color={row.workerOnline===false?'warning.main':'text.secondary'}>
+    {row.workerOnline===false?queue.offline:row.status==='PENDING'?queue.queued:queue.working}
+   </Typography>}
    {row?.status==='FAILED'&&<Box role="status" sx={{mt:1,p:1.5,borderLeft:3,borderColor:'error.main',bgcolor:'action.hover'}}>
     <Typography variant="body2" fontWeight={600}>
      {Object.hasOwn(failures,row.errorCode)&&row.errorCode!=='retry'?failures[row.errorCode]:failures.BL_REVIEW_FAILED}

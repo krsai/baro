@@ -325,7 +325,11 @@ test('one shared AI slot recovers repeated power interruptions, renews only the 
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
   server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   const base=`http://127.0.0.1:${server.address().port}`,post=(path,body)=>fetch(base+'/local-ai/worker/'+path,{method:'POST',headers:{'content-type':'application/json','x-local-ai-token':token},body:JSON.stringify(body)});
+  const queueState=async()=> (await readBillReviews(db,org,actor,job.id)).rows[0];
+  await db.$executeRawUnsafe(`UPDATE "SystemLocalAiConnection" SET "lastSeenAt"=now()-interval '2 minutes' WHERE id=1`);
+  assert.equal((await queueState()).workerOnline,false);
   let response=await post('claim',{capabilities:['BILL_REVIEW']}),current=(await response.json()).job;assert.equal(current.type,'BILL_REVIEW');
+  assert.equal((await queueState()).workerOnline,true);
   assert.equal((await (await post('claim',{capabilities:['BILL_REVIEW']})).json()).job,null);
   for(let count=0;count<4;count++){
    const old=current;await db.$executeRawUnsafe('UPDATE "LocalAiBillReview" SET "leaseUntil"=CURRENT_TIMESTAMP-INTERVAL \'1 second\',attempts=3 WHERE id=$1',current.id.slice(7));
