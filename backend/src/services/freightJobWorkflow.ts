@@ -1,4 +1,4 @@
-import {sailingMismatch} from './shippingVoyage';
+import {assertJobSailing} from './shippingVoyage';
 import {isImportHouse} from './importHouse';
 import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
 import {queueBillReviews} from './localAiBillReviews';
@@ -120,9 +120,9 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   updated.stagePartnerIds=assignments||priorIds;updated.stagePartners=Object.fromEntries(Object.entries(updated.stagePartnerIds).filter(([,ids]:any)=>ids.length).map(([stage,ids]:any)=>[stage,ids[0]]));
   if(!reviewTx)await syncBillsFromJob(tx,actorId,row,updated);
   // Validate the final state after editable, inherited BL fields have followed the job.
-  if(row.mode==='SEA'&&(fields.vessel||fields.voyage)){
+  if(row.mode==='SEA'&&(fields.vessel||fields.voyage||fields.routeLocations||fields.originPortCode||fields.destinationPortCode)){
    const linked=await linkedJobBills(tx,orgId,id);
-   if(sailingMismatch(fields,linked.map((b:any)=>b.data)))fail('FREIGHT_VOYAGE_MISMATCH',409);
+   await assertJobSailing(tx,updated,linked,fields);
   }
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify({...row,stagePartners:priorPartners,stagePartnerIds:priorIds}),JSON.stringify(updated));
   if(!reviewTx)await queueBillReviews(tx,orgId,id);

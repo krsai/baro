@@ -13,7 +13,7 @@ export async function fillDocumentOperations(tx:any,source:any){
  if(receipt.length)return;
  if(job.mode==='SEA'){
   const linked=await linkedJobBills(tx,job.orgId,job.id);
-  if(source.registration?.autoRegister)assertSailing(job,linked,source.result?.data);
+  if(source.registration?.autoRegister)await assertSailing(tx,job,linked,source.result?.data);
   else if(sailingMismatch(source.result?.data,linked.map((bill:any)=>bill.data)))return;
  }
  const data={...job.data},work={...data,...data.workDetails},fields:Record<string,string>={};

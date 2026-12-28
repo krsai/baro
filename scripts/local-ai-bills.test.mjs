@@ -172,10 +172,10 @@ test('one sea sailing accepts multiple masters and rejects conflicting imports a
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
   const make=()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'BUSAN',destination:'HAIPHONG',shipper:'Sender',consignee:'Buyer'}});
   const job=await make(),other=await make();
-  const sailing={vessel:'BLUE SEA',voyage:'001S'};
+  const sailing={vessel:'BLUE SEA',voyage:'001S',origin:'Busan (KRPUS)',destination:'Haiphong (VNHPH)'};
   const master=(number,data)=>({id:randomUUID(),kind:'MASTER',number,data:{...data,quantity:'12',unit:'PLT',weightKg:'11.05',cbm:'2.5'}});
   const first=await saveJobBill(db,org,actor,job.id,master('M1',sailing));
-  await saveJobBill(db,org,actor,job.id,master('M2',{vessel:' blue  sea ',voyage:'001s'}));
+  await saveJobBill(db,org,actor,job.id,master('M2',{vessel:' blue  sea ',voyage:'001s',origin:'BUSAN, KOREA',destination:'Hai Phong, Viet Nam'}));
   const alien=await saveJobBill(db,org,actor,other.id,master('M3',{...sailing,voyage:'002S'}));
   const detail=()=>jobDetail(db,org,actor,job.id);
   const initial=await detail();
@@ -184,12 +184,21 @@ test('one sea sailing accepts multiple masters and rejects conflicting imports a
   assert.deepEqual(initial.seaVoyage.packages,[{unit:'PLT',quantity:'24'}]);
   const {shippingWorkValues}=await import('../frontend/src/utils/shippingWorkData.mjs');
   assert.equal(shippingWorkValues(initial).vessel,'BLUE SEA');
+  for(const side of ['origin','destination']){
+   const data={...sailing,[side]:side==='origin'?'Incheon (KRINC)':'Da Nang (VNDAD)'};
+   await assert.rejects(saveJobBill(db,org,actor,job.id,master('WRONG-'+side,data)),/FREIGHT_VOYAGE_MISMATCH/);
+   await assert.rejects(saveJobBill(db,org,actor,job.id,{...first,data},first.id),/FREIGHT_VOYAGE_MISMATCH/);
+   await assert.rejects(saveJobBill(db,org,actor,job.id,{...master('HOUSE-'+side,data),kind:'HOUSE',masterId:first.id}),/FREIGHT_VOYAGE_MISMATCH/);
+  }
   const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
   await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{version:initial.version,requestId:randomUUID(),fields:{vessel:'OTHER',incoterms:'CIF'}}),/FREIGHT_VOYAGE_MISMATCH/);
   const {changeJobMasterLink}=require('../backend/dist/services/freightMasterLinks');
   await assert.rejects(changeJobMasterLink(db,org,actor,job.id,alien.id,{version:initial.version,requestId:randomUUID()}),/FREIGHT_VOYAGE_MISMATCH/);
   await assert.rejects(saveJobBill(db,org,actor,job.id,master('M4',{...sailing,vessel:'OTHER'})),/FREIGHT_VOYAGE_MISMATCH/);
   await assert.rejects(saveJobBill(db,org,actor,job.id,{...first,data:{...first.data,voyage:'003S'}},first.id),/FREIGHT_VOYAGE_MISMATCH/);
+  const third=await make();
+  const wrongPort=await saveJobBill(db,org,actor,third.id,master('M6',{...sailing,origin:'INCHEON (KRINC)'}));
+  await assert.rejects(changeJobMasterLink(db,org,actor,job.id,wrongPort.id,{version:initial.version,requestId:randomUUID()}),/FREIGHT_VOYAGE_MISMATCH/);
   const input={id:randomUUID(),autoRegister:true,kind:'MASTER',fileName:'m5.txt',mime:'text/plain',base64:Buffer.from('Other sailing').toString('base64')};
   await enqueueBillAnalysis(db,org,actor,job.id,input);
   const claim=await claimBillAnalysis(db,org);
@@ -197,6 +206,13 @@ test('one sea sailing accepts multiple masters and rejects conflicting imports a
   const [failed]=(await readBillAnalyses(db,org,actor,job.id)).rows;
   assert.equal(failed.registrationError,'FREIGHT_VOYAGE_MISMATCH');
   assert.equal(failed.result.data.voyage,'002S');
+  const second={...input,id:randomUUID(),base64:Buffer.from('Other port').toString('base64')};
+  await enqueueBillAnalysis(db,org,actor,job.id,second);
+  const retry=await claimBillAnalysis(db,org);
+  await completeBillAnalysis(db,second.id,{leaseToken:retry.leaseToken,result:{number:'M7',issuer:'Carrier',data:{...sailing,destination:'DA NANG (VNDAD)',eta:'2027-02-01'}}});
+  const blocked=(await readBillAnalyses(db,org,actor,job.id)).rows.find(row=>row.id===second.id);
+  assert.equal(blocked.registrationError,'FREIGHT_VOYAGE_MISMATCH');
+  assert.equal(blocked.registeredBillId,null);
   assert.deepEqual((await detail()).data,initial.data);
   assert.equal((await detail()).bills.length,2);
  }finally{await f.close();}
@@ -216,4 +232,22 @@ test('voyage totals count houses or their master once, separate units and omit u
  rows[0].data.voyage='01';rows[1].data.voyage='02';
  assert.deepEqual(seaVoyage(job,rows),{conflict:true});
  assert.equal(seaVoyage({...job,mode:'AIR'},rows),null);
+});
+
+test('selected sea ports take precedence over doors, terminal names and port spelling',async()=>{
+ const {assertSailing,seaVoyage}=require('../backend/dist/services/shippingVoyage');
+ const db={$queryRawUnsafe:async()=>[{code:'KRKAN',name:'Gwangyang'},{code:'VNHPH',name:'Hai Phong'}]};
+ const job={mode:'SEA',data:{origin:'Factory',destination:'Warehouse',originPortCode:'KRKAN',destinationPortCode:'VNHPH',routeLocations:{ORIGIN_TERMINAL:'Gwangyang (KRKAN) - West',DESTINATION_TERMINAL:'Hai Phong (VNHPH) - East'}}};
+ await assertSailing(db,job,[],{origin:'Kwangyang, Korea',destination:'HAIPHONG, VIETNAM'});
+ await assertSailing(db,job,[],{origin:'Gwangyang (KRKAN) - Another terminal',destination:'Hai Phong'});
+ await assertSailing(db,job,[],{origin:'KRKAN',destination:'VNHPH'});
+ const coded=[{id:'coded',kind:'MASTER',data:{origin:'KRKAN',destination:'VNHPH'}}];
+ const named={origin:'Gwangyang, Korea',destination:'Hai Phong, Viet Nam'};
+ await assertSailing(db,job,coded,named);
+ assert.ok(!seaVoyage(job,[...coded,{id:'named',kind:'MASTER',data:named}]).conflict);
+ for(const candidate of [{origin:'Kwangyang (KRKWA)'},{origin:'BUSAN, KOREA'},{destination:'DANANG'},{destination:'HAIPHONG, CHINA'}]){
+  await assert.rejects(assertSailing(db,job,[],candidate),/FREIGHT_VOYAGE_MISMATCH/);
+ }
+ assert.deepEqual(seaVoyage(job,[{id:'old',kind:'MASTER',data:{destination:'Da Nang (VNDAD)'}}]),{conflict:true});
+ await assertSailing(db,{...job,mode:'AIR'},[],{origin:'Incheon'});
 });

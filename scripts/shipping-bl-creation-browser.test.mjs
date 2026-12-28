@@ -1,3 +1,4 @@
+import {voyageText} from '../frontend/src/constants/shippingVoyage.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -84,6 +85,7 @@ try{
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
   if(process.argv.includes('--voyage-only')){
    await form.getByText(/other\.pdf/).waitFor();
+   assert.ok((await form.getByText(/other\.pdf/).innerText()).includes(voyageText(lang).mismatch));
    assert.equal(await form.locator('[name=vessel]').inputValue(),'BLUE SEA');
    assert.equal(await form.locator('[name=voyageNumber]').inputValue(),'001S');
    const totals=form.locator('[data-voyage-totals]');
