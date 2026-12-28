@@ -35,6 +35,7 @@ try{
    if(p==='options')json=[customer,supplier];
    else if(p==='transport-jobs'){if(req.method()==='GET')listReads++;json=req.method()==='POST'?job:{rows:[job],total:1};}
    else if(p==='transport-jobs/options')json={forwarder:{id:7,name:'FORWARDER'},employees:[],currencies:[{code:'USD'}]};
+   else if(req.method()==='GET'&&['transport-jobs/job1/bl-imports','transport-jobs/job1/document-reviews'].includes(p))json={rows:[]};
    else if(p==='transport-jobs/job1/document-setup')throw Error('Composition selection must not be requested');
    else if(p==='transport-jobs/job1'){if(process.argv.includes('--open-only'))await new Promise(resolve=>setTimeout(resolve,500));json=job;}
    else if(p==='transport-jobs/job1/documents'){const input=req.postDataJSON(),bill=job.bills.find(row=>row.id===input.billId);assert.equal(input.kind,'MASTER_DRAFT');assert.equal(bill.kind,'MASTER');json={id:'master-copy',number:'M-COPY',kind:input.kind,sourceVersion:job.version,snapshot:{layout:'transport-v1',issuer:{name:'FORWARDER'},source:{id:job.id,number:job.number,mode:job.mode,data:{...job.data,...bill.data},bill:{...bill},documentType:job.mode==='SEA'?'BILL_OF_LADING':job.mode==='AIR'?'AIR_WAYBILL':'WAYBILL'}}};job.documents.push(json);}

@@ -1,3 +1,4 @@
+import {hierarchyBranch} from '../components/hierarchyStyles';
 import {isOrderShipmentWorkspacePath,matchesTabReplacement} from '../utils/workspaceTabPolicy.mjs';
 import WorkspacePageBoundary from '../components/WorkspacePageBoundary';
 import useNavigationOrder from '../hooks/useNavigationOrder';
@@ -1655,7 +1656,13 @@ const MainLayout = () => {
   );
   const renderNestedMenuItems = React.useCallback(
     (items = [], nestedLevel = 1) =>
-      (Array.isArray(items) ? items : []).map((item) => {
+      (Array.isArray(items) ? items : []).map((item, index) => {
+        const left = theme => theme.spacing(2 + nestedLevel * 1.5);
+        const branch = hierarchyBranch({
+          left,
+          width: 18,
+          continued: index < items.length - 1,
+        });
         if (hasNestedMenuChildren(item)) {
           const isGroupSelected = hasSelectedNestedMenuItem(item, currentPath);
           const hasNotification = hasActiveMenuNotification(item);
@@ -1663,7 +1670,8 @@ const MainLayout = () => {
             <React.Fragment key={item.path || `${item.label}-${nestedLevel}`}>
               <Box
                 sx={{
-                  pl: 2 + nestedLevel * 2,
+                  ...branch,
+                  pl: theme => `calc(${left(theme)} + 26px)`,
                   pr: 2,
                   pt: 1.25,
                   pb: 0.5,
@@ -1682,7 +1690,9 @@ const MainLayout = () => {
                   </Box>
                 </Typography>
               </Box>
-              <List component="div" disablePadding>
+              <List component="div" disablePadding sx={index < items.length - 1 ? {
+                '&::before': { content: '""', position: 'absolute', top: 0, bottom: 0, left, borderLeft: 1, borderColor: 'divider', pointerEvents: 'none' },
+              } : undefined}>
                 {renderNestedMenuItems(item.children, nestedLevel + 1)}
               </List>
             </React.Fragment>
@@ -1693,30 +1703,31 @@ const MainLayout = () => {
         const isItemDisabled = Boolean(item.disabled);
 
         return (
-          <ListItemButton
-            key={item.path}
-            disabled={isItemDisabled}
-            onClick={() => {
-              if (isItemDisabled) return;
-              handleMenuItemClick(item.path);
-            }}
-            selected={isItemSelected}
-            sx={getMenuItemSx({
-              selected: isItemSelected,
-              nestedLevel,
-              disabled: isItemDisabled,
-            })}
-          >
-            <ListItemIcon sx={{ minWidth: '40px' }} />
-            <ListItemText
-              primary={(
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <span>{item.label}</span>
-                  {item.notificationActive && <NotificationIndicator label={['/dashboard','/approval-inbox'].includes(item.path)?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
-                </Box>
-              )}
-            />
-          </ListItemButton>
+          <Box key={item.path} sx={{display:'flow-root',...branch}}>
+            <ListItemButton
+              disabled={isItemDisabled}
+              onClick={() => {
+                if (isItemDisabled) return;
+                handleMenuItemClick(item.path);
+              }}
+              selected={isItemSelected}
+              sx={getMenuItemSx({
+                selected: isItemSelected,
+                nestedLevel,
+                disabled: isItemDisabled,
+              })}
+            >
+              <ListItemIcon sx={{ minWidth: '40px' }} />
+              <ListItemText
+                primary={(
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <span>{item.label}</span>
+                    {item.notificationActive && <NotificationIndicator label={['/dashboard','/approval-inbox'].includes(item.path)?`${languageCode==='ko'?'\uBBF8\uCC98\uB9AC \uACB0\uC7AC':languageCode==='vi'?'Ch\u1EDD duy\u1EC7t':'Pending approvals'}: ${pendingApprovalCount}`:undefined}/>}
+                  </Box>
+                )}
+              />
+            </ListItemButton>
+          </Box>
         );
       }),
     [currentPath, getMenuItemSx, handleMenuItemClick, activeOrgId, activeProfile?.orgRole, languageCode, pendingApprovalCount]

@@ -1,3 +1,4 @@
+import {hierarchyBranch} from '../../../components/hierarchyStyles';
 import {explainUserNotice} from '../../../utils/userNotice';
 import useNavigationOrder from '../../../hooks/useNavigationOrder';
 import {usePageDialogs} from '../../../components/PageDialogProvider';
@@ -197,11 +198,11 @@ function AccessPolicyBoard(){
  <DndContext sensors={sensors} accessibility={{screenReaderInstructions:{draggable:{ko:'드래그하거나 위·아래 방향키로 순서를 변경하세요.',en:'Drag or use the up and down arrow keys to reorder.',vi:'Kéo hoặc dùng phím mũi tên lên và xuống để đổi thứ tự.'}[languageCode]||'Drag or use the up and down arrow keys to reorder.'}}} collisionDetection={args=>closestCenter({...args,droppableContainers:args.droppableContainers.filter(item=>item.data.current?.parentId===args.active.data.current?.parentId)})} onDragStart={({active})=>setDragged(active.data.current.row)} onDragCancel={()=>setDragged(null)} onDragEnd={finishDrag}>
  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><TableContainer><Table data-table-kind="entry" size="small" stickyHeader sx={{minWidth:900}}>
  <TableHead><TableRow><TableCell rowSpan={2}>{getUiMessage('accessPolicy.menuTree','Menu structure',languageCode)}</TableCell>{TYPES.map(type=><TableCell key={type} align="center" colSpan={roles.length}>{type==='MANUFACTURER'?t.factory:t.logistics}</TableCell>)}</TableRow><TableRow>{TYPES.map(type=><React.Fragment key={type}>{roles.map((role,index)=><TableCell key={role} data-menu-role={type+':'+role} align="center" sx={index===0?{borderLeft:1,borderColor:'divider'}:undefined}>{labels[index]}</TableCell>)}</React.Fragment>)}</TableRow></TableHead>
- <TableBody>{rows.map(row=>{
+ <TableBody>{rows.map((row,index)=>{
  const position=positionFor(row),onMove=delta=>{if(!locked)ordering.setDraft(previous=>moveNavigationNode(tree,previous,position.parentId,navigationNodeId(row),delta));};
  if(row.type==='group')return <ReorderRow key={row.id} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-group={row.menuGroupKey} sx={{bgcolor:'action.hover'}}>{handle=><TableCell colSpan={1+TYPES.length*roles.length}><Typography variant="subtitle2" fontWeight={700}>{handle}{menuLabel(row)}</Typography></TableCell>}</ReorderRow>;
  return <ReorderRow key={row.path} row={row} parentId={position.parentId} locked={locked} onMove={onMove} data-menu-path={row.path}>{handle=><>
- <TableCell><Typography sx={{pl:row.depth*2}}>{handle}{menuLabel(row)}</Typography></TableCell>
+ <TableCell sx={row.depth?hierarchyBranch({left:theme=>theme.spacing(row.depth*2),width:theme=>theme.spacing(1.5),continued:rows[index+1]?.depth>=row.depth}):undefined}><Typography sx={{pl:row.depth*2}}>{handle}{menuLabel(row)}</Typography></TableCell>
  {TYPES.map(type=>{
  const node=row.industryNodes?.[type],features=node?.featureKeys||[];
  const industryLabel=type==='MANUFACTURER'?t.factory:t.logistics;

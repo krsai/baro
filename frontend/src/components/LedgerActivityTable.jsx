@@ -1,3 +1,4 @@
+import {hierarchyBranch} from './hierarchyStyles';
 import FinancialRecordHeaders from './FinancialRecordHeaders';
 import {TableActionsCell} from './TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from './RecordInteraction';
@@ -42,8 +43,8 @@ export default function LedgerActivityTable({rows=[],loading,text:t,labels:l,cur
      <NameCell>{row.createdByName||'—'}</NameCell>
      <TableActionsCell languageCode={languageCode} data-table-actions onDoubleClick={event=>event.stopPropagation()}>{!row.voidedAt&&onDelete&&<DeleteActionButton stopPropagation disabled={row.changePending} aria-label={change.requestDelete} title={row.changePending?change.pendingDeletionBlocked:change.requestDelete} onDoubleClick={event=>event.stopPropagation()} onClick={()=>onDelete(row)}/>}</TableActionsCell>
     </RecordRow>
-    {!loss&&lines.map(detail=><RecordRow openPresentation="page" key={detail.id} recordKey={row.id} onOpen={()=>onEdit(row)} {...interaction(row)} sx={{...interaction(row).sx,bgcolor:'action.hover'}}>
-     <TableCell>{'↳'}</TableCell><TableCell>{row.accountName}</TableCell><TableCell>{row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell>
+    {!loss&&lines.map((detail,index)=><RecordRow openPresentation="page" key={detail.id} recordKey={row.id} onOpen={()=>onEdit(row)} {...interaction(row)} sx={{...interaction(row).sx,bgcolor:'action.hover'}}>
+     <TableCell sx={hierarchyBranch({left:16,width:18,continued:index<lines.length-1})}/><TableCell>{row.accountName}</TableCell><TableCell>{row.currentCounterpartyName||row.counterpartyName||'—'}</TableCell>
      <TableCell><SettlementDescription label={accountingCodeDescription(detail.accountingCode,languageCode)||l[detail.kind]} detail={detail} currency={row.currencyCode}/></TableCell><TableCell>{detail.accountingCode?.code||'—'}{warning(detail.accountingCode,'OUT')}</TableCell><TableCell align="right" sx={{width:64,minWidth:64}}><CurrencyText>{row.currencyCode}</CurrencyText></TableCell><TableCell align="right">{'—'}</TableCell><TableCell align="right">{'—'}</TableCell><NameCell>{detail.createdByName||'—'}</NameCell><TableActionsCell languageCode={languageCode}/>
     </RecordRow>)}
    </React.Fragment>;})}

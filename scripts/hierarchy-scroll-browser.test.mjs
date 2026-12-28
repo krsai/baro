@@ -23,8 +23,9 @@ try{
    const stem=(index,level)=>bounds(nodes[index].querySelector('[data-hierarchy-stem="'+level+'"]'));
    const descend=index=>bounds(nodes[index].querySelector('[data-hierarchy-descend]'));
    const button=index=>bounds(nodes[index].querySelector('button,[role="button"]'));
-   const branch=getComputedStyle(nodes[4].querySelector('button,[role="button"]'),'::before');
-   return {parent:descend(1),first:stem(2,1),nested:stem(3,1),last:stem(4,1),firstRow:bounds(nodes[2]),nestedRow:bounds(nodes[3]),lastButton:button(4),parentButton:button(1),childParent:descend(2),grandchild:stem(3,2),otherRoot:bounds(nodes[5]),otherParent:descend(5),otherChild:stem(6,1),leaks:nodes[7].querySelectorAll('[data-hierarchy-stem],[data-hierarchy-descend]').length,branchLeft:parseFloat(branch.left),branchWidth:parseFloat(branch.width)};
+   const bend=index=>getComputedStyle(nodes[index].querySelector('[data-hierarchy-stem="1"]'),'::before');
+   const branch=bend(4);
+   return {parent:descend(1),first:stem(2,1),nested:stem(3,1),last:stem(4,1),firstRow:bounds(nodes[2]),nestedRow:bounds(nodes[3]),lastButton:button(4),parentButton:button(1),childParent:descend(2),grandchild:stem(3,2),otherRoot:bounds(nodes[5]),otherParent:descend(5),otherChild:stem(6,1),leaks:nodes[7].querySelectorAll('[data-hierarchy-stem],[data-hierarchy-descend]').length,branchWidth:parseFloat(branch.width),radii:[bend(2),branch].map(style=>style.borderBottomLeftRadius),lastStem:getComputedStyle(nodes[4].querySelector('[data-hierarchy-stem="1"]'),'::after').content};
   });
   const near=(a,b,message)=>assert.ok(Math.abs(a-b)<=1,message+': '+a+' / '+b);
   near(geometry.parent.left,geometry.first.left,'child trunk starts at its parent');
@@ -33,7 +34,8 @@ try{
   near(geometry.first.bottom,geometry.nested.top,'ancestor line continues through nested children');
   near(geometry.nested.bottom,geometry.last.top,'ancestor line reaches the following sibling');
   near(geometry.last.bottom,geometry.lastButton.top+geometry.lastButton.height/2,'last child ends at its branch');
-  near(geometry.last.left,geometry.lastButton.left+geometry.branchLeft,'horizontal branch meets the vertical trunk');
+  assert.deepEqual(geometry.radii,['8px','8px']);
+  assert.equal(geometry.lastStem,'none');
   near(geometry.lastButton.left,geometry.last.left+geometry.branchWidth,'branch reaches the child row');
   near(geometry.childParent.left,geometry.grandchild.left,'deeper levels connect to their own parent');
   near(geometry.otherParent.left,geometry.otherChild.left,'each category owns its child trunk');

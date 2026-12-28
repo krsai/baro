@@ -30,6 +30,18 @@ window.roles??={__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,...getDefaultR
   const group=key=>page.locator('[data-menu-group="'+key+'"]'),row=p=>page.locator('[data-menu-path="'+p+'"]');
   await group('ADMIN').locator('[data-menu-drag-handle]').waitFor();
   await page.waitForFunction(()=>!document.querySelector('[data-menu-group="ADMIN"] [data-menu-drag-handle]').disabled);
+  const branch=path=>row(path).locator('td').first().evaluate(cell=>[
+   getComputedStyle(cell,'::before').borderBottomLeftRadius,getComputedStyle(cell,'::after').content
+  ]);
+  assert.deepEqual(await branch('/invoices'),['8px','""']);
+  assert.deepEqual(await branch('/bank-ledger'),['8px','none']);
+  assert.deepEqual(await branch('/dashboard'),['0px','none']);
+  if(process.argv.includes('--branches-only')){
+   await row('/invoices').locator('[data-menu-drag-handle]').press('ArrowDown');
+   await page.waitForFunction(()=>document.querySelector('[data-menu-path="/payroll"]').nextElementSibling?.dataset.menuPath==='/invoices');
+   assert.deepEqual(await branch('/invoices'),['8px','""']);
+   assert.deepEqual(errors,[]);await page.close();continue;
+  }
   const expectedRoles={ko:['회계사','작업자'],en:['Accountant','Worker'],vi:['Kế toán','Cong nhan']}[language];
   for(const label of expectedRoles)assert.equal(await page.getByRole('columnheader',{name:label,exact:true}).count(),2);
   const grants=()=>page.locator('[data-menu-path]').evaluateAll(nodes=>Object.fromEntries(nodes.map(row=>[row.dataset.menuPath,[...row.querySelectorAll('input')].map(n=>[n.checked,n.disabled])])));
