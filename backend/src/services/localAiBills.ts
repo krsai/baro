@@ -30,10 +30,22 @@ export async function enqueueBillAnalysis(db:any,orgId:number,actorId:number,job
  if(input.autoRegister!==undefined&&typeof input.autoRegister!=='boolean'||registration?.masterId!=null&&(input.kind!=='HOUSE'||typeof registration.masterId!=='string'||registration.masterId.length>100))fail('BL_ANALYSIS_INVALID');
  if(registration?.masterId){const rows=await db.$queryRawUnsafe('SELECT b.id FROM "FreightBill" b JOIN "FreightJobMaster" l ON l."masterBillId"=b.id AND l."jobId"=$3 AND l."orgId"=$2 WHERE b.id=$1 AND b."orgId"=$2 AND b.kind=\'MASTER\' AND b."deletedAt" IS NULL AND b.data->>\'excludedFromJobAt\' IS NULL AND l."deletedAt" IS NULL',registration.masterId,orgId,jobId);if(!rows.length)fail('FREIGHT_INVALID_INPUT');}
  const hash=createHash('sha256').update(input.kind).update(input.mime).update(bytes).digest('hex');
- await db.$executeRawUnsafe(`INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId",registration) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT(id) DO NOTHING`,input.id,orgId,jobId,input.kind,input.fileName,input.mime,input.base64,hash,actorId,registration?JSON.stringify(registration):null);
- const [row]=await db.$queryRawUnsafe(`SELECT id,"sourceHash","orgId","jobId",status,registration,NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) AS active FROM "LocalAiBillImport" WHERE id=$1`,input.id);
+ return db.$transaction(async(tx:any)=>{
+ if(input.kind==='HOUSE'&&registration){
+  await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text',JSON.stringify([orgId,jobId,hash]));
+  const [existing]=await tx.$queryRawUnsafe(`SELECT a.id,a.status FROM "LocalAiBillImport" a
+   WHERE a."orgId"=$1 AND a."jobId"=$2 AND a.kind='HOUSE' AND a."sourceHash"=$3 AND a.registration=$4::jsonb
+   AND NOT EXISTS(SELECT 1 FROM "LocalAiBillImport" WHERE id=$5)
+   AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND "sourceKind" IN ('IMPORT','DOCUMENT') AND "sourceId"=a.id)
+   AND NOT EXISTS(SELECT 1 FROM "FreightBill" b WHERE b."orgId"=$1 AND b.data->>'sourceImportId'=a.id AND (b."deletedAt" IS NOT NULL OR b.data->>'excludedFromJobAt' IS NOT NULL))
+   ORDER BY a."registeredBillId" NULLS LAST,a."createdAt" DESC LIMIT 1`,orgId,jobId,hash,JSON.stringify(registration),input.id);
+  if(existing)return existing;
+ }
+ await tx.$executeRawUnsafe(`INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId",registration) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT(id) DO NOTHING`,input.id,orgId,jobId,input.kind,input.fileName,input.mime,input.base64,hash,actorId,registration?JSON.stringify(registration):null);
+ const [row]=await tx.$queryRawUnsafe(`SELECT id,"sourceHash","orgId","jobId",status,registration,NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id) AS active FROM "LocalAiBillImport" WHERE id=$1`,input.id);
  if(!row.active||row.orgId!==orgId||row.jobId!==jobId||row.sourceHash!==hash||Boolean(row.registration?.autoRegister)!==Boolean(registration?.autoRegister)||(row.registration?.masterId??null)!==(registration?.masterId??null))fail('FREIGHT_CHANGED',409);
  return {id:row.id,status:row.status};
+ });
 }
 export async function readBillAnalyses(db:any,orgId:number,actorId:number,jobId:string){
  await scope(db,orgId,actorId,jobId);

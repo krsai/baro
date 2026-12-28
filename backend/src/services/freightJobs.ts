@@ -1,3 +1,4 @@
+import {isImportHouse} from './importHouse';
 import {srRoutes} from './srAnalysis';
 import {removeShippingDocument} from './shippingDocumentRemoval';
 import {confirmBillReview,queueBillReviews,readBillReviews,requestBillReviews} from './localAiBillReviews';
@@ -105,7 +106,13 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   // A client-generated ID makes creation safely retryable, without number merging.
   const billId=id||text(input.id,80);if(!billId)fail('FREIGHT_REQUIRED');
   let rows;
-  if(before&&!remove&&kind==='HOUSE')await houseBillNumber(tx,orgId,number,before.id);
+  if(before&&!remove&&kind==='HOUSE'){
+   if(await isImportHouse(tx,orgId,current,kind)){
+    if(!before.data?.sourceImportId||!number)fail('FREIGHT_DOCUMENT_REQUIRED');
+    if(data.logoDataUrl&&data.logoDataUrl!==before.data.logoDataUrl)fail('FREIGHT_INVALID_INPUT');
+   }
+   await houseBillNumber(tx,orgId,number,before.id);
+  }
   if(remove&&input.exclude===true){
    // Keep the registered row and the original import FK. Audit retains the previous Master allocation.
    if(!before||before.jobId!==jobId||!Number.isSafeInteger(input.jobVersion))fail('FREIGHT_CHANGED',409);
@@ -117,7 +124,13 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
   }else{
    const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE id=$1',billId))[0];
    if(previous){if(kind==='MASTER'&&previous.data?.logoDataUrl==='')data.logoDataUrl='';if(input.data?.logoDataUrl===undefined&&previous.data?.logoDataUrl!==undefined)data.logoDataUrl=previous.data.logoDataUrl;const sameData=(value:any)=>JSON.stringify(billData(Object.fromEntries(Object.entries(value).filter(([key])=>!['surrenderRecordedBy','surrenderRecordedAt'].includes(key)))));if(previous.data?.excludedFromJobAt||previous.orgId!==orgId||previous.jobId!==jobId||previous.kind!==kind||number&&previous.number!==number||previous.issuer!==issuer||previous.masterId!==masterId||sameData(previous.data||{})!==sameData(data)||previous.deletedAt)fail('FREIGHT_CHANGED',409);return previous;}
-   const logo=kind==='MASTER'?'':(await billBranding(tx,orgId)).logoDataUrl;if(kind==='MASTER')data.logoDataUrl='';else if(data.logoDataUrl===undefined)data.logoDataUrl=logo;else if(data.logoDataUrl&&data.logoDataUrl!==logo)fail('FREIGHT_COMPANY_LOGO_REQUIRED');
+   const imported=await isImportHouse(tx,orgId,current,kind);
+   if(imported){
+    if(!data.sourceImportId)fail('FREIGHT_DOCUMENT_REQUIRED');
+    const removed=await tx.$queryRawUnsafe(`SELECT 1 FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND "sourceKind" IN ('IMPORT','DOCUMENT') AND "sourceId"=$2`,orgId,data.sourceImportId);
+    if(removed.length)fail('FREIGHT_DOCUMENT_REQUIRED');
+   }
+   const logo=kind==='MASTER'||imported?'':(await billBranding(tx,orgId)).logoDataUrl;if(kind==='MASTER'||imported)data.logoDataUrl='';else if(data.logoDataUrl===undefined)data.logoDataUrl=logo;else if(data.logoDataUrl&&data.logoDataUrl!==logo)fail('FREIGHT_COMPANY_LOGO_REQUIRED');
    if(kind==='HOUSE')number=await houseBillNumber(tx,orgId,number);
    rows=await tx.$queryRawUnsafe('INSERT INTO "FreightBill"(id,"orgId","jobId",kind,number,issuer,"masterId",data,"createdByEmployeeId","updatedByEmployeeId","houseNumberManaged") VALUES($1,$2,$3,$4,$5,$6,$7,$9::jsonb,$8,$8,$10) RETURNING *',billId,orgId,jobId,kind,number,issuer,masterId,actorId,JSON.stringify(data),kind==='HOUSE'&&!data.sourceImportId);
   }

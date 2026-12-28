@@ -1,3 +1,4 @@
+import {isImportHouse} from './importHouse';
 import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
 import {queueBillReviews} from './localAiBillReviews';
 import {stagePartnerEligible} from './logisticsStageIndustries';
@@ -172,6 +173,7 @@ export async function createJobDocument(db:any,orgId:number,actorId:number,id:st
   const bills=await linkedJobBills(tx,orgId,id),bill=input.billId?bills.find((b:any)=>b.id===input.billId):null;
   if(input.billId&&!bill)fail('FREIGHT_MASTER_SCOPE');
   if(input.billVersion!==undefined&&bill?.version!==input.billVersion)fail('FREIGHT_CHANGED',409);
+  if(input.kind==='HOUSE_DRAFT'&&await isImportHouse(tx,orgId,row,'HOUSE'))fail('FREIGHT_DOCUMENT_REQUIRED');
   if((input.kind==='HOUSE_DRAFT'&&(!bill||bill.kind!=='HOUSE'))||(input.kind==='MASTER_DRAFT'&&(!bill||bill.kind!=='MASTER')))fail('FREIGHT_DOCUMENT_REQUIRED');
   const work=shippingWorkData(row.data);
   if(!work.origin||!work.destination)fail('FREIGHT_DOCUMENT_REQUIRED');

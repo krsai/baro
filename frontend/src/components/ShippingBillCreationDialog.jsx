@@ -15,7 +15,7 @@ export default function ShippingBillCreationDialog(props){
  return <BillUploadChooser {...props}/>;
 }
 
-function BillUploadChooser({jobId,orgId,kind,masterId,languageCode,disabled,onManual,onClose,onChanged,onUploaded,onStateChange}){
+function BillUploadChooser({uploadOnly,jobId,orgId,kind,masterId,languageCode,disabled,onManual,onClose,onChanged,onUploaded,onStateChange}){
  const t=shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en;
  const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
  const pending=useRef(null),lock=useRef(false),live=useRef(true);
@@ -38,7 +38,7 @@ function BillUploadChooser({jobId,orgId,kind,masterId,languageCode,disabled,onMa
  };
  const blocked=disabled||busy||uncertain;
  return <AppDialog open fullWidth maxWidth="sm" onClose={()=>{if(!busy&&!uncertain)onClose();}}><DialogTitle>{kind==='MASTER'?'MBL':'HBL'} · {t.choose}</DialogTitle><DialogContent><Stack spacing={2}>
-  <Button variant="outlined" disabled={blocked} onClick={onManual}>{t.manual}</Button>
+  {!uploadOnly&&<Button variant="outlined" disabled={blocked} onClick={onManual}>{t.manual}</Button>}
   <BillUploadButton languageCode={languageCode} disabled={blocked} label={t.ai} onFile={upload} onError={setError}/>
   {error&&<AppNotice severity="error" action={uncertain&&<Button disabled={busy} onClick={submit}>{t.retry}</Button>}>{error}</AppNotice>}
  </Stack></DialogContent><DialogActions><Button disabled={busy||uncertain} onClick={onClose}>{t.close}</Button></DialogActions></AppDialog>;

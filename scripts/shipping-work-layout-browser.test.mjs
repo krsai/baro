@@ -20,6 +20,9 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-work-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS',...(process.argv.includes('--request-summary-only')?['ROAD']:[])])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only')||process.argv.includes('--incoterms-only')||process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only')||process.argv.includes('--stage-partners-only'))?['standard','compact']:[null]){
+  const importHouse=process.argv.includes('--import-house-only');
+  const exportHouse=process.argv.includes('--export-house-only');
+  if((importHouse||exportHouse)&&mode!=='FCL')continue;
   if(process.argv.includes('--exclude-bl-only')&&mode!=='FCL')continue;
   if(process.argv.includes('--inline-smoke')&&(lang!=='ko'||width!==1440))continue;
   if((process.argv.includes('--info-layout-only')||process.argv.includes('--numeric-only')||process.argv.includes('--close-ui-only')||process.argv.includes('--empty-bl-only')||process.argv.includes('--inline-bl-only')||process.argv.includes('--multi-bl-only'))&&mode!=='FCL')continue;
@@ -47,6 +50,8 @@ try{
    job.data.routeLocationDetails={ORIGIN_DOOR:{country:'VN'},DESTINATION_DOOR:{country:'KR'}};
   }
   if(process.argv.includes('--shared-sr-only')||process.argv.includes('--incoterms-only')||process.argv.includes('--request-summary-only')){job.customerId=11;job.clientKey='sr-edit';job.data.customerRole='shipper';job.data.shipperId=11;job.data.consigneeId=12;job.requestCreatedByOrgId=7;job.requestSnapshot={mode:job.mode,status:'DRAFT',data:structuredClone(job.data)};}
+  if(exportHouse)Object.assign(job.data,{originPortCode:'KRINC',destinationPortCode:'VNHPH'});
+  if(importHouse)job.bills=['LEGACY','WBKO2612015'].map((number,i)=>({id:'h'+i,jobId:job.id,kind:'HOUSE',version:1,number,issuer:'Partner',data:i?{sourceImportId:'partner',cargo:'Partner cargo'}:{}}));
   if(process.argv.includes('--multi-bl-only')||process.argv.includes('--exclude-bl-only'))job.bills=[['m-a','MASTER','M-A',null],['m-b','MASTER','M-B',null],['h-a','HOUSE','H-A','m-a'],['h-b','HOUSE','H-B','m-b']].map(([id,kind,number,masterId])=>({id,orgId:7,jobId:job.id,kind,number,masterId,version:1,data:{shipper:number+' Shipper',consignee:'Consignee',cargo:number+' Cargo',weightKg:'100',quantity:'1',cbm:'1',releaseType:'ORIGINAL',surrenderStatus:'NONE'}}));
   if(process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))job.customerId=11;
   if(mode==='FCL')job.data.workScope={start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'};
@@ -99,12 +104,44 @@ try{
    }
    else if(key==='transport-jobs/job1/bills'){const body=req.postDataJSON();billWrites.push(body);if(billWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,jobId:job.id,orgId:7,version:1};job.bills=[json];}
    else if(key==='transport-jobs/job1/operation-details'){const body=req.postDataJSON();writes.push(body);if((process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only'))&&body.fields.assigneeId&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});if(body.fields.customerId){if(process.argv.includes('--customer-only')&&writes.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});job.customerId=body.fields.customerId;job.data.customer={id:12,name:'NEW CUSTOMER'};job.version++;return route.fulfill({headers,json:job});}const {stagePartners,stagePartnerIds,...details}=body.fields;if(details.workScope){job.data.workScope=details.workScope;job.data.workDetails={...job.data.workDetails,routeStops:details.workScope.stops||[]};}if(stagePartners)job.stagePartners=stagePartners;if(stagePartnerIds){job.stagePartnerIds=stagePartnerIds;job.stagePartners=Object.fromEntries(Object.entries(stagePartnerIds).filter(([,ids])=>ids.length).map(([stage,ids])=>[stage,ids[0]]));}job.data.workDetails={...job.data.workDetails,...details};if(process.argv.includes('--shared-sr-only')){Object.assign(job.data,body.fields);Object.assign(job.requestSnapshot.data,body.fields);}job.version++;json=job;}
+   else if(importHouse&&key==='transport-jobs/job1/bl-imports/partner')json={mime:'text/plain',base64:Buffer.from('Original').toString('base64')};
    else if(['transport-jobs/job1/bl-imports','transport-jobs/job1/document-reviews'].includes(key))json={rows:[]};
    else throw Error('Unexpected freight API '+key);return route.fulfill({headers,json});});
   await page.route('**/shipping-requests/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/shipping-requests/')[1];let json;
    if(key==='job1/charges'&&req.method()==='POST'){const body=req.postDataJSON();chargeWrites.push(body);if(chargeWrites.length===1)return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});json={...body,version:1};charges.push(json);}
    else if(key==='job1/charges')json={rows:charges,currencies:[{code:'USD'}],parties:[customer]};else json=[];return route.fulfill({headers,json});});
   await page.goto(`http://127.0.0.1:${port}/shipping-work-layout-test.html?theme=${theme||(width===390?'standard':'compact')}`,{waitUntil:'domcontentloaded',timeout:60000});
+  if(exportHouse){
+   await page.locator('[data-bl-tab=HOUSE] button').nth(1).click();
+   const editor=page.locator('[data-shipping-bills]:visible');
+   await editor.locator('[name=billNumber]').waitFor();
+   assert.ok(await editor.locator('[name=billNumber]').evaluate(input=>input.readOnly));
+   assert.equal(await editor.getByText('PDF',{exact:true}).count(),1);
+   assert.equal(await page.getByRole('dialog').count(),0);
+   assert.equal(billWrites.length,0);await page.close();continue;
+  }
+  if(importHouse){
+   page.setDefaultTimeout(7000);
+   const tab=page.locator('[data-bl-tab=HOUSE] button'),entry=shippingDocumentEntryText[lang];
+   await tab.nth(1).click();const dialog=page.getByRole('dialog');await dialog.waitFor();
+   assert.equal(await dialog.getByText(entry.manual,{exact:true}).count(),0);
+   await dialog.locator('input[type=file]').waitFor({state:'attached'});
+   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   await tab.first().click();const editor=page.locator('[data-shipping-bills]:visible');
+   await editor.locator('[name=billNumber]').waitFor();
+   assert.equal(await editor.locator('[name=billNumber]').inputValue(),'WBKO2612015');
+   assert.equal(await editor.locator('[name=cargo]').inputValue(),'Partner cargo');
+   assert.equal(await editor.getByText('PDF',{exact:true}).count(),0);
+   await editor.getByRole('button',{name:entry.original,exact:true}).click();
+   await dialog.locator('iframe').waitFor();
+   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   await editor.locator('[data-bl-document-picker] [role=combobox]').click();
+   await page.getByRole('option').filter({hasText:'LEGACY'}).click();
+   await page.waitForFunction(()=>document.querySelector('[name=billNumber]')?.value==='LEGACY');
+   assert.equal(await editor.locator('[name=cargo]').isDisabled(),true);
+   assert.equal(billWrites.length,0);
+   await page.close();continue;
+  }
   if(process.argv.includes('--incoterms-only')){
    const row=page.locator('[data-shipping-row="job1"]');await row.waitFor();await row.getByRole('button',{name:new RegExp(t.viewSr)}).click();
    const dialog=page.getByRole('dialog');await dialog.locator('[data-incoterms-edit]').waitFor();assert.ok((await dialog.locator('[data-incoterms-edit]').textContent()).includes('Incoterms'));
@@ -349,7 +386,7 @@ const main=page.locator('[data-shipping-work-main]'),side=page.locator('[data-sh
   else{assert.equal(await form.locator('[data-package-row]').count(),0);await form.locator('input[name=cbm]').fill('=0.1*0.2*0.3');await form.locator('[name=cargo]').click();}
   await form.locator('[name=cargo]').first().fill('Working Garment');
   if(mode==='FCL'){
-   const kind=width===390?'HOUSE':'MASTER';await page.locator('[data-bl-tab='+kind+'] button').nth(1).click();
+   const kind='MASTER';await page.locator('[data-bl-tab='+kind+'] button').nth(1).click();
    await page.getByRole('button',{name:shippingDocumentEntryText[lang].manual,exact:true}).click();
    const editor=page.locator('[data-bl-editor-session]:visible');await editor.waitFor();assert.equal(await page.getByRole('dialog').count(),0);await editor.locator('[name=cargo]').fill('Unsaved Bill Cargo');await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await editor.waitFor({state:'hidden'});assert.equal(await form.locator('[name=cargo]').inputValue(),'Working Garment');await page.locator('[data-bl-tab='+kind+'] button').first().click();await editor.waitFor();assert.equal(await editor.locator('[name=cargo]').inputValue(),'Unsaved Bill Cargo');assert.equal(billWrites.length,0,'switching document tabs preserves drafts without saving');await page.getByRole('button',{name:t.shipmentContents,exact:true}).click();await editor.waitFor({state:'hidden'});
    if(process.argv.includes('--return-locks-only')){

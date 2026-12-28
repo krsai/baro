@@ -5,9 +5,10 @@ import {shippingBillText} from '../constants/shippingBills';
 import ShippingBillFile from './ShippingBillFile';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
-export function billViewRows(bills,imports,kind){
+export function billViewRows(bills,imports,kind,preferOriginal=false){
  const rows=bills.filter(row=>row.kind===kind).map(bill=>({id:bill.id,bill,analysis:imports.find(row=>row.id===bill.data?.sourceImportId||row.registeredBillId===bill.id)}));
  for(const analysis of imports.filter(row=>row.kind===kind&&!row.registeredBillId))if(!rows.some(row=>row.analysis?.id===analysis.id))rows.push({id:analysis.id,analysis});
+ if(preferOriginal)rows.sort((a,b)=>Number(Boolean(a.bill&&!a.bill.data?.sourceImportId))-Number(Boolean(b.bill&&!b.bill.data?.sourceImportId)));
  return rows;
 }
 export default function ShippingBillView({job,orgId,languageCode,rows,onEdit,onCorrect,onRetry,disabled,initialId}){

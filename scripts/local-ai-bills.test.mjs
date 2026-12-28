@@ -136,3 +136,32 @@ test('explicit AI registration creates a single scoped Master/House and preserve
 
  }finally{await f.close();}
 });
+
+test('sea import requires the partner HBL file and never assigns or prints a company HBL',async()=>{
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'Incheon',destination:'Haiphong',originPortCode:'KRINC',destinationPortCode:'VNHPH',shipper:'Sender',consignee:'Buyer'}});
+  await db.$executeRawUnsafe(`UPDATE "FreightJob" SET version=version+1,data=data||$2::jsonb WHERE id=$1`,job.id,JSON.stringify({workDetails:{originPortCode:'KRINC',destinationPortCode:'VNHPH'}}));
+  for(const number of ['','MANUAL'])await assert.rejects(saveJobBill(db,org,actor,job.id,{id:randomUUID(),kind:'HOUSE',number}),/FREIGHT_DOCUMENT_REQUIRED/);
+  const file={id:randomUUID(),kind:'HOUSE',fileName:'original.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.4 partner').toString('base64'),autoRegister:true};
+  await enqueueBillAnalysis(db,org,actor,job.id,file);
+  const duplicate=await enqueueBillAnalysis(db,org,actor,job.id,{...file,id:randomUUID(),fileName:'copy.pdf'});
+  assert.equal(duplicate.id,file.id);
+  const claim=await claimBillAnalysis(db,org);
+  assert.equal(claim.base64,file.base64);
+  await completeBillAnalysis(db,file.id,{leaseToken:claim.leaseToken,result:{number:'WBKO2612015',issuer:'Partner',data:{cargo:'Partner cargo'}}});
+  const detail=await jobDetail(db,org,actor,job.id);
+  assert.equal(detail.bills.length,1);
+  const [bill]=detail.bills;
+  assert.equal(bill.number,'WBKO2612015');assert.equal(bill.issuer,'Partner');assert.equal(bill.data.sourceImportId,file.id);assert.ok(!bill.data.logoDataUrl);assert.ok(!bill.houseNumberManaged);
+  const missing={...file,id:randomUUID(),base64:Buffer.from('%PDF-1.4 unreadable number').toString('base64')};
+  await enqueueBillAnalysis(db,org,actor,job.id,missing);
+  const next=await claimBillAnalysis(db,org);
+  await completeBillAnalysis(db,missing.id,{leaseToken:next.leaseToken,result:{number:'',issuer:'Partner',data:{cargo:'Other cargo'}}});
+  assert.equal((await jobDetail(db,org,actor,job.id)).bills.length,1);
+  assert.ok((await readBillAnalyses(db,org,actor,job.id)).rows.find(row=>row.id===missing.id).registrationError);
+  const {createJobDocument}=require('../backend/dist/services/freightJobWorkflow');
+  await assert.rejects(createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:detail.version,kind:'HOUSE_DRAFT',billId:bill.id}),/FREIGHT_DOCUMENT_REQUIRED/);
+ }finally{await f.close();}
+});
