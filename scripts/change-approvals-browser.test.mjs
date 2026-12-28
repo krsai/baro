@@ -14,7 +14,7 @@ const port=43229,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','-
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/change-approvals-acceptance.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath,headless:true});
- for(const lang of ['ko','en','vi'])for(const menu of (process.argv.includes('--drafter-only-all')?['SHIPPING','BANK_LEDGER','INVOICE','EXPENSE']:['BANK_LEDGER']))for(const operation of (process.argv.includes('--drafter-only-all')?['CREATE','UPDATE','DELETE']:['DELETE','UPDATE']))for(const width of [1440,430]){
+ for(const lang of ['ko','en','vi'])for(const menu of (process.argv.includes('--drafter-only-all')?['SHIPPING','BANK_LEDGER','INVOICE','EXPENSE']:['BANK_LEDGER']))for(const operation of (process.argv.includes('--drafter-only-all')?['CREATE','UPDATE','DELETE']:process.argv.includes('--ledger-create')?['CREATE']:process.argv.includes('--automatic-only')?['DELETE','UPDATE']:['CREATE','DELETE','UPDATE']))for(const width of [1440,430]){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[],posts=[];let noApprovalPreview=process.argv.includes('--drafter-only-all'),failSubmission=false,failPreview=false,autoPreview=process.argv.includes('--automatic-only'),pendingPreview;page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/text-acronyms',r=>r.fulfill({headers,json:{revision:1,entries:[]}}));
@@ -25,6 +25,20 @@ try{
   await page.getByRole('textbox').focus();await page.keyboard.press('F2');await page.getByRole('dialog').getByRole('cell',{name:'Vendor',exact:true}).dblclick();
   await page.getByRole('button',{name:'Open request'}).click();const dialog=page.getByRole('dialog');
   const waitPosts=async count=>{for(let i=0;i<200&&posts.length<count;i++)await page.waitForTimeout(20);assert.equal(posts.length,count);await dialog.waitFor({state:'hidden'});};
+  if(operation==='CREATE'&&!noApprovalPreview&&!autoPreview){
+   await waitPosts(1);
+   assert.equal(posts[0].body.reason,'');
+   assert.equal(posts[0].body.selection.seniorEmployeeId,10);
+   failPreview=true;
+   await page.getByRole('button',{name:'Open request'}).click();
+   for(let i=0;i<100&&!pendingPreview;i++)await page.waitForTimeout(20);
+   await pendingPreview.fulfill({headers,status:400,json:{error:'INVALID_MATERIAL_ITEM'}});
+   await page.waitForTimeout(300);
+   assert.equal(await dialog.count(),0);
+   assert.equal(posts.length,1);
+   assert.deepEqual(errors,[]);
+   await page.close();continue;
+  }
   if(process.argv.includes('--drafter-only-all')||process.argv.includes('--automatic-only')){
    const confirmReissue=async()=>{if(menu==='INVOICE'&&operation==='UPDATE')await dialog.getByRole('button',{name:invoiceEditText[lang].confirm,exact:true}).click();};
    await confirmReissue();await waitPosts(1);assert.equal(posts[0].body.reason,'');assert.equal(posts[0].body.menu,menu);assert.equal(posts[0].body.operation,operation);
