@@ -56,3 +56,16 @@ test('private pre-job queue validates files, scopes reads, checks lease and drop
   assert.equal((await f.pg.query('SELECT base64 FROM "SrAnalysis"')).rows[0].base64,null);
  }finally{await f.close();}
 });
+
+test('SR batch checks signatures, duplicate bytes, capacity and document relevance',async()=>{
+ const {screenSrFile,usableSrResult}=await import('../frontend/src/utils/srDraft.mjs');
+ const pdf=name=>new File(['%PDF-1.7'],name,{type:'application/pdf'});
+ const first=await screenSrFile(pdf('one.pdf'),[]);
+ assert.ok(first.key);
+ assert.equal((await screenSrFile(pdf('two.pdf'),[first])).error,'duplicate');
+ assert.equal((await screenSrFile(new File(['wrong'],'a.pdf',{type:'application/pdf'}),[])).error,'invalid');
+ assert.equal((await screenSrFile(pdf('a.pdf'),Array(5).fill({}))).error,'limit');
+ for(const kind of ['MIXED','UNKNOWN','INVOICE','PACKING'])assert.equal(usableSrResult({kind,data:{number:'A'}}),false);
+ for(const kind of ['HOUSE','BL','INVOICE','PACKING'])assert.equal(usableSrResult({kind,data:{cargo:'Shoes'}}),true);
+ assert.ok(usableSrResult(master));
+});

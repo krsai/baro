@@ -48,3 +48,23 @@ export function fillSr(job,fields,ports,units){
  }
  return {...job,data:d};
 }
+
+export const srLimit=5;
+export async function screenSrFile(file,files){
+ const signatures={'application/pdf':'255044462d','image/jpeg':'ffd8ff','image/png':'89504e470d0a1a0a'};
+ const signature=signatures[file.type];
+ if(!signature||!file.size||file.size>6291456)return {error:'invalid'};
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+ if(!hex(bytes.slice(0,8)).startsWith(signature))return {error:'invalid'};
+ const key=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+ if(files.some(f=>f.key===key))return {error:'duplicate'};
+ if(files.length>=srLimit)return {error:'limit'};
+ return {key,file,name:file.name};
+}
+
+export function usableSrResult({kind,data}){
+ if(kind==='MASTER')return true;
+ if(!['HOUSE','BL','PACKING','INVOICE'].includes(kind))return false;
+ return Object.keys(srCandidates([{kind,data,role:'HOUSE'}])).length>0;
+}
