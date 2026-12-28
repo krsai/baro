@@ -377,3 +377,40 @@ test('manual review persists agreed sailing blanks once before snapshotting lega
   assert.deepEqual(await read(),after);
  }finally{await f.close();}
 });
+
+test('reread corrects a BL number mistaken for a voyage without changing the original',async()=>{
+ const {enqueueBillAnalysis,claimBillAnalysis,completeBillAnalysis}=require('../backend/dist/services/localAiBills');
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const job=await saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{incoterms:'CIF',origin:'Incheon',destination:'Haiphong',originPortCode:'KRINC',destinationPortCode:'VNHPH',shipper:'Sender',consignee:'Buyer'}});
+  const file={id:randomUUID(),kind:'HOUSE',fileName:'original.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.4 partner').toString('base64'),autoRegister:true};
+  await enqueueBillAnalysis(db,org,actor,job.id,file);
+  const claim=await claimBillAnalysis(db,org);
+  const number='WBKO2611054',result={number,issuer:'Partner',data:{vessel:'SKY IRIS',voyage:number,cargo:'Partner cargo'}};
+  await completeBillAnalysis(db,file.id,{leaseToken:claim.leaseToken,result});
+  await requestBillReviews(db,org,actor,job.id);
+  const task=await claimBillReview(db,org);
+  await completeBillReview(db,task.id.slice(7),{leaseToken:task.leaseToken,result:{findings:[],readback:{...result,data:{...result.data,voyage:'2618S'}}}});
+  const row=(await readBillReviews(db,org,actor,job.id)).rows[0];
+  const input={version:row.jobVersion,choices:row.result.findings.map(r=>r.field==='voyage'&&r.source==='REREAD'?'expected':'keep')};
+  assert.ok(input.choices.includes('expected'));
+  await confirmBillReview(db,org,actor,job.id,row.id,input);
+  await confirmBillReview(db,org,actor,job.id,row.id,input);
+  const detail=await jobDetail(db,org,actor,job.id);
+  assert.equal(detail.data.voyage,'2618S');
+  assert.equal(detail.version,input.version+1);
+  assert.equal(detail.bills[0].data.voyage,number);
+  assert.equal(detail.seaVoyage.voyage,'2618S');
+ }finally{await f.close();}
+});
+
+test('an imported BL number never overrides real voyage or port conflicts',async()=>{
+ const {assertJobSailing}=require('../backend/dist/services/shippingVoyage');
+ const old={number:'WBKO2611054',data:{sourceImportId:'old',voyage:'WBKO2611054'}};
+ const job={mode:'SEA',data:{}};
+ const check=bills=>assertJobSailing({},job,bills,{voyage:'2618S'});
+ await check([old]);
+ await assert.rejects(check([old,{number:'M',data:{voyage:'2619S'}}]),/FREIGHT_VOYAGE_MISMATCH/);
+ await assert.rejects(check([{...old,data:{voyage:old.number}}]),/FREIGHT_VOYAGE_MISMATCH/);
+});

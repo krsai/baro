@@ -1,3 +1,4 @@
+import {voyageText} from '../constants/shippingVoyage.mjs';
 import React from 'react';
 import AppDialog from './AppDialog';
 import AppDialogTitle from './AppDialogTitle';
@@ -134,7 +135,7 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
      </React.Fragment>)}</TableBody>
     </Table>
    </TableContainer>}
-   {confirmError===row?.id&&<Typography role="alert" color="error">{t.confirmFailed}</Typography>}
+   {confirmError&&confirmError.id===row?.id&&<Typography role="alert" color="error">{confirmError.code==='FREIGHT_VOYAGE_MISMATCH'?voyageText(languageCode).mismatch:t.confirmFailed}</Typography>}
    {!!findings.length&&!row.stale&&!row.confirmedBy&&row.status==='READY'&&
     <Box sx={{display:'flex',justifyContent:'flex-end',my:2}}>
      {(workDirty||conflict)&&<Typography role="alert" color="warning.main" sx={{mr:2}}>{workDirty?t.dirtyWork:t.conflictChoice}</Typography>}

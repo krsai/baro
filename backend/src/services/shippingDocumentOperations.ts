@@ -1,5 +1,5 @@
 import {linkedJobBills} from './freightMasterLinks';
-import {assertSailing,sailingMismatch} from './shippingVoyage';
+import {assertSailing,billSailing,sailingMismatch} from './shippingVoyage';
 import {randomUUID} from 'node:crypto';
 import {freightForwarder} from './freightOperations';
 
@@ -14,7 +14,7 @@ export async function fillDocumentOperations(tx:any,source:any){
  if(job.mode==='SEA'){
   const linked=await linkedJobBills(tx,job.orgId,job.id);
   if(source.registration?.autoRegister)await assertSailing(tx,job,linked,source.result?.data);
-  else if(sailingMismatch(source.result?.data,linked.map((bill:any)=>bill.data)))return;
+  else if(sailingMismatch(source.result?.data,linked.map(billSailing)))return;
  }
  const data={...job.data},work={...data,...data.workDetails},fields:Record<string,string>={};
  for(const key of ['vessel','voyage','etd','eta']){

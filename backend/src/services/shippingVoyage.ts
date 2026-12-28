@@ -7,6 +7,15 @@ import {shippingWorkData} from './shippingWorkData';
 const fields=['vessel','voyage'];
 const clean=(value:any)=>String(value??'').trim().replace(/\s+/g,' ');
 const identity=(key:string,value:any)=>clean(value).toUpperCase().replace(key==='voyage'?/^V(?:OY(?:AGE)?)?\.\s*/:/^M\/V\s+/,'');
+// Legacy imports sometimes copied the BL number into the voyage field.
+// Keep the source intact but do not use that placeholder as sailing evidence.
+export function billSailing(bill:any){
+ const data=bill.data;
+ if(data?.sourceImportId&&clean(bill.number)&&identity('voyage',data.voyage)===clean(bill.number).toUpperCase()){
+  return {...data,voyage:''};
+ }
+ return data;
+}
 const sides=['origin','destination'] as const;
 const countryName=(value:string)=>value.replace(/^(?:KR|SOUTH KOREA|REPUBLIC OF KOREA|KOREA, REPUBLIC OF)$/,'KOREA').replace(/^(?:VN|VIET NAM)$/,'VIETNAM');
 function port(value:any,selected?:string){
@@ -61,7 +70,7 @@ export async function assertJobSailing(db:any,job:any,bills:any[],fields:any){
  for(const side of sides)if(fields.routeLocations||Object.hasOwn(fields,side+'PortCode')){
   changes[side]=route[side];changes[side+'PortCode']=route[side+'PortCode'];
  }
- if(sailingMismatch(changes,bills.map(b=>b.data)))throw createHttpError(409,'FREIGHT_VOYAGE_MISMATCH');
+ if(sailingMismatch(changes,bills.map(billSailing)))throw createHttpError(409,'FREIGHT_VOYAGE_MISMATCH');
 }
 
 export function sailingChanged(before:any,after:any){
@@ -77,14 +86,14 @@ export function sailingMismatch(data:any,sources:any[]){
 export async function assertSailing(db:any,job:any,bills:any[],candidate:any,excludeId?:string){
  if(job.mode!=='SEA')return;
  const route=jobSailing({...job,billPorts:await billPortLabels(db,job)});
- const sources=[route,...bills.filter(b=>!excludeId||b.id!==excludeId).map(b=>b.data)];
+ const sources=[route,...bills.filter(b=>!excludeId||b.id!==excludeId).map(billSailing)];
  if(sailingMismatch(candidate,sources))throw createHttpError(409,'FREIGHT_VOYAGE_MISMATCH');
 }
 
 // Use each linked House once. Never attribute an entire shared Master to a single job.
 export function seaVoyage(job:any,bills:any[]){
  if(job.mode!=='SEA'||!bills.length)return null;
- const sources=[jobSailing(job),...bills.map(b=>b.data)];
+ const sources=[jobSailing(job),...bills.map(billSailing)];
  const conflicts:string[]=[];
  for(const side of sides){
   const ports=routePorts(sources,side);

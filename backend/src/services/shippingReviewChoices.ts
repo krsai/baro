@@ -36,6 +36,7 @@ export async function reviewChoices(db:any,job:any,findings:any[],snapshot:any){
   for(const side of ['expected','actual']){
    if(side==='expected'&&f.source==='TRANSPORT')continue;
    let value=String(f[side]??'').trim();
+   if(field==='voyage'&&value&&value.toUpperCase()===String(snapshot.number||'').trim().toUpperCase())continue;
    if(!value||equivalentBillCheck({field,expected:current,actual:value}))continue;
    if(field==='origin'||field==='destination'){
     const port=await portChoice(db,job,field,value);

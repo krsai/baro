@@ -42,8 +42,8 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
   try{
    const result=await requestJSON(endpoint+'/document-reviews/'+encodeURIComponent(id)+'/confirm'+buildQueryString({orgId}),{method:'POST',body:JSON.stringify(input)});
    if(live.current){setReviews(result.rows);if(input.choices.some(side=>side!=='keep'))onChanged?.();}
-  }catch{
-   if(live.current){setConfirmError(id);setReload(value=>value+1);}
+  }catch(error){
+   if(live.current){setConfirmError({id,code:error?.code||error?.message});setReload(value=>value+1);}
   }finally{
    reviewLock.current=false;
    if(live.current)setReviewBusy(false);

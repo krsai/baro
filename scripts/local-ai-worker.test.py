@@ -450,6 +450,14 @@ class BillImportTests(unittest.TestCase):
         worker.fill_labelled_sailing(label, data)
         self.assertEqual(data, {'vessel': 'OTHER'})
 
+    def test_bill_number_is_not_a_voyage(self):
+        data = {'voyage': 'WBKO2611054'}
+        worker.fill_labelled_sailing('Vessel / Voyage No.\nSKY IRIS 2618S', data, 'WBKO2611054')
+        self.assertEqual(data, {'vessel': 'SKY IRIS', 'voyage': '2618S'})
+        data = {'voyage': 'WBKO2611054'}
+        worker.fill_labelled_sailing('Bill of Lading No. WBKO2611054', data, 'WBKO2611054')
+        self.assertEqual(data, {})
+
     def test_extraction_uses_small_sequential_groups_and_preserves_unknowns(self):
         import base64
         requests = []

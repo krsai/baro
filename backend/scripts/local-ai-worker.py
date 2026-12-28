@@ -422,8 +422,10 @@ def sr_fields(text, model):
     return out
 
 
-def fill_labelled_sailing(text, data):
-    # Require a labelled pair. A wrapped value must have an explicit separator.
+def fill_labelled_sailing(text, data, bill_number=""):
+    if bill_number and data.get("voyage", "").strip().upper() == bill_number.strip().upper():
+        data.pop("voyage")
+    # Without a slash, require a wrapped voyage to end in a short numeric sailing code.
     vessel = r'(?:OCEAN\s+)?(?:VESSEL|VSL)(?:\s+NAME)?'
     voyage = r'VOY(?:AGE)?\.?(?:\s*(?:NO\.?|NUMBER))?'
     code = r'(?=[A-Z0-9.-]*\d)[A-Z0-9][A-Z0-9.-]{0,19}'
@@ -431,7 +433,8 @@ def fill_labelled_sailing(text, data):
     label = vessel + r'\s*(?:/|&|AND)\s*' + voyage
     lines = [' '.join(line.split()) for line in text.splitlines()]
     for index, line in enumerate(lines):
-        if re.fullmatch(label + r'\s*:?', line, re.I) and index+1 < len(lines) and '/' in lines[index+1]:
+        if re.fullmatch(label + r'\s*:?', line, re.I) and index+1 < len(lines) and (
+                '/' in lines[index+1] or re.fullmatch(r'[A-Z][A-Z .-]* \d{1,6}[A-Z]{1,2}', lines[index+1], re.I)):
             line += ' ' + lines[index+1]
         match = re.fullmatch(label +
                              r'\s*:?\s+([^:/]{1,160}?)\s*(?:/|\s+V(?:OY)?\.?\s*|\s+)\s*(' + code + ')', line, re.I)
@@ -440,6 +443,8 @@ def fill_labelled_sailing(text, data):
     if len(pairs) != 1:
         return
     name, number = pairs.pop()
+    if number.upper() == bill_number.strip().upper():
+        return
     if data.get('voyage', number).upper() != number.upper():
         return
     if data.get('vessel', name).upper() != name.upper():
@@ -558,7 +563,7 @@ def extract_bill(job, model):
     complete_shipping_marks(text, result['data'])
     verify_bill_schedules(pages or [text], result['data'])
     resolve_notify_reference(text, result['data'], result['issuer'])
-    fill_labelled_sailing(text, result['data'])
+    fill_labelled_sailing(text, result['data'], result['number'])
     if containers := booking_containers(text):
         result['data']['containers'] = containers
     combined = re.fullmatch(r'([\d., ]+)\s*([A-Za-z][A-Za-z .-]*)', result['data'].get('unit', ''))

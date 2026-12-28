@@ -1,4 +1,4 @@
-import {agreedSailingFields} from './shippingVoyage';
+import {agreedSailingFields,billSailing} from './shippingVoyage';
 import {linkedJobBills} from './freightMasterLinks';
 import {fillDocumentOperations} from './shippingDocumentOperations';
 import {reviewChoices,reviewPatch} from './shippingReviewChoices';
@@ -156,7 +156,7 @@ export async function requestBillReviews(db:any,orgId:number,actorId:number,jobI
   if(job.mode==='SEA'){
    const work={...job.data,...job.data.workDetails};
    const bills=await linkedJobBills(tx,orgId,jobId);
-   const data=agreedSailingFields(bills.map((bill:any)=>bill.data));
+   const data=agreedSailingFields(bills.map(billSailing));
    for(const field of Object.keys(data))if(String(work[field]??'').trim())delete data[field];
    if(Object.keys(data).length)await fillDocumentOperations(tx,{
     orgId,jobId,id:requestKey,createdByEmployeeId:actorId,result:{data}
