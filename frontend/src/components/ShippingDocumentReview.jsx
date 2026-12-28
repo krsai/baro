@@ -4,7 +4,7 @@ import AppDialogTitle from './AppDialogTitle';
 import ShippingBillFile from './ShippingBillFile';
 import OriginalIcon from '@mui/icons-material/DescriptionOutlined';
 import {Box,Button,DialogContent,ToggleButton,ToggleButtonGroup,Stack,Typography,Table,TableBody,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
-import {shippingDocumentReviewText} from '../constants/shippingDocumentReview';
+import {shippingDocumentReviewText,reviewFailures} from '../constants/shippingDocumentReview';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
 import {diffChars} from 'diff';
@@ -54,6 +54,7 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
  const [preview,setPreview]=React.useState(null);
  const [drafts,setDrafts]=React.useState({});
  const t={...(shippingDocumentReviewText[languageCode]||shippingDocumentReviewText.en),houseBill:'HBL'},documentLabel=(shippingDocumentEntryText[languageCode]||shippingDocumentEntryText.en).document;
+ const failures=reviewFailures[languageCode]||reviewFailures.en;
  if(!bills.length)return null;
  return <Stack spacing={.5} data-document-reviews>{bills.map(bill=>{
   const row=rows.find(item=>item.billId===bill.id),findings=row?.status==='READY'||row?.stale?row?.result?.findings||[]:[];
@@ -78,6 +79,12 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
     <AppDialogTitle languageCode={languageCode} onClose={()=>setPreview(null)}>{bill.number} · {t.viewOriginal}</AppDialogTitle>
     <DialogContent><ShippingBillFile key={bill.originalId} jobId={jobId} orgId={orgId} importId={bill.originalId} languageCode={languageCode}/></DialogContent>
    </AppDialog>}
+   {row?.status==='FAILED'&&<Box role="status" sx={{mt:1,p:1.5,borderLeft:3,borderColor:'error.main',bgcolor:'action.hover'}}>
+    <Typography variant="body2" fontWeight={600}>
+     {Object.hasOwn(failures,row.errorCode)&&row.errorCode!=='retry'?failures[row.errorCode]:failures.BL_REVIEW_FAILED}
+    </Typography>
+    <Typography variant="body2" color="text.secondary" sx={{mt:.5}}>{failures.retry}</Typography>
+   </Box>}
    {row?.result?.rereadCount>0&&<Typography color="text.secondary" variant="caption">{t.reread} · {row.result.rereadCount}</Typography>}
    {row?.confirmedBy&&<Typography variant="body2" color={row.stale?'text.secondary':'success.main'}>
     {t.confirmed} · {row.confirmedName||row.confirmedBy} · {new Date(row.confirmedAt).toLocaleString(languageCode,{timeZone:'Asia/Ho_Chi_Minh'})}

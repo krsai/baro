@@ -5,7 +5,7 @@ import {chromium} from 'playwright-core';
 import {shippingOperationText} from '../frontend/src/constants/shippingOperations.js';
 import {shippingBillText} from '../frontend/src/constants/shippingBills.js';
 import {shippingWorkbenchText} from '../frontend/src/constants/shippingWorkbench.js';
-import {shippingDocumentReviewText} from '../frontend/src/constants/shippingDocumentReview.js';
+import {shippingDocumentReviewText,reviewFailures} from '../frontend/src/constants/shippingDocumentReview.js';
 import {shippingDocumentEntryText} from '../frontend/src/constants/shippingDocumentEntry.js';
 import {titleCaseWords} from '../frontend/src/utils/humanTextCase.mjs';
 const reviewOnly=process.argv.includes('--review-only');
@@ -66,7 +66,7 @@ try{
   if(reviewOnly){
    if(process.argv.includes('--failed-review')){
     job.bills=[{id:'house-1',kind:'HOUSE',number:'HBL-1',version:1,data:{sourceImportId:'house-file'}}];
-    reviews.push({id:'review-failed',billId:'house-1',kind:'HOUSE',status:'FAILED'});
+    reviews.push({id:'review-failed',billId:'house-1',kind:'HOUSE',status:'FAILED',errorCode:'BL_REVIEW_READBACK_FAILED'});
     analyses.push({id:'house-file',kind:'HOUSE',status:'READY',fileName:'House.pdf',mime:'application/pdf',base64:'JVBERi0xLjQK'});
    }
    analyses.push({id:'doc-1',kind:'REFERENCE',documentKind:'PACKING_LIST',status:'READY',fileName:'Packing.pdf',mime:'application/pdf',base64:'JVBERi0xLjQK'});
@@ -115,6 +115,9 @@ try{
    assert.notEqual(reviewWrites[1].clientKey,reviewWrites[2].clientKey);
    if(process.argv.includes('--failed-review')){
     await page.locator('[data-shipping-document-kind=HOUSE]').getByRole('button',{name:new RegExp(text.FAILED)}).click();
+    const failed=page.locator('[data-bill-review="house-1"]');
+    await failed.getByText(reviewFailures[lang].BL_REVIEW_READBACK_FAILED).waitFor();
+    await failed.getByText(reviewFailures[lang].retry).waitFor();
     await Promise.all([page.waitForResponse(r=>r.url().includes('/bl-imports/house-file')&&r.status()===200),
      page.locator('[data-bill-review="house-1"]').getByRole('button',{name:text.viewOriginal}).click()]);
     await page.locator('iframe[src^="blob:"]').waitFor();

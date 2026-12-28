@@ -305,6 +305,19 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker.review_bill({'checks': checks}, 'model')
 
+    def test_review_failure_codes(self):
+        job = {'checks': [{'expected': 'A', 'actual': 'B'}]}
+        for reply, code in [({'done_reason': 'length'}, 'BL_REVIEW_INCOMPLETE'),
+                            ({'message': {'content': 'private'}}, 'BL_REVIEW_INVALID_RESPONSE')]:
+            with patch.object(worker, 'request', return_value=reply), self.assertRaisesRegex(worker.ReviewFailure, code):
+                worker.review_bill(job, 'local')
+        for error, kind in [(ValueError('private'), worker.ReviewFailure), (TimeoutError(), TimeoutError),
+                            (worker.BillOcrUnavailable(), worker.BillOcrUnavailable)]:
+            with patch.object(worker, 'extract_bill', side_effect=error), self.assertRaises(kind) as caught:
+                worker.review_bill({'checks': [], 'file': {'mime': 'application/pdf'}}, 'local')
+            if kind is worker.ReviewFailure:
+                self.assertEqual(str(caught.exception), 'BL_REVIEW_READBACK_FAILED')
+
     def test_reboot_delivers_durable_outbox_before_claiming_more_work(self):
         with tempfile.TemporaryDirectory() as directory:
             config = {'base': 'https://example.test', 'token': 'private-test-token', 'model': 'local'}

@@ -157,6 +157,10 @@ export async function claimBillReview(db:any,orgId:number){
  }
  return {...row,file,id:'review:'+row.id,type:'BILL_REVIEW'};
 }
+const reviewFailureCodes=new Set([
+ 'BL_OCR_UNAVAILABLE','BL_REVIEW_READBACK_FAILED','BL_REVIEW_INCOMPLETE',
+ 'BL_REVIEW_INVALID_RESPONSE','BL_REVIEW_REJECTED'
+]);
 export async function completeBillReview(db:any,id:string,input:any){
  const [row]=await db.$queryRawUnsafe('SELECT * FROM "LocalAiBillReview" WHERE id=$1',id);
  if(!row)fail('LOCAL_AI_JOB_NOT_FOUND',404);
@@ -213,7 +217,7 @@ export async function completeBillReview(db:any,id:string,input:any){
   }
   result={findings,checkedCount:row.snapshot.checks.length+rereadCount,...(rereadCount?{rereadCount}:{})};
  }
- const count=await db.$executeRawUnsafe(`UPDATE "LocalAiBillReview" SET status=$3,result=$4::jsonb,"errorCode"=$5,model=$6,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP`,id,input.leaseToken,input.errorCode?'FAILED':'READY',result?JSON.stringify(result):null,input.errorCode?'BL_REVIEW_FAILED':null,String(input.model||'').slice(0,100));
+ const count=await db.$executeRawUnsafe(`UPDATE "LocalAiBillReview" SET status=$3,result=$4::jsonb,"errorCode"=$5,model=$6,"completedAt"=CURRENT_TIMESTAMP,"leaseUntil"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">CURRENT_TIMESTAMP`,id,input.leaseToken,input.errorCode?'FAILED':'READY',result?JSON.stringify(result):null,input.errorCode?(reviewFailureCodes.has(input.errorCode)?input.errorCode:'BL_REVIEW_FAILED'):null,String(input.model||'').slice(0,100));
  if(!count)fail('LOCAL_AI_LEASE_EXPIRED',409);
  return {ok:true};
 }

@@ -38,3 +38,36 @@ export const reviewSourceHelp={
   'Màu đánh dấu phần khác nhau. Hãy xem tệp gốc trước khi chọn. Giữ nguyên sẽ không đổi mục đó. Áp dụng chỉ cập nhật chi tiết lô hàng. Các lựa chọn trùng giá trị hiện tại hoặc không thể áp dụng sẽ bị ẩn. BL và tệp gốc được giữ nguyên.'
  ]}
 };
+
+export const reviewFailures={
+ ko:{
+  BL_OCR_UNAVAILABLE:'AI PC에서 문자를 인식할 수 없습니다. 관리자에게 영어 OCR 데이터 설치를 요청해 주세요.',
+  BL_REVIEW_READBACK_FAILED:'AI가 원본 파일을 다시 읽지 못했습니다. 원본 파일이 열리고 글자가 선명한지 확인해 주세요.',
+  BL_REVIEW_INCOMPLETE:'AI 응답이 중간에 끝나 비교 결과를 완성하지 못했습니다.',
+  BL_REVIEW_INVALID_RESPONSE:'AI가 보낸 비교 결과의 형식이나 항목 번호가 올바르지 않습니다.',
+  BL_REVIEW_REJECTED:'서버가 검토 결과를 검증하지 못해 저장하지 않았습니다.',
+  SUPERSEDED:'검토 중 원본이 변경되었거나 새 검토 요청이 접수되었습니다.',
+  BL_REVIEW_FAILED:'이 검토에는 구체적인 실패 원인이 기록되지 않았습니다.',
+  retry:'다시 검토하려면 이 창을 닫고 선적 서류에서 ‘AI 검토’를 누르세요. 저장된 운송 정보와 전체 서류를 다시 확인합니다.'
+ },
+ en:{
+  BL_OCR_UNAVAILABLE:'Text recognition is unavailable on the AI PC. Ask the administrator to install English OCR data.',
+  BL_REVIEW_READBACK_FAILED:'AI could not reread the file. Check that the original opens and the text is legible.',
+  BL_REVIEW_INCOMPLETE:'The AI response ended before the comparison was complete.',
+  BL_REVIEW_INVALID_RESPONSE:'The AI returned an invalid comparison format or field index.',
+  BL_REVIEW_REJECTED:'The server could not validate the review results and did not save them.',
+  SUPERSEDED:'The source changed or a newer review was requested.',
+  BL_REVIEW_FAILED:'No specific failure reason was recorded for this review.',
+  retry:'Close this window and select AI review under shipping documents to recheck the saved shipment and all documents.'
+ },
+ vi:{
+  BL_OCR_UNAVAILABLE:'Máy AI không thể nhận dạng văn bản. Hãy nhờ quản trị viên cài dữ liệu OCR tiếng Anh.',
+  BL_REVIEW_READBACK_FAILED:'AI không thể đọc lại tệp. Hãy kiểm tra xem tệp gốc có mở được và chữ có rõ không.',
+  BL_REVIEW_INCOMPLETE:'Phản hồi của AI kết thúc trước khi hoàn tất đối chiếu.',
+  BL_REVIEW_INVALID_RESPONSE:'Kết quả đối chiếu của AI sai định dạng hoặc sai số thứ tự mục.',
+  BL_REVIEW_REJECTED:'Máy chủ không thể xác thực nên chưa lưu kết quả kiểm tra.',
+  SUPERSEDED:'Dữ liệu gốc đã thay đổi hoặc đã có yêu cầu kiểm tra mới.',
+  BL_REVIEW_FAILED:'Không có thông tin cụ thể về nguyên nhân lỗi của lần kiểm tra này.',
+  retry:'Đóng cửa sổ này và chọn AI kiểm tra trong phần chứng từ vận chuyển để kiểm tra lại lô hàng đã lưu và tất cả chứng từ.'
+ }
+};

@@ -54,6 +54,13 @@ test('automatic document review without BL, linked comparisons and retry-safe fu
   assert.ok(ready.find(r=>r.billId===doc.id).result.findings.some(c=>c.source==='REREAD'&&c.expected==='39'&&c.actual==='38'));
   const next=await requestBillReviews(db,org,actor,job.id,randomUUID());
   assert.ok(next.rows.every(row=>row.status==='PENDING'&&!ready.some(old=>old.id===row.id)));
+  for(const code of ['BL_REVIEW_READBACK_FAILED','private worker message']){
+   const task=await claimBillReview(db,org);
+   await completeBillReview(db,task.id.slice(7),{leaseToken:task.leaseToken,errorCode:code});
+   const failed=(await readBillReviews(db,org,actor,job.id)).rows.find(r=>r.billId===task.billId);
+   assert.equal(failed.status,'FAILED');
+   assert.equal(failed.errorCode,code==='BL_REVIEW_READBACK_FAILED'?code:'BL_REVIEW_FAILED');
+  }
   await removeShippingDocument(db,org,actor,job.id,'DOCUMENT',doc.id);
   assert.equal((await readBillReviews(db,org,actor,job.id)).rows.length,1);
   await assert.rejects(requestBillReviews(db,s.other.id,actor,job.id,randomUUID()),/ACTIVE_EMPLOYEE_REQUIRED/);
