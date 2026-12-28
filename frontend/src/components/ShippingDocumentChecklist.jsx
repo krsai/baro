@@ -140,7 +140,10 @@ export default function ShippingDocumentChecklist({job,onImportsChange,polling=t
    </DialogActions>
   </AppDialog>}
   {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={startReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
-  {error&&<AppNotice cause={error} languageCode={languageCode} severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
+  {error&&<Box role="status" data-document-load-error sx={{display:'flex',alignItems:'center',gap:1,color:'text.secondary',fontSize:'0.875rem'}}>
+   {t.failedLoad}
+   <Button type="button" size="small" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>
+  </Box>}
   <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed',minWidth:(hasHouseEditor?264:232)+2*indicatorWidth,'& thead th':{whiteSpace:'nowrap'},'& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>
    <TableHead><TableRow><TableCell>{t.document}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.status}</TableCell><TableCell align="center" sx={{width:indicatorWidth}}>{t.review}</TableCell><TableActionsHeader languageCode={languageCode} sx={{width:hasHouseEditor?168:136}}/></TableRow></TableHead>
    <TableBody>{documentRows.filter(row=>!['MASTER','HOUSE'].includes(row.kind)||job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||row.bills.length).map(row=>{

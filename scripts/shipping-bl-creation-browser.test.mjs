@@ -52,6 +52,8 @@ try{
   const analyses=[],importWrites=[],importRetries=[],reviews=[],reviewWrites=[],removalWrites=[],relationWrites=[];
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'},charges=[];
   await page.route('**/freight/**',async route=>{const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({headers});const key=new URL(req.url()).pathname.split('/freight/')[1];let json;
+   if(process.argv.includes('--list-failure')&&req.method()==='GET'&&key==='transport-jobs/job1/bl-imports'&&++importReads<=3)
+    return route.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
    if(process.argv.includes('--queue-status')&&req.method()==='GET'){
     if(key==='transport-jobs/job1/bl-imports'&&++importReads===1)return route.fulfill({headers,status:503,json:{error:'UNAVAILABLE'}});
     if(key==='transport-jobs/job1/bl-imports'&&importReads===2)return route.fulfill({headers,status:200,json:{}});
@@ -160,6 +162,20 @@ try{
    await row.getByRole('button',{name:new RegExp(text.issues)}).click();
    const modal=page.locator('[data-bill-review="doc-1"]');
    await modal.getByText('CI-123').waitFor();await modal.getByText(text.noChoice,{exact:true}).waitFor();assert.ok((await modal.innerText()).includes('Packing.pdf'));
+   if(process.argv.includes('--list-failure')){
+    const inline=page.locator('[data-document-load-error]');
+    await inline.waitFor({timeout:15000});
+    assert.equal(await page.getByText(shippingDocumentEntryText[lang].failedLoad).count(),1);
+    assert.equal(await page.locator('[role=alert]').filter({hasText:shippingDocumentEntryText[lang].failedLoad}).count(),0);
+    await modal.getByRole('button',{name:text.useNew,exact:true}).click();
+    await page.keyboard.press('Escape');
+    await inline.getByRole('button').click();
+    await page.waitForFunction(()=>!document.querySelector('[data-document-load-error]'));
+    await page.waitForTimeout(300);
+    assert.ok(importReads>=4);
+    assert.equal(reviewWrites.length,0);
+    await page.close();console.log('PASS inline list recovery during review');continue;
+   }
    await page.locator('[data-result-dialog="document"] [data-information-button]').click();
    await page.locator('[data-information-dialog]').waitFor();
    await page.keyboard.press('Escape');

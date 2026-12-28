@@ -1,7 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {Box,Button,CircularProgress} from '@mui/material';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
-import AppNotice from './AppNotice';
 import {shippingDocumentEntryText} from '../constants/shippingDocumentEntry';
 
 export default function ShippingBillFile({jobId,orgId,importId,languageCode}){
@@ -13,7 +12,10 @@ export default function ShippingBillFile({jobId,orgId,importId,languageCode}){
   }).catch(()=>{if(active)setError(true);});
   return()=>{active=false;if(url)URL.revokeObjectURL(url);};
  },[jobId,orgId,importId,retry]);
- if(error)return <AppNotice severity="error" action={<Button onClick={()=>setRetry(n=>n+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>;
+ if(error)return <Box role="status" sx={{color:'text.secondary'}}>
+  {languageCode==='ko'?'원본 파일을 열지 못했습니다.':languageCode==='vi'?'Không thể mở tệp gốc.':'Could not open the original file.'}
+  <Button size="small" onClick={()=>setRetry(n=>n+1)}>{t.retry}</Button>
+ </Box>;
  if(!source)return <CircularProgress size={24}/>;
  if(source.mime.startsWith('application/vnd.'))return <Button href={source.url} download={source.mime.endsWith('ms-excel')?'original.xls':'original.xlsx'}>{t.original}</Button>;
  return source.mime.startsWith('image/')?<Box component="img" src={source.url} alt={t.original} sx={{maxWidth:'100%',objectFit:'contain'}}/>:<Box component="iframe" title={t.original} src={source.url} sx={{width:'100%',height:'75vh',border:0}}/>;
