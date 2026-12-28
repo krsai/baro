@@ -15,5 +15,6 @@ export default function ShippingBillFile({jobId,orgId,importId,languageCode}){
  },[jobId,orgId,importId,retry]);
  if(error)return <AppNotice severity="error" action={<Button onClick={()=>setRetry(n=>n+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>;
  if(!source)return <CircularProgress size={24}/>;
+ if(source.mime.startsWith('application/vnd.'))return <Button href={source.url} download={source.mime.endsWith('ms-excel')?'original.xls':'original.xlsx'}>{t.original}</Button>;
  return source.mime.startsWith('image/')?<Box component="img" src={source.url} alt={t.original} sx={{maxWidth:'100%',objectFit:'contain'}}/>:<Box component="iframe" title={t.original} src={source.url} sx={{width:'100%',height:'75vh',border:0}}/>;
 }

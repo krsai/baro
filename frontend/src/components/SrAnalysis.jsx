@@ -12,7 +12,7 @@ const copy={
  en:['Fill from file','Local AI running · manual entry available','Analysis failed. Check the file and retry.','B/L · Packing List · Commercial Invoice','Confirm B/L type','House · actual parties checked','Direct · no House, actual parties checked','Master · link only','Remove','Separate documents or confirm B/L type. Only one House per request.','Same shipment, parties and values checked against originals','Apply to request','Manual entry','Review','Master parties and totals excluded','Select','View original','Existing values are kept. Review and save the request after applying.','Stop waiting','Applied · review below'],
  vi:['Nhập từ tệp','AI nội bộ đang xử lý · có thể nhập tay','Phân tích lỗi. Kiểm tra tệp và thử lại.','B/L · Phiếu đóng gói · Hóa đơn thương mại','Xác nhận loại B/L','House · đã kiểm tra chủ hàng','Direct · không có House, đã kiểm tra chủ hàng','Master · chỉ liên kết','Xóa','Tách chứng từ hoặc xác nhận loại B/L. Chỉ một House mỗi yêu cầu.','Cùng lô hàng, đã đối chiếu các bên và số liệu với bản gốc','Áp dụng vào yêu cầu','Nhập tay','Kiểm tra','Loại trừ các bên và tổng của Master','Chọn','Xem bản gốc','Giữ nguyên dữ liệu đã nhập. Kiểm tra và lưu yêu cầu sau khi áp dụng.','Dừng chờ','Đã áp dụng · kiểm tra bên dưới']
 };
-const mime='application/pdf,image/jpeg,image/png';
+const mime='application/pdf,image/jpeg,image/png,.xlsx,.xls';
 import Upload from '@mui/icons-material/Upload';
 import Close from '@mui/icons-material/Close';
 import {screenSrFile,usableSrResult,srLimit} from '../utils/srDraft.mjs';
@@ -23,13 +23,14 @@ const messages={
  vi:{add:'Chọn hoặc thả tệp vào đây',start:'Phân tích tệp đã chọn',invalid:'Kiểm tra loại hoặc kích thước',duplicate:'Tệp trùng',limit:'Tối đa 5 tệp',skip:'Kiểm tra loại chứng từ hoặc dữ liệu',close:'Đóng',ready:'Đang chờ',busy:'Đang phân tích',stop:'Dừng chờ',done:'Đã áp dụng'}
 };
 const reviewText={
- ko:{drop:'같은 운송 건의 서류를 여기에 끌어 놓으세요',limits:'PDF, JPG, PNG  ·  최대 5개  ·  파일당 6 MiB, 10페이지 이하',files:'선택한 서류',review:'분석 결과',skip:'반영 제외',keep:'기존 값 유지',none:'입력값은 그대로 두고 서류만 연결합니다.',hint:'서류를 분석하면 운송의뢰에 입력할 내용을 검토할 수 있습니다.'},
- en:{drop:'Drop documents for one shipment here',limits:'PDF, JPG, PNG  ·  Up to 5 files  ·  6 MiB and 10 pages per file',files:'Selected files',review:'Analysis results',skip:'Excluded',keep:'Existing value kept',none:'Only the documents will be linked.',hint:'Analyze the files to review the shipment details.'},
- vi:{drop:'Thả chứng từ của cùng một lô hàng tại đây',limits:'PDF, JPG, PNG  ·  Tối đa 5 tệp  ·  6 MiB và 10 trang mỗi tệp',files:'Tệp đã chọn',review:'Kết quả phân tích',skip:'Không áp dụng',keep:'Giữ giá trị hiện tại',none:'Chỉ liên kết chứng từ.',hint:'Phân tích chứng từ để kiểm tra thông tin vận chuyển.'}
+ ko:{drop:'같은 운송 건의 서류를 여기에 끌어 놓으세요',limits:'PDF, JPG, PNG, Excel (.xlsx, .xls)  ·  최대 5개  ·  파일당 6 MiB, 10페이지 이하',files:'선택한 서류',review:'분석 결과',skip:'반영 제외',keep:'기존 값 유지',none:'입력값은 그대로 두고 서류만 연결합니다.',hint:'서류를 분석하면 운송의뢰에 입력할 내용을 검토할 수 있습니다.'},
+ en:{drop:'Drop documents for one shipment here',limits:'PDF, JPG, PNG, Excel (.xlsx, .xls)  ·  Up to 5 files  ·  6 MiB and 10 pages per file',files:'Selected files',review:'Analysis results',skip:'Excluded',keep:'Existing value kept',none:'Only the documents will be linked.',hint:'Analyze the files to review the shipment details.'},
+ vi:{drop:'Thả chứng từ của cùng một lô hàng tại đây',limits:'PDF, JPG, PNG, Excel (.xlsx, .xls)  ·  Tối đa 5 tệp  ·  6 MiB và 10 trang mỗi tệp',files:'Tệp đã chọn',review:'Kết quả phân tích',skip:'Không áp dụng',keep:'Giữ giá trị hiện tại',none:'Chỉ liên kết chứng từ.',hint:'Phân tích chứng từ để kiểm tra thông tin vận chuyển.'}
 };
 function Original({file,label}){
  const [url,setUrl]=useState('');
  useEffect(()=>{const link=URL.createObjectURL(file);setUrl(link);return()=>URL.revokeObjectURL(link);},[file]);
+ if(/\.xlsx?$/i.test(file.name))return <Button component="a" href={url} download={file.name}>{label}</Button>;
  return <Box>{file.type==='application/pdf'
   ? <Box component="iframe" title={file.name} src={url} sx={{border:0,width:'100%',height:'46vh'}}/>
   : <Box component="img" alt={file.name} src={url} sx={{width:'100%',maxHeight:'46vh',objectFit:'contain'}}/>}
@@ -44,6 +45,13 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
  const run=useRef(0);
  useEffect(()=>()=>{run.current++;},[]);
  const update=list=>{setFiles(list);choose({});check(false);setApplied(false);};
+ const bg={
+  ko:['등록 후 분석','서류 종류','종류를 선택하고 운송의뢰를 저장하세요. 승인·접수 후 운송 서류에서 분석 결과를 확인할 수 있습니다.','등록 시 분석 예약','영어 OCR 데이터가 없습니다. 분석 PC에서 PrepareDocuments를 실행하세요.','업로드 실패. 다시 시도하세요.'],
+  en:['Analyze after registration','Document type','Select each type and save the request. Review results in shipment documents after approval and acceptance.','Queued on save','English OCR data missing. Run PrepareDocuments on the worker.','Upload failed. Retry.'],
+  vi:['Phân tích sau khi đăng ký','Loại chứng từ','Chọn loại và lưu yêu cầu. Xem kết quả trong chứng từ vận chuyển sau khi được duyệt và tiếp nhận.','Xếp hàng khi lưu','Thiếu dữ liệu OCR tiếng Anh. Chạy PrepareDocuments trên máy phân tích.','Tải lên thất bại. Thử lại.']
+ };
+ const b=bg[languageCode]||bg.en;
+ const uploading=({ko:'원본 업로드 중',en:'Uploading originals',vi:'Đang tải bản gốc lên'})[languageCode];
  const disabled=locked||!!busy;
  const active=files.find(f=>f.key===selected)||files[0];
  const queue=files.filter(f=>!f.kind);
@@ -69,17 +77,35 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
   setErrors(warnings);setBusy('');
  };
  const api=(path,body)=>requestJSON((customerMode?'/shipping-requests':'/freight/transport-jobs')+'/sr-analysis'+path+buildQueryString({orgId}),{skipCache:true,...(body?{method:'POST',body:JSON.stringify(body)}:{})});
- const analyze=async ({file},token)=>{
+ const upload=async ({file,mime},token,deferred=false)=>{
    const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
    if(run.current!==token)return;
-   const {id}=await api('',{base64,mime:file.type,fileName:file.name});
+   return api('',{base64,mime,fileName:file.name,deferred});
+ };
+ const defer=async()=>{
+  const token=++run.current,refs=[];
+  setErrors([]);setBusy('upload');
+  try{
+   for(const f of files){
+    const {id}=f.stagedId?{id:f.stagedId}:await upload(f,token,true);
+    if(token!==run.current)return;
+    setFiles(prev=>prev.map(x=>x.key===f.key?{...x,stagedId:id}:x));
+    refs.push({id,role:f.later});
+   }
+   setValue(v=>({...v,srDocuments:refs}));
+   setApplied(true);close();
+  }catch{if(token===run.current)setErrors([b[5]]);}
+  finally{if(token===run.current)setBusy('');}
+ };
+ const analyze=async (item,token)=>{
+   const {id}=await upload(item,token);
    const deadline=Date.now()+900000;
    while(Date.now()<deadline){
     await new Promise(resolve=>setTimeout(resolve,3500));
     if(run.current!==token)return;
-    const {status,result,match}=await api('/'+id);
+    const {status,result,match,errorCode}=await api('/'+id);
     if(run.current!==token)return;
-    if(status==='FAILED')throw Error();
+    if(status==='FAILED')throw Error(errorCode);
     if(status!=='READY')continue;
     const ports=Object.create(null);
     for(const q of [result.data.origin,result.data.destination]){
@@ -100,19 +126,18 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
   setErrors([]);
   for(const f of queue){
    setBusy(f.key);
-   const result=await analyze(f,token).catch(()=>null);
+   const result=await analyze(f,token).catch(error=>error.message==='BL_OCR_UNAVAILABLE'?{ocr:true}:null);
    if(token!==run.current)return;
-   if(result&&usableSrResult(result)){
+   if(result?.kind&&usableSrResult(result)){
     list=list.map(item=>item===f?{...item,...result}:item);
    }else{
-    list=list.filter(item=>item!==f);
-    setErrors(prev=>[...prev,f.name+' · '+(result?m.skip:t[2])]);
+    setErrors(prev=>[...prev,f.name+' · '+(result?.ocr?b[4]:result?m.skip:t[2])]);
    }
    update(list);
   }
   setBusy('');
  };
- const close=()=>{show(false);check(false);};
+ const close=()=>{if(busy==='upload')return;show(false);check(false);};
  const r=reviewText[languageCode]||reviewText.en;
  const ports=Object.assign(Object.create(null),...files.map(f=>f.ports));
  const preview=open&&rows&&files.length?fillSr(job,fields,ports,units).data:job.data;
@@ -138,7 +163,7 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
  };
  return <>
  <Button size="small" startIcon={<Upload/>} disabled={locked} onClick={()=>show(true)}>
-  {t[0]}{busy?' · '+m.busy:applied?' · '+m.done:files.length?' ('+files.length+')':''}
+  {t[0]}{busy?' · '+(busy==='upload'?uploading:m.busy):applied?' · '+(files.some(f=>f.stagedId&&job.srDocuments?.some(d=>d.id===f.stagedId))?b[3]:m.done):files.length?' ('+files.length+')':''}
  </Button>
  <AppDialog open={open} onClose={close} fullWidth maxWidth={active?'lg':'sm'} aria-labelledby="sr-analysis-title">
   <AppDialogTitle id="sr-analysis-title" languageCode={languageCode} onClose={close}>{t[0]}</AppDialogTitle>
@@ -165,13 +190,22 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
       {files.map(f=><Stack key={f.key} direction="row" alignItems="center" sx={{borderRadius:1,pr:0.5,bgcolor:f===active?'action.selected':undefined}}>
        <Button aria-pressed={f===active} sx={{flex:1,justifyContent:'flex-start',textAlign:'left',textTransform:'none'}} startIcon={<DocumentIcon/>} color={f===active?"primary":"inherit"} onClick={()=>select(f.key)}><Typography component="span" variant="body2" noWrap title={f.name}>{f.name}</Typography></Button>
        <Typography variant="caption" role="status">{f.kind|| (busy===f.key?m.busy:m.ready)} {f.data?.number}</Typography>
-       <IconButton size="small" aria-label={t[8]+' '+f.name} disabled={disabled} onClick={()=>{update(files.filter(x=>x!==f));if(job.srDocuments?.some(d=>d.id===f.id))setValue(v=>({...v,srDocuments:v.srDocuments.filter(d=>d.id!==f.id)}));}}><Close fontSize="small"/></IconButton>
+       <IconButton size="small" aria-label={t[8]+' '+f.name} disabled={disabled} onClick={()=>{update(files.filter(x=>x!==f));if(job.srDocuments?.some(d=>(d.id===f.id||d.id===f.stagedId)))setValue(v=>({...v,srDocuments:v.srDocuments.filter(d=>d.id!==f.id&&d.id!==f.stagedId)}));}}><Close fontSize="small"/></IconButton>
       </Stack>)}
       <Original key={active.key} file={active.file} label={t[16]}/>
      </Stack>
      <Stack spacing={1.5} sx={{minWidth:0,pl:{md:2},borderLeft:{md:1},borderColor:{md:'divider'}}}>
       <Typography variant="subtitle1" fontWeight={600}>{r.review}</Typography>
-      {queue.length>0&&<Typography variant="body2" color="text.secondary">{busy?t[1]:r.hint}</Typography>}
+      {queue.length>0&&<Typography variant="body2" color="text.secondary">{busy==='upload'?uploading:busy?t[1]:r.hint}</Typography>}
+      {queue.length===files.length&&<><Typography variant="body2">{b[2]}</Typography>
+       {files.map(f=><TextField key={f.key} select size="small" label={b[1]+' · '+f.name} value={f.later||''} disabled={disabled} onChange={e=>{
+         const later=e.target.value;
+         update(files.map(x=>x===f?{...x,later}:x));
+         if(f.stagedId)setValue(v=>v.srDocuments?.some(d=>d.id===f.stagedId)
+          ?{...v,srDocuments:v.srDocuments.map(d=>d.id===f.stagedId?{...d,role:later}:d)}:v);
+        }}>
+        {Object.entries({HOUSE:'House B/L',MASTER:'Master B/L',PACKING:'Packing List',INVOICE:'Commercial Invoice'}).map(([role,label])=><MenuItem key={role} value={role} disabled={['HOUSE','MASTER'].includes(role)&&files.some(x=>x!==f&&x.later===role)}>{label}</MenuItem>)}
+       </TextField>)}</>}
       {reviewing&&<Typography variant="body2" color="text.secondary">{t[17]}</Typography>}
       {files.filter(f=>['HOUSE','BL'].includes(f.kind)).map(f=><TextField key={f.key} fullWidth size="small" select label={t[4]+' · '+f.name} value={f.role} disabled={disabled} onChange={e=>update(files.map(x=>x===f?{...x,role:e.target.value}:x))}>
        <MenuItem value="HOUSE">{t[5]}</MenuItem>{f.kind==='BL'&&<MenuItem value="DIRECT">{t[6]}</MenuItem>}<MenuItem value="MASTER">{t[7]}</MenuItem>
@@ -200,8 +234,9 @@ export default function SrAnalysis({job,orgId,customerMode,locked,languageCode,l
   </DialogContent>
   {(busy||queue.length>0||reviewing)&&<DialogActions sx={{flexWrap:'wrap',gap:1}}>
    {reviewing&&<FormControlLabel sx={{flex:'1 1 300px',m:0}} control={<Checkbox checked={checked} disabled={disabled} onChange={e=>check(e.target.checked)}/>} label={<Typography variant="body2">{t[10]}</Typography>}/>}
-   {busy?<Button onClick={()=>{run.current++;setBusy('');}}>{m.stop}</Button>:queue.length?
-    <Button variant="contained" disabled={locked} onClick={start}>{m.start} ({queue.length})</Button>:
+   {!busy&&queue.length===files.length&&<Button variant="contained" disabled={locked||files.some(f=>!f.later)} onClick={defer}>{b[0]}</Button>}
+   {busy==='upload'?<Typography>{uploading}…</Typography>:busy?<Button onClick={()=>{run.current++;setBusy('');}}>{m.stop}</Button>:queue.length?
+    <Button variant="outlined" disabled={locked} onClick={start}>{m.start} ({queue.length})</Button>:
     <Button variant="contained" disabled={locked||!checked||!validNumbers||Object.keys(fields).some(invalid)} onClick={apply}>{t[11]}{count?" ("+count+")":""}</Button>}
   </DialogActions>}
  </AppDialog>

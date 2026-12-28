@@ -62,6 +62,11 @@ test('SR batch checks signatures, duplicate bytes, capacity and document relevan
  const pdf=name=>new File(['%PDF-1.7'],name,{type:'application/pdf'});
  const first=await screenSrFile(pdf('one.pdf'),[]);
  assert.ok(first.key);
+ for(const [ext,hex,type] of [['xls','d0cf11e0a1b11ae1','application/vnd.ms-excel'],['xlsx','504b0304','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']]){
+  const checked=await screenSrFile(new File([Buffer.from(hex,'hex')],'list.'+ext),[]);
+  assert.equal(checked.mime,type);
+  assert.equal((await screenSrFile(new File(['%PDF-'],'list.'+ext),[])).error,'invalid');
+ }
  assert.equal((await screenSrFile(pdf('two.pdf'),[first])).error,'duplicate');
  assert.equal((await screenSrFile(new File(['wrong'],'a.pdf',{type:'application/pdf'}),[])).error,'invalid');
  assert.equal((await screenSrFile(pdf('a.pdf'),Array(5).fill({}))).error,'limit');

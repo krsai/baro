@@ -152,7 +152,11 @@ def legal_only_bill_page(text):
     # that also contains a labelled party, BL identity, route or cargo section.
     labels = r'(?:shipper|consignee|notify(?: party)?|(?:waybill|bill of lading|b/l)\s*(?:no\.?|number)|port of (?:loading|discharge)|description of goods|gross weight|container\s*(?:no\.?|number))'
     return bool(re.search(r'^\s*(?:1[.)]?\s+DEFINITIONS?\b|STANDARD\s+CONDITIONS\b|TERMS\s+AND\s+CONDITIONS\b|CONDITIONS\s+OF\s+CARRIAGE\b)', text[:200], re.I)
-                and all(word in text.lower() for word in ('carrier', 'merchant', 'liability'))
+                and all(word in text.lower() for word in ('carrier', 'merchant'))
+                # Dense scanned reverse sides often lose individual words to OCR.
+                and ('liability' in text.lower() or (
+                    re.match(r'^\s*Standard Conditions\s*\(\d{4}\)\s+governing Bill of Lading\b', text, re.I)
+                    and text.lower().count('goods') >= 5))
                 and not re.search(r'^\s*' + labels + r'(?:\s*:|[ \t]*$)', text, re.I | re.M))
 
 
@@ -239,7 +243,7 @@ def office_text(raw, mime):
         def text(node):
             return ''.join(t.text or '' for t in node.findall('.//{*}t'))
 
-        if 'word/document.xml' in source.namelist():
+        if mime.endswith('wordprocessingml.document') and 'word/document.xml' in source.namelist():
             return '\n'.join(text(p) for p in read('word/document.xml').findall('.//{*}p'))
         strings = [text(s) for s in read('xl/sharedStrings.xml')] if 'xl/sharedStrings.xml' in source.namelist() else []
         rows = []
@@ -391,8 +395,10 @@ def sr_fields(text, model):
 def extract_bill(job, model):
     import base64
     raw = base64.b64decode(job['base64'], validate=True)
-    if job.get('documentKind') and job['mime'].startswith('application/vnd.'):
+    if job['mime'].startswith('application/vnd.'):
         text = office_text(raw, job['mime'])
+        if job.get('type') == 'SR_ANALYSIS':
+            return sr_pages([text], model)
     elif job['mime'] == 'text/plain':
         text = raw.decode('utf-8-sig')
     else:
@@ -597,6 +603,8 @@ def main():
                         body['result'] = review_bill(job, model)
                     else:
                         body['translations'] = translate(job['sourceText'], model, config.get('mode', 'json'))
+            except BillOcrUnavailable:
+                body['errorCode'] = 'BL_OCR_UNAVAILABLE'
             except (urllib.error.URLError, TimeoutError, ConnectionError):
                 body['errorCode'] = 'LOCAL_AI_INTERRUPTED'
                 print('Local processing interrupted; job remains queued.', flush=True)

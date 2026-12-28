@@ -65,6 +65,11 @@ class WorkerTests(unittest.TestCase):
             book.writestr('xl/sharedStrings.xml', '<sst><si><t>BLUE JACKETS</t></si></sst>')
             book.writestr('xl/worksheets/sheet1.xml', '<worksheet><row><c t="s"><v>0</v></c><c><v>40</v></c></row></worksheet>')
 
+        with patch.object(worker, 'sr_fields', return_value={'kind': 'PACKING'}) as fields:
+            worker.extract_bill({'type': 'SR_ANALYSIS', 'mime': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                 'base64': base64.b64encode(source.getvalue())}, 'local')
+            fields.assert_called_once_with('BLUE JACKETS\t40', 'local')
+
         def respond(url, payload, timeout):
             self.assertIn('BLUE JACKETS\t40', payload['messages'][-1]['content'])
             fields = dict.fromkeys(payload['format']['required'], '')
@@ -430,6 +435,11 @@ class BillImportTests(unittest.TestCase):
         self.assertEqual(worker.bill_form_value('cbm', '40.123456 CBM'), '40.123456')
         self.assertEqual(worker.bill_form_value('weightKg', '38360 LB'), '')
         self.assertEqual(worker.bill_form_value('shipper', 'ACTUAL PARTY\nAddress'), 'ACTUAL PARTY\nAddress')
+
+    def test_scanned_standard_conditions_with_corrupted_liability(self):
+        terms = 'Standard Conditions (1997) governing Bill of Lading or Multimodal Transport Document\nCarrier Merchant\n' + 'goods ' * 3000
+        self.assertTrue(worker.legal_only_bill_page(terms))
+        self.assertFalse(worker.legal_only_bill_page(terms + '\nPort of Loading\nBUSAN'))
 
     def test_pdf_reverse_side_terms_do_not_block_mapping_into_app_fields(self):
         import base64

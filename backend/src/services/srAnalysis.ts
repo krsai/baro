@@ -25,24 +25,35 @@ export function srRoutes(route:any,db:any){
   const {mime,base64}=body||{};
   if(typeof base64!=='string'||!base64||base64.length>8388608)fail(413);
   const file=Buffer.from(base64,'base64');
-  const signature=new Map([['application/pdf','255044462d'],['image/jpeg','ffd8ff'],['image/png','89504e470d0a1a0a']]).get(mime);
+  const signature=new Map([['application/vnd.ms-excel','d0cf11e0a1b11ae1'],['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','504b0304'],['application/pdf','255044462d'],['image/jpeg','ffd8ff'],['image/png','89504e470d0a1a0a']]).get(mime);
   if(!signature||!file.subarray(0,8).toString('hex').startsWith(signature)||file.toString('base64')!==base64)fail(400);
   const name=body.fileName;
-  if(name!==undefined&&(typeof name!=='string'||!name.trim()||!(mime==='application/pdf'?/\.pdf$/i:mime==='image/png'?/\.png$/i:/\.jpe?g$/i).test(name)||name.length>200||/[\\/\x00-\x1f]/.test(name)))fail(400);
+  if(name!==undefined&&(typeof name!=='string'||!name.trim()||!(mime==='application/vnd.ms-excel'?/\.xls$/i:mime.endsWith('spreadsheetml.sheet')?/\.xlsx$/i:mime==='application/pdf'?/\.pdf$/i:mime==='image/png'?/\.png$/i:/\.jpe?g$/i).test(name)||name.length>200||/[\\/\x00-\x1f]/.test(name)))fail(400);
+  const deferred=body.deferred===true;
+  if(deferred&&!name)fail(400);
   const id=randomUUID();
   await db.$transaction(async(tx:any)=>{
    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock($1::integer,$2::integer)::text',orgId,actorId);
    await purgeSr(tx);
    const [count]=await tx.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "SrAnalysis" WHERE "orgId"=$1 AND "employeeId"=$2 AND status IN ('PENDING','PROCESSING')`,orgId,actorId);
-   if(count.n>=6)fail(429);
+   if(!deferred&&count.n>=6)fail(429);
+   if(deferred){
+    const [staged]=await tx.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "SrAnalysis"
+     WHERE "orgId"=$1 AND "employeeId"=$2 AND result->>'kind'='DEFERRED' AND "sourceJobId" IS NULL
+     AND "createdAt">now()-interval '1 hour'`,orgId,actorId);
+    if(staged.n>=30)fail(429);
+   }
    await tx.$executeRawUnsafe('INSERT INTO "SrAnalysis"(id,"orgId","employeeId",mime,base64) VALUES($1,$2,$3,$4,$5)',id,orgId,actorId,mime,base64);
    if(name)await tx.$executeRawUnsafe('UPDATE "SrAnalysis" SET "sourceFile"=base64,"sourceName"=$2,"sourceHash"=$3 WHERE id=$1',id,name,createHash('sha256').update(file).digest('hex'));
+   // A staged original has no extraction and cannot be claimed by the preview worker.
+   if(deferred)await tx.$executeRawUnsafe(`UPDATE "SrAnalysis" SET base64=NULL,status='READY',result='{"kind":"DEFERRED"}' WHERE id=$1`,id);
   });
   return {id};
  });
  route('get','/sr-analysis/:id',async({orgId,actorId}:any,req:any)=>{
-  const [row]=await db.$queryRawUnsafe(`SELECT status,result FROM "SrAnalysis" WHERE id=$1 AND "orgId"=$2 AND "employeeId"=$3 AND "createdAt">now()-interval '1 hour'`,req.params.id,orgId,actorId);
+  const [row]=await db.$queryRawUnsafe(`SELECT status,result,"errorCode" FROM "SrAnalysis" WHERE id=$1 AND "orgId"=$2 AND "employeeId"=$3 AND "createdAt">now()-interval '1 hour'`,req.params.id,orgId,actorId);
   if(!row)fail(404);
+  if(!row.errorCode)delete row.errorCode;
   const number=row.result?.data?.number;
   if(number&&['INVOICE','BL','HOUSE'].includes(row.result.kind)){
    // An early hint is limited to the requesting company. Cross-company
@@ -72,7 +83,7 @@ export async function finishSr(db:any,id:string,body:any,authorize:(orgId:number
  if(!row)fail(404);
  await authorize(row.orgId);
  const result=body.errorCode?null:srResult(body.result);
- const changed=await db.$executeRawUnsafe(`UPDATE "SrAnalysis" SET status=$3,result=$4::jsonb,base64=NULL,"leaseUntil"=NULL,"leaseToken"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">now()`,id,body.leaseToken,result?'READY':'FAILED',JSON.stringify(result));
+ const changed=await db.$executeRawUnsafe(`UPDATE "SrAnalysis" SET status=$3,result=$4::jsonb,"errorCode"=$5,base64=NULL,"leaseUntil"=NULL,"leaseToken"=NULL WHERE id=$1 AND status='PROCESSING' AND "leaseToken"=$2 AND "leaseUntil">now()`,id,body.leaseToken,result?'READY':'FAILED',JSON.stringify(result),body.errorCode==='BL_OCR_UNAVAILABLE'?body.errorCode:null);
  if(!changed)throw createHttpError(409,'LOCAL_AI_LEASE_EXPIRED');
  return {ok:true};
 }

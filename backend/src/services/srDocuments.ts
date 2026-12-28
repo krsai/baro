@@ -20,8 +20,9 @@ export async function resolveSrDocuments(db:any,org:number,actor:number,target:n
   const s=sources.find((x:any)=>x.id===ref.id);
   if(!s||!s.fresh&&!approvalId)fail('SR_DOCUMENT_EXPIRED');
   const {kind,data}=s.result,role=ref.role;
-  const roles:Record<string,string[]>={HOUSE:['HOUSE','MASTER'],BL:['HOUSE','DIRECT','MASTER'],MASTER:['MASTER'],PACKING:['PACKING'],INVOICE:['INVOICE']};
+  const roles:Record<string,string[]>={DEFERRED:['HOUSE','MASTER','PACKING','INVOICE'],HOUSE:['HOUSE','MASTER'],BL:['HOUSE','DIRECT','MASTER'],MASTER:['MASTER'],PACKING:['PACKING'],INVOICE:['INVOICE']};
   if(!roles[kind]?.includes(role))fail();
+  if(kind==='DEFERRED')return {id:s.id,hash:s.sourceHash,name:s.sourceName,role,number:'',target,deferred:true};
   const bill=['DIRECT','HOUSE','MASTER'].includes(role);
   const number=bill?String(data.number||ref.number||'').trim():data.number||'';
   if(bill&&(!number||number.length>120||/[\r\n]/.test(number)))fail();
@@ -30,7 +31,7 @@ export async function resolveSrDocuments(db:any,org:number,actor:number,target:n
  const bills=docs.filter((d:any)=>['HOUSE','DIRECT','MASTER'].includes(d.role));
  if(bills.filter((d:any)=>d.role!=='MASTER').length>1||bills.filter((d:any)=>d.role==='MASTER').length>1||
    bills.length>1&&bills.some((d:any)=>d.role==='DIRECT'))fail();
- const keys=bills.filter((d:any)=>d.role!=='MASTER').map((d:any)=>numberKey(d.number));
+ const keys=bills.filter((d:any)=>d.role!=='MASTER').map((d:any)=>numberKey(d.number)).filter(Boolean);
  const hashes=docs.filter((d:any)=>d.role!=='MASTER'&&(!keys.length||d.role!=='INVOICE')).map((d:any)=>d.hash);
  const [conflict]=await db.$queryRawUnsafe(`SELECT a.id FROM "ChangeApprovalRequest" a
  CROSS JOIN LATERAL jsonb_array_elements(a."beforeSnapshot"->'srDocuments') d
@@ -69,7 +70,12 @@ export async function attachSrDocuments(tx:any,org:number,actor:number,job:any){
   job.version=current.version;
   const bytes=Buffer.from(base64,'base64');
   if(createHash('sha256').update(bytes).digest('hex')!==s.sourceHash)fail();
-  if(role==='PACKING'||role==='INVOICE'){
+  if(s.result.kind==='DEFERRED'&&['HOUSE','MASTER'].includes(role)){
+   // Keep the original on the job for review. No inferred parties or bill numbers at approval.
+   const hash=createHash('sha256').update(role).update(mime).update(bytes).digest('hex');
+   await tx.$executeRawUnsafe(`INSERT INTO "LocalAiBillImport"(id,"orgId","jobId",kind,"fileName",mime,base64,"sourceHash","createdByEmployeeId")
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,id,org,job.id,role,name,mime,base64,hash,actor);
+  }else if(role==='PACKING'||role==='INVOICE'){
    await saveShippingTradeDocument(db,org,actor,job.id,{clientKey:id,version:job.version,kind:role==='PACKING'?'PACKING_LIST':'COMMERCIAL_INVOICE',sourceMode:'FILE',file:{name,mimeType:mime,base64}},true);
   }else{
    const kind=role==='HOUSE'?'HOUSE':'MASTER';

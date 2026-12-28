@@ -22,7 +22,7 @@ export default function ShippingBillView({job,orgId,languageCode,rows,onEdit,onC
  return <Stack spacing={2} data-shipping-bill-view>
   {rows.length>1&&<TextField select label={(current.bill?.kind||current.analysis?.kind)==='HOUSE'?(job.mode==='AIR'?'HAWB':'HBL'):(job.mode==='AIR'?'MAWB':'MBL')} value={current.id} onChange={event=>setSelected(event.target.value)}>{rows.map(row=><MenuItem key={row.id} value={row.id}>{row.bill?.number||row.analysis?.result?.number||row.analysis?.fileName||row.id}</MenuItem>)}</TextField>}
   <Stack direction="row" spacing={2} alignItems="center"><Typography variant="subtitle1">{current.bill?.number||current.analysis?.fileName}</Typography>{current.bill&&<Button disabled={disabled} onClick={()=>onEdit(current.bill.id)}>{t.manual}</Button>}</Stack>
-  {current.analysis&&!current.bill&&<Typography variant="body2">{({PENDING:t.pending,PROCESSING:t.processing,FAILED:t.failed,READY:current.analysis.registrationError?t.registerFailed:t.registered})[current.analysis.status]}</Typography>}
+  {current.analysis&&!current.bill&&<Typography variant="body2">{({PENDING:t.pending,PROCESSING:t.processing,FAILED:t.failed,READY:current.analysis.registrationError?t.registerFailed:t.review})[current.analysis.status]}</Typography>}
   {current.analysis?.status==='FAILED'&&<Button disabled={disabled} onClick={()=>onRetry(current.analysis)}>{t.retry}</Button>}
   {current.analysis?.status==='READY'&&!current.bill&&<Button disabled={disabled} onClick={()=>onCorrect(current.analysis)}>{t.manual}</Button>}
   <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:fileId?'minmax(0,2fr) minmax(0,1fr)':'minmax(0,1fr)'},gap:2,alignItems:'start'}}>

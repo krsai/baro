@@ -34,7 +34,7 @@ export default function ShippingWorkDocuments({job,orgId,languageCode,forwarder,
  useEffect(()=>{let active=true,timer;const load=async()=>{try{const result=await requestJSON('/freight/transport-jobs/'+job.id+'/bl-imports'+buildQueryString({orgId}),{skipCache:true});if(!active)return;setImports(result.rows);if(result.rows.some(row=>['PENDING','PROCESSING'].includes(row.status)))timer=setTimeout(load,5000);}catch{if(active)setImports([]);}};if(job.receiptStatus==='ACCEPTED')void load();return()=>{active=false;clearTimeout(timer);};},[job.id,orgId,job.version,refreshKey,importReload]);
  useEffect(()=>{if(viewRequest)setPanel(viewRequest.kind);},[viewRequest]);
  useEffect(()=>{onImportsChange?.(imports);},[imports,onImportsChange]);
- const [panel,setPanel]=useState(null),hasBills=job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||job.bills.length>0;
+ const [panel,setPanel]=useState(null),hasBills=job.service!=='EXPRESS'&&['SEA','AIR'].includes(job.mode)||job.bills.length>0||imports.some(row=>['MASTER','HOUSE'].includes(row.kind));
  useEffect(()=>{setPanel(null);setOpen(false);setLinking(false);},[returnVersion,job.id]);
  useEffect(()=>{onPanelChange?.(panel);},[panel,onPanelChange]);
  useEffect(()=>{if(editorKind)setPanel(editorKind);},[editorKind]);

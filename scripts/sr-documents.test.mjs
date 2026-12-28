@@ -25,6 +25,12 @@ test('SR originals follow approval, retain their scope and bind once',async()=>{
    await finishSr(db,id,{leaseToken:task.leaseToken,result:{kind,number,cargo:'Garments',containers:containers(1)}},async()=>{});
    return {id,role:kind};
   }
+  const staged=await routes.post({orgId:org,actorId:author},{body:{deferred:true,fileName:'later.xlsx',mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',base64:Buffer.from([80,75,3,4,1]).toString('base64')}});
+  assert.equal(await claimSr(db,org),null);
+  const later=input(body(s));later.payload.input.data.containers=containers(1);
+  later.payload.srDocuments=[{id:staged.id,role:'HOUSE'}];
+  const waiting=await requestChangeApproval(db,org,author,later);
+  assert.equal((await db.$queryRawUnsafe('SELECT id FROM "LocalAiBillImport"')).length,0);
   const refs=[await upload('HOUSE','H-1'),await upload('MASTER','M-1'),await upload('PACKING','PL-1'),await upload('INVOICE','CI-1')];
   const proposal=()=>{const v=input(body(s));v.payload.input.data.containers=containers(1);v.payload.srDocuments=refs;return v;};
   await assert.rejects(previewChangeApproval(db,org,admin,proposal()),/SR_DOCUMENT/);
@@ -37,6 +43,13 @@ test('SR originals follow approval, retain their scope and bind once',async()=>{
   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "FreightJob"')).length,0);
   const approved=await decideChangeApproval(db,org,admin,pending.id,{decision:'APPROVED'});
   const job=approved.result;
+  const registered=(await decideChangeApproval(db,org,admin,waiting.id,{decision:'APPROVED'})).result;
+  assert.ok(registered.number);
+  const [queuedFile]=await db.$queryRawUnsafe('SELECT * FROM "LocalAiBillImport" WHERE id=$1',staged.id);
+  assert.equal(queuedFile.jobId,registered.id);
+  assert.equal(queuedFile.status,'PENDING');
+  assert.equal(queuedFile.kind,'HOUSE');
+
   const bills=await db.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE "jobId"=$1 ORDER BY kind',job.id);
   assert.equal(bills.length,2);
   assert.equal(bills[0].masterId,bills[1].id);
@@ -48,11 +61,18 @@ test('SR originals follow approval, retain their scope and bind once',async()=>{
   const uploadId=randomUUID();
   await enqueueBillAnalysis(db,org,author,job.id,{id:uploadId,fileName:'extra.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.7 extra').toString('base64'),kind:'HOUSE',masterId:bills[1].id,autoRegister:true});
   let task=await claimBillAnalysis(db,org);
-  while(task&&task.kind==='REFERENCE'){
+  while(task&&(task.kind==='REFERENCE'||task.id==='bill:'+staged.id)){
+   if(task.id==='bill:'+staged.id){
+    await completeBillAnalysis(db,staged.id,{leaseToken:task.leaseToken,result:{number:'H-LATER',issuer:'',data:{cargo:'Goods'}}});
+    task=await claimBillAnalysis(db,org);
+    continue;
+   }
    await completeBillAnalysis(db,task.id.slice(5),{leaseToken:task.leaseToken,errorCode:'BL_ANALYSIS_FAILED'});
    task=await claimBillAnalysis(db,org);
   }
   assert.equal(task.id,'bill:'+uploadId);
+  const reviewed=await readBillAnalyses(db,org,author,registered.id);
+  assert.equal(reviewed.rows.find(row=>row.id===staged.id).result.number,'H-LATER');
   await completeBillAnalysis(db,uploadId,{leaseToken:task.leaseToken,result:{number:'H-AI',issuer:'Issuer',data:{containers:containers(3)}}});
   const tracked=async()=> (await readBillAnalyses(db,org,author,job.id)).rows.some(x=>x.id===uploadId);
   assert.ok(await tracked());
