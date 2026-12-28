@@ -31,6 +31,7 @@ async function fixture(){
  const classificationSql=readFileSync('backend/prisma/migrations/20261031210000_partner_classification/migration.sql','utf8');
  await pg.exec(classificationSql.slice(classificationSql.indexOf('CREATE OR REPLACE FUNCTION baro_partner_classification_required')));
  await pg.exec(migration);
+ await pg.exec('ALTER TABLE "PartnerClassification" ADD COLUMN "logisticsIndustryNote" VARCHAR(120)');
  await pg.exec('CREATE TRIGGER "PartnerClassification_scope_guard" BEFORE INSERT OR UPDATE ON "PartnerClassification" FOR EACH ROW EXECUTE FUNCTION baro_partner_classification_guard()');
  const q=async(sql,args=[])=>(await pg.query(sql,args)).rows;
  const unbox=where=>where?.orgId_entityId||where||{};

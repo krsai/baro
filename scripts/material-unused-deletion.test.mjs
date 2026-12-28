@@ -24,7 +24,7 @@ async function setup(){
  materials.registerMaterialItemRoutes(listApp,db,{requireOrgRole:async()=>({organization:s.company}),actorId:()=>admin,canAccessCodeItems:async()=>true});
  const call=async(method,path,request={})=>{let value;await (path==='/material-items/variants'&&method==='get'?listRoutes:routes).get(method+path)({query:{},params:{},...request},{json(result){value=result;},status(){return this;}});return value;};
  const options=await call('get','/material-items/variant-options',{query:{baseId:base.id}});
- const input={clientKey:randomUUID(),baseId:base.id,masterId:options.master.id,ownerId:org,typeText:'',approvalRevision:0,approvalSelection:{step1EmployeeId:admin}};
+ const input={clientKey:randomUUID(),baseId:base.id,masterId:options.master.id,ownerId:org,typeText:'',approvalRevision:0,approvalSelection:{requestReason:'Register material',step1EmployeeId:admin}};
  const create=async body=>{const pending=await call('post','/material-items/variants',{body});const result=await call('post','/material-items/registration-requests/:id/decision',{actor:admin,params:{id:pending.id},body:{revision:1,action:'APPROVE'}});return result.variantId;};
  const id=await create(input),read=async()=>(await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${id}`)[0];
  return {...f,db,s,org,admin,unit,base,input,create,id,read,call};

@@ -28,7 +28,7 @@ test('approved expense evidence follows real payment allocations without copying
   await assert.rejects(linkedLedgerEvidence(db,org,actor,{expenseItemIds:'["missing"]'}),/LEDGER_INVALID_EVIDENCE/);
   await assert.rejects(linkedLedgerEvidence(db,s.other.id,actor,query),/LEDGER_ACCESS_DENIED/);
   await assert.rejects(linkedLedgerEvidence(db,org,actor,{invoiceIds:'not-json'}),/LEDGER_INVALID_EVIDENCE/);
-  const pending=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,currentExpenseInput(s,{automaticRequestDate:true,partnerOrgId:s.vendor.id,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]})));
+  const pending=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,currentExpenseInput(s,{approvalSelection:{requestReason:'Approve expense'},automaticRequestDate:true,partnerOrgId:s.vendor.id,clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]})));
   await assert.rejects(linkedLedgerEvidence(db,org,actor,{expenseRequestIds:JSON.stringify([pending.id])}),/LEDGER_INVALID_EVIDENCE/,'unapproved source is not available to draft transactions');
   assert.deepEqual(await linkedLedgerEvidence(db,org,actor,{}),{documents:[]},'unlink removes inherited evidence only');
  }finally{await f.close();}

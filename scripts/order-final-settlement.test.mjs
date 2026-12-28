@@ -35,7 +35,7 @@ test('50 + 50 installments settle excess and shortage once through common approv
    };
    const issue=async input=>{
     const draft=await saveInvoiceDraft(db,org,String(actor),input);
-    const request=await requestChangeApproval(db,org,actor,{clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:draft.id,payload:{draftRevision:draft.revision}});
+    const request=await requestChangeApproval(db,org,actor,{clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',reason:'Issue settlement invoice',sourceKind:'invoiceDraft',sourceId:draft.id,payload:{draftRevision:draft.revision}});
     assert.equal(request.status,'PENDING');
     assert.equal(await db.invoice.count({where:{clientKey:draft.id+':'+draft.revision}}),0);
     const approved=await decideChangeApproval(db,org,s.people.senior.id,request.id,{decision:'APPROVED',reason:'Checked shipment'});
@@ -54,7 +54,7 @@ test('50 + 50 installments settle excess and shortage once through common approv
    await assert.rejects(createOrderShipment(db,org,actor,order.id,{clientKey:randomUUID(),shipmentDate:'2026-12-15',lines:[{itemId:item.id,gender:'M',size:'M',quantity:1}]}),/SHIPPING_ALREADY_FINAL/);
    if(quantity===777){
     const stale=await saveInvoiceDraft(db,org,String(actor),await body('FINAL_SHIPMENT'));
-    const pending=await requestChangeApproval(db,org,actor,{clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:stale.id,payload:{draftRevision:stale.revision}});
+    const pending=await requestChangeApproval(db,org,actor,{clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',reason:'Issue settlement invoice',sourceKind:'invoiceDraft',sourceId:stale.id,payload:{draftRevision:stale.revision}});
     await cancelOrderShipment(db,org,actor,order.id,shipment.id,{version:shipment.version,reason:'Recount'});
     shipment=await createOrderShipment(db,org,actor,order.id,{clientKey:randomUUID(),shipmentDate:'2026-12-15',isFinal:true,lines:[{itemId:item.id,gender:'M',size:'M',quantity}]});
     await assert.rejects(decideChangeApproval(db,org,s.people.senior.id,pending.id,{decision:'APPROVED'}),/INVOICE_SHIPPING_CHANGED/);

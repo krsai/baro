@@ -27,7 +27,7 @@ export async function postDocumentLedgerBatch(db,seed,orgId,actor,payload){
  const employee=await db.employee.findFirst({where:{orgId,email:actor,status:'ACTIVE'}});
  if(!employee)throw Error('A ledger fixture must use an actual active employee');
  const {requestChangeApproval,previewChangeApproval,decideChangeApproval}=require('../../backend/dist/services/changeApprovals');
- const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,clientKey:payload.clientKey,payload};
+ const input={menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:payload.clientKey,clientKey:payload.clientKey,payload};
  const preview=await previewChangeApproval(db,orgId,employee.id,input);
  const selection=Object.fromEntries((preview.preview.stages||[]).filter(stage=>stage.key).map(stage=>[stage.key+'EmployeeId',stage.employeeId||stage.candidates?.find(person=>person.id!==employee.id)?.id]));
  let request=await requestChangeApproval(db,orgId,employee.id,{...input,selection});

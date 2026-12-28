@@ -67,7 +67,7 @@ test('administrator approval candidates retain actual role snapshots and the sam
   await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{noEvidenceAllowed:true,noEvidenceRevision:1}});
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
   const key=randomUUID(),payload={documentVersion:1,evidenceFiles:[],schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'IN',amount:'100',remark:'Inherited role test',purpose:'Inherited role test',evidenceType:'NONE',evidenceNumber:'Receipt',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},clientKey:randomUUID()}]};
-  const request=await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),payload,selection:{step1EmployeeId:inherited.id,step2EmployeeId:s.people.admin.id}});
+  const request=await requestChangeApproval(db,org,actor.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),payload,selection:{step1EmployeeId:inherited.id,step2EmployeeId:s.people.admin.id}});
   assert.equal(request.policy.resolvedStages[0].role,'ADMIN');assert.equal(await db.bankLedgerEntry.count(),0);
   await assert.rejects(decideChangeApproval(db,org,s.people.lead.id,request.id,{decision:'APPROVED'}),/CHANGE_APPROVER_REQUIRED/);
   await decideChangeApproval(db,org,inherited.id,request.id,{decision:'APPROVED'});assert.equal(await db.bankLedgerEntry.count(),0);

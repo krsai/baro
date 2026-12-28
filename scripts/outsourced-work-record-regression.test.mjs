@@ -81,7 +81,10 @@ test('WORK_RECORD_WITH_REFS_INCLUDE has an OutsourcedWorkRecord counterpart', ()
 
 test('business partner history reads OutsourcedWorkRecord', () => {
   assert.match(backend, /app\.get\("\/business-partners\/:id\/history"/);
-  assert.match(backend, /prisma\.outsourcedWorkRecord\.findMany/);
+  const history = backend.split('app.get("/business-partners/:id/history"')[1].split('app.get("/customers"')[0];
+  assert.match(history, /prisma\.outsourcedWorkRecord\.findMany/);
+  assert.match(history, /unitPrice: toOptionalFiniteNumber\(record\.outsourceUnitPrice, 0\)/);
+  assert.match(history, /quantity: record\.quantity/);
 });
 
 test('outsourced record display follows the linked partner while retaining its audit snapshot', () => {
@@ -135,11 +138,11 @@ test('OUTSOURCING_RECORD is its own access-control feature, independent of WORK_
   assert.match(roleAccessPolicyCore, /applyLegacyOutsourcingRecordDefault/);
 });
 
-test('sales partner screen lists both localized partner types and exposes history', () => {
+test('sales partner editor supports both types without fetching transaction history', () => {
   assert.match(partnerPage, /title=\{pageTitle\}/);
   assert.match(partnerPage, /classificationSummary/);
-  assert.match(partnerPage, /record\.unitPrice/);
-  assert.match(partnerPage, /record\.quantity/);
+  assert.doesNotMatch(partnerPage, /\/history/);
+  assert.match(partnerPage, /partner\.hasUsageHistory/);
   assert.match(partnerDialog, /contactName/);
   assert.match(partnerDialog, /contactPhone/);
   assert.match(partnerDialog, /PROCESS_OUTSOURCING/);

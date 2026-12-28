@@ -11,7 +11,7 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
   const main=await appLedgerRow(db,s,{entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'100',remark:'Original bank payment',accountingCodeId:s.code.id,counterparty:{kind:'PARTNER',id:s.vendor.id},expenseItems:[]});
   const fee={entryKind:'BANK',clientKey:randomUUID(),feeForClientKey:main.clientKey,accountId:s.account.id,transactionDate:main.transactionDate,direction:'OUT',amount:'2',remark:'Original bank payment',evidenceType:'BANK_FEE',evidenceNumber:'',expenseItems:[]};
   const payload={documentVersion:1,evidenceFiles:[s.ledgerEvidence],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[main,fee]};
-  const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
+  const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:payload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
   assert.equal(await db.bankLedgerEntry.count(),0);
   let approved;for(const stage of request.policy.resolvedStages)approved=await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});
   const [parentId,feeId]=approved.result.entryIds;
@@ -61,7 +61,7 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
   const fxCode=await db.transactionCode.create({data:{code:'FXCE',...fxNames,ownerOrgId:org,serviceTypeId:s.code.serviceTypeId,baseId:fxBase.id,taxTreatmentId:s.code.taxTreatmentId,systemDefaultId:fxVariant.id}});
   const fx={...main,evidenceType:'FILE',expenseItems:[],accountingCodeId:fxCode.id,clientKey:randomUUID(),counterparty:{kind:'ACCOUNT',id:target.id},transferAmount:'2500000',transferCurrencyCode:'VND',evidenceNumber:''},fxFee={...fee,clientKey:randomUUID(),feeForClientKey:fx.clientKey};
   const fxPayload={...payload,clientKey:randomUUID(),rows:[fx,fxFee]};
-  const fxRequest=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:fxPayload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:fxPayload});
+  const fxRequest=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:fxPayload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:fxPayload});
   let fxResult;for(const stage of fxRequest.policy.resolvedStages)fxResult=await decideChangeApproval(db,org,stage.employeeId,fxRequest.id,{decision:'APPROVED'});
   const fxId=fxResult.result.entryIds[0],mirror=await db.bankLedgerEntry.findFirst({where:{internalTransferSourceId:fxId}}),fromMirror=await readLedgerEdit(db,org,mirror.id);assert.equal(fromMirror.id,fxId);assert.equal(fromMirror.bankFees.length,1);
   const pendingFx=await requestChangeApproval(db,org,s.people.junior.id,{menu:'BANK_LEDGER',operation:'UPDATE',sourceKind:'ledger',sourceId:fxId,revision:fromMirror.revision,clientKey:randomUUID(),reason:'Review currency transfer',selection:{seniorEmployeeId:s.people.senior.id,leadEmployeeId:s.people.lead.id},payload:{...fxPayload,clientKey:randomUUID()}});
@@ -75,7 +75,7 @@ test('BNFE fees retain scoped parent FKs, cash amounts, approvals, edit grouping
   assert.equal(await db.bankLedgerEntry.count({where:{voidedAt:null}}),0);assert.ok((await readLedgerAccounts(db,org)).every(row=>Number(row.currentBalance)===0));
   const receipt=await appLedgerRow(db,s,{entryKind:'BANK',accountId:s.account.id,clientKey:randomUUID(),transactionDate:main.transactionDate,direction:'IN',accountingCodeId:s.code.id,counterparty:main.counterparty,amount:'100',subtotal:'100',vatRate:'0',vatAmount:'0',discountAmount:'10',remark:'Discounted receipt'},{documentAmount:'100'});
   const incoming={...payload,clientKey:randomUUID(),rows:[receipt]};
-  const submitReceipt=payload=>requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
+  const submitReceipt=payload=>requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:payload.clientKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload});
   for(const discountAmount of ['100','0','-1','10.001']){
    await assert.rejects(submitReceipt({...incoming,rows:[{...receipt,discountAmount}]}),/LEDGER_INVALID_AMOUNT/);
   }

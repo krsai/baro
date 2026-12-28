@@ -8,7 +8,7 @@ const {parse}=require('@babel/parser'),traverse=require('@babel/traverse').defau
 // browser APIs may be referenced without a declaration in application code.
 const browserGlobals=new Set((
  'AbortController Blob CSS ClipboardItem CustomEvent Element FileReader HTMLElement HTMLInputElement HTMLTextAreaElement '+
- 'Headers IntersectionObserver MutationObserver ResizeObserver URL URLSearchParams atob cancelAnimationFrame clearInterval '+
+ 'Headers IntersectionObserver MutationObserver Node ResizeObserver URL URLSearchParams atob cancelAnimationFrame clearInterval '+
  'clearTimeout console crypto document fetch getComputedStyle globalThis localStorage navigator requestAnimationFrame '+
  'sessionStorage setInterval setTimeout structuredClone window'
 ).split(' '));

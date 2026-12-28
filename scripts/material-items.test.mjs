@@ -163,7 +163,7 @@ test('registered material identity and snapshots flow to expenses and direct ban
   registerInventoryMovementRoutes({get:(path,fn)=>{movementRoutes[path]=fn;},post:(path,fn)=>{movementRoutes[path]=fn;}},db,async req=>({orgId:req.orgId||org,actorId:req.actorId||actor}));
   const call=async(path,req)=>{let data;await movementRoutes[path]({query:{},...req},{status(){return this;},json(body){data=body;}});return data;};
   const approve=async id=>call('/inventory-entry/approvals/:id/decision',{actorId:reviewer.id,params:{id},body:{revision:1,decision:'APPROVED'}});
-  const receipt={clientKey:randomUUID(),masterId:generated.id,ownerId:org,dimensions:{},date:'2026-11-20',quantity:'10',remark:'',approvalRevision:1,...purchase};
+  const receipt={clientKey:randomUUID(),masterId:generated.id,ownerId:org,dimensions:{},date:'2026-11-20',quantity:'10',remark:'',approvalRevision:1,approvalSelection:{requestReason:'Receive materials'},...purchase};
   const first=await call('/inventory-entry',{body:receipt});
   assert.deepEqual(await call('/inventory-entry',{body:receipt}),first);
   await assert.rejects(call('/inventory-entry',{body:{...receipt,quantity:'11'}}),/INVENTORY_RETRY_MISMATCH/);

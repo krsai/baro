@@ -55,7 +55,7 @@ test('operator tracks own applications without receiving unrelated company appro
  try{
   const s=await seedChangeApproval(db),org=s.company.id;
   const operator=await db.employee.create({data:{orgId:org,name:'Operator',gradeId:s.people.junior.gradeId,orgRole:'OPERATOR',status:'ACTIVE'}});
-  const input=()=>({partnerOrgId:s.vendor.id,requestDate:'2026-11-10',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'REF',evidenceFile:'stored.pdf'}}]});
+  const input=()=>({approvalSelection:{requestReason:'Approve expense'},partnerOrgId:s.vendor.id,requestDate:'2026-11-10',clientKey:randomUUID(),items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'REF',evidenceFile:'stored.pdf'}}]});
   const own=await db.$transaction(tx=>registerExpenseRequest(tx,org,operator.id,currentExpenseInput(s,input())));
   const unrelated=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,currentExpenseInput(s,input())));
   const rows=await listApprovalReviews(db,org,operator.id,{status:'ALL'},['EXPENSE']);

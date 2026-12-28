@@ -50,7 +50,7 @@ test('new direct-evidence ledger documents are rejected while expenses may prece
  await assert.rejects(requestChangeApproval(db,org,s.people.drafter.id,input),/LEDGER_INVALID_EVIDENCE/);
  assert.equal(await db.bankLedgerDocument.count(),0);
  assert.equal(await db.bankLedgerEntry.count(),0);
- const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{partnerOrgId:s.vendor.id,remark:'Pending signed evidence',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
+ const expense=await db.$transaction(tx=>registerExpenseRequest(tx,org,s.people.junior.id,{approvalSelection:{requestReason:'Approve expense'},partnerOrgId:s.vendor.id,remark:'Pending signed evidence',scheduledPaymentDate:'2026-12-15',automaticRequestDate:true,clientKey:randomUUID(),evidenceFiles:[],items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
  assert.deepEqual(expense.evidenceFiles,[]);
  assert.equal(expense.items.length,1);
  }finally{await f.close();}
@@ -61,7 +61,7 @@ test('internal transfer mirrors share the document identity without becoming ext
  const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
  const target=await db.organizationBankAccount.create({data:{orgId:org,entityId:org,currencyId:s.currency.id,bankName:'Second Bank',accountNumber:'002',accountHolder:'Company',createdByEmployeeId:s.people.admin.id,updatedByEmployeeId:s.people.admin.id}});
  const payload={documentVersion:1,evidenceFiles:[],schemaVersion:2,accountingCodeVersion:1,clientKey:randomUUID(),rows:[{entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-05',direction:'OUT',amount:'10',remark:'Transfer',purpose:'Transfer',evidenceType:'FILE',evidenceNumber:'',accountingCodeId:s.code.id,counterparty:{kind:'ACCOUNT',id:target.id},clientKey:randomUUID()}]};
- const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
+ const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record internal transfer',sourceKind:'batch',sourceId:payload.clientKey,payload,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
  for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});
  const rows=await db.bankLedgerEntry.findMany({where:{orgId:org}});assert.equal(rows.length,2);assert.equal(rows[0].documentId,rows[1].documentId);assert.equal(await db.bankLedgerDocument.count(),1);assert.equal(await db.bankLedgerManagementNumber.count(),0);
  const mirror=rows.find(row=>row.internalTransferSourceId);assert.ok(mirror);

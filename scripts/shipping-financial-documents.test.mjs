@@ -79,7 +79,7 @@ test('DN/CN finalize their saved lines once and become native invoice/expense ev
   const allocations=await db.bankLedgerEvidenceAllocation.findMany({where:{entryId:{in:[income.id,payment.id]}}});
   assert.ok(allocations.some(row=>row.invoiceId===invoice.id));
   assert.equal(allocations.filter(row=>nativeExpense.items.some(item=>item.id===row.expenseItemId)).length,2);
-  const pendingSource=await make('PURCHASE'),pending=await submitShippingFinancialDocument(db,org,s.people.junior.id,pendingSource.id,'PURCHASE',input);
+  const pendingSource=await make('PURCHASE'),pending=await submitShippingFinancialDocument(db,org,s.people.junior.id,pendingSource.id,'PURCHASE',{...input,approvalSelection:{requestReason:'Approve shipping expense'}});
   assert.equal((await searchLedgerEvidence(db,org,{type:'EXPENSE',currencyCode:'USD'})).documents.some(row=>row.id===pending.id),false,'pending CN is not payment evidence');
   let state=await approvalState(db,org,pending.id);
   assert.equal(state.approved,false);

@@ -16,7 +16,7 @@ async function ownAccount(db,s,extra={}){
  return db.organizationBankAccount.create({data:{orgId:s.company.id,entityId:s.company.id,currencyId:s.currency.id,bankName:'Bank B',accountNumber:randomUUID(),accountHolder:'Company',displayName:'Account B',createdByEmployeeId:s.people.admin.id,updatedByEmployeeId:s.people.admin.id,...extra}});
 }
 function transfer(s,target,extra={}){return {entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'40.25',remark:'Internal funds',accountingCodeId:s.code.id,evidenceType:'FILE',evidenceNumber:'',counterparty:{kind:'ACCOUNT',id:target.id},...extra};}
-function input(rows,extra={}){const clientKey=randomUUID();return {menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:clientKey,clientKey:randomUUID(),selection:{},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey,rows},...extra};}
+function input(rows,extra={}){const clientKey=randomUUID();return {menu:'BANK_LEDGER',operation:'CREATE',reason:'Transfer funds',sourceKind:'batch',sourceId:clientKey,clientKey:randomUUID(),selection:{},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey,rows},...extra};}
 async function approvedCreate(db,s,rows){
  const value=input(rows,{selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id}});
  if(rows.some(row=>row.evidenceType==='FILE'&&row.counterparty?.kind!=='ACCOUNT'))Object.assign(value.payload,{documentVersion:1,evidenceFiles:[s.ledgerEvidence]});

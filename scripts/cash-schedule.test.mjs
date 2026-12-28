@@ -26,7 +26,7 @@ test('expense schedule survives creation, approved changes and audit without cha
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.junior.id;
   const item={transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'100',vatRate:'0',details:{reference:'SCHEDULE-1',evidenceFile:'schedule-proof.pdf'}};
-  const body={partnerOrgId:s.vendor.id,requestDate:'2026-04-02',scheduledPaymentDate:'2026-12-10',clientKey:randomUUID(),items:[item]};
+  const body={approvalSelection:{requestReason:'Approve expense'},partnerOrgId:s.vendor.id,requestDate:'2026-04-02',scheduledPaymentDate:'2026-12-10',clientKey:randomUUID(),items:[item]};
   const document=await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,body)),{timeout:30000});
   assert.equal(document.scheduledPaymentDate,'2026-12-10');
   assert.equal((await db.$transaction(tx=>registerExpenseRequest(tx,org,actor,currentExpenseInput(s,body)),{timeout:30000})).id,document.id);

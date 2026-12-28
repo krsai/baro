@@ -37,6 +37,7 @@ function harness({ lock = false, stale = false, conflict = false, failCards = fa
     toPositiveIntOrNull: Number, resolveOrderPartiesOrThrow: async () => ({ buyer: { id: 8 }, seller: { id: 7 } }),
     syncOrderItemColorSnapshots: async rows => rows, syncOrderItemStyleRefs: async rows => rows,
     findSharedOrderConflict: async () => null, normalizeOrderItems: rows => rows,
+    attachInstructions: require('../backend/dist/services/orderInstructions.js').attachInstructions, getCurrentRequestActorEmployeeId: () => null,
     editTransaction, STALE_EDIT, createHttpError: (status, message) => Object.assign(new Error(message), { status }),
     ORDER_MODIFICATION_LOCK_ERROR: 'locked', Prisma: { JsonNull: null }, planOrderItemWrites,
     guardOrderSaveAssignments: async (db) => { assert.equal(db, tx); if (failImpact) throw Error('assignment review'); },

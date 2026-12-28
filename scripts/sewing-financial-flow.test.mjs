@@ -23,6 +23,10 @@ test('sewing order invoices, approved costs and actual receipts/payments reconci
   await db.organization.update({where:{id:org},data:{type:'MANUFACTURER'}});
   await db.transactionCodeBase.update({where:{id:s.code.baseId},data:{code:'CMT'}});
   const order=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,buyerOrgId:s.vendor.id,orderId:randomUUID(),orderNumber:'SEWING-CASH-FLOW',workOrderItems:{create:{totalQuantity:10}}},include:{workOrderItems:true,buyerOrg:true,sellerOrg:true}});
+  assert.equal((await loadOrderWorkflowStatuses(db,[order],async()=>[],org)).get(order.id),'RECEIVED');
+  const factory=await db.factory.create({data:{orgId:org,name:'Sewing'}});
+  const assignment=await db.assignmentPlan.create({data:{orgId:org,factoryId:factory.id,externalId:randomUUID(),workOrderId:order.id,styleId:order.workOrderItems[0].styleId,assignmentQuantity:10,startIndex:0,endIndex:1}});
+  const progress=async()=>[{id:assignment.externalId,plannedQuantity:10,producedQuantity:10,isCompleted:true}];
   const source=combineInvoiceSources([JSON.parse(JSON.stringify(buildInvoiceSource(order,[],[],null)))]);
   const draft=await saveInvoiceDraft(db,org,'actor',{clientKey:randomUUID(),buyerOrgId:s.vendor.id,orders:source.orders.map(row=>({...row,billingComplete:true})),lines:source.lines.map(row=>({...row,quantity:'10',unitPriceOverride:'10'})),basis:'MANUFACTURING_SERVICE_PRICE',currency:'USD',percentages:{},settlements:{},fields:{date:today,expectedCollectionDate:collectionDate,seller:{name:'Sewing factory'},buyer:{name:'Customer'}}});
   let report=await loadAccountOverview(db,org);
@@ -44,7 +48,7 @@ test('sewing order invoices, approved costs and actual receipts/payments reconci
   };
   const receipt=async amount=>{
    const key=randomUUID(),row={entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:today,direction:'IN',amount,evidenceType:'INVOICE',evidenceNumber:invoice.invoiceNumber,accountingCodeId:s.code.id,remark:'Sewing order receipt'};
-   const input={menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[row]}};
+   const input={menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:key,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:key,rows:[row]}};
    const request=await requestChangeApproval(db,org,s.people.drafter.id,input);
    assert.equal(request.status,'PENDING');return {request,input,row};
   };
@@ -58,17 +62,17 @@ test('sewing order invoices, approved costs and actual receipts/payments reconci
   assert.equal((await postDocumentLedgerEntry(db,s,org,s.people.admin.email,s.account.id,paymentInput)).id,payment.id,'payment retry keeps one cash withdrawal');
   current=await state();assert.deepEqual([current.cash,current.receivable,current.payable],['20.00','40.00','0.00']);
   plan=buildCashPlan(current.report,'USD');assert.equal(plan.firstShortfall,null);assert.equal(plan.closing,'60.00');
-  assert.equal((await loadOrderWorkflowStatuses(db,[order],async()=>[],org)).get(order.id),'COLLECTION');
+  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'COLLECTION');
   await approve((await receipt('40')).request);
   current=await state();assert.deepEqual([current.cash,current.receivable,current.payable],['60.00','0.00','0.00']);
-  assert.equal((await loadOrderWorkflowStatuses(db,[order],async()=>[],org)).get(order.id),'COMPLETED');
+  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'COMPLETED');
   const entry=await db.bankLedgerEntry.findFirstOrThrow({where:{orgId:org,clientKey:partial.row.clientKey}});
   const deletion={menu:'BANK_LEDGER',operation:'DELETE',sourceKind:'ledger',sourceId:entry.id,clientKey:randomUUID(),reason:'Reverse duplicate receipt'};
   const preview=await previewChangeApproval(db,org,s.people.junior.id,deletion);
   const selection=Object.fromEntries(preview.preview.stages.map(stage=>[stage.key+'EmployeeId',stage.candidates[0]?.id]));
   await approve(await requestChangeApproval(db,org,s.people.junior.id,{...deletion,selection}));
   current=await state();assert.deepEqual([current.cash,current.receivable,current.payable],['0.00','60.00','0.00']);
-  assert.equal((await loadOrderWorkflowStatuses(db,[order],async()=>[],org)).get(order.id),'COLLECTION');
+  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'COLLECTION');
   assert.deepEqual((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot,invoice.snapshot);
   const before=await db.bankLedgerEntry.findMany({where:{orgId:org},orderBy:{id:'asc'}});
   await loadAccountOverview(db,org);await loadAccountOverview(db,org);

@@ -37,7 +37,7 @@ test('monthly exclusion preserves wages, scope and audit; restores AP and eviden
   assert.equal(payableTotal(await overview()),320);
   const item=await db.payrollPayableItem.findFirst({where:{document:{snapshotId:before.id},employeeId:s.people.junior.id}});
   const row={entryKind:'BANK',clientKey:randomUUID(),accountId:s.account.id,transactionDate:'2026-11-10',direction:'OUT',amount:'40',remark:'October salary',accountingCodeId:s.code.id,evidenceType:'PAYROLL',payrollItemId:item.id,counterparty:{kind:'EMPLOYEE',id:item.employeeId}};
-  const batchKey=randomUUID(),pending=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[row]}});
+  const batchKey=randomUUID(),pending=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record bank transfer',sourceKind:'batch',sourceId:batchKey,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batchKey,rows:[row]}});
   await assert.rejects(toggle({...input,snapshotRevision:before.revision+1}),/PAYROLL_MANAGEMENT_CHANGED/);
   await assert.rejects(setPayrollManagement(db,s.other.id,actor.id,before.month,factory.id,input),/PAYROLL_PAYABLE_ACCESS_DENIED/);
   assert.equal((await evidence()).documents.length,2);

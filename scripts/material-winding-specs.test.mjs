@@ -67,7 +67,7 @@ test('500m and 1000m cones register, select, move and purchase independently; hi
   await call('post','/inventory-entry',{body:{...move(ownRow,'1'),...purchase}});
   const own1000=await register('1000',org);await assert.rejects(call('post','/inventory-entry',{body:{...move(await get(own1000.id),'1'),...purchase}}),/INVALID_INVENTORY_PURCHASE/);
   registration.registerMaterialRegistrationRoutes(app,db,async req=>({orgId:org,actorId:req.testActor??s.people.junior.id}));
-  const pendingInput={clientKey:randomUUID(),baseId:base.id,masterId:fiveRow.masterId,ownerId:s.vendor.id,typeText:'',winding:{lengthMeters:'750'},approvalRevision:0,approvalSelection:{step1EmployeeId:actor}};
+  const pendingInput={clientKey:randomUUID(),baseId:base.id,masterId:fiveRow.masterId,ownerId:s.vendor.id,typeText:'',winding:{lengthMeters:'750'},approvalRevision:0,approvalSelection:{requestReason:'Register material',step1EmployeeId:actor}};
   const pending=await call('post','/material-items/variants',{body:pendingInput});assert.equal(pending.pending,true);
   const [proposal]=await db.$queryRaw`SELECT payload FROM "MaterialRegistrationRequest" WHERE id=${pending.id}`;assert.deepEqual(proposal.payload.winding,{lengthMeters:'750'});
   const approved=await call('post','/material-items/registration-requests/:id/decision',{testActor:actor,params:{id:pending.id},body:{revision:1,action:'APPROVE',winding:{lengthMeters:'999'}}});

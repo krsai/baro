@@ -30,7 +30,7 @@ test('expense uploads reserve one document number and immutable internal identit
   assert.equal(receipts[1].managementNumber,number);assert.ok(keys[0].endsWith('/.history/'+first.clientKey+'.pdf'));assert.ok(keys[1].endsWith('/.history/'+second.clientKey+'.pdf'));
   const before=keys.length;assert.deepEqual(await uploadEvidence(db,scope,first,store,env,context),proof);assert.equal(keys.length,before);
   await assert.rejects(uploadEvidence(db,scope,first,store,env,{...context,documentKey:randomUUID()}),/EVIDENCE_UPLOAD_RETRY_MISMATCH/);
-  const document=await db.$transaction(tx=>registerExpenseRequest(tx,orgId,actorId,{clientKey:context.documentKey,evidenceFiles:[proof],scheduledPaymentDate:'2026-12-15',remark:'Named proof',automaticRequestDate:true,partnerOrgId:s.vendor.id,items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
+  const document=await db.$transaction(tx=>registerExpenseRequest(tx,orgId,actorId,{approvalSelection:{requestReason:'Approve expense'},clientKey:context.documentKey,evidenceFiles:[proof],scheduledPaymentDate:'2026-12-15',remark:'Named proof',automaticRequestDate:true,partnerOrgId:s.vendor.id,items:[{transactionCodeId:s.code.id,currency:'USD',quantity:'1',unitPrice:'10',vatRate:'0',details:{}}]}));
   assert.equal(document.managementNumber,number);
   const edit={documentKey:randomUUID(),sourceKind:'request',sourceId:String(document.id),managementNumber:number};
   const source=await loadExpenseEditorSource(db,orgId,'request',String(document.id)),revision=expenseEditorRevision(source);

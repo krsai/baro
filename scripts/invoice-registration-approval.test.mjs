@@ -33,7 +33,7 @@ test('invoice registration and edits require approval, preserve issued snapshots
   const draft=await saveInvoiceDraft(db,org,'junior@example.test',body);
   const index=options=>invoiceWorkflowIndex(db,org,{page:0,...options});
   assert.deepEqual((await index({origin:'GENERAL'})).map(row=>[row.id,row.status]),[[draft.id,'DRAFT']]);
-  const input={clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',sourceKind:'invoiceDraft',sourceId:draft.id,payload:{draftRevision:draft.revision}};
+  const input={clientKey:randomUUID(),menu:'INVOICE',operation:'CREATE',reason:'Issue customer invoice',sourceKind:'invoiceDraft',sourceId:draft.id,payload:{draftRevision:draft.revision}};
   const before=await db.invoice.count();
   const preview=await previewChangeApproval(db,org,drafter,input);assert.equal(preview.preview.complete,true);assert.equal(await db.invoice.count(),before);
   assert.equal(preview.source.snapshot.proposedInvoice.total,'20');

@@ -30,7 +30,9 @@ test('every page/component follows shared focus and single-choice declarations',
    (name==='TableRow'&&has('data-outstanding-group')&&
     /^\s*<TableCell[^>]*>\s*<ButtonBase aria-expanded=\{open\}/.test(source.slice(node.end)))
   );
-  const childOwned=outstandingControl||['LookupSearchDialog.jsx','RevenueTargetPicker.jsx','PartnerDirectory.jsx'].some(name=>file.endsWith(name));
+  const shippingChoice=path.basename(file)==='ShippingDocumentReview.jsx'&&name==='ValueAction'&&
+   /function ValueAction\(\{[^}]*onClick\}\)\{\s*return <ButtonBase\s[^>]*onClick=\{onClick\}/.test(source);
+  const childOwned=outstandingControl||shippingChoice||['LookupSearchDialog.jsx','RevenueTargetPicker.jsx','PartnerDirectory.jsx'].some(name=>file.endsWith(name));
   if(has('onContextMenu')&&['Box','TableRow','tr','Paper'].includes(name)&&!has('data-keyboard-context-menu'))violations.push(where+' pointer-only context menu');
   const component=value('component'),componentSource=component?source.slice(component.start,component.end):'';
   const nativeComponent=/ButtonBase|Button|["'](?:button|a)["']/.test(componentSource);
