@@ -141,6 +141,7 @@ try{
    await page.keyboard.press('Escape');
    await page.locator('[data-information-dialog]').waitFor({state:'hidden'});
    const reread=modal.locator('[data-review-finding="marks"]');
+   assert.deepEqual(await reread.locator('td').allTextContents(),[text.firstRead+'B',text.newRead+'A']);
    await reread.getByText(text.newRead,{exact:true}).waitFor();
    await reread.getByText(text.firstRead,{exact:true}).waitFor();
    await modal.getByRole('button',{name:text.useFirst,exact:true}).click();

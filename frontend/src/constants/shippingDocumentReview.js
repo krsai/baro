@@ -23,18 +23,18 @@ Object.assign(shippingDocumentReviewText.vi,{viewOriginal:'Xem tệp gốc',keep
 
 export const reviewSourceHelp={
  ko:{title:'두 값은 어디에서 왔나요?',paragraphs:[
-  '파일 재판독 행에서는 AI가 같은 파일을 두 번 읽은 결과를 비교합니다. 왼쪽은 이번 검토에서 다시 읽은 값이고, 오른쪽은 파일을 처음 읽었을 때 저장한 값(최초 판독값)입니다.',
-  '왼쪽의 비교 기준값은 행에 따라 운송 상세, 연계 서류, 등록된 HBL 합계 또는 파일에서 가져옵니다. 오른쪽의 검토 대상값은 해당 BL이나 서류에 기록된 값입니다. 파일 재판독 행에서는 처음 읽은 값이 검토 대상입니다.',
+  '파일 재판독 행에서는 AI가 같은 파일을 두 번 읽은 결과를 비교합니다. 왼쪽은 파일을 처음 읽었을 때 저장한 값이고, 오른쪽은 이번 검토에서 다시 읽은 값입니다.',
+  '그 외 행에서 왼쪽의 비교 기준값은 행에 따라 운송 상세, 연계 서류, 등록된 HBL 합계 또는 파일에서 가져옵니다. 오른쪽의 검토 대상값은 해당 BL이나 서류에 기록된 값입니다.',
   '색은 두 값이 다른 부분을 표시합니다. 어느 쪽이 맞는지 원본 파일에서 확인해 주세요. 저장된 운송값을 유지하면 해당 항목은 바뀌지 않습니다. 다른 값을 적용해도 운송 상세만 바뀌고 BL과 파일 원본은 그대로입니다. 현재 값과 같거나 적용할 수 없는 선택지는 숨깁니다.'
  ]},
  en:{title:'Where do these values come from?',paragraphs:[
-  'For a file recheck, AI reads the same file again. The left side shows the new reading. The right side shows the first reading saved for that file.',
-  'The reference on the left comes from shipment details, a related document, HBL totals or a file. The value under review on the right comes from the BL or document, or from the first reading for a recheck.',
+  'For a file recheck, AI reads the same file again. The first reading is on the left and the new reading is on the right.',
+  'For other rows, the reference on the left comes from shipment details, a related document, HBL totals or a file. The value under review on the right comes from the BL or document.',
   'Highlights show differences. Check the original file before choosing. Keep leaves the field unchanged. Applying a value updates shipment details only. Matching or unavailable options are hidden. The BL and original file stay unchanged.'
  ]},
  vi:{title:'Các giá trị này lấy từ đâu?',paragraphs:[
-  'Khi kiểm tra lại, AI đọc lại cùng một tệp. Bên trái là kết quả đọc lại lần này. Bên phải là kết quả đã lưu khi đọc tệp lần đầu.',
-  'Giá trị tham chiếu bên trái lấy từ lô hàng, chứng từ liên quan, tổng HBL hoặc tệp. Giá trị cần kiểm tra bên phải lấy từ BL, chứng từ hoặc lần đọc đầu khi đọc lại tệp.',
+  'Khi kiểm tra lại, AI đọc lại cùng một tệp. Bên trái là kết quả đọc lần đầu. Bên phải là kết quả đọc lại lần này.',
+  'Ở các dòng khác, giá trị tham chiếu bên trái lấy từ lô hàng, chứng từ liên quan, tổng HBL hoặc tệp. Giá trị cần kiểm tra bên phải lấy từ BL hoặc chứng từ.',
   'Màu đánh dấu phần khác nhau. Hãy xem tệp gốc trước khi chọn. Giữ nguyên sẽ không đổi mục đó. Áp dụng chỉ cập nhật chi tiết lô hàng. Các lựa chọn trùng giá trị hiện tại hoặc không thể áp dụng sẽ bị ẩn. BL và tệp gốc được giữ nguyên.'
  ]}
 };

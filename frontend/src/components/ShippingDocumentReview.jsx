@@ -14,7 +14,7 @@ function reviewSources(row,finding,t){
  const target=row.snapshot?.fallback?t.newRead:bill?t.savedBill:row.snapshot?.targetType==='IMPORT'?t.firstRead:t.documentValue;
  const useTarget=row.snapshot?.fallback?t.useNew:bill?t.useBill:row.snapshot?.targetType==='IMPORT'?t.useFirst:t.useActual;
  switch(finding.source){
-  case 'REREAD':return [t.newRead,t.firstRead,t.useNew,t.useFirst];
+  case 'REREAD':return [t.firstRead,t.newRead,t.useFirst,t.useNew];
   case 'FILE':return [t.firstRead,target,t.useFirst,useTarget];
   case 'RELATED':return [t.related,target,t.useRelated,useTarget];
   case 'HOUSES':return [t.houses,target,null,useTarget];
@@ -28,8 +28,10 @@ function reviewValue(field,value){
  return /(^|\.)unit$/.test(field)?text.replace(/^(\s*(?:[\d.,]+\s*)?)(?:PLT|PALLETS?)\.?\s*$/i,'$1PLT'):text;
 }
 
+const displaySides=finding=>finding.source==='REREAD'?['actual','expected']:['expected','actual'];
+
 function comparisonCells(finding,sources,headers){
- const values=[reviewValue(finding.field,finding.expected),reviewValue(finding.field,finding.actual)];
+ const values=displaySides(finding).map(side=>reviewValue(finding.field,finding[side]));
  const changes=diffChars(...values,{ignoreCase:true,maxEditLength:1500});
  return values.map((value,side)=>{
   const parts=changes?.filter(change=>side?!change.removed:!change.added);
@@ -119,14 +121,13 @@ export default function ShippingDocumentReview({jobId,orgId,rows,bills,languageC
          <Typography variant="body2" color="text.secondary">{finding.messages?.[languageCode]||finding.messages?.en}</Typography>
          {finding.source!=='TRANSPORT'&&row.options?.[index]?.current&&<Typography variant="caption">{t.transport} · {reviewValue(finding.field,row.options[index].current)}</Typography>}
         </Box>
-        {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:sources[index][choices[index]==='actual'?3:2]}</Typography>
+        {row.confirmedBy?<Typography variant="body2" color="success.main">{choices[index]==='keep'?t.keep:sources[index][2+displaySides(finding).indexOf(choices[index])]}</Typography>
          :!row.stale&&(row.options?.[index]?.expected||row.options?.[index]?.actual?
           <ToggleButtonGroup data-focus-next="group" size="small" exclusive disabled={disabled||workDirty} value={choices[index]}
             aria-label={t[finding.field]||finding.field} onChange={(_,side)=>choose(index,side)}
             sx={{maxWidth:'100%','& button':{px:1.5,textTransform:'none'},'& button.Mui-selected':{color:'primary.contrastText',bgcolor:'primary.main','&:hover':{bgcolor:'primary.dark'}}}}>
            <ToggleButton value="keep">{t.keep}</ToggleButton>
-           {row.options[index].expected&&<ToggleButton value="expected">{sources[index][2]}</ToggleButton>}
-           {row.options[index].actual&&<ToggleButton value="actual">{sources[index][3]}</ToggleButton>}
+           {displaySides(finding).map((side,i)=>row.options[index][side]&&<ToggleButton key={side} value={side}>{sources[index][2+i]}</ToggleButton>)}
           </ToggleButtonGroup>:<Typography variant="caption" color="text.secondary">{t.noChoice}</Typography>)}
        </Stack>
       </TableCell></TableRow>

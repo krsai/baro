@@ -175,6 +175,19 @@ class WorkerTests(unittest.TestCase):
             request.assert_called_once_with('http://127.0.0.1:11434/api/show', {'model': 'nemotron-9b'}, timeout=10)
             self.assertNotIn('private-test-token', output.getvalue())
 
+    def test_notify_reference_overrides_adjacent_issuer(self):
+        for text in ['Notify Party\nSAME AS CONSIGNEE\nWORLD BEST', 'Notify Party: Same as the consignee', 'SAME AS CONSIGNEE\nWORLD BEST']:
+            data = {'consignee': 'THAI HIEN\nHANOI', 'notify': 'WORLD BEST'}
+            worker.resolve_notify_reference(text, data, 'WORLD BEST')
+            self.assertEqual(data['notify'], data['consignee'])
+        data = {'notify': 'OTHER'}
+        worker.resolve_notify_reference('Notify Party\nOTHER\nDelivery\nSAME AS CONSIGNEE', data)
+        self.assertEqual(data['notify'], 'OTHER')
+        worker.resolve_notify_reference('Delivery address\nSAME AS CONSIGNEE', data)
+        self.assertEqual(data['notify'], 'OTHER')
+        worker.resolve_notify_reference('Notify Party: SAME AS CONSIGNEE', data)
+        self.assertEqual(data['notify'], 'SAME AS CONSIGNEE')
+
     def test_windows_stopped_engine_recovers_once_and_rechecks_model(self):
         refused = worker.urllib.error.URLError(ConnectionRefusedError())
         with patch.object(worker.sys, 'platform', 'win32'), patch.dict(worker.os.environ, {'LOCALAPPDATA': 'local'}), \
