@@ -1,3 +1,4 @@
+import {sailingMismatch} from './shippingVoyage';
 import {isImportHouse} from './importHouse';
 import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
 import {queueBillReviews} from './localAiBillReviews';
@@ -111,12 +112,18 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   const base=Object.fromEntries(Object.entries(fields).filter(([key])=>!Object.hasOwn(working,key)&&key!=='customerId'&&key!=='stagePartners'&&key!=='stagePartnerIds'));
   if(assignments)base.ownStagePartners=Object.fromEntries(Object.entries(assignments).filter(([,ids])=>ids.includes(orgId)).map(([stage])=>[stage,true]));
   const data={...row.data,...base,...(customer?{customer,generalCustomer:false,...(!row.data.billTo||row.data.billTo===row.data.customer?.name?{billTo:customer.name}:{})}:{}),...(Object.keys(working).length?{workDetails:{...row.data.workDetails,...working}}:{}),operationEdit:{id:input.requestId,hash:requestHash}};
+  for(const key of ['vessel','voyage'])if(Object.hasOwn(fields,key)&&Object.hasOwn(data.workDetails||{},key))data.workDetails[key]=fields[key];
   if(fields.workScope){data.routeScopeChangedAt=new Date().toISOString();data.workDetails={...data.workDetails,routeStops:fields.workScope.stops??[]};}
   // Review decisions only affect operations. Preserve the customer request and every BL.
   const prepared=reviewTx?{data,requestSnapshot:row.requestSnapshot}:prepareSharedJob(row,data);
   const updated=(await tx.$queryRawUnsafe('UPDATE "FreightJob" SET data=$1::jsonb,"requestSnapshot"=$6::jsonb,"customerId"=$5,version=version+1,"updatedByEmployeeId"=$2,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$3 AND "orgId"=$4 RETURNING *',JSON.stringify(prepared.data),actorId,id,orgId,fields.customerId??row.customerId,JSON.stringify(prepared.requestSnapshot)))[0];
   updated.stagePartnerIds=assignments||priorIds;updated.stagePartners=Object.fromEntries(Object.entries(updated.stagePartnerIds).filter(([,ids]:any)=>ids.length).map(([stage,ids]:any)=>[stage,ids[0]]));
   if(!reviewTx)await syncBillsFromJob(tx,actorId,row,updated);
+  // Validate the final state after editable, inherited BL fields have followed the job.
+  if(row.mode==='SEA'&&(fields.vessel||fields.voyage)){
+   const linked=await linkedJobBills(tx,orgId,id);
+   if(sailingMismatch(fields,linked.map((b:any)=>b.data)))fail('FREIGHT_VOYAGE_MISMATCH',409);
+  }
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'operation-details\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,id,updated.version,actorId,JSON.stringify({...row,stagePartners:priorPartners,stagePartnerIds:priorIds}),JSON.stringify(updated));
   if(!reviewTx)await queueBillReviews(tx,orgId,id);
   return updated;

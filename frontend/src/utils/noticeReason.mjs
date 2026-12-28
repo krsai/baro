@@ -1,3 +1,4 @@
+import {voyageText} from '../constants/shippingVoyage.mjs';
 import {isWorkLogPayrollLocked,workLogPayrollLockedMessage} from './workLogError.mjs';
 import {freightText} from '../constants/freight.js';
 
@@ -31,6 +32,7 @@ export function explainNotice(error,fallback,language='en',{requireReason=false}
  if(typeof fallback!=='string'||!fallback.trim()||!error)return fallback;
  const t=text[language]||text.en;
  if(fallback.includes(`${t.reason}:`))return fallback;
+ if([error.code,error.details?.error,error.message].includes('FREIGHT_VOYAGE_MISMATCH'))return voyageText(language).mismatch;
  const shipping=shippingDeletionReason(error,language);if(shipping)return shipping;
  const code=String(error.code||error.details?.error||error.message||'');
  let reason;

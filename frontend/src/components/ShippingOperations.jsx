@@ -1,3 +1,4 @@
+import {voyageText} from '../constants/shippingVoyage.mjs';
 import {mergeDocumentOperationFill} from '../utils/shippingDocumentOperations.mjs';
 import {billPortLabel} from '../utils/billPortLabel.mjs';
 import RequestViewIcon from '@mui/icons-material/VisibilityOutlined';
@@ -43,6 +44,7 @@ function RouteAddress({routeName,routeNode,portCode,value,...props}){
 const localToday=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2};
 export default function ShippingOperations({job,employees,forwarder,onViewRequest,customers=[],languageCode,busy,formId,onSave,onReload,onDirtyChange,onStateChange,documents,billConnections}){
+ const sailing=job.seaVoyage,vt=voyageText(languageCode);
  const packagingUnits=useUnitCodes('PACKAGING');
  const t=shippingOperationText[languageCode]||shippingOperationText.en,e=freightJobEditorText[languageCode]||freightJobEditorText.en,w=shippingWorkbenchText[languageCode]||shippingWorkbenchText.en,x=shippingEditorText[languageCode]||shippingEditorText.en;
  const [value,setValue]=useState(()=>values(job)),baseline=useRef(values(job)),[saving,setSaving]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),pending=useRef(null),lock=useRef(false),live=useRef(true);
@@ -54,13 +56,13 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
  useUnsavedChanges(dirty||uncertain);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  useEffect(()=>{onDirtyChange?.(dirty||saving||reloading||uncertain);onStateChange?.({dirty,saving:saving||reloading,uncertain});return()=>onDirtyChange?.(false);},[dirty,saving,reloading,uncertain,onDirtyChange,onStateChange]);
- useEffect(()=>{if(saving||reloading||uncertain)return;const next=values(job);if(!dirty){baseline.current=next;version.current=job.version;setValue(next);}else {const merged=mergeDocumentOperationFill(baseline.current,value,next,job.data?.documentAutoFill);if(merged){baseline.current=next;version.current=job.version;setValue(merged);}else if(JSON.stringify(next)===JSON.stringify(baseline.current))version.current=job.version;}},[job.version]);
+ useEffect(()=>{if(saving||reloading||uncertain)return;const next=values(job);if(!dirty){baseline.current=next;version.current=job.version;setValue(next);}else {const merged=mergeDocumentOperationFill(baseline.current,value,next,job.data?.documentAutoFill);if(merged){baseline.current=next;version.current=job.version;setValue(merged);}else if(JSON.stringify(next)===JSON.stringify(baseline.current))version.current=job.version;}},[job.version,sailing?.vessel,sailing?.voyage]);
  const patch=(key,next)=>setValue(old=>({...old,[key]:next}));
  const save=async event=>{
   event.preventDefault();if(!pending.current&&usesIncoterms(job.mode,job.service)&&!incotermsForMode(job.mode).includes(value.incoterms)){setError(t.incotermsRequired);return;}if(parseVolumeInput(value.cbmFormula||value.cbm||'')===null){setError(x.volumeInvalid);return;}if(lock.current||readOnly||busy||reloading||!dirty&&!uncertain)return;lock.current=true;setSaving(true);setError('');setConflict(false);
   pending.current=pending.current||{version:version.current,requestId:crypto.randomUUID(),fields:Object.fromEntries(Object.entries(value).filter(([key,next])=>JSON.stringify(next)!==JSON.stringify(baseline.current[key])).map(([key,next])=>[key,(['etd','eta','plannedDate'].includes(key)||key.startsWith('routeDate'))?next||null:next]))};
-  try{const saved=await onSave(pending.current);if(live.current){const next=values(saved);baseline.current=next;version.current=saved.version;setValue(next);pending.current=null;setUncertain(false);}}
-  catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setConflict(e.status===409&&e.message!=='FREIGHT_PARTNER_HAS_CHARGES');setError(explainUserNotice(e, e.message==='FREIGHT_PARTNER_HAS_CHARGES'?(shippingPartnerText[languageCode]||shippingPartnerText.en).inUse:e.status===409?t.conflict:t.failed, languageCode));}}
+  try{const saved=await onSave(pending.current);if(live.current){const next=values({...job,...saved});baseline.current=next;version.current=saved.version;setValue(next);pending.current=null;setUncertain(false);}}
+  catch(e){if(live.current){const unknown=!isDefinitiveRequestError(e);setUncertain(unknown);if(!unknown)pending.current=null;setConflict(e.status===409&&!['FREIGHT_PARTNER_HAS_CHARGES','FREIGHT_VOYAGE_MISMATCH'].includes(e.message));setError(explainUserNotice(e, e.message==='FREIGHT_PARTNER_HAS_CHARGES'?(shippingPartnerText[languageCode]||shippingPartnerText.en).inUse:e.status===409?t.conflict:t.failed, languageCode));}}
   finally{lock.current=false;if(live.current)setSaving(false);}
  };
  const reload=async()=>{
@@ -125,6 +127,16 @@ export default function ShippingOperations({job,employees,forwarder,onViewReques
     <EntityDetailSection title={t.cargo}><Stack spacing={2}>
      <Box data-shipping-cargo-summary sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,minmax(0,1fr))',sm:'minmax(0,2fr) repeat(4,minmax(0,1fr))'},gap:1,alignItems:'start'}}><Box sx={{gridColumn:{xs:'1 / -1',sm:'auto'},minWidth:0}}>{field('cargo',e.cargo,/[\r\n]/.test(value.cargo||''),1)}</Box>{numeric('quantity',t.packageCount)}{choice('unit',e.unit,packagingUnits)}{numeric('weightKg',e.weightKg)}{numeric('cbm',e.cbm)}</Box>
 
+     {sailing&&(sailing.conflict?<Typography color="warning.main" role="alert">{vt.mismatch}</Typography>:
+      <Box data-voyage-totals sx={{borderTop:1,borderColor:'divider',pt:1.25}}>
+       <Stack direction="row" flexWrap="wrap" alignItems="center" gap={2}>
+        <Typography variant="subtitle2" color="primary.main">{sailing.incomplete?vt.partial:vt.title}</Typography>
+        {detail(t.packageCount,sailing.packages.map(p=>(p.quantity??'—')+' '+p.unit).join(' · '))}
+        {detail(e.weightKg,sailing.weightKg)}{detail(e.cbm,sailing.cbm)}
+       </Stack>
+       <Typography variant="caption" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{[sailing.numbers.join(', '),vt.basis].filter(Boolean).join(' · ')}</Typography>
+       {sailing.incomplete&&<Typography display="block" variant="caption" color="warning.main">{vt.missing}</Typography>}
+      </Box>)}
      {job.mode==='AIR'&&numeric('chargeableWeightKg',x.chargeableWeightKg)}
      {source.hsCode&&detail(x.hsCode,source.hsCode)}{source.dangerousGoods&&detail(e.dangerousGoods,[source.dgClass,source.unNumber,source.dangerousGoodsDetails].filter(Boolean).join(' · '))}
      {source.outOfGauge&&<Stack spacing={1}>{detail(x.oog,source.oogDetails)}{source.oogPackages?.map((row,index)=><Box key={index}>{detail(x.oogDimensions,`${row.quantity} × ${row.lengthM} × ${row.widthM} × ${row.heightM} m`)}</Box>)}</Stack>}

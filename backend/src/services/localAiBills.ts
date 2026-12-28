@@ -96,13 +96,18 @@ export async function completeBillAnalysis(db:any,id:string,input:any){
   if(!rows.length)fail('LOCAL_AI_LEASE_EXPIRED',409);
   const row=rows[0];
   if(converted&&row.kind!=='REFERENCE')fail('BL_ANALYSIS_INVALID');
-  if(!failed)await fillDocumentOperations(tx,row);
   if(!failed&&row.registration?.autoRegister===true){
    await tx.$executeRawUnsafe('SAVEPOINT bill_registration');
-   try{await registerAnalysis(tx,row);}
-   catch{await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT bill_registration');await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registrationError"=\'BL_REGISTRATION_FAILED\' WHERE id=$1',row.id);}
+   try{
+    await fillDocumentOperations(tx,row);
+    await registerAnalysis(tx,row);
+   }catch(error){
+    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT bill_registration');
+    const reason=error instanceof Error&&error.message==='FREIGHT_VOYAGE_MISMATCH'?error.message:'BL_REGISTRATION_FAILED';
+    await tx.$executeRawUnsafe('UPDATE "LocalAiBillImport" SET "registrationError"=$2 WHERE id=$1',row.id,reason);
+   }
    await tx.$executeRawUnsafe('RELEASE SAVEPOINT bill_registration');
-  }
+  }else if(!failed)await fillDocumentOperations(tx,row);
   if(!failed){const {queueBillReviews}=await import('./localAiBillReviews.js');await queueBillReviews(tx,row.orgId,row.jobId);}
   return {ok:true};
  });

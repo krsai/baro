@@ -165,3 +165,55 @@ test('sea import requires the partner HBL file and never assigns or prints a com
   await assert.rejects(createJobDocument(db,org,actor,job.id,{clientKey:randomUUID(),version:detail.version,kind:'HOUSE_DRAFT',billId:bill.id}),/FREIGHT_DOCUMENT_REQUIRED/);
  }finally{await f.close();}
 });
+
+test('one sea sailing accepts multiple masters and rejects conflicting imports and shared links',async()=>{
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const make=()=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode:'SEA',data:{origin:'BUSAN',destination:'HAIPHONG',shipper:'Sender',consignee:'Buyer'}});
+  const job=await make(),other=await make();
+  const sailing={vessel:'BLUE SEA',voyage:'001S'};
+  const master=(number,data)=>({id:randomUUID(),kind:'MASTER',number,data:{...data,quantity:'12',unit:'PLT',weightKg:'11.05',cbm:'2.5'}});
+  const first=await saveJobBill(db,org,actor,job.id,master('M1',sailing));
+  await saveJobBill(db,org,actor,job.id,master('M2',{vessel:' blue  sea ',voyage:'001s'}));
+  const alien=await saveJobBill(db,org,actor,other.id,master('M3',{...sailing,voyage:'002S'}));
+  const detail=()=>jobDetail(db,org,actor,job.id);
+  const initial=await detail();
+  assert.equal(initial.seaVoyage.weightKg,'22.1');
+  assert.equal(initial.seaVoyage.voyage,'001S');
+  assert.deepEqual(initial.seaVoyage.packages,[{unit:'PLT',quantity:'24'}]);
+  const {shippingWorkValues}=await import('../frontend/src/utils/shippingWorkData.mjs');
+  assert.equal(shippingWorkValues(initial).vessel,'BLUE SEA');
+  const {saveJobOperationDetails}=require('../backend/dist/services/freightJobWorkflow');
+  await assert.rejects(saveJobOperationDetails(db,org,actor,job.id,{version:initial.version,requestId:randomUUID(),fields:{vessel:'OTHER',incoterms:'CIF'}}),/FREIGHT_VOYAGE_MISMATCH/);
+  const {changeJobMasterLink}=require('../backend/dist/services/freightMasterLinks');
+  await assert.rejects(changeJobMasterLink(db,org,actor,job.id,alien.id,{version:initial.version,requestId:randomUUID()}),/FREIGHT_VOYAGE_MISMATCH/);
+  await assert.rejects(saveJobBill(db,org,actor,job.id,master('M4',{...sailing,vessel:'OTHER'})),/FREIGHT_VOYAGE_MISMATCH/);
+  await assert.rejects(saveJobBill(db,org,actor,job.id,{...first,data:{...first.data,voyage:'003S'}},first.id),/FREIGHT_VOYAGE_MISMATCH/);
+  const input={id:randomUUID(),autoRegister:true,kind:'MASTER',fileName:'m5.txt',mime:'text/plain',base64:Buffer.from('Other sailing').toString('base64')};
+  await enqueueBillAnalysis(db,org,actor,job.id,input);
+  const claim=await claimBillAnalysis(db,org);
+  await completeBillAnalysis(db,input.id,{leaseToken:claim.leaseToken,result:{number:'M5',issuer:'Carrier',data:{...sailing,voyage:'002S',eta:'2027-01-01'}}});
+  const [failed]=(await readBillAnalyses(db,org,actor,job.id)).rows;
+  assert.equal(failed.registrationError,'FREIGHT_VOYAGE_MISMATCH');
+  assert.equal(failed.result.data.voyage,'002S');
+  assert.deepEqual((await detail()).data,initial.data);
+  assert.equal((await detail()).bills.length,2);
+ }finally{await f.close();}
+});
+
+test('voyage totals count houses or their master once, separate units and omit unallocated shared cargo',()=>{
+ const {seaVoyage}=require('../backend/dist/services/shippingVoyage');
+ const job={mode:'SEA',data:{}};
+ const bill=(id,quantity,unit,masterId)=>({id,number:id,kind:masterId?'HOUSE':'MASTER',masterId,data:{quantity,unit,weightKg:'0.1',cbm:'0.005001'}});
+ const rows=[bill('A','99','PLT'),bill('B','3','CTN'),bill('H1','5','PALLET','A'),bill('H2','1','plt','A')];
+ const total=seaVoyage(job,rows);
+ assert.deepEqual(total.packages,[{unit:'PLT',quantity:'6'},{unit:'CTN',quantity:'3'}]);
+ assert.equal(total.weightKg,'0.3');assert.equal(total.cbm,'0.015003');
+ rows[1].linkedJobCount=2;
+ assert.equal(seaVoyage(job,rows).weightKg,'0.2');
+ assert.equal(seaVoyage(job,rows).incomplete,true);
+ rows[0].data.voyage='01';rows[1].data.voyage='02';
+ assert.deepEqual(seaVoyage(job,rows),{conflict:true});
+ assert.equal(seaVoyage({...job,mode:'AIR'},rows),null);
+});

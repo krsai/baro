@@ -1,3 +1,4 @@
+import {assertSailing} from './shippingVoyage';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
 import {retryEditTransaction} from '../utils/editRevision';
@@ -45,6 +46,7 @@ export async function changeJobMasterLink(db:any,orgId:number,actorId:number,job
   const links=await tx.$queryRawUnsafe('SELECT * FROM "FreightJobMaster" WHERE "jobId"=$1 AND "orgId"=$2 AND "masterBillId"=$3 FOR UPDATE',jobId,orgId,masterId),link=links[0];
   if(remove&&!link||remove&&link.deletedAt)fail('FREIGHT_NOT_FOUND',404);
   if(!remove&&link&&!link.deletedAt)return row;
+  if(!remove&&row.mode==='SEA')assertSailing(row,await linkedJobBills(tx,orgId,jobId),masters[0].data);
   if(remove&&(await tx.$queryRawUnsafe('SELECT id FROM "FreightBill" WHERE "jobId"=$1 AND "orgId"=$2 AND "masterId"=$3 AND "deletedAt" IS NULL AND data->>\'excludedFromJobAt\' IS NULL LIMIT 1',jobId,orgId,masterId)).length)fail('FREIGHT_MASTER_HAS_HOUSES',409);
   if(remove&&(await tx.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE "jobId"=$1 AND "orgId"=$2 AND "billId"=$3 LIMIT 1',jobId,orgId,masterId)).length)fail('FREIGHT_BILL_HAS_CHARGES',409);
   if(remove&&(await tx.$queryRawUnsafe(`SELECT s."chargeId" FROM "ShippingChargeSettlement" s JOIN "ShippingChargeDraft" c ON c.id=s."chargeId" AND c."orgId"=s."orgId" WHERE c."jobId"=$1 AND s."orgId"=$2 AND s."targetBillId"=$3 LIMIT 1`,jobId,orgId,masterId)).length)fail('FREIGHT_BILL_HAS_CHARGES',409);

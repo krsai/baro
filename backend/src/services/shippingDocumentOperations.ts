@@ -1,3 +1,5 @@
+import {linkedJobBills} from './freightMasterLinks';
+import {assertSailing,sailingMismatch} from './shippingVoyage';
 import {randomUUID} from 'node:crypto';
 import {freightForwarder} from './freightOperations';
 
@@ -9,11 +11,19 @@ export async function fillDocumentOperations(tx:any,source:any){
  if(!job||job.status==='CANCELLED'||job.receiptStatus!=='ACCEPTED')return;
  const receipt=await tx.$queryRawUnsafe('SELECT id FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'document-operation-fill\' AND "sourceId"=$2',source.orgId,source.id);
  if(receipt.length)return;
+ if(job.mode==='SEA'){
+  const linked=await linkedJobBills(tx,job.orgId,job.id);
+  if(source.registration?.autoRegister)assertSailing(job,linked,source.result?.data);
+  else if(sailingMismatch(source.result?.data,linked.map((bill:any)=>bill.data)))return;
+ }
  const data={...job.data},work={...data,...data.workDetails},fields:Record<string,string>={};
  for(const key of ['vessel','voyage','etd','eta']){
   const value=source.result?.data?.[key];
   const routeDate=key==='etd'?'routeDateORIGIN_TERMINAL':key==='eta'?'routeDateDESTINATION_TERMINAL':null;
-  if(typeof value==='string'&&value.trim()&&!String(work[key]??'').trim()&&(!routeDate||!String(work[routeDate]??'').trim())){data[key]=value.trim();fields[key]=value.trim();}
+  if(typeof value==='string'&&value.trim()&&!String(work[key]??'').trim()&&(!routeDate||!String(work[routeDate]??'').trim())){
+   data[key]=value.trim();fields[key]=value.trim();
+   if(Object.hasOwn(data.workDetails||{},key))data.workDetails={...data.workDetails,[key]:value.trim()};
+  }
  }
  const delivery=source.result?.data?.deliveryDate;
  if(typeof delivery==='string'&&delivery.trim()&&!String(work.routeDateDESTINATION_DOOR??'').trim()&&!String(work.deliveryDate??'').trim()){

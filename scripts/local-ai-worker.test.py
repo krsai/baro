@@ -381,6 +381,22 @@ class WorkerTests(unittest.TestCase):
 
 
 class BillImportTests(unittest.TestCase):
+    def test_explicit_vessel_voyage(self):
+        label = 'Ocean Vessel / Voyage No.: BLUE SEA / 0017S'
+        data = {}
+        worker.fill_labelled_sailing(label, data)
+        self.assertEqual(data, {'vessel': 'BLUE SEA', 'voyage': '0017S'})
+        wrapped = {}
+        worker.fill_labelled_sailing('VSL / VOY\nBLUE SEA / 0017S', wrapped)
+        self.assertEqual(wrapped, data)
+        for text in (label+'\nVessel / Voy. OTHER / 82N', 'PRE-CARRIAGE '+label, 'BOOKING 0017S'):
+            data = {}
+            worker.fill_labelled_sailing(text, data)
+            self.assertEqual(data, {})
+        data = {'vessel': 'OTHER'}
+        worker.fill_labelled_sailing(label, data)
+        self.assertEqual(data, {'vessel': 'OTHER'})
+
     def test_extraction_uses_small_sequential_groups_and_preserves_unknowns(self):
         import base64
         requests = []

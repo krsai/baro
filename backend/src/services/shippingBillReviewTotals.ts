@@ -7,6 +7,17 @@ function amount(value:any):bigint|null{
 }
 const format=(value:bigint)=>{const negative=value<0n,absolute=negative?-value:value,fraction=String(absolute%scale).padStart(6,'0').replace(/0+$/,'');return (negative?'-':'')+String(absolute/scale)+(fraction?'.'+fraction:'');};
 
+export function sumBillAmounts(bills:any[],field:string){
+ if(!bills.length)return null;
+ let total=0n;
+ for(const bill of bills){
+  const value=amount(bill.data?.[field]);
+  if(value===null)return null;
+  total+=value;
+ }
+ return format(total);
+}
+
 export function billHouseTotalChecks(bill:any,houses:any[]){
  if(bill.kind!=='MASTER'||!houses.length)return [];
  const checks:any[]=[],documents=houses.map(row=>row.number||row.id);

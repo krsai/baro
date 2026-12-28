@@ -19,6 +19,10 @@ export function shippingPackageTotals(rows){
 export function shippingWorkValues(job){
  const d=shippingWorkData(job.data||{}),result={};
  for(const key of ['assigneeId','vessel','voyage','etd','eta',...workFields])result[key]=d[key]??(key==='assigneeId'?null:['quantity','weightKg','cbm'].includes(key)?'0':key==='unit'?'PKG':'');
+ // Read-only fallback for older bills. Do not submit it as an edit on unrelated saves.
+ if(job.mode==='SEA'&&!job.seaVoyage?.conflict)for(const key of ['vessel','voyage']){
+  if(!String(result[key]).trim()&&job.seaVoyage?.[key])result[key]=job.seaVoyage[key];
+ }
  for(const role of ['shipper','consignee','notify'])if(!Object.hasOwn(job.data?.workDetails||{},role)){
   const actual=role==='notify'&&d.notifySameAsConsignee?'consignee':role,p=d[actual+'Party'];
   if(actual!==role&&Object.hasOwn(job.data?.workDetails||{},actual)){result[role]=d[actual]||'';continue;}

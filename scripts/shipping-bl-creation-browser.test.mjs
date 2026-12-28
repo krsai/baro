@@ -73,10 +73,25 @@ try{
    job.documents=[{id:'doc-1',kind:'PACKING_LIST',number:'Packing.pdf',sourceMode:'FILE'}];
    reviews.push({id:'review-1',billId:'doc-1',kind:'PACKING_LIST',status:'READY',jobVersion:job.version,options:[{},{expected:'A',actual:'B'}],result:{findings:[{field:'quantity',source:'RELATED',documents:['CI-123'],expected:'40',actual:'38'},{field:'marks',source:'REREAD',expected:'A',actual:'B'}]}});
   }
+  if(process.argv.includes('--voyage-only')){
+   job.data.vessel='';job.data.voyage='';
+   job.seaVoyage={vessel:'BLUE SEA',voyage:'001S',packages:[{unit:'PLT',quantity:'6'},{unit:'CTN',quantity:'3'}],numbers:['H1','H2','M2'],weightKg:'135.3',cbm:'0.015003'};
+   analyses.push({id:'blocked',kind:'MASTER',fileName:'other.pdf',status:'READY',registrationError:'FREIGHT_VOYAGE_MISMATCH'});
+  }
   const sourceBefore=structuredClone(job.data);
   if(!process.argv.includes('--links-only')){
   await page.goto(`http://127.0.0.1:${port}/shipping-bl-creation-test.html?theme=${width===390?'standard':'compact'}`);
   const form=page.getByTestId('shipping-operations-form');await form.waitFor();
+  if(process.argv.includes('--voyage-only')){
+   await form.getByText(/other\.pdf/).waitFor();
+   assert.equal(await form.locator('[name=vessel]').inputValue(),'BLUE SEA');
+   assert.equal(await form.locator('[name=voyageNumber]').inputValue(),'001S');
+   const totals=form.locator('[data-voyage-totals]');
+   for(const text of ['6 PLT','3 CTN','135.3','0.015003','H1, H2, M2'])assert.ok((await totals.innerText()).includes(text));
+   assert.ok(await totals.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.equal(writes.length,0);assert.deepEqual(errors,[]);
+   await page.close();console.log('PASS sea voyage',lang,width);continue;
+  }
   if(process.argv.includes('--sea-details-only')){
    const carriage=form.locator('[data-carriage-step]');await carriage.locator('[name=vessel]').waitFor();assert.equal(await carriage.locator('[name=vessel]').isEnabled(),true);assert.equal(await carriage.locator('[data-stage-partner=mainCarriage] button').isDisabled(),true);
    const port=form.locator('[data-shipping-route-step=DESTINATION_TERMINAL] input').first(),door=form.locator('[data-shipping-route-step=DESTINATION_DOOR] input').first();assert.equal(await port.inputValue(),'Haiphong');assert.equal(await door.inputValue(),'Factory A');assert.ok((await port.locator('..').locator('..').getAttribute('title')).includes('VNHPH'));assert.equal(await port.evaluate(node=>Math.round(node.closest('.MuiFormControl-root').getBoundingClientRect().width)),240);

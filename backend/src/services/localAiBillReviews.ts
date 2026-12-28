@@ -21,7 +21,7 @@ export function billReviewSnapshot(job:any,bill:any,extraction:any){
  for(const field of fields){
   // Master parties may intentionally be forwarders, unlike the actual HBL parties.
   if(partyBasis!=='TRANSPORT'&&['shipper','consignee','notify'].includes(field))continue;
-  if(['quantity','weightKg','cbm','unit'].includes(field)&&(bill.kind==='HOUSE'||houses.length))continue;
+  if(['quantity','weightKg','cbm','unit'].includes(field)&&(bill.kind==='HOUSE'||houses.length||job.multipleMasters))continue;
   if(bill.kind==='MASTER'&&Number(bill.linkedJobCount)>1)continue;
   if(['etd','eta','deliveryDate'].includes(field)&&!String(bill.data?.[field]??'').trim())continue;
   const expected=String(['origin','destination'].includes(field)?job.billPorts?.[field]||'':(field==='deliveryDate'?work.routeDateDESTINATION_DOOR||work.deliveryDate:field==='etd'?work.routeDateORIGIN_TERMINAL||work.etd:field==='eta'?work.routeDateDESTINATION_TERMINAL||work.eta:work[field])??''),actual=String(bill.data?.[field]??'');
@@ -43,7 +43,7 @@ async function sources(db:any,orgId:number,jobId:string){
  const bills=await db.$queryRawUnsafe(`SELECT b.*,q.result AS extraction,q."jobId" AS "importJobId",(SELECT count(*)::int FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."deletedAt" IS NULL) AS "linkedJobCount" FROM "FreightBill" b LEFT JOIN "LocalAiBillImport" q ON q.id=b.data->>'sourceImportId' AND q."orgId"=b."orgId" AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=q."orgId" AND r."sourceKind"='IMPORT' AND r."sourceId"=q.id) WHERE b."orgId"=$1 AND b."deletedAt" IS NULL AND b.data->>'excludedFromJobAt' IS NULL AND (b.kind='HOUSE' AND b."jobId"=$2 OR EXISTS(SELECT 1 FROM "FreightJobMaster" m WHERE m."masterBillId"=b.id AND m."jobId"=$2 AND m."orgId"=$1 AND m."deletedAt" IS NULL)) ORDER BY b.id`,orgId,jobId);
  const houses=await db.$queryRawUnsafe(`SELECT id,"masterId",number,version,data FROM "FreightBill" WHERE "orgId"=$1 AND kind='HOUSE' AND "deletedAt" IS NULL AND data->>'excludedFromJobAt' IS NULL AND baro_shipping_active("jobId") AND ("jobId"=$2 OR "masterId"=ANY($3::text[])) ORDER BY id`,orgId,jobId,bills.filter((row:any)=>row.kind==='MASTER').map((row:any)=>row.id));
  for(const bill of bills){bill.hasHouses=bill.kind==='MASTER'&&houses.some((house:any)=>house.masterId===bill.id||!house.masterId);bill.reviewHouses=houses.filter((house:any)=>house.masterId===bill.id);}
- return {job:{...job,billPorts:await billPortLabels(db,job),forwarderParties:await forwarderPartyReferences(db,orgId)},bills};
+ return {job:{...job,multipleMasters:bills.filter((bill:any)=>bill.kind==='MASTER').length>1,billPorts:await billPortLabels(db,job),forwarderParties:await forwarderPartyReferences(db,orgId)},bills};
 }
 async function reviewSources(db:any,orgId:number,jobId:string){
  const {job,bills}=await sources(db,orgId,jobId);

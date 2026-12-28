@@ -1,3 +1,4 @@
+import {voyageText} from '../constants/shippingVoyage.mjs';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import ShippingBillFile from './ShippingBillFile';
 import AppDialog from './AppDialog';
@@ -83,6 +84,7 @@ export default function ShippingDocumentChecklist({job,workDirty,companyCountry,
  const hasReviewTargets=documentRows.some(r=>r.bills.length||r.documents.length||r.analyses.length);
  const hasHouseEditor=isExportHouse(job,companyCountry,'HOUSE');
  return <EntityDetailSection title={t.title} actions={hasReviewTargets&&<Button type="button" size="small" title={reviewText.fullReview} disabled={reviewBusy||disabled&&!reviewUncertain} onClick={requestReview}>{reviewUncertain?reviewText.retry:reviewText.request}</Button>}><Stack data-shipping-document-checklist spacing={1.25}>
+  {imports.filter(item=>item.registrationError==='FREIGHT_VOYAGE_MISMATCH'&&!item.registeredBillId).map(item=><Box key={item.id} role="alert" sx={{color:'warning.main',overflowWrap:'anywhere'}}>{item.fileName} · {voyageText(languageCode).mismatch}</Box>)}
   {reviewError&&<AppNotice severity="error" action={<Button disabled={reviewBusy} onClick={requestReview}>{reviewText.retry}</Button>}>{reviewText.failed}</AppNotice>}
   {error&&<AppNotice severity="error" action={<Button type="button" onClick={()=>setReload(value=>value+1)}>{t.retry}</Button>}>{t.failedLoad}</AppNotice>}
   <TableContainer><Table size="small" aria-label={t.title} data-table-kind="summary" data-table-layout="fixed" sx={{tableLayout:'fixed',minWidth:(hasHouseEditor?264:232)+2*indicatorWidth,'& thead th':{whiteSpace:'nowrap'},'& th,& td':{px:.5,py:.5},'& tr > :first-child':{pl:0},'& tr > :last-child':{pr:0}}}>

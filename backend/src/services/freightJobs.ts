@@ -1,3 +1,4 @@
+import {assertSailing,sailingChanged,seaVoyage} from './shippingVoyage';
 import {isImportHouse} from './importHouse';
 import {srRoutes} from './srAnalysis';
 import {removeShippingDocument} from './shippingDocumentRemoval';
@@ -31,7 +32,7 @@ export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
  const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC,id',orgId,id);
  const removedImports=await db.$queryRawUnsafe('SELECT "sourceId" FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND ("jobId"=$2 OR "sourceId"=ANY($3::text[])) AND "sourceKind"=\'IMPORT\'',orgId,id,bills.map((bill:any)=>bill.data?.sourceImportId).filter(Boolean));
  const assignee=Number.isSafeInteger(row.data?.assigneeId)?await db.employee.findFirst({where:{id:row.data.assigneeId,orgId},select:{id:true,name:true,employeeNo:true}}):null;
- return {...row,bookingDifference:bookingDifference(row,bills),scopeChanged:Boolean(row.data?.routeScopeChangedAt),stagePartners:await jobStagePartners(db,orgId,id),stagePartnerIds:await jobStagePartnerIds(db,orgId,id),bills,documents,removedImportIds:removedImports.map((row:any)=>row.sourceId),assignee,billPorts:await billPortLabels(db,row)};
+ return {...row,seaVoyage:seaVoyage(row,bills),bookingDifference:bookingDifference(row,bills),scopeChanged:Boolean(row.data?.routeScopeChangedAt),stagePartners:await jobStagePartners(db,orgId,id),stagePartnerIds:await jobStagePartnerIds(db,orgId,id),bills,documents,removedImportIds:removedImports.map((row:any)=>row.sourceId),assignee,billPorts:await billPortLabels(db,row)};
 }
 export async function jobOptions(db:any,orgId:number,actorId:number){
  const actor=await freightForwarder(db,orgId,actorId);
@@ -119,11 +120,19 @@ export async function saveJobBill(db:any,orgId:number,actorId:number,jobId:strin
    rows=await tx.$queryRawUnsafe(`UPDATE "FreightBill" SET "masterId"=NULL,data=data||jsonb_build_object('excludedFromJobAt',CURRENT_TIMESTAMP),
     version=version+1,"updatedByEmployeeId"=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2 AND "orgId"=$3 RETURNING *`,actorId,id,orgId);
   }else if(before){
+   if(!remove&&current.mode==='SEA'&&(sailingChanged(before.data,data)||masterId&&masterId!==before.masterId)){
+    assertSailing(current,await linkedJobBills(tx,orgId,jobId),data,id);
+    if(kind==='MASTER'){
+     const others=await tx.$queryRawUnsafe(`SELECT j.* FROM "FreightJob" j JOIN "FreightJobMaster" l ON l."jobId"=j.id AND j."orgId"=l."orgId" WHERE l."masterBillId"=$1 AND l."orgId"=$2 AND l."deletedAt" IS NULL AND j.id<>$3 AND baro_shipping_active(j.id) ORDER BY j.id FOR UPDATE OF j`,id,orgId,jobId);
+     for(const other of others)assertSailing(other,await linkedJobBills(tx,orgId,other.id),data,id);
+    }
+   }
    if(!remove&&data.logoDataUrl&&data.logoDataUrl!==before.data?.logoDataUrl&&data.logoDataUrl!==(await billBranding(tx,orgId)).logoDataUrl)fail('FREIGHT_COMPANY_LOGO_REQUIRED');
    rows=await tx.$queryRawUnsafe('UPDATE "FreightBill" SET number=$1,issuer=$2,"masterId"=$3,"deletedAt"=$4,version=version+1,"updatedByEmployeeId"=$5,"updatedAt"=CURRENT_TIMESTAMP,data=$8::jsonb WHERE id=$6 AND "orgId"=$7 RETURNING *',number,issuer,masterId,remove?new Date():null,actorId,billId,orgId,JSON.stringify(data));
   }else{
    const previous=(await tx.$queryRawUnsafe('SELECT * FROM "FreightBill" WHERE id=$1',billId))[0];
    if(previous){if(kind==='MASTER'&&previous.data?.logoDataUrl==='')data.logoDataUrl='';if(input.data?.logoDataUrl===undefined&&previous.data?.logoDataUrl!==undefined)data.logoDataUrl=previous.data.logoDataUrl;const sameData=(value:any)=>JSON.stringify(billData(Object.fromEntries(Object.entries(value).filter(([key])=>!['surrenderRecordedBy','surrenderRecordedAt'].includes(key)))));if(previous.data?.excludedFromJobAt||previous.orgId!==orgId||previous.jobId!==jobId||previous.kind!==kind||number&&previous.number!==number||previous.issuer!==issuer||previous.masterId!==masterId||sameData(previous.data||{})!==sameData(data)||previous.deletedAt)fail('FREIGHT_CHANGED',409);return previous;}
+   if(current.mode==='SEA')assertSailing(current,await linkedJobBills(tx,orgId,jobId),data);
    const imported=await isImportHouse(tx,orgId,current,kind);
    if(imported){
     if(!data.sourceImportId)fail('FREIGHT_DOCUMENT_REQUIRED');
