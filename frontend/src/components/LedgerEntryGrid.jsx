@@ -30,7 +30,7 @@ import DeleteActionButton from './DeleteActionButton';
 import DecimalAmountField from './DecimalAmountField';
 import {accountingCodeDescription} from '../utils/accountingCode.mjs';
 import React,{useEffect,useState} from 'react';
-import {Checkbox,Button,DialogTitle,DialogContent,DialogActions,Box,Tooltip,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import {ListSubheader,Checkbox,Button,DialogTitle,DialogContent,DialogActions,Box,Tooltip,MenuItem,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 
 import CustomDatePicker from './CustomDatePicker';
 import LedgerDocumentPicker from './LedgerDocumentPicker';
@@ -39,6 +39,12 @@ import {ledgerEvidenceText} from '../constants/ledgerEvidence';
 import {ledgerEntryText} from '../constants/ledgerEntry';
 import {ledgerWorkspaceText} from '../constants/ledgerWorkspace';
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+const hasInstallments=row=>row.entryKind==='BANK'&&row.evidenceType==='EXPENSE'&&row.document?.paymentSchedule?.length>0;
+// Keep the schedule next to the amount without reserving a column on ordinary documents.
+const standardWidths=[128,128,92,140,224,72,124,124,124];
+const scheduledWidths=[120,120,92,132,190,212,68,114,114,114];
+const truncate={overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis',minWidth:0};
+
 function installmentId(row){
  const items=row.expenseItems||[];
  if(row.paymentScheduleId)return row.paymentScheduleId;
@@ -82,14 +88,40 @@ function InstallmentSelect({row,rows,code,languageCode,locked,mutate,editing}){
   });
   mutate(previous=>previous.flatMap(source=>source.clientKey===row.clientKey?payments:[source]));
  };
- return <TextField select size="small" label={t.select} value={selected} disabled={locked}
-  sx={{width:360,maxWidth:'100%'}} SelectProps={{multiple:true,onClose:close,
-   renderValue:ids=>ids.map(id=>options.find(option=>option.id===id)?.label).join(', ')}}
+ const stage=schedule=>schedule?paymentStageLabel(schedule.label,t):t.single;
+ const summary=ids=>{
+  const option=options.find(o=>o.id===ids[0]);
+  if(!option)return <Box component="span" sx={{color:'text.secondary'}}>{t.select}</Box>;
+  return <Box component="span" title={option.label} sx={{display:'flex',alignItems:'center',gap:.75,minWidth:0,fontVariantNumeric:'tabular-nums'}}>
+   <Box component="span" sx={{flexShrink:0,px:.6,borderRadius:1,bgcolor:'action.selected',color:locked?'inherit':'primary.main',fontSize:'0.8rem',fontWeight:700}}>#{option.item?.line}</Box>
+   <Box component="span" sx={{...truncate,fontWeight:600}}>{stage(option.schedule)}</Box>
+   <Box component="span" sx={{ml:'auto',flexShrink:0,color:locked?'inherit':'text.secondary',fontSize:'0.8rem'}}>
+    {ids.length>1?'+'+(ids.length-1):option.schedule?.scheduledDate?.slice(5).replace('-','/')}
+   </Box>
+  </Box>;
+ };
+ return <TextField select fullWidth size="small" value={selected} disabled={locked}
+  data-ledger-installment
+  SelectProps={{multiple:true,displayEmpty:true,onClose:close,renderValue:summary,
+   inputProps:{'aria-label':t.select},MenuProps:{slotProps:{paper:{sx:{width:460,maxWidth:'calc(100vw - 32px)'}}}}}}
   onChange={event=>setPending(event.target.value)}>
+  <ListSubheader sx={{display:'flex',justifyContent:'space-between',alignItems:'center',px:1.5,lineHeight:'32px',typography:'caption',py:1,fontWeight:600,borderBottom:1,borderColor:'divider'}}>
+   <span>{t.select}</span><span>{t.remaining}</span>
+  </ListSubheader>
   {options.map(({id,item,label,remaining,schedule})=>{
    const checked=selected.includes(id);
    const disabled=!checked&&(!item||Number(remaining)<=0||taken.has(id)||(schedule&&schedule.currency!==code)||selected.length>=(editing?1:51-rows.length));
-   return <MenuItem key={id} value={id} disabled={disabled}><Checkbox checked={checked} size="small" tabIndex={-1} disableRipple/>{label}</MenuItem>;
+   return <MenuItem key={id} value={id} disabled={disabled} aria-label={label} title={label}
+    sx={{display:'grid',gridTemplateColumns:'24px 3ch minmax(0,1fr) auto auto',alignItems:'center',
+     gap:{xs:.5,sm:1.25},px:{xs:1,sm:1.5},fontVariantNumeric:'tabular-nums',fontSize:{xs:'0.8rem',sm:'0.875rem'}}}>
+    <Checkbox checked={checked} size="small" tabIndex={-1} disableRipple sx={{p:0}}/>
+    <Box component="span" sx={{color:'text.secondary'}}>#{item?.line}</Box>
+    <Box component="span" sx={{...truncate,fontWeight:600}}>{stage(schedule)}</Box>
+    <Box component="span" sx={{color:'text.secondary'}}>{schedule?.scheduledDate}</Box>
+    <Box component="span" sx={{textAlign:'right',minWidth:{xs:'10ch',sm:'14ch'},fontWeight:600}}>
+     {formatCurrency(remaining,{currencyCode:schedule?.currency||code,languageCode})}
+    </Box>
+   </MenuItem>;
   })}
  </TextField>;
 }
@@ -98,7 +130,13 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  const t=bankLedgerMessages[languageCode]||bankLedgerMessages.en,e=ledgerEvidenceText[languageCode]||ledgerEvidenceText.en,w=ledgerWorkspaceText[languageCode]||ledgerWorkspaceText.en,l=ledgerEntryText[languageCode]||ledgerEntryText.en;
  const [evidenceKey,setEvidenceKey]=useState(null);
  const discountLabel=discountLabels[languageCode]||discountLabels.en;
- const columnCount=(headerFields?13:14)-(documentRemark?1:0)-(documentEvidence?1:0);
+ const showInstallments=rows.some(hasInstallments);
+ const installmentText=expensePaymentText[languageCode]||expensePaymentText.en;
+ const widths=[28,...(headerFields?[]:[144]),...(showInstallments?scheduledWidths:standardWidths),
+  ...(documentRemark?[]:[142]),...(documentEvidence?[]:[158]),onAddRow?72:32];
+ const columnCount=widths.length;
+ const minWidth=showInstallments?widths.reduce((sum,width)=>sum+width,0)
+  :(headerFields?1420:1564)+(documentRemark?0:142)-(documentEvidence?158:0);
  const evidenceRow=rows.find(row=>row.clientKey===evidenceKey);
  const flowText=ledgerFlowText[languageCode]||ledgerFlowText.en;
  const compact=accountingCompactText[languageCode]||accountingCompactText.en;
@@ -106,7 +144,7 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  const displayRows=ledgerExpenseRows(rows.filter(row=>!row.feeForClientKey&&row.entryKind!=='FEE'));
  const noEvidenceLabels=noEvidenceText[languageCode]||noEvidenceText.en;
  const feeCode=codes.find(code=>code.code==='BNFE');
- return <><TableContainer data-document-keyboard onKeyDown={documentInputKeyDown}><Table data-table-kind="entry" size="small" sx={{minWidth:(headerFields?1420:1564)+(documentRemark?0:142)-(documentEvidence?158:0),tableLayout:'fixed','& th':{px:.5,whiteSpace:'nowrap'},'& td .MuiSelect-select':{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},'& td button':{maxWidth:'100%'},'& .MuiFormControl-root':{minWidth:0}}}><colgroup>{[28,...(headerFields?[]:[144]),128,128,92,140,224,72,124,124,124,...(documentRemark?[]:[142]),...(documentEvidence?[]:[158]),onAddRow?72:32].map((width,index)=><col key={index} style={width?{width}:undefined}/>)}</colgroup><TableHead><TableRow>{['#',...(headerFields?[]:[t.transactionDate]),flowText.from,flowText.to,c.code,l.codeDescription,l.subtotal,l.vatRate,l.vatAmount,discountLabel,l.FEE,...(documentRemark?[]:[l.remark]),...(documentEvidence?[]:[compact.evidence]),getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index} align={index===0||[l.subtotal,l.vatRate,l.vatAmount,discountLabel,l.FEE].includes(label)?'right':'left'}><Box component="span" title={label||undefined} sx={{display:'block',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{label}</Box></TableCell>)}</TableRow></TableHead><TableBody>
+ return <><TableContainer data-document-keyboard onKeyDown={documentInputKeyDown}><Table data-table-kind="entry" size="small" sx={{minWidth,tableLayout:'fixed','& th':{px:.5,whiteSpace:'nowrap'},'& td .MuiSelect-select':{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},'& td button':{maxWidth:'100%'},'& .MuiFormControl-root':{minWidth:0}}}><colgroup>{widths.map((width,index)=><col key={index} style={width?{width}:undefined}/>)}</colgroup><TableHead><TableRow>{['#',...(headerFields?[]:[t.transactionDate]),flowText.from,flowText.to,c.code,l.codeDescription,...(showInstallments?[installmentText.select]:[]),l.subtotal,l.vatRate,l.vatAmount,discountLabel,l.FEE,...(documentRemark?[]:[l.remark]),...(documentEvidence?[]:[compact.evidence]),getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index} align={index===0||[l.subtotal,l.vatRate,l.vatAmount,discountLabel,l.FEE].includes(label)?'right':'left'}><Box component="span" title={label||undefined} sx={{display:'block',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{label}</Box></TableCell>)}</TableRow></TableHead><TableBody>
  {displayRows.map(({row,item},displayIndex)=>{const index=rows.indexOf(row);
  const allFees=rows.filter(fee=>fee.feeForClientKey===row.clientKey||fee.parentClientKey===row.clientKey&&fee.entryKind==='FEE');
  const first=displayRows.findIndex(view=>view.row===row)===displayIndex;
@@ -142,6 +180,7 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  {['from','to'].map(side=><TableCell key={side}>{isBank?<LedgerFlowField showSearchIcon={false} side={side} row={row} account={account} accounts={accounts} codes={codes} options={parties} languageCode={languageCode} disabled={locked} onChange={patch=>{const internal=patch.counterparty?.kind==='ACCOUNT',incompatible=row.evidenceType==='INVOICE'&&patch.direction!=='IN'||row.evidenceType==='EXPENSE'&&patch.direction!=='OUT';if(!internal&&!incompatible&&ledgerFlowPreservesEvidence(row,patch,accounts))edit(key,patch);else resetEvidence(key,{...patch,...(internal?{evidenceType:'FILE'}:incompatible?{evidenceType:patch.direction==='IN'?'INVOICE':'EXPENSE'}:{})},true);}}/>:<Typography variant="caption">{side==='from'?l[row.entryKind]:parent?.counterparty?.name||'—'}</Typography>}</TableCell>)}
  <TableCell><Stack spacing={.75}><Box sx={{minHeight:isFx?'calc(var(--ui-control-height, 36px) * 2 + 6px)':'var(--ui-control-height, 36px)',display:'flex',alignItems:'center'}}>{taxItem?(onExpenseCodeChange?<AccountingCodeField key={taxItem.itemId} resetKey={expenseCodeRevision} requireMaterialSelection={!selectedMaterial?.variantId} showSearchIcon={false} direction="OUT" hideLabel codes={codes} value={taxItem.accountingCode?.id||row.accountingCodeId} valueObject={taxItem.accountingCode} languageCode={languageCode} disabled={locked} onSelect={selected=>{if(selected?.id&&(selected.id!==taxItem.accountingCode?.id||selected.base?.materialSettings?.enabled))onExpenseCodeChange(taxItem.itemId,selected.id);}}/>:<ReadOnlyField hideLabel label={c.code} value={itemCode?.code||''}/>):row.evidenceType==='BANK_FEE'?<ReadOnlyField hideLabel label={c.code} value={codes.find(code=>code.id===row.accountingCodeId)?.code||feeCode?.code||''}/>:<AccountingCodeField resetKey={expenseCodeRevision} requireMaterialSelection={!selectedMaterial?.variantId} showSearchIcon={false} direction={isBank?row.direction:'OUT'} hideLabel codes={codes} value={row.accountingCodeId} languageCode={languageCode} disabled={locked||invoiceTaxLocked} onSelect={selected=>onAccountingCodeSelect?onAccountingCodeSelect(row,selected):edit(key,{accountingCodeId:selected?.id||'',materialItemId:null,materialItemSnapshot:null})}/>}</Box>{fees.map(fee=><ReadOnlyField key={fee.clientKey} hideLabel label={c.code+' · '+l.bankFeeLabel} value={feeCode?.code||codes.find(code=>code.id===fee.accountingCodeId)?.code||''}/> )}</Stack></TableCell>
  <TableCell><Stack spacing={.75}><Box sx={{minHeight:isFx?'calc(var(--ui-control-height, 36px) * 2 + 6px)':'var(--ui-control-height, 36px)',display:'flex',alignItems:'center'}}><ReadOnlyField hideLabel label={l.codeDescription} value={[accountingCodeDescription(taxItem?itemCode:codes.find(option=>option.id===row.accountingCodeId),languageCode),materialItemName(selectedMaterial,languageCode),materialItemSpec(selectedMaterial)].filter(Boolean).join(' / ')} title={accountingCodeDescription(taxItem?itemCode:codes.find(option=>option.id===row.accountingCodeId),languageCode)} sx={{"& input":{textOverflow:"ellipsis"}}}/></Box>{isBank&&!taxItem&&!['ADJUSTMENT','BANK_FEE','OPENING','PAYROLL'].includes(row.evidenceType)&&(canNoEvidence||row.evidenceType==='NONE')&&<Stack spacing={.5}><Button size="small" disabled={locked} onClick={()=>resetEvidence(key,{evidenceType:row.evidenceType==='NONE'?(row.direction==='IN'?'INVOICE':'EXPENSE'):'NONE',counterparty:row.counterparty,evidenceNumber:''})}>{row.evidenceType==='NONE'?noEvidenceLabels.cancel:noEvidenceLabels.select}</Button>{row.evidenceType==='NONE'&&<TextField size="small" required label={noEvidenceLabels.reason} value={row.evidenceNumber||''} disabled={locked} inputProps={{maxLength:500}} onChange={event=>edit(key,{evidenceNumber:event.target.value})}/>}</Stack>}{fees.map(fee=><ReadOnlyField key={fee.clientKey} hideLabel label={l.codeDescription+' · '+l.bankFeeLabel} value={accountingCodeDescription(feeCode||codes.find(code=>code.id===fee.accountingCodeId),languageCode)}/> )}</Stack></TableCell>
+ {showInstallments&&<TableCell>{first&&hasInstallments(row)&&<InstallmentSelect row={row} rows={rows} code={code} languageCode={languageCode} locked={locked} editing={Boolean(editingEntryId)} mutate={mutate}/>}</TableCell>}
  <TableCell align="right"><Stack spacing={.75}>{(isFx&&row.amountCurrency===transferCurrency?[true,false]:isFx?[false,true]:[false]).map(other=><Stack key={String(other)} direction="row" spacing={.5} alignItems="center">{!isFx?<ReadOnlyField hideLabel label={l.amountCurrency} value={code||'\u2014'} sx={{width:58,flexShrink:0}}/>:<TextField select size="small" value={other?transferCurrency:code||''} disabled={locked||!isFx} slotProps={{select:{inputProps:{'aria-label':l.amountCurrency}}}} sx={{width:78,flexShrink:0}} onChange={ev=>edit(key,{amountCurrency:ev.target.value})}>{[...new Set([code,transferCurrency].filter(Boolean))].map(currency=><MenuItem key={currency} value={currency}>{currency}</MenuItem>)}</TextField>}<DecimalAmountField fullWidth size="small" value={other?row.transferAmount||'':canTax?taxSubject.subtotal??taxSubject.amount:taxSubject.amount} disabled={locked} onValueChange={amount=>other?edit(key,{transferAmount:amount}):canTax?changeTax({subtotal:amount}):edit(key,{amount})} inputProps={{'aria-label':other?flowText.transferAmount+' '+transferCurrency:amountLabel,maxLength:33,style:{textAlign:'right'}}}/></Stack>)}{fees.map(fee=><Stack key={fee.clientKey} data-ledger-inline-fee={fee.clientKey} direction="row" spacing={.5} alignItems="center"><Box sx={{width:isFx?78:58,flexShrink:0}}/><DecimalAmountField currencyCode={code} fullWidth size="small" value={fee.amount} disabled={locked} inputProps={{'aria-label':t.amount+' · '+l.bankFeeLabel,maxLength:33,style:{textAlign:'right'}}} onValueChange={amount=>edit(fee.clientKey,{amount})}/></Stack>)}
 </Stack></TableCell>
  <TableCell align="right">{canTax?<NumericTextField fullWidth size="small" value={vatEnabled?taxSubject.vatRate??'':'0'} placeholder={vatEnabled?'\u2014':undefined} title={vatEnabled&&taxSubject.vatRate==null?l.vatUnsplit:undefined} disabled={locked} slotProps={{htmlInput:{'aria-label':l.vatRate,inputMode:'decimal',readOnly:invoiceTaxLocked||!vatEnabled,tabIndex:!invoiceTaxLocked&&vatEnabled?0:-1}}} onChange={event=>{if(/^\d{0,3}(\.\d{0,2})?$/.test(event.target.value))changeTax({vatRate:event.target.value});}}/>:<ReadOnlyField numeric hideLabel label={l.vatRate} value="0"/>}</TableCell>
@@ -165,7 +204,6 @@ export default function LedgerEntryGrid({reviewItemId,editingEntryId,documentEvi
  {isFx&&ledgerTransferRate(row,code,transferCurrency)&&<TableRow><TableCell/><TableCell colSpan={columnCount-1}><Typography variant="caption">{flowText.rate}: {ledgerTransferRate(row,code,transferCurrency)}</Typography></TableCell></TableRow>}
  {isBank&&row.direction==='OUT'&&(row.counterparty?.status||parties.find(p=>p.kind===row.counterparty?.kind&&p.id===row.counterparty?.id)?.status)==='TERMINATED'&&<TableRow><TableCell colSpan={columnCount}><Typography color="warning.main" variant="body2">{(accountingAlertText[languageCode]||accountingAlertText.en).RETIRED_EMPLOYEE}</Typography></TableCell></TableRow>}
  {(errorRow===key||allFees.some(fee=>fee.clientKey===errorRow))&&errorMessage&&<TableRow data-ledger-row-error={index}><TableCell colSpan={columnCount} sx={{bgcolor:'error.light',color:'error.contrastText',py:1}}><Typography variant="body2" fontWeight={600}>{errorMessage}</Typography></TableCell></TableRow>}
- {isBank&&row.evidenceType==='EXPENSE'&&row.document?.paymentSchedule?.length>0&&<TableRow><TableCell/><TableCell colSpan={columnCount-1}><InstallmentSelect row={row} rows={rows} code={code} languageCode={languageCode} locked={locked} editing={Boolean(editingEntryId)} mutate={mutate}/></TableCell></TableRow>}
  {isBank&&!item&&row.evidenceType==='INVOICE'&&<TableRow data-ledger-details={index}><TableCell sx={{verticalAlign:'top',pt:2,color:'text.secondary',textAlign:'right'}}><span aria-hidden="true">└</span></TableCell><TableCell colSpan={columnCount-1} sx={{p:1.5}}><Stack direction="row" spacing={2} useFlexGap flexWrap="wrap" alignItems="center">
  {row.evidenceType==='EXPENSE'&&row.expenseItems.map((item,i)=><Stack key={item.itemId} direction="row" spacing={1} alignItems="center"><Typography variant="body2">{item.label}</Typography><DecimalAmountField currencyCode={code} size="small" label={e.allocated} value={item.amount} disabled={locked} inputProps={{style:{textAlign:'right'}}} sx={{width:160}} onValueChange={amount=>edit(key,{expenseItems:row.expenseItems.map((a,j)=>i===j?{...a,amount}:a)})}/></Stack>)}
  {row.evidenceType==='INVOICE'&&<AddActionButton aria-label={l.addLoss} disabled={locked||!row.document||rows.length>=50} onClick={()=>addChild(row,'WRITEOFF')}/>}
