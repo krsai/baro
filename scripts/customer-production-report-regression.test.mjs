@@ -78,7 +78,8 @@ test('empty customer filter keeps the label clear of the all-customers value', (
 
 test('report shows finished versus ordered quantities for orders and individual styles', () => {
   assert.match(page, /fmt\(row\.producedQuantity\).*fmt\(row\.orderedQuantity\)/);
-  assert.match(page, /fmt\(styleRow\.producedQuantity\).*fmt\(styleRow\.orderedQuantity\)/);
+  assert.match(page, /const row = single \? order : style;[\s\S]*?\{quantities\(row\)\}/);
+  assert.match(page, /\{quantities\(order\)\}/);
   assert.doesNotMatch(page, /produced: 'Verified output'/);
 });
 

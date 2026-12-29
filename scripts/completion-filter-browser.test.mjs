@@ -77,6 +77,30 @@ try {
     assert.deepEqual(await sheet.locator('tbody td').allTextContents().then(values => values.slice(2)), ['4,560','0','4,560','27%']);
     assert.equal(await sheet.locator('tfoot').count(), 0);
     assert.ok(await sheet.locator('td, th').evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1 && cell.scrollHeight <= cell.clientHeight + 1)));
+    const layout = () => sheet.locator('th, h2').evaluateAll(nodes => nodes.map(node => [
+      node.textContent, node.getBoundingClientRect().width, getComputedStyle(node).fontSize,
+    ]));
+    const customerLayout = await layout();
+    await page.keyboard.press('Escape');
+    await preview.waitFor({state:'hidden'});
+    await report.getByRole('row').filter({hasText: 'OTHER-ORDER'}).getByRole('button').last().click();
+    await sheet.waitFor();
+    assert.deepEqual(await layout(), customerLayout);
+    assert.equal(await sheet.locator('tbody tr').count(), 1);
+    assert.equal(await sheet.locator('tfoot').count(), 0);
+    assert.equal(await sheet.locator('tr[data-keyboard-context-menu]').count(), 1);
+    await page.keyboard.press('Escape');
+    await preview.waitFor({state:'hidden'});
+    await report.getByRole('row').filter({hasText: 'OPEN-ORDER'}).getByRole('button').last().click();
+    await sheet.waitFor();
+    assert.equal(await sheet.locator('tbody tr').count(), 2);
+    assert.ok(await sheet.getByText('13', {exact:true}).count() > 0);
+    assert.match(await sheet.innerText(), /Open Style · 2026-10\s+7/);
+    if (lang === 'ko' && theme === 'standard' && width === 1440) {
+      await page.evaluate(() => { window.pngBytes = 0; });
+      await preview.getByRole('button', { name: '이미지 복사' }).click();
+      await page.waitForFunction(() => window.pngBytes > 1000, null, {timeout: 8000});
+    }
     await page.keyboard.press('Escape');
     await preview.waitFor({state:'hidden'});
     const words = { ko: ['제외', '포함'], en: ['Exclude', 'Include'], vi: ['Loại Trừ', 'Bao Gồm'] }[lang];

@@ -184,23 +184,61 @@ const groupCustomerOrders = rows => {
 
 const SHEET = {
   ko: {
-    title: '생산 현황 보고서', date: '기준일', ordered: '주문 수량', finished: '완성 수량', remaining: '잔여 수량',
+    title: '생산 현황 보고서', orderReport: '주문 보고서', date: '기준일', ordered: '주문 수량', finished: '완성 수량', remaining: '잔여 수량',
     progress: '공정 진행률', history: '완성품 내역', prior: '이전 완료', total: '전체 합계',
     note: '공정 진행률에는 작업 중인 물량도 반영될 수 있어 완성품 비율과 다를 수 있습니다.',
   },
   en: {
-    title: 'Production status report', date: 'As of', ordered: 'Ordered', finished: 'Finished', remaining: 'Remaining',
+    title: 'Production status report', orderReport: 'Order report', date: 'As of', ordered: 'Ordered', finished: 'Finished', remaining: 'Remaining',
     progress: 'Process progress', history: 'Finished output', prior: 'Prior output', total: 'Grand total',
     note: 'Process progress may include work in progress and can differ from the percentage of units finished.',
   },
   vi: {
-    title: 'Báo cáo tiến độ sản xuất', date: 'Ngày báo cáo', ordered: 'Số lượng đặt', finished: 'Thành phẩm', remaining: 'Còn lại',
+    title: 'Báo cáo tiến độ sản xuất', orderReport: 'Báo cáo đơn hàng', date: 'Ngày báo cáo', ordered: 'Số lượng đặt', finished: 'Thành phẩm', remaining: 'Còn lại',
     progress: 'Tiến độ công đoạn', history: 'Chi tiết thành phẩm', prior: 'Hoàn thành trước', total: 'Tổng cộng',
     note: 'Tiến độ công đoạn có thể bao gồm sản phẩm đang sản xuất nên có thể khác tỷ lệ thành phẩm.',
   },
 };
 
-const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCode }) => {
+const ProductionCalendar = ({ dailyProducedRow, languageCode }) => {
+  const productionByDate = new Map(dailyProducedRow.dailyProducedQuantities.map((daily) => [daily.date, daily]));
+  const calendarDays = buildProductionCalendarDays(dailyProducedRow.dailyProducedQuantities);
+  const weekdayLabels = Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2026, 7, 23 + day)).toLocaleDateString(reportLocale(languageCode), { weekday: 'short', timeZone: 'UTC' }));
+  return <Stack spacing={1.5}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', '& > div': { width: '14.285714%', boxSizing: 'border-box' }, borderTop: '1px solid', borderLeft: '1px solid', borderColor: 'divider' }}>
+      {weekdayLabels.map((label, index) => <Box key={`${label}-${index}`} sx={{ py: 0.75, textAlign: 'center', bgcolor: 'grey.50', borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider' }}><Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color={index === 0 ? 'error.main' : index === 6 ? 'primary.main' : 'text.secondary'}>{label}</Typography></Box>)}
+      {calendarDays.map((date, index) => {
+        const production = date ? productionByDate.get(date) : null;
+        const styleBreakdown = production
+          ? (production.styles?.length
+            ? production.styles
+            : [{ label: dailyProducedRow?.styleName || dailyProducedRow?.styleCode || '-', quantity: production.quantity }])
+          : [];
+        const day = Number(date.slice(-2));
+        const showMonth = index === 0 || day === 1;
+        const dateLabel = new Date(`${date}T00:00:00Z`).toLocaleDateString(reportLocale(languageCode), showMonth ? { month: 'short', day: 'numeric', timeZone: 'UTC' } : { day: 'numeric', timeZone: 'UTC' });
+        return <Box key={date} sx={{ minHeight: 68, p: 0.75, borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+          <Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color={index % 7 === 0 ? 'error.main' : index % 7 === 6 ? 'primary.main' : 'text.secondary'}>{dateLabel}</Typography>
+          {production ? <Box sx={{ mt: 0.5, px: 0.75, py: 0.6, borderRadius: 1, bgcolor: 'action.hover', minWidth: 0 }}>
+            <Typography align="right" sx={{ fontSize: 13, lineHeight: 1.2, fontWeight: 600, color: 'primary.dark', textAlign: 'right' }}>{fmt(production.quantity)}</Typography>
+            <Stack spacing={0.25} sx={{ mt: 0.5 }}>
+              {dailyProducedRow.styles.length > 1 && styleBreakdown.map((style, styleIndex) => <Stack key={`${style.label}-${styleIndex}`} direction="row" spacing={0.5} alignItems="baseline" justifyContent="flex-end" sx={{ minWidth: 0 }}>
+                <Typography title={style.label} sx={{ minWidth: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1.25, color: 'text.secondary' }}>
+                  {style.label}
+                </Typography>
+                <Typography align="right" sx={{ flexShrink: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1.25, fontWeight: 700, color: 'text.secondary' }}>
+                  {fmt(style.quantity)}
+                </Typography>
+              </Stack>)}
+            </Stack>
+          </Box> : null}
+        </Box>;
+      })}
+    </Box>
+  </Stack>;
+};
+
+const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCode, onMenu, onPrior }) => {
   const labels = SHEET[languageCode] || SHEET.en;
   const multiple = report.orders.length > 1;
   // Surplus on one style cannot fulfill a different style.
@@ -216,43 +254,51 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
     <td>{fmt(remaining(row))}</td>
   </>;
   const progress = percent => percent == null ? '—' : <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-    <Box sx={{ flex: 1, bgcolor: '#dce7f4', height: 6 }}>
+    <Box sx={{ flex: 1, bgcolor: '#dce7f4', height: 4 }}>
       <Box sx={{ height: '100%', bgcolor: '#2767bd', width: Math.min(100, Math.max(0, percent)) + '%' }} />
     </Box>
-    <strong>{percent}%</strong>
+    <strong style={{ minWidth: 38 }}>{percent}%</strong>
   </Box>;
   return <Box ref={captureRef} data-customer-report="" sx={{
-    bgcolor: '#fff', color: '#173451', p: 3, minWidth: 880, fontSize: 14, fontVariantNumeric: 'tabular-nums',
-    borderTop: '4px solid #225fae', overflowWrap: 'anywhere',
+    bgcolor: '#fff', color: '#173451', p: '16px 20px', minWidth: 820, fontSize: 12, lineHeight: 1.5, fontVariantNumeric: 'tabular-nums',
+    overflowWrap: 'anywhere',
     '& table': { width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' },
-    '& th, & td': { p: '10px 12px', textAlign: 'right', borderBottom: '1px solid #dae4ee', whiteSpace: 'normal' },
-    '& th': { fontSize: 13, fontWeight: 500, color: '#49627b', bgcolor: '#f2f6fb' },
+    '& th, & td': { p: '7px 10px', textAlign: 'right', borderBottom: '1px solid #dae4ee', whiteSpace: 'normal' },
+    '& th': { fontSize: 11.5, fontWeight: 600, color: '#53677d', bgcolor: '#f5f7fa' },
     '& tr > :first-child, & tr > :nth-child(2)': { textAlign: 'left' },
     '& tfoot': { fontWeight: 700, bgcolor: '#f2f6fb' },
   }}>
-    <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={2}>
-      <Box component="h2" sx={{ m: 0, fontSize: 22 }}>{labels.title}</Box>
-      {generatedAt && <span>{labels.date} · {new Date(generatedAt).toLocaleDateString(reportLocale(languageCode), { timeZone: 'Asia/Ho_Chi_Minh' })}</span>}
+    <Stack direction="row" alignItems="baseline" spacing={2} sx={{ pb: 1.25, borderBottom: '2px solid #274a71' }}>
+      <Box component="h2" sx={{ m: 0, fontSize: 16, letterSpacing: '-0.02em', flexShrink: 0 }}>{labels.title}</Box>
+      <Box sx={{ flex: 1, color: '#53677d', borderLeft: '1px solid #ccd7e2', pl: 2 }}>
+        {text.customer} &nbsp; <strong style={{ color: '#173451' }}>{rowCustomerLabel(report.orders[0], languageCode)}</strong>
+        {multiple && ' · ' + text.orders(report.orders.length)}
+      </Box>
+      {generatedAt && <Box sx={{ color: '#53677d', whiteSpace: 'nowrap' }}>
+        {labels.date} &nbsp; {new Date(generatedAt).toLocaleDateString(reportLocale(languageCode), { timeZone: 'Asia/Ho_Chi_Minh' })}
+      </Box>}
     </Stack>
-    <Box sx={{ mt: 0.5, fontSize: 16, fontWeight: 600, color: '#225fae' }}>
-      {rowCustomerLabel(report.orders[0], languageCode)}{multiple && ' · ' + text.orders(report.orders.length)}
-    </Box>
     {report.orders.map(order => {
       const single = order.styles.length === 1;
-      const history = order.dailyProducedQuantities.map(day => ({ period: day.date, quantity: day.quantity }));
+      const history = onMenu ? [] : order.dailyProducedQuantities.map(day => ({ period: day.date, quantity: day.quantity }));
       const prior = new Map();
       for (const style of order.styles) {
         for (const entry of style.priorCompletions || []) {
           if (!entry.canceledAt && entry.quantity > 0) {
-            prior.set(entry.completedPeriod, (prior.get(entry.completedPeriod) || 0) + Number(entry.quantity));
+            const period = entry.completedPeriod;
+            if (onMenu) {
+              history.push({ period, quantity: entry.quantity, prior: true, style: single ? null : style.styleName || style.styleCode });
+            } else {
+              prior.set(period, (prior.get(period) || 0) + Number(entry.quantity));
+            }
           }
         }
       }
       const output = [...prior].map(([period, quantity]) => ({ period, quantity, prior: true }))
         .concat(history).sort((a, b) => String(a.period).localeCompare(String(b.period)));
-      return <Box component="section" key={order.key} sx={{ mt: 2.5 }}>
+      return <Box component="section" key={order.key} sx={{ mt: 1.25 }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}
-          sx={{ bgcolor: '#193e66', color: '#fff', px: 1.5, py: 1 }}>
+          sx={{ color: '#53677d', px: '10px', py: '6px', borderBottom: '1px solid #ccd7e2', '& strong': { color: '#174f92', fontSize: 13 } }}>
           <span>{text.order} &nbsp; <strong>{order.orderNumber}</strong></span>
           {order.dueDate && <span>{text.due} &nbsp; {order.dueDate}</span>}
         </Stack>
@@ -268,9 +314,17 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
           <tbody>{order.styles.map((style, index) => {
             const row = single ? order : style;
             const status = STATUS[row.status] || STATUS.UNASSIGNED;
-            return <tr key={index}>
-              <td>{style.styleName || style.styleCode || '—'}</td>
-              <td>{status[languageCode] || status.en}</td>
+            return <tr key={index} tabIndex={onMenu ? 0 : undefined}
+              data-keyboard-context-menu={onMenu ? 'true' : undefined} aria-haspopup={onMenu ? 'menu' : undefined}
+              onContextMenu={onMenu ? event => onMenu(event, style) : undefined}>
+              <td>
+                {onMenu && <span data-html2canvas-ignore="true" style={{ float: 'right', marginBlock: -5 }}><RecordMenuButton size="small" languageCode={languageCode} onOpenMenu={event => onMenu(event, style)} /></span>}
+                {style.styleName || style.styleCode || '—'}
+              </td>
+              <td>{onPrior
+                ? <button type="button" style={{ font: 'inherit', color: '#174f92', padding: 0, background: 'none', border: 0, cursor: 'pointer' }}
+                    onClick={() => onPrior(style)}>{status[languageCode] || status.en}</button>
+                : status[languageCode] || status.en}</td>
               {quantities(row)}
               <td>{progress(row.progressPercent)}</td>
             </tr>;
@@ -280,11 +334,15 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
             {quantities(order)}<td>{progress(order.progressPercent)}</td>
           </tr></tfoot>}
         </table>
+        {onMenu && order.dailyProducedQuantities.length > 0 && <Box sx={{ mt: 1.5 }}>
+          <Box sx={{ mb: 0.75, fontWeight: 600 }}>{text.dailyProducedTitle}</Box>
+          <ProductionCalendar dailyProducedRow={order} languageCode={languageCode} />
+        </Box>}
         {output.length > 0 && <Box sx={{ px: 1.5, py: 1.25, borderBottom: '1px solid #dae4ee' }}>
           <strong>{labels.history}</strong>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             {output.map((item, index) => <Box key={index} sx={{ bgcolor: '#eef5fc', px: 1.25, py: 0.75 }}>
-              {item.prior && labels.prior + ' · '}{item.period} &nbsp; <strong>{fmt(item.quantity)}</strong>
+              {item.prior && labels.prior + ' · '}{item.style && item.style + ' · '}{item.period} &nbsp; <strong>{fmt(item.quantity)}</strong>
             </Box>)}
           </Box>
         </Box>}
@@ -294,7 +352,7 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
       <span>{labels.total}</span><span>{labels.ordered} &nbsp; {fmt(report.ordered)}</span>
       <span>{labels.finished} &nbsp; {fmt(report.produced)}</span>
     </Stack>}
-    <Box sx={{ mt: 2, color: '#50677f', fontSize: 13 }}>{labels.note}</Box>
+    <Box sx={{ mt: 1.25, color: '#61768a', fontSize: 11 }}>{labels.note}</Box>
   </Box>;
 };
 
@@ -315,7 +373,6 @@ const CustomerProductionReport = () => {
   const [collapsed, setCollapsed] = useState(new Set());
   const [reportKey, setReportKey] = useState(null);
   const customerCaptureRef = useRef(null);
-  const scheduleCaptureRef = useRef(null);
   const [copying, setCopying] = useState(false);
   const [copyResult, setCopyResult] = useState(null);
 
@@ -354,7 +411,9 @@ const CustomerProductionReport = () => {
         skipGlobalLoading: true, skipCache: true, forceRefresh: true,
       });
       setData({ customers: result?.customers || [], rows: result?.rows || [], generatedAt: result?.generatedAt || null });
-      setDailyProducedRow(current => current ? groupRowsByOrder(result?.rows || []).find(row => row.orderId === current.orderId && row.customerId === current.customerId) || null : null);
+      setDailyProducedRow(current => current ? groupRowsByOrder((result?.rows || []).map(row => ({
+        ...row, status: normalizeCustomerFacingStatus(row.status),
+      }))).find(row => row.key === current.key) || null : null);
       return result;
     } catch (loadError) {
       setError(explainUserNotice(loadError, loadError?.message || text.loadError, languageCode));
@@ -408,7 +467,12 @@ const CustomerProductionReport = () => {
   const handleCloseQuantityReview = useCallback(() => setActiveQuantityReviewRow(null), []);
 
   const groups = useMemo(() => groupCustomerOrders(rows), [rows]);
-  const report = groups.find(group => group.key === reportKey);
+  const report = dailyProducedRow ? { orders: [dailyProducedRow] } : groups.find(group => group.key === reportKey);
+  const closeReport = () => {
+    if (copying) return;
+    setReportKey(null);
+    setDailyProducedRow(null);
+  };
   const summary = group => [rowCustomerLabel(group.orders[0], languageCode), text.orders(group.orders.length),
     text.quantity + ' ' + fmt(group.produced) + '/' + fmt(group.ordered)].join('  ·  ');
 
@@ -511,101 +575,20 @@ const CustomerProductionReport = () => {
       headerQuantity={activeQuantityReviewRow?.assignedQuantity ?? activeQuantityReviewRow?.orderedQuantity}
       onClose={handleCloseQuantityReview}
     />
-    <Dialog open={Boolean(report)} onClose={() => { if (!copying) setReportKey(null); }} fullWidth maxWidth="lg">
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        {text.report}
-        <Button disabled={copying} sx={{ ml: "auto", mr: 1 }} onClick={() => setReportKey(null)}>{text.close}</Button>
+    <Dialog open={Boolean(report)} onClose={closeReport} fullWidth maxWidth="lg" sx={{ '& .MuiDialog-paper': { maxWidth: 1020 } }}>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2.5, py: 1, fontSize: 14 }}>
+        <Box sx={{ flex: 1 }}>{dailyProducedRow ? (SHEET[languageCode] || SHEET.en).orderReport : text.report}</Box>
+        <Button size="small" disabled={copying} onClick={closeReport}>{text.close}</Button>
         <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} disabled={copying} onClick={() => copyReportImage(customerCaptureRef.current)}>
           {copying ? text.copying : text.copy}
         </Button>
       </DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers sx={{ p: 0 }}>
         {copyResult && <ActionNotice eventKey={copyResult} severity={copyResult.severity}>{copyResult.message}</ActionNotice>}
         {report && <CustomerReportSheet captureRef={customerCaptureRef} report={report}
+          onMenu={dailyProducedRow ? handleRowContextMenu : undefined}
+          onPrior={dailyProducedRow && ['ADMIN', 'OPERATOR', 'ACCOUNTANT'].includes(activeOrgRole) ? setPriorCompletionRow : undefined}
           generatedAt={data.generatedAt} text={text} languageCode={languageCode} />}
-      </DialogContent>
-    </Dialog>
-    <Dialog open={Boolean(dailyProducedRow)} onClose={() => { if (!copying) setDailyProducedRow(null); }} fullWidth maxWidth="lg">
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-        <span>{text.schedule}: {dailyProducedRow?.orderNumber}</span>
-        <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} disabled={copying} onClick={() => copyReportImage(scheduleCaptureRef.current)}>{copying ? text.copying : text.copy}</Button>
-      </DialogTitle>
-      <DialogContent dividers>
-        {copyResult ? <ActionNotice eventKey={copyResult} severity={copyResult.severity} sx={{ mb: 2 }}>{copyResult.message}</ActionNotice> : null}
-        <Box ref={scheduleCaptureRef} sx={{ bgcolor: '#fff', p: 1 }}>
-        <Stack spacing={0.5} sx={{ mb: 2 }}>
-          <Typography fontWeight={700}>{text.customer}: {rowCustomerLabel(dailyProducedRow, languageCode)}</Typography>
-          <Typography fontWeight={700}>{dailyProducedRow?.orderNumber || '-'}</Typography>
-          <Typography variant="body2" color="text.secondary">{dailyProducedRow?.styles ? resolveStyleSummaryLabel(dailyProducedRow.styles, languageCode) : dailyProducedRow?.styleName || dailyProducedRow?.styleCode || '-'}</Typography>
-        </Stack>
-        <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>{text.dailyProducedTitle}</Typography>
-
-        {(dailyProducedRow?.dailyProducedQuantities || []).length === 0
-          ? <Typography variant="body2" color="text.secondary">{text.noDailyProduced}</Typography>
-          : (() => {
-            const productionByDate = new Map(dailyProducedRow.dailyProducedQuantities.map((daily) => [daily.date, daily]));
-            const calendarDays = buildProductionCalendarDays(dailyProducedRow.dailyProducedQuantities);
-            const weekdayLabels = Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2026, 7, 23 + day)).toLocaleDateString(reportLocale(languageCode), { weekday: 'short', timeZone: 'UTC' }));
-            return <Stack spacing={1.5}>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', '& > div': { width: '14.285714%', boxSizing: 'border-box' }, borderTop: '1px solid', borderLeft: '1px solid', borderColor: 'divider' }}>
-                {weekdayLabels.map((label, index) => <Box key={`${label}-${index}`} sx={{ py: 0.75, textAlign: 'center', bgcolor: 'grey.50', borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider' }}><Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color={index === 0 ? 'error.main' : index === 6 ? 'primary.main' : 'text.secondary'}>{label}</Typography></Box>)}
-                {calendarDays.map((date, index) => {
-                  const production = date ? productionByDate.get(date) : null;
-                  const styleBreakdown = production
-                    ? (production.styles?.length
-                      ? production.styles
-                      : [{ label: dailyProducedRow?.styleName || dailyProducedRow?.styleCode || '-', quantity: production.quantity }])
-                    : [];
-                  const day = Number(date.slice(-2));
-                  const showMonth = index === 0 || day === 1;
-                  const dateLabel = new Date(`${date}T00:00:00Z`).toLocaleDateString(reportLocale(languageCode), showMonth ? { month: 'short', day: 'numeric', timeZone: 'UTC' } : { day: 'numeric', timeZone: 'UTC' });
-                  return <Box key={date} sx={{ minHeight: 108, p: 0.75, borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-                    <Typography sx={{ fontSize: 'var(--ui-caption-font-size)' }} color={index % 7 === 0 ? 'error.main' : index % 7 === 6 ? 'primary.main' : 'text.secondary'}>{dateLabel}</Typography>
-                    {production ? <Box sx={{ mt: 0.5, px: 0.75, py: 0.6, borderRadius: 1, bgcolor: 'action.hover', minWidth: 0 }}>
-                      <Typography align="right" sx={{ fontSize: '1rem', lineHeight: 1.2, fontWeight: 800, color: 'primary.dark', textAlign: 'right' }}>{fmt(production.quantity)}</Typography>
-                      <Stack spacing={0.25} sx={{ mt: 0.5 }}>
-                        {styleBreakdown.map((style, styleIndex) => <Stack key={`${style.label}-${styleIndex}`} direction="row" spacing={0.5} alignItems="baseline" justifyContent="flex-end" sx={{ minWidth: 0 }}>
-                          <Typography noWrap title={style.label} sx={{ minWidth: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1.25, color: 'text.secondary' }}>
-                            {style.label}
-                          </Typography>
-                          <Typography align="right" sx={{ flexShrink: 0, fontSize: 'var(--ui-caption-font-size)', lineHeight: 1.25, fontWeight: 700, color: 'text.secondary' }}>
-                            {fmt(style.quantity)}
-                          </Typography>
-                        </Stack>)}
-                      </Stack>
-                    </Box> : null}
-                  </Box>;
-                })}
-              </Box>
-            </Stack>;
-          })()}
-        {(dailyProducedRow?.styles || []).some(row => row.priorQuantity > 0) && <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2">{languageCode === 'ko' ? '이전 완료 내역' : languageCode === 'vi' ? 'Sản lượng hoàn thành trước' : 'Previous completion'}</Typography>
-          {(dailyProducedRow?.styles || []).flatMap(row => (row.priorCompletions || []).filter(entry => !entry.canceledAt).map(entry => <Typography key={entry.id} variant="body2">{row.styleName || row.styleCode} · {fmt(entry.quantity)} · {entry.completedPeriod}{entry.completedPeriod.length === 7 ? languageCode === 'ko' ? ' (일자 미상)' : languageCode === 'vi' ? ' (không rõ ngày)' : ' (day unknown)' : ''}</Typography>))}
-        </Box>}
-        <Box sx={{ mt: 3 }}>
-          <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>{text.progress}</Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table data-table-kind="review" data-table-layout="wide" size="small">
-              <TableHead><TableRow><TableCell>{text.status}</TableCell><TableCell>{text.style}</TableCell><TableCell align="right">{text.quantity}</TableCell><TableCell sx={{ minWidth: 180 }}>{text.progress}</TableCell></TableRow></TableHead>
-              <TableBody>
-                <TableRow sx={{ bgcolor: 'action.hover' }}><TableCell><ReportStatusChip status={dailyProducedRow?.status} languageCode={languageCode} /></TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>{text.orderTotal}</TableCell>
-                  <TableCell align="right">{fmt(dailyProducedRow?.producedQuantity)}/{fmt(dailyProducedRow?.orderedQuantity)}</TableCell>
-                  <TableCell><ReportProgressCell percent={dailyProducedRow?.progressPercent} /></TableCell>
-
-                </TableRow>
-                {(dailyProducedRow?.styles || []).map((styleRow) => <TableRow key={styleRow.styleId} tabIndex={0} data-keyboard-context-menu="true" aria-haspopup="menu" onContextMenu={(event) => handleRowContextMenu(event, styleRow)}><TableCell><ReportStatusChip status={styleRow.status} languageCode={languageCode} onClick={['ADMIN', 'OPERATOR', 'ACCOUNTANT'].includes(activeOrgRole) ? () => setPriorCompletionRow(styleRow) : undefined} /></TableCell>
-                  <TableCell><RecordMenuButton languageCode={languageCode} onOpenMenu={event=>handleRowContextMenu(event,styleRow)}/>{styleRow.styleName || styleRow.styleCode || '-'}</TableCell>
-                  <TableCell align="right">{fmt(styleRow.producedQuantity)}/{fmt(styleRow.orderedQuantity)}{styleRow.priorQuantity > 0 && <Typography variant="caption" display="block">{languageCode === 'ko' ? '이전 완료' : languageCode === 'vi' ? 'Hoàn thành trước' : 'Previous completion'} {fmt(styleRow.priorQuantity)}</Typography>}</TableCell>
-                  <TableCell><ReportProgressCell percent={styleRow.progressPercent} status={styleRow.status} /></TableCell>
-
-                </TableRow>)}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Box>
-        </Box>
       </DialogContent>
     </Dialog>
     {priorCompletionRow && <PriorCompletionDialog rows={dailyProducedRow?.styles || [priorCompletionRow]} selectedStyleId={priorCompletionRow.styleId} orgId={activeOrgId} languageCode={languageCode}
