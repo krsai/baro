@@ -1,3 +1,4 @@
+import {enqueuePurchase,readPurchase,confirmPurchase} from './purchaseReview';
 import {srRoutes} from './srAnalysis';
 import {listSalesDocumentParties,resolveSalesDocumentParty} from './shippingSalesParties';
 import {assertShippingDeletable} from './shippingDeletionReasons';
@@ -202,7 +203,7 @@ export async function shippingCharges(db:any,orgId:number,actorId:number,id:stri
  return {purchasePartnerIds:await jobPurchasePartnerIds(db,orgId,id),units:await db.expenseUnit.findMany({where:{isActive:true},orderBy:[{sortOrder:'asc'},{code:'asc'}]}),companyCountry:(await db.organization.findUnique({where:{id:orgId},select:{country:true}}))?.country,rows:await presentShippingFinancialDrafts(db,orgId,await db.$queryRawUnsafe('SELECT c.id,c.direction,c.description,c."currencyCode",c.amount::text,c.version,c."billId",c."partyId",c.quantity::text,c."unitPrice"::text,c."sourceKind",c."chargeDate",c."quantityUnit",c."evidenceFiles",c."entryLines",c.remark,s."targetBillId",s.number::text AS "settlementNumber",i."issuedAt",l."invoiceDraftId",l."invoiceId",l."expenseRequestId",d.content AS "nativeDraftContent" FROM "ShippingChargeDraft" c LEFT JOIN "ShippingChargeSettlement" s ON s."chargeId"=c.id LEFT JOIN "ShippingSettlementIssue" i ON i."chargeId"=c.id LEFT JOIN "ShippingChargeFinancialLink" l ON l."chargeId"=c.id LEFT JOIN "InvoiceDraft" d ON d.id=l."invoiceDraftId" AND d."sellerOrgId"=c."orgId" WHERE c."jobId"=$1 AND c."orgId"=$2 ORDER BY c."createdAt",c.id',id,orgId)),customerId:row.customerId,salesParties,bills:bills.map(({id,kind,number}:any)=>({id,kind,number})),currencies:await db.currency.findMany({where:{code:{in:[...FINANCIAL_CURRENCIES]}},select:{code:true,name:true},orderBy:{code:'asc'}}),parties:await freightOptions(db,orgId,actorId)};
 }
 export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:string,input:any){
- if(typeof input.id!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.id)||!['PURCHASE','SALES'].includes(input.direction)||typeof input.description!=='string'||!input.description.trim()||input.description.length>500||typeof input.amount!=='string'||!/^\d{1,20}(?:\.\d{1,4})?$/.test(input.amount)||typeof input.currencyCode!=='string'||Object.keys(input).some(key=>!['id','direction','description','currencyCode','amount','version','billId','partyId','quantity','unitPrice','sourceKind','chargeDate','quantityUnit','evidenceFiles','entryLines','targetBillId','remark'].includes(key)))fail('SHIPPING_INVALID');
+ if(typeof input.id!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.id)||!['PURCHASE','SALES'].includes(input.direction)||typeof input.description!=='string'||!input.description.trim()||input.description.length>500||typeof input.amount!=='string'||!/^\d{1,20}(?:\.\d{1,4})?$/.test(input.amount)||typeof input.currencyCode!=='string'||Object.keys(input).some(key=>!['id','direction','description','currencyCode','amount','version','billId','partyId','quantity','unitPrice','sourceKind','chargeDate','quantityUnit','evidenceFiles','entryLines','targetBillId','remark','purchaseReview'].includes(key)))fail('SHIPPING_INVALID');
  return retryEditTransaction(db,async(tx:any)=>{
   if((await actor(tx,orgId,actorId)).type!=='SERVICE')fail('SHIPPING_ACCESS_DENIED',403);const job=await memberJob(tx,orgId,id,true);
   if(job.orgId!==orgId)fail('SHIPPING_ACCESS_DENIED',403);
@@ -248,12 +249,18 @@ export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:s
   for(const line of entryLines||[]){if(line.vatRate!==undefined&&Number(line.vatRate)>0){const vatCode=resolveAccountingCode(await tx.transactionCode.findFirst({where:{id:line.transactionCodeId,ownerOrgId:orgId,isActive:true},include:ACCOUNTING_CODE_INCLUDE}));if(!vatCode?.vatEnabled)fail('LEDGER_ACCOUNTING_CODE_INVALID',400);}if(line.transactionCodeId){const prior=(old?.entryLines||[]).find((row:any)=>row.id===line.id&&row.transactionCodeId===line.transactionCodeId);if(prior){line.code=prior.code||'';line.codeDescription=prior.codeDescription||'';}else{const code=resolveAccountingCode(await tx.transactionCode.findFirst({where:{id:line.transactionCodeId,ownerOrgId:orgId,isActive:true},include:ACCOUNTING_CODE_INCLUDE}));if(!code)fail('LEDGER_ACCOUNTING_CODE_INVALID',400);line.code=code.code;line.codeDescription=(code.nameEn||code.code).slice(0,500);}}}
   for(const code of new Set<string>((entryLines||[]).map((row:any)=>row.currencyCode||input.currencyCode))){if(!await tx.currency.findUnique({where:{code},select:{id:true}}))fail('SHIPPING_INVALID');}
   const sameNumber=(a:any,b:any)=>a===null&&b===null||a!==null&&b!==null&&units(a)===units(b);
+  if(old&&input.purchaseReview){
+   const [prior]=await tx.$queryRawUnsafe(`SELECT decision FROM "PurchaseReview" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND "chargeId"=$4 AND "actorId"=$5 AND decision IS NOT NULL`,input.purchaseReview.id,orgId,id,input.id,actorId);
+   if(!prior||prior.decision.number!==input.purchaseReview.number?.trim()||!isDeepStrictEqual(prior.decision.payments,input.purchaseReview.payments))fail('SHIPPING_CHANGED',409);
+  }
   if(old&&(billId||!settlement&&targetBillId===null||settlement&&settlement.targetBillId===targetBillId)&&old.matches&&old.remark===remark&&old.direction===input.direction&&old.description===input.description.trim()&&old.currencyCode===input.currencyCode&&old.billId===billId&&old.partyId===partyId&&old.sourceKind===sourceKind&&sameNumber(old.quantity,quantity)&&sameNumber(old.unitPrice,unitPrice)&&old.chargeDate===chargeDate&&old.quantityUnit===quantityUnit&&isDeepStrictEqual(old.evidenceFiles||null,evidenceFiles)&&isDeepStrictEqual(old.entryLines||null,entryLines))return {...resolved,id:old.id,version:old.version,settlementNumber:settlement?.settlementNumber||null};
   if(!billId&&(!financialCurrencySupported(input.currencyCode)||(entryLines||[]).some((row:any)=>!financialCurrencySupported(row.currencyCode||input.currencyCode))))fail('FINANCIAL_CURRENCY_UNSUPPORTED',400);
   if(old&&(await tx.$queryRawUnsafe('SELECT "chargeId" FROM "ShippingChargeFinancialLink" WHERE "chargeId"=$1 AND ("invoiceDraftId" IS NOT NULL OR "invoiceId" IS NOT NULL OR "expenseRequestId" IS NOT NULL)',old.id)).length)fail('SHIPPING_CHARGE_DOCUMENT_LINKED',409);
   if(old&&old.version!==input.version)fail('SHIPPING_CHANGED',409);
+  if(input.purchaseReview&&old)fail('SHIPPING_CHANGED',409);
   if(input.direction==='PURCHASE')await assertJobPurchasePartner(tx,orgId,id,partyId);
   const updated=old?await tx.$queryRawUnsafe('UPDATE "ShippingChargeDraft" SET direction=$1,description=$2,"currencyCode"=$3,amount=$4::numeric,version=version+1,"updatedByEmployeeId"=$5,"updatedAt"=CURRENT_TIMESTAMP,"billId"=$7,quantity=$8::numeric,"unitPrice"=$9::numeric,"sourceKind"=$10,"partyId"=$11,"chargeDate"=$12,"quantityUnit"=$13,"evidenceFiles"=$14::jsonb,"entryLines"=$15::jsonb,remark=$16 WHERE id=$6 RETURNING *',input.direction,input.description.trim(),input.currencyCode,input.amount,actorId,input.id,billId,quantity,unitPrice,sourceKind,partyId,chargeDate,quantityUnit,evidenceFiles===null?null:JSON.stringify(evidenceFiles),entryLines===null?null:JSON.stringify(entryLines),remark):await tx.$queryRawUnsafe('INSERT INTO "ShippingChargeDraft"(id,"orgId","jobId",direction,description,"currencyCode",amount,"createdByEmployeeId","updatedByEmployeeId","billId",quantity,"unitPrice","sourceKind","partyId","chargeDate","quantityUnit","evidenceFiles","entryLines",remark) VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$8,$9,$10::numeric,$11::numeric,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18) RETURNING *',input.id,orgId,id,input.direction,input.description.trim(),input.currencyCode,input.amount,actorId,billId,quantity,unitPrice,sourceKind,partyId,chargeDate,quantityUnit,evidenceFiles===null?null:JSON.stringify(evidenceFiles),entryLines===null?null:JSON.stringify(entryLines),remark);
+  if(input.purchaseReview)await confirmPurchase(tx,job,actorId,input,entryLines,evidenceFiles,updated[0].version);
   updated[0].remark=remark;
   const [savedSettlement]=billId?[{settlementNumber:null}]:await tx.$queryRawUnsafe('INSERT INTO "ShippingChargeSettlement"("chargeId","orgId","jobId","targetBillId") VALUES($1,$2,$3,$4) ON CONFLICT("chargeId") DO UPDATE SET "targetBillId"=EXCLUDED."targetBillId" RETURNING number::text AS "settlementNumber"',input.id,orgId,id,targetBillId);
   await tx.$executeRawUnsafe('INSERT INTO "FreightAudit"(id,"orgId",entity,"sourceId",version,"actorId","before","after") VALUES($1,$2,\'charge-drafts\',$3,$4,$5,$6::jsonb,$7::jsonb)',randomUUID(),orgId,input.id,updated[0].version,actorId,old?JSON.stringify({...old,targetBillId:settlement?.targetBillId||null,settlementNumber:settlement?.settlementNumber||null}):null,JSON.stringify({...updated[0],salesPartyKey,targetBillId,settlementNumber:savedSettlement.settlementNumber}));
@@ -323,11 +330,28 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  // The shared route guard already checked SHIPPING_REQUEST and the industry.
  const chargeAccess=async({orgId,actorId}:any)=>freightForwarder(db,orgId,actorId);
  route('get','/charge-sources/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingChargeSource(db,scope.orgId,scope.actorId,req.params.chargeId);});
+ const purchaseJob=async(scope:any,req:any)=>{
+  const employee=await chargeAccess(scope);
+  const policy=(await gates.loadPolicy()).policy;
+  if(!companyRoleFeatures(policy,scope.org.type,employee.orgRole).includes('OUTSOURCING_RECORD')||!(await companyIndustryMenuFeatures(db,scope.orgId,scope.org.type)).includes('OUTSOURCING_RECORD'))fail('SHIPPING_ACCESS_DENIED',403);
+  const job=await memberJob(db,scope.orgId,req.params.id);
+  if(job.orgId!==scope.orgId||job.status==='CANCELLED'||job.receiptStatus!=='ACCEPTED')fail('SHIPPING_NOT_ACCEPTED',409);
+  return job;
+ };
+ route('post','/:id/purchase-reviews',async(scope:any,req:any)=>enqueuePurchase(db,await purchaseJob(scope,req),scope.actorId,req.body));
+ route('get','/:id/purchase-reviews/:run',async(scope:any,req:any)=>{
+  const job=await purchaseJob(scope,req);
+  return readPurchase(db,scope.orgId,job.id,scope.actorId,req.params.run,req.query.chargeId,req.query.attachmentId);
+ });
+ route('get','/:id/purchase-history/:charge',async(scope:any,req:any)=>{
+  const job=await purchaseJob(scope,req);
+  return db.$queryRawUnsafe('SELECT id,result,decision,"confirmedAt",context FROM "PurchaseReview" WHERE "orgId"=$1 AND "jobId"=$2 AND "chargeId"=$3 AND decision IS NOT NULL',scope.orgId,job.id,req.params.charge);
+ });
  route('get','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingCharges(db,scope.orgId,scope.actorId,req.params.id);});
  route('post','/:id/settlements/:chargeId/issue',async(scope:any,req:any)=>{await chargeAccess(scope);return issueShippingSettlement(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
  route('get','/:id/settlements/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return readShippingSettlementIssue(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId);});
  route('delete','/:id/charges/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return deleteShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
- route('post','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return saveShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.body);});
+ route('post','/:id/charges',async(scope:any,req:any)=>{if(req.body?.purchaseReview)await purchaseJob(scope,req);else await chargeAccess(scope);return saveShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.body);});
  route('post','/:id/documents/share',({orgId,actorId}:any,req:any)=>shareShippingDocument(db,orgId,actorId,req.params.id,req.body));
  route('post','',async({orgId,actorId}:any,req:any)=>(await import('./shippingWriteApproval.js')).submitShippingWrite(db,orgId,actorId,'CUSTOMER',req.body));
  route('post','/:id',async({orgId,actorId}:any,req:any)=>req.body?.action==='EDIT'?(await import('./shippingWriteApproval.js')).submitShippingWrite(db,orgId,actorId,'CUSTOMER',req.body,req.params.id):actOnShippingRequest(db,orgId,actorId,req.params.id,req.body));

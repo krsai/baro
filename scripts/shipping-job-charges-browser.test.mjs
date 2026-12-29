@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
+const purchase=process.argv.includes('--purchase-review');
 const html='frontend/shipping-job-charges-test.html',port=43567;
 assert.ok(!existsSync(html));
 writeFileSync(html,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="page-save"></div><div id="root"></div><script type="module">
@@ -11,7 +12,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-job-charges-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of (process.env.SETTLEMENT_LANG?[process.env.SETTLEMENT_LANG]:['ko','en','vi']))for(const width of (process.env.SETTLEMENT_WIDTH?[Number(process.env.SETTLEMENT_WIDTH)]:process.argv.includes('--mobile-only')?[390]:[1440,390]))for(const theme of (process.env.SETTLEMENT_THEME?[process.env.SETTLEMENT_THEME]:['standard','compact'])){
+ for(const lang of (purchase?['ko']:process.env.SETTLEMENT_LANG?[process.env.SETTLEMENT_LANG]:['ko','en','vi']))for(const width of (process.env.SETTLEMENT_WIDTH?[Number(process.env.SETTLEMENT_WIDTH)]:process.argv.includes('--mobile-only')?[390]:[1440,390]))for(const theme of (process.env.SETTLEMENT_THEME?[process.env.SETTLEMENT_THEME]:['standard','compact'])){
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[],rows=[];let first=true,firstIssue=true,firstDelete=true;const deleteWrites=[];const issueWrites=[];
   page.setDefaultTimeout(12000);page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});page.on('dialog',dialog=>dialog.accept());
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:7,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}});`}));
@@ -21,16 +22,28 @@ try{
   await page.route('**/app-settings?**',route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{defaultVatRate:'8'}}));
   await page.route('**/local-ai/remarks/**',route=>{const id=new URL(route.request().url()).pathname.split('/').at(-1),row=rows.find(row=>row.id===id),sourceText=row?.issued?.snapshot?.remark??row?.remark;return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{rows:sourceText?[{status:'READY',sourceText,translations:{ko:'정산 비고 번역',en:'Settlement remark translation',vi:'Bản dịch ghi chú quyết toán'}}]:[]}});});
   await page.route('**/expense-approval-settings?**',route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{drafter:{id:1,name:'Drafter'},settings:{rules:[]},candidates:[]}}));
-  await page.route('**/evidence-attachments/status?**',route=>route.fulfill({json:{configured:false}}));
+  await page.route('**/evidence-attachments/status?**',route=>route.fulfill({json:{configured:purchase}}));
+  if(purchase){
+   const path='/nas-evidence/11111111-1111-1111-1111-111111111111/invoice.pdf';
+   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+   await page.route('**/evidence-attachments?**',route=>route.fulfill({headers,json:{path,reference:''}}));
+   await page.route('**/evidence-attachments/*/content?**',route=>route.fulfill({headers,json:{contentBase64:'YWJj',contentType:'application/pdf',fileName:'invoice.pdf'}}));
+  }
+  let readings=0;
   await page.route('**/text-acronyms*',route=>route.fulfill({json:{revision:0,entries:[]}}));
   await page.route('**/shipping-requests/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};if(req.method()==='OPTIONS')return route.fulfill({headers});
+   if(req.url().includes('/purchase-reviews')){
+    if(req.method()==='POST'){readings++;return route.fulfill({headers,json:{status:'PENDING'}});}
+    const unitPrice=readings===1?'10':'11';
+    return route.fulfill({headers,json:{id:'reading-'+readings,status:'READY',context:{start:'MAIN_CARRIAGE',end:'MAIN_CARRIAGE',partners:{pickup:[11]}},result:{supplier:'Partner A',bill:'MBL-001',number:'AP-77',chargeDate:'2026-11-29',remark:'',lines:[{description:'Freight',quantity:'2',quantityUnit:'KG',currencyCode:'USD',priceCurrency:'USD',unitPrice,vatRate:'0',stage:'pickup',net:String(2*unitPrice),vat:'0',vatCurrency:'USD',evidence:'Freight USD'}],payments:[{currencyCode:'USD',total:String(2*unitPrice)}]}}});
+   }
    if(req.url().includes('/charge-sources/')){const row=rows.find(row=>req.url().includes(row.id));return route.fulfill({headers,json:{...row,jobId:'job-000002',jobNumber:'JOB-000002'}});}
    if(req.url().includes('/settlements/')){const row=rows.find(row=>req.url().includes(row.id));if(req.method()==='POST'){const body=req.postDataJSON();issueWrites.push(body);if(firstIssue){firstIssue=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}row.issuedAt='2026-12-06T12:00:00.000Z';row.issued={chargeId:row.id,issuedAt:row.issuedAt,snapshot:{version:1,number:'ST-'+row.settlementNumber.padStart(6,'0'),direction:row.direction,chargeDate:row.chargeDate,jobNumber:'JOB-000002',company:{name:'Forwarder'},party:{name:row.partyId===11?'Partner A':'Partner B'},bill:{number:'HBL-001'},remark:row.remark,items:structuredClone(row.entryLines),currencyCode:row.currencyCode}};}return route.fulfill({headers,json:row.issued});}
    if(req.method()==='DELETE'){const body=req.postDataJSON();deleteWrites.push({url:req.url(),body});if(firstDelete){firstDelete=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const index=rows.findIndex(row=>req.url().includes(row.id));rows.splice(index,1);return route.fulfill({headers,json:{deleted:true}});}
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1,settlementNumber:String(rows.length+1)};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1,settlementNumber:saved.settlementNumber}});}
    return route.fulfill({headers,json:{customerId:11,salesParties:[{id:'sr:shipper',role:'shipper',name:'Ocean Shipper'},{id:'sr:other',role:'notify',billId:'house-0001',name:'Other BL'}],purchasePartnerIds:process.argv.includes('--partners-only')?[11]:[11,12],units:[{code:'CBM',nameEn:'Cubic meter'},{code:'R.TON',nameEn:'Revenue Ton'},{code:'CWT',nameEn:'Chargeable Weight (kg)'},{code:'mm',nameEn:'Millimeter'}],rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}${process.argv.includes('--top-save-only')?'&topSave=1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
+  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}${(purchase||process.argv.includes('--top-save-only'))?'&topSave=1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
   assert.ok(t.ar);assert.ok(t.ap);assert.doesNotMatch(await dialog.innerText(),/Debit Note|Credit Note/);assert.doesNotMatch(await dialog.innerText(),/AR\/AP/);
   const workflow=await page.evaluate(async lang=>(await import('/src/constants/shippingNames.js')).shippingSettlementText[lang],lang);
@@ -44,6 +57,39 @@ try{
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(await dialog.getByRole('button',{name:addEntry,exact:true}).count(),0);
   assert.equal(await dialog.locator('[data-document-entry-summary]').evaluate(node=>[...node.children].filter(child=>child.tagName!=='STYLE').length),2,'remark/translations and totals retain two summary columns');
   await dialog.locator('[data-shipping-job-charge-editor]').waitFor();assert.equal(writes.length,0,'opening the input form creates no saved charges');assert.equal(await dialog.locator('[data-shipping-invoice-action]').isDisabled(),true,'incomplete input cannot be issued');assert.equal(await dialog.locator('[data-document-entry-summary]').count(),1);assert.equal(await dialog.locator('[data-shipping-charge-line]').count(),1);assert.equal(await dialog.locator('[data-save-settlement]').count(),0,'standalone save is removed');assert.equal(await dialog.locator('[data-settlement-controls] > .MuiStack-root > button').count(),2,'only issue and delete remain');assert.equal(await dialog.getByRole('tab').count(),2);assert.equal(await dialog.locator('[data-charge-draft]').count(),0);
+  if(purchase){
+   await dialog.getByRole('tab',{name:t.ap}).click();
+   await dialog.locator('[data-evidence-input-action]').click();
+   const picker=page.waitForEvent('filechooser');
+   await page.locator('[data-evidence-popover] [role=menuitem]').first().click();
+   await (await picker).setFiles({name:'invoice.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
+   await page.keyboard.press('Escape');
+   await page.getByRole('button',{name:'AI 청구서 분석'}).click();
+   await page.getByRole('button',{name:'입력표에 적용'}).click();
+   assert.equal(writes.length,0);
+   await page.getByText(/업무 범위 외/).first().waitFor();
+   const price=dialog.locator('[name=unitPrice]');
+   assert.equal(await price.inputValue(),'10');
+   await price.fill('12');
+   await page.getByRole('button',{name:'재판독',exact:true}).click();
+   await page.getByRole('button',{name:'재판독 결과 · 11'}).waitFor();
+   assert.equal(await price.inputValue(),'12');
+   await page.getByRole('button',{name:'재판독 결과 · 11'}).click();
+   await page.getByLabel('최종 지급액 USD').fill('22');
+   const check=page.getByRole('checkbox',{name:/원본·BL/});
+   await check.check();
+   await price.fill('13');
+   assert.equal(await check.isChecked(),false);
+   await page.getByLabel('최종 지급액 USD').fill('26');
+   await check.check();
+   const save=page.locator('#page-save [data-save-settlement]');
+   await save.click();await page.locator('#page-save').getByRole('button',{name:t.retry,exact:true}).click();
+   await page.getByRole('button',{name:'검토 이력'}).waitFor();
+   assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);
+   assert.equal(writes[0].purchaseReview.id,'reading-2');
+   assert.equal(writes[0].entryLines[0].unitPrice,'13');
+   assert.deepEqual(errors,[]);console.log('PASS AI purchase review',lang,width,theme);await page.close();continue;
+  }
   if(process.argv.includes('--top-save-only')){
    const save=page.locator('#page-save [data-save-settlement]'),editor=dialog.locator('[data-shipping-job-charge-editor]');
    assert.equal(await save.count(),1);assert.equal(await save.isDisabled(),true);

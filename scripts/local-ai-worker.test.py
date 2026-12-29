@@ -25,6 +25,25 @@ class WorkerTests(unittest.TestCase):
             self.assertIn('human reviewer decides', prompt)
             self.assertEqual(prompt.endswith(' /no_think'), model == 'nemotron')
 
+    def test_purchase_excludes_summary_rows_and_keeps_evidence(self):
+        import base64
+        cost = dict(description='Freight', priceCurrency='USD', currencyCode='USD', rate='1')
+        sample = dict(remark='', lines=[cost, dict(description='Net VND', evidence='Net VND 200'), dict(description='VAT 8%', evidence='VAT 8% USD 16'),
+                                       dict(description='Total payable', evidence='USD 216')])
+        job = dict(type='PURCHASE_REVIEW', mime='text/plain', base64=base64.b64encode(b'Freight USD 200'),
+                   context=dict(start='MAIN_CARRIAGE', end='MAIN_CARRIAGE'))
+        with patch.object(worker, 'request', return_value={'message': {'content': json.dumps(sample)}}) as chat:
+            result = worker.extract_bill(job, 'local')
+            self.assertEqual(result['lines'], [dict(cost, rate='')])
+            self.assertIn('USD 216', result['remark'])
+            payload = chat.call_args.args[1]
+            self.assertEqual(json.loads(payload['messages'][1]['content'])['shipment'], job['context'])
+            self.assertIn('human reviewer decides', payload['messages'][0]['content'])
+            self.assertIn('payments', payload['format']['required'])
+        with patch.object(worker, 'request', return_value={'done_reason': 'length'}):
+            with self.assertRaises(ValueError):
+                worker.extract_bill(job, 'local')
+
     def test_instruction_sparse_excel(self):
         import zipfile
         import base64
