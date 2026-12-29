@@ -84,7 +84,7 @@ function ItemDialog({orgId,baseId,codes,units,context='MATERIAL',languageCode,on
    {registrationNotice&&<AppNotice severity="success">{registrationNotice}</AppNotice>}
    {error&&<AppNotice severity="error" action={<Button disabled={deleting||guardState.locked} onClick={()=>deletion.current?remove(deletion.current):load()}>{t.retry}</Button>}>{error}</AppNotice>}
    {form&&!form.row&&editor}
-   <MaterialVariantRows showRepresentativeUnit showUnitCategories={!financial} editingId={form?.row?.id} renderEditor={()=>editor} rows={form&&!form.row?rankMaterialCandidates(filtered,values.typeText,values.ownerId):filtered} showName languageCode={languageCode} onPick={onSelect?pick:undefined} onEdit={!onSelect&&canRegister?edit:undefined} onDelete={!onSelect&&canRegister?remove:undefined} disabled={locked} loading={loading} error={Boolean(error)&&!items.length} onRetry={load}/>
+   <MaterialVariantRows showPurchasePrices={context==='MATERIAL'} showRepresentativeUnit showUnitCategories={!financial} editingId={form?.row?.id} renderEditor={()=>editor} rows={form&&!form.row?rankMaterialCandidates(filtered,values.typeText,values.ownerId):filtered} showName languageCode={languageCode} onPick={onSelect?pick:undefined} onEdit={!onSelect&&canRegister?edit:undefined} onDelete={!onSelect&&canRegister?remove:undefined} disabled={locked} loading={loading} error={Boolean(error)&&!items.length} onRetry={load}/>
   </Stack>}
   actions={<Button disabled={locked} onClick={close}>{t.close}</Button>}/>;
 }

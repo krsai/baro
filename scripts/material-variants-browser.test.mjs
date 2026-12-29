@@ -25,7 +25,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export default function Notice({children,action}){return window.testReact.createElement('div',{role:'alert'},children,action);}"}));
   const unit={id:1,...names('Each')},codes=[{baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},{baseId:2,base:{id:2,code:'LBL',...names('Label'),materialUnitId:1}}];
-  const variants=[{id:'san10',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('20x20x20')},unit},{id:'san-old',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
+  const variants=[{id:'san10',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',purchasePrices:[{price:'10500.0000',currency:'VND',unit},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('20x20x20')},unit},{id:'san-old',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
   let fail=lang==='ko'&&width===1440;
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/material-items**',r=>{
@@ -47,6 +47,11 @@ try{
   const items=dialog.locator('table').last();assert.equal(await items.getAttribute('data-table-layout'),'fixed');
   assert.equal(await items.locator('tbody tr').count(),3);assert.equal(await items.getByRole('cell',{name:'THE SAN',exact:true}).count(),2);
   await items.getByRole('cell',{name:'30 \u00d7 40 \u00d7 50',exact:true}).waitFor();
+  const price=items.locator('tbody tr').nth(1).locator('td').nth(-2);
+  assert.match(await items.locator('thead').innerText(),lang==='ko'?/부가세 포함/:/VAT/);
+  assert.ok((await price.innerText()).includes((10500).toLocaleString(lang)+' VND / Each'));
+  assert.ok((await price.innerText()).includes((0.4356).toLocaleString(lang,{maximumFractionDigits:4})+' USD / Each'));
+  assert.equal(await items.locator('tbody tr').first().locator('td').nth(-2).innerText(),'—');
   const action=items.locator('tbody tr').first().locator('td').last();assert.equal(await action.evaluate(cell=>getComputedStyle(cell).position),'sticky');
   await page.keyboard.press('ArrowDown');
   await items.locator('tbody tr').first().focus();
