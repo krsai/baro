@@ -14632,6 +14632,9 @@ app.post("/onboarding/company-requests", async (req, res) => {
 app.get("/system/onboarding-requests", async (req, res) => {
   if (!(await requireSystemAdmin(req, res))) return;
 
+  if (req.query.countOnly === "1") {
+    return res.json({ total: await prisma.onboardingRequest.count({ where: { status: "PENDING" } }) });
+  }
   const pendingCompanyRequests = await prisma.onboardingRequest.findMany({
     where: { status: "PENDING" },
     include: {
@@ -20156,6 +20159,15 @@ app.get("/customers", async (req, res) => {
   const where = resolveCustomerPerspective(organization) === "MANUFACTURER"
     ? { manufacturerOrgId: organization.id }
     : { brandOrgId: organization.id };
+  if (req.query.quotation === "1" && req.query.countOnly === "1") {
+    if (!isManufacturerOrg(organization)) return res.json({ total: 0 });
+    const ids = await prisma.orgRelationship.findMany({ where, select: { id: true } });
+    const counts = await loadMissingSalesPriceStyleCountByRelationship({
+      manufacturerOrgId: organization.id,
+      relationshipIds: ids.map(item => item.id),
+    });
+    return res.json({ total: ids.filter(item => (counts.get(item.id) ?? 0) > 0).length });
+  }
   const relationships = await prisma.orgRelationship.findMany({
     where,
     include: { brand: true, manufacturer: true, systemIndustry: true },

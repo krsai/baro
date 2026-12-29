@@ -4,7 +4,7 @@ import { useManagementPeriod } from '../context/ManagementPeriodContext';
 
 // Query periods belong to the company, regardless of the selected factory.
 export default function useQueryDateBounds({ min, max, allowFuture = false, independentDateBounds = false } = {}) {
-  const period = useManagementPeriod();
+  const period = useManagementPeriod(!independentDateBounds);
   const [currentMonth, setCurrentMonth] = useState(() => dayjs().format('YYYY-MM'));
   useEffect(() => {
     let timer;

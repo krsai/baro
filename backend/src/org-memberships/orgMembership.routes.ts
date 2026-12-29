@@ -236,6 +236,9 @@ export const createOrgMembershipRouter = ({
     } else if (systemOnly) {
       where.email = { in: systemUserEmails };
     }
+    if (status === "PENDING" && req.query.countOnly === "1" && !systemOnly) {
+      return res.json({ total: await prisma.employee.count({ where }) });
+    }
     const members = await prisma.employee.findMany({
       where,
       orderBy: { id: "asc" },

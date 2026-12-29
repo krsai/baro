@@ -562,15 +562,12 @@ const MainLayout = () => {
     try {
       const data = await requestJSON(
         `/org-memberships${buildQueryString({
-          status: 'PENDING',
+          status: 'PENDING', countOnly: 1,
           orgId: activeOrgId,
         })}`,
         { skipGlobalLoading: true }
       );
-      const pendingCount = Array.isArray(data)
-        ? data.filter((item) => String(item?.status || '').toUpperCase() === 'PENDING').length
-        : 0;
-      setPendingEmployeeCount(pendingCount);
+      setPendingEmployeeCount(data.total);
     } catch (_error) {
       setPendingEmployeeCount(0);
     }
@@ -582,13 +579,10 @@ const MainLayout = () => {
       return;
     }
     try {
-      const data = await requestJSON('/system/onboarding-requests', {
+      const data = await requestJSON('/system/onboarding-requests?countOnly=1', {
         skipGlobalLoading: true,
       });
-      const rows = Array.isArray(data?.pendingCompanyRequests)
-        ? data.pendingCompanyRequests
-        : [];
-      setPendingOnboardingCount(rows.length);
+      setPendingOnboardingCount(data.total);
     } catch (_error) {
       // ignore fetch errors for badge
     }
@@ -601,13 +595,10 @@ const MainLayout = () => {
     }
     try {
       const data = await requestJSON(
-        `/customers${buildQueryString({ orgId: activeOrgId, quotation: '1' })}`,
+        `/customers${buildQueryString({ orgId: activeOrgId, quotation: '1', countOnly: 1 })}`,
         { forceRefresh: true, skipGlobalLoading: true }
       );
-      const missingCustomerCount = Array.isArray(data)
-        ? data.filter((customer) => Number(customer?.missingSalesPriceStyleCount) > 0).length
-        : 0;
-      setMissingSalesPriceCustomerCount(missingCustomerCount);
+      setMissingSalesPriceCustomerCount(data.total);
     } catch (_error) {
       setMissingSalesPriceCustomerCount(0);
     }
