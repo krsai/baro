@@ -1,5 +1,4 @@
 import {accountingAlertText} from '../../constants/accountingAlerts';
-import {explainUserNotice} from '../../utils/userNotice';
 import InventoryBalanceAlerts from '../../components/InventoryBalanceAlerts';
 import {inventoryBalanceText} from '../../constants/inventoryBalanceAlerts';
 import {canShowApprovals,canShowInventoryAlerts} from '../../utils/dashboardAccess.mjs';
@@ -9,6 +8,8 @@ import DashboardAlertsCard from '../../components/DashboardAlertsCard';
 import {dashboardAlertText} from '../../constants/dashboardAlerts';
 import DashboardWidgets from '../../components/DashboardWidgets';
 import DashboardRecipientSettings from '../../components/DashboardRecipientSettings';
+import useDocumentVisible from '../../hooks/useDocumentVisible';
+import {useRequestScopeContext} from '../../context/RequestScopeContext';
 import useAccountingAlertVisibility from '../../hooks/useAccountingAlertVisibility';
 import {dashboardRole} from '../../utils/dashboardAccess.mjs';
 import ProductionExcessCard from '../../components/ProductionExcessCard';
@@ -600,10 +601,24 @@ const WorkspaceDashboard = ({reviewInbox}) => {
   const canViewEmployee = canAccessPath('/employee', authState);
   const canViewCustomer = canAccessPath('/customer', authState);
 
+  const alertVisibility=useAccountingAlertVisibility({...authState,activeOrgId});
+  const {active}=useRequestScopeContext();
+  const documentVisible=useDocumentVisible();
+  const activeView=active&&documentVisible;
   const loadSummaryData = useCallback(
     async ({ forceRefresh = false, cancelledRef = null } = {}) => {
+      if (cancelledRef?.current) return;
+      const attempt = {};
+      if (cancelledRef) cancelledRef.latest = attempt;
+      const isCurrent = () => !cancelledRef || (!cancelledRef.current && cancelledRef.latest === attempt);
+      const reportFailure = error => {
+        if (!isCurrent() || error?.name === 'AbortError' || error?.details?.reason === 'workspace_context_changed') return;
+        setNoticeQueryErrorCause(error);
+        setQueryError(true);
+        return false;
+      };
       if (isSystemProfile) {
-        if (!cancelledRef?.current) {
+        if (isCurrent()) {
           setSummaryLoading(true);
           (setNoticeQueryErrorCause(null), setQueryError(false));
         }
@@ -616,23 +631,15 @@ const WorkspaceDashboard = ({reviewInbox}) => {
           const pendingOnboardingCount = Array.isArray(data?.pendingCompanyRequests)
             ? data.pendingCompanyRequests.length
             : 0;
-          if (!cancelledRef?.current) {
+          if (isCurrent()) {
             setSystemSummaryData({
               pendingOnboardingCount,
             });
           }
         } catch (error) {
-          if (!cancelledRef?.current) {
-            if (!forceRefresh) setSystemSummaryData(createEmptySystemSummary());
-            (setNoticeQueryErrorCause(error), setQueryError(true));
-            showNotification(
-              explainUserNotice(error, error?.message || resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode), languageCode),
-              'error'
-            );
-          }
-          return false;
+          return reportFailure(error);
         } finally {
-          if (!cancelledRef?.current) {
+          if (isCurrent()) {
             setSummaryLoading(false);
           }
         }
@@ -640,7 +647,7 @@ const WorkspaceDashboard = ({reviewInbox}) => {
       }
 
       if (!activeOrgId) {
-        if (!cancelledRef?.current) {
+        if (isCurrent()) {
           setSummaryData(createEmptySummary());
           (setNoticeQueryErrorCause(null), setQueryError(false));
           setSummaryLoading(false);
@@ -648,7 +655,7 @@ const WorkspaceDashboard = ({reviewInbox}) => {
         return;
       }
 
-      if (!cancelledRef?.current) {
+      if (isCurrent()) {
         setSummaryLoading(true);
           (setNoticeQueryErrorCause(null), setQueryError(false));
       }
@@ -660,14 +667,14 @@ const WorkspaceDashboard = ({reviewInbox}) => {
         });
         const [orders, boardState, memberships, customers] = await Promise.all([
           canAccessPath('/order',authState)?fetchOrders({ orgId: activeOrgId, forceRefresh, projection:'dashboard' }):[],
-          canAccessPath('/assignment',authState)?requestJSON('/assignment-board-view' + boardQuery, {
+          !reviewInbox&&canAccessPath('/assignment',authState)?requestJSON('/assignment-board-view' + boardQuery, {
             forceRefresh,
             skipGlobalLoading: true,
           }):{assignments:[]},
           canViewEmployee ? requestJSON(`/org-memberships${buildQueryString({ status: 'PENDING', orgId: activeOrgId })}`, { forceRefresh, skipGlobalLoading: true }) : [],
           canViewCustomer ? requestJSON(`/customers${buildQueryString({ orgId: activeOrgId })}`, { forceRefresh, skipGlobalLoading: true }) : [],
         ]);
-        if (!cancelledRef?.current) {
+        if (isCurrent()) {
           const nextSummary = buildSummaryData({
               orders,
               assignments: Array.isArray(boardState?.assignments)
@@ -679,43 +686,40 @@ const WorkspaceDashboard = ({reviewInbox}) => {
           setSummaryData(nextSummary);
         }
       } catch (error) {
-        if (!cancelledRef?.current) {
-          if (!forceRefresh) setSummaryData(createEmptySummary());
-          (setNoticeQueryErrorCause(error), setQueryError(true));
-          showNotification(
-            explainUserNotice(error, error?.message ||
-              resolveText(DASHBOARD_TEXT.summaryLoadError, languageCode), languageCode),
-            'error'
-          );
-        }
-        return false;
+        return reportFailure(error);
       } finally {
-        if (!cancelledRef?.current) {
+        if (isCurrent()) {
           setSummaryLoading(false);
         }
       }
     },
-    [activeOrgId, canViewCustomer, canViewEmployee, isSystemProfile, languageCode, showNotification, queryRetry, authState]
+    [activeOrgId, canViewCustomer, canViewEmployee, isSystemProfile, authState, reviewInbox]
   );
 
   useEffect(() => {
+    if (!activeView || isService) {
+      setQueryError(false);
+      setNoticeQueryErrorCause(null);
+      return;
+    }
     const cancelledRef = { current: false };
+    const previousScope = summaryScope.current;
     summaryScope.current = cancelledRef;
-    if (!isService) void loadSummaryData({ cancelledRef });
+    void loadSummaryData({ cancelledRef, forceRefresh: queryRetry > 0 || Boolean(previousScope) });
     return () => {
       cancelledRef.current = true;
     };
-  }, [loadSummaryData,isService]);
+  }, [loadSummaryData,isService,activeView,queryRetry]);
 
   useWorkspaceRefreshOnEvent({
     orgId: isService ? null : activeOrgId,
     topics: [WORKSPACE_DATA_TOPICS.ORDERS, WORKSPACE_DATA_TOPICS.ASSIGNMENT_BOARD, WORKSPACE_DATA_TOPICS.PAYROLL_SOURCES],
-    isActive: !isSystemProfile,
+    isActive: activeView && !isSystemProfile,
     onRefresh: () => loadSummaryData({ forceRefresh: true, cancelledRef: summaryScope.current }),
   });
 
   useEffect(() => {
-    if (!activeOrgId || isSystemProfile || isService) return undefined;
+    if (!activeView || !activeOrgId || isSystemProfile || isService) return undefined;
     return subscribeOrderModificationLockChanged((detail) => {
       const eventOrgId = Number(detail?.orgId);
       const currentOrgId = Number(activeOrgId);
@@ -730,7 +734,7 @@ const WorkspaceDashboard = ({reviewInbox}) => {
       }
       void loadSummaryData({ forceRefresh: true, cancelledRef: summaryScope.current });
     });
-  }, [activeOrgId, isSystemProfile, isService, loadSummaryData]);
+  }, [activeView, activeOrgId, isSystemProfile, isService, loadSummaryData]);
 
   const notificationItems = useMemo(
     () => isService ? [] : buildNotificationItems({ languageCode, isSystemProfile, summaryData, systemSummaryData }).filter((item) => canAccessPath(item.path, authState)),
@@ -740,7 +744,6 @@ const WorkspaceDashboard = ({reviewInbox}) => {
   const a=dashboardAlertText[languageCode]||dashboardAlertText.en;
   const showInventoryAlerts=!isSystemProfile&&canShowInventoryAlerts(authState);
   const showProduction=!isService&&canAccessPath('/work-history',authState);
-  const alertVisibility=useAccountingAlertVisibility({...authState,activeOrgId});
   const [companyWidget,setCompanyWidget]=useState(null);
   const canManageRecipients=!isSystemProfile&&dashboardRole(authState)==='ADMIN';
   const financeAlerts=!isSystemProfile&&alertVisibility.show;
@@ -757,7 +760,7 @@ const WorkspaceDashboard = ({reviewInbox}) => {
       ...(!isService?['unassigned','employees','sales-prices','missing-records'].map(id=>{
         const label={unassigned:a.unassigned,employees:a.employees,'sales-prices':a.prices,'missing-records':a.missing}[id];
         const items=notificationItems.filter(item=>id==='missing-records'?Boolean(item.recordAlert):item.key===id).map(item=>({...item,text:resolveText(item.label,languageCode)}));
-        return {...reviewWidget(id,label),content:<DashboardAlertsCard languageCode={languageCode} title={label} text={a} loading={summaryLoading} error={queryError} onRetry={()=>setQueryRetry(v=>v+1)} items={items} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}/>};
+        return {...reviewWidget(id,label),content:<DashboardAlertsCard languageCode={languageCode} title={label} text={a} loading={summaryLoading} items={items} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}/>};
       }):[]),
     ]:[]),
     ...(!isSystemProfile?[{id:'work-requests',label:reviewInbox?(workRequestText[languageCode]||workRequestText.en).title:getUiMessage('menu.reviewInbox','Review inbox',languageCode),newDefault:true,content:<WorkRequestsCard inboxTitle={getUiMessage('menu.reviewInbox','Review inbox',languageCode)} onOpenInbox={reviewInbox?undefined:()=>navigateToPath('/review-inbox')} key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode}/>}]:[]),
@@ -766,9 +769,8 @@ const WorkspaceDashboard = ({reviewInbox}) => {
   return (
     <DashboardWidgets reviewInbox={reviewInbox} reviewTitle={getUiMessage('menu.reviewInbox','Review inbox',languageCode)} onOpenReviews={()=>navigateToPath('/review-inbox')} canManageWidgetSettings={canManageRecipients} onWidgetSettings={widget=>setCompanyWidget({...widget,orgId:activeOrgId})} title={resolveText(DASHBOARD_TEXT.title, languageCode)} widgets={widgets} companyId={activeOrgId} userId={user?.id||activeProfile?.employeeId} languageCode={languageCode} onSaved={message=>showNotification(message,'success')}>
       {canManageRecipients&&companyWidget?.orgId===activeOrgId&&<DashboardRecipientSettings key={activeOrgId} orgId={activeOrgId} widget={companyWidget} languageCode={languageCode} onClose={()=>setCompanyWidget(null)}/>}
-      <QueryFeedback error={alertVisibility.error} errorCause={alertVisibility.errorCause} onRetry={alertVisibility.retry}/>
       {notificationDocument&&<React.Suspense fallback={null}><DashboardDocumentDialog key={activeOrgId} row={notificationDocument} languageCode={languageCode} onClose={()=>setNotificationDocument(null)} onNavigate={navigateToPath}/></React.Suspense>}
-      <QueryFeedback errorCause={noticeQueryErrorCause} error={queryError} onRetry={() => setQueryRetry(value => value + 1)} />
+      <QueryFeedback errorCause={noticeQueryErrorCause} error={activeView&&queryError&&!summaryLoading} onRetry={() => setQueryRetry(value => value + 1)} />
       {recordAlert && <QuantityReviewDrawer externalId={recordAlert.id} orgId={activeOrgId} languageCode={languageCode}
         headerOrderNo={recordAlert.orderNo} headerStyleLabel={recordAlert.styleName} headerQuantity={recordAlert.plannedQuantity}
         onClose={() => setRecordAlert(null)} />}

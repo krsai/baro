@@ -26,7 +26,7 @@ test('style event refresh propagates loader failure when requested by the shared
  await assert.rejects(run({forceRefresh:true,throwOnError:true}),/offline/);assert.equal(writes.length,0);
 });
 test('dashboard background failure preserves the previous summary and reports failure',async()=>{
- const writes=[],run=callback('pages/App/WorkspaceDashboard.jsx','loadSummaryData',{isSystemProfile:false,activeOrgId:1,authState:{},canAccessPath:()=>true,canViewEmployee:false,canViewCustomer:false,fetchOrders:offline,requestJSON:async()=>({assignments:[]}),buildQueryString:()=>'',setSummaryLoading(){},setQueryError(){},setSummaryData:rows=>writes.push(rows),createEmptySummary:()=>({empty:true}),showNotification(){},resolveText:()=> 'offline',DASHBOARD_TEXT:{summaryLoadError:'offline'},languageCode:'en'});
+ const writes=[],run=callback('pages/App/WorkspaceDashboard.jsx','loadSummaryData',{isSystemProfile:false,reviewInbox:false,activeOrgId:1,authState:{},canAccessPath:()=>true,canViewEmployee:false,canViewCustomer:false,fetchOrders:offline,requestJSON:async()=>({assignments:[]}),buildQueryString:()=>'',setSummaryLoading(){},setQueryError(){},setSummaryData:rows=>writes.push(rows),createEmptySummary:()=>({empty:true}),showNotification(){},resolveText:()=> 'offline',DASHBOARD_TEXT:{summaryLoadError:'offline'},languageCode:'en'});
  assert.equal(await run({forceRefresh:true}),false);assert.equal(writes.length,0);
 });
 test('QC background failure preserves current row drafts and returns failure',async()=>{
@@ -40,4 +40,26 @@ test('customer production report does not acknowledge a failed refresh',async()=
 test('material list failure keeps the prior catalogue and variants and remains pending',async()=>{
  const writes=[],run=callback('components/MaterialMasterList.jsx','load',{sequence:{current:0},orgId:1,setLoading(){},setError(){},setCatalogue:rows=>writes.push(rows),setVariants:rows=>writes.push(rows),requestJSON:offline,buildQueryString:()=>'',t:{failed:'offline'}});
  assert.equal(await run(),false);assert.equal(writes.length,0);
+});
+
+test('review inbox ignores superseded requests, reports timeouts and forces fresh retry',async()=>{
+ const failures=[],writes=[],attempts=[];
+ const run=callback('pages/App/WorkspaceDashboard.jsx','loadSummaryData',{
+  activeOrgId:1,isSystemProfile:false,reviewInbox:true,authState:{},canAccessPath:()=>true,canViewEmployee:false,canViewCustomer:false,
+  buildQueryString:()=>'',buildSummaryData:({orders})=>({orders}),setSummaryLoading(){},setQueryError(){},
+  setNoticeQueryErrorCause:error=>{if(error)failures.push(error);},setSummaryData:data=>writes.push(data.orders),
+  fetchOrders:options=>new Promise((resolve,reject)=>attempts.push({options,resolve,reject})),
+ });
+ const cancelledRef={current:false};
+ const first=run({cancelledRef}),next=run({cancelledRef,forceRefresh:true});
+ attempts[1].resolve(['new']);await next;
+ attempts[0].reject(Error('late'));await first;
+ const hidden=run({cancelledRef});cancelledRef.current=true;
+ attempts[2].reject(Error('hidden'));await hidden;
+ assert.deepEqual(failures,[]);assert.deepEqual(writes,[['new']]);
+ const timeout={status:499,details:{reason:'request_timeout'}};
+ const failed=run();attempts[3].reject(timeout);assert.equal(await failed,false);
+ assert.deepEqual(failures,[timeout]);
+ const retry=run({forceRefresh:true});assert.equal(attempts[4].options.forceRefresh,true);
+ attempts[4].resolve(['fresh']);await retry;assert.deepEqual(writes,[['new'],['fresh']]);
 });

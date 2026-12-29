@@ -9,7 +9,7 @@ import {dashboardAlertText} from '../frontend/src/constants/dashboardAlerts.js';
 import {dashboardRecipientText} from '../frontend/src/constants/dashboardRecipientSettings.js';
 import {productionExcessText} from '../frontend/src/constants/productionExcess.js';
 const file=path.resolve('frontend/dashboard-alerts-acceptance.html'),port=43383;
-assert.ok(!existsSync(file));writeFileSync(file,`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div data-workspace-viewport style="position:fixed;top:100px;bottom:40px;left:0;right:0;overflow:auto"><div id="root"></div></div><script type="module">import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Page from'/src/pages/App/WorkspaceDashboard.jsx';createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Page,{reviewInbox:location.search.includes("reviewInbox")}))));</script></body></html>`);
+assert.ok(!existsSync(file));writeFileSync(file,`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div data-workspace-viewport style="position:fixed;top:100px;bottom:40px;left:0;right:0;overflow:auto"><div id="root"></div></div><script type="module">import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Page from'/src/pages/App/WorkspaceDashboard.jsx';import {RequestScopeBoundary} from '/src/context/RequestScopeContext';function Tabs(){const [active,setActive]=React.useState(true);window.setActive=setActive;return React.createElement(RequestScopeBoundary,{active,scopeId:'review'},React.createElement(Page,{reviewInbox:location.search.includes("reviewInbox")}));}createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Tabs))));</script></body></html>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/${path.basename(file)}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -17,7 +17,7 @@ try{
  for(const lang of ['ko','en','vi']){
   const page=await browser.newPage({viewport:{width:1500,height:1000}}),errors=[],t=dashboardAlertText[lang];page.setDefaultTimeout(20000);page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"const p={entryType:'ORG',orgType:'MANUFACTURER',orgRole:'ADMIN',employeeId:1};const auth={activeOrgId:1,activeProfile:p,accessProfile:p,user:{id:'admin'},isAuthenticated:true};export const useAuth=()=>auth;"}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={confirmDiscardUnsavedChanges:()=>true,navigateToPath:p=>window.navigation=p,showNotification:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;export const AppActionsScope=({children})=>children;'}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const a={confirmDiscardUnsavedChanges:()=>true,navigateToPath:p=>window.navigation=p,showNotification:(message,type,options)=>{if(type==="error"&&options?.action){window.failures=(window.failures||0)+1;window.retry=options.action.props.onClick;}},markTabChanged:()=>{},clearTabChanged:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>a;export const AppActionsScope=({children})=>children;'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/pages/App/Order*',r=>r.fulfill({contentType:'application/javascript',body:'export default function Order(){return null;}'}));
   const json=(r,value)=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:value});
@@ -54,9 +54,40 @@ try{
    confirmation=r.request().postDataJSON();
    return r.fulfill({headers,json:{decision:'NO_ISSUE'}});
   });
+  let scopeReads=0,reads=0,failNext=false;
+  await page.route('**/dashboard/accounting-alert-scope?*',r=>{scopeReads++;return json(r,{});});
+  await page.route('**/orders?*',r=>{
+   reads++;
+   if(failNext){failNext=false;return r.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},json:{error:'READ_FAILED'}});}
+   return json(r,[]);
+  });
   await page.goto(dashboardUrl+'?reviewInbox');
   await page.getByTestId('dashboard-work-requests').waitFor();
   await page.locator('[data-review-category="production-excess"] [data-dashboard-alert-kind="production-excess"]').waitFor();
+  assert.equal(scopeReads,0);assert.ok(reads>0);
+  const switchTab=async active=>page.evaluate(async active=>{
+   window.setActive(active);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  },active);
+  await switchTab(false);failNext=true;await switchTab(true);
+  await page.waitForFunction(()=>window.failures===1);
+  const failedReads=reads;
+  const recovered=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/orders')&&r.ok());
+  await page.evaluate(()=>window.retry());await recovered;
+  assert.ok(reads>failedReads);
+  await switchTab(false);await switchTab(true);
+  assert.equal(await page.evaluate(()=>window.failures),1);assert.equal(scopeReads,0);
+  const beforeReturn=reads;
+  await page.evaluate(()=>{
+   Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+   document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const returned=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/orders')&&r.ok());
+  await page.evaluate(()=>{
+   delete document.visibilityState;
+   document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await returned;assert.ok(reads>beforeReturn);
+  assert.equal(await page.evaluate(()=>window.failures),1);assert.equal(scopeReads,0);
   await page.locator('#review-category').click();
   await page.getByRole('option',{name:t.excess,exact:true}).click();
   assert.equal(await page.getByTestId('dashboard-work-requests').isVisible(),false);
