@@ -11,7 +11,7 @@ import {validEvidencePath} from '../utils/evidencePath';
 import {expensePaymentComparison} from './expensePaymentComparison';
 import {invoiceEvidenceAccounting} from './invoiceAccounting';
 import {prepareLedgerMaterial} from './materialItems';
-import {bankFeeAccountingCode,ledgerAccountingCode} from './accountingCode';
+import {requireWriteOffCode,bankFeeAccountingCode,ledgerAccountingCode} from './accountingCode';
 import {ledgerTaxSnapshot,ledgerTaxInput} from './ledgerVat';
 import {noApprovalPolicy} from './approvalDefaults';
 import {Prisma} from '@prisma/client';
@@ -120,8 +120,11 @@ export async function ledgerRegistrationSource(db:any,orgId:number,input:any,pre
   rows.push({...row,...material,...transfer,counterparty:entryCounterparty(party),...(evidenceItems.length?{expenseItems:row.expenseItems.map((item:any)=>({...item,label:evidenceItems.find((cost:any)=>cost.id===item.itemId)?.description}))}:{})});
  }
  const first=accountSources[0]!,account={id:first.accountId,entityAccountId:first.masterId,currencyCode:first.currency};
- const noncashChildren=payload.rows.filter((child:any)=>child.entryKind==='WRITEOFF'&&parents.some((parent:any)=>parent.clientKey===child.parentClientKey&&isInvoiceWriteOffOnly(parent,payload.rows)));
- const capturedChildren=await Promise.all(noncashChildren.map(async(child:any)=>({...child,accountingCode:child.accountingCodeId==null?null:await db.transactionCode.findFirst({where:{id:child.accountingCodeId,ownerOrgId:orgId},include:{base:true}})})));
+ const noncashChildren=payload.rows.filter((child:any)=>child.entryKind==='WRITEOFF');
+ const capturedChildren=await Promise.all(noncashChildren.map(async(child:any)=>{
+  const id=child.accountingCodeId??(await requireWriteOffCode(db,orgId)).id;
+  return {...child,accountingCodeId:id,accountingCode:await db.transactionCode.findFirst({where:{id,ownerOrgId:orgId},include:{base:true}})};
+ }));
  const snapshot={...(evidenceFiles===undefined?{}:{documentVersion:1,evidenceFiles}),account:{name:first.name,currencyCode:first.currency},accounts:accountSources,rows:await ledgerExpenseCodeSnapshot(db,orgId,[...rows,...capturedChildren],true)};
  const revisionAccounts=new Set(accountSources.map(a=>a.accountId)).size===1?{accountId:first.accountId,masterId:first.masterId,currency:first.currency}:{accounts:accountSources.map(({accountId,masterId,currency})=>({accountId,masterId,currency}))};
  const revision=createHash('sha256').update(JSON.stringify({...revisionAccounts,...(transferTargets.length?{transferTargets}:{})})).digest('hex');

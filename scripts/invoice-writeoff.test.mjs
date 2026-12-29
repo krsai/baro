@@ -15,6 +15,17 @@ const {ledgerApprovalSource}=await import('../frontend/src/utils/approvalFinanci
 test('invoice-only write-offs use approval, settle partial/full balances without cash and reverse through deletion',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const db=f.db,s=await seedStagedLedgerApproval(db),org=s.company.id;
+  const migrate=require('../backend/scripts/migrate-entity-profiles').migrations().find(m=>m.version==='20261229020000_writeoff_code').sql;
+  await db.transactionCodeBase.create({data:{code:'BNF',entryMode:'GENERAL',nameKo:'Fee',nameEn:'Fee',nameVi:'Fee',serviceTypeId:(await db.settingServiceDefault.findUnique({where:{code:'CHANGE_TEST'}})).id}});
+  await f.pg.exec(migrate);await f.pg.exec(migrate);
+  const badDebt=await db.transactionCode.findFirstOrThrow({where:{ownerOrgId:org,code:'BDEE'}});
+  const {withWriteOffCodes}=require('../backend/dist/services/accountingCode');
+  const legacy=[{settlementLines:[{kind:'WRITEOFF',accountingCodeId:null,purpose:'Original reason'},{kind:'FEE',accountingCodeId:null},{kind:'WRITEOFF',accountingCodeId:s.code.id}]}];
+  const [display]=await withWriteOffCodes(db,org,legacy);
+  assert.deepEqual(display.settlementLines.map(line=>line.accountingCodeId),[badDebt.id,null,s.code.id]);
+  assert.equal(display.settlementLines[0].purpose,'Original reason');
+  assert.equal(legacy[0].settlementLines[0].accountingCodeId,null);
+  assert.equal(await withWriteOffCodes(db,org+10000,legacy),legacy);
   const draft=await saveInvoiceDraft(db,org,'test',{clientKey:randomUUID(),documentKind:'GENERAL',buyerOrgId:s.vendor.id,currency:'USD',basis:null,orders:[],fields:{date:'2026-11-16',expectedCollectionDate:'2026-12-15',seller:{name:'Seller'},buyer:{name:'Buyer'}},lines:[{key:randomUUID(),currencyCode:'USD',transactionCodeId:s.code.id,quantity:'1',unitPrice:'100',vatRate:'0',unit:'Pcs',description:'Unpaid invoice',remark:''}]});
   const invoice=await issueInvoiceDraft(db,org,'test',draft.id,draft.revision);
   const list=()=>searchLedgerEvidence(db,org,{type:'INVOICE',writeOffOnly:'1',currencyCode:'USD'});
@@ -30,8 +41,9 @@ test('invoice-only write-offs use approval, settle partial/full balances without
   assert.equal(await db.bankLedgerEntry.count({where:{orgId:org}}),0);
   assert.equal((await list()).documents.find(row=>row.id===invoice.id).remaining,'100.00');
   const form=ledgerApprovalSource(pending.beforeSnapshot,pending.payload);
-  assert.ok(form.rows.some(row=>row.entryKind==='WRITEOFF'&&row.amount==='25'));
+  assert.ok(form.rows.some(row=>row.entryKind==='WRITEOFF'&&row.amount==='25'&&row.accountingCodeId===badDebt.id&&row.accountingCode.code==='BDEE'));
   await approve(pending);
+  assert.equal((await db.bankLedgerSettlementLine.findFirstOrThrow({where:{orgId:org,kind:'WRITEOFF'}})).accountingCodeId,badDebt.id);
   assert.equal(await balance(),before);
   assert.equal((await list()).documents.find(row=>row.id===invoice.id).remaining,'75.00');
   assert.equal((await requestChangeApproval(db,org,s.people.drafter.id,payload)).id,pending.id);

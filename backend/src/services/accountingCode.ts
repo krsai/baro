@@ -31,3 +31,28 @@ export async function bankFeeAccountingCode(tx:any,orgId:number){
  if(!code||code.code!=='BNFE')throw createHttpError(400,'LEDGER_BANK_FEE_CODE_UNAVAILABLE');
  return {id:code.id,description:(code.base.nameEn||code.nameEn||code.code).slice(0,1000)};
 }
+
+export async function writeOffAccountingCode(db:any,orgId:number){
+ const row=await db.transactionCode.findFirst({where:{ownerOrgId:orgId,code:'BDEE',isActive:true,base:{code:'BDE'},taxTreatment:{suffix:'E'}},include:ACCOUNTING_CODE_INCLUDE});
+ const code=resolveAccountingCode(row);
+ return code?.code==='BDEE'&&code.cashDirection==='OUT'&&code.systemDefaultId===code.systemSourceId?code:null;
+}
+
+export async function requireWriteOffCode(db:any,orgId:number){
+ const code=await writeOffAccountingCode(db,orgId);
+ if(!code)throw createHttpError(400,'LEDGER_ACCOUNTING_CODE_INVALID');
+ return code;
+}
+
+// Project legacy write-offs on query results only. The append-only lines keep their original FK.
+export async function withWriteOffCodes(db:any,orgId:number,entries:any[]){
+ const missing=(line:any)=>line.kind==='WRITEOFF'&&line.accountingCodeId==null&&!line.accountingCode;
+ if(!entries.some(entry=>entry.settlementLines?.some(missing)))return entries;
+ const resolved=await writeOffAccountingCode(db,orgId);
+ if(!resolved)return entries;
+ const {id,code,nameKo,nameEn,nameVi,base}=resolved;
+ return entries.map(entry=>!entry.settlementLines?.some(missing)?entry:{...entry,
+  settlementLines:entry.settlementLines.map((line:any)=>missing(line)
+   ? {...line,accountingCodeId:id,accountingCode:{id,code,nameKo,nameEn,nameVi,base},inferredWriteOffCode:true}
+   : line)});
+}

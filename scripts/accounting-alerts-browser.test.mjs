@@ -58,6 +58,7 @@ try{
    values[2]=[];await page.evaluate(async()=>{const{emitWorkspaceDataChanged}=await import('/src/utils/workspaceDataEvents.js');emitWorkspaceDataChanged({orgId:2,topics:['bank-ledger']});});await page.getByText(text.empty,{exact:true}).waitFor();
    values[2]=[{...original,signature:'d'.repeat(64)}];await page.evaluate(async()=>{const{emitWorkspaceDataChanged}=await import('/src/utils/workspaceDataEvents.js');emitWorkspaceDataChanged({orgId:2,topics:['accounting-alerts']});});await row.waitFor();
    failSource=false;await row.getByRole('button',{name:reviewText.review,exact:true}).click();const review=page.getByRole('dialog');await review.locator('[data-dashboard-facts]').getByText('$100.00',{exact:true}).waitFor();
+   assert.deepEqual((await review.locator('[data-dashboard-facts] dt').allTextContents()).slice(-3),[text.actual,text.amount,text.description]);
    const title=await review.locator('#accounting-alert-review-title span').first().innerText();
    assert.equal(await review.getByText(title.trim(),{exact:true}).count(),1);
    failAck=false;await review.getByRole('button',{name:reviewText.noIssue,exact:true}).click();await review.waitFor({state:'hidden'});await page.getByText(text.empty,{exact:true}).waitFor();

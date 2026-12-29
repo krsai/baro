@@ -1,3 +1,4 @@
+import {withWriteOffCodes} from './accountingCode';
 import {evidenceDisplayFilename} from './documentEvidence';
 import {ledgerReferenceDetails} from './ledgerReferences';
 import {legacyExpenseNumber} from './documentNumber';
@@ -97,7 +98,7 @@ export async function accountingAlertCandidates(db:any,orgId:number,permissions:
  };
  const ledgerReferences=await accountingLedgerReferences(db,orgId,ledger);
  const ledgerDetails=await ledgerReferenceDetails(db,orgId,ledger);
- const reportLedger=await attachLedgerReportItems(db,orgId,ledger,codeInclude);
+ const reportLedger=await attachLedgerReportItems(db,orgId,await withWriteOffCodes(db,orgId,ledger),codeInclude);
  const ids=[...new Set<number>([...ledger.map((row:any)=>row.counterpartyOrgId),...costs.map((row:any)=>row.partnerOrgId),...invoices.map((row:any)=>row.invoice.buyerOrgId)].filter(Boolean))];
  const generalCustomerId=ids.length?await shippingGeneralCustomerId(db,orgId):null;
  const parties=ids.length?await attachPartnerClassifications(db,orgId,(await db.organization.findMany({where:{id:{in:ids}},select:{id:true,name:true}})).map((row:any)=>({...row,entityId:row.id}))):[];

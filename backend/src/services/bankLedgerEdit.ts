@@ -1,3 +1,4 @@
+import {withWriteOffCodes} from './accountingCode';
 import {withOpeningCorrections} from './openingBalanceCorrection';
 import {ledgerDocumentEntries,ledgerDocumentRoot} from './ledgerDocument';
 import {ledgerReferenceDetails} from './ledgerReferences';
@@ -57,7 +58,8 @@ export async function readLedgerEdit(db:any,orgId:number,id:string,single=false)
  const parentLink=await db.bankLedgerFeeLink.findFirst({where:{orgId,feeEntryId:id}});if(parentLink)return readLedgerEdit(db,orgId,parentLink.parentEntryId);
  const codeInclude={taxTreatment:true,base:{include:{expenseType:true}}} satisfies Prisma.TransactionCodeInclude;
  const include={ledgerDocument:true,managementIdentity:{select:{managementNumber:true}},bankFeeLinks:{include:{fee:{include:{accountingCode:{include:codeInclude}}}}},payrollAllocations:{include:{item:{include:{document:true,employee:{select:{name:true}}}}}},openingAllocations:{include:{openingItem:{include:{party:{select:{name:true}},employee:{select:{name:true}}}}}},account:true,accountingCode:{include:codeInclude},settlementLines:{include:{accountingCode:{include:codeInclude}}},allocations:true} satisfies Prisma.BankLedgerEntryInclude;
- const entry=await db.bankLedgerEntry.findFirst({where:{id,orgId},include});
+ const stored=await db.bankLedgerEntry.findFirst({where:{id,orgId},include});
+ const entry=stored?(await withWriteOffCodes(db,orgId,[stored]))[0]:null;
  if(entry?.internalTransferSourceId&&await db.bankLedgerFeeLink.findFirst({where:{orgId,parentEntryId:entry.internalTransferSourceId}}))return readLedgerEdit(db,orgId,entry.internalTransferSourceId);
  if(!entry)return fail('LEDGER_ENTRY_NOT_FOUND',404);if(entry.voidedAt)return fail('LEDGER_ENTRY_CHANGED');
  const authorSelect={id:true,name:true,orgRole:true,gradeId:true};
