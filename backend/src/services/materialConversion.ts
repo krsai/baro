@@ -59,7 +59,7 @@ export async function assertMaterialReportingUnit(db:any,base:any,unit:any,attri
 
 // The current representative changes the read projection only. Original unit,
 // quantity, specification and all financial/approval snapshots remain untouched.
-export async function representativeStock(db:any,orgId:number,rows:any[]){
+export async function representativeStock(db:any,orgId:number,rows:any[],byItem=false){
  const bases=await db.transactionCodeBase.findMany({where:{id:{in:[...new Set(rows.map(row=>row.baseId??row.master.baseSnapshot.id))]}},select:{id:true,materialSettings:true}});
  const units=await db.expenseUnit.findMany();
  const groups=new Map<string,any>();
@@ -72,7 +72,7 @@ export async function representativeStock(db:any,orgId:number,rows:any[]){
    groups.set('raw:'+row.id,{...row,...(target?{conversionUnavailable:true}:{representativeMissing:true}),sources:[row]});continue;
   }
   const {winding,bundle,...attributes}=row.attributes;
-  const key=JSON.stringify([baseId,attributes.owner?.id,attributes.type?.id,attributes.color?.id,attributes.dimensions||{},target.id]);
+  const key=byItem?'item:'+row.itemId:JSON.stringify([baseId,attributes.owner?.id,attributes.type?.id,attributes.color?.id,attributes.dimensions||{},target.id]);
   const convert=(value:any)=>new ExactDecimal(value).mul(from.factor).div(to.factor);
   const quantity=convert(row.quantity??row.balance),previous=groups.get(key);
   if(previous){

@@ -39,7 +39,7 @@ function ItemDialog({orgId,baseId,codes,units,context='MATERIAL',languageCode,on
   const token=++sequence.current;setLoading(true);setError('');
   try{
    const catalogueRequest=codes?Promise.resolve({codes,units:units||[]}):requestJSON('/material-items/catalogue'+buildQueryString({orgId,context,baseId:financial?baseId:undefined}),{skipCache:true});
-   const path=financial?'/material-items/options'+buildQueryString({orgId,baseId,context,variants:'1'}):context==='INVENTORY'?'/inventory-entry/items'+buildQueryString({orgId}):'/material-items/variants'+buildQueryString({orgId});
+   const path=financial?'/material-items/options'+buildQueryString({orgId,baseId,context,variants:'1'}):context==='INVENTORY'?'/inventory-entry/items'+buildQueryString({orgId}):'/material-items/variants'+buildQueryString({orgId,stock:context==='MATERIAL'?'1':undefined});
    const [masters,rows]=await Promise.all([catalogueRequest,requestJSON(path,{skipCache:true})]);
    if(token!==sequence.current||!live.current)return;
    const available=financial?masters.codes.filter(code=>code.baseId===baseId):masters.codes;

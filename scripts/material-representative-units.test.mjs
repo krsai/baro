@@ -17,7 +17,7 @@ test('representative stock converts yards, measured cones and packaging bundles 
  const f=await changeApprovalFixture();try{
   const db=f.db;
   for(const [id,code,suffix] of [[1,'VAT','V'],[2,'ZERO','Z'],[3,'EXEMPT','E']])await db.taxTreatment.upsert({where:{id},create:{id,code,suffix,nameEn:code,nameKo:code,nameVi:code},update:{}});
-  const s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id,scope={orgId:org,actorId:actor};
+  const s=await seedChangeApproval(db,{companyType:'MANUFACTURER'}),org=s.company.id,actor=s.people.admin.id,scope={orgId:org,actorId:actor};
   const base=await db.transactionCodeBase.findUnique({where:{id:s.code.baseId}});
   await db.accountingCodeIndustry.create({data:{baseId:base.id,systemIndustryId:base.serviceTypeId}});
   await db.settingServiceDefault.update({where:{id:base.serviceTypeId},data:{materialManagement:true}});
@@ -39,6 +39,20 @@ test('representative stock converts yards, measured cones and packaging bundles 
   await call('post','/inventory-entry',{body:input(meter.id,'-1')});
   let stock=await call('get','/inventory-entry/stock');
   assert.equal(stock.length,1);assert.equal(stock[0].quantity,'192.7944');assert.equal(stock[0].master.unit.id,meter.id);assert.equal(stock[0].sources.length,3);
+  const routes=new Map();
+  let stockAccess=true;
+  materials.registerMaterialItemRoutes({get:(path,fn)=>routes.set(path,fn),post(){},put(){},delete(){}},db,{
+   requireOrgRole:async()=>({organization:s.company}),actorId:()=>actor,
+   canAccessCodeItems:async({feature})=>feature!=='INVENTORY_STOCK'||stockAccess
+  });
+  const list=async()=>{let items;await routes.get('/material-items/variants')({query:{stock:'1'}},{json:value=>{items=value;}});return items;};
+  assert.equal((await list()).find(r=>r.id===definition.id).stockBalances[0].quantity,'192.7944');
+  stockAccess=false;
+  assert.equal((await list()).find(r=>r.id===definition.id).stockBalances,undefined);
+  const itemRows=[{id:definition.id},{id:'unused'}];
+  await materials.attachItemStock(db,org,itemRows);
+  assert.deepEqual(itemRows[0].stockBalances.map(b=>[b.quantity,b.unit.id]),[['192.7944',meter.id]]);
+  assert.deepEqual(itemRows[1].stockBalances,[]);
   const history=await call('get','/inventory-entry/history');assert.equal(history.length,4);
   const coneHistory=history.find(row=>row.master.unit.id===cone.id);assert.equal(coneHistory.quantity,'2.0000');assert.equal(coneHistory.attributes.winding.length,'100');assert.equal(coneHistory.attributes.winding.lengthMeters,'91.44');
   await assert.rejects(call('post','/inventory-entry',{body:input(cone.id,'1',{winding:{length:'1',unitId:pcs.id}})}),/INVALID_WINDING_SPEC/);

@@ -1,6 +1,6 @@
 import {inventoryUnitVariant} from './inventoryUnitSelection';
 import {materialUnits} from './materialUnits';
-import {assertMaterialReportingUnit,physicalUnitMeasure} from './materialConversion';
+import {assertMaterialReportingUnit,physicalUnitMeasure,representativeStock} from './materialConversion';
 import {isWindingUnit,windingSpec} from './materialWinding';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -125,12 +125,36 @@ export async function resolveSystemMaterialMaster(db:any,orgId:number,id:string,
  const policy=await db.expenseCodeLinkPolicy.findUnique({where:{orgId_baseId:{orgId,baseId:row.baseId}}});
  return registerMaterialItem(db,orgId,actorId!,{clientKey:randomUUID(),baseId:row.baseId,unitId:row.unitId,sharedMaster:true,details:{},policyAuditId:policy?.auditId??null,materialRevision:base.materialRevision,industryRevision:row.data.industryRevision},true);
 }
+// Colour variants displayed in their own right keep their balance. Hidden purchase
+// units belong to their visible definition, even when it is a colour variant.
+export async function attachItemStock(db:any,orgId:number,items:any[]){
+ const visible=new Map(items.map(item=>[item.id,item]));
+ for(const item of items)item.stockBalances=[];
+ if(!items.length)return;
+ const rows:any[]=await db.$queryRaw`SELECT v.id,v."baseId",v.attributes,i.data AS master,
+   balance.quantity::text AS quantity,s."definitionId"
+   FROM baro_inventory_stock_balances(${orgId}::integer) balance
+   JOIN "InventoryVariant" v ON v.id=balance.id AND v."orgId"=${orgId}
+   JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId"
+   LEFT JOIN "InventoryStockItem" s ON s."orgId"=v."orgId" AND s."variantId"=v.id
+   WHERE balance.quantity<>0 ORDER BY v.id`;
+ for(const row of rows)row.itemId=visible.has(row.id)?row.id:row.definitionId;
+ const balances=await representativeStock(db,orgId,rows.filter(row=>visible.has(row.itemId)),true);
+ for(const row of balances){
+  const unit=row.master.unit||{};
+  visible.get(row.itemId).stockBalances.push({quantity:row.quantity,unit:{id:unit.id,code:unit.code,nameKo:unit.nameKo,nameEn:unit.nameEn,nameVi:unit.nameVi}});
+ }
+}
 export function registerMaterialItemRoutes(app:any,db:any,gates:any){
- const access=async(req:any,res:any,feature:string)=>{
+ const access=async(req:any,res:any,feature:string,includeStock=false)=>{
   const scope=await gates.requireOrgRole(req,res,{allowedRoles:feature==='BANK_LEDGER'?['ADMIN','ACCOUNTANT']:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!scope)return null;
   const employee=await db.employee.findFirst({where:{id:gates.actorId(),orgId:scope.organization.id,status:'ACTIVE'}});
   const roles=feature==='BANK_LEDGER'?['ADMIN','ACCOUNTANT']:['ADMIN','OPERATOR','ACCOUNTANT'];
-  if(!employee||!roles.includes(employee.orgRole)||!(await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type)).includes(feature)||!await gates.canAccessCodeItems?.({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))throw createHttpError(403,'FEATURE_ACCESS_DENIED');
+  const features=await companyIndustryMenuFeatures(db,scope.organization.id,scope.organization.type);
+  if(!employee||!roles.includes(employee.orgRole)||!features.includes(feature)||!await gates.canAccessCodeItems?.({orgType:scope.organization.type,orgRole:employee.orgRole,feature}))throw createHttpError(403,'FEATURE_ACCESS_DENIED');
+  if(includeStock&&features.includes('INVENTORY_STOCK')&&
+    await gates.canAccessCodeItems?.({orgType:scope.organization.type,orgRole:employee.orgRole,feature:'INVENTORY_STOCK'}))
+   return {orgId:scope.organization.id,actorId:employee.id,stock:true};
   return {orgId:scope.organization.id,actorId:employee.id};
  };
  registerInventoryMovementRoutes(app,db,access);
@@ -163,8 +187,8 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
   res.json(await db.materialItem.findMany({where:{orgId:scope.orgId},orderBy:{createdAt:'desc'}}));
  });
  app.get('/material-items/variants',async(req:any,res:any)=>{
-  const scope=await access(req,res,'INVENTORY_MATERIALS');if(!scope)return;
-  res.json(await db.$queryRaw`WITH purchases AS (
+  const scope=await access(req,res,'INVENTORY_MATERIALS',req.query?.stock==='1');if(!scope)return;
+  const items=await db.$queryRaw`WITH purchases AS (
     SELECT COALESCE(stock."definitionId",c."materialVariantId") AS variant,c.currency,c."unitId",
            c."transactionDate" AS day,sum(c.amount) AS amount,sum(c.quantity) AS quantity
     FROM "PartnerTransactionCost" c
@@ -188,7 +212,9 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
    FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId"
    JOIN "TransactionCodeBase" b ON b.id=v."baseId"
    LEFT JOIN prices ON prices.variant=v.id
-   WHERE v."orgId"=${scope.orgId} AND NOT EXISTS(SELECT 1 FROM "MaterialVariantUnitChange" c WHERE c."orgId"=v."orgId" AND c."oldVariantId"=v.id) AND NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock JOIN "InventoryVariant" definition ON definition.id=stock."definitionId" AND definition."orgId"=stock."orgId" WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id AND definition."masterId"<>v."masterId") ORDER BY i."baseId",v.id`);
+   WHERE v."orgId"=${scope.orgId} AND NOT EXISTS(SELECT 1 FROM "MaterialVariantUnitChange" c WHERE c."orgId"=v."orgId" AND c."oldVariantId"=v.id) AND NOT EXISTS(SELECT 1 FROM "MaterialVariantDeletion" d WHERE d."orgId"=v."orgId" AND d."variantId"=v.id) AND NOT EXISTS(SELECT 1 FROM "InventoryStockItem" stock JOIN "InventoryVariant" definition ON definition.id=stock."definitionId" AND definition."orgId"=stock."orgId" WHERE stock."orgId"=v."orgId" AND stock."variantId"=v.id AND definition."masterId"<>v."masterId") ORDER BY i."baseId",v.id`;
+  if(scope.stock)await attachItemStock(db,scope.orgId,items);
+  res.json(items);
  });
  app.get('/material-items/catalogue',async(req:any,res:any)=>{
   const context=req.query?.context;

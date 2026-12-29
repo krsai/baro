@@ -18,6 +18,19 @@ const purchaseLabels={
  en:'Avg. purchase price (incl. VAT)',
  vi:'Đơn giá mua TB (gồm VAT)'
 };
+const stockLabels={ko:'현 재고',en:'On hand',vi:'Tồn kho'};
+function StockQuantity({row,lang}){
+ if(!row.stockBalances)return '—';
+ if(!row.stockBalances.length)return '0';
+ return row.stockBalances.map(({quantity,unit},index)=>{
+  const [whole,fraction='']=String(quantity).split('.');
+  const digits=fraction.replace(/0+$/,'');
+  const value=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(digits?'.'+digits:'');
+  return <Box key={index} sx={{color:whole.startsWith('-')?'error.main':undefined,overflowWrap:'anywhere'}}>
+   {value}{unit.id!==row.reportingUnit?.id?' '+(materialItemName(unit,lang)||unit.code):''}
+  </Box>;
+ });
+}
 const priceText=(price,currency,lang)=>Number(price).toLocaleString(lang,{maximumFractionDigits:['VND','KRW'].includes(currency)?0:4});
 const chartCopy={
  ko:['구매 단가 변동','구매 이력이 없습니다.','일별 가중평균 · 부가세 포함','닫기'],
@@ -62,13 +75,15 @@ export default function MaterialVariantRows({rows,showPurchasePrices=false,langu
  const selected=graph&&rows.find(r=>r.id===chartId);
  const series=selected?.purchasePrices?.filter(s=>s.history?.length)||[];
  const labels=chartCopy[languageCode]||chartCopy.en;
- const interactive=Boolean(graph||onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5+(showPurchasePrices?1:0)+(hasWinding?1:0);
+ const showStock=showPurchasePrices&&rows.some(row=>Array.isArray(row.stockBalances));
+ const interactive=Boolean(graph||onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5+(showPurchasePrices?1:0)+(showStock?1:0)+(hasWinding?1:0);
  return <TableContainer sx={{minHeight:0,overflow:'auto',border:1,borderColor:'divider',borderRadius:1}}><Table data-table-kind="records" data-table-layout="fixed" size="small" stickyHeader sx={{width:'100%',tableLayout:'fixed',minWidth:showPurchasePrices?780:showCode?820:showName?720:580}} aria-label={t.items}>
-  <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,showRepresentativeUnit?(materialRepresentativeUnitText[languageCode]||materialRepresentativeUnitText.en):t.unit,...(hasWinding?[hasBundle?(materialConversionText[languageCode]||materialConversionText.en).spec:(materialWindingText[languageCode]||materialWindingText.en).spec]:[])].map(label=><TableCell key={label} sx={showPurchasePrices&&label===t.type?{width:'23%'}:undefined}>{label}</TableCell>)}{showPurchasePrices&&<TableCell align="right" sx={{width:196,whiteSpace:'normal'}}>{purchaseLabels[languageCode]||purchaseLabels.en}</TableCell>}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
+  <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,showRepresentativeUnit?(materialRepresentativeUnitText[languageCode]||materialRepresentativeUnitText.en):t.unit,...(hasWinding?[hasBundle?(materialConversionText[languageCode]||materialConversionText.en).spec:(materialWindingText[languageCode]||materialWindingText.en).spec]:[])].map(label=><TableCell key={label} sx={showPurchasePrices&&label===t.type?{width:'23%'}:undefined}>{label}</TableCell>)}{showStock&&<TableCell align="right" sx={{width:100}}>{stockLabels[languageCode]||stockLabels.en}</TableCell>}{showPurchasePrices&&<TableCell align="right" sx={{width:196,whiteSpace:'normal'}}>{purchaseLabels[languageCode]||purchaseLabels.en}</TableCell>}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
   <RecordInteractionScope>{!loading&&!error&&rows.map(row=><React.Fragment key={row.id}><RecordRow recordKey={row.id} disabled={disabled} openPresentation={graph?'modal':'inline'} openLabel={graph?labels[0]:onPick?t.select:m.edit} onOpen={interactive?()=>graph?setChartId(row.id):onPick?onPick(row):onEdit(row):undefined}>
    {showCode&&<TableCell>{row.base?.code}</TableCell>}{(showName||showCode)&&<TableCell>{materialItemName(row.base||row.baseSnapshot,languageCode)||'—'}</TableCell>}
    <TableCell>{materialVariantOwner(row,languageCode)||'—'}</TableCell><TableCell>{materialVariantType(row,languageCode)||'—'}</TableCell><TableCell>{[row.attributes?.color?.code,materialItemName(row.attributes?.color,languageCode)].filter(Boolean).join(' / ')||'—'}</TableCell><TableCell>{(showRepresentativeUnit?materialItemName(row.reportingUnit,languageCode):materialUnitLabel(row.unit,row.attributes,languageCode))||'—'}</TableCell>
    {hasWinding&&<TableCell>{(row.attributes?.bundle?bundleSpecLabel(row.attributes,languageCode):windingSpecLabel(row.attributes,materialItemName(row.unit,languageCode)||'cone'))||'—'}</TableCell>}
+   {showStock&&<TableCell data-stock-quantity align="right" sx={{fontVariantNumeric:'tabular-nums',whiteSpace:'normal'}}><StockQuantity row={row} lang={languageCode}/></TableCell>}
    {showPurchasePrices&&<TableCell align="right" sx={{fontVariantNumeric:'tabular-nums',whiteSpace:'normal'}}>
     {row.purchasePrices?.length?row.purchasePrices.map(({price,currency,unit},index)=><div key={index}>{priceText(price,currency,languageCode)} {currency} / {materialItemName(unit,languageCode)}</div>):'—'}
    </TableCell>}
