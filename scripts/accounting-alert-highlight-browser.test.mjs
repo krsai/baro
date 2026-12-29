@@ -18,11 +18,12 @@ window.cases={
  collapsed:{row:alert('allocation-b'),source:{...expense,expenseItems:[second]},expected:[0]},
  document:{row:alert('allocation-b'),source:{...base,documentRows:[{...expense,id:'bank-a',expenseItems:[first]},{...expense,id:'bank-b',expenseItems:[second]}]},expected:[1]},
  fee:{row:alert('fee','/bank-ledger/edit/fee'),source:{...base,bankFeeLinks:[{fee:{...base,id:'fee',amount:'5',accountingCode:{id:8,code:'BNFE'}}}]},expected:[0]},
- settlement:{row:alert('settlement','/bank-ledger/edit/bank','SETTLEMENT'),source:{...base,settlementLines:[{id:'settlement',kind:'WRITEOFF',amount:'5',accountingCode:code}]},expected:[1]},
+ settlement:{row:alert('settlement','/bank-ledger/edit/bank','SETTLEMENT'),source:{...base,evidenceType:'INVOICE',settlementLines:[{id:'settlement',kind:'WRITEOFF',amount:'5',accountingCode:code}]},expected:[1]},
  missing:{row:alert('missing'),source:expense,expected:[]},
  bank:{row:alert('bank'),source:base,expected:[0]},
  expense:{row:alert('cost-b','/outsourcing-record/edit/request/2','EXPENSE'),source:{document:{id:2,requestDate:'2026-11-26',currencyTotals:[]},costs:[{id:'cost-a',transactionCode:code,currency:'USD',quantity:'1',unitPrice:'40',subtotal:'40',vatAmount:'0',amount:'40'},{id:'cost-b',transactionCode:code,currency:'USD',quantity:'1',unitPrice:'60',subtotal:'60',vatAmount:'0',amount:'60'}]},expected:[1]}
 };
+window.cases.writeOff={...window.cases.settlement,row:alert('bank'),expected:[0]};
 window.cases.expenseGroup={...window.cases.expense,row:{...window.cases.expense.row,findings:[{sourceId:'cost-a'},{sourceId:'cost-b'}]},expected:[0,1]};
 window.reads=[];window.pick=name=>{};
 function Demo(){const [name,setName]=React.useState('expanded');window.pick=name=>setName(name);window.fixture=window.cases[name];return <ThemeProvider theme={createAppTheme(query.get('theme'))}><CssBaseline/><Box sx={{p:2}}><Source key={name} row={window.fixture.row} orgId={2} languageCode={query.get('lang')}/></Box></ThemeProvider>;}createRoot(document.getElementById('root')).render(<Demo/>);`},bundle:true,write:false,format:'esm',define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'fixture-api',setup(builder){
@@ -39,11 +40,17 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?'+new URLSearchParams({lang,theme}));
   const before=await page.evaluate(()=>JSON.stringify(window.cases));
-  for(const name of (process.argv.includes('--expense-only')?['expense','expenseGroup']:['expanded','repeated','collapsed','document','fee','settlement','missing','bank','expense','expenseGroup'])){
+  for(const name of (process.argv.includes('--expense-only')?['expense','expenseGroup']:['expanded','repeated','collapsed','document','fee','settlement','writeOff','missing','bank','expense','expenseGroup'])){
    await page.evaluate(name=>window.pick(name),name);
    await page.waitForFunction(name=>window.fixture===window.cases[name]&&document.querySelector(name.startsWith('expense')?'[data-approval-expense-source]':'[data-approval-ledger-source]'),name);
    const actual=await page.locator('[data-ledger-entry-row],[data-expense-source-line]').evaluateAll(rows=>rows.flatMap((row,index)=>row.dataset.reviewHighlight?[index]:[]));
    const expected=await page.evaluate(name=>window.cases[name].expected,name);assert.deepEqual(actual,expected,JSON.stringify({lang,theme,width,name}));
+   if(name==='writeOff'){
+    const loss=page.locator('[data-entry-kind="WRITEOFF"]');
+    const colors=await loss.evaluate(row=>[getComputedStyle(row).backgroundColor,getComputedStyle(row.lastElementChild).backgroundColor]);
+    assert.equal(colors[0],colors[1]);assert.notEqual(colors[0],'rgba(0, 0, 0, 0)');
+    assert.equal(await loss.evaluate(row=>row.previousElementSibling.dataset.entryKind),'BANK');
+   }
    if(name==='expanded'){
     await page.locator('[data-evidence-input-action]').click();
     const card=page.locator('[data-linked-expense-document]');await card.waitFor();
