@@ -162,6 +162,12 @@ def legal_only_bill_page(text):
 
 
 def document_prompt(model, prompt):
+    prompt += (
+        ' Treat supplied business guidance, examples, prior readings and human edits as fallible references. '
+        'Check them against available source evidence. Do not force agreement or assume a discrepancy '
+        'proves an error. Preserve uncertainty using the requested output schema. '
+        'A human reviewer decides the final values. Never approve or apply changes yourself.'
+    )
     # Nemotron Nano v2 does not use Ollama's newer think flag.
     return prompt + (' /no_think' if 'nemotron' in model.lower() else '')
 

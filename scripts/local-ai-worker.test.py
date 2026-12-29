@@ -16,6 +16,15 @@ spec.loader.exec_module(worker)
 
 
 class WorkerTests(unittest.TestCase):
+    def test_document_guidance_is_advisory(self):
+        for model in ('nemotron', 'other'):
+            prompt = worker.document_prompt(model, 'Extract JSON.')
+            self.assertTrue(prompt.startswith('Extract JSON.'))
+            self.assertIn('fallible references', prompt)
+            self.assertIn('source evidence', prompt)
+            self.assertIn('human reviewer decides', prompt)
+            self.assertEqual(prompt.endswith(' /no_think'), model == 'nemotron')
+
     def test_instruction_sparse_excel(self):
         import zipfile
         import base64
