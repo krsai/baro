@@ -58,9 +58,13 @@ export async function writeInventoryVariant(tx:any,scope:any,body:any,method:str
    if(method==='delete'){
     if(!old){const [prior]=await tx.$queryRaw`SELECT id FROM "InventoryVariantEvent" WHERE "orgId"=${orgId} AND "originalId"=${id} AND action='DELETE' AND "actorId"=${actorId} AND revision=${body.revision+1}`;if(prior)return {deleted:true};fail('VARIANT_NOT_FOUND',404);}
     if(old.revision!==body.revision)fail('VARIANT_CHANGED',409);
-    const [usage]=await tx.$queryRaw`SELECT baro_material_variant_business_used(${orgId}::integer,${id}::text) AS used`;
+    // Historical audit markers still block physical DELETE even after ownership rules changed.
+    const [usage]=await tx.$queryRaw`SELECT baro_material_variant_business_used(${orgId}::integer,${id}::text) AS used,
+      EXISTS(SELECT 1 FROM "RecordUsage" WHERE "tableName"='InventoryVariant'
+        AND "recordKey"=jsonb_build_object('id',${id}::text)
+        AND "sourceTable" IN ('InventoryVariantEvent','MaterialRegistrationRequest','MaterialVariantUnitChange')) AS "hasAuditMarker"`;
     if(usage.used)fail('VARIANT_IN_USE',409);
-    if(inUse)return deleteUnusedRegisteredVariant(tx,scope,old);
+    if(inUse||usage.hasAuditMarker)return deleteUnusedRegisteredVariant(tx,scope,old);
     if((await tx.$queryRaw`SELECT id FROM "InventoryMovement" WHERE "orgId"=${orgId} AND "variantId"=${id} LIMIT 1`).length)fail('VARIANT_IN_USE',409);
     await tx.$executeRaw`DELETE FROM "InventoryVariant" WHERE id=${id} AND "orgId"=${orgId}`;return {deleted:true};
    }

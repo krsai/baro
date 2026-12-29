@@ -54,6 +54,15 @@ test('stock item CRUD shares inventory identities, keeps managed definitions, pr
   const events=await db.$queryRaw`SELECT action,"variantId" FROM "InventoryVariantEvent" WHERE "originalId"=${item.id} ORDER BY revision`;
   assert.deepEqual(events.map(e=>e.action),['CREATE','UPDATE','DELETE']);assert.ok(events.every(e=>e.variantId===null));
   await assert.rejects(db.$executeRaw`DELETE FROM "InventoryVariantEvent" WHERE "originalId"=${item.id}`,/VARIANT_AUDIT_IMMUTABLE/);
+  // Older databases tracked the definition's own audit event as permanent usage.
+  const legacy=await call('post','/material-items/variants',{body:{...body,clientKey:randomUUID()}});
+  await db.$executeRaw`INSERT INTO "RecordUsage"("tableName","recordKey","sourceTable") VALUES('InventoryVariant',jsonb_build_object('id',${legacy.id}::text),'InventoryVariantEvent')`;
+  const removeLegacy=()=>call('delete','/material-items/variants/:id',{params:{id:legacy.id},body:{revision:1}});
+  assert.deepEqual(await removeLegacy(),{deleted:true});
+  assert.deepEqual(await removeLegacy(),{deleted:true});
+  assert.equal((await db.$queryRaw`SELECT * FROM "MaterialVariantDeletion" WHERE "variantId"=${legacy.id} AND "orgId"=${org}`).length,1);
+  assert.equal((await db.$queryRaw`SELECT "sourceTable" FROM "RecordUsage" WHERE "tableName"='InventoryVariant' AND "recordKey"->>'id'=${legacy.id}`)[0].sourceTable,'InventoryVariantEvent');
+  assert.ok(!(await call('get','/inventory-entry/items')).some(row=>row.id===legacy.id));
   const retained=await call('post','/material-items/variants',{body:{...body,clientKey:randomUUID()}});
   const [definition]=await db.$queryRaw`SELECT * FROM "InventoryVariant" WHERE id=${retained.id}`;
   const people=await call('get','/inventory-entry/employees');
