@@ -25,7 +25,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export default function Notice({children,action}){return window.testReact.createElement('div',{role:'alert'},children,action);}"}));
   const unit={id:1,...names('Each')},codes=[{baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},{baseId:2,base:{id:2,code:'LBL',...names('Label'),materialUnitId:1}}];
-  const variants=[{id:'san10',stockBalances:[],baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',stockBalances:[{quantity:'1234.5000',unit}],purchasePrices:[{price:'10499.5',currency:'VND',unit,history:[{date:'2026-01-01',price:'10000'},{date:'2026-02-01',price:'10999'}]},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('58.7 x 38.5 x 29.7 cm')},unit},{id:'san-old',stockBalances:[{quantity:'-2.0000',unit:{id:999,nameEn:'Pack'}}],baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
+  const variants=[{id:'san10',stockBalances:[],baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',stockBalances:[{quantity:'1234.5000',unit}],purchasePrices:[{price:'10499.5',suppliers:[{id:11,nameEn:'Alpha',price:'10000',history:[{date:'2026-01-01',price:'10000'}]},{id:12,nameEn:'Beta',price:'10999',history:[{date:'2026-02-01',price:'10999'}]}],currency:'VND',unit,history:[{date:'2026-01-01',price:'10000'},{date:'2026-02-01',price:'10999'}]},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('58.7 x 38.5 x 29.7 cm')},unit},{id:'san-old',stockBalances:[{quantity:'-2.0000',unit:{id:999,nameEn:'Pack'}}],baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
   let fail=lang==='ko'&&width===1440;
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/material-items**',r=>{
@@ -71,6 +71,11 @@ try{
   const chart=page.locator('[data-purchase-chart]');
   await chart.waitFor();
   assert.equal(await chart.locator('circle').count(),2);
+  await chart.getByRole('button',{name:/Alpha/}).click();
+  assert.equal(await chart.locator('circle').count(),1);
+  assert.match(await chart.locator('circle title').textContent(),/2026-01-01/);
+  await chart.getByRole('button',{name:/Beta/}).click();
+  assert.match(await chart.locator('circle title').textContent(),/2026-02-01/);
   assert.equal(await items.locator('[data-material-item-editor]').count(),0);
   await page.keyboard.press('Escape');await chart.waitFor({state:'hidden'});
   await items.locator('tbody tr').first().locator('td').first().dblclick();

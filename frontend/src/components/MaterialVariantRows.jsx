@@ -38,7 +38,15 @@ const chartCopy={
  vi:['Biến động giá mua','Chưa có lịch sử mua hàng.','Bình quân gia quyền theo ngày · Gồm VAT','Đóng']
 };
 function PurchaseCurve({series,lang}){
- const {history,currency,unit}=series;
+ const {currency,unit,suppliers=[]}=series;
+ const [supplierId,setSupplierId]=React.useState('all');
+ const active=suppliers.find(s=>s.id===supplierId)??series;
+ const history=active.history;
+ const [heading,all,unknown]=({
+  ko:['구매처별 평균 단가','전체','구매처 미확인'],
+  vi:['Đơn giá trung bình theo nhà cung cấp','Tất cả','Chưa rõ nhà cung cấp'],
+  en:['Average price by supplier','All','Unknown supplier']
+ })[lang]||['Average price by supplier','All','Unknown supplier'];
  const label=currency+' / '+materialItemName(unit,lang);
  const values=history.map(p=>Number(p.price)),dates=history.map(p=>Date.parse(p.date));
  const min=Math.min(...values),max=Math.max(...values),span=dates.at(-1)-dates[0];
@@ -49,6 +57,15 @@ function PurchaseCurve({series,lang}){
  }));
  return <Box sx={{mt:2}}>
   <Typography fontWeight={600}>{label}</Typography>
+  {suppliers.length>0&&<Box role="group" aria-label={heading} sx={{my:1}}>
+   <Typography variant="body2" color="text.secondary">{heading}</Typography>
+   {[series,...suppliers].map(s=><Button key={s===series?'all':String(s.id)} fullWidth size="small"
+    aria-pressed={active===s} onClick={()=>setSupplierId(s===series?'all':s.id)}
+    sx={{justifyContent:'space-between',gap:1,textAlign:'left',textTransform:'none',bgcolor:active===s?'action.selected':undefined}}>
+    <Box component="span" sx={{overflowWrap:'anywhere'}}>{s===series?all:materialItemName(s,lang)||unknown}</Box>
+    <strong style={{whiteSpace:'nowrap'}}>{priceText(s.price,currency,lang)} {currency}</strong>
+   </Button>)}
+  </Box>}
   <Box component="svg" role="img" aria-label={label} viewBox="0 0 600 175" sx={{width:'100%',minWidth:420,color:'text.secondary',fontSize:12}}>
    {(min===max?[80]:[25,135]).map(y=><g key={y}>
     <line x1="95" x2="575" y1={y} y2={y} stroke="currentColor" opacity=".25"/>

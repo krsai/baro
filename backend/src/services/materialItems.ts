@@ -190,23 +190,31 @@ export function registerMaterialItemRoutes(app:any,db:any,gates:any){
   const scope=await access(req,res,'INVENTORY_MATERIALS',req.query?.stock==='1');if(!scope)return;
   const items=await db.$queryRaw`WITH purchases AS (
     SELECT COALESCE(stock."definitionId",c."materialVariantId") AS variant,c.currency,c."unitId",
-           c."transactionDate" AS day,sum(c.amount) AS amount,sum(c.quantity) AS quantity
+           c."transactionDate" AS day,sum(c.amount) AS amount,sum(c.quantity) AS quantity,
+           r."partnerOrgId" AS supplier,grouping(r."partnerOrgId") AS combined
     FROM "PartnerTransactionCost" c
     JOIN "ExpenseRequest" r ON r.id=c."expenseRequestId" AND r."orgId"=c."orgId"
     LEFT JOIN "InventoryStockItem" stock ON stock."orgId"=c."orgId" AND stock."variantId"=c."materialVariantId"
     WHERE c."orgId"=${scope.orgId} AND c."materialVariantId" IS NOT NULL AND c.quantity>0
       AND baro_inventory_purchase_source(c."orgId",c."materialItemId",c.id,r.version) IS NOT NULL
-    GROUP BY 1,c.currency,c."unitId",c."transactionDate"
+    GROUP BY 1,c.currency,c."unitId",c."transactionDate",ROLLUP(r."partnerOrgId")
    ), series AS (
-    SELECT variant,currency,"unitId",
+    SELECT variant,currency,"unitId",supplier,combined,
       round(sum(amount)/sum(quantity),CASE WHEN currency IN ('VND','KRW') THEN 0 ELSE 4 END)::text AS price,
       jsonb_agg(jsonb_build_object('date',day,'price',round(amount/quantity,CASE WHEN currency IN ('VND','KRW') THEN 0 ELSE 4 END)::text) ORDER BY day) AS history
-    FROM purchases GROUP BY variant,currency,"unitId"
+    FROM purchases GROUP BY variant,currency,"unitId",supplier,combined
+   ), breakdown AS (
+    SELECT s.variant,s.currency,s."unitId",
+      jsonb_agg(jsonb_build_object('id',s.supplier,'nameEn',o.name,'nameKo',o."nameKo",'nameVi',o."nameVi",
+        'price',s.price,'history',s.history) ORDER BY o.name,s.supplier) AS suppliers
+    FROM series s LEFT JOIN "Organization" o ON o.id=s.supplier AND o."ownerOrgId"=${scope.orgId}
+    WHERE s.combined=0 GROUP BY s.variant,s.currency,s."unitId"
    ), prices AS (
     SELECT p.variant,jsonb_agg(jsonb_build_object('currency',p.currency,'price',p.price,'history',p.history,
-      'unit',jsonb_build_object('nameKo',u."nameKo",'nameEn',u."nameEn",'nameVi',u."nameVi"))
+      'suppliers',d.suppliers,'unit',jsonb_build_object('nameKo',u."nameKo",'nameEn',u."nameEn",'nameVi',u."nameVi"))
       ORDER BY p.currency,p."unitId") AS entries
-    FROM series p JOIN "ExpenseUnit" u ON u.id=p."unitId" GROUP BY p.variant
+    FROM series p JOIN "ExpenseUnit" u ON u.id=p."unitId"
+    JOIN breakdown d USING (variant,currency,"unitId") WHERE p.combined=1 GROUP BY p.variant
    )
    SELECT v.id,prices.entries AS "purchasePrices",v."masterId",i."baseId",v."ownerId",v.revision,v.managed,i.data->'baseSnapshot' AS "baseSnapshot",EXISTS(SELECT 1 FROM "InventoryMovement" m WHERE m."orgId"=v."orgId" AND m."variantId"=v.id) OR EXISTS(SELECT 1 FROM "PartnerTransactionCost" c WHERE c."orgId"=v."orgId" AND c."materialVariantId"=v.id) OR EXISTS(SELECT 1 FROM "BankLedgerEntry" ledger WHERE ledger."orgId"=v."orgId" AND ledger."materialVariantId"=v.id) OR EXISTS(SELECT 1 FROM "InvoiceGeneralLine" invoice WHERE invoice."sellerOrgId"=v."orgId" AND invoice."materialVariantId"=v.id) OR EXISTS(SELECT 1 FROM "MaterialRegistrationRequest" registration WHERE registration."orgId"=v."orgId" AND registration."resultVariantId"=v.id) OR EXISTS(SELECT 1 FROM "InventoryStockItem" stock WHERE stock."orgId"=v."orgId" AND (stock."variantId"=v.id OR stock."definitionId"=v.id)) OR EXISTS(SELECT 1 FROM "MaterialVariantUnitChange" change WHERE change."orgId"=v."orgId" AND change."newVariantId"=v.id) AS used,NOT baro_material_variant_business_used(v."orgId",v.id) AS "canDelete",jsonb_build_object('owner',v.attributes->'owner','type',v.attributes->'type','color',v.attributes->'color','dimensions',v.attributes->'dimensions') || CASE WHEN v.attributes ? 'winding' THEN jsonb_build_object('winding',v.attributes->'winding') ELSE '{}'::jsonb END || CASE WHEN v.attributes ? 'bundle' THEN jsonb_build_object('bundle',v.attributes->'bundle') ELSE '{}'::jsonb END AS attributes,i.data->'unit' AS unit,b."materialSettings" AS "materialSettings"
    FROM "InventoryVariant" v JOIN "MaterialItem" i ON i.id=v."masterId" AND i."orgId"=v."orgId" AND i."baseId"=v."baseId"
