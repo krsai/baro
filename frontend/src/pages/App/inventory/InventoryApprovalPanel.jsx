@@ -1,3 +1,4 @@
+import {ApprovalSource,ApprovalFilter} from '../../../components/ApprovalFeed';
 import ApprovalReasonField,{needsApprovalReason,approvalSelectionWithReason} from '../../../components/ApprovalReasonField';
 import {isDrafterOnlyApproval} from '../../../utils/drafterOnlyApproval.mjs';
 import {explainUserNotice} from '../../../utils/userNotice';
@@ -57,10 +58,11 @@ export function InventoryDeleteDialog({row,onClose,onSaved}){
 export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnly=false}){
  const {activeOrgId:orgId}=useAuth(),{languageCode}=useLanguage(),{showNotification}=useAppActions();
  const t=inventoryApprovalText[languageCode]||inventoryApprovalText.en,m=materialItemText[languageCode]||materialItemText.en;
+ const [loaded,setLoaded]=useState(false);
  const [rows,setRows]=useState([]),[error,setError]=useState(''),[reload,setReload]=useState(0),[busy,setBusy]=useState(false);
  const pending=useRef(null),locked=useRef(false),live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>{let active=true;setError('');request('/approvals',orgId,undefined,{view:personalOnly?'personal':undefined}).then(value=>{if(active)setRows(value);}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed,personalOnly]);
+ useEffect(()=>{let active=true;setError('');request('/approvals',orgId,undefined,{view:personalOnly?'personal':undefined}).then(value=>{if(active){setRows(value);setLoaded(true);}}).catch(e=>{if(active)setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));});return()=>{active=false;};},[orgId,reload,t,m.failed,personalOnly]);
  useWorkspaceRefreshOnEvent({orgId,topics:['inventory-movements','inventory-approvals'],isBlocked:busy||Boolean(pending.current),onRefresh:()=>setReload(n=>n+1)});
  const decide=async(row,decision)=>{
   if(locked.current)return;locked.current=true;setBusy(true);setError('');pending.current??={id:row.id,revision:row.revision,decision};
@@ -69,7 +71,9 @@ export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnl
   catch(e){if(live.current){if(isDefinitiveRequestError(e))pending.current=null;setError(explainUserNotice(e, inventoryApprovalError(e,t,m.failed), languageCode));}}
   finally{locked.current=false;if(live.current)setBusy(false);}
  };
- return <Stack spacing={2}>{emptyLabel&&!rows.length&&!error&&<Typography color="text.secondary">{emptyLabel}</Typography>}{error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>}{rows.map(row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>
+ const status=React.useContext(ApprovalFilter);
+ const notice=error&&<AppNotice severity="error" action={<Button disabled={busy} onClick={()=>pending.current?decide():setReload(n=>n+1)}>{m.retry}</Button>}>{error}</AppNotice>;
+ const renderRow=row=><Paper variant="outlined" key={row.id} sx={{p:2}}><Stack spacing={1}>
   <Typography variant="subtitle2">{t[row.operation]} · {row.date} · {materialItemName(row.master,languageCode)} · {formatNumericValue(row.quantity)} {materialUnitLabel(row.master.unit,row.attributes,languageCode)}</Typography>
   {row.attributes?.winding&&<Typography variant="body2">{windingSpecLabel(row.attributes,materialItemName(row.master.unit,languageCode))} · {windingTotalMeters(row.attributes,row.quantity)} m</Typography>}
   {row.userSnapshot&&<Typography variant="body2">{(inventoryEntryText[languageCode]||inventoryEntryText.en).user} ? {[row.userSnapshot.employeeNo,row.userSnapshot.name].filter(Boolean).join(' / ')}</Typography>}
@@ -77,5 +81,8 @@ export default function InventoryApprovalPanel({onChanged,emptyLabel,personalOnl
   {row.requestReason&&<Typography>{row.requestReason}</Typography>}
   {row.operation==='UPDATE'&&<Stack spacing={1}>{[['date',t.date],['quantity',t.quantity],['remark',(inventoryEntryText[languageCode]||inventoryEntryText.en).remark]].filter(([key])=>String(row.beforeSnapshot?.[key==='date'?'movementDate':key]??'')!==String(row.proposedSnapshot?.[key]??'')).map(([key,label])=><Typography key={key} color="error.main">{label}: {String(row.beforeSnapshot?.[key==='date'?'movementDate':key]??'')} {'\u2192'} {row.proposedSnapshot?.[key]}</Typography>)}</Stack>}<ApprovalTranslations kind="INVENTORY" id={row.id} sourceVersion={row} languageCode={languageCode}/><ApprovalStageFlow drafter={row.drafter} stages={stagesFor(row.stages).map((stage,index)=>({...stage,status:stage.decision==='APPROVED'?'approved':stage.decision==='REJECTED'?'rejected':row.stages.some(item=>item.decision==='REJECTED')?'stopped':index===row.stages.findIndex(item=>!item.decision)?'pending':'waiting'}))} languageCode={languageCode} readOnly/>
   {row.canDecide&&<Stack direction="row" spacing={1} justifyContent="flex-end"><Button disabled={busy||Boolean(pending.current)} onClick={()=>decide(row,'REJECTED')}>{t.reject}</Button><Button variant="contained" disabled={busy||Boolean(pending.current)} onClick={()=>decide(row,'APPROVED')}>{t.approve}</Button></Stack>}
- </Stack></Paper>)}</Stack>;
+ </Stack></Paper>;
+ if(personalOnly)return <ApprovalSource name="inventory" loading={!loaded&&!error} error={notice}
+  items={error||!['UNAPPROVED','ALL'].includes(status)?[]:rows.map(row=>({id:row.id,date:row.createdAt,label:t[row.operation],content:renderRow(row)}))}/>;
+ return <Stack spacing={2}>{emptyLabel&&!rows.length&&!error&&<Typography color="text.secondary">{emptyLabel}</Typography>}{notice}{rows.map(renderRow)}</Stack>;
 }

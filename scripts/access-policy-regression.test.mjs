@@ -29,6 +29,8 @@ test('company menu permissions remain disjoint except for documented views of th
   const shared=new Map([
    [['/work-time','/leave-management'].sort().join('|'),['WORK_TIME']],
    [['/order','/shipment-history'].sort().join('|'),['ORDER']],
+   [['/review-inbox','/approval-inbox'].sort().join('|'),['DASHBOARD']],
+   [['/dashboard','/review-inbox'].sort().join('|'),['DASHBOARD']],
    [['/dashboard','/approval-inbox'].sort().join('|'),['DASHBOARD']],
   ]);
   for(const row of rows)for(const other of rows)if(row.path!==other.path)assert.deepEqual(row.featureKeys.filter(key=>other.featureKeys.includes(key)),shared.get([row.path,other.path].sort().join('|'))||[],`${orgType}: ${row.path} overlaps ${other.path}`);

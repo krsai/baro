@@ -70,7 +70,7 @@ test('dashboard queries aggregate all months, assignments, employees and outsour
   await pg.exec('UPDATE "WorkRecord" SET quantity=0 WHERE id=2; DELETE FROM "OutsourcedWorkRecord" WHERE id=1');
   assert.equal((await productionExcessList(db,7,1,{},gates)).total,1);assert.equal((await productionExcessDetail(db,7,1,{orderId:1,styleId:10,processId:100},{},gates)).resolved,true);
   await pg.exec('UPDATE targets SET total=300 WHERE "orderId"=1');assert.equal((await productionExcessList(db,7,1,{},gates)).total,3,'order reductions also reveal existing excess');assert.equal(writes,0);
-  const routes=new Map();registerProductionExcessRoutes({get:(path,handler)=>routes.set(path,handler)},db,{...gates,requireOrgRole:async()=>({organization:{id:7}}),actorId:()=>1,canAccess:async({feature})=>feature!=='WORK_HISTORY'});
+  const routes=new Map();registerProductionExcessRoutes({post:(path,handler)=>routes.set(path,handler),get:(path,handler)=>routes.set(path,handler)},db,{...gates,requireOrgRole:async()=>({organization:{id:7}}),actorId:()=>1,canAccess:async({feature})=>feature!=='WORK_HISTORY'});
   await assert.rejects(routes.get('/work-logs/production-excess')({query:{}},{json:()=>assert.fail('denied role must not read data')}),/ACCESS_DENIED/);
  }finally{await pg.close();}
 });

@@ -22,12 +22,13 @@ test('personal work and profile remain personal while leave management requires 
   const auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:role,accessPolicy}};
   assert.equal(canAccessPath('/work-time',auth),true);
   assert.equal(canAccessPath('/approval-inbox',auth),true);
+  assert.equal(canAccessPath('/review-inbox',auth),canAccessPath('/dashboard',auth));
   assert.equal(canAccessPath('/personal-settings',auth),true);
   assert.equal(canAccessPath('/leave-management',auth),['ADMIN','ACCOUNTANT'].includes(role));
  }
  assert.equal(canAccessPath('/approval-inbox',{isAuthenticated:true,accessProfile:{entryType:'SYSTEM',systemRole:'SYSTEM_ADMIN'}}),false);
  const menu=organizeCompanyMenu(source(false),key=>key,'MANUFACTURER');
- assert.deepEqual(menu.find(node=>node.menuGroupKey==='MY_WORK').children.map(node=>node.path),['/work-time','/approval-inbox']);
+ assert.deepEqual(menu.find(node=>node.menuGroupKey==='MY_WORK').children.map(node=>node.path),['/work-time','/review-inbox','/approval-inbox']);
  assert.ok(menu.find(node=>node.menuGroupKey==='ADMIN').children.some(node=>node.path==='/leave-management'));
  assert.equal(flatten(menu).some(node=>node.path==='/personal-settings'),false);
 });
@@ -143,7 +144,7 @@ test('canonical company menus omit withdrawn feedback under every profile',()=>{
 });
 test('sewing brands expose their existing business menus and shipping without manufacturer or accounting entries',()=>{
  const menu=organizeCompanyMenu(source(false),key=>key,'BRAND');
- assert.deepEqual(flatten(menu).map(row=>row.path),['/work-time','/approval-inbox','/style','/order','/customer-production-report','/shipping','/business','/employee-system','/salary-system','/approval-settings','/app-settings']);
+ assert.deepEqual(flatten(menu).map(row=>row.path),['/work-time','/review-inbox','/approval-inbox','/style','/order','/customer-production-report','/shipping','/business','/employee-system','/salary-system','/approval-settings','/app-settings']);
  assert.equal(findMenuGroupForPath(menu,'/shipping'),'LOGISTICS');
  assert.equal(menu.find(row=>row.menuGroupKey==='LOGISTICS').label,'menu.logistics');
 });

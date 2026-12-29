@@ -1,3 +1,4 @@
+import {ApprovalSource,ApprovalFilter} from '../../components/ApprovalFeed';
 import {PageResultTable} from '../../components/ResultViewport';
 import ApprovalReasonField from '../../components/ApprovalReasonField';
 import {personalWorkspaceText} from '../../constants/personalWorkspace';
@@ -55,10 +56,13 @@ function leaveApprovalStages(detail){
   return {key:String(step.position),role:step.role,employeeId:step.employeeId,candidates:[step.employee],status,reason:decision?.reason};
  });
 }
+function InboxDialogs({children}){return <>{children}</>;}
 function CompanyRequests({orgId,mode}){
  const {languageCode}=useLanguage(),t=workTimeText[languageCode]||workTimeText.en,personal=personalWorkspaceText[languageCode]||personalWorkspaceText.en,{showNotification,navigateToPath}=useAppActions(),dialogs=usePageDialogs();
- const [allPending,setAllPending]=useState(false);
- const [period,setPeriod]=useState(defaults),[query,setQuery]=useState(''),[serverQuery,setServerQuery]=useState(''),[status,setStatus]=useState(''),[catalog,setCatalog]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
+ const inboxStatus=React.useContext(ApprovalFilter);
+ const allPending=mode==='inbox'&&inboxStatus==='UNAPPROVED';
+ const [period,setPeriod]=useState(defaults),[query,setQuery]=useState(''),[serverQuery,setServerQuery]=useState(''),[localStatus,setStatus]=useState(''),[catalog,setCatalog]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
+ const status=allPending?'PENDING':inboxStatus==='ALL'?'':inboxStatus||localStatus;
  const [form,setForm]=useState(null),[initial,setInitial]=useState(''),[detail,setDetail]=useState(null),[detailId,setDetailId]=useState(null),[busy,setBusy]=useState(false),[minutes,setMinutes]=useState(''),[decisionReason,setDecisionReason]=useState(''),[balance,setBalance]=useState(null);
 
  const [attachmentBusy,setAttachmentBusy]=useState(false);
@@ -102,7 +106,9 @@ function CompanyRequests({orgId,mode}){
  const isLate=form&&form.operation!=='DELETE'&&form.kind.startsWith('ANNUAL')&&form.startDate<=(catalog?.today||dayjs().format('YYYY-MM-DD'));
  const half=form&&['ANNUAL_AM','ANNUAL_PM'].includes(form.kind),single=half||form&&['OVERTIME','SPECIAL'].includes(form.kind);
  const layout={ko:{period:'신청 기간',approval:'결재선',reviewer:'추가 관리자'},en:{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'},vi:{period:'Thời gian nghỉ',approval:'Phê duyệt',reviewer:'Quản trị bổ sung'}}[languageCode]||{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'};
- return <AppPageContainer header={mode==='inbox'?<></>:undefined} title={mode==='management'?personal.leaveManagement:mode==='inbox'?personal.leaveApprovals:t.title} titleActions={mode!=='inbox'&&<Stack direction="row" spacing={1}>{mode==='management'&&catalog?.canManage&&<LeaveBalanceManager orgId={orgId} employees={catalog.employees} languageCode={languageCode}/>}<Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
+ const searchPanel=<SearchPanel search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>} filters={!inboxStatus&&<TextField select label={t.status} value={status} onChange={e=>setStatus(e.target.value)} sx={{minWidth:170}}><MenuItem value="">{t.all}</MenuItem>{Object.keys(tone).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>} dates={!allPending&&<DateRangeSelector startValue={period.start} endValue={period.end} onStartChange={value=>{if(value?.isValid())setPeriod(p=>({...p,start:value}));}} onEndChange={value=>{if(value?.isValid())setPeriod(p=>({...p,end:value}));}}/>} onReset={()=>{setPeriod(defaults());setQuery('');setStatus('');}}/>;
+ const Container=inboxStatus?InboxDialogs:AppPageContainer;
+ return <Container header={mode==='inbox'?<></>:undefined} title={mode==='management'?personal.leaveManagement:mode==='inbox'?personal.leaveApprovals:t.title} titleActions={mode!=='inbox'&&<Stack direction="row" spacing={1}>{mode==='management'&&catalog?.canManage&&<LeaveBalanceManager orgId={orgId} employees={catalog.employees} languageCode={languageCode}/>}<Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
   {mode==='personal'&&!loading&&result?.warnings?.map(day=><Alert key={day.workDate} severity="warning">
     {day.workDate} · {languageCode==='ko'
       ? (day.kind==='ANNUAL_AM'?'오전':'오후')+' 반차 경고 · 출퇴근 기록에 따라 연차 0.5일이 차감되었습니다. 기록이 다르면 관리자에게 정정을 요청하세요.'
@@ -111,10 +117,19 @@ function CompanyRequests({orgId,mode}){
         : (day.kind==='ANNUAL_AM'?'Morning':'Afternoon')+' half-day warning · Attendance deducted 0.5 day from your annual leave. Ask your manager to correct inaccurate records.'}
   </Alert>)}
   {catalog?.approvalConfigured===false&&<Alert severity="warning">{t.noPolicy}</Alert>}
-  {mode==='inbox'&&<FormControlLabel control={<Checkbox checked={allPending} onChange={e=>setAllPending(e.target.checked)}/>} label={({ko:'기간과 관계없이 결재 대기 보기',vi:'Xem tất cả yêu cầu đang chờ duyệt',en:'Show pending requests across all dates'})[languageCode]}/>}
-  <SearchPanel search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>} filters={!allPending&&<TextField select label={t.status} value={status} onChange={e=>setStatus(e.target.value)} sx={{minWidth:170}}><MenuItem value="">{t.all}</MenuItem>{Object.keys(tone).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>} dates={!allPending&&<DateRangeSelector startValue={period.start} endValue={period.end} onStartChange={value=>{if(value?.isValid())setPeriod(p=>({...p,start:value}));}} onEndChange={value=>{if(value?.isValid())setPeriod(p=>({...p,end:value}));}}/>} onReset={()=>{setAllPending(false);setPeriod(defaults());setQuery('');setStatus('');}}/>
+  {inboxStatus?<ApprovalSource name="leave" loading={loading||(!result&&!error)}
+   controls={(!allPending||result?.hasMore||query)&&searchPanel}
+   error={(error||result?.hasMore)&&<>{error&&!form&&!detailId&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{error}</Alert>}{result?.hasMore&&<Alert severity="warning">{t.more}</Alert>}</>}
+   items={rows.map(r=>({
+    id:r.id,date:r.createdAt,label:[r.cancelsRequestId?t.cancelRequest:t[r.policy?.operation],t[r.kind]].filter(Boolean).join(' · '),
+    content:<Button fullWidth sx={{justifyContent:'space-between',gap:1,textAlign:'left',color:'text.primary'}} onClick={()=>{setError('');setDetailId(r.id);}}>
+     <span>{r.employee.name} · {r.startDate} – {r.endDate} · {t.drafter} {r.drafter.name}</span><RequestStatus row={r} t={t}/>
+    </Button>
+   }))}/>:<>
+  {searchPanel}
   {error&&!form&&!detailId&&<Alert severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{error}</Alert>}{result?.hasMore&&<Alert severity="warning">{t.more}</Alert>}
   <Paper variant="outlined"><PageResultTable><Table data-table-kind="records" size="small"><TableHead><TableRow>{[t.status,t.start,t.end,t.employee,t.kind,t.drafter].map(k=><TableCell key={k}>{k}</TableCell>)}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead><RecordInteractionScope>{rows.map(r=><RecordRow openPresentation="modal" recordKey={r.id} onOpen={()=>{setError('');setDetailId(r.id);}} key={r.id} data-cancelled={r.status==='CANCELLED'}><TableCell><RequestStatus row={r} t={t}/></TableCell><TableCell>{r.startDate}</TableCell><TableCell>{r.endDate}</TableCell><TableCell>{r.employee.name}</TableCell><TableCell>{r.policy?.operation&&r.policy.operation!=='CREATE'?t[r.policy.operation]+' · ':r.cancelsRequestId?t.cancelRequest+' · ':''}{t[r.kind]}</TableCell><TableCell>{r.drafter.name}</TableCell><TableActionsCell languageCode={languageCode}/></RecordRow>)}{!rows.length&&<TableStatusRow colSpan={7} languageCode={languageCode} loading={loading} error={Boolean(error)} loaded={Boolean(result)} onRetry={()=>setReload(v=>v+1)}/>}</RecordInteractionScope></Table></PageResultTable></Paper>
+  </>}
   <Dialog open={!!form} onClose={closeForm} fullWidth maxWidth="sm" data-testid="leave-request-form"><ApprovalDialogTitle closeGuardsDraft languageCode={languageCode} sourcePath={form?.sourceRequestId?(mode==='management'?'/leave-management':mode==='inbox'?'/approval-inbox':'/work-time')+'?requestId='+encodeURIComponent(form.sourceRequestId):null} disabled={busy||attachmentBusy} onClose={closeForm}>{form?.operation==='DELETE'?t.delete:form?.operation==='UPDATE'?t.edit:t.new}</ApprovalDialogTitle><DialogContent><Stack spacing={2.5} sx={{pt:.5}}>
    {error&&<Alert severity="error" action={<Button disabled={busy} onClick={reloadFormPolicy}>{t.refresh}</Button>}>{error}</Alert>}
    <Box data-leave-identity sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:2}}>
@@ -153,7 +168,7 @@ function CompanyRequests({orgId,mode}){
    {detail.canDecide&&<><TextField label={t.reason} multiline value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} disabled={busy} inputProps={{maxLength:1000}}/>{detail.requestedMinutes!=null&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&<NumericTextField required type="number" label={t.minutes} value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy} inputProps={{min:1,max:detail.requestedMinutes}}/>}</>}
   </>}</Stack></DialogContent><DialogActions><Button disabled={busy} onClick={()=>{setDetailId(null);setError('');}}>{t.close}</Button>{detail?.canWithdraw&&<Button onClick={()=>decide('WITHDRAWN')} disabled={busy}>{t.withdraw}</Button>}{detail?.canEdit&&<Button onClick={()=>begin(detail,'UPDATE')} disabled={busy}>{t.edit}</Button>}{detail?.canCancel&&<Button color="error" onClick={()=>begin(detail,'DELETE')} disabled={busy}>{t.delete}</Button>}{detail?.canDecide&&<><Button color="error" disabled={busy||!decisionReason.trim()} onClick={()=>decide('REJECTED')}>{t.reject}</Button><SaveButton loading={busy} disabled={detail.approvalBlocked||detail.kind==='SICK'&&!detail.cancelsRequestId&&detail.decisions.length===detail.steps.length-1&&!certificateReviewed} onClick={()=>decide('APPROVED')}>{t.approve}</SaveButton></>}</DialogActions></Dialog>
 
- </AppPageContainer>;
+ </Container>;
 }
 function RequestStatus({row,t}){return <StatusLabel tone={{APPROVED:'green',REJECTED:'red',PENDING:'blue',CANCELLED:'gray',WITHDRAWN:'gray'}[row.status]} label={t[row.status]+(row.status==='PENDING'&&row.decisions.length?' '+row.decisions.length+'/'+row.steps.length:'')}/>;}
 function LeaveRequestApprovalSummary({catalog,languageCode}){

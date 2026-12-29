@@ -1,3 +1,4 @@
+import {ApprovalSource,ApprovalFilter} from './ApprovalFeed';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,DialogActions,DialogContent,Stack,TextField,Typography} from '@mui/material';
 import AppDialogTitle from './AppDialogTitle';
@@ -34,15 +35,19 @@ export default function MaterialRegistrationApprovals({orgId,languageCode,emptyL
       .catch(()=>{if(!controller.signal.aborted)setError(true);});
     return ()=>controller.abort();
   },[orgId,revision]);
-  return <Stack spacing={1}>
-    {error&&<AppNotice severity="error" action={<Button onClick={reload}>{t.retry}</Button>}>{t.failed}</AppNotice>}
-    {!error&&rows?.length===0&&<Typography>{emptyLabel}</Typography>}
-    {rows?.map(row=><Stack key={row.id} direction="row" alignItems="center" spacing={2}>
-      <Typography sx={{flex:1}}>{row.drafterName} · {description(row.payload,languageCode)}</Typography>
-      <Button disabled={error} onClick={()=>select(row)}>{t.review}</Button>
-    </Stack>)}
+  const status=React.useContext(ApprovalFilter);
+  return <>
+    <ApprovalSource name="material" loading={!rows&&!error}
+     error={error&&<AppNotice severity="error" action={<Button onClick={reload}>{t.retry}</Button>}>{t.failed}</AppNotice>}
+     items={error||!['UNAPPROVED','ALL'].includes(status)?[]:(rows||[]).map(row=>({
+      id:row.id,date:row.createdAt,label:row.drafterName,
+      content:<Stack direction="row" alignItems="center" spacing={2}>
+       <Typography sx={{flex:1}}>{description(row.payload,languageCode)}</Typography>
+       <Button onClick={()=>select(row)}>{t.review}</Button>
+      </Stack>
+     }))}/>
     {selected&&<Review {...{orgId,languageCode,t}} row={selected} close={()=>{select(null);reload();}}/>}
-  </Stack>;
+  </>;
 }
 
 function Review({orgId,languageCode,t,row,close}){

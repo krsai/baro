@@ -288,6 +288,7 @@ const router = createBrowserRouter([
           { path: 'system-setting/approval-defaults', element: <ApprovalSettings systemDefaults /> },
           { path: 'app-settings', element: <ApplicationSettings />,
           },
+          { path: 'review-inbox', element: <WorkspaceDashboard reviewInbox /> },
           { path: 'approval-inbox', element: <MyApprovals /> },
           { path: 'approval-settings', element: <ApprovalSettings /> },
           { path: 'system-setting/expense-units', element: <ExpenseMasterSettings units /> },

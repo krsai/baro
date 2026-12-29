@@ -1,3 +1,4 @@
+import DashboardFilter from './DashboardFilter';
 import DashboardWidgetPresence from './DashboardWidgetPresence';
 import DashboardReviewState from './DashboardReviewState';
 import Dialog from './DashboardDialog';
@@ -41,7 +42,7 @@ function PreviewTile({item,label,onWidth,onMove,t}){
   </Paper>
  </Box>;
 }
-export default function DashboardWidgets({title,widgets:allWidgets,companyId,userId,languageCode,onSaved,children,onWidgetSettings,canManageWidgetSettings=true}){
+export default function DashboardWidgets({reviewInbox=false,reviewTitle,onOpenReviews,title,widgets:allWidgets,companyId,userId,languageCode,onSaved,children,onWidgetSettings,canManageWidgetSettings=true}){
  const t=TEXT[languageCode]||TEXT.en,key=dashboardWidgetStorageKey(companyId,userId);
  const [stored,setStored]=useState(()=>readStoredLayout(key)),[open,setOpen]=useState(false),[draft,setDraft]=useState([]),[error,setError]=useState(false);
  const [noticeErrorCause,setNoticeErrorCause]=useState(null);
@@ -57,6 +58,9 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
  useEffect(()=>setPolicyOpen(false),[key]);
  const savedValue=stored?.key===key?stored.value:readStoredLayout(key).value;
  const layout=resolveDashboardWidgetLayout(savedValue,widgets);
+ const [category,setCategory]=useState('');
+ const reviews=[...widgets.filter(item=>item.id==='work-requests'),...widgets.filter(item=>item.review)];
+ const selected=reviews.some(item=>item.id===category)?category:'';
  const byId=useMemo(()=>new Map(widgets.map(widget=>[widget.id,widget])),[widgets]);
  useLayoutEffect(()=>{
   const node=gridRef.current;if(!node)return;
@@ -74,7 +78,20 @@ export default function DashboardWidgets({title,widgets:allWidgets,companyId,use
   try{localStorage.setItem(key,JSON.stringify(value));}catch (noticeFailure){(setNoticeErrorCause(noticeFailure), setError(true));return;}
   setStored({key,value});close();onSaved?.(t.saved);
  };
- return <AppPageContainer title={title} titleActions={<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);(setNoticeErrorCause(null), setError(false));setOpen(true);}}>{t.select}</Button>}>
+ if(reviewInbox)return <AppPageContainer title={reviewTitle}>
+  {companyScope&&!policy.value&&!policy.error&&<CircularProgress size={22}/>}
+  {policy.error&&<Alert cause={policy.errorCause} languageCode={languageCode} severity="error" action={<Button onClick={policy.retry}>{pt.retry}</Button>}>{pt.failed}</Alert>}
+  {policy.value&&!reviews.length&&<Typography color="text.secondary">{({ko:'사용 가능한 검토 항목이 없습니다.',en:'No review categories available.',vi:'Không có mục kiểm tra.'})[languageCode]}</Typography>}
+  {reviews.length>1&&<DashboardFilter id="review-category" label={reviewTitle} value={selected||'ALL'} onChange={id=>setCategory(id==='ALL'?'':id)}
+   options={[{value:'ALL',label:({ko:'전체 분류',en:'All categories',vi:'Tất cả'})[languageCode]},...reviews.map(({id,label})=>({value:id,label}))]}/>}
+  <Stack spacing={2} sx={{mt:1}}>
+   {reviews.map(item=><DashboardWidgetPresence key={key+':'+item.id} data-review-category={item.id} conditional={Boolean(item.review&&!selected)} sx={{display:selected&&selected!==item.id?'none':'block','& > .MuiPaper-root':{height:'auto',maxHeight:'65vh'}}}>
+    {item.review?<DashboardReviewState scope={key} languageCode={languageCode}>{item.content}</DashboardReviewState>:item.content}
+   </DashboardWidgetPresence>)}
+  </Stack>
+  {children}
+ </AppPageContainer>;
+ return <AppPageContainer title={title} titleActions={<Stack direction="row" spacing={1}>{companyScope&&onOpenReviews&&<Button onClick={onOpenReviews}>{reviewTitle}</Button>}<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);(setNoticeErrorCause(null), setError(false));setOpen(true);}}>{t.select}</Button></Stack>}>
   <Box ref={gridRef} data-testid="dashboard-widget-layout" sx={{display:layout.length?'grid':'none',height:gridHeight??'calc(100dvh - 180px)',minHeight:0,gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'repeat(2,minmax(0,1fr))'},gridAutoRows:'minmax(0,1fr)',gap:2,alignItems:'stretch'}}>
    {layout.map(item=><DashboardWidgetPresence key={key+':'+item.id} conditional={byId.get(item.id)?.review} data-dashboard-widget={item.id} sx={{gridColumn:{lg:item.width==='full'?'span 2':'span 1'},minWidth:0,minHeight:0,'& > .MuiPaper-root':{height:'100%',minHeight:0,boxSizing:'border-box',overflow:'hidden'}}}><DashboardWidgetSettingsContext.Provider value={canManageWidgetSettings&&canManagePageSettings(auth)?{label:byId.get(item.id)?.label+' '+s.settings,open:()=>onWidgetSettings&&!byId.get(item.id)?.review?onWidgetSettings({id:item.id,label:byId.get(item.id)?.label}):openWidgetSettings(item.id)}:null}>{(item.id==='suspected-errors'||byId.get(item.id)?.review)?<DashboardReviewState key={key} scope={key} languageCode={languageCode}>{typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardReviewState>:typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardWidgetSettingsContext.Provider></DashboardWidgetPresence>)}
   </Box>

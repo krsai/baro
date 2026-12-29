@@ -28,10 +28,10 @@ import {dashboardWidgetPaperSx,dashboardWidgetTitleSx} from './dashboardWidgetSt
 const localDue=(value,zone)=>value?new Intl.DateTimeFormat('sv-SE',{timeZone:zone||'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value)).replace(' ','T'):'';
 const taskForm=row=>({reportRequired:Boolean(row?.reportRequired),dueInput:localDue(row?.dueAt,row?.timeZone),dueOriginal:row?.dueAt||null,timeZone:row?.timeZone||'Asia/Ho_Chi_Minh',reportFileRequired:Boolean(row?.reportFileRequired),automaticWarning:Boolean(row?.automaticWarning),warningMessage:row?.warningMessage||''});
 const taskBody=value=>!value.reportRequired?{reportRequired:false}:{reportRequired:true,dueAt:value.dueOriginal&&value.dueInput===localDue(value.dueOriginal,value.timeZone)?value.dueOriginal:value.dueInput?`${value.dueInput}:00${value.timeZone==='Asia/Seoul'?'+09:00':'+07:00'}`:'',timeZone:value.timeZone,reportFileRequired:value.reportFileRequired,automaticWarning:value.automaticWarning,warningMessage:value.warningMessage};
-export default function WorkRequestsCard({orgId,languageCode}){
+export default function WorkRequestsCard({orgId,languageCode,onOpenInbox,inboxTitle}){
  const dialogs=usePageDialogs();
  const t={...(workRequestText[languageCode]||workRequestText.en),...(taskReportText[languageCode]||taskReportText.en)},{active}=useRequestScopeContext(),{showNotification}=useAppActions();
- const [data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[page,setPage]=useState(0),[status,setStatus]=useState('ALL'),[direction,setDirection]=useState('ALL'),[reload,setReload]=useState(0);
+ const [data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[page,setPage]=useState(0),[status,setStatus]=useState(onOpenInbox?'OPEN':'ALL'),[direction,setDirection]=useState(onOpenInbox?'RECEIVED':'ALL'),[reload,setReload]=useState(0);
  const [open,setOpen]=useState(false),[people,setPeople]=useState([]),[peopleFailed,setPeopleFailed]=useState(false),[peopleLoading,setPeopleLoading]=useState(false),[recipient,setRecipient]=useState(null),[title,setTitle]=useState(''),[message,setMessage]=useState(''),[formError,setFormError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
  const [noticePeopleFailedCause,setNoticePeopleFailedCause]=useState(null);
  const [editing,setEditing]=useState(null);
@@ -66,7 +66,19 @@ export default function WorkRequestsCard({orgId,languageCode}){
   catch(e){if(alive.current)setFormError(explainUserNotice(e, e.status===409?t.changed:t.failed, languageCode));}finally{mutation.current=false;if(alive.current)setBusy(false);}
  };
  const close=async()=>{if(!busy&&!reportBusy&&!uncertain&&(!formDirty||await dialogs.confirm(t.discard,{purpose:'discard'})))setOpen(false);};
- return <Paper variant="outlined" data-testid="dashboard-work-requests" sx={dashboardWidgetPaperSx}>
+ if(onOpenInbox)return <Paper variant="outlined" data-testid="dashboard-work-requests" sx={dashboardWidgetPaperSx}>
+  <Stack direction="row" alignItems="center" gap={1} sx={{mb:1}}>
+   <Typography variant="subtitle1" sx={{...dashboardWidgetTitleSx,mr:'auto'}}>{inboxTitle}</Typography>
+   <Button onClick={onOpenInbox}>{t.title}</Button><DashboardWidgetSettings/>
+  </Stack>
+  {error?<Alert severity="error" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{error}</Alert>:
+   loading&&!data?<CircularProgress size={20}/>:<Stack spacing={1} sx={{overflow:'auto'}}>
+    {data&&!data.rows.length&&<Typography color="text.secondary">{t.empty}</Typography>}
+    {data?.rows.slice(0,5).map(row=><DashboardAlertItem key={row.id} languageCode={languageCode} title={row.title}
+     detail={row.senderName} countLabel={t.OPEN} onClick={onOpenInbox} showConfirm={false}/>)}
+   </Stack>}
+ </Paper>;
+ return <Paper variant="outlined" data-testid="dashboard-work-requests"  sx={dashboardWidgetPaperSx}>
   <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={1} sx={{mb:1.5,flexShrink:0}}><Typography variant="subtitle1" sx={{...dashboardWidgetTitleSx,mr:'auto'}}>{t.title}</Typography><Stack direction="row" useFlexGap flexWrap="wrap" gap={.75} sx={{order:{xs:2,sm:0},flexBasis:{xs:'100%',sm:'auto'}}}>{[['status',status,setStatus,['ALL','OPEN','DONE','CANCELLED']],['direction',direction,setDirection,['ALL','RECEIVED','SENT']]].map(([key,value,set,keys])=><DashboardFilter key={key} label={t[key]} value={value} onChange={next=>{set(next);setPage(0);}} options={keys.map(value=>({value,label:t[value]}))}/>)}</Stack>{data?.canCreate&&<><AddActionButton aria-label={t.create} title={t.create} sx={{flexShrink:0}} onClick={()=>create(false)}/></>}<DashboardWidgetSettings/></Stack>
   {(error||mutationError)&&<Alert severity="error" action={<Button onClick={()=>{setMutationError('');setReload(n=>n+1);}}>{t.retry}</Button>}>{mutationError||error}</Alert>}
   <Box sx={{flex:1,minHeight:0,overflow:'auto'}}>{loading&&!data?<CircularProgress size={20}/>:!error&&data?.rows.length===0?<Typography color="text.secondary">{t.empty}</Typography>:<Stack spacing={1}>{data?.rows.map(row=><DashboardAlertItem languageCode={languageCode} key={row.id} title={row.title} countLabel={t[row.status]} detail={row.senderName+' → '+row.recipientName+' · '+new Date(row.completedAt||row.createdAt).toLocaleString({ko:'ko-KR',en:'en-GB',vi:'vi-VN'}[languageCode]||'en-GB')} onClick={()=>edit(row)} actions={<>{row.status==='OPEN'&&row.recipientId===data.actorId&&(row.reportRequired?<Button disabled={busy} onClick={()=>edit(row)}>{t.submitReport}</Button>:<Button disabled={busy} onClick={()=>act(row,'COMPLETE')}>{t.complete}</Button>)}{['DONE','CANCELLED'].includes(row.status)&&<DeleteActionButton aria-label={t.hide} title={t.hide} disabled={busy} onClick={()=>act(row,'HIDE')}/>}</>}/>)}</Stack>}</Box>

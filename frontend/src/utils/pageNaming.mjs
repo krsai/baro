@@ -20,6 +20,7 @@ export const PAGE_ROUTES = [
   ['/system-setting','subscription','page'],
   ['/app-settings/transaction-codes','transactionCodes','page'],
   ['/app-settings','appSettings','page'],
+  ['/review-inbox','reviewInbox','page'],
   ['/approval-inbox','approvalInbox','page'],
   ['/approval-settings','approvalSettings','page'],
   ['/system-setting/app-defaults','appDefaults','page'],

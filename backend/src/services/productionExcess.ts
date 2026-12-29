@@ -1,3 +1,4 @@
+import {withQuantityReviews,confirmQuantityReview} from './quantityReview';
 import {createHttpError} from '../utils/http';
 const fail=(code:string,status=400):never=>{throw createHttpError(status,code);};
 // Same order/style/process basis as the work-log quantity check. Do not parse notes
@@ -33,7 +34,7 @@ export function classifyProductionExcess(rows:any[],quantities:Map<string,any>,t
  return {groups,unverified};
 }
 async function groups(db:any,orgId:number,gates:any,scope:any={}){
- const rows=await db.$queryRawUnsafe(source+` SELECT "workOrderId","orderNumber","styleId","styleCode","styleName","styleProcessId","processCode","processName","genderScope",sum(quantity)::text AS recorded,count(*)::integer AS "recordCount",max(COALESCE("coverageEndDate","workDate")) AS "lastDate" FROM scoped GROUP BY "workOrderId","orderNumber","styleId","styleCode","styleName","styleProcessId","processCode","processName","genderScope"`,orgId,scope.orderId??null,scope.styleId??null,scope.processId??null);
+ const rows=await db.$queryRawUnsafe(source+` SELECT "workOrderId","orderNumber","styleId","styleCode","styleName","styleProcessId","processCode","processName","genderScope",md5(string_agg(to_jsonb(scoped)::text,',' ORDER BY kind,"recordId")) AS "sourceRevision",sum(quantity)::text AS recorded,count(*)::integer AS "recordCount",max(COALESCE("coverageEndDate","workDate")) AS "lastDate" FROM scoped GROUP BY "workOrderId","orderNumber","styleId","styleCode","styleName","styleProcessId","processCode","processName","genderScope"`,orgId,scope.orderId??null,scope.styleId??null,scope.processId??null);
  const quantities=await gates.loadQuantities([...new Set(rows.map((r:any)=>r.workOrderId))],db);
  return classifyProductionExcess(rows,quantities,gates.targetForProcess);
 }
@@ -52,11 +53,16 @@ export async function productionExcessDetail(db:any,orgId:number,actorId:number,
  return {group,resolved:group!==null?group.excess<=0:result.unverified===0,unverified:result.unverified,records,total,page,pageSize};
 }
 export function registerProductionExcessRoutes(app:any,db:any,gates:any){
- const route=(path:string,detail=false)=>app.get(path,async(req:any,res:any)=>{
+ const handle=(detail=false,confirm=false)=>async(req:any,res:any)=>{
   const access=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!access)return;
   const orgId=access.organization.id,actorId=gates.actorId(),person=await actor(db,orgId,actorId);
   if(!await gates.canAccess({orgType:'MANUFACTURER',orgRole:person.orgRole,feature:'DASHBOARD'})||!await gates.canAccess({orgType:'MANUFACTURER',orgRole:person.orgRole,feature:'WORK_HISTORY'}))fail('PRODUCTION_EXCESS_ACCESS_DENIED',403);
-  res.json(detail?await productionExcessDetail(db,orgId,actorId,{orderId:Number(req.params.orderId),styleId:Number(req.params.styleId),processId:Number(req.params.processId)},req.query,gates):await productionExcessList(db,orgId,actorId,req.query,gates));
- });
- route('/work-logs/production-excess');route('/work-logs/production-excess/:orderId/:styleId/:processId',true);
+  const scope={orgId,actorId,kind:'PRODUCTION_EXCESS' as const};
+  const load=(tx:any)=>productionExcessList(tx,orgId,actorId,req.query,gates);
+  if(confirm)return res.json(await confirmQuantityReview(db,scope,req.body,load));
+  res.json(detail?await productionExcessDetail(db,orgId,actorId,{orderId:Number(req.params.orderId),styleId:Number(req.params.styleId),processId:Number(req.params.processId)},req.query,gates):await withQuantityReviews(db,scope,await load(db)));
+ };
+ app.get('/work-logs/production-excess',handle());
+ app.get('/work-logs/production-excess/:orderId/:styleId/:processId',handle(true));
+ app.post('/work-logs/production-excess/review',handle(false,true));
 }

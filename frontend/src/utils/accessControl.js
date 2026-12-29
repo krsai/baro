@@ -201,6 +201,7 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if (path.startsWith('/approval-settings')) return FEATURE_KEYS.APPROVAL_SETTINGS;
   if (path === '/invoices' || path.startsWith('/invoices/')) return FEATURE_KEYS.INVOICE;
   if (path === '/') return null;
+  if (path.startsWith('/review-inbox')) return FEATURE_KEYS.DASHBOARD;
   if (path.startsWith('/dashboard')) return FEATURE_KEYS.DASHBOARD;
   if (path.startsWith('/order')) return FEATURE_KEYS.ORDER;
   if (path.startsWith('/customer-production-report')) return FEATURE_KEYS.PRODUCTION_STATUS;
@@ -267,6 +268,7 @@ export const canAccessPath = (pathname, authState) => {
   const context = buildAccessContext(authState || {});
   const path = normalizePathname(pathname);
   if(isOrderShipmentPath(path))return context?.entryType==='ORG'&&context.orgType==='MANUFACTURER'&&['ADMIN','ACCOUNTANT','OPERATOR'].includes(context.orgRole)&&canAccessFeatureByContext(FEATURE_KEYS.ORDER,context);
+  if(path.startsWith('/review-inbox'))return context?.entryType==='ORG'&&canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context);
   if(path.startsWith('/approval-inbox'))return context?.entryType==='ORG'&&(canAccessFeatureByContext(FEATURE_KEYS.DASHBOARD,context)||Object.values(approvalSections(authState)).some(Boolean));
   if(path.startsWith('/leave-management'))return context?.entryType==='ORG'&&hasOrgRole(context,'ADMIN','ACCOUNTANT')&&canAccessFeatureByContext(FEATURE_KEYS.WORK_TIME,context);
   // Temporarily withdrawn menus: also reject restored tabs and direct URLs.

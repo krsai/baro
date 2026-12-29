@@ -9,7 +9,7 @@ import {dashboardAlertText} from '../frontend/src/constants/dashboardAlerts.js';
 import {dashboardRecipientText} from '../frontend/src/constants/dashboardRecipientSettings.js';
 import {productionExcessText} from '../frontend/src/constants/productionExcess.js';
 const file=path.resolve('frontend/dashboard-alerts-acceptance.html'),port=43383;
-assert.ok(!existsSync(file));writeFileSync(file,`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div data-workspace-viewport style="position:fixed;top:100px;bottom:40px;left:0;right:0;overflow:auto"><div id="root"></div></div><script type="module">import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Page from'/src/pages/App/WorkspaceDashboard.jsx';createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Page))));</script></body></html>`);
+assert.ok(!existsSync(file));writeFileSync(file,`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div data-workspace-viewport style="position:fixed;top:100px;bottom:40px;left:0;right:0;overflow:auto"><div id="root"></div></div><script type="module">import React from'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Page from'/src/pages/App/WorkspaceDashboard.jsx';createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Page,{reviewInbox:location.search.includes("reviewInbox")}))));</script></body></html>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/${path.basename(file)}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -28,9 +28,9 @@ try{
   await page.route('**/orders?*',r=>json(r,[{orderId:'new-order',orderNumber:'NEW',hasAssignments:false,workflowStatus:'RECEIVED',productionAssignments:[]},{orderId:'assigned',orderNumber:'ASSIGNED',hasAssignments:true,workflowStatus:'PRODUCTION',productionAssignments:[{id:'plan-1',style:'STYLE',factory:'Factory',missingRecordProcesses:[{processCode:'P1',targetQuantity:10}]}]}]));
   await page.route('**/assignment-board-view?*',r=>json(r,{assignments:[]}));
   await page.route('**/org-memberships?*',r=>json(r,[]));await page.route('**/customers?*',r=>json(r,[]));
-  const excess={workOrderId:1,orderNumber:'EXCESS-ORDER',styleId:10,styleCode:'EXCESS-STYLE',styleProcessId:100,processCode:'P2',processName:'Sew',target:100,recorded:130,excess:30,excessPercent:30,lastDate:'2026-11-03',recordCount:3};
+  const excess={reviewSignature:'a'.repeat(64),workOrderId:1,orderNumber:'EXCESS-ORDER',styleId:10,styleCode:'EXCESS-STYLE',styleProcessId:100,processCode:'P2',processName:'Sew',target:100,recorded:130,excess:30,excessPercent:30,lastDate:'2026-11-03',recordCount:3};
   await page.route('**/work-logs/production-excess?*',r=>json(r,{rows:[excess],total:1,unverified:0}));
-  await page.route('**/work-logs/production-excess/*',r=>json(r,{group:excess,records:[],total:0,page:0,pageSize:20}));
+  await page.route('**/work-logs/production-excess/*/*/*',r=>json(r,{group:excess,records:[],total:0,page:0,pageSize:20}));
   await page.route('**/approval-reviews?*',r=>json(r,{rows:[],total:0}));
   await page.route('**/dashboard/work-requests?*',r=>json(r,{rows:[],actorId:1,canCreate:true,hasMore:false}));
   await page.goto(`http://127.0.0.1:${port}/${path.basename(file)}`);
@@ -45,6 +45,28 @@ try{
   await production.locator('[data-dashboard-alert-kind="production-excess"]').click();
   await page.getByRole('dialog').getByText(dialogTitle('productionDetails',lang),{exact:true}).waitFor();
   await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+  const dashboardUrl=page.url();
+  let confirmation;
+  await page.route('**/text-acronyms*',r=>json(r,{revision:1,entries:[]}));
+  await page.route('**/work-logs/production-excess/review?*',r=>{
+   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
+   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
+   confirmation=r.request().postDataJSON();
+   return r.fulfill({headers,json:{decision:'NO_ISSUE'}});
+  });
+  await page.goto(dashboardUrl+'?reviewInbox');
+  await page.getByTestId('dashboard-work-requests').waitFor();
+  await page.locator('[data-review-category="production-excess"] [data-dashboard-alert-kind="production-excess"]').waitFor();
+  await page.locator('#review-category').click();
+  await page.getByRole('option',{name:t.excess,exact:true}).click();
+  assert.equal(await page.getByTestId('dashboard-work-requests').isVisible(),false);
+  await page.locator('[data-review-category="production-excess"] [data-dashboard-card-main] button').click();
+  const reason=page.getByRole('dialog').getByRole('textbox');
+  await reason.fill('Two Sleeves Checked');
+  await page.getByRole('dialog').getByRole('button',{name:/이상 없음 확인|Confirm no issue|Xác nhận không có vấn đề/}).click();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.deepEqual(confirmation,{reason:'Two Sleeves Checked',signature:excess.reviewSignature,decision:'NO_ISSUE'});
+  await page.goto(dashboardUrl);
   await page.route('**/work-logs/production-excess?*',r=>json(r,{rows:[],total:0,unverified:0}));
   await page.reload();await stock.locator('[data-dashboard-alert-kind="negative-stock"]').waitFor();
   await page.waitForTimeout(500);assert.equal(await production.isVisible(),false,'resolved category disappears');

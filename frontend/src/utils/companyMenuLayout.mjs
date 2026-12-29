@@ -1,6 +1,6 @@
 // Move canonical nodes intact so route permissions, partner access keys and badges survive.
 const GROUPS = [
-  ['MY_WORK','myWork',['/work-time','/approval-inbox']],
+  ['MY_WORK','myWork',['/work-time','/review-inbox','/approval-inbox']],
   ['ORDER', 'salesWorkflow', ['/business-partner', '/labor-quotation', '/freight-quotations', '/customer-production-report', '/shipment-history']],
   ['RECORDS', 'productionWorkflow', ['/style', '/order', '/assignment', '/work-history']],
   ['INVENTORY', 'inventoryMaterials', ['/inventory/movements', '/inventory/stock', '/inventory/materials']],
@@ -23,7 +23,7 @@ export function organizeCompanyMenu(items, translate, orgType) {
   const shipping=leaves.get('/shipping')||items.find(item=>item.path==='/shipping');
   if(shipping)leaves.set('/shipping',shipping);
   if(orgType==='BRAND'){
-    return [['MY_WORK',['/work-time','/approval-inbox']],['RECORDS',['/style','/order']],['ORDER',['/customer-production-report']],['LOGISTICS',['/shipping']],['SETTINGS',['/business','/approval-settings','/app-settings']]].flatMap(([key,paths])=>{
+    return [['MY_WORK',['/work-time','/review-inbox','/approval-inbox']],['RECORDS',['/style','/order']],['ORDER',['/customer-production-report']],['LOGISTICS',['/shipping']],['SETTINGS',['/business','/approval-settings','/app-settings']]].flatMap(([key,paths])=>{
       const source=groups.get(key),children=paths.map(path=>leaves.get(path)).filter(Boolean);
       return source&&children.length?[{...source,...(key==='LOGISTICS'?{label:translate('menu.logistics')}:key==='RECORDS'?{label:translate('menu.productionWorkflow')}:{}),children}]:children;
     });

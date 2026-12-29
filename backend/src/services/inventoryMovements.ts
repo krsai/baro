@@ -1,3 +1,4 @@
+import {withQuantityReviews,confirmQuantityReview} from './quantityReview';
 import {representativeStock,prepareCompositeSpecs,isBundleUnit,assertMaterialReportingUnit} from './materialConversion';
 import {inventoryUnitVariant} from './inventoryUnitSelection';
 import {isWindingUnit,windingSpec,inventoryVariantIdentity} from './materialWinding';
@@ -32,13 +33,18 @@ async function readMaster(db:any,orgId:number,id:string,actorId?:number){
 export function registerInventoryMovementRoutes(app:any,db:any,access:any){
  registerInventoryApprovalRoutes(app,db,access);
  registerStockColorRoutes(app,db,access);
- app.get('/inventory-entry/negative-stock',async(req:any,res:any)=>{
+ const negativeStock=(confirm=false)=>async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_STOCK');if(!scope)return;
   const dashboard=await access(req,res,'DASHBOARD');if(!dashboard)return;
   const page=Number(req.query.page??0);
   if(dashboard.orgId!==scope.orgId||!Number.isSafeInteger(page)||page<0||page>10000)throw invalid();
-  res.setHeader?.('Cache-Control','no-store');res.json(await negativeInventoryBalances(db,scope.orgId,page));
- });
+  res.setHeader?.('Cache-Control','no-store');
+  const context={orgId:scope.orgId,actorId:scope.actorId,kind:'NEGATIVE_STOCK' as const};
+  const load=(tx:any)=>negativeInventoryBalances(tx,scope.orgId,page);
+  res.json(confirm?await confirmQuantityReview(db,context,req.body,load):await withQuantityReviews(db,context,await load(db)));
+ };
+ app.get('/inventory-entry/negative-stock',negativeStock());
+ app.post('/inventory-entry/negative-stock/review',negativeStock(true));
  app.get('/inventory-entry/employees',async(req:any,res:any)=>{
   const scope=await access(req,res,'INVENTORY_MOVEMENTS');if(!scope)return;
   res.json({currentEmployeeId:scope.actorId,employees:await db.employee.findMany({where:{orgId:scope.orgId,status:'ACTIVE'},select:{id:true,name:true,employeeNo:true},orderBy:[{name:'asc'},{id:'asc'}]})});

@@ -624,7 +624,7 @@ const MainLayout = () => {
       {
         label:getUiMessage('menu.myWork','myWork',languageCode),
         icon:<AccountCircleIcon/>,isParent:true,menuGroupKey:MENU_GROUP_KEYS.MY_WORK,isOpen:myWorkOpen,
-        children:[{label:getUiMessage('menu.workTime','Leave requests',languageCode),icon:<CalendarMonthIcon/>,path:'/work-time'},{label:getUiMessage('menu.approvalInbox','approvalInbox',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/approval-inbox',notificationActive:pendingApprovalCount>0}],
+        children:[{label:getUiMessage('menu.workTime','Leave requests',languageCode),icon:<CalendarMonthIcon/>,path:'/work-time'},{label:getUiMessage('menu.reviewInbox','Review inbox',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/review-inbox'},{label:getUiMessage('menu.approvalInbox','approvalInbox',languageCode),icon:<ReceiptLongOutlinedIcon/>,path:'/approval-inbox',notificationActive:pendingApprovalCount>0}],
       },
       {
         label: getUiMessage('menu.operations', '\uC6B4\uC601 \uAD00\uB9AC', languageCode),

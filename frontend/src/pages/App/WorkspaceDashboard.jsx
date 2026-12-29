@@ -558,7 +558,7 @@ const buildNotificationItems = ({ languageCode, isSystemProfile, summaryData, sy
     .map((item) => ({ ...item, countLabel: languageCode === 'ko' ? `${item.count}건` : String(item.count) }));
 };
 
-const WorkspaceDashboard = () => {
+const WorkspaceDashboard = ({reviewInbox}) => {
   const { languageCode } = useLanguage();
   const { navigateToPath, showNotification } = useAppActions();
   const {
@@ -760,11 +760,11 @@ const WorkspaceDashboard = () => {
         return {...reviewWidget(id,label),content:<DashboardAlertsCard languageCode={languageCode} title={label} text={a} loading={summaryLoading} error={queryError} onRetry={()=>setQueryRetry(v=>v+1)} items={items} onSelect={item=>item.recordAlert?setRecordAlert(item.recordAlert):setNotificationDocument(item)}/>};
       }):[]),
     ]:[]),
-    ...(!isSystemProfile?[{id:'work-requests',label:isService?(workRequestText[languageCode]||workRequestText.en).title:a.tasks,newDefault:true,content:<WorkRequestsCard key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode}/>}]:[]),
+    ...(!isSystemProfile?[{id:'work-requests',label:reviewInbox?(workRequestText[languageCode]||workRequestText.en).title:getUiMessage('menu.reviewInbox','Review inbox',languageCode),newDefault:true,content:<WorkRequestsCard inboxTitle={getUiMessage('menu.reviewInbox','Review inbox',languageCode)} onOpenInbox={reviewInbox?undefined:()=>navigateToPath('/review-inbox')} key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode}/>}]:[]),
     ...(!isSystemProfile&&canShowApprovals(authState)?[{id:'approvals',label:({ko:'결재 현황',en:'Approvals',vi:'Phê duyệt'})[languageCode]||'Approvals',content:<ApprovalDashboardCard orgId={activeOrgId} role={activeProfile?.orgRole} languageCode={languageCode} onNavigate={navigateToPath}/>}]:[]),
   ];
   return (
-    <DashboardWidgets canManageWidgetSettings={canManageRecipients} onWidgetSettings={widget=>setCompanyWidget({...widget,orgId:activeOrgId})} title={resolveText(DASHBOARD_TEXT.title, languageCode)} widgets={widgets} companyId={activeOrgId} userId={user?.id||activeProfile?.employeeId} languageCode={languageCode} onSaved={message=>showNotification(message,'success')}>
+    <DashboardWidgets reviewInbox={reviewInbox} reviewTitle={getUiMessage('menu.reviewInbox','Review inbox',languageCode)} onOpenReviews={()=>navigateToPath('/review-inbox')} canManageWidgetSettings={canManageRecipients} onWidgetSettings={widget=>setCompanyWidget({...widget,orgId:activeOrgId})} title={resolveText(DASHBOARD_TEXT.title, languageCode)} widgets={widgets} companyId={activeOrgId} userId={user?.id||activeProfile?.employeeId} languageCode={languageCode} onSaved={message=>showNotification(message,'success')}>
       {canManageRecipients&&companyWidget?.orgId===activeOrgId&&<DashboardRecipientSettings key={activeOrgId} orgId={activeOrgId} widget={companyWidget} languageCode={languageCode} onClose={()=>setCompanyWidget(null)}/>}
       <QueryFeedback error={alertVisibility.error} errorCause={alertVisibility.errorCause} onRetry={alertVisibility.retry}/>
       {notificationDocument&&<React.Suspense fallback={null}><DashboardDocumentDialog key={activeOrgId} row={notificationDocument} languageCode={languageCode} onClose={()=>setNotificationDocument(null)} onNavigate={navigateToPath}/></React.Suspense>}
@@ -776,8 +776,8 @@ const WorkspaceDashboard = () => {
   );
 };
 
-export default function CompanyDashboard(){
+export default function CompanyDashboard({reviewInbox=false}){
   const auth=useAuth(), profile=auth.activeProfile;
   const scope=JSON.stringify([auth.activeOrgId, auth.user?.id, profile?.employeeId, profile?.entryType, profile?.orgType, dashboardRole(auth)]);
-  return <WorkspaceDashboard key={scope}/>;
+  return <WorkspaceDashboard key={scope} reviewInbox={reviewInbox}/>;
 }
