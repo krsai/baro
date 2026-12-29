@@ -187,7 +187,7 @@ test('order editing does not round-trip server workflow or historical status in 
   assert.equal('workflowStatus' in result, false);
 });
 
-test('actual customer report route uses the same order and style aggregates as invoice selection', async () => {
+test('customer report requests process quantities for both board and full report', async () => {
   const source = readFileSync('backend/src/index.ts', 'utf8');
   const section = source.slice(source.indexOf('app.get("/customer-production-reports"'), source.indexOf('app.post("/orders"'));
   let handler;
@@ -199,7 +199,10 @@ test('actual customer report route uses the same order and style aggregates as i
     getOrganizationByQuery: async () => ({ id: 1 }), toPositiveIntOrNull: value => Number(value) || null,
     getOrderAccessWhere: () => [{ orgId: 1 }], WORK_ORDER_RESPONSE_INCLUDE: {},
     prisma: { invoiceOrder: { findMany: async () => [] }, workOrder: { findMany: async () => [order] }, assignmentPlan: { findMany: async () => [plan] } },
-    buildAssignmentPlanProgressRows: async () => rows, createInvoiceOrderProgressReader, orderWorkflowStatus, groupOrderPlans,
+    buildAssignmentPlanProgressRows: async (_orgId, _ids, options) => {
+      assert.equal(options.useProcessQuantities, true);
+      return rows;
+    }, createInvoiceOrderProgressReader, orderWorkflowStatus, groupOrderPlans,
     ensureArray: value => Array.isArray(value) ? value : [],
     invoiceProducedQuantity: value => value.producedQuantity, normalizeDateKey: () => '',
     resolveOptionalString: (value, fallback) => value ?? fallback,

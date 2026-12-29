@@ -21355,7 +21355,8 @@ app.get("/customer-production-reports", async (req, res) => {
   const plansLoaded = Date.now();
   const progressRows = plans.length ? await buildAssignmentPlanProgressRows(
     organization.id,
-    plans.map((plan) => plan.externalId)
+    plans.map((plan) => plan.externalId),
+    { useProcessQuantities: true }
   ) : [];
   const progressLoaded = Date.now();
   const progressByExternalId = new Map(

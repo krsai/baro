@@ -192,7 +192,7 @@ const resolveWorklogRatioConfidence = ({
 export const buildAssignmentPlanProgressRows = async (
   orgId: number,
   externalIds: string[] = [],
-  { includeQuantityReviewDetails = false, db = prisma as Prisma.TransactionClient } = {}
+  { includeQuantityReviewDetails = false, db = prisma as Prisma.TransactionClient, useProcessQuantities = false } = {}
 ) => {
   const normalizedExternalIds = Array.from(
     new Set(
@@ -380,7 +380,7 @@ export const buildAssignmentPlanProgressRows = async (
   // Only recheck rows that failed the full time-snapshot check. Production
   // identities remain strict; ST cost/reference errors stay in capacity checks.
   const invalidProductionPlanIds = await invalidProductionProcessRefIds(db, orgId, plans.filter(plan => invalidProcessPlanIds.has(plan.id)));
-  const atPredictions = await loadAssignmentAtPredictions(db, orgId, plans);
+  const atPredictions = useProcessQuantities ? null : await loadAssignmentAtPredictions(db, orgId, plans);
   const rows = plans.map((plan) => {
     const planId = Number(plan.id);
     const stats = statsByPlanId.get(planId) || {
@@ -530,12 +530,13 @@ export const buildAssignmentPlanProgressRows = async (
       operationalProgressRatio == null
         ? null
         : Math.max(0, Math.round(operationalProgressRatio * 100));
-    const atProgress = calculateAssignmentAtProgress({
+    const atProgress = atPredictions && calculateAssignmentAtProgress({
       processes: hasInvalidProductionProcessReferences ? [] : ensureArray(ctSnapshot?.processes),
       plannedQuantity: baselineQuantityRaw, processTotalsByKey: stats.processTotalsByKey,
       predictions: atPredictions, styleId: Number(plan.styleId),
     });
-    const progressPercent = atProgress.atProgressRatio == null ? null : atProgress.atProgressRatio * 100;
+    const progressPercent = useProcessQuantities ? operationalProgressPercent
+      : atProgress?.atProgressRatio == null ? null : atProgress.atProgressRatio * 100;
     const plannedStTotalSeconds = resolvePersistedAssignmentPlanStTotalSeconds(plan);
     const isStUnknown =
       plannedStTotalSeconds == null || plannedStTotalSeconds <= 0;
@@ -876,8 +877,7 @@ export const buildAssignmentPlanProgressRows = async (
       isStSnapshotMissing,
       completedStTotalSeconds,
       operationalProgressRatio,
-      progressBasis: 'AT',
-      ...atProgress,
+      ...(atProgress ? { progressBasis: 'AT', ...atProgress } : { progressBasis: 'QUANTITY' }),
       producedRatio,
       progressForRemainingRatio,
       progressImbalanceGapRatio,
