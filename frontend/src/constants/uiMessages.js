@@ -136,7 +136,7 @@ export const UI_MESSAGES = {
     system: { ko: '시스템 설정', en: 'System', vi: 'Hệ thống' },
     transactionMasters: { ko: '취급 코드 관리', en: 'Business codes', vi: 'Mã nghiệp vụ' },
     expenseUnits: { ko: '단위 관리', en: 'Units', vi: 'Quản lý đơn vị' },
-    reviewInbox:{ko:'업무 검토함',en:'Review inbox',vi:'Hộp kiểm tra công việc'},
+    reviewInbox:{ko:'업무 검토',en:'Review inbox',vi:'Hộp kiểm tra công việc'},
     approvalInbox:Object.fromEntries(Object.entries(personalWorkspaceText).map(([lang,value])=>[lang,value.myApprovals])),
     partnerIndustries: { ko: '업종 구분 관리', en: 'Industry categories', vi: 'Phân nhóm ngành nghề' },
     accessPolicy: { ko: '접근 권한', en: 'Access Policy', vi: 'Chính sách truy cap' },
