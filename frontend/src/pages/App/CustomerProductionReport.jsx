@@ -11,6 +11,7 @@ import PageContentStack from '../../components/PageContentStack';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {Box,Button,Chip,CircularProgress,DialogContent,DialogTitle,FormControl,InputLabel,LinearProgress,IconButton,Menu,MenuItem,Paper,Select,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,Tooltip,Typography} from '@mui/material';
 import Alert from "../../components/AppNotice";
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import AppPageContainer from '../../components/AppPageContainer';
@@ -26,6 +27,7 @@ import { captureReportImage } from '../../utils/captureReportImage.mjs';
 
 const TEXT = {
   ko: {
+    report: "고객 보고서", orders: n => `주문 ${n}건`,
     copy: '이미지 복사', copying: '복사 중…', copied: '이미지가 클립보드에 복사되었습니다. 붙여넣기로 공유하세요.', copyError: '이미지를 복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.',
     title: '현황판', customer: '고객', allCustomers: '전체 고객', search: '주문번호·스타일 검색', orderTotal: '주문 전체',
     order: '주문번호', style: '스타일', due: '납기',
@@ -37,6 +39,7 @@ const TEXT = {
     dailyProduced: '일일 내역', dailyProducedTitle: '일일 완성품 수량', close: '닫기', noDailyProduced: '등록된 일일 완성품 내역이 없습니다.',
   },
   en: {
+    report: "Customer report", orders: n => `${n} order${n === 1 ? "" : "s"}`,
     copy: 'Copy image', copying: 'Copying…', copied: 'Image copied to clipboard. Paste it to share.', copyError: 'Unable to copy the image. Check your browser clipboard permissions.',
     title: 'Status Board', customer: 'Customer', allCustomers: 'All customers', search: 'Search order or style', orderTotal: 'Order total',
     order: 'Order', style: 'Style', due: 'Due', quantity: 'Finished/Order',
@@ -48,6 +51,7 @@ const TEXT = {
     dailyProduced: 'Daily details', dailyProducedTitle: 'Daily finished quantity', close: 'Close', noDailyProduced: 'No daily finished quantities are recorded.',
   },
   vi: {
+    report: "Báo cáo khách hàng", orders: n => `${n} đơn hàng`,
     copy: 'Sao chép ảnh', copying: 'Đang sao chép…', copied: 'Đã sao chép ảnh vào bộ nhớ tạm. Dán để chia sẻ.', copyError: 'Không thể sao chép ảnh. Vui lòng kiểm tra quyền truy cập bộ nhớ tạm của trình duyệt.',
     title: 'Bảng tình hình', customer: 'Khách hàng', allCustomers: 'Tất cả khách hàng', search: 'Tìm đơn hàng hoặc kiểu dáng', orderTotal: 'Toàn bộ đơn hàng',
     order: 'Đơn hàng', style: 'Kiểu dáng', due: 'Hạn giao', quantity: 'Thành phẩm/Đơn hàng',
@@ -114,7 +118,7 @@ const resolveOrderStatus = (styles) => {
 const groupRowsByOrder = (styleRows) => {
   const groups = new Map();
   styleRows.forEach((row) => {
-    const key = `${row.customerId ?? 'none'}:${row.orderId || row.orderNumber}`;
+    const key = `${row.customerId ?? 'none'}:${row.workOrderId ?? row.orderId ?? row.orderNumber}`;
     const styles = groups.get(key) || [];
     styles.push(row);
     groups.set(key, styles);
@@ -164,6 +168,20 @@ const ReportProgressCell = ({ percent }) => (
   </Stack>
 );
 
+const groupCustomerOrders = rows => {
+  const groups = new Map();
+  for (const order of rows) {
+    const key = order.customerId == null ? order.key : String(order.customerId);
+    if (!groups.has(key)) groups.set(key, { key, orders: [], produced: 0, ordered: 0 });
+    const group = groups.get(key);
+    group.orders.push(order);
+    group.ordered += order.orderedQuantity;
+    group.produced = group.produced == null || order.producedQuantity == null
+      ? null : group.produced + Number(order.producedQuantity);
+  }
+  return [...groups.values()];
+};
+
 const CustomerProductionReport = () => {
   const { activeOrgId, activeOrgRole } = useAuth();
   const { languageCode } = useLanguage();
@@ -178,12 +196,14 @@ const CustomerProductionReport = () => {
   const [activeQuantityReviewRow, setActiveQuantityReviewRow] = useState(null);
   const [dailyProducedRow, setDailyProducedRow] = useState(null);
   const [priorCompletionRow, setPriorCompletionRow] = useState(null);
+  const [collapsed, setCollapsed] = useState(new Set());
+  const [reportKey, setReportKey] = useState(null);
+  const customerCaptureRef = useRef(null);
   const scheduleCaptureRef = useRef(null);
   const [copying, setCopying] = useState(false);
   const [copyResult, setCopyResult] = useState(null);
 
-  const copyScheduleImage = async () => {
-    const element = scheduleCaptureRef.current;
+  const copyReportImage = async (element) => {
     if (!element || copying) return;
     setCopying(true);
     setCopyResult(null);
@@ -271,17 +291,43 @@ const CustomerProductionReport = () => {
   }, [contextMenuExternalId, contextMenuState]);
   const handleCloseQuantityReview = useCallback(() => setActiveQuantityReviewRow(null), []);
 
+  const groups = useMemo(() => groupCustomerOrders(rows), [rows]);
+  const report = groups.find(group => group.key === reportKey);
+  const summary = group => [rowCustomerLabel(group.orders[0], languageCode), text.orders(group.orders.length),
+    text.quantity + ' ' + fmt(group.produced) + '/' + fmt(group.ordered)].join('  ·  ');
+
   return <AppPageContainer
     title={text.title}
-    toolbar={<SearchPanel onReset={()=>{setSearch('');setIncludeCompleted(false);setCustomerId('');}}  search={<SearchInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder={text.search}  />} filters={<><CompletionFilter include={includeCompleted} onChange={setIncludeCompleted} /><FormControl size="small" sx={{ width: { xs: '100%', sm: 220 }, flexShrink: 0 }}><InputLabel shrink>{text.customer}</InputLabel><Select value={customerId} label={text.customer} displayEmpty onChange={(event) => setCustomerId(event.target.value)} renderValue={(value) => value ? customerLabel(data.customers.find((customer) => String(customer.id) === String(value)), languageCode) : text.allCustomers}><MenuItem value="">{text.allCustomers}</MenuItem>{data.customers.map((customer) => <MenuItem key={customer.id} value={String(customer.id)}>{customerLabel(customer, languageCode)}</MenuItem>)}</Select></FormControl></>} />}
+    toolbar={<SearchPanel onReset={()=>{setCollapsed(new Set());setSearch('');setIncludeCompleted(false);setCustomerId('');}}  search={<SearchInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder={text.search}  />} filters={<><CompletionFilter include={includeCompleted} onChange={setIncludeCompleted} /><FormControl size="small" sx={{ width: { xs: '100%', sm: 220 }, flexShrink: 0 }}><InputLabel shrink>{text.customer}</InputLabel><Select value={customerId} label={text.customer} displayEmpty onChange={(event) => setCustomerId(event.target.value)} renderValue={(value) => value ? customerLabel(data.customers.find((customer) => String(customer.id) === String(value)), languageCode) : text.allCustomers}><MenuItem value="">{text.allCustomers}</MenuItem>{data.customers.map((customer) => <MenuItem key={customer.id} value={String(customer.id)}>{customerLabel(customer, languageCode)}</MenuItem>)}</Select></FormControl></>} />}
   >
     <PageContentStack  className="customer-production-report">
       {error ? <Alert severity="error">{error}</Alert> : null}
       <ResultViewport fillAvailable>{loading ? <Box sx={{ py: 8, textAlign: 'center' }}><CircularProgress size={30} /></Box> : rows.length === 0 ? <Paper variant="outlined" sx={{ p: 5, textAlign: 'center' }}><Typography color="text.secondary">{text.empty}</Typography></Paper> :
         <TableContainer component={Paper} variant="outlined">
           <Table data-table-kind="review" data-table-layout="wide" size="small">
-            <TableHead><TableRow><TableCell>{text.status}</TableCell><TableCell>{text.customer}</TableCell><TableCell>{text.order}</TableCell><TableCell>{text.style}</TableCell><TableCell>{text.due}</TableCell><TableCell align="right">{text.quantity}</TableCell><TableCell sx={{ minWidth: 150 }}>{text.progress}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
-            <TableBody>{rows.map((row) => {
+            <TableHead><TableRow><TableCell>{text.status}</TableCell><TableCell>{text.order}</TableCell><TableCell>{text.style}</TableCell><TableCell>{text.due}</TableCell><TableCell align="right">{text.quantity}</TableCell><TableCell sx={{ minWidth: 150 }}>{text.progress}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
+            <TableBody>{groups.map(group => {
+              const expanded = !collapsed.has(group.key);
+              return <React.Fragment key={group.key}>
+                <TableRow>
+                  <TableCell colSpan={7} sx={{ bgcolor: 'action.hover' }}>
+                    <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+                      <Button size="small" aria-expanded={expanded} sx={{ textTransform: 'none', fontWeight: 700 }}
+                        startIcon={<ExpandMoreIcon sx={{ transform: expanded ? 'none' : 'rotate(-90deg)' }} />}
+                        onClick={() => setCollapsed(previous => {
+                          const next = new Set(previous);
+                          if (next.has(group.key)) next.delete(group.key);
+                          else next.add(group.key);
+                          return next;
+                        })}>{summary(group)}</Button>
+                      <Button size="small" variant="outlined" onClick={() => {
+                        setCopyResult(null);
+                        setReportKey(group.key);
+                      }}>{text.report}</Button>
+                    </Stack>
+                  </TableCell>
+                </TableRow>
+                {expanded && group.orders.map((row) => {
               const hasMultipleStyles = row.styles.length > 1;
               const soleStyle = hasMultipleStyles ? null : row.styles[0];
               return <React.Fragment key={row.key}>
@@ -290,7 +336,7 @@ const CustomerProductionReport = () => {
                   tabIndex={!hasMultipleStyles&&soleStyle?0:undefined} data-keyboard-context-menu={!hasMultipleStyles&&soleStyle?'true':undefined} aria-haspopup={!hasMultipleStyles&&soleStyle?'menu':undefined}
                   onContextMenu={!hasMultipleStyles && soleStyle ? (event) => handleRowContextMenu(event, soleStyle) : undefined}
                 ><TableCell><ReportStatusChip status={row.status} languageCode={languageCode} /></TableCell>
-                  <TableCell>{rowCustomerLabel(row, languageCode)}</TableCell>
+
                   <TableCell>{row.orderNumber}</TableCell>
                   <TableCell>
                     {hasMultipleStyles
@@ -306,6 +352,8 @@ const CustomerProductionReport = () => {
 
                   <TableActionsCell languageCode={languageCode} showOpen={false} align="right">{soleStyle&&<RecordMenuButton languageCode={languageCode} onOpenMenu={event=>handleRowContextMenu(event,soleStyle)}/>}<Tooltip title={text.schedule}><IconButton size="small" color="primary" aria-label={text.schedule} onClick={() => openDailyProducedCalendar(row)}><CalendarMonthIcon fontSize="small" /></IconButton></Tooltip></TableActionsCell>
                 </TableRow>
+              </React.Fragment>;
+                })}
               </React.Fragment>;
             })}</TableBody>
           </Table>
@@ -334,10 +382,50 @@ const CustomerProductionReport = () => {
       headerQuantity={activeQuantityReviewRow?.assignedQuantity ?? activeQuantityReviewRow?.orderedQuantity}
       onClose={handleCloseQuantityReview}
     />
+    <Dialog open={Boolean(report)} onClose={() => { if (!copying) setReportKey(null); }} fullWidth maxWidth="lg">
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {text.report}
+        <Button disabled={copying} sx={{ ml: "auto", mr: 1 }} onClick={() => setReportKey(null)}>{text.close}</Button>
+        <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} disabled={copying} onClick={() => copyReportImage(customerCaptureRef.current)}>
+          {copying ? text.copying : text.copy}
+        </Button>
+      </DialogTitle>
+      <DialogContent dividers>
+        {copyResult && <ActionNotice eventKey={copyResult} severity={copyResult.severity}>{copyResult.message}</ActionNotice>}
+        {report && <Box ref={customerCaptureRef} sx={{ bgcolor: '#fff', p: 2, minWidth: 840 }}>
+          <Typography variant="h6">{rowCustomerLabel(report.orders[0], languageCode)} · {text.title}</Typography>
+          <Typography sx={{ mb: 2 }}>{text.orders(report.orders.length)} · {text.quantity} {fmt(report.produced)}/{fmt(report.ordered)}
+            {data.generatedAt && ' · ' + new Date(data.generatedAt).toLocaleDateString(reportLocale(languageCode), { timeZone: 'Asia/Ho_Chi_Minh' })}
+          </Typography>
+          <Table size="small">
+            <TableHead><TableRow>
+              <TableCell>{text.order}</TableCell><TableCell>{text.due}</TableCell><TableCell>{text.style}</TableCell>
+              <TableCell>{text.status}</TableCell><TableCell align="right">{text.quantity}</TableCell>
+              <TableCell align="right">{text.progress}</TableCell>
+            </TableRow></TableHead>
+            <TableBody>{report.orders.map(order => <React.Fragment key={order.key}>
+              <TableRow sx={{ bgcolor: 'action.hover', '& td': { fontWeight: 700 } }}>
+                <TableCell>{order.orderNumber}</TableCell><TableCell>{order.dueDate || '-'}</TableCell>
+                <TableCell>{order.styles.length > 1 ? text.orderTotal : order.styles[0].styleName || order.styles[0].styleCode}</TableCell>
+                <TableCell><ReportStatusChip status={order.status} languageCode={languageCode} /></TableCell>
+                <TableCell align="right">{fmt(order.producedQuantity)}/{fmt(order.orderedQuantity)}</TableCell>
+                <TableCell align="right">{order.progressPercent == null ? '—' : order.progressPercent + '%'}</TableCell>
+              </TableRow>
+              {order.styles.length > 1 && order.styles.map((style, index) => <TableRow key={index}>
+                <TableCell colSpan={2} /><TableCell>{style.styleName || style.styleCode}</TableCell>
+                <TableCell><ReportStatusChip status={style.status} languageCode={languageCode} /></TableCell>
+                <TableCell align="right">{fmt(style.producedQuantity)}/{fmt(style.orderedQuantity)}</TableCell>
+                <TableCell align="right">{style.progressPercent == null ? '—' : style.progressPercent + '%'}</TableCell>
+              </TableRow>)}
+            </React.Fragment>)}</TableBody>
+          </Table>
+        </Box>}
+      </DialogContent>
+    </Dialog>
     <Dialog open={Boolean(dailyProducedRow)} onClose={() => { if (!copying) setDailyProducedRow(null); }} fullWidth maxWidth="lg">
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
         <span>{text.schedule}: {dailyProducedRow?.orderNumber}</span>
-        <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} disabled={copying} onClick={copyScheduleImage}>{copying ? text.copying : text.copy}</Button>
+        <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} disabled={copying} onClick={() => copyReportImage(scheduleCaptureRef.current)}>{copying ? text.copying : text.copy}</Button>
       </DialogTitle>
       <DialogContent dividers>
         {copyResult ? <ActionNotice eventKey={copyResult} severity={copyResult.severity} sx={{ mb: 2 }}>{copyResult.message}</ActionNotice> : null}

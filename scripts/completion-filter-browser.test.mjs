@@ -26,13 +26,33 @@ try {
     await page.route('**/src/context/AppContext.jsx*', route => route.fulfill({ contentType: 'application/javascript', body: "export const useAppActions=()=>({showNotification:()=>{},setTabEditing:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}});export const useAppState=()=>({tabs:[]});" }));
     await page.route('**/customer-production-reports?*', route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: {
       generatedAt: '2026-11-25T01:00:00Z', customers: [{ id: 2, name: 'Customer A' }], rows: [
-        { orderId: 1, orderNumber: 'OPEN-ORDER', styleId: 1, styleName: 'Open Style', customerId: 2, customerName: 'Customer A', orderedQuantity: 100, producedQuantity: 20, status: 'IN_PROGRESS' },
+        { orderId: 3, orderNumber: 'OTHER-ORDER', customerId: 3, customerName: 'Customer B', styleName: 'Other Style', orderedQuantity: 10, orderProducedQuantity: 0, status: 'UNASSIGNED' },
+        { orderId: 1, orderProducedQuantity: 25, styleId: 3, orderNumber: 'OPEN-ORDER', customerId: 2, customerName: 'Customer A', styleName: 'Extra Style', orderedQuantity: 50, producedQuantity: 5, status: 'IN_PROGRESS' },
+        { orderId: 1, orderProducedQuantity: 25, orderNumber: 'OPEN-ORDER', styleId: 1, styleName: 'Open Style', customerId: 2, customerName: 'Customer A', orderedQuantity: 100, producedQuantity: 20, status: 'IN_PROGRESS' },
         { orderId: 2, orderNumber: 'DONE-ORDER', styleId: 2, styleName: 'Done Style', customerId: 2, customerName: 'Customer A', orderedQuantity: 100, producedQuantity: 100, status: 'COMPLETED' },
       ],
     } }));
     await page.goto(`http://127.0.0.1:${port}/completion-filter-test.html?theme=${theme}`);
     await page.getByRole('cell', { name: 'OPEN-ORDER', exact: true }).waitFor();
     const report = page.locator('main'), filter = report.getByRole('combobox').first();
+    const group = report.getByRole('button', { name: /Customer A.*25\/150/ });
+    await group.click();
+    assert.equal(await report.getByText('OPEN-ORDER').count(), 0);
+    await group.click();
+    await report.getByRole('row').filter({hasText: 'Customer A'}).getByRole('button').last().click();
+    const preview = page.getByRole('dialog');
+    await preview.getByText('Extra Style').waitFor();
+    assert.match(await preview.innerText(), /Open Style/);
+    assert.doesNotMatch(await preview.innerText(), /OTHER-ORDER|DONE-ORDER|Customer B/);
+    if (lang === 'ko' && theme === 'standard' && width === 1440) {
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: {
+        write: async items => { window.pngBytes = (await items[0].getType('image/png')).size; }
+      }}));
+      await preview.getByRole('button', { name: '이미지 복사' }).click();
+      await page.waitForFunction(() => window.pngBytes > 1000, null, {timeout: 8000});
+    }
+    await page.keyboard.press('Escape');
+    await preview.waitFor({state:'hidden'});
     const words = { ko: ['제외', '포함'], en: ['Exclude', 'Include'], vi: ['Loại Trừ', 'Bao Gồm'] }[lang];
     assert.equal((await filter.textContent()).trim(), words[0]);
     assert.equal(await report.getByRole('cell', { name: 'DONE-ORDER', exact: true }).count(), 0);
@@ -40,7 +60,7 @@ try {
     assert.doesNotMatch(await report.innerText(), /기준 시각|As Of|As of|Thời điểm|2026.*11.*25/);
     await filter.click(); await page.getByRole('option', { name: words[1], exact: true }).click();
     await report.getByRole('cell', { name: 'DONE-ORDER', exact: true }).waitFor();
-    const collapse = report.locator('button[aria-expanded]');
+    const collapse = report.locator('button[aria-expanded]').first();
     await collapse.click(); assert.equal(await filter.isVisible(), false);
     await collapse.click(); assert.equal((await filter.textContent()).trim(), words[1]);
     await report.locator('[data-search-reset]').click();
