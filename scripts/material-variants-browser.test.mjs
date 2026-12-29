@@ -25,7 +25,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export default function Notice({children,action}){return window.testReact.createElement('div',{role:'alert'},children,action);}"}));
   const unit={id:1,...names('Each')},codes=[{baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},{baseId:2,base:{id:2,code:'LBL',...names('Label'),materialUnitId:1}}];
-  const variants=[{id:'san10',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',purchasePrices:[{price:'10500.0000',currency:'VND',unit},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('20x20x20')},unit},{id:'san-old',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
+  const variants=[{id:'san10',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',purchasePrices:[{price:'10500.0000',currency:'VND',unit},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('58.7 x 38.5 x 29.7 cm')},unit},{id:'san-old',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
   let fail=lang==='ko'&&width===1440;
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/material-items**',r=>{
@@ -47,6 +47,19 @@ try{
   const items=dialog.locator('table').last();assert.equal(await items.getAttribute('data-table-layout'),'fixed');
   assert.equal(await items.locator('tbody tr').count(),3);assert.equal(await items.getByRole('cell',{name:'THE SAN',exact:true}).count(),2);
   await items.getByRole('cell',{name:'30 \u00d7 40 \u00d7 50',exact:true}).waitFor();
+  if(width===1440){
+   const layout=await items.evaluate(table=>{
+    const container=table.parentElement;
+    container.style.maxWidth='890px';
+    const cells=table.tHead.rows[0].cells;
+    const range=document.createRange();
+    range.selectNodeContents(table.tBodies[0].rows[1].cells[2]);
+    return {lines:range.getClientRects().length,overflow:container.scrollWidth-container.clientWidth,overlap:cells[5].getBoundingClientRect().right-cells[6].getBoundingClientRect().left};
+   });
+   assert.equal(layout.lines,1);
+   assert.equal(layout.overflow,0);
+   assert.ok(layout.overlap<=1);
+  }
   const price=items.locator('tbody tr').nth(1).locator('td').nth(-2);
   assert.match(await items.locator('thead').innerText(),lang==='ko'?/부가세 포함/:/VAT/);
   assert.ok((await price.innerText()).includes((10500).toLocaleString(lang)+' VND / Each'));
