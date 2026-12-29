@@ -14,7 +14,8 @@ import TableStatusRow from '../../components/TableStatusRow';
 import StatusLabel from '../../components/StatusLabel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import dayjs from 'dayjs';
-import {Box,Button,Checkbox,FormControlLabel,DialogActions,DialogContent,MenuItem,Paper,Stack,Table,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import {IconButton,Popover,Box,Button,Checkbox,FormControlLabel,DialogActions,DialogContent,MenuItem,Paper,Stack,Table,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import AppPageContainer from '../../components/AppPageContainer';
 import SearchPanel from '../../components/SearchPanel';
@@ -40,6 +41,37 @@ import {initialChoice} from '../../utils/initialChoice.mjs';
 import DocumentEvidenceFiles from '../../components/DocumentEvidenceFiles';
 import {RecordInteractionScope,RecordRow} from '../../components/RecordInteraction';
 import {TableActionsHeader,TableActionsCell} from '../../components/TableActions';
+
+const guides={
+ ko:['휴가 신청 안내','오전 반차는 14:00 이전에 출근하세요.','오후 반차는 11:00 이후에 퇴근하세요.','병가는 사후 신청할 수 있습니다. 본인 명의의 병원 증명서를 첨부하고 발급 병원과 발급일을 확인하세요.'],
+ en:['Leave request guidelines','For morning leave, clock in before 14:00.','For afternoon leave, clock out no earlier than 11:00.','You can request sick leave afterwards. Attach a medical certificate in your name and confirm the issuing hospital and date.'],
+ vi:['Hướng dẫn xin nghỉ phép','Nghỉ buổi sáng thì phải chấm công vào trước 14:00.','Nghỉ buổi chiều thì chỉ được chấm công ra từ 11:00 trở đi.','Có thể xin nghỉ bệnh sau khi nghỉ. Đính kèm giấy chứng nhận của bệnh viện mang tên người nghỉ và xác nhận bệnh viện cấp cùng ngày cấp.']
+};
+
+function HalfDayGuide({guide,kind}){
+ return <Stack role="note" aria-live="polite" sx={{bgcolor:'action.hover',borderRadius:1,p:1.25}}>
+  <Typography variant="body2" fontWeight={kind==='ANNUAL_AM'?700:400}>{guide[1]}</Typography>
+  <Typography variant="body2" fontWeight={kind==='ANNUAL_PM'?700:400}>{guide[2]}</Typography>
+ </Stack>;
+}
+
+function LeaveGuide({t,guide}){
+ const [anchor,setAnchor]=useState(null);
+ return <>
+  <IconButton aria-label={guide[0]} title={guide[0]} aria-expanded={!!anchor} onClick={event=>setAnchor(event.currentTarget)}>
+   <InfoOutlinedIcon fontSize="small"/>
+  </IconButton>
+  <Popover open={!!anchor} anchorEl={anchor} onClose={()=>setAnchor(null)} anchorOrigin={{vertical:'bottom',horizontal:'right'}} transformOrigin={{vertical:'top',horizontal:'right'}}>
+   <Stack spacing={1.5} sx={{p:2,maxWidth:380}} role="dialog" aria-label={guide[0]}>
+    <Typography variant="subtitle1" fontWeight={700}>{guide[0]}</Typography>
+    <HalfDayGuide guide={guide}/>
+    <Typography variant="body2">{t.rules} {t.lateWarning}</Typography>
+    <Typography variant="body2">{guide[3]}</Typography>
+    <Button sx={{alignSelf:'flex-end'}} onClick={()=>setAnchor(null)}>{t.close}</Button>
+   </Stack>
+  </Popover>
+ </>;
+}
 
 const kinds=['HALF_DAY','ANNUAL','SICK'];
 const requestKindForChoice=value=>value==='HALF_DAY'?'ANNUAL_AM':value;
@@ -103,12 +135,13 @@ function CompanyRequests({orgId,mode}){
  const rows=(result?.rows||[]).filter(r=>(!visibleStatus||r.status===visibleStatus)&&(!query||[r.employee.name,r.employee.employeeNo,r.drafter.name,r.reason].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())));
  const formPolicy=catalog?.policies?.[form?.operation]||catalog?.policy;
  const restrictedEdit=form?.operation==='UPDATE'&&catalog?.actor?.orgRole!=='ADMIN'&&form.startDate<=catalog?.today;
+ const guide=guides[languageCode]||guides.en;
  const isLate=form&&form.operation!=='DELETE'&&form.kind.startsWith('ANNUAL')&&form.startDate<=(catalog?.today||dayjs().format('YYYY-MM-DD'));
  const half=form&&['ANNUAL_AM','ANNUAL_PM'].includes(form.kind),single=half||form&&['OVERTIME','SPECIAL'].includes(form.kind);
  const layout={ko:{period:'신청 기간',approval:'결재선',reviewer:'추가 관리자'},en:{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'},vi:{period:'Thời gian nghỉ',approval:'Phê duyệt',reviewer:'Quản trị bổ sung'}}[languageCode]||{period:'Leave period',approval:'Approval',reviewer:'Additional administrator'};
  const searchPanel=<SearchPanel search={<SearchInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>} filters={!inboxStatus&&<TextField select label={t.status} value={status} onChange={e=>setStatus(e.target.value)} sx={{minWidth:170}}><MenuItem value="">{t.all}</MenuItem>{Object.keys(tone).map(k=><MenuItem key={k} value={k}>{t[k]}</MenuItem>)}</TextField>} dates={!allPending&&<DateRangeSelector startValue={period.start} endValue={period.end} onStartChange={value=>{if(value?.isValid())setPeriod(p=>({...p,start:value}));}} onEndChange={value=>{if(value?.isValid())setPeriod(p=>({...p,end:value}));}}/>} onReset={()=>{setPeriod(defaults());setQuery('');setStatus('');}}/>;
  const Container=inboxStatus?InboxDialogs:AppPageContainer;
- return <Container header={mode==='inbox'?<></>:undefined} title={mode==='management'?personal.leaveManagement:mode==='inbox'?personal.leaveApprovals:t.title} titleActions={mode!=='inbox'&&<Stack direction="row" spacing={1}>{mode==='management'&&catalog?.canManage&&<LeaveBalanceManager orgId={orgId} employees={catalog.employees} languageCode={languageCode}/>}<Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
+ return <Container header={mode==='inbox'?<></>:undefined} title={mode==='management'?personal.leaveManagement:mode==='inbox'?personal.leaveApprovals:t.title} titleActions={mode!=='inbox'&&<Stack direction="row" spacing={1}><LeaveGuide t={t} guide={guide}/>{mode==='management'&&catalog?.canManage&&<LeaveBalanceManager orgId={orgId} employees={catalog.employees} languageCode={languageCode}/>}<Button variant="contained" disabled={loading||!catalog||catalog.approvalConfigured===false||!(canDraftSelf||catalog?.canProxy)} onClick={()=>begin()}>{t.new}</Button></Stack>}>
   {mode==='personal'&&!loading&&result?.warnings?.map(day=><Alert key={day.workDate} severity="warning">
     {day.workDate} · {languageCode==='ko'
       ? (day.kind==='ANNUAL_AM'?'오전':'오후')+' 반차 경고 · 출퇴근 기록에 따라 연차 0.5일이 차감되었습니다. 기록이 다르면 관리자에게 정정을 요청하세요.'
@@ -138,6 +171,7 @@ function CompanyRequests({orgId,mode}){
    </Box>
    <Paper variant="outlined" data-leave-period sx={{p:2,bgcolor:'action.hover'}}><Stack spacing={2}><Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}><Typography variant="subtitle2">{layout.period}</Typography>{form?.kind.startsWith('ANNUAL')&&balance!=null&&<StatusLabel tone={balance<0?'red':'blue'} label={`${t.remaining}: ${balance}`}/>}</Stack>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:half?'minmax(0,1fr) minmax(120px,.6fr)':single?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'},gap:2}}>{(single?['startDate']:['startDate','endDate']).map((key,i)=><LocalizedDateField fullWidth sx={{width:'100%',minWidth:0}} key={key} label={single?t.date:i?t.end:t.start} type="date" value={form?.[key]||''} InputLabelProps={{shrink:true}} onChange={e=>patch(key,e.target.value)} disabled={busy||!!form?.cancelsRequestId}/>)}{half&&<TextField fullWidth select label={t.halfPeriod} value={form.kind} onChange={e=>patch('kind',e.target.value)} disabled={busy||!!form?.cancelsRequestId}>{['ANNUAL_AM','ANNUAL_PM'].map(k=><MenuItem key={k} value={k}>{k==='ANNUAL_AM'?t.morning:t.afternoon}</MenuItem>)}</TextField>}</Box>
+   {half&&!form.cancelsRequestId&&<HalfDayGuide guide={guide} kind={form.kind}/>}
    </Stack></Paper>
    {!form?.cancelsRequestId&&form?.kind==='SICK'&&<>
     <DocumentEvidenceFiles orgId={orgId} purpose="SICK_LEAVE" title={t.certificate} attachmentOnly value={form.files||[]} onChange={files=>patch('files',files)} disabled={busy} onBusyChange={setAttachmentBusy} languageCode={languageCode}/>
