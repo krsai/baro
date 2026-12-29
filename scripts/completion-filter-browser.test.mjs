@@ -36,9 +36,21 @@ try {
     await page.getByRole('cell', { name: 'OPEN-ORDER', exact: true }).waitFor();
     const report = page.locator('main'), filter = report.getByRole('combobox').first();
     const group = report.getByRole('button', { name: /Customer A.*25\/150/ });
+    const columns = () => report.locator('thead th').evaluateAll(cells => cells.map(cell => {
+      const { left, width } = cell.getBoundingClientRect();
+      return [left, width];
+    }));
+    const initial = await columns();
+    assert.equal(initial.length, 7);
+    const otherGroup = report.getByRole('button', { name: /Customer B/ });
     await group.click();
     assert.equal(await report.getByText('OPEN-ORDER').count(), 0);
+    assert.deepEqual(await columns(), initial);
+    await otherGroup.click();
+    assert.deepEqual(await columns(), initial);
+    await otherGroup.click();
     await group.click();
+    assert.deepEqual(await columns(), initial);
     await report.getByRole('row').filter({hasText: 'Customer A'}).getByRole('button').last().click();
     const preview = page.getByRole('dialog');
     await preview.getByText('Extra Style').waitFor();

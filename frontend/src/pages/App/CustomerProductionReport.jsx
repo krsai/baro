@@ -304,7 +304,17 @@ const CustomerProductionReport = () => {
       {error ? <Alert severity="error">{error}</Alert> : null}
       <ResultViewport fillAvailable>{loading ? <Box sx={{ py: 8, textAlign: 'center' }}><CircularProgress size={30} /></Box> : rows.length === 0 ? <Paper variant="outlined" sx={{ p: 5, textAlign: 'center' }}><Typography color="text.secondary">{text.empty}</Typography></Paper> :
         <TableContainer component={Paper} variant="outlined">
-          <Table data-table-kind="review" data-table-layout="wide" size="small">
+          <Table data-table-kind="review" data-table-layout="wide" size="small"
+            sx={{ tableLayout: 'fixed', minWidth: 1010, '& th, & td': { overflowWrap: 'anywhere' } }}>
+            <colgroup>
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '23%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '14%' }} />
+              <col />
+              <col style={{ width: 116 }} />
+            </colgroup>
             <TableHead><TableRow><TableCell>{text.status}</TableCell><TableCell>{text.order}</TableCell><TableCell>{text.style}</TableCell><TableCell>{text.due}</TableCell><TableCell align="right">{text.quantity}</TableCell><TableCell sx={{ minWidth: 150 }}>{text.progress}</TableCell><TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
             <TableBody>{groups.map(group => {
               const expanded = !collapsed.has(group.key);
@@ -312,7 +322,10 @@ const CustomerProductionReport = () => {
                 <TableRow>
                   <TableCell colSpan={7} sx={{ bgcolor: 'action.hover' }}>
                     <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
-                      <Button size="small" aria-expanded={expanded} sx={{ textTransform: 'none', fontWeight: 700 }}
+                      <Button size="small" aria-expanded={expanded} sx={{
+                        textTransform: 'none', fontWeight: 700, maxWidth: 'calc(100vw - 96px)',
+                        textAlign: 'left', whiteSpace: 'normal', overflowWrap: 'anywhere',
+                      }}
                         startIcon={<ExpandMoreIcon sx={{ transform: expanded ? 'none' : 'rotate(-90deg)' }} />}
                         onClick={() => setCollapsed(previous => {
                           const next = new Set(previous);
