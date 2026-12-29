@@ -26,16 +26,17 @@ try {
     await page.route('**/src/context/AppContext.jsx*', route => route.fulfill({ contentType: 'application/javascript', body: "export const useAppActions=()=>({showNotification:()=>{},setTabEditing:()=>{},markTabChanged:()=>{},clearTabChanged:()=>{}});export const useAppState=()=>({tabs:[]});" }));
     await page.route('**/customer-production-reports?*', route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: {
       generatedAt: '2026-11-25T01:00:00Z', customers: [{ id: 2, name: 'Customer A' }], rows: [
-        { orderId: 3, orderNumber: 'OTHER-ORDER', customerId: 3, customerName: 'Customer B', styleName: 'Other Style', orderedQuantity: 10, orderProducedQuantity: 0, status: 'UNASSIGNED' },
-        { orderId: 1, orderProducedQuantity: 25, styleId: 3, orderNumber: 'OPEN-ORDER', customerId: 2, customerName: 'Customer A', styleName: 'Extra Style', orderedQuantity: 50, producedQuantity: 5, status: 'IN_PROGRESS' },
-        { orderId: 1, orderProducedQuantity: 25, orderNumber: 'OPEN-ORDER', styleId: 1, styleName: 'Open Style', customerId: 2, customerName: 'Customer A', orderedQuantity: 100, producedQuantity: 20, status: 'IN_PROGRESS' },
+        { orderId: 3, orderNumber: 'OTHER-ORDER', customerId: 3, customerName: 'Customer B', styleName: 'TKD WINDBREAK JACKET LONG STYLE NAME', orderedQuantity: 4560, orderProducedQuantity: 0, orderProgressPercent: 27, status: 'IN_PROGRESS' },
+        { orderId: 1, orderProducedQuantity: 25, styleId: 3, orderNumber: 'OPEN-ORDER', customerId: 2, customerName: 'Customer A', styleName: 'Extra Style', orderedQuantity: 3, producedQuantity: 5, status: 'IN_PROGRESS' },
+        { orderId: 1, orderProducedQuantity: 25, orderNumber: 'OPEN-ORDER', styleId: 1, styleName: 'Open Style', customerId: 2, customerName: 'Customer A', orderedQuantity: 100, producedQuantity: 20, status: 'IN_PROGRESS',
+          dailyProducedQuantities: [{date:'2026-11-21',quantity:13}], priorCompletions: [{completedPeriod:'2026-10',quantity:7},{completedPeriod:'2026-09',quantity:91,canceledAt:'2026-10-01'}] },
         { orderId: 2, orderNumber: 'DONE-ORDER', styleId: 2, styleName: 'Done Style', customerId: 2, customerName: 'Customer A', orderedQuantity: 100, producedQuantity: 100, status: 'COMPLETED' },
       ],
     } }));
     await page.goto(`http://127.0.0.1:${port}/completion-filter-test.html?theme=${theme}`);
     await page.getByRole('cell', { name: 'OPEN-ORDER', exact: true }).waitFor();
     const report = page.locator('main'), filter = report.getByRole('combobox').first();
-    const group = report.getByRole('button', { name: /Customer A.*25\/150/ });
+    const group = report.getByRole('button', { name: /Customer A.*25\/103/ });
     const columns = () => report.locator('thead th').evaluateAll(cells => cells.map(cell => {
       const { left, width } = cell.getBoundingClientRect();
       return [left, width];
@@ -55,6 +56,10 @@ try {
     const preview = page.getByRole('dialog');
     await preview.getByText('Extra Style').waitFor();
     assert.match(await preview.innerText(), /Open Style/);
+    assert.equal(await preview.locator('tfoot td').nth(4).textContent(), '80');
+    assert.match(await preview.innerText(), /2026-10\s+7/);
+    assert.match(await preview.innerText(), /2026-11-21\s+13/);
+    assert.doesNotMatch(await preview.innerText(), /2026-09/);
     assert.doesNotMatch(await preview.innerText(), /OTHER-ORDER|DONE-ORDER|Customer B/);
     if (lang === 'ko' && theme === 'standard' && width === 1440) {
       await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: {
@@ -63,6 +68,15 @@ try {
       await preview.getByRole('button', { name: '이미지 복사' }).click();
       await page.waitForFunction(() => window.pngBytes > 1000, null, {timeout: 8000});
     }
+    await page.keyboard.press('Escape');
+    await preview.waitFor({state:'hidden'});
+    await report.getByRole('row').filter({hasText: 'Customer B'}).getByRole('button').last().click();
+    const sheet = preview.locator('[data-customer-report]');
+    await sheet.waitFor();
+    assert.equal((await sheet.innerText()).match(/OTHER-ORDER/g)?.length, 1);
+    assert.deepEqual(await sheet.locator('tbody td').allTextContents().then(values => values.slice(2)), ['4,560','0','4,560','27%']);
+    assert.equal(await sheet.locator('tfoot').count(), 0);
+    assert.ok(await sheet.locator('td, th').evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1 && cell.scrollHeight <= cell.clientHeight + 1)));
     await page.keyboard.press('Escape');
     await preview.waitFor({state:'hidden'});
     const words = { ko: ['제외', '포함'], en: ['Exclude', 'Include'], vi: ['Loại Trừ', 'Bao Gồm'] }[lang];

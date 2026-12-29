@@ -182,6 +182,122 @@ const groupCustomerOrders = rows => {
   return [...groups.values()];
 };
 
+const SHEET = {
+  ko: {
+    title: '생산 현황 보고서', date: '기준일', ordered: '주문 수량', finished: '완성 수량', remaining: '잔여 수량',
+    progress: '공정 진행률', history: '완성품 내역', prior: '이전 완료', total: '전체 합계',
+    note: '공정 진행률에는 작업 중인 물량도 반영될 수 있어 완성품 비율과 다를 수 있습니다.',
+  },
+  en: {
+    title: 'Production status report', date: 'As of', ordered: 'Ordered', finished: 'Finished', remaining: 'Remaining',
+    progress: 'Process progress', history: 'Finished output', prior: 'Prior output', total: 'Grand total',
+    note: 'Process progress may include work in progress and can differ from the percentage of units finished.',
+  },
+  vi: {
+    title: 'Báo cáo tiến độ sản xuất', date: 'Ngày báo cáo', ordered: 'Số lượng đặt', finished: 'Thành phẩm', remaining: 'Còn lại',
+    progress: 'Tiến độ công đoạn', history: 'Chi tiết thành phẩm', prior: 'Hoàn thành trước', total: 'Tổng cộng',
+    note: 'Tiến độ công đoạn có thể bao gồm sản phẩm đang sản xuất nên có thể khác tỷ lệ thành phẩm.',
+  },
+};
+
+const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCode }) => {
+  const labels = SHEET[languageCode] || SHEET.en;
+  const multiple = report.orders.length > 1;
+  // Surplus on one style cannot fulfill a different style.
+  const remaining = row => {
+    if (row.producedQuantity == null) return null;
+    const items = row.styles?.length > 1 ? row.styles : [row];
+    if (items.some(item => item.producedQuantity == null)) return null;
+    return items.reduce((sum, item) => sum + Math.max(0, item.orderedQuantity - item.producedQuantity), 0);
+  };
+  const quantities = row => <>
+    <td>{fmt(row.orderedQuantity)}</td>
+    <td>{fmt(row.producedQuantity)}</td>
+    <td>{fmt(remaining(row))}</td>
+  </>;
+  const progress = percent => percent == null ? '—' : <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ flex: 1, bgcolor: '#dce7f4', height: 6 }}>
+      <Box sx={{ height: '100%', bgcolor: '#2767bd', width: Math.min(100, Math.max(0, percent)) + '%' }} />
+    </Box>
+    <strong>{percent}%</strong>
+  </Box>;
+  return <Box ref={captureRef} data-customer-report="" sx={{
+    bgcolor: '#fff', color: '#173451', p: 3, minWidth: 880, fontSize: 14, fontVariantNumeric: 'tabular-nums',
+    borderTop: '4px solid #225fae', overflowWrap: 'anywhere',
+    '& table': { width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' },
+    '& th, & td': { p: '10px 12px', textAlign: 'right', borderBottom: '1px solid #dae4ee', whiteSpace: 'normal' },
+    '& th': { fontSize: 13, fontWeight: 500, color: '#49627b', bgcolor: '#f2f6fb' },
+    '& tr > :first-child, & tr > :nth-child(2)': { textAlign: 'left' },
+    '& tfoot': { fontWeight: 700, bgcolor: '#f2f6fb' },
+  }}>
+    <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={2}>
+      <Box component="h2" sx={{ m: 0, fontSize: 22 }}>{labels.title}</Box>
+      {generatedAt && <span>{labels.date} · {new Date(generatedAt).toLocaleDateString(reportLocale(languageCode), { timeZone: 'Asia/Ho_Chi_Minh' })}</span>}
+    </Stack>
+    <Box sx={{ mt: 0.5, fontSize: 16, fontWeight: 600, color: '#225fae' }}>
+      {rowCustomerLabel(report.orders[0], languageCode)}{multiple && ' · ' + text.orders(report.orders.length)}
+    </Box>
+    {report.orders.map(order => {
+      const single = order.styles.length === 1;
+      const history = order.dailyProducedQuantities.map(day => ({ period: day.date, quantity: day.quantity }));
+      const prior = new Map();
+      for (const style of order.styles) {
+        for (const entry of style.priorCompletions || []) {
+          if (!entry.canceledAt && entry.quantity > 0) {
+            prior.set(entry.completedPeriod, (prior.get(entry.completedPeriod) || 0) + Number(entry.quantity));
+          }
+        }
+      }
+      const output = [...prior].map(([period, quantity]) => ({ period, quantity, prior: true }))
+        .concat(history).sort((a, b) => String(a.period).localeCompare(String(b.period)));
+      return <Box component="section" key={order.key} sx={{ mt: 2.5 }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}
+          sx={{ bgcolor: '#193e66', color: '#fff', px: 1.5, py: 1 }}>
+          <span>{text.order} &nbsp; <strong>{order.orderNumber}</strong></span>
+          {order.dueDate && <span>{text.due} &nbsp; {order.dueDate}</span>}
+        </Stack>
+        <table aria-label={order.orderNumber}>
+          <colgroup>
+            <col style={{ width: '29%' }} /><col style={{ width: '16%' }} />
+            <col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col />
+          </colgroup>
+          <thead><tr>
+            <th>{text.style}</th><th>{text.status}</th><th>{labels.ordered}</th>
+            <th>{labels.finished}</th><th>{labels.remaining}</th><th>{labels.progress}</th>
+          </tr></thead>
+          <tbody>{order.styles.map((style, index) => {
+            const row = single ? order : style;
+            const status = STATUS[row.status] || STATUS.UNASSIGNED;
+            return <tr key={index}>
+              <td>{style.styleName || style.styleCode || '—'}</td>
+              <td>{status[languageCode] || status.en}</td>
+              {quantities(row)}
+              <td>{progress(row.progressPercent)}</td>
+            </tr>;
+          })}</tbody>
+          {!single && <tfoot><tr>
+            <td>{text.orderTotal}</td><td>{STATUS[order.status][languageCode] || STATUS[order.status].en}</td>
+            {quantities(order)}<td>{progress(order.progressPercent)}</td>
+          </tr></tfoot>}
+        </table>
+        {output.length > 0 && <Box sx={{ px: 1.5, py: 1.25, borderBottom: '1px solid #dae4ee' }}>
+          <strong>{labels.history}</strong>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+            {output.map((item, index) => <Box key={index} sx={{ bgcolor: '#eef5fc', px: 1.25, py: 0.75 }}>
+              {item.prior && labels.prior + ' · '}{item.period} &nbsp; <strong>{fmt(item.quantity)}</strong>
+            </Box>)}
+          </Box>
+        </Box>}
+      </Box>;
+    })}
+    {multiple && <Stack direction="row" justifyContent="space-between" sx={{ mt: 2, p: 1.5, bgcolor: '#e7f0fb', fontWeight: 700 }}>
+      <span>{labels.total}</span><span>{labels.ordered} &nbsp; {fmt(report.ordered)}</span>
+      <span>{labels.finished} &nbsp; {fmt(report.produced)}</span>
+    </Stack>}
+    <Box sx={{ mt: 2, color: '#50677f', fontSize: 13 }}>{labels.note}</Box>
+  </Box>;
+};
+
 const CustomerProductionReport = () => {
   const { activeOrgId, activeOrgRole } = useAuth();
   const { languageCode } = useLanguage();
@@ -405,34 +521,8 @@ const CustomerProductionReport = () => {
       </DialogTitle>
       <DialogContent dividers>
         {copyResult && <ActionNotice eventKey={copyResult} severity={copyResult.severity}>{copyResult.message}</ActionNotice>}
-        {report && <Box ref={customerCaptureRef} sx={{ bgcolor: '#fff', p: 2, minWidth: 840 }}>
-          <Typography variant="h6">{rowCustomerLabel(report.orders[0], languageCode)} · {text.title}</Typography>
-          <Typography sx={{ mb: 2 }}>{text.orders(report.orders.length)} · {text.quantity} {fmt(report.produced)}/{fmt(report.ordered)}
-            {data.generatedAt && ' · ' + new Date(data.generatedAt).toLocaleDateString(reportLocale(languageCode), { timeZone: 'Asia/Ho_Chi_Minh' })}
-          </Typography>
-          <Table size="small">
-            <TableHead><TableRow>
-              <TableCell>{text.order}</TableCell><TableCell>{text.due}</TableCell><TableCell>{text.style}</TableCell>
-              <TableCell>{text.status}</TableCell><TableCell align="right">{text.quantity}</TableCell>
-              <TableCell align="right">{text.progress}</TableCell>
-            </TableRow></TableHead>
-            <TableBody>{report.orders.map(order => <React.Fragment key={order.key}>
-              <TableRow sx={{ bgcolor: 'action.hover', '& td': { fontWeight: 700 } }}>
-                <TableCell>{order.orderNumber}</TableCell><TableCell>{order.dueDate || '-'}</TableCell>
-                <TableCell>{order.styles.length > 1 ? text.orderTotal : order.styles[0].styleName || order.styles[0].styleCode}</TableCell>
-                <TableCell><ReportStatusChip status={order.status} languageCode={languageCode} /></TableCell>
-                <TableCell align="right">{fmt(order.producedQuantity)}/{fmt(order.orderedQuantity)}</TableCell>
-                <TableCell align="right">{order.progressPercent == null ? '—' : order.progressPercent + '%'}</TableCell>
-              </TableRow>
-              {order.styles.length > 1 && order.styles.map((style, index) => <TableRow key={index}>
-                <TableCell colSpan={2} /><TableCell>{style.styleName || style.styleCode}</TableCell>
-                <TableCell><ReportStatusChip status={style.status} languageCode={languageCode} /></TableCell>
-                <TableCell align="right">{fmt(style.producedQuantity)}/{fmt(style.orderedQuantity)}</TableCell>
-                <TableCell align="right">{style.progressPercent == null ? '—' : style.progressPercent + '%'}</TableCell>
-              </TableRow>)}
-            </React.Fragment>)}</TableBody>
-          </Table>
-        </Box>}
+        {report && <CustomerReportSheet captureRef={customerCaptureRef} report={report}
+          generatedAt={data.generatedAt} text={text} languageCode={languageCode} />}
       </DialogContent>
     </Dialog>
     <Dialog open={Boolean(dailyProducedRow)} onClose={() => { if (!copying) setDailyProducedRow(null); }} fullWidth maxWidth="lg">
