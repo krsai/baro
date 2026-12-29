@@ -15,6 +15,20 @@ const {registerExpenseRequest}=require('../backend/dist/services/expenseRequest'
 const {saveClassification}=require('../backend/dist/services/partnerClassification');
 const permissions={ledger:true,expense:true,invoice:true};
 
+test('salary uses the linked work month or the normal pay cycle for older ledger rows',()=>{
+ const pay={date:'2026-11-10',direction:'OUT',code:{code:'SALE',base:{code:'SAL'}},employee:{status:'TERMINATED',leftAt:'2026-10-20'}};
+ const alerts=changes=>accountingAlertKinds({...pay,...changes},null);
+ assert.deepEqual(alerts({}),[]);
+ assert.deepEqual(alerts({date:'2026-10-31'}),[]);
+ assert.deepEqual(alerts({date:'2026-12-01'}),['RETIRED_EMPLOYEE']);
+ assert.deepEqual(alerts({date:'2027-01-10',employee:{...pay.employee,leftAt:'2026-12-20'}}),[]);
+ assert.deepEqual(alerts({date:'2026-12-10',payrollMonth:'2026-10'}),[]);
+ assert.deepEqual(alerts({payrollMonth:'2026-11'}),['RETIRED_EMPLOYEE']);
+ assert.deepEqual(alerts({employee:{...pay.employee,leftAt:null}}),['RETIRED_EMPLOYEE']);
+ assert.deepEqual(alerts({code:{base:{code:'OTHER'}}}),['RETIRED_EMPLOYEE']);
+ assert.deepEqual(alerts({code:{code:'SALE',base:{cashDirection:'IN'}}}),['DIRECTION']);
+});
+
 test('retired payment pattern flags later withdrawals without accusing historical employment-period transactions',()=>{
  const source={date:'2026-11-10',direction:'OUT',code:{base:{cashDirection:'BOTH'}},employee:{status:'TERMINATED',leftAt:new Date('2026-09-20')}};
  assert.deepEqual(accountingAlertKinds(source,null),['RETIRED_EMPLOYEE']);
