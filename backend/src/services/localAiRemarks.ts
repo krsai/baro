@@ -119,6 +119,7 @@ async function changeFeature(db:any,orgId:number,id:string){
  return row?.menu==='EXPENSE'?'OUTSOURCING_RECORD':row?.menu==='BANK_LEDGER'?'BANK_LEDGER':row?.menu==='INVOICE'?'INVOICE':null;
 }
 const workerTables=['PurchaseReview','LocalAiRemark','LocalAiFinancialRemark','LocalAiBillImport','LocalAiBillReview','OrderInstruction'];
+const srQueueScope=`"createdAt">now()-interval '1 hour' AND result->>'kind' IS DISTINCT FROM 'DEFERRED'`;
 const queueScope=(table:string)=> {
  if(table==='OrderInstruction')return '"workOrderId" IS NULL';
  if(table==='LocalAiBillImport')return `NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"="LocalAiBillImport"."orgId" AND r."sourceKind" IN ('IMPORT','DOCUMENT') AND r."sourceId"="LocalAiBillImport".id)`;
@@ -246,11 +247,42 @@ export function registerLocalAiRemarkRoutes(app:any,db:any,gates:any){
   await authorizeApprovalTranslation(db,orgId,actorId,kind,id);
   res.setHeader('Cache-Control','no-store');res.json({rows:await readApprovalTranslations(db,orgId,kind,id)});
  });
+ app.get('/local-ai/queue',async(req:any,res:any)=>{
+  if(!await admin(req,res))return;
+  res.setHeader('Cache-Control','no-store');
+  const status=req.query.status??'ALL',page=Number(req.query.page??1),pageSize=25;
+  if(!['ALL','PENDING','PROCESSING','FAILED'].includes(status)||!Number.isSafeInteger(page)||page<1||page>1000000)
+   return res.status(400).json({error:'INVALID_QUEUE_FILTER'});
+  // Use only worker-owned table names. Never fetch the payload, lease token or result.
+  const sources=[...workerTables,'SrAnalysis'].map(table=>{
+   const scope=table==='SrAnalysis'?srQueueScope:queueScope(table);
+   return `SELECT '${table}' AS kind,id::text,"orgId",status,"createdAt",attempts,
+     CASE WHEN status='FAILED' THEN "errorCode" END AS "errorCode",
+     (status='PROCESSING' AND "leaseUntil"<CURRENT_TIMESTAMP) AS expired
+     FROM "${table}" WHERE status IN ('PENDING','PROCESSING','FAILED') AND ${scope}`;
+  });
+  const [result]=await db.$queryRawUnsafe(`
+   WITH jobs AS (${sources.join(' UNION ALL ')}),
+   visible AS (
+    SELECT *,row_number() OVER (ORDER BY CASE status WHEN 'PROCESSING' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,
+      CASE WHEN status='FAILED' THEN "createdAt" END DESC,"createdAt",kind,id) AS position
+    FROM jobs WHERE $1::text='ALL' OR status=$1
+    ORDER BY position LIMIT $3::int OFFSET $2::int
+   )
+   SELECT (SELECT count(*)::int FROM jobs WHERE status='PROCESSING') AS "PROCESSING",
+    (SELECT count(*)::int FROM jobs WHERE status='PENDING') AS "PENDING",
+    (SELECT count(*)::int FROM jobs WHERE status='FAILED') AS "FAILED",
+    (SELECT "lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1 AND enabled) AS "lastSeenAt",
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',v.id,'kind',v.kind,'orgId',v."orgId",'company',o.name,
+      'status',v.status,'createdAt',v."createdAt",'attempts',v.attempts,'expired',v.expired,'errorCode',v."errorCode")
+      ORDER BY v.position),'[]'::jsonb) FROM visible v LEFT JOIN "Organization" o ON o.id=v."orgId") AS rows`,status,(page-1)*pageSize,pageSize);
+  res.json({...result,page,pageSize});
+ });
  app.get('/local-ai/connection',async(req:any,res:any)=>{
   if(!await admin(req,res))return;
   const [connection]=await db.$queryRawUnsafe(`SELECT enabled,"lastSeenAt" FROM "SystemLocalAiConnection" WHERE id=1`);
   const sources=workerTables.map(table=>`SELECT status FROM "${table}" WHERE ${queueScope(table)}`);
-  sources.push(`SELECT status FROM "SrAnalysis" WHERE "createdAt">now()-interval '1 hour' AND result->>'kind' IS DISTINCT FROM 'DEFERRED'`);
+  sources.push(`SELECT status FROM "SrAnalysis" WHERE ${srQueueScope}`);
   const counts=await db.$queryRawUnsafe(`SELECT status,count(*)::int AS count FROM (${sources.join(' UNION ALL ')}) q GROUP BY status`);
   const [test]=await db.$queryRawUnsafe(`SELECT status,translations,model,"errorCode",CASE WHEN "completedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("completedAt"-"createdAt"))::float END AS "elapsedSeconds" FROM "LocalAiRemark" WHERE "orgId" IS NULL AND "testKey" IS NOT NULL ORDER BY "createdAt" DESC,id DESC LIMIT 1`);
   res.setHeader('Cache-Control','no-store');res.json({configured:Boolean(connection),...connection,counts,test:test||null});

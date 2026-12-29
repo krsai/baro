@@ -160,10 +160,32 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
     INSERT INTO "OrderInstruction"(id,"orgId","employeeId","fileName",mime,content,status,"workOrderId") VALUES
     ('saved',1,11,'saved.xls','application/vnd.ms-excel','x','FAILED',99),('draft',1,11,'draft.xls','application/vnd.ms-excel','x','FAILED',NULL)`);
    assert.equal(count(await statusView(),'FAILED'),count(connection,'FAILED')+3);
+   await pg.exec(`ALTER TABLE "Organization" ADD COLUMN name text DEFAULT 'Demo'`);
+   const queue=(query='')=>fetch(base+'/local-ai/queue'+query,{headers:adminHeaders});
+   assert.equal((await fetch(base+'/local-ai/queue')).status,403);
+   assert.equal((await queue('?status=READY')).status,400);
+   assert.equal((await queue('?page=-1')).status,400);
+   const failed=await (await queue('?status=FAILED')).json();
+   assert.equal(failed.FAILED,count(await statusView(),'FAILED'));
+   assert.ok(failed.rows.every(row=>row.status==='FAILED'&&row.id!=='saved'));
+   assert.equal(failed.rows.find(row=>row.id==='draft').company,'Demo');
+   assert.deepEqual(Object.keys(failed.rows.find(row=>row.id==='retry-sr')).sort(),
+    ['attempts','company','createdAt','errorCode','expired','id','kind','orgId','status']);
+   await pg.exec(`INSERT INTO "OrderInstruction"(id,"orgId","employeeId","fileName",mime,content,status,"leaseUntil")
+    SELECT 'queue-'||i,1,11,'private.xls','application/vnd.ms-excel','x',
+      CASE WHEN i=0 THEN 'PROCESSING' ELSE 'PENDING' END, now()-interval '1 minute' FROM generate_series(0,26) i`);
+   const first=await (await queue()).json(),next=await (await queue('?page=2')).json();
+   assert.equal(first.rows.length,25);
+   assert.equal(first.rows[0].status,'PROCESSING');
+   assert.ok(first.rows.some(row=>row.id==='queue-0'&&row.expired));
+   assert.ok(next.rows.length>0);
+   assert.ok(!first.rows.some(row=>next.rows.some(other=>row.kind===other.kind&&row.id===other.id)));
+   await pg.exec(`DELETE FROM "OrderInstruction" WHERE id LIKE 'queue-%'`);
    assert.equal((await fetch(base+'/local-ai/retry',{method:'POST',headers:adminHeaders})).status,200);
    assert.deepEqual((await pg.query(`SELECT status FROM "OrderInstruction" WHERE id IN ('draft','saved') ORDER BY id`)).rows.map(r=>r.status),['PENDING','FAILED']);
    assert.deepEqual((await pg.query(`SELECT status,base64 FROM "SrAnalysis" WHERE id IN ('missing-sr','retry-sr') ORDER BY id`)).rows,[{status:'FAILED',base64:null},{status:'PENDING',base64:'JVBERi0='}]);
    assert.ok(count(await statusView(),'PENDING')>=2);
+   assert.ok((await (await queue('?status=PENDING')).json()).rows.some(row=>row.id==='retry-sr'));
    await pg.exec(`DELETE FROM "OrderInstruction" WHERE id IN ('draft','saved');DELETE FROM "SrAnalysis" WHERE id IN ('retry-sr','missing-sr')`);
    await pg.exec('UPDATE "SystemLocalAiConnection" SET enabled=false WHERE id=1');
    assert.equal((await call(token)).status,401);

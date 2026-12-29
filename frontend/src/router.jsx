@@ -10,6 +10,7 @@ import SubscriptionRequired from './pages/Auth/SubscriptionRequired';
 // A failed chunk reaches the existing error boundary; never discard open drafts by reloading.
 const lazyImportWithRetry = (importer) => React.lazy(importer);
 
+const SystemAiQueue = lazyImportWithRetry(() => import('./pages/App/system/SystemAiQueue'));
 const SystemLocalAi = lazyImportWithRetry(() => import('./pages/App/system/SystemLocalAi'));
 const SystemShippingLocations = lazyImportWithRetry(() => import('./pages/App/system/SystemShippingLocations'));
 const ShippingRequests = lazyImportWithRetry(() => import('./pages/App/ShippingRequests'));
@@ -279,6 +280,7 @@ const router = createBrowserRouter([
           {
             path: 'app-settings/transaction-codes', element: <TransactionCodeSettings />,
           },
+          { path: 'system-setting/local-ai/queue', element: <SystemAiQueue /> },
           { path: 'system-setting/local-ai', element: <SystemLocalAi /> },
           { path: 'system-setting/entities', element: <SystemEntities /> },
           { path: 'system-setting/text-acronyms', element: <SystemTextAcronyms /> },

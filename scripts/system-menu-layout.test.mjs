@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {organizeSystemMenu,findMenuGroupForPath} from '../frontend/src/utils/systemMenuLayout.mjs';
+import {canAccessPath} from '../frontend/src/utils/accessControl.js';
+import {resolvePageNaming} from '../frontend/src/utils/pageNaming.mjs';
+
+test('AI queue has a separate system admin menu and tab',()=>{
+ const path='/system-setting/local-ai/queue';
+ const canOpen=accessProfile=>canAccessPath(path,{isAuthenticated:true,accessProfile});
+ assert.equal(canOpen({entryType:'SYSTEM',systemRole:'SYSTEM_ADMIN'}),true);
+ assert.equal(canOpen({entryType:'SYSTEM',systemRole:'SYSTEM_USER'}),false);
+ assert.equal(canOpen({entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}),false);
+ assert.equal(resolvePageNaming(path,'ko',key=>key).key,'aiQueue');
+ const menu=organizeSystemMenu([{menuGroupKey:'SYSTEM',isParent:true,children:[{path},{path:'/system-setting/local-ai'}]}]);
+ assert.equal(findMenuGroupForPath(menu,path),'SYSTEM');
+ assert.deepEqual(menu[0].children.map(row=>row.path),['/system-setting/local-ai',path]);
+});
 const paths=['/system-setting/expense-units','/system-setting','/employee','/system-onboarding','/attribute/colors','/attribute/categories','/attribute/processes/targets','/attribute/processes/actions','/attribute/processes/specs','/system-setting/static-options','/system-setting/access-policy','/system-setting/app-defaults','/system-setting/expense-types','/system-setting/partner-industries','/system-setting/transaction-codes','/employee-system','/salary-system'];
 paths.push('/system-setting/shipping-ports');
 const dashboard={path:'/dashboard',label:'Dashboard'};
