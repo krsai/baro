@@ -74,7 +74,9 @@ try {
     const sheet = preview.locator('[data-customer-report]');
     await sheet.waitFor();
     assert.equal((await sheet.innerText()).match(/OTHER-ORDER/g)?.length, 1);
-    assert.deepEqual(await sheet.locator('tbody td').allTextContents().then(values => values.slice(2)), ['4,560','0','4,560','27%']);
+    assert.equal(await sheet.locator('tbody td').first().textContent(), 'OTHER-ORDER');
+    assert.ok((await sheet.boundingBox()).height >= 250);
+    assert.deepEqual(await sheet.locator('tbody td').allTextContents().then(values => values.slice(3)), ['4,560','0','4,560','27%']);
     assert.equal(await sheet.locator('tfoot').count(), 0);
     assert.ok(await sheet.locator('td, th').evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1 && cell.scrollHeight <= cell.clientHeight + 1)));
     const layout = () => sheet.locator('th, h2').evaluateAll(nodes => nodes.map(node => [
@@ -94,6 +96,7 @@ try {
     await report.getByRole('row').filter({hasText: 'OPEN-ORDER'}).getByRole('button').last().click();
     await sheet.waitFor();
     assert.equal(await sheet.locator('tbody tr').count(), 2);
+    assert.equal(await sheet.locator('tbody td[rowspan="2"]').textContent(), 'OPEN-ORDER');
     assert.ok(await sheet.getByText('13', {exact:true}).count() > 0);
     assert.match(await sheet.innerText(), /Open Style · 2026-10\s+7/);
     if (lang === 'ko' && theme === 'standard' && width === 1440) {

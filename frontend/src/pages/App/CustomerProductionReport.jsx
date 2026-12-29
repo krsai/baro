@@ -260,25 +260,26 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
     <strong style={{ minWidth: 38 }}>{percent}%</strong>
   </Box>;
   return <Box ref={captureRef} data-customer-report="" sx={{
-    bgcolor: '#fff', color: '#173451', p: '16px 20px', minWidth: 820, fontSize: 12, lineHeight: 1.5, fontVariantNumeric: 'tabular-nums',
+    bgcolor: '#fff', color: '#173451', p: '32px 36px 30px', minWidth: 860, fontSize: 13, lineHeight: 1.55, fontVariantNumeric: 'tabular-nums',
     overflowWrap: 'anywhere',
     '& table': { width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' },
-    '& th, & td': { p: '7px 10px', textAlign: 'right', borderBottom: '1px solid #dae4ee', whiteSpace: 'normal' },
-    '& th': { fontSize: 11.5, fontWeight: 600, color: '#53677d', bgcolor: '#f5f7fa' },
-    '& tr > :first-child, & tr > :nth-child(2)': { textAlign: 'left' },
+    '& th, & td': { p: multiple ? '10px 9px' : '14px 9px', textAlign: 'right', borderBottom: '1px solid #dae4ee', whiteSpace: 'normal' },
+    '& th': { py: '12px', fontSize: 12, fontWeight: 600, color: '#36516d', bgcolor: '#eff4fa', borderTop: '2px solid #274a71' },
+    '& tr > :nth-last-child(n+5)': { textAlign: 'left' },
+    '& td[rowspan]': { verticalAlign: 'top', color: '#174f92', fontWeight: 700 },
     '& tfoot': { fontWeight: 700, bgcolor: '#f2f6fb' },
   }}>
-    <Stack direction="row" alignItems="baseline" spacing={2} sx={{ pb: 1.25, borderBottom: '2px solid #274a71' }}>
-      <Box component="h2" sx={{ m: 0, fontSize: 16, letterSpacing: '-0.02em', flexShrink: 0 }}>{labels.title}</Box>
-      <Box sx={{ flex: 1, color: '#53677d', borderLeft: '1px solid #ccd7e2', pl: 2 }}>
-        {text.customer} &nbsp; <strong style={{ color: '#173451' }}>{rowCustomerLabel(report.orders[0], languageCode)}</strong>
-        {multiple && ' · ' + text.orders(report.orders.length)}
-      </Box>
-      {generatedAt && <Box sx={{ color: '#53677d', whiteSpace: 'nowrap' }}>
+    <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={2}>
+      <Box component="h2" sx={{ m: 0, fontSize: 19, letterSpacing: '-0.02em' }}>{labels.title}</Box>
+      {generatedAt && <Box sx={{ fontSize: 12, color: '#53677d', whiteSpace: 'nowrap' }}>
         {labels.date} &nbsp; {new Date(generatedAt).toLocaleDateString(reportLocale(languageCode), { timeZone: 'Asia/Ho_Chi_Minh' })}
       </Box>}
     </Stack>
-    {report.orders.map(order => {
+    <Box sx={{ mt: '12px', mb: '24px', color: '#53677d' }}>
+      {text.customer} &nbsp; <strong style={{ color: '#173451' }}>{rowCustomerLabel(report.orders[0], languageCode)}</strong>
+      {multiple && ' · ' + text.orders(report.orders.length)}
+    </Box>
+    {report.orders.map((order, orderIndex) => {
       const single = order.styles.length === 1;
       const history = onMenu ? [] : order.dailyProducedQuantities.map(day => ({ period: day.date, quantity: day.quantity }));
       const prior = new Map();
@@ -296,27 +297,26 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
       }
       const output = [...prior].map(([period, quantity]) => ({ period, quantity, prior: true }))
         .concat(history).sort((a, b) => String(a.period).localeCompare(String(b.period)));
-      return <Box component="section" key={order.key} sx={{ mt: 1.25 }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}
-          sx={{ color: '#53677d', px: '10px', py: '6px', borderBottom: '1px solid #ccd7e2', '& strong': { color: '#174f92', fontSize: 13 } }}>
-          <span>{text.order} &nbsp; <strong>{order.orderNumber}</strong></span>
-          {order.dueDate && <span>{text.due} &nbsp; {order.dueDate}</span>}
-        </Stack>
+      return <Box component="section" key={order.key}>
         <table aria-label={order.orderNumber}>
           <colgroup>
-            <col style={{ width: '29%' }} /><col style={{ width: '16%' }} />
-            <col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col />
+            <col style={{ width: '14%' }} /><col style={{ width: '23%' }} /><col style={{ width: '13%' }} />
+            <col style={{ width: '11%' }} /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} /><col />
           </colgroup>
-          <thead><tr>
-            <th>{text.style}</th><th>{text.status}</th><th>{labels.ordered}</th>
+          {orderIndex === 0 && <thead><tr>
+            <th>{text.order}</th><th>{text.style}</th><th>{text.status}</th><th>{labels.ordered}</th>
             <th>{labels.finished}</th><th>{labels.remaining}</th><th>{labels.progress}</th>
-          </tr></thead>
+          </tr></thead>}
           <tbody>{order.styles.map((style, index) => {
             const row = single ? order : style;
             const status = STATUS[row.status] || STATUS.UNASSIGNED;
             return <tr key={index} tabIndex={onMenu ? 0 : undefined}
               data-keyboard-context-menu={onMenu ? 'true' : undefined} aria-haspopup={onMenu ? 'menu' : undefined}
               onContextMenu={onMenu ? event => onMenu(event, style) : undefined}>
+              {index === 0 && <td rowSpan={order.styles.length}>
+                {order.orderNumber}
+                {order.dueDate && <Box sx={{ mt: 0.5, fontSize: 11, fontWeight: 400, color: '#53677d' }}>{text.due} {order.dueDate}</Box>}
+              </td>}
               <td>
                 {onMenu && <span data-html2canvas-ignore="true" style={{ float: 'right', marginBlock: -5 }}><RecordMenuButton size="small" languageCode={languageCode} onOpenMenu={event => onMenu(event, style)} /></span>}
                 {style.styleName || style.styleCode || '—'}
@@ -330,7 +330,7 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
             </tr>;
           })}</tbody>
           {!single && <tfoot><tr>
-            <td>{text.orderTotal}</td><td>{STATUS[order.status][languageCode] || STATUS[order.status].en}</td>
+            <td colSpan={2}>{text.orderTotal}</td><td>{STATUS[order.status][languageCode] || STATUS[order.status].en}</td>
             {quantities(order)}<td>{progress(order.progressPercent)}</td>
           </tr></tfoot>}
         </table>
@@ -352,7 +352,7 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
       <span>{labels.total}</span><span>{labels.ordered} &nbsp; {fmt(report.ordered)}</span>
       <span>{labels.finished} &nbsp; {fmt(report.produced)}</span>
     </Stack>}
-    <Box sx={{ mt: 1.25, color: '#61768a', fontSize: 11 }}>{labels.note}</Box>
+    <Box sx={{ mt: '24px', color: '#53677d', fontSize: 12 }}>{labels.note}</Box>
   </Box>;
 };
 
