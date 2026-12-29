@@ -126,11 +126,6 @@ const HolidayBoard = () => {
         'Sundays are automatically treated as holidays.',
         languageCode
       ),
-      pastDateHint: getUiMessage(
-        'holidayBoard.pastDateHint',
-        'Past dates are shown in gray tone.',
-        languageCode
-      ),
       registeredHolidays: getUiMessage(
         'holidayBoard.registeredHolidays',
         'Registered Holidays',
@@ -355,10 +350,10 @@ const HolidayBoard = () => {
           </LocalizationProvider>
 
           <Stack spacing={1.5} sx={{ mt: 1 }}>
-            <TextField select size="small" label={payText.kind} value={draftPayStatus[selectedKey]===false?'UNPAID':'PAID'} disabled={isLoading||isSaving||Boolean(loadError)} onChange={event=>setDraftPayStatus(current=>({...current,[selectedKey]:event.target.value==='PAID'}))}><MenuItem value="PAID">{payText.paid}</MenuItem><MenuItem value="UNPAID">{payText.unpaid}</MenuItem></TextField>
             <Typography variant="body2" color="text.secondary">
               {text.selectedDate}: {formatHolidayLabel(selectedKey, calendarLocale)}
             </Typography>
+            <TextField select size="small" label={payText.kind} value={draftPayStatus[selectedKey]===false?'UNPAID':'PAID'} disabled={isLoading||isSaving||Boolean(loadError)} onChange={event=>setDraftPayStatus(current=>({...current,[selectedKey]:event.target.value==='PAID'}))}><MenuItem value="PAID">{payText.paid}</MenuItem><MenuItem value="UNPAID">{payText.unpaid}</MenuItem></TextField>
 
             <Button
               variant={isSelectedHoliday ? 'outlined' : 'contained'}
@@ -379,9 +374,11 @@ const HolidayBoard = () => {
               </Typography>
             )}
 
-            <Typography variant="caption" color="text.secondary">
-              {isLoading ? text.loading : text.pastDateHint}
-            </Typography>
+            {isLoading && (
+              <Typography variant="caption" color="text.secondary">
+                {text.loading}
+              </Typography>
+            )}
           </Stack>
         </Paper>
 

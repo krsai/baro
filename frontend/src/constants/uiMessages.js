@@ -1115,11 +1115,6 @@ Object.assign(UI_MESSAGES, {
       en: 'Sundays are automatically treated as holidays.',
       vi: 'Chu nhat duoc tu dong tinh la ngay nghi.',
     },
-    pastDateHint: {
-      ko: '\uC9C0\uB09C \uB0A0\uC9DC\uB294 \uD68C\uC0C9 \uD1A4\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.',
-      en: 'Past dates are shown in gray tone.',
-      vi: 'Ngay trong qua khu duoc hien thi mau xam.',
-    },
     registeredHolidays: { ko: '\uB4F1\uB85D\uB41C \uD734\uC77C', en: 'Registered Holidays', vi: 'Ngày nghỉ da dang ky' },
     emptyMessage: {
       ko: '\uB4F1\uB85D\uB41C \uD734\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. \uB2EC\uB825\uC5D0\uC11C \uB0A0\uC9DC\uB97C \uC120\uD0DD\uD574 \uD734\uC77C\uB85C \uB4F1\uB85D\uD558\uC138\uC694.',
