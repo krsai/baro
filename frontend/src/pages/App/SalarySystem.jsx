@@ -104,8 +104,10 @@ const hasValidPaymentMonths = (item) => {
   return Boolean(expectedCount) && months.length === expectedCount && new Set(months).size === months.length && months.every((month) => Number.isInteger(Number(month)) && Number(month) >= 1 && Number(month) <= 12);
 };
 const FORMULA_PARAMETER_GROUPS = [
-  { label: '단가·근속', keys: ['GRADE_RATE', 'BASE_SALARY', 'TENURE_YEARS', 'ACTUAL_TENURE_YEARS', 'ADDITIONAL_TENURE_YEARS'] },
-  { label: '근무일수', keys: ['ACTUAL_WORKDAYS', 'PAYABLE_WORKDAYS', 'SCHEDULED_WORKDAYS', 'PAID_HOLIDAY_WORKDAYS', 'UNPAID_HOLIDAY_WORKDAYS', 'PAID_LEAVE_WORKDAYS', 'UNPAID_LEAVE_WORKDAYS', 'ANNUAL_LEAVE_WORKDAYS', 'REQUIRED_WORKDAYS', 'HOLIDAY_WORKDAYS'] },
+  { label: '계산 기준', keys: ['GRADE_RATE', 'BASE_SALARY'] },
+  { label: '근속연수', keys: ['TENURE_YEARS', 'ACTUAL_TENURE_YEARS', 'ADDITIONAL_TENURE_YEARS'] },
+  { label: '근무일수', keys: ['ACTUAL_WORKDAYS', 'PAYABLE_WORKDAYS', 'SCHEDULED_WORKDAYS', 'REQUIRED_WORKDAYS'] },
+  { label: '휴일·휴가', keys: ['HOLIDAY_WORKDAYS', 'PAID_HOLIDAY_WORKDAYS', 'UNPAID_HOLIDAY_WORKDAYS', 'PAID_LEAVE_WORKDAYS', 'UNPAID_LEAVE_WORKDAYS', 'ANNUAL_LEAVE_WORKDAYS'] },
   { label: '근무시간', keys: ['WORK_HOURS', 'PAYABLE_WORK_HOURS', 'SCHEDULED_WORK_HOURS', 'OVERTIME_HOURS', 'HOLIDAY_HOURS'] },
   { label: '조건', keys: ['FULL_ATTENDANCE_FACTOR'] },
   // 성과급(INCENTIVE) 카테고리 항목을 편집할 때만 보여준다 - 일반/수당 항목에는 의미가 없다.
@@ -209,7 +211,7 @@ const ensureFormulaHasBasis = (formula) => {
 // 클릭은 항상 이 위치에 끼워진다. 현재 커서는 굵은 파란 막대로, 나머지는 옅은 클릭 영역으로 보인다.
 const FormulaCursorSlot = ({ position, active, onSelect, label }) => (
   <Box
-    role="button" tabIndex={0} onKeyDown={activateOnKeyboard} aria-label={`${label} ${position+1}`}
+    data-cursor role="button" tabIndex={0} onKeyDown={activateOnKeyboard} aria-label={`${label} ${position+1}`}
     onClick={() => onSelect(position)}
     sx={{
       width: active ? 3 : 10,
@@ -256,6 +258,9 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
   // 새 토큰이 끼워질 위치. 항상 이 인덱스 앞에 삽입되고, 삽입 후에는 그 다음 자리로 한 칸 이동한다.
   const [cursorIndex, setCursorIndex] = useState(0);
   const [formulaSettingsDraft, setFormulaSettingsDraft] = useState(DEFAULT_DRAFT);
+  const formulaRef = useRef(null);
+  const numberRef = useRef(null);
+  const [parameterSearch, setParameterSearch] = useState('');
   const [constantDraft, setConstantDraft] = useState('');
   // 마지막으로 불러오거나(저장을 흉내낸) 저장한 시점의 스냅샷. 현재 상태와 다르면 미저장 변경으로 본다.
   const [savedSnapshot, setSavedSnapshot] = useState(null);
@@ -370,6 +375,7 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
     if (row.id != null) setSelectedId(row.id);
     const initialFormula = ensureFormulaHasBasis(row.formula);
     setFormulaDraft(initialFormula);
+    setParameterSearch('');
     setCursorIndex(initialFormula.length);
     setFormulaSettingsDraft({
       ...row, payTypes: [...(row.payTypes || [])],
@@ -394,11 +400,13 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
   const resetFormulaDraft = () => {
     const resetFormula = isFirstTokenLocked ? [formulaDraft[0] === 'BASE_SALARY' ? 'BASE_SALARY' : 'GRADE_RATE'] : [];
     setFormulaDraft(resetFormula);
+    setConstantDraft('');
     setCursorIndex(resetFormula.length);
   };
   const insertFormulaToken = (token) => {
     setFormulaDraft((tokens) => [...tokens.slice(0, cursorIndex), token, ...tokens.slice(cursorIndex)]);
     setCursorIndex((index) => index + 1);
+    formulaRef.current?.focus({preventScroll:true});
   };
   const removeFormulaToken = (index) => {
     setFormulaDraft((tokens) => tokens.filter((_token, tokenIndex) => tokenIndex !== index));
@@ -407,11 +415,68 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
       return Math.max(minCursorIndex, next);
     });
   };
+  const canAddNumber = canInsertTokenAt(formulaDraft, cursorIndex, 'CONST:0');
   const appendFormulaConstant = () => {
+    if (!canAddNumber) return;
     const normalized = String(constantDraft || '').trim();
     if (!/^\d+(\.\d+)?$/.test(normalized)) return;
     insertFormulaToken(`CONST:${normalized}`);
     setConstantDraft('');
+  };
+  const searchTerm = parameterSearch.trim().toLowerCase();
+  const parameterGroups = FORMULA_PARAMETER_GROUPS
+    .filter(group => !group.incentiveOnly || (!isService && formulaSettingsDraft.category === 'INCENTIVE'))
+    .map(group => ({...group, keys: group.keys.filter(key => {
+      if (key === 'BASE_SALARY' && formulaSettingsDraft.category === 'BASE') return false;
+      const param = FORMULA_PARAMETERS[key];
+      return [t(group.label), t(param.label), t(formulaParameterUnit(param, currencyCode)), key]
+        .some(value => String(value).toLowerCase().includes(searchTerm));
+    })}))
+    .filter(group => group.keys.length);
+  const canUseOperator = (op, tokens = formulaDraft, position = cursorIndex) => canInsertTokenAt(tokens, position, op) &&
+    (op !== ')' || tokens.slice(0,position).reduce((n,x) => n + (x === '(' ? 1 : x === ')' ? -1 : 0), 0) > 0);
+  const handleFormulaKey = event => {
+    if (isFixedIncentive || event.defaultPrevented || event.nativeEvent.isComposing ||
+        event.ctrlKey || event.altKey || event.metaKey || !event.currentTarget.contains(event.target)) return;
+    const {key, target} = event;
+    const operator = ({'-':'−','*':'×','/':'÷'})[key] || key;
+    if (target === numberRef.current) {
+      if (key === 'Enter') {
+        event.preventDefault();
+        appendFormulaConstant();
+      } else if (FORMULA_OPERATORS.includes(operator) && operator !== '(' && canAddNumber &&
+                 /^\d+(\.\d+)?$/.test(constantDraft)) {
+        event.preventDefault();
+        const next = [...formulaDraft];
+        next.splice(cursorIndex, 0, 'CONST:' + constantDraft);
+        if (!canUseOperator(operator, next, cursorIndex + 1)) return;
+        next.splice(cursorIndex + 1, 0, operator);
+        setFormulaDraft(next);
+        setCursorIndex(cursorIndex + 2);
+        setConstantDraft('');
+        formulaRef.current?.focus();
+      }
+      return;
+    }
+    if (target.closest('input,textarea,select,[contenteditable=true],[role=combobox],[role=listbox]')) return;
+    if (FORMULA_OPERATORS.includes(operator)) {
+      event.preventDefault();
+      if (canUseOperator(operator)) insertFormulaToken(operator);
+    } else if (/^\d$/.test(key) && canAddNumber && !constantDraft) {
+      event.preventDefault();
+      setConstantDraft(key);
+      numberRef.current?.focus();
+    } else if (target === formulaRef.current || target.closest('[data-cursor]')) {
+      if (key === 'ArrowLeft') setCursorIndex(Math.max(minCursorIndex, cursorIndex - 1));
+      else if (key === 'ArrowRight') setCursorIndex(Math.min(formulaDraft.length, cursorIndex + 1));
+      else if (key === 'Home') setCursorIndex(minCursorIndex);
+      else if (key === 'End') setCursorIndex(formulaDraft.length);
+      else if (key === 'Backspace' && cursorIndex > minCursorIndex) removeFormulaToken(cursorIndex - 1);
+      else if (key === 'Delete' && cursorIndex < formulaDraft.length) removeFormulaToken(cursorIndex);
+      else return;
+      event.preventDefault();
+      formulaRef.current?.focus();
+    }
   };
   const saveFormula = () => {
     const names = normalizeLocalizedName(formulaSettingsDraft);
@@ -476,7 +541,7 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
     {message && <ActionNotice eventKey={message} severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 2 }}>{message.text}</ActionNotice>}
 
     {savedSnapshot !== null && <SalaryRateMatrix payTypes={availablePayTypes} items={items} grades={grades} rates={rates} languageCode={languageCode} currencyCode={currencyCode} t={t} categories={CATEGORIES} unitLabel={row => resolveRateUnitLabel(row, currencyCode, t)} onEdit={openFormulaDialog} onReorder={reorderItems} onChangeRate={changeRate} disabled={saving || edit.stale} />}
-    <Dialog open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="md"><DialogTitle>{adding ? t('급여 항목 추가') : <>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</>}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
+    <Dialog onKeyDown={handleFormulaKey} open={formulaDialogOpen} onClose={() => setFormulaDialogOpen(false)} fullWidth maxWidth="lg"><DialogTitle>{adding ? t('급여 항목 추가') : <>{t('정산 설정')} · {salaryItemName(selected, languageCode)}</>}</DialogTitle><DialogContent dividers>{isFixedIncentive ? <Stack spacing={2}><LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field,value)=>setFormulaSettingsDraft(previous=>({...previous,[field]:value}))}/></Stack> : <Stack spacing={2}>
       <LocalizedNameFields value={formulaSettingsDraft} languageCode={languageCode} onChange={(field, value) => setFormulaSettingsDraft(prev => ({ ...prev, [field]: value }))} />
       {(adding || formulaSettingsDraft.category === 'ALLOWANCE') && <FormControl fullWidth size="small">
         <InputLabel id="salary-category">{t('급여 구분')}</InputLabel>
@@ -494,7 +559,10 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
             <IconButton size="small" disabled={formulaDraft.length === (isFirstTokenLocked ? 1 : 0)} onClick={resetFormulaDraft}><RestartAltIcon fontSize="small" /></IconButton>
           </span></Tooltip>
         </Stack>
-        <Stack direction="row" spacing={0} useFlexGap flexWrap="wrap" alignItems="center">
+        <Stack ref={formulaRef} role="group" aria-label={t('계산식')} tabIndex={0}
+          onClick={() => formulaRef.current?.focus({preventScroll:true})}
+          sx={{p:1, borderRadius:1, bgcolor:'background.paper', '&:focus':{outline:'2px solid',outlineColor:'primary.main'}}}
+          direction="row" spacing={0} useFlexGap flexWrap="wrap" alignItems="center">
           {formulaDraft.length === 0
             ? <Typography color="text.secondary" variant="body2">{t('아래 모듈을 눌러 계산식을 만드세요.')}</Typography>
             : <>
@@ -515,19 +583,41 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
               })}
             </>}
         </Stack>
+        <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap" alignItems="center" sx={{mt:1.5}}>
+          <Box role="group" aria-label={t('연산자')} sx={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:0.5,flex:'1 1 280px'}}>
+            {FORMULA_OPERATORS.map(operator => <Button key={operator} size="small" variant="outlined"
+              sx={{minWidth:0,fontSize:'1rem'}} disabled={!canUseOperator(operator)}
+              onClick={() => insertFormulaToken(operator)}>{operator}</Button>)}
+          </Box>
+          <Stack direction="row" spacing={1} sx={{flex:'1 1 260px'}}>
+            <NumericTextField inputRef={numberRef} allowNegative={false} fullWidth size="small"
+              label={t('숫자 상수')} value={constantDraft} onChange={e => setConstantDraft(e.target.value)}
+              placeholder={t('예: 할증률 1.5')} inputProps={{inputMode:'decimal'}} />
+            <Button variant="outlined" sx={{whiteSpace:'nowrap',flexShrink:0}}
+              disabled={!canAddNumber || !/^\d+(\.\d+)?$/.test(constantDraft)}
+              onClick={appendFormulaConstant}>{t('상수 추가')}</Button>
+          </Stack>
+        </Stack>
+        <Typography variant="body2" color="primary" role="status" sx={{mt:1}}>
+          {canAddNumber ? t('아래 항목을 선택하거나 숫자를 입력하고 Enter를 누르세요.') :
+            canUseOperator(')') ? t('괄호를 닫거나 연산자를 입력하세요.') : canUseOperator('+') ? t('연산자를 입력하세요. 예시 → 직급별 단가 × 지급 근무일수 ÷ 기준 근무일수') : t('항목 사이를 눌러 입력 위치를 바꾸세요.')}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">{t('계산식 클릭 후 키보드 입력 · + − * / ( ) · ← → 이동 · Backspace 삭제')}</Typography>
       </Paper>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '2fr 1fr' }, gap: 2 }}>
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography fontWeight={700} sx={{ mb: 1.5 }}>{t('파라미터 모듈')}</Typography>
+          <TextField fullWidth size="small" type="search" label={t('계산 항목 검색')} value={parameterSearch}
+            onChange={event => setParameterSearch(event.target.value)} sx={{mb:1.5}} />
+          {!parameterGroups.length && <Typography>{t('검색 결과가 없습니다.')}</Typography>}
           <Stack spacing={1.5}>
-            {FORMULA_PARAMETER_GROUPS.filter((group) => !group.incentiveOnly || !isService&&formulaSettingsDraft.category === 'INCENTIVE').map((group) => <Box key={group.label}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t(group.label)}</Typography>
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">{group.keys.filter(key=>key!=='BASE_SALARY'||formulaSettingsDraft.category!=='BASE').map((key) => {
+            {parameterGroups.map((group) => <Box key={group.label}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}><strong>{t(group.label)}</strong>{group.keys.includes('GRADE_RATE') || group.keys.includes('BASE_SALARY') ? ' · ' + t('선택하면 첫 금액이 바뀝니다.') : ''}</Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">{group.keys.map((key) => {
                 const unit = formulaParameterUnit(FORMULA_PARAMETERS[key], currencyCode);
                 const replacesBasis = key === 'GRADE_RATE' || key === 'BASE_SALARY';
                 return <Stack key={key} direction="row" spacing={0.25} alignItems="center">
-                  <Button size="small" variant="outlined" disabled={replacesBasis ? formulaDraft[0] === key : !canInsertTokenAt(formulaDraft, cursorIndex, key)} onClick={() => replacesBasis ? setFormulaDraft(previous => [key, ...previous.slice(1)]) : insertFormulaToken(key)}>{t(FORMULA_PARAMETERS[key].label)} · {t(unit)}</Button>
+                  <Button size="small" variant={replacesBasis && formulaDraft[0] === key ? "contained" : "outlined"} disabled={replacesBasis ? formulaDraft[0] === key : !canInsertTokenAt(formulaDraft, cursorIndex, key)} onClick={() => replacesBasis ? setFormulaDraft(previous => [key, ...previous.slice(1)]) : insertFormulaToken(key)}>{t(FORMULA_PARAMETERS[key].label)} · {t(unit)}</Button>
                   <Tooltip arrow title={t(FORMULA_PARAMETERS[key].hint || unit)}>
                     <IconButton size="small" aria-label={`${t(FORMULA_PARAMETERS[key].label)} ${t('설명')}`} sx={{ color: 'text.secondary' }}><InfoOutlinedIcon sx={{ fontSize: 17 }} /></IconButton>
                   </Tooltip>
@@ -537,17 +627,6 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
           </Stack>
         </Paper>
         <Stack spacing={2}>
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography fontWeight={700} sx={{ mb: 1 }}>{t('연산자')}</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, mb: 1.5 }}>
-              {FORMULA_OPERATORS.map((operator) => <Button key={operator} size="small" variant="outlined" disabled={!canInsertTokenAt(formulaDraft, cursorIndex, operator)} onClick={() => insertFormulaToken(operator)}>{operator}</Button>)}
-            </Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('숫자 상수')}</Typography>
-            <Stack spacing={1}>
-              <NumericTextField fullWidth size="small" value={constantDraft} onChange={(e) => setConstantDraft(e.target.value)} placeholder={t('예: 할증률 1.5')} inputProps={{ inputMode: 'decimal' }} />
-              <Button fullWidth variant="outlined" disabled={!canInsertTokenAt(formulaDraft, cursorIndex, 'CONST:0') || !/^\d+(\.\d+)?$/.test(String(constantDraft || '').trim())} onClick={appendFormulaConstant}>{t('상수 추가')}</Button>
-            </Stack>
-          </Paper>
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Stack spacing={1.5}>{calculationFields(formulaSettingsDraft, (field, value) => setFormulaSettingsDraft((prev) => ({ ...prev, [field]: value })))}</Stack>
           </Paper>

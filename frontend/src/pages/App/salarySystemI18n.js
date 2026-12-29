@@ -1,5 +1,14 @@
 import {calendarPayrollText} from '../../constants/calendarPayroll';
 const translations = {
+  '괄호를 닫거나 연산자를 입력하세요.': ['Close the parentheses or enter an operator.', 'Đóng ngoặc hoặc nhập phép tính.'],
+  '휴일·휴가': ['Holidays and leave', 'Ngày lễ và nghỉ phép'],
+  '계산 항목 검색': ['Search formula items', 'Tìm thành phần công thức'],
+  '검색 결과가 없습니다.': ['No matches found.', 'Không tìm thấy kết quả.'],
+  '선택하면 첫 금액이 바뀝니다.': ['Select to replace the starting amount.', 'Chọn để thay số tiền ban đầu.'],
+  '아래 항목을 선택하거나 숫자를 입력하고 Enter를 누르세요.': ['Choose an item below or type a number and press Enter.', 'Chọn một mục bên dưới hoặc nhập số rồi nhấn Enter.'],
+  '연산자를 입력하세요. 예시 → 직급별 단가 × 지급 근무일수 ÷ 기준 근무일수': ['Enter an operator. Example → Grade rate × payable workdays ÷ scheduled workdays', 'Nhập phép tính. Ví dụ → Đơn giá cấp bậc × ngày được trả lương ÷ ngày công tiêu chuẩn'],
+  '항목 사이를 눌러 입력 위치를 바꾸세요.': ['Click between items to move the cursor.', 'Nhấn giữa các mục để di chuyển con trỏ.'],
+  '계산식 클릭 후 키보드 입력 · + − * / ( ) · ← → 이동 · Backspace 삭제': ['Click the formula to type · + - * / ( ) · ← → move · Backspace delete', 'Nhấn vào công thức để nhập · + - * / ( ) · ← → di chuyển · Backspace xóa'],
   '인정 근속연수': ['Recognized service years', 'Thâm niên công nhận'],
   '실제 근속연수': ['Actual service years', 'Thâm niên thực tế'],
   '추가 인정 근속연수': ['Additional credited years', 'Số năm công nhận thêm'],
