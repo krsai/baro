@@ -350,7 +350,7 @@ const CustomerProductionReport = () => {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const result = await requestJSON(`/customer-production-reports${buildQueryString({ orgId: activeOrgId })}`, {
+      const result = await requestJSON(`/customer-production-reports${buildQueryString({ orgId: activeOrgId, view: 'board' })}`, {
         skipGlobalLoading: true, skipCache: true, forceRefresh: true,
       });
       setData({ customers: result?.customers || [], rows: result?.rows || [], generatedAt: result?.generatedAt || null });

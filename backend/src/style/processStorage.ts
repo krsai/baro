@@ -13,7 +13,7 @@ import {
   toStyleAtParams,
 } from './processValues';
 import { Prisma } from '@prisma/client';
-import { buildValidatedSharedAtPrediction } from '../services/atSharedPrior';
+import { buildSharedAtPrediction, buildValidatedSharedAtPrediction } from '../services/atSharedPrior';
 import { confirmedStyleProcessIds } from '../services/styleProcessVersionLifecycle';
 import { contentMemo } from '../services/contentMemo';
 import { createHttpError } from '../utils/http';
@@ -553,7 +553,7 @@ const refreshStyleProcessMirrorForStyleIds = async (
 
 const memoStyleAtPredictions = contentMemo<Map<number, any>>();
 
-export const loadStyleAtPredictions = async (rowsByStyleId: Map<number, any[]>, db: StyleStorageClient) => {
+export const loadStyleAtPredictions = async (rowsByStyleId: Map<number, any[]>, db: StyleStorageClient, { includeValidation = true } = {}) => {
   const targetRows = Array.from(rowsByStyleId.values()).flat();
   if (targetRows.length === 0) return new Map<number, any>();
   const priorOrgIds = [...new Set(targetRows.map(row => row.orgId))];
@@ -563,8 +563,10 @@ export const loadStyleAtPredictions = async (rowsByStyleId: Map<number, any[]>, 
     orderBy: { id: 'asc' },
   });
   const categoryByStyle = new Map(donorRows.map(row => [row.styleId, row.style]));
-  return memoStyleAtPredictions([AT_V2_MODEL_VERSION, targetRows, donorRows], () =>
-    new Map(targetRows.map(row => [row.id, buildValidatedSharedAtPrediction({ ...row, style: categoryByStyle.get(row.styleId) }, donorRows)])));
+  // Held-out trials add reliability statistics only. Progress reads the same fitted curve.
+  const predict = includeValidation ? buildValidatedSharedAtPrediction : buildSharedAtPrediction;
+  return memoStyleAtPredictions([AT_V2_MODEL_VERSION, includeValidation, targetRows, donorRows], () =>
+    new Map(targetRows.map(row => [row.id, predict({ ...row, style: categoryByStyle.get(row.styleId) }, donorRows)])));
 
 };
 

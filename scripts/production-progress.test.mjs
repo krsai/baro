@@ -215,6 +215,11 @@ test('actual customer report route uses the same order and style aggregates as i
   assert.equal(response.rows[0].producedQuantity, canonical.styles[0].producedQuantity);
   assert.equal(response.rows[0].orderStatus, 'PRODUCTION');
   assert.equal(response.rows[0].status, 'IN_PROGRESS');
+  const { orderStatus, firstWorkDate, lastWorkDate, estimatedCompletionDate, ...expected } = response.rows[0];
+  deps.prisma.invoiceOrder.findMany = async () => assert.fail('board should not read billing');
+  await handler({ query: { view: 'board' } }, { json: value => { response = value; } });
+  assert.deepEqual(JSON.parse(JSON.stringify(response.rows[0])), JSON.parse(JSON.stringify(expected)));
+  deps.prisma.invoiceOrder.findMany = async () => [];
   // A valid card FK must produce the same result when the direct FK is absent.
   plan.workOrderId = null;
   plan.assignmentCard = { workOrderId: 1 };

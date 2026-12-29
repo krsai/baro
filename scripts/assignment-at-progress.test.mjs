@@ -85,7 +85,8 @@ test('AT reads are company/process scoped, use current model observations and ne
   const calls = [];
   const db = { styleProcess: { findMany: async query => { calls.push(query); return [{ id: 1, orgId: 3, styleId: 7 }]; } } };
   const { loadAssignmentAtPredictions } = loadSourceBindings('backend/src/production/assignmentAtProgress.ts', ['loadAssignmentAtPredictions'], {
-    AT_V2_MODEL_VERSION: 'current', loadStyleAtPredictions: async (rows, client) => {
+    AT_V2_MODEL_VERSION: 'current', loadStyleAtPredictions: async (rows, client, options) => {
+      assert.equal(options.includeValidation, false);
       assert.equal(client, db); assert.equal(rows.get(7)[0].id, 1); return new Map([[1, prediction(10)]]);
     },
     resolveNormalizedAssignmentCtSnapshot: plan => plan.assignmentCtSnapshot,

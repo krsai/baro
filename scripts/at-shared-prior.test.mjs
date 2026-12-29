@@ -205,6 +205,23 @@ function loadDeclarations(source, names, deps) {
   return new Function(...Object.keys(deps),`${js}\nreturn {${names.join(',')}};`)(...Object.values(deps));
 }
 
+test('progress skips held-out trials without changing curves or contaminating style validation', async () => {
+  const records = [row(1), row(2), row(3), target()];
+  const db = { styleProcess: { findMany: async () => records } };
+  const { loadStyleAtPredictions } = loadDeclarations(readServerSource(),
+    ['memoStyleAtPredictions','loadStyleAtPredictions'], {
+      contentMemo: memoModule.contentMemo, AT_V2_MODEL_VERSION: 2,
+      buildSharedAtPrediction, buildValidatedSharedAtPrediction,
+    });
+  const styles = new Map(records.map(item => [item.styleId, [item]]));
+  const fast = await loadStyleAtPredictions(styles, db, { includeValidation: false });
+  const full = await loadStyleAtPredictions(styles, db);
+  for (const [id, { validation, ...curve }] of full) {
+    assert.ok(validation);
+    assert.deepEqual(fast.get(id), curve);
+  }
+});
+
 test('actual style-list storage and response path delivers overall validation to frontend calculation', async () => {
   const records=[row(1),row(2),row(3)];
   let predictionCalls=0;

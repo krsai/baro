@@ -21300,26 +21300,43 @@ app.get("/orders", async (req, res) => {
 });
 
 app.get("/customer-production-reports", async (req, res) => {
+  const started = Date.now();
   const organization = await getOrganizationByQuery(req);
   if (!organization) {
     return res.status(404).json({ ok: false, error: "organization not found" });
   }
 
   const requestedCustomerId = toPositiveIntOrNull(req.query.customerId);
-  const orders = await prisma.workOrder.findMany({
+  const board = req.query.view === "board";
+  const orderQuery = {
     where: {
       OR: getOrderAccessWhere(organization.id),
       ...(requestedCustomerId ? { buyerOrgId: requestedCustomerId } : {}),
     },
     orderBy: [{ dueDate: "asc" }, { orderNumber: "asc" }, { id: "asc" }],
-    include: WORK_ORDER_RESPONSE_INCLUDE,
-  });
+  } satisfies Prisma.WorkOrderFindManyArgs;
+  const orders = board
+    ? await prisma.workOrder.findMany({
+        ...orderQuery,
+        select: {
+          id: true, orderId: true, orderNumber: true, dueDate: true, buyerOrgId: true, customerId: true,
+          buyerOrg: { select: { name: true, nameKo: true, nameVi: true } },
+          customerOrg: { select: { name: true } },
+          workOrderItems: {
+            orderBy: { sortOrder: "asc" },
+            select: { id: true, styleId: true, totalQuantity: true, style: { select: { code: true, name: true } } },
+          },
+          priorCompletions: { select: { id: true, styleId: true, quantity: true, completedPeriod: true, canceledAt: true } },
+        },
+      })
+    : await prisma.workOrder.findMany({ ...orderQuery, include: WORK_ORDER_RESPONSE_INCLUDE });
+  const ordersLoaded = Date.now();
   if (orders.length === 0) {
     return res.json({ generatedAt: new Date().toISOString(), customers: [], rows: [] });
   }
 
-  const invoiceCoverage = await loadInvoiceBillingCoverage(prisma, orders);
-  const receiptSettlement=await loadOrderReceiptSettlement(prisma,orders,invoiceCoverage,organization.id);
+  const invoiceCoverage = board ? new Map() : await loadInvoiceBillingCoverage(prisma, orders);
+  const receiptSettlement = board ? new Map() : await loadOrderReceiptSettlement(prisma,orders,invoiceCoverage,organization.id);
   const orderIds = orders.map((order) => order.id);
   const plans = await prisma.assignmentPlan.findMany({
     where: { orgId: organization.id, OR: [
@@ -21335,10 +21352,12 @@ app.get("/customer-production-reports", async (req, res) => {
     },
     orderBy: [{ workOrderId: "asc" }, { styleId: "asc" }, { id: "asc" }],
   });
+  const plansLoaded = Date.now();
   const progressRows = plans.length ? await buildAssignmentPlanProgressRows(
     organization.id,
     plans.map((plan) => plan.externalId)
   ) : [];
+  const progressLoaded = Date.now();
   const progressByExternalId = new Map(
     progressRows.map((row) => [String(row?.id || ""), row])
   );
@@ -21364,7 +21383,7 @@ app.get("/customer-production-reports", async (req, res) => {
   orders.forEach((order) => {
     const production = readReportProgress(order);
     const workflowPlans=reportPlansByOrder.get(order.id)||[];
-    const orderStatus=orderWorkflowStatus({ ...order,isBillingComplete:invoiceCoverage.get(order.id)?.complete===true,isReceiptSettled:receiptSettlement.get(order.id)===true, isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production) }, workflowPlans, production,organization.id);
+    const orderStatus = board ? undefined : orderWorkflowStatus({ ...order,isBillingComplete:invoiceCoverage.get(order.id)?.complete===true,isReceiptSettled:receiptSettlement.get(order.id)===true, isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production) }, workflowPlans, production,organization.id);
     const itemsByStyle = new Map<string, any>();
     ensureArray(order.workOrderItems).forEach((item) => {
       const key = String(item?.styleId ?? `item:${item?.id}`);
@@ -21386,10 +21405,6 @@ app.get("/customer-production-reports", async (req, res) => {
         (sum, row) => sum + Math.max(0, Math.round(Number(row?.plannedQuantity) || 0)),
         0
       );
-      const producedQuantity = progress.reduce(
-        (sum, row) => sum + (invoiceProducedQuantity(row) ?? 0),
-        0
-      );
       const dailyProducedByDate = new Map<string, number>();
       progress.forEach((row) => ensureArray(row?.dailyProducedQuantities).forEach((daily) => {
         const date = normalizeDateKey(daily?.date);
@@ -21399,19 +21414,6 @@ app.get("/customer-production-reports", async (req, res) => {
       const dailyProducedQuantities = Array.from(dailyProducedByDate.entries())
         .sort(([left], [right]) => left.localeCompare(right))
         .map(([date, quantity]) => ({ date, quantity }));
-      const weightedProgress = progress.reduce(
-        (acc, row) => {
-          const weight = Math.max(0, Number(row?.plannedQuantity) || 0);
-          const ratio = row?.isCompleted === true ? 1 : row?.isProgressUnknown ? 0 : row?.scheduleStatus === ASSIGNMENT_STATUS_REVIEW_REQUIRED
-            ? Number(row?.displayProgressPercent) / 100
-            : Number(row?.operationalProgressRatio);
-          if (weight <= 0 || !Number.isFinite(ratio)) return acc;
-          acc.weight += weight;
-          acc.value += Math.max(0, Math.min(1, ratio)) * weight;
-          return acc;
-        },
-        { weight: 0, value: 0 }
-      );
       const hasWorkRecords = workflowPlans.some(plan =>
         plan.styleId === item.styleId && (plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0)
       );
@@ -21420,53 +21422,73 @@ app.get("/customer-production-reports", async (req, res) => {
         (row) => row?.scheduleStatus === ASSIGNMENT_STATUS_REVIEW_REQUIRED
       );
       const reportedProgressPercent = styleProduction.progressPercent;
-      const scheduledCompletionCandidates = progress
-        .map((row) => normalizeDateKey(row?.renderEndDate))
-        .filter((value): value is string => Boolean(value));
-      const completedCandidates = progress
-        .map((row) => normalizeDateKey(row?.completedAt))
-        .filter((value): value is string => Boolean(value));
-      const canForecast = assignedQuantity >= item.orderedQuantity && progress.length > 0;
-      const firstWorkDate = progress
-        .map((row) => normalizeDateKey(row?.firstWorkDate))
-        .filter((value): value is string => Boolean(value))
-        .sort()[0] || null;
-      const lastWorkDate = progress
-        .map((row) => normalizeDateKey(row?.lastWorkDate))
-        .filter((value): value is string => Boolean(value))
-        .sort()
-        .at(-1) || null;
-      const observedProgressRatio = weightedProgress.weight > 0
-        ? Math.max(0, Math.min(1, weightedProgress.value / weightedProgress.weight))
-        : assignedQuantity > 0
-          ? Math.max(0, Math.min(1, producedQuantity / assignedQuantity))
+      const forecast = board ? {} : (() => {
+        const producedQuantity = progress.reduce(
+          (sum, row) => sum + (invoiceProducedQuantity(row) ?? 0),
+          0
+        );
+        const weightedProgress = progress.reduce(
+          (acc, row) => {
+            const weight = Math.max(0, Number(row?.plannedQuantity) || 0);
+            const ratio = row?.isCompleted === true ? 1 : row?.isProgressUnknown ? 0 : row?.scheduleStatus === ASSIGNMENT_STATUS_REVIEW_REQUIRED
+              ? Number(row?.displayProgressPercent) / 100
+              : Number(row?.operationalProgressRatio);
+            if (weight <= 0 || !Number.isFinite(ratio)) return acc;
+            acc.weight += weight;
+            acc.value += Math.max(0, Math.min(1, ratio)) * weight;
+            return acc;
+          },
+          { weight: 0, value: 0 }
+        );
+        const scheduledCompletionCandidates = progress
+          .map((row) => normalizeDateKey(row?.renderEndDate))
+          .filter((value): value is string => Boolean(value));
+        const completedCandidates = progress
+          .map((row) => normalizeDateKey(row?.completedAt))
+          .filter((value): value is string => Boolean(value));
+        const canForecast = assignedQuantity >= item.orderedQuantity && progress.length > 0;
+        const firstWorkDate = progress
+          .map((row) => normalizeDateKey(row?.firstWorkDate))
+          .filter((value): value is string => Boolean(value))
+          .sort()[0] || null;
+        const lastWorkDate = progress
+          .map((row) => normalizeDateKey(row?.lastWorkDate))
+          .filter((value): value is string => Boolean(value))
+          .sort()
+          .at(-1) || null;
+        const observedProgressRatio = weightedProgress.weight > 0
+          ? Math.max(0, Math.min(1, weightedProgress.value / weightedProgress.weight))
+          : assignedQuantity > 0
+            ? Math.max(0, Math.min(1, producedQuantity / assignedQuantity))
+            : 0;
+        const observedElapsedDays = firstWorkDate && lastWorkDate
+          ? countDateRangeDaysInclusiveForAssignmentSchedule(firstWorkDate, lastWorkDate)
           : 0;
-      const observedElapsedDays = firstWorkDate && lastWorkDate
-        ? countDateRangeDaysInclusiveForAssignmentSchedule(firstWorkDate, lastWorkDate)
-        : 0;
-      const canForecastFromWorkRate =
-        canForecast &&
-        firstWorkDate != null &&
-        lastWorkDate != null &&
-        observedElapsedDays > 0 &&
-        observedProgressRatio > 0;
-      // Report-only forecast: project the observed elapsed period to 100%, then
-      // count that total duration from the first actual work date inclusively.
-      const workRateEstimatedCompletionDate = canForecastFromWorkRate
-        ? shiftDateKeyByDaysForAssignmentSchedule(
-            firstWorkDate,
-            Math.max(
-              0,
-              Math.ceil(observedElapsedDays / observedProgressRatio) - 1
-            )
-          ) || firstWorkDate
-        : null;
-      const estimatedCompletionDate = isCompleted
-        ? completedCandidates.sort().at(-1) || null
-        : workRateEstimatedCompletionDate ||
-          (canForecast && scheduledCompletionCandidates.length === progress.length
-            ? scheduledCompletionCandidates.sort().at(-1) || null
-            : null);
+        const canForecastFromWorkRate =
+          canForecast &&
+          firstWorkDate != null &&
+          lastWorkDate != null &&
+          observedElapsedDays > 0 &&
+          observedProgressRatio > 0;
+        // Report-only forecast: project the observed elapsed period to 100%, then
+        // count that total duration from the first actual work date inclusively.
+        const workRateEstimatedCompletionDate = canForecastFromWorkRate
+          ? shiftDateKeyByDaysForAssignmentSchedule(
+              firstWorkDate,
+              Math.max(
+                0,
+                Math.ceil(observedElapsedDays / observedProgressRatio) - 1
+              )
+            ) || firstWorkDate
+          : null;
+        const estimatedCompletionDate = isCompleted
+          ? completedCandidates.sort().at(-1) || null
+          : workRateEstimatedCompletionDate ||
+            (canForecast && scheduledCompletionCandidates.length === progress.length
+              ? scheduledCompletionCandidates.sort().at(-1) || null
+              : null);
+        return { firstWorkDate, lastWorkDate, estimatedCompletionDate };
+      })();
       const status = isCompleted
         ? "COMPLETED"
         : assignedQuantity <= 0
@@ -21511,9 +21533,7 @@ app.get("/customer-production-reports", async (req, res) => {
         dailyProducedQuantities,
         progressPercent: reportedProgressPercent,
         status: historical.priorQuantity > 0 ? historical.isCompleted ? 'COMPLETED' : 'IN_PROGRESS' : status,
-        firstWorkDate,
-        lastWorkDate,
-        estimatedCompletionDate,
+        ...forecast,
         assignmentCount: relatedPlans.length,
         assignmentPlanExternalIds: relatedPlans
           .map((plan) => resolveOptionalString(plan?.externalId, null))
@@ -21532,6 +21552,14 @@ app.get("/customer-production-reports", async (req, res) => {
     }])).values()
   ).sort((left, right) => String(left.name).localeCompare(String(right.name)));
 
+  const finished = Date.now();
+  if (board && finished - started >= 1000) {
+    console.info("[customer-production-reports] slow board", {
+      ordersMs: ordersLoaded - started, plansMs: plansLoaded - ordersLoaded,
+      progressMs: progressLoaded - plansLoaded, workflowAndRowsMs: finished - progressLoaded,
+      orderCount: orders.length, planCount: plans.length,
+    });
+  }
   return res.json({ generatedAt: new Date().toISOString(), customers, rows });
 });
 

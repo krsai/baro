@@ -16,7 +16,7 @@ export const loadAssignmentAtPredictions = async (db: any, orgId: number, plans:
   });
   const byStyle = new Map<number, any[]>();
   for (const row of rows) byStyle.set(row.styleId, [...(byStyle.get(row.styleId) || []), row]);
-  const predictions = await loadStyleAtPredictions(byStyle, db);
+  const predictions = await loadStyleAtPredictions(byStyle, db, { includeValidation: false });
   return new Map<number, any>(rows.filter((row: any) => row.orgId === orgId).map((row: any) =>
     [row.id, { styleId: row.styleId, prediction: predictions.get(row.id) ?? null }]));
 };
