@@ -70,6 +70,7 @@ try{
   await price.dblclick();
   const chart=page.locator('[data-purchase-chart]');
   await chart.waitFor();
+  assert.equal(await chart.getAttribute('data-app-dialog'),'true');
   assert.equal(await chart.locator('circle').count(),2);
   await chart.getByRole('button',{name:/Alpha/}).click();
   assert.equal(await chart.locator('circle').count(),1);

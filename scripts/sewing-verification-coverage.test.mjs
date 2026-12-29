@@ -32,6 +32,7 @@ const coverage={
  '/work-time':['work-time-requests'],
  '/leave-management':['work-time-requests'],
  '/approval-inbox':['approval-inbox','main-layout-approval-badge'],
+ '/review-inbox':['dashboard-alerts'],
  '/holiday':['holiday-leave'],
  '/account-overview':['account-overview-layout','cash-plan'],
  '/revenue-analysis':['revenue-analysis'],

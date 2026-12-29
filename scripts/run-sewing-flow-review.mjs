@@ -22,7 +22,7 @@ const browsers=[
  'invoice-workflow','order-invoice-entry','invoice-list-detail','general-invoice','expense-editor','expense-bulk','expense-payment-schedule',
  'ledger-registration','ledger-workspace','linked-ledger-evidence','approval-review','approval-inbox','main-layout-approval-badge','personal-document-drafts',
  'account-overview-layout','cash-plan-layout','account-balance-chart','cash-plan',
- 'dashboard-document-load','dashboard-widgets','workspace-refresh-recovery',
+ 'dashboard-document-load','dashboard-widgets','dashboard-alerts','workspace-refresh-recovery',
 ].map(name=>`scripts/${name}-browser.test.mjs`);
 const extraBrowsers=[
  'factory-lifecycle','employee-grade-deletion','attendance-file-import','employee-feedback','personal-phone',

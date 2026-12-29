@@ -1,10 +1,11 @@
 import {bundleSpecLabel,materialConversionText} from '../constants/materialConversion';
 import React from 'react';
-import {Box,Button,Dialog,DialogActions,DialogContent,DialogTitle,IconButton,Table,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
+import {Box,Button,DialogActions,DialogContent,DialogTitle,IconButton,Table,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import {RecordInteractionScope,RecordRow,RecordOpenButton} from './RecordInteraction';
 import TableStatusRow from './TableStatusRow';
+import AppDialog from './AppDialog';
 import DeleteActionButton from './DeleteActionButton';
 import {materialVariantManagementText} from '../constants/materialVariantManagement';
 import {materialRepresentativeUnitText,materialUnitLabel,materialItemName,materialItemText} from '../constants/materialItems';
@@ -109,7 +110,7 @@ export default function MaterialVariantRows({rows,showPurchasePrices=false,langu
    </TableActionsCell>
   </RecordRow>{editingId===row.id&&<TableRow data-material-item-editor><TableCell colSpan={columns} sx={{p:1}}>{renderEditor?.(row)}</TableCell></TableRow>}</React.Fragment>)}{(loading||error||!rows.length)&&<TableStatusRow colSpan={columns} languageCode={languageCode} loading={loading} error={error} onRetry={onRetry}/>}</RecordInteractionScope>
  </Table>
- {selected&&<Dialog open fullWidth maxWidth="sm" onClose={()=>setChartId(null)} data-purchase-chart>
+ {selected&&<AppDialog open fullWidth maxWidth="sm" onClose={()=>setChartId(null)} data-purchase-chart>
   <DialogTitle>{labels[0]} · {materialItemName(selected.base||selected.baseSnapshot,languageCode)}</DialogTitle>
   <DialogContent dividers>
    <Typography>{[materialVariantOwner(selected,languageCode),materialVariantType(selected,languageCode),selected.attributes?.color?.code].filter(Boolean).join(' · ')}</Typography>
@@ -117,6 +118,6 @@ export default function MaterialVariantRows({rows,showPurchasePrices=false,langu
    {series.map((s,i)=><PurchaseCurve key={i} series={s} lang={languageCode}/>)}
   </DialogContent>
   <DialogActions><Button onClick={()=>setChartId(null)}>{labels[3]}</Button></DialogActions>
- </Dialog>}
+ </AppDialog>}
  </TableContainer>;
 }

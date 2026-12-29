@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef} from 'react';
-import {Stack,Button,Typography,TextField,Checkbox,FormControlLabel,Box} from '@mui/material';
+import {Stack,Button,Typography,TextField,Checkbox,FormControlLabel,Box,Select,MenuItem} from '@mui/material';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {nasEvidence,evidenceFileName,openEvidenceFile} from '../utils/evidenceAttachments.mjs';
 import {accountingCodeSearchValues} from '../utils/accountingCode.mjs';
@@ -104,7 +104,10 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
  const locked=disabled||!!pending;
  return <Stack spacing={1} sx={{py:1}}>
   <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-   {files.length>1&&<select aria-label={w[29]} disabled={locked||!!first} value={file.path} onChange={e=>setSource(e.target.value)}>{files.map(f=><option key={f.path} value={f.path}>{evidenceFileName(f)}</option>)}</select>}
+   {files.length>1&&<Select size="small" inputProps={{'aria-label':w[29]}} sx={{maxWidth:'100%'}}
+    disabled={locked||!!first} value={file.path} onChange={e=>setSource(e.target.value)}>
+    {files.map(f=><MenuItem key={f.path} value={f.path}>{evidenceFileName(f)}</MenuItem>)}
+   </Select>}
    <Button variant="outlined" disabled={locked||!file||!!first&&first.attachmentId!==attachmentId} onClick={analyze}>{first?w[2]:w[0]}</Button>
    {first&&<Button disabled={locked} onClick={async()=>{
     if(a){
