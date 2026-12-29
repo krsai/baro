@@ -1,3 +1,4 @@
+import useSourceLoader from '../../../hooks/useSourceLoader';
 import {PageResultTable} from '../../../components/ResultViewport';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {RecordInteractionScope, RecordRow, RecordOpenButton, RecordText} from '../../../components/RecordInteraction';
@@ -744,7 +745,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
     return map;
   }, [factories]);
 
-  const fetchMemberships = useCallback(async (orgId) => {
+  const fetchMemberships = useSourceLoader(async (orgId) => {
     try {
       const data = await requestJSON(
         `/org-memberships${buildQueryString({
@@ -768,9 +769,9 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
       emitMembershipUpdated({ orgId, pendingCount: 0 });
       setStatusMessage({ type: 'error', text: tenantText('errLoadMembership', languageCode) });
     }
-  }, [isBrowsingOrgAsSystemAdmin, isSystemProfile, languageCode]);
+  }, [isBrowsingOrgAsSystemAdmin, isSystemProfile]);
 
-  const fetchFactories = useCallback(async (orgId, orgType) => {
+  const fetchFactories = useSourceLoader(async (orgId, orgType) => {
     if (!orgId) return;
     if (orgType === 'BRAND') {
       setFactories([]);
@@ -784,9 +785,9 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
     } catch (_error) {
       setStatusMessage({ type: 'error', text: tenantText('errLoadFactory', languageCode) });
     }
-  }, [languageCode]);
+  }, []);
 
-  const fetchEmployees = useCallback(async (orgId, factoryId) => {
+  const fetchEmployees = useSourceLoader(async (orgId, factoryId) => {
     if (!orgId) return;
     try {
       const normalizedFactoryFilterId = String(factoryId || '').trim();
@@ -801,9 +802,9 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
     } catch (_error) {
       setStatusMessage({ type: 'error', text: tenantText('errLoadEmployee', languageCode) });
     }
-  }, [isBrowsingOrgAsSystemAdmin, isSystemProfile, languageCode]);
+  }, [isBrowsingOrgAsSystemAdmin, isSystemProfile]);
 
-  const fetchJobRoles = useCallback(async (orgId) => {
+  const fetchJobRoles = useSourceLoader(async (orgId) => {
     if (!orgId) return;
     try {
       const data = await fetchAttributes({
@@ -820,7 +821,7 @@ const EmployeeBoard = ({ orgId: overrideOrgId, orgType: overrideOrgType }) => {
       setJobRoleOptions([]);
       setStatusMessage({ type: 'error', text: tenantText('errLoadJobRole', languageCode) });
     }
-  }, [languageCode]);
+  }, []);
 
   const fetchGrades = useCallback(async (orgId) => {
     if (!orgId) return;

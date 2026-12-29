@@ -1,3 +1,4 @@
+import useSourceLoader from '../../hooks/useSourceLoader';
 import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import TableStatusRow from '../../components/TableStatusRow';
@@ -335,7 +336,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
     }));
   }, []);
 
-  const loadSettlement = useCallback(async () => {
+  const loadSettlement = useSourceLoader(async () => {
     if (!month) return;
     setLoading(true);
     try {
@@ -358,7 +359,7 @@ const ShipmentReviewMonth = ({month,searchText,filterMode}) => {
     } finally {
       setLoading(false);
     }
-  }, [activeOrgId, initializeDraftRows, month, showNotification, text]);
+  }, [activeOrgId, initializeDraftRows, month, showNotification]);
 
   useEffect(() => {
     loadSettlement();

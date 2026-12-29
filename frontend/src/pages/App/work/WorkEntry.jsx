@@ -163,7 +163,7 @@ const WorkEntryForm = ({ recordKind = 'EMPLOYEE' } = {}) => {
     return () => {
       cancelled = true;
     };
-  }, [activeOrgId, closeEntry, isEditMode, languageCode, location.search, routeWorkLogId, showNotification]);
+  }, [activeOrgId, isEditMode, location.search, routeWorkLogId, showNotification, basePath, recordKind, isOutsourcingMode, navigateToPath]);
 
   const handleSave = useCallback(
     async (payload) => {

@@ -1,3 +1,4 @@
+import useSourceLoader from '../../hooks/useSourceLoader';
 import {explainUserNotice} from '../../utils/userNotice';
 import NumericTextField from '../../components/NumericTextField';
 import Dialog from '../../components/AppDialog';
@@ -280,7 +281,7 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
   const loadSequence = useRef(0);
   const loadScope = useRef(null);
   loadScope.current = `${activeOrgId}:${factoryId}`;
-  const load = useCallback(async () => {
+  const load = useSourceLoader(async () => {
     const sequence = ++loadSequence.current;
     const scope = `${activeOrgId}:${factoryId}`;
     if (!activeOrgId || !factoryId) return;
@@ -312,7 +313,7 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
       setMessage({ severity: 'error', text: error?.message || t('급여 기준을 불러오지 못했습니다.') });
       return null;
     }
-  }, [activeOrgId, factoryId, isService, t, edit.accept]);
+  }, [activeOrgId, factoryId, isService, edit.accept]);
   useEffect(() => { load(); }, [load]);
 
   const isDirty = useMemo(

@@ -1,3 +1,4 @@
+import useSourceLoader from '../../hooks/useSourceLoader';
 import FinancialDocumentStatusGuide from '../../components/FinancialDocumentStatusGuide';
 import InformationButton from '../../components/InformationButton';
 import {financialDocumentStatusInformation} from '../../constants/financialDocumentStatusInformation';
@@ -19,7 +20,7 @@ import {approvalWorkflowText} from '../../constants/approvalWorkflow';
 import SearchPanel from '../../components/SearchPanel';
 import SearchInput from '../../components/SearchInput';
 import { expenseLineDescription, expenseLineListDescription, expenseRequestSummary } from '../../utils/expenseCodePresentation.mjs';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {Button,CircularProgress} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import dayjs from 'dayjs';
@@ -71,7 +72,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
   const [dateFrom,setDateFrom] = useState(() => dayjs().startOf('month')), [dateTo,setDateTo] = useState(() => dayjs().endOf('month').startOf('day'));
   const loadSequence = useRef(0), rangeOrganization = useRef(null);
   const error = errors[view === 'documents' ? 'documents' : 'items'] || (hidePaid?errors.documents:'');
-  const load = useCallback(async () => {
+  const load = useSourceLoader(async () => {
     const sequence = ++loadSequence.current;
     setRows([]); setDocuments([]); setLoading(true); setErrors({items:'',documents:''});
     try {
@@ -86,7 +87,7 @@ export default function PartnerTransactionCosts({ onNewRequest, onOpenRequest })
       }
     } catch { if (sequence === loadSequence.current) setErrors({items:labels.loadError,documents:labels.loadError}); }
     finally { if (sequence === loadSequence.current) setLoading(false); }
-  },[activeOrgId,labels.loadError]);
+  },[activeOrgId]);
   useEffect(() => { load(); return () => {loadSequence.current++;}; },[load]);
   useEffect(() => subscribeWorkspaceDataChanged(detail => {
     if (Number(detail.orgId)===Number(activeOrgId)&&(['transaction-request','business-partner','expense-approval'].includes(detail?.source)||detail.topics?.some(topic=>['bank-ledger','ledger-entries','expense-approvals'].includes(topic)))) load();

@@ -1,3 +1,4 @@
+import useSourceLoader from '../../../../hooks/useSourceLoader';
 import {explainUserNotice} from '../../../../utils/userNotice';
 import {formatNumericValue} from '../../../../utils/numericPresentation.mjs';
 import Dialog from '../../../../components/AppDialog';
@@ -84,7 +85,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
     : languageCode === 'vi' ? 'Phân công hoàn thành sản xuất hoặc đã khóa giữ nguyên phiên bản, kể cả khi nằm trong phạm vi phiên bản mới.'
     : 'Production-completed and locked assignments retain their current version, even inside a new version range.';
 
-  const load = useCallback(async () => {
+  const load = useSourceLoader(async () => {
     const sequence = ++loadSequence.current;
     setBusy(true);
     setUnconfirmed(false);
@@ -102,7 +103,7 @@ const ProcessVersionManager = ({ open, onClose, styleId, orgId, ownerOrgId, noti
       notify(explainUserNotice(error, translateVersionBoundaryError(error?.message, languageCode) || error?.message || copy.loadFail, languageCode), 'error');
     }
     finally { if (sequence === loadSequence.current) setBusy(false); }
-  }, [copy.loadFail, languageCode, notify, orgId, ownerOrgId, styleId]);
+  }, [notify, orgId, ownerOrgId, styleId]);
 
   useEffect(() => { if (open) load(); return () => { loadSequence.current += 1; }; }, [load, open]);
 

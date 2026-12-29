@@ -57,7 +57,7 @@ function ShipmentWorkspace({orgId,orderId,statusView,shipmentId}){
   }));
   baseline.current={values:initial,remark:saved.remark||'',transportReference:saved.transportReference||'',isFinal:saved.isFinal===true};baselineDate.current=saved.shipmentDate;
   setSource(saved);setValues(initial);setDate(saved.shipmentDate);setRemark(saved.remark||'');setTransportReference(saved.transportReference||'');setIsFinal(saved.isFinal===true);
- },[shipmentId,data,t.changed]);
+ },[shipmentId,data]);
  const entryData=useMemo(()=>!source||source.cancelledAt||!data?data:{...data,cells:data.cells.map(cell=>{
   const previous=source.lines.filter(line=>line.itemId===cell.itemId&&line.size===cell.size&&(!line.gender||line.gender===cell.gender)).reduce((sum,line)=>sum+line.quantity,0);
   const shipped=cell.shipped-previous;return {...cell,shipped,remaining:Math.max(0,cell.ordered-shipped),excess:Math.max(0,shipped-cell.ordered)};

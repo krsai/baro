@@ -1,9 +1,10 @@
+import useSourceLoader from '../../hooks/useSourceLoader';
 import {explainUserNotice} from '../../utils/userNotice';
 import Dialog from '../../components/AppDialog';
 import useChangeDrivenEffect from '../../hooks/useChangeDrivenEffect';
 import {useRequestScopeContext} from '../../context/RequestScopeContext';
 import DeleteActionButton from '../../components/DeleteActionButton';
-import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {Button,Tooltip} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import {DialogActions,DialogContent,DialogTitle} from '@mui/material';
@@ -64,7 +65,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
   const refreshBlockedRef=useRef(refreshBlocked);refreshBlockedRef.current=refreshBlocked;
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  const loadPartners = useCallback(async () => {
+  const loadPartners = useSourceLoader(async () => {
     if(!mounted.current)return;
     if(inFlight.current)return inFlight.current;
     lastAttempt.current=Date.now();refreshPending.current=false;
@@ -86,7 +87,7 @@ export default function BusinessPartners({ type, embedded=false,unified=false,ca
     })();
     inFlight.current=request;
     try{await request;}finally{if(inFlight.current===request)inFlight.current=null;if(mounted.current&&refreshPending.current&&!refreshBlockedRef.current)loadPartners();}
-  }, [activeOrgId, labels.loadError, type,unified,onDirectoryLoaded,accessProfile,activeOrgRole]);
+  }, [activeOrgId, type,unified,onDirectoryLoaded,accessProfile,activeOrgRole]);
   useChangeDrivenEffect(()=>{loadPartners();},[loadPartners],{active:!refreshBlocked});
   useEffect(()=>{if(!refreshBlocked&&refreshPending.current)loadPartners();},[refreshBlocked,loadPartners]);
   useEffect(() => subscribeWorkspaceDataChanged(detail => {

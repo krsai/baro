@@ -157,6 +157,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
   }));
   useUnsavedChanges(open && (dirty || saving || uncertain || personalDraftBusy || Boolean(savedDraft)));
 
+  const orderIdsKey = JSON.stringify(orderIds);
   useEffect(() => {
     setReviewAssignment(null);
     if (!open) {
@@ -217,7 +218,7 @@ export default function InvoiceEditor({ open = true, onClose, onIssued, orderId,
     load().catch((e) => { if (!cancelled) setError(explainUserNotice(e, e.message==='INVOICE_INSTALLMENT_EXCEEDS_TOTAL'?finalText.exceeds:e.message==='INVOICE_SHIPPING_CHANGED'?finalText.sourceChanged:String(e.message).includes('INVOICE_SOURCE_CHANGED') || /404|403/.test(String(e.status)) ? ui.sourceChanged : t.load, languageCode)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, orderId, orderIds, orgId, buyerOrgId, draftId, revisionInvoice, reload, t.load, storageText.sourceChanged]);
+  }, [open, orderId, orderIdsKey, orgId, buyerOrgId, draftId, revisionInvoice, reload]);
   const calculation = useMemo(() => !source ? null : applyOrderBillingPercentages(source,
     calculateInvoiceDraft(source, lines, basis, currency), percentages, settlements, currency, fields||{}), [source, lines, basis, currency, percentages, settlements, fields]);
   const [focusedPrice, setFocusedPrice] = useState(null);

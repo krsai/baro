@@ -1,3 +1,4 @@
+import useSourceLoader from '../../../hooks/useSourceLoader';
 import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
@@ -247,7 +248,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
   const [isAtResetConfirmOpen, setAtResetConfirmOpen] = useState(false);
   const [isConfirmOpen, setConfirmOpen] = useState(false);
   const [styleToDelete, setStyleToDelete] = useState(null);
-  const refreshStyles = useCallback(async ({
+  const refreshStyles = useSourceLoader(async ({
     forceRefresh = false,
     throwOnError = false,
     notifyOnError = true,
@@ -276,7 +277,7 @@ const StyleBoard = ({ onOpenStyle, refreshKey = 0 } = {}) => {
     } finally {
       if (mountedRef.current && currentOrgRef.current === activeOrgId) setLoading(false);
     }
-  }, [activeOrgId, languageCode, showNotification, isBrand, accessProfile]);
+  }, [activeOrgId, showNotification, isBrand, accessProfile]);
 
   useEffect(() => {
     refreshStyles();

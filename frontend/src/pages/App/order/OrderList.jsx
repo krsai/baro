@@ -1,3 +1,4 @@
+import useSourceLoader from '../../../hooks/useSourceLoader';
 import {PageResultTable} from '../../../components/ResultViewport';
 import OrderInstructions from '../../../components/OrderInstructions';
 import OrderQuantityStyles,{quantityInputProps} from '../../../components/OrderQuantityStyles';
@@ -1404,7 +1405,7 @@ const OrderList = () => {
   }, [partyRoleHint, currentOrgOption]);
   const isSellerLocked = Boolean(fixedSellerOrg);
 
-  const refreshStyles = useCallback(async (orgId = null, { forceRefresh = false } = {}) => {
+  const refreshStyles = useSourceLoader(async (orgId = null, { forceRefresh = false } = {}) => {
     try {
       const items = await fetchStylesFromApi({ orgId, compact: true, forceRefresh });
       setStyles(items);
@@ -1413,7 +1414,7 @@ const OrderList = () => {
       showNotification(explainUserNotice(error, error?.message || orderPageText.stylesLoadError, languageCode), 'error');
       return false;
     }
-  }, [orderPageText.stylesLoadError, showNotification]);
+  }, [showNotification]);
 
   useEffect(() => {
     if (!isDetailMode) return;
@@ -1444,9 +1445,9 @@ const OrderList = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeOrgId, languageCode, isDetailMode]);
+  }, [activeOrgId, isDetailMode]);
 
-  const loadOrdersFromDb = useCallback(async ({ forceRefresh = false, cancelledRef = null } = {}) => {
+  const loadOrdersFromDb = useSourceLoader(async ({ forceRefresh = false, cancelledRef = null } = {}) => {
     const revision=++orderLoadRevisionRef.current;
     if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
       setOrdersLoaded(false);
@@ -1471,7 +1472,7 @@ const OrderList = () => {
         setOrdersLoaded(true);
       }
     }
-  }, [activeOrgId, orderPageText.ordersLoadError, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope, from, to]);
+  }, [activeOrgId, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope, from, to]);
 
   useEffect(() => {
     const cancelledRef = { current: false };
@@ -1536,7 +1537,7 @@ const OrderList = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeOrgId, orderPageText.partiesLoadError, showNotification, isDetailMode]);
+  }, [activeOrgId, showNotification, isDetailMode]);
 
   useEffect(() => {
     if (!isDetailMode) {
@@ -1570,8 +1571,6 @@ const OrderList = () => {
     isNewOrder,
     navigateToPath,
     orderId,
-    orderPageText.listTitle,
-    orderPageText.orderNotFound,
     orders,
     ordersLoaded,
     loadedExcludeClosed,

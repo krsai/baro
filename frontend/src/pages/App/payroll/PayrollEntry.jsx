@@ -1,3 +1,4 @@
+import useSourceLoader from '../../../hooks/useSourceLoader';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
@@ -249,7 +250,7 @@ const PayrollEntry = () => {
   const [payslipEmployee, setPayslipEmployee] = useState(null);
   const [payslipPageIndex, setPayslipPageIndex] = useState(0);
 
-  const load = useCallback(async () => {
+  const load = useSourceLoader(async () => {
     if (!activeOrgId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !factoryId) return;
     setLoading(true);
     try {
@@ -282,7 +283,7 @@ const PayrollEntry = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeOrgId, factoryId, month,basisDocumentId,basisRevision, showNotification, text.fetchError]);
+  }, [activeOrgId, factoryId, month,basisDocumentId,basisRevision, showNotification]);
 
   useEffect(() => {
     load();

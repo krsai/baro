@@ -1,3 +1,4 @@
+import useSourceLoader from '../../hooks/useSourceLoader';
 import {UNIT_CATEGORY_LABELS,unitCategoryLabel} from '../../constants/unitCategories';
 import {noEvidenceText} from '../../utils/ledgerNoEvidence.mjs';
 import {explainUserNotice} from '../../utils/userNotice';
@@ -19,7 +20,7 @@ import {PARTNER_CLASSIFICATION_TEXT} from '../../utils/partnerClassification.mjs
 import SettingDeleteButton from '../../components/SettingDeleteButton';
 import LocalizedNameFields from '../../components/LocalizedNameFields';
 import { hasLocalizedName } from '../../utils/localizedName.mjs';
-import React, { useCallback,useEffect,useRef,useState } from 'react';
+import React, { useEffect,useRef,useState } from 'react';
 import {Button,CircularProgress,Typography,TableContainer,MenuItem,Checkbox,DialogActions,DialogContent,DialogTitle,FormControlLabel,IconButton,Paper,Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Switch} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -65,7 +66,7 @@ export default function ExpenseMasterSettings({ units = false }) {
   };
   const [types,setTypes] = useState([]), [category,setCategory] = useState(null), [loading,setLoading] = useState(true);
   const [rows,setRows] = useState([]), [form,setForm] = useState(null), [industryId,setIndustryId] = useState(null), [open,setOpen] = useState(false), [error,setError] = useState(''), [saving,setSaving] = useState(false);
-  const load = useCallback(async () => {
+  const load = useSourceLoader(async () => {
     const sequence=++loadSequence.current;
     setLoading(true);setError('');
     try {
@@ -74,7 +75,7 @@ export default function ExpenseMasterSettings({ units = false }) {
       setRows(items);setTypes(parents);
       if(industries)setCategory(current=>parents.some(row=>row.id===current)?current:parents[0]?.id??null);
     }catch (noticeFailure){if(sequence===loadSequence.current)setError(explainUserNotice(noticeFailure, common.loadError, languageCode));}finally{if(sequence===loadSequence.current)setLoading(false);}
-  },[path,industries,common.loadError]);
+  },[path,industries]);
   useChangeDrivenEffect(() => {if(active)load();return()=>{loadSequence.current++;};}, [load],{active:active});
   useReferenceSettingsRefresh({onRefresh:load,blocked:!!form||!!roleForm||open||saving,enabled:industries});
   const save = async () => {

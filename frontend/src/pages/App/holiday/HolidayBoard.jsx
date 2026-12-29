@@ -94,7 +94,7 @@ const HolidayBoard = () => {
   const [draftPayStatus,setDraftPayStatus]=useState({});
   const payText=({ko:{kind:'휴무 구분',paid:'유급 휴무',unpaid:'무급 휴무'},en:{kind:'Holiday pay',paid:'Paid holiday',unpaid:'Unpaid holiday'},vi:{kind:'Loại nghỉ',paid:'Nghỉ có lương',unpaid:'Nghỉ không lương'}})[languageCode]||{kind:'Holiday pay',paid:'Paid holiday',unpaid:'Unpaid holiday'};
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const calendarLocale = useMemo(
@@ -197,7 +197,7 @@ const HolidayBoard = () => {
     if (!activeOrgId) {
       setSavedHolidayKeys([]);
       setDraftHolidayKeys([]);
-      setLoadError('');
+      setLoadError(null);
       setIsLoading(false);
       return () => {
         cancelled = true;
@@ -206,7 +206,7 @@ const HolidayBoard = () => {
     }
 
     setIsLoading(true);
-    setLoadError('');
+    setLoadError(null);
     fetchHolidayDetails({
       orgId: activeOrgId,
       signal: abortController.signal,
@@ -224,7 +224,7 @@ const HolidayBoard = () => {
         if (cancelled || abortController.signal.aborted) return;
         setSavedHolidayKeys([]);
         setDraftHolidayKeys([]);
-        setLoadError(explainUserNotice(_error, text.fetchError, languageCode));
+        setLoadError(_error || new Error());
       })
       .finally(() => {
         if (!cancelled) {
@@ -236,7 +236,7 @@ const HolidayBoard = () => {
       cancelled = true;
       abortController.abort();
     };
-  }, [activeOrgId, languageCode]);
+  }, [activeOrgId]);
 
   const updateDraftHolidayKeys = useCallback((nextKeys) => {
     setDraftHolidayKeys(normalizeHolidayKeys(nextKeys));
@@ -288,7 +288,7 @@ const HolidayBoard = () => {
       setSavedPayStatus(status);setDraftPayStatus(status);
       setSavedHolidayKeys(saved);
       setDraftHolidayKeys(saved);
-      setLoadError('');
+      setLoadError(null);
       showNotification(text.saveSuccess, 'success');
     } catch (_error) {
       showNotification(explainUserNotice(_error, (employeeLeaveText[languageCode]||employeeLeaveText.en).errors[_error?.message]||text.saveError, languageCode), 'error');
@@ -334,7 +334,7 @@ const HolidayBoard = () => {
     >
       {loadError ? (
         <Alert severity="error" sx={{ mb: 2 }}>
-          {loadError}
+          {explainUserNotice(loadError, text.fetchError, languageCode)}
         </Alert>
       ) : null}
 

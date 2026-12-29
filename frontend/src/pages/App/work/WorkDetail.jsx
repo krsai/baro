@@ -1268,7 +1268,6 @@ const WorkDetail = ({
     initialLog?.note,
     initialLog?.records,
     initialLog?.workDate,
-    languageCode,
     prefetchedAllAssignments,
     prefetchedAssignments,
     prefetchedCtAssignments,
@@ -1469,7 +1468,7 @@ const WorkDetail = ({
     });
     setRows(hydratedRows.length > 0 ? hydratedRows : []);
     initialRowsHydratedRef.current = true;
-  }, [ctAssignmentPool, hasInitialRecords, initialLog, languageCode, factoryScopeWorkers, selectedFactoryId, selectedFactoryId]);
+  }, [ctAssignmentPool, hasInitialRecords, initialLog, factoryScopeWorkers, selectedFactoryId]);
 
   useEffect(() => {
     if (initialLog?.id && hasInitialRecords) return;

@@ -1,3 +1,4 @@
+import useSourceLoader from '../hooks/useSourceLoader';
 import {validWinding} from '../constants/materialConversion';
 import {explainUserNotice} from '../utils/userNotice';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -35,7 +36,7 @@ function ItemDialog({orgId,baseId,codes,units,context='MATERIAL',languageCode,on
  const [values,setValues]=useState({typeText:'',ownerId:null}),updateValues=useCallback(value=>setValues(value),[]);
  const guard=useRef({dirty:false,locked:false}),deletion=useRef(null),sequence=useRef(0),live=useRef(true),initialForm=useRef(startNew);
  const updateGuard=useCallback(value=>setGuardState(value),[]),financial=!['MATERIAL','INVENTORY'].includes(context);
- const load=useCallback(async()=>{
+ const load=useSourceLoader(async()=>{
   const token=++sequence.current;setLoading(true);setError('');
   try{
    const catalogueRequest=codes?Promise.resolve({codes,units:units||[]}):requestJSON('/material-items/catalogue'+buildQueryString({orgId,context,baseId:financial?baseId:undefined}),{skipCache:true});
@@ -45,7 +46,7 @@ function ItemDialog({orgId,baseId,codes,units,context='MATERIAL',languageCode,on
    const available=financial?masters.codes.filter(code=>code.baseId===baseId):masters.codes;
    setCatalogue(available);setReportingUnits(masters.units||[]);setItems(rows);setSelectedBaseId(current=>initialChoice(available,{requested:current||baseId,getValue:code=>code.baseId}));
   }catch (noticeFailure){if(token===sequence.current&&live.current)setError(explainUserNotice(noticeFailure, t.failed, languageCode));}finally{if(token===sequence.current&&live.current)setLoading(false);}
- },[orgId,baseId,codes,units,context,financial,t.failed]);
+ },[orgId,baseId,codes,units,context,financial]);
  useEffect(()=>{live.current=true;load();return()=>{live.current=false;sequence.current++;};},[load]);
  useEffect(()=>{if(initialForm.current&&registrationAllowed&&catalogue?.length){initialForm.current=false;setForm({key:crypto.randomUUID(),row:null});}},[registrationAllowed,catalogue]);
  const discard=async()=>{if(guard.current.locked||deleting||deletion.current)return false;return !guard.current.dirty||await dialogs.confirm('',{purpose:'discard'});};

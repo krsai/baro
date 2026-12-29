@@ -47,7 +47,7 @@ export default function OutsourcingServiceDialog({ open, onClose, onSaved, orgId
     setForm({ code: '', nameKo: '', nameEn: '', nameVi: '', entryMode: 'PROCESS', requiredFields: [],partnerRoleId:initialPartnerRoleId||'' });
     setError('');
     requestJSON(`${path}${buildQueryString({ orgId, all: '1' })}`, { skipCache: true }).then(rows => { setServices(rows); if (initialServiceId) { const initial = rows.find(row => row.id === initialServiceId); if (initial) { setEditingId(initial.id); setForm(initial); } } }).catch((noticeFailure) => setError(explainUserNotice(noticeFailure, labels.loadError, languageCode)));
-  }, [open, orgId, labels.loadError, path, initialServiceId,initialPartnerRoleId]);
+  }, [open, orgId, path, initialServiceId,initialPartnerRoleId]);
   const save = async () => {
     setSaving(true); setError('');
     try {

@@ -7,8 +7,8 @@ import {chromium} from 'playwright-core';
 const fixture = path.resolve('frontend/salary-matrix-acceptance.html');
 assert.ok(!existsSync(fixture));
 writeFileSync(fixture, `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module">
-import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Salary from'/src/pages/App/SalarySystem.jsx';
-createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['/salary-system']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(Salary))));
+import {LanguageProvider,useLanguage} from '/src/context/LanguageContext.jsx';function Switch(){window.switchLanguage=useLanguage().setLanguageCode;return null;}import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import theme from'/src/theme';import Salary from'/src/pages/App/SalarySystem.jsx';
+createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:['/salary-system']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),React.createElement(LanguageProvider,null,React.createElement(Switch),React.createElement(Salary)))));
 </script></body></html>`);
 const port = 43258;
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'], {cwd:path.resolve('frontend'),stdio:'ignore'});
@@ -22,8 +22,10 @@ try {
     page.on('pageerror', e=>errors.push(e.message));
     const mock = (pattern, body) => page.route(pattern, r=>r.fulfill({contentType:'application/javascript',body}));
     await mock('**/src/context/AuthContext.jsx*', 'export const useAuth=()=>({activeOrgId:1});');
-    await mock('**/src/context/LanguageContext.jsx*', `export const useLanguage=()=>({languageCode:'${lang}'});`);
+
     await mock('**/src/context/AppContext.jsx*', 'const actions={showNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;');
+    await page.addInitScript(code=>sessionStorage.setItem('baro_language_override',code),lang);
+    let salaryReads=0;
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
     const payTypes=['GENERAL','OUTPUT_FIXED','OUTPUT'];
     const items=[
@@ -41,7 +43,7 @@ try {
     await page.route('**/factories?*',r=>r.fulfill({headers,json:[{id:1,name:'Factory',managementStartDate:'2026-04-01'}]}));
     await page.route('**/employee-grades?*',r=>r.fulfill({headers,json:[{grades}]}));
     await page.route('**/salary-system/revision?*',r=>r.fulfill({headers,json:{editRevision:'r1'}}));
-    await page.route('**/salary-system?*',r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);items.splice(0,items.length,...body.items);}return r.fulfill({headers,json:{items,rates,currencyCode:'VND',editRevision:'r1'}});});
+    await page.route('**/salary-system?*',r=>{if(r.request().method()==='GET')salaryReads++;if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});if(r.request().method()==='PUT'){const body=r.request().postDataJSON();writes.push(body);items.splice(0,items.length,...body.items);}return r.fulfill({headers,json:{items,rates,currencyCode:'VND',editRevision:'r1'}});});
     await page.route('**/text-acronyms',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));await page.goto(`http://127.0.0.1:${port}/salary-matrix-acceptance.html`);
     const matrix=page.locator('[data-salary-rate-matrix]');
     const base=matrix.locator('[data-salary-item="baseSalary"]');
@@ -75,6 +77,18 @@ try {
     const lunchEdit=lunch.getByRole('button',{name:new RegExp(editLabel)});
     assert.equal(await lunchEdit.innerText(),'','item edit uses an icon only');
     assert.equal(await lunchEdit.locator('xpath=ancestor::td[1]').evaluate(node=>node.cellIndex),0,'edit belongs to item-name column');
+    const lunchRate=lunch.locator('td').nth(1).getByRole('textbox');
+    await lunchRate.fill('321');
+    const reads=salaryReads;
+    for(const code of ['vi','ko','en',lang]){
+      await page.evaluate(code=>window.switchLanguage(code),code);
+      await page.waitForFunction(code=>document.documentElement.lang===code,code);
+      await lunch.getByText({ko:'점심 수당',en:'Lunch',vi:'Ăn trưa'}[code],{exact:true}).waitFor();
+      assert.equal(await lunchRate.inputValue(),'321');
+      assert.equal(salaryReads,reads);
+      assert.equal(writes.length,0);
+    }
+    await lunchRate.fill('200');
     await lunchEdit.click();
     let dialog=page.getByRole('dialog');
     assert.equal(await dialog.locator('table').count(),0,'settlement settings contain no grade-rate table');

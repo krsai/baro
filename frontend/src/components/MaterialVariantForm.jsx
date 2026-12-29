@@ -56,7 +56,7 @@ export default function MaterialVariantForm({orgId,baseId,row,defaultOwnerId,lan
    setOptions(data);setAttributes(attrs);
   }}).catch((noticeFailure)=>{if(active)setError(explainUserNotice(noticeFailure, m.failed, languageCode));});
   return()=>{active=false;};
- },[orgId,baseId,reload,m.failed]);
+ },[orgId,baseId,reload]);
  useEffect(()=>{if(row)return;let active=true;setApproval(null);requestJSON('/material-items/registration-preview'+buildQueryString({orgId,selection:JSON.stringify(approvalSelection)}),{skipCache:true}).then(data=>{if(active)setApproval(data);}).catch(e=>{if(active)setError(explainUserNotice(e,m.failed,languageCode));});return()=>{active=false;};},[orgId,row,approvalSelection,reload]);
  const typeEnabled=options?.fields.type!=='HIDDEN';
  const invalid=!row&&needsApprovalReason(approval)&&!requestReason.trim()||(!row&&(!approval||!approval.complete))||!options||!attributes||!unit||!owner?.id||options.fields.type==='REQUIRED'&&!typeText.trim()||options?.fields.color==='REQUIRED'&&!color&&(!row?.used||unitChanged)||(requiresWinding&&canEditMeasure&&!validWinding(winding)||requiresMaterialMeasure(unit,options?.reportingUnit)&&!requiresWinding&&canEditMeasure&&!validBundle(bundle));

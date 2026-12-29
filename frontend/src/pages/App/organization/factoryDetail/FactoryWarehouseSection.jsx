@@ -1,6 +1,7 @@
+import useSourceLoader from '../../../../hooks/useSourceLoader';
 import {explainUserNotice} from '../../../../utils/userNotice';
 import { normalizeLocalizedName, hasLocalizedName } from '../../../../utils/localizedName.mjs';
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Box, Button, Chip, CircularProgress, Stack, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { useAppActions } from '../../../../context/AppContext';
@@ -29,7 +30,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirt
   const [loading, setLoading] = useState(false);
   const [savingId, setSavingId] = useState(null);
 
-  const load = useCallback(async () => {
+  const load = useSourceLoader(async () => {
     if (!factoryId) return;
     setLoading(true);
     try {
@@ -42,7 +43,7 @@ const FactoryWarehouseSection = forwardRef(({ factoryId, isActive = true, onDirt
     } finally {
       setLoading(false);
     }
-  }, [factoryId, showNotification, text.error]);
+  }, [factoryId, showNotification]);
 
   useEffect(() => { load(); }, [load]);
 

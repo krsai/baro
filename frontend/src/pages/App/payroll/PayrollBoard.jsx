@@ -1,3 +1,4 @@
+import useSourceLoader from '../../../hooks/useSourceLoader';
 import {PageResultTable} from '../../../components/ResultViewport';
 import {explainUserNotice} from '../../../utils/userNotice';
 import {payrollPaymentLockText} from '../../../constants/payrollPaymentLock';
@@ -178,7 +179,7 @@ const PayrollBoard = () => {
     !['PENDING', 'REJECTED', 'TERMINATED'].includes(String(employee?.status || '').toUpperCase())
   ), [employeeDirectory]);
 
-  const load = useCallback(async ({ silent = false } = {}) => {
+  const load = useSourceLoader(async ({ silent = false } = {}) => {
     if (!activeOrgId) return false;
     const sequence = ++loadSequence.current;
     const isCurrent = () => sequence === loadSequence.current && currentOrg.current === authScope;
@@ -252,7 +253,7 @@ const PayrollBoard = () => {
     } finally {
       if (isCurrent()) { setLoading(false); setRefreshing(false); }
     }
-  }, [activeOrgId, authScope, languageCode, showNotification]);
+  }, [activeOrgId, authScope, showNotification]);
 
   useEffect(() => { void load(); return () => { loadSequence.current++; }; }, [load]);
   const retryChanged = useWorkspaceRefreshOnEvent({

@@ -30,7 +30,8 @@ import {chromium} from 'playwright-core';
 const fixture=path.resolve('frontend/invoice-editor-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"></head><body><div id="root"></div><script type="module">
 import React from 'react';import {MemoryRouter,Routes,Route} from 'react-router-dom';import {createRoot} from 'react-dom/client';import {ThemeProvider,CssBaseline} from '@mui/material';import theme from '/src/theme';import Editor from '/src/pages/App/invoice/InvoiceEditor.jsx';import List from '/src/pages/App/invoice/InvoiceList.jsx';import Workspace from '/src/pages/App/invoice/InvoiceWorkspace.jsx';
-const mode=new URLSearchParams(location.search).get('mode');createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:[mode==='workspace'?'/invoices/new/order/o1':'/invoices/new']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),mode==='workspace'?React.createElement(Routes,null,React.createElement(Route,{path:'/invoices/new/order/:sourceOrderId',element:React.createElement(Workspace,{view:'editor'})})):mode==='list'?React.createElement(List,{orgId:1,languageCode:window.testLang}):React.createElement(Editor,{draftId:new URLSearchParams(location.search).get('draft'),revisionInvoice:window.testInvoice,orgId:1,buyerOrgId:2,orderIds:['o1'],languageCode:window.testLang,onClose:()=>window.closedEditor=true,onIssued:()=>window.issuedEditor=true}))));</script></body></html>`);
+function EditableInvoice(){const [languageCode,setLanguage]=React.useState(window.testLang);window.switchInvoiceLanguage=setLanguage;return React.createElement(Editor,{draftId:new URLSearchParams(location.search).get('draft'),revisionInvoice:window.testInvoice,orgId:1,buyerOrgId:2,orderIds:['o1'],languageCode,onClose:()=>window.closedEditor=true,onIssued:()=>window.issuedEditor=true});}
+const mode=new URLSearchParams(location.search).get('mode');createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,{initialEntries:[mode==='workspace'?'/invoices/new/order/o1':'/invoices/new']},React.createElement(ThemeProvider,{theme},React.createElement(CssBaseline),mode==='workspace'?React.createElement(Routes,null,React.createElement(Route,{path:'/invoices/new/order/:sourceOrderId',element:React.createElement(Workspace,{view:'editor'})})):mode==='list'?React.createElement(List,{orgId:1,languageCode:window.testLang}):React.createElement(EditableInvoice))));</script></body></html>`);
 const party=name=>({code:name==='BARO'?'BARO':'CUST-001',name,address:'',country:'VN',taxId:'',email:'',phone:''});
 const source={orderId:'o1',orderNumber:'PO-1',sourceUpdatedAt:'2026-10-20',sellerOrgId:1,buyerOrgId:2,seller:party('BARO'),buyer:party('Customer'),ready:true,currencies:['USD'],
  styles:[{styleId:10,code:'S1',name:'Shirt',orderedQuantity:10,producedQuantity:10,ready:true,prices:[{pricingBasis:'MANUFACTURING_SERVICE_PRICE',currencyCode:'USD',entries:[{quantity:1,unitPrice:'2',priceId:4}],versionId:3}]}],
@@ -81,7 +82,18 @@ try{
   if(partySummaryOnly){
    const summary=page.locator('[data-invoice-party-summary]'),toggle=page.locator('[data-invoice-party-toggle]');await summary.waitFor();assert.ok((await summary.boundingBox()).height<70);assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('[data-invoice-party-fields] input').count(),0);
    await toggle.press('Enter');const companies=page.locator('[data-invoice-party-fields] input[name=companyName]');await companies.first().waitFor();assert.equal(await companies.count(),2);assert.equal(await companies.nth(0).inputValue(),'BARO');assert.equal(await companies.nth(1).inputValue(),'Customer');
-   await companies.nth(0).fill('Adjusted Supplier');await toggle.click();await companies.first().waitFor({state:'hidden'});await page.setViewportSize({width:390,height:1000});assert.ok((await summary.boundingBox()).height<70);await toggle.click();await companies.first().waitFor();assert.equal(await companies.nth(0).inputValue(),'Adjusted Supplier');assert.equal(saves.length,0);assert.equal(issues.length,0);assert.deepEqual(errors,[]);console.log('PASS order invoice compact party summary and preserved edits',lang);await page.close();continue;
+   await companies.nth(0).fill('Adjusted Supplier');
+   const initialReads=reads.length;
+   for(const code of ['vi','ko','en',lang]){
+     await page.evaluate(code=>new Promise(resolve=>{
+       window.switchInvoiceLanguage(code);
+       requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)));
+     }),code);
+     assert.equal(await companies.first().inputValue(),'Adjusted Supplier');
+     assert.equal(reads.length,initialReads);
+     assert.equal(saves.length+issues.length,0);
+   }
+   await toggle.click();await companies.first().waitFor({state:'hidden'});await page.setViewportSize({width:390,height:1000});assert.ok((await summary.boundingBox()).height<70);await toggle.click();await companies.first().waitFor();assert.equal(await companies.nth(0).inputValue(),'Adjusted Supplier');assert.equal(saves.length,0);assert.equal(issues.length,0);assert.deepEqual(errors,[]);console.log('PASS order invoice compact party summary and preserved edits',lang);await page.close();continue;
   }
   await page.getByTestId('invoice-payment-account').waitFor();
   if(scheduleOnly||completionOnly){

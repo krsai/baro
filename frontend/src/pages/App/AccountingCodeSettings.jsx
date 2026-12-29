@@ -1,3 +1,4 @@
+import useSourceLoader from '../../hooks/useSourceLoader';
 import {materialConversionText,materialUnitDimension} from '../../constants/materialConversion';
 import ExpenseLookupField from '../../components/ExpenseLookupField';
 import {explainUserNotice} from '../../utils/userNotice';
@@ -16,7 +17,7 @@ import {useRequestScopeContext} from '../../context/RequestScopeContext';
 import {accountingCodeUsageText,usageCountLabel} from '../../constants/accountingCodeUsage';
 import SelectionSummaryRow from '../../components/SelectionSummaryRow';
 import {accountingDirectionText} from '../../constants/accountingDirection';
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Box,Button,Chip,DialogActions,DialogContent,DialogTitle,IconButton,MenuItem,Slide,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Tooltip,Typography,useMediaQuery} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import EditIcon from '@mui/icons-material/VisibilityOutlined';
@@ -68,12 +69,12 @@ export default function AccountingCodeSettings(){
  const reducedMotion=useMediaQuery('(prefers-reduced-motion: reduce)'),panelDuration=reducedMotion?0:240,showPicker=pickerOpen||pickerExiting;
  useEffect(()=>{if(!form){setPickerOpen(false);setPickerExiting(false);}},[form]);
  const loadSequence=useRef(0);
- const load=useCallback(async()=>{
+ const load=useSourceLoader(async()=>{
   const sequence=++loadSequence.current;
   setLoading(true);setError('');
   try{const [bases,sources,parents]=await Promise.all([requestJSON(path,{skipCache:true}),requestJSON('/system-setting-defaults/services',{skipCache:true}),requestJSON('/system-setting-defaults/partner-roles',{skipCache:true})]);if(sequence!==loadSequence.current)return;setRows(bases);setIndustries(sources);setRoles(parents);}
   catch (noticeFailure){if(sequence===loadSequence.current)setError(explainUserNotice(noticeFailure, text.error, languageCode));}finally{if(sequence===loadSequence.current)setLoading(false);}
- },[text.error]);
+ },[]);
  useChangeDrivenEffect(()=>{if(active)load();return()=>{loadSequence.current++;};},[load],{active:active});
  useReferenceSettingsRefresh({onRefresh:load,blocked:!!form||saving});
  const linkedIds=row=>row.industryIds||[];

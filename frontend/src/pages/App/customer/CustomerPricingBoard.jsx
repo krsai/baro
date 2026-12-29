@@ -394,7 +394,7 @@ const CustomerPricingBoard = () => {
         setStyles(previous => previous.map(style => ({...style, orderQuantities: byId.get(String(style.id)) || []})));
       }).catch(error => {if (active) showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');});
     return () => {active = false;};
-  }, [selectedCustomerId, customerQuery, orderQuantityReloadKey, showNotification, text.loadFailed]);
+  }, [selectedCustomerId, customerQuery, orderQuantityReloadKey, showNotification]);
 
   useEffect(() => {
     let active = true;
@@ -431,7 +431,7 @@ const CustomerPricingBoard = () => {
     return () => {
       active = false;
     };
-  }, [activeOrgId, customerQuery, customerReloadKey, showNotification, text.loadFailed]);
+  }, [activeOrgId, customerQuery, customerReloadKey, showNotification]);
 
   useEffect(() => {
     let active = true;
@@ -507,7 +507,7 @@ const CustomerPricingBoard = () => {
     return () => {
       active = false;
     };
-  }, [customerQuery, selectedCustomerId, showNotification, text.loadFailed]);
+  }, [customerQuery, selectedCustomerId, showNotification]);
 
   useEffect(() => {
     let active = true;
@@ -565,7 +565,6 @@ const CustomerPricingBoard = () => {
     priceReloadKey,
     selectedCustomerId,
     showNotification,
-    text.loadFailed,
   ]);
 
   const filteredStyles = useMemo(() => {

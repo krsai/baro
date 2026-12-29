@@ -317,6 +317,7 @@
     "test:industry-hierarchy": "npm --prefix backend run build && node --test scripts/industry-hierarchy.test.mjs",
     "test:expense-masters-browser": "node scripts/expense-masters-browser.test.mjs",
     "test:loading-language-browser": "node scripts/loading-language-browser.test.mjs",
+    "test:language-drafts": "node --test scripts/language-switch-localization-regression.test.mjs && node scripts/holiday-leave-browser.test.mjs && node scripts/salary-rate-matrix-browser.test.mjs && node scripts/invoice-editor-browser.test.mjs --party-summary-only && node scripts/tenure-recognition-browser.test.mjs",
     "test:management-period": "npm --prefix backend run build && node --test scripts/management-period.test.mjs",
     "test:management-period-browser": "node scripts/management-period-browser.test.mjs",
     "test:production-progress": "npm --prefix backend run build && node --test scripts/assignment-at-progress.test.mjs scripts/assignment-review-process-quantity-regression.test.mjs scripts/production-progress.test.mjs scripts/production-progress-combinations.test.mjs scripts/assignment-progress-retry.test.mjs && node scripts/assignment-at-progress-browser.test.mjs",
