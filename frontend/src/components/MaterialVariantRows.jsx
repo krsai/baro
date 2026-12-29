@@ -1,6 +1,6 @@
 import {bundleSpecLabel,materialConversionText} from '../constants/materialConversion';
 import React from 'react';
-import {IconButton,Table,TableCell,TableContainer,TableHead,TableRow} from '@mui/material';
+import {Box,Button,Dialog,DialogActions,DialogContent,DialogTitle,IconButton,Table,TableCell,TableContainer,TableHead,TableRow,Typography} from '@mui/material';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import {TableActionsCell,TableActionsHeader} from './TableActions';
 import {RecordInteractionScope,RecordRow,RecordOpenButton} from './RecordInteraction';
@@ -18,23 +18,73 @@ const purchaseLabels={
  en:'Avg. purchase price (incl. VAT)',
  vi:'Đơn giá mua TB (gồm VAT)'
 };
+const priceText=(price,currency,lang)=>Number(price).toLocaleString(lang,{maximumFractionDigits:['VND','KRW'].includes(currency)?0:4});
+const chartCopy={
+ ko:['구매 단가 변동','구매 이력이 없습니다.','일별 가중평균 · 부가세 포함','닫기'],
+ en:['Purchase price trend','No purchase history.','Daily weighted average · VAT included','Close'],
+ vi:['Biến động giá mua','Chưa có lịch sử mua hàng.','Bình quân gia quyền theo ngày · Gồm VAT','Đóng']
+};
+function PurchaseCurve({series,lang}){
+ const {history,currency,unit}=series;
+ const label=currency+' / '+materialItemName(unit,lang);
+ const values=history.map(p=>Number(p.price)),dates=history.map(p=>Date.parse(p.date));
+ const min=Math.min(...values),max=Math.max(...values),span=dates.at(-1)-dates[0];
+ const points=history.map((p,i)=>({
+  x:span?100+466*(dates[i]-dates[0])/span:333,
+  y:max===min?80:135-110*(values[i]-min)/(max-min),
+  title:p.date+' · '+priceText(p.price,currency,lang)+' '+label
+ }));
+ return <Box sx={{mt:2}}>
+  <Typography fontWeight={600}>{label}</Typography>
+  <Box component="svg" role="img" aria-label={label} viewBox="0 0 600 175" sx={{width:'100%',minWidth:420,color:'text.secondary',fontSize:12}}>
+   {(min===max?[80]:[25,135]).map(y=><g key={y}>
+    <line x1="95" x2="575" y1={y} y2={y} stroke="currentColor" opacity=".25"/>
+    <text x="88" y={y+4} textAnchor="end" fill="currentColor">{priceText(y===25?max:min,currency,lang)}</text>
+   </g>)}
+   <Box component="g" sx={{color:'primary.main'}}>
+    <polyline fill="none" stroke="currentColor" strokeWidth="2.5" points={points.map(p=>p.x+','+p.y).join(' ')}/>
+    {points.map(p=><circle key={p.title} cx={p.x} cy={p.y} r={4} fill="currentColor"><title>{p.title}</title></circle>)}
+   </Box>
+   <text x={points[0].x} y="163" textAnchor={span?'start':'middle'} fill="currentColor">{history[0].date}</text>
+   {!!span&&<text x="566" y="163" textAnchor="end" fill="currentColor">{history.at(-1).date}</text>}
+  </Box>
+  <Box sx={{maxHeight:120,overflow:'auto',fontVariantNumeric:'tabular-nums'}}>
+   {[...history].reverse().map(p=><Box key={p.date} sx={{display:'flex',justifyContent:'space-between',py:.5,borderBottom:1,borderColor:'divider'}}>{p.date}<strong>{priceText(p.price,currency,lang)} {currency}</strong></Box>)}
+  </Box>
+ </Box>;
+}
 export default function MaterialVariantRows({rows,showPurchasePrices=false,languageCode,onEdit,onDelete,onPick,disabled,showCode=false,showName=false,loading=false,error=false,onRetry,editingId,renderEditor,showUnitCategories=false,showRepresentativeUnit=false}){
  const t=materialItemText[languageCode]||materialItemText.en,m=materialVariantManagementText[languageCode]||materialVariantManagementText.en;
  const hasBundle=rows.some(row=>row.attributes?.bundle);
  const hasWinding=rows.some(row=>row.attributes?.winding||row.attributes?.bundle||isWindingUnit(row.unit));
- const interactive=Boolean(onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5+(showPurchasePrices?1:0)+(hasWinding?1:0);
+ const [chartId,setChartId]=React.useState(null);
+ const graph=showPurchasePrices&&!onPick;
+ const selected=graph&&rows.find(r=>r.id===chartId);
+ const series=selected?.purchasePrices?.filter(s=>s.history?.length)||[];
+ const labels=chartCopy[languageCode]||chartCopy.en;
+ const interactive=Boolean(graph||onEdit||onPick),columns=(showCode?1:0)+(showName||showCode?1:0)+5+(showPurchasePrices?1:0)+(hasWinding?1:0);
  return <TableContainer sx={{minHeight:0,overflow:'auto',border:1,borderColor:'divider',borderRadius:1}}><Table data-table-kind="records" data-table-layout="fixed" size="small" stickyHeader sx={{width:'100%',tableLayout:'fixed',minWidth:showPurchasePrices?780:showCode?820:showName?720:580}} aria-label={t.items}>
   <TableHead><TableRow>{[...(showCode?[t.code]:[]),...(showName||showCode?[t.name]:[]),t.owner,t.type,t.color,showRepresentativeUnit?(materialRepresentativeUnitText[languageCode]||materialRepresentativeUnitText.en):t.unit,...(hasWinding?[hasBundle?(materialConversionText[languageCode]||materialConversionText.en).spec:(materialWindingText[languageCode]||materialWindingText.en).spec]:[])].map(label=><TableCell key={label} sx={showPurchasePrices&&label===t.type?{width:'23%'}:undefined}>{label}</TableCell>)}{showPurchasePrices&&<TableCell align="right" sx={{width:196,whiteSpace:'normal'}}>{purchaseLabels[languageCode]||purchaseLabels.en}</TableCell>}<TableActionsHeader languageCode={languageCode}/></TableRow></TableHead>
-  <RecordInteractionScope>{!loading&&!error&&rows.map(row=><React.Fragment key={row.id}><RecordRow recordKey={row.id} disabled={disabled} openPresentation="inline" openLabel={onPick?t.select:m.edit} onOpen={interactive?()=>onPick?onPick(row):onEdit(row):undefined}>
+  <RecordInteractionScope>{!loading&&!error&&rows.map(row=><React.Fragment key={row.id}><RecordRow recordKey={row.id} disabled={disabled} openPresentation={graph?'modal':'inline'} openLabel={graph?labels[0]:onPick?t.select:m.edit} onOpen={interactive?()=>graph?setChartId(row.id):onPick?onPick(row):onEdit(row):undefined}>
    {showCode&&<TableCell>{row.base?.code}</TableCell>}{(showName||showCode)&&<TableCell>{materialItemName(row.base||row.baseSnapshot,languageCode)||'—'}</TableCell>}
    <TableCell>{materialVariantOwner(row,languageCode)||'—'}</TableCell><TableCell>{materialVariantType(row,languageCode)||'—'}</TableCell><TableCell>{[row.attributes?.color?.code,materialItemName(row.attributes?.color,languageCode)].filter(Boolean).join(' / ')||'—'}</TableCell><TableCell>{(showRepresentativeUnit?materialItemName(row.reportingUnit,languageCode):materialUnitLabel(row.unit,row.attributes,languageCode))||'—'}</TableCell>
    {hasWinding&&<TableCell>{(row.attributes?.bundle?bundleSpecLabel(row.attributes,languageCode):windingSpecLabel(row.attributes,materialItemName(row.unit,languageCode)||'cone'))||'—'}</TableCell>}
    {showPurchasePrices&&<TableCell align="right" sx={{fontVariantNumeric:'tabular-nums',whiteSpace:'normal'}}>
-    {row.purchasePrices?.length?row.purchasePrices.map(({price,currency,unit},index)=><div key={index}>{Number(price).toLocaleString(languageCode,{maximumFractionDigits:4})} {currency} / {materialItemName(unit,languageCode)}</div>):'—'}
+    {row.purchasePrices?.length?row.purchasePrices.map(({price,currency,unit},index)=><div key={index}>{priceText(price,currency,languageCode)} {currency} / {materialItemName(unit,languageCode)}</div>):'—'}
    </TableCell>}
    <TableActionsCell languageCode={languageCode} showOpen={false} title={(row.canDelete===false||row.canDelete===undefined&&row.used)?m.inUse:undefined}>
-    {onEdit&&<RecordOpenButton iconOnly actionIcon="edit" aria-label={m.edit} disabled={disabled} onOpen={()=>onEdit(row)}/>}{onPick?<IconButton size="small" aria-label={t.select} disabled={disabled} onClick={()=>onPick(row)}><CheckCircleOutlineIcon fontSize="small"/></IconButton>:onDelete&&<DeleteActionButton aria-label={m.remove} disabled={disabled||row.canDelete===false||row.canDelete===undefined&&row.used} onClick={()=>onDelete(row)}/>}
+    {onEdit&&<RecordOpenButton iconOnly actionIcon="edit" openPresentation="inline" aria-label={m.edit} disabled={disabled} onOpen={()=>onEdit(row)}/>}{onPick?<IconButton size="small" aria-label={t.select} disabled={disabled} onClick={()=>onPick(row)}><CheckCircleOutlineIcon fontSize="small"/></IconButton>:onDelete&&<DeleteActionButton aria-label={m.remove} disabled={disabled||row.canDelete===false||row.canDelete===undefined&&row.used} onClick={()=>onDelete(row)}/>}
    </TableActionsCell>
   </RecordRow>{editingId===row.id&&<TableRow data-material-item-editor><TableCell colSpan={columns} sx={{p:1}}>{renderEditor?.(row)}</TableCell></TableRow>}</React.Fragment>)}{(loading||error||!rows.length)&&<TableStatusRow colSpan={columns} languageCode={languageCode} loading={loading} error={error} onRetry={onRetry}/>}</RecordInteractionScope>
- </Table></TableContainer>;
+ </Table>
+ {selected&&<Dialog open fullWidth maxWidth="sm" onClose={()=>setChartId(null)} data-purchase-chart>
+  <DialogTitle>{labels[0]} · {materialItemName(selected.base||selected.baseSnapshot,languageCode)}</DialogTitle>
+  <DialogContent dividers>
+   <Typography>{[materialVariantOwner(selected,languageCode),materialVariantType(selected,languageCode),selected.attributes?.color?.code].filter(Boolean).join(' · ')}</Typography>
+   <Typography color="text.secondary">{series.length?labels[2]:labels[1]}</Typography>
+   {series.map((s,i)=><PurchaseCurve key={i} series={s} lang={languageCode}/>)}
+  </DialogContent>
+  <DialogActions><Button onClick={()=>setChartId(null)}>{labels[3]}</Button></DialogActions>
+ </Dialog>}
+ </TableContainer>;
 }

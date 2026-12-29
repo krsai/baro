@@ -58,7 +58,13 @@ try{
   if(representativeOnly){assert.equal(await page.getByRole('columnheader',{name:materialRepresentativeUnitText[lang],exact:true}).count(),1);assert.equal(await used.getByRole('cell',{name:'Kilogram',exact:true}).count(),1);assert.equal(await used.getByRole('cell',{name:'Package',exact:true}).count(),0);assert.equal(writes.length,0);assert.deepEqual(errors,[]);await page.close();console.log('PASS reporting kg display preserves stored package source',lang,width,variant);continue;}
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).isDisabled(),false);assert.equal(await used.getByRole('button',{name:exactLabel(m.remove)}).isDisabled(),true);
   await used.click();assert.equal(await page.locator('[data-material-item-form]').count(),0,'single click only selects');
-  if(width===390)await used.getByRole('button',{name:exactLabel(m.edit)}).tap();else {await used.focus();await used.press('Enter');}
+  if(width===390)await used.getByRole('button',{name:exactLabel(m.edit)}).tap();else {
+   await used.focus();await used.press('Enter');
+   const chart=page.locator('[data-purchase-chart]');await chart.waitFor();
+   assert.equal(await page.locator('[data-material-item-form]').count(),0);
+   await page.keyboard.press('Escape');await chart.waitFor({state:'hidden'});
+   await used.getByRole('button',{name:exactLabel(m.edit)}).click();
+  }
   const readOnlyDetail=page.locator('[data-material-item-form]');
   assert.equal(await used.getByRole('button',{name:exactLabel(m.edit)}).locator('[data-testid="EditOutlinedIcon"]').count(),1);
   assert.equal(await used.locator('xpath=following-sibling::tr[1]').getAttribute('data-material-item-editor'),'true');

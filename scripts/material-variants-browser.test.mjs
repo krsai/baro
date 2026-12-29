@@ -25,7 +25,7 @@ try{
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const a={showNotification:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop,markTabChanged:noop,clearTabChanged:noop};export const useAppActions=()=>a;'}));
   await page.route('**/src/components/AppNotice.jsx*',r=>r.fulfill({contentType:'application/javascript',body:"export default function Notice({children,action}){return window.testReact.createElement('div',{role:'alert'},children,action);}"}));
   const unit={id:1,...names('Each')},codes=[{baseId:1,base:{id:1,code:'CTN',...names('Carton Box'),materialUnitId:1}},{baseId:2,base:{id:2,code:'LBL',...names('Label'),materialUnitId:1}}];
-  const variants=[{id:'san10',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',purchasePrices:[{price:'10500.0000',currency:'VND',unit},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('58.7 x 38.5 x 29.7 cm')},unit},{id:'san-old',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
+  const variants=[{id:'san10',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},type:names('10x10x10'),color:{code:'RED',...names('Red')}},unit},{id:'baro20',purchasePrices:[{price:'10499.5',currency:'VND',unit,history:[{date:'2026-01-01',price:'10000'},{date:'2026-02-01',price:'10999'}]},{price:'0.4356',currency:'USD',unit}],baseId:1,ownerId:1,attributes:{owner:{id:1,name:'BARO'},type:names('58.7 x 38.5 x 29.7 cm')},unit},{id:'san-old',baseId:1,ownerId:2,attributes:{owner:{id:2,name:'THE SAN'},dimensions:{length:'30',width:'40',height:'50'}},unit}];
   let fail=lang==='ko'&&width===1440;
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/material-items**',r=>{
@@ -65,6 +65,15 @@ try{
   assert.ok((await price.innerText()).includes((10500).toLocaleString(lang)+' VND / Each'));
   assert.ok((await price.innerText()).includes((0.4356).toLocaleString(lang,{maximumFractionDigits:4})+' USD / Each'));
   assert.equal(await items.locator('tbody tr').first().locator('td').nth(-2).innerText(),'—');
+  await price.dblclick();
+  const chart=page.locator('[data-purchase-chart]');
+  await chart.waitFor();
+  assert.equal(await chart.locator('circle').count(),2);
+  assert.equal(await items.locator('[data-material-item-editor]').count(),0);
+  await page.keyboard.press('Escape');await chart.waitFor({state:'hidden'});
+  await items.locator('tbody tr').first().locator('td').first().dblclick();
+  await chart.waitFor();assert.equal(await chart.locator('polyline').count(),0);
+  await chart.getByRole('button').click();await chart.waitFor({state:'hidden'});
   const action=items.locator('tbody tr').first().locator('td').last();assert.equal(await action.evaluate(cell=>getComputedStyle(cell).position),'sticky');
   await page.keyboard.press('ArrowDown');
   await items.locator('tbody tr').first().focus();
