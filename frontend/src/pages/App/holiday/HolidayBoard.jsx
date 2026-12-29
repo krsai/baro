@@ -385,7 +385,7 @@ const HolidayBoard = () => {
           </Stack>
         </Paper>
 
-        <Paper variant="outlined" sx={{ p: 2, flexGrow: 1, minHeight: 260, borderRadius: 2 }}>
+        <Paper variant="outlined" sx={{ p: 2, flexGrow: 1, minWidth: 0, minHeight: 260, borderRadius: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
               {text.registeredHolidays}
@@ -397,7 +397,12 @@ const HolidayBoard = () => {
               {text.emptyMessage}
             </Typography>
           ) : (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Box data-holiday-list sx={{
+              display: 'grid', gap: 1,
+              gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${languageCode === 'ko' ? 222 : 280}px), 1fr))`,
+              '& .MuiChip-root': { width: '100%', minWidth: 0, height: 'auto', minHeight: 32 },
+              '& .MuiChip-label': { flex: 1, whiteSpace: 'normal', py: 0.5 },
+            }}>
               {draftHolidayKeys.map((dateKey) => {
                 const isPastHoliday = isPastDateKey(dateKey);
 
@@ -425,7 +430,7 @@ const HolidayBoard = () => {
                   />
                 );
               })}
-            </Stack>
+            </Box>
           )}
         </Paper>
       </Stack>
