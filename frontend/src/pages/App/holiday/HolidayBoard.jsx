@@ -88,6 +88,7 @@ const HolidayBoard = () => {
   const { languageCode } = useLanguage();
 
   const [selectedDate, setSelectedDate] = useState(dayjs());
+  const [calendarYear, setCalendarYear] = useState(selectedDate.year());
   const [savedHolidayKeys, setSavedHolidayKeys] = useState([]);
   const [draftHolidayKeys, setDraftHolidayKeys] = useState([]);
   const [savedPayStatus,setSavedPayStatus]=useState({});
@@ -101,6 +102,7 @@ const HolidayBoard = () => {
     () => resolveCalendarLocale(languageCode),
     [languageCode]
   );
+  const visibleHolidayKeys = draftHolidayKeys.filter(key => key.startsWith(`${calendarYear}-`));
   const text = useMemo(
     () => ({
       title: getUiMessage('holidayBoard.title', 'Holiday Management', languageCode),
@@ -108,7 +110,7 @@ const HolidayBoard = () => {
         'holidayBoard.manualHolidayCount',
         'Manual holidays {count} days',
         languageCode,
-        { count: draftHolidayKeys.length }
+        { count: visibleHolidayKeys.length }
       ),
       selectedDate: getUiMessage('holidayBoard.selectedDate', 'Selected Date', languageCode),
       registerSelected: getUiMessage(
@@ -171,7 +173,7 @@ const HolidayBoard = () => {
         languageCode
       ),
     }),
-    [draftHolidayKeys.length, languageCode]
+    [visibleHolidayKeys.length, languageCode]
   );
 
   const holidaySet = useMemo(() => new Set(draftHolidayKeys), [draftHolidayKeys]);
@@ -341,8 +343,12 @@ const HolidayBoard = () => {
           <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={calendarLocale}>
             <DateCalendar
               value={selectedDate}
+              onMonthChange={date => setCalendarYear(date.year())}
               onChange={(value) => {
-                if (value) setSelectedDate(value);
+                if (value) {
+                  setSelectedDate(value);
+                  setCalendarYear(value.year());
+                }
               }}
               slots={{ day: HolidayDay }}
               slotProps={{ day: { holidaysSet: holidaySet } }}
@@ -389,7 +395,7 @@ const HolidayBoard = () => {
             </Typography>
           </Box>
 
-          {draftHolidayKeys.length === 0 ? (
+          {visibleHolidayKeys.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
               {text.emptyMessage}
             </Typography>
@@ -400,7 +406,7 @@ const HolidayBoard = () => {
               '& .MuiChip-root': { width: '100%', minWidth: 0, height: 'auto', minHeight: 32 },
               '& .MuiChip-label': { flex: 1, whiteSpace: 'normal', py: 0.5 },
             }}>
-              {draftHolidayKeys.map((dateKey) => {
+              {visibleHolidayKeys.map((dateKey) => {
                 const isPastHoliday = isPastDateKey(dateKey);
 
                 return (

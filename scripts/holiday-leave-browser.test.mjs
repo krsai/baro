@@ -19,9 +19,15 @@ try{
   await mock('**/src/hooks/useUnsavedChanges*','export default dirty=>{window.holidayDirty=dirty;};');
   await mock('**/src/utils/apiClient.js*',`export const buildQueryString=o=>'?' + new URLSearchParams(Object.entries(o).filter(([,v])=>v!==undefined));let holidays=JSON.parse(sessionStorage.getItem('holidayFixture')||'null')||Array.from({length:7},(_,i)=>({holidayDate:i===6?'2099-01-01':'2026-11-0'+(i+2),isPaid:i!==3}));const employees=[{id:1,name:'Worker',employeeNo:'W001'}];const balance=()=>({year:2026,granted:12,used:1,remaining:11,grants:[],leaves:[{id:'leave-1',leaveDate:'2026-11-04',kind:'ANNUAL',reason:'Vacation',counted:true}]});export async function requestJSON(url,options={}){if(url.startsWith('/holidays')){window.holidayRequests=(window.holidayRequests||0)+1;if(options.method==='PUT'){window.holidayPayload=JSON.parse(options.body);holidays=window.holidayPayload.holidayDetails;sessionStorage.setItem('holidayFixture',JSON.stringify(holidays));}return holidays;}if(url.startsWith('/employee-leaves'))return {employees,balance:url.includes('employeeId=1')?balance():null};if(url.includes('/leaves')||url.includes('/leave-grants')){window.leavePayload={url,...JSON.parse(options.body)};return balance();}throw Error(url);}`);
   await page.addInitScript(language=>localStorage.setItem('baro_language_override',language),lang);
+  await page.clock.setFixedTime(new Date('2026-12-29T05:00:00Z'));
   await page.goto(`http://127.0.0.1:${port}/${path.basename(html)}?lang=${lang}`,{timeout:45000});
   const paid={ko:'유급 휴무',en:'Paid holiday',vi:'Nghỉ có lương'}[lang],unpaid={ko:'무급 휴무',en:'Unpaid holiday',vi:'Nghỉ không lương'}[lang],save={ko:'저장',en:'Save',vi:'Luu'}[lang];
   const holidays=page.locator('[data-holiday-list] .MuiChip-root');
+  await holidays.first().waitFor();
+  const arrows=page.locator('.MuiPickersArrowSwitcher-root button');
+  await arrows.last().click();
+  assert.equal(await holidays.count(),0);
+  await arrows.first().click();
   await holidays.first().waitFor();
   for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});
@@ -29,10 +35,10 @@ try{
       const {left,top,width}=node.getBoundingClientRect();
       return {left,top,width,icon:node.querySelector('.MuiChip-deleteIcon').getBoundingClientRect().right};
     }));
-    assert.equal(boxes.length,7);
+    assert.equal(boxes.length,6);
     const columns=boxes.filter(box=>box.top===boxes[0].top).length;
     if(width===390)assert.equal(columns,1);
-    else assert.ok(columns>1 && columns<7);
+    else assert.ok(columns>1 && columns<6);
     for(const [i,box] of boxes.entries()){
       const first=boxes[i%columns];
       assert.ok(Math.abs(box.left-first.left)<1 && Math.abs(box.icon-first.icon)<1);
@@ -55,7 +61,8 @@ try{
     assert.equal(await page.evaluate(()=>window.holidayRequests),reads,'language must not reload or save holidays');
     assert.match(await holidays.first().innerText(),new RegExp({ko:'무급 휴무',en:'Unpaid holiday',vi:'Nghỉ không lương'}[code]));
     assert.equal(await page.evaluate(()=>window.holidayDirty),true);
-    assert.match(await holidays.last().innerText(),/2099-01-01/);
+    assert.equal(await holidays.count(),6);
+    assert.ok((await holidays.allTextContents()).every(label=>label.includes("2026-")));
     assert.equal(await page.locator('.MuiDateCalendar-root .Mui-selected').innerText(),'12');
   }
   assert.deepEqual(await holidays.allTextContents(),before);
