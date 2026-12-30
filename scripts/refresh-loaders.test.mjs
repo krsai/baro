@@ -12,24 +12,6 @@ function callback(file,name,dependencies){
  return vm.runInNewContext('('+target.getText(tree)+')',{explainUserNotice:(_error,fallback)=>fallback,languageCode:'en',setNoticeQueryErrorCause(){},setNoticeLoadErrorCause(){},...dependencies});
 }
 const offline=async()=>{throw Error('offline');};
-test('QC expansion is local and changing factories only invalidates the plan query',()=>{
- const file='frontend/src/pages/App/QcReview.jsx';
- const tree=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JSX);
- const dependencies={};
- function visit(node){
-  if(ts.isVariableDeclaration(node)&&['loadFactories','loadRows'].includes(node.name.getText(tree))){
-   dependencies[node.name.getText(tree)]=node.initializer.arguments[1].elements.map(dep=>dep.getText(tree));
-  }
-  ts.forEachChild(node,visit);
- }
- visit(tree);
- assert.ok(dependencies.loadRows.includes('selectedFactoryId'));
- assert.ok(!dependencies.loadFactories.includes('selectedFactoryId'));
- for(const deps of Object.values(dependencies)){
-  assert.ok(deps.includes('activeOrgId'));
-  assert.ok(!deps.includes('expandedRowId'));
- }
-});
 test('order background refresh preserves rows and reports failure instead of acknowledging it',async()=>{
  const writes=[],deps={activeOrgId:1,excludeClosed:true,isDetailMode:false,isNewOrder:false,orderId:null,requestedOrderScope:'1:list',orderLoadRevisionRef:{current:0},setLoadedOrderScope(){},setLoadedExcludeClosed(){},setOrdersLoaded(){},setQueryFailed(){},setOrders:rows=>writes.push(rows),fetchOrdersFromApi:offline,showNotification(){},orderPageText:{ordersLoadError:'offline'}};
  const run=callback('pages/App/order/OrderList.jsx','loadOrdersFromDb',deps);
@@ -45,10 +27,6 @@ test('style event refresh propagates loader failure when requested by the shared
 });
 test('dashboard background failure preserves the previous summary and reports failure',async()=>{
  const writes=[],run=callback('pages/App/WorkspaceDashboard.jsx','loadSummaryData',{isSystemProfile:false,reviewInbox:false,activeOrgId:1,authState:{},canAccessPath:()=>true,canViewEmployee:false,canViewCustomer:false,fetchOrders:offline,requestJSON:async()=>({assignments:[]}),buildQueryString:()=>'',setSummaryLoading(){},setQueryError(){},setSummaryData:rows=>writes.push(rows),createEmptySummary:()=>({empty:true}),showNotification(){},resolveText:()=> 'offline',DASHBOARD_TEXT:{summaryLoadError:'offline'},languageCode:'en'});
- assert.equal(await run({forceRefresh:true}),false);assert.equal(writes.length,0);
-});
-test('QC background failure preserves current row drafts and returns failure',async()=>{
- const writes=[],run=callback('pages/App/QcReview.jsx','loadRows',{selectedFactoryId:1,activeOrgId:1,toPositiveIntOrNull:Number,setRows:rows=>writes.push(rows),setLoading(){},setLoadError(){},requestJSON:offline,buildQueryString:()=>'',resolveQcReviewApiErrorMessage:()=> 'offline'});
  assert.equal(await run({forceRefresh:true}),false);assert.equal(writes.length,0);
 });
 test('customer production report does not acknowledge a failed refresh',async()=>{

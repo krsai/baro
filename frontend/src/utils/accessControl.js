@@ -211,7 +211,6 @@ export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   if (path.startsWith('/style')) return FEATURE_KEYS.STYLE;
   if (path.startsWith('/st-review')) return FEATURE_KEYS.ST_REVIEW;
   if (path.startsWith('/shipment-review')) return FEATURE_KEYS.SHIPMENT_REVIEW;
-  if (path.startsWith('/qc-review')) return FEATURE_KEYS.SHIPMENT_REVIEW;
   if (path.startsWith('/assignment')) return FEATURE_KEYS.ASSIGNMENT;
   if (path.startsWith('/inventory/materials')) return FEATURE_KEYS.INVENTORY_MATERIALS;
   if (path.startsWith('/inventory/stock')) return FEATURE_KEYS.INVENTORY_STOCK;
@@ -301,7 +300,6 @@ const ACCESS_PATH_PRIORITY = [
   '/style',
   '/st-review',
   '/shipment-review',
-  '/qc-review',
   '/assignment',
   '/inventory',
   '/work-history',

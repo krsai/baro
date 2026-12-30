@@ -2531,7 +2531,6 @@ SHA-256은 원문의 줄바꿈을 LF로 정규화한 기준입니다.
 
 ## 2026-09-04 라인 사용자 노출 및 죽은 프론트 정리
 
-- 살아 있는 `/qc-review` 화면은 공장만 선택하고 공장 `factoryId`로 배정 계획을 조회한다. 라인 선택 드롭다운, 라인 표 컬럼, 라인명 검색 및 삭제된 라인 관리 메뉴 안내를 제거했다.
 - 라우터에서 이미 고아였던 `Line.jsx`, `line/LineBoard.jsx`, `line/LineDetail.jsx`를 삭제했다. 메뉴에서 숨겨져 있었지만 직접 URL로 접근 가능했던 구형 라인 기반 `/production-plan` 라우트와 `ProductionPlan.jsx`, `production/ProductionPlanBoard.jsx`도 삭제했다.
 - 직원 재입사, 작업기록 입력 안내, Excel 업로드 완료 처리에서 사용자에게 노출되던 라인 문구와 더 이상 서버가 반환하지 않는 교차 라인 경고 분기를 제거했다. 예시 수익 분석, 예가, 재고 프로토타입 문구도 공장/생산 기준으로 바꿨다.
 - 이 정리는 사용자 화면과 죽은 코드에 한정한다. 스키마와 백엔드의 과도기 호환 `Line`/`LineAssignment` 계약은 아래 전환 원칙대로 후속 제거한다.
@@ -3753,20 +3752,17 @@ AT 학습의 ST seed는 위 `스타일 → 배정 → 작업기록 ST 불변식`
 
 ---
 
-## QC 완료 흐름
+## 생산 완료 흐름
 
 ```
-1. QcReview.jsx: 검수 이력 입력/취소 전용
-2. POST /qc-pass-events, PATCH /qc-pass-events/:id/cancel
-3. AssignBoard.jsx 상세 드로어(handleConfirmProductionComplete): PATCH /assignment-plans/:externalId/production-complete 호출
-4. 백엔드 completeAssignmentPlanProduction: 완료 메타데이터(`productionCompletedAt`, `closedQty`, `close*`) 기록 + `isCompleted=true`/`scheduleStatus=PRODUCTION_COMPLETED` 확정 + 일정/진행도 스냅샷 동기화
-5. `READY_TO_COMPLETE` 중간 상태는 생성하지 않는다
+1. AssignBoard.jsx 상세 드로어(handleConfirmProductionComplete): PATCH /assignment-plans/:externalId/production-complete 호출
+2. 백엔드 completeAssignmentPlanProduction: 완료 메타데이터(`productionCompletedAt`, `closedQty`, `close*`) 기록 + `isCompleted=true`/`scheduleStatus=PRODUCTION_COMPLETED` 확정 + 일정/진행도 스냅샷 동기화
+3. `READY_TO_COMPLETE` 중간 상태는 생성하지 않는다
 ```
 
 ### Task 1 관련 상태
 - 기존 `/assignment-plans/:externalId/complete` 기반 QC hard block 시나리오는 현재 코드 경로에서 사용되지 않음.
 - 현재 완료 경로(`/assignment-plans/:externalId/production-complete` → `completeAssignmentPlanProduction`)에는 `producedQuantity < finalQuantity` 하드 블록이 없음.
-- `QcReview.jsx`는 검수 이력(`qc-pass-events`) 전용이며, 생산 완료 확정은 배정 보드(`AssignBoard.jsx`) 상세 드로어에서 수행한다 (2026-06-16 이전).
 
 ---
 
@@ -3839,7 +3835,6 @@ AT 학습의 ST seed는 위 `스타일 → 배정 → 작업기록 ST 불변식`
 - 근거:
   - 생산 완료 엔드포인트는 `PATCH /assignment-plans/:externalId/production-complete`
   - 완료 처리는 `completeAssignmentPlanProduction`이 담당
-  - QC 화면(`QcReview.jsx`)은 검수 이력(`qc-pass-events`) 전용이며 완료 버튼 경로를 사용하지 않음
   - 현재 완료 경로에는 `producedQuantity < finalQuantity` 하드 블록이 없음
 
 ### Task 2: 진행도 계산 공식 변경
@@ -3990,7 +3985,6 @@ AT 학습의 ST seed는 위 `스타일 → 배정 → 작업기록 ST 불변식`
 | 주문/스타일 | `GET/POST/PUT/DELETE /orders`, `POST /orders/:orderId/modification-lock`(§40 — 잠글 때만 카드/배정 동기화), `GET/POST/PUT/DELETE /styles`, `POST /styles/import` |
 | 배정 | `GET /assignment-plans`, `PATCH /assignment-plans/:externalId/production-complete`, `PATCH /assignment-plans/:externalId/final-quantity`, `GET /assignment-board-view`, `GET /assignment-cards`, `GET /line-month-capacity` |
 | 배정 (deprecated) | `POST /assignment-plans/:externalId/close` (`production-complete`로 내부 위임, Deprecation 헤더 반환) |
-| 검수 이력 | `GET /assignment-plans/:externalId/qc-history`, `POST /qc-pass-events`, `PATCH /qc-pass-events/:id/cancel` |
 | 작업기록 | `GET/POST/PUT/DELETE /work-logs` |
 | 출퇴근 | `GET/PUT /attendance-entries` |
 | 급여 | `GET /payroll`, `POST /payroll/lock`, `DELETE /payroll/snapshots/:month` |
@@ -4985,7 +4979,6 @@ runtime 조회값:
 - 백엔드 `completeAssignmentPlanProduction`과 급여 잠금/중복완료 체크 로직은 변경하지 않았다.
 - 완료된 assignment를 다시 미완료로 되돌리는 "되돌리기" 기능은 이번 범위에 포함하지 않았다 (백엔드에 reopen 엔드포인트가 없고, 완료 assignment는 읽기 전용 원칙을 유지).
 - 구 레거시 메뉴 "생산 현황"(`menu.batchProgress`, 경로 `/batch-progress`, `frontend/src/pages/App/BatchProgress.jsx`)은 완전히 삭제했다. 이 메뉴는 이미 `disabled: true` + `/workspace` 리다이렉트 상태였고, 그 안의 `handleConfirmClose`가 production-complete를 호출하는 유일한 코드였는데 메뉴 비활성화로 사실상 도달 불가능했던 고아 코드였다.
-- `QcReview.jsx`의 "제작 완료 확정은 배치 진행 메뉴에서 처리합니다" 안내 문구는 "배정 화면 상세에서 처리합니다"로 갱신했다.
 
 ### 37. 2026-07-02 구동 오류 위험 지점 점검 (미수정 — 향후 조치 필요)
 

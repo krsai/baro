@@ -77,7 +77,6 @@ export const UI_MESSAGES = {
       en: 'Cost Estimation',
       vi: 'Tính giá dự toán',
     },
-    qcReview: { ko: '\uAC80\uC218', en: 'Inspection', vi: 'Kiểm tra' },
     processMaster: { ko: '\uACF5\uC815 \uB9C8\uC2A4\uD130', en: 'Process Master', vi: 'Danh mục công đoạn' },
     processTargets: { ko: '\uB300\uC0C1 \uAD00\uB9AC', en: 'Target Management', vi: 'Quản lý đối tượng' },
     processActions: { ko: '\uB3D9\uC791 \uAD00\uB9AC', en: 'Action Management', vi: 'Quản lý thao tác' },

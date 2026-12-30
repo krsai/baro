@@ -42,7 +42,7 @@ export const PAGE_ROUTES = [
   ['/order','order','list','detail'], ['/style','style','list','detail'],
   ['/customer-production-report','customerProductionReport','page'],
   ['/st-review','standardReview','page'], ['/shipment-review','shipmentReview','page'],
-  ['/qc-review','qcReview','page'], ['/assignment','assignment','page','detail'],
+  ['/assignment','assignment','page','detail'],
   ['/work-history','workHistory','list','detail'],
   ['/outsourcing-record','outsourcingRecord','list','detail'],
   ['/attendance','attendance','list','detail'],

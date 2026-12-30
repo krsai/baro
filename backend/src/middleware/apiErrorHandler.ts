@@ -257,24 +257,6 @@ export const apiErrorHandler = (error: unknown, req: Request, res: Response, _ne
       });
     }
   }
-  if (/^\/assignment-plans\/[^/]+\/qc-history$/i.test(normalizedRequestPath)) {
-    return res.status(409).json({
-      ok: false,
-      error:
-        "qc history data is incomplete. Check batch, color, and qc event references first",
-    });
-  }
-  if (
-    normalizedRequestPath === "/qc-pass-events" ||
-    /^\/qc-pass-events\/[^/]+\/cancel$/i.test(normalizedRequestPath)
-  ) {
-    return res.status(409).json({
-      ok: false,
-      error:
-        "qc event could not be processed because linked batch or reference data is missing",
-    });
-  }
-
   const status = getErrorStatus(error);
   if (status !== null) {
     return respondWithTrackedError(status, {

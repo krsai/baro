@@ -124,12 +124,12 @@ test('historical planned load includes remaining assigned backlog without changi
   );
 });
 
-test('live QC review is factory-scoped and exposes no line selector or column', () => {
-  const qcReview = read('frontend/src/pages/App/QcReview.jsx');
-  assert.match(qcReview, /buildQueryString\(\{\s*orgId: activeOrgId,\s*factoryId,/);
-  assert.doesNotMatch(qcReview, /setSelectedLineId|selectedLineId|\/lines\$\{query\}/);
-  assert.doesNotMatch(qcReview, /<TableCell>라인<\/TableCell>|label="라인"/);
-  assert.doesNotMatch(qcReview, /조직 관리\s*>?\s*라인/);
+test('retired inspection routes stay removed while production completion remains available', () => {
+  const routes = read('frontend/src/router.jsx');
+  const server = read('backend/src/index.ts');
+  assert.doesNotMatch(routes, /qc-review|QcReview/);
+  assert.doesNotMatch(server, /qc-pass-events|qc-history/);
+  assert.match(server, /assignment-plans\/:externalId\/production-complete/);
 });
 
 test('orphan line pages and hidden legacy production-plan route are removed', () => {

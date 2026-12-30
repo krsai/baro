@@ -36,8 +36,6 @@ test('high-impact mutations require an explicit non-worker management role', asy
     'app.post("/assignment-plans/:externalId/close"',
     'app.patch("/assignment-plans/:externalId/production-complete"',
 
-    'app.post("/qc-pass-events"',
-    'app.patch("/qc-pass-events/:id/cancel"',
     'app.post("/work-logs/import"',
     'app.post("/work-logs"',
     'app.put("/work-logs/:id"',

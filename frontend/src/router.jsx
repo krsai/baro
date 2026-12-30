@@ -46,7 +46,6 @@ const StReview = lazyImportWithRetry(() => import('./pages/App/StReview'));
 const OrderShipmentHistory = lazyImportWithRetry(() => import('./pages/App/OrderShipmentHistory'));
 const OrderShipments = lazyImportWithRetry(() => import('./pages/App/OrderShipments'));
 const ShipmentReview = lazyImportWithRetry(() => import('./pages/App/ShipmentReview'));
-const QcReview = lazyImportWithRetry(() => import('./pages/App/QcReview'));
 const Assign = lazyImportWithRetry(() => import('./pages/App/Assign'));
 const AssignDetail = lazyImportWithRetry(() => import('./pages/App/assign/AssignDetail'));
 const Work = lazyImportWithRetry(() => import('./pages/App/Work'));
@@ -397,10 +396,6 @@ const router = createBrowserRouter([
           {
             path: 'shipment-review',
             element: <ShipmentReview />,
-          },
-          {
-            path: 'qc-review',
-            element: <QcReview />,
           },
           {
             path: 'assignment',
