@@ -5,6 +5,27 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import {loadSourceBindings} from './helpers/source-bindings.mjs';
 const require = createRequire(new URL('../backend/package.json', import.meta.url));
+test('versioned ST repair preserves applicable quantities and rejects conflicting or existing evidence', () => {
+  const { recover } = require('../backend/scripts/repair-versioned-assignment-st.cjs');
+  const plan = {
+    id: 321, orgId: 1, styleId: 4, styleProcessVersionId: 13, assignmentQuantity: 200,
+    assignmentStTotalSeconds: 26050, assignmentStSnapshot: null,
+    assignmentCtSnapshot: { styleProcessVersionId: 13, processes: [
+      { styleProcessId: 300, basis: 'ST', applicableQuantity: 110, pieceCtSeconds: 55 },
+      { styleProcessId: 294, basis: 'ST', applicableQuantity: 200, pieceCtSeconds: 100 },
+    ] },
+    styleProcessVersion: { orgId: 1, styleId: 4, id: 13, processSnapshot: [
+      { styleProcessId: 294, stBuckets: [{ bucketQuantity: 200, bucketStSeconds: 100 }] },
+      { styleProcessId: 300, stBuckets: [{ bucketQuantity: 200, bucketStSeconds: 55 }, { bucketQuantity: 500, bucketStSeconds: 60 }] },
+    ] },
+  };
+  const snapshot = recover(plan);
+  assert.deepEqual(snapshot.processes.map(p => [p.applicableQuantity, p.stSeconds]), [[200, 100], [110, 55]]);
+  for (const change of [{ assignmentStSnapshot: snapshot }, { assignmentStTotalSeconds: 31000 },
+    { orgId: 2 }, { styleProcessVersionId: 14 }]) assert.throws(() => recover({ ...plan, ...change }));
+  plan.assignmentCtSnapshot.processes[0].pieceCtSeconds = 60;
+  assert.throws(() => recover(plan), /Unverified ST/);
+});
 const { snapshotProcessIds, hasValidAssignmentProcessRefs, assertAssignmentProcessRefs, invalidAssignmentProcessRefIds, invalidProductionProcessRefIds } = require('../backend/dist/utils/assignmentSnapshotIntegrity.js');
 // Source assertions must behave identically in Windows CRLF and LF checkouts.
 const backend = ['index.ts','production/assignmentProgress.ts'].map(file=>fs.readFileSync(new URL('../backend/src/'+file,import.meta.url),'utf8')).join('\n').replace(/\r\n/g, '\n');

@@ -339,9 +339,9 @@ export const UI_MESSAGES = {
     },
     unnamedStyle: { ko: '스타일명 미등록', en: 'Unnamed style', vi: 'Chưa có tên mẫu' },
     progressMissingSt: {
-      ko: '배정에 공정별 표준시간(ST)이 저장되어 있지 않습니다. 스타일의 공정별 표준시간과 배정에 반영된 값을 확인하세요.',
-      en: 'No standard times (ST) by process were saved for this assignment. Check the style’s process times and the values saved on the assignment.',
-      vi: 'Phân công chưa lưu thời gian chuẩn (ST) theo công đoạn. Kiểm tra ST của mẫu và giá trị đã lưu trong phân công.',
+      ko: '배정의 총 표준시간(ST)은 있지만 공정별 내역이 비어 있습니다. 관리자에게 배정 당시 공정 버전으로 내역 복원을 요청하세요.',
+      en: 'The assignment has a total standard time (ST) but no process breakdown. Ask an administrator to restore it from the assigned process version.',
+      vi: 'Phân công có tổng thời gian chuẩn (ST) nhưng thiếu chi tiết từng công đoạn. Nhờ quản trị viên khôi phục từ phiên bản công đoạn lúc phân công.',
     },
     progressInvalidProcess: {
       ko: '배정에 저장된 공정과 스타일 공정의 연결을 확인할 수 없습니다. 누락·중복된 공정이 있는지, 배정과 표준시간(ST)의 공정 목록 및 버전이 일치하는지 확인하세요.',

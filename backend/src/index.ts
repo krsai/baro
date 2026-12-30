@@ -10569,7 +10569,11 @@ const toAssignmentPlanWriteData = (
     assignmentCtTotalSeconds: ctTotalSeconds,
     assignmentCtSnapshot: (assignmentCtSnapshot ?? Prisma.JsonNull) as Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput,
     assignmentStTotalSeconds: resolveStateAssignmentStTotalSeconds(item),
-    assignmentStSnapshot: (assignmentStSnapshot ?? Prisma.JsonNull) as Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput,
+    // A partial board update must never clear a previously frozen process list.
+    // New plans are validated by assertAssignmentProcessRefs before createMany.
+    ...(ensureArray(assignmentStSnapshot?.processes).length > 0
+      ? { assignmentStSnapshot: assignmentStSnapshot as Prisma.InputJsonValue }
+      : {}),
     ctReviewRequired,
     ...(ctReviewRequired
       ? { ctReviewedAt: null, ctReviewedByEmployeeId: null }
@@ -11473,6 +11477,10 @@ const prepareAssignmentBoardStTotalsForSave = async ({
             processCode: process?.code ?? process?.processCode,
             processName: process?.name ?? process?.processName,
             productionStage: process?.productionStage ?? "SEWING",
+            genderScope: normalizeProcessGenderScope(process?.genderScope),
+            applicableQuantity: genderQuantities
+              ? resolveStyleProcessRowApplicableQuantity(process, genderQuantities)
+              : assignmentQuantity,
             stSeconds: resolveStyleProcessVersionStPerPieceSeconds(
               process,
               assignmentQuantity

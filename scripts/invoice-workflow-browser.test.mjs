@@ -22,7 +22,7 @@ try{
   await page.locator('details').getByText('PO-OUTSIDE / OUTSIDE-STYLE',{exact:true}).waitFor();
   const details=page.locator('details');
   assert.equal(await details.getByText('S-CODE',{exact:false}).count(),0);
-  await details.getByText({ko:'공정별 표준시간(ST)이 저장',en:'No standard times',vi:'chưa lưu thời gian chuẩn'}[lang]).waitFor();
+  await details.getByText({ko:'공정별 내역이 비어',en:'no process breakdown',vi:'thiếu chi tiết từng công đoạn'}[lang]).waitFor();
   await details.getByText({ko:'스타일 공정의 연결',en:'Process links',vi:'liên kết công đoạn'}[lang]).waitFor();
   assert.equal(await page.locator('details').getByRole('button').count(),1);
   await page.locator('details').getByRole('button').click();
