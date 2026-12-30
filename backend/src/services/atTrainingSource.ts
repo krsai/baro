@@ -740,7 +740,8 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
           }
           const attendanceWorkerDateKey = toAtTrainingWorkerDateKey(
             normalizedWorkDate,
-            resolvedWorkerId
+            resolvedWorkerId,
+            resolvedFactoryId
           );
           explicitAttendanceWorkerDateKeys.add(attendanceWorkerDateKey);
           if (workedSeconds === null) {
@@ -827,12 +828,13 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
 
   const resolveWorkerSecondsForDate = (
     normalizedWorkDate: string,
-    workerId: number | null
+    workerId: number | null,
+    attendanceFactoryId: number | null
   ) => {
     if (workerId === null) {
       return { seconds: 0, source: "NONE" as const };
     }
-    const workerDateKey = toAtTrainingWorkerDateKey(normalizedWorkDate, workerId);
+    const workerDateKey = toAtTrainingWorkerDateKey(normalizedWorkDate, workerId, attendanceFactoryId);
     return resolveAtAttendanceDay({
       actualEntryExists: explicitAttendanceWorkerDateKeys.has(workerDateKey),
       actualWorkedSeconds: attendanceSecondsByWorkerDate.get(workerDateKey) ?? null,
@@ -847,10 +849,12 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
     });
   };
   const resolveWorkerSecondsForPeriod = ({
+    attendanceFactoryId,
     periodStartDateKey,
     periodEndDateKey,
     workerId,
   }: {
+    attendanceFactoryId: number | null;
     periodStartDateKey: string;
     periodEndDateKey: string;
     workerId: number | null;
@@ -875,7 +879,8 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
     for (let offset = 0; offset < dayCount; offset += 1) {
       const resolvedDay = resolveWorkerSecondsForDate(
         cursorDateKey,
-        workerId
+        workerId,
+        attendanceFactoryId
       );
       result.seconds += resolvedDay.seconds;
       if (resolvedDay.source === "ACTUAL") {
@@ -1110,6 +1115,7 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
       workerLaborById.set(
         workerId,
         resolveWorkerSecondsForPeriod({
+          attendanceFactoryId: resolvedFactoryId,
           periodStartDateKey: effectiveCoverage.startDateKey,
           periodEndDateKey: effectiveCoverage.endDateKey,
           workerId,
@@ -1179,9 +1185,9 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
         );
         let cursorDateKey = effectiveCoverage.startDateKey;
         for (let offset = 0; offset < dayCount; offset += 1) {
-          const workedDay = resolveWorkerSecondsForDate(cursorDateKey, workerId);
+          const workedDay = resolveWorkerSecondsForDate(cursorDateKey, workerId, resolvedFactoryId);
           if (workedDay.seconds > 0) {
-            const workerDateKey = toAtTrainingWorkerDateKey(cursorDateKey, workerId);
+            const workerDateKey = toAtTrainingWorkerDateKey(cursorDateKey, workerId, resolvedFactoryId);
             registerAtTrainingWorkerDayClaim({ state: overlapState, workerDateKey, bucketKey });
           }
           if (offset === dayCount - 1) break;
@@ -1207,7 +1213,7 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
         );
         let cursorDateKey = row.effectiveCoverageStartDate;
         for (let offset = 0; offset < dayCount; offset += 1) {
-          const workedDay = resolveWorkerSecondsForDate(cursorDateKey, workerId);
+          const workedDay = resolveWorkerSecondsForDate(cursorDateKey, workerId, resolvedFactoryId);
           if (workedDay.seconds > 0) eventDateKeys.add(`${workerId}:${cursorDateKey}`);
           if (offset === dayCount - 1) break;
           const nextDateKey = shiftDateKeyByDays(cursorDateKey, 1);
@@ -1317,7 +1323,7 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
       .sort();
     const labor = claimedDateKeys.reduce(
       (sum, dateKey) => {
-        const day = resolveWorkerSecondsForDate(dateKey, first.workerId);
+        const day = resolveWorkerSecondsForDate(dateKey, first.workerId, first.factoryId);
         sum.seconds += day.seconds;
         if (day.source === "ACTUAL") sum.actualSeconds += day.seconds;
         else if (day.source === "FALLBACK") sum.fallbackSeconds += day.seconds;
@@ -1343,8 +1349,8 @@ export const buildAtTrainingBucketDraftsFromRawSource = async ({
       diagnosticRecordCount: memberDrafts.reduce((sum, draft) => sum + (draft.diagnosticRecordCount ?? 0), 0),
       diagnosticActualSeconds: labor.actualSeconds,
       diagnosticFallbackSeconds: labor.fallbackSeconds,
-      diagnosticActualWorkerDayCount: claimedDateKeys.filter((dateKey) => resolveWorkerSecondsForDate(dateKey, first.workerId).source === "ACTUAL").length,
-      diagnosticFallbackWorkerDayCount: claimedDateKeys.filter((dateKey) => resolveWorkerSecondsForDate(dateKey, first.workerId).source === "FALLBACK").length,
+      diagnosticActualWorkerDayCount: claimedDateKeys.filter((dateKey) => resolveWorkerSecondsForDate(dateKey, first.workerId, first.factoryId).source === "ACTUAL").length,
+      diagnosticFallbackWorkerDayCount: claimedDateKeys.filter((dateKey) => resolveWorkerSecondsForDate(dateKey, first.workerId, first.factoryId).source === "FALLBACK").length,
     };
   }).filter(draft => !draft.processRows.some(row => row.assignmentPlanId != null && excludedPlanIds.has(row.assignmentPlanId)));
   diagnostics.ambiguousOverlappingWorkerDayCount = overlapState.ambiguousWorkerDateKeys.size;

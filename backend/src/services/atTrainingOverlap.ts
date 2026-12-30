@@ -12,18 +12,17 @@ export const createAtTrainingOverlapState = (): AtTrainingOverlapState => ({
 
 const WORKER_DATE_KEY_SEPARATOR = "::";
 
-export const toAtTrainingWorkerDateKey = (workDate: string, workerId: number) =>
-  `${workDate}${WORKER_DATE_KEY_SEPARATOR}${workerId}`;
+export const toAtTrainingWorkerDateKey = (workDate: string, workerId: number, factoryId?: number | null) =>
+  [workDate, workerId, ...(factoryId == null ? [] : [factoryId])].join(WORKER_DATE_KEY_SEPARATOR);
 
 export const parseAtTrainingWorkerDateKey = (workerDateKey: string) => {
-  const separatorIndex = workerDateKey.lastIndexOf(WORKER_DATE_KEY_SEPARATOR);
-  if (separatorIndex <= 0) return null;
-  const workDate = workerDateKey.slice(0, separatorIndex);
-  const workerId = Number(workerDateKey.slice(separatorIndex + WORKER_DATE_KEY_SEPARATOR.length));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !Number.isInteger(workerId) || workerId <= 0) {
-    return null;
-  }
-  return { workDate, workerId };
+  const parts = workerDateKey.split(WORKER_DATE_KEY_SEPARATOR);
+  const workDate = parts[0] ?? '';
+  const workerId = Number(parts[1]);
+  if (parts.length > 3 || !/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !Number.isSafeInteger(workerId) || workerId <= 0) return null;
+  if (parts.length === 2) return { workDate, workerId };
+  const factoryId = Number(parts[2]);
+  return Number.isSafeInteger(factoryId) && factoryId > 0 ? { workDate, workerId, factoryId } : null;
 };
 
 export const registerAtTrainingWorkerDayClaim = ({

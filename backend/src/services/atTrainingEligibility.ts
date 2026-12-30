@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { loadManagementPeriod } from '../factories/factoryManagementStart';
 import { normalizeEmployeePayTypePolicy, isPolicyWorkday } from '../employees/employeePayTypePolicy';
 
-export const AT_SOURCE_POLICY_VERSION = 'completed-factory-month-actual-attendance-v4-output-workers';
+export const AT_SOURCE_POLICY_VERSION = 'completed-factory-month-actual-attendance-v5-factory-attendance';
 export type AtFactoryMonth = { factoryId: number; monthKey: string; startDate: string; endDate: string; sourceRevision?: string };
 export const atFactoryMonthKey = (factoryId: number, monthKey: string) => `${factoryId}:${monthKey}`;
 export const atSourceSignature = (scopes: AtFactoryMonth[]) => JSON.stringify([...scopes].sort((a,b)=>atFactoryMonthKey(a.factoryId,a.monthKey).localeCompare(atFactoryMonthKey(b.factoryId,b.monthKey))));

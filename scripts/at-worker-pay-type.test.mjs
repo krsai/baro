@@ -16,16 +16,16 @@ const declarations=[];function visit(node){if(ts.isVariableDeclaration(node)&&na
 assert.equal(declarations.length,names.length);
 const code=ts.transpileModule(declarations.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const date=v=>v?String(v).slice(0,10):'';
-async function run(workers,{actual=true}={}){
+async function run(workers,{actual=true, extraAttendance=[], extraFactories=[]}={}){
  const records=workers.map(worker=>({workerId:worker.id,assignmentPlanId:3,assignmentPlan:{atTrainingExcluded:worker.excluded===true},styleProcessId:7,styleId:2,quantity:worker.id*10}));
  const log={id:1,displayDate:'2026-09-30',coverageStartDate:'2026-09-30',coverageEndDate:'2026-09-30',factoryId:1,workRecords:records};
  const original=structuredClone(log);let selection,attendanceWorkers;
- const db={employee:{findMany:async args=>{selection=args.select;assert.equal(args.where.orgId,1);return workers;}},style:{findMany:async()=>[{id:2,orgId:1,customerOrgId:1}]},organizationHoliday:{findMany:async()=>[]},attendanceEntry:{findMany:async args=>{attendanceWorkers=args.where.workerId.in;return actual?workers.map(w=>({workerId:w.id,factoryId:1,workDate:'2026-09-30',workedSeconds:3600*w.id})):[];}}};
+ const db={employee:{findMany:async args=>{selection=args.select;assert.equal(args.where.orgId,1);return workers;}},style:{findMany:async()=>[{id:2,orgId:1,customerOrgId:1}]},organizationHoliday:{findMany:async()=>[]},attendanceEntry:{findMany:async args=>{attendanceWorkers=args.where.workerId.in;return extraAttendance.concat(actual?workers.map(w=>({workerId:w.id,factoryId:1,workDate:'2026-09-30',workedSeconds:3600*w.id})):[]);}}};
  const deps={...common,...compensation,...management,...attendance,...overlap,prisma:db,
   BUSINESS_TIME_ZONE:'Asia/Ho_Chi_Minh',USE_ATTENDANCE_INPUT_FOR_AT:true,ATTENDANCE_DEFAULT_WORK_SECONDS:28800,
   normalizeDateKey:date,normalizeMonthKey:v=>v?String(v).slice(0,7):'',toDateKeyInTimeZone:date,
   parseDateKeyParts:v=>{const [year,month,day]=v.split('-').map(Number);return {year,month,day};},
-  loadAtTrainingSourceWorkLogs:async()=>[log],collectWorkRecordAssignmentPlanIds:()=>[3],resolveAssignmentPlanStyleMetaById:async()=>new Map([[3,{styleId:2}]]),
+  loadAtTrainingSourceWorkLogs:async()=>[log,...extraFactories.map((factoryId,i)=>({...log,id:i+2,factoryId}))],collectWorkRecordAssignmentPlanIds:()=>[3],resolveAssignmentPlanStyleMetaById:async()=>new Map([[3,{styleId:2}]]),
   resolveWorkRecordStyleRefId:r=>r.styleId,resolveWorkRecordProcessCode:()=> 'P1',resolveWorkRecordProcessName:()=> 'Shared process',
   resolveStyleSyncTargetOrgIds:async()=>[1],ensureStyleProcessStorageForStyles:async()=>{},loadStyleProcessRowsByStyleId:async()=>new Map([[2,[{id:7,styleId:2,productionStage:'SEWING'}]]]),normalizeProductionStage:v=>v||'SEWING',
   resolveWorkLogCoverageStartDate:l=>l.coverageStartDate,resolveWorkLogCoverageEndDate:l=>l.coverageEndDate,
@@ -66,4 +66,13 @@ test('variable workers retain attendance exclusions and existing missing-attenda
 test('manual completion excludes incomplete observations from AT training',async()=>{
  const result=await run([worker(1,'OUTPUT',{excluded:true})]);
  assert.equal(result.drafts.length,0);
+});
+
+test('AT matches hours and merges overlapping logs within each factory only', async()=>{
+ const workers=[worker(1,'OUTPUT')];
+ const extraAttendance=[{workerId:1,factoryId:2,workDate:'2026-09-30',workedSeconds:7200}];
+ const missing=await run(workers,{actual:false,extraAttendance});
+ assert.equal(missing.drafts.length,0);
+ const result=await run(workers,{extraAttendance,extraFactories:[1,2]});
+ assert.deepEqual(result.drafts.map(d=>[d.factoryId,d.laborInputSeconds,d.processRows[0].quantity]).sort(),[[1,3600,20],[2,7200,10]]);
 });
