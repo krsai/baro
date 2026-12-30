@@ -64,14 +64,17 @@ function Page({orgId,mode}){
   });
   return <><TableCell>{status(row)}</TableCell>{common.order}{common.manufacturer}{common.due}
    <TableCell align="right" sx={{whiteSpace:'nowrap'}}>{qty(row.producedQuantity)} / {qty(row.totalQuantity)}</TableCell>
-   <TableCell sx={{minWidth:150}}>{row.progressPercent==null?'—':<><LinearProgress variant="determinate" value={Math.max(0,Math.min(100,row.progressPercent))}/><Typography variant="caption">{row.progressPercent}%</Typography></>}</TableCell>
+   <TableCell align="right">{row.progressPercent==null?'—':<Stack direction="row" alignItems="center" spacing={1}>
+    <LinearProgress aria-label={t.progressRate} sx={{flex:1,minWidth:48}} variant="determinate" value={Math.max(0,Math.min(100,row.progressPercent))}/>
+    <Typography variant="caption" sx={{minWidth:40}}>{row.progressPercent}%</Typography>
+   </Stack>}</TableCell>
   </>;
  };
  return <>
   {mode==='styles' ? <StyleBoard refreshKey={reload} onOpenStyle={row=>edit(row)}/> : <AppPageContainer title={t[mode]} titleActions={mode==='styles'?<Button variant="contained" disabled={loading||error} onClick={()=>edit(null)}>{t.add}</Button>:null}>
   <SearchPanel search={<SearchInput placeholder={t.search} value={search} onChange={event=>setSearch(event.target.value)}/>} onReset={()=>setSearch('')}/>
   {error&&<Alert cause={noticeErrorCause} languageCode={languageCode} severity="error" action={<Button onClick={refresh}>{t.retry}</Button>}>{t.failed}</Alert>}{loading&&<LinearProgress/>}
-  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><PageResultTable><Table data-table-kind="records" size="small" sx={orders&&layout.customized?{tableLayout:"fixed",width:layout.width+128,"& td":{overflow:"hidden",textOverflow:"ellipsis"}}:undefined}><TableHead><TableRow>{columns.map(({id:key,width})=><TableCell key={key} sx={orders&&layout.customized?{width}:undefined} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode} headerAction={orders&&layout.editor(t)}/></TableRow></TableHead><RecordInteractionScope>
+  <Paper variant="outlined" sx={{overflow:'hidden',borderRadius:2}}><PageResultTable><Table data-table-kind="records" size="small" data-table-layout={orders&&layout.customized?"fixed":undefined} sx={orders&&layout.customized?{tableLayout:"fixed",minWidth:layout.width+128,width:"100%","& td":{overflow:"hidden",textOverflow:"ellipsis"}}:undefined}><TableHead><TableRow>{columns.map(({id:key,width})=><TableCell key={key} sx={orders&&layout.customized?{width}:undefined} align={['quantity','produced'].includes(key)?'right':'left'}>{t[key]}</TableCell>)}<TableActionsHeader languageCode={languageCode} headerAction={orders&&layout.editor(t)}/></TableRow></TableHead><RecordInteractionScope>
    {!loading&&!error&&!rows.length&&<TableStatusRow colSpan={columns.length+1} languageCode={languageCode} state="empty"/>}
    {rows.map(row=><RecordRow openPresentation="modal" key={row.id} hover  sx={{cursor:'pointer'}} recordKey={row.id} onOpen={()=>mode==='styles'?edit(row):setSelected(row)} >
     {renderCells(row)}
@@ -80,7 +83,19 @@ function Page({orgId,mode}){
   </AppPageContainer>}
   <Dialog open={Boolean(draft)} onClose={close} fullWidth maxWidth="sm"><DialogTitle>{selected?t.edit:t.add}</DialogTitle><DialogContent><Stack spacing={2}>{saveError&&<Alert severity="error">{saveError}</Alert>}{['code','name','registrationDate','designer','season'].map(key=><LocalizedTextField key={key} label={t[key]} type={key==='registrationDate'?'date':'text'} InputLabelProps={key==='registrationDate'?{shrink:true}:undefined} required={['code','name'].includes(key)} value={draft?.[key]||''} disabled={saving||uncertain} inputProps={{maxLength:key==='code'?200:500}} onChange={event=>setDraft(current=>({...current,[key]:event.target.value}))}/>)}</Stack></DialogContent><DialogActions><Button disabled={saving||uncertain} onClick={close}>{t.close}</Button><SaveButton loading={saving} disabled={!draft?.code.trim()||!draft?.name.trim()||!dirty&&!uncertain} onClick={save}>{t.save}</SaveButton></DialogActions></Dialog>
   <Dialog open={mode!=='styles'&&Boolean(selected)} onClose={()=>setSelected(null)} fullWidth maxWidth="md"><DialogTitle>{selected?.orderNumber}</DialogTitle><DialogContent><Stack spacing={2}><Typography>{manufacturer(selected||{})} · {t.due}: {selected?.dueDate||'—'} · {qty(selected?.totalQuantity)}</Typography><TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{['code','name','color','sizes','quantity'].map(key=><TableCell key={key} align={key==='quantity'?'right':'left'}>{t[key]}</TableCell>)}</TableRow></TableHead><TableBody>{selected?.items?.map((item,index)=><TableRow key={index}><TableCell>{item.code||t.link}</TableCell><TableCell>{item.name||'—'}</TableCell><TableCell>{item.color||'—'}</TableCell><TableCell sx={{overflowWrap:'anywhere'}}>{Object.entries(item.sizeQuantities||{}).map(([size,value])=>size+': '+qty(value)).join(' · ')||'—'}</TableCell><TableCell align="right">{qty(item.totalQuantity)}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
-   {mode==='progress'&&selected?.styles?.map((style,index)=><Box key={index}><Typography fontWeight={600}>{selected.items.find(item=>item.styleId===style.styleId)?.code||t.link} · {qty(style.producedQuantity)} / {qty(style.orderedQuantity)} · {status(style)}</Typography>{style.dailyProducedQuantities?.length>0&&<Table data-table-kind="summary" size="small"><TableHead><TableRow><TableCell>{t.date}</TableCell><TableCell align="right">{t.daily}</TableCell></TableRow></TableHead><TableBody>{style.dailyProducedQuantities.map(day=><TableRow key={day.date}><TableCell>{day.date}</TableCell><TableCell align="right">{qty(day.quantity)}</TableCell></TableRow>)}</TableBody></Table>}</Box>)}
+   {mode==='progress'&&selected?.styles?.map((style,index)=>{
+    const summary=<Typography component="span" fontWeight={600}>{selected.items.find(item=>item.styleId===style.styleId)?.code||t.link} · {qty(style.producedQuantity)} / {qty(style.orderedQuantity)} · {status(style)}</Typography>;
+    if(!style.dailyProducedQuantities?.length)return <Box key={index}>{summary}</Box>;
+    return <Box component="details" open={selected.styles.length===1 && style.dailyProducedQuantities.length<=5} key={index} sx={{borderBottom:1,borderColor:'divider'}}>
+     <Box component="summary" sx={{cursor:'pointer',py:1}}>{summary} · {t.daily} ({style.dailyProducedQuantities.length})</Box>
+     <Box sx={{maxHeight:'35vh',overflow:'auto'}}>
+      <Table data-table-kind="summary" size="small" stickyHeader>
+       <TableHead><TableRow><TableCell>{t.date}</TableCell><TableCell align="right">{t.daily}</TableCell></TableRow></TableHead>
+       <TableBody>{style.dailyProducedQuantities.map(day=><TableRow key={day.date}><TableCell>{day.date}</TableCell><TableCell align="right">{qty(day.quantity)}</TableCell></TableRow>)}</TableBody>
+      </Table>
+     </Box>
+    </Box>;
+   })}
   </Stack></DialogContent><DialogActions><Button onClick={()=>setSelected(null)}>{t.close}</Button></DialogActions></Dialog>
  </>;
 }

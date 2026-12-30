@@ -1,3 +1,4 @@
+import {standardUi} from '../frontend/src/theme/ui.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync,writeFileSync,unlinkSync } from 'node:fs';
@@ -33,7 +34,7 @@ try{
     assert.equal(await page.locator('.app-page-header').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
     assert.equal(await page.locator('.app-page-footer').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontWeight),'600');
-    assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontSize),'20px');
+    assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).fontSize),parseFloat(standardUi.typography.titleFontSize)*16+"px");
     const first=await page.getByTestId('panel-one').boundingBox(),second=await page.getByTestId('panel-two').boundingBox();
     assert.equal(Math.round(second.y-first.y-first.height),20,'Sections use the shared spacing token');
     assert.equal(await page.locator('td').evaluate(el=>getComputedStyle(el).borderBottomWidth),'1px','Meaningful table row boundaries remain');

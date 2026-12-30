@@ -19,6 +19,14 @@ try{
   await stub('**/src/context/AppContext.jsx*','window.moves=[];const actions={navigateToPath:path=>window.moves.push(path),showNotification:()=>{}};export const useAppActions=()=>actions;');
   await stub('**/src/components/PageDialogProvider.jsx*','export const usePageDialogs=()=>({confirm:async()=>false});');
   await stub('**/src/hooks/useWorkspaceRefreshOnEvent.js*','export default ()=>{};');
+  await stub('**/src/pages/App/work/workLogImport.js*',`
+    const row={key:'a',orderId:1,styleId:2,styleProcessId:3,orderNumber:'ORDER-A',styleName:'Shirt',processCode:'SEW',
+      processName:'Sew',genderScope:'UNISEX',target:10,previous:5,incoming:6,total:11,difference:1};
+    export const parseWorkLogImportWorkbook=async()=>[{}], extractWorkLogImportIssueRows=()=>[],
+      downloadWorkLogImportIssues=()=>{}, formatWorkLogImportError=()=>'', importWorkLogRows=async()=>{
+        window.importCount=(window.importCount||0)+1;
+        return {requiresQuantityReview:true,quantityReviewItems:[row],quantityComparisonItems:[row]};
+      };`);
   await stub('**/src/pages/App/work/workLogStorage.js*',`window.exportQueries=[];export const deleteWorkLog=async()=>{};export const loadWorkLogs=options=>{if(options.includeRecords){window.exportQueries.push(options);return Promise.resolve([{id:options.recordKind==='EMPLOYEE'?1:2,recordKind:options.recordKind,records:[]}]);}if(location.search.includes('mixed')){const external=options.recordKind==='OUTSOURCING';return Promise.resolve([{id:external?12:11,workDate:external?'2026-12-24':'2026-12-23',factoryId:1,factoryName:'HANOI',partnerCount:2,workerCount:8,itemCount:3,averageUnitPrice:3500}]);}return new Promise(resolve=>{window.resolveLogs=resolve});};`);
   await page.route('**/src/pages/App/work/workLogExport.js*',route=>route.request().url().includes('unmocked=1')?route.continue():route.fulfill({contentType:'application/javascript',body:`export {resolveWorkLogExportRange,loadMonthlyWorkLogDetails} from '/src/pages/App/work/workLogExport.js?unmocked=1';export const downloadWorkLogs=async(logs,from,to)=>{window.exported={logs,from,to};};`}));
   await page.route('**/factories?*',r=>r.fulfill({json:[{id:1,name:'HANOI'}]}));
@@ -57,6 +65,20 @@ try{
   await externalDate.waitFor({timeout:7000});
   assert.ok(await page.getByText('2026-12-23 (수)', {exact:true}).filter({visible:true}).isVisible());
   assert.ok(await page.getByText('전체',{exact:true}).count());
+  await page.locator('input[type=file]').first().setInputFiles({name:'production.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('test')});
+  const review=page.getByRole('dialog');
+  await review.getByText(/ORDER-A/).waitFor({timeout:6000});
+  const save=review.getByRole('button',{name:'확인 후 저장'});
+  assert.ok(await save.isDisabled());
+  await review.locator('tbody input[type=checkbox]').check();
+  assert.ok(await save.isEnabled());
+  await review.getByRole('button',{name:'닫기',exact:true}).click();
+  await review.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'초과 생산 검토'}).click();
+  assert.ok(await review.locator('tbody input[type=checkbox]').isChecked());
+  assert.equal(await page.evaluate(()=>window.importCount),1);
+  await review.getByRole('button',{name:'가져오기 취소'}).click();
+  await review.waitFor({state:'hidden'});
   if (await externalDate.getAttribute('data-action-text')) await externalDate.click();
   else await externalDate.dblclick();
   await page.waitForFunction(()=>window.moves.includes('/work-history/12?recordKind=OUTSOURCING'),null,{timeout:4000});

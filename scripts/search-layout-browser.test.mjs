@@ -1,3 +1,4 @@
+import {standardUi} from '../frontend/src/theme/ui.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -32,9 +33,9 @@ try{
   const resetButton=full.locator('[data-search-reset]');await resetButton.click();assert.deepEqual(await page.evaluate(()=>window.filters),{q:'',status:'all',checked:false,start:'2026-11-01',end:'2026-11-17'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'all search variants fit the viewport');
   await page.getByRole('button',{name:'Open parent',exact:true}).click();const parent=page.locator('[role=dialog]').filter({has:page.locator('h2').filter({hasText:'Parent form'})});await parent.getByRole('button',{name:'Open selection',exact:true}).click();const lookup=page.locator('[data-lookup-dialog] [role=dialog]');await lookup.waitFor();const filled=await rect(lookup);await lookup.getByRole('textbox').fill('NOT FOUND');assert.equal(await lookup.locator('tbody tr').count(),1);const empty=await rect(lookup);assert.deepEqual(empty,filled,'few and empty results retain the same dialog dimensions');
-  if(width>=1024){assert.equal(Math.round(filled.width),800);assert.equal(Math.round(filled.height),640);const outer=await rect(parent);assert.ok(filled.width<outer.width&&filled.height<outer.height,'nested selection uses the smaller common size');}
+  if(width>=1024){assert.equal(Math.round(filled.width),standardUi.dialog.lookupWidth);assert.equal(Math.round(filled.height),640);const outer=await rect(parent);assert.ok(filled.width<outer.width&&filled.height<outer.height,'nested selection uses the smaller common size');}
   assert.ok(filled.x>=0&&filled.y>=0&&filled.x+filled.width<=width+1);await page.keyboard.press('Escape');await page.locator('[data-lookup-dialog]').waitFor({state:'hidden'});await page.keyboard.press('Escape');await parent.waitFor({state:'hidden'});
-  await page.getByRole('button',{name:'Open details',exact:true}).click();await lookup.waitFor();if(width>=1600){assert.equal(Math.round((await rect(lookup)).width),1120);assert.equal(Math.round((await rect(lookup)).height),640);}await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Open details',exact:true}).click();await lookup.waitFor();if(width>=1600){assert.equal(Math.round((await rect(lookup)).width),standardUi.dialog.lookupDetailsWidth);assert.equal(Math.round((await rect(lookup)).height),640);}await page.keyboard.press('Escape');
   assert.deepEqual(errors,[]);await page.close();console.log('PASS shared search layout and modal sizes',lang,width);
  }
 }finally{await browser?.close();server.kill();for(const file of [html,jsx])if(existsSync(file))unlinkSync(file);}

@@ -61,7 +61,7 @@ function ShippingList({labels,layout,languageCode,rows,total,offset,onOffset,sor
    <TextField select size="small" label={t.status} value={status} onChange={event=>onQuery('status',event.target.value)}>{['',...statuses].map(key=><MenuItem key={key} value={key}>{key?t[key]:w.all}</MenuItem>)}</TextField>
   </>} search={<SearchInput placeholder={t.search} inputProps={{'aria-label':t.search}} value={search} onChange={event=>onQuery('search',event.target.value)}/>}/>
   <Paper variant="outlined" sx={{width:'100%',minWidth:0,overflow:'hidden',borderRadius:2}}>{editor.toolbar}<PageResultTable>
-   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:tableWidth,...((layout.customized||editing)&&{width:tableWidth}), '& th[data-drop]':{boxShadow:'inset 0 -3px var(--color-primary, #1976d2)',backgroundColor:'action.selected'}}}>
+   <Table data-table-kind="records" data-table-layout="fixed" data-shipping-list size="small" sx={{tableLayout:'fixed',minWidth:tableWidth,width:'100%', '& th[data-drop]':{boxShadow:'inset 0 -3px var(--color-primary, #1976d2)',backgroundColor:'action.selected'}}}>
     <TableHead><TableRow>{items.map((item,index)=>{
      const key=item.id;
      if(editing)return <TableCell key={key} data-column={key} data-drop={editor.drop===key||undefined} sx={{position:'relative',width:columnWidths[key],px:1}}>

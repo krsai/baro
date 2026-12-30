@@ -39,7 +39,7 @@ export default function ExpenseReferenceFields({line,orders,orgId,labels,disable
  };
  const orderOptions=availableOrders.map(order=>({...order,label:order.orderNumber||String(order.dbId)}));
  const styleOptions=availableStyles.map(style=>({...style,label:`${style.name} (${style.code}) · ${availableOrders.find(order=>order.dbId===style.workOrderId)?.orderNumber||style.workOrderId}`}));
- return <><Box sx={{display:inline?'contents':'flex',flexWrap:'wrap',gap:2,'& > *':{width:220,maxWidth:'100%'}}}>
+ return <><Box sx={{display:inline?'contents':'flex',flexWrap:'wrap',gap:2,'& > *':{width:inline?'100%':220,maxWidth:'100%',minWidth:0}}}>
  {!hiddenOrder&&<ExpenseLookupField multiple label={labels.order} languageCode={languageCode} options={orderOptions} value={orderOptions.filter(order=>ids.includes(order.dbId))} disabled={disabled||orderDisabled} getOptionKey={row=>row.dbId} getOptionLabel={row=>row.label} getCode={row=>row.orderNumber} columns={[{key:'order',label:labels.order,value:row=>row.label}]} onChange={values=>{const next=values.map(row=>row.dbId);apply(next,links.filter(ref=>next.includes(ref.workOrderId)));}}/>}
  {!hiddenStyle&&<ExpenseLookupField multiple label={labels.style} languageCode={languageCode} options={styleOptions} value={styleOptions.filter(style=>links.some(ref=>ref.workOrderId===style.workOrderId&&ref.styleId===style.id))} disabled={disabled||styleDisabled||!ids.length||state.loading} getOptionKey={row=>row.workOrderId+':'+row.id} getOptionLabel={row=>row.label} getCode={row=>row.code} columns={[{key:'style',label:labels.style,value:row=>row.label}]} onChange={values=>apply(ids,values.map(row=>({workOrderId:row.workOrderId,styleId:row.id})))}/>}
  </Box>{state.error&&<Alert severity="error">{labels.loadError}</Alert>}</>;

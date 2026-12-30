@@ -9,6 +9,13 @@ const actions=`:last-child${actionContent}`;
 // :has() cannot be nested, including through :is(). Keep this table-level
 // condition flat so browsers apply the action header's sticky/layer rules.
 const hasActions='&:has(> tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content])[data-table-actions], > tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content]) [data-table-action], > tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content]) > button, > tbody > tr:not([data-table-status]) > td:last-child:not([data-table-content]) > .MuiStack-root > button)';
+// Give rows with pinned actions an opaque base, below page-specific row colors.
+// The pinned cell can then inherit the actual row color in every interaction state.
+export const actionRowBase = {
+ ':where(.MuiTable-root > tbody > tr:not([data-table-status]):has(> td:last-child[data-table-actions], > td:last-child [data-table-action], > td:last-child > button, > td:last-child > .MuiStack-root > button))': {
+  backgroundColor: 'var(--table-row-background, var(--color-surface, #fff))',
+ },
+};
 export const reviewRowStyles={
  '--table-row-background':getLabelPalette('red').background,
  backgroundColor:'var(--table-row-background)',
@@ -25,15 +32,13 @@ export const responsiveTableStyles={
   '& > tbody > tr:not([data-table-status]) > td[align="right"]':{whiteSpace:'nowrap'},
   '& > thead > tr > th,& > tbody > tr:not([data-table-status]) > td':{paddingInline:ui.table.fitHorizontalPadding},
  },
- [`& > tbody > tr:not([data-table-status]) > td${actions}`]:{position:'sticky',right:0,zIndex:2,backgroundColor:`var(--table-row-background, var(--color-surface, ${ui.color.surface}))`,whiteSpace:'nowrap',textAlign:'right'},
+ [`& > tbody > tr:not([data-table-status]) > td${actions}`]:{position:'sticky',right:0,zIndex:2,backgroundColor:'var(--table-row-background, inherit)',whiteSpace:'nowrap',textAlign:'right'},
  // The opaque sticky cell paints over the row outline. Include its 1px bottom divider.
  [`& > tbody > tr[data-record-interaction="open"]:focus-visible > td${actions}`]:{
   borderBottomColor:ui.color.primary,
   boxShadow:`inset 0 2px ${ui.color.primary}, inset -2px 0 ${ui.color.primary}, inset 0 -1px ${ui.color.primary}`,
  },
- [`& > tbody > tr:not([data-table-status]).MuiTableRow-hover:hover > td${actions}`]:{backgroundColor:`var(--color-table-hover, ${ui.color.hover})`},
- [`& > tbody > tr:not([data-table-status]).Mui-selected > td${actions}, & > tbody > tr:not([data-table-status]).Mui-selected.MuiTableRow-hover:hover > td${actions}`]:{backgroundColor:getLabelPalette('blue').background},
- [`${hasActions} > thead > tr:first-of-type > th:last-child`]:{position:'sticky',right:0,zIndex:3,backgroundColor:`var(--color-background-dark, ${ui.color.header})`,textAlign:'right'},
+ [`${hasActions} > thead > tr:first-of-type > th:last-child`]:{position:'sticky',right:0,zIndex:3,textAlign:'right'},
  '&.MuiTable-stickyHeader > thead > tr > th':{zIndex:3},
  [`${hasActions}.MuiTable-stickyHeader > thead > tr:first-of-type > th:last-child`]:{zIndex:4},
 };

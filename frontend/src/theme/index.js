@@ -2,7 +2,7 @@ import { standardUi, compactUi } from './ui';
 import FieldFeedback from '../components/FieldFeedback';
 import ActionTextRoot from '../components/ActionTextRoot';
 import BusinessTextInput,{BusinessInputLabel} from '../components/BusinessTextInput';
-import {responsiveTableStyles,tableActionStyles} from './tableLayout';
+import {actionRowBase,responsiveTableStyles,tableActionStyles} from './tableLayout';
 import {resultTableContainerSx} from '../components/ResultViewport';
 import { getLabelPalette, LABEL_PALETTE } from './labelPalette';
 import { createTheme } from '@mui/material/styles';
@@ -384,6 +384,7 @@ const theme = createTheme(baseTheme, {
   components: {
     MuiCssBaseline: { styleOverrides: {
       ...tableActionStyles(ui),
+      ...actionRowBase,
       'input.MuiInputBase-input:not(:focus)': {minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
       'input.MuiInputBase-input:focus': {textOverflow:'clip'},
       '[data-action-text]': {display:'block',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},
@@ -556,6 +557,8 @@ const theme = createTheme(baseTheme, {
     MuiMonthCalendar: { styleOverrides: { button: calendarChoice } },
     MuiYearCalendar: { styleOverrides: { button: calendarChoice } },
     MuiDialog: { defaultProps:{scroll:'paper'}, styleOverrides: {
+      // The container already owns the viewport inset.
+      paperFullWidth:{width:'100%'},
       paperWidthMd:{maxWidth:ui.dialog.formWidth},
       paperWidthLg:{maxWidth:ui.dialog.wideWidth},
       paperWidthXl:{maxWidth:ui.dialog.documentWidth},

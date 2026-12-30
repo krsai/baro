@@ -298,7 +298,7 @@ const CustomerReportSheet = ({ captureRef, report, generatedAt, text, languageCo
       const output = [...prior].map(([period, quantity]) => ({ period, quantity, prior: true }))
         .concat(history).sort((a, b) => String(a.period).localeCompare(String(b.period)));
       return <Box component="section" key={order.key}>
-        <table aria-label={order.orderNumber}>
+        <table data-table-kind="document" aria-label={order.orderNumber}>
           <colgroup>
             <col style={{ width: '14%' }} /><col style={{ width: '23%' }} /><col style={{ width: '13%' }} />
             <col style={{ width: '11%' }} /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} /><col />

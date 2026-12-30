@@ -13,6 +13,7 @@ const labels = {
     reopen: "완료 취소",
     history: "처리 이력",
     style: "스타일 / 공장",
+    status: "상태", actor: "처리자", action: "처리", adjusted: "처리 일시", noPlans: "배정된 작업이 없습니다.",
     ordered: "주문",
     planned: "배정",
     recorded: "기록 완성",
@@ -46,6 +47,7 @@ const labels = {
     reopen: "Reopen",
     history: "History",
     style: "Style / Factory",
+    status: "Status", actor: "Updated by", action: "Action", adjusted: "Updated at", noPlans: "No assignments.",
     ordered: "Order",
     planned: "Assigned",
     recorded: "Recorded",
@@ -79,6 +81,7 @@ const labels = {
     reopen: "Mở lại",
     history: "Lịch sử",
     style: "Mẫu / Xưởng",
+    status: "Trạng thái", actor: "Người xử lý", action: "Thao tác", adjusted: "Thời gian", noPlans: "Chưa có phân công.",
     ordered: "Đặt hàng",
     planned: "Đã giao",
     recorded: "Ghi nhận",
@@ -113,10 +116,12 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
   const path='/orders/'+order.dbId+'/production-control'+buildQueryString({orgId});
   const [data,setData]=useState(null);
   const [mode,setMode]=useState('COMPLETE');
-  const [checked,setChecked]=useState([]);
+  const [drafts,setDrafts]=useState({});
+  const {checked=[],reason=''}=drafts[mode]||{};
+  const updateDraft=patch=>setDrafts(current=>({...current,[mode]:{...current[mode],...patch}}));
+  const setChecked=ids=>updateDraft({checked:ids});
   const [values,setValues]=useState({});
   const [date,setDate]=useState('');
-  const [reason,setReason]=useState('');
   const [review,setReview]=useState(false);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -158,41 +163,56 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
     if(alive.current)onSaved();
   };
   const locked=busy||error==='unknown';
-  return <Dialog open fullWidth maxWidth="lg" onClose={locked?undefined:onClose}>
-    <DialogTitle>{t.title} · {order.orderNumber}</DialogTitle>
+  return <Dialog open fullWidth maxWidth="lg" onClose={locked?undefined:onClose} data-production-control>
+    <DialogTitle sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1}}>
+      <Box component="span" sx={{flex:'1 1 auto',overflowWrap:'anywhere'}}>{t.title} · {order.orderNumber}</Box>
+      {data&&<Stack direction="row" flexWrap="wrap" gap={0.5}>
+        {['COMPLETE','REOPEN','HISTORY'].map((key,i)=><Button key={key} size="small" aria-pressed={mode===key}
+          disabled={review} variant={mode===key?'contained':'text'}
+          onClick={()=>{if(key===mode)return;setMode(key);setError('');}}>{[t.complete,t.reopen,t.history][i]}</Button>)}
+      </Stack>}
+    </DialogTitle>
     <DialogContent dividers>
-      <Stack spacing={2}>
+      <Stack spacing={1.5}>
         {error&&<Alert severity="error">{error==='unknown'?t.unknown:t.failed}</Alert>}
         {!data&&!error&&<Typography>{t.loading}</Typography>}
         {data&&<>
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            {['COMPLETE','REOPEN','HISTORY'].map((key,i)=><Button key={key} disabled={review} variant={mode===key?'contained':'outlined'}
-              onClick={()=>{setMode(key);setChecked([]);setReason('');setDate('');setError('');}}>{[t.complete,t.reopen,t.history][i]}</Button>)}
-          </Stack>
-          {history ? <>{!events.length&&<Typography>{t.empty}</Typography>}
-            {events.map((e,i)=><Box key={i} sx={{borderBottom:1,borderColor:'divider',pb:1}}>
-              <Typography variant="subtitle2">{e.style} · {e.factory} · {e.action==='REOPEN'?t.reopen:t.complete} {e.quantity??''} {e.completedDate||''}</Typography>
-              <Typography variant="body2" sx={{overflowWrap:'anywhere'}}>{e.reason}</Typography>
-              <Typography variant="caption">{e.actor} · {new Date(e.adjustedAt).toLocaleString(languageCode,{timeZone:'Asia/Ho_Chi_Minh'})}</Typography>
-            </Box>)}</> : <>
-            <Alert severity="info">{closing?t.explanation:t.undo}</Alert>
-            {data.allocationGaps?.map(gap=><Alert severity="warning" key={gap.styleId}>
-              {gap.quantity>0?t.unassigned:t.excess} · {gap.name} · {Math.abs(gap.quantity).toLocaleString()}
-            </Alert>)}
-            <Box sx={{overflow:'auto',maxHeight:'43vh'}}>
-              <Table data-table-kind="entry" stickyHeader size="small" sx={{minWidth:740}}>
+          {history ? !events.length?<Typography>{t.empty}</Typography>:<Box sx={{overflow:'auto',maxHeight:'55vh'}}>
+            <Table data-table-kind="summary" data-table-layout="wide" size="small" stickyHeader sx={{minWidth:900}}>
+              <TableHead><TableRow>{[t.adjusted,t.style,t.action,t.actual,t.date,t.reason,t.actor].map((label,i)=>
+                <TableCell key={label} align={i===3?'right':'left'}>{label}</TableCell>)}</TableRow></TableHead>
+              <TableBody>{events.map((e,i)=><TableRow hover key={i}>
+                <TableCell sx={{whiteSpace:'nowrap'}}>{new Date(e.adjustedAt).toLocaleString(languageCode,{timeZone:'Asia/Ho_Chi_Minh'})}</TableCell>
+                <TableCell>{e.style} · {e.factory}</TableCell>
+                <TableCell>{e.action==='REOPEN'?t.reopen:t.complete}</TableCell>
+                <TableCell align="right">{e.quantity??'—'}</TableCell>
+                <TableCell sx={{whiteSpace:'nowrap'}}>{e.completedDate||'—'}</TableCell>
+                <TableCell sx={{minWidth:180,overflowWrap:'anywhere',whiteSpace:'pre-wrap'}}>{e.reason}</TableCell>
+                <TableCell>{e.actor}</TableCell>
+              </TableRow>)}</TableBody>
+            </Table>
+          </Box> : <>
+            <Typography variant="body2" color="text.secondary">{closing?t.explanation:t.undo}</Typography>
+            {!!data.allocationGaps?.length&&<Stack direction="row" flexWrap="wrap" gap={1} role="status" sx={{color:'warning.dark'}}>
+              {data.allocationGaps.map(gap=><Typography variant="body2" key={gap.styleId}>
+                {gap.name} · {gap.quantity>0?t.unassigned:t.excess} {Math.abs(gap.quantity).toLocaleString()}
+              </Typography>)}
+            </Stack>}
+            <Box sx={{overflow:'auto',maxHeight:'43vh',border:1,borderColor:'divider',borderRadius:1}}>
+              <Table data-table-kind="entry" data-table-layout="wide" stickyHeader size="small" sx={{minWidth:850}}>
                 <TableHead><TableRow>
                   <TableCell padding="checkbox">{!review&&<Checkbox inputProps={{'aria-label':t.all}} disabled={!available.length}
                     checked={!!available.length&&selected.length===available.length} indeterminate={!!selected.length&&selected.length<available.length}
                     onChange={(_,v)=>setChecked(v?available.map(p=>p.id):[])}/>}</TableCell>
-                  {[t.style,t.ordered,t.planned,t.recorded,t.progress,t.actual].map((label,i)=><TableCell key={label} align={i?'right':'left'}>{label}</TableCell>)}
+                  {[t.status,t.style,t.ordered,t.planned,t.recorded,t.progress,t.actual].map((label,i)=><TableCell key={label} align={i>1?'right':'left'}>{label}</TableCell>)}
                 </TableRow></TableHead>
-                <TableBody>{(review?selected:plans).map(p=><TableRow key={p.id} selected={checked.includes(p.id)}>
+                <TableBody>{!plans.length&&<TableRow data-table-status><TableCell colSpan={8} align="center">{t.noPlans}</TableCell></TableRow>}
+                {(review?selected:plans).map(p=><TableRow key={p.id} hover selected={checked.includes(p.id)}>
                   <TableCell padding="checkbox"><Checkbox disabled={review||p.action!==mode} checked={checked.includes(p.id)}
                     inputProps={{'aria-label':p.style+' '+p.factory+' #'+p.id}}
                     onChange={(_,v)=>setChecked(v?[...checked,p.id]:checked.filter(id=>id!==p.id))}/></TableCell>
-                  <TableCell>{p.style} · {p.factory} #{p.id}<Typography display="block" variant="caption">
-                    {p.completed?t.completed:t.open} {p.completedDate||p.lastDate} {!p.action&&t.locked}</Typography></TableCell>
+                  <TableCell sx={{whiteSpace:'nowrap'}}>{[p.completed?t.completed:t.open,p.completedDate||p.lastDate,!p.action&&t.locked].filter(Boolean).join(' · ')}</TableCell>
+                  <TableCell sx={{overflowWrap:'anywhere'}}>{p.style} · {p.factory} #{p.id}</TableCell>
                   {[p.ordered,p.planned,p.recorded,p.percent==null?'—':p.percent+'%'].map((v,i)=><TableCell align="right" key={i}>{v??'—'}</TableCell>)}
                   <TableCell align="right">{closing&&p.action===mode&&!review?<NumericTextField integerOnly allowNegative={false} maxIntegerDigits={10} size="small" sx={{width:148}} disabled={!checked.includes(p.id)}
                     value={values[p.id]} inputProps={{inputMode:'numeric','aria-label':t.actual+' '+p.style}}
@@ -200,11 +220,11 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
                 </TableRow>)}</TableBody>
               </Table>
             </Box>
-            <Stack direction={{xs:'column',sm:'row'}} gap={1}>
-              {closing&&<TextField type="date" required size="small" label={t.date} InputLabelProps={{shrink:true}}
+            {!!available.length&&<Stack direction={{xs:'column',sm:'row'}} gap={1.5} sx={{pt:0.5}}>
+              {closing&&<TextField type="date" required size="small" label={t.date} sx={{flexShrink:0,width:{sm:180}}} InputLabelProps={{shrink:true}}
                 inputProps={{min:last,max:data.today}} disabled={review} value={date} onChange={e=>setDate(e.target.value)}/>}
-              <TextField size="small" fullWidth required label={t.reason} disabled={review} inputProps={{maxLength:1000}} value={reason} onChange={e=>setReason(e.target.value)}/>
-            </Stack>
+              <TextField size="small" fullWidth required label={t.reason} disabled={review} inputProps={{maxLength:1000}} value={reason} onChange={e=>updateDraft({reason:e.target.value})}/>
+            </Stack>}
             {closing&&((date&&date<last)||selected.some(invalid))&&<Alert severity="error">{t.checkValues} {last}</Alert>}
             {closing&&selected.some(p=>Number(values[p.id])!==p.planned)&&<Alert severity="warning">{t.difference}</Alert>}
           </>}
@@ -214,7 +234,7 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
     <DialogActions>
       {!history&&<Typography variant="body2" sx={{mr:'auto'}}>{t.selected} {selected.length} {t.rows}</Typography>}
       {!locked&&<Button onClick={review?()=>setReview(false):onClose}>{review?t.back:t.close}</Button>}
-      {!history&&<Button variant="contained" disabled={!valid||busy} onClick={review?save:()=>setReview(true)}>
+      {!history&&!!available.length&&<Button variant="contained" disabled={!valid||busy} onClick={review?save:()=>setReview(true)}>
         {error==='unknown'?t.retry:review?t.confirm:closing?t.complete:t.reopen}
       </Button>}
     </DialogActions>

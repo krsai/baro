@@ -125,11 +125,11 @@ const GENDER_OPTION_LABELS = {
 };
 const ORDER_LIST_COLUMN_WIDTHS = {
   progress: '7%',
-  productionProgress: '9%',
+  productionProgress: '15%',
   orderNumber: '9%',
-  buyer: '14%',
-  seller: '14%',
-  style: '16%',
+  buyer: '12%',
+  seller: '12%',
+  style: '14%',
   totalQuantity: '8%',
   orderValue: '12%',
   dueDate: '10%',
@@ -3117,7 +3117,7 @@ const OrderList = () => {
 
   const listColumns = useListColumns(!isDetailMode && 'orders', {
     progress: 96, orderNumber: 120, buyer: 160, seller: 160, style: 180,
-    totalQuantity: 96, orderValue: 144, dueDate: 120, productionProgress: 108,
+    totalQuantity: 96, orderValue: 144, dueDate: 120, productionProgress: 156,
   }, 'orderNumber', languageCode);
 
   if (!isDetailMode) {
@@ -3195,7 +3195,7 @@ const OrderList = () => {
       >
         <Paper variant="outlined" sx={{ width: '100%', overflow: 'hidden' }}>
           <PageResultTable sx={{ width: '100%', overflowX: 'auto' }}>
-            <Table data-table-kind="records" data-table-layout="fixed" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: listColumns.customized ? listColumns.width + 280 : 980, ...(listColumns.customized && {width: listColumns.width + 280}) }}>
+            <Table data-table-kind="records" data-table-layout="fixed" stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: listColumns.customized ? listColumns.width + 280 : 980, width: '100%' }}>
               <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                 <TableRow>
                   {listColumns.cells({
@@ -3263,16 +3263,16 @@ const OrderList = () => {
                       : order.hasAssignments ? orderPageText.deleteAssignmentBlocked : orderPageText.modificationLocked;
                     const canControlProduction=canManageInvoiceTargets && Number(order.sellerOrgId)===Number(activeOrgId) && !!order.dbId;
                     const progressStageLabel = getOrderWorkflowLabel(order.workflowStatus, languageCode);
-                    const progressContent = <>
-                      {order.productionProgressPercent == null
+                    const progressContent = <Box component="span" sx={{display:'inline-flex',justifyContent:'flex-end',alignItems:'baseline',columnGap:0.75,flexWrap:'wrap',verticalAlign:'middle'}}>
+                      <Box component="span" sx={{whiteSpace:'nowrap',fontWeight:600}}>{order.productionProgressPercent == null
                         ? '—'
-                        : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}
-                      <Typography variant="caption" display="block" color="text.secondary">
+                        : `${formatNumericValue(Number(order.productionProgressPercent).toFixed(1))}%`}</Box>
+                      <Typography component="span" variant="caption" color="text.secondary" sx={{whiteSpace:'nowrap'}}>
                         {order.producedQuantity == null
                           ? '—'
                           : `${Number(order.producedQuantity).toLocaleString('en-US')} / ${Number(order.totalQuantity || 0).toLocaleString('en-US')}`}
                       </Typography>
-                    </>;
+                    </Box>;
                     return (
                       <RecordRow openPresentation="page"
                         key={order.id}
@@ -3335,6 +3335,8 @@ const OrderList = () => {
                           productionProgress: <TableCell sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                             {canControlProduction ? (
                               <Box component="button" type="button"
+                                title={`${languageCode==='ko'?'생산 관리':languageCode==='vi'?'Quản lý sản xuất':'Production'} · ${order.orderNumber}`}
+                                aria-haspopup="dialog"
                                 sx={{cursor:'pointer',background:'none',border:0,p:0,font:'inherit',color:'primary.main',textAlign:'right','&:hover':{textDecoration:'underline'}}}
                                 onDoubleClick={event=>event.stopPropagation()}
                                 onClick={event=>{event.stopPropagation();setProductionControl({scope:productionScope,order});}}>

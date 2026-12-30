@@ -289,13 +289,15 @@ const WorkList = ({ recordKind = 'ALL' } = {}) => {
   const draftKey = `${user?.id || ''}:${activeOrgId}:${recordKind}`;
   const [, setDraftRevision] = useState(0);
   const quantityReviewDraft = quantityReviewDrafts.get(draftKey) || null;
+  const { languageCode } = useLanguage();
+  const [reviewScope,setReviewScope] = useState(null);
+  const reviewTitle = languageCode === 'ko' ? '초과 생산 검토' : languageCode === 'vi' ? 'Kiểm tra sản lượng vượt đơn hàng' : 'Review excess production';
+  const closeReview = () => setReviewScope(null);
   const setQuantityReviewDraft = (draft) => {
     if (draft) quantityReviewDrafts.set(draftKey, draft);
     else quantityReviewDrafts.delete(draftKey);
     setDraftRevision(value => value + 1);
   };
-  const { languageCode } = useLanguage();
-
   const [logs, setLogs] = useState([]);
   const [loadError, setLoadError] = useState(false);
  const [noticeLoadErrorCause,setNoticeLoadErrorCause]=useState(null);
@@ -590,6 +592,7 @@ const WorkList = ({ recordKind = 'ALL' } = {}) => {
           rows,
         });
         if (result?.requiresQuantityReview) {
+          setReviewScope(draftKey);
           setQuantityReviewDraft({ orgId: activeOrgId, fileName: file.name, rows,
             items: result.quantityReviewItems || [], comparisons: result.quantityComparisonItems || [], approvedQuantityKeys: [] });
           return;
@@ -681,10 +684,11 @@ const WorkList = ({ recordKind = 'ALL' } = {}) => {
                 {!isOutsourcingMode && <Button
                   variant="outlined"
                   startIcon={<UploadFileIcon />}
-                  onClick={handleImportClick}
-                  disabled={isOutsourcingMode || importing || Boolean(quantityReviewDraft)}
+                  onClick={quantityReviewDraft ? () => setReviewScope(draftKey) : handleImportClick}
+                  disabled={isOutsourcingMode || importing}
+                  title={quantityReviewDraft?.fileName}
                 >
-                  {resolveText(TEXT.import, languageCode, 'Import File')}
+                  {quantityReviewDraft ? reviewTitle : resolveText(TEXT.import, languageCode, 'Import File')}
                 </Button>}
                 <WorkRecordCreateActions onCreate={handleAdd} disabled={importing || Boolean(quantityReviewDraft)} />
               </Stack>
@@ -735,19 +739,21 @@ const WorkList = ({ recordKind = 'ALL' } = {}) => {
         onChange={handleImportFileChange}
         style={{ display: 'none' }}
       />
-      {quantityReviewDraft ? <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: 'warning.main' }}>
-        <Typography variant="h6">{languageCode === 'ko' ? '초과 생산 검토' : languageCode === 'vi' ? 'Kiểm tra sản lượng vượt đơn hàng' : 'Review excess production'} — {quantityReviewDraft.fileName}</Typography>
-
-        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-          <Button onClick={() => navigateToPath('/order')}>{languageCode === 'ko' ? '주문 확인' : languageCode === 'vi' ? 'Xem đơn hàng' : 'View orders'}</Button>
-          <Button onClick={() => navigateToPath('/style')}>{languageCode === 'ko' ? '스타일·공정 확인' : languageCode === 'vi' ? 'Xem kiểu dáng / công đoạn' : 'View styles / processes'}</Button>
-        </Stack>
+      {quantityReviewDraft ? <Dialog open={reviewScope===draftKey} fullWidth maxWidth="lg" onClose={importing?undefined:closeReview}>
+        <DialogTitle sx={{display:'flex',alignItems:'center',gap:1,flexWrap:'wrap'}}>
+          <Box component="span" sx={{flex:'1 1 240px',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} title={quantityReviewDraft.fileName}>{reviewTitle} · {quantityReviewDraft.fileName}</Box>
+          <Button disabled={importing} onClick={() => {closeReview();navigateToPath('/order');}}>{languageCode === 'ko' ? '주문 확인' : languageCode === 'vi' ? 'Xem đơn hàng' : 'View orders'}</Button>
+          <Button disabled={importing} onClick={() => {closeReview();navigateToPath('/style');}}>{languageCode === 'ko' ? '스타일·공정 확인' : languageCode === 'vi' ? 'Xem kiểu dáng / công đoạn' : 'View styles / processes'}</Button>
+        </DialogTitle>
+        <DialogContent dividers>
         <QuantityImportReviewTable rows={quantityReviewDraft.comparisons || []} items={quantityReviewDraft.items} approvedKeys={quantityReviewDraft.approvedQuantityKeys} disabled={importing} languageCode={languageCode} onToggleAll={(keys, checked) => setQuantityReviewDraft({ ...quantityReviewDraft, approvedQuantityKeys: checked ? [...new Set([...quantityReviewDraft.approvedQuantityKeys, ...keys])] : quantityReviewDraft.approvedQuantityKeys.filter(key => !keys.includes(key)) })} onToggle={(key, checked) => setQuantityReviewDraft({ ...quantityReviewDraft, approvedQuantityKeys: checked ? [...quantityReviewDraft.approvedQuantityKeys, key] : quantityReviewDraft.approvedQuantityKeys.filter(value => value !== key) })} />
-        <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={importing} color="error" sx={{mr:'auto'}} onClick={() => setQuantityReviewDraft(null)}>{languageCode === 'ko' ? '가져오기 취소' : languageCode === 'vi' ? 'Hủy nhập' : 'Cancel import'}</Button>
+          <Button disabled={importing} onClick={closeReview}>{languageCode==='ko'?'닫기':languageCode==='vi'?'Đóng':'Close'}</Button>
           <Button variant="contained" disabled={importing || !quantityReviewDraft.items.length || quantityReviewDraft.items.some(item => !quantityReviewDraft.approvedQuantityKeys.includes(item.key))} onClick={saveReviewedImport}>{languageCode === 'ko' ? '확인 후 저장' : languageCode === 'vi' ? 'Xác nhận và lưu' : 'Confirm and save'}</Button>
-          <Button disabled={importing} onClick={() => setQuantityReviewDraft(null)}>{languageCode === 'ko' ? '가져오기 취소' : languageCode === 'vi' ? 'Hủy nhập' : 'Cancel import'}</Button>
-        </Stack>
-      </Paper> : null}
+        </DialogActions>
+      </Dialog> : null}
       <Paper component={ResultViewport} fillAvailable variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
         <ResultViewport sx={{ display: { xs: 'block', sm: 'none' }, p: 1.25 }}>
           {loading || loadingFactories ? (

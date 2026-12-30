@@ -26,6 +26,7 @@ createRoot(document.getElementById('root')).render(h(ThemeProvider,{theme:create
 </script></html>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore',windowsHide:true,env:{...process.env,VITE_API_BASE_URL:apiOrigin}});
 let browser,page;
+const productionLayout=process.argv.includes('--production-layout');
 const errors=[],requests=[];
 try{
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/'+filename)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
@@ -34,7 +35,7 @@ try{
  page.setDefaultTimeout(60000);page.on('pageerror',e=>errors.push(e.message));
  page.on('console',msg=>{if(msg.type()==='error')console.error('BROWSER',msg.text());});
  page.on('requestfailed',req=>console.error('REQUEST_FAILED',new URL(req.url()).pathname,req.failure()?.errorText));
- await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{employeeId:77,entryType:"ORG",orgRole:"OPERATOR"}};export const useAuth=()=>auth;'}));
+ await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const auth={activeOrgId:1,activeOrgType:"MANUFACTURER",activeProfile:{employeeId:77,entryType:"ORG",orgRole:"${productionLayout?"ADMIN":"OPERATOR"}"}};export const useAuth=()=>auth;`}));
  await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'import React from "/node_modules/.vite/deps/react.js";export const LanguageContext=React.createContext({languageCode:"en"});export const useLanguage=()=>({languageCode:"en"});'}));
  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const noop=()=>{};const actions={navigateToPath:path=>window.testNavigate(path),showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop};export const useAppActions=()=>actions;export const useAppState=()=>({});'}));
  await page.route('**/src/components/OrderShipmentGrid.jsx*',async route=>{
@@ -63,6 +64,10 @@ try{
   let json=[];
   if(url.pathname==='/orders')json=url.searchParams.has('orderId')?orders.filter(o=>o.id===url.searchParams.get('orderId')):orders;
   if(url.pathname==='/orders'&&url.searchParams.get('projection')==='numberKeys')json=orders.map(({orderNumber,buyerOrgId,sellerOrgId})=>({orderNumber,buyerOrgId,sellerOrgId}));
+  if(url.pathname==='/orders/1/production-control')json={
+   today:'2026-12-30',version:'1',allocationGaps:[{styleId:7,name:'Large Shirt',quantity:500}],
+   plans:[{id:1,style:'Large Shirt',factory:'Factory',planned:2000,ordered:2500,recorded:1250,percent:62.5,
+     lastDate:'2026-12-01',action:'COMPLETE',history:[{actor:'Lee',action:'REOPEN',reason:'Correction',adjustedAt:'2026-12-02T00:00:00Z'}]}]};
   if(url.pathname==='/styles')json=[{id:7,name:'Large Shirt',styleCode:'LS',customerOrgId:2}];
   if(url.pathname==='/attributes')json={colors};
   if(url.pathname==='/orders/instructions/files'&&url.searchParams.get('ids')){
@@ -90,7 +95,39 @@ try{
  const excludedButton=excludedRow.getByRole('button',{name:t.title,exact:true});
  assert.equal(await excludedButton.isDisabled(),true);
  assert.deepEqual(await excludedButton.evaluate(el=>({filter:getComputedStyle(el).filter,opacity:getComputedStyle(el).opacity})),{filter:'grayscale(1)',opacity:'0.38'});
- if(process.argv.includes('--entry-only')){
+ if(productionLayout){
+   assert.ok(await row.evaluate(tr=>tr.clientHeight<=37&&[...tr.cells].every(c=>c.scrollWidth<=c.clientWidth+1)),
+     'desktop order progress and quantities fit a single small row');
+   await row.getByRole('button',{name:/50.*%/}).click();
+   const modal=page.locator('[data-production-control] .MuiDialog-paper');
+   await modal.getByRole('status').filter({hasText:'500'}).waitFor({timeout:5000});
+   const table=modal.locator('table');
+   const dimensions=()=>table.evaluate(el=>({width:el.clientWidth,parent:el.parentElement.clientWidth,
+     row:el.tBodies[0].rows[0].clientHeight,overflow:el.closest('.MuiDialog-paper').scrollWidth-el.closest('.MuiDialog-paper').clientWidth}));
+   const fit=await dimensions();
+   assert.ok(Math.abs(fit.width-fit.parent)<2 && fit.row<=48 && fit.overflow<=1);
+   const date=modal.locator('input[type=date]'),reason=modal.getByRole('textbox',{name:/Reason/});
+   assert.ok(Math.abs((await date.boundingBox()).y-(await reason.boundingBox()).y)<4);
+   await modal.locator('tbody input[type=checkbox]').check();
+   await date.fill('2026-12-15');await reason.fill('Reviewed');
+   await modal.locator('[aria-pressed=true]').click();
+   assert.equal(await reason.inputValue(),'Reviewed');
+   await modal.locator('.MuiDialogActions-root button').last().click();
+   await modal.getByRole('button',{name:'Back',exact:true}).click();
+   assert.equal(await reason.inputValue(),'Reviewed');
+   await modal.getByRole('button',{name:'History',exact:true}).click();
+   assert.equal(await modal.locator('tbody tr').count(),1);
+   await modal.getByText('Correction').waitFor();
+   await page.setViewportSize({width:390,height:844});await frames();
+   const mobile=await dimensions();assert.ok(mobile.width>mobile.parent && mobile.overflow<=1);
+   await modal.locator('.MuiDialogTitle-root button').first().click();
+   assert.equal(await reason.inputValue(),'Reviewed');
+   assert.equal(await date.inputValue(),'2026-12-15');
+   assert.ok(await modal.locator('tbody input[type=checkbox]').isChecked());
+   assert.ok((await dimensions()).overflow<=1);
+   assert.deepEqual(errors,[]);
+   console.log('PASS production dialog, review, draft, history and mobile containment');
+ }else if(process.argv.includes('--entry-only')){
    await row.locator('td').nth(1).dblclick();
    const field=page.locator('[data-order-quantity] input').first();
    await field.waitFor();
@@ -144,6 +181,8 @@ try{
    await save();
    assert.equal(await row.locator('td').count(),9);
    assert.equal(await row.locator('td').nth(1).innerText(),'PERF-001');
+   await page.setViewportSize({width:1920,height:1000});await frames();
+   assert.ok(await row.evaluate(el=>el.closest('table').clientWidth>=el.closest('table').parentElement.clientWidth-1));
    await page.reload();await row.waitFor();
    assert.equal(await row.locator('td').count(),9);
    await edit.click();

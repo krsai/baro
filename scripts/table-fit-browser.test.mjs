@@ -1,3 +1,4 @@
+import {standardUi} from '../frontend/src/theme/ui.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
@@ -31,6 +32,16 @@ try{
   const names=ledger.locator('[data-ledger-name]');assert.equal(await names.first().getAttribute('title'),'Alexandria Nguyen');
   const nameStyle=await names.first().evaluate(el=>({whiteSpace:getComputedStyle(el).whiteSpace,overflow:getComputedStyle(el).textOverflow,client:el.clientWidth,scroll:el.scrollWidth}));assert.equal(nameStyle.whiteSpace,'nowrap');assert.equal(nameStyle.overflow,'ellipsis');
   const heights=await ledger.locator('tbody tr').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<2,'long names do not increase row heights');
+  const painted = await page.getByTestId('ordinary').locator('tbody tr').evaluate(row=>{
+    const action=row.lastElementChild;
+    const initial=getComputedStyle(action).backgroundColor;
+    row.style.backgroundColor='rgb(244, 232, 209)';
+    const tinted=getComputedStyle(action).backgroundColor;
+    row.style.removeProperty('background-color');
+    return {initial,tinted};
+  });
+  assert.notEqual(painted.initial,'rgba(0, 0, 0, 0)','pinned actions remain opaque');
+  assert.equal(painted.tinted,'rgb(244, 232, 209)','pinned actions follow custom row backgrounds');
   const plainCell=page.getByTestId('ordinary').locator('tbody td').first();
   const fullSentence='Complete transaction description '.repeat(15).trim();
   await plainCell.evaluate((cell,value)=>{cell.textContent=value;},fullSentence);
@@ -42,7 +53,7 @@ try{
   for(const direction of ['IN','OUT']){const form=page.getByTestId('adjustment-'+direction);assert.equal(await form.locator('[data-side="'+(direction==='IN'?'to':'from')+'"]').getByRole('textbox').count(),1);assert.equal(await form.locator('[data-side="'+(direction==='IN'?'from':'to')+'"]').getByRole('textbox').count(),0);}
   const incoming=await ledger.locator('tbody tr').first().locator('[data-ledger-amount="IN"]').boundingBox(),outgoing=await ledger.locator('tbody tr').first().locator('[data-ledger-amount="OUT"]').boundingBox();assert.ok(Math.abs(incoming.width-outgoing.width)<2,'in/out keep equal columns even with no outgoing transactions');
   for(const direction of ['IN','OUT'])assert.equal(await ledger.locator('tbody tr').first().locator('[data-ledger-amount="'+direction+'"]').evaluate(cell=>cell.scrollWidth<=cell.clientWidth+1&&getComputedStyle(cell).textOverflow!=='ellipsis'),true,'money values remain fully visible');
-  assert.ok(await ledger.locator('tbody td').first().evaluate(element=>parseFloat(getComputedStyle(element).fontSize)>=13));
+  assert.equal(await ledger.locator('tbody td').first().evaluate(element=>parseFloat(getComputedStyle(element).fontSize)/parseFloat(getComputedStyle(document.documentElement).fontSize)),parseFloat(standardUi.table.fontSize));
   assert.equal(await ledger.locator('[data-table-action]').first().evaluate(element=>getComputedStyle(element.closest('td')).boxShadow),'none','sticky actions do not draw a vertical separator');
   await ledger.locator('[data-table-action]').first().click();assert.equal(await page.evaluate(()=>window.deleted),true);
   await page.evaluate(()=>window.edited=false);await ledger.locator('tbody tr').first().tap();assert.equal(await page.evaluate(()=>window.edited),false);await ledger.locator('tbody tr').first().press('Enter');assert.equal(await page.evaluate(()=>window.edited),true);
