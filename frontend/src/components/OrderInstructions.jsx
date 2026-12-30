@@ -87,7 +87,7 @@ export default function OrderInstructions({orgId,order,revision,languageCode,dis
    const reason=plan&&(plan.conflicting?t[13]:buyerConflict||(r.rows.length&&!form.buyerOrgId)?t[12]:plan.missing.length?t[14]:'');
    return <Box key={file.id} sx={{borderTop:1,borderColor:'divider',pt:0.5}}>
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-     <Button title={t[24]} onClick={()=>download(file)} sx={{overflowWrap:'anywhere'}}>{file.fileName}</Button>
+     <Button title={file.originalFileName||t[24]} onClick={()=>download(file)} sx={{overflowWrap:'anywhere'}}>{file.fileName}</Button>
      <Typography variant="caption">{file.applied?t[17]:t[{PENDING:4,PROCESSING:5,FAILED:6,READY:18,ATTACHED:19}[file.status]]}</Typography>
      {draft&&!file.applied&&<Button disabled={busy} onClick={()=>setFiles(old=>old.filter(f=>f.id!==file.id))}>{t[8]}</Button>}
     </Stack>

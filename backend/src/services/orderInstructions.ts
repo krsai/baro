@@ -28,7 +28,8 @@ export function registerOrderInstructions(app:any,db:any,access:any){
   const {orgId,actor}=scope;
   const ids=String(req.query.ids||'').split(',').filter(Boolean).slice(0,50);
   const orderId=Number(req.query.order)||0;
-  const rows=await db.$queryRawUnsafe(`SELECT d.id,d."fileName",d.status,d.result,d."errorCode" FROM "OrderInstruction" d
+  const rows=await db.$queryRawUnsafe(`SELECT d.id,d."fileName" AS "originalFileName",
+    coalesce(baro_document_name(d."orgId",'OrderInstruction',d.id),d."fileName") AS "fileName",d.status,d.result,d."errorCode" FROM "OrderInstruction" d
     WHERE d."orgId"=$1 AND ((d."employeeId"=$2 AND d."workOrderId" IS NULL AND d.id=ANY($3::text[]))
     OR (d."workOrderId"=$4 AND EXISTS(SELECT 1 FROM "WorkOrder" o WHERE o.id=$4 AND $1 IN (o."orgId",o."buyerOrgId",o."sellerOrgId")))) ORDER BY d."createdAt",d.id`,orgId,actor,ids,orderId);
   res.setHeader('Cache-Control','no-store');res.json(rows);

@@ -29,7 +29,7 @@ function nas(){
  return {files,calls,failures,factory};
 }
 
-test('replacement publishes contiguous -1/-2, deletes obsolete business files only after approval, and replays partial NAS failures',async()=>{
+test('replacement publishes contiguous -01/-02, deletes obsolete business files only after approval, and replays partial NAS failures',async()=>{
  const f=await changeApprovalFixture({registration:true});try{
   const {db}=f,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id,storage=nas();
   const config={...require('../backend/dist/services/evidenceStorage').evidenceStorageConfig(orgId,env,'TEST')};
@@ -56,8 +56,10 @@ test('replacement publishes contiguous -1/-2, deletes obsolete business files on
   const base=root+'2026/11/'+doc.managementNumber;
   assert.deepEqual(storage.files.get(base+'-1.pdf'),shadowBytes,'uploads do not replace the old publication before the document commits');
   assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),true);
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),first.bytes);
-  assert.equal(storage.files.has(base+'-2.pdf'),false,'an abandoned upload must not consume a visible number');
+  assert.equal(storage.files.has(base+"-1.pdf"),false);
+  assert.equal((await db.$queryRawUnsafe("SELECT baro_evidence_name($1::integer,$2) AS name",orgId,legacyId))[0].name,doc.managementNumber+"-01.pdf");
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),first.bytes);
+  assert.equal(storage.files.has(base+'-02.pdf'),false,'an abandoned upload must not consume a visible number');
   assert.equal(storage.files.has(root+legacyRow.storageKey),false,'the obsolete December -3 file is removed');
   assert.deepEqual(await readStoredEvidence(first.row,storage.factory(config)),first.bytes);
   assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),false);
@@ -72,43 +74,43 @@ test('replacement publishes contiguous -1/-2, deletes obsolete business files on
   const rejected=await requestChangeApproval(db,orgId,actorId,change);
   assert.equal(rejected.status,'PENDING');
   assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),false);
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),first.bytes,'pending changes cannot remove the current original');
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),first.bytes,'pending changes cannot remove the current original');
   await decideChangeApproval(db,orgId,reviewer.id,rejected.id,{decision:'REJECTED',reason:'Review again'});
   assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),false);
   const pending=await requestChangeApproval(db,orgId,actorId,{...change,clientKey:randomUUID()});
   await decideChangeApproval(db,orgId,reviewer.id,pending.id,{decision:'APPROVED'});
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),first.bytes,'the DB commits before NAS replacement');
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),first.bytes,'the DB commits before NAS replacement');
   // Lose NAS after -1 is written but before -2. Recovery must use archived bytes,
   // not try to read the replacement from the former human-readable filename.
-  storage.failures.add('PUT:'+base+'-2.pdf');
+  storage.failures.add('PUT:'+base+'-02.pdf');
   await assert.rejects(publishNextExpenseEvidence(db,storage.factory,env),/EVIDENCE_STORAGE_UNAVAILABLE/);
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),second.bytes);
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),second.bytes);
   assert.deepEqual(await readStoredEvidence(first.row,storage.factory(config)),first.bytes);
   storage.failures.clear();
   await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET "retryAt"=CURRENT_TIMESTAMP WHERE "orgId"=$1',orgId);
   await publishNextExpenseEvidence(db,storage.factory,env);
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),second.bytes);assert.deepEqual(storage.files.get(base+'-2.pdf'),third.bytes);
-  assert.equal(storage.files.has(base+'-3.pdf'),false);
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),second.bytes);assert.deepEqual(storage.files.get(base+'-02.pdf'),third.bytes);
+  assert.equal(storage.files.has(base+'-03.pdf'),false);
 
   // Remove the first of two files: the remaining file becomes -1, and -2 is deleted.
   const current=await loadExpenseEditorSource(db,orgId,'request',String(doc.id));
   const removal=await requestChangeApproval(db,orgId,actorId,{...change,clientKey:randomUUID(),payload:{evidenceOnly:true,evidenceFiles:[third.proof],clientKey:randomUUID(),version:current.document.version,revision:expenseEditorRevision(current)}});
   await decideChangeApproval(db,orgId,reviewer.id,removal.id,{decision:'APPROVED'});
   await publishNextExpenseEvidence(db,storage.factory,env);
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),third.bytes);assert.equal(storage.files.has(base+'-2.pdf'),false);
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),third.bytes);assert.equal(storage.files.has(base+'-02.pdf'),false);
   assert.deepEqual(await readStoredEvidence(second.row,storage.factory(config)),second.bytes,'past approvals retain their own bytes');
   assert.equal((await db.$queryRawUnsafe('SELECT * FROM "ExpenseEvidencePublicationEvent" WHERE "orgId"=$1',orgId)).length,3);
   // A NAS administrator removes old files, including their internal originals.
   // Replacing them must not leave the new document permanently waiting on 404s.
   for(const file of [first,second,third])storage.files.delete(root+evidenceHistoryKey(file.row));
   storage.files.delete(root+evidenceHistoryKey(shadow));
-  storage.files.delete(base+'-1.pdf');
+  storage.files.delete(base+'-01.pdf');
   const latest=await loadExpenseEditorSource(db,orgId,'request',String(doc.id));
   const fourth=await upload({...edit,documentKey:randomUUID()},'after-manual-NAS-deletion');
   const replacement=await requestChangeApproval(db,orgId,actorId,{...change,clientKey:randomUUID(),payload:{evidenceOnly:true,evidenceFiles:[fourth.proof],clientKey:randomUUID(),version:latest.document.version,revision:expenseEditorRevision(latest)}});
   await decideChangeApproval(db,orgId,reviewer.id,replacement.id,{decision:'APPROVED'});
   assert.equal(await publishNextExpenseEvidence(db,storage.factory,env),true);
-  assert.deepEqual(storage.files.get(base+'-1.pdf'),fourth.bytes);
+  assert.deepEqual(storage.files.get(base+'-01.pdf'),fourth.bytes);
   const [receipt]=await db.$queryRawUnsafe('SELECT * FROM "ExpenseEvidencePublicationEvent" WHERE "orgId"=$1 AND revision=$2',orgId,latest.document.version+1);
   assert.ok(receipt.cleanup.some(item=>item.attachmentId===third.row.id&&item.alreadyMissing));
   // If only the private original is deleted, a verified published copy restores it.
@@ -118,7 +120,7 @@ test('replacement publishes contiguous -1/-2, deletes obsolete business files on
   assert.deepEqual(storage.files.get(root+fourth.row.storageKey),fourth.bytes);
   // Missing bytes for a file that is still current cannot be fabricated. No
   // cleanup is started, and the job can recover after the original is supplied.
-  storage.files.delete(root+fourth.row.storageKey);storage.files.delete(base+'-1.pdf');
+  storage.files.delete(root+fourth.row.storageKey);storage.files.delete(base+'-01.pdf');
   await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET pending=true,"retryAt"=CURRENT_TIMESTAMP WHERE "orgId"=$1',orgId);
   const deletions=storage.calls.filter(([method])=>method==='DELETE').length;
   await assert.rejects(publishNextExpenseEvidence(db,storage.factory,env),/EVIDENCE_FILE_NOT_FOUND/);
@@ -168,4 +170,33 @@ test('only actual NAS 404s mean absent; permission errors, outages and corrupt o
  await assert.rejects(readOptionalStoredEvidence(row,store),/EVIDENCE_STORAGE_UNAVAILABLE/);
  storage.failures.clear();storage.files.set(config.baseUrl+evidenceHistoryKey(row),Buffer.from('corrupt'));
  await assert.rejects(readOptionalStoredEvidence(row,store),/EVIDENCE_STORAGE_MISMATCH/);
+});
+
+test('non-expense publication archives UUID bytes before retiring the key, refuses collisions, and retries',async()=>{
+ const {publishNextEvidenceName}=require('../backend/dist/services/expenseEvidencePublication');
+ const f=await changeApprovalFixture();
+ try{
+  const {db}=f,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id,storage=nas();
+  const bytes=Buffer.from('%PDF-1.4 medical original'),id=randomUUID();
+  const original=await uploadEvidence(db,{orgId,actorId,purpose:'SICK_LEAVE'},{clientKey:id,fileName:'진단서.PDF',contentBase64:bytes.toString('base64')},storage.factory,env);
+  const row=await db.evidenceAttachment.findUnique({where:{id}});
+  assert.equal(await publishNextEvidenceName(db,storage.factory,env),false);
+  await db.$executeRawUnsafe('INSERT INTO "EvidenceNamePublication"("orgId","attachmentId") VALUES($1,$2)',orgId,id);
+  const [name]=await db.$queryRawUnsafe('SELECT baro_evidence_name($1::integer,$2) AS name',orgId,id);
+  assert.match(name.name,/^TEST-EV-[0-9]{4}-SL-01\.pdf$/);
+  const target=row.storageRoot+row.storageKey.slice(0,8)+name.name;
+  storage.files.set(target,Buffer.from('unrelated'));
+  await assert.rejects(publishNextEvidenceName(db,storage.factory,env),/EVIDENCE_STORAGE_MISMATCH/);
+  assert.deepEqual(storage.files.get(row.storageRoot+row.storageKey),bytes);
+  assert.equal(storage.files.get(target).toString(),'unrelated');
+  storage.files.delete(target);
+  await db.$executeRawUnsafe('UPDATE "EvidenceNamePublication" SET "retryAt"=now()');
+  assert.equal(await publishNextEvidenceName(db,storage.factory,env),true);
+  assert.equal(await publishNextEvidenceName(db,storage.factory,env),false);
+  assert.deepEqual(storage.files.get(target),bytes);
+  assert.equal(storage.files.has(row.storageRoot+row.storageKey),false);
+  const config=require('../backend/dist/services/evidenceStorage').evidenceStorageConfig(orgId,env,'TEST');
+  assert.deepEqual(await readStoredEvidence(row,storage.factory(config)),bytes);
+  assert.equal(original.path,'/nas-evidence/'+id+'/'+encodeURIComponent(row.originalFileName));
+ }finally{await f.close();}
 });

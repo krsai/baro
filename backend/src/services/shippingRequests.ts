@@ -1,3 +1,4 @@
+import {namedDocument} from './documentFileName';
 import {enqueuePurchase,readPurchase,confirmPurchase} from './purchaseReview';
 import {srRoutes} from './srAnalysis';
 import {listSalesDocumentParties,resolveSalesDocumentParty} from './shippingSalesParties';
@@ -348,8 +349,8 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
   return db.$queryRawUnsafe('SELECT id,result,decision,"confirmedAt",context FROM "PurchaseReview" WHERE "orgId"=$1 AND "jobId"=$2 AND "chargeId"=$3 AND decision IS NOT NULL',scope.orgId,job.id,req.params.charge);
  });
  route('get','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingCharges(db,scope.orgId,scope.actorId,req.params.id);});
- route('post','/:id/settlements/:chargeId/issue',async(scope:any,req:any)=>{await chargeAccess(scope);return issueShippingSettlement(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
- route('get','/:id/settlements/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return readShippingSettlementIssue(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId);});
+ route('post','/:id/settlements/:chargeId/issue',async(scope:any,req:any)=>{await chargeAccess(scope);return namedDocument(db,scope.orgId,'ShippingSettlementIssue',await issueShippingSettlement(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body));});
+ route('get','/:id/settlements/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return namedDocument(db,scope.orgId,'ShippingSettlementIssue',await readShippingSettlementIssue(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId));});
  route('delete','/:id/charges/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return deleteShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body);});
  route('post','/:id/charges',async(scope:any,req:any)=>{if(req.body?.purchaseReview)await purchaseJob(scope,req);else await chargeAccess(scope);return saveShippingCharge(db,scope.orgId,scope.actorId,req.params.id,req.body);});
  route('post','/:id/documents/share',({orgId,actorId}:any,req:any)=>shareShippingDocument(db,orgId,actorId,req.params.id,req.body));

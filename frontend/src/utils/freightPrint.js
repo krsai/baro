@@ -15,6 +15,6 @@ export function freightDocumentHtml(document,t){
 export function downloadFreightOriginal(document){
  const trade=document?.snapshot?.tradeDocument;if(trade?.sourceMode!=='FILE')return false;
  const bytes=Uint8Array.from(atob(trade.file.base64),char=>char.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:trade.file.mimeType})),link=window.document.createElement('a');
- link.href=url;link.download=trade.file.name;link.hidden=true;window.document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
+ link.href=url;link.download=document.fileName||trade.file.name;link.hidden=true;window.document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
 }
-export function printFreightDocument(document,t,popup=window.open('','_blank','width=900,height=800')){if(!popup)return false;popup.opener=null;popup.document.write(freightDocumentHtml(document,t));popup.document.close();popup.focus();popup.print();return true;}
+export function printFreightDocument(document,t,popup=window.open('','_blank','width=900,height=800')){if(!popup)return false;popup.opener=null;popup.document.write(freightDocumentHtml(document,t));popup.document.close();if(document.fileName)popup.document.title=document.fileName.replace(/\.pdf$/i,'');popup.focus();popup.print();return true;}

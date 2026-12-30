@@ -292,5 +292,5 @@ export function registerFreightRoutes(app:any,db:any,gates:any){
  }
  route('post','/freight/jobs/:id/packages',({orgId,actorId}:any,req:any)=>saveFreightPackage(db,orgId,actorId,req.params.id,req.body));
  for(const type of ['jobs','dispatches'] as const)route('post',`/freight/${type}/:id/documents`,({orgId,actorId}:any,req:any)=>issueFreightDocument(db,orgId,actorId,type,req.params.id,req.body));
- route('get','/freight/documents/:id',async({orgId}:any,req:any)=>{const rows=await db.$queryRawUnsafe('SELECT * FROM "FreightDocument" WHERE id=$1 AND "orgId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"=$1)',req.params.id,orgId);if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];});
+ route('get','/freight/documents/:id',async({orgId}:any,req:any)=>{const rows=await db.$queryRawUnsafe('SELECT *,baro_document_name("orgId",\'FreightDocument\',id) AS "fileName" FROM "FreightDocument" WHERE id=$1 AND "orgId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"=$1)',req.params.id,orgId);if(!rows.length)fail('FREIGHT_NOT_FOUND',404);return rows[0];});
 }

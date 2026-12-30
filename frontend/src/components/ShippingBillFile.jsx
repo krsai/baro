@@ -8,7 +8,7 @@ export default function ShippingBillFile({jobId,orgId,importId,languageCode}){
  const [source,setSource]=useState(null),[error,setError]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{let active=true,url;setSource(null);setError(false);
   requestJSON('/freight/transport-jobs/'+jobId+'/bl-imports/'+encodeURIComponent(importId)+buildQueryString({orgId}),{skipCache:true}).then(value=>{
-   if(!active)return;const bytes=Uint8Array.from(atob(value.base64),char=>char.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:value.mime}));setSource({url,mime:value.mime});
+   if(!active)return;const bytes=Uint8Array.from(atob(value.base64),char=>char.charCodeAt(0));url=URL.createObjectURL(new Blob([bytes],{type:value.mime}));setSource({url,mime:value.mime,name:value.fileName,original:value.originalFileName});
   }).catch(()=>{if(active)setError(true);});
   return()=>{active=false;if(url)URL.revokeObjectURL(url);};
  },[jobId,orgId,importId,retry]);
@@ -17,6 +17,7 @@ export default function ShippingBillFile({jobId,orgId,importId,languageCode}){
   <Button size="small" onClick={()=>setRetry(n=>n+1)}>{t.retry}</Button>
  </Box>;
  if(!source)return <CircularProgress size={24}/>;
- if(source.mime.startsWith('application/vnd.'))return <Button href={source.url} download={source.mime.endsWith('ms-excel')?'original.xls':'original.xlsx'}>{t.original}</Button>;
- return source.mime.startsWith('image/')?<Box component="img" src={source.url} alt={t.original} sx={{maxWidth:'100%',objectFit:'contain'}}/>:<Box component="iframe" title={t.original} src={source.url} sx={{width:'100%',height:'75vh',border:0}}/>;
+ const download=<Button href={source.url} download={source.name||true} title={source.original}>{source.name||t.original}</Button>;
+ if(source.mime.startsWith('application/vnd.'))return download;
+ return <>{download}{source.mime.startsWith('image/')?<Box component="img" src={source.url} alt={t.original} sx={{maxWidth:'100%',objectFit:'contain'}}/>:<Box component="iframe" title={t.original} src={source.url} sx={{width:'100%',height:'75vh',border:0}}/>}</>;
 }

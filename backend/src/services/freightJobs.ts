@@ -1,3 +1,4 @@
+import {namedDocument} from './documentFileName';
 import {assertSailing,sailingChanged,seaVoyage} from './shippingVoyage';
 import {isImportHouse} from './importHouse';
 import {srRoutes} from './srAnalysis';
@@ -29,7 +30,7 @@ export async function jobDetail(db:any,orgId:number,actorId:number,id:string){
  const bills=await linkedJobBills(db,orgId,id);
  const forwarderParties=await forwarderPartyReferences(db,orgId);
  for(const bill of bills)bill.partyBasis=billPartyBasis({...row,bills},bill,forwarderParties);
- const documents=await db.$queryRawUnsafe('SELECT id,kind,number,"sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC,id',orgId,id);
+ const documents=await db.$queryRawUnsafe('SELECT id,kind,number,baro_document_name("orgId",\'FreightDocument\',id) AS "fileName","sourceVersion","createdAt",snapshot->\'tradeDocument\'->>\'sourceMode\' AS "sourceMode" FROM "FreightDocument" WHERE "orgId"=$1 AND "jobId"=$2 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$1 AND r."sourceKind"=\'DOCUMENT\' AND r."sourceId"="FreightDocument".id) ORDER BY "createdAt" DESC,id',orgId,id);
  const removedImports=await db.$queryRawUnsafe('SELECT "sourceId" FROM "ShippingDocumentRemoval" WHERE "orgId"=$1 AND ("jobId"=$2 OR "sourceId"=ANY($3::text[])) AND "sourceKind"=\'IMPORT\'',orgId,id,bills.map((bill:any)=>bill.data?.sourceImportId).filter(Boolean));
  const assignee=Number.isSafeInteger(row.data?.assigneeId)?await db.employee.findFirst({where:{id:row.data.assigneeId,orgId},select:{id:true,name:true,employeeNo:true}}):null;
  const billPorts=await billPortLabels(db,row);
@@ -192,7 +193,8 @@ export function registerJobRoutes(app:any,db:any,access:any){
  route('post','/:id/bl-imports',({orgId,actorId}:any,req:any)=>enqueueBillAnalysis(db,orgId,actorId,req.params.id,req.body));
  route('get','/:id/bl-imports/:importId',async({orgId,actorId}:any,req:any)=>{
   await readBillAnalyses(db,orgId,actorId,req.params.id);
-  const [row]=await db.$queryRawUnsafe(`SELECT base64,mime FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"='IMPORT' AND r."sourceId"=$1)`,req.params.importId,orgId,req.params.id);
+  const [row]=await db.$queryRawUnsafe(`SELECT base64,mime,"fileName" AS "originalFileName",
+   coalesce(baro_document_name("orgId",CASE WHEN kind='REFERENCE' THEN 'FreightDocument' ELSE 'LocalAiBillImport' END,id),"fileName") AS "fileName" FROM "LocalAiBillImport" WHERE id=$1 AND "orgId"=$2 AND "jobId"=$3 AND NOT EXISTS(SELECT 1 FROM "ShippingDocumentRemoval" r WHERE r."orgId"=$2 AND r."sourceKind"='IMPORT' AND r."sourceId"=$1)`,req.params.importId,orgId,req.params.id);
   if(!row)fail('FREIGHT_NOT_FOUND',404);return row;
  });
  route('post','/:id/document-reviews/:reviewId/confirm',({orgId,actorId}:any,req:any)=>confirmBillReview(db,orgId,actorId,req.params.id,req.params.reviewId,req.body));
@@ -221,8 +223,8 @@ export function registerJobRoutes(app:any,db:any,access:any){
  // Legacy documentSetup remains readable for old records; new composition writes are retired.
  route('put','/:id/progress',({orgId,actorId}:any,req:any)=>saveJobProgress(db,orgId,actorId,req.params.id,req.body));
  route('put','/:id/operation-details',({orgId,actorId}:any,req:any)=>saveJobOperationDetails(db,orgId,actorId,req.params.id,req.body));
- route('post','/:id/documents',({orgId,actorId}:any,req:any)=>createJobDocument(db,orgId,actorId,req.params.id,req.body));
- route('post','/:id/trade-documents',({orgId,actorId}:any,req:any)=>saveShippingTradeDocument(db,orgId,actorId,req.params.id,req.body));
+ route('post','/:id/documents',async({orgId,actorId}:any,req:any)=>namedDocument(db,orgId,'FreightDocument',await createJobDocument(db,orgId,actorId,req.params.id,req.body)));
+ route('post','/:id/trade-documents',async({orgId,actorId}:any,req:any)=>namedDocument(db,orgId,'FreightDocument',await saveShippingTradeDocument(db,orgId,actorId,req.params.id,req.body)));
  route('post','/:id/bills',({orgId,actorId}:any,req:any)=>saveJobBill(db,orgId,actorId,req.params.id,req.body));
  route('put','/:id/bills/:billId',({orgId,actorId}:any,req:any)=>saveJobBill(db,orgId,actorId,req.params.id,req.body,req.params.billId));
  route('delete','/:id/bills/:billId',({orgId,actorId}:any,req:any)=>saveJobBill(db,orgId,actorId,req.params.id,req.body,req.params.billId,true));

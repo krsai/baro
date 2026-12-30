@@ -38,7 +38,7 @@ export default function ShippingFileConversion({row,jobId,orgId,labels,onView,on
   const fields=result.document||{...old,number:result.number,date:old.issueDate,issuer:result.issuer,lines:[{...old,description:old.cargo}]};
   const html=()=>shippingFormHtml(row.kind,fields,true);
   return <><Button disabled={disabled} onClick={()=>onView({number:row.number,html:html()})}>{labels.view}</Button>
-   <Button disabled={disabled} onClick={()=>onDownload(html(),row.number)}>{labels.pdf}</Button></>;
+   <Button disabled={disabled} onClick={()=>onDownload(html(),row.fileName?.replace(/\.[^.]+$/,'-PDF')||row.number)}>{labels.pdf}</Button></>;
  }
  if(['FAILED','ERROR'].includes(state?.status))return <Button color="error" disabled={disabled} onClick={again}>{labels.failed} · {retry}</Button>;
  return <Typography variant="caption">{state?.status==='ORIGINAL'?labels.only:state?.status==='PROCESSING'?labels.processing:labels.pending}</Typography>;

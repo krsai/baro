@@ -66,7 +66,8 @@ export function registerEvidenceAttachmentRoutes(app:any,db:any,gates:any){
   const storedConfig=evidenceStorageForRoot(config,row.storageRoot);
   const bytes=await readStoredEvidence(row,webdavEvidenceStore(storedConfig));
   if(bytes.length!==row.byteSize||createHash('sha256').update(bytes).digest('hex')!==row.sha256)throw createHttpError(409,'EVIDENCE_STORAGE_MISMATCH');
-  res.setHeader('Cache-Control','no-store');res.json({fileName:row.originalFileName,contentType:row.contentType,contentBase64:bytes.toString('base64')});
+  const [named]=await db.$queryRawUnsafe('SELECT baro_evidence_name($1::integer,$2::text) AS name',orgId,row.id);
+  res.setHeader('Cache-Control','no-store');res.json({originalFileName:row.originalFileName,fileName:named?.name||row.originalFileName,contentType:row.contentType,contentBase64:bytes.toString('base64')});
  });
 }
 // Called before approval preview/save. NAS paths cannot masquerade as legacy external paths.

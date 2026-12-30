@@ -7,7 +7,7 @@ const mismatch=():never=>{throw createHttpError(409,'EVIDENCE_STORAGE_MISMATCH')
 export function expensePublishedKey(job:any,file:any,index:number){
  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(job.managementNumber)||!/^\d{4}-\d{2}-\d{2}$/.test(job.requestDate))mismatch();
  const extension=/\.(pdf|png|jpe?g|webp|xlsx|xls)$/.exec(file.storageKey)?.[1];if(!extension)mismatch();
- return `${job.requestDate.slice(0,7).replace('-','/')}/${job.managementNumber}-${index+1}.${extension}`;
+ return `${job.requestDate.slice(0,7).replace('-','/')}/${job.managementNumber}-${String(index+1).padStart(2,'0')}.${extension}`;
 }
 
 // A durable, committed job precedes all NAS operations. The row lock serializes
@@ -16,7 +16,7 @@ export function expensePublishedKey(job:any,file:any,index:number){
 export async function publishNextExpenseEvidence(db:any,storeFactory:any=webdavEvidenceStore,env:NodeJS.ProcessEnv=process.env){
  let failed:any;
  try{return await db.$transaction(async(tx:any)=>{
-  const [job]=await tx.$queryRawUnsafe('SELECT * FROM "ExpenseEvidencePublication" WHERE pending AND "retryAt"<=CURRENT_TIMESTAMP ORDER BY "retryAt","orgId","requestId" LIMIT 1 FOR UPDATE SKIP LOCKED');
+  const [job]=await tx.$queryRawUnsafe('SELECT * FROM "ExpenseEvidencePublication" WHERE (pending OR ("nameVersion"=1 AND jsonb_array_length(files)>0)) AND "retryAt"<=CURRENT_TIMESTAMP ORDER BY "retryAt","orgId","requestId" LIMIT 1 FOR UPDATE SKIP LOCKED');
   if(!job)return false;
   failed=job;
   const config=await companyEvidenceStorageConfig(tx,job.orgId,env);if(!config)throw createHttpError(503,'EVIDENCE_STORAGE_NOT_CONFIGURED');
@@ -74,10 +74,42 @@ export async function publishNextExpenseEvidence(db:any,storeFactory:any=webdavE
    await storage.write(key,bytes);published.push({attachmentId:file.id,root:file.storageRoot,key,sha256:file.sha256});
   }
   await tx.$executeRawUnsafe('INSERT INTO "ExpenseEvidencePublicationEvent"("orgId","requestId",revision,files,cleanup) VALUES($1,$2,$3,$4::jsonb,$5::jsonb) ON CONFLICT("orgId","requestId",revision) DO NOTHING',job.orgId,job.requestId,job.revision,JSON.stringify(published),JSON.stringify([...job.cleanup,...missingSources]));
-  await tx.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET pending=false WHERE "orgId"=$1 AND "requestId"=$2',job.orgId,job.requestId);
+  await tx.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET pending=false,"nameVersion"=2 WHERE "orgId"=$1 AND "requestId"=$2',job.orgId,job.requestId);
   return true;
  },{timeout:600000,maxWait:5000});}catch(error){
-  if(failed)await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET "retryAt"=CURRENT_TIMESTAMP+interval \'30 seconds\' WHERE "orgId"=$1 AND "requestId"=$2 AND revision=$3 AND pending',failed.orgId,failed.requestId,failed.revision);
+  if(failed)await db.$executeRawUnsafe('UPDATE "ExpenseEvidencePublication" SET "retryAt"=CURRENT_TIMESTAMP+interval \'30 seconds\' WHERE "orgId"=$1 AND "requestId"=$2 AND revision=$3 AND (pending OR "nameVersion"=1)',failed.orgId,failed.requestId,failed.revision);
+  throw error;
+ }
+}
+
+// Non-expense originals were uploaded under UUIDs. A retry may find the
+// original already archived, a verified publication, or both.
+export async function publishNextEvidenceName(db:any,storeFactory=webdavEvidenceStore,env:NodeJS.ProcessEnv=process.env){
+ let failed:any;
+ try{
+  return await db.$transaction(async(tx:any)=>{
+   const [file]=await tx.$queryRawUnsafe(`SELECT a.*,baro_evidence_name(a."orgId",a.id) AS name
+    FROM "EvidenceNamePublication" p JOIN "EvidenceAttachment" a ON a.id=p."attachmentId" AND a."orgId"=p."orgId"
+    WHERE p."publishedKey" IS NULL AND p."retryAt"<=now() AND a.status='READY' AND a.purpose<>'EXPENSE'
+    ORDER BY p."retryAt",a.id LIMIT 1 FOR UPDATE OF p SKIP LOCKED`);
+   if(!file)return false;
+   failed=file;
+   const config=await companyEvidenceStorageConfig(tx,file.orgId,env);
+   if(!config)throw createHttpError(503,'EVIDENCE_STORAGE_NOT_CONFIGURED');
+   const store=storeFactory(evidenceStorageForRoot(config,file.storageRoot));
+   const history=evidenceHistoryKey(file);
+   const target=history.slice(0,8)+file.name;
+   const bytes=await readStoredEvidence(file,store);
+   await store.write(history,bytes);
+   await store.write(target,bytes);
+   // Only the generated UUID key can be retired. Never rename an external path.
+   if(file.storageKey===history.replace('/.history/','/'))await store.remove(file.storageKey,[file.sha256]);
+   await tx.$executeRawUnsafe('UPDATE "EvidenceNamePublication" SET "publishedKey"=$3 WHERE "orgId"=$1 AND "attachmentId"=$2',file.orgId,file.id,target);
+   return true;
+  },{timeout:120000,maxWait:5000});
+ }catch(error){
+  if(failed)await db.$executeRawUnsafe(`UPDATE "EvidenceNamePublication" SET "retryAt"=now()+interval '5 minutes'
+    WHERE "orgId"=$1 AND "attachmentId"=$2 AND "publishedKey" IS NULL`,failed.orgId,failed.id);
   throw error;
  }
 }
@@ -85,7 +117,25 @@ export async function publishNextExpenseEvidence(db:any,storeFactory:any=webdavE
 export function startExpenseEvidencePublication(db:any){
   let stopped = false;
   const stop = startWorker(async () => {
-    try{for(let i=0;!stopped && i<5;i++)if(!await publishNextExpenseEvidence(db))break;}catch(error:any){console.error('[expense-evidence-publication]',error?.code||'NAS_PUBLICATION_RETRY');}
+    let processed = 0;
+    for (const publish of [publishNextEvidenceName,publishNextExpenseEvidence]) {
+      try {
+        for(let i=0;!stopped && i<5;i++){
+          if(!await publish(db))break;
+          processed++;
+        }
+      } catch(error:any) {
+        console.error('[document-file-names] NAS retry',error?.code||'NAS_PUBLICATION_RETRY');
+      }
+    }
+    if(processed && !stopped)try{
+      const [counts]=await db.$queryRawUnsafe(`SELECT
+        (SELECT count(*)::int FROM "EvidenceNamePublication" WHERE "publishedKey" IS NULL) AS receipts,
+        (SELECT count(*)::int FROM "ExpenseEvidencePublication" WHERE pending OR ("nameVersion"=1 AND jsonb_array_length(files)>0)) AS expenses`);
+      console.log('[document-file-names] NAS pending '+JSON.stringify(counts));
+    }catch{
+      console.warn('[document-file-names] NAS counts unavailable');
+    }
   }, 5000);
   return () => { stopped = true; return stop(); };
 }

@@ -1665,7 +1665,7 @@ const OrderList = () => {
     if (!isDetailMode) for (const order of orders) {
       const names = getStyleDisplayNames(order.items);
       const summary = formatStyleSummary(names, languageCode);
-      const fields = [order.orderNumber, order.buyerOrgName || order.customerName || order.customer,
+      const fields = [order.orderNumber, order.managementNumber, order.buyerOrgName || order.customerName || order.customer,
         order.sellerOrgName, summary, names.join(' ')].map(value => String(value || '').toLowerCase());
       index.set(order, {summary, fields});
     }
@@ -3289,7 +3289,7 @@ const OrderList = () => {
                               </Typography>
                             )}
                           </TableCell>,
-                          orderNumber: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}><RecordText >{order.orderNumber}</RecordText></TableCell>,
+                          orderNumber: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}><RecordText >{order.orderNumber}</RecordText>{order.managementNumber&&<Typography component="div" variant="caption" color="text.secondary">{order.managementNumber}</Typography>}</TableCell>,
                           buyer: <TableCell sx={ORDER_LIST_TEXT_ELLIPSIS_SX}>
                             {resolveCustomerDisplayName(
                               { name: order.buyerOrgName || order.customerName || order.customer, nameKo: order.buyerOrgNameKo, nameVi: order.buyerOrgNameVi },
@@ -3600,6 +3600,7 @@ const OrderList = () => {
           >
             <TextField
               name="orderNumber"
+              helperText={currentDetailOrder?.managementNumber}
               label={orderPageText.orderNumber}
               value={formData.orderNumber}
               onChange={handleInputChange}

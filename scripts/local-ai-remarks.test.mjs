@@ -79,6 +79,8 @@ test('durable remark queue isolates companies, preserves source/snapshots and re
   await pg.exec('ALTER TABLE "SrAnalysis" ADD COLUMN "sourceFile" text, ADD COLUMN "sourceJobId" text');
   await pg.exec('CREATE TABLE "WorkOrder"(id integer PRIMARY KEY,"orgId" int,"buyerOrgId" int,"sellerOrgId" int)');
   await pg.exec(readFileSync('backend/prisma/migrations/20261228040000_order_instructions/migration.sql','utf8'));
+  const namesSql=readFileSync("backend/prisma/migrations/20261230010000_document_file_names/migration.sql","utf8");
+  await pg.exec(namesSql.slice(0,namesSql.indexOf("CREATE OR REPLACE FUNCTION baro_reserve_name")));
   await pg.exec('CREATE TABLE "EvidenceAttachment"(id text PRIMARY KEY)');
   await pg.exec(readFileSync('backend/prisma/migrations/20261229010000_purchase_review/migration.sql','utf8'));
   const app=express();app.use(express.json());registerLocalAiWorkerRoutes(app,db,{canAccess:async()=>true});

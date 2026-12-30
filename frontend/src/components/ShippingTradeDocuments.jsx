@@ -1,3 +1,4 @@
+import {documentFileName} from '../utils/documentFileName.mjs';
 import {usesIncoterms} from '../utils/shippingIncoterms.mjs';
 import {explainUserNotice} from '../utils/userNotice';
 import NumericTextField from './NumericTextField';
@@ -73,7 +74,7 @@ export default function ShippingTradeDocuments({job,orgId,languageCode,forwarder
    const blob=await buildDocumentPdfBlob(html,number);
    if(!alive.current)return;
    const url=URL.createObjectURL(blob),link=document.createElement('a');
-   link.href=url;link.download=number+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+   link.href=url;link.download=documentFileName(number,'pdf');link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }catch{if(alive.current)setError(t.failed);}finally{if(alive.current)setBusy(false);}
  };
  const load=async(row,copy=false,pdf=false)=>{if(busy)return;setBusy(true);setError('');try{
@@ -81,7 +82,7 @@ export default function ShippingTradeDocuments({job,orgId,languageCode,forwarder
   if(!alive.current)return;
   if(!doc)setPreview(saved);
   else if(doc.sourceMode==='FILE')downloadFreightOriginal(saved);
-  else if(pdf)await download(render(saved),saved.number);
+  else if(pdf)await download(render(saved),saved.fileName?.replace(/\.pdf$/i,'')||saved.number);
   else if(copy&&operational)setFields(doc.fields);
   else if(copy){const {total,totals,...editable}=doc.fields;setKind(saved.kind);setFields({...editable,lines:doc.fields.lines.map(line=>({...Object.fromEntries(keysFor(saved.kind).map(key=>[key,line[key]||''])),...(line.cbmFormula?{cbmFormula:line.cbmFormula}:{})}))});}
   else setPreview(saved);
@@ -108,7 +109,7 @@ export default function ShippingTradeDocuments({job,orgId,languageCode,forwarder
    <Box sx={{p:2,display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:2}}>{['incoterms','paymentTerms','remarks'].map(key=><InvoiceDocumentField key={key} appearance="form" label={t[key]} value={fields[key]} disabled={blocked} onChange={e=>update(key,e.target.value)} multiline={key==='remarks'}/>)}</Box>
    <PageActions sx={{p:2}} secondary={<Button disabled={blocked} onClick={()=>{setFields(null);setError('');}}>{t.cancel}</Button>} primary={<SaveButton loading={busy} disabled={uncertain} onClick={()=>save({sourceMode:'FORM',fields})}>{t.save}</SaveButton>}/>
   </InvoiceSheet>}
-  <TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[t.kind,t.source,t.name,t.date,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{rows.map(row=>{const mode=row.sourceMode||row.snapshot?.tradeDocument?.sourceMode;return <TableRow key={row.id}><TableCell>{t[row.kind]||titles[row.kind]}</TableCell><TableCell>{mode==='FILE'?labels.original:t[mode]||'—'}</TableCell><TableCell>{row.number}</TableCell><TableCell>{new Date(row.createdAt).toLocaleDateString(languageCode)}</TableCell><TableCell align="right"><Stack direction="row" justifyContent="flex-end" flexWrap="wrap"><Button disabled={blocked} onClick={()=>load(row)}>{mode==='FILE'?t.download:t.view}</Button>{mode==='FILE'&&<ShippingFileConversion {...{row,orgId,labels}} jobId={job.id} disabled={blocked} retry={t.retry} onView={setPreview} onDownload={download}/>}
+  <TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[t.kind,t.source,t.name,t.date,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{rows.map(row=>{const mode=row.sourceMode||row.snapshot?.tradeDocument?.sourceMode;return <TableRow key={row.id}><TableCell>{t[row.kind]||titles[row.kind]}</TableCell><TableCell>{mode==='FILE'?labels.original:t[mode]||'—'}</TableCell><TableCell title={row.number}>{row.fileName||row.number}{mode!=='FILE'&&row.fileName&&<div>{row.number}</div>}</TableCell><TableCell>{new Date(row.createdAt).toLocaleDateString(languageCode)}</TableCell><TableCell align="right"><Stack direction="row" justifyContent="flex-end" flexWrap="wrap"><Button disabled={blocked} onClick={()=>load(row)}>{mode==='FILE'?t.download:t.view}</Button>{mode==='FILE'&&<ShippingFileConversion {...{row,orgId,labels}} jobId={job.id} disabled={blocked} retry={t.retry} onView={setPreview} onDownload={download}/>}
    {mode==='FORM'&&<Button disabled={blocked} onClick={()=>load(row,false,true)}>{labels.pdf}</Button>}
    {mode==='FORM'&&<Button disabled={blocked||!!fields} onClick={()=>load(row,true)}>{t.copy}</Button>}</Stack></TableCell></TableRow>;})}{!rows.length&&<TableStatusRow colSpan={5} languageCode={languageCode} message={t.empty}/>}</TableBody></Table></TableContainer></Stack>
   <DocumentPreviewDialog open={!!preview} title={preview?.number} languageCode={languageCode} html={preview?render(preview):''} onClose={()=>setPreview(null)} onPrint={()=>{const popup=window.open('','_blank','width=900,height=800');if(!popup){setError(t.failed);return;}popup.opener=null;popup.document.write(render(preview));popup.document.close();popup.focus();popup.print();}} printLabel={t.print}/>

@@ -1,3 +1,4 @@
+import {documentFileName} from './documentFileName.mjs';
 import {buildIssuedInvoicePrintHtml} from './issuedInvoicePrint.mjs';
 
 // English document labels; stored customer text remains verbatim and local.
@@ -48,7 +49,7 @@ export async function buildDocumentPdfBlob(html,title){
 
 export function showInvoicePdf(popup,blob,invoiceNumber='Invoice'){
  if(popup.closed)return;
- const filename=String(invoiceNumber||'Invoice').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_')+'.pdf';
+ const filename=documentFileName(invoiceNumber||'Invoice','pdf');
  const url=URL.createObjectURL(blob),doc=popup.document;
  doc.title=invoiceNumber||'Invoice';
  doc.body.replaceChildren();

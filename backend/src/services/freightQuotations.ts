@@ -41,7 +41,7 @@ export async function quotationActor(db:any,orgId:number,actorId:number){
  if(!allowed)fail('QUOTATION_ACCESS_DENIED',403);return actor;
 }
 export async function quotationDetail(db:any,orgId:number,actorId:number,id:string){
- await quotationActor(db,orgId,actorId);const row=(await db.$queryRawUnsafe('SELECT * FROM "FreightQuotation" WHERE id=$1 AND "orgId"=$2',key(id),orgId))[0];if(!row)fail('QUOTATION_NOT_FOUND',404);return row;
+ await quotationActor(db,orgId,actorId);const row=(await db.$queryRawUnsafe('SELECT *,baro_document_name("orgId",\'FreightQuotation\',id) AS "managementNumber" FROM "FreightQuotation" WHERE id=$1 AND "orgId"=$2',key(id),orgId))[0];if(!row)fail('QUOTATION_NOT_FOUND',404);return row;
 }
 export async function saveQuotation(db:any,orgId:number,actorId:number,input:any){
  await quotationActor(db,orgId,actorId);const id=key(input.id),nonce=key(input.clientKey),action=input.action??'SAVE';
@@ -82,7 +82,7 @@ export function customerQuotation(row:any,partyId:number){
  if(!row.snapshot||!['CONFIRMED','LINKED'].includes(row.status))fail('QUOTATION_NOT_CONFIRMED',409);
  const s=row.snapshot,d=s.data,lines=d.lines.filter((l:any)=>l.direction==='AR'&&l.partyId===partyId);
  if(!lines.length)fail();
- return {id:row.id,title:s.title,issuer:s.issuer,confirmedAt:s.confirmedAt,recipient:s.parties.find((p:any)=>p.id===partyId),mode:d.mode,origin:d.origin,destination:d.destination,cargo:d.cargo,weightKg:d.weightKg,cbm:d.cbm,incoterms:d.incoterms,service:d.service,validUntil:d.validUntil,conditions:d.conditions,lines:lines.map(({id,description,quantity,unit,unitPrice,currency,taxRate,amount,tax,total}:any)=>({id,description,quantity,unit,unitPrice,currency,taxRate,amount,tax,total})),totals:Object.fromEntries([...new Set<string>(lines.map((l:any)=>l.currency))].map(c=>[c,lines.filter((l:any)=>l.currency===c).reduce((n:any,l:any)=>n.add(l.total),new Decimal(0)).toFixed()]))};
+ return {id:row.id,managementNumber:row.managementNumber,title:s.title,issuer:s.issuer,confirmedAt:s.confirmedAt,recipient:s.parties.find((p:any)=>p.id===partyId),mode:d.mode,origin:d.origin,destination:d.destination,cargo:d.cargo,weightKg:d.weightKg,cbm:d.cbm,incoterms:d.incoterms,service:d.service,validUntil:d.validUntil,conditions:d.conditions,lines:lines.map(({id,description,quantity,unit,unitPrice,currency,taxRate,amount,tax,total}:any)=>({id,description,quantity,unit,unitPrice,currency,taxRate,amount,tax,total})),totals:Object.fromEntries([...new Set<string>(lines.map((l:any)=>l.currency))].map(c=>[c,lines.filter((l:any)=>l.currency===c).reduce((n:any,l:any)=>n.add(l.total),new Decimal(0)).toFixed()]))};
 }
 export function registerQuotationRoutes(app:any,db:any,gates:any){
  const access=async(req:any,res:any)=>{const ctx=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!ctx)return null;const orgId=ctx.organization.id,actorId=gates.actorId();await quotationActor(db,orgId,actorId);return {orgId,actorId};};

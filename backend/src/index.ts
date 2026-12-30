@@ -4244,6 +4244,12 @@ const workOrderItemToItemShape = (row: any) => ({
   totalQuantity: row.totalQuantity ?? 0,
 });
 
+async function orderManagementNumber(order:{id:number,orgId:number}){
+  const [row]=await prisma.$queryRawUnsafe<Array<{name:string}>>(
+    "SELECT baro_document_name($1::int,'WorkOrder',$2) AS name",order.orgId,String(order.id));
+  return row?.name;
+}
+
 const toOrderResponse = (
   order: any,
   options: {
@@ -20988,6 +20994,13 @@ app.get("/orders", async (req, res) => {
     }
   }
   const workflowPlans=groupOrderPlans(deletionPlans);
+  const managementNumbers=new Map<string,string>();
+  if(!dashboardOnly&&orders.length){
+    const names=await prisma.$queryRawUnsafe<Array<{id:string,name:string}>>(
+      `SELECT o.id::text AS id,n.name FROM "WorkOrder" o JOIN "DocumentName" n
+       ON n."orgId"=o."orgId" AND n.source='WorkOrder' AND n."sourceId"=o.id::text WHERE o.id=ANY($1::int[])`,orders.map(o=>o.id));
+    for(const n of names)managementNumbers.set(n.id,n.name);
+  }
   const hideClosed=!orderKey && req.query.excludeClosed==='true';
   res.json(
     orders.map((order) =>
@@ -21014,7 +21027,7 @@ app.get("/orders", async (req, res) => {
           currentOrderValue: currentOrderValueByOrderDbId.get(order.id),
         });
         const items=listOnly?response.items.map(({styleId,styleCode,styleName})=>({styleId,styleCode,styleName})):response.items;
-        return { ...response,items,issuedInvoiceCount:invoiceCounts.get(order.id)||0,...(listOnly?{productionFinished}:{productionAssignments:production.assignments}), invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
+        return { ...response,managementNumber:managementNumbers.get(String(order.id)),items,issuedInvoiceCount:invoiceCounts.get(order.id)||0,...(listOnly?{productionFinished}:{productionAssignments:production.assignments}), invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
           hasProductionRecords: productionOrderIds.has(order.id),
           hasAssignments: assignedOrderIds.has(order.id),
           producedQuantity: production.producedQuantity,
@@ -21329,7 +21342,7 @@ app.post("/orders", async (req, res) => {
   res.status(created ? 201 : 200).json(
     { ...toOrderResponse(order, {
       isAssignmentModificationLocked: orderLockState.isAssignmentLocked,
-    }), workflowStatus: workflowStatuses.get(order.id) }
+    }), managementNumber:await orderManagementNumber(order), workflowStatus: workflowStatuses.get(order.id) }
   );
 });
 
@@ -21503,7 +21516,7 @@ app.put("/orders/:orderId", async (req, res) => {
   res.json(
     { ...toOrderResponse(updated, {
       isAssignmentModificationLocked: updatedLockState.isAssignmentLocked,
-    }), workflowStatus: workflowStatuses.get(updated.id), quantityReview: updated.quantityReview }
+    }), managementNumber:await orderManagementNumber(updated), workflowStatus: workflowStatuses.get(updated.id), quantityReview: updated.quantityReview }
   );
 });
 

@@ -11,7 +11,7 @@ export default function ShippingSettlementStatement({issued,labels,actions}){
  const s=issued.snapshot;
  const name=row=>row?.[labels.languageCode==='ko'?'nameKo':labels.languageCode==='vi'?'nameVi':'name']||row?.name||'';
  return <DocumentEntryCard><Stack spacing={2} sx={{p:2,minWidth:0,'& > :not([data-document-items])':{flexShrink:0}}} data-settlement-statement>
-  <Stack direction="row" justifyContent="space-between" alignItems="center" useFlexGap flexWrap="wrap" gap={1}><Typography variant="h6">{labels.statement} · {s.number}</Typography><Button onClick={()=>printShippingSettlement(s,labels)}>{labels.print}</Button></Stack>
+  <Stack direction="row" justifyContent="space-between" alignItems="center" useFlexGap flexWrap="wrap" gap={1}><Typography variant="h6">{labels.statement} · {s.number}</Typography><Button onClick={()=>printShippingSettlement({...s,fileName:issued.fileName},labels)}>{labels.print}</Button></Stack>
   <Typography>{labels.issued} · {String(issued.issuedAt).slice(0,10)}</Typography>
   <Typography>{s.chargeDate} · {s.jobNumber} · {s.bill?.number||labels.whole}</Typography>
   <Box><Typography fontWeight={600}>{name(s.company)}</Typography><Typography>{s.company?.address}</Typography></Box>

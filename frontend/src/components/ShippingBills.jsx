@@ -1,3 +1,4 @@
+import {documentFileName} from '../utils/documentFileName.mjs';
 import {hierarchyBranch} from './hierarchyStyles';
 import LocalizedTextField from './LocalizedTextField';
 import {explainUserNotice} from '../utils/userNotice';
@@ -158,7 +159,7 @@ function BillForm({saveActionsTarget,initial,rows,job,forwarder,branding,onBrand
    const blob=await buildDocumentPdfBlob(freightDocumentHtml(output,printLabels),value.number);
    if(!live.current)return;
    const link=document.createElement('a'),url=URL.createObjectURL(blob);
-   link.download=value.number+'.pdf';link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+   link.download=output.fileName||documentFileName(value.number,'pdf');link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }catch(e){popup?.close();if(live.current){const unknown=!!printPending.current&&(!isDefinitiveRequestError(e));setPrintUncertain(unknown);if(!unknown)printPending.current=null;setError(explainUserNotice(e, e.message==='FREIGHT_CHANGED'?printLabels.failed:flow.failed, languageCode));}}
   finally{printLock.current=false;if(live.current)setPrinting(false);}
  };

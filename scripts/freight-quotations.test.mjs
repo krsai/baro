@@ -46,7 +46,9 @@ test('real database: draft retry, company isolation, confirmation, private print
   await assert.rejects(saveQuotation(db,orgId,actorId,{...draft,id:randomUUID(),clientKey:randomUUID(),data:input(foreign.id,s.vendor.id)}),/FREIGHT_PARTY_SCOPE/);
   const confirmed=await saveQuotation(db,orgId,actorId,{...draft,version:1,clientKey:randomUUID(),action:'CONFIRM'});assert.equal(confirmed.status,'CONFIRMED');
   await assert.rejects(saveQuotation(db,orgId,actorId,{...draft,version:2,clientKey:randomUUID()}),/QUOTATION_LOCKED/);
-  const customer=customerQuotation(confirmed,buyer.id),raw=JSON.stringify(customer),html=quotationHtml(customer,{title:'Quotation'});
+  const published=await quotationDetail(db,orgId,actorId,id);
+  assert.match(published.managementNumber,/-QTN-[0-9]{7}$/);
+  const customer=customerQuotation(published,buyer.id),raw=JSON.stringify(customer),html=quotationHtml(customer,{title:'Quotation'});
   for(const secret of ['PRIVATE_MEMO','PRIVATE_PURCHASE','OTHER_CUSTOMER_LINE','purchase','margin','internalMemo'])assert.equal(raw.includes(secret),false,secret);
   assert.equal(customer.totals.USD,'0.66');assert.ok(html.includes('Test &lt;quotation&gt;'));assert.ok(!html.includes('Test <quotation>'));
   await assert.rejects(db.$executeRawUnsafe('UPDATE "FreightQuotation" SET title=\'rewrite\',version=version+1 WHERE id=$1',id),/QUOTATION_CONFIRMED_IMMUTABLE/);
