@@ -8,7 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
-import { requestJSON, setRequestContext } from '../utils/apiClient';
+import { requestJSON, getRequestContext, setRequestContext } from '../utils/apiClient';
 import { loadAccountAccess } from '../utils/loadAccountAccess.mjs';
 import {
   canUseWorkspaceForOrganizationSubscriptionStatus,
@@ -239,6 +239,7 @@ export const AuthProvider = ({ children }) => {
 
     let ignore = false;
 
+    let currentUserId = null;
     const loadSession = async () => {
       try {
         const { data, error } = await withTimeout(
@@ -257,6 +258,7 @@ export const AuthProvider = ({ children }) => {
         }
 
         const nextSession = data.session ?? null;
+        currentUserId = nextSession?.user?.id;
         setSession(nextSession);
         setUser(nextSession?.user ?? null);
         setRequestContext({
@@ -280,7 +282,10 @@ export const AuthProvider = ({ children }) => {
     loadSession();
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (ignore) return;
       const normalizedSession = nextSession ?? null;
+      const sameUser = currentUserId && currentUserId === normalizedSession?.user?.id;
+      currentUserId = normalizedSession?.user?.id;
       setSession((prev) => {
         if (prev?.access_token === normalizedSession?.access_token) return prev;
         return normalizedSession;
@@ -293,7 +298,7 @@ export const AuthProvider = ({ children }) => {
       setRequestContext({
         accessToken: normalizedSession?.access_token || '',
         userEmail: normalizedSession?.user?.email || '',
-        orgId: null,
+        orgId: sameUser && normalizedSession?.access_token ? getRequestContext().orgId : null,
       });
       setLoading(false);
     });

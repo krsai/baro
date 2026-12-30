@@ -297,3 +297,34 @@ test('a completed read from a former workspace cannot deliver data or renew the 
     assert.equal(renewals,0);
   }
 });
+
+test('concurrent and late 401 responses reuse one renewal', async () => {
+  let renewals = 0;
+  const h = harness({supabase:{auth:{refreshSession:async()=>{
+    renewals++;
+    return {data:{session:{access_token:'fresh'}}};
+  }}}});
+  const reads = ['/a','/b','/c'].map(path=>h.requestJSON(path));
+  h.reply(0,{},false,401);
+  h.reply(1,{},false,401);
+  await new Promise(setImmediate);
+  h.reply(2,{},false,401);
+  await new Promise(setImmediate);
+  assert.equal(renewals,1);
+  for (const index of [3,4,5]) {
+    assert.equal(h.calls[index].options.headers.get('Authorization'),'Bearer fresh');
+    h.reply(index,{ok:true});
+  }
+  await Promise.all(reads);
+});
+
+test('expired credentials are replaced before the first fetch after resume', async () => {
+  const h = harness({supabase:{auth:{refreshSession:async()=>({data:{session:{access_token:'fresh'}}})}}});
+  h.setRequestContext({...h.context,accessToken:'header.'+btoa(JSON.stringify({exp:1}))+'.signature'});
+  const read = h.requestJSON('/work');
+  await new Promise(setImmediate);
+  assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].options.headers.get('Authorization'),'Bearer fresh');
+  h.reply(0,[]);
+  await read;
+});

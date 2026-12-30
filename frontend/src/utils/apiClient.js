@@ -24,7 +24,12 @@ export const clearGetResponseCache = () => {
   getCacheWriteOwners.clear();
 };
 export const fetchWorkspaceEvents=async(orgId,signal,accessToken)=>{
- const token=accessToken||requestContext.accessToken||await resolveSupabaseSessionAccessToken();
+ const revision = requestContextRevision;
+ let token=accessToken||requestContext.accessToken||await resolveSupabaseSessionAccessToken();
+ if (expiresSoon(token) && revision === requestContextRevision && !signal?.aborted) {
+   token = await renewAccessToken(token) || token;
+ }
+ if (revision !== requestContextRevision || signal?.aborted) throw new DOMException('Workspace changed', 'AbortError');
  if(!token)throw Object.assign(Error('WORKSPACE_CONTEXT_REQUIRED'),{status:403});
  return fetch(orgId==='SYSTEM'?`${API_BASE}/system-setting-events`:`${API_BASE}/workspace-events?orgId=${encodeURIComponent(orgId)}`,{headers:{Authorization:`Bearer ${token}`,'x-org-id':String(orgId),'x-workspace-client':workspaceClientId},signal,cache:'no-store'});
 };
@@ -317,6 +322,32 @@ const resolveSupabaseSessionAccessToken = async ({ forceRefresh = false } = {}) 
     // Ignore session read failures here and let the request fail normally.
   }
   return '';
+};
+
+let pendingRenewal;
+const renewAccessToken = (rejectedToken) => {
+  const revision = requestContextRevision;
+  if (requestContext.accessToken && requestContext.accessToken !== rejectedToken) {
+    return requestContext.accessToken;
+  }
+  if (pendingRenewal?.revision === revision) return pendingRenewal.promise;
+  const promise = resolveSupabaseSessionAccessToken({ forceRefresh: true }).finally(() => {
+    if (pendingRenewal?.promise === promise) pendingRenewal = null;
+  });
+  pendingRenewal = { revision, promise };
+  return promise;
+};
+
+// Expiry is a scheduling hint only. The API still authenticates every request.
+const expiresSoon = (token) => {
+  const payload = token?.split('.')[1];
+  if (!payload) return false;
+  try {
+    const { exp } = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return Number.isFinite(exp) && exp * 1000 <= Date.now() + 15000;
+  } catch {
+    return false;
+  }
 };
 
 const readResponsePayload = async (response) => {
@@ -640,11 +671,15 @@ export const requestJSON = async (path, options = {}) => {
         headers.set('Content-Type', 'application/json');
       }
       const hasExplicitAuthorization = headers.has('authorization');
-      const initialAccessToken =
+      let initialAccessToken =
         requestContext.accessToken || (!hasExplicitAuthorization
           ? await resolveSupabaseSessionAccessToken()
           : '');
       requireStartingContext();
+      if (!hasExplicitAuthorization && expiresSoon(initialAccessToken)) {
+        initialAccessToken = await renewAccessToken(initialAccessToken) || initialAccessToken;
+        requireStartingContext();
+      }
       if (initialAccessToken && !hasExplicitAuthorization) {
         headers.set('Authorization', `Bearer ${initialAccessToken}`);
       }
@@ -671,9 +706,8 @@ export const requestJSON = async (path, options = {}) => {
         !hasExplicitAuthorization &&
         !mergedAbortController.signal.aborted
       ) {
-        const refreshedAccessToken = await resolveSupabaseSessionAccessToken({
-          forceRefresh: true,
-        });
+        requireStartingContext();
+        const refreshedAccessToken = await renewAccessToken(initialAccessToken);
         requireStartingContext();
         if (refreshedAccessToken && refreshedAccessToken !== initialAccessToken) {
           headers.set('Authorization', `Bearer ${refreshedAccessToken}`);

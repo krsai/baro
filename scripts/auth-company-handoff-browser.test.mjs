@@ -16,7 +16,7 @@ try{
  for(const [start,mode] of [['/auth/callback?code=mock','existing'],['/dashboard','existing'],['/onboarding','existing'],['/dashboard','error'],['/onboarding','new']]){
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(mode=>{window.onboardingMounts=0;if(mode==='existing')sessionStorage.setItem('baro:login-company','BARO');},mode);
-  await page.route('**/src/lib/supabaseClient.js*',r=>r.fulfill({contentType:'application/javascript',body:`const session={access_token:'token',user:{id:'baro',email:'baro.garment@gmail.com'}};export const isSupabaseConfigured=true;export const supabase={auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})}};`}));
+  await page.route('**/src/lib/supabaseClient.js*',r=>r.fulfill({contentType:'application/javascript',body:`const session={access_token:'token',user:{id:'baro',email:'baro.garment@gmail.com'}};export const isSupabaseConfigured=true;export const supabase={auth:{getSession:async()=>({data:{session}}),onAuthStateChange:callback=>{window.renew=token=>callback("TOKEN_REFRESHED",{...session,access_token:token});return {data:{subscription:{unsubscribe:()=>{}}}};}}};`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'ko'});export const useLanguage=()=>({languageCode:'ko',setLanguageCode:()=>{}});`}));
   await page.route('**/src/layouts/MainLayout.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';import{Outlet}from'/node_modules/.vite/deps/react-router-dom.js';export default()=>React.createElement('main',null,React.createElement('h1',null,'Verified BARO workspace'),React.createElement(Outlet));`}));
   await page.route('**/src/pages/App/WorkspaceDashboard.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export default()=>null;`}));
@@ -29,6 +29,15 @@ try{
   else await page.locator('.lineos-google-button').waitFor();
   assert.equal(await page.evaluate(()=>window.onboardingMounts),mode==='new'?1:0,`${start}/${mode} must not flash registration`);
   if(mode==='existing')assert.equal(await page.evaluate(()=>window.authStates.some(state=>!state.loading&&!state.profile&&!state.error)),false,'Company handoff must remain loading until a profile exists');
+  if(mode==='existing' && start==='/dashboard'){
+    assert.deepEqual(await page.evaluate(async()=>{
+      const {getRequestContext}=await import('/src/utils/apiClient.js');
+      window.renew('token');
+      const repeated=getRequestContext().orgId;
+      window.renew('renewed');
+      return [repeated,getRequestContext().orgId,getRequestContext().accessToken];
+    }),[1,1,'renewed']);
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Auth handoff passed: real callback/protected/onboarding routes never flash registration; genuine new accounts retain onboarding.');
