@@ -12,7 +12,7 @@ function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[],
     .replace(/import\.meta\.env\.VITE_API_BASE_URL/g, "''");
   const calls = [], events = [];
   const api = new Function('fetch', 'referenceSettingsTopics', 'normalizeHumanPayload', 'loadTextAcronyms', 'supabase', 'recordLastUpdaterForCurrentPath', 'emitWorkspaceDataChanged', 'WORKSPACE_DATA_TOPICS','isSourceTextPayload','unusedDeletionText','getCurrentLanguageCode',
-    `${source}; return {requestJSON, setRequestContext, getRequestContext, clearGetResponseCache};`)(
+    `${source}; return {requestJSON, fetchWorkspaceEvents, setRequestContext, getRequestContext, clearGetResponseCache};`)(
     fetcher || ((url, options) => new Promise(resolve => calls.push({url, options, resolve}))),
     referenceTopics, value => value, loadAcronyms, supabase, () => {}, event => events.push(event), {PAYROLL_SOURCES:'payroll-sources',ASSIGNMENT_BOARD:'assignment-board'},isSourceTextPayload,unusedDeletionText,()=> 'ko');
   const context = {accessToken: 'test-session', userEmail: 'test@example.test', orgId: 1};
@@ -327,4 +327,63 @@ test('expired credentials are replaced before the first fetch after resume', asy
   assert.equal(h.calls[0].options.headers.get('Authorization'),'Bearer fresh');
   h.reply(0,[]);
   await read;
+});
+
+test('persistent 401 cannot trigger a new refresh on each profile reload', async () => {
+  let renewals=0;
+  const h=harness({
+    supabase:{auth:{refreshSession:async()=>({data:{session:{access_token:'new-'+(++renewals)}}})}},
+    fetcher:async()=>new Response('{}',{status:401}),
+  });
+  for(let i=0;i<4;i++) await assert.rejects(h.requestJSON('/auth/workspaces',{skipCache:true}),e=>e.status===401);
+  assert.equal(renewals,1);
+});
+
+test('failed renewal never sends an expired token or repeats refresh on focus', async () => {
+  let renewals=0, sent=0;
+  const h=harness({
+    supabase:{auth:{refreshSession:async()=>{renewals++;throw Error('offline');}}},
+    fetcher:async()=>{sent++;return new Response('{}',{status:401});},
+  });
+  h.setRequestContext({...h.context,accessToken:'a.'+btoa('{"exp":1}')+'.b'});
+  for(let i=0;i<3;i++) await assert.rejects(h.requestJSON('/work'),e=>[401,503].includes(e.status));
+  assert.deepEqual([renewals,sent],[1,0]);
+});
+
+test('live events recover from 401 alongside an ordinary read with one renewal', async () => {
+  let renewals=0;
+  const h=harness({
+    supabase:{auth:{refreshSession:async()=>({data:{session:{access_token:'new-'+(++renewals)}}})}},
+    fetcher:async(url,{headers})=>new Response('{}',{status:new Headers(headers).get('authorization')==='Bearer new-1'?200:401}),
+  });
+  const [stream]=await Promise.all([h.fetchWorkspaceEvents(1,new AbortController().signal,h.context.accessToken),h.requestJSON('/work')]);
+  assert.equal(stream.status,200);
+  assert.equal(renewals,1);
+});
+
+test('a delayed live renewal cannot reconnect after a company switch', async () => {
+  let release;
+  const h=harness({supabase:{auth:{refreshSession:()=>new Promise(resolve=>{release=resolve;})}}});
+  const stream=h.fetchWorkspaceEvents(1,new AbortController().signal,h.context.accessToken);
+  h.reply(0,{},false,401);
+  await new Promise(setImmediate);
+  h.setRequestContext({...h.context,orgId:2});
+  release({data:{session:{access_token:'late'}}});
+  await assert.rejects(stream,e=>e.name==='AbortError');
+  assert.equal(h.calls.length,1);
+  assert.equal(h.getRequestContext().orgId,2);
+});
+
+test('a transient renewal failure can recover after cooldown', async t => {
+  let now=100, attempts=0;
+  t.mock.method(performance,'now',()=>now);
+  const h=harness({supabase:{auth:{refreshSession:async()=>{
+    if (++attempts===1) throw Error('offline');
+    return {data:{session:{access_token:'recovered'}}};
+  }}},fetcher:async()=>new Response('[]')});
+  h.setRequestContext({...h.context,accessToken:'a.'+btoa('{"exp":1}')+'.b'});
+  await assert.rejects(h.requestJSON('/work'),e=>e.status===503);
+  now+=30001;
+  assert.deepEqual(await h.requestJSON('/work'),[]);
+  assert.equal(h.getRequestContext().accessToken,'recovered');
 });
