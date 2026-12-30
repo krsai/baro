@@ -24,7 +24,9 @@ try{
   });
   console.log('Checking production excess',lang,width);await page.goto(`http://127.0.0.1:${port}/production-excess-acceptance.html?lang=${lang}`);const card=page.getByTestId('production-excess-card');await card.getByText('L16-1',{exact:true}).waitFor();assert.equal(await card.getByText('+79.55%',{exact:true}).count(),1);
   assert.ok(await card.locator('tbody tr').first().locator('td').nth(5).evaluate(element=>getComputedStyle(element).textAlign==='right'));
+  assert.equal(await card.getByText(group.styleName,{exact:true}).count(),1);
   await card.getByRole('button',{name:t.review,exact:true}).click();const dialog=page.getByRole('dialog');await dialog.getByText('2026-05-31',{exact:true}).waitFor();assert.equal(await dialog.getByText('Vendor A',{exact:true}).count(),1);
+  assert.equal(await dialog.getByText(group.styleName).count(),1);
   await dialog.getByRole('row').filter({hasText:'Worker B'}).getByRole('button',{name:t.open,exact:true}).click();await page.waitForFunction(()=>window.opened?.startsWith('/work-history/2?'));await dialog.waitFor({state:'hidden'});
   await card.getByRole('button',{name:t.review,exact:true}).click();await dialog.getByText('Vendor A',{exact:true}).waitFor();await dialog.getByRole('row').filter({hasText:'Vendor A'}).getByRole('button',{name:t.open,exact:true}).click();await page.waitForFunction(()=>window.opened==='/outsourcing-record/edit/legacy/3');
   await dialog.waitFor({state:'hidden'});
