@@ -1,15 +1,30 @@
 /* src/styles/base.css */
 
-/* Disable global text selection to match the app interaction model. */
+/* Leave document content selectable, including dialogs rendered in portals. */
 html,
 body,
 #root {
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
-  cursor: default;
   overscroll-behavior-x: none;
+}
+
+button,
+[role="tab"],
+[role="menuitem"],
+[role="columnheader"],
+thead,
+nav,
+:is(h1,h2,h3,h4,h5,h6).MuiTypography-root,
+.MuiDialogTitle-root,
+.MuiListItemButton-root,
+[data-rfd-drag-handle-draggable-id] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* MUI ButtonBase also powers expandable summaries and clickable records. */
+.MuiButtonBase-root:is(.MuiAccordionSummary-root, .MuiCardActionArea-root, [data-record-interaction]) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* Inputs remain selectable and editable. */

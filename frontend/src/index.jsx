@@ -11,13 +11,7 @@ import App from './App';
 
 import './utils/overflowTitles.mjs';
 
-window.addEventListener(
-  'contextmenu',
-  (event) => {
-    event.preventDefault();
-  },
-  { capture: true }
-);
+import './utils/textSelection.mjs';
 
 const resolveCanonicalOrigin = () => {
   const raw = String(import.meta.env.VITE_CANONICAL_ORIGIN || '').trim();
