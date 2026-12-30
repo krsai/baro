@@ -13,7 +13,7 @@ import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {ledgerTaxInput,ledgerTaxSnapshot} from './ledgerVat';
 import {searchPayrollEvidence,importLockedPayrollPayables} from './payrollPayables';
 import {readAccountingOpeningHistory} from './accountingOpeningHistory';
-import {readAccountingOpening,voidAccountingOpening,documentOpeningAmount,openingSum,invoiceOpeningRemaining} from './accountingOpening';
+import {readAccountingOpening,voidAccountingOpening,openingSum,invoiceOpeningRemaining} from './accountingOpening';
 import {expensePaymentScheduleStatus} from './expensePaymentSchedule';
 import {companyNameCodeSearch} from './companySearch';
 import {counterpartyInput,entryCounterparty,resolveLedgerCounterparty,ledgerCounterpartyOptions,attachLedgerCounterpartyNames} from './ledgerCounterparty';
@@ -343,6 +343,20 @@ export async function listInvoiceWriteOffs(db:any,orgId:number){
  return {rows,totals:Array.from(totals,([currency,value])=>({currency,amount:ledgerMoney(value,currency)}))};
 }
 
+async function expenseBalances(db:any,orgId:number,itemIds:string[],excluded:string[]=[]){
+ const applied=new Map<string,bigint>();
+ if(!itemIds.length)return applied;
+ const expenseItemId={in:itemIds};
+ const select={expenseItemId:true,amount:true};
+ const [payments,openings]=await Promise.all([
+  db.bankLedgerEvidenceAllocation.findMany({where:{orgId,expenseItemId,entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}},select}),
+  db.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,expenseItemId},select}),
+ ]);
+ for(const row of [...payments,...openings]){
+  applied.set(row.expenseItemId,(applied.get(row.expenseItemId)??0n)+ledgerScale4(row.amount));
+ }
+ return applied;
+}
 export async function searchLedgerEvidence(db:any,orgId:number,query:any){
  let excluded:string[]=[];
  if(query.editingEntryId){
@@ -369,24 +383,31 @@ async function searchLedgerEvidenceCurrency(db:any,orgId:number,query:any,exclud
   const documents:any[]=[];
   for(let skip=0;documents.length<30;skip+=30){
   const invoices=await db.invoice.findMany({where:{sellerOrgId:orgId,status:'ISSUED',AND:[{OR:[{currencyCode:code},{currencyCode:'MIX',generalLines:{some:{currencyCode:code}}}]}],OR:[{invoiceNumber:{contains:search,mode:'insensitive'}},{snapshot:{path:['fields','number'],string_contains:search,mode:'insensitive'}},{buyer:companyNameCodeSearch(orgId,search)},{snapshot:{path:['fields','buyer','name'],string_contains:search,mode:'insensitive'}},{snapshot:{path:['fields','buyer','code'],string_contains:search,mode:'insensitive'}}]},select:{id:true,invoiceNumber:true,buyerOrgId:true,transactionCodeId:true,snapshot:true,total:true,rootInvoiceId:true,credits:{where:{voidedAt:null},select:{amount:true}},receivableAdded:true,issuedAt:true,buyer:{select:{name:true}}},orderBy:[{issuedAt:'desc'},{id:'desc'}],skip,take:30});
-  const used=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:{in:invoices.map((row:any)=>row.id)},entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}}});
-  documents.push(...(await Promise.all(invoices.map(async(row:any)=>{const adjustment=await documentOpeningAmount(db,orgId,{invoiceId:row.id});const remaining=row.snapshot?.currencyCode==='MIX'?ledgerScale4(await mixedInvoiceRemaining(db,orgId,{...row,currencyCode:'MIX'},code,excluded)):adjustment>0n?(await invoiceOpeningRemaining(db,orgId,row)).remaining+(excluded.length?(await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:row.id,entryId:{in:excluded},entry:{voidedAt:null,account:{currencyCode:code}}}})).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n):0n):ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code))-used.filter((a:any)=>a.invoiceId===row.id).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n);return {id:row.id,accountingCodeId:row.transactionCodeId,vatRate:row.transactionCodeId?String(row.snapshot?.fields?.vatRate??'0'):null,reference:row.invoiceNumber,date:row.issuedAt,payee:row.buyer?.name||'',counterparty:{kind:'PARTNER',id:row.buyerOrgId,name:row.buyer?.name||''},amount:ledgerMoney(ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code)),code),remaining:ledgerMoney(String(query.writeOffOnly)==='1'?await invoiceWriteOffRemaining(db,orgId,row,code,excluded).then(ledgerScale4):remaining,code)};}))).filter((row:any)=>ledgerScale4(row.remaining)>0n));
+  if(!invoices.length)break;
+  const invoiceId={in:invoices.map((row:any)=>row.id)};
+  const [used,openings]=await Promise.all([
+   db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId,entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}}}),
+   db.accountingOpeningItem.findMany({where:{orgId,invoiceId,voidedAt:null},select:{invoiceId:true,amount:true}}),
+  ]);
+  documents.push(...(await Promise.all(invoices.map(async(row:any)=>{const adjustment=openingSum(openings.filter((item:any)=>item.invoiceId===row.id));const remaining=row.snapshot?.currencyCode==='MIX'?ledgerScale4(await mixedInvoiceRemaining(db,orgId,{...row,currencyCode:'MIX'},code,excluded)):adjustment>0n?(await invoiceOpeningRemaining(db,orgId,row)).remaining+(excluded.length?(await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,invoiceId:row.id,entryId:{in:excluded},entry:{voidedAt:null,account:{currencyCode:code}}}})).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n):0n):ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code))-used.filter((a:any)=>a.invoiceId===row.id).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n);return {id:row.id,accountingCodeId:row.transactionCodeId,vatRate:row.transactionCodeId?String(row.snapshot?.fields?.vatRate??'0'):null,reference:row.invoiceNumber,date:row.issuedAt,payee:row.buyer?.name||'',counterparty:{kind:'PARTNER',id:row.buyerOrgId,name:row.buyer?.name||''},amount:ledgerMoney(ledgerScale4(invoiceCurrencyAmount({...row,currencyCode:code},code)),code),remaining:ledgerMoney(String(query.writeOffOnly)==='1'?await invoiceWriteOffRemaining(db,orgId,row,code,excluded).then(ledgerScale4):remaining,code)};}))).filter((row:any)=>ledgerScale4(row.remaining)>0n));
   if(invoices.length<30)break;
   }
   return {documents:documents.slice(0,30)};
  }
  const legacy=/^EXP-(\d{1,10})$/i.exec(search);
  const documents:any[]=[];
- for(let skip=0;documents.length<30;skip+=30){
  const formerIds=(await formerDocumentIds(db,orgId,'ExpenseRequest',search)).map(Number).filter(Number.isSafeInteger);
+ for(let skip=0;documents.length<30;skip+=30){
  const requests=await db.expenseRequest.findMany({where:{orgId,deletedAt:null,items:{some:{currency:code}},...(search?{OR:[{managementNumber:{contains:search,mode:'insensitive'}},{id:{in:formerIds}},{partner:{name:{contains:search,mode:'insensitive'}}},{payeeEmployee:{name:{contains:search,mode:'insensitive'}}},...(legacy?[{id:Number(legacy[1]),managementNumber:null}]:[])]}:{})},include:{createdByEmployee:{select:{id:true,name:true,orgId:true,orgRole:true,status:true}},approvalSteps:{orderBy:{position:'asc'}},partner:{select:{name:true}},payeeEmployee:{select:{name:true}},items:{where:{currency:code},include:{transactionCode:{include:{base:{include:{expenseType:true}}}}},orderBy:{expenseRequestLine:'asc'}}},orderBy:[{requestDate:'desc'},{id:'desc'}],skip,take:30});
  const approved=(await attachExpenseApprovalStates(db,orgId,requests)).filter((row:any)=>row.approval.approved);
  const itemIds=approved.flatMap((row:any)=>row.items.map((item:any)=>item.id));
- const used=itemIds.length?await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,expenseItemId:{in:itemIds},entry:{voidedAt:null,...(excluded.length?{id:{notIn:excluded}}:{})}}}):[];
- const adjustments=itemIds.length?await db.accountingOpeningItem.findMany({where:{orgId,voidedAt:null,expenseItemId:{in:itemIds}}}):[];
+ const [applied,schedules]=await Promise.all([
+  expenseBalances(db,orgId,itemIds,excluded),
+  expensePaymentScheduleStatus(db,orgId,approved.map((row:any)=>row.id),excluded),
+ ]);
  for(const request of approved){
-  const items=(await Promise.all(request.items.map(async(item:any)=>({id:item.id,line:item.expenseRequestLine,description:item.description,materialItemId:item.materialItemId,materialItemSnapshot:item.materialItemSnapshot,subtotal:item.subtotal==null?null:String(item.subtotal),vatRate:item.vatRate==null?null:String(item.vatRate),vatAmount:item.vatAmount==null?null:String(item.vatAmount),accountingCode:item.transactionCode,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(ledgerScale4(item.amount)-openingSum(adjustments.filter((a:any)=>a.expenseItemId===item.id))-used.filter((a:any)=>a.expenseItemId===item.id).reduce((sum:bigint,a:any)=>sum+ledgerScale4(a.amount),0n),code)})))).filter((item:any)=>ledgerScale4(item.remaining)>0n);
-  const paymentSchedule=(await expensePaymentScheduleStatus(db,orgId,request.id,excluded)).filter((row:any)=>row.currency===code);
+  const items=(await Promise.all(request.items.map(async(item:any)=>({id:item.id,line:item.expenseRequestLine,description:item.description,materialItemId:item.materialItemId,materialItemSnapshot:item.materialItemSnapshot,subtotal:item.subtotal==null?null:String(item.subtotal),vatRate:item.vatRate==null?null:String(item.vatRate),vatAmount:item.vatAmount==null?null:String(item.vatAmount),accountingCode:item.transactionCode,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(ledgerScale4(item.amount)-(applied.get(item.id)??0n),code)})))).filter((item:any)=>ledgerScale4(item.remaining)>0n);
+  const paymentSchedule=schedules.filter((row:any)=>row.requestId===request.id&&row.currency===code);
   if(items.length)documents.push({paymentSchedule,id:request.id,version:request.version,remark:request.remark,reference:request.managementNumber||legacyExpenseNumber(request.id),date:request.requestDate,payee:request.partner?.name||request.payeeEmployee?.name||'',counterparty:request.payeeEmployeeId?{kind:'EMPLOYEE',id:request.payeeEmployeeId,name:request.payeeEmployee?.name||''}:{kind:'PARTNER',id:request.partnerOrgId,name:request.partner?.name||''},items,amount:ledgerMoney(request.items.reduce((sum:bigint,item:any)=>sum+ledgerScale4(item.amount),0n),code),remaining:ledgerMoney(items.reduce((sum:bigint,item:any)=>sum+ledgerScale4(item.remaining),0n),code)});
  }
  if(requests.length<30)break;
@@ -439,7 +460,8 @@ export function registerBankLedgerRoutes(app:any,db:any,gates:any){
     const requestId=document.id,state=await approvalState(db,scope.orgId,requestId);
     if(!state.approved)return fail('LEDGER_EXPENSE_NOT_APPROVED');
     const items=await db.partnerTransactionCost.findMany({where:{orgId:scope.orgId,expenseRequestId:requestId,currency:code},orderBy:{expenseRequestLine:'asc'}});
-    const result=[];for(const item of items){const used=await db.bankLedgerEvidenceAllocation.findMany({where:{orgId:scope.orgId,expenseItemId:item.id,entry:{voidedAt:null}}});result.push({id:item.id,line:item.expenseRequestLine,description:item.description,materialItemId:item.materialItemId,materialItemSnapshot:item.materialItemSnapshot,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(ledgerScale4(item.amount)-await documentOpeningAmount(db,scope.orgId,{expenseItemId:item.id})-used.reduce((s:bigint,r:any)=>s+ledgerScale4(r.amount),0n),code)});}
+    const applied=await expenseBalances(db,scope.orgId,items.map((item:any)=>item.id));
+    const result=items.map((item:any)=>({id:item.id,line:item.expenseRequestLine,description:item.description,materialItemId:item.materialItemId,materialItemSnapshot:item.materialItemSnapshot,amount:ledgerMoney(ledgerScale4(item.amount),code),remaining:ledgerMoney(ledgerScale4(item.amount)-(applied.get(item.id)??0n),code)}));
     res.json({items:result});
   });
   for(const method of ['get','post'])app[method]('/expense-requests/:requestId/approval',async(req:any,res:any)=>{

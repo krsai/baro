@@ -21,6 +21,47 @@ function harness({loadAcronyms=async()=>{},supabase=null,referenceTopics=()=>[],
   return {...api, calls, reply, context, events};
 }
 
+test('identical concurrent reads share one fetch with independent cancellation and copies',async()=>{
+  for (const cancelled of [0,1]) {
+    const h=harness();
+    const controllers=Array.from({length:3},()=>new AbortController());
+    const reads=controllers.map(({signal})=>h.requestJSON('/factories?orgId=1',{signal}));
+    assert.equal(h.calls.length,1);
+    controllers[cancelled].abort('closed');
+    await assert.rejects(reads.splice(cancelled,1)[0],e=>e.status===499&&e.details.reason==='closed');
+    assert.equal(h.calls[0].options.signal.aborted,false);
+    h.reply(0,[{id:1}]);
+    const [a,b]=await Promise.all(reads);
+    a[0].id=2;
+    assert.equal(b[0].id,1);
+    assert.deepEqual(await h.requestJSON('/factories?orgId=1'),[{id:1}]);
+    assert.equal(h.calls.length,1);
+  }
+});
+
+test('last cancellation releases the fetch immediately and a late reply cannot replace a retry',async()=>{
+  const h=harness(),a=new AbortController(),b=new AbortController();
+  const pending=[a,b].map(({signal})=>assert.rejects(h.requestJSON('/orders',{signal}),e=>e.status===499));
+  a.abort();b.abort();
+  assert.equal(h.calls[0].options.signal.aborted,true);
+  const retry=h.requestJSON('/orders');
+  assert.equal(h.calls.length,2);
+  h.reply(1,'fresh');await retry;
+  h.reply(0,'old');await Promise.all(pending);
+  assert.equal(await h.requestJSON('/orders'),'fresh');
+});
+
+test('different scopes, timeouts, explicit refresh and uncached reads remain independent',async()=>{
+  const h=harness();
+  const options=[{}, {requestScheduler:{scopeId:'other'}}, {requestTimeoutMs:5000},
+    {forceRefresh:true},{skipCache:true},{skipCache:true}];
+  const reads=options.map(option=>h.requestJSON('/orders',{...option,signal:new AbortController().signal}));
+  await Promise.resolve();
+  assert.equal(h.calls.length,options.length);
+  h.calls.forEach((_,i)=>h.reply(i,i));
+  await Promise.all(reads);
+});
+
 test('source imports preserve exact payloads and do not depend on the acronym dictionary',async()=>{
  for(const path of ['/work-logs/import','/attendance-entries/import','/shipping-requests/presets']){
   let loads=0;

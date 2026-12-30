@@ -14,6 +14,43 @@ const {
 
 const schema = fs.readFileSync('backend/prisma/schema.prisma', 'utf8');
 const backend = readServerSource();
+test('quotation batch reads styles once and preserves the single-currency price and bucket version',async()=>{
+  const ts=require('../backend/node_modules/typescript');
+  const start=backend.indexOf('app.get("/customers/:id/sales-prices"');
+  const source=backend.slice(start,backend.indexOf('app.put("/customers/:id/sales-prices"',start));
+  const codes=['VND','USD','KRW'];
+  let handler,reads=0;
+  const deps={
+    app:{get:(_,fn)=>{handler=fn;}},SUPPORTED_CURRENCY_CODES:codes,
+    toPositiveIntOrNull:Number,normalizeSalesPricingBasis:String,normalizeSalesCurrencyCode:String,
+    requireOrgRole:async()=>({organization:{id:7}}),ORG_MANAGEMENT_ROLES:[],
+    resolveSalesBucketVersionForStyle:r=>r.salesBucketSetVersion,ensureArray:a=>a||[],toSalesPriceResponse:p=>p,
+    prisma:{
+      currency:{findMany:async({where})=>where.code.in.map(code=>({code,id:codes.indexOf(code)+1}))},
+      orgRelationship:{findFirst:async({where})=>{
+        assert.deepEqual(where,{id:11,manufacturerOrgId:7});
+        return {id:11,brandOrgId:8,manufacturerOrgId:7,salesBucketSetVersion:{id:42,entries:[]}};
+      }},
+      style:{findMany:async({where,include})=>{
+        reads++;assert.deepEqual(where,{customerOrgId:8,orgId:7});
+        const ids=include.salesPriceLists.where.currencyId.in;
+        return [{id:9,salesPriceLists:ids.flatMap(currencyId=>[41,42].map(quantityBucketSetVersionId=>({
+          currencyId,quantityBucketSetVersionId,prices:[{unitPrice:currencyId*100+quantityBucketSetVersionId}]
+        })))}];
+      }},
+    },
+  };
+  new Function(...Object.keys(deps),ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)(...Object.values(deps));
+  async function read(query){
+    let result;
+    await handler({params:{id:11},query},{json:value=>{result=value;}});
+    return result;
+  }
+  const batch=await read({currencyCode:'VND',quotationCurrencies:'1'});
+  assert.equal(reads,1);
+  assert.deepEqual(batch.byCurrency.map(row=>row.styles[0].prices[0].unitPrice),[142,242,342]);
+  for(const row of batch.byCurrency)assert.deepEqual(row,await read({currencyCode:row.currencyCode}));
+});
 const relationshipTimeBucketService = fs.readFileSync(
   'backend/src/services/relationshipTimeBuckets.ts',
   'utf8'

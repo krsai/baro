@@ -33,9 +33,13 @@ try {
   await rows.first().click();assert.equal(reads.some(x=>x.includes('/11/')),false,'single click selects only');
   if(mobile)await rows.first().locator('[data-record-action=open]').tap();else {await rows.first().focus();await page.keyboard.press('Enter');}
   await page.getByText('Style 11',{exact:true}).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('baro:workspace-data-changed',{detail:{orgId:1,topics:['orders']}})));
+  await page.waitForTimeout(500);
+  assert.equal(reads.filter(path=>path.endsWith('/11/quantity-buckets')).length,2);
   const back=page.getByRole('button',{name:language==='ko'?'고객 목록':language==='vi'?'Danh sách khách hàng':'Customers',exact:true});
   await back.click();await rows.first().waitFor();await rows.nth(1).locator('[data-record-action=open]').click();await page.getByText('Style 22',{exact:true}).waitFor();
   const price=page.locator('input[inputmode="decimal"]').first();await price.fill('4');await price.blur();await back.click();
+  assert.equal(reads.filter(path=>path.endsWith('/22/quantity-buckets')).length,1,'a prior order refresh must not repeat when switching customers');
   assert.equal(await rows.count(),0,'dirty prices block returning to a different customer');assert.equal(await price.inputValue(),'4.00','all UI languages retain the shared decimal-point format');
   assert.equal(writes.length,0,'opening and switching customers never saves');assert.deepEqual(errors,[]);
   console.log(`${language}/${mobile?'touch':'keyboard'} customer list and unsaved protection passed`);await page.close();

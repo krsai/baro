@@ -481,6 +481,24 @@ const purgeExpiredGetCache = () => {
   }
 };
 
+// A component owns its subscription, not another component's network read.
+function subscribeToRead(read, signal) {
+  read.consumers++;
+  if (!signal) return read.promise;
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      if (--read.consumers === 0) {
+        if (inFlightGetRequests.get(read.key) === read) inFlightGetRequests.delete(read.key);
+        read.controller.abort(signal.reason);
+      }
+      reject(createHttpError('request cancelled', 499, {reason: signal.reason ?? null}));
+    };
+    read.promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, {once: true});
+  });
+}
+
 export const requestJSON = async (path, options = {}) => {
   if (options?.signal?.aborted) {
     throw createHttpError('request cancelled', 499, {reason: options.signal.reason ?? null});
@@ -510,9 +528,7 @@ export const requestJSON = async (path, options = {}) => {
       requestOptions.body = JSON.stringify(normalizeHumanPayload(JSON.parse(requestOptions.body), {path}));
     } catch { /* Preserve malformed/non-JSON bodies for the existing request handler. */ }
   }
-  const hasExternalAbortSignal = Boolean(requestOptions.signal);
   const shouldUseCache = method === 'GET' && !skipCache;
-  const shouldShareInFlight = shouldUseCache && !hasExternalAbortSignal;
   const normalizedCacheTtl = Number(cacheTtlMs);
   const effectiveCacheTtl =
     Number.isFinite(normalizedCacheTtl) && normalizedCacheTtl > 0
@@ -535,10 +551,8 @@ export const requestJSON = async (path, options = {}) => {
         `headers:${normalizeHeadersKey(requestOptions.headers)}`,
       ].join('::')
     : '';
-  const inFlightKey =
-    shouldUseCache && shouldScheduleByScope
-      ? `${cacheKey}::scope:${schedulerGroupId}:${schedulerScopeId}`
-      : cacheKey;
+  const inFlightKey = `${cacheKey}::${JSON.stringify([schedulerGroupId, schedulerScopeId, requestTimeoutMs, skipGlobalLoading])}`;
+  const callerSignal = requestOptions.signal;
 
   if (shouldUseCache) {
     purgeExpiredGetCache();
@@ -547,13 +561,11 @@ export const requestJSON = async (path, options = {}) => {
       if (cached && cached.expiresAt > Date.now()) {
         return cloneResponseData(cached.data);
       }
-      if (shouldShareInFlight) {
-        const inFlight = inFlightGetRequests.get(inFlightKey);
-        if (inFlight) {
-          const shared = await inFlight;
-          requireStartingContext();
-          return cloneResponseData(shared);
-        }
+      const inFlight = inFlightGetRequests.get(inFlightKey);
+      if (inFlight) {
+        const shared = await subscribeToRead(inFlight, callerSignal);
+        requireStartingContext();
+        return cloneResponseData(shared);
       }
     }
   }
@@ -735,6 +747,8 @@ export const requestJSON = async (path, options = {}) => {
 
   const cacheWriteOwner = Symbol('get-cache-write');
   getCacheWriteOwners.set(cacheKey, cacheWriteOwner);
+  const read = {key: inFlightKey, controller: new AbortController(), consumers: 0};
+  requestOptions.signal = read.controller.signal;
   const networkPromise = shouldScheduleByScope
     ? scheduleScopedRequest({
         groupId: schedulerGroupId,
@@ -742,25 +756,25 @@ export const requestJSON = async (path, options = {}) => {
         run: execute,
       })
     : execute();
-  if (shouldShareInFlight) {
-    inFlightGetRequests.set(inFlightKey, networkPromise);
-  }
-  try {
-    const data = await networkPromise;
+  read.promise = networkPromise.then(data => {
     requireStartingContext();
-    if (getCacheWriteOwners.get(cacheKey) === cacheWriteOwner) {
+    if (!read.controller.signal.aborted && getCacheWriteOwners.get(cacheKey) === cacheWriteOwner) {
       getResponseCache.set(cacheKey, {
         data,
         expiresAt: Date.now() + effectiveCacheTtl,
       });
     }
-    return cloneResponseData(data);
-  } finally {
+    return data;
+  }).finally(() => {
     if (getCacheWriteOwners.get(cacheKey) === cacheWriteOwner) {
       getCacheWriteOwners.delete(cacheKey);
     }
-    if (shouldShareInFlight && inFlightGetRequests.get(inFlightKey) === networkPromise) {
+    if (inFlightGetRequests.get(inFlightKey) === read) {
       inFlightGetRequests.delete(inFlightKey);
     }
-  }
+  });
+  inFlightGetRequests.set(inFlightKey, read);
+  const result = await subscribeToRead(read, callerSignal);
+  requireStartingContext();
+  return cloneResponseData(result);
 };

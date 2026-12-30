@@ -12,6 +12,7 @@ import ResultViewport from '../../components/ResultViewport';
 import LedgerBalanceDialog from '../../components/LedgerBalanceDialog';
 import {ledgerBalanceText} from '../../constants/ledgerBalance';
 import React,{useEffect,useRef,useState} from 'react';
+import useSearchDelay from '../../hooks/useSearchDelay';
 import {Button,Paper,Stack} from '@mui/material';
 import Alert from "../../components/AppNotice";
 import dayjs from 'dayjs';
@@ -39,8 +40,20 @@ function LedgerList({orgId}){
  const [includeDeleted,setIncludeDeleted]=useState(false),[accountId,setAccountId]=useState(''),[data,setData]=useState(null),[start,setStart]=useState(()=>today().slice(0,7)+'-01'),[end,setEnd]=useState(today),[page,setPage]=useState(0),[reload,setReload]=useState(0),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const changeRef=useRef(null),changeText=changeApprovalText[languageCode]||changeApprovalText.en;
  useWorkspaceRefreshOnEvent({orgId,topics:['bank-ledger','business-accounts','business-partners','customers','partners','organization-profile'],isBlocked:balanceOpen||writeOffOpen,onRefresh:()=>setReload(n=>n+1)});
- useEffect(()=>{if(!orgId)return;let live=true;setLoading(true);setError('');
-  requestJSON(`/bank-ledger/entries${buildQueryString({orgId,accountId:accountId||undefined,includeVoided:0,search,start,end,page})}`,{skipCache:true}).then(result=>{if(live){setData(result);if(accountId&&result.selectedAccountId!==undefined&&result.selectedAccountId!==accountId)setAccountId(result.selectedAccountId);}}).catch(e=>{if(live)setError(explainUserNotice(e, t.errors[e.message]||`${t.failed} ${e.message}`, languageCode));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};
+ const searchDelay=useSearchDelay();
+ useEffect(()=>{if(!orgId)return;
+  const controller=new AbortController();
+  const {signal}=controller;
+  setLoading(true);setError('');
+  const timer=setTimeout(()=>requestJSON(`/bank-ledger/entries${buildQueryString({orgId,accountId:accountId||undefined,includeVoided:0,search,start,end,page})}`,{skipCache:true,signal})
+   .then(result=>{
+    if(signal.aborted)return;
+    setData(result);
+    if(accountId&&result.selectedAccountId!==undefined&&result.selectedAccountId!==accountId)setAccountId(result.selectedAccountId);
+   })
+   .catch(e=>{if(!signal.aborted)setError(explainUserNotice(e, t.errors[e.message]||`${t.failed} ${e.message}`, languageCode));})
+   .finally(()=>{if(!signal.aborted)setLoading(false);}),searchDelay(search,200));
+  return()=>{clearTimeout(timer);controller.abort();};
  },[orgId,accountId,start,end,page,reload,includeDeleted,search]);
  const l=ledgerEntryText[languageCode]||ledgerEntryText.en;
  const accounts=data?.accounts||[],selected=accounts.find(a=>a.id===accountId);

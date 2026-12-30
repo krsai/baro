@@ -398,11 +398,11 @@ const QcReview = () => {
     const response = await requestJSON(`/factories${query}`, { skipGlobalLoading: true });
     const safeRows = Array.isArray(response) ? response : [];
     setFactories(safeRows);
-    if (!toPositiveIntOrNull(selectedFactoryId) && safeRows.length > 0) {
-      setSelectedFactoryId(toPositiveIntOrNull(safeRows[0]?.id));
+    if (safeRows.length > 0) {
+      setSelectedFactoryId(current => toPositiveIntOrNull(current) || toPositiveIntOrNull(safeRows[0]?.id));
     }
     } catch (error) { (setNoticeQueryErrorCause(error), setQueryError(true)); }
-  }, [activeOrgId, selectedFactoryId, queryRetry]);
+  }, [activeOrgId, queryRetry]);
 
   const loadRows = useCallback(
     async ({ forceRefresh = false } = {}) => {
@@ -515,9 +515,7 @@ const QcReview = () => {
           });
           return next;
         });
-        if (expandedRowId && !idSet.has(expandedRowId)) {
-          setExpandedRowId(null);
-        }
+        setExpandedRowId(current => idSet.has(current) ? current : null);
         setLoadError('');
       } catch (error) {
         if (!forceRefresh) setRows([]);
@@ -533,7 +531,7 @@ const QcReview = () => {
         setLoading(false);
       }
     },
-    [activeOrgId, expandedRowId, selectedFactoryId, todayKey]
+    [activeOrgId, selectedFactoryId, todayKey]
   );
 
   const ensureOrdersLoaded = useCallback(async () => {

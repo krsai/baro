@@ -226,7 +226,7 @@ import {
   resolveRequestAuthErrorMessage,
 } from "./auth/requestAuth";
 import { prisma } from "./db";
-import { normalizeCurrencyCode } from "./currency";
+import { normalizeCurrencyCode, SUPPORTED_CURRENCY_CODES } from "./currency";
 import {
   EMPLOYEE_PAY_TYPE,
   type EmployeePayType,
@@ -20863,16 +20863,24 @@ app.get("/customers/:id/sales-prices", async (req, res) => {
     allowedRoles: ORG_MANAGEMENT_ROLES,
   });
   if (!accessContext) return;
-  const currencyId = await resolveCurrencyIdOrThrow(currencyCode);
+  const batch = req.query.quotationCurrencies === '1';
+  const codes = batch ? [...SUPPORTED_CURRENCY_CODES] : [currencyCode];
   const { organization } = accessContext;
-  const relationship = await prisma.orgRelationship.findFirst({
-    where: { id: relationshipId, manufacturerOrgId: organization.id },
-    include: {
-      salesBucketSetVersion: {
-        include: { entries: { orderBy: { bucketQuantity: "asc" } } },
+  const [currencies, relationship] = await Promise.all([
+    prisma.currency.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } }),
+    prisma.orgRelationship.findFirst({
+      where: { id: relationshipId, manufacturerOrgId: organization.id },
+      include: {
+        salesBucketSetVersion: {
+          include: { entries: { orderBy: { bucketQuantity: "asc" } } },
+        },
       },
-    },
-  });
+    }),
+  ]);
+  const currencyIds = new Map(currencies.map(row => [row.code, row.id]));
+  for (const code of codes) {
+    if (!currencyIds.has(code)) throw createHttpError(409, `currency ${code} is not configured`);
+  }
   if (!relationship) {
     return res.status(404).json({ ok: false, error: "customer not found" });
   }
@@ -20892,7 +20900,7 @@ app.get("/customers/:id/sales-prices", async (req, res) => {
         where: {
           orgRelationshipId: relationship.id,
           pricingBasis,
-          currencyId,
+          currencyId: { in: currencies.map(row => row.id) },
         },
         include: {
           prices: {
@@ -20903,14 +20911,14 @@ app.get("/customers/:id/sales-prices", async (req, res) => {
       },
     },
   });
-  res.json({
+  const pricesFor = (code: string) => ({
     relationshipId: relationship.id,
     pricingBasis,
-    currencyCode,
+    currencyCode: code,
     styles: styles.map((style) => {
       const version = resolveSalesBucketVersionForStyle(relationship, style);
       const priceList = style.salesPriceLists.find(
-        (candidate) => candidate.quantityBucketSetVersionId === version?.id
+        (candidate) => candidate.currencyId === currencyIds.get(code) && candidate.quantityBucketSetVersionId === version?.id
       ) ?? null;
       return {
         styleId: style.id,
@@ -20921,6 +20929,7 @@ app.get("/customers/:id/sales-prices", async (req, res) => {
       };
     }),
   });
+  res.json(batch ? { byCurrency: codes.map(pricesFor) } : pricesFor(currencyCode));
 });
 
 app.put("/customers/:id/sales-prices", async (req, res) => {

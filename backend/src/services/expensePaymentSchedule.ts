@@ -42,8 +42,9 @@ export async function replaceExpensePaymentSchedule(tx:any,orgId:number,requestI
  }
 }
 
-export async function expensePaymentScheduleStatus(db:any,orgId:number,requestId:number,excludedEntryId?:string|string[]){
- const rows=await db.expensePaymentSchedule.findMany({where:{orgId,requestId,active:true},orderBy:{position:'asc'}});
+export async function expensePaymentScheduleStatus(db:any,orgId:number,requestId:number|number[],excludedEntryId?:string|string[]){
+ if(Array.isArray(requestId)&&!requestId.length)return [];
+ const rows=await db.expensePaymentSchedule.findMany({where:{orgId,requestId:Array.isArray(requestId)?{in:requestId}:requestId,active:true},orderBy:{position:'asc'}});
  const allocations=rows.length?await db.bankLedgerEvidenceAllocation.findMany({where:{orgId,paymentScheduleId:{in:rows.map((row:any)=>row.id)},entry:{voidedAt:null},...(excludedEntryId?{entryId:Array.isArray(excludedEntryId)?{notIn:excludedEntryId}:{not:excludedEntryId}}:{})},include:{entry:{select:{transactionDate:true}}}}):[];
  return rows.map((row:any)=>{
   const paid=allocations.filter((a:any)=>a.paymentScheduleId===row.id).reduce((sum:any,a:any)=>sum.add(a.amount),new Prisma.Decimal(0));

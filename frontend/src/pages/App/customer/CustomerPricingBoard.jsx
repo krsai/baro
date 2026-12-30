@@ -357,7 +357,7 @@ const CustomerPricingBoard = () => {
   const [loadingPrices, setLoadingPrices] = useState(false);
   const [savingPrices, setSavingPrices] = useState(false);
   const [priceReloadKey, setPriceReloadKey] = useState(0);
-  const [orderQuantityReloadKey, setOrderQuantityReloadKey] = useState(0);
+  const [orderRefresh, setOrderRefresh] = useState(null);
   const [bucketConfirmation, setBucketConfirmation] = useState(null);
   const [noticeAnchorEl, setNoticeAnchorEl] = useState(null);
   const bucketConfirmationResolver = useRef(null);
@@ -382,9 +382,10 @@ const CustomerPricingBoard = () => {
   );
 
   useWorkspaceRefreshOnEvent({orgId: activeOrgId, topics: [WORKSPACE_DATA_TOPICS.ORDERS],
-    onRefresh: () => setOrderQuantityReloadKey(value => value + 1)});
+    onRefresh: () => setOrderRefresh({customerId: selectedCustomerId, query: customerQuery})});
+  useEffect(() => { setOrderRefresh(null); }, [selectedCustomerId, customerQuery]);
   useEffect(() => {
-    if (!selectedCustomerId || !orderQuantityReloadKey) return;
+    if (!selectedCustomerId || orderRefresh?.customerId !== selectedCustomerId || orderRefresh.query !== customerQuery) return;
     let active = true;
     requestJSON(`/customers/${selectedCustomerId}/quantity-buckets${customerQuery}`, {skipCache: true, skipGlobalLoading: true})
       .then(payload => {
@@ -394,7 +395,7 @@ const CustomerPricingBoard = () => {
         setStyles(previous => previous.map(style => ({...style, orderQuantities: byId.get(String(style.id)) || []})));
       }).catch(error => {if (active) showNotification(explainUserNotice(error, error?.message || text.loadFailed, languageCode), 'error');});
     return () => {active = false;};
-  }, [selectedCustomerId, customerQuery, orderQuantityReloadKey, showNotification]);
+  }, [selectedCustomerId, customerQuery, orderRefresh, showNotification]);
 
   useEffect(() => {
     let active = true;
@@ -444,6 +445,7 @@ const CustomerPricingBoard = () => {
       try {
         const [payload, currencyPayload] = await Promise.all([
           requestJSON(`/customers/${selectedCustomerId}/quantity-buckets${customerQuery}`, {
+            skipCache: true,
             skipGlobalLoading: true,
           }),
           requestJSON(`/customers/${selectedCustomerId}/sales-currencies${customerQuery}`, {
@@ -515,17 +517,21 @@ const CustomerPricingBoard = () => {
       if (!selectedCustomerId) return;
       setLoadingPrices(true);
       try {
-        const payloads = await Promise.all(CURRENCY_CODES.map(async (code) => ({
-          code,
-          payload: await requestJSON(
-            `/customers/${selectedCustomerId}/sales-prices${buildQueryString({
-              orgId: activeOrgId,
-              pricingBasis: SALES_PRICING_BASIS,
-              currencyCode: code,
-            })}`,
-            { skipGlobalLoading: true }
-          ),
-        })));
+        const readPrices = (currencyCode, batch = false) => requestJSON(
+          `/customers/${selectedCustomerId}/sales-prices${buildQueryString({
+            orgId: activeOrgId, pricingBasis: SALES_PRICING_BASIS, currencyCode,
+            quotationCurrencies: batch ? '1' : undefined,
+          })}`,
+          { skipGlobalLoading: true }
+        );
+        const first = await readPrices(CURRENCY_CODES[0], true);
+        if (!active) return;
+        // Older servers return only the requested currency during rolling deployment.
+        const payloads = first.byCurrency
+          ? first.byCurrency.map(payload => ({code: payload.currencyCode, payload}))
+          : await Promise.all(CURRENCY_CODES.map(async (code, index) => ({
+              code, payload: index === 0 ? first : await readPrices(code),
+            })));
         if (!active) return;
         const loadedPrices = {};
         payloads.forEach(({ code, payload }) => {

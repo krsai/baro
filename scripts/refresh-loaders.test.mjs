@@ -8,10 +8,28 @@ const require=createRequire(import.meta.url),ts=require('../backend/node_modules
 // than comparing its source text to a spelling or recreating its behavior.
 function callback(file,name,dependencies){
  const source=readFileSync('frontend/src/'+file,'utf8'),tree=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JSX);let target;
- const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(tree)===name&&ts.isCallExpression(node.initializer)&&node.initializer.expression.getText(tree).endsWith('useCallback'))target=node.initializer.arguments[0];ts.forEachChild(node,visit);};visit(tree);assert.ok(target,file+': '+name);
+ const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(tree)===name&&ts.isCallExpression(node.initializer)&&['useCallback','useSourceLoader'].includes(node.initializer.expression.getText(tree)))target=node.initializer.arguments[0];ts.forEachChild(node,visit);};visit(tree);assert.ok(target,file+': '+name);
  return vm.runInNewContext('('+target.getText(tree)+')',{explainUserNotice:(_error,fallback)=>fallback,languageCode:'en',setNoticeQueryErrorCause(){},setNoticeLoadErrorCause(){},...dependencies});
 }
 const offline=async()=>{throw Error('offline');};
+test('QC expansion is local and changing factories only invalidates the plan query',()=>{
+ const file='frontend/src/pages/App/QcReview.jsx';
+ const tree=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JSX);
+ const dependencies={};
+ function visit(node){
+  if(ts.isVariableDeclaration(node)&&['loadFactories','loadRows'].includes(node.name.getText(tree))){
+   dependencies[node.name.getText(tree)]=node.initializer.arguments[1].elements.map(dep=>dep.getText(tree));
+  }
+  ts.forEachChild(node,visit);
+ }
+ visit(tree);
+ assert.ok(dependencies.loadRows.includes('selectedFactoryId'));
+ assert.ok(!dependencies.loadFactories.includes('selectedFactoryId'));
+ for(const deps of Object.values(dependencies)){
+  assert.ok(deps.includes('activeOrgId'));
+  assert.ok(!deps.includes('expandedRowId'));
+ }
+});
 test('order background refresh preserves rows and reports failure instead of acknowledging it',async()=>{
  const writes=[],deps={activeOrgId:1,excludeClosed:true,isDetailMode:false,isNewOrder:false,orderId:null,requestedOrderScope:'1:list',orderLoadRevisionRef:{current:0},setLoadedOrderScope(){},setLoadedExcludeClosed(){},setOrdersLoaded(){},setQueryFailed(){},setOrders:rows=>writes.push(rows),fetchOrdersFromApi:offline,showNotification(){},orderPageText:{ordersLoadError:'offline'}};
  const run=callback('pages/App/order/OrderList.jsx','loadOrdersFromDb',deps);

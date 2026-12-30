@@ -34,6 +34,14 @@ try{
   await page.setViewportSize({...viewport,height:viewport.height+150});const resized=await settle();assert.ok(Math.abs(resized.height-collapsed.height-150)<3,'height follows window resize');
   const footer=await frame.locator('[data-list-pagination]').boundingBox();assert.ok(footer.y+footer.height<=resized.bottom+1,'pagination remains inside the visible frame');
   for(const count of [0,1]){const reads=await page.evaluate(()=>window.entryReads);await page.getByRole('button',{name:count?'Previous':'Next',exact:true}).click();await page.waitForFunction(before=>window.entryReads>before,reads);await page.evaluate(count=>window.resolveEntries({accounts:[{id:'bank',displayName:'MB(VND)',currencyCode:'VND'}],rows:count?[{id:'single',accountId:'bank',accountName:'MB(VND)',transactionDate:'2026-12-16',direction:'OUT',currencyCode:'VND',amount:'100',counterpartyName:'Vendor',createdByName:'Accountant',accountingCode:null,settlementLines:[]}]:[],hasMore:false}),count);if(count)await page.locator('[data-ledger-amount]').first().waitFor();else await page.locator('[data-table-status=empty]').waitFor();const short=await settle();assert.ok(Math.abs(short.height-resized.height)<2,'empty and short pages keep the available height');}
+  if(theme==='standard'&&viewport.width===1718){
+   await page.getByRole('button',{name:'Show filters',exact:true}).click();
+   const before=await page.evaluate(()=>window.entryReads);
+   const input=page.locator('[data-text-case="preserve"] input').first();
+   await input.pressSequentially('garment',{delay:20});
+   await page.waitForTimeout(350);
+   assert.equal(await page.evaluate(()=>window.entryReads),before+1,'a typing burst triggers one ledger read');
+  }
   assert.deepEqual(errors,[]);await page.close();console.log('PASS ledger available height, loading/rows, filters, resize and pagination',theme,viewport.width);
  }
 }finally{await browser?.close();server.kill();if(existsSync(file))unlinkSync(file);}

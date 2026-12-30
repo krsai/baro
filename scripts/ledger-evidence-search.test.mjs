@@ -39,8 +39,31 @@ test('edit search cannot restore another company document or accept caller suppl
  assert.deepEqual((await searchLedgerEvidence(db,7,{type:'EXPENSE',currencyCode:'VND',excluded:['foreign']})).documents,[]);
 });
 
+test('a page of expenses reads schedules once and keeps payments and opening amounts separate',async()=>{
+ const ids=Array.from({length:30},(_,i)=>i+1);
+ let reads=0;
+ const db=expenseDb({
+  expenseRequest:{findMany:async()=>ids.map(id=>({...approvedExpense(),id,items:[{id:'item'+id,amount:'100'}]}))},
+  expenseApprovalDecision:{findMany:async()=>ids.map(requestId=>({requestId,version:1,position:1,employeeId:10,decision:'APPROVED'}))},
+  expensePaymentSchedule:{findMany:async({where})=>{
+   reads++;assert.deepEqual(where,{orgId:7,requestId:{in:ids},active:true});
+   return ids.map(requestId=>({requestId,id:'s'+requestId,currency:'USD',amount:'100'}));
+  }},
+  accountingOpeningItem:{findMany:async()=>[{expenseItemId:'item2',amount:'17'}]},
+  bankLedgerEvidenceAllocation:{findMany:async({where})=>where.paymentScheduleId
+   ? [{paymentScheduleId:'s1',entry:{transactionDate:'2026-11-01'},amount:'10'}]
+   : [{expenseItemId:'item1',amount:'10'}]},
+ });
+ const {documents}=await searchLedgerEvidence(db,7,{type:'EXPENSE',currencyCode:'USD'});
+ assert.equal(reads,1);assert.equal(documents.length,30);
+ for(const doc of documents){
+  assert.deepEqual(doc.paymentSchedule.map(s=>s.requestId),[doc.id]);
+  assert.equal(doc.paymentSchedule[0].remaining,doc.id===1?'90':'100');
+  assert.equal(doc.remaining,doc.id===1?'90.00':doc.id===2?'83.00':'100.00');
+ }
+});
 test('installment candidates restore only the edited document payments in both item and schedule balances',async()=>{
- const db=expenseDb({bankLedgerEntry:{findFirst:async()=>({id:'root',documentId:'doc'}),findMany:async()=>[{id:'root'},{id:'second'}]},expensePaymentSchedule:{findMany:async()=>[{id:'schedule',currency:'USD',amount:'100'}]},bankLedgerEvidenceAllocation:{findMany:async({where})=>{if(where.paymentScheduleId){assert.deepEqual(where.entryId,{notIn:['root','second']});return [{paymentScheduleId:'schedule',amount:'30',entryId:'other',entry:{transactionDate:'2026-11-01'}}];}return [{expenseItemId:'cost',amount:'30'}];}}});
+ const db=expenseDb({bankLedgerEntry:{findFirst:async()=>({id:'root',documentId:'doc'}),findMany:async()=>[{id:'root'},{id:'second'}]},expensePaymentSchedule:{findMany:async()=>[{id:'schedule',requestId:42,currency:'USD',amount:'100'}]},bankLedgerEvidenceAllocation:{findMany:async({where})=>{if(where.paymentScheduleId){assert.deepEqual(where.entryId,{notIn:['root','second']});return [{paymentScheduleId:'schedule',amount:'30',entryId:'other',entry:{transactionDate:'2026-11-01'}}];}return [{expenseItemId:'cost',amount:'30'}];}}});
  const result=await searchLedgerEvidence(db,7,{type:'EXPENSE',currencyCode:'USD',editingEntryId:'root'});
  assert.equal(result.documents[0].paymentSchedule[0].remaining,'70');assert.equal(result.documents[0].remaining,'70.00');
 });
