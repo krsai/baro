@@ -112,3 +112,30 @@ test('assignment UI preserves unknown AT instead of falling back to quantity pro
     assert.equal(rawWorkProgressPercent, expected);
   }
 });
+test('outsourced output uses only the matching assigned ST in weighted totals', () => {
+  const args = input([[1,100],[2,50]]);
+  args.predictions.set(2,{styleId:7,prediction:{version:'outsourced-st-v1'}});
+  args.processes[1].ctSeconds = 888;
+  args.processes[1].outsourceUnitPrice = 999;
+  assert.equal(calculateAssignmentAtProgress(args).atProgressRatio,null);
+  args.stProcesses = [{styleProcessId:2,stSeconds:30},{styleProcessId:1,stSeconds:500}];
+  const mixed = calculateAssignmentAtProgress(args);
+  assert.equal(mixed.plannedAtTotalSeconds,4000);
+  assert.equal(mixed.completedAtTotalSeconds,2500);
+  args.predictions.set(1,{styleId:7,prediction:{version:'outsourced-st-v1'}});
+  assert.equal(calculateAssignmentAtProgress(args).plannedAtTotalSeconds,53000);
+  args.predictions.set(2,{styleId:7,prediction:null});
+  assert.equal(calculateAssignmentAtProgress(args).atProgressRatio,null);
+});
+test('card totals keep the runtime outsourcing marker across process normalization', () => {
+  const { calculateAssignmentCardTotalForOrderQuantity: total } = loadSourceBindings('backend/src/index.ts',
+    ['calculateAssignmentCardTotalForOrderQuantity','resolveAssignmentCardStSeedSeconds'], {
+      ...require('../backend/dist/style/processValues.js'),
+      resolveAssignmentCardAtTotalSecondsForOrderQuantity: p => p.testAt ?? null,
+    });
+  const vendor = {styleProcessId:1,atSharedPrediction:{version:'outsourced-st-v1'},
+    stBuckets:[{bucketQuantity:100,bucketStSeconds:30}]};
+  assert.equal(total([vendor,{testAt:2000,stBuckets:vendor.stBuckets}],'at',100,[100]),5000);
+  assert.equal(total([vendor],'at',1000,[100,1000]),null);
+  assert.equal(total([{...vendor,atSharedPrediction:null}],'at',100,[100]),null);
+});

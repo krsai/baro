@@ -7900,17 +7900,21 @@ const resolveAssignmentCardStSeedSeconds = ({
 const calculateAssignmentCardTotalForOrderQuantity = (
   processes: any,
   key: "pt" | "at",
-  orderQuantity = 1
+  orderQuantity = 1,
+  bucketQuantities: number[] = []
 ) => {
   const normalizedProcesses = normalizeStyleProcesses(processes);
   if (key === "at") {
     if (normalizedProcesses.length === 0) return null;
     let totalAt = 0;
-    for (const process of normalizedProcesses) {
-      const atTotal = resolveAssignmentCardAtTotalSecondsForOrderQuantity(
-        process,
-        orderQuantity
-      );
+    for (const [index, process] of normalizedProcesses.entries()) {
+      let atTotal: number | null;
+      if (processes[index]?.atSharedPrediction?.version === 'outsourced-st-v1') {
+        const st = resolveAssignmentCardStSeedSeconds({ process, orderQuantity, bucketQuantities });
+        atTotal = st != null && st > 0 ? st * orderQuantity : null;
+      } else {
+        atTotal = resolveAssignmentCardAtTotalSecondsForOrderQuantity(process, orderQuantity);
+      }
       if (atTotal == null) return null;
       totalAt += atTotal;
     }
@@ -8045,9 +8049,10 @@ const buildAssignmentCardsFromOrders = ({
         group.quantity
       ) ?? 0;
       const totalAt = calculateAssignmentCardTotalForOrderQuantity(
-        processes,
+        group.style?.processes,
         "at",
-        group.quantity
+        group.quantity,
+        group.style?.timeBucketQuantities
       );
       const totalSt = calculateAssignmentCardStTotalForOrderQuantity(
         processes,
@@ -19521,7 +19526,7 @@ registerRevenueAnalysisRoutes(app,prisma,{requireOrgRole,actorId:getCurrentReque
  const processes=normalizeStyleProcesses(snapshot),quantity=items.reduce((sum,item)=>sum+item.totalQuantity,0);
  const quantities={total:quantity,male:items.filter(item=>item.gender==='M').reduce((sum,item)=>sum+item.totalQuantity,0),female:items.filter(item=>item.gender==='W').reduce((sum,item)=>sum+item.totalQuantity,0),unspecified:items.filter(item=>!item.gender).reduce((sum,item)=>sum+item.totalQuantity,0)};
  if(!quantity||!processes.length||findStyleProcessGenderScopeAmbiguity(processes,quantities))return {ST:null,PT:null};
- const total=(basis:string)=>{let sum=0;for(const process of processes){const applicable=resolveStyleProcessRowApplicableQuantity(process,quantities);if(!applicable)continue;const raw=ensureArray(snapshot).find((row:any)=>row.styleProcessId&&row.styleProcessId===process.styleProcessId)||process;const at=sharedAtPerPieceSeconds(raw.atSharedPrediction,quantity);const seconds=basis==='AT'?at:basis==='ST'?resolveStyleProcessVersionStPerPieceSeconds(process,quantity):toOptionalProcessSeconds(process.pt);if(seconds===null||seconds<=0)return null;sum+=seconds*applicable;}return sum>0?sum/quantity:null;};
+ const total=(basis:string)=>{let sum=0;for(const process of processes){const applicable=resolveStyleProcessRowApplicableQuantity(process,quantities);if(!applicable)continue;const raw=ensureArray(snapshot).find((row:any)=>row.styleProcessId&&row.styleProcessId===process.styleProcessId)||process;const at=raw.atSharedPrediction?.version==='outsourced-st-v1'?resolveStyleProcessVersionStPerPieceSeconds(process,quantity):sharedAtPerPieceSeconds(raw.atSharedPrediction,quantity);const seconds=basis==='AT'?at:basis==='ST'?resolveStyleProcessVersionStPerPieceSeconds(process,quantity):toOptionalProcessSeconds(process.pt);if(seconds===null||seconds<=0)return null;sum+=seconds*applicable;}return sum>0?sum/quantity:null;};
  return {ST:total('ST'),PT:total('PT'),AT:total('AT')};
 }});
 registerTransportExchangeRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,loadPolicy:loadRoleAccessPolicySetting});

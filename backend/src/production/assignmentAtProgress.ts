@@ -12,7 +12,7 @@ export const loadAssignmentAtPredictions = async (db: any, orgId: number, plans:
   if (!ids.length) return new Map<number, any>();
   const rows = await db.styleProcess.findMany({
     where: { orgId, id: { in: ids } },
-    include: { atObservations: { where: { modelVersion: AT_V2_MODEL_VERSION } } },
+    include: { _count: { select: { workRecords: true, outsourcedWorkRecords: true } }, atObservations: { where: { modelVersion: AT_V2_MODEL_VERSION } } },
   });
   const byStyle = new Map<number, any[]>();
   for (const row of rows) byStyle.set(row.styleId, [...(byStyle.get(row.styleId) || []), row]);
@@ -21,9 +21,9 @@ export const loadAssignmentAtPredictions = async (db: any, orgId: number, plans:
     [row.id, { styleId: row.styleId, prediction: predictions.get(row.id) ?? null }]));
 };
 
-export function calculateAssignmentAtProgress({ processes, plannedQuantity, processTotalsByKey, predictions, styleId }: {
+export function calculateAssignmentAtProgress({ processes, plannedQuantity, processTotalsByKey, predictions, styleId, stProcesses = [] }: {
   processes: any[]; plannedQuantity: number | null; processTotalsByKey: Map<string, number>;
-  predictions: Map<number, any>; styleId: number;
+  predictions: Map<number, any>; styleId: number; stProcesses?: any[];
 }) {
   const unknown = { plannedAtTotalSeconds: null, completedAtTotalSeconds: null, atProgressRatio: null, isAtProgressUnknown: true };
   if (!processes.length || !(Number(plannedQuantity) > 0)) return unknown;
@@ -38,8 +38,13 @@ export function calculateAssignmentAtProgress({ processes, plannedQuantity, proc
     if (target === 0) continue;
     const source = predictions.get(id);
     if (source?.styleId !== styleId) return unknown;
-    const at = sharedAtPerPieceSeconds(source.prediction, target);
-    if (at == null) return unknown;
+    let at = sharedAtPerPieceSeconds(source.prediction, target);
+    if (source.prediction?.version === 'outsourced-st-v1') {
+      const matches = stProcesses.filter(row => Number(row.styleProcessId) === id);
+      if (matches.length !== 1) return unknown;
+      at = Number(matches[0].stSeconds);
+    }
+    if (at == null || !Number.isFinite(at) || at <= 0) return unknown;
     const raw = Number(processTotalsByKey.get(`style-process:${id}`) ?? 0);
     if (!Number.isFinite(raw) || raw < 0) return unknown;
     planned += target * at;

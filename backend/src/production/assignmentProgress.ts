@@ -534,6 +534,7 @@ export const buildAssignmentPlanProgressRows = async (
       processes: hasInvalidProductionProcessReferences ? [] : ensureArray(ctSnapshot?.processes),
       plannedQuantity: baselineQuantityRaw, processTotalsByKey: stats.processTotalsByKey,
       predictions: atPredictions, styleId: Number(plan.styleId),
+      stProcesses: ensureArray(plan?.assignmentStSnapshot?.processes),
     });
     const progressPercent = useProcessQuantities ? operationalProgressPercent
       : atProgress?.atProgressRatio == null ? null : atProgress.atProgressRatio * 100;

@@ -261,3 +261,20 @@ test('actual style-list storage and response path delivers overall validation to
   assert.equal(reliability.complete,true);
   assert.equal(reliability.referenceQuantity,null);
 });
+test('outsourced-only processes use a runtime ST marker even when donors exist', async () => {
+  const { loadStyleAtPredictions } = loadDeclarations(readServerSource(),
+    ['memoStyleAtPredictions','loadStyleAtPredictions'], {
+      contentMemo: memoModule.contentMemo, AT_V2_MODEL_VERSION: 2,
+      buildSharedAtPrediction, buildValidatedSharedAtPrediction,
+    });
+  const item = { ...target(), _count: { workRecords: 0, outsourcedWorkRecords: 1 } };
+  const db = { styleProcess: { findMany: async () => [row(1),row(2),row(3),item] } };
+  const styles = new Map([[item.styleId,[item]]]);
+  for (const includeValidation of [true,false]) {
+    const result = await loadStyleAtPredictions(styles,db,{includeValidation});
+    assert.deepEqual(result.get(item.id), {version:'outsourced-st-v1'});
+    assert.deepEqual(item.atObservations,[]);
+  }
+  item._count.workRecords = 1;
+  assert.equal((await loadStyleAtPredictions(styles,db)).get(item.id).version,'shared-at-v1');
+});

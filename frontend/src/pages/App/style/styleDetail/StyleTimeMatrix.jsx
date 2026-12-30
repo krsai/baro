@@ -26,6 +26,7 @@ import {
   normalizeProcess,
   normalizeProcesses,
   resolveProcessAtCellState,
+  resolveProcessAtDisplayPerPieceSeconds,
   resolveProcessAtPerPieceSeconds,
   resolveProcessStPerPieceSeconds,
 } from '../../../../utils/processTime';
@@ -316,21 +317,12 @@ const resolveAtCellTitle = (cellState, languageCode) => {
   }
 };
 
-const hasValidAtObservation = (process) =>
-  (Array.isArray(process?.atV2Observations) ? process.atV2Observations : [])
-    .some((row) => Number(row?.quantity) > 0 && Number(row?.allocatedLaborInputSeconds) > 0);
-
 const resolveAtDisplayValue = (process, quantity, bucketQuantities) => {
-  const at = resolveProcessAtPerPieceSeconds(process, quantity);
   const state = resolveProcessAtCellState(process, quantity, bucketQuantities);
-  if (at != null && state.shouldDisplayValue) return { value: at, state };
-  if (hasValidAtObservation(process) || process?.atStFallbackApproved !== true) {
-    return { value: null, state };
-  }
-  const st = resolveProcessStPerPieceSeconds(process, quantity, bucketQuantities);
-  if (!Number.isFinite(st) || st <= 0) return { value: null, state };
+  const value = resolveProcessAtDisplayPerPieceSeconds(process, quantity, bucketQuantities);
+  if (value == null || state.shouldDisplayValue) return { value, state };
   return {
-    value: st,
+    value,
     state: {
       ...state,
       tone: 'st-fallback',

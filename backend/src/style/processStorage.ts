@@ -566,7 +566,13 @@ export const loadStyleAtPredictions = async (rowsByStyleId: Map<number, any[]>, 
   // Held-out trials add reliability statistics only. Progress reads the same fitted curve.
   const predict = includeValidation ? buildValidatedSharedAtPrediction : buildSharedAtPrediction;
   return memoStyleAtPredictions([AT_V2_MODEL_VERSION, includeValidation, targetRows, donorRows], () =>
-    new Map(targetRows.map(row => [row.id, predict({ ...row, style: categoryByStyle.get(row.styleId) }, donorRows)])));
+    new Map(targetRows.map(row => {
+      // Runtime-only marker. Never fit vendor output or borrow another style's curve for it.
+      const outsourcedOnly = row._count?.outsourcedWorkRecords > 0 && row._count?.workRecords === 0 &&
+        !row.atObservations?.some((o: any) => Number(o.quantity) > 0 && Number(o.allocatedLaborInputSeconds) > 0);
+      return [row.id, outsourcedOnly ? { version: 'outsourced-st-v1' }
+        : predict({ ...row, style: categoryByStyle.get(row.styleId) }, donorRows)];
+    })));
 
 };
 

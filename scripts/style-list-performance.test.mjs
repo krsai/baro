@@ -60,3 +60,13 @@ test('prediction memo detects same-count edits, deletions and is bounded',()=>{
   assert.equal(memo([{quantity:2}],calculate),2);assert.equal(memo([],calculate),3);
   assert.equal(memo([{quantity:1}],calculate),4);
 });
+test('outsourced ST fills totals at the selected bucket without creating a fitted AT',()=>{
+  const vendor={atV2Observations:[],atSharedPrediction:{version:'outsourced-st-v1'},
+    stBuckets:[{bucketQuantity:100,bucketStSeconds:40},{bucketQuantity:1000,bucketStSeconds:30}]};
+  const own={atV2Observations:[],atSharedPrediction:{version:'shared-at-v1',a:20,b:0}};
+  assert.equal(time.resolveProcessAtPerPieceSeconds(vendor,100),null);
+  assert.equal(time.calculateProcessDisplayAtTotalForOrderQuantity([vendor],100,[100,1000]),4000);
+  assert.equal(time.calculateProcessDisplayAtTotalForOrderQuantity([own,vendor],1000,[100,1000]),50000);
+  assert.equal(time.calculateProcessDisplayAtTotalForOrderQuantity([{...vendor,stBuckets:[]}],100,[100]),null);
+  assert.equal(time.calculateProcessDisplayAtTotalForOrderQuantity([{...vendor,atSharedPrediction:null}],100,[100]),null);
+});

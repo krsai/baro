@@ -5459,7 +5459,9 @@ const AssignBoard = () => {
         });
       const timesPerPiece = Math.max(1, toPositiveInt(process?.timesPerPiece ?? process?.quantity, 1));
       const ptInfo = resolveProcessPtInfo(process, orderQuantity);
-      const atSeconds = resolveProcessAtPerPieceSeconds(process, orderQuantity);
+      const atFromSt = process?.atSharedPrediction?.version === 'outsourced-st-v1';
+      const atSeconds = atFromSt ? resolveProcessExactStPerPieceSeconds(process, orderQuantity)
+        : resolveProcessAtPerPieceSeconds(process, orderQuantity);
       const atReliability = resolveProcessAtReliability(process, orderQuantity);
       const baseStSeedInfo = resolveProcessStSeedSeconds({
         process,
@@ -5495,7 +5497,7 @@ const AssignBoard = () => {
         ptSeconds: ptInfo.seconds,
         ptReferenceQuantity: ptInfo.referenceQuantity,
         ptIsReferenceFallback: ptInfo.isReferenceFallback,
-        atSeconds,
+        atSeconds, atFromSt,
         atReliability,
         baseSeconds,
         ctSeconds: proposedSeconds,
@@ -7389,7 +7391,7 @@ const AssignBoard = () => {
                                     size="small"
                                     variant="outlined"
                                     color={resolveAtReliabilityColor(row.atReliability)}
-                                    label={resolveAtReliabilityPercentLabel(row.atReliability)}
+                                    label={row.atFromSt && row.atSeconds != null ? 'ST' : resolveAtReliabilityPercentLabel(row.atReliability)}
                                   />
                                 </Stack>
                               </TableCell>
