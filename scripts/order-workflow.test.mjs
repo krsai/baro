@@ -102,3 +102,19 @@ test('prepayments and billing exclusions only close finished production',()=>{
   assert.equal(orderWorkflowStatus({...full,isFullyInvoiced:false},finished,undefined,7),'PRODUCTION');
   assert.equal(orderWorkflowStatus({...full,isReceiptSettled:false},finished,undefined,7),'PRODUCTION');
 });
+test('a second company cannot fill a seller allocation gap or prevent its completion',async()=>{
+  const seller={...order,sellerOrgId:7,invoiceTargetPolicy:{orgId:7,excluded:true}};
+  const own=plan({orgId:7,externalId:'same',assignmentQuantity:60});
+  const foreign=plan({orgId:8,externalId:'same',assignmentQuantity:40});
+  assert.equal(orderWorkflowStatus(seller,[own,foreign],undefined,7),'RECEIVED');
+  foreign._count.outsourcedWorkRecords=1;
+  assert.equal(orderWorkflowStatus(seller,[own,foreign],undefined,7),'RECEIVED');
+  own.assignmentQuantity=100;
+  assert.equal(orderWorkflowStatus(seller,[own,foreign],undefined,7),'ASSIGNED');
+  own.isCompleted=true;
+  const db={assignmentPlan:{findMany:async()=>[own,foreign]},invoiceOrder:{findMany:async()=>[]}};
+  const statuses=await loadOrderWorkflowStatuses(db,[seller],async orgId=>[
+    {id:'same',isCompleted:orgId===7,plannedQuantity:100,producedQuantity:orgId===7?100:0}
+  ],7);
+  assert.equal(statuses.get(1),'COMPLETED');
+});

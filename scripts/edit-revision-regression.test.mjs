@@ -283,3 +283,33 @@ test('read failures, pending saves and a previous organization response cannot i
   previous.accept('old-response');
   assert.equal(app.render({ scope: 'org2' }).revision, null);
 });
+test('cancel and reset reject stale or missing board revisions before any writes', async () => {
+  const source = readFileSync('backend/src/index.ts','utf8');
+  const code = require('typescript').transpileModule(source.slice(
+    source.indexOf('app.delete("/assignment-board-state/assignment/'),
+    source.indexOf('app.put("/assignment-board-state"')), {compilerOptions:{target:99}}).outputText;
+  const routes = new Map(), writes = [];
+  const plan = {id:1,externalId:'a',updatedAt:new Date(1000),assignmentCard:{cardId:'c'}};
+  const db = {
+    assignmentBoardState:{findUnique:async()=>null,upsert:async()=>writes.push('state')},
+    assignmentPlan:{findFirst:async()=>plan,findMany:async()=>[plan]},
+    assignmentCard:{findMany:async()=>[],deleteMany:async()=>writes.push('cards')},
+    $transaction:async(fn,options)=>{assert.equal(options.isolationLevel,'Serializable');return fn(db);},
+  };
+  vm.runInNewContext(code,{...revision,app:{delete:(path,fn)=>routes.set(path,fn)},prisma:db,Prisma:{JsonNull:null},
+    ORG_MANAGEMENT_ROLES:[],requireOrgRole:async()=>({organization:{id:7}}),resolveOptionalString:v=>v,
+    loadAssignmentCardsForOrg:async()=>[],assertAssignmentPlansCanBeDetached:async()=>{},
+    detachWorkRecordsAndDeleteAssignmentPlans:async()=>writes.push('plans')});
+  assert.equal(routes.size,2);
+  const old = await revision.assignmentBoardRevision(db,7);
+  plan.updatedAt = new Date(2000);
+  for (const fn of routes.values()) {
+    const run = expectedRevision => fn({params:{assignmentId:'a'},body:{expectedRevision}},{json:()=>{}});
+    await assert.rejects(run(old),/STALE_EDIT/);
+    await assert.rejects(run(undefined),/STALE_EDIT/);
+    assert.deepEqual(writes,[]);
+    await run(await revision.assignmentBoardRevision(db,7));
+    assert.ok(writes.includes('plans'));
+    writes.length=0;
+  }
+});

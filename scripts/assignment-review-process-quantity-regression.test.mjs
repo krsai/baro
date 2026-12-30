@@ -69,3 +69,17 @@ test('display progress remains uncapped while scheduler progress is bounded and 
     assert.equal(actual.schedulerProgressPercent, expected);
   }
 });
+test('gender-specific process targets follow each split quantity and never repeat an ambiguous order mix',()=>{
+  const {assignmentGenderQuantities: split} = loadSourceBindings('backend/src/index.ts',['assignmentGenderQuantities'],{
+    createHttpError:(status,message)=>Object.assign(new Error(message),{status}),
+  });
+  for(const category of ['male','female','unisex']){
+    const order={total:100,male:0,female:0,unspecified:0,[category]:100};
+    const parts=[40,60].map(q=>split(order,q,'a'));
+    assert.deepEqual(parts.map(p=>[p.total,p[category]]),[[40,40],[60,60]]);
+    assert.equal(order.total,100);
+  }
+  const mixed={total:100,male:40,female:60,unspecified:0};
+  assert.deepEqual(split(mixed,100,'whole'),mixed);
+  assert.throws(()=>split(mixed,40,'a'),e=>e.status===409&&e.message.includes('ASSIGNMENT_GENDER_SPLIT_REQUIRED'));
+});

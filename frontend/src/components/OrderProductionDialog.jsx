@@ -22,7 +22,7 @@ const labels = {
     reason: "처리 사유",
     close: "닫기",
     all: "선택 가능 항목 전체",
-    unassigned: "배정 없음",
+    unassigned: "미배정 수량", excess: "초과 배정 수량",
     completed: "완료",
     locked: "처리 잠김",
     selected: "선택",
@@ -55,7 +55,7 @@ const labels = {
     reason: "Reason",
     close: "Close",
     all: "Select all available",
-    unassigned: "Unassigned",
+    unassigned: "Unassigned quantity", excess: "Excess assigned quantity",
     completed: "Complete",
     locked: "Locked",
     selected: "Selected",
@@ -88,7 +88,7 @@ const labels = {
     reason: "Lý do",
     close: "Đóng",
     all: "Chọn tất cả mục khả dụng",
-    unassigned: "Chưa phân công",
+    unassigned: "Số lượng chưa phân công", excess: "Số lượng phân công vượt mức",
     completed: "Hoàn tất",
     locked: "Đã khóa",
     selected: "Đã chọn",
@@ -176,7 +176,9 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
               <Typography variant="caption">{e.actor} · {new Date(e.adjustedAt).toLocaleString(languageCode,{timeZone:'Asia/Ho_Chi_Minh'})}</Typography>
             </Box>)}</> : <>
             <Alert severity="info">{closing?t.explanation:t.undo}</Alert>
-            {!!data.unassigned.length&&<Alert severity="warning">{t.unassigned} · {[...new Set(data.unassigned)].join(', ')}</Alert>}
+            {data.allocationGaps?.map(gap=><Alert severity="warning" key={gap.styleId}>
+              {gap.quantity>0?t.unassigned:t.excess} · {gap.name} · {Math.abs(gap.quantity).toLocaleString()}
+            </Alert>)}
             <Box sx={{overflow:'auto',maxHeight:'43vh'}}>
               <Table data-table-kind="entry" stickyHeader size="small" sx={{minWidth:740}}>
                 <TableHead><TableRow>

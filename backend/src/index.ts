@@ -3455,6 +3455,23 @@ type StyleProcessGenderQuantities = {
   unspecified: number;
 };
 
+// A split card only carries a total. A single category is unambiguous, but
+// assigning an order-wide mix to each split would duplicate process targets.
+const assignmentGenderQuantities = (
+  order: StyleProcessGenderQuantities | undefined,
+  quantity: number,
+  assignmentId: string | number
+): StyleProcessGenderQuantities | null => {
+  if (!order) return null;
+  if (order.total === quantity) return order;
+  const categories = (["male", "female", "unisex", "unspecified"] as const)
+    .filter(key => (order[key] ?? 0) > 0);
+  if (categories.length !== 1 || !Number.isSafeInteger(quantity) || quantity <= 0) {
+    throw createHttpError(409, `ASSIGNMENT_GENDER_SPLIT_REQUIRED: ${assignmentId}`);
+  }
+  return { total: quantity, male: 0, female: 0, unisex: 0, unspecified: 0, [categories[0]!]: quantity };
+};
+
 const resolveStyleProcessRowApplicableQuantity = (
   row: any,
   quantities: StyleProcessGenderQuantities
@@ -11276,7 +11293,7 @@ const prepareAssignmentBoardStTotalsForSave = async ({
         })
       : null;
     const genderQuantities = needsGenderQuantities
-      ? styleGenderQuantityMapForSave.get(`${genderQuantitiesWorkOrderId}:${styleId}`) ?? null
+      ? assignmentGenderQuantities(styleGenderQuantityMapForSave.get(`${genderQuantitiesWorkOrderId}:${styleId}`), assignmentQuantity, externalId)
       : null;
     if (needsGenderQuantities && !genderQuantities) {
       throw createHttpError(
@@ -18511,6 +18528,7 @@ app.get("/assignment-board-state", async (req, res) => {
   if (!organization) {
     return res.status(404).json({ ok: false, error: "organization not found" });
   }
+  const editRevision = await assignmentBoardRevision(prisma, organization.id);
   const [state, cards] = await Promise.all([
     prisma.assignmentBoardState.findUnique({
       where: { orgId: organization.id },
@@ -18524,7 +18542,7 @@ app.get("/assignment-board-state", async (req, res) => {
     assignmentPlans
   );
 
-  res.json(toAssignmentBoardStateResponse(state, assignmentPlans, cards));
+  res.json({ ...toAssignmentBoardStateResponse(state, assignmentPlans, cards), editRevision });
 });
 
 // 배정 취소 전용 경량 엔드포인트
@@ -18548,7 +18566,7 @@ app.delete("/assignment-board-state/assignment/:assignmentId", async (req, res) 
   });
   const targetPlan = await prisma.assignmentPlan.findFirst({
     where: { orgId: organization.id, externalId: assignmentId },
-    select: { id: true, externalId: true, isCompleted: true },
+    select: { id: true, externalId: true, isCompleted: true, assignmentCard: { select: { cardId: true } } },
   });
   if (!targetPlan) {
     return res.status(404).json({ ok: false, error: "assignment not found" });
@@ -18566,14 +18584,19 @@ app.delete("/assignment-board-state/assignment/:assignmentId", async (req, res) 
 
   let patchedCard: any = null;
   if (cardId && cardPatch) {
+    if (targetPlan.assignmentCard?.cardId !== cardId) throw createHttpError(409, STALE_EDIT);
     currentCards = currentCards.map((card: any) => {
       if (String(card?.id) !== cardId) return card;
       patchedCard = { ...card, ...cardPatch };
+      for (const field of ["id", "workOrderId", "styleId", "buyerOrgId", "cardQuantity", "quantity"]) {
+        if (patchedCard[field] !== card[field]) throw createHttpError(409, STALE_EDIT);
+      }
       return patchedCard;
     });
   }
 
-  await prisma.$transaction(async (tx) => {
+  await editTransaction(prisma, async (tx) => {
+    assertEditRevision(req.body?.expectedRevision, await assignmentBoardRevision(tx, organization.id));
     if (cardId && cardPatch) {
       await syncAssignmentCardsForOrg({
         orgId: organization.id,
@@ -18627,7 +18650,8 @@ app.delete("/assignment-board-state", async (req, res) => {
     planIds: planRows.map((plan) => plan.id),
   });
 
-  await prisma.$transaction(async (tx) => {
+  await editTransaction(prisma, async (tx) => {
+    assertEditRevision(req.body?.expectedRevision, await assignmentBoardRevision(tx, organization.id));
     await tx.assignmentBoardState.upsert({
       where: { orgId: organization.id },
       update: {
@@ -18640,15 +18664,12 @@ app.delete("/assignment-board-state", async (req, res) => {
         cards: Prisma.JsonNull,
       },
     });
-    await tx.assignmentCard.deleteMany({ where: { orgId: organization.id } });
-    const planRows = await tx.assignmentPlan.findMany({
-      where: { orgId: organization.id },
-      select: { id: true },
-    });
     await detachWorkRecordsAndDeleteAssignmentPlans({
       planIds: planRows.map((plan) => plan.id),
       db: tx,
+      requireIncomplete: true,
     });
+    await tx.assignmentCard.deleteMany({ where: { orgId: organization.id } });
   });
 
 
@@ -19306,7 +19327,7 @@ app.put("/assignment-board-state", async (req, res) => {
           linkedCard?.workOrderId ?? item?.workOrderId
         );
         const genderQuantities = needsGenderQuantities
-          ? styleGenderQuantityMap.get(`${workOrderId}:${styleId}`) ?? null
+          ? assignmentGenderQuantities(styleGenderQuantityMap.get(`${workOrderId}:${styleId}`), assignmentQuantity, item.externalId)
           : null;
         if (needsGenderQuantities && !genderQuantities) {
           throw createHttpError(
@@ -20933,7 +20954,7 @@ app.get("/orders", async (req, res) => {
       { assignmentCard: { is: { workOrderId: { in: orders.map((order) => order.id) } } } },
     ] },
     select: {
-      workOrderId: true, styleId: true, assignmentQuantity: true, isCompleted: true,
+      orgId: true, workOrderId: true, styleId: true, assignmentQuantity: true, isCompleted: true,
       assignmentCard: { select: { workOrderId: true } },
       _count: { select: { workRecords: true, outsourcedWorkRecords: true } },
     },
@@ -21079,7 +21100,7 @@ app.get("/customer-production-reports", async (req, res) => {
 
   const reportWorkflowPlans = await prisma.assignmentPlan.findMany({
     where: { OR: [{ workOrderId: { in: orderIds } }, { assignmentCard: { is: { workOrderId: { in: orderIds } } } }] },
-    select: { workOrderId: true, styleId: true, assignmentQuantity: true, isCompleted: true,
+    select: { orgId: true, workOrderId: true, styleId: true, assignmentQuantity: true, isCompleted: true,
       assignmentCard: { select: { workOrderId: true } }, _count: { select: { workRecords: true, outsourcedWorkRecords: true } } },
   });
   const reportPlansByOrder=groupOrderPlans(reportWorkflowPlans);
@@ -22783,7 +22804,7 @@ app.put("/styles/:styleId/process-version-boundaries", async (req, res) => {
     );
     const workOrderId = toPositiveIntOrNull(plan.workOrderId);
     const genderQuantities = needsGenderQuantities
-      ? styleGenderQuantityMap.get(`${workOrderId}:${style.id}`) ?? null
+      ? assignmentGenderQuantities(styleGenderQuantityMap.get(`${workOrderId}:${style.id}`), plan.assignmentQuantity, plan.id)
       : null;
     if (needsGenderQuantities && !genderQuantities) {
       throw createHttpError(

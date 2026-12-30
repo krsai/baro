@@ -29,7 +29,20 @@ export async function orderProductionControl(db:any,orgId:number,actorId:number,
     const today=day(new Date());
     const version=order.updatedAt.toISOString();
     if(input===undefined){
-      return {today,version,orderNumber:order.orderNumber,plans:plans.map(p=>{
+      const demand = new Map<number, { name: string; quantity: number }>();
+      for (const item of order.workOrderItems) {
+        if (item.totalQuantity < 0) continue;
+        const row = demand.get(item.styleId) ?? { name: item.style?.name || '-', quantity: 0 };
+        row.quantity += item.totalQuantity;
+        demand.set(item.styleId, row);
+      }
+      for (const plan of plans) {
+        const row = demand.get(plan.styleId);
+        if (row && plan.styleId != null) row.quantity -= Math.max(0, plan.assignmentQuantity ?? 0);
+      }
+      const allocationGaps = [...demand].filter(([, row]) => row.quantity !== 0)
+        .map(([styleId, row]) => ({ styleId, ...row }));
+      return {today,version,allocationGaps,orderNumber:order.orderNumber,plans:plans.map(p=>{
         const r=find(p);
         return {id:p.id,version:p.updatedAt.toISOString(),style:p.style?.name,styleId:p.styleId,factory:p.factory?.name,
           ordered:ordered(p.styleId),planned:p.assignmentQuantity,recorded:r?.producedQuantity,

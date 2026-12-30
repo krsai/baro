@@ -6,6 +6,10 @@ export { orderAssignmentPlans } from './orderAssignments';
 
 export type OrderWorkflowStatus = 'RECEIVED' | 'ASSIGNED' | 'PRODUCTION' | 'COMPLETED';
 
+// Production belongs to the seller. Deletion checks still cover every linked plan.
+const productionPlans = (order: any, plans: any[]) => orderAssignmentPlans(order.id, plans)
+  .filter(plan => order.sellerOrgId == null || plan.orgId == null || plan.orgId === order.sellerOrgId);
+
 // A production percentage is never evidence of an approved completion.
 export function orderWorkflowState(
   order: any,
@@ -13,7 +17,7 @@ export function orderWorkflowState(
   production?: { isCompleted: boolean; assignments?: Array<{ completed: boolean }> },
   viewerOrgId?: number,
 ): { workflowStatus: OrderWorkflowStatus; productionFinished: boolean } {
-  const related = orderAssignmentPlans(order.id, plans);
+  const related = productionPlans(order, plans);
   const prior = (order.priorCompletions || []).filter((entry: any) => !entry.canceledAt);
   const history = prior.length > 0 || production?.assignments?.some(row => row.completed) || related.some(plan => plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0 || plan.isCompleted);
   const required = new Map<number, number>();
@@ -71,7 +75,7 @@ export async function loadOrderWorkflowStatuses(
     await loadProgress(orgId, plans.filter((plan: any) => plan.orgId === orgId).map((plan: any) => plan.externalId)),
   ] as const)));
   return new Map(orders.map(order => {
-    const related = orderAssignmentPlans(order.id, plans);
+    const related = productionPlans(order, plans);
     // IDs are organization-scoped. Do not mix equal external IDs from other orgs.
     const progress = related.flatMap(plan => (progressByOrg.get(plan.orgId) ?? [])
       .filter(row => row.id === plan.externalId)

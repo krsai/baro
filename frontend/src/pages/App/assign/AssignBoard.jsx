@@ -3411,6 +3411,13 @@ const AssignBoard = () => {
   const resolveBoardSaveErrorMessage = useCallback((error, fallbackMessage) => {
     const raw = String(error?.message || '').trim();
     const lowerRaw = raw.toLowerCase();
+    if (raw.includes('ASSIGNMENT_GENDER_SPLIT_REQUIRED')) {
+      return languageCode === 'en'
+        ? 'This style has gender-specific processes. The split quantity does not identify the gender breakdown. Check the order quantities and use the unsplit card.'
+        : languageCode === 'vi'
+          ? 'Mã hàng có công đoạn riêng theo giới tính. Không xác định được số lượng từng giới tính sau khi tách. Hãy kiểm tra đơn hàng và dùng thẻ chưa tách.'
+          : '성별 전용 공정이 있는 스타일은 분할 수량만으로 성별 구성을 알 수 없습니다. 주문 수량을 확인하고 분할 전 카드로 배정해 주세요.';
+    }
     if (raw.includes('SNAPSHOT_REFERENCE_INVALID')) {
       return languageCode === 'en'
         ? 'Some assignments have invalid process references. Review the warnings in process version management. Existing work times have not been changed.'

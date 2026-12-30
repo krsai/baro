@@ -20,6 +20,13 @@ test('admin-only order completion is atomic, reversible and independent of work 
   const run=(input,actor=admin,company=org)=>control.orderProductionControl(db,company,actor,order.id,progress,input);
   const before=await run();
   assert.equal(before.plans.length,2);
+  assert.deepEqual(before.allocationGaps, []);
+  const line = await db.workOrderItem.create({data:{workOrderId:order.id,styleId:style.id,totalQuantity:5}});
+  assert.deepEqual((await run()).allocationGaps,[{styleId:style.id,name:'Control',quantity:5}]);
+  await db.workOrderItem.delete({where:{id:line.id}});
+  await db.workOrderItem.updateMany({where:{workOrderId:order.id},data:{totalQuantity:15}});
+  assert.deepEqual((await run()).allocationGaps,[{styleId:style.id,name:'Control',quantity:-5}]);
+  await db.workOrderItem.updateMany({where:{workOrderId:order.id},data:{totalQuantity:20}});
   const body={requestId:randomUUID(),action:'COMPLETE',reason:'Confirmed',version:before.version,completedDate:before.today,items:before.plans.map(p=>({id:p.id,quantity:9,version:p.version}))};
   const other=await db.employee.findFirstOrThrow({where:{orgId:org,orgRole:{not:'ADMIN'}}});
   await assert.rejects(run(undefined,other.id),/ACCESS_DENIED/);

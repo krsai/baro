@@ -48,7 +48,7 @@ try{
   await route.fulfill({response,body});
  });
  await page.route(url=>url.origin===apiOrigin,route=>{
-  const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,from:url.searchParams.get("from"),to:url.searchParams.get("to"),projection:url.searchParams.get('projection'),orderId:url.searchParams.get('orderId'),method:req.method()});
+  const req=route.request(),url=new URL(req.url());requests.push({path:url.pathname,unfinished:url.searchParams.get('productionIncomplete'),excludeClosed:url.searchParams.get('excludeClosed'),from:url.searchParams.get("from"),to:url.searchParams.get("to"),projection:url.searchParams.get('projection'),orderId:url.searchParams.get('orderId'),method:req.method()});
   if(process.argv.includes('--instructions')&&url.pathname==='/orders'&&req.method()==='POST'){
    const data=req.postDataJSON();
    orders.push({...data,dbId:101});
@@ -79,7 +79,10 @@ try{
  const reads=requests.filter(r=>r.path==='/orders'&&r.method==='GET');
  assert.equal(reads.length,1);
  assert.equal(reads[0].projection,'list');
- assert.ok(reads[0].from && reads[0].to);
+ assert.equal(reads[0].unfinished,'true');
+ assert.equal(reads[0].excludeClosed,'true');
+ assert.equal(reads[0].from,null);
+ assert.equal(reads[0].to,null);
  console.log('Synthetic list first render (ms)',Math.round(listMs));
  const row=page.getByRole('row').filter({has:page.getByText('PERF-001',{exact:true})});
  assert.equal(await row.getByRole('button',{name:t.title,exact:true}).count(),1);
