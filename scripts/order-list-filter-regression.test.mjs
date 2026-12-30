@@ -24,7 +24,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
     ...require('../backend/dist/services/orderListCandidates.js'),
     ...require('../backend/dist/services/orderAssignments.js'),
     ...require('../backend/dist/services/orderInvoiceList.js'),
-    orderWorkflowStatus: require('../backend/dist/services/orderWorkflow.js').orderWorkflowStatus,
+    orderWorkflowState: require('../backend/dist/services/orderWorkflow.js').orderWorkflowState,
     loadOrderShippingExclusions: async (_db,org,rows) => {assert.equal(org,99);return new Set(rows.filter(row=>row.id===1).map(row=>row.id));},
     app: { get: (_path, callback) => { handler = callback; } },
     getOrganizationByQuery: async () => ({ id: 99 }),
@@ -61,13 +61,13 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   let list;
   deps.prisma.invoiceOrder.groupBy=async()=>[{workOrderId:1,_count:{invoiceId:2}}];
   await handler({query:{projection:'list',from:'2026-04-01',to:'2026-12-31'}},{json:rows=>{list=rows;}});
-  assert.deepEqual(registration,{gte:new Date('2026-03-31T17:00:00Z'),lt:new Date('2026-12-31T17:00:00Z')});
+  assert.equal(registration,undefined,'registration date must not drop unfinished orders');
   assert.deepEqual(list.map(row=>row.workflowStatus),statuses);
   assert.deepEqual(list[0].items,[{styleId:1,styleName:'Shirt',styleCode:'AB'}]);
   assert.equal('productionAssignments' in list[0],false);
   assert.equal(list[0].issuedInvoiceCount,2);
-  assert.equal(deps.orderRegistrationRange('2026-02-29',undefined),null);
-  assert.deepEqual(deps.orderRegistrationRange(undefined,'2024-02-29'),{lt:new Date('2024-02-29T17:00:00Z')});
+  assert.equal(deps.productionCompletionRange('2026-02-29',undefined),null);
+  assert.deepEqual(deps.productionCompletionRange(undefined,'2024-02-29'),{lt:new Date('2024-02-29T17:00:00Z')});
   deps.prisma.invoiceOrder.groupBy=async()=>[];
   let dashboard;
   await handler({query:{projection:'dashboard'}},{json:rows=>{dashboard=rows;}});
@@ -80,6 +80,35 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   assert.deepEqual(response.map(order => order.hasAssignments), [true, true, true, true, false]);
   await handler({query:{excludeClosed:'true'}},{json:value=>{response=value;}});
   assert.deepEqual(response.map(order=>order.id),expectedIds,'excluded orders in production stay visible');
+  // A finished but unpaid order remains PRODUCTION. Only the last actual
+  // completion determines which month contains it, irrespective of creation.
+  orders[1].workOrderItems=[{styleId:7,totalQuantity:10}];
+  const plans=['first','last'].map(externalId=>({externalId,workOrderId:2,styleId:7,assignmentQuantity:5,_count:{workRecords:1}}));
+  deps.prisma.assignmentPlan.findMany=async()=>plans;
+  const {createInvoiceOrderProgressReader}=require('../backend/dist/services/invoiceOrderProgress.js');
+  const progress=plans.map((p,i)=>({id:p.externalId,plannedQuantity:5,producedQuantity:5,isCompleted:true,
+    productionCompletedAt:i?'2026-03-31T17:00:00Z':'2026-03-30T17:00:00Z'}));
+  new Function(...Object.keys(deps),'buildAssignmentPlanProgressRows',code)(
+    ...Object.values({...deps,createInvoiceOrderProgressReader}),async()=>progress);
+  async function queryList(params){
+    await handler({query:{projection:'list',...params}},{json:rows=>{list=rows;}});
+    assert.ok(list.some(row=>row.id===1),'unassigned order stays visible');
+    return list.find(row=>row.id===2);
+  }
+  assert.equal(await queryList({productionIncomplete:'true'}),undefined);
+  assert.equal(await queryList({to:'2026-03-31'}),undefined);
+  const finished=await queryList({from:'2026-04-01',to:'2026-04-01'});
+  assert.equal(finished.workflowStatus,'PRODUCTION');
+  assert.equal(finished.productionFinished,true);
+  progress[1].productionCompletedAt=null;
+  progress[1].actualProducedCompletedAt='2026-04-02';
+  assert.equal(await queryList({to:'2026-04-01'}),undefined);
+  assert.equal((await queryList({to:'2026-04-02'})).productionFinished,true);
+  progress[1].actualProducedCompletedAt=null;
+  assert.equal((await queryList({from:'2027-01-01'})).productionFinished,true,'unknown completion dates stay visible');
+  progress[1].isCompleted=false;
+  assert.equal((await queryList({productionIncomplete:'true'})).productionFinished,false);
+  assert.equal((await queryList({from:'2027-01-01'})).productionFinished,false);
   assert.match(page, /const deletable = !order\?\.isModificationLocked && !order.hasProductionRecords && !order.hasAssignments/);
 });
 
@@ -124,18 +153,15 @@ test('order list filters use the same derived workflow status as row labels', ()
   assert.match(page, /getOrderWorkflowLabel\(order.workflowStatus, languageCode\)/);
 });
 
-test('order registration range rolls over at Vietnam midnight and includes both endpoints', async () => {
-  const { orderListPeriod, matchesOrderPeriod } = await import('../frontend/src/utils/orderListPeriod.mjs');
+test('production completion period uses Vietnam business days', async () => {
+  const { orderListPeriod } = await import('../frontend/src/utils/orderListPeriod.mjs');
   const dates = range => [range.from, range.to].map(day => day.format('YYYY-MM-DD'));
   assert.deepEqual(dates(orderListPeriod('2026-12-31T16:59:59Z')), ['2026-01-01', '2026-12-31']);
   const january = orderListPeriod('2026-12-31T17:00:00Z');
   assert.deepEqual(dates(january), ['2026-02-01', '2027-01-31']);
   assert.deepEqual(dates(orderListPeriod('2028-02-12')), ['2027-03-01', '2028-02-29']);
-  assert.equal(matchesOrderPeriod('2026-01-31T16:59:59Z', january), false);
-  assert.equal(matchesOrderPeriod('2026-01-31T17:00:00Z', january), true);
-  assert.equal(matchesOrderPeriod('2027-01-31T16:59:59Z', january), true);
-  assert.equal(matchesOrderPeriod('2027-01-31T17:00:00Z', january), false);
-  assert.match(page, /matchesOrderPeriod\(order.createdAt, period\)/);
+  assert.doesNotMatch(page, /matchesOrderPeriod|등록 시작일|등록 종료일/);
+  assert.match(page, /생산 미완료/);
   assert.match(page, /setPeriod\(orderListPeriod\(\)\)/);
 });
 

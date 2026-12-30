@@ -7,8 +7,22 @@ export async function loadOrderListCandidates(db:any,orgId:number,accessWhere:an
  return {orders:candidates,...await loadOrderBilling(db,orgId,candidates)};
 }
 
-// Order registration dates are business days in Vietnam (UTC+7).
-export function orderRegistrationRange(from:unknown,to:unknown){
+// Only finished orders have a completion date. Keep undated legacy rows visible.
+export function lastProductionCompletion(assignments: {id:string}[], rows: Map<string,any>) {
+ let latest:Date|null=null;
+ for(const {id} of assignments){
+  const row=rows.get(id);
+  const date=row?.productionCompletedAt || row?.actualProducedCompletedAt || row?.lastWorkDate;
+  if(!date)return null;
+  const instant=new Date(date);
+  if(!Number.isFinite(instant.getTime()))return null;
+  if(!latest || instant>latest)latest=instant;
+ }
+ return latest;
+}
+
+// Both endpoints are inclusive business days in Vietnam (UTC+7).
+export function productionCompletionRange(from:unknown,to:unknown){
  const range:{gte?:Date,lt?:Date}={};
  for(const [key,value] of [['gte',from],['lt',to]] as const){
   if(value===undefined)continue;
@@ -20,9 +34,9 @@ export function orderRegistrationRange(from:unknown,to:unknown){
  return range;
 }
 
-export function loadAccessibleOrders(db:any,accessWhere:any[],include:any,orderKey:string,range:{gte?:Date,lt?:Date}={}):Promise<any[]>{
+export function loadAccessibleOrders(db:any,accessWhere:any[],include:any,orderKey:string):Promise<any[]>{
  return db.workOrder.findMany({
-  where:{...(!orderKey&&(range.gte||range.lt)?{createdAt:range}:{}),AND:[{OR:accessWhere},...(orderKey?[{orderId:orderKey}]:[])]},
+  where:{AND:[{OR:accessWhere},...(orderKey?[{orderId:orderKey}]:[])]},
   orderBy:[{createdAt:'desc'},{id:'desc'}],include,
  });
 }

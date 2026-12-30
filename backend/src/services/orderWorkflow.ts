@@ -7,12 +7,12 @@ export { orderAssignmentPlans } from './orderAssignments';
 export type OrderWorkflowStatus = 'RECEIVED' | 'ASSIGNED' | 'PRODUCTION' | 'COMPLETED';
 
 // A production percentage is never evidence of an approved completion.
-export function orderWorkflowStatus(
+export function orderWorkflowState(
   order: any,
   plans: any[],
   production?: { isCompleted: boolean; assignments?: Array<{ completed: boolean }> },
   viewerOrgId?: number,
-): OrderWorkflowStatus {
+): { workflowStatus: OrderWorkflowStatus; productionFinished: boolean } {
   const related = orderAssignmentPlans(order.id, plans);
   const prior = (order.priorCompletions || []).filter((entry: any) => !entry.canceledAt);
   const history = prior.length > 0 || production?.assignments?.some(row => row.completed) || related.some(plan => plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0 || plan.isCompleted);
@@ -33,8 +33,7 @@ export function orderWorkflowStatus(
       production.assignments.every(row => row.completed)
     : related.every(plan => plan.isCompleted === true));
   if (!finished) {
-    if (history) return 'PRODUCTION';
-    return covered ? 'ASSIGNED' : 'RECEIVED';
+    return { workflowStatus: history ? 'PRODUCTION' : covered ? 'ASSIGNED' : 'RECEIVED', productionFinished: false };
   }
 
   const sellerView = !viewerOrgId || viewerOrgId === order.sellerOrgId;
@@ -42,7 +41,11 @@ export function orderWorkflowStatus(
     order.invoiceTargetPolicy.excluded === true;
   const settled = order.isReceiptSettled === true &&
     (order.isBillingComplete === true || order.isFullyInvoiced === true);
-  return sellerView && (excluded || settled) ? 'COMPLETED' : 'PRODUCTION';
+  return { workflowStatus: sellerView && (excluded || settled) ? 'COMPLETED' : 'PRODUCTION', productionFinished: true };
+}
+
+export function orderWorkflowStatus(...args: Parameters<typeof orderWorkflowState>): OrderWorkflowStatus {
+  return orderWorkflowState(...args).workflowStatus;
 }
 
 export async function loadOrderWorkflowStatuses(

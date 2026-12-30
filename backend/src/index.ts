@@ -133,7 +133,7 @@ import {registerTaskReportRoutes} from './services/taskReports';
 import {loadOrderInvoiceCounts} from './services/orderInvoiceList';
 import {loadOrderReceiptSettlement} from './services/orderReceiptSettlement';
 import {registerOrderProductionControl} from './services/orderProductionControl';
-import {orderRegistrationRange,loadAccessibleOrders,loadOrderBilling,loadOrderNumberKeys} from './services/orderListCandidates';
+import {productionCompletionRange,lastProductionCompletion,loadAccessibleOrders,loadOrderBilling,loadOrderNumberKeys} from './services/orderListCandidates';
 import {retryAssignmentProgress,startAssignmentProgressRetry} from './services/assignmentProgressRetry';
 import {startExpenseEvidencePublication} from './services/expenseEvidencePublication';
 import {registerLogisticsStatusRoutes} from './services/logisticsStatus';
@@ -192,7 +192,7 @@ import {registerCompanyConnectionRoutes,connectPartnerCompany,assertPartnerProfi
 
 import { loadInvoiceBillingCoverage, billingCoversProduction } from './services/invoiceWorkflow';
 import {groupOrderPlans} from "./services/orderAssignments";
-import { loadOrderWorkflowStatuses, orderWorkflowStatus } from "./services/orderWorkflow";
+import { loadOrderWorkflowStatuses, orderWorkflowState, orderWorkflowStatus } from "./services/orderWorkflow";
 import { assignmentCardNeedsWrite } from "./utils/assignmentCardWrite";
 import { annotateProcessVersionProtection } from "./services/processVersionProtection";
 import { payrollManagementInclude, resolvePayrollManagement } from "./employees/payrollManagement";
@@ -21234,10 +21234,12 @@ app.get("/orders", async (req, res) => {
   }
   const dashboardOnly=!orderKey && req.query.projection==='dashboard';
   const listOnly=!orderKey && req.query.projection==='list';
-  const range=listOnly?orderRegistrationRange(req.query.from,req.query.to):{};
+  const range=listOnly?productionCompletionRange(req.query.from,req.query.to):{};
+  const unfinishedOnly=listOnly && req.query.productionIncomplete==='true';
+  const completionRows=new Map<string,any>();
   if(!range)return res.status(400).json({error:'INVALID_ORDER_PERIOD'});
   const include=listOnly?{...WORK_ORDER_RESPONSE_INCLUDE,priorCompletions:true}:WORK_ORDER_RESPONSE_INCLUDE;
-  const orders=await loadAccessibleOrders(prisma,accessWhere,include,orderKey,range);
+  const orders=await loadAccessibleOrders(prisma,accessWhere,include,orderKey);
   if(!orders.length)return res.json([]);
   // Match DELETE's history guard across both direct and card links, regardless
   // of the viewing party. Zero-quantity records and other factories still count.
@@ -21266,6 +21268,7 @@ app.get("/orders", async (req, res) => {
     dashboardOnly ? new Map() : loadCurrentOrderValueByOrderDbId(orders),
     deletionPlansPromise,orderPlansPromise.then(async orderPlans=>{
       const orderProgressRows=orderPlans.length?await buildAssignmentPlanProgressRows(organization.id,orderPlans.map(plan=>plan.externalId)):[];
+      if(listOnly && !unfinishedOnly)for(const row of orderProgressRows)completionRows.set(row.id,row);
       return createInvoiceOrderProgressReader(orderPlans, orderProgressRows);
     }),dashboardOnly ? new Set() : loadOrderShippingExclusions(prisma,organization.id,orders),
   ]);
@@ -21286,12 +21289,17 @@ app.get("/orders", async (req, res) => {
       {
         const orderKey = resolveOptionalString(order?.orderId ?? order?.id, null) ?? "";
         const production = orderProgress(order);
-        const workflowStatus = orderWorkflowStatus({
+        const {workflowStatus,productionFinished} = orderWorkflowState({
           ...order,
           isFullyInvoiced: billingCoversProduction(invoiceCoverage.get(order.id), production),
           isBillingComplete:invoiceCoverage.get(order.id)?.complete===true,isReceiptSettled:receiptSettlement.get(order.id)===true,
         }, workflowPlans.get(order.id)||[], production, organization.id);
         if(hideClosed && workflowStatus==="COMPLETED")return null;
+        if(listOnly && productionFinished){
+          if(unfinishedOnly)return null;
+          const finishedAt=lastProductionCompletion(production.assignments,completionRows);
+          if(finishedAt && ((range.gte && finishedAt<range.gte) || (range.lt && finishedAt>=range.lt)))return null;
+        }
         if(dashboardOnly)return {
           orderNumber:order.orderNumber, workflowStatus, hasAssignments:assignedOrderIds.has(order.id),
           productionAssignments:production.assignments.filter(row=>row.missingRecordProcesses?.length),
@@ -21301,7 +21309,7 @@ app.get("/orders", async (req, res) => {
           currentOrderValue: currentOrderValueByOrderDbId.get(order.id),
         });
         const items=listOnly?response.items.map(({styleId,styleCode,styleName})=>({styleId,styleCode,styleName})):response.items;
-        return { ...response,items,issuedInvoiceCount:invoiceCounts.get(order.id)||0,...(listOnly?{}:{productionAssignments:production.assignments}), invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
+        return { ...response,items,issuedInvoiceCount:invoiceCounts.get(order.id)||0,...(listOnly?{productionFinished}:{productionAssignments:production.assignments}), invoiceManagementExcluded:order.sellerOrgId===organization.id&&order.invoiceTargetPolicy?.orgId===organization.id&&order.invoiceTargetPolicy.excluded===true, shippingManagementExcluded:shippingExclusions.has(order.id), workflowStatus, productionProgressPercent: production.progressPercent,
           hasProductionRecords: productionOrderIds.has(order.id),
           hasAssignments: assignedOrderIds.has(order.id),
           producedQuantity: production.producedQuantity,

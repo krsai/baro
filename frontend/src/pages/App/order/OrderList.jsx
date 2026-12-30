@@ -29,7 +29,7 @@ import {DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closes
 import {OrderColorDragHandle, OrderColorDropRow, OrderItemsTableContainer} from '../../../components/OrderColorDrag';
 import {reorderOrderColorItems} from '../../../utils/orderColorOrder.mjs';
 import DateRangeSelector from '../../../components/DateRangeSelector';
-import { orderListPeriod, matchesOrderPeriod } from '../../../utils/orderListPeriod.mjs';
+import { orderListPeriod } from '../../../utils/orderListPeriod.mjs';
 import SearchPanel from '../../../components/SearchPanel';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
 import { getOrderWorkflowLabel, orderWorkflowOptions, ORDER_WORKFLOW_TONES } from '../../../constants/orderWorkflow.mjs';
@@ -103,9 +103,8 @@ const { useDeferredValue } = React;
 const createId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const ORDER_FILTER_ALL = 'ALL';
 const ORDER_FILTER_EXCLUDE_CLOSED = 'EXCLUDE_CLOSED';
-// The operational default remains "exclude closed"; it is also the first
-// displayed filter instead of preselecting a middle option.
-const ORDER_FILTER_INITIAL_ORDER = [ORDER_FILTER_EXCLUDE_CLOSED, ORDER_FILTER_ALL];
+const ORDER_FILTER_UNFINISHED = 'PRODUCTION_INCOMPLETE';
+const ORDER_FILTER_INITIAL_ORDER = [ORDER_FILTER_UNFINISHED, ORDER_FILTER_EXCLUDE_CLOSED, ORDER_FILTER_ALL];
 const ORDER_DETAIL_VIEW_MODES = {
   VERTICAL: 'vertical',
   HORIZONTAL: 'horizontal',
@@ -1372,7 +1371,9 @@ const OrderList = () => {
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const [period, setPeriod] = useState(orderListPeriod);
   const [progressFilter, setProgressFilter] = useState(() => initialChoice(ORDER_FILTER_INITIAL_ORDER));
-  const excludeClosed = !isDetailMode && progressFilter === ORDER_FILTER_EXCLUDE_CLOSED;
+  const productionIncomplete = !isDetailMode && progressFilter === ORDER_FILTER_UNFINISHED;
+  const showCompletionDates = !isDetailMode && !productionIncomplete && !['RECEIVED', 'ASSIGNED'].includes(progressFilter);
+  const excludeClosed = !isDetailMode && (productionIncomplete || progressFilter === ORDER_FILTER_EXCLUDE_CLOSED);
   const [loadedExcludeClosed, setLoadedExcludeClosed] = useState(null);
   const [formData, setFormData] = useState(buildInitialFormData);
   const orderDragSensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:6}}),useSensor(KeyboardSensor));
@@ -1383,9 +1384,9 @@ const OrderList = () => {
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [loadedOrderScope,setLoadedOrderScope]=useState(null);
   const orderLoadRevisionRef=useRef(0);
-  const from=!isDetailMode && period.from?.isValid()?period.from.format('YYYY-MM-DD'):undefined;
-  const to=!isDetailMode && period.to?.isValid()?period.to.format('YYYY-MM-DD'):undefined;
-  const requestedOrderScope=String(activeOrgId)+':'+(isNewOrder?'numberKeys':isDetailMode?orderId:['list',from,to].join(':'));
+  const from=showCompletionDates && period.from?.isValid()?period.from.format('YYYY-MM-DD'):undefined;
+  const to=showCompletionDates && period.to?.isValid()?period.to.format('YYYY-MM-DD'):undefined;
+  const requestedOrderScope=String(activeOrgId)+':'+(isNewOrder?'numberKeys':isDetailMode?orderId:['list',productionIncomplete,from,to].join(':'));
   const detailInitKeyRef = useRef(null);
   const styleAddButtonRef = useRef(null);
   const styleInputRefs = useRef(new Map());
@@ -1454,7 +1455,7 @@ const OrderList = () => {
     }
     setQueryFailed(false);
     try {
-      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, from,to,projection:isNewOrder?'numberKeys':isDetailMode?null:'list', orderId:isDetailMode&&!isNewOrder?orderId:null });
+      const items = await fetchOrdersFromApi({ orgId: activeOrgId, forceRefresh, excludeClosed, productionIncomplete, from,to,projection:isNewOrder?'numberKeys':isDetailMode?null:'list', orderId:isDetailMode&&!isNewOrder?orderId:null });
       if (!cancelledRef?.current && revision===orderLoadRevisionRef.current) {
         setOrders(Array.isArray(items) ? items : []);
         setLoadedExcludeClosed(excludeClosed);
@@ -1472,7 +1473,7 @@ const OrderList = () => {
         setOrdersLoaded(true);
       }
     }
-  }, [activeOrgId, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope, from, to]);
+  }, [activeOrgId, showNotification, excludeClosed, isDetailMode, isNewOrder, orderId, requestedOrderScope, productionIncomplete, from, to]);
 
   useEffect(() => {
     const cancelledRef = { current: false };
@@ -1671,11 +1672,11 @@ const OrderList = () => {
     return index;
   }, [isDetailMode, orders, languageCode]);
   const periodOrders = useMemo(() => isDetailMode ? [] : orders.filter(order =>
-    (progressFilter === ORDER_FILTER_ALL || (progressFilter === ORDER_FILTER_EXCLUDE_CLOSED
-      ? order.workflowStatus !== 'COMPLETED'
-      : order.workflowStatus === progressFilter)) &&
-    matchesOrderPeriod(order.createdAt, period)
-  ), [orders, isDetailMode, progressFilter, period]);
+    productionIncomplete ? !order.productionFinished && order.workflowStatus !== 'COMPLETED' :
+      progressFilter === ORDER_FILTER_ALL || (progressFilter === ORDER_FILTER_EXCLUDE_CLOSED
+        ? order.workflowStatus !== 'COMPLETED'
+        : order.workflowStatus === progressFilter)
+  ), [orders, isDetailMode, progressFilter, productionIncomplete]);
   const filteredOrders = useMemo(() => {
     if (!deferredSearchTerm) return periodOrders;
     const term = deferredSearchTerm.toLowerCase();
@@ -1800,7 +1801,9 @@ const OrderList = () => {
   const currentLastSizeColumn = currentSizeColumns[currentSizeColumns.length - 1] || '';
   const orderProgressFilterOptions = ORDER_FILTER_INITIAL_ORDER.map(value => ({
     value,
-    label: value === ORDER_FILTER_ALL
+    label: value === ORDER_FILTER_UNFINISHED
+      ? ({ ko: '생산 미완료', vi: 'Chưa sản xuất xong', en: 'Production unfinished' }[languageCode] || 'Production unfinished')
+      : value === ORDER_FILTER_ALL
       ? ORDER_STATUS_TEXT.filterAllLabel
       : ({ ko: '완료 제외', vi: 'Chưa hoàn thành', en: 'Incomplete' }[languageCode] || 'Incomplete'),
   })).concat(orderWorkflowOptions(languageCode));
@@ -3149,11 +3152,11 @@ const OrderList = () => {
               setProgressFilter(initialChoice(ORDER_FILTER_INITIAL_ORDER));
               setPeriod(orderListPeriod());
             }}
-            dates={(
+            dates={showCompletionDates && (
               <DateRangeSelector
                 languageCode={languageCode}
-                startLabel={{ ko: '등록 시작일', en: 'Created from', vi: 'Ngày tạo từ' }[languageCode]}
-                endLabel={{ ko: '등록 종료일', en: 'Created to', vi: 'Ngày tạo đến' }[languageCode]}
+                startLabel={{ ko: '생산 완료일 시작', en: 'Completed from', vi: 'Hoàn thành từ' }[languageCode]}
+                endLabel={{ ko: '생산 완료일 종료', en: 'Completed through', vi: 'Hoàn thành đến' }[languageCode]}
                 startValue={period.from}
                 endValue={period.to}
                 onStartChange={from => setPeriod(current => ({ ...current, from }))}

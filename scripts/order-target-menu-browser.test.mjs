@@ -99,7 +99,7 @@ async function configurePage(page, language, orgType, orgRole) {
     if (url.pathname === '/orders') {
       const workflowStatus = (saved.INVOICE.excluded || saved.receiptClosed) ? 'COMPLETED' : 'RECEIVED';
       orderReads.push(workflowStatus);orderQueries.push(Object.fromEntries(url.searchParams));
-      return route.fulfill({ headers, json: [{ id: 'order-001', dbId: 17, orderNumber: 'ORDER-001', productionProgressPercent:42, createdAt:new Date().toISOString(), sellerOrgId:1,shippingManagementExcluded:false,issuedInvoiceCount:1,items: [], workflowStatus },{id:'empty-order',dbId:18,orderNumber:'EMPTY-ORDER',sellerOrgId:1,shippingManagementExcluded:true,issuedInvoiceCount:0,items:[],workflowStatus:'RECEIVED'}].filter(row=>!url.searchParams.has('orderId')||row.id===url.searchParams.get('orderId')).filter(row=>url.searchParams.get('excludeClosed')!=='true'||row.workflowStatus!=='COMPLETED') });
+      return route.fulfill({ headers, json: [{ id: 'order-001', dbId: 17, orderNumber: 'ORDER-001', productionProgressPercent:42, createdAt:'2019-01-01T00:00:00Z', productionFinished:workflowStatus==='COMPLETED', sellerOrgId:1,shippingManagementExcluded:false,issuedInvoiceCount:1,items: [], workflowStatus },{id:'empty-order',dbId:18,orderNumber:'EMPTY-ORDER',sellerOrgId:1,shippingManagementExcluded:true,issuedInvoiceCount:0,items:[],workflowStatus:'RECEIVED'}].filter(row=>!url.searchParams.has('orderId')||row.id===url.searchParams.get('orderId')).filter(row=>url.searchParams.get('excludeClosed')!=='true'||row.workflowStatus!=='COMPLETED') });
     }
     if (url.pathname === '/invoices/issued/scope-invoice') return route.fulfill({headers,json:{id:'scope-invoice',invoiceNumber:'INV-SCOPED'}});
     if (url.pathname === '/orders/17/shipments') return route.fulfill({headers,json:{order:{id:17,orderNumber:'ORDER-001'},cells:[],shipments:[],totals:{ordered:20,shipped:8,remaining:12,excess:0}}});
@@ -144,10 +144,14 @@ try {
     assert.equal(await button('INVOICE').count(), 0);
     assert.equal(await settingsButton().count(),1);
     await orderStatus('RECEIVED').waitFor();
+    assert.equal(orderQueries[0].productionIncomplete,'true');
+    assert.equal(orderQueries[0].from,undefined);
+    assert.equal(orderQueries[0].to,undefined);
+    assert.equal(await page.getByRole('button',{name:'M-',exact:true}).count(),0);
     assert.equal(orderQueries[0].excludeClosed,'true');assert.deepEqual(editorReads,[],'list does not preload editor catalogs');
     async function filter(value){await page.getByRole('combobox').click();
       await page.getByRole('listbox').waitFor();
-      assert.deepEqual(await page.getByRole('option').evaluateAll(rows=>rows.map(row=>row.dataset.value)),['EXCLUDE_CLOSED','ALL',...ORDER_WORKFLOW_KEYS]);
+      assert.deepEqual(await page.getByRole('option').evaluateAll(rows=>rows.map(row=>row.dataset.value)),['PRODUCTION_INCOMPLETE','EXCLUDE_CLOSED','ALL',...ORDER_WORKFLOW_KEYS]);
       await page.locator('[role=option][data-value="'+value+'"]').click();}
     const shippingText=orderShipmentText[language];
     if(!informationOnly){
@@ -157,8 +161,12 @@ try {
     if (language === 'ko' && width === 1440) {
       const current = page.getByRole('row', {name:/ORDER-001/});
       await current.waitFor();
-      await page.getByRole('button',{name:'M-',exact:true}).click();
-      await current.waitFor({state:'hidden',timeout:5000});
+      const previous=orderQueries.at(-1).to;
+      await Promise.all([
+        page.waitForResponse(res=>new URL(res.url()).pathname==='/orders' && new URL(res.url()).searchParams.get('to')!==previous),
+        page.getByRole('button',{name:'M-',exact:true}).click(),
+      ]);
+      await current.waitFor({timeout:5000});
       await page.getByRole('button',{name:'M+',exact:true}).click();
       await current.waitFor({timeout:5000});
     }
