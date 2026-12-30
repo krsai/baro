@@ -206,7 +206,7 @@ import {attachExpenseOrigins} from './services/financialDocumentOrigin';
 import {attachExpenseApprovalStates} from './services/bankEvidence';
 import {registerExpenseDeletionRoutes,attachExpenseDeletionAvailability} from './services/expenseDeletion';
 import { registerExpenseEditorRoutes } from './services/expenseRequestEditor';
-import { sewingPartnerWhere } from './services/sewingPartner';
+import { garmentOutsourcingPartnerWhere } from './services/garmentOutsourcingPartner';
 import { costInclude, historicalOutsourcingRows } from './services/partnerTransactionCost';
 import { resolveStyleCategory, syncCategoryCopies } from './services/styleIdentity';
 import { priorCompletionInclude, registerPriorCompletion, cancelPriorCompletion } from './services/priorProductionCompletion';
@@ -4703,7 +4703,7 @@ const syncWorkRecordRefs = async ({
 
 // Outsourcing (OutsourcedWorkRecord) write pipeline - parallel to the
 // employee-only normalize/build/sync functions above, but always requires an
-// active sewing partner instead of a workerId, and has
+// active garment outsourcing partner instead of a workerId, and has
 // no CT/coverage concept at all.
 const normalizeOutsourcedRecordPayloadList = (records: any) => {
   const rows: any[] = [];
@@ -4794,7 +4794,7 @@ const syncOutsourcedRecordRefs = async ({
   const outsourcingPartners = outsourcingPartnerIds.length > 0
     ? await prisma.organization.findMany({
         where: {
-          ...sewingPartnerWhere(orgId),
+          ...garmentOutsourcingPartnerWhere(orgId),
           id: { in: outsourcingPartnerIds },
         },
         select: { id: true, name: true },
@@ -7714,7 +7714,7 @@ const buildWorkLogContextResponse = async ({ orgId, factoryId, workDate, coverag
   const [employees, rawPlans, vendors, styleOverview] = await Promise.all([
     prisma.employee.findMany({ where: { orgId, factoryId: factory.id, orgRole: "WORKER", status: { in: ["ACTIVE", "TERMINATED", "SUSPENDED"] } }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
     prisma.assignmentPlan.findMany({ where: { orgId, factoryId: factory.id, isCompleted: false }, select: { ...ASSIGNMENT_PLAN_SELECT_WITH_CLOSE, assignmentProcessRevisionHistory: true, ...ASSIGNMENT_PLAN_DISPLAY_JOIN_INCLUDE }, orderBy: [{ startIndex: "asc" }, { id: "asc" }] }),
-    recordKind === "OUTSOURCING" ? prisma.organization.findMany({ where: sewingPartnerWhere(orgId), select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : Promise.resolve([]),
+    recordKind === "OUTSOURCING" ? prisma.organization.findMany({ where: garmentOutsourcingPartnerWhere(orgId), select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : Promise.resolve([]),
     workLogStyleOverview(prisma,orgId,ids=>buildAssignmentPlanProgressRows(orgId,ids)),
   ]);
   const plans = await attachLiveStyleProcessMirrorsToAssignmentPlans({ orgId, plans: rawPlans });
@@ -19985,7 +19985,7 @@ app.get("/business-partners", async (req, res) => {
     where: {
       ownerOrgId: organization.id,
       type: type ? (type as any) : { in: ['PROCESS_OUTSOURCING', 'MATERIAL_SUPPLIER', 'LOGISTICS_PROVIDER'] },
-      ...(String(req.query.forProduction) === '1' ? sewingPartnerWhere(organization.id) : {}),
+      ...(String(req.query.forProduction) === '1' ? garmentOutsourcingPartnerWhere(organization.id) : {}),
     },
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
     include: BUSINESS_PARTNER_SERVICE_INCLUDE,
