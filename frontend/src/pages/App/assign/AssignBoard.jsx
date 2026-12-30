@@ -2219,7 +2219,6 @@ const resolveAssignmentProgressState = ({
       progressRow?.plannedQuantity ?? assignment?.quantity ?? assignment?.plannedQuantity ?? 0
     ),
     scheduleStatus,
-    isManagementClosed: progressRow?.isManagementClosed === true,
     isCompleted,
     plannedStTotalSeconds,
     remainingStTotalSeconds,
@@ -2970,7 +2969,7 @@ const AssignBoard = () => {
   const location = useLocation();
   const [queryError, setQueryError] = useState(false);
  const [noticeQueryErrorCause,setNoticeQueryErrorCause]=useState(null);
-  const [includeManagementClosed, setIncludeManagementClosed] = useState(false);
+  const [includeProductionCompleted, setIncludeProductionCompleted] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedCardId, setSelectedCardId] = useState(null);
@@ -6833,7 +6832,7 @@ const AssignBoard = () => {
       }
       toolbar={
         <Stack spacing={1}>
-        <SearchPanel onReset={()=>{setSearchTerm('');setIncludeManagementClosed(false);}} disabled={controlsDisabled} filters={<CompletionFilter kind="billed" include={includeManagementClosed} onChange={setIncludeManagementClosed} disabled={controlsDisabled} />} search={<SearchInput
+        <SearchPanel onReset={()=>{setSearchTerm('');setIncludeProductionCompleted(false);}} disabled={controlsDisabled} filters={<CompletionFilter kind="production" include={includeProductionCompleted} onChange={setIncludeProductionCompleted} disabled={controlsDisabled} />} search={<SearchInput
             placeholder={getUiMessage(
               'assign.searchPlaceholder',
               '스타일/고객사/색상 검색',
@@ -6929,7 +6928,7 @@ const AssignBoard = () => {
                 loading={factoryMonthCapacityLoading}
                 error={factoryMonthCapacityError}
                 languageCode={languageCode}
-                includeManagementClosed={includeManagementClosed}
+                includeProductionCompleted={includeProductionCompleted}
                 searchTerm={deferredSearchTerm}
                 onOpenContextMenu={handleContextMenuOpen}
               />

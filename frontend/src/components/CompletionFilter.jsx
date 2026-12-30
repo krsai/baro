@@ -3,9 +3,9 @@ import { MenuItem, TextField } from '@mui/material';
 import { useLanguage } from '../context/LanguageContext';
 
 const TEXT = {
-  ko: { completed: '완료', billed: '청구 완료', paid: '지급 완료', exclude: '제외', include: '포함' },
-  en: { completed: 'Completed', billed: 'Fully Billed', paid: 'Paid', exclude: 'Exclude', include: 'Include' },
-  vi: { completed: 'Hoàn Thành', billed: 'Đã Lập Đủ Hóa Đơn', paid: 'Đã Thanh Toán', exclude: 'Loại Trừ', include: 'Bao Gồm' },
+  ko: { production: '생산 완료', completed: '완료', billed: '청구 완료', paid: '지급 완료', exclude: '제외', include: '포함' },
+  en: { production: 'Production Completed', completed: 'Completed', billed: 'Fully Billed', paid: 'Paid', exclude: 'Exclude', include: 'Include' },
+  vi: { production: 'Hoàn thành sản xuất', completed: 'Hoàn Thành', billed: 'Đã Lập Đủ Hóa Đơn', paid: 'Đã Thanh Toán', exclude: 'Loại Trừ', include: 'Bao Gồm' },
 };
 
 // Presentation only: each screen retains its existing completion predicate and default.

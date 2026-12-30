@@ -203,7 +203,6 @@ const AssignmentDetailCard = memo(function AssignmentDetailCard({
   onOpenContextMenu,
 }) {
   const queueStatus = assignment?.queueStatus || (assignment?.isCompleted ? 'completed' : 'queued');
-  const isBilled = assignment?.isManagementClosed === true;
   const isCompleted = queueStatus === 'completed';
   const isReviewRequired = queueStatus === 'review_required';
   const isZeroQuantityOverflow = queueStatus === 'zero_quantity_overflow';
@@ -211,9 +210,7 @@ const AssignmentDetailCard = memo(function AssignmentDetailCard({
   // its planned quantity is 0, so there is nothing left to drag onto a factory.
   const isLocked = isCompleted || isZeroQuantityOverflow;
   const chips = [
-    assignment.isManagementClosed
-      ? null
-      : isCompleted
+    isCompleted
       ? {
           label: getUiMessage(
             'assign.completedStatusCompact',
@@ -261,7 +258,7 @@ const AssignmentDetailCard = memo(function AssignmentDetailCard({
         }
       : null,
   ];
-  const footer = isBilled ? '' : isCompleted
+  const footer = isCompleted
     ? assignment.completedAt
       ? getUiMessage(
           assignment.completionDateIsEstimated
@@ -296,14 +293,14 @@ const AssignmentDetailCard = memo(function AssignmentDetailCard({
             languageCode
           )
       : '';
-  const accentColor = isBilled ? LABEL_PALETTE.gray.text : isCompleted
+  const accentColor = isCompleted
     ? LABEL_PALETTE.green.text
     : isZeroQuantityOverflow
       ? LABEL_PALETTE.orange.text
     : isReviewRequired
       ? LABEL_PALETTE.red.text
       : LABEL_PALETTE.blue.text;
-  const backgroundColor = isBilled ? LABEL_PALETTE.gray.background : isCompleted
+  const backgroundColor = isCompleted
     ? LABEL_PALETTE.green.background
     : isZeroQuantityOverflow
       ? LABEL_PALETTE.orange.background
@@ -327,7 +324,7 @@ const AssignmentDetailCard = memo(function AssignmentDetailCard({
       orderNo={assignment.orderNo || getUiMessage('assign.orderNoFallback', 'No order', languageCode)}
       styleName={assignment.label || '-'}
       quantity={assignment.quantity}
-      showProgress={!isBilled}
+      showProgress
       progressPercent={assignment.workProgressPercent ?? assignment.progressPercent}
       chips={chips.filter(Boolean)}
       footer={footer}
@@ -598,7 +595,7 @@ const FactoryMonthCapacityBoard = ({
   errorCause,
   languageCode = 'en',
   searchTerm = '',
-  includeManagementClosed = false,
+  includeProductionCompleted = false,
   onOpenContextMenu,
 }) => {
   const [expandedFactoryIds, setExpandedFactoryIds] = useState(() => new Set());
@@ -615,7 +612,7 @@ const FactoryMonthCapacityBoard = ({
       ...row,
       progressUnknownAssignments: [...new Map([
         ...(row.progressUnknownAssignments || []), ...(row.assignments || []), ...(row.queuedAssignments || []), ...(row.reviewRequiredAssignments || []),
-      ].filter(assignment => assignment.isProgressUnknown && !assignment.isCompleted && !assignment.isManagementClosed)
+      ].filter(assignment => assignment.isProgressUnknown && !assignment.isCompleted)
         .map(assignment => [assignment.id, {...assignment,hasVisibleCard:[...(row.queuedAssignments||[]),...(row.reviewRequiredAssignments||[])].some(card=>String(card.id)===String(assignment.id))}])).values()],
       queuedAssignments: filterAssignmentsBySearchTerm(row.queuedAssignments, lowerSearchTerm, focusedId),
       reviewRequiredAssignments: filterAssignmentsBySearchTerm(
@@ -623,11 +620,7 @@ const FactoryMonthCapacityBoard = ({
         lowerSearchTerm, focusedId
       ),
       completedAssignments: filterAssignmentsBySearchTerm(
-        (row.completedAssignments || []).filter(assignment => !assignment.isManagementClosed),
-        lowerSearchTerm
-      ),
-      billedAssignments: filterAssignmentsBySearchTerm(
-        includeManagementClosed ? (row.completedAssignments || []).filter(assignment => assignment.isManagementClosed) : [],
+        includeProductionCompleted ? row.completedAssignments : [],
         lowerSearchTerm
       ),
       zeroQuantityOverflowAssignments: filterAssignmentsBySearchTerm(
@@ -635,7 +628,7 @@ const FactoryMonthCapacityBoard = ({
         lowerSearchTerm
       ),
     }));
-  }, [rows, lowerSearchTerm, includeManagementClosed, focusedId]);
+  }, [rows, lowerSearchTerm, includeProductionCompleted, focusedId]);
   const normalizedMonthKeys = useMemo(
     () => (Array.isArray(monthKeys) ? monthKeys : []).filter(Boolean),
     [monthKeys]
@@ -851,18 +844,6 @@ const FactoryMonthCapacityBoard = ({
                                 ))}
                               </Stack>
                             </>
-                          ) : null}
-                          {row.billedAssignments.length > 0 ? (
-                            <Box data-billed-assignments sx={{ mt: 1.5 }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                                {getUiMessage('assign.billedAssignmentsHeader', '', languageCode)}
-                              </Typography>
-                              <Stack spacing={1}>
-                                {row.billedAssignments.map(assignment => (
-                                  <AssignmentDetailCard needsProgressReview={row.progressUnknownAssignments.some(item=>String(item.id)===String(assignment.id))} key={assignment.id} assignment={assignment} languageCode={languageCode} onOpenContextMenu={onOpenContextMenu} />
-                                ))}
-                              </Stack>
-                            </Box>
                           ) : null}
                           {row.zeroQuantityOverflowAssignments.length > 0 ? (
                             <>

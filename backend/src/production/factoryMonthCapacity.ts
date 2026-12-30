@@ -33,7 +33,6 @@ import {
 } from './assignmentProgressCore';
 import { ensureArray, resolveOptionalString, toPositiveIntOrNull } from '../utils/common';
 import { invalidAssignmentProcessRefIds } from '../utils/assignmentSnapshotIntegrity';
-import { loadInvoiceExcludedOrderIds } from '../services/invoiceWorkflow';
 import { prisma } from '../db';
 import { resolveWorkRecordProcessCode, resolveWorkRecordStyleCode, resolveWorkRecordStyleName } from '../work-records/workRecord.shared';
 import { shiftMonthKey } from '../utils/atTrainingMonthKey';
@@ -394,7 +393,6 @@ export const buildFactoryMonthCapacityRows = async ({
     ],
     context: "buildFactoryMonthCapacityRows",
   });
-  const invoiceExcludedOrderIds = await loadInvoiceExcludedOrderIds(prisma,orgId,plans.map(plan=>plan.workOrderId??plan.assignmentCard?.workOrderId));
   const invalidProcessPlanIds = await invalidAssignmentProcessRefIds(prisma, orgId, plans);
   const stateAssignmentsByExternalId = new Map<string, any>();
   const workRows = await loadAssignmentPlanProgressWorkRows({
@@ -709,14 +707,13 @@ export const buildFactoryMonthCapacityRows = async ({
         factoryScopeLatestActualCoverageEndDateKeyByFactoryId.set(factoryId, coverageEndDate);
       }
     });
-    const invoiceExcluded=invoiceExcludedOrderIds.has(plan.workOrderId??plan.assignmentCard?.workOrderId);
     if (
       plannedQuantity == null ||
       plannedQuantity <= 0 ||
       plannedStTotalSeconds == null ||
       plannedStTotalSeconds <= 0
     ) {
-      if (plan?.isCompleted !== true&&!invoiceExcluded) {
+      if (plan?.isCompleted !== true) {
         factoryScopeStUnknownAssignmentCountByFactoryId.set(
           factoryId,
           (factoryScopeStUnknownAssignmentCountByFactoryId.get(factoryId) || 0) + 1
@@ -817,13 +814,13 @@ export const buildFactoryMonthCapacityRows = async ({
     // (that is indistinguishable from "0% done" and re-inflates the forecast). Exclude
     // it from the backlog sum and surface it as a diagnostic instead.
     const isProgressUnknown =
-      !invoiceExcluded && plan?.isCompleted !== true &&
+      plan?.isCompleted !== true &&
       (hasInvalidProcessReferences || isStSnapshotMissing ||
         (progressRatio == null &&
           exactRemainingStTotalSeconds == null &&
           cumulativeTotalDone > 0));
     const remainingStTotalSeconds =
-      invoiceExcluded || plan?.isCompleted === true
+      plan?.isCompleted === true
         ? 0
         : isProgressUnknown
           ? null

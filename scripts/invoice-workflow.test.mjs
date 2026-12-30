@@ -35,10 +35,13 @@ test('invoice exclusions close only display management, including unknown progre
  excluded=false;assert.equal((await annotateAssignmentInvoiceWorkflow(db,1,rows,db.progress))[0].isManagementClosed,false);
 });
 
-test('excluded assignments leave the forecast queue without fabricating production completion',async()=>{
+test('invoice exclusion leaves production in the queue with its progress diagnostics',async()=>{
  const {buildFactoryMonthCapacityBoardRows}=await import('../frontend/src/pages/App/assign/utils/factoryMonthCapacity.js');
- const row=buildFactoryMonthCapacityBoardRows({factoryScopes:[{id:'1',name:'Factory'}],assignments:[{id:'excluded',factoryId:'1',quantity:100,isManagementClosed:true,isCompleted:false,isProgressUnknown:true,remainingStTotalSeconds:500}],planningMonthKeys:['2026-11'],visibleMonthKeys:['2026-11'],holidaySet:new Set(),todayDateKey:'2026-11-01',backendRows:[]})[0];
- assert.equal(row.progressUnknownAssignmentCount,0);assert.equal(row.queuedAssignments.length,0);assert.equal(row.reviewRequiredAssignments.length,0);assert.equal(row.completedAssignments[0].isCompleted,false);assert.equal(row.completedAssignments[0].isManagementClosed,true);assert.equal(row.completedAssignments[0].remainingStTotalSeconds,0);
+ const row=buildFactoryMonthCapacityBoardRows({factoryScopes:[{id:'1',name:'Factory'}],assignments:[{id:'excluded',factoryId:'1',quantity:100,isManagementClosed:true,isCompleted:false,isProgressUnknown:true,remainingStTotalSeconds:500},{id:'known',factoryId:'1',quantity:100,isManagementClosed:true,isCompleted:false,remainingStTotalSeconds:300}],planningMonthKeys:['2026-11'],visibleMonthKeys:['2026-11'],holidaySet:new Set(),todayDateKey:'2026-11-01',backendRows:[]})[0];
+ assert.equal(row.progressUnknownAssignmentCount,1);
+ assert.deepEqual(row.queuedAssignments.map(item=>item.id).sort(),['excluded','known']);
+ assert.equal(row.queuedAssignments.find(item=>item.id==='known').remainingStTotalSeconds,300);
+ assert.equal(row.completedAssignments.length,0);
 });
 test('100% without settlement stays in collection',async()=>{
  const db=fixture();const statuses=await loadOrderWorkflowStatuses(db,[order],db.progress);assert.equal(statuses.get(1),'COLLECTION');
