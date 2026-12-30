@@ -1,3 +1,4 @@
+import {sewingPartnerWhere} from '../backend/dist/services/sewingPartner.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSourceBindings } from './helpers/source-bindings.mjs';
@@ -27,11 +28,11 @@ test('outsourced normalization and canonical writes retain vendor price and excl
 test('outsourced refs require an active same-company outsourcing partner and use its real name',async()=>{
   let query, available=[{id:7,name:'Canonical vendor'}];
   const {syncOutsourcedRecordRefs}=loadSourceBindings(source,['syncOutsourcedRecordRefs'],{
-    ...deps,prisma:{organization:{findMany:async args=>{query=args;return available;}}},
+    ...deps,sewingPartnerWhere,prisma:{organization:{findMany:async args=>{query=args;return available;}}},
     resolveWorkRecordCanonicalStyleRefs:async({records})=>records,
   });
   const [result]=await syncOutsourcedRecordRefs({orgId:1,records:[record]});
-  assert.deepEqual(query.where,{ownerOrgId:1,id:{in:[7]},type:'PROCESS_OUTSOURCING',isActive:true});
+  assert.deepEqual(query.where,{...sewingPartnerWhere(1),id:{in:[7]}});
   assert.equal(result.outsourceVendorName,'Canonical vendor');
   available=[];await assert.rejects(()=>syncOutsourcedRecordRefs({orgId:2,records:[record]}),error=>error.status===409);
 });

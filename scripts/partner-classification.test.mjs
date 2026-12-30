@@ -65,14 +65,19 @@ function sourceRoute(method,path,dependencies){
  let handler;const bindings={connectPartnerCompany:async()=>null,linkedPartnerCompany:async()=>null,assertPartnerProfileEditable:async()=>{},app:{[method]:(_path,fn)=>handler=fn},resolvePartnerCode,resolvePartnerIdentity,ORG_MANAGEMENT_ROLES:['ADMIN'],requireOrgRole:async()=>({organization:{id:1}}),...dependencies};
  new Function(...Object.keys(bindings),ts.transpileModule(node.getText(tree),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)(...Object.values(bindings));return handler;
 }
-test('production eligibility is checked independently of displayed industries',async()=>{
+test('work records only offer active sewing partners scoped to the current company',async()=>{
  let where;
- const route=sourceRoute('get','/business-partners',{getOrganizationByQuery:async()=>({id:1}),resolveOptionalString:value=>value||null,
+ const route=sourceRoute('get','/business-partners',{...require('../backend/dist/services/sewingPartner.js'),getOrganizationByQuery:async()=>({id:1}),resolveOptionalString:value=>value||null,
   prisma:{organization:{findMany:async query=>{where=query.where;return[];}}},BUSINESS_PARTNER_SERVICE_INCLUDE:{},getBusinessPartnerUsage:async()=>new Set(),attachPartnerClassifications:async()=>[]});
  await route({query:{forProduction:'1'}},{json:()=>{}});
- assert.equal(where.ownerOrgId,1);assert.equal(where.type,'PROCESS_OUTSOURCING');assert.equal(where.isActive,true);
- assert.deepEqual(where,{ownerOrgId:1,type:'PROCESS_OUTSOURCING',isActive:true});
- await route({query:{}},{json:()=>{}});assert.equal(where.OR,undefined);
+ assert.equal(where.ownerOrgId,1);assert.equal(where.isActive,true);
+ const classification=where.partnerClassifications.some;
+ assert.equal(classification.orgId,1);
+ const link=classification.industries.some;
+ assert.equal(link.orgId,1);
+ assert.deepEqual(link.industry,{isActive:true,retirement:null,partnerRole:{code:'PROCESS_OUTSOURCING'},
+   nameKo:{in:['부분 봉제','부분봉제','완성 봉제','완성봉제']}});
+ await route({query:{}},{json:()=>{}});assert.equal(where.partnerClassifications,undefined);assert.equal(where.OR,undefined);
 });
 const validator=(stored=null)=>({companyPartnerLink:{findMany:async()=>[]},companyIdentityLink:{findMany:async()=>[]},partnerClassification:{findUnique:async()=>stored},settingServiceDefault:{findMany:async({where})=>sources.filter(row=>where.id.in.includes(row.id)&&(!where.handledItemSelection||row.handledItemSelection))}});
 

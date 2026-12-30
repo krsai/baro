@@ -1012,6 +1012,8 @@ const WorkDetail = ({
   const { languageCode } = useLanguage();
   const baseLabels = WORK_DETAIL_LABELS[languageCode] || WORK_DETAIL_LABELS.en;
   const LABELS = isOutsourcingMode ? { ...baseLabels, ctSeconds: baseLabels.outsourceUnitPriceLabel,
+    workerPlaceholder: OUTSOURCING_PARTNER_COLUMN_LABEL[languageCode] || OUTSOURCING_PARTNER_COLUMN_LABEL.en,
+    selectWorkerFirst: languageCode === 'ko' ? '외주 업체를 먼저 선택하세요.' : languageCode === 'vi' ? 'Vui lòng chọn đối tác gia công trước.' : 'Select an outsourcing partner first.',
     quantityCtTotal: languageCode === 'ko' ? '외주 금액 (VND)' : languageCode === 'vi' ? 'Thành tiền (VND)' : 'Outsourcing amount (VND)' } : baseLabels;
   const messages = WORK_DETAIL_MESSAGES[languageCode] || WORK_DETAIL_MESSAGES.en;
   // Outsourcing rows pick a vendor (Organization, PROCESS_OUTSOURCING), not an
@@ -1056,6 +1058,7 @@ const WorkDetail = ({
   const [styleOverview,setStyleOverview]=useState(()=>initialContext?.styleOverview||[]);
   const lookupText=workStyleLookupText[languageCode]||workStyleLookupText.en;
   const [outsourcingPartners, setOutsourcingPartners] = useState([]);
+  const [partnerRefresh, setPartnerRefresh] = useState(0);
   const [outsourcePartnerRowId, setOutsourcePartnerRowId] = useState(null);
   const [processAttributes, setProcessAttributes] = useState([]);
   const [allAssignmentPlans, setAllAssignmentPlans] = useState(() =>
@@ -1203,18 +1206,18 @@ const WorkDetail = ({
     };
   }, [activeFactoryId, activeOrgId, activeOrgRole, initialFactoryOption, initialLog?.id, queryRetry]);
   useEffect(() => {
-    if (!isOutsourcingMode) return undefined;
+    setOutsourcingPartners([]);
+    if (!isOutsourcingMode || !activeOrgId) return undefined;
     const abortController = new AbortController();
     requestJSON(
       `/business-partners${buildQueryString({
         orgId: activeOrgId,
-        type: 'PROCESS_OUTSOURCING',
         forProduction: '1',
       })}`,
       { skipGlobalLoading: true, signal: abortController.signal }
     )
       .then((result) => {
-        setOutsourcingPartners(Array.isArray(result) ? result : []);
+        if (!abortController.signal.aborted) setOutsourcingPartners(Array.isArray(result) ? result : []);
       })
       .catch((error) => {
         if (error?.name !== 'AbortError' && Number(error?.status) !== 499) {
@@ -1222,7 +1225,7 @@ const WorkDetail = ({
         }
       });
     return () => abortController.abort();
-  }, [activeOrgId, isOutsourcingMode]);
+  }, [activeOrgId, isOutsourcingMode, partnerRefresh]);
   useEffect(() => {
     initialRowsHydratedRef.current = false;
     coverageStartDateEditedRef.current = false;
@@ -1930,7 +1933,7 @@ const WorkDetail = ({
             ...(accessProfile?.systemRole === 'SYSTEM_ADMIN' ? [{ id: '__add_outsource__', name: LABELS.addOutsourcePartnerOption, isOutsourceAction: true }] : []),
           ]
         : factoryScopeWorkers.filter((worker) => !worker?.isOutsourced),
-      row?.worker,
+      isOutsourcingMode ? null : row?.worker,
       (item) => item?.id || item?.name
     ),
     [LABELS.addOutsourcePartnerOption, isOutsourcingMode, languageCode, factoryScopeWorkers, outsourcingPartners, accessProfile?.systemRole, requestedPartnerId]
@@ -2326,22 +2329,6 @@ const WorkDetail = ({
       )
     );
   }, []);
-  const handleOutsourcePartnerCreated = useCallback((partner) => {
-    setOutsourcingPartners((current) => {
-      const next = current.filter((item) => Number(item.id) !== Number(partner.id));
-      return [...next, partner].sort((a, b) => COLLATOR.compare(a.name, b.name));
-    });
-    const rowId = outsourcePartnerRowId;
-    setOutsourcePartnerRowId(null);
-    if (!rowId) return;
-    handleWorkerChange(rowId, {
-      id: `partner:${partner.id}`,
-      partnerId: partner.id,
-      name: buildOutsourceWorkerName(partner.name, languageCode),
-      vendorName: partner.name,
-      isOutsourced: true,
-    });
-  }, [handleWorkerChange, languageCode, outsourcePartnerRowId]);
   const handleWorkerInputChange = useCallback((rowId, row, nextInputValue, reason) => {
     if (reason !== 'input') return;
     const selectedLabel = toText(row?.worker?.name);
@@ -3882,7 +3869,7 @@ const WorkDetail = ({
       <BusinessPartnerDialog
         open={Boolean(outsourcePartnerRowId)}
         onClose={() => setOutsourcePartnerRowId(null)}
-        onCreated={handleOutsourcePartnerCreated}
+        onCreated={() => setPartnerRefresh(value => value + 1)}
         activeOrgId={activeOrgId}
         languageCode={languageCode}
         initialType="PROCESS_OUTSOURCING"
