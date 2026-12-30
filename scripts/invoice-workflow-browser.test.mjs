@@ -5,12 +5,12 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 const fixture=path.resolve('frontend/invoice-workflow-acceptance.html');assert.ok(!existsSync(fixture));
 writeFileSync(fixture,`<!doctype html><html><head><meta charset="UTF-8"></head><body><div id="root"></div><script type="module">
-import {buildFactoryMonthCapacityBoardRows} from '/src/pages/App/assign/utils/factoryMonthCapacity.js';import React from 'react';import{createRoot}from'react-dom/client';import{DndContext}from'@dnd-kit/core';import Board from '/src/pages/App/assign/components/FactoryMonthCapacityBoard.jsx';import SearchPanel from '/src/components/SearchPanel.jsx';import CompletionFilter from '/src/components/CompletionFilter.jsx';import {LanguageContext} from '/src/context/LanguageContext.jsx';
+import {buildFactoryMonthCapacityBoardRows} from '/src/pages/App/assign/utils/factoryMonthCapacity.js';import React from 'react';import{createRoot}from'react-dom/client';import{DndContext}from'@dnd-kit/core';import Board from '/src/pages/App/assign/components/FactoryMonthCapacityBoard.jsx';import SearchPanel from '/src/components/SearchPanel.jsx';import {AssignmentStatusFilter} from '/src/components/CompletionFilter.jsx';import {LanguageContext} from '/src/context/LanguageContext.jsx';
 const base={factoryId:'1',orderNo:'PO-1',quantity:100,isCompleted:true,queueStatus:'completed'};
 const closed={...base,id:'closed',label:'ARCHIVED-STYLE',isManagementClosed:true};
 const diagnostics=buildFactoryMonthCapacityBoardRows({factoryScopes:[{id:'1',name:'FACTORY'}],assignments:[],planningMonthKeys:['2026-10'],visibleMonthKeys:['2026-10'],holidaySet:new Set(),todayDateKey:'2026-10-01',backendRows:[{factoryId:1,monthKey:'2026-10',progressUnknownAssignmentCount:2,progressUnknownAssignments:[{id:'outside',orderNo:'PO-OUTSIDE',label:'OUTSIDE-STYLE',isProgressUnknown:true},{id:'unknown',orderNo:'PO-CHECK',label:'CHECK-STYLE',isProgressUnknown:true}]}]})[0];
 const open={...base,id:'open',label:'UNBILLED-STYLE',isManagementClosed:false};
-function App(){const[searchTerm,setSearchTerm]=React.useState('UNBILLED');window.clearTestSearch=()=>setSearchTerm('');const[includeProductionCompleted,setIncludeProductionCompleted]=React.useState(false);const row={factoryId:'1',factoryName:'FACTORY',headcount:1,months:[],progressUnknownAssignmentCount:2,progressUnknownAssignments:diagnostics.progressUnknownAssignments,queuedAssignments:[{...base,id:'active',label:'ACTIVE-EXCLUDED',isCompleted:false,isManagementClosed:true,queueStatus:'queued'},{id:'unknown',label:'CHECK-STYLE',orderNo:'PO-CHECK',isProgressUnknown:false,quantity:100}],reviewRequiredAssignments:[],zeroQuantityOverflowAssignments:[],completedAssignments:[closed,open]};return React.createElement(DndContext,null,React.createElement(SearchPanel,{filters:React.createElement(CompletionFilter,{kind:'production',include:includeProductionCompleted,onChange:setIncludeProductionCompleted})}),React.createElement(Board,{rows:[row],monthKeys:['2026-10'],includeProductionCompleted,searchTerm,languageCode:window.testLang}));}
+function App(){const[searchTerm,setSearchTerm]=React.useState('UNBILLED');window.clearTestSearch=()=>setSearchTerm('');const[assignmentStatus,setAssignmentStatus]=React.useState('incomplete');const row={factoryId:'1',factoryName:'FACTORY',headcount:1,months:[],progressUnknownAssignmentCount:2,progressUnknownAssignments:diagnostics.progressUnknownAssignments,queuedAssignments:[{...base,id:'active',label:'ACTIVE-EXCLUDED',isCompleted:false,isManagementClosed:true,queueStatus:'queued'},{id:'unknown',label:'CHECK-STYLE',orderNo:'PO-CHECK',isProgressUnknown:false,quantity:100}],reviewRequiredAssignments:[],zeroQuantityOverflowAssignments:[],completedAssignments:[closed,open]};return React.createElement(DndContext,null,React.createElement(SearchPanel,{filters:React.createElement(AssignmentStatusFilter,{value:assignmentStatus,onChange:setAssignmentStatus})}),React.createElement(Board,{rows:[row],monthKeys:['2026-10'],assignmentStatus,searchTerm,languageCode:window.testLang}));}
 createRoot(document.getElementById('root')).render(React.createElement(LanguageContext.Provider,{value:{languageCode:window.testLang}},React.createElement(App)));</script></body></html>`);
 const port=43229,vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
@@ -26,14 +26,14 @@ try{
   assert.equal(await target.locator('.MuiChip-colorWarning').count(),1);await page.evaluate(()=>window.clearTestSearch());
   const filter=page.locator('[data-search-panel]').getByRole('combobox');
   await page.getByText('ACTIVE-EXCLUDED',{exact:true}).waitFor();
-  for (const [step,include] of [false,true,false].entries()) {
+  for (const [step,include] of [false,true,true,false].entries()) {
     for (const style of ['ARCHIVED-STYLE','UNBILLED-STYLE']) {
       assert.equal(await page.getByText(style,{exact:true}).count(),Number(include));
     }
-    assert.equal(await page.getByText('ACTIVE-EXCLUDED',{exact:true}).count(),1);
-    if(step===2) break;
+    assert.equal(await page.getByText('ACTIVE-EXCLUDED',{exact:true}).count(),Number(step!==2));
+    if(step===3) break;
     await filter.click();
-    await page.getByRole('option').nth(include?0:1).click();
+    await page.getByRole('option').nth((step+1)%3).click();
   }
   for(const width of [768,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
   assert.deepEqual(errors,[]);await page.close();

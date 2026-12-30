@@ -7,9 +7,12 @@ const {orderWorkflowStatus,loadOrderWorkflowStatuses}=require('../backend/dist/s
 const order={id:1,status:'SETTLED',workOrderItems:[{styleId:7,totalQuantity:100}],priorCompletions:[]};
 const plan=(overrides={})=>({workOrderId:1,styleId:7,assignmentQuantity:100,isCompleted:false,_count:{workRecords:0,outsourcedWorkRecords:0},...overrides});
 
-test('new orders and assignments without production history stay received regardless of legacy status',()=>{
+test('only full allocation without production history is assigned',()=>{
   assert.equal(orderWorkflowStatus(order,[]),'RECEIVED');
-  assert.equal(orderWorkflowStatus(order,[plan()]),'RECEIVED');
+  assert.equal(orderWorkflowStatus(order,[plan()]),'ASSIGNED');
+  assert.equal(orderWorkflowStatus(order,[plan({assignmentQuantity:99})]),'RECEIVED');
+  assert.equal(orderWorkflowStatus(order,[plan({assignmentQuantity:1,_count:{workRecords:1}})]),'PRODUCTION');
+  assert.equal(orderWorkflowStatus(order,[plan({assignmentQuantity:50}),plan({assignmentQuantity:50})]),'ASSIGNED');
 });
 test('any employee or outsourced record starts production, including a zero-quantity history',()=>{
   for(const key of ['workRecords','outsourcedWorkRecords']) assert.equal(orderWorkflowStatus(order,[plan({_count:{[key]:1}})]),'PRODUCTION');
@@ -17,13 +20,14 @@ test('any employee or outsourced record starts production, including a zero-quan
 test('100 percent does not imply approved completion',()=>{
   assert.equal(orderWorkflowStatus(order,[plan({progressPercent:100,_count:{workRecords:1}})]),'PRODUCTION');
 });
-test('all allocations must be complete and cover every ordered style before collection',()=>{
-  assert.equal(orderWorkflowStatus(order,[plan({isCompleted:true})]),'COLLECTION');
-  assert.equal(orderWorkflowStatus(order,[plan({isCompleted:true,assignmentQuantity:50})]),'PRODUCTION');
-  assert.equal(orderWorkflowStatus(order,[plan({isCompleted:true,assignmentQuantity:50}),plan({assignmentQuantity:50})]),'PRODUCTION');
+test('all allocations must be complete and cover every ordered style before closing an excluded order',()=>{
+  const order={id:1,sellerOrgId:7,invoiceTargetPolicy:{orgId:7,excluded:true},workOrderItems:[{styleId:7,totalQuantity:100}]};
+  assert.equal(orderWorkflowStatus(order,[plan({isCompleted:true})],undefined,7),'COMPLETED');
+  assert.equal(orderWorkflowStatus(order,[plan({isCompleted:true,assignmentQuantity:50})],undefined,7),'PRODUCTION');
+  assert.equal(orderWorkflowStatus(order,[plan({isCompleted:true,assignmentQuantity:50}),plan({assignmentQuantity:50})],undefined,7),'PRODUCTION');
   const mixed={...order,workOrderItems:[...order.workOrderItems,{styleId:8,totalQuantity:10}]};
-  assert.equal(orderWorkflowStatus(mixed,[plan({isCompleted:true,assignmentQuantity:110})]),'PRODUCTION');
-  assert.equal(orderWorkflowStatus(mixed,[plan({isCompleted:true}),plan({styleId:8,assignmentQuantity:10,isCompleted:true})]),'COLLECTION');
+  assert.equal(orderWorkflowStatus(mixed,[plan({isCompleted:true,assignmentQuantity:110})],undefined,7),'PRODUCTION');
+  assert.equal(orderWorkflowStatus(mixed,[plan({isCompleted:true}),plan({styleId:8,assignmentQuantity:10,isCompleted:true})],undefined,7),'COMPLETED');
 });
 test('quantity increases or reopened allocations return billing orders to production',()=>{
   assert.equal(orderWorkflowStatus({...order,workOrderItems:[{styleId:7,totalQuantity:105}]},[plan({isCompleted:true})]),'PRODUCTION');
@@ -40,7 +44,7 @@ test('unbilled batch projection reads actual FK history once without writing sta
   const db={invoiceOrder:{findMany:async()=>[]},assignmentPlan:{findMany:async({where})=>{reads++;assert.deepEqual(where.OR[0].workOrderId.in,[1,2]);return[plan({workOrderId:null,assignmentCard:{workOrderId:1},_count:{workRecords:1}})];}}};
   const statuses=await loadOrderWorkflowStatuses(db,[order,{...order,id:2}]);
   assert.equal(reads,1);assert.equal(statuses.get(1),'PRODUCTION');assert.equal(statuses.get(2),'RECEIVED');
-  assert.deepEqual(orderWorkflowOptions('ko').map(option=>option.label),['접수','생산','수금','마감']);
+  assert.deepEqual(orderWorkflowOptions('ko').map(option=>option.label),['접수','배정','생산','완료']);
 });
 
 test('order state follows canonical assignment completion rather than the stored manual flag',()=>{
@@ -49,7 +53,7 @@ test('order state follows canonical assignment completion rather than the stored
   const rows=[{id:'L16-1-A',isCompleted:true,plannedQuantity:100,producedQuantity:100,completionTargetQuantity:100,operationalProgressRatio:1}];
   const production=invoiceOrderProgress(order,plans,rows);
   assert.equal(production.isCompleted,true);
-  assert.equal(orderWorkflowStatus(order,plans,production),'COLLECTION','exact-process or dated completion matches board even if manual flag is false');
+  assert.equal(orderWorkflowStatus(order,plans,production),'PRODUCTION','exact-process or dated completion matches board even if manual flag is false');
   const unfinished=invoiceOrderProgress(order,plans,[{...rows[0],isCompleted:false,operationalProgressRatio:.9999}]);
   assert.equal(orderWorkflowStatus(order,plans,unfinished),'PRODUCTION','rounded percentages cannot approve completion');
   assert.equal(orderWorkflowStatus(order,[{...plans[0],isCompleted:true}],{isCompleted:false}),'PRODUCTION','canonical noncompletion overrides the raw flag');
@@ -63,7 +67,7 @@ test('L16-like mixed historical and current styles use the same completion summa
   const rows=[{id:'current',isCompleted:true,plannedQuantity:100,producedQuantity:100},{id:'historical',isCompleted:true,plannedQuantity:50,producedQuantity:0,completionTargetQuantity:0}];
   const production=invoiceOrderProgress(mixed,plans,rows);
   assert.equal(production.isCompleted,true);assert.equal(production.producedQuantity,150);
-  assert.equal(orderWorkflowStatus(mixed,plans,production),'COLLECTION');
+  assert.equal(orderWorkflowStatus(mixed,plans,production),'PRODUCTION');
   assert.equal(orderWorkflowStatus({...order,priorCompletions:[{styleId:7,quantity:100}]},[],{isCompleted:true}),'PRODUCTION','historical quantities alone do not invent an assignment');
 });
 
@@ -71,10 +75,10 @@ test('create/update projections resolve canonical progress by organization witho
   const plans=[plan({orgId:1,externalId:'same',_count:{workRecords:1}}),plan({workOrderId:2,orgId:2,externalId:'same',_count:{workRecords:1}})];
   const db={assignmentPlan:{findMany:async()=>plans},invoiceOrder:{findMany:async()=>[]}};
   const calls=[];
-  const statuses=await loadOrderWorkflowStatuses(db,[order,{...order,id:2}],async(orgId,ids)=>{
+  const statuses=await loadOrderWorkflowStatuses(db,[{...order,sellerOrgId:1,invoiceTargetPolicy:{orgId:1,excluded:true}},{...order,id:2}],async(orgId,ids)=>{
     calls.push([orgId,ids]);return [{id:'same',isCompleted:orgId===1,plannedQuantity:100,producedQuantity:orgId===1?100:50}];
-  });
-  assert.equal(statuses.get(1),'COLLECTION');assert.equal(statuses.get(2),'PRODUCTION');assert.equal(calls.length,2);
+  },1);
+  assert.equal(statuses.get(1),'COMPLETED');assert.equal(statuses.get(2),'PRODUCTION');assert.equal(calls.length,2);
 });
 
 test('historical credits cannot hide a reopened or missing allocation in canonical workflow',()=>{
@@ -93,8 +97,8 @@ test('prepayments and billing exclusions only close finished production',()=>{
     assert.equal(orderWorkflowStatus(row,[],undefined,7),'RECEIVED');
     assert.equal(orderWorkflowStatus(row,[plan({_count:{outsourcedWorkRecords:1}})],undefined,7),'PRODUCTION');
     assert.equal(orderWorkflowStatus(row,finished,undefined,7),'COMPLETED');
-    assert.equal(orderWorkflowStatus(row,finished,undefined,8),'COLLECTION');
+    assert.equal(orderWorkflowStatus(row,finished,undefined,8),'PRODUCTION');
   }
-  assert.equal(orderWorkflowStatus({...full,isFullyInvoiced:false},finished,undefined,7),'COLLECTION');
-  assert.equal(orderWorkflowStatus({...full,isReceiptSettled:false},finished,undefined,7),'COLLECTION');
+  assert.equal(orderWorkflowStatus({...full,isFullyInvoiced:false},finished,undefined,7),'PRODUCTION');
+  assert.equal(orderWorkflowStatus({...full,isReceiptSettled:false},finished,undefined,7),'PRODUCTION');
 });

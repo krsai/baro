@@ -32,7 +32,7 @@ import DateRangeSelector from '../../../components/DateRangeSelector';
 import { orderListPeriod, matchesOrderPeriod } from '../../../utils/orderListPeriod.mjs';
 import SearchPanel from '../../../components/SearchPanel';
 import { usePageDialogs } from '../../../components/PageDialogProvider';
-import { getOrderWorkflowLabel, ORDER_WORKFLOW_TONES } from '../../../constants/orderWorkflow.mjs';
+import { getOrderWorkflowLabel, orderWorkflowOptions, ORDER_WORKFLOW_TONES } from '../../../constants/orderWorkflow.mjs';
 import StatusLabel from '../../../components/StatusLabel';
 import { orderWorkflowInformation } from '../../../constants/orderWorkflowInformation.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1671,7 +1671,9 @@ const OrderList = () => {
     return index;
   }, [isDetailMode, orders, languageCode]);
   const periodOrders = useMemo(() => isDetailMode ? [] : orders.filter(order =>
-    (progressFilter === ORDER_FILTER_ALL || order.workflowStatus !== 'COMPLETED') &&
+    (progressFilter === ORDER_FILTER_ALL || (progressFilter === ORDER_FILTER_EXCLUDE_CLOSED
+      ? order.workflowStatus !== 'COMPLETED'
+      : order.workflowStatus === progressFilter)) &&
     matchesOrderPeriod(order.createdAt, period)
   ), [orders, isDetailMode, progressFilter, period]);
   const filteredOrders = useMemo(() => {
@@ -1800,8 +1802,8 @@ const OrderList = () => {
     value,
     label: value === ORDER_FILTER_ALL
       ? ORDER_STATUS_TEXT.filterAllLabel
-      : ({ ko: '진행', vi: 'Chưa chốt', en: 'Open' }[languageCode] || 'Open'),
-  }));
+      : ({ ko: '완료 제외', vi: 'Chưa hoàn thành', en: 'Incomplete' }[languageCode] || 'Incomplete'),
+  })).concat(orderWorkflowOptions(languageCode));
   const genderOptionByCode = useMemo(
     () => new Map(genderSelectOptions.map((item) => [item.code, item])),
     [genderSelectOptions]

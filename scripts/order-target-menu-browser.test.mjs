@@ -147,10 +147,12 @@ try {
     assert.equal(orderQueries[0].excludeClosed,'true');assert.deepEqual(editorReads,[],'list does not preload editor catalogs');
     async function filter(value){await page.getByRole('combobox').click();
       await page.getByRole('listbox').waitFor();
-      assert.deepEqual(await page.getByRole('option').evaluateAll(rows=>rows.map(row=>row.dataset.value)),['EXCLUDE_CLOSED','ALL']);
+      assert.deepEqual(await page.getByRole('option').evaluateAll(rows=>rows.map(row=>row.dataset.value)),['EXCLUDE_CLOSED','ALL',...ORDER_WORKFLOW_KEYS]);
       await page.locator('[role=option][data-value="'+value+'"]').click();}
     const shippingText=orderShipmentText[language];
     if(!informationOnly){
+    await filter('ASSIGNED');
+    await page.getByRole('row',{name:/ORDER-001/}).waitFor({state:'hidden'});
     await filter('ALL');
     if (language === 'ko' && width === 1440) {
       const current = page.getByRole('row', {name:/ORDER-001/});

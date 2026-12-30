@@ -31,7 +31,7 @@ test('posted invoice evidence closes the actual fully billed order; pending/part
     invoiceOrder:db.invoiceOrder,bankLedgerEvidenceAllocation:db.bankLedgerEvidenceAllocation,invoice:db.invoice,
     assignmentPlan:{findMany:async()=>[{orgId:org,workOrderId:work.id,styleId:null,assignmentQuantity:10,isCompleted:true}]},
   },[work],undefined,org)).get(work.id);
-  assert.equal(await isSettled(),false);assert.equal(await status(),'COLLECTION');
+  assert.equal(await isSettled(),false);assert.equal(await status(),'PRODUCTION');
   assert.equal(invoice.snapshot.orders[0].billingComplete,true);
   assert.equal(invoice.receivableAdded.toString(),'70');
   assert.equal((await issueInvoiceDraft(db,org,'actor',draft.id,draft.revision)).id,invoice.id);
@@ -40,7 +40,7 @@ test('posted invoice evidence closes the actual fully billed order; pending/part
   const approve=async request=>{if(request.status==='PENDING')for(const stage of request.policy.resolvedStages)await decideChangeApproval(db,org,stage.employeeId,request.id,{decision:'APPROVED'});};
   const pending=async(amount,target=invoice)=>{
    const batch=randomUUID(),row={clientKey:randomUUID(),entryKind:'BANK',accountId:s.account.id,transactionDate:'2026-11-27',direction:'IN',amount,evidenceType:'INVOICE',evidenceNumber:target.invoiceNumber,accountingCodeId:s.code.id,remark:'Order settlement'};
-   const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',sourceKind:'batch',sourceId:batch,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batch,rows:[row]}});
+   const request=await requestChangeApproval(db,org,s.people.drafter.id,{menu:'BANK_LEDGER',operation:'CREATE',reason:'Record invoice receipt',sourceKind:'batch',sourceId:batch,clientKey:randomUUID(),selection:{step1EmployeeId:s.people.junior.id,step2EmployeeId:s.people.lead.id},payload:{schemaVersion:2,accountingCodeVersion:1,clientKey:batch,rows:[row]}});
    assert.equal(request.status,'PENDING');return {request,row};
   };
   const partial=await pending('30',advance);assert.equal(await isSettled(),false);await approve(partial.request);assert.equal(await isSettled(),false);
@@ -50,7 +50,7 @@ test('posted invoice evidence closes the actual fully billed order; pending/part
   const preview=await previewChangeApproval(db,org,s.people.junior.id,deleteInput);
   const selection=Object.fromEntries(preview.preview.stages.map(stage=>[stage.key+'EmployeeId',stage.candidates[0]?.id]));
   const deletion=await requestChangeApproval(db,org,s.people.junior.id,{...deleteInput,selection});await approve(deletion);
-  assert.equal(await isSettled(),false);assert.notEqual(await status(),'COMPLETED');
+  assert.equal(await isSettled(),false);assert.equal(await status(),'PRODUCTION');
   assert.deepEqual((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot,invoice.snapshot);
   assert.equal((await db.workOrder.findUnique({where:{id:work.id}})).status,work.status);
   const excluded=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,buyerOrgId:s.vendor.id,orderId:randomUUID(),orderNumber:'EXCLUDED-ORDER'}});

@@ -190,7 +190,7 @@ import {saveNewPartnerBankAccounts} from './services/newPartnerBankAccounts';
 import {registerPartnerEditorRoutes} from './services/partnerEditor';
 import {registerCompanyConnectionRoutes,connectPartnerCompany,assertPartnerProfileEditable,linkedPartnerCompany} from './services/companyConnections';
 
-import { loadInvoiceBillingCoverage, billingCoversProduction, annotateAssignmentInvoiceWorkflow } from './services/invoiceWorkflow';
+import { loadInvoiceBillingCoverage, billingCoversProduction } from './services/invoiceWorkflow';
 import {groupOrderPlans} from "./services/orderAssignments";
 import { loadOrderWorkflowStatuses, orderWorkflowStatus } from "./services/orderWorkflow";
 import { assignmentCardNeedsWrite } from "./utils/assignmentCardWrite";
@@ -15450,7 +15450,7 @@ app.get("/assignment-plan-progress", async (req, res) => {
       .filter(Boolean);
 
     const rows = await buildAssignmentPlanProgressRows(organization.id, externalIds);
-    res.json(await annotateAssignmentInvoiceWorkflow(prisma, organization.id, rows, buildAssignmentPlanProgressRows));
+    res.json(rows);
   } catch (error) {
     console.error("[assignment-plan-progress] request failed", {
       orgId: req.query?.orgId ?? null,

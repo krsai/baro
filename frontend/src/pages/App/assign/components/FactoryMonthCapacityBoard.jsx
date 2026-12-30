@@ -595,7 +595,7 @@ const FactoryMonthCapacityBoard = ({
   errorCause,
   languageCode = 'en',
   searchTerm = '',
-  includeProductionCompleted = false,
+  assignmentStatus = 'incomplete',
   onOpenContextMenu,
 }) => {
   const [expandedFactoryIds, setExpandedFactoryIds] = useState(() => new Set());
@@ -613,22 +613,23 @@ const FactoryMonthCapacityBoard = ({
       progressUnknownAssignments: [...new Map([
         ...(row.progressUnknownAssignments || []), ...(row.assignments || []), ...(row.queuedAssignments || []), ...(row.reviewRequiredAssignments || []),
       ].filter(assignment => assignment.isProgressUnknown && !assignment.isCompleted)
-        .map(assignment => [assignment.id, {...assignment,hasVisibleCard:[...(row.queuedAssignments||[]),...(row.reviewRequiredAssignments||[])].some(card=>String(card.id)===String(assignment.id))}])).values()],
+        .map(assignment => [assignment.id, {...assignment,hasVisibleCard:assignmentStatus !== 'completed' && [...(row.queuedAssignments||[]),...(row.reviewRequiredAssignments||[])].some(card=>String(card.id)===String(assignment.id))}])).values()],
       queuedAssignments: filterAssignmentsBySearchTerm(row.queuedAssignments, lowerSearchTerm, focusedId),
       reviewRequiredAssignments: filterAssignmentsBySearchTerm(
         row.reviewRequiredAssignments,
         lowerSearchTerm, focusedId
       ),
       completedAssignments: filterAssignmentsBySearchTerm(
-        includeProductionCompleted ? row.completedAssignments : [],
+        assignmentStatus !== 'incomplete' ? row.completedAssignments : [],
         lowerSearchTerm
       ),
       zeroQuantityOverflowAssignments: filterAssignmentsBySearchTerm(
-        row.zeroQuantityOverflowAssignments,
+        (row.zeroQuantityOverflowAssignments || []).filter(item => assignmentStatus === 'all' ||
+          Boolean(item.isCompleted) === (assignmentStatus === 'completed')),
         lowerSearchTerm
       ),
     }));
-  }, [rows, lowerSearchTerm, includeProductionCompleted, focusedId]);
+  }, [rows, lowerSearchTerm, assignmentStatus, focusedId]);
   const normalizedMonthKeys = useMemo(
     () => (Array.isArray(monthKeys) ? monthKeys : []).filter(Boolean),
     [monthKeys]
@@ -699,6 +700,7 @@ const FactoryMonthCapacityBoard = ({
                     >
                       <Collapse in={isExpanded} timeout="auto" unmountOnExit>
                         <Box sx={{ px: 2, py: 1.5, backgroundColor: '#FCFCFD' }}>
+                          {assignmentStatus !== 'completed' && <>
                           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
                             {getUiMessage(
                               'assign.activeAssignmentsHeader',
@@ -820,6 +822,7 @@ const FactoryMonthCapacityBoard = ({
                               </Stack>
                             </>
                           ) : null}
+                          </>}
                           {row.completedAssignments.length > 0 ? (
                             <>
                               <Typography

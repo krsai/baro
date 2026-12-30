@@ -90,7 +90,7 @@ test('L16-1 production remains 2245/2245 when two ST snapshots need review, with
   const result=invoiceOrderProgress(workOrder,plans,rows);
   assert.equal(result.producedQuantity,2245);assert.equal(result.progressPercent,100);assert.equal(result.isCompleted,true);
   assert.ok(result.styles.every(style=>style.isCompleted));
-  assert.equal(orderWorkflowStatus(workOrder,plans,result),'COLLECTION');
+  assert.equal(orderWorkflowStatus(workOrder,plans,result),'PRODUCTION');
   const partial=row({producedQuantity:40,operationalProgressRatio:.5,hasInvalidProcessReferences:true,isProgressUnknown:true,
     hasInvalidProductionProcessReferences:false,isProductionProgressUnknown:false});
   assert.equal(invoiceOrderProgress(order,[plan],[partial]).producedQuantity,40);
@@ -158,7 +158,7 @@ test('direct order FK prevents card fallback from attributing another order to t
   const conflicting = { ...plan, workOrderId: 2, assignmentCard: { workOrderId: 1 }, isCompleted: true };
   assert.equal(orderWorkflowStatus(order, [conflicting]), 'RECEIVED');
   assert.equal(invoiceOrderProgress(order, [conflicting], [row()]).progressPercent, null);
-  assert.equal(orderWorkflowStatus(order, [{ ...conflicting, workOrderId: null }]), 'COLLECTION');
+  assert.equal(orderWorkflowStatus(order, [{ ...conflicting, workOrderId: null }]), 'PRODUCTION');
 });
 
 test('client status cannot modify historical storage or force a new order into production', () => {

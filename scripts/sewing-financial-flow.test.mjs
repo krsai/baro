@@ -62,7 +62,7 @@ test('sewing order invoices, approved costs and actual receipts/payments reconci
   assert.equal((await postDocumentLedgerEntry(db,s,org,s.people.admin.email,s.account.id,paymentInput)).id,payment.id,'payment retry keeps one cash withdrawal');
   current=await state();assert.deepEqual([current.cash,current.receivable,current.payable],['20.00','40.00','0.00']);
   plan=buildCashPlan(current.report,'USD');assert.equal(plan.firstShortfall,null);assert.equal(plan.closing,'60.00');
-  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'COLLECTION');
+  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'PRODUCTION');
   await approve((await receipt('40')).request);
   current=await state();assert.deepEqual([current.cash,current.receivable,current.payable],['60.00','0.00','0.00']);
   assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'COMPLETED');
@@ -72,7 +72,7 @@ test('sewing order invoices, approved costs and actual receipts/payments reconci
   const selection=Object.fromEntries(preview.preview.stages.map(stage=>[stage.key+'EmployeeId',stage.candidates[0]?.id]));
   await approve(await requestChangeApproval(db,org,s.people.junior.id,{...deletion,selection}));
   current=await state();assert.deepEqual([current.cash,current.receivable,current.payable],['0.00','60.00','0.00']);
-  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'COLLECTION');
+  assert.equal((await loadOrderWorkflowStatuses(db,[order],progress,org)).get(order.id),'PRODUCTION');
   assert.deepEqual((await db.invoice.findUnique({where:{id:invoice.id}})).snapshot,invoice.snapshot);
   const before=await db.bankLedgerEntry.findMany({where:{orgId:org},orderBy:{id:'asc'}});
   await loadAccountOverview(db,org);await loadAccountOverview(db,org);

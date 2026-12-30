@@ -4,7 +4,7 @@ import { loadInvoiceBillingCoverage, billingCoversProduction } from './invoiceWo
 import {loadOrderReceiptSettlement} from './orderReceiptSettlement';
 export { orderAssignmentPlans } from './orderAssignments';
 
-export type OrderWorkflowStatus = 'RECEIVED' | 'PRODUCTION' | 'COLLECTION' | 'COMPLETED';
+export type OrderWorkflowStatus = 'RECEIVED' | 'ASSIGNED' | 'PRODUCTION' | 'COMPLETED';
 
 // A production percentage is never evidence of an approved completion.
 export function orderWorkflowStatus(
@@ -15,7 +15,7 @@ export function orderWorkflowStatus(
 ): OrderWorkflowStatus {
   const related = orderAssignmentPlans(order.id, plans);
   const prior = (order.priorCompletions || []).filter((entry: any) => !entry.canceledAt);
-  const history = prior.length > 0 || related.some(plan => plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0 || plan.isCompleted);
+  const history = prior.length > 0 || production?.assignments?.some(row => row.completed) || related.some(plan => plan._count?.workRecords > 0 || plan._count?.outsourcedWorkRecords > 0 || plan.isCompleted);
   const required = new Map<number, number>();
   for (const item of order.workOrderItems || []) {
     const quantity = Math.max(0, Number(item.totalQuantity) || 0);
@@ -32,14 +32,17 @@ export function orderWorkflowStatus(
     ? production.isCompleted && production.assignments?.length === related.length &&
       production.assignments.every(row => row.completed)
     : related.every(plan => plan.isCompleted === true));
-  if (!finished) return history ? 'PRODUCTION' : 'RECEIVED';
+  if (!finished) {
+    if (history) return 'PRODUCTION';
+    return covered ? 'ASSIGNED' : 'RECEIVED';
+  }
 
   const sellerView = !viewerOrgId || viewerOrgId === order.sellerOrgId;
   const excluded = viewerOrgId && order.invoiceTargetPolicy?.orgId === viewerOrgId &&
     order.invoiceTargetPolicy.excluded === true;
   const settled = order.isReceiptSettled === true &&
     (order.isBillingComplete === true || order.isFullyInvoiced === true);
-  return sellerView && (excluded || settled) ? 'COMPLETED' : 'COLLECTION';
+  return sellerView && (excluded || settled) ? 'COMPLETED' : 'PRODUCTION';
 }
 
 export async function loadOrderWorkflowStatuses(

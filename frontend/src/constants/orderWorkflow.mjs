@@ -1,11 +1,11 @@
-export const ORDER_WORKFLOW_KEYS = ['RECEIVED', 'PRODUCTION', 'COLLECTION', 'COMPLETED'];
+export const ORDER_WORKFLOW_KEYS = ['RECEIVED', 'ASSIGNED', 'PRODUCTION', 'COMPLETED'];
 export const ORDER_WORKFLOW_TONES = {
-  RECEIVED: 'gray', PRODUCTION: 'blue', COLLECTION: 'orange', COMPLETED: 'green',
+  RECEIVED: 'gray', ASSIGNED: 'orange', PRODUCTION: 'blue', COMPLETED: 'green',
 };
 const LABELS = {
-  ko: ['접수', '생산', '수금', '마감'],
-  en: ['Received', 'Production', 'Collection', 'Closed'],
-  vi: ['Tiếp nhận', 'Sản xuất', 'Thu tiền', 'Đã chốt'],
+  ko: ['접수', '배정', '생산', '완료'],
+  en: ['Received', 'Assigned', 'Production', 'Completed'],
+  vi: ['Tiếp nhận', 'Đã phân công', 'Sản xuất', 'Hoàn thành'],
 };
 export const getOrderWorkflowLabel = (value, languageCode = 'en') =>
   (LABELS[languageCode] || LABELS.en)[ORDER_WORKFLOW_KEYS.indexOf(value)] || '—';

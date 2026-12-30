@@ -2,7 +2,7 @@ import {explainUserNotice} from '../../../utils/userNotice';
 import {formatNumericValue} from '../../../utils/numericPresentation.mjs';
 import NumericTextField from '../../../components/NumericTextField';
 import {inactiveFactoryMessage} from '../../../constants/factoryLifecycle';
-import CompletionFilter from '../../../components/CompletionFilter';
+import { AssignmentStatusFilter } from '../../../components/CompletionFilter';
 import Dialog from '../../../components/AppDialog';
 import {assignmentCollisionDetection as assignBoardCollisionDetection,assignmentDropEvent} from '../../../utils/assignmentKeyboard.mjs';
 import { editableAssignmentStyleIds } from './utils/assignmentLoading.mjs';
@@ -2969,7 +2969,7 @@ const AssignBoard = () => {
   const location = useLocation();
   const [queryError, setQueryError] = useState(false);
  const [noticeQueryErrorCause,setNoticeQueryErrorCause]=useState(null);
-  const [includeProductionCompleted, setIncludeProductionCompleted] = useState(false);
+  const [assignmentStatus, setAssignmentStatus] = useState('incomplete');
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedCardId, setSelectedCardId] = useState(null);
@@ -6832,7 +6832,7 @@ const AssignBoard = () => {
       }
       toolbar={
         <Stack spacing={1}>
-        <SearchPanel onReset={()=>{setSearchTerm('');setIncludeProductionCompleted(false);}} disabled={controlsDisabled} filters={<CompletionFilter kind="production" include={includeProductionCompleted} onChange={setIncludeProductionCompleted} disabled={controlsDisabled} />} search={<SearchInput
+        <SearchPanel onReset={()=>{setSearchTerm('');setAssignmentStatus('incomplete');}} disabled={controlsDisabled} filters={<AssignmentStatusFilter value={assignmentStatus} onChange={setAssignmentStatus} disabled={controlsDisabled} />} search={<SearchInput
             placeholder={getUiMessage(
               'assign.searchPlaceholder',
               '스타일/고객사/색상 검색',
@@ -6928,7 +6928,7 @@ const AssignBoard = () => {
                 loading={factoryMonthCapacityLoading}
                 error={factoryMonthCapacityError}
                 languageCode={languageCode}
-                includeProductionCompleted={includeProductionCompleted}
+                assignmentStatus={assignmentStatus}
                 searchTerm={deferredSearchTerm}
                 onOpenContextMenu={handleContextMenuOpen}
               />

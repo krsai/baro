@@ -545,14 +545,14 @@ export const UI_MESSAGES = {
       vi: 'Nhat ky chua lien ket {count}',
     },
     activeAssignmentsHeader: {
-      ko: '진행중',
-      en: 'In Progress',
-      vi: 'Đang Thực Hiện',
+      ko: '미완료',
+      en: 'Incomplete',
+      vi: 'Chưa hoàn thành',
     },
     finishedAssignmentsHeader: {
-      ko: '생산 완료 목록',
-      en: 'Production complete on this line',
-      vi: 'Hoan tat san xuat tren chuyen',
+      ko: '완료',
+      en: 'Completed',
+      vi: 'Hoàn thành',
     },
     zeroQuantityOverflowHeader: {
       ko: '확인 필요 (주문에서 빠졌지만 이미 작업한 배정)',

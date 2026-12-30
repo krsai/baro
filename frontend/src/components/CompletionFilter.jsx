@@ -8,6 +8,22 @@ const TEXT = {
   vi: { production: 'Hoàn thành sản xuất', completed: 'Hoàn Thành', billed: 'Đã Lập Đủ Hóa Đơn', paid: 'Đã Thanh Toán', exclude: 'Loại Trừ', include: 'Bao Gồm' },
 };
 
+const ASSIGNMENT_LABELS = {
+  ko: ['배정 상태', '미완료', '전체', '완료'],
+  en: ['Assignment status', 'Incomplete', 'All', 'Completed'],
+  vi: ['Trạng thái phân công', 'Chưa hoàn thành', 'Tất cả', 'Hoàn thành'],
+};
+
+export function AssignmentStatusFilter({ value, onChange, disabled = false }) {
+  const { languageCode } = useLanguage();
+  const [title, ...labels] = ASSIGNMENT_LABELS[languageCode] || ASSIGNMENT_LABELS.en;
+  return <TextField id={useId()} select size="small" label={title} value={value}
+    disabled={disabled} onChange={event => onChange(event.target.value)}>
+    {['incomplete', 'all', 'completed'].map((key, index) =>
+      <MenuItem key={key} value={key}>{labels[index]}</MenuItem>)}
+  </TextField>;
+}
+
 // Presentation only: each screen retains its existing completion predicate and default.
 export default function CompletionFilter({ include, onChange, kind = 'completed', disabled = false }) {
   const { languageCode } = useLanguage();

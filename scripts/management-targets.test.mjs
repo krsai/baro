@@ -12,7 +12,7 @@ const {createOrderShipment,shippingDetail}=require('../backend/dist/services/ord
 const {loadOrderWorkflowStatuses}=require('../backend/dist/services/orderWorkflow');
 const {annotateAssignmentInvoiceWorkflow}=require('../backend/dist/services/invoiceWorkflow');
 
-test('saved invoice exclusions drive assignment management closure and restore on inclusion within seller scope',async()=>{
+test('saved invoice exclusions do not close unfinished assignments',async()=>{
  const f=await changeApprovalFixture();try{
   const db=f.db,s=await seedChangeApproval(db),orgId=s.company.id,actorId=s.people.admin.id;
   await db.organization.update({where:{id:orgId},data:{type:'MANUFACTURER'}});
@@ -20,7 +20,7 @@ test('saved invoice exclusions drive assignment management closure and restore o
   const rows=[{id:'historical',workOrderId:order.id,isCompleted:false,isProgressUnknown:true}];
   const annotate=scope=>annotateAssignmentInvoiceWorkflow(db,scope,rows,()=>{throw Error('Exclusion must not invent production completion');});
   await saveManagementTargets(db,orgId,actorId,'INVOICE',{rows:[{id:order.id,excluded:true,revision:0,clientKey:randomUUID()}]});
-  assert.equal((await annotate(orgId))[0].isManagementClosed,true);assert.equal((await annotate(orgId))[0].isCompleted,false);
+  assert.equal((await annotate(orgId))[0].isManagementClosed,false);assert.equal((await annotate(orgId))[0].isCompleted,false);
   assert.equal((await annotate(s.other.id))[0].isManagementClosed,false);
   await saveManagementTargets(db,orgId,actorId,'INVOICE',{rows:[{id:order.id,excluded:false,revision:1,clientKey:randomUUID()}]});
   assert.equal((await annotate(orgId))[0].isManagementClosed,false);
