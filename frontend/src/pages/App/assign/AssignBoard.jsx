@@ -23,10 +23,8 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { DndContext, DragOverlay, useDroppable, MeasuringStrategy } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
 import { useBeforeUnload, useLocation } from 'react-router-dom';
-import dayjs from 'dayjs';
 import { useAssignBoardDnd } from './hooks/useAssignBoardDnd';
 import AppPageContainer from '../../../components/AppPageContainer';
-import DateRangeSelector from '../../../components/DateRangeSelector';
 import SaveButton from '../../../components/SaveButton';
 import SearchInput from '../../../components/SearchInput';
 import useWorkspaceRefreshOnEvent from '../../../hooks/useWorkspaceRefreshOnEvent';
@@ -96,7 +94,6 @@ import {
 } from '../../../utils/dateKey.mjs';
 import {
   buildFactoryMonthCapacityBoardRows,
-  buildMonthKeyRange,
   normalizeDateKey as normalizeCapacityDateKey,
   normalizeMonthKey as normalizeCapacityMonthKey,
   resolvePlanningMonthKeys,
@@ -3012,19 +3009,15 @@ const AssignBoard = () => {
   const historyApplyingRef = useRef(false);
   const [historyStatus, setHistoryStatus] = useState({ undoCount: 0, redoCount: 0 });
   const { holidaySet } = useHolidayCalendar(activeOrgId, {isBlocked: () => loading || persisting || isDirty});
-  const [viewStart, setViewStart] = useState(() =>
-    clampAssignmentViewDate(getMonthStartDate(), DEFAULT_FACTORY_MANAGEMENT_START_DATE_KEY)
+  // The current month anchors capacity calculations only. Keep every assignment in the queue.
+  const viewStart = useMemo(
+    () => clampAssignmentViewDate(getMonthStartDate(), assignmentOperationStartDateKey),
+    [assignmentOperationStartDateKey]
   );
-  const [viewEnd, setViewEnd] = useState(() =>
-    getMonthEndDate(
-      clampAssignmentViewDate(getMonthStartDate(), DEFAULT_FACTORY_MANAGEMENT_START_DATE_KEY)
-    )
-  );
-  // viewStart 변경 시 assignment 인덱스 재계산을 위한 이전값 추적
   const prevViewStartRef = useRef(null);
   const dayCount = useMemo(() => {
-    return Math.max(1, Math.round((viewEnd - viewStart) / 86400000) + 1);
-  }, [viewStart, viewEnd]);
+    return getDateRangeDayCount(viewStart, getMonthEndDate(viewStart));
+  }, [viewStart]);
   const todayDateKey = useMemo(() => getTodayDateKey(), []);
   const [days, setDays] = useState(() =>
     buildDays(
@@ -3071,18 +3064,6 @@ const AssignBoard = () => {
       return buildDays(startDateRef.current, nextLength, holidaySet, languageCode);
     });
   }, [dayCount, holidaySet, languageCode]);
-  useEffect(() => {
-    const normalizedStart = clampAssignmentViewDate(viewStart, assignmentOperationStartDateKey);
-    const normalizedEnd = clampAssignmentViewDate(viewEnd, assignmentOperationStartDateKey);
-    startDateRef.current = normalizedStart;
-    if (
-      normalizedStart.getTime() !== viewStart.getTime() ||
-      normalizedEnd.getTime() !== viewEnd.getTime()
-    ) {
-      setViewStart(normalizedStart);
-      setViewEnd(normalizedEnd < normalizedStart ? getMonthEndDate(normalizedStart) : normalizedEnd);
-    }
-  }, [assignmentOperationStartDateKey, viewEnd, viewStart]);
   const { sensors, handleDragStart, handleDragCancel } = useAssignBoardDnd({
     persistReady,
     loading,
@@ -4813,11 +4794,10 @@ const AssignBoard = () => {
     factoryScopeCapacityById,
     todayDateKey,
   ]);
-  const visibleMonthKeys = useMemo(() => {
-    const startMonthKey = normalizeCapacityMonthKey(buildDateKey(viewStart).slice(0, 7));
-    const endMonthKey = normalizeCapacityMonthKey(buildDateKey(viewEnd).slice(0, 7));
-    return buildMonthKeyRange(startMonthKey, endMonthKey);
-  }, [viewEnd, viewStart]);
+  const visibleMonthKeys = useMemo(
+    () => [normalizeCapacityMonthKey(buildDateKey(viewStart).slice(0, 7))],
+    [viewStart]
+  );
   const assignmentsForCapacityBoard = useMemo(
     () =>
       applySchedulerProgressToAssignments(assignments, {
@@ -6819,9 +6799,6 @@ const AssignBoard = () => {
   ]);
 
   const controlsDisabled = persisting || loading;
-  const changeViewDate = setter => value => {
-    if(value?.isValid?.()) setter(clampAssignmentViewDate(value.toDate(),assignmentOperationStartDateKey));
-  };
 
   return (
     <AppPageContainer
@@ -6856,7 +6833,7 @@ const AssignBoard = () => {
       }
       toolbar={
         <Stack spacing={1}>
-        <SearchPanel onReset={()=>{setSearchTerm('');setIncludeManagementClosed(false);const start=clampAssignmentViewDate(getMonthStartDate(),assignmentOperationStartDateKey);setViewStart(start);setViewEnd(getMonthEndDate(start));}} disabled={controlsDisabled} filters={<CompletionFilter kind="billed" include={includeManagementClosed} onChange={setIncludeManagementClosed} disabled={controlsDisabled} />} search={<SearchInput
+        <SearchPanel onReset={()=>{setSearchTerm('');setIncludeManagementClosed(false);}} disabled={controlsDisabled} filters={<CompletionFilter kind="billed" include={includeManagementClosed} onChange={setIncludeManagementClosed} disabled={controlsDisabled} />} search={<SearchInput
             placeholder={getUiMessage(
               'assign.searchPlaceholder',
               '스타일/고객사/색상 검색',
@@ -6865,7 +6842,7 @@ const AssignBoard = () => {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
 
-          />} dates={<DateRangeSelector languageCode={languageCode} startValue={dayjs(viewStart)} endValue={dayjs(viewEnd)} onStartChange={changeViewDate(setViewStart)} onEndChange={changeViewDate(setViewEnd)} minDate={dayjs(assignmentOperationStartDateKey)} disabled={controlsDisabled}/>}
+          />}
         />
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="flex-end" data-assignment-history-actions>
             <Button

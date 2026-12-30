@@ -20,7 +20,6 @@ test('global month selector owns the preferred month input and stacked shift con
 test('query and settlement screens reuse the global date range selector', () => {
   const screens = [
     'frontend/src/pages/App/attendance/AttendanceList.jsx',
-    'frontend/src/pages/App/assign/AssignBoard.jsx',
     'frontend/src/pages/App/ShipmentReview.jsx',
     'frontend/src/pages/App/work/WorkList.jsx',
   ];
@@ -39,4 +38,25 @@ test('work history sends the independently selected start and end dates', () => 
   assert.match(workList, /onEndChange=\{changeFilterDate\(setDateFilterEnd\)\}/);
   assert.match(workList, /dateFrom,/);assert.match(workList, /dateTo,/);
   assert.doesNotMatch(workList, /handleFilterMonthChange/);
+});
+
+test('assignment queue has no date filter or outside-period diagnostic', () => {
+  const board = read('frontend/src/pages/App/assign/AssignBoard.jsx');
+  assert.doesNotMatch(board, /DateRangeSelector|changeViewDate|setViewEnd/);
+  assert.doesNotMatch(read('frontend/src/pages/App/assign/components/FactoryMonthCapacityBoard.jsx'), /reviewAssignmentOutsidePeriod/);
+});
+
+test('unfinished assignments stay in the queue across capacity months', async () => {
+  const { buildFactoryMonthCapacityBoardRows } = await import('../frontend/src/pages/App/assign/utils/factoryMonthCapacity.js');
+  const dates = ['2026-11-01', '2026-12-01', '2027-01-01'];
+  const [row] = buildFactoryMonthCapacityBoardRows({
+    factoryScopes: [{ id: '1' }],
+    assignments: dates.map(date => ({
+      id: date, factoryId: '1', startDateKey: date, endDateKey: date,
+      quantity: 10, scheduleStatus: 'IN_PROGRESS', isCompleted: false,
+    })),
+    planningMonthKeys: ['2026-12'], visibleMonthKeys: ['2026-12'],
+    holidaySet: new Set(), backendRows: [], todayDateKey: '2026-12-30',
+  });
+  assert.deepEqual(row.queuedAssignments.map(item => item.id).sort(), dates);
 });

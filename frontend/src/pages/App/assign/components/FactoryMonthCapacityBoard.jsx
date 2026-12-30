@@ -439,7 +439,7 @@ const FactoryScopeCapacityMainRow = memo(function FactoryScopeCapacityMainRow({
                     <Typography variant="caption" component="div" fontWeight={700}>
                       {[resolveCardCustomerDisplay(assignment, languageCode), assignment.orderNo, assignment.label].filter(Boolean).join(' / ')}
                     </Typography>
-                    {assignment.hasVisibleCard ? <Button size="small" onClick={()=>onShowAssignment(assignment.id)}>{getUiMessage('assign.showReviewAssignment', '', languageCode)}</Button> : <Typography variant="caption">{getUiMessage('assign.reviewAssignmentOutsidePeriod', '', languageCode)}</Typography>}
+                    {assignment.hasVisibleCard ? <Button size="small" onClick={()=>onShowAssignment(assignment.id)}>{getUiMessage('assign.showReviewAssignment', '', languageCode)}</Button> : null}
                   </Box>
                 ))}
                 {row.progressUnknownAssignments.length < Number(row.progressUnknownAssignmentCount) ? (
