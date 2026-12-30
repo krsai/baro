@@ -393,15 +393,17 @@ export const buildFactoryMonthCapacityRows = async ({
     ],
     context: "buildFactoryMonthCapacityRows",
   });
-  const invalidProcessPlanIds = await invalidAssignmentProcessRefIds(prisma, orgId, plans);
   const stateAssignmentsByExternalId = new Map<string, any>();
-  const workRows = await loadAssignmentPlanProgressWorkRows({
-    orgId,
-    plans,
-    stateAssignmentsByExternalId,
-    context: "buildFactoryMonthCapacityRows",
-    includeDiagnostics: includeActualOutputDebug,
-  });
+  const [invalidProcessPlanIds, workRows] = await Promise.all([
+    invalidAssignmentProcessRefIds(prisma, orgId, plans),
+    loadAssignmentPlanProgressWorkRows({
+      orgId,
+      plans,
+      stateAssignmentsByExternalId,
+      context: "buildFactoryMonthCapacityRows",
+      includeDiagnostics: includeActualOutputDebug,
+    }),
+  ]);
   // Actual output must use the canonical references already stored on WorkRecord.
   // Read-time backfill hides legacy/null data problems and makes production math untraceable.
   const canonicalWorkRows = workRows;

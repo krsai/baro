@@ -119,7 +119,7 @@ test('progress source reads start together and preserve scoped inputs and failur
  const end=source.indexOf('  const statsByPlanId',start);
  const ts=require('../backend/node_modules/typescript');
  const code=source.slice(start,end)+'return {factoryNameById,holidaySet,workRows,payrollLockedMonthSet}; };';
- for(const failure of [null,'work','holiday','payroll']) {
+ for(const failure of [null,'work','holiday','payroll','refs','at']) {
   const started=[],releases=[];
   const read=(kind,value)=>{started.push(kind);return new Promise((resolve,reject)=>releases.push(()=>failure===kind?reject(Error(kind)):resolve(value)));};
   const db={factory:{findMany:args=>{assert.deepEqual(args.where,{id:{in:[8]}});return read('factory',[{id:8,name:'Factory'}]);}},organizationHoliday:{findMany:args=>{assert.equal(args.where.orgId,3);return read('holiday',[{holidayDate:'2026-11-01'}]);}}};
@@ -127,12 +127,14 @@ test('progress source reads start together and preserve scoped inputs and failur
    findAssignmentPlansWithSelectFallback:async args=>{assert.equal(args.where.orgId,3);return [{id:1,externalId:'a',factoryId:8}];},
    ASSIGNMENT_PLAN_SELECT_WITH_SCHEDULE_REALIZATION:{},ASSIGNMENT_PLAN_SELECT_WITH_CLOSE:{},ASSIGNMENT_PLAN_SELECT_CORE:{},ASSIGNMENT_PLAN_SELECT_WITH_CLOSE_LEGACY:{},ASSIGNMENT_PLAN_SELECT_LEGACY:{},
    resolveAssignmentPlanPayrollLockMonth:()=> '2026-11',
+   invalidAssignmentProcessRefIds:(client,org,plans)=>{assert.equal(client,db);assert.equal(org,3);assert.equal(plans[0].id,1);return read('refs',new Set());},
+   loadAssignmentAtPredictions:(client,org,plans)=>{assert.equal(client,db);assert.equal(org,3);assert.equal(plans[0].id,1);return read('at',new Map());},
    loadAssignmentPlanProgressWorkRows:args=>{assert.equal(args.db,db);assert.equal(args.orgId,3);return read('work',[{id:7}]);},
    loadLockedPayrollMonthSet:(orgId,months,client)=>{assert.equal(orgId,3);assert.deepEqual(months,['2026-11']);assert.equal(client,db);return read('payroll',new Set(['2026-11']));},
   };
   const run=new Function(...Object.keys(deps),ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'return buildAssignmentPlanProgressRows;')(...Object.values(deps));
   const pending=run(3,['a'],{db});await Promise.resolve();
-  assert.deepEqual(started,['factory','holiday','work','payroll']);releases.forEach(release=>release());
+  assert.deepEqual(started,['factory','holiday','work','payroll','refs','at']);releases.forEach(release=>release());
   if(failure && failure!=='holiday')await assert.rejects(pending,new RegExp(failure));
   else {const result=await pending;assert.equal(result.factoryNameById.get(8),'Factory');assert.deepEqual(result.workRows,[{id:7}]);assert.ok(result.payrollLockedMonthSet.has('2026-11'));assert.equal(result.holidaySet.size,failure==='holiday'?0:1);}
  }

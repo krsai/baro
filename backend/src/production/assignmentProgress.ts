@@ -237,7 +237,7 @@ export const buildAssignmentPlanProgressRows = async (
   });
   const holidayModel = (db as any).organizationHoliday;
   // These reads depend only on scoped plans, not on each other's results.
-  const [factoryScopeRows, holidayRows, workRows, payrollLockedMonthSet] = await Promise.all([
+  const [factoryScopeRows, holidayRows, workRows, payrollLockedMonthSet, invalidProcessPlanIds, atPredictions] = await Promise.all([
     factoryIds.length > 0
       ? db.factory.findMany({
           where: { id: { in: factoryIds } },
@@ -258,6 +258,8 @@ export const buildAssignmentPlanProgressRows = async (
       db,
     }),
     loadLockedPayrollMonthSet(orgId, Array.from(payrollLockMonthByPlanId.values()), db),
+    invalidAssignmentProcessRefIds(db, orgId, plans),
+    useProcessQuantities ? null : loadAssignmentAtPredictions(db, orgId, plans),
   ]);
   const factoryNameById = new Map(
     factoryScopeRows.map((factoryScope) => [Number(factoryScope.id), resolveOptionalString(factoryScope.name, "") || ""])
@@ -376,11 +378,9 @@ export const buildAssignmentPlanProgressRows = async (
     allWorkRecordMonths, db
   );
 
-  const invalidProcessPlanIds = await invalidAssignmentProcessRefIds(db, orgId, plans);
   // Only recheck rows that failed the full time-snapshot check. Production
   // identities remain strict; ST cost/reference errors stay in capacity checks.
   const invalidProductionPlanIds = await invalidProductionProcessRefIds(db, orgId, plans.filter(plan => invalidProcessPlanIds.has(plan.id)));
-  const atPredictions = useProcessQuantities ? null : await loadAssignmentAtPredictions(db, orgId, plans);
   const rows = plans.map((plan) => {
     const planId = Number(plan.id);
     const stats = statsByPlanId.get(planId) || {

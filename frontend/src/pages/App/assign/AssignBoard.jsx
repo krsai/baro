@@ -12,7 +12,7 @@ import { usePageDialogs } from '../../../components/PageDialogProvider';
 import QueryFeedback from '../../../components/QueryFeedback';
 import useEditRevision, { isStaleEditError } from '../../../hooks/useEditRevision';
 import StaleEditNotice from '../../../components/StaleEditNotice';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {Box,Button,Chip,CircularProgress,Divider,DialogActions,DialogContent,DialogTitle,Drawer,IconButton,Menu,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import Alert from "../../../components/AppNotice";
@@ -2989,6 +2989,7 @@ const AssignBoard = () => {
   const [persisting, setPersisting] = useState(false);
   const [persistReady, setPersistReady] = useState(false);
   const [externalReloadTick, setExternalReloadTick] = useState(0);
+  const [savedBoardTick, setSavedBoardTick] = useState(0);
   const hasLoadedSourceDataRef = useRef(false);
   const lastLoadedOrgIdRef = useRef(null);
   const detailStyleFetchAttemptRef = useRef(new Set());
@@ -3520,7 +3521,9 @@ const AssignBoard = () => {
     }
   }, [holidaySet, days, languageCode]);
 
-  const applyLoadedBoardData = useCallback(
+  // Use the calendar at response time without restarting network reads when
+  // holidays arrive or applying the board itself extends the visible days.
+  const applyLoadedBoardData = useEffectEvent(
     ({
       nextStyles = null,
       nextFactoryScopes = [],
@@ -3722,15 +3725,7 @@ const AssignBoard = () => {
       if (markPersistReady) {
         setPersistReady(true);
       }
-    },
-    [
-      createBoardSnapshotText,
-      createPersistSnapshotText,
-      days,
-      edit.accept,
-      holidaySet,
-      syncHistoryStatus,
-    ]
+    }
   );
 
   useEffect(() => {
@@ -3965,7 +3960,6 @@ const AssignBoard = () => {
     };
   }, [
     activeOrgId,
-    applyLoadedBoardData,
     createBoardSnapshotText,
     createPersistSnapshotText,
     externalReloadTick,
@@ -4176,6 +4170,7 @@ const AssignBoard = () => {
       const stDraftsForPut = buildStDraftPayload(normalizedAssignments);
       const response = await persistBoardState(normalizedAssignments, stDraftsForPut);
       edit.accept(response?.editRevision);
+      setSavedBoardTick(value => value + 1);
       const { persistedCards, persistedAssignments } = resolvePersistedBoardState(
         response,
         currentCards,
@@ -4432,7 +4427,7 @@ const AssignBoard = () => {
       cancelled = true;
       abortController.abort();
     };
-  }, [activeOrgId, assignmentProgressIdsKey, externalReloadTick]);
+  }, [activeOrgId, assignmentProgressIdsKey, externalReloadTick, savedBoardTick]);
 
   const applySchedulerProgressToAssignments = useCallback(
     (inputAssignments, { useCompletedRenderRange = false, daysOverride = null } = {}) => {
@@ -4820,17 +4815,11 @@ const AssignBoard = () => {
     [applySchedulerProgressToAssignments, assignments, days]
   );
   const planningMonthKeys = useMemo(
-    () =>
-      resolvePlanningMonthKeys({
-        assignments: assignmentsForCapacityBoard,
-        visibleMonthKeys,
-      }),
-    [assignmentsForCapacityBoard, visibleMonthKeys]
+    () => resolvePlanningMonthKeys({ visibleMonthKeys }),
+    [visibleMonthKeys]
   );
-  const planningMonthKeysKey = useMemo(
-    () => planningMonthKeys.join(','),
-    [planningMonthKeys]
-  );
+  const monthFrom = planningMonthKeys[0];
+  const monthTo = planningMonthKeys[planningMonthKeys.length - 1];
   const factoryIdsKey = useMemo(
     () =>
       factoryScopes
@@ -4845,7 +4834,7 @@ const AssignBoard = () => {
     if (
       !Number.isFinite(normalizedOrgId) ||
       normalizedOrgId <= 0 ||
-      !planningMonthKeysKey ||
+      !monthFrom ||
       !factoryIdsKey
     ) {
       setFactoryMonthCapacityRows([]);
@@ -4861,8 +4850,8 @@ const AssignBoard = () => {
       '/factory-month-capacity' +
       buildQueryString({
         orgId: normalizedOrgId,
-        monthFrom: planningMonthKeys[0],
-        monthTo: planningMonthKeys[planningMonthKeys.length - 1],
+        monthFrom,
+        monthTo,
         factoryIds: factoryIdsKey,
         ...(shouldDebugFactoryMonthCapacity ? { debug: 'actual-output' } : {}),
       });
@@ -5118,8 +5107,9 @@ const AssignBoard = () => {
     activeOrgId,
     externalReloadTick,
     factoryIdsKey,
-    planningMonthKeys,
-    planningMonthKeysKey,
+    monthFrom,
+    monthTo,
+    savedBoardTick,
     shouldDebugFactoryMonthCapacity,
   ]);
   const factoryMonthCapacityBoardRows = useMemo(
