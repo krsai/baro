@@ -843,7 +843,9 @@ export const buildFactoryMonthCapacityRows = async ({
     if (isProgressUnknown) {
       const affected = factoryScopeProgressUnknownAssignmentsByFactoryId.get(factoryId) || [];
       affected.push({id: plan.externalId || String(planId), assignmentPlanId: planId,
-        orderNo: plan.workOrder?.orderNumber || '', label: plan.style?.code || plan.style?.name || '',
+        orderNo: plan.workOrder?.orderNumber || '', label: plan.style?.name?.trim() || '',
+        progressUnknownReason: isStSnapshotMissing ? "MISSING_ST"
+          : hasInvalidProcessReferences ? "INVALID_PROCESS" : "UNRESOLVED_WORK",
         customer: plan.buyerOrg?.name || '', customerNameKo: plan.buyerOrg?.nameKo || '', customerNameVi: plan.buyerOrg?.nameVi || '',
         quantity: plannedQuantity, isProgressUnknown: true});
       factoryScopeProgressUnknownAssignmentsByFactoryId.set(factoryId, affected);

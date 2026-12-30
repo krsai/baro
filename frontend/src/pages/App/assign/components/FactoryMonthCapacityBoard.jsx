@@ -434,7 +434,14 @@ const FactoryScopeCapacityMainRow = memo(function FactoryScopeCapacityMainRow({
                 {row.progressUnknownAssignments.map(assignment => (
                   <Box key={assignment.id} sx={{ mt: .75, overflowWrap: 'anywhere' }}>
                     <Typography variant="caption" component="div" fontWeight={700}>
-                      {[resolveCardCustomerDisplay(assignment, languageCode), assignment.orderNo, assignment.label].filter(Boolean).join(' / ')}
+                      {[resolveCardCustomerDisplay(assignment, languageCode), assignment.orderNo, assignment.label || getUiMessage('assign.unnamedStyle', '', languageCode)].filter(Boolean).join(' / ')}
+                    </Typography>
+                    <Typography variant="caption" component="div">
+                      {getUiMessage({
+                        MISSING_ST: 'assign.progressMissingSt',
+                        INVALID_PROCESS: 'assign.progressInvalidProcess',
+                        UNRESOLVED_WORK: 'assign.progressUnresolvedWork',
+                      }[assignment.progressUnknownReason] || 'assign.progressReviewFallback', '', languageCode)}
                     </Typography>
                     {assignment.hasVisibleCard ? <Button size="small" onClick={()=>onShowAssignment(assignment.id)}>{getUiMessage('assign.showReviewAssignment', '', languageCode)}</Button> : null}
                   </Box>
@@ -611,7 +618,9 @@ const FactoryMonthCapacityBoard = ({
     return sourceRows.map((row) => ({
       ...row,
       progressUnknownAssignments: [...new Map([
-        ...(row.progressUnknownAssignments || []), ...(row.assignments || []), ...(row.queuedAssignments || []), ...(row.reviewRequiredAssignments || []),
+        ...(row.assignments || []), ...(row.queuedAssignments || []), ...(row.reviewRequiredAssignments || []),
+        // Keep the server's style name and exclusion reason when a card also matches.
+        ...(row.progressUnknownAssignments || []),
       ].filter(assignment => assignment.isProgressUnknown && !assignment.isCompleted)
         .map(assignment => [assignment.id, {...assignment,hasVisibleCard:assignmentStatus !== 'completed' && [...(row.queuedAssignments||[]),...(row.reviewRequiredAssignments||[])].some(card=>String(card.id)===String(assignment.id))}])).values()],
       queuedAssignments: filterAssignmentsBySearchTerm(row.queuedAssignments, lowerSearchTerm, focusedId),

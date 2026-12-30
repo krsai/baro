@@ -332,7 +332,32 @@ export const UI_MESSAGES = {
       vi: 'Enter: chọn/menu. Space: nhấc thẻ, phím mũi tên: chọn đích, Space/Enter: thả, Esc/Tab: hủy. Shift+F10: menu.',
     },
     managementClosed: { ko: '청구 완료', en: 'Fully billed', vi: 'Đã lập đủ hóa đơn' },
-    progressUnknownExplanation: { ko: '공정 연결·기준 ST 누락 또는 작업 기록의 진행률 계산 불가로 남은 작업량 예측에서 제외했습니다. 아래 배정의 공정·수량·작업 기록을 확인하세요. 청구·수금 상태와는 별개입니다.', en: 'Process links or ST references are missing, or recorded work progress cannot be calculated. These assignments are excluded from remaining workload forecasts. Check their processes, quantities and work records. Billing and collection are separate.', vi: 'Thiếu liên kết công đoạn, ST tham chiếu hoặc không tính được tiến độ nên không đưa vào dự báo khối lượng còn lại. Kiểm tra công đoạn, số lượng và nhật ký sản xuất bên dưới. Không liên quan đến lập hóa đơn hay thu tiền.' },
+    progressUnknownExplanation: {
+      ko: '아래 배정은 남은 작업 시간을 계산할 수 없어 공장 잔여 작업량과 완료 예상일 계산에서 제외했습니다. 배정과 작업 기록은 유지되며 청구·수금 상태와는 무관합니다.',
+      en: 'The remaining hours for these assignments are unknown, so they are excluded from factory workload and finish date forecasts. Assignments and work records are kept. Billing and collection do not affect this decision.',
+      vi: 'Không tính được thời gian còn lại nên các phân công này không được tính vào dự báo khối lượng và ngày hoàn thành của nhà máy. Phân công và nhật ký vẫn được giữ nguyên. Việc này không liên quan đến lập hóa đơn hay thu tiền.',
+    },
+    unnamedStyle: { ko: '스타일명 미등록', en: 'Unnamed style', vi: 'Chưa có tên mẫu' },
+    progressMissingSt: {
+      ko: '배정에 공정별 표준시간(ST)이 저장되어 있지 않습니다. 스타일의 공정별 표준시간과 배정에 반영된 값을 확인하세요.',
+      en: 'No standard times (ST) by process were saved for this assignment. Check the style’s process times and the values saved on the assignment.',
+      vi: 'Phân công chưa lưu thời gian chuẩn (ST) theo công đoạn. Kiểm tra ST của mẫu và giá trị đã lưu trong phân công.',
+    },
+    progressInvalidProcess: {
+      ko: '배정에 저장된 공정과 스타일 공정의 연결을 확인할 수 없습니다. 누락·중복된 공정이 있는지, 배정과 표준시간(ST)의 공정 목록 및 버전이 일치하는지 확인하세요.',
+      en: 'Process links to the style could not be verified. Check for missing or duplicate processes and compare the assignment and standard time (ST) process lists and versions.',
+      vi: 'Không xác minh được liên kết công đoạn với mẫu. Kiểm tra công đoạn thiếu hoặc trùng và đối chiếu danh sách, phiên bản công đoạn giữa phân công và thời gian chuẩn (ST).',
+    },
+    progressUnresolvedWork: {
+      ko: '작업 실적은 있지만 진행률과 남은 시간을 계산할 수 없습니다. 배정 수량과 공정별 목표 수량을 작업 기록의 완료 수량과 대조하세요.',
+      en: 'Work was recorded, but progress and remaining time cannot be calculated. Compare assigned quantities and process targets with recorded output.',
+      vi: 'Đã có sản lượng nhưng không tính được tiến độ và thời gian còn lại. Đối chiếu số lượng phân công và mục tiêu từng công đoạn với sản lượng đã ghi.',
+    },
+    progressReviewFallback: {
+      ko: '새로고침 후 배정 공정과 표준시간(ST), 작업 기록을 확인하세요.',
+      en: 'Refresh for details. Check assigned processes, standard times (ST) and work records.',
+      vi: 'Tải lại để xem chi tiết. Kiểm tra công đoạn, thời gian chuẩn (ST) và nhật ký sản xuất.',
+    },
     progressUnknownDetailsPending: { ko: '대상 배정 상세를 아직 불러오지 못했습니다. 조회를 새로고침해 주세요.', en: 'Assignment details are not loaded yet. Refresh the board.', vi: 'Chưa tải được chi tiết phân công. Vui lòng tải lại bảng.' },
     showReviewAssignment: { ko: '배정 카드로 이동', en: 'Go to assignment card', vi: 'Đến thẻ phân công' },
     dragRequiresReadyOrder: { ko: '스타일과 수량이 유효한 주문을 저장한 뒤 배정해 주세요.', en: 'Save an order with valid styles and quantities before scheduling.', vi: 'Lưu đơn hàng với mẫu và số lượng hợp lệ trước khi phân công.' },
