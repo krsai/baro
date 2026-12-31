@@ -239,3 +239,26 @@ test('company shipment history filters stored shipments and isolates other compa
   await assert.rejects(listOrderShipments(db,s.org,s.actor.id,{from:'2026-02-30'}),/SHIPPING_INVALID_INPUT/);
  }finally{await f.close();}
 });
+
+test('multi-order dispatch is atomic, scoped, balance checked and replayable',async()=>{
+ const {createShipmentBatch,outboundList}=require('../backend/dist/services/orderShipments');
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seed(db),{org,actor,order,item,style,color,buyer}=s;
+  await db.workOrder.update({where:{id:order.id},data:{status:'IN_PROGRESS'}});
+  const second=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,customerId:buyer.id,buyerOrgId:buyer.id,status:'PRODUCTION_DONE',orderId:randomUUID(),orderNumber:'L19-2',totalQuantity:10,workOrderItems:{create:[{itemId:'white',styleId:style.id,colorId:color.id,gender:'M',sizeQuantities:{XL:10},totalQuantity:10}]}},include:{workOrderItems:true}});
+  const line=(orderId,itemId,quantity)=>({orderId,lines:[{itemId,size:'XL',gender:'M',quantity}]});
+  const input={clientKey:'out_'+randomUUID(),shipmentDate:'2026-12-31',orders:[line(order.id,item.id,3),line(second.id,second.workOrderItems[0].id,11)]};
+  const save=()=>createShipmentBatch(db,org,actor.id,input);
+  await assert.rejects(save,/SHIPPING_INVALID_LINES/);
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.shipped,0);
+  input.orders[1].lines[0].quantity=10;
+  assert.deepEqual(await save(),await save());
+  assert.equal((await shippingDetail(db,org,actor.id,order.id)).totals.shipped,3);
+  input.orders.pop();
+  await assert.rejects(save,/SHIPPING_CHANGED/);
+  const rows=await outboundList(db,org,{batch:input.clientKey});
+  assert.deepEqual(rows[0].orders.map(o=>o.qty),[3,10]);
+  assert.deepEqual(await outboundList(db,buyer.id,{}),[]);
+ }finally{await f.close();}
+});

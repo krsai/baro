@@ -55,11 +55,14 @@ const flatten = items => items.flatMap(item => item.isParent ? flatten(item.chil
 test('factory shipment history lives in sales and preserves shipment company/role access',()=>{
  const menus=organizeCompanyMenu(source(false),key=>key,'MANUFACTURER');
  assert.equal(findMenuGroupForPath(menus,'/shipment-history'),'ORDER');
+ assert.equal(findMenuGroupForPath(menus,'/shipment-management'),'ORDER');
  for(const type of ['MANUFACTURER','SERVICE','BRAND'])for(const role of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER']){
   const accessPolicy={__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[type]:{[role]:['ORDER']}};
   assert.equal(canAccessPath('/shipment-history',{isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:type,orgRole:role,accessPolicy}}),type==='MANUFACTURER'&&role!=='WORKER');
+  assert.equal(canAccessPath('/shipment-management',{isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:type,orgRole:role,accessPolicy}}),type==='MANUFACTURER'&&role!=='WORKER');
  }
  assert.equal(canAccessPath('/shipment-history',{isAuthenticated:false}),false);
+ assert.equal(canAccessPath('/shipment-management',{isAuthenticated:false}),false);
 });
 
 test('business contains employee structure in one menu while retaining independent grants',()=>{
@@ -196,6 +199,7 @@ test('company groups, direct entry, partner scopes and notifications follow the 
   assert.deepEqual(menu.find(item=>item.menuGroupKey==='LOGISTICS').children.map(item=>item.path),['/shipping']);
   assert.ok(menu.find(item=>item.menuGroupKey==='ORDER').children.some(item=>item.path==='/shipment-history'));
   assert.equal(findMenuGroupForPath(menu,'/shipment-history'),'ORDER');
+  assert.equal(findMenuGroupForPath(menu,'/shipment-management'),'ORDER');
   assert.equal(menu.find(item=>item.menuGroupKey==='INVENTORY').label,'menu.inventoryMaterials');
   assert.deepEqual(menu.find(item=>item.menuGroupKey==='RECORDS').children.map(item=>item.path), ['/style','/order','/assignment','/work-history']);
   const partner = menu.find(item => item.menuGroupKey === 'ORDER').children[0];

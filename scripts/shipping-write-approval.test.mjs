@@ -117,5 +117,27 @@ test('customer registration and edit stay in the requester approval company and 
   const corrected=await submitShippingWrite(db,forwarder,operator.id,'FORWARDER',forwarderInput,job.id);
   assert.equal(corrected.id,job.id);assert.equal(corrected.clientKey,after.clientKey,'an edit never replaces the customer creation key');
   assert.equal(corrected.data.cargo,'Forwarder correction');
+
+  const {createShipmentBatch,outboundList,shippingDetail,cancelOrderShipment}=require('../backend/dist/services/orderShipments');
+  const {actOnShippingRequest}=require('../backend/dist/services/shippingRequests');
+  const buyer=await db.organization.create({data:{name:'Buyer',type:'BRAND',ownerOrgId:org}});
+  await db.orgRelationship.create({data:{manufacturerOrgId:org,brandOrgId:buyer.id}});
+  const style=await db.style.create({data:{orgId:org,customerOrgId:buyer.id,code:'GAR',name:'Shirt'}});
+  const color=await db.attrColor.create({data:{code:'C'+randomUUID(),name:'White'}});
+  const order=await db.workOrder.create({data:{orgId:org,sellerOrgId:org,customerId:buyer.id,orderId:randomUUID(),orderNumber:'B1',status:'IN_PROGRESS',totalQuantity:5,workOrderItems:{create:[{itemId:'white',styleId:style.id,colorId:color.id,gender:'U',sizeQuantities:{XL:5},totalQuantity:5}]}},include:{workOrderItems:true}});
+  const batch='out_'+randomUUID();
+  await createShipmentBatch(db,org,admin,{clientKey:batch,shipmentDate:'2026-12-31',orders:[{orderId:order.id,lines:[{itemId:order.workOrderItems[0].id,size:'XL',gender:'U',quantity:5}]}]});
+  const [shipment]=(await shippingDetail(db,org,admin,order.id)).shipments;
+  const created=await requestChangeApproval(db,org,admin,input({...value,mode:'SEA',data:{...value.data,incoterms:'CIP',shipmentType:'FCL',quantity:'1',weightKg:'5',cbm:'0.2'},clientKey:batch},null,'CUSTOMER'));
+  const linked=created.status==='APPROVED'?created.result:(await decideChangeApproval(db,org,admin,created.id,{decision:'APPROVED'})).result;
+  const list=async()=>(await outboundList(db,org,{batch}))[0];
+  assert.equal((await list()).id,linked.id);
+  await assert.rejects(cancelOrderShipment(db,org,admin,order.id,shipment.id,{version:shipment.version,reason:'Already linked'}),/SHIPPING_CHANGED/);
+  await actOnShippingRequest(db,forwarder,operator.id,linked.id,{action:'ACCEPT',version:linked.version});
+  assert.equal((await list()).receiptStatus,'ACCEPTED');
+  assert.equal((await list()).number,linked.number);
+  assert.equal((await list()).data,undefined);
+  await db.freightBill.create({data:{id:randomUUID(),orgId:forwarder,jobId:linked.id,kind:'HOUSE',number:'HBL-B1',createdByEmployeeId:operator.id,updatedByEmployeeId:operator.id}});
+  assert.equal((await list()).bills,'HBL-B1');
  }finally{await f.close();}
 });

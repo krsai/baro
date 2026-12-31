@@ -1,3 +1,4 @@
+import {shipmentSource} from './orderShipments';
 import {resolveSrDocuments,bindSrDocuments} from './srDocuments';
 import {createHash} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -59,9 +60,10 @@ export async function shippingWriteSource(db:any,orgId:number,actorId:number,inp
  if(!create&&input.payload.srDocuments!==undefined)fail('SR_DOCUMENT_INVALID');
  const docs=await resolveSrDocuments(db,orgId,actorId,entry==='CUSTOMER'?raw.forwarderOrgId:orgId,input.payload.srDocuments,input.id,lock);
  const sr=docs.length?{srDocuments:docs}:{};
+ const outbound=create&&entry==='CUSTOMER'&&raw.clientKey.startsWith('out_')?await shipmentSource(db,orgId,actorId,raw.clientKey,lock):undefined;
  const proposed=transportSnapshot({...previous,...value,data:value.data});
  return {menu:'SHIPPING',operation:input.operation,kind:input.sourceKind,id:input.sourceId,version:previous?.version??null,
-  revision:digest(previous||{entry,input:raw,...sr}),snapshot:{...sr,...(previous?{shipping:{id:previous.id,number:previous.number,version:previous.version,...transportSnapshot(previous)}}:{}),proposedShipping:{id:previous?.id??null,number:previous?.number??'',...proposed}},items:[],write,entry};
+  revision:digest(previous||{entry,input:raw,...sr,...(outbound?{outbound}:{})}),snapshot:{...sr,...(previous?{shipping:{id:previous.id,number:previous.number,version:previous.version,...transportSnapshot(previous)}}:{}),proposedShipping:{id:previous?.id??null,number:previous?.number??'',...proposed}},items:[],write,entry};
 }
 
 export async function applyShippingWrite(tx:any,orgId:number,actorId:number,row:any,source:any){

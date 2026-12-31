@@ -62,6 +62,15 @@ try{
    await page.route('**/change-approval-requests?*',async r=>{if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});const body=r.request().postDataJSON(),proxy={request:()=>r.request(),fulfill:response=>r.fulfill((response.status||200)>=400?response:{...response,json:{id:'approval-'+body.clientKey,status:'APPROVED',result:response.json}})};return body.payload.entry==='CUSTOMER'?shippingRoute(proxy,body.payload.input,'/shipping-requests'):freightRoute(proxy,body.payload.input,'/freight/transport-jobs');});
    return page;
   };
+  if(process.argv.includes('--batch-only')){
+   const customer=await makePage(false),batch='out_00000000-0000-4000-8000-000000000000';
+   await customer.route('**/orders/shipment-batches*',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},json:[{batch,day:'2026-12-31',orders:[{number:'ORD-12',qty:3},{number:'ORD-13',qty:4}]}]}));
+   await customer.goto('http://127.0.0.1:'+port+'/shipping-requests-acceptance.html?entry='+encodeURIComponent('/shipping?shipmentBatch='+batch));
+   await customer.locator('[role=dialog] input').first().waitFor();
+   assert.ok(await customer.locator('[role=dialog] input,[role=dialog] textarea').evaluateAll(elements=>elements.some(el=>el.value==='Garments - 7 PCS / ORD-12 (3 PCS), ORD-13 (4 PCS)')));
+   assert.equal(submits,0);
+   await customer.close();continue;
+  }
   if(process.argv.includes('--audience-only')){
    job={id:'sr-1',number:'SR-001',receiptStatus:'ACCEPTED',version:3,requestCreatedByOrgId:2,mode:'ROAD',requestSnapshot:{mode:'ROAD',status:'DRAFT',data:{cargo:'Saved Cargo',shipper:'Saved Person',consignee:'Buyer',quantity:'1',unit:'PKG',weightKg:'2',cbm:'1'}},sharedSnapshot:{data:{cargo:'Internal Progress'}}};
    const customer=await makePage(false);let operationalCalls=0;

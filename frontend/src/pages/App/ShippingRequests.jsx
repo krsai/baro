@@ -43,6 +43,20 @@ function CustomerRequests({orgId}){
  useShippingRefresh({orgId,blocked:!!form||busy||detailDirty||requestState.saving||requestState.uncertain,onRefresh:()=>setReload(v=>v+1)});
  const act=async(value,approval)=>{if(!alive.current)return;const result=approval.result;setForm(null);setRequestEditing(false);setDetailDirty(false);setRequestState({dirty:false,saving:false,uncertain:false});if(approval.status==='APPROVED')setParams({id:result.id});setReload(v=>v+1);showNotification(approval.status==='APPROVED'?t.saved:(changeApprovalText[languageCode]||changeApprovalText.en).submitted,'success');return approval.status==='APPROVED'?result:value.id?{...detail.request,id:detail.id,version:detail.version}:undefined;};
  const editorValue=form=>{const self=options.self;const data={...form.data,customerRole:form.data.customerRole||'shipper'};for(const role of ['shipper','consignee','notify'])if(!data[role+'Party']&&data[role])data[role+'Party']={name:data[role].split('\n')[0],address:data[role].split('\n').slice(1).join('\n')};if(!form.id){data.shipperId=self?.id;data.shipperParty=self;data.customerRole='shipper';data.cargoSchemaVersion=1;data.outOfGauge=false;data.notifySameAsConsignee=true;}else if(data[data.customerRole+'Party']?.name===self?.name)data[data.customerRole+'Id']=self?.id;return {...form,customerId:self?.id,forwarderOrgId:form.forwarderOrgId||detail?.ownerOrgId,service:data.transportService||'GENERAL',data:{...data,customer:self,[data.customerRole+'Id']:self?.id}};};
+ const shipmentBatch=active&&paramsRef.current.get('shipmentBatch');
+ useEffect(()=>{
+  if(!shipmentBatch||!options.self||loading||form||busy||id)return;
+  let current=true;
+  requestJSON('/orders/shipment-batches'+buildQueryString({orgId,batch:shipmentBatch}),{skipCache:true}).then(([row])=>{
+   if(!current)return;
+   if(!row||row.batch!==shipmentBatch||row.cancelled||row.pending||row.used)throw Error();
+   const pieces=row.orders.reduce((sum,item)=>sum+Number(item.qty),0);
+   const marks=row.orders.map(item=>item.number+' ('+item.qty+' PCS)').join(', ');
+   openForm({clientKey:shipmentBatch,forwarderOrgId:null,mode:'SEA',data:{plannedDate:row.day,cargo:'Garments - '+pieces+' PCS / '+marks,quantity:'0',unit:'PKG',weightKg:'0',cbm:'0',workScope:{start:'ORIGIN_DOOR',end:'DESTINATION_DOOR'}}});
+   setParams({},{replace:true});
+  }).catch(()=>{if(current){setError(t.failed);setParams({},{replace:true});}});
+  return()=>{current=false;};
+ },[shipmentBatch,options.self,loading,form,busy,id,orgId]);
  const projectedRows=rows.map(row=>{const snapshot=row.current||row.request||{};return {...snapshot,...row,data:snapshot.data||{},mode:snapshot.mode,service:snapshot.data?.transportService||'GENERAL'};});
  const filteredRows=projectedRows.filter(row=>{
   if(source&&(row.requestCreatedByOrgId===row.ownerOrgId?'FORWARDER':'CUSTOMER')!==source)return false;

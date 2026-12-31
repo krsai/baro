@@ -1,7 +1,7 @@
 // Move canonical nodes intact so route permissions, partner access keys and badges survive.
 const GROUPS = [
   ['MY_WORK','myWork',['/review-inbox','/approval-inbox','/work-time']],
-  ['ORDER', 'salesWorkflow', ['/business-partner', '/labor-quotation', '/freight-quotations', '/customer-production-report', '/shipment-history']],
+  ['ORDER', 'salesWorkflow', ['/business-partner', '/labor-quotation', '/freight-quotations', '/customer-production-report', '/shipment-management', '/shipment-history']],
   ['RECORDS', 'productionWorkflow', ['/style', '/order', '/assignment', '/work-history']],
   ['INVENTORY', 'inventoryMaterials', ['/inventory/movements', '/inventory/stock', '/inventory/materials']],
   ['LOGISTICS', 'logistics', ['/shipping']],

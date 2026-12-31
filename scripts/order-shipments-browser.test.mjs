@@ -8,13 +8,14 @@ import path from 'node:path';
 import {chromium} from 'playwright-core';
 import {orderShipmentText} from '../frontend/src/constants/orderShipments.js';
 const fixture=path.resolve('frontend/order-shipments-exclusion-test.html');assert.ok(!existsSync(fixture));
-writeFileSync(fixture,`<!doctype html><html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter,Routes,Route,useNavigate} from 'react-router-dom';import {ThemeProvider,CssBaseline} from '@mui/material';import {createAppTheme} from '/src/theme';import Page from '/src/pages/App/OrderShipments.jsx';import History from '/src/pages/App/OrderShipmentHistory.jsx';function Bridge(){window.testNavigate=useNavigate();return null;}createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:createAppTheme(new URLSearchParams(location.search).get('theme'))},React.createElement(CssBaseline),React.createElement(MemoryRouter,{initialEntries:['/order/12/shipments']},React.createElement(Bridge),React.createElement(Routes,null,React.createElement(Route,{path:'/shipment-history',element:React.createElement(History)}),React.createElement(Route,{path:'/order/:orderId/shipments',element:React.createElement(Page)}),React.createElement(Route,{path:'/order/:orderId/shipment-status',element:React.createElement(Page)})))));</script></html>`);
+writeFileSync(fixture,`<!doctype html><html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter,Routes,Route,useNavigate} from 'react-router-dom';import {ThemeProvider,CssBaseline} from '@mui/material';import {createAppTheme} from '/src/theme';import Page from '/src/pages/App/OrderShipments.jsx';import Manager from '/src/pages/App/ShipmentManagement.jsx';import History from '/src/pages/App/OrderShipmentHistory.jsx';function Bridge(){window.testNavigate=useNavigate();return null;}createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:createAppTheme(new URLSearchParams(location.search).get('theme'))},React.createElement(CssBaseline),React.createElement(MemoryRouter,{initialEntries:['/order/12/shipments']},React.createElement(Bridge),React.createElement(Routes,null,React.createElement(Route,{path:'/shipment-management',element:React.createElement(Manager)}),React.createElement(Route,{path:'/shipment-history',element:React.createElement(History)}),React.createElement(Route,{path:'/order/:orderId/shipments',element:React.createElement(Page)}),React.createElement(Route,{path:'/order/:orderId/shipment-status',element:React.createElement(Page)})))));</script></html>`);
 const port=43301,server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:path.resolve('frontend'),stdio:'ignore'});let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:'+port+'/order-shipments-exclusion-test.html')).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
  browser=await chromium.launch({executablePath:['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium'].find(existsSync),headless:true});
  for(const theme of ['standard','compact'])for(const lang of ['ko','en','vi'])for(const width of [1440,430]){
   if(process.argv.includes('--history-only')&&(theme!=='standard'||width!==1440))continue;
+  if(process.argv.includes('--batch-only')&&(theme!=='standard'||lang!=='ko'))continue;
   console.log('Shipment workspace',theme,lang,width);
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===430}),errors=[],writes=[],t=orderShipmentText[lang];page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7,activeOrgType:"MANUFACTURER",activeProfile:{orgRole:"ACCOUNTANT"}});'}));
@@ -32,6 +33,35 @@ try{
   const detail=()=>{const current=cells.map(cell=>{const shipped=shipments.filter(s=>!s.cancelledAt).flatMap(s=>s.lines).filter(c=>c.itemId===cell.itemId&&c.gender===cell.gender&&c.size===cell.size).reduce((n,c)=>n+c.quantity,0);return {...cell,shipped,remaining:Math.max(0,cell.ordered-shipped),excess:Math.max(0,shipped-cell.ordered)};});return {finalShipment:shipments.find(s=>s.isFinal&&!s.cancelledAt)||null,policy:{excluded},order:{id:12,orderNumber:'ORD-12',sizeSetCode:'LEGACY_APPAREL',customerOrg:{name:'Customer'}},shipments,cells:current,totals:{ordered:190,shipped:current.reduce((n,c)=>n+c.shipped,0),remaining:current.reduce((n,c)=>n+c.remaining,0),excess:current.reduce((n,c)=>n+c.excess,0)}};};
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/text-acronyms*',route=>route.fulfill({headers,json:{revision:1,entries:[]}}));
+  if(process.argv.includes('--batch-only')){
+   page.on('pageerror',e=>console.error(e.message));
+   await page.route('**/src/utils/accessControl.js*',r=>r.fulfill({contentType:'application/javascript',body:'export const canAccessPath=()=>true;'}));
+   await page.route('**/orders/**',route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(request.method()==='OPTIONS')return route.fulfill({headers});
+    if(request.method()==='POST'){const body=request.postDataJSON();writes.push(body);return route.fulfill({headers,json:{batch:body.clientKey}});}
+    if(url.pathname.endsWith('shipment-batches'))return route.fulfill({headers,json:[]});
+    if(url.pathname.endsWith('outbound-orders'))return route.fulfill({headers,json:[12,13].map(id=>({id,customerId:77,orderNumber:'ORD-'+id}))});
+    const id=url.pathname.includes('/13/')?13:12,d=detail();
+    return route.fulfill({headers,json:{...d,order:{...d.order,id,customerId:77,orderNumber:'ORD-'+id}}});
+   });
+   await page.goto('http://127.0.0.1:'+port+'/order-shipments-exclusion-test.html');
+   await page.waitForFunction(()=>window.testNavigate!==undefined);
+   await page.evaluate(()=>window.testNavigate('/shipment-management?orderId=12'));
+   await page.getByText('ORD-12',{exact:true}).first().waitFor();
+   await page.getByRole('combobox').first().click();
+   await page.getByRole('option',{name:'ORD-13'}).click();
+   await page.keyboard.press('Escape');
+   const fill=page.getByRole('button',{name:'잔량 입력'});
+   await fill.nth(1).click();await fill.first().click();
+   await page.evaluate(()=>{window.testNavigate=url=>window.target=url;});
+   await page.getByRole('button',{name:'출고 저장 후 운송의뢰'}).click();
+   await page.waitForFunction(()=>window.target?.startsWith('/shipping?shipmentBatch='));
+   assert.equal(writes.length,1);
+   assert.deepEqual(writes[0].orders.map(o=>o.orderId),[12,13]);
+   assert.equal(await page.evaluate(()=>window.target),'/shipping?shipmentBatch='+writes[0].clientKey);
+   assert.deepEqual(errors,[]);await page.close();continue;
+  }
   await page.route('**/orders/**',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({headers});const method=route.request().method(),url=new URL(route.request().url());if(url.pathname==='/orders/shipment-history'){const q=(url.searchParams.get('q')||'').toLowerCase(),status=url.searchParams.get('status')||'active';const rows=shipments.filter(row=>(status==='all'||status==='cancelled'?status==='all'||!!row.cancelledAt:!row.cancelledAt)&&(!q||(row.transportReference||'').toLowerCase().includes(q))).map(row=>({...row,workOrderId:12,orderNumber:'ORD-12',customerName:'Customer'}));return route.fulfill({headers,json:{rows,total:rows.length}});}assert.ok(url.pathname.includes('/orders/12/shipments'));if(method==='GET')return route.fulfill({headers,json:detail()});const input=route.request().postDataJSON();writes.push({method,input,path:url.pathname});if(url.pathname.endsWith('/final')){if(finalRequests.has(input.clientKey))return route.fulfill({headers,json:finalRequests.get(input.clientKey)});const shipment=shipments.find(s=>url.pathname.includes('/'+s.id+'/'));shipment.isFinal=input.isFinal;shipment.version++;finalRequests.set(input.clientKey,structuredClone(shipment));if(!finalFailure){finalFailure=true;return route.fulfill({headers,status:500,json:{error:'Connection interrupted after final status commit'}});}return route.fulfill({headers,json:shipment});}if(url.pathname.endsWith('/cancel')){const shipment=shipments.find(s=>url.pathname.includes('/'+s.id+'/'));shipment.cancelledAt=new Date().toISOString();shipment.cancellationReason=input.reason;return route.fulfill({headers,json:shipment});}const previous=shipments.find(s=>s.clientKey===input.clientKey);if(previous)return route.fulfill({headers,json:previous});const shipment={...input,id:'shipment-'+shipments.length,createdByName:'Operator',version:1,lines:input.lines.map(line=>({...cells.find(c=>c.itemId===line.itemId&&c.gender===line.gender&&c.size===line.size),...line}))};shipments.unshift(shipment);return route.fulfill({headers,status:shipments.length===1?500:200,json:shipments.length===1?{error:'Connection interrupted after commit'}:shipment});});
   await page.goto('http://127.0.0.1:'+port+'/order-shipments-exclusion-test.html?theme='+theme);await page.getByText('ORD-12',{exact:true}).waitFor();
   const dateLabel=page.locator('label').filter({hasText:t.date}).first();await dateLabel.waitFor();
@@ -79,5 +109,5 @@ if(width===430)await page.getByRole('button',{name:t.summary,exact:true}).tap();
   }
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS shipment gender layout, editable shaded zero-order cells, status pages, draft preservation, retry, balances and cancellation: ko/en/vi standard/compact desktop/touch.');
+ console.log(process.argv.includes('--batch-only')?'PASS multi-order dispatch desktop and touch':'PASS shipment gender layout, editable shaded zero-order cells, status pages, draft preservation, retry, balances and cancellation: ko/en/vi standard/compact desktop/touch.');
 }finally{await browser?.close();server.kill();unlinkSync(fixture);}

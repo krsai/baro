@@ -189,7 +189,7 @@ const canAccessFeatureByContext = (featureKey, context) => {
 
 export const resolveFeatureByPath = (pathname, orgType = 'SERVICE') => {
   const path = normalizePathname(pathname);
-  if(path==='/shipment-history'||path==='/order/shipment-history')return FEATURE_KEYS.ORDER;
+  if(path==='/shipment-management'||path==='/shipment-history'||path==='/order/shipment-history')return FEATURE_KEYS.ORDER;
   if(path==='/shipping'||path.startsWith('/shipping/'))return FEATURE_KEYS.SHIPPING_REQUEST;
   if (path.replace(/\/+$/,'') === '/business-partner') return null; // Composite of existing partner permissions.
   if (path.startsWith('/transport-exchange')) return FEATURE_KEYS.CUSTOMER;
@@ -260,7 +260,7 @@ export function approvalSections(authState) {
 
 // Match the same manufacturer and management scope as shippingActor.
 const isOrderShipmentPath = path =>
-  path === '/shipment-history' || path === '/order/shipment-history' ||
+  path === '/shipment-management' || path === '/shipment-history' || path === '/order/shipment-history' ||
   /^\/order\/[^/]+\/(shipments|shipment-status)$/.test(path);
 
 export const canAccessPath = (pathname, authState) => {

@@ -43,6 +43,7 @@ const Style = lazyImportWithRetry(() => import('./pages/App/Style'));
 const StyleBoard = lazyImportWithRetry(() => import('./pages/App/style/StyleBoard'));
 const StyleDetail = lazyImportWithRetry(() => import('./pages/App/style/StyleDetail'));
 const StReview = lazyImportWithRetry(() => import('./pages/App/StReview'));
+const ShipmentManagement = lazyImportWithRetry(() => import('./pages/App/ShipmentManagement'));
 const OrderShipmentHistory = lazyImportWithRetry(() => import('./pages/App/OrderShipmentHistory'));
 const OrderShipments = lazyImportWithRetry(() => import('./pages/App/OrderShipments'));
 const ShipmentReview = lazyImportWithRetry(() => import('./pages/App/ShipmentReview'));
@@ -337,6 +338,7 @@ const router = createBrowserRouter([
             element: <SewingBrandPage mode="orders"><Order /></SewingBrandPage>,
           },
           {
+            path: 'shipment-management', element: <ShipmentManagement /> }, {
             path: 'shipment-history',
             element: <OrderShipmentHistory />,
           },

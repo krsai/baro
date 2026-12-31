@@ -1,3 +1,4 @@
+import {companyIndustryMenuFeatures} from './industryMenuPolicy';
 import {companyRoleFeatures} from '../utils/companyRoleAccess';
 import {createHash,randomUUID} from 'node:crypto';
 import {createHttpError} from '../utils/http';
@@ -130,6 +131,7 @@ export async function updateOrderShipment(db:any,orgId:number,actorId:number,id:
   if(receipt){if(receipt.requestHash!==prepared.requestHash||receipt.createdByEmployeeId!==actorId)fail('SHIPPING_CHANGED',409);return receipt;}
   const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];
   if(!before)fail('SHIPPING_NOT_FOUND',404);
+  await protectBatch(tx,orgId,before);
   if(before.cancelledAt||before.version!==input.version)fail('SHIPPING_CHANGED',409);
   if((await tx.$queryRawUnsafe(`SELECT i.id FROM "Invoice" i JOIN "InvoiceOrder" o ON o."invoiceId"=i.id WHERE i."sellerOrgId"=$1 AND o."workOrderId"=$2 AND i.status='ISSUED' AND i.snapshot->'fields'->>'billingMode'='FINAL_SHIPMENT'`,orgId,id)).length)fail('SHIPPING_FINAL_INVOICE_LINKED',409);
   await tx.$queryRawUnsafe('UPDATE "OrderShipment" SET "cancelledAt"=CURRENT_TIMESTAMP,"cancelledByEmployeeId"=$1,"cancellationReason"=$2,version=version+1 WHERE id=$3 AND "orgId"=$4',actorId,'Correction: '+reason+' [replacement '+prepared.clientKey+']',shipmentId,orgId);
@@ -146,6 +148,7 @@ export async function setOrderShipmentFinal(db:any,orgId:number,actorId:number,i
   if(old){if(old.requestHash!==requestHash||old.actorId!==actorId)fail('SHIPPING_CHANGED',409);return {id:shipmentId,isFinal:old.afterFinal,version:old.sourceVersion+1};}
   const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];
   if(!before)fail('SHIPPING_NOT_FOUND',404);
+
   if(before.cancelledAt||before.version!==input.version)fail('SHIPPING_CHANGED',409);
   if(before.isFinal===input.isFinal)return before;
   if(input.isFinal&&(await tx.$queryRawUnsafe('SELECT id FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND "isFinal" AND "cancelledAt" IS NULL AND id<>$3',orgId,id,shipmentId)).length)fail('SHIPPING_ALREADY_FINAL',409);
@@ -160,6 +163,7 @@ export async function cancelOrderShipment(db:any,orgId:number,actorId:number,id:
  return retryEditTransaction(db,async(tx:any)=>{
   await shippingActor(tx,orgId,actorId);await order(tx,orgId,id,true);
   const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];if(!before)fail('SHIPPING_NOT_FOUND',404);
+  await protectBatch(tx,orgId,before);
   if(before.cancelledAt){if(before.cancellationReason===reason)return before;fail('SHIPPING_CHANGED',409);}
   if((await tx.$queryRawUnsafe(`SELECT i.id FROM "Invoice" i JOIN "InvoiceOrder" o ON o."invoiceId"=i.id WHERE i."sellerOrgId"=$1 AND o."workOrderId"=$2 AND i.status='ISSUED' AND i.snapshot->'fields'->>'billingMode'='FINAL_SHIPMENT'`,orgId,id)).length)fail('SHIPPING_FINAL_INVOICE_LINKED',409);
   if(before.version!==input.version)fail('SHIPPING_CHANGED',409);
@@ -171,8 +175,12 @@ export function registerOrderShipmentRoutes(app:any,db:any,gates:any){
   const access=await gates.requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT'],allowSystemAdmin:false});if(!access)return;
   const orgId=access.organization.id,actorId=gates.actorId();const actor=await shippingActor(db,orgId,actorId);
   if(!await gates.canAccess({orgType:access.organization.type,orgRole:actor.orgRole,feature:'ORDER'}))fail('SHIPPING_ACCESS_DENIED',403);
+  if(path==='/orders/shipment-batches'&&method==='get'&&(!await gates.canAccess({orgType:access.organization.type,orgRole:actor.orgRole,feature:'SHIPPING_REQUEST'})||!(await companyIndustryMenuFeatures(db,orgId,access.organization.type)).includes('SHIPPING_REQUEST')))fail('SHIPPING_ACCESS_DENIED',403);
   res.json(await action(req,orgId,actorId));
  });
+ route('get','/orders/outbound-orders',(r:any,o:number)=>outboundOrders(db,o,r.query.q));
+ route('post','/orders/shipment-batches',(r:any,o:number,a:number)=>createShipmentBatch(db,o,a,r.body));
+ route('get','/orders/shipment-batches',(r:any,o:number)=>outboundList(db,o,r.query));
  route('get','/orders/shipment-history',(r:any,o:number,a:number)=>listOrderShipments(db,o,a,r.query));
  route('get','/orders/:orderId/shipments',(r:any,o:number,a:number)=>shippingDetail(db,o,a,Number(r.params.orderId)));
  route('put','/orders/:orderId/shipments/:shipmentId',(r:any,o:number,a:number)=>updateOrderShipment(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
@@ -180,4 +188,98 @@ export function registerOrderShipmentRoutes(app:any,db:any,gates:any){
  route('put','/orders/:orderId/shipments/:shipmentId/final',(r:any,o:number,a:number)=>setOrderShipmentFinal(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
  route('put','/orders/:orderId/shipping-policy',()=>fail('SHIPPING_POLICY_RETIRED',410));
  route('post','/orders/:orderId/shipments/:shipmentId/cancel',(r:any,o:number,a:number)=>cancelOrderShipment(db,o,a,Number(r.params.orderId),r.params.shipmentId,r.body));
+}
+
+// The ':' namespace cannot be supplied by the single-shipment API.
+// Both immutable keys are scoped to the requesting company.
+const batchPattern=/^out_[a-f0-9-]{36}$/;
+async function lockBatch(tx:any,orgId:number,batch:string){
+ await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))::text','outbound:'+orgId+':'+batch);
+}
+async function batchRows(db:any,orgId:number,batch:string){
+ return db.$queryRawUnsafe(`SELECT s.*,w."orderNumber" FROM "OrderShipment" s JOIN "WorkOrder" w ON w.id=s."workOrderId" AND w."orgId"=s."orgId"
+ WHERE s."orgId"=$1 AND s."clientKey"=$2||':'||s."workOrderId"::text ORDER BY s."workOrderId"`,orgId,batch);
+}
+async function linkedJob(db:any,orgId:number,batch:string){
+ return (await db.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE "requesterOrgId"=$1 AND "clientKey"=$2 LIMIT 1',orgId,'shipping:'+orgId+':'+batch))[0];
+}
+async function protectBatch(tx:any,orgId:number,row:any){
+ if(!row?.clientKey?.includes(':'))return;
+ const batch=row.clientKey.split(':')[0];
+ await lockBatch(tx,orgId,batch);
+ if((await tx.$queryRawUnsafe('SELECT id FROM "FreightJob" WHERE "requesterOrgId"=$1 AND "clientKey"=$2 AND baro_shipping_active(id)',orgId,'shipping:'+orgId+':'+batch)).length||await tx.changeApprovalRequest.findFirst({where:{orgId,menu:'SHIPPING',sourceKind:'shippingDraft',sourceId:batch,status:'PENDING'}}))fail('SHIPPING_CHANGED',409);
+}
+export async function shipmentSource(db:any,orgId:number,actorId:number,batch:string,lock:boolean){
+ if(!batchPattern.test(batch))fail('SHIPPING_INVALID_INPUT');
+ const employee=await shippingActor(db,orgId,actorId);
+ const settings=await db.systemSetting.findUnique({where:{key:'ROLE_ACCESS_POLICY'}});
+ const {sanitizeRoleAccessPolicy}=await import('./roleAccessPolicy.js');
+ if(!companyRoleFeatures(sanitizeRoleAccessPolicy(settings?.value),'MANUFACTURER',employee.orgRole).includes('ORDER')||!(await companyIndustryMenuFeatures(db,orgId,'MANUFACTURER')).includes('ORDER'))fail('SHIPPING_ACCESS_DENIED',403);
+ if(lock)await lockBatch(db,orgId,batch);
+ const rows=await batchRows(db,orgId,batch);
+ if(!rows.length||rows.some((s:any)=>s.cancelledAt)||await linkedJob(db,orgId,batch))fail('SHIPPING_CHANGED',409);
+ return rows.map((s:any)=>[s.id,s.version,s.orderNumber,s.lines]);
+}
+export async function createShipmentBatch(db:any,orgId:number,actorId:number,input:any){
+ const batch=input?.clientKey;
+ if(typeof batch!=='string'||!batchPattern.test(batch)||!Array.isArray(input.orders)||!input.orders.length||input.orders.length>50)fail('SHIPPING_INVALID_INPUT');
+ const items=input.orders.map((item:any)=>{
+  const id=item?.orderId;
+  if(!Number.isSafeInteger(id)||id<=0)fail('SHIPPING_INVALID_INPUT');
+  const prepared=prepareShipmentInput(id,{clientKey:batch,shipmentDate:input.shipmentDate,lines:item.lines});
+  return {id,prepared:{...prepared,clientKey:batch+':'+id}};
+ }).sort((a:any,b:any)=>a.id-b.id);
+ if(new Set(items.map((item:any)=>item.id)).size!==items.length)fail('SHIPPING_INVALID_INPUT');
+ return retryEditTransaction(db,async(tx:any)=>{
+  await shippingActor(tx,orgId,actorId);
+  await lockBatch(tx,orgId,batch);
+  const old=await batchRows(tx,orgId,batch);
+  if(old.length){
+   if(old.length!==items.length||old.some((s:any,i:number)=>s.requestHash!==items[i].prepared.requestHash))fail('SHIPPING_CHANGED',409);
+   return {batch};
+  }
+  let customer;
+  for(const {id,prepared} of items){
+   const row=await order(tx,orgId,id,true);
+   const recipient=row.customerId||row.buyerOrgId;
+   if(['EDITING','SETTLED','SHIPPED'].includes(row.status)||items.length>1&&(!recipient||customer&&customer!==recipient))fail('SHIPPING_CHANGED',409);
+   customer=recipient;
+   const shipments=await tx.$queryRawUnsafe('SELECT lines FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND "cancelledAt" IS NULL',orgId,id);
+   const cells=shippingCells(row.workOrderItems,shipments,shippingSizeSet(row.workOrderItems));
+   for(const line of prepared.lines){
+    const cell=cells.find(c=>c.itemId===line.itemId&&c.gender===line.gender&&c.size===line.size);
+    if(!cell||line.quantity>cell.remaining)fail('SHIPPING_INVALID_LINES',409);
+   }
+   await createShipmentInTransaction(tx,orgId,actorId,id,prepared);
+  }
+  return {batch};
+ });
+}
+export async function outboundList(db:any,orgId:number,query:any){
+ const offset=Number(query.offset||0);
+ if(!Number.isSafeInteger(offset)||offset<0)fail('SHIPPING_INVALID_INPUT');
+ return db.$queryRawUnsafe(`WITH groups AS (
+ SELECT split_part(s."clientKey",':',1) batch,max(s."shipmentDate") AS "day",max(s."createdAt") stamp,bool_or(s."cancelledAt" IS NOT NULL) cancelled,
+ jsonb_agg(jsonb_build_object('id',w.id,'number',w."orderNumber",'qty',(SELECT sum((l->>'quantity')::int) FROM jsonb_array_elements(s.lines) l),'cancelled',s."cancelledAt" IS NOT NULL) ORDER BY w.id) orders
+ FROM "OrderShipment" s JOIN "WorkOrder" w ON w.id=s."workOrderId" AND w."orgId"=s."orgId"
+ WHERE s."orgId"=$1 AND ($3='' OR split_part(s."clientKey",':',1)=$3) AND s."clientKey" LIKE 'out%:%' GROUP BY 1 ORDER BY stamp DESC,1 LIMIT 51 OFFSET $2)
+ SELECT g.*,j.id,j.number,j.status,j."receiptStatus",o.name company,
+ EXISTS(SELECT 1 FROM "ChangeApprovalRequest" a WHERE a."orgId"=$1 AND a.menu='SHIPPING' AND a."sourceKind"='shippingDraft' AND a."sourceId"=g.batch AND a.status='PENDING') pending,
+ EXISTS(SELECT 1 FROM "FreightJob" f WHERE f."requesterOrgId"=$1 AND f."clientKey"='shipping:'||$1::int::text||':'||g.batch) used,
+ CASE WHEN j."receiptStatus"='ACCEPTED' THEN
+ (SELECT string_agg(b.number,', ' ORDER BY b.number) FROM "FreightBill" b WHERE b."orgId"=j."orgId" AND b."jobId"=j.id AND b.kind='HOUSE' AND b."deletedAt" IS NULL AND b.data->>'excludedFromJobAt' IS NULL) END bills,
+ CASE WHEN j."receiptStatus"='ACCEPTED' AND j.service='EXPRESS' THEN
+ (SELECT string_agg(r->>'trackingNumber',', ') FROM jsonb_array_elements(coalesce(nullif(j.data#>'{workDetails,courierRefs}','null'),nullif(j.data->'courierRefs','null'),'[]')) r) END tracking
+ FROM groups g LEFT JOIN "FreightJob" j ON j."requesterOrgId"=$1 AND j."clientKey"='shipping:'||$1::int::text||':'||g.batch AND baro_shipping_active(j.id)
+ LEFT JOIN "Organization" o ON o.id=j."orgId" ORDER BY g.stamp DESC,g.batch`,orgId,offset,text(query.batch||'',50));
+}
+
+async function outboundOrders(db:any,orgId:number,q:string){
+ return db.$queryRawUnsafe(`SELECT w.id,w."orderNumber",w."customerId",w."buyerOrgId",c.name FROM "WorkOrder" w
+ LEFT JOIN "Organization" c ON c.id=w."customerId"
+ WHERE w."orgId"=$1 AND (w."sellerOrgId"=$1 OR w."sellerOrgId" IS NULL)
+ AND w.status NOT IN ('EDITING','SHIPPED','SETTLED') AND strpos(lower(concat_ws(' ',w."orderNumber",c.name,c."nameKo",c."nameVi")),lower($2))>0
+ AND NOT EXISTS(SELECT 1 FROM "OrderShippingPolicy" p WHERE p."workOrderId"=w.id AND p."orgId"=$1 AND p.excluded)
+ AND NOT EXISTS(SELECT 1 FROM "OrderShipment" s WHERE s."workOrderId"=w.id AND s."orgId"=$1 AND s."isFinal" AND s."cancelledAt" IS NULL)
+ ORDER BY w.id DESC LIMIT 100`,orgId,text(q||'',200));
 }
