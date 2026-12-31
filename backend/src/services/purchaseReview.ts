@@ -166,7 +166,11 @@ export async function confirmPurchase(tx:any,job:any,actorId:number,input:any,li
   return [{lineId:l.id,runId:applied.id,suggestion,description:source.description,stage:source.stage,transactionCodeId:l.transactionCodeId,
    code:l.code,vatRate:l.vatRate,verified,source:!verified?'AUTO':suggestion.transactionCodeId===l.transactionCodeId?'CONFIRMED':'SELECTED'}];
  });
- const decision={header,codeMappings,actorId,name:actor.name,version,number:a.number.trim(),firstId:first.id,first:first.result,firstAt:first.createdAt,reviewedAt:run.createdAt,partyId:input.partyId,
+ const excluded=applied.result.lines.flatMap((item:any,i:number)=>{
+  const id=a.previousIds[i];
+  return id&&Array.isArray(a.excludedIds)&&a.excludedIds.includes(id)&&!lines.some(l=>l.id===id)?[{id,item,runId:applied.id}]:[];
+ });
+ const decision={header,codeMappings,...(excluded.length?{excluded}:{}),actorId,name:actor.name,version,number:a.number.trim(),firstId:first.id,first:first.result,firstAt:first.createdAt,reviewedAt:run.createdAt,partyId:input.partyId,
   chargeDate:input.chargeDate,remark:input.remark,lines,payments:a.payments,warnings:invoiceWarnings(run.result),choices:reviewChoices(lines,a,first.result,run.result,runs),previous:a.previous,previousIds:a.previousIds};
  if(JSON.stringify(decision).length>500000)invalid();
  if((await tx.$queryRawUnsafe(`SELECT id FROM "PurchaseReview" WHERE "orgId"=$1 AND decision IS NOT NULL AND ("sourceHash"=$2 OR (decision->>'partyId'=$3 AND upper(trim(decision->>'number'))=upper(trim($4))))`,orgId,run.sourceHash,String(input.partyId),decision.number)).length)invalid('PURCHASE_DUPLICATE',409);

@@ -33,11 +33,17 @@ try{
   let readings=0,reading;
   await page.route('**/text-acronyms*',route=>route.fulfill({json:{revision:0,entries:[]}}));
   await page.route('**/shipping-requests/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};if(req.method()==='OPTIONS')return route.fulfill({headers});
+   if(req.url().includes('/purchase-history/')){
+    const {purchaseReview:a,entryLines}=writes[0];
+    const item={description:'Unlisted fee',currencyCode:'USD',priceCurrency:'USD',quantity:'1',quantityUnit:'EA',unitPrice:'3',net:'3',vatRate:'0'};
+    const result={lines:[item,entryLines[0]],payments:a.payments};
+    return route.fulfill({headers,json:[{id:a.id,result,decision:{...a,first:result,lines:entryLines,excluded:[{id:a.excludedIds[0],item}]}}]});
+   }
    if(req.url().includes('/purchase-reviews')){
     if(req.url().includes('/purchase-reviews/inbox'))return route.fulfill({headers,json:[{id:reading.id,jobId:'job-000002',jobNumber:'JOB-000002',status:'READY',filename:'invoice.pdf',checks:1,chargeId:reading.chargeId,attachmentId:reading.attachmentId,targetBillId:reading.targetBillId,file:{path:'/nas-evidence/'+reading.attachmentId+'/invoice.pdf',reference:''}}]});
     if(req.method()==='POST'){reading=req.postDataJSON();readings++;return route.fulfill({headers,json:{status:'PENDING'}});}
     const unitPrice=readings===1?'10':'11';
-    return route.fulfill({headers,json:{id:'reading-'+readings,status:'READY',context:{start:'MAIN_CARRIAGE',end:'MAIN_CARRIAGE',partners:{pickup:[11]}},result:{codeSuggestions:[{status:'AUTO',partyId:11,source:'VERIFIED',options:['FRT'],transactionCodeId:71,reason:'Partner feedback'}],supplier:'Partner A',bill:'MBL-001',number:'AP-77',chargeDate:'2026-11-29',remark:'',lines:[{description:'Freight',quantity:'2',quantityUnit:'KG',currencyCode:'USD',priceCurrency:'USD',unitPrice,vatRate:'0',stage:'pickup',net:String(2*unitPrice),vat:'0',vatCurrency:'USD',evidence:'Freight USD'}],payments:[{currencyCode:'USD',total:String(2*unitPrice)}]}}});
+    return route.fulfill({headers,json:{id:'reading-'+readings,status:'READY',context:{start:'MAIN_CARRIAGE',end:'MAIN_CARRIAGE',partners:{pickup:[11]}},result:{codeSuggestions:[{status:'MISSING',source:'AI',options:[],transactionCodeId:null},{status:'AUTO',partyId:11,source:'VERIFIED',options:['FRT'],transactionCodeId:71,reason:'Partner feedback'}],supplier:'Partner A',bill:'MBL-001',number:'AP-77',chargeDate:'2026-11-29',remark:'',lines:[{description:'Unlisted fee',quantity:'1',quantityUnit:'EA',currencyCode:'USD',priceCurrency:'USD',unitPrice:'3',vatRate:'0',stage:'pickup',net:'3',vat:'0',vatCurrency:'USD',evidence:'Fee USD 3'},{description:'Freight',quantity:'2',quantityUnit:'KG',currencyCode:'USD',priceCurrency:'USD',unitPrice,vatRate:'0',stage:'pickup',net:String(2*unitPrice),vat:'0',vatCurrency:'USD',evidence:'Freight USD'}],payments:[{currencyCode:'USD',total:String(2*unitPrice)}]}}});
    }
    if(req.url().includes('/charge-sources/')){const row=rows.find(row=>req.url().includes(row.id));return route.fulfill({headers,json:{...row,jobId:'job-000002',jobNumber:'JOB-000002'}});}
    if(req.url().includes('/settlements/')){const row=rows.find(row=>req.url().includes(row.id));if(req.method()==='POST'){const body=req.postDataJSON();issueWrites.push(body);if(firstIssue){firstIssue=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}row.issuedAt='2026-12-06T12:00:00.000Z';row.issued={chargeId:row.id,issuedAt:row.issuedAt,snapshot:{version:1,number:'ST-'+row.settlementNumber.padStart(6,'0'),direction:row.direction,chargeDate:row.chargeDate,jobNumber:'JOB-000002',company:{name:'Forwarder'},party:{name:row.partyId===11?'Partner A':'Partner B'},bill:{number:'HBL-001'},remark:row.remark,items:structuredClone(row.entryLines),currencyCode:row.currencyCode}};}return route.fulfill({headers,json:row.issued});}
@@ -78,6 +84,8 @@ try{
    assert.equal(readings,1,'resume does not enqueue another analysis');
    assert.equal(writes.length,0);
    await page.getByText(/업무 범위 외/).first().waitFor();
+   await page.getByRole('button',{name:'이번 저장에서 제외'}).click();
+   assert.equal(Number(await page.getByLabel('최종 지급액 USD').inputValue()),20);
    await page.getByText(/파트너 검증 이력/).first().waitFor();
    await page.getByRole('button',{name:'코드 확인',exact:true}).click();
    await page.getByText(/사용자 확인/).first().waitFor();
@@ -99,10 +107,18 @@ try{
    await save.click();await page.locator('#page-save').getByRole('button',{name:t.retry,exact:true}).click();
    await page.getByRole('button',{name:'검토 이력'}).waitFor();
    assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);
+   assert.equal(writes[0].entryLines.length,1);
+   assert.equal(writes[0].entryLines[0].description,'Freight');
    assert.equal(writes[0].purchaseReview.id,'reading-2');
    assert.equal(writes[0].purchaseReview.appliedId,'reading-1');
    assert.equal(writes[0].purchaseReview.choices[writes[0].entryLines[0].id].transactionCodeId,'manual');
    assert.equal(writes[0].entryLines[0].unitPrice,'13');
+   assert.deepEqual(writes[0].purchaseReview.excludedIds,[writes[0].purchaseReview.previousIds[0]]);
+   await page.getByRole('button',{name:'검토 이력'}).click();
+   await page.getByRole('button',{name:/입력표에 추가.*Unlisted fee/}).click();
+   await dialog.locator('[name=unitPrice-1]').waitFor({timeout:5000});
+   assert.equal(await dialog.locator('[name=unitPrice-1]').inputValue(),'3');
+   assert.equal(await save.isDisabled(),true);
    assert.deepEqual(errors,[]);console.log('PASS AI purchase review',lang,width,theme);await page.close();continue;
   }
   if(process.argv.includes('--top-save-only')){

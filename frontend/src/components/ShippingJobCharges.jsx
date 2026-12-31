@@ -179,8 +179,9 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
  });
  const selectCode=(index,code)=>setEdit(old=>{
   const review=old.purchaseReview,id=old.entryLines[index].id;
+  const keepSource=review||old.direction==='PURCHASE'&&old.version&&!old.entryLines[index].transactionCodeId&&old.entryLines[index].description&&!legacyLineIds.has(id);
   const next=review?{...old,purchaseReview:{...review,confirmed:false,choices:{...review.choices,[id]:{...review.choices[id],transactionCodeId:code?'manual':undefined}}}}:old;
-  return summarize(next,old.entryLines.map((row,i)=>i!==index?row:{...row,transactionCodeId:code?.id||null,code:code?.code||'',codeDescription:code?.nameEn||'',vatRate:code?.vatEnabled?(old.purchaseReview?row.vatRate:defaultVat(old.partyId)):'0',description:old.purchaseReview?row.description:code?accountingCodeDescription(code,languageCode):''}));
+  return summarize(next,old.entryLines.map((row,i)=>i!==index?row:{...row,transactionCodeId:code?.id||null,code:code?.code||'',codeDescription:code?.nameEn||'',vatRate:code?.vatEnabled?(keepSource?row.vatRate:defaultVat(old.partyId)):'0',description:keepSource?row.description:code?accountingCodeDescription(code,languageCode):''}));
  });
  const saveAction=<SaveButton data-save-settlement loading={busy&&!pendingDelete.current} disabled={opening||attachmentBusy||financialOpen||!edit||legacy||readOnly||linked||!!issued||!!pendingDelete.current||!uncertain&&(!valid||!dirty&&!pending.current)} onClick={save}>{uncertain&&!pendingDelete.current?t.retry:({ko:'저장',en:'Save',vi:'Lưu'}[languageCode]||'Save')}</SaveButton>;
  const lineCurrency=row=>edit.purchaseReview?row.currencyCode:row.currencyCode||edit.currencyCode;

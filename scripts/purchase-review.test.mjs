@@ -71,7 +71,8 @@ test('purchase queue, immutable reviewer, manual override, retries and duplicate
    assert.equal(task.id,'purchase:'+id);
    assert.equal(task.base64,base64);
    await assert.rejects(finishPurchase(db,id,{leaseToken:'bad',result},()=>{}),/LEASE/);
-   await finishPurchase(db,id,{leaseToken:task.leaseToken,result},o=>assert.equal(o,org));
+   const extra={...line,description:'Unlisted fee',mapping:{status:'MISSING',base:'',reason:'No match'}};
+   await finishPurchase(db,id,{leaseToken:task.leaseToken,result:{...result,lines:[line,extra]}},o=>assert.equal(o,org));
    await assert.rejects(readPurchase(db,org,job.id,actor+999,id,chargeId,attachmentId),/NOT_FOUND/);
    assert.equal((await readPurchase(db,org,job.id,actor,id,chargeId,attachmentId)).status,'READY');
    return id;
@@ -80,13 +81,16 @@ test('purchase queue, immutable reviewer, manual override, retries and duplicate
   const inbox=await purchaseInbox(db,org,actor);
   assert.equal(inbox.length,1);
   assert.equal(inbox[0].id,last);
-  assert.equal(inbox[0].checks,1);
+  assert.equal(inbox[0].checks,2);
   assert.equal((await purchaseInbox(db,org,actor,last))[0].file.path,file.path);
   assert.deepEqual(await purchaseInbox(db,org,actor+999),[]);
   assert.deepEqual(await purchaseInbox(db,org+999,actor),[]);
   const input={id,direction:'PURCHASE',partyId:s.vendor.id,billId:null,description:'Freight',chargeDate:result.chargeDate,quantityUnit:'kg',evidenceFiles:[file],currencyCode:'USD',quantity:'2',unitPrice:'11',amount:'22',
    entryLines:[{id:row,transactionCodeId:s.code.id,description:'Freight',quantity:'2',unitPrice:'11',quantityUnit:'kg',currencyCode:'USD',vatRate:'0'}],
    purchaseReview:{id:last,firstId,previousIds:[row],previous:[],choices:{[row]:{unitPrice:'first',description:middle,transactionCodeId:'manual'}},confirmed:true,number:result.number,payments:result.payments}};
+  const excludedId=randomUUID();
+  input.purchaseReview.previousIds.push(excludedId);
+  input.purchaseReview.excludedIds=[excludedId];
   const save=()=>saveShippingCharge(db,org,actor,job.id,input);
   await assert.rejects(save(),/PURCHASE_TOTAL/);
   assert.equal((await db.$queryRawUnsafe('SELECT id FROM "ShippingChargeDraft" WHERE id=$1',id)).length,0);
@@ -95,6 +99,9 @@ test('purchase queue, immutable reviewer, manual override, retries and duplicate
   assert.deepEqual(await purchaseInbox(db,org,actor),[]);
   const [audit]=await db.$queryRawUnsafe('SELECT * FROM "PurchaseReview" WHERE id=$1',last);
   assert.equal(audit.decision.actorId,actor);
+  assert.equal(audit.decision.excluded[0].item.description,'Unlisted fee');
+  assert.equal(audit.decision.excluded[0].id,excludedId);
+  assert.equal(audit.decision.lines.length,1);
   assert.equal(audit.decision.codeMappings[0].verified,true);
   const history=async()=> (await purchaseCatalog(db,org,[s.vendor.id],s.vendor.id)).examples;
   assert.equal((await history())[0].transactionCodeId,s.code.id);

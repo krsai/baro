@@ -601,7 +601,8 @@ def purchase_fields(text, context, model):
                    'that partner. Never transfer a partner-specific meaning to another issuer. '
                    'Use HIGH only for a unique clear meaning backed by context with no conflicting evidence. '
                    'Use REVIEW for ambiguous abbreviations, duplicate candidates or contradictions, '
-                   'MISSING only if no suitable base exists. Return an existing base code or empty string, '
+                   'A code may not yet be registered by the SYSTEM administrator. If no suitable base exists, return MISSING with an empty base. '
+                   'Never force a nearest match. Return an existing base code or empty string, '
                    'and a short reason citing the source meaning and uncertainty. Never invent codes, '
                    'alter charges, assign a partner or assume the operating carrier is the supplier.')
         if 'SLF' in by_id.values():

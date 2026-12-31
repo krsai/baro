@@ -17,9 +17,9 @@ const words={
 };
 const norm=v=>String(v||'').trim().toUpperCase();
 const mappingText={
- ko:{AUTO:'자동 제안',REVIEW:'코드 확인 필요',MISSING:'적합한 기본 코드가 없습니다. 신규 등록이 필요합니다.',VERIFIED:'파트너 검증 이력',EXACT:'명칭 일치',AI:'AI 판단',confirm:'코드 확인',done:'사용자 확인',select:'입력표에서 코드를 선택하세요.'},
- en:{AUTO:'Suggested',REVIEW:'Check code',MISSING:'No suitable base code. Register a new one.',VERIFIED:'Partner history',EXACT:'Exact match',AI:'AI',confirm:'Confirm code',done:'User verified',select:'Select a code in the entry table.'},
- vi:{AUTO:'Đề xuất',REVIEW:'Cần kiểm tra mã',MISSING:'Không có mã cơ sở phù hợp. Cần đăng ký mã mới.',VERIFIED:'Lịch sử đối tác',EXACT:'Khớp tên',AI:'AI',confirm:'Xác nhận mã',done:'Đã xác nhận',select:'Chọn mã trong bảng nhập liệu.'}
+ ko:{AUTO:'자동 제안',REVIEW:'코드 확인 필요',exclude:'이번 저장에서 제외',add:'입력표에 추가',VERIFIED:'파트너 검증 이력',EXACT:'명칭 일치',AI:'AI 판단',confirm:'코드 확인',done:'사용자 확인',select:'입력표에서 코드를 선택하세요.'},
+ en:{AUTO:'Suggested',REVIEW:'Check code',exclude:'Exclude from this save',add:'Add to table',VERIFIED:'Partner history',EXACT:'Exact match',AI:'AI',confirm:'Confirm code',done:'User verified',select:'Select a code in the entry table.'},
+ vi:{AUTO:'Đề xuất',REVIEW:'Cần kiểm tra mã',exclude:'Loại khỏi lần lưu này',add:'Thêm vào bảng',VERIFIED:'Lịch sử đối tác',EXACT:'Khớp tên',AI:'AI',confirm:'Xác nhận mã',done:'Đã xác nhận',select:'Chọn mã trong bảng nhập liệu.'}
 };
 const summary=rows=>rows.map(p=>p.currencyCode+' '+p.total).join(' · ');
 const stages={pickup:'픽업',originHandling:'출발 터미널',mainCarriage:'본운송',destinationHandling:'도착 터미널',delivery:'배송',packing:'포장',exportCustoms:'수출 통관',importCustoms:'수입 통관'};
@@ -83,6 +83,7 @@ export default function PurchaseReview({onQueueBusy,resume,edit,setEdit,line,sum
   poll();return()=>{stop=true;clearTimeout(timer);};
  },[pending,url,orgId,edit.id,w,edit.evidenceFiles]);
  const label=k=>({currencyCode:t.currency,quantityUnit:t.unit,vatRate:'VAT (%)',unitPrice:t.unitPrice,quantity:t.quantity,description:t.description}[k]||k);
+ const allowed=data.currencies.map(c=>c.code).filter(c=>CURRENCY_CODES.includes(c));
  if(edit.version)return <Stack>
   <Button sx={{alignSelf:'start'}} onClick={async()=>{try{setHistory(history?null:await requestJSON(root+'/purchase-history/'+edit.id+query,{skipCache:true}));}catch{setError(w[4]);}}}>{w[13]}</Button>
   {error}{history?.length===0&&'—'}
@@ -90,19 +91,29 @@ export default function PurchaseReview({onQueueBusy,resume,edit,setEdit,line,sum
    <div>{w[6]} · {h.decision.first.number} · {summary(h.decision.first.payments)} · {new Date(h.decision.firstAt).toLocaleString()}</div>
    <div>{w[7]} · {h.result.number} · {summary(h.result.payments)} · {new Date(h.decision.reviewedAt).toLocaleString()}</div>
    <div>{w[22]} · {h.result.supplier} → {data.parties.find(p=>p.id===h.decision.partyId)?.name||h.decision.partyId} · {h.decision.chargeDate}</div>
+   {h.decision.excluded?.map(({id,item})=>{
+    if(edit.entryLines.some(l=>l.id===id))return null;
+    return <Button key={id} disabled={disabled||edit.entryLines.length>=50} onClick={()=>setEdit(old=>summarize(old,[...old.entryLines,
+     {...line(),...proposedRow(item,allowed),id}]))}>{labels.add} · {item.description} · {item.currencyCode} {item.net}</Button>;
+   })}
    {h.decision.lines.map((l,index)=>{const i=h.decision.previousIds.indexOf(l.id);return <details key={l.id}><summary>{index+1}. {l.description} · {l.currencyCode} {l.amount}</summary>
     {h.decision.codeMappings?.filter(m=>m.lineId===l.id).map(m=><div key={m.lineId}>{m.description} · {labels[m.suggestion.source]} {m.suggestion.options.join(' / ')} → {m.code} · {m.verified?labels.done:labels.AUTO} · {m.suggestion.reason}</div>)}
     {fields.map(k=><div key={k}>{label(k)} · {w[31]} {h.decision.previous?.[i]?.[k]||'—'} · {w[6]} {h.decision.first.lines[i]?.[k]||'—'} · {w[7]} {h.result.lines[i]?.[k]||'—'} · {w[32]} {l[k]} ({w[{first:6,last:7,keep:20}[h.decision.choices[l.id]?.[k]]??(h.decision.choices[l.id]?.[k]==='manual'?21:7)]})</div>)}</details>;})}
   </Box>)}
  </Stack>;
  const r=last?.result;
- const allowed=data.currencies.map(c=>c.code).filter(c=>CURRENCY_CODES.includes(c));
  const matches=parties.filter(p=>r?.supplier&&[p.name,p.nameKo,p.nameVi].some(n=>norm(n)===norm(r.supplier)));
  const target=data.bills?.find(b=>b.id===edit.targetBillId);
  const totals=payable(edit.entryLines);
  const equal=a&&samePayments(totals,a.payments);
  const partyId=edit.partyId||(matches.length===1?matches[0].id:null);
  const needsCheck=a&&a.mappedParty!==edit.partyId&&edit.entryLines.some(l=>l.transactionCodeId&&a.previousIds.includes(l.id)&&a.choices[l.id]?.transactionCodeId!=='manual');
+ const exclude=id=>{
+  const rows=edit.entryLines.filter(l=>l.id!==id);
+  const payments=payable(rows);
+  const review={...a,excludedIds:[...(a.excludedIds||[]),id],confirmed:false,payments:equal&&payments.length?payments:a.payments};
+  setEdit(summarize({...edit,purchaseReview:review},rows));
+ };
  const apply=async()=>{
   if((edit.entryLines.length>1||edit.entryLines.some(l=>l.description||l.unitPrice||l.transactionCodeId))&&!await confirmReplace())return;
   if(!live.current)return;
@@ -174,7 +185,8 @@ export default function PurchaseReview({onQueueBusy,resume,edit,setEdit,line,sum
     const assigned=(Object.hasOwn(last.context.partners,item.stage)?last.context.partners[item.stage]:[]).map(id=>data.parties.find(p=>p.id===id)?.name||id);
     return <Box key={i} sx={{borderBottom:1,borderColor:'divider',py:1}}>
      <Typography color={state==='match'?'success.main':'warning.main'}>{i+1}. {item.description} · {stageName(item.stage)} · {assigned.join(', ')} · {w[{outside:14,missing:15,other:16,unknown:17,match:18}[state]]}</Typography>
-     {(suggestion||needsCheck)&&<Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" gap={1}>
+     {current&&!current.transactionCodeId&&edit.entryLines.length>1&&<Button size="small" disabled={locked} onClick={()=>exclude(current.id)}>{labels.exclude}</Button>}
+     {(!a||current)&&suggestion?.status!=='MISSING'&&(suggestion||needsCheck)&&<Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" gap={1}>
       <Typography color={review&&!checked?'warning.main':'text.secondary'} variant="body2">
        {suggestion?<>{labels[suggestion.source]} · {suggestion.options.join(' / ')} · {labels[review&&suggestion.status==='AUTO'?'REVIEW':suggestion.status]} {suggestion.reason}</>:labels.REVIEW}
        {current?.transactionCodeId?' → '+current.code+(checked?' · '+labels.done:''):a?' '+labels.select:''}
