@@ -139,7 +139,14 @@ test('real company/customer-scoped presets, FK guards, soft deletion, audit and 
 test('express cargo requires quantity, unit and weights while dimensions are optional and snapshots retain C.W.',()=>{
  const data={cargoSchemaVersion:1,expressCargoVersion:1,transportService:'EXPRESS',cargo:'Garments',shipmentType:'AIR',unit:'CTN',weightKg:'5',chargeableWeightKg:'6',packages:[{quantity:'2',lengthM:'',widthM:'',heightM:''}]};
  const cargo=shippingCargo(data,'AIR');assert.equal(cargo.cbm,'');assert.equal(cargo.quantity,'2');assert.equal(cargo.unit,'CTN');assert.equal(cargo.chargeableWeightKg,'6');
- for(const patch of [{unit:''},{weightKg:''},{chargeableWeightKg:''},{chargeableWeightKg:'0'},{packages:[{quantity:'0'}]},{packages:[{quantity:'2',lengthM:'-1'}]}])assert.throws(()=>shippingCargo({...data,...patch},'AIR'),/SHIPPING_CARGO_INVALID/);
+ for(const patch of [{unit:''},{weightKg:''},{chargeableWeightKg:'0'},{packages:[{quantity:'0'}]},{packages:[{quantity:'2',lengthM:'-1'}]}])assert.throws(()=>shippingCargo({...data,...patch},'AIR'),/SHIPPING_CARGO_INVALID/);
+ assert.equal(shippingCargo({...data,chargeableWeightKg:''},'AIR').chargeableWeightKg,undefined);
+ const request={...data,quantity:'3',packages:[],chargeableWeightKg:'',pickupScheduledAt:'2026-12-31T14:30',courierRefs:[{carrier:'DHL',trackingNumber:'001aB'}]};
+ const snapshot=transportSnapshot({mode:'AIR',service:'EXPRESS',data:request});
+ assert.equal(snapshot.data.courierRefs[0].trackingNumber,'001aB');
+ assert.equal(snapshot.data.pickupScheduledAt,request.pickupScheduledAt);
+ assert.equal(snapshot.data.quantity,'3');
+ assert.throws(()=>shippingCargo({...request,pickupScheduledAt:'2026-02-31T11:10'},'AIR'),/SHIPPING_CARGO_INVALID/);
  const measured={...data,packages:[{quantity:'2',lengthM:'1',widthM:'0.5',heightM:'0.3'}]};assert.equal(shippingCargo(measured,'AIR').cbm,'0.300000');
  assert.equal(transportSnapshot({mode:'AIR',service:'EXPRESS',data}).data.chargeableWeightKg,'6');
  assert.deepEqual(shippingCargo({...data,expressCargoVersion:undefined,packages:measured.packages},'AIR').packages,measured.packages);

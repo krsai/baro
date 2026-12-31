@@ -9,10 +9,43 @@ export function validateOogTransition(data:any,previous:any={}){
  if(data.outOfGauge&&data.oogSchemaVersion!==1&&data.oogSchemaVersion!==2&&(!previous.outOfGauge||previous.oogSchemaVersion===1))fail();
  if(data.outOfGauge&&!(Array.isArray(data.containers)&&data.containers.some((row:any)=>['OT','FR'].includes(row?.type)))&&!(previous.outOfGauge&&JSON.stringify(data.containers)===JSON.stringify(previous.containers)))fail();
 }
+// Public courier references and internal truck assignments have separate allowlists.
+export function deliveryRows(rows:any,dispatch=false){
+ if(!Array.isArray(rows)||rows.length>50)return fail();
+ const keys=dispatch?['company','plate','vehicle','driver','phone']:['carrier','trackingNumber'];
+ const seen=new Set<string>();
+ return rows.map((row:any)=>{
+  if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(k=>!keys.includes(k)))return fail();
+  const result:Record<string,string>={};
+  for(const key of keys){
+   const raw=row[key]??'';
+   if(typeof raw!=='string'||raw.length>120||/[\x00-\x1f]/.test(raw))return fail();
+   result[key]=raw.trim();
+  }
+  const id=dispatch?result.plate:result.trackingNumber;
+  if(!Object.values(result).some(Boolean)||id&&seen.has(id.toUpperCase()))return fail();
+  if(id)seen.add(id.toUpperCase());
+  return result;
+ });
+}
 export function shippingCargo(data:any,mode:string){
- if(data.cargoSchemaVersion==null)return data.cbmFormula===undefined?{}:{cbmFormula:validateVolumeFormula(data.cbm,data.cbmFormula,'SHIPPING_CARGO_INVALID')};
+ const references:any={};
+ if(mode==='ROAD'||mode==='AIR'&&data.transportService==='EXPRESS'){
+  for(const key of ['pickupScheduledAt','deliveryScheduledAt']){
+   const value=data[key];
+   if(value==null||value==='')continue;
+   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)||
+      !Number.isFinite(Date.parse(value+'Z'))||new Date(value+'Z').toISOString().slice(0,16)!==value)fail();
+   references[key]=value;
+  }
+ }
+ if(data.courierRefs!==undefined){
+  if(mode!=='AIR'||data.transportService!=='EXPRESS')fail();
+  references.courierRefs=deliveryRows(data.courierRefs);
+ }
+ if(data.cargoSchemaVersion==null)return data.cbmFormula===undefined?references:{...references,cbmFormula:validateVolumeFormula(data.cbm,data.cbmFormula,'SHIPPING_CARGO_INVALID')};
  if(data.cargoSchemaVersion!==1)fail();
- const result:any={cargoSchemaVersion:1};
+ const result:any={...references,cargoSchemaVersion:1};
  if(data.cbmFormula!==undefined){
   if(typeof data.cbmFormula!=='string')fail();
   if(data.cbmFormula){const parsed=parseVolumeInput(data.cbmFormula);if(!parsed)return fail();if(!data.cbmFormula.startsWith('=')||typeof data.cbm!=='string'||!/^\d+(?:\.\d+)?$/.test(data.cbm)||!new Prisma.Decimal(data.cbm).equals(parsed.cbm))fail();result.cbmFormula=parsed.cbmFormula;}
@@ -20,7 +53,7 @@ export function shippingCargo(data:any,mode:string){
  }
  const express=mode==='AIR'&&data.transportService==='EXPRESS'&&data.expressCargoVersion===1;
  if(data.expressCargoVersion!=null&&!express)fail();
- if(express){result.expressCargoVersion=1;result.chargeableWeightKg=number(data.chargeableWeightKg);if(typeof data.unit!=='string'||!data.unit.trim()||data.unit.length>30)fail();result.unit=data.unit.trim();}
+ if(express){result.expressCargoVersion=1;if(data.chargeableWeightKg!=null&&data.chargeableWeightKg!=='')result.chargeableWeightKg=number(data.chargeableWeightKg);if(typeof data.unit!=='string'||!data.unit.trim()||data.unit.length>30)fail();result.unit=data.unit.trim();}
  if(data.hsCode!=null){if(typeof data.hsCode!=='string'||data.hsCode!==''&&!/^\d{4}(?:\.?\d{2}){0,4}$/.test(data.hsCode))fail();result.hsCode=data.hsCode;}
  if(data.dgClass!==undefined||data.unNumber!==undefined){
   if(typeof data.dgClass!=='string'||typeof data.unNumber!=='string')fail();
@@ -60,11 +93,12 @@ export function shippingCargo(data:any,mode:string){
   result.containerType=result.containers.map((row:any)=>`${row.size}${row.type}`).join(', ');
  }else{
   const packages=data.packages??[];
-  if(!Array.isArray(packages)||!packages.length&&!declared||packages.length>50)fail();
+  const summaryOnly=express&&Array.isArray(packages)&&!packages.length&&Number(data.quantity)>0;
+  if(!Array.isArray(packages)||!packages.length&&!declared&&!summaryOnly||packages.length>50)fail();
   result.packages=packages.map((row:any)=>{if(!row||typeof row!=='object'||Array.isArray(row))fail();return {quantity:number(row.quantity,true),...Object.fromEntries(['lengthM','widthM','heightM'].map(key=>[key,express&&(row[key]==null||row[key]==='')?'':number(row[key])]))};});
   const measuredVolume=result.packages.reduce((sum:any,row:any)=>sum.add(new Prisma.Decimal(row.quantity).mul(row.lengthM||0).mul(row.widthM||0).mul(row.heightM||0)),new Prisma.Decimal(0));
   if(measuredVolume.gte('1000000000000'))fail();
-  if(!declared){result.quantity=result.packages.reduce((sum:number,row:any)=>sum+Number(row.quantity),0).toString();
+  if(!declared&&!summaryOnly){result.quantity=result.packages.reduce((sum:number,row:any)=>sum+Number(row.quantity),0).toString();
   result.cbm=express&&result.packages.some((row:any)=>!row.lengthM||!row.widthM||!row.heightM)?'':measuredVolume.toFixed(6);}
   if(result.cbm&&new Prisma.Decimal(result.cbm).gte('1000000000000'))fail();
   result.weightKg=number(data.weightKg);

@@ -46,3 +46,30 @@ test('legacy setup is preserved without constraining optional attachments; versi
   await assert.rejects(routes.get('get/freight/transport-jobs')({query:{}},{json(){throw Error('must not return data');}}),/FREIGHT_ACCESS_DENIED/);
  }finally{await f.close();}
 });
+
+test('express references and truck assignments stay on their own job, including retries and searches',async()=>{
+ const {saveJobOperationDetails,saveJobProgress}=require('../backend/dist/services/freightJobWorkflow');
+ const f=await changeApprovalFixture();
+ try{
+  const db=f.db,s=await seedChangeApproval(db),org=s.company.id,actor=s.people.admin.id;
+  const create=(mode,service)=>saveFreight(db,org,actor,'jobs',{clientKey:randomUUID(),customerId:s.vendor.id,mode,service});
+  const air=await create('AIR','EXPRESS'),road=await create('ROAD','GENERAL');
+  const change=(job,fields,requestId=randomUUID())=>saveJobOperationDetails(db,org,actor,job.id,{version:job.version,requestId,fields});
+  const move=job=>saveJobProgress(db,org,actor,job.id,{version:job.version,requestId:randomUUID(),status:'IN_TRANSIT',tasks:[]});
+  const courierRefs=['00123Ab','00234Cd'].map(trackingNumber=>({carrier:'DHL',trackingNumber}));
+  const dispatchRows=['30H-234','30H-235'].map(plate=>({company:'ABC',plate,driver:'Tran',phone:'012345',vehicle:'5T'}));
+  await assert.rejects(move(air),/FREIGHT_TRACKING_REQUIRED/);
+  await assert.rejects(change(road,{courierRefs}),/FREIGHT_INVALID_INPUT/);
+  await assert.rejects(change(air,{dispatchRows}),/FREIGHT_INVALID_INPUT/);
+  await assert.rejects(change(air,{courierRefs:[courierRefs[0],courierRefs[0]]}),/SHIPPING_CARGO_INVALID/);
+  for(const [job,fields,search] of [[air,{courierRefs},'00123Ab'],[road,{dispatchRows},'30H-235']]){
+   const key=randomUUID();await change(job,fields,key);await change(job,fields,key);
+   const saved=await db.freightJob.findUnique({where:{id:job.id}});
+   assert.equal(saved.version,job.version+1);
+   assert.deepEqual(saved.data.workDetails[Object.keys(fields)[0]],Object.values(fields)[0]);
+   const result=await listFreight(db,org,actor,'jobs',{search});
+   assert.deepEqual(result.rows.map(row=>row.id),[job.id]);
+   await move(saved);
+  }
+ } finally{await f.close();}
+});

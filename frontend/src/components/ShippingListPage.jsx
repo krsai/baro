@@ -46,6 +46,12 @@ export default function ShippingListPage({languageCode,list,title,titleActions,c
  </AppPageContainer>;
 }
 
+function deliveryReference(row){
+ const data=row.data||{},work=data.workDetails||{};
+ const refs=(work.courierRefs??data.courierRefs??[]).map(r=>[r.carrier,r.trackingNumber].filter(Boolean).join(' '));
+ const values=(row.mode==='ROAD'?(work.dispatchRows||[]).map(r=>r.plate):refs).filter(Boolean);
+ return values.length?<span data-truncate-text title={values.join(', ')}>{values[0]}{values.length>1?' +'+(values.length-1):''}</span>:null;
+}
 function ShippingList({labels,layout,languageCode,rows,total,offset,onOffset,sort,sortDirection,onSortMode,search,source,status,onQuery,onReset,loading,busy,error,onRetry,onOpen,onPreview,onRemove,canDelete,name,companyCountry,customerView=false}){
  const t={...(jobText[languageCode]||jobText.en),...(shippingText[languageCode]||shippingText.en)},w=freightWorkflowText[languageCode]||freightWorkflowText.en,op=shippingOperationText[languageCode]||shippingOperationText.en;
  const financialText=shippingListFinancialText[languageCode]||shippingListFinancialText.en;
@@ -80,7 +86,7 @@ function ShippingList({labels,layout,languageCode,rows,total,offset,onOffset,sor
       srDate:<TableCell sx={{whiteSpace:'nowrap'}}>{shippingRequestDate(row)}</TableCell>,
       number:<TableCell><RecordText title={row.number}>{String(row.number||'').match(/\d+$/)?.[0]||row.number}</RecordText></TableCell>,
       mode:<TableCell sx={{whiteSpace:'nowrap'}}>{shippingModeLabel(row,languageCode)}</TableCell>,
-      cargoSummary:<TableCell><span data-truncate-text title={shippingListCargo(row,languageCode)}>{shippingListCargo(row,languageCode)}</span></TableCell>,
+      cargoSummary:<TableCell><span data-truncate-text title={shippingListCargo(row,languageCode)}>{shippingListCargo(row,languageCode)}</span>{deliveryReference(row)}</TableCell>,
       counterparty:<TableCell><span data-truncate-text title={customerView?row.company:name(row.data?.customer)}>{customerView?row.company:name(row.data?.customer)}</span>{row.data?.generalCustomer&&<Typography variant="caption" component="span" data-truncate-text title={[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}>{[row.data.actualRequesterName,row.data.actualRequesterPhone].filter(Boolean).join(' · ')}</Typography>}</TableCell>,
       ...Object.fromEntries(['origin','destination'].map(key=>[key,<TableCell key={key}><span data-truncate-text title={row.data?.[key]||''}>{shippingEndpointLabel(row,key)}</span></TableCell>])),
       ...(!customerView&&Object.fromEntries(financialKeys.map(key=>[key,<TableCell key={key} align="right" data-shipping-financial={key} sx={{fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}}>{row.financialSummary?.incomplete?<Typography variant="caption" color="text.secondary">{financialText.incomplete}</Typography>:row.financialSummary?.totals?.length?<Stack spacing={.25}>{row.financialSummary.totals.map(total=><Typography key={total.currencyCode} component="span" variant="body2" noWrap title={financialValue(total,key)} color={['profit','marginPercent'].includes(key)&&String(total[key]).startsWith('-')?'error.main':undefined}>{financialValue(total,key)}</Typography>)}</Stack>:'\u2014'}</TableCell>]))),

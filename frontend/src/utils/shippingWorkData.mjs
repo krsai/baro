@@ -30,7 +30,7 @@ export function shippingWorkValues(job){
  }
  result.workScope={...job.data?.workScope,stops:job.data?.workDetails?.routeStops??job.data?.workScope?.stops??[]};
  result.routeStops=result.workScope.stops;result.routeLocations=routeLocations(job.data||{},job.mode);result.routeLocationDetails=job.data?.routeLocationDetails||{};for(const key of ['originPortCode','destinationPortCode'])result[key]=d[key]??job[key]??null;
- result.confirmedHandover=job.data?.workDetails?.confirmedHandover||{};result.stagePartnerIds=job.stagePartnerIds||Object.fromEntries(Object.entries(job.stagePartners||{}).map(([stage,id])=>[stage,[id]]));result.customerId=job.customerId??job.data?.customer?.id??null;result.trucks=d.trucks||[];result.containers=d.containers||[];result.packages=d.packages||[];return result;
+ result.confirmedHandover=job.data?.workDetails?.confirmedHandover||{};result.stagePartnerIds=job.stagePartnerIds||Object.fromEntries(Object.entries(job.stagePartners||{}).map(([stage,id])=>[stage,[id]]));result.customerId=job.customerId??job.data?.customer?.id??null;if(job.service==='EXPRESS')result.courierRefs=d.courierRefs||[];if(job.mode==='ROAD')result.dispatchRows=d.dispatchRows||[];result.trucks=d.trucks||[];result.containers=d.containers||[];result.packages=d.packages||[];return result;
 }
 
 // The first reading is stored in FILE checks. Rechecks only store differences.

@@ -1,3 +1,4 @@
+import {deliveryRows} from './shippingCargo';
 import {assertJobSailing} from './shippingVoyage';
 import {isImportHouse} from './importHouse';
 import {assertShippingDocumentNotRemoved} from './shippingDocumentRemoval';
@@ -33,7 +34,7 @@ const writable=(row:any)=>{if(row.receiptStatus!=='ACCEPTED'||row.status==='CANC
 // Operational edits never resubmit or revalidate the customer's request form.
 export async function saveJobOperationDetails(db:any,orgId:number,actorId:number,id:string,input:any,reviewTx?:any){
  await freightForwarder(db,orgId,actorId);
- const keys=['routeLocations','routeLocationDetails','originPortCode','destinationPortCode','workScope','routeStops','confirmedHandover','stagePartnerIds','stagePartners','customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks'];
+ const keys=['routeLocations','routeLocationDetails','originPortCode','destinationPortCode','workScope','routeStops','confirmedHandover','stagePartnerIds','stagePartners','customerId','assigneeId','vessel','voyage','etd','eta',...Object.keys(workFieldLimits),'containers','packages','trucks','courierRefs','dispatchRows'];
  if(!input||Object.keys(input).some(key=>!['version','requestId','fields'].includes(key))||!Number.isSafeInteger(input.version)||typeof input.requestId!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.requestId)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)||!Object.keys(input.fields).length||Object.keys(input.fields).some(key=>!keys.includes(key)))fail('FREIGHT_INVALID_INPUT');
  const fields:any={};
  for(const key of keys)if(Object.hasOwn(input.fields,key)){
@@ -53,6 +54,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
    if(!value||Array.isArray(value)||typeof value!=='object'||Object.entries(value).some(([stage,id])=>!partnerStages.includes(stage as any)||!Number.isSafeInteger(id)||Number(id)<=0))fail('FREIGHT_INVALID_INPUT');
    fields.stagePartners=value;
   }
+  else if(key==='dispatchRows'||key==='courierRefs'){fields[key]=deliveryRows(value,key==='dispatchRows');}
   else if(key==='trucks'){fields[key]=shippingTrucks(value);}
   else if(key==='packages'){
    if(!Array.isArray(value)||value.length>50||value.some((r:any)=>!r||Array.isArray(r)||typeof r!=='object'||Object.keys(r).some(k=>!['quantity','lengthM','widthM','heightM'].includes(k))||typeof r.quantity!=='string'||!/^\d{1,8}$/.test(r.quantity)||Number(r.quantity)<1||['lengthM','widthM','heightM'].some(k=>typeof r[k]!=='string'||r[k]!==''&&(!/^\d{1,10}(?:\.\d{1,6})?$/.test(r[k])||Number(r[k])<=0))))fail('FREIGHT_INVALID_INPUT');
@@ -69,8 +71,9 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
  }
  const requestHash=hash({version:input.version,fields});
  const apply=async(tx:any)=>{
-  await freightForwarder(tx,orgId,actorId);const row=await lockedJob(tx,orgId,id);writable(row);if(fields.trucks&&row.mode!=='ROAD')fail('FREIGHT_INVALID_INPUT');
+  await freightForwarder(tx,orgId,actorId);const row=await lockedJob(tx,orgId,id);writable(row);if(fields.courierRefs&&row.service!=='EXPRESS'||(fields.trucks||fields.dispatchRows)&&row.mode!=='ROAD')fail('FREIGHT_INVALID_INPUT');
   if(fields.cbmFormula){const parsed=parseVolumeInput(fields.cbmFormula),cbm=fields.cbm??shippingWorkData(row.data).cbm;if(!fields.cbmFormula.startsWith('=')||!parsed||typeof cbm!=='string'||!/^\d+(?:\.\d+)?$/.test(cbm)||!new Prisma.Decimal(cbm).equals(parsed.cbm))fail('FREIGHT_INVALID_INPUT');}
+  if(fields.courierRefs&&['IN_TRANSIT','ARRIVED','DELIVERED'].includes(row.status)&&!fields.courierRefs.some((r:any)=>r.trackingNumber))fail('FREIGHT_TRACKING_REQUIRED');
   if(fields.packages?.some((r:any)=>['lengthM','widthM','heightM'].some(k=>!r[k]))&&row.service!=='EXPRESS')fail('FREIGHT_INVALID_INPUT');
   const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'operation-details\' AND "sourceId"=$2 AND "after"->\'data\'->\'operationEdit\'->>\'id\'=$3',orgId,id,input.requestId);
   if(prior.length){if(prior[0].after.data.operationEdit.hash!==requestHash)fail('FREIGHT_CHANGED',409);return {...row,stagePartners:await jobStagePartners(tx,orgId,id),stagePartnerIds:await jobStagePartnerIds(tx,orgId,id)};}
@@ -107,7 +110,7 @@ export async function saveJobOperationDetails(db:any,orgId:number,actorId:number
   }
   const customer=fields.customerId!==undefined&&fields.customerId!==row.customerId?await scopedParty(tx,orgId,fields.customerId):null;
   if(customer?.isShippingGeneralCustomer)fail('FREIGHT_INVALID_INPUT');
-  const working=Object.fromEntries(Object.entries(fields).filter(([key])=>Object.hasOwn(workFieldLimits,key)||key==='routeStops'||key==='confirmedHandover'||key==='containers'||key==='packages'||key==='trucks'));
+  const working=Object.fromEntries(Object.entries(fields).filter(([key])=>Object.hasOwn(workFieldLimits,key)||key==='routeStops'||key==='confirmedHandover'||key==='containers'||key==='packages'||key==='trucks'||key==='courierRefs'||key==='dispatchRows'));
   if(Object.hasOwn(fields,'cbm')&&!Object.hasOwn(fields,'cbmFormula')&&shippingWorkData(row.data).cbmFormula)working.cbmFormula='';
   const base=Object.fromEntries(Object.entries(fields).filter(([key])=>!Object.hasOwn(working,key)&&key!=='customerId'&&key!=='stagePartners'&&key!=='stagePartnerIds'));
   if(assignments)base.ownStagePartners=Object.fromEntries(Object.entries(assignments).filter(([,ids])=>ids.includes(orgId)).map(([stage])=>[stage,true]));
@@ -149,6 +152,7 @@ export async function saveJobProgress(db:any,orgId:number,actorId:number,id:stri
   const prior=await tx.$queryRawUnsafe('SELECT "after" FROM "FreightAudit" WHERE "orgId"=$1 AND entity=\'progress\' AND "sourceId"=$2 AND "after"->\'data\'->\'operations\'->\'lastRequest\'->>\'id\'=$3',orgId,id,input.requestId);
   if(prior.length){if(prior[0].after.data.operations.lastRequest.hash!==requestHash)fail('FREIGHT_CHANGED',409);return row;}
   if(row.version!==input.version)fail('FREIGHT_CHANGED',409);
+  if(row.service==='EXPRESS'&&['DRAFT','BOOKED'].includes(row.status)&&['IN_TRANSIT','ARRIVED','DELIVERED'].includes(input.status)&&!shippingWorkData(row.data).courierRefs?.some((r:any)=>r.trackingNumber?.trim()))fail('FREIGHT_TRACKING_REQUIRED');
   const previous=row.data.operations?.tasks||[];
   if(previous.some((task:any)=>!tasks.some((next:any)=>next.id===task.id)))fail('FREIGHT_PROGRESS_HISTORY',409);
   for(const task of tasks){const old=previous.find((p:any)=>p.id===task.id);if(old?.state==='DONE'&&task.state!=='DONE'&&!task.delayReason)fail('FREIGHT_INVALID_INPUT');

@@ -19,7 +19,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-work-layout-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS',...(process.argv.includes('--request-summary-only')?['ROAD']:[])])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only')||process.argv.includes('--incoterms-only')||process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only')||process.argv.includes('--stage-partners-only'))?['standard','compact']:[null]){
+ for(const lang of ['ko','en','vi'])for(const width of [1440,390])for(const mode of ['FCL','LCL','AIR','EXPRESS',...(process.argv.includes('--request-summary-only')||process.argv.includes('--delivery-only')?['ROAD']:[])])for(const theme of (process.argv.includes('--inline-bl-only')||process.argv.includes('--shared-sr-only')||process.argv.includes('--route-stops-only')||process.argv.includes('--incoterms-only')||process.argv.includes('--info-layout-only')||process.argv.includes('--customer-only')||process.argv.includes('--stage-partners-only'))?['standard','compact']:[null]){
+  if(process.argv.includes('--delivery-only')&&!['ROAD','EXPRESS'].includes(mode))continue;
   const importHouse=process.argv.includes('--import-house-only');
   const exportHouse=process.argv.includes('--export-house-only');
   if((importHouse||exportHouse)&&mode!=='FCL')continue;
@@ -167,6 +168,21 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await dialog.getByRole('button',{name:t.close,exact:true}).last().click();console.log('PASS current SR shared cargo/containers edit and save',lang,width);await page.close();continue;
   }
   const form=page.getByTestId('shipping-operations-form');await form.waitFor({timeout:60000});
+  if(process.argv.includes('--delivery-only')){
+   const group=form.locator('[data-delivery-fields]'),express=mode==='EXPRESS';
+   assert.equal(await form.locator('[name=notify]').count(),0);
+   const key=express?'trackingNumber':'plate';
+   const inputs=group.locator('input[name='+key+']');
+   if(express)await group.locator('[name=carrier]').fill('DHL');
+   await inputs.first().fill('001aB');
+   await group.locator('button').first().click();
+   await inputs.nth(1).fill('002cD');
+   assert.deepEqual(await inputs.evaluateAll(nodes=>nodes.map(n=>n.value)),['001aB','002cD']);
+   if(express)assert.match(await group.locator('a').first().getAttribute('href'),/001aB/);
+   else assert.equal(await group.locator('[name=trackingNumber]').count(),0);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   assert.deepEqual(errors,[]);await page.close();console.log('PASS delivery',mode,lang,width);continue;
+  }
   if(process.argv.includes('--stage-partners-only')){
    const pickup=form.locator('[data-stage-partner=pickup]'),main=form.locator('[data-stage-partner=mainCarriage]');
    await form.locator('[name=cargo]').fill('Saved without partners');const save=page.locator('button[form=shipping-operation-job1]');await save.click();await page.waitForFunction(()=>document.querySelector('button[form=shipping-operation-job1]')?.disabled);assert.equal(writes.length,1);assert.equal(writes[0].fields.stagePartnerIds,undefined);

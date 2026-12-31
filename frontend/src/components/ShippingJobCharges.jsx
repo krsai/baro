@@ -163,7 +163,7 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
   locked.current=true;setBusy(true);(setNoticeSaveErrorCause(null), setSaveError(false));
   pendingDelete.current=pendingDelete.current||{id:edit.id,version:edit.version};
   try{const attempt=pendingDelete.current;await requestJSON('/shipping-requests/'+encodeURIComponent(job.id)+'/charges/'+encodeURIComponent(attempt.id)+buildQueryString({orgId}),{method:'DELETE',body:JSON.stringify({version:attempt.version})});pendingDelete.current=null;if(alive.current){setData(old=>({...old,rows:old.rows.filter(row=>row.id!==attempt.id)}));setUncertain(false);setEdit(null);setIssued(null);showNotification(workflow.deleted,'success');}}
-  catch(error){if(alive.current){if(isDefinitiveRequestError(error))pendingDelete.current=null;setUncertain(!isDefinitiveRequestError(error));(setNoticeSaveErrorCause(error), setSaveError(true));}}
+  catch(error){if(alive.current){if(isDefinitiveRequestError(error))pendingDelete.current=null;setUncertain(!isDefinitiveRequestError(error));(setNoticeSaveErrorCause(error), setSaveError(error.message==='FREIGHT_CWT_REQUIRED'?({ko:'운송 상세에 과금중량을 먼저 저장해 주세요.',en:'Save the chargeable weight in shipment details first.',vi:'Hãy lưu trọng lượng tính cước trước.'})[languageCode]:true));}}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  };
  const rows=data.rows.filter(row=>row.direction===direction&&(row.targetBillId||row.billId||null)===(billScope||null)),legacy=!!edit?.billId,linked=!!(edit?.invoiceDraftId||edit?.invoiceId||edit?.expenseRequestId),disabled=blocked||readOnly||legacy||linked||!!issued;

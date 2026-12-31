@@ -255,6 +255,8 @@ export async function saveShippingCharge(db:any,orgId:number,actorId:number,id:s
    if(!prior||prior.decision.number!==input.purchaseReview.number?.trim()||!isDeepStrictEqual(prior.decision.payments,input.purchaseReview.payments))fail('SHIPPING_CHANGED',409);
   }
   if(old&&(billId||!settlement&&targetBillId===null||settlement&&settlement.targetBillId===targetBillId)&&old.matches&&old.remark===remark&&old.direction===input.direction&&old.description===input.description.trim()&&old.currencyCode===input.currencyCode&&old.billId===billId&&old.partyId===partyId&&old.sourceKind===sourceKind&&sameNumber(old.quantity,quantity)&&sameNumber(old.unitPrice,unitPrice)&&old.chargeDate===chargeDate&&old.quantityUnit===quantityUnit&&isDeepStrictEqual(old.evidenceFiles||null,evidenceFiles)&&isDeepStrictEqual(old.entryLines||null,entryLines))return {...resolved,id:old.id,version:old.version,settlementNumber:settlement?.settlementNumber||null};
+  if(job.service==='EXPRESS'&&(entryLines||[{quantityUnit}]).some((line:any)=>line.quantityUnit?.trim().toUpperCase()==='CWT')
+    && !(Number(job.data.workDetails?.chargeableWeightKg??job.data.chargeableWeightKg)>0))fail('FREIGHT_CWT_REQUIRED');
   if(!billId&&(!financialCurrencySupported(input.currencyCode)||(entryLines||[]).some((row:any)=>!financialCurrencySupported(row.currencyCode||input.currencyCode))))fail('FINANCIAL_CURRENCY_UNSUPPORTED',400);
   if(old&&(await tx.$queryRawUnsafe('SELECT "chargeId" FROM "ShippingChargeFinancialLink" WHERE "chargeId"=$1 AND ("invoiceDraftId" IS NOT NULL OR "invoiceId" IS NOT NULL OR "expenseRequestId" IS NOT NULL)',old.id)).length)fail('SHIPPING_CHARGE_DOCUMENT_LINKED',409);
   if(old&&old.version!==input.version)fail('SHIPPING_CHANGED',409);
