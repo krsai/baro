@@ -1,4 +1,5 @@
 import PurchaseReview from './PurchaseReview';
+import {loadPurchaseInbox,purchaseInboxText} from './PurchaseReviewInbox';
 import {reviewReady} from '../utils/purchaseReview.mjs';
 import {salesPartyOptions,filterSalesParties} from '../utils/shippingSalesParties.mjs';
 import {compactMeasureHeading} from './CompactHeading';
@@ -49,7 +50,7 @@ export const shippingJobChargeText={
  vi:{ar:shippingNoteNames.vi.debit,ap:shippingNoteNames.vi.credit,add:'Thêm Mục',target:'Công Việc Vận Chuyển',party:shippingNoteNames.vi.party,description:'Nội Dung',currency:'Tiền Tệ',quantity:'Số Lượng',unitPrice:'Đơn Giá',amount:'Số Tiền',save:shippingSettlementText.vi.save,retry:'Thử Lại Cùng Yêu Cầu',cancel:'Hủy',close:'Đóng',saved:'Đã Lưu.',failed:'Không Thể Tải Hoặc Lưu. Nội Dung Được Giữ Nguyên.',legacy:'Liên Kết B/L Hiện Có'},
 };
 
-export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,saveActionsTarget,initialChargeId,onDirtyChange,onStateChange}){
+export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,saveActionsTarget,initialChargeId,initialPurchaseId,onDirtyChange,onStateChange}){
  const workflow=shippingSettlementText[languageCode]||shippingSettlementText.en;
  const [issued,setIssued]=useState(null);
  const pendingDelete=useRef(null),initialSelection=useRef(null);
@@ -63,7 +64,8 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
  const invoiceAction=shippingInvoiceActionText[languageCode]||shippingInvoiceActionText.en;
  const [edit,setEdit]=useState(null),[opening,setOpening]=useState(false),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[saveError,setSaveError]=useState(false);
  const [noticeSaveErrorCause,setNoticeSaveErrorCause]=useState(null);
- const [attachmentBusy,setAttachmentBusy]=useState(false);
+ const [uploadBusy,setAttachmentBusy]=useState(false),[queueBusy,setQueueBusy]=useState(false);
+ const attachmentBusy=uploadBusy||queueBusy;
  const continueLabel=direction==='SALES'?(edit?.invoiceId?invoiceAction.view:edit?.invoiceDraftId?invoiceAction.resume:invoiceAction.issue):({ko:{SALES:'청구서 작성',PURCHASE:'비용신청 작성'},en:{SALES:'Create Invoice',PURCHASE:'Create Expense Request'},vi:{SALES:'Lập Hóa Đơn',PURCHASE:'Lập Đề Nghị Chi Phí'}}[languageCode]||{SALES:'Create Invoice',PURCHASE:'Create Expense Request'})[direction];
  const common=({ko:{date:'청구서 발행일',unit:'단위'},en:{date:'Invoice Date',unit:'Unit'},vi:{date:'Ngày Hóa Đơn',unit:'Đơn Vị'}}[languageCode]||{date:'Invoice Date',unit:'Unit'});
  const baseline=useRef(''),pending=useRef(null),locked=useRef(false),alive=useRef(true);
@@ -90,6 +92,33 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
   if(!open||loading||loadError||readOnly||edit||billScope===undefined)return;
   const next={...fresh(),entryLines:[line()]};baseline.current=JSON.stringify(next);setEdit(next);
  },[open,loading,loadError,readOnly,edit,direction,data.currencies,billScope]);
+ const inboxText=purchaseInboxText[languageCode]||purchaseInboxText.en;
+ const [requested,setRequested]=useState(null),[inboxFailure,setInboxFailure]=useState(false),[resume,setResume]=useState(null);
+ const openedReview=useRef(null);
+ useEffect(()=>{
+  setRequested(null);setInboxFailure(false);
+  if(!open||!initialPurchaseId||openedReview.current===initialPurchaseId)return;
+  let live=true;
+  loadPurchaseInbox(orgId,initialPurchaseId).then(list=>{
+   if(!live)return;
+   const row=list.find(item=>item.jobId===job.id&&item.id===initialPurchaseId);
+   if(row)setRequested(row);else setInboxFailure(true);
+  }).catch(()=>{if(live)setInboxFailure(true);});
+  return ()=>{live=false;};
+ },[open,initialPurchaseId,orgId,job.id,reload]);
+ const restoreReview=row=>{
+  if(!row||row.id!==initialPurchaseId||blocked||loading||loadError||readOnly||!open)return;
+  openedReview.current=row.id;
+  setRequested(null);
+  if(edit?.id===row.chargeId&&edit.evidenceFiles?.some(f=>f.path===row.file.path)){setResume(row);return;}
+  const next={...fresh(),id:row.chargeId,direction:'PURCHASE',targetBillId:row.targetBillId,
+   partyId:data.purchasePartnerIds?.includes(row.partyId)?row.partyId:null,evidenceFiles:[row.file],entryLines:[line()]};
+  setBillScope(row.targetBillId);setDirection('PURCHASE');setIssued(null);setResume(row);
+  baseline.current=JSON.stringify(next);setEdit(next);
+ };
+ useEffect(()=>{
+  if(requested&&(!dirty||edit?.id===requested.chargeId&&edit.evidenceFiles?.some(f=>f.path===requested.file.path)))restoreReview(requested);
+ },[requested,dirty,blocked,loading,loadError,readOnly,open,edit]);
  const addSettlement=async()=>{if(!await discard())return;setIssued(null);const next={...fresh(),targetBillId:billScope||null,partyId:null,entryLines:[line(data.currencies[0]?.code||'')]};baseline.current=JSON.stringify(next);setEdit(next);(setNoticeSaveErrorCause(null), setSaveError(false));};
  const changeDirection=async next=>{if(next===direction||!await discard())return;setIssued(null);setDirection(next);setEdit(null);(setNoticeSaveErrorCause(null), setSaveError(false));};
  const changeBill=async value=>{if(!await discard())return;setBillScope(value||null);setIssued(null);setEdit(null);(setNoticeSaveErrorCause(null), setSaveError(false));};
@@ -139,7 +168,20 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
  };
  const rows=data.rows.filter(row=>row.direction===direction&&(row.targetBillId||row.billId||null)===(billScope||null)),legacy=!!edit?.billId,linked=!!(edit?.invoiceDraftId||edit?.invoiceId||edit?.expenseRequestId),disabled=blocked||readOnly||legacy||linked||!!issued;
  const partyName=id=>{const row=data.parties?.find(row=>row.id===id);return row?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row?.name||'—';};
- const selectCode=(index,code)=>setEdit(old=>summarize(old,old.entryLines.map((row,i)=>i!==index?row:{...row,transactionCodeId:code?.id||null,code:code?.code||'',codeDescription:code?.nameEn||'',vatRate:code?.vatEnabled?(old.purchaseReview?row.vatRate:defaultVat(old.partyId)):'0',description:old.purchaseReview?row.description:code?accountingCodeDescription(code,languageCode):''})));
+ const selectParty=(_,row)=>setEdit(old=>{
+  const partyId=row?.id||null;
+  if(partyId===old.partyId)return old;
+  if(!old.purchaseReview)return {...old,partyId,entryLines:old.entryLines.map(line=>({...line,
+   vatRate:data.codes?.find(code=>code.id===line.transactionCodeId)?.vatEnabled?defaultVat(partyId):'0'}))};
+  const review=old.purchaseReview;
+  const choices=Object.fromEntries(Object.entries(review.choices).map(([id,choice])=>[id,{...choice,transactionCodeId:undefined}]));
+  return {...old,partyId,purchaseReview:{...review,choices,mappedParty:null,confirmed:false}};
+ });
+ const selectCode=(index,code)=>setEdit(old=>{
+  const review=old.purchaseReview,id=old.entryLines[index].id;
+  const next=review?{...old,purchaseReview:{...review,confirmed:false,choices:{...review.choices,[id]:{...review.choices[id],transactionCodeId:code?'manual':undefined}}}}:old;
+  return summarize(next,old.entryLines.map((row,i)=>i!==index?row:{...row,transactionCodeId:code?.id||null,code:code?.code||'',codeDescription:code?.nameEn||'',vatRate:code?.vatEnabled?(old.purchaseReview?row.vatRate:defaultVat(old.partyId)):'0',description:old.purchaseReview?row.description:code?accountingCodeDescription(code,languageCode):''}));
+ });
  const saveAction=<SaveButton data-save-settlement loading={busy&&!pendingDelete.current} disabled={opening||attachmentBusy||financialOpen||!edit||legacy||readOnly||linked||!!issued||!!pendingDelete.current||!uncertain&&(!valid||!dirty&&!pending.current)} onClick={save}>{uncertain&&!pendingDelete.current?t.retry:({ko:'저장',en:'Save',vi:'Lưu'}[languageCode]||'Save')}</SaveButton>;
  const lineCurrency=row=>edit.purchaseReview?row.currencyCode:row.currencyCode||edit.currencyCode;
  const numeric=(key,label,row,index)=><DecimalAmountField label={label} required fullWidth size="small" currencyCode={key==='unitPrice'?(lineCurrency(row)):undefined} name={index?key+'-'+index:key} inputProps={{'aria-label':label}} value={row[key]??''} disabled={disabled} decimalScale={4} maxIntegerDigits={key==='quantity'?16:20} onValueChange={value=>patchLine(index,key,value)}/>;
@@ -148,15 +190,18 @@ export default function ShippingJobCharges({open,onClose,orgId,job,languageCode,
  const deleteAction=<Button data-delete-settlement color="error" variant="outlined" disabled={pendingDelete.current?busy:blocked||readOnly||legacy||linked||!!issued||!!edit?.issuedAt||!edit?.version&&!dirty} onClick={removeSettlement}>{pendingDelete.current?workflow.retryDelete:workflow.delete}</Button>;
  const bodyControls=<Stack data-settlement-controls direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{p:2,borderBottom:1,borderColor:'divider'}}>{settlementPicker}<Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ml:'auto !important'}}>{financialAction}{deleteAction}</Stack></Stack>;
  return <>{open&&saveActionsTarget&&createPortal(saveAction,saveActionsTarget)}<DocumentEntryWorkspace data-shipping-charges title={saveActionsTarget===undefined?names.title+' · '+job.number:undefined} titleActions={saveActionsTarget===undefined?<Stack direction="row" spacing={1}><Button disabled={blocked} onClick={close}>{t.close}</Button></Stack>:undefined}
-  tools={<Stack spacing={1}><Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap"><Tabs value={direction} onChange={(_,value)=>changeDirection(value)} aria-label={names.title}><Tab value="SALES" label={t.ar} disabled={blocked}/><Tab value="PURCHASE" label={t.ap} disabled={blocked}/></Tabs><TextField select data-settlement-bill size="small" label={names.bill} value={billScope||''} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true}}} disabled={blocked||loading} sx={{width:240,maxWidth:'100%',ml:'auto !important'}} onChange={event=>changeBill(event.target.value)}>{(data.bills||[]).map(bill=><MenuItem key={bill.id} value={bill.id}>{bill.kind==='MASTER'?'Master':'House'} · {bill.number}</MenuItem>)}<MenuItem value="">{names.whole}</MenuItem></TextField></Stack>{loadError&&<AppNotice cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button disabled={blocked} onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}{saveError&&<AppNotice cause={noticeSaveErrorCause} languageCode={languageCode} severity="error">{typeof saveError==='string'?saveError:t.failed}</AppNotice>}{direction==='PURCHASE'&&!partyOptions.length&&!loading&&<AppNotice severity="info">{(shippingPartnerText[languageCode]||shippingPartnerText.en).required}</AppNotice>}</Stack>}
+  tools={<Stack spacing={1}><Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap"><Tabs value={direction} onChange={(_,value)=>changeDirection(value)} aria-label={names.title}><Tab value="SALES" label={t.ar} disabled={blocked}/><Tab value="PURCHASE" label={t.ap} disabled={blocked}/></Tabs><TextField select data-settlement-bill size="small" label={names.bill} value={billScope||''} slotProps={{inputLabel:{shrink:true},select:{displayEmpty:true}}} disabled={blocked||loading} sx={{width:240,maxWidth:'100%',ml:'auto !important'}} onChange={event=>changeBill(event.target.value)}>{(data.bills||[]).map(bill=><MenuItem key={bill.id} value={bill.id}>{bill.kind==='MASTER'?'Master':'House'} · {bill.number}</MenuItem>)}<MenuItem value="">{names.whole}</MenuItem></TextField></Stack>
+  {requested&&dirty&&<Button disabled={blocked||loading||readOnly} onClick={async()=>{if(await discard()&&alive.current)restoreReview(requested);}}>{inboxText[7]} · {requested.filename}</Button>}
+  {inboxFailure&&<AppNotice severity="warning" action={<Button onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{inboxText[8]}</AppNotice>}
+  {loadError&&<AppNotice cause={noticeLoadErrorCause} languageCode={languageCode} severity="error" action={<Button disabled={blocked} onClick={()=>setReload(n=>n+1)}>{t.retry}</Button>}>{t.failed}</AppNotice>}{saveError&&<AppNotice cause={noticeSaveErrorCause} languageCode={languageCode} severity="error">{typeof saveError==='string'?saveError:t.failed}</AppNotice>}{direction==='PURCHASE'&&!partyOptions.length&&!loading&&<AppNotice severity="info">{(shippingPartnerText[languageCode]||shippingPartnerText.en).required}</AppNotice>}</Stack>}
   detail={issued?<Stack><DocumentEntryCard>{bodyControls}</DocumentEntryCard><ShippingSettlementStatement issued={issued} labels={{...t,...common,...workflow,whole:names.whole,languageCode}}/></Stack>:edit?<DocumentEntryCard>
    {bodyControls}
    {!edit.billId&&edit.entryLines?.some(row=>!CURRENCY_CODES.includes(lineCurrency(row)))&&<AppNotice severity="info">{(financialWorkflowText[languageCode]||financialWorkflowText.en).unsupported}</AppNotice>}
    <Stack spacing={0} sx={{minWidth:0}} data-shipping-job-charge-editor>
     <DocumentEvidenceFiles orgId={orgId} purpose={direction==='PURCHASE'?'EXPENSE':undefined} languageCode={languageCode} value={edit.evidenceFiles||[]} previous={JSON.parse(baseline.current||'{}').evidenceFiles||[]} disabled={disabled} onBusyChange={setAttachmentBusy} onChange={files=>patch('evidenceFiles',files)} renderHeader={actions=><DocumentEntryHeader actions={actions}><Stack><LocalizedDateField data-entry-field="date" fullWidth size="small" type="date" label={common.date} value={edit.chargeDate||''} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={event=>patch('chargeDate',event.target.value)}/>
-    <DocumentPartyFields data-entry-field="payee" name={selectedParty?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||selectedParty?.name} nameLabel={(invoicePartyText[languageCode]||invoicePartyText.en).name}><SearchableSelect label={t.party} languageCode={languageCode} options={partyOptions} filterOptions={direction==='SALES'?filterSalesParties:undefined} value={selectedParty||null} disabled={disabled} getOptionLabel={row=>row.code||row.roles||row.name||''} lookupColumns={[{key:'code',label:(invoicePartyText[languageCode]||invoicePartyText.en).code,value:row=>[row.code,row.roles].filter(Boolean).join(' \u00b7 ')},{key:'name',label:(invoicePartyText[languageCode]||invoicePartyText.en).name,value:row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name}]} getLookupCode={row=>row.code||row.roles||row.name} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={(_,row)=>setEdit(old=>({...old,partyId:row?.id||null,entryLines:old.purchaseReview?old.entryLines:old.entryLines.map(line=>({...line,vatRate:data.codes?.find(code=>code.id===line.transactionCodeId)?.vatEnabled?defaultVat(row?.id):'0'}))}))}/></DocumentPartyFields>
+    <DocumentPartyFields data-entry-field="payee" name={selectedParty?.[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||selectedParty?.name} nameLabel={(invoicePartyText[languageCode]||invoicePartyText.en).name}><SearchableSelect label={t.party} languageCode={languageCode} options={partyOptions} filterOptions={direction==='SALES'?filterSalesParties:undefined} value={selectedParty||null} disabled={disabled} getOptionLabel={row=>row.code||row.roles||row.name||''} lookupColumns={[{key:'code',label:(invoicePartyText[languageCode]||invoicePartyText.en).code,value:row=>[row.code,row.roles].filter(Boolean).join(' \u00b7 ')},{key:'name',label:(invoicePartyText[languageCode]||invoicePartyText.en).name,value:row=>row[languageCode==='ko'?'nameKo':languageCode==='vi'?'nameVi':'name']||row.name}]} getLookupCode={row=>row.code||row.roles||row.name} isOptionEqualToValue={(a,b)=>a.id===b.id} onChange={selectParty}/></DocumentPartyFields>
     </Stack></DocumentEntryHeader>}/>
-    {direction==='PURCHASE'&&!legacy&&<PurchaseReview key={orgId+':'+edit.id} {...{edit,setEdit,line,summarize,orgId,job,data,disabled,languageCode}} t={{...t,...common}} confirmReplace={()=>dialogs.confirm('',{purpose:'discard'})} parties={partyOptions}/>}
+    {direction==='PURCHASE'&&!legacy&&<PurchaseReview onQueueBusy={setQueueBusy} resume={resume?.chargeId===edit.id?resume:null} key={orgId+':'+edit.id} {...{edit,setEdit,line,summarize,orgId,job,data,disabled,languageCode}} t={{...t,...common}} confirmReplace={()=>dialogs.confirm('',{purpose:'discard'})} parties={partyOptions}/>}
     <DocumentItemsSection>
      <TableContainer data-shipping-charge-grid sx={{overflow:'auto',maxHeight:'min(50vh, 480px)'}}><DocumentEntryTable stickyHeader size="small" sx={{minWidth:1024,'& td[data-charge-amount]':{verticalAlign:'middle'},'& .MuiInputBase-input':{fontSize: 'var(--ui-body-font-size)'}}}>
       <TableHead><TableRow><TableCell sx={{width:56}}>#</TableCell><TableCell sx={{width:144}}>{workflow.code}</TableCell><TableCell>{t.description}</TableCell><TableCell sx={{width:110}}>{t.currency}</TableCell><TableCell align="right" sx={{width:100}}>{compactMeasureHeading(t.quantity)}</TableCell><TableCell sx={{width:90}}>{compactMeasureHeading(common.unit)}</TableCell><TableCell align="right" sx={{width:140}}>{t.unitPrice}</TableCell><TableCell align="right" sx={{width:100}}>VAT (%)</TableCell><TableCell sx={{width:140}} align="right">{t.amount}</TableCell><TableActionsHeader languageCode={languageCode} sx={{width:88}}/></TableRow></TableHead>

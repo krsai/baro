@@ -581,9 +581,32 @@ def purchase_fields(text, context, model):
               'Suggest stage only from pickup, originHandling, mainCarriage, destinationHandling, delivery, packing, exportCustoms, importCustoms. '
               'Check saved boundaries including MAIN_CARRIAGE excluding terminal work. Never infer scope from Incoterms. '
               'Forwarders can invoice multiple stages and differ from carriers. Note discrepancies in remark.')
+    if context.get('catalog') is not None:
+        catalog = context['catalog']
+        by_id = {b['id']: b['code'] for b in catalog['bases']}
+        context = dict(context, catalog={
+            'partners': catalog['partners'], 'selected': catalog['selected'],
+            'bases': [[b['code'], *b['names']] for b in catalog['bases']],
+            'verified': [[e['partyId'], e['description'], e['stage'], by_id[e['baseId']]]
+                         for e in catalog['examples'][:60]]})
+        cost = schema['properties']['lines']['items']
+        cost['required'].append('mapping')
+        mapping = fields('base status reason')
+        mapping['properties']['status']['enum'] = ['HIGH', 'REVIEW', 'MISSING']
+        cost['properties']['mapping'] = mapping
+        prompt += (' Preserve description verbatim in its original language, including abbreviations. '
+                   'For each cost compare the invoice context, issuer, language, abbreviation expansion, '
+                   'shipment and multilingual catalog bases [code, names...]. Verified rows are '
+                   '[partner ID, original label, stage, base code]. They are fallible evidence only for '
+                   'that partner. Never transfer a partner-specific meaning to another issuer. '
+                   'Use HIGH only for a unique clear meaning backed by context with no conflicting evidence. '
+                   'Use REVIEW for ambiguous abbreviations, duplicate candidates or contradictions, '
+                   'MISSING only if no suitable base exists. Return an existing base code or empty string, '
+                   'and a short reason citing the source meaning and uncertainty. Never invent codes, '
+                   'alter charges, assign a partner or assume the operating carrier is the supplier.')
     reply = request('http://127.0.0.1:11434/api/chat', {
         'model': model, 'stream': False, 'think': False, 'format': schema,
-        'options': {'temperature': 0, 'num_ctx': 16384, 'num_predict': 7500},
+        'options': {'temperature': 0, 'num_ctx': 24576 if context.get('catalog') else 16384, 'num_predict': 7500},
         'messages': [{'role': 'system', 'content': document_prompt(model, prompt)},
                      {'role': 'user', 'content': json.dumps({'shipment': context, 'document': text}, ensure_ascii=False)}]}, timeout=720)
     if reply.get('done_reason') == 'length':

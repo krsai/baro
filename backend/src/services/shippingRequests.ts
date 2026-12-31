@@ -1,5 +1,5 @@
 import {namedDocument} from './documentFileName';
-import {enqueuePurchase,readPurchase,confirmPurchase} from './purchaseReview';
+import {enqueuePurchase,readPurchase,confirmPurchase,purchaseInbox} from './purchaseReview';
 import {srRoutes} from './srAnalysis';
 import {listSalesDocumentParties,resolveSalesDocumentParty} from './shippingSalesParties';
 import {assertShippingDeletable} from './shippingDeletionReasons';
@@ -331,10 +331,17 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  // The shared route guard already checked SHIPPING_REQUEST and the industry.
  const chargeAccess=async({orgId,actorId}:any)=>freightForwarder(db,orgId,actorId);
  route('get','/charge-sources/:chargeId',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingChargeSource(db,scope.orgId,scope.actorId,req.params.chargeId);});
- const purchaseJob=async(scope:any,req:any)=>{
+ const purchaseAccess=async(scope:any)=>{
   const employee=await chargeAccess(scope);
   const policy=(await gates.loadPolicy()).policy;
   if(!companyRoleFeatures(policy,scope.org.type,employee.orgRole).includes('OUTSOURCING_RECORD')||!(await companyIndustryMenuFeatures(db,scope.orgId,scope.org.type)).includes('OUTSOURCING_RECORD'))fail('SHIPPING_ACCESS_DENIED',403);
+ };
+ route('get','/purchase-reviews/inbox',async(scope:any,req:any)=>{
+  await purchaseAccess(scope);
+  return purchaseInbox(db,scope.orgId,scope.actorId,typeof req.query.runId==='string'?req.query.runId:undefined);
+ });
+ const purchaseJob=async(scope:any,req:any)=>{
+  await purchaseAccess(scope);
   const job=await memberJob(db,scope.orgId,req.params.id);
   if(job.orgId!==scope.orgId||job.status==='CANCELLED'||job.receiptStatus!=='ACCEPTED')fail('SHIPPING_NOT_ACCEPTED',409);
   return job;
@@ -346,7 +353,7 @@ export function registerShippingRequestRoutes(app:any,db:any,gates:any){
  });
  route('get','/:id/purchase-history/:charge',async(scope:any,req:any)=>{
   const job=await purchaseJob(scope,req);
-  return db.$queryRawUnsafe('SELECT id,result,decision,"confirmedAt",context FROM "PurchaseReview" WHERE "orgId"=$1 AND "jobId"=$2 AND "chargeId"=$3 AND decision IS NOT NULL',scope.orgId,job.id,req.params.charge);
+  return db.$queryRawUnsafe(`SELECT id,result,decision,"confirmedAt",context-'catalog' AS context FROM "PurchaseReview" WHERE "orgId"=$1 AND "jobId"=$2 AND "chargeId"=$3 AND decision IS NOT NULL`,scope.orgId,job.id,req.params.charge);
  });
  route('get','/:id/charges',async(scope:any,req:any)=>{await chargeAccess(scope);return shippingCharges(db,scope.orgId,scope.actorId,req.params.id);});
  route('post','/:id/settlements/:chargeId/issue',async(scope:any,req:any)=>{await chargeAccess(scope);return namedDocument(db,scope.orgId,'ShippingSettlementIssue',await issueShippingSettlement(db,scope.orgId,scope.actorId,req.params.id,req.params.chargeId,req.body));});

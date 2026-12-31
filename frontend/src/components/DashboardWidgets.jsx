@@ -1,3 +1,5 @@
+import PurchaseReviewInbox from './PurchaseReviewInbox';
+import {canAccessPath} from '../utils/accessControl';
 import DashboardFilter from './DashboardFilter';
 import DashboardWidgetPresence from './DashboardWidgetPresence';
 import DashboardReviewState from './DashboardReviewState';
@@ -51,6 +53,8 @@ export default function DashboardWidgets({reviewInbox=false,reviewTitle,onOpenRe
  useEffect(()=>{setStored(readStoredLayout(key));setOpen(false);(setNoticeErrorCause(null), setError(false));},[key]);
  const auth=useAuth()||{},[policyOpen,setPolicyOpen]=useState(false);
  const companyScope=Number(companyId)>0&&!!auth.activeProfile?.employeeId&&auth.activeProfile?.entryType!=='SYSTEM';
+ const purchaseReviews=companyScope&&auth.activeProfile.orgType==='SERVICE'&&canAccessPath('/shipping',auth)&&canAccessPath('/outsourcing-record',auth)&&
+  <PurchaseReviewInbox key={companyId+':'+auth.activeProfile.employeeId+':'+auth.activeProfile.orgRole} compact={!reviewInbox} onOpen={onOpenReviews} orgId={companyId} languageCode={languageCode}/>;
  const policy=useDashboardWidgetPolicy(companyId,auth.activeProfile?.employeeId,companyScope,open||policyOpen);
  const eligibleWidgets=allWidgets.filter(widget=>(widget.policyId||widget.id)!=='suspected-errors'||dashboardRole(auth)==='ADMIN');
  const widgets=companyScope?eligibleWidgets.filter(widget=>policy.value?.allowed?.includes(widget.policyId||widget.id)):eligibleWidgets;
@@ -79,9 +83,10 @@ export default function DashboardWidgets({reviewInbox=false,reviewTitle,onOpenRe
   setStored({key,value});close();onSaved?.(t.saved);
  };
  if(reviewInbox)return <AppPageContainer title={reviewTitle}>
+  {purchaseReviews}
   {companyScope&&!policy.value&&!policy.error&&<CircularProgress size={22}/>}
   {policy.error&&<Alert cause={policy.errorCause} languageCode={languageCode} severity="error" action={<Button onClick={policy.retry}>{pt.retry}</Button>}>{pt.failed}</Alert>}
-  {policy.value&&!reviews.length&&<Typography color="text.secondary">{({ko:'사용 가능한 검토 항목이 없습니다.',en:'No review categories available.',vi:'Không có mục kiểm tra.'})[languageCode]}</Typography>}
+  {policy.value&&!reviews.length&&!purchaseReviews&&<Typography color="text.secondary">{({ko:'사용 가능한 검토 항목이 없습니다.',en:'No review categories available.',vi:'Không có mục kiểm tra.'})[languageCode]}</Typography>}
   {reviews.length>1&&<DashboardFilter id="review-category" label={reviewTitle} value={selected||'ALL'} onChange={id=>setCategory(id==='ALL'?'':id)}
    options={[{value:'ALL',label:({ko:'전체 분류',en:'All categories',vi:'Tất cả'})[languageCode]},...reviews.map(({id,label})=>({value:id,label}))]}/>}
   <Stack spacing={2} sx={{mt:1}}>
@@ -91,7 +96,7 @@ export default function DashboardWidgets({reviewInbox=false,reviewTitle,onOpenRe
   </Stack>
   {children}
  </AppPageContainer>;
- return <AppPageContainer title={title} titleActions={<Stack direction="row" spacing={1}>{companyScope&&onOpenReviews&&<Button onClick={onOpenReviews}>{reviewTitle}</Button>}<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);(setNoticeErrorCause(null), setError(false));setOpen(true);}}>{t.select}</Button></Stack>}>
+ return <AppPageContainer title={title} titleActions={<Stack direction="row" spacing={1}>{purchaseReviews}{companyScope&&onOpenReviews&&<Button onClick={onOpenReviews}>{reviewTitle}</Button>}<Button variant="outlined" startIcon={<DashboardCustomizeIcon/>} disabled={companyScope&&!policy.value} onClick={()=>{setDraft(layout);setSettingsId(null);setDirectSettings(false);(setNoticeErrorCause(null), setError(false));setOpen(true);}}>{t.select}</Button></Stack>}>
   <Box ref={gridRef} data-testid="dashboard-widget-layout" sx={{display:layout.length?'grid':'none',height:gridHeight??'calc(100dvh - 180px)',minHeight:0,gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'repeat(2,minmax(0,1fr))'},gridAutoRows:'minmax(0,1fr)',gap:2,alignItems:'stretch'}}>
    {layout.map(item=><DashboardWidgetPresence key={key+':'+item.id} conditional={byId.get(item.id)?.review} data-dashboard-widget={item.id} sx={{gridColumn:{lg:item.width==='full'?'span 2':'span 1'},minWidth:0,minHeight:0,'& > .MuiPaper-root':{height:'100%',minHeight:0,boxSizing:'border-box',overflow:'hidden'}}}><DashboardWidgetSettingsContext.Provider value={canManageWidgetSettings&&canManagePageSettings(auth)?{label:byId.get(item.id)?.label+' '+s.settings,open:()=>onWidgetSettings&&!byId.get(item.id)?.review?onWidgetSettings({id:item.id,label:byId.get(item.id)?.label}):openWidgetSettings(item.id)}:null}>{(item.id==='suspected-errors'||byId.get(item.id)?.review)?<DashboardReviewState key={key} scope={key} languageCode={languageCode}>{typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardReviewState>:typeof byId.get(item.id)?.content==='function'?byId.get(item.id).content(item):byId.get(item.id)?.content}</DashboardWidgetSettingsContext.Provider></DashboardWidgetPresence>)}
   </Box>

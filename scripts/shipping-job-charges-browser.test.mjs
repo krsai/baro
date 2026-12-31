@@ -3,19 +3,20 @@ import {spawn} from 'node:child_process';
 import {existsSync,writeFileSync,unlinkSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 const purchase=process.argv.includes('--purchase-review');
-const html='frontend/shipping-job-charges-test.html',port=43567;
+const fixture=purchase?'purchase-review-test.html':'shipping-job-charges-test.html';
+const html='frontend/'+fixture,port=purchase?43586:43567;
 assert.ok(!existsSync(html));
 writeFileSync(html,`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="page-save"></div><div id="root"></div><script type="module">
-import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/components/ShippingJobCharges';import'/src/styles/form.css';
-const p=new URLSearchParams(location.search);createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme:appThemes[p.get('theme')]},React.createElement(CssBaseline),React.createElement(Page,{open:true,saveActionsTarget:p.has('topSave')?document.getElementById('page-save'):undefined,orgId:7,job:{id:'job-000002',number:'JOB-000002',status:'DRAFT',data:{cbm:p.get('override')?'0.3':'12.3456',weightKg:p.get('override')?'200':'23456',chargeableWeightKg:'900.5'}},languageCode:p.get('lang'),onClose:()=>{window.closedCharges=true;}}))));</script>`);
+import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{appThemes}from'/src/theme';import Page from'/src/components/ShippingJobCharges';import Inbox from'/src/components/DashboardWidgets';import'/src/styles/form.css';
+const p=new URLSearchParams(location.search);createRoot(document.getElementById('root')).render(React.createElement(MemoryRouter,null,React.createElement(ThemeProvider,{theme:appThemes[p.get('theme')]},React.createElement(CssBaseline),React.createElement(p.has('inbox')?Inbox:Page,{initialPurchaseId:p.get('purchaseReviewId'),reviewInbox:true,reviewTitle:'업무 검토',companyId:7,userId:99,widgets:[],open:true,saveActionsTarget:p.has('topSave')?document.getElementById('page-save'):undefined,orgId:7,job:{id:'job-000002',number:'JOB-000002',status:'DRAFT',data:{cbm:p.get('override')?'0.3':'12.3456',weightKg:p.get('override')?'200':'23456',chargeableWeightKg:'900.5'}},languageCode:p.get('lang'),onClose:()=>{window.closedCharges=true;}}))));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
- for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/shipping-job-charges-test.html`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/${fixture}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const lang of (purchase?['ko']:process.env.SETTLEMENT_LANG?[process.env.SETTLEMENT_LANG]:['ko','en','vi']))for(const width of (process.env.SETTLEMENT_WIDTH?[Number(process.env.SETTLEMENT_WIDTH)]:process.argv.includes('--mobile-only')?[390]:[1440,390]))for(const theme of (process.env.SETTLEMENT_THEME?[process.env.SETTLEMENT_THEME]:['standard','compact'])){
   const page=await browser.newPage({viewport:{width,height:1000},hasTouch:width===390}),errors=[],writes=[],rows=[];let first=true,firstIssue=true,firstDelete=true;const deleteWrites=[];const issueWrites=[];
   page.setDefaultTimeout(12000);page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});page.on('dialog',dialog=>dialog.accept());
-  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:7,isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}});`}));
+  await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({activeOrgId:7,activeProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN',employeeId:99},isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:'SERVICE',orgRole:'ADMIN'}});`}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`import React from '/node_modules/.vite/deps/react.js';export const LanguageContext=React.createContext({languageCode:'${lang}'});export const useLanguage=()=>({languageCode:'${lang}'});`}));
   await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`const actions={showNotification(){},navigateToPath:path=>window.openedPath=path,markTabChanged(){},clearTabChanged(){},setUnsavedChangesGuard(){},clearUnsavedChangesGuard(){}};export const useAppActions=()=>actions;`}));
   await page.route('**/transaction-codes?**',route=>route.fulfill({json:[{id:71,code:'FRTE',nameEn:'Freight',base:{nameEn:'Freight',cashDirection:'BOTH'}},{id:72,code:'HDLE',nameEn:'Handling',base:{nameEn:'Handling',cashDirection:'BOTH'}}]}));
@@ -29,13 +30,14 @@ try{
    await page.route('**/evidence-attachments?**',route=>route.fulfill({headers,json:{path,reference:''}}));
    await page.route('**/evidence-attachments/*/content?**',route=>route.fulfill({headers,json:{contentBase64:'YWJj',contentType:'application/pdf',fileName:'invoice.pdf'}}));
   }
-  let readings=0;
+  let readings=0,reading;
   await page.route('**/text-acronyms*',route=>route.fulfill({json:{revision:0,entries:[]}}));
   await page.route('**/shipping-requests/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};if(req.method()==='OPTIONS')return route.fulfill({headers});
    if(req.url().includes('/purchase-reviews')){
-    if(req.method()==='POST'){readings++;return route.fulfill({headers,json:{status:'PENDING'}});}
+    if(req.url().includes('/purchase-reviews/inbox'))return route.fulfill({headers,json:[{id:reading.id,jobId:'job-000002',jobNumber:'JOB-000002',status:'READY',filename:'invoice.pdf',checks:1,chargeId:reading.chargeId,attachmentId:reading.attachmentId,targetBillId:reading.targetBillId,file:{path:'/nas-evidence/'+reading.attachmentId+'/invoice.pdf',reference:''}}]});
+    if(req.method()==='POST'){reading=req.postDataJSON();readings++;return route.fulfill({headers,json:{status:'PENDING'}});}
     const unitPrice=readings===1?'10':'11';
-    return route.fulfill({headers,json:{id:'reading-'+readings,status:'READY',context:{start:'MAIN_CARRIAGE',end:'MAIN_CARRIAGE',partners:{pickup:[11]}},result:{supplier:'Partner A',bill:'MBL-001',number:'AP-77',chargeDate:'2026-11-29',remark:'',lines:[{description:'Freight',quantity:'2',quantityUnit:'KG',currencyCode:'USD',priceCurrency:'USD',unitPrice,vatRate:'0',stage:'pickup',net:String(2*unitPrice),vat:'0',vatCurrency:'USD',evidence:'Freight USD'}],payments:[{currencyCode:'USD',total:String(2*unitPrice)}]}}});
+    return route.fulfill({headers,json:{id:'reading-'+readings,status:'READY',context:{start:'MAIN_CARRIAGE',end:'MAIN_CARRIAGE',partners:{pickup:[11]}},result:{codeSuggestions:[{status:'AUTO',partyId:11,source:'VERIFIED',options:['FRT'],transactionCodeId:71,reason:'Partner feedback'}],supplier:'Partner A',bill:'MBL-001',number:'AP-77',chargeDate:'2026-11-29',remark:'',lines:[{description:'Freight',quantity:'2',quantityUnit:'KG',currencyCode:'USD',priceCurrency:'USD',unitPrice,vatRate:'0',stage:'pickup',net:String(2*unitPrice),vat:'0',vatCurrency:'USD',evidence:'Freight USD'}],payments:[{currencyCode:'USD',total:String(2*unitPrice)}]}}});
    }
    if(req.url().includes('/charge-sources/')){const row=rows.find(row=>req.url().includes(row.id));return route.fulfill({headers,json:{...row,jobId:'job-000002',jobNumber:'JOB-000002'}});}
    if(req.url().includes('/settlements/')){const row=rows.find(row=>req.url().includes(row.id));if(req.method()==='POST'){const body=req.postDataJSON();issueWrites.push(body);if(firstIssue){firstIssue=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}row.issuedAt='2026-12-06T12:00:00.000Z';row.issued={chargeId:row.id,issuedAt:row.issuedAt,snapshot:{version:1,number:'ST-'+row.settlementNumber.padStart(6,'0'),direction:row.direction,chargeDate:row.chargeDate,jobNumber:'JOB-000002',company:{name:'Forwarder'},party:{name:row.partyId===11?'Partner A':'Partner B'},bill:{number:'HBL-001'},remark:row.remark,items:structuredClone(row.entryLines),currencyCode:row.currencyCode}};}return route.fulfill({headers,json:row.issued});}
@@ -43,7 +45,7 @@ try{
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);assert.equal(body.billId,null);if(first){first=false;return route.fulfill({headers,status:503,json:{error:'UNCONFIRMED'}});}const saved={...body,version:1,settlementNumber:String(rows.length+1)};rows.push(saved);return route.fulfill({headers,json:{id:body.id,version:1,settlementNumber:saved.settlementNumber}});}
    return route.fulfill({headers,json:{customerId:11,salesParties:[{id:'sr:shipper',role:'shipper',name:'Ocean Shipper'},{id:'sr:other',role:'notify',billId:'house-0001',name:'Other BL'}],purchasePartnerIds:process.argv.includes('--partners-only')?[11]:[11,12],units:[{code:'CBM',nameEn:'Cubic meter'},{code:'R.TON',nameEn:'Revenue Ton'},{code:'CWT',nameEn:'Chargeable Weight (kg)'},{code:'mm',nameEn:'Millimeter'}],rows,bills:[{id:'master-0001',kind:'MASTER',number:'MBL-001'},{id:'house-0001',kind:'HOUSE',number:'HBL-001'}],parties:[{id:11,code:'PARTY-A',name:'Partner A'},{id:12,code:'PARTY-B',name:'Partner B'}],currencies:[{code:'USD'},{code:'VND'}]}});
   });
-  await page.goto(`http://127.0.0.1:${port}/shipping-job-charges-test.html?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}${(purchase||process.argv.includes('--top-save-only'))?'&topSave=1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
+  await page.goto(`http://127.0.0.1:${port}/${fixture}?lang=${lang}&theme=${theme}&override=${process.argv.includes('--unit-override-only')?'1':''}${(purchase||process.argv.includes('--top-save-only'))?'&topSave=1':''}`,{waitUntil:'domcontentloaded',timeout:30000});
   const t=await page.evaluate(async lang=>(await import('/src/components/ShippingJobCharges.jsx')).shippingJobChargeText[lang],lang),dialog=page.locator('[data-document-entry-workspace]');
   assert.ok(t.ar);assert.ok(t.ap);assert.doesNotMatch(await dialog.innerText(),/Debit Note|Credit Note/);assert.doesNotMatch(await dialog.innerText(),/AR\/AP/);
   const workflow=await page.evaluate(async lang=>(await import('/src/constants/shippingNames.js')).shippingSettlementText[lang],lang);
@@ -64,10 +66,21 @@ try{
    await page.locator('[data-evidence-popover] [role=menuitem]').first().click();
    await (await picker).setFiles({name:'invoice.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
    await page.keyboard.press('Escape');
-   await page.getByRole('button',{name:'AI 청구서 분석'}).click();
+   await page.getByRole('button',{name:'입력표에 적용'}).waitFor();
+   assert.equal(readings,1);
+   const chargesUrl=page.url();
+   await page.route('**/dashboard/widget-policy?**',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{allowed:[],roles:{}}}));
+   await page.goto(chargesUrl+'&inbox=1');
+   await page.getByRole('button',{name:/JOB-000002.*코드 확인/}).click();
+   assert.equal(await page.evaluate(()=>window.openedPath),'/shipping/job-000002?stage=charges&purchaseReviewId='+reading.id);
+   await page.goto(chargesUrl+'&purchaseReviewId='+reading.id);
    await page.getByRole('button',{name:'입력표에 적용'}).click();
+   assert.equal(readings,1,'resume does not enqueue another analysis');
    assert.equal(writes.length,0);
    await page.getByText(/업무 범위 외/).first().waitFor();
+   await page.getByText(/파트너 검증 이력/).first().waitFor();
+   await page.getByRole('button',{name:'코드 확인',exact:true}).click();
+   await page.getByText(/사용자 확인/).first().waitFor();
    const price=dialog.locator('[name=unitPrice]');
    assert.equal(await price.inputValue(),'10');
    await price.fill('12');
@@ -87,6 +100,8 @@ try{
    await page.getByRole('button',{name:'검토 이력'}).waitFor();
    assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);
    assert.equal(writes[0].purchaseReview.id,'reading-2');
+   assert.equal(writes[0].purchaseReview.appliedId,'reading-1');
+   assert.equal(writes[0].purchaseReview.choices[writes[0].entryLines[0].id].transactionCodeId,'manual');
    assert.equal(writes[0].entryLines[0].unitPrice,'13');
    assert.deepEqual(errors,[]);console.log('PASS AI purchase review',lang,width,theme);await page.close();continue;
   }

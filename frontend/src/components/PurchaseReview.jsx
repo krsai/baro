@@ -2,6 +2,7 @@ import React,{useState,useEffect,useRef} from 'react';
 import {Stack,Button,Typography,TextField,Checkbox,FormControlLabel,Box,Select,MenuItem} from '@mui/material';
 import {requestJSON,buildQueryString} from '../utils/apiClient';
 import {nasEvidence,evidenceFileName,openEvidenceFile} from '../utils/evidenceAttachments.mjs';
+import {purchaseInboxText} from './PurchaseReviewInbox';
 import {accountingCodeSearchValues} from '../utils/accountingCode.mjs';
 import {servicePlanText} from '../constants/shippingServicePlan';
 import {routeScopeText} from '../constants/freightRouteScope';
@@ -15,19 +16,33 @@ const words={
  vi:['AI đọc hóa đơn','Đính kèm PDF, JPG, PNG hoặc Excel trước.','Đọc lại','Đang chờ AI','Lỗi phân tích. Kiểm tra tệp và kết nối AI.','Xem bản gốc','Lần đầu','Đọc lại','Áp dụng','Số hóa đơn','Phải trả','Tổng tiền khác nhau. Kiểm tra bản gốc và bảng nhập.','Tôi đã kiểm tra bản gốc, BL, phạm vi, đối tác và tổng theo tiền tệ.','Lịch sử kiểm tra','Ngoài phạm vi','Chưa phân công','Chặng khác · kiểm tra hóa đơn gộp','Kiểm tra chặng','Khớp','Đã đăng ký','Hiện tại','Sửa thủ công','Nhà cung cấp','Kiểm tra phân công trong chi tiết vận chuyển.','Kiểm tra số tiền trong bảng.','Đính kèm lại.','Kiểm tra BL','Sửa số tiền','Hủy kiểm tra','Tệp nguồn','Mục','Trước','Cuối']
 };
 const norm=v=>String(v||'').trim().toUpperCase();
+const mappingText={
+ ko:{AUTO:'자동 제안',REVIEW:'코드 확인 필요',MISSING:'적합한 기본 코드가 없습니다. 신규 등록이 필요합니다.',VERIFIED:'파트너 검증 이력',EXACT:'명칭 일치',AI:'AI 판단',confirm:'코드 확인',done:'사용자 확인',select:'입력표에서 코드를 선택하세요.'},
+ en:{AUTO:'Suggested',REVIEW:'Check code',MISSING:'No suitable base code. Register a new one.',VERIFIED:'Partner history',EXACT:'Exact match',AI:'AI',confirm:'Confirm code',done:'User verified',select:'Select a code in the entry table.'},
+ vi:{AUTO:'Đề xuất',REVIEW:'Cần kiểm tra mã',MISSING:'Không có mã cơ sở phù hợp. Cần đăng ký mã mới.',VERIFIED:'Lịch sử đối tác',EXACT:'Khớp tên',AI:'AI',confirm:'Xác nhận mã',done:'Đã xác nhận',select:'Chọn mã trong bảng nhập liệu.'}
+};
 const summary=rows=>rows.map(p=>p.currencyCode+' '+p.total).join(' · ');
 const stages={pickup:'픽업',originHandling:'출발 터미널',mainCarriage:'본운송',destinationHandling:'도착 터미널',delivery:'배송',packing:'포장',exportCustoms:'수출 통관',importCustoms:'수입 통관'};
-export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,data,parties,confirmReplace,disabled,languageCode,t}){
+export default function PurchaseReview({onQueueBusy,resume,edit,setEdit,line,summarize,orgId,job,data,parties,confirmReplace,disabled,languageCode,t}){
+ const inbox=purchaseInboxText[languageCode]||purchaseInboxText.en;
+ const labels=mappingText[languageCode]||mappingText.en;
  const w=words[languageCode]||words.en;
  const plan=servicePlanText[languageCode]||servicePlanText.en;
  const scopeText=routeScopeText[languageCode]||routeScopeText.en;
  const stageName=stage=>plan[stage]||(languageCode==='ko'?stages[stage]:stage)||'—';
  const boundary=node=>node==='MAIN_CARRIAGE'?plan.mainCarriage:scopeText[node]||'—';
- const [first,setFirst]=useState(null),[last,setLast]=useState(null),[pending,setPending]=useState(null),[error,setError]=useState(''),[history,setHistory]=useState(null),[source,setSource]=useState('');
+ const [first,setFirst]=useState(null),[last,setLast]=useState(null),[pending,setPending]=useState(()=>resume&&!resume.stale&&resume.status!=='FAILED'?{id:resume.id,attachmentId:resume.attachmentId}:null),[error,setError]=useState(''),[history,setHistory]=useState(null),[source,setSource]=useState('');
  const live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  const files=(edit.evidenceFiles||[]).filter(nasEvidence);
  const file=files.find(f=>f.path===source)||files[0],attachmentId=file?.path.split('/')[2];
+ const initialFiles=useRef(files.length),restored=useRef(resume?.id);
+ useEffect(()=>{
+  if(!resume||resume.id===restored.current||pending||first||edit.version||resume.stale||resume.status==='FAILED')return;
+  restored.current=resume.id;
+  setSource(resume.file.path);
+  setPending({id:resume.id,attachmentId:resume.attachmentId});
+ },[resume,pending,first,edit.version]);
  const root='/shipping-requests/'+encodeURIComponent(job.id),url=root+'/purchase-reviews',query=buildQueryString({orgId});
  const a=edit.purchaseReview;
  const update=changes=>setEdit(old=>({...old,purchaseReview:{...old.purchaseReview,...changes,confirmed:false}}));
@@ -36,16 +51,24 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
   if(!file||pending||disabled||first&&first.attachmentId!==attachmentId)return;
   const id=crypto.randomUUID();
   if(a)update({});
-  setError('');setPending({id,loading:true,attachmentId});
+  onQueueBusy(true);setError('');setPending({id,loading:true,attachmentId});
   try{
    const original=await content();
    if(!live.current)return;
-   await requestJSON(url+query,{method:'POST',body:JSON.stringify({id,chargeId:edit.id,targetBillId:edit.targetBillId,attachmentId,base64:original.contentBase64})});
+   await requestJSON(url+query,{method:'POST',body:JSON.stringify({id,partyId:edit.partyId,chargeId:edit.id,targetBillId:edit.targetBillId,attachmentId,base64:original.contentBase64})});
    if(live.current)setPending({id,attachmentId});
   }catch{if(live.current){setError(w[4]);setPending(null);}}
+  finally{if(live.current)onQueueBusy(false);}
  };
  useEffect(()=>{
+  if(disabled||edit.version||first||pending)return;
+  const added=initialFiles.current===0&&files.length===1;
+  initialFiles.current=files.length;
+  if(added&&/\.(pdf|jpe?g|png|xlsx?)$/i.test(evidenceFileName(file)))analyze();
+ },[disabled,edit.version,attachmentId,files.length,first,pending]);
+ useEffect(()=>{
   if(!pending||pending.loading)return;
+  if(!files.some(f=>f.path.split('/')[2]===pending.attachmentId)){setPending(null);return;}
   let stop=false,timer;
   async function poll(){
    try{
@@ -58,7 +81,7 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    }catch{if(!stop){setError(w[4]);setPending(null);}}
   }
   poll();return()=>{stop=true;clearTimeout(timer);};
- },[pending,url,orgId,edit.id,w]);
+ },[pending,url,orgId,edit.id,w,edit.evidenceFiles]);
  const label=k=>({currencyCode:t.currency,quantityUnit:t.unit,vatRate:'VAT (%)',unitPrice:t.unitPrice,quantity:t.quantity,description:t.description}[k]||k);
  if(edit.version)return <Stack>
   <Button sx={{alignSelf:'start'}} onClick={async()=>{try{setHistory(history?null:await requestJSON(root+'/purchase-history/'+edit.id+query,{skipCache:true}));}catch{setError(w[4]);}}}>{w[13]}</Button>
@@ -68,6 +91,7 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    <div>{w[7]} · {h.result.number} · {summary(h.result.payments)} · {new Date(h.decision.reviewedAt).toLocaleString()}</div>
    <div>{w[22]} · {h.result.supplier} → {data.parties.find(p=>p.id===h.decision.partyId)?.name||h.decision.partyId} · {h.decision.chargeDate}</div>
    {h.decision.lines.map((l,index)=>{const i=h.decision.previousIds.indexOf(l.id);return <details key={l.id}><summary>{index+1}. {l.description} · {l.currencyCode} {l.amount}</summary>
+    {h.decision.codeMappings?.filter(m=>m.lineId===l.id).map(m=><div key={m.lineId}>{m.description} · {labels[m.suggestion.source]} {m.suggestion.options.join(' / ')} → {m.code} · {m.verified?labels.done:labels.AUTO} · {m.suggestion.reason}</div>)}
     {fields.map(k=><div key={k}>{label(k)} · {w[31]} {h.decision.previous?.[i]?.[k]||'—'} · {w[6]} {h.decision.first.lines[i]?.[k]||'—'} · {w[7]} {h.result.lines[i]?.[k]||'—'} · {w[32]} {l[k]} ({w[{first:6,last:7,keep:20}[h.decision.choices[l.id]?.[k]]??(h.decision.choices[l.id]?.[k]==='manual'?21:7)]})</div>)}</details>;})}
   </Box>)}
  </Stack>;
@@ -77,6 +101,8 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
  const target=data.bills?.find(b=>b.id===edit.targetBillId);
  const totals=payable(edit.entryLines);
  const equal=a&&samePayments(totals,a.payments);
+ const partyId=edit.partyId||(matches.length===1?matches[0].id:null);
+ const needsCheck=a&&a.mappedParty!==edit.partyId&&edit.entryLines.some(l=>l.transactionCodeId&&a.previousIds.includes(l.id)&&a.choices[l.id]?.transactionCodeId!=='manual');
  const apply=async()=>{
   if((edit.entryLines.length>1||edit.entryLines.some(l=>l.description||l.unitPrice||l.transactionCodeId))&&!await confirmReplace())return;
   if(!live.current)return;
@@ -85,13 +111,15 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    const proposed=proposedRow(item,allowed,r.payments);
    const old={...line(),id:previous[i]?.id||crypto.randomUUID()};
    const codes=data.codes.filter(c=>matchesAccountingDirection(c,'OUT')&&accountingCodeSearchValues(c).some(v=>norm(v)===norm(item.description)));
-   const code=codes.length===1?codes[0]:null;
+   const suggestion=r.codeSuggestions?.[i];
+   const code=suggestion?data.codes.find(c=>c.id===suggestion.transactionCodeId&&matchesAccountingDirection(c,'OUT')&&
+    (suggestion.partyId==null||suggestion.partyId===partyId)):codes.length===1?codes[0]:null;
    return {...old,...proposed,...(code?{transactionCodeId:code.id,code:code.code,codeDescription:code.nameEn||''}:{})};
   });
   const choices=Object.fromEntries(rows.map(l=>[l.id,Object.fromEntries(fields.map(k=>[k,first.id===last.id?'first':last.id]))]));
-  setEdit(summarize({...edit,partyId:edit.partyId||(matches.length===1?matches[0].id:null),
+  setEdit(summarize({...edit,partyId,
    remark:edit.remark||r.remark,chargeDate:/^\d{4}-\d\d-\d\d$/.test(r.chargeDate)?r.chargeDate:edit.chargeDate,
-   purchaseReview:{id:last.id,firstId:first.id,header:{chargeDate:edit.chargeDate,partyId:edit.partyId,remark:edit.remark},previous,previousIds:rows.map(l=>l.id),choices,number:r.number,payments:r.payments.map(({currencyCode,total})=>({currencyCode,total})),confirmed:false,attachmentId}},rows));
+   purchaseReview:{id:last.id,appliedId:last.id,mappedParty:partyId,firstId:first.id,header:{chargeDate:edit.chargeDate,partyId:edit.partyId,remark:edit.remark},previous,previousIds:rows.map(l=>l.id),choices,number:r.number,payments:r.payments.map(({currencyCode,total})=>({currencyCode,total})),confirmed:false,attachmentId}},rows));
  };
  const choose=(i,k,from)=>{
   const current=edit.entryLines.find(l=>l.id===a.previousIds[i]);
@@ -119,7 +147,7 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    }}>{w[28]}</Button>}
    {!file&&<Typography variant="caption">{w[1]}</Typography>}
    {file&&<Button onClick={async()=>{const popup=window.open('','_blank');try{const f=await content();if(live.current)openEvidenceFile(f,popup);else popup?.close();}catch{popup?.close();setError(w[4]);}}}>{w[5]} · {evidenceFileName(file)}</Button>}
-   {pending&&<span>{w[3]}</span>}{error&&<Typography color="error">{error}</Typography>}
+   {pending&&<span>{w[3]}{!pending.loading&&' · '+inbox[6]}</span>}{!pending&&!first&&(resume?.stale||resume?.status==='FAILED')&&<Typography color="warning.main">{inbox[4]}</Typography>}{error&&<Typography color="error">{error}</Typography>}
   </Stack>
   {!r&&edit.partyId&&job.stagePartnerIds&&<Typography variant="caption">
    {Object.entries(job.stagePartnerIds).filter(([,ids])=>ids.includes(edit.partyId)).map(([stage])=>{
@@ -138,11 +166,21 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    </details>}
    {r.lines.map((item,i)=>{
     const current=a&&edit.entryLines.find(l=>l.id===a.previousIds[i]);
+    const suggestion=r.codeSuggestions?.[i];
+    const checked=current&&a.choices[current.id]?.transactionCodeId==='manual';
+    const review=suggestion&&(suggestion.status!=='AUTO'||suggestion.partyId!=null&&suggestion.partyId!==partyId||a&&!current?.transactionCodeId||needsCheck&&!checked);
     const state=stageCheck(last.context,item.stage,edit.partyId);
     const service=last.context.services?.[item.stage];
     const assigned=(Object.hasOwn(last.context.partners,item.stage)?last.context.partners[item.stage]:[]).map(id=>data.parties.find(p=>p.id===id)?.name||id);
     return <Box key={i} sx={{borderBottom:1,borderColor:'divider',py:1}}>
      <Typography color={state==='match'?'success.main':'warning.main'}>{i+1}. {item.description} · {stageName(item.stage)} · {assigned.join(', ')} · {w[{outside:14,missing:15,other:16,unknown:17,match:18}[state]]}</Typography>
+     {(suggestion||needsCheck)&&<Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" gap={1}>
+      <Typography color={review&&!checked?'warning.main':'text.secondary'} variant="body2">
+       {suggestion?<>{labels[suggestion.source]} · {suggestion.options.join(' / ')} · {labels[review&&suggestion.status==='AUTO'?'REVIEW':suggestion.status]} {suggestion.reason}</>:labels.REVIEW}
+       {current?.transactionCodeId?' → '+current.code+(checked?' · '+labels.done:''):a?' '+labels.select:''}
+      </Typography>
+      {current?.transactionCodeId&&!checked&&<Button size="small" disabled={locked} onClick={()=>update({choices:{...a.choices,[current.id]:{...a.choices[current.id],transactionCodeId:'manual'}}})}>{labels.confirm}</Button>}
+     </Stack>}
      {service&&<Typography variant="caption">{plan.bearer} · {plan[service.bearer]||plan.UNCONFIRMED} · {plan.quote} · {plan[service.quote]||plan.UNCONFIRMED}</Typography>}
      <div>{item.quantity} {item.quantityUnit} × {item.priceCurrency||'?'} {item.unitPrice} {item.rate&&' × '+item.rate} → {item.currencyCode||'?'} {item.net} + VAT {item.vatRate||'?'}% {item.vatCurrency} {item.vat}</div>
      <Typography variant="caption">{item.evidence}</Typography>
@@ -162,6 +200,11 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    {!a&&<Button variant="contained" disabled={locked||first.attachmentId!==attachmentId} onClick={apply}>{w[8]}</Button>}
   </Box>}
   {a&&<Stack spacing={1}>
+   {needsCheck&&a.previousIds.slice(r.lines.length).map(id=>{
+    const current=edit.entryLines.find(l=>l.id===id);
+    if(!current?.transactionCodeId||a.choices[id]?.transactionCodeId==='manual')return null;
+    return <Button key={id} disabled={locked} onClick={()=>update({choices:{...a.choices,[id]:{...a.choices[id],transactionCodeId:'manual'}}})}>{labels.confirm} · {current.description} → {current.code}</Button>;
+   })}
    <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
     <TextField size="small" label={w[9]} value={a.number} disabled={locked} onChange={e=>update({number:e.target.value})}/>
     {a.payments.map((p,i)=><TextField key={i} size="small" label={w[10]+' '+p.currencyCode} disabled={locked} value={p.total} onChange={e=>update({payments:a.payments.map((v,j)=>i===j?{...v,total:e.target.value}:v)})}/>)}
@@ -170,7 +213,7 @@ export default function PurchaseReview({edit,setEdit,line,summarize,orgId,job,da
    </Stack>
    {!equal&&<Typography color="error">{w[11]}</Typography>}
    {a.attachmentId!==attachmentId&&<Typography color="error">{w[25]}</Typography>}
-   <FormControlLabel label={w[12]} control={<Checkbox checked={reviewReady(edit)&&last?.id===a.id} disabled={locked||!equal||!a.number.trim()||!last||a.attachmentId!==attachmentId} onChange={e=>setEdit({...edit,purchaseReview:{...a,id:last.id,confirmed:e.target.checked,stamp:fingerprint(edit)}})}/>}/>
+   <FormControlLabel label={w[12]} control={<Checkbox checked={reviewReady(edit)&&last?.id===a.id} disabled={locked||needsCheck||!equal||!a.number.trim()||!last||a.attachmentId!==attachmentId} onChange={e=>setEdit({...edit,purchaseReview:{...a,id:last.id,confirmed:e.target.checked,stamp:fingerprint(edit)}})}/>}/>
   </Stack>}
  </Stack>;
 }

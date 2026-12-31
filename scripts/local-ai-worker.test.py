@@ -44,6 +44,20 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker.extract_bill(job, 'local')
 
+    def test_partner_code_mapping_context(self):
+        catalog = dict(partners=[dict(id=7, names=['A'])], selected=7,
+                       bases=[dict(id=1, code='INF', names=['Infrastructure fee'])],
+                       examples=[dict(partyId=7, description='CSHT', stage='pickup', baseId=1)])
+        sample = dict(lines=[], remark='')
+        with patch.object(worker, 'request', return_value={'message': {'content': json.dumps(sample)}}) as chat:
+            worker.purchase_fields('CSHT', dict(catalog=catalog), 'local')
+            body = chat.call_args.args[1]
+            sent = json.loads(body['messages'][1]['content'])['shipment']['catalog']
+            self.assertEqual(sent['verified'], [[7, 'CSHT', 'pickup', 'INF']])
+            self.assertEqual(sent['bases'], [['INF', 'Infrastructure fee']])
+            self.assertIn('mapping', body['format']['properties']['lines']['items']['required'])
+            self.assertIn('Never transfer', body['messages'][0]['content'])
+
     def test_instruction_sparse_excel(self):
         import zipfile
         import base64
