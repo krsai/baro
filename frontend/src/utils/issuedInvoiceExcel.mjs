@@ -1,4 +1,4 @@
-import {documentFileName} from './documentFileName.mjs';
+import {issuedFileName} from './documentFileName.mjs';
 import {invoicePartyOrder} from './invoicePartyLayout.mjs';
 import {buildIssuedInvoicePrintHtml} from './issuedInvoicePrint.mjs';
 import {invoiceStyleRows} from './invoiceStyleRows.mjs';
@@ -142,6 +142,6 @@ export async function buildIssuedInvoiceExcelBlob(invoice){
 }
 export function downloadInvoiceExcel(blob,invoice){
  const url=URL.createObjectURL(blob),link=document.createElement('a');
- try{link.href=url;link.download=documentFileName(invoice.invoiceNumber||invoice.snapshot?.fields?.number||'Invoice','xlsx');document.body.appendChild(link);link.click();}
+ try{link.href=url;link.download=issuedFileName(invoice.invoiceNumber||invoice.snapshot?.fields?.number||'Invoice','INV','xlsx');document.body.appendChild(link);link.click();}
  finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }

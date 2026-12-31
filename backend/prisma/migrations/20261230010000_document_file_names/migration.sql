@@ -25,6 +25,7 @@ BEGIN
  stem=left(regexp_replace(trim(base),'[^A-Za-z0-9_-]+','_','g'),190);
  IF suffix IS NULL THEN width=3;
  ELSE
+  IF category IS NULL OR category !~ '^[A-Z]{3}$' THEN RAISE EXCEPTION 'INVALID_DOCUMENT_FILE_CODE'; END IF;
   width=2;
   stem=stem||'-'||category||'-';
   suffix=coalesce(lower(substring(suffix from '\.([a-zA-Z0-9]{1,12})$')),'bin');
@@ -51,32 +52,36 @@ CREATE OR REPLACE VIEW baro_naming_sources AS
  'QTN',NULL::text FROM "FreightQuotation" q JOIN "Organization" c ON c.id=q."orgId"
  UNION ALL
  SELECT 'OrderInstruction',i.id,i."orgId",i."createdAt" AT TIME ZONE 'UTC',
- baro_document_name(o."orgId",'WorkOrder',o.id::text),'WI',i."fileName"
+ baro_document_name(o."orgId",'WorkOrder',o.id::text),'WIS',i."fileName"
  FROM "OrderInstruction" i JOIN "WorkOrder" o ON o.id=i."workOrderId"
  UNION ALL
  SELECT 'FreightDocument',d.id,d."orgId",d."createdAt",coalesce(j.number,p.number),
- CASE d.kind WHEN 'COMMERCIAL_INVOICE' THEN 'CI' WHEN 'PACKING_LIST' THEN 'PL'
- WHEN 'MASTER_DRAFT' THEN 'MBL' WHEN 'HOUSE_DRAFT' THEN 'HBL' WHEN 'MANIFEST' THEN 'MF'
- ELSE d.kind END || CASE WHEN d.snapshot#>>'{tradeDocument,sourceMode}'='FILE' THEN '-IN' ELSE '-OUT' END,
+ CASE d.kind WHEN 'COMMERCIAL_INVOICE' THEN 'CIV' WHEN 'PACKING_LIST' THEN 'PKL'
+ WHEN 'MASTER_DRAFT' THEN 'MBL' WHEN 'HOUSE_DRAFT' THEN 'HBL' WHEN 'MANIFEST' THEN 'MFT'
+ WHEN 'AN' THEN 'ARN' WHEN 'DO' THEN 'DOR' WHEN 'POD' THEN 'POD' ELSE 'DOC' END,
  coalesce(d.snapshot#>>'{tradeDocument,file,name}','document.pdf')
  FROM "FreightDocument" d LEFT JOIN "FreightJob" j ON j.id=d."jobId" AND j."orgId"=d."orgId"
  LEFT JOIN "FreightDispatch" p ON p.id=d."dispatchId" AND p."orgId"=d."orgId"
  UNION ALL
+ SELECT 'FreightConversion',d.id,d."orgId",d."createdAt",j.number,'CNV','form.pdf'
+ FROM "FreightDocument" d JOIN "FreightJob" j ON j.id=d."jobId" AND j."orgId"=d."orgId"
+ WHERE d.snapshot#>>'{tradeDocument,sourceMode}'='FILE'
+ UNION ALL
  SELECT 'LocalAiBillImport',b.id,b."orgId",b."createdAt",j.number,
- CASE b.kind WHEN 'MASTER' THEN 'MBL-IN' WHEN 'HOUSE' THEN 'HBL-IN' ELSE 'REF-IN' END,b."fileName"
+ CASE b.kind WHEN 'MASTER' THEN 'MBL' WHEN 'HOUSE' THEN 'HBL' ELSE 'DOC' END,b."fileName"
  FROM "LocalAiBillImport" b JOIN "FreightJob" j ON j.id=b."jobId" AND j."orgId"=b."orgId"
  WHERE b.kind<>'REFERENCE'
  UNION ALL
  SELECT 'ShippingSettlementIssue',s."chargeId",s."orgId",s."issuedAt" AT TIME ZONE 'UTC',j.number,
- CASE WHEN s.snapshot->>'direction'='PURCHASE' THEN 'CN-OUT' ELSE 'DN-OUT' END,'statement.pdf'
+ CASE WHEN s.snapshot->>'direction'='PURCHASE' THEN 'CRN' ELSE 'DBN' END,'statement.pdf'
  FROM "ShippingSettlementIssue" s JOIN "FreightJob" j ON j.id=s."jobId" AND j."orgId"=s."orgId"
  UNION ALL
  SELECT 'EvidenceAttachment',a.id,a."orgId",a."createdAt",
- coalesce(nullif(c.code,''),'ORG'||c.id)||'-EV-'||to_char(a."createdAt"+interval '7 hours','YYMM'),
- CASE a.purpose WHEN 'WORK_REPORT' THEN 'WR' WHEN 'SICK_LEAVE' THEN 'SL' WHEN 'BANK_LEDGER' THEN 'BNK' ELSE 'EXP' END,a."originalFileName"
+ coalesce(nullif(c.code,''),'ORG'||c.id)||CASE a.purpose WHEN 'WORK_REPORT' THEN '-RPT-' WHEN 'SICK_LEAVE' THEN '-SLV-' WHEN 'BANK_LEDGER' THEN '-BNK-' ELSE '-EXP-' END
+ ||to_char(a."createdAt"+interval '7 hours','YYMM'),'DOC',a."originalFileName"
  FROM "EvidenceAttachment" a JOIN "Organization" c ON c.id=a."orgId"
  UNION ALL
- SELECT 'SrAnalysis',s.id,s."orgId",s."createdAt" AT TIME ZONE 'UTC',j.number,'SR-IN',s."sourceName"
+ SELECT 'SrAnalysis',s.id,s."orgId",s."createdAt" AT TIME ZONE 'UTC',j.number,'SRQ',s."sourceName"
  FROM "SrAnalysis" s JOIN "FreightJob" j ON j.id=s."sourceJobId" AND j."orgId"=s."orgId"
  WHERE s."sourceName" IS NOT NULL;
 
@@ -86,7 +91,8 @@ BEGIN
  IF TG_TABLE_NAME='ShippingSettlementIssue' THEN target_id=NEW."chargeId";
  ELSE target_id=NEW.id::text; END IF;
  PERFORM baro_reserve_name(company,origin,v.key_id,base,category,suffix)
- FROM baro_naming_sources v WHERE origin=TG_TABLE_NAME AND v.key_id=target_id AND company=NEW."orgId";
+ FROM baro_naming_sources v WHERE (origin=TG_TABLE_NAME OR (TG_TABLE_NAME='FreightDocument' AND origin='FreightConversion'))
+ AND v.key_id=target_id AND company=NEW."orgId";
  RETURN NEW;
 END $$;
 DO $$
@@ -112,11 +118,11 @@ END $$;
 CREATE OR REPLACE FUNCTION baro_evidence_name(company integer, attachment text)
 RETURNS text LANGUAGE sql STABLE AS $$
  SELECT coalesce(
-  (SELECT p."managementNumber"||'-'||lpad(f.pos::text,2,'0')||'.'||substring(f.item->>'storageKey' from '\.([^.]+)$')
+  (SELECT p."managementNumber"||'-DOC-'||lpad(f.pos::text,2,'0')||'.'||substring(f.item->>'storageKey' from '\.([^.]+)$')
    FROM "ExpenseEvidencePublication" p CROSS JOIN LATERAL jsonb_array_elements(p.files) WITH ORDINALITY f(item,pos)
    WHERE p."orgId"=company AND p.files @> jsonb_build_array(jsonb_build_object('id',attachment)) AND f.item->>'id'=attachment
    ORDER BY p."requestId",f.pos LIMIT 1),
-  (SELECT regexp_replace(d."managementNumber",'[^A-Za-z0-9_-]+','_','g')||'-EV-'||lpad(f.pos::text,2,'0')||'.'||substring(a."storageKey" from '\.([^.]+)$')
+  (SELECT regexp_replace(d."managementNumber",'[^A-Za-z0-9_-]+','_','g')||'-DOC-'||lpad(f.pos::text,2,'0')||'.'||substring(a."storageKey" from '\.([^.]+)$')
    FROM "EvidenceAttachmentLink" l JOIN "BankLedgerDocument" d ON d.id=l."ledgerDocumentId" AND d."orgId"=l."orgId"
    JOIN "EvidenceAttachment" a ON a.id=l."attachmentId" AND a."orgId"=l."orgId"
    CROSS JOIN LATERAL jsonb_array_elements(d."evidenceFiles") WITH ORDINALITY f(item,pos)
@@ -133,7 +139,7 @@ BEGIN
  SELECT coalesce(jsonb_agg(DISTINCT entry),'[]') INTO NEW.cleanup FROM (
   SELECT value AS entry FROM jsonb_array_elements(NEW.cleanup)
   UNION ALL
-  SELECT jsonb_build_object('root',a->>'storageRoot','key',replace(left(NEW."requestDate",7),'-','/')||'/'||NEW."managementNumber"||'-'||lpad(pos::text,2,'0')||'.'||substring(a->>'storageKey' from '\.([^.]+)$'),'sha256',a->>'sha256')
+  SELECT jsonb_build_object('root',a->>'storageRoot','key',replace(left(NEW."requestDate",7),'-','/')||'/'||NEW."managementNumber"||'-DOC-'||lpad(pos::text,2,'0')||'.'||substring(a->>'storageKey' from '\.([^.]+)$'),'sha256',a->>'sha256')
   FROM jsonb_array_elements(NEW.files) WITH ORDINALITY f(a,pos)
  ) names;
  RETURN NEW;

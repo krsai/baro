@@ -7,7 +7,7 @@ const mismatch=():never=>{throw createHttpError(409,'EVIDENCE_STORAGE_MISMATCH')
 export function expensePublishedKey(job:any,file:any,index:number){
  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(job.managementNumber)||!/^\d{4}-\d{2}-\d{2}$/.test(job.requestDate))mismatch();
  const extension=/\.(pdf|png|jpe?g|webp|xlsx|xls)$/.exec(file.storageKey)?.[1];if(!extension)mismatch();
- return `${job.requestDate.slice(0,7).replace('-','/')}/${job.managementNumber}-${String(index+1).padStart(2,'0')}.${extension}`;
+ return `${job.requestDate.slice(0,7).replace('-','/')}/${job.managementNumber}-DOC-${String(index+1).padStart(2,'0')}.${extension}`;
 }
 
 // A durable, committed job precedes all NAS operations. The row lock serializes

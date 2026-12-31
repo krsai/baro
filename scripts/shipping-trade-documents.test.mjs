@@ -34,6 +34,9 @@ test('commercial invoice/packing form snapshots, original files, migration retry
   const bytes=Buffer.from('%PDF-1.4\nOriginal customer document\n%%EOF'),file={name:'customer-original.pdf',mimeType:'application/pdf',base64:bytes.toString('base64')};
   const upload={clientKey:randomUUID(),version:job.version,kind:'COMMERCIAL_INVOICE',sourceMode:'FILE',file};
   const original=await saveShippingTradeDocument(db,org,actor,job.id,upload);assert.deepEqual(Buffer.from(original.snapshot.tradeDocument.file.base64,'base64'),bytes);assert.equal(original.snapshot.tradeDocument.file.sha256,createHash('sha256').update(bytes).digest('hex'));assert.equal((await saveShippingTradeDocument(db,org,actor,job.id,upload)).id,original.id);
+  const names=(await jobDetail(db,org,actor,job.id)).documents;
+  assert.equal(names.find(row=>row.id===saved.id).fileName,job.number+"-CIV-01.pdf");
+  assert.equal(names.find(row=>row.id===original.id).fileName,job.number+"-CIV-02.pdf");
   await assert.rejects(saveShippingTradeDocument(db,org,actor,job.id,{...upload,clientKey:randomUUID(),file:{...file,name:'evil.html',mimeType:'text/html'}}),/SHIPPING_TRADE_DOCUMENT_INVALID/);
   await assert.rejects(saveShippingTradeDocument(db,org,actor,job.id,{...upload,clientKey:randomUUID(),file:{...file,base64:Buffer.from('not a PDF').toString('base64')}}),/SHIPPING_TRADE_DOCUMENT_INVALID/);
   await assert.rejects(saveShippingTradeDocument(db,org,actor,job.id,{...upload,clientKey:randomUUID(),file:{...file,base64:Buffer.alloc(2*1024*1024+1,1).toString('base64')}}),/SHIPPING_TRADE_DOCUMENT_INVALID/);

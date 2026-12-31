@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {changeApprovalFixture,seedChangeApproval} from './helpers/change-approval-fixture.mjs';
-import {documentFileName} from '../frontend/src/utils/documentFileName.mjs';
+import {documentFileName,issuedFileName} from '../frontend/src/utils/documentFileName.mjs';
 test('issued document exports share the same safe stem',()=>{
- assert.equal(documentFileName('BARO-INV-2606001','PDF'),'BARO-INV-2606001.pdf');
- assert.equal(documentFileName('BARO-INV-2606001','xlsx'),'BARO-INV-2606001.xlsx');
+ assert.equal(issuedFileName('BARO-INV-2606001','INV','PDF'),'BARO-INV-2606001-INV-01.pdf');
+ assert.equal(issuedFileName('BARO-INV-2606001','INV','xlsx'),'BARO-INV-2606001-INV-01.xlsx');
  assert.equal(documentFileName('A/B:1','pdf'),'A_B_1.pdf');
  assert.equal(documentFileName('NUL','pdf'),'_NUL.pdf');
  assert.throws(()=>documentFileName('A','../pdf'));
@@ -40,7 +40,7 @@ test('backfill and subsequent uploads preserve original bytes, PO, JOB and tenan
   const run=async(path,req)=>{let result;await routes['/orders/instructions/'+path](req,{setHeader(){},json:x=>{result=x;}});return result;};
   const list=()=>run('files',{query:{order:order.id}});
   const [old]=await list();
-  assert.equal(old.fileName,'TEST-ORD-2606001-WI-01.pdf');
+  assert.equal(old.fileName,'TEST-ORD-2606001-WIS-01.pdf');
   assert.equal(old.originalFileName,file.name);
   assert.equal((await run('files/:id',{params:{id:old.id}})).base64,original);
   assert.deepEqual(await run('files',{orgId:seed.other.id,query:{order:order.id}}),[]);
@@ -49,10 +49,11 @@ test('backfill and subsequent uploads preserve original bytes, PO, JOB and tenan
   await attachInstructions(db,order,orgId,actor,[uploaded.id]);
   await attachInstructions(db,order,orgId,actor,[uploaded.id],true);
   const verify=async()=>{
-   assert.deepEqual((await list()).map(x=>x.fileName),[old.fileName,'TEST-ORD-2606001-WI-02.pdf']);
+   assert.deepEqual((await list()).map(x=>x.fileName),[old.fileName,'TEST-ORD-2606001-WIS-02.pdf']);
    const detail=await jobDetail(db,orgId,actor,job.id);
    const saved=detail.documents.find(d=>d.id===doc.id);
-   assert.equal(saved.fileName,job.number+'-PL-IN-01.pdf');
+   assert.equal(saved.fileName,job.number+'-PKL-01.pdf');
+   assert.equal(saved.conversionFileName,job.number+'-CNV-01.pdf');
    const ref=(await readBillAnalyses(db,orgId,actor,job.id)).rows.find(x=>x.id===doc.id);
    assert.equal(ref.fileName,saved.fileName);
    assert.equal(ref.originalFileName,file.name);

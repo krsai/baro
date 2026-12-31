@@ -48,11 +48,11 @@ try{
   const excel=page.locator('tbody tr').first().getByRole('button',{name:d.excel,exact:true});
   invoice.snapshot.fields.logoDataUrl=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=240;c.height=80;const ctx=c.getContext('2d');ctx.fillStyle='#182b3d';ctx.fillRect(0,0,240,80);return c.toDataURL('image/png');});
   const downloadReady=page.waitForEvent('download',{timeout:60000});await excel.click();const download=await downloadReady;
-  assert.equal(download.suggestedFilename(),'INV-001.xlsx');
+  assert.equal(download.suggestedFilename(),'INV-001-INV-01.xlsx');
   const workbook=new ExcelJS.Workbook();await workbook.xlsx.readFile(await download.path());
   const sheet=workbook.getWorksheet('Invoice');assert.equal(sheet.pageSetup.paperSize,9);assert.ok(sheet.rowCount>70);assert.equal(sheet.getImages().length,1);assert.equal(sheet.getCell('A8').value,'BARO GARMENT');assert.equal(sheet.getCell('G8').value,'Customer');assert.ok(sheet.getRow(14).values.includes('Description'));assert.equal(await page.evaluate(()=>window.currentPath),'/invoices');
-  await excel.focus();const keyboardDownload=page.waitForEvent('download',{timeout:60000});await page.keyboard.press('Enter');assert.equal((await keyboardDownload).suggestedFilename(),'INV-001.xlsx');assert.equal(await page.evaluate(()=>window.currentPath),'/invoices');
-  const touchDownload=page.waitForEvent('download',{timeout:60000});await excel.tap();assert.equal((await touchDownload).suggestedFilename(),'INV-001.xlsx');assert.equal(await page.evaluate(()=>window.currentPath),'/invoices');
+  await excel.focus();const keyboardDownload=page.waitForEvent('download',{timeout:60000});await page.keyboard.press('Enter');assert.equal((await keyboardDownload).suggestedFilename(),'INV-001-INV-01.xlsx');assert.equal(await page.evaluate(()=>window.currentPath),'/invoices');
+  const touchDownload=page.waitForEvent('download',{timeout:60000});await excel.tap();assert.equal((await touchDownload).suggestedFilename(),'INV-001-INV-01.xlsx');assert.equal(await page.evaluate(()=>window.currentPath),'/invoices');
   assert.ok(reads.filter(path=>path==='/invoices/issued/i1').length===3);
   await page.route('**/invoices/issued/i1?*',r=>r.fulfill({status:403,headers:{'Access-Control-Allow-Origin':'*'},json:{error:'FORBIDDEN'}}));
   await excel.click();await page.waitForFunction(message=>window.notices?.some(notice=>notice.startsWith(message+'\n')),u.failed);assert.equal(await excel.isEnabled(),true);

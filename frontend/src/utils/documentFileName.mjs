@@ -6,3 +6,9 @@ export function documentFileName(number, extension) {
   const safe = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) ? '_'+stem : stem;
   return (safe || 'Document')+'.'+extension.toLowerCase();
 }
+
+// A single issued document has the same ordinal in every export format.
+export function issuedFileName(number, code, extension) {
+  if (!/^[A-Z]{3}$/.test(code)) throw Error('INVALID_DOCUMENT_FILE_CODE');
+  return documentFileName(String(number || code).trim()+'-'+code+'-01',extension);
+}
