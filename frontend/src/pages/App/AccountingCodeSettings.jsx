@@ -137,10 +137,9 @@ export default function AccountingCodeSettings(){
  const options=sourceRows.filter(row=>row.isActive||form?.industryIds.includes(row.id)).sort((a,b)=>(roles.findIndex(row=>row.id===a.partnerRoleId)-roles.findIndex(row=>row.id===b.partnerRoleId))||a.id-b.id);
  return <AppPageContainer title={text.title} titleActions={<Button variant="contained" disabled={loading||saving} onClick={openCreate}>{text.add}</Button>}>
   <PageContentStack>{error&&<Alert severity="error">{error}</Alert>}
-   <HierarchyPanel label={text.category} items={items} selectedId={selected} onSelect={setSelected} listHeader={
-     <SearchInput id="accounting-code-search" sx={{width:'100%'}} value={search} onChange={event=>setSearch(event.target.value)}
+   <SearchInput id="accounting-code-search" value={search} onChange={event=>setSearch(event.target.value)}
       placeholder={languageCode==='ko'?'기본 코드 또는 거래 내용 검색':languageCode==='vi'?'Tìm mã hoặc nội dung giao dịch':'Search code or description'}/>
-   }>
+   <HierarchyPanel label={text.category} items={items} selectedId={selected} onSelect={setSelected}>
     <Typography variant="subtitle2" sx={{mb:2}}>{items.find(item=>item.id===selected)?.label||text.all}</Typography>
     <TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[text.code,text.name,text.industry,materialText.enabled,directionText.label,usageText.column,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index}>{label}</TableCell>)}</TableRow></TableHead>
      <TableBody>{visible.map(row=><TableRow key={row.id}>

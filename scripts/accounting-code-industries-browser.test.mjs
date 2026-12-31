@@ -54,11 +54,11 @@ try{
    const text={ko:{previous:'이전 코드',next:'다음 코드',saveFirst:'다른 코드로 이동하기 전에 변경 내용을 저장해 주세요.',edit:'상세'},en:{previous:'Previous code',next:'Next code',saveFirst:'Save your changes before moving to another code.',edit:'Details'},vi:{previous:'Mã trước',next:'Mã tiếp theo',saveFirst:'Lưu thay đổi trước khi chuyển sang mã khác.',edit:'Chi tiết'}}[lang];
    for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});
-    const panel=page.locator('[data-list-detail-list]').filter({has:search});
+    const panel=page.locator('[data-list-detail-list]');
     await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
     assert.ok(await search.evaluate(input=>{
-     const rect=input.getBoundingClientRect(),bounds=input.closest('[data-list-detail-list]').getBoundingClientRect();
-     return rect.top>=bounds.top&&rect.bottom<=bounds.bottom&&rect.right<=bounds.right;
+     const rect=input.getBoundingClientRect(),bounds=document.querySelector('[data-list-detail-list]').getBoundingClientRect();
+     return rect.bottom<=bounds.top&&rect.left>=0&&rect.right<=window.innerWidth;
     }));
     await panel.evaluate(el=>{el.scrollTop=0;});
     await page.getByRole('row').filter({has:page.getByRole('cell',{name:'ZIP',exact:true})}).getByRole('button',{name:text.edit,exact:true}).click();
