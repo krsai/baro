@@ -6,6 +6,7 @@ import {TableActionsCell} from '../../components/TableActions';
 import {getRowActionsLabel} from '../../constants/rowActions';
 import Dialog from '../../components/AppDialog';
 import TableStatusRow from '../../components/TableStatusRow';
+import SearchInput from '../../components/SearchInput';
 import {materialIndustryText} from '../../constants/materialIndustry';
 import {dialogTitle} from '../../constants/dialogTitles';
 import {accountingCompactText} from '../../constants/accountingCompact';
@@ -81,13 +82,17 @@ export default function AccountingCodeSettings(){
  const inIndustry=(row,id)=>linkedIds(row).includes(id);
  const inRole=(row,id)=>industries.some(industry=>industry.partnerRoleId===id&&inIndustry(row,industry.id));
  const sourceRows=industries.filter(row=>row.code!=='GENERAL'&&(row.isActive||rows.some(base=>inIndustry(base,row.id))));
- const items=[{id:'ALL',label:text.all,count:rows.length},...roles.flatMap(role=>[
-  {id:'role:'+role.id,label:name(role),count:rows.filter(row=>inRole(row,role.id)).length},
-  ...sourceRows.filter(row=>row.partnerRoleId===role.id).map(industry=>({id:'industry:'+industry.id,label:name(industry),depth:1,count:rows.filter(row=>inIndustry(row,industry.id)).length})),
+ const [search,setSearch]=useState('');
+ const query=search.trim().toLowerCase();
+ const matches=query?rows.filter(row=>[row.code,name(row),row.nameKo,row.nameEn,row.nameVi]
+  .some(value=>value?.toLowerCase().includes(query))):rows;
+ const items=[{id:'ALL',label:text.all,count:matches.length},...roles.flatMap(role=>[
+  {id:'role:'+role.id,label:name(role),count:matches.filter(row=>inRole(row,role.id)).length},
+  ...sourceRows.filter(row=>row.partnerRoleId===role.id).map(industry=>({id:'industry:'+industry.id,label:name(industry),depth:1,count:matches.filter(row=>inIndustry(row,industry.id)).length})),
  ])];
  const [kind,idText]=selected.split(':'),selectedId=Number(idText);
  useEffect(()=>{if(!loading&&!items.some(item=>item.id===selected))setSelected('ALL');},[loading,roles,industries,selected]);
- const visible=selected==='ALL'?rows:rows.filter(row=>kind==='role'?inRole(row,selectedId):inIndustry(row,selectedId));
+ const visible=selected==='ALL'?matches:matches.filter(row=>kind==='role'?inRole(row,selectedId):inIndustry(row,selectedId));
  const openCreate=()=>{
   const initial=kind==='industry'?sourceRows.find(row=>row.id===selectedId):null;
   showForm({cashDirection:'BOTH',code:'',nameKo:'',nameEn:'',nameVi:'',industryIds:initial?[initial.id]:[],entryMode:'GENERAL',requiredFields:[],orderInput:'HIDDEN',styleInput:'HIDDEN',processInput:'HIDDEN',isActive:true});
@@ -133,7 +138,11 @@ export default function AccountingCodeSettings(){
  return <AppPageContainer title={text.title} titleActions={<Button variant="contained" disabled={loading||saving} onClick={openCreate}>{text.add}</Button>}>
   <PageContentStack>{error&&<Alert severity="error">{error}</Alert>}
    <HierarchyPanel label={text.category} items={items} selectedId={selected} onSelect={setSelected}>
-    <Stack direction="row" alignItems="baseline" useFlexGap flexWrap="wrap" gap={1.5} sx={{mb:2}}><Typography variant="subtitle2">{items.find(item=>item.id===selected)?.label||text.all}</Typography></Stack>
+    <Stack direction="row" alignItems="center" justifyContent="space-between" useFlexGap flexWrap="wrap" gap={1.5} sx={{mb:2}}>
+     <Typography variant="subtitle2">{items.find(item=>item.id===selected)?.label||text.all}</Typography>
+     <SearchInput id="accounting-code-search" value={search} onChange={event=>setSearch(event.target.value)}
+      placeholder={languageCode==='ko'?'기본 코드 또는 거래 내용 검색':languageCode==='vi'?'Tìm mã hoặc nội dung giao dịch':'Search code or description'}/>
+    </Stack>
     <TableContainer><Table data-table-kind="summary" size="small"><TableHead><TableRow>{[text.code,text.name,text.industry,materialText.enabled,directionText.label,usageText.column,getRowActionsLabel(languageCode)].map((label,index)=><TableCell key={index}>{label}</TableCell>)}</TableRow></TableHead>
      <TableBody>{visible.map(row=><TableRow key={row.id}>
       <TableCell><Typography fontWeight={700}>{row.code}</Typography></TableCell><TableCell>{name(row)}</TableCell>

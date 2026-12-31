@@ -41,6 +41,16 @@ try{
   });
   await page.goto(`http://127.0.0.1:${port}/accounting-code-industries-acceptance.html`);await page.getByRole('cell',{name:'ZIP',exact:true}).waitFor();
   if(navigationOnly){
+   const search=page.locator('#accounting-code-search'),zip=page.getByRole('cell',{name:'ZIP',exact:true});
+   await search.fill(' zz ');
+   await page.getByRole('cell',{name:'ZZZ',exact:true}).waitFor();
+   assert.equal(await zip.count(),0);
+   await search.fill('CoSt');
+   await zip.waitFor();
+   await search.fill('missing');
+   await page.locator('[data-table-status="empty"]').waitFor();
+   await search.fill('');
+   await zip.waitFor();
    const text={ko:{previous:'이전 코드',next:'다음 코드',saveFirst:'다른 코드로 이동하기 전에 변경 내용을 저장해 주세요.',edit:'상세'},en:{previous:'Previous code',next:'Next code',saveFirst:'Save your changes before moving to another code.',edit:'Details'},vi:{previous:'Mã trước',next:'Mã tiếp theo',saveFirst:'Lưu thay đổi trước khi chuyển sang mã khác.',edit:'Chi tiết'}}[lang];
    for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});
