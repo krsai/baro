@@ -57,6 +57,11 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(sent['bases'], [['INF', 'Infrastructure fee']])
             self.assertIn('mapping', body['format']['properties']['lines']['items']['required'])
             self.assertIn('Never transfer', body['messages'][0]['content'])
+            self.assertNotIn('SLF', body['messages'][0]['content'])
+            catalog['bases'].append(dict(id=2, code='SLF', names=['Seal Charge']))
+            worker.purchase_fields('Phí kẹp chì', dict(catalog=catalog), 'local')
+            self.assertIn('suggest SLF for Seal Charge, Phí seal or Phí kẹp chì',
+                          chat.call_args.args[1]['messages'][0]['content'])
 
     def test_instruction_sparse_excel(self):
         import zipfile

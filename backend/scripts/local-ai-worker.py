@@ -604,6 +604,9 @@ def purchase_fields(text, context, model):
                    'MISSING only if no suitable base exists. Return an existing base code or empty string, '
                    'and a short reason citing the source meaning and uncertainty. Never invent codes, '
                    'alter charges, assign a partner or assume the operating carrier is the supplier.')
+        if 'SLF' in by_id.values():
+            prompt += (' On Vietnamese invoices, suggest SLF for Seal Charge, Phí seal or Phí kẹp chì '
+                       'when the source supports a container seal fee. Use REVIEW for conflicting evidence.')
     reply = request('http://127.0.0.1:11434/api/chat', {
         'model': model, 'stream': False, 'think': False, 'format': schema,
         'options': {'temperature': 0, 'num_ctx': 24576 if context.get('catalog') else 16384, 'num_predict': 7500},
