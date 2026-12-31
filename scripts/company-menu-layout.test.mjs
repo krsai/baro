@@ -245,3 +245,33 @@ test('only visible sibling pages collapse, with one reachable link for every gra
  const orders=readFileSync('frontend/src/pages/App/order/OrderList.jsx','utf8');
  assert.doesNotMatch(orders,/\/shipment-management|\/shipment-status|\/shipments\b/);
 });
+
+test('combined pages respect role, industry and independent grants on direct entry and in both navigation layers',()=>{
+ const roles=['ADMIN','OPERATOR','ACCOUNTANT','WORKER'];
+ const managers=roles.slice(0,3),finance=['ADMIN','ACCOUNTANT'];
+ const pairs=[
+  [['/shipment-management','ORDER',managers,true],['/shipment-history','ORDER',managers,true]],
+  [['/inventory/stock','INVENTORY_STOCK',managers,true],['/inventory/movements','INVENTORY_MOVEMENTS',managers,true]],
+  [['/bank-ledger','BANK_LEDGER',finance],['/account-overview','ACCOUNT_OVERVIEW',roles]],
+  [['/dashboard','DASHBOARD',roles],['/revenue-analysis','REVENUE_ANALYSIS',managers,true]],
+  [['/attendance','ATTENDANCE',managers],['/holiday','HOLIDAY',managers]]
+ ];
+ for(const orgType of ['MANUFACTURER','SERVICE','BRAND']){
+  const blueprint=companyMenuBlueprint(source(false,{orgType}),key=>key,orgType);
+  for(const orgRole of roles)for(const pair of pairs)for(const mask of [0,1,2,3]){
+   const features=pair.filter((_,i)=>mask&(1<<i)).map(item=>item[1]);
+   const accessPolicy={__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[orgType]:Object.fromEntries(roles.map(role=>[role,role===orgRole?features:[]]))};
+   const auth={isAuthenticated:true,accessProfile:{entryType:'ORG',orgType,orgRole,accessPolicy}};
+   const allowed=path=>canAccessPath(path,auth);
+   const visible=filterVisibleCompanyMenu(blueprint,allowed);
+   const sidebar=compactCompanyMenu(visible,key=>key).flatMap(node=>node.children||[node]);
+   const expected=pair.filter(([,feature,eligible,factory])=>features.includes(feature)&&eligible.includes(orgRole)&&orgType!=='BRAND'&&(!factory||orgType==='MANUFACTURER')).map(item=>item[0]);
+   const message=[orgType,orgRole,pair[0][0],mask].join(' ');
+   for(const [path] of pair){
+    assert.equal(allowed(path+'/?source=test'),expected.includes(path),message+' '+path);
+    if(expected.includes(path))assert.deepEqual(workspaceViews(visible,path).map(item=>item.path),expected,message);
+   }
+   assert.deepEqual(sidebar.filter(node=>pair.some(([path])=>node.path===path)).map(node=>node.path),expected.slice(0,1),message);
+  }
+ }
+});

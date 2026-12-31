@@ -88,3 +88,19 @@ test('standalone cost reads and old writes require the current company expense g
   assert.equal(checks,1);assert.equal(next,permitted?1:0);if(!permitted)assert.equal(status,403);
  }
 });
+
+test('attendance and holiday management require their own grant while the date-only calendar remains shared',async()=>{
+ for(const [method,path,query,required] of [
+  ['GET','/holidays',{},null],['GET','/holidays',{details:'1'},'HOLIDAY'],
+  ['PUT','/holidays',{},'HOLIDAY'],['GET','/attendance-entries',{},'ATTENDANCE'],
+  ['PUT','/attendance-entries',{},'ATTENDANCE'],['POST','/attendance-entries/import',{},'ATTENDANCE']
+ ])for(const orgType of ['MANUFACTURER','SERVICE','BRAND'])for(const grants of [[],['HOLIDAY'],['ATTENDANCE'],['HOLIDAY','ATTENDANCE']]){
+  const context={organization:{id:5,type:orgType},employee:{orgRole:'OPERATOR'}};
+  let passed=false,status;
+  await industryMenuMiddleware({},async()=>context,async({feature})=>grants.includes(feature))(
+    {path,method,query},{status(code){status=code;return this;},json(){}},error=>{if(error)throw error;passed=true;});
+  const expected=orgType!=='BRAND'&&(!required||grants.includes(required));
+  assert.equal(passed,expected,[method,path,orgType,grants].join(' '));
+  if(!expected)assert.equal(status,403);
+ }
+});

@@ -29,7 +29,12 @@ export function industryMenuMiddleware(db:any,requireOrgRole:any,canAccess?:any)
   const standaloneCosts=/^\/(?:partner-transaction-costs|outsourcing-requests|transaction-request-options)(?:\/|$)/i.test(req.path);
   try{
    const context=await requireOrgRole(req,res,{allowedRoles:['ADMIN','OPERATOR','ACCOUNTANT','WORKER'],allowSystemAdmin:false});if(!context)return;
-   if((settingsRequest||standaloneCosts||['ORDER','INVENTORY_MATERIALS','INVENTORY_STOCK','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','PRODUCTION_STATUS','ORDER_SHIPMENTS','SHIPPING_REQUEST','REVENUE_FORECAST'].includes(feature))&&canAccess&&!await canAccess({orgType:context.organization.type,orgRole:context.employee?.orgRole,feature}))return res.status(403).json({error:'FEATURE_ACCESS_DENIED'});
+   // Date-only reads also supply the assignment and attendance calendars.
+   // Paid status and all changes belong to holiday management.
+   const calendarDates=feature==='HOLIDAY'&&req.method==='GET'&&req.query?.details!=='1';
+   const management=feature==='ATTENDANCE'||(feature==='HOLIDAY'&&!calendarDates);
+   if(management&&(!canAccess||!['ADMIN','ACCOUNTANT','OPERATOR'].includes(context.employee?.orgRole)))return res.status(403).json({error:'FEATURE_ACCESS_DENIED'});
+   if((management||settingsRequest||standaloneCosts||['ORDER','INVENTORY_MATERIALS','INVENTORY_STOCK','INVENTORY_MOVEMENTS','INVENTORY_SETTINGS','PRODUCTION_STATUS','ORDER_SHIPMENTS','SHIPPING_REQUEST','REVENUE_FORECAST'].includes(feature))&&canAccess&&!await canAccess({orgType:context.organization.type,orgRole:context.employee?.orgRole,feature}))return res.status(403).json({error:'FEATURE_ACCESS_DENIED'});
    const allowed=await companyIndustryMenuFeatures(db,context.organization.id,context.organization.type);
    if(!allowed.includes(feature))return res.status(403).json({error:'INDUSTRY_MENU_UNAVAILABLE'});
    return next();

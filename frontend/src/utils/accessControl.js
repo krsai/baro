@@ -169,6 +169,9 @@ const canAccessFeatureByContext = (featureKey, context) => {
     // contains a worker grant. Keep the menu and direct URL at that same limit.
     case FEATURE_KEYS.OUTSOURCING_RECORD:
     case FEATURE_KEYS.APPROVAL_SETTINGS:
+    case FEATURE_KEYS.INVENTORY_STOCK:
+    case FEATURE_KEYS.INVENTORY_MOVEMENTS:
+    case FEATURE_KEYS.REVENUE_ANALYSIS:
     case FEATURE_KEYS.ATTENDANCE:
     case FEATURE_KEYS.EMPLOYEE:
     case FEATURE_KEYS.HOLIDAY:
