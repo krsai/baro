@@ -16,6 +16,7 @@ const coverage={
  '/customer-production-report':['completion-filter','keyboard-actions'],
  '/style':['style-packaging','process-version-protection'],
  '/order':['order-read','order-shipments'],
+ '/shipment-management':['shipment-management'],
  '/shipment-history':['order-shipment-history'],
  '/assignment':['assignment-page','keyboard-actions'],
  '/work-history':['work-entry-save','work-log-ct-loading'],

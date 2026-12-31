@@ -1,8 +1,11 @@
+import {PageResultTable} from '../../components/ResultViewport';
+import TableStatusRow from '../../components/TableStatusRow';
 import {freightText} from '../../constants/freight';
 import {shippingState} from '../../utils/shippingState.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
-import {Autocomplete,Button,Chip,Stack,TableContainer,Table,TableBody,TableHead,TableRow,TableCell,TextField,Typography} from '@mui/material';
+import SearchableSelect from '../../components/SearchableSelect';
+import {Button,Chip,Stack,Table,TableBody,TableHead,TableRow,TableCell,Typography} from '@mui/material';
 import AppPageContainer from '../../components/AppPageContainer';
 import Alert from '../../components/AppNotice';
 import LocalizedDateField from '../../components/LocalizedDateField';
@@ -95,11 +98,11 @@ function Manager({orgId,shipping}){
  return <AppPageContainer showWorkspaceViews title={t[0]}>
  <Stack spacing={2}>
  <Stack direction={{xs:'column',md:'row'}} spacing={1} alignItems="stretch">
- <Autocomplete multiple disableCloseOnSelect disabled={locked} sx={{flex:1,minWidth:220}} options={options} filterOptions={v=>v}
+ <SearchableSelect multiple hideCode languageCode={languageCode} label={t[1]} getLookupValues={o=>[o.orderNumber,o.name||o.customerOrg?.name]} disabled={locked} sx={{flex:1,minWidth:220}} options={options}
  getOptionDisabled={o=>!!details.length&&(o.customerId||o.buyerOrgId)!==(details[0].order.customerId||details[0].order.buyerOrgId)}
  value={details.map(d=>d.order)} getOptionLabel={o=>[o.orderNumber,o.name||o.customerOrg?.name].filter(Boolean).join(' · ')}
  isOptionEqualToValue={(a,b)=>a.id===b.id} onInputChange={(_,v)=>setQ(v)} onChange={(_,v)=>select(v.map(o=>o.id))}
- renderInput={p=><TextField {...p} label={t[1]}/>}/>
+ />
  <LocalizedDateField label={labels.date} value={date} disabled={locked} onChange={e=>setDate(e.target.value)}/>
  <Button variant="contained" disabled={busy||!orders.length||invalid||!date} onClick={save}>{uncertain?t[17]:shipping?t[3]:t[16]}</Button>
  </Stack>
@@ -111,12 +114,12 @@ function Manager({orgId,shipping}){
  <Button disabled={locked} onClick={()=>setValues({...values,[order.id]:Object.fromEntries(rest.cells.map(c=>[shipmentCellKey(c),c.remaining||'']))})}>{t[21]}</Button></Stack>
  <OrderShipmentGrid data={details[i]} text={labels} languageCode={languageCode} values={values[order.id]} disabled={locked} remainingOnly onChange={(key,v)=>setValues(old=>({...old,[order.id]:{...old[order.id],[key]:v}}))}/>
  </Stack>)}
- {shipping&&<TableContainer><Table size="small"><TableHead><TableRow>{[labels.date,t[4],t[5],t[6],'HBL / Tracking',t[7]].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
+ {shipping&&<PageResultTable><Table data-table-kind="records" size="small"><TableHead><TableRow>{[labels.date,t[4],t[5],t[6],'HBL / Tracking',t[7]].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
  <TableBody>{rows.slice(0,50).map(r=><TableRow key={r.batch} hover>
  <TableCell>{r.day}</TableCell><TableCell>{r.orders.map(o=><Button key={o.id} disabled={locked} sx={{textDecoration:o.cancelled?'line-through':'none'}} onClick={()=>navigateToPath('/order/'+o.id+'/shipment-status')}>{o.number} · {o.qty} PCS</Button>)}</TableCell>
  <TableCell>{r.company||'—'}</TableCell><TableCell>{r.number||'—'}</TableCell><TableCell>{[r.bills,r.tracking].filter(Boolean).join(' · ')||'—'}</TableCell>
  <TableCell>{r.id?<Button disabled={locked} onClick={()=>navigateToPath('/shipping?id='+encodeURIComponent(r.id))}>{({ACCEPTED:t[11],REJECTED:t[22],PENDING:t[10]})[shippingState(r)]||(freightText[languageCode]||freightText.en)[shippingState(r)]||shippingState(r)}</Button>:r.used?t[20]:r.cancelled?t[12]:r.pending?t[9]:<Button disabled={locked} onClick={()=>navigateToPath('/shipping?shipmentBatch='+r.batch)}>{t[8]}</Button>}</TableCell>
- </TableRow>)}{!rows.length&&<TableRow><TableCell colSpan={6} align="center">{t[13]}</TableCell></TableRow>}</TableBody></Table></TableContainer>}
+ </TableRow>)}{!rows.length&&<TableStatusRow colSpan={6} languageCode={languageCode} state="empty" message={t[13]}/>}</TableBody></Table></PageResultTable>}
  {(offset>0||rows.length>50)&&<Stack direction="row"><Button disabled={!offset} onClick={()=>setOffset(offset-50)}>‹</Button><Button disabled={rows.length<=50} onClick={()=>setOffset(offset+50)}>›</Button></Stack>}
  </Stack></AppPageContainer>;
 }

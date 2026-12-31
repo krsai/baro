@@ -16,7 +16,7 @@ const phases=[
 ];
 const browsers=[
  'business-partner','labor-quotation-customers','employee-validation','employee-salary-preview','holiday-leave','work-time-requests',
- 'style-packaging','order-read','order-style-lookup','order-layout-drag','order-shipments','order-shipment-history','work-entry-save','work-log-ct-loading',
+ 'style-packaging','order-read','order-style-lookup','order-layout-drag','order-shipments','shipment-management','order-shipment-history','work-entry-save','work-log-ct-loading',
  'production-excess','missing-process-records','work-style-overview','revenue-analysis','payroll-management','payroll-payables',
  'inventory-variant-management','inventory-movements','inventory-approval','expense-material-payment',
  'invoice-workflow','order-invoice-entry','invoice-list-detail','general-invoice','expense-editor','expense-bulk','expense-payment-schedule',

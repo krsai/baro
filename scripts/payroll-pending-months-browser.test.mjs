@@ -14,9 +14,9 @@ try{
   for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/payroll-pending-acceptance.html`)).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
   browser=await chromium.launch({executablePath,headless:true});const page=await browser.newPage(),errors=[];let mutations=0,lockedMode=false,readinessReads=0,ownerMode=true,paidMode=true;
   page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
-  await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeProfile:{}});'}));
+  await page.route('**/src/context/AuthContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:1,activeProfile:{entryType:"ORG",orgRole:"ADMIN",employeeId:1}});'}));
   await page.route('**/src/context/LanguageContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useLanguage=()=>({languageCode:new URLSearchParams(location.search).get("lang")||"ko"});'}));
-  await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'const noop=()=>{};export const useAppActions=()=>({navigateToPath:noop,showNotification:noop,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop});'}));
+  await page.route('**/src/context/AppContext.jsx*',route=>route.fulfill({contentType:'application/javascript',body:'const noop=()=>{},notify=(message,severity)=>{(window.notices??=[]).push({message,severity});};export const useAppActions=()=>({navigateToPath:noop,showNotification:notify,markTabChanged:noop,clearTabChanged:noop,setUnsavedChangesGuard:noop,clearUnsavedChangesGuard:noop});'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/employees?*',route=>route.fulfill({headers,json:[]}));
   await page.route('**/payroll/**',route=>{
@@ -71,7 +71,9 @@ try{
   await page.locator('[data-search-panel]').getByText('SEARCH',{exact:true}).waitFor();assert.equal(await page.getByLabel('Start date').inputValue(),'2025-10-01');assert.equal(await page.getByLabel('End date').inputValue(),'2026-09-30');
   assert.equal(await page.locator('tbody tr').count(),3);
   assert.equal(await page.locator('tbody tr').filter({hasText:'2026-10'}).count(),0);
-  const july=page.locator('tbody tr').filter({hasText:'2026-07'});await july.getByText('PAY-2026-000001',{exact:true}).waitFor();await july.getByText(payrollPayableText.ko.RATE_CHANGED,{exact:true}).waitFor();
+  const july=page.locator('tbody tr').filter({hasText:'2026-07'});await july.getByText('PAY-2026-000001',{exact:true}).waitFor();await july.locator('.MuiChip-root').first().hover();
+  await page.getByRole('tooltip').filter({hasText:payrollPayableText.ko.RATE_CHANGED}).waitFor({timeout:5000});
+  await page.mouse.move(0,0);await page.getByRole('tooltip').waitFor({state:'hidden'});
   await august.locator('.MuiChip-root').getByText('미계산',{exact:true}).hover();
   assert.equal(await august.getByText(/일부 미기록/).count(),0);
   assert.equal(await page.getByRole('tooltip').count(),0);
@@ -84,7 +86,7 @@ try{
   assert.match(await page.getByRole('tooltip').textContent(),/해당 월의.*없습니다/);
   assert.equal(await page.getByRole('button',{name:/급여 계산/}).isDisabled(),true);
   assert.equal(mutations,0);assert.deepEqual(errors,[]);
-  lockedMode=true;await page.reload();await july.waitFor();const lockInput=july.locator('input').first();await lockInput.waitFor();page.on('dialog',dialog=>dialog.accept());await lockInput.click();await page.getByRole('alert').getByText(payrollPayableText.ko.PAYROLL_MANAGEMENT_EXCLUDED,{exact:true}).waitFor();assert.equal(await lockInput.isChecked(),true);assert.equal(mutations,1);assert.deepEqual(errors,[]);
+  lockedMode=true;await page.reload();await july.waitFor();const lockInput=july.locator('input').first();await lockInput.waitFor();page.on('dialog',dialog=>dialog.accept());await lockInput.click();await page.waitForFunction(text=>window.notices?.some(n=>n.severity==='error'&&String(n.message).includes(text)),payrollPayableText.ko.PAYROLL_MANAGEMENT_EXCLUDED,{timeout:5000});assert.equal(await lockInput.isChecked(),true);assert.equal(mutations,1);assert.deepEqual(errors,[]);
   for(const lang of ['ko','en','vi'])for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});await page.goto(`http://127.0.0.1:${port}/payroll-pending-acceptance.html?lang=${lang}`);await august.waitFor();const panel=page.locator('[data-search-panel]'),search=panel.locator('input[type="text"]').first(),reset=panel.getByRole('button',{name:lang==='ko'?'초기화':lang==='vi'?'Đặt lại':'Reset',exact:true});
     const header=page.locator('.app-page-header'),calculate=header.getByRole('button',{name:/급여 계산|Calculate Payroll|Tính lương/}),settings=header.getByRole('button',{name:lang==='ko'?'급여 AP 대상 설정':lang==='vi'?'Thiết lập khoản phải trả lương':'Payroll AP settings',exact:true});

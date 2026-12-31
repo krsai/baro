@@ -49,9 +49,10 @@ try{
    await page.waitForFunction(()=>window.testNavigate!==undefined);
    await page.evaluate(()=>window.testNavigate('/shipment-management?orderId=12'));
    await page.getByText('ORD-12',{exact:true}).first().waitFor();
-   await page.getByRole('combobox').first().click();
-   await page.getByRole('option',{name:'ORD-13'}).click();
-   await page.keyboard.press('Escape');
+   const search=page.locator('[data-lookup-values] input').first();
+   await Promise.all([page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes('outbound-orders')&&r.url().includes('ORD-13')).then(r=>r.finished()),search.fill('ORD-13')]);
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   await search.press('Enter');
    const fill=page.getByRole('button',{name:'잔량 입력'});
    await fill.nth(1).click();await fill.first().click();
    await page.evaluate(()=>{window.testNavigate=url=>window.target=url;});
