@@ -9,7 +9,7 @@ import {DragDropContext,Draggable,Droppable} from '@hello-pangea/dnd';
 
 // Shared category → detail layout. Selection and relationship identifiers stay
 // with the caller; this component owns spacing, hierarchy cues and boundaries.
-export default function HierarchyPanel({label,items,selectedId,onSelect,children,contentKey,onReorder,reorderDisabled=false}){
+export default function HierarchyPanel({label,listHeader,items,selectedId,onSelect,children,contentKey,onReorder,reorderDisabled=false}){
  const renderItems=provided=><List ref={provided?.innerRef} {...provided?.droppableProps} disablePadding sx={{position:'relative'}}>
   {items.map((item,index)=>{
    const selected=item.id===selectedId;
@@ -45,6 +45,7 @@ export default function HierarchyPanel({label,items,selectedId,onSelect,children
  return <Paper variant="outlined" data-testid="hierarchy-panel" sx={{overflow:'hidden'}}>
   <ListDetailLayout viewportBound listWidth="360px" sx={{gap:0,alignItems:'stretch'}} listSx={{display:'flex',flexDirection:'column'}} list={<Box component="nav" aria-label={label} sx={{flex:1,p:2,bgcolor:'#f8fafc',borderRight:{xs:0,md:'1px solid #e5eaf2'},borderBottom:{xs:'1px solid #e5eaf2',md:0}}}>
    <Typography variant="subtitle2" color="text.secondary" sx={{mb:1.5}}>{label}</Typography>
+   {listHeader&&<Box sx={{position:'sticky',top:0,zIndex:1,bgcolor:'inherit',py:1,mt:-1}}>{listHeader}</Box>}
    {onReorder?<DragDropContext onDragEnd={({source,destination})=>{if(!reorderDisabled&&destination&&source.index!==destination.index)onReorder(source.index,destination.index);}}><Droppable droppableId="hierarchy-categories">{renderItems}</Droppable></DragDropContext>:renderItems()}
   </Box>} detail={<Box key={contentKey} sx={{p:{xs:2,md:2.5},minWidth:0}}>{children}</Box>}/>
  </Paper>;
