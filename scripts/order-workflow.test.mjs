@@ -118,3 +118,22 @@ test('a second company cannot fill a seller allocation gap or prevent its comple
   ],7);
   assert.equal(statuses.get(1),'COMPLETED');
 });
+
+test('batch state loads each seller once and skips foreign progress even for a shared external ID',async()=>{
+ const orders=Array.from({length:1000},(_,i)=>({...order,id:i+1,sellerOrgId:7}));
+ const plans=orders.flatMap(({id})=>[
+   plan({workOrderId:null,assignmentCard:{workOrderId:id},orgId:7,externalId:String(id)}),
+   plan({workOrderId:id,orgId:8,externalId:String(id),isCompleted:true})
+ ]);
+ const db={assignmentPlan:{findMany:async()=>plans},invoiceOrder:{findMany:async()=>[]}};
+ let calls=0;
+ const states=await loadOrderWorkflowStatuses(db,orders,async(orgId,ids)=>{
+   calls++;
+   assert.equal(orgId,7);
+   assert.equal(ids.length,orders.length);
+   return ids.map(id=>({id,plannedQuantity:100,producedQuantity:0,isCompleted:false}));
+ },7);
+ assert.equal(calls,1);
+ assert.equal(states.size,orders.length);
+ assert.deepEqual([...new Set(states.values())],['ASSIGNED']);
+});

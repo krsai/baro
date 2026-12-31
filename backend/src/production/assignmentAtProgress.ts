@@ -12,7 +12,7 @@ export const loadAssignmentAtPredictions = async (db: any, orgId: number, plans:
   if (!ids.length) return new Map<number, any>();
   const rows = await db.styleProcess.findMany({
     where: { orgId, id: { in: ids } },
-    include: { _count: { select: { workRecords: true, outsourcedWorkRecords: true } }, atObservations: { where: { modelVersion: AT_V2_MODEL_VERSION } } },
+    include: { _count: { select: { workRecords: true, outsourcedWorkRecords: true } }, atObservations: { where: { modelVersion: AT_V2_MODEL_VERSION, assignmentPlan: { atTrainingExcluded: false } } } },
   });
   const byStyle = new Map<number, any[]>();
   for (const row of rows) byStyle.set(row.styleId, [...(byStyle.get(row.styleId) || []), row]);

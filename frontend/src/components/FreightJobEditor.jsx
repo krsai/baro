@@ -31,7 +31,7 @@ import {hasNamedOriginPickup,routeLocations,routePatch,routeComplete} from '../u
 import {routeScopeText,routeNodes} from '../constants/freightRouteScope';
 import {incotermsForMode,usesIncoterms} from '../utils/shippingIncoterms.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Box,Button,DialogActions,DialogContent,DialogTitle,MenuItem,Paper,Stack,TextField,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material';
+import {Box,Button,DialogActions,DialogContent,DialogTitle,Paper,Stack,TextField,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material';
 import Alert from "./AppNotice";
 import ShippingPresetDialog from './ShippingPresetDialog';
 import ShippingLocationField from './ShippingLocationField';
@@ -45,7 +45,6 @@ import ReadOnlyField from './ReadOnlyField';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import {useLanguage} from '../context/LanguageContext';
 import {freightJobEditorText} from '../constants/freightJobEditor';
-const volumeText=value=>value==null||value===''?'':Number.isFinite(Number(value))?Number(value).toFixed(2):String(value);
 const grid={display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',md:'repeat(3,minmax(0,1fr))'},gap:2};
 function Section({title,actions,children,sx}){return <Paper variant="outlined" sx={[{p:{xs:1.5,sm:2.5}},sx]}><Box data-section-heading sx={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:1.5,mb:2,flexWrap:'wrap'}}><Typography variant="subtitle1" fontWeight={700}>{title}</Typography>{actions}</Box>{children}</Paper>;}
 export function FreightJobDetails({companyCountry,job,workDetails=job.data.workDetails,actualMode=job.mode,actualService=job.service,onEditIncoterms,incotermsEditDisabled=false}){

@@ -275,6 +275,10 @@ test('outsourced-only processes use a runtime ST marker even when donors exist',
     assert.deepEqual(result.get(item.id), {version:'outsourced-st-v1'});
     assert.deepEqual(item.atObservations,[]);
   }
+  // Previously trained in-house output may still exist until the next rebuild.
+  item.atObservations = [{assignmentPlanId:42,quantity:100,allocatedLaborInputSeconds:1200}];
+  assert.deepEqual((await loadStyleAtPredictions(styles,db)).get(item.id),{version:'outsourced-st-v1'});
+  item.atObservations = [];
   item._count.workRecords = 1;
   assert.equal((await loadStyleAtPredictions(styles,db)).get(item.id).version,'shared-at-v1');
 });

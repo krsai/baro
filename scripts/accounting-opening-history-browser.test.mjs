@@ -36,7 +36,7 @@ try{
     voids.push(r.request().postDataJSON());if(voids.length===1)return r.fulfill({headers,status:503,json:{error:'temporary'}});deleted=true;return json({id:'prior'});
    }
    if(url.pathname==='/approval-action-settings')return json({grades:[]});
-   if(url.pathname==='/change-approval-preview')return json({complete:true,policy:{totals:[]},stages:[],drafter:{name:'Admin'}});
+   if(url.pathname==='/change-approval-preview')return json({complete:true,policy:{totals:[]},reasonRequired:true,stages:[{key:'step1',role:'ADMIN',employeeId:22,candidates:[{id:22,name:'Another admin',orgRole:'ADMIN'}]}],drafter:{id:20,name:'Drafter'}});
    if(url.pathname==='/change-approval-requests'){approvals.push(r.request().postDataJSON());pending=true;return json({id:'request',status:'PENDING'});}
    return r.fallback();
   });

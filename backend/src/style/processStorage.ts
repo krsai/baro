@@ -93,7 +93,7 @@ const STYLE_PROCESS_STANDARD_INCLUDE: Prisma.StyleProcessInclude = {
     include: { quantityBucketEntry: true },
   },
   atObservations: {
-    where: { modelVersion: AT_V2_MODEL_VERSION },
+    where: { modelVersion: AT_V2_MODEL_VERSION, assignmentPlan: { atTrainingExcluded: false } },
     orderBy: [{ quantity: "asc" }, { assignmentPlanId: "asc" }],
   },
   _count: { select: { workRecords: true, outsourcedWorkRecords: true } },
@@ -381,7 +381,7 @@ export const buildStyleProcessMirrorFromRows = (
               ? row.atStFallbackApprovedAt.toISOString()
               : resolveOptionalString(row.atStFallbackApprovedAt, null),
           atModelVersion: AT_V2_MODEL_VERSION,
-          atV2Observations: ensureArray(row.atObservations).map((observation) => ({
+          atV2Observations: ensureArray(row._count?.outsourcedWorkRecords > 0 && row._count?.workRecords === 0 ? [] : row.atObservations).map((observation) => ({
             assignmentPlanId: toPositiveIntOrNull(observation.assignmentPlanId),
             quantity: toPositiveIntOrNull(observation.quantity),
             allocatedLaborInputSeconds: toNumberOrNull(
@@ -558,21 +558,30 @@ export const loadStyleAtPredictions = async (rowsByStyleId: Map<number, any[]>, 
   if (targetRows.length === 0) return new Map<number, any>();
   const priorOrgIds = [...new Set(targetRows.map(row => row.orgId))];
   const donorRows = await db.styleProcess.findMany({
-    where: { orgId: { in: priorOrgIds }, isActive: true },
-    include: { style: { select: { categoryId: true, collection: true } }, atObservations: { where: { modelVersion: AT_V2_MODEL_VERSION } } },
+    where: { orgId: { in: priorOrgIds }, isActive: true, OR: [{ workRecords: { some: {} } }, { outsourcedWorkRecords: { none: {} } }] },
+    include: { style: { select: { categoryId: true, collection: true } }, atObservations: { where: { modelVersion: AT_V2_MODEL_VERSION, assignmentPlan: { atTrainingExcluded: false } } } },
     orderBy: { id: 'asc' },
   });
   const categoryByStyle = new Map(donorRows.map(row => [row.styleId, row.style]));
   // Held-out trials add reliability statistics only. Progress reads the same fitted curve.
   const predict = includeValidation ? buildValidatedSharedAtPrediction : buildSharedAtPrediction;
-  return memoStyleAtPredictions([AT_V2_MODEL_VERSION, includeValidation, targetRows, donorRows], () =>
-    new Map(targetRows.map(row => {
+  return memoStyleAtPredictions([AT_V2_MODEL_VERSION, includeValidation, targetRows, donorRows], () => {
+    // Same eligibility as the predictor. Reuse one validation context per cohort.
+    const cohort = (row: any) => JSON.stringify([row.orgId, row.productionStage, row.genderScope]);
+    const donors = new Map<string, any[]>();
+    for (const row of donorRows) {
+      const key = cohort(row);
+      const group = donors.get(key) ?? [];
+      group.push(row);
+      donors.set(key, group);
+    }
+    return new Map(targetRows.map(row => {
       // Runtime-only marker. Never fit vendor output or borrow another style's curve for it.
-      const outsourcedOnly = row._count?.outsourcedWorkRecords > 0 && row._count?.workRecords === 0 &&
-        !row.atObservations?.some((o: any) => Number(o.quantity) > 0 && Number(o.allocatedLaborInputSeconds) > 0);
+      const outsourcedOnly = row._count?.outsourcedWorkRecords > 0 && row._count?.workRecords === 0;
       return [row.id, outsourcedOnly ? { version: 'outsourced-st-v1' }
-        : predict({ ...row, style: categoryByStyle.get(row.styleId) }, donorRows)];
-    })));
+        : predict({ ...row, style: categoryByStyle.get(row.styleId) }, donors.get(cohort(row)) ?? [])];
+    }));
+  });
 
 };
 

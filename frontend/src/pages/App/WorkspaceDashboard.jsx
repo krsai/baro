@@ -4,6 +4,7 @@ import {inventoryBalanceText} from '../../constants/inventoryBalanceAlerts';
 import {canShowApprovals,canShowInventoryAlerts} from '../../utils/dashboardAccess.mjs';
 import AccountingAlerts from '../../components/AccountingAlerts';
 import WorkRequestsCard from '../../components/WorkRequestsCard';
+import OperationsReview,{reviewLabel} from '../../components/OperationsReview';
 import DashboardAlertsCard from '../../components/DashboardAlertsCard';
 import {dashboardAlertText} from '../../constants/dashboardAlerts';
 import DashboardWidgets from '../../components/DashboardWidgets';
@@ -751,6 +752,7 @@ const WorkspaceDashboard = ({reviewInbox}) => {
   const widgets=[
     {id:'notifications',label:a.notifications,content:<DashboardAlertsCard languageCode={languageCode} title={a.notifications} text={a} items={isSystemProfile?notificationItems.map(item=>({...item,text:resolveText(item.label,languageCode)})):[]} onSelect={item=>navigateToPath(item.path)}/>},
     ...(canManageRecipients?[
+      reviewWidget('operations-review',reviewLabel(languageCode),<OperationsReview key={activeOrgId+':'+activeProfile?.employeeId} orgId={activeOrgId} languageCode={languageCode} onNavigate={navigateToPath}/>),
       ...[
         ...(financeAlerts?['RETIRED_EMPLOYEE','DIRECTION','PARTNER_INDUSTRY','PARTNER_HANDLED_ITEM','PARTNER_HANDLED_SETTINGS']:[]),
         ...(alertVisibility.showUncoded?['UNCODED_LEDGER','EXPENSE_PAYMENT_DIFFERENCE']:[]),

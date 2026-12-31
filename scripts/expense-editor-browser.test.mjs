@@ -114,7 +114,7 @@ try {
 
       for(const width of [390,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
       await page.locator('button.MuiButton-contained').first().click({timeout:10000}).catch(async e=>{console.error((await page.locator('body').innerText()).slice(-4000));throw e;});
-      for(let i=0;i<2;i++){const approval=page.getByRole('dialog').filter({has:page.locator('#expense-approval-title').filter({hasText:i===0?'Selected vendor':'Employee Two'})});await approval.locator('#expense-approval-title').waitFor();await approval.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();await approval.getByRole('button',{name:h.confirmSave,exact:true}).click();}
+      for(let i=0;i<2;i++){const approval=page.getByRole('dialog').filter({has:page.locator('#expense-approval-title').filter({hasText:i===0?'Selected vendor':'Employee Two'})});await approval.locator('#expense-approval-title').waitFor();await approval.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();await approval.locator('textarea[required]').fill('Approval 123');await approval.getByRole('button',{name:h.confirmSave,exact:true}).click();}
       if(ownerFailureOnly){await page.getByText(expenseOwnerFailureText[lang],{exact:false}).waitFor();assert.equal(await rows.first().getByRole('textbox',{name:l.price,exact:false}).isDisabled(),false);assert.equal(await rows.first().getByRole('textbox',{name:l.price,exact:false}).inputValue(),'100');assert.equal(await rows.nth(1).getByRole('textbox',{name:l.price,exact:false}).inputValue(),'200');assert.equal(await page.getByRole('button',{name:l.retry,exact:true}).count(),0);assert.equal(attempts.length,1);assert.deepEqual(errors,[]);await page.close();continue;}
       await page.getByRole('button',{name:EXPENSE_REQUEST_TEXT[lang].retry,exact:true}).waitFor();await page.locator('button[data-page-primary]').first().click();await page.waitForFunction(()=>Boolean(document.documentElement.dataset.saved));assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);assert.equal(submitted.entries.length,2);assert.deepEqual(submitted.entries.map(row=>row.item.unitPrice),['100','200']);assert.equal(submitted.entries[1].payeeEmployeeId,31);assert.ok(submitted.entries.every(row=>row.item.transactionCodeId===7));assert.equal(submitted.items,undefined);assert.deepEqual(errors,[]);await page.close();continue;
     }
@@ -220,9 +220,10 @@ try {
       assert.ok((await page.getByTestId('expense-validation').innerText()).includes(l.code));
     }
     const confirmLine=async()=>{
-      const dialog=page.getByRole('dialog'),change=changeApprovalText[lang];await dialog.getByRole('textbox',{name:change.reason}).fill('Correct expense details');
+      const dialog=page.getByRole('dialog'),change=changeApprovalText[lang];
       await dialog.getByText('Current editor',{exact:true}).first().waitFor();
       await dialog.getByRole('combobox').click();await page.getByRole('option',{name:'First approver',exact:true}).click();
+      await dialog.getByRole('textbox',{name:change.reason}).fill('Correct expense details');
       await dialog.getByRole('button',{name:change.request,exact:true}).click();
       if(mode==='SAVED'||mode==='BACKGROUND')return;
       if(mode==='PROCESS'&&lang==='ko'){await dialog.getByRole('button',{name:change.retry,exact:true}).waitFor();assert.equal(await dialog.getByRole('textbox',{name:change.reason}).isDisabled(),true);const retryResponse=page.waitForResponse(response=>response.url().includes('/change-approval-requests?')&&response.request().method()==='POST');await dialog.getByRole('button',{name:change.retry,exact:true}).click();await retryResponse;assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);}

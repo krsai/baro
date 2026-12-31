@@ -33,7 +33,7 @@ const fitUncached = (row: Row) => {
 type Trial = { quantity: number; error: number; predictionRelativeError: number; predictedSeconds: number; styleId: number; assignmentId: number };
 const validationContexts = new WeakMap<Row[], {
   shared: Map<Row, Trial[]>;
-  pools: Map<number, Row[]>;
+  affected: Map<number, Set<Row>>;
 }>();
 const predictSeconds = (p: Row, q: number) => p.a + p.b *
   (q < p.smallQuantityBoundary ? (2 - q / p.smallQuantityBoundary) / p.smallQuantityBoundary : 1 / q);
@@ -49,7 +49,15 @@ export const buildValidatedSharedAtPrediction = (target: Row, candidates: Row[])
   if (!prediction) return null;
   let context = validationContexts.get(candidates);
   if (!context) {
-    context = { shared: new Map(), pools: new Map() };
+    // Keep only observation memberships, never a candidate copy for every assignment.
+    const affected = new Map<number, Set<Row>>();
+    for (const row of candidates) for (const o of observations(row)) {
+      const id = Number(o.assignmentPlanId);
+      const rows = affected.get(id) ?? new Set<Row>();
+      rows.add(row);
+      affected.set(id, rows);
+    }
+    context = { shared: new Map(), affected };
     validationContexts.set(candidates, context);
   }
   const trial = (p: Row, o: Row, styleId: number): Trial => ({
@@ -62,11 +70,13 @@ export const buildValidatedSharedAtPrediction = (target: Row, candidates: Row[])
   });
   const ownTrials: Trial[] = [];
   for (const assignmentId of new Set<number>(observations(target).map((o: Row) => Number(o.assignmentPlanId)))) {
-    let pool = context.pools.get(assignmentId);
-    if (!pool) {
-      pool = candidates.map(row => ({ ...row, atObservations: observations(row).filter((o: Row) => Number(o.assignmentPlanId) !== assignmentId) }));
-      context.pools.set(assignmentId, pool);
-    }
+    const affected = context.affected.get(assignmentId);
+    // The predictor already excludes the target style from its donors.
+    const pool = affected && [...affected].some(row => row.styleId !== target.styleId)
+      ? candidates.map(row => affected.has(row)
+        ? { ...row, atObservations: observations(row).filter((o: Row) => Number(o.assignmentPlanId) !== assignmentId) }
+        : row)
+      : candidates;
     const heldOut = { ...target, atObservations: observations(target).filter((o: Row) => Number(o.assignmentPlanId) !== assignmentId) };
     const p = buildSharedAtPrediction(heldOut, pool);
     if (p) {

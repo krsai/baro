@@ -1,4 +1,4 @@
-import { orderAssignmentPlans } from './orderAssignments';
+import { groupOrderPlans, orderAssignmentPlans } from './orderAssignments';
 import { invoiceOrderProgress } from './invoiceOrderProgress';
 import { loadInvoiceBillingCoverage, billingCoversProduction } from './invoiceWorkflow';
 import {loadOrderReceiptSettlement} from './orderReceiptSettlement';
@@ -69,19 +69,27 @@ export async function loadOrderWorkflowStatuses(
     assignmentCard: { select: { workOrderId: true } },
     _count: { select: { workRecords: true, outsourcedWorkRecords: true } },
   } });
-  if (!loadProgress) return new Map(orders.map(order => [order.id, orderWorkflowStatus(order, plans, undefined, viewerOrgId)]));
-  const orgIds = [...new Set<number>(plans.map((plan: any) => plan.orgId))];
-  const progressByOrg = new Map(await Promise.all(orgIds.map(async orgId => [orgId,
-    await loadProgress(orgId, plans.filter((plan: any) => plan.orgId === orgId).map((plan: any) => plan.externalId)),
-  ] as const)));
+  const byOrder = groupOrderPlans(plans);
+  const relatedTo = (order: any) => productionPlans(order, byOrder.get(order.id) ?? []);
+  if (!loadProgress) return new Map(orders.map(order => [order.id, orderWorkflowStatus(order, relatedTo(order), undefined, viewerOrgId)]));
+  const idsByOrg = new Map<number, Set<string>>();
+  for (const order of orders) for (const plan of relatedTo(order)) {
+    const ids = idsByOrg.get(plan.orgId) ?? new Set<string>();
+    ids.add(plan.externalId);
+    idsByOrg.set(plan.orgId, ids);
+  }
+  const progressByOrg = new Map(await Promise.all([...idsByOrg].map(async ([orgId, keys]) => {
+    const rows = await loadProgress(orgId, [...keys]);
+    return [orgId, new Map(rows.map(row => [row.id, row]))] as const;
+  })));
   return new Map(orders.map(order => {
-    const related = productionPlans(order, plans);
-    // IDs are organization-scoped. Do not mix equal external IDs from other orgs.
-    const progress = related.flatMap(plan => (progressByOrg.get(plan.orgId) ?? [])
-      .filter(row => row.id === plan.externalId)
-      .map(row => ({ ...row, id: `${plan.orgId}:${row.id}` })));
+    const related = relatedTo(order);
+    const progress = related.flatMap(plan => {
+      const row = progressByOrg.get(plan.orgId)?.get(plan.externalId);
+      return row ? [{ ...row, id: `${plan.orgId}:${row.id}` }] : [];
+    });
     const scopedPlans = related.map(plan => ({ ...plan, externalId: `${plan.orgId}:${plan.externalId}` }));
     const production = invoiceOrderProgress(order, scopedPlans, progress);
-    return [order.id, orderWorkflowStatus({ ...order, isFullyInvoiced: billingCoversProduction(billing.get(order.id), production) }, plans, production, viewerOrgId)];
+    return [order.id, orderWorkflowStatus({ ...order, isFullyInvoiced: billingCoversProduction(billing.get(order.id), production) }, related, production, viewerOrgId)];
   }));
 }

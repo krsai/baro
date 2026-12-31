@@ -310,6 +310,7 @@
     "test:version-application-browser": "node scripts/version-application-browser.test.mjs",
     "test:query-feedback-browser": "node scripts/query-feedback-browser.test.mjs",
     "test:order-save-performance": "npm --prefix backend run build && node --test scripts/order-save-performance.test.mjs",
+    "test:operations-review": "npm --prefix backend run build && node --test scripts/operations-review.test.mjs scripts/at-forward.test.mjs && node scripts/operations-review-browser.test.mjs",
     "test:order-workflow": "npm --prefix backend run build && node --test scripts/order-workflow.test.mjs",
     "test:workspace-dialog-browser": "node scripts/workspace-dialog-browser.test.mjs",
     "test:workspace-page-prompts-browser": "node scripts/workspace-page-prompts-browser.test.mjs",

@@ -24,7 +24,8 @@ try{
   await page.goto(`http://127.0.0.1:${port}/shipping-master-board-test.html?lang=${lang}`);
   await page.getByRole('button',{name:t.newHouse,exact:true}).click();assert.equal(await page.evaluate(()=>window.createdBill.kind),'HOUSE');
   await page.getByRole('button',{name:t.linkMaster,exact:true}).click();const dialog=page.getByRole('dialog');
-  await dialog.getByRole('button',{name:'MASTER A',exact:true}).click();await dialog.getByRole('button',{name:t.link,exact:true}).click();
+  await dialog.getByRole('button',{name:t.masterSearch.replace(/MBL/g,'Master BL'),exact:true}).click();
+  await dialog.locator('[data-record-row]').filter({hasText:'MASTER A'}).click();await dialog.getByRole('button',{name:t.link,exact:true}).click();
   await dialog.getByRole('button',{name:t.retry,exact:true}).click();await dialog.waitFor({state:'hidden'});
   assert.deepEqual(writes[0],writes[1]);assert.ok(writes[0].path.endsWith('/two/master-links/master-a'));
   await page.getByText('SHARED VESSEL · 0230W',{exact:true}).waitFor();await page.getByText(t.sharedCount.replace('{count}',2),{exact:false}).waitFor();

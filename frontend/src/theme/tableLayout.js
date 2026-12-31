@@ -1,4 +1,4 @@
-import {ui} from './ui';
+import {ui,standardUi} from './ui';
 import {getLabelPalette} from './labelPalette';
 
 // Lists fit their viewport before scrolling. Dense matrices and printed
@@ -57,8 +57,11 @@ export function tableActionStyles(tokens) {
  ];
  return {
   '@media (pointer:coarse)': {
-   [cell]: {height:tokens.table.touchRowHeight,paddingBlock:3},
-   [cell+'.MuiTableCell-sizeSmall']: {height:tokens.table.touchSmallRowHeight,paddingBlock:1},
+   [cell]: {height:tokens.table.touchRowHeight,paddingBlock:tokens.table.touchPadding},
+   [cell+'.MuiTableCell-sizeSmall']: {height:tokens.table.touchSmallRowHeight,paddingBlock:tokens.table.touchSmallPadding},
+   // InvoiceSheet uses a nested standard theme, while these global rules use the app theme.
+   ['.invoice-sheet '+cell]: {paddingBlock:standardUi.table.touchPadding},
+   ['.invoice-sheet '+cell+'.MuiTableCell-sizeSmall']: {paddingBlock:standardUi.table.touchSmallPadding},
    [targets.join(', ')]: {minHeight:44,verticalAlign:'middle','&:not(.MuiButton-root)':{minWidth:44}},
   },
   '@media (pointer:fine)': {

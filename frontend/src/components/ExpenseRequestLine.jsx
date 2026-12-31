@@ -15,7 +15,6 @@ import ExpensePaymentSchedule,{initialInstallments} from './ExpensePaymentSchedu
 import AddActionButton from './AddActionButton';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import ReadOnlyField from './ReadOnlyField';
-import {ledgerEvidenceText} from '../constants/ledgerEvidence';
 import ExpenseLookupField from './ExpenseLookupField';
 import ExpenseReferenceFields from './ExpenseReferenceFields';
 import DeleteActionButton from './DeleteActionButton';
@@ -46,7 +45,6 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
   const configuredCode=codes.find(row => row.id === line.transactionCodeId) || null;
   const code = expenseCodeForLine(line,configuredCode);
   const referenceDisabled=key=>!line.productionLinked&&inputMode(configuredCode,key)==='HIDDEN';
-  const evidence=ledgerEvidenceText[languageCode]||ledgerEvidenceText.en;
   const common = TRANSACTION_TEXT[languageCode] || TRANSACTION_TEXT.ko;
   const isProcess = line.productionLinked || code?.base?.entryMode === 'PROCESS';
   const multipleProcesses = !isProcess && ['STYLE','PROCESS'].includes(code?.linkTarget) && (code?.linkReferenceVersion>=2 || line.linkTarget==='STYLE' || line.styleProcessIds?.length>0);
@@ -154,7 +152,7 @@ export default function ExpenseRequestLine({ line, index, codes, orders, units =
           <Switch size="small" checked={paymentOpen||!!schedule.length} disabled={financialDisabled}
             slotProps={{input:{'aria-label':payment.toggle}}}
             onChange={event=>event.target.checked?openInstallments():cancelInstallments()}/>
-          <Button size="small" variant="text" sx={{minWidth:0,whiteSpace:'nowrap'}} title={payment.mode}
+          <Button size="small" variant="text" sx={{minWidth:0,px:0.5,whiteSpace:'nowrap'}} title={payment.mode}
             disabled={financialDisabled} onClick={openInstallments}>
             {schedule.length?payment.times(schedule.length):payment.toggle}
           </Button>

@@ -35,6 +35,10 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
     createInvoiceOrderProgressReader: () => () => ({ progressPercent: 0, producedQuantity: 0, assignments: [] }),
     toOrderResponse: order => ({...order,items:[{styleId:1,styleName:'Shirt',styleCode:'AB',sizeQuantities:{M:3}}]}),
     prisma: {
+      $queryRawUnsafe: async (sql,ids) => {
+        assert.match(sql,/DocumentName/);
+        return ids.map(id=>({id:String(id),name:'ORD-'+id}));
+      },
       invoiceOrder: { findMany: async () => [],groupBy:async()=>[] },
       workOrder: { findMany: async query => { registration=query.where.createdAt;if(query.select){assert.deepEqual(query.select,{orderNumber:true,buyerOrgId:true,sellerOrgId:true,customerId:true});return [{orderNumber:'PO1'}];} return orders;} },
       assignmentPlan: { findMany: async query => {
@@ -57,6 +61,7 @@ test('order list resolves invoice exclusions in the seller view and keeps produc
   assert.deepEqual(response,[{orderNumber:'PO1'}]);
   await handler({query:{}}, { json: value => { response = value; } });
   assert.deepEqual(response.map(order => order.workflowStatus), ['PRODUCTION', 'PRODUCTION', 'PRODUCTION', 'RECEIVED', 'RECEIVED']);
+  assert.equal(response[0].managementNumber,'ORD-1');
   const statuses=response.map(row=>row.workflowStatus);
   let list;
   deps.prisma.invoiceOrder.groupBy=async()=>[{workOrderId:1,_count:{invoiceId:2}}];

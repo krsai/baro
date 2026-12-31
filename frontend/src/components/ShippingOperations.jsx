@@ -14,7 +14,7 @@ import ShippingLocationField from './ShippingLocationField';
 import {isDefinitiveRequestError} from '../utils/requestFailure.mjs';
 import {servicePlanText} from '../constants/shippingServicePlan';
 import FreightRouteScope from './FreightRouteScope';
-import {hasNamedOriginPickup,mainCarriageScope,routePatch,terminalWorkIncluded} from '../utils/shippingRoute.mjs';
+import {mainCarriageScope,routePatch,terminalWorkIncluded} from '../utils/shippingRoute.mjs';
 import ShippingTruckRows,{truckText} from './ShippingTruckRows';
 import DecimalAmountField from './DecimalAmountField';
 import LocalizedDateField from './LocalizedDateField';
@@ -83,7 +83,6 @@ export default function ShippingOperations({job,reviewState,employees,forwarder,
  const numeric=(key,label)=>key==='cbm'?<VolumeInput label={label} value={value.cbm} formula={value.cbmFormula} quantity={value.quantity} languageCode={languageCode} disabled={blocked} onChange={patch=>setValue(old=>({...old,...patch}))}/>:<DecimalAmountField fullWidth name={key} label={label} value={value[key]??''} disabled={blocked} decimalScale={4} maxIntegerDigits={16} onValueChange={next=>patch(key,next)}/>;
  const stageText=servicePlanText[languageCode]||servicePlanText.en;
  const scope=value.workScope||{};
- const optionalOrigin=!baseline.current.origin&&(hasNamedOriginPickup(scope)||hasNamedOriginPickup({...scope,stops:value.routeStops}));
  const ownCompany=forwarderName?{...forwarder,id:job.orgId??forwarder?.id}:null;
  const partnerOptions=[...(ownCompany?.isLogisticsPartner?[ownCompany]:[]),...customers.filter(row=>row.isLogisticsPartner===true&&!row.isShippingGeneralCustomer&&row.id!==ownCompany?.id)];
  const assignPartner=(stage,row)=>{

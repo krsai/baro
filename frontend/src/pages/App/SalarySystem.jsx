@@ -561,7 +561,6 @@ const SalarySettings = ({headerActionsTarget,active=true,onBusyChange} = {}) => 
           </span></Tooltip>
         </Stack>
         <Stack ref={formulaRef} role="group" aria-label={t('계산식')} tabIndex={0}
-          onClick={() => formulaRef.current?.focus({preventScroll:true})}
           sx={{p:1, borderRadius:1, bgcolor:'background.paper', '&:focus':{outline:'2px solid',outlineColor:'primary.main'}}}
           direction="row" spacing={0} useFlexGap flexWrap="wrap" alignItems="center">
           {formulaDraft.length === 0

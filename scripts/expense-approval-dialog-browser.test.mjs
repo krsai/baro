@@ -45,8 +45,11 @@ try{
   await dialog.getByRole('button',{name:t.cancel,exact:true}).click();assert.equal(await page.evaluate(()=>window.savedSelection),undefined);assert.equal(await page.getByLabel('Memo').inputValue(),'Preserved input');
   await page.getByRole('button',{name:'Save',exact:true}).click();dialog=page.getByRole('dialog');await dialog.locator('#expense-stage-step2').click();
   assert.equal(await page.getByRole('option',{name:/Accountant [AB]/}).count(),2);await page.getByRole('option',{name:'Accountant B',exact:true}).click();
+  const confirm=dialog.getByRole('button',{name:t.confirmSave,exact:true});
+  assert.ok(await confirm.isDisabled());
+  await dialog.locator('textarea[required]').fill('Approval 123');
   await dialog.getByRole('button',{name:t.confirmSave,exact:true}).click();await dialog.waitFor({state:'hidden'});
-  assert.deepEqual(await page.evaluate(()=>window.savedSelection),{step1EmployeeId:2,step2EmployeeId:5,step3EmployeeId:4});
+  assert.deepEqual(await page.evaluate(()=>window.savedSelection),{step1EmployeeId:2,step2EmployeeId:5,step3EmployeeId:4,requestReason:'Approval 123'});
   assert.equal(await page.getByTestId('expense-approval-button').locator('[data-approval-state="approved"]').count(),0,'Choosing a line is not approval');
   await page.evaluate(()=>window.setApprovalStatus({steps:[{employeeId:2,approved:true},{employeeId:5,approved:false},{employeeId:4,approved:false}]}));
   const header=page.getByTestId('expense-approval-button');await header.locator('[data-approval-state="approved"]').getByText('Operations lead',{exact:true}).waitFor();await header.locator('[data-approval-state="pending"]').getByText('Accountant B',{exact:true}).waitFor();await header.locator('[data-approval-state="waiting"]').getByText('Administrator',{exact:true}).waitFor();assert.equal(await header.locator('[data-approval-state="pending"]').count(),1);

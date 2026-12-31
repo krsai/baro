@@ -7,9 +7,9 @@ const {parse}=require('@babel/parser'),traverse=require('@babel/traverse').defau
 // Babel includes ordinary JS globals in hasBinding. Only explicitly known
 // browser APIs may be referenced without a declaration in application code.
 const browserGlobals=new Set((
- 'AbortController Blob CSS ClipboardItem CustomEvent Element FileReader HTMLElement HTMLInputElement HTMLTextAreaElement '+
+ 'AbortController Blob CSS ClipboardItem CustomEvent DOMException Element FileReader HTMLElement HTMLInputElement HTMLTextAreaElement '+
  'Headers IntersectionObserver MutationObserver Node ResizeObserver URL URLSearchParams atob cancelAnimationFrame clearInterval '+
- 'clearTimeout console crypto document fetch getComputedStyle globalThis localStorage navigator requestAnimationFrame '+
+ 'clearTimeout console crypto document fetch getComputedStyle globalThis localStorage navigator performance requestAnimationFrame '+
  'sessionStorage setInterval setTimeout structuredClone window'
 ).split(' '));
 test('JSX components and runtime identifiers resolve to bindings or browser APIs',()=>{

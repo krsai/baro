@@ -24,6 +24,7 @@ function harness({ lock = false, stale = false, conflict = false, failCards = fa
   };
   const deps = {
     app: { put: (_path, callback) => { handler = callback; } },
+    orderManagementNumber: async order=>'ORD-'+order.id,
     prisma: { workOrder: { findFirst: async () => existing }, $transaction: async (run, options) => {
       assert.equal(options.isolationLevel, 'Serializable');
       const result = await run(tx);

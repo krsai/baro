@@ -11,7 +11,7 @@ const copy = {
   vi: ['Liên kết tại đây', 'Chưa liên kết'],
 };
 
-export default function BillLinkDialog({masters, houses, languageCode, t, air, blocked, error, retry, onClose, onRemove, onAssign}) {
+export default function BillLinkDialog({masters, houses, languageCode, t, air, blocked, error, retry, onClose, onRemove, onAssign, onSearch}) {
   const [selected, select] = useState('');
   const [over, hover] = useState(null);
   const [drop, unlinked] = copy[languageCode] || copy.en;
@@ -79,6 +79,7 @@ export default function BillLinkDialog({masters, houses, languageCode, t, air, b
     </DialogContent>
     {error && <AppNotice severity="error">{error}</AppNotice>}
     <DialogActions>
+      {onSearch && <Button disabled={blocked} onClick={onSearch}>{t.masterSearch.replace(/MBL/g,masterLabel)}</Button>}
       {retry && <Button onClick={retry}>{t.retry}</Button>}
       <Button variant="contained" disabled={blocked} onClick={onClose}>{t.close}</Button>
     </DialogActions>

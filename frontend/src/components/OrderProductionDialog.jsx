@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import Alert from './AppNotice';
+import TableStatusRow from './TableStatusRow';
 import NumericTextField from './NumericTextField';
 import {Box, Button, Checkbox, DialogActions, DialogContent, DialogTitle, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Typography} from '@mui/material';
@@ -206,7 +207,7 @@ export default function OrderProductionDialog({orgId,order,languageCode,onClose,
                     onChange={(_,v)=>setChecked(v?available.map(p=>p.id):[])}/>}</TableCell>
                   {[t.status,t.style,t.ordered,t.planned,t.recorded,t.progress,t.actual].map((label,i)=><TableCell key={label} align={i>1?'right':'left'}>{label}</TableCell>)}
                 </TableRow></TableHead>
-                <TableBody>{!plans.length&&<TableRow data-table-status><TableCell colSpan={8} align="center">{t.noPlans}</TableCell></TableRow>}
+                <TableBody>{!plans.length&&<TableStatusRow languageCode={languageCode} colSpan={8} message={t.noPlans}/>}
                 {(review?selected:plans).map(p=><TableRow key={p.id} hover selected={checked.includes(p.id)}>
                   <TableCell padding="checkbox"><Checkbox disabled={review||p.action!==mode} checked={checked.includes(p.id)}
                     inputProps={{'aria-label':p.style+' '+p.factory+' #'+p.id}}

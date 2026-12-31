@@ -145,6 +145,7 @@ import {registerManagementTargetRoutes} from './services/managementTargets';
 import {attachExpensePaymentCompletion} from './services/expensePaymentCompletion';
 import {importAttendanceFile} from './services/attendanceImport';
 import {registerWorkTimeRoutes} from './services/workTimeRequests';
+import {registerOperationsReview} from './services/operationsReview';
 import {registerAccountingAlertRoutes} from './services/accountingAlerts';
 import {registerDashboardRecipientRoutes} from './services/dashboardAlertRecipients';
 import {workLogStyleOverview} from './services/workLogStyleOverview';
@@ -14198,6 +14199,7 @@ app.get("/ready", (_req, res) => {
   return res.json({ ok: true, ready: true });
 });
 
+registerOperationsReview(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature});
 registerAccountingAlertRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature});
 registerDashboardRecipientRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature});
 registerDashboardWorkRequestRoutes(app,prisma,{requireOrgRole,actorId:getCurrentRequestActorEmployeeId,canAccess:hasRoleAccessPolicyFeature});
