@@ -76,7 +76,7 @@ const InventoryWorkspace = ({ view = 'stock' }) => {
   const [end,setEnd]=useState(null);
   const resetSearch = () => { setKeyword('');setDirection('');setStatus('');setStart(null);setEnd(null); setSearchResetVersion(value => value + 1); };
   if(view==='entry')return <InventoryEntry/>;
-  const titleActions = view==='materials'&&canViewMaterials ? <Box ref={setMaterialActionContainer}/> : view === 'history' ? (
+  const titleActions = view==='materials'&&canViewMaterials ? <Box ref={setMaterialActionContainer}/> : view === 'history'||view==='stock'&&canAccessPath('/inventory/movements/new',auth) ? (
     <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigateToPath?navigateToPath('/inventory/movements/new'):navigate('/inventory/movements/new')}>{movementText.register}</Button>
   ) : null;
   const toolbar = view==='stock'||view==='history'||view==='materials'&&canViewMaterials ? (
@@ -98,7 +98,7 @@ const InventoryWorkspace = ({ view = 'stock' }) => {
     start={start?.format('YYYY-MM-DD')} end={end?.format('YYYY-MM-DD')}/>;
   return (
     <>
-      <AppPageContainer
+      <AppPageContainer showWorkspaceViews
         title={mergedMaterials?materialsTitle:view==='history'?movementText.title:title}
         titleActions={titleActions}
         toolbar={toolbar}

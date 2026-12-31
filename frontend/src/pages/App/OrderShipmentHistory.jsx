@@ -48,7 +48,7 @@ function History({orgId}){
  const change=(setter,value)=>{setter(value);setPage(0);};
  const reset=()=>{setRange(shipmentHistoryMonth());setQ('');setStatus('active');setPage(0);};
  const itemSummary=row=>{const items=shipmentHistoryItems(row.lines);return items.length?shipmentStyleLabel(items[0])+(items.length>1?' '+t.more(items.length-1):''):'—';};
- return <AppPageContainer title={t.title}><PageContentStack>
+ return <AppPageContainer showWorkspaceViews title={t.title}><PageContentStack>
   <SearchPanel search={<SearchInput value={q} placeholder={t.search} onChange={event=>change(setQ,event.target.value)} inputProps={{maxLength:200}}/>}
    controls={<TextField select size="small" label={t.status} value={status} onChange={event=>change(setStatus,event.target.value)}>{['active','cancelled','all'].map(value=><MenuItem key={value} value={value}>{t[value]}</MenuItem>)}</TextField>}
    dates={<DateRangeSelector independentDateBounds languageCode={languageCode} startValue={range.from} endValue={range.to} onStartChange={date=>{if(!date||date.isValid())change(setRange,current=>({...current,from:date}));}} onEndChange={date=>{if(!date||date.isValid())change(setRange,current=>({...current,to:date}));}}/>} onReset={reset}/>
@@ -60,7 +60,7 @@ function History({orgId}){
     {!data.rows.length&&<TableStatusRow colSpan={9} languageCode={languageCode} state={loading?'loading':failure?'error':'empty'}/>}
     {data.rows.map(row=><RecordRow key={row.id} recordKey={row.id} onOpen={()=>navigateToPath('/order/'+row.workOrderId+'/shipments?shipmentId='+encodeURIComponent(row.id))} openPresentation="page" openLabel={actions.edit} disabled={loading||!!removing}>
      <TableCell><ShipmentHistoryStatus shipment={row} languageCode={languageCode}/></TableCell><TableCell>{row.shipmentDate}</TableCell>
-     <TableCell><RecordText>{row.orderNumber}</RecordText></TableCell>
+     <TableCell><Button size="small" disabled={loading||!!removing} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();navigateToPath('/order/'+row.workOrderId+'/shipment-status');}}>{row.orderNumber}</Button></TableCell>
      <TableCell><RecordText>{(languageCode==='ko'?row.customerNameKo:languageCode==='vi'?row.customerNameVi:row.customerName)||row.customerName}</RecordText></TableCell>
      <TableCell><RecordText>{itemSummary(row)}</RecordText></TableCell>
      <TableCell align="right">{shipmentNumber(row.lines.reduce((total,line)=>total+line.quantity,0))}</TableCell>

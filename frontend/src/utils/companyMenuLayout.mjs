@@ -1,13 +1,13 @@
 // Move canonical nodes intact so route permissions, partner access keys and badges survive.
 const GROUPS = [
   ['MY_WORK','myWork',['/review-inbox','/approval-inbox','/work-time']],
-  ['ORDER', 'salesWorkflow', ['/business-partner', '/labor-quotation', '/freight-quotations', '/customer-production-report', '/shipment-management', '/shipment-history']],
+  ['ORDER', 'salesWorkflow', ['/business-partner', '/labor-quotation', '/freight-quotations', '/customer-production-report']],
   ['RECORDS', 'productionWorkflow', ['/style', '/order', '/assignment', '/work-history']],
   ['INVENTORY', 'inventoryMaterials', ['/inventory/movements', '/inventory/stock', '/inventory/materials']],
-  ['LOGISTICS', 'logistics', ['/shipping']],
-  ['ACCOUNTING', 'finance', ['/invoices', '/outsourcing-record', '/payroll', '/bank-ledger']],
+  ['LOGISTICS', 'logistics', ['/shipment-management', '/shipment-history', '/shipping']],
+  ['ACCOUNTING', 'finance', ['/invoices', '/outsourcing-record', '/payroll', '/bank-ledger', '/account-overview']],
   ['ADMIN', 'peoplePayroll', ['/employee', '/attendance', '/leave-management', '/holiday']],
-  ['OPERATIONS', 'managementAnalysis', ['/account-overview', '/revenue-analysis']],
+  ['OPERATIONS', 'managementAnalysis', ['/revenue-analysis']],
   ['SETTINGS', 'managementSettings', ['/business', '/approval-settings', '/app-settings', '/system-setting/access-policy']],
 ];
 
@@ -41,7 +41,7 @@ export function organizeCompanyMenu(items, translate, orgType) {
       used.add(path);
       return leaves.get(path);
     }).filter(Boolean);
-    if (source && children.length) result.push({ ...source, label: translate(`menu.${orgType==='SERVICE'&&key==='ORDER'?'sales':labelKey}`), children });
+    if (source && children.length) result.push({ ...source, label: translate(`menu.${orgType==='SERVICE'&&key==='ORDER'?'sales':key==='LOGISTICS'&&orgType==='MANUFACTURER'?'dispatchTransport':labelKey}`), children });
   }
   // Preserve every unassigned menu, including all SYSTEM reference/admin routes.
   for (const item of items.filter(item => item.isParent)) {

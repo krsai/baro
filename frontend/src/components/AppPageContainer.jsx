@@ -11,6 +11,7 @@ const AppPageContainer = ({
   title,
   context,
   titleActions = null,
+  showWorkspaceViews = false,
   toolbar = null,
   header,
   children,
@@ -27,7 +28,7 @@ const AppPageContainer = ({
   const documentActions=useDashboardDocumentActions();
   if (title) title = pageNaming?.title || title;
   const resolvedHeader = header || ((title || titleActions) ? (
-    <PageSectionHeader title={title} titleComponent="h1" context={context} actions={<>{titleActions}{documentActions}</>} />
+    <PageSectionHeader showWorkspaceViews={showWorkspaceViews} title={title} titleComponent="h1" context={context} actions={<>{titleActions}{documentActions}</>} />
   ) : null);
   const hasHeader = Boolean(resolvedHeader);
 

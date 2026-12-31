@@ -1,3 +1,5 @@
+import {compactCompanyMenu,workspaceViews,sidebarPath} from '../frontend/src/utils/workspaceViews.mjs';
+import {filterVisibleCompanyMenu} from '../frontend/src/utils/companyMenuContract.mjs';
 import {personalWorkspaceText} from '../frontend/src/constants/personalWorkspace.js';
 import {canAccessPath} from '../frontend/src/utils/accessControl.js';
 import {ROLE_ACCESS_POLICY_SCHEMA_VERSION} from '../frontend/src/utils/roleAccessPolicyCore.mjs';
@@ -52,10 +54,10 @@ function source(system,profile={}) {
 }
 const flatten = items => items.flatMap(item => item.isParent ? flatten(item.children || []) : item.mergedEntry?flatten(item.accessChildren):[item]);
 
-test('factory shipment history lives in sales and preserves shipment company/role access',()=>{
+test('factory shipment history lives in logistics and preserves shipment company/role access',()=>{
  const menus=organizeCompanyMenu(source(false),key=>key,'MANUFACTURER');
- assert.equal(findMenuGroupForPath(menus,'/shipment-history'),'ORDER');
- assert.equal(findMenuGroupForPath(menus,'/shipment-management'),'ORDER');
+ assert.equal(findMenuGroupForPath(menus,'/shipment-history'),'LOGISTICS');
+ assert.equal(findMenuGroupForPath(menus,'/shipment-management'),'LOGISTICS');
  for(const type of ['MANUFACTURER','SERVICE','BRAND'])for(const role of ['ADMIN','ACCOUNTANT','OPERATOR','WORKER']){
   const accessPolicy={__schemaVersion:ROLE_ACCESS_POLICY_SCHEMA_VERSION,[type]:{[role]:['ORDER']}};
   assert.equal(canAccessPath('/shipment-history',{isAuthenticated:true,accessProfile:{entryType:'ORG',orgType:type,orgRole:role,accessPolicy}}),type==='MANUFACTURER'&&role!=='WORKER');
@@ -185,21 +187,21 @@ test('company groups, direct entry, partner scopes and notifications follow the 
   assert.deepEqual(menu.filter(item => item.isParent).map(item => item.menuGroupKey),
     ['MY_WORK','ORDER', 'RECORDS', 'INVENTORY', 'LOGISTICS', 'ACCOUNTING', 'ADMIN', 'OPERATIONS', 'SETTINGS', 'SYSTEM']);
   for (const [path, group] of [
-    ['/account-overview', 'OPERATIONS'], ['/bank-ledger/new', 'ACCOUNTING'], ['/approval-settings', 'SETTINGS'],
+    ['/account-overview', 'ACCOUNTING'], ['/bank-ledger/new', 'ACCOUNTING'], ['/approval-settings', 'SETTINGS'],
     ['/attendance', 'ADMIN'], ['/payroll', 'ACCOUNTING'], ['/payroll/2026-11', 'ACCOUNTING'], ['/employee-system', 'SETTINGS'],
     ['/salary-system', 'SETTINGS'],
     ['/business', 'SETTINGS'], ['/inventory/stock', 'INVENTORY'],
-    ['/shipping', 'LOGISTICS'], ['/order/12/shipments', 'RECORDS'], ['/inventory/settings','INVENTORY'],
+    ['/shipping', 'LOGISTICS'], ['/order/12/shipments', 'LOGISTICS'], ['/inventory/settings','INVENTORY'],
     ['/style', 'RECORDS'], ['/style/4', 'RECORDS'], ['/order', 'RECORDS'], ['/order/4', 'RECORDS'],
     ['/business-partner', 'ORDER'], ['/customer/4', 'ORDER'],
     ['/outsourcing-partner/4', 'ORDER'], ['/system-setting/access-policy', 'SETTINGS'],
   ]) assert.equal(findMenuGroupForPath(menu, path), group);
-  assert.deepEqual(menu.find(item => item.menuGroupKey === 'ACCOUNTING').children.map(item => item.path), ['/invoices', '/outsourcing-record', '/payroll', '/bank-ledger']);
+  assert.deepEqual(menu.find(item => item.menuGroupKey === 'ACCOUNTING').children.map(item => item.path), ['/invoices', '/outsourcing-record', '/payroll', '/bank-ledger', '/account-overview']);
   assert.deepEqual(menu.find(item=>item.menuGroupKey==='INVENTORY').children.map(item=>item.path),['/inventory/movements','/inventory/stock','/inventory/materials']);
-  assert.deepEqual(menu.find(item=>item.menuGroupKey==='LOGISTICS').children.map(item=>item.path),['/shipping']);
-  assert.ok(menu.find(item=>item.menuGroupKey==='ORDER').children.some(item=>item.path==='/shipment-history'));
-  assert.equal(findMenuGroupForPath(menu,'/shipment-history'),'ORDER');
-  assert.equal(findMenuGroupForPath(menu,'/shipment-management'),'ORDER');
+  assert.deepEqual(menu.find(item=>item.menuGroupKey==='LOGISTICS').children.map(item=>item.path),['/shipment-management','/shipment-history','/shipping']);
+  assert.ok(menu.find(item=>item.menuGroupKey==='LOGISTICS').children.some(item=>item.path==='/shipment-history'));
+  assert.equal(findMenuGroupForPath(menu,'/shipment-history'),'LOGISTICS');
+  assert.equal(findMenuGroupForPath(menu,'/shipment-management'),'LOGISTICS');
   assert.equal(menu.find(item=>item.menuGroupKey==='INVENTORY').label,'menu.inventoryMaterials');
   assert.deepEqual(menu.find(item=>item.menuGroupKey==='RECORDS').children.map(item=>item.path), ['/style','/order','/assignment','/work-history']);
   const partner = menu.find(item => item.menuGroupKey === 'ORDER').children[0];
@@ -217,4 +219,29 @@ test('merged material navigation preserves independent list/reference grants',()
   assert.equal(visible?.path||null,grants[0]||null);
   if(visible)assert.deepEqual(visible.accessChildren.map(child=>child.path),grants);
  }
+});
+
+test('only visible sibling pages collapse, with one reachable link for every granted path',()=>{
+ const original=companyMenuBlueprint(source(false),key=>key,'MANUFACTURER');
+ const pairs=[['/shipment-management','/shipment-history'],['/inventory/stock','/inventory/movements'],['/bank-ledger','/account-overview'],['/dashboard','/revenue-analysis'],['/attendance','/holiday']];
+ for(const [a,b] of pairs){
+  for(const allowed of [[],[a],[b],[a,b]]){
+   const visible=filterVisibleCompanyMenu(original,path=>allowed.includes(path));
+   const sidebar=compactCompanyMenu(visible,key=>key);
+   const leaves=sidebar.flatMap(item=>item.children||[item]);
+   assert.deepEqual(leaves.map(item=>item.path),allowed.slice(0,1));
+   assert.deepEqual(leaves.flatMap(item=>item.viewPaths||[item.path]),allowed);
+   for(const path of allowed)assert.deepEqual(workspaceViews(visible,path).map(item=>item.path),allowed);
+   assert.ok(!sidebar.some(item=>item.isParent&&!item.children.length));
+  }
+ }
+ const full=compactCompanyMenu(original,key=>key);
+ assert.equal(full.some(item=>item.menuGroupKey==='OPERATIONS'),false);
+ assert.deepEqual(full.find(item=>item.menuGroupKey==='LOGISTICS').children.map(item=>item.path),['/shipment-management','/shipping']);
+ assert.equal(sidebarPath('/order/53/shipment-status'),'/shipment-management');
+ assert.equal(sidebarPath('/order/53/shipments'),'/shipment-management');
+ assert.equal(sidebarPath('/order/53'),'/order/53');
+ assert.equal(workspaceViews(original,'/inventory/movements/new').length,0);
+ const orders=readFileSync('frontend/src/pages/App/order/OrderList.jsx','utf8');
+ assert.doesNotMatch(orders,/\/shipment-management|\/shipment-status|\/shipments\b/);
 });

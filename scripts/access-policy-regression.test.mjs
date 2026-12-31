@@ -28,6 +28,8 @@ test('company menu permissions remain disjoint except for documented views of th
   const rows=buildMenuTree(paths.map(path=>({path,label:path,...(path==='/business-partner'?{accessChildren:['/customer','/outsourcing-partner','/material-supplier','/logistics-partner'].map(path=>({path,label:path}))}:{})})),'root',orgType);
   const shared=new Map([
    [['/work-time','/leave-management'].sort().join('|'),['WORK_TIME']],
+   [['/order','/shipment-management'].sort().join('|'),['ORDER']],
+   [['/shipment-management','/shipment-history'].sort().join('|'),['ORDER']],
    [['/order','/shipment-history'].sort().join('|'),['ORDER']],
    [['/review-inbox','/approval-inbox'].sort().join('|'),['DASHBOARD']],
    [['/dashboard','/review-inbox'].sort().join('|'),['DASHBOARD']],
@@ -421,7 +423,7 @@ test('shipment screens match the manufacturer shipment API without changing ordi
         [orgType]: Object.fromEntries(Object.values(ORG_ROLE_KEYS).map(role => [role, features]))};
       const auth = {isAuthenticated:true, accessProfile:{entryType:'ORG', orgType, orgRole, accessPolicy:policy}};
       const allowed = granted && orgType === 'MANUFACTURER' && ['ADMIN','ACCOUNTANT','OPERATOR'].includes(orgRole);
-      for (const path of ['/shipment-history','/order/shipment-history','/order/po123/shipments','/order/po123/shipment-status']) {
+      for (const path of ['/shipment-management','/shipment-history','/order/shipment-history','/order/po123/shipments','/order/po123/shipment-status']) {
         for (const suffix of ['', '/', '//?tab=1#row']) {
           assert.equal(canAccessPath(path + suffix, auth), allowed, [orgType,orgRole,granted,path,suffix].join(' '));
           assert.equal(canAccessPath(path + suffix, {...auth,isAuthenticated:false}), false);

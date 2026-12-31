@@ -688,7 +688,7 @@ const AttendanceList = () => {
 
   return (
     <>
-    <AppPageContainer
+    <AppPageContainer showWorkspaceViews
       title={getUiMessage('menu.attendance', 'Attendance', languageCode)}
       titleActions={(
         <Stack direction="row" spacing={1}>

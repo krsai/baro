@@ -13,7 +13,6 @@ import OrderInvoiceAction from '../../../components/OrderInvoiceAction';
 import {initialChoice} from '../../../utils/initialChoice.mjs';
 import {TableActionsCell,TableActionsHeader} from '../../../components/TableActions';
 import {getStyleGroupPastelStyle} from '../../../utils/orderItemPresentation';
-import {orderShipmentText} from '../../../constants/orderShipments';
 import {canAccessPath} from '../../../utils/accessControl';
 import {getRowActionsLabel} from '../../../constants/rowActions';
 import ManagementTargetSettingsButton from '../../../components/ManagementTargetSettingsButton';
@@ -3346,7 +3345,6 @@ const OrderList = () => {
                           </TableCell>,
                         })}
                         <TableActionsCell languageCode={languageCode} data-table-actions sx={{ textAlign: 'right',whiteSpace:'nowrap' }}>
-                          {authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(order.sellerOrgId)===Number(activeOrgId)&&<Tooltip title={(orderShipmentText[languageCode]||orderShipmentText.en).title}><span><IconButton size="small" aria-label={(orderShipmentText[languageCode]||orderShipmentText.en).title} disabled={Boolean(order.shippingManagementExcluded)} sx={{'&.Mui-disabled':{filter:'grayscale(1)',opacity:0.38}}} onClick={event=>{event.stopPropagation();navigateToPath('/shipment-management?orderId='+order.dbId);}}><span aria-hidden="true">📦</span></IconButton></span></Tooltip>}
                           <OrderInvoiceAction order={order} orgId={activeOrgId} canAccess={canOpenInvoices} languageCode={languageCode} onView={id=>setInvoiceOrderId(id)} onCreate={navigateToPath}/>
                           <DeleteActionButton
                             disabled={!deletable}
@@ -3481,7 +3479,7 @@ const OrderList = () => {
     );
   }
 
-  if(!isNewOrder&&(!ordersLoaded||loadedOrderScope!==requestedOrderScope))return <AppPageContainer title={orderPageText.listTitle}>{queryFailed?<Alert severity="error" action={<Button onClick={()=>loadOrdersFromDb({forceRefresh:true})}>{(orderShipmentText[languageCode]||orderShipmentText.en).retry}</Button>}>{orderPageText.ordersLoadError}</Alert>:<CircularProgress/>}</AppPageContainer>;
+  if(!isNewOrder&&(!ordersLoaded||loadedOrderScope!==requestedOrderScope))return <AppPageContainer title={orderPageText.listTitle}>{queryFailed?<Alert severity="error" action={<Button onClick={()=>loadOrdersFromDb({forceRefresh:true})}>{languageCode==='ko'?'다시 시도':languageCode==='vi'?'Thử lại':'Retry'}</Button>}>{orderPageText.ordersLoadError}</Alert>:<CircularProgress/>}</AppPageContainer>;
   return (
     <>
     <GlobalStyles styles={{
@@ -3508,7 +3506,6 @@ const OrderList = () => {
           sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}
         >
 
-          {!isNewOrder&&currentDetailOrder&&authState.activeOrgType==='MANUFACTURER'&&['ADMIN','OPERATOR','ACCOUNTANT'].includes(activeProfile?.orgRole)&&Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId)&&<Button variant="outlined" disabled={isSavingOrder||hasFormChanges} onClick={()=>navigateToPath('/order/'+currentDetailOrder.dbId+'/shipment-status')}>{(orderShipmentText[languageCode]||orderShipmentText.en).summary}</Button>}
           {!isNewOrder && currentDetailOrder && Number(currentDetailOrder.sellerOrgId)===Number(activeOrgId) && canAccessPath('/invoices',authState) && <Button variant="outlined" disabled={isSavingOrder||orderChangedElsewhere||reloadingOrder||hasFormChanges} onClick={()=>navigateToPath('/invoices/new/order/'+encodeURIComponent(currentDetailOrder.id))}>{languageCode==='ko'?'청구서 작성':languageCode==='vi'?'Lập hóa đơn':'Create invoice'}</Button>}
           {orderChangedElsewhere&&<Button onClick={reloadLatestOrder} disabled={isSavingOrder||reloadingOrder}>{orderRefreshText[1]}</Button>}
           <SaveButton

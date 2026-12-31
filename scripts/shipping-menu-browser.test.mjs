@@ -22,21 +22,23 @@ try{
   const [name,old]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.transportList','Transport',lang),getUiMessage('menu.transportExchange','Transport exchange',lang)];},lang);
   assert.equal(name.toLowerCase(),{ko:'운송',en:'Transport',vi:'Vận chuyển'}[lang].toLowerCase());
   const drawer=page.locator('.MuiDrawer-paper:visible');
-  const logisticsLabel=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return getUiMessage('menu.logistics','Logistics',lang);},lang);
+  const logisticsLabel=await page.evaluate(async ({lang,type})=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return getUiMessage(type==='MANUFACTURER'?'menu.dispatchTransport':'menu.logistics','Logistics',lang);},{lang,type});
   await drawer.getByText(logisticsLabel,{exact:true}).waitFor();
   assert.equal(await drawer.getByText(name,{exact:true}).isVisible(),false,'direct entry must not expand its menu group');
   await drawer.getByText(logisticsLabel,{exact:true}).click();
   await drawer.getByText(name,{exact:true}).waitFor();assert.equal(await drawer.getByText(name,{exact:true}).count(),1);assert.equal(await drawer.getByText(old,{exact:true}).count(),0);
-  const [logistics,inventory]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.logistics','Logistics',lang),getUiMessage('menu.inventoryMaterials','Inventory & materials',lang)];},lang);
+  const logistics=logisticsLabel,inventory=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return getUiMessage('menu.inventoryMaterials','Inventory & materials',lang);},lang);
   const logisticsGroup=drawer.locator('li').filter({has:page.getByText(logistics,{exact:true})}).first();await drawer.getByText(logistics,{exact:true}).waitFor();assert.equal(await logisticsGroup.getByText(name,{exact:true}).count(),1);
   if(process.argv.includes('--shipping-names-only')){await page.setViewportSize({width:390,height:900});await page.locator('.MuiDrawer-paper:visible').getByText(name,{exact:true}).waitFor();await drawer.getByText(logisticsLabel,{exact:true}).tap();await page.waitForTimeout(150);assert.equal(await drawer.getByText(name,{exact:true}).isVisible(),false);await drawer.getByText(logisticsLabel,{exact:true}).tap();await drawer.getByText(name,{exact:true}).waitFor();assert.deepEqual(errors,[]);await page.close();console.log('PASS shipping request menu naming',lang,type);continue;}
-  const labels=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return ['orderShipments','inventoryHistory','inventoryStock','materials','materialSettings'].map(key=>getUiMessage('menu.'+key,key,lang));},lang);
-  assert.equal(await logisticsGroup.getByText(labels[0],{exact:true}).count(),0,'shipment registration belongs to the selected order, not a sidebar entry');
+  const labels=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return ['shipmentManagement','stockManagement','materials','inventoryHistory','materialSettings','inventoryStock','orderShipmentHistory'].map(key=>getUiMessage('menu.'+key,key,lang));},lang);
+  assert.equal(await logisticsGroup.getByText(labels[0],{exact:true}).count(),type==='MANUFACTURER'?1:0);
+  assert.equal(await logisticsGroup.getByText(labels[6],{exact:true}).count(),0);
   if(type==='MANUFACTURER'){
    await drawer.getByText(inventory,{exact:true}).click();const group=drawer.locator('li').filter({has:page.getByText(inventory,{exact:true})}).first();
-   for(const label of labels.slice(1,4))await group.getByText(label,{exact:true}).waitFor();
+   for(const label of labels.slice(1,3))await group.getByText(label,{exact:true}).waitFor();
    assert.equal(await group.getByText(labels[4],{exact:true}).count(),0,'reference data is inside materials');
-   for(let i=1;i<3;i++)assert.equal(await group.evaluate((el,{a,b})=>{const nodes=[...el.querySelectorAll('.MuiListItemText-primary')];return nodes.findIndex(n=>n.textContent===a)<nodes.findIndex(n=>n.textContent===b);},{a:labels[i],b:labels[i+1]}),true);
+   for(const label of [labels[3],labels[5]])assert.equal(await group.getByText(label,{exact:true}).count(),0);
+   assert.equal(await group.evaluate((el,{a,b})=>{const nodes=[...el.querySelectorAll('.MuiListItemText-primary')];return nodes.findIndex(n=>n.textContent===a)<nodes.findIndex(n=>n.textContent===b);},{a:labels[1],b:labels[2]}),true);
    await drawer.getByText(logistics,{exact:true}).click();await drawer.getByText(name,{exact:true}).waitFor();
   }
   assert.equal(await drawer.getByText(inventory,{exact:true}).count(),type==='MANUFACTURER'?1:0);

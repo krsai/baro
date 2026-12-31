@@ -8,7 +8,13 @@ const file='frontend/order-shipment-history-test.html',port=43581,origin='http:/
 assert.ok(!existsSync(file));
 writeFileSync(file,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter}from'react-router-dom';import{ThemeProvider,CssBaseline}from'@mui/material';import{createAppTheme}from'/src/theme';import Page from'/src/pages/App/OrderShipmentHistory.jsx';import{AuthContext}from'/src/context/AuthContext.jsx';
-function App(){const[org,setOrg]=React.useState(7);window.switchCompany=()=>setOrg(8);return React.createElement(AuthContext.Provider,{value:{activeOrgId:org}},React.createElement(Page));}
+import {PageNamingProvider} from '/src/context/PageNamingContext.jsx';
+import {NavigationMenuContext} from '/src/context/MenuBlueprintContext.jsx';
+function Views(){
+ const nodes=[{path:'/shipment-management',label:'Dispatch'},{path:'/shipment-history',label:window.historyHeading}];
+ return React.createElement(NavigationMenuContext.Provider,{value:nodes},React.createElement(PageNamingProvider,{path:'/shipment-history',onSwitch:(path,options)=>window.switchView={path,options}},React.createElement(Page)));
+}
+function App(){const[org,setOrg]=React.useState(7);window.switchCompany=()=>setOrg(8);return React.createElement(AuthContext.Provider,{value:{activeOrgId:org}},React.createElement(Views));}
 createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider,{theme:createAppTheme(new URLSearchParams(location.search).get('theme'))},React.createElement(CssBaseline),React.createElement(MemoryRouter,{initialEntries:['/shipment-history']},React.createElement(App))));</script>`);
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'frontend',stdio:'ignore',windowsHide:true});let browser;
 try{
@@ -36,6 +42,7 @@ try{
    }
    return route.fulfill({headers,status:404,json:{}});
   });
+  await page.addInitScript(title=>{window.historyHeading=title;},t.title);
   await page.goto(origin+'/order-shipment-history-test.html?theme='+(width===430?'compact':'standard'));
   await page.getByRole('heading',{name:t.title,exact:true}).waitFor();await page.getByRole('row').filter({hasText:'ORD-12'}).waitFor();
   const month=shipmentHistoryMonth();assert.equal(reads[0].from,month.from.format('YYYY-MM-DD'));assert.equal(reads[0].to,month.to.format('YYYY-MM-DD'));
@@ -45,6 +52,10 @@ try{
   await record.getByRole('button',{name:t.detail,exact:true}).click();const dialog=page.getByRole('dialog');await dialog.getByText('Stored dispatch remark',{exact:true}).waitFor();
   assert.equal(await dialog.getByText('Other dispatch must stay hidden',{exact:true}).count(),0);assert.equal(await dialog.locator('tbody tr').count(),3);assert.equal(await dialog.getByText('Saved shirt',{exact:true}).count(),2);assert.equal(await dialog.getByText('Saved trousers',{exact:true}).count(),1);
   assert.equal(await dialog.getByRole('textbox').count(),0);assert.deepEqual(details,['7']);await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await page.getByRole('navigation').getByRole('button',{name:'Dispatch'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.switchView),{path:'/shipment-management',options:{closeTabId:'/shipment-history'}});
+  await record.getByRole('button',{name:'ORD-12'}).click();
+  assert.equal(await page.evaluate(()=>window.moves.pop()),'/order/12/shipment-status');
   await record.click();assert.equal(await page.getByRole('dialog').count(),0);await record.dblclick();assert.equal(await page.evaluate(()=>window.moves.at(-1)),'/order/12/shipments?shipmentId=shipment-1');await record.press('Enter');assert.equal(await page.evaluate(()=>window.moves.length),2);assert.equal(await page.getByRole('dialog').count(),0);
   const previous=({ko:'시작일을 이전 달 1일로',en:'Extend start to first day of previous month',vi:'Mở rộng từ ngày đầu tháng trước'})[language];
   await page.getByRole('button',{name:previous,exact:true}).click();

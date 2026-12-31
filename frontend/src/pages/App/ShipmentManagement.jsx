@@ -92,7 +92,7 @@ function Manager({orgId,shipping}){
    setUncertain(!known);setError(known?t[19]:t[17]);
   }finally{setBusy(false);}
  };
- return <AppPageContainer title={t[0]} titleActions={<Button disabled={locked} onClick={()=>navigateToPath('/shipment-history')}>{t[2]}</Button>}>
+ return <AppPageContainer showWorkspaceViews title={t[0]}>
  <Stack spacing={2}>
  <Stack direction={{xs:'column',md:'row'}} spacing={1} alignItems="stretch">
  <Autocomplete multiple disableCloseOnSelect disabled={locked} sx={{flex:1,minWidth:220}} options={options} filterOptions={v=>v}

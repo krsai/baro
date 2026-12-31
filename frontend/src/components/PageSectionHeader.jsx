@@ -13,6 +13,7 @@ const PageSectionHeader = ({
   actionIcon = null,
   actionDisabled = false,
   sx = {},
+  showWorkspaceViews = false,
   titleVariant = 'h5',
   titleComponent,
 }) => {
@@ -44,9 +45,20 @@ const PageSectionHeader = ({
       }}
     >
       <Stack direction="row" alignItems="baseline" flexWrap="wrap" gap={1} sx={{minWidth:0}}>
-      <Typography component={titleComponent} variant={titleVariant} sx={{ fontWeight: ui.typography.titleFontWeight, color: ui.color.heading, letterSpacing: ui.typography.titleLetterSpacing, lineHeight: 1.4, overflowWrap:'anywhere' }}>
+      {showWorkspaceViews&&pageNaming?.views ? (
+        <Stack component="nav" direction="row" flexWrap="wrap" alignItems="center" gap={0.5} sx={{minWidth:0}}>
+          {pageNaming.views.map(view=>view.path===pageNaming.path?
+            <Typography key={view.path} component="h1" aria-current="page" variant="subtitle1"
+              sx={{px:1.5,py:0.5,fontWeight:700,color:'primary.main',bgcolor:'action.selected',borderRadius:1}}>
+              {view.label}
+            </Typography>:
+            <Button key={view.path} onClick={()=>pageNaming.onSwitch(view.path)} sx={{color:'text.secondary',px:1.5}}>
+              {view.label}
+            </Button>)}
+        </Stack>
+      ) : <Typography component={titleComponent} variant={titleVariant} sx={{ fontWeight: ui.typography.titleFontWeight, color: ui.color.heading, letterSpacing: ui.typography.titleLetterSpacing, lineHeight: 1.4, overflowWrap:'anywhere' }}>
         {heading}
-      </Typography>
+      </Typography>}
       {context&&<Typography component="span" variant="body2" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{context}</Typography>}
       </Stack>
       <PageActions

@@ -1,3 +1,4 @@
+import {sidebarPath} from './workspaceViews.mjs';
 const LABELS={
  ko:{ADMIN:'조직·가입 관리',ATTRIBUTE:'공통 기준정보',PROCESS_MASTER:'공정 기준정보',MISC:'회계·거래 기준',SYSTEM:'시스템 설정'},
  en:{ADMIN:'Organizations & onboarding',ATTRIBUTE:'Shared reference data',PROCESS_MASTER:'Process reference data',MISC:'Accounting & partner data',SYSTEM:'System settings'},
@@ -29,6 +30,7 @@ export function organizeSystemMenu(items,languageCode='ko',icons={}){
 }
 
 export function findMenuGroupForPath(items,path){
+ path=sidebarPath(path);
  let best=null;
  const visit=(nodes,group)=>nodes.forEach(node=>{if(node.isParent)visit(node.children||[],node.menuGroupKey);else {if(node.path&&(path===node.path||path.startsWith(`${node.path}/`))&&(!best||node.path.length>best.length))best={key:group,length:node.path.length};if(node.accessChildren)visit(node.accessChildren,group);}});
  visit(items,null);return best?.key||null;

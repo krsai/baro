@@ -308,7 +308,7 @@ const HolidayBoard = () => {
   ]);
 
   return (
-    <AppPageContainer
+    <AppPageContainer showWorkspaceViews
       title={text.title}
       titleActions={(
         <SaveButton

@@ -1,3 +1,4 @@
+import {compactCompanyMenu,sidebarPath} from '../utils/workspaceViews.mjs';
 import {hierarchyBranch} from '../components/hierarchyStyles';
 import {isOrderShipmentWorkspacePath,matchesTabReplacement} from '../utils/workspaceTabPolicy.mjs';
 import WorkspacePageBoundary from '../components/WorkspacePageBoundary';
@@ -145,7 +146,7 @@ const resolveLocalizedLabel = (bundle, languageCode) =>
 const hasNestedMenuChildren = (item) => Array.isArray(item?.children) && item.children.length > 0;
 const matchesMenuPath = (itemPath, currentPath) => {
   const normalizedItemPath = toPathname(itemPath);
-  const normalizedCurrentPath = toPathname(currentPath);
+  const normalizedCurrentPath = sidebarPath(toPathname(currentPath));
   if(normalizedItemPath==='/business-partner' && ['/customer','/outsourcing-partner','/material-supplier','/logistics-partner'].some(path=>normalizedCurrentPath===path||normalizedCurrentPath.startsWith(`${path}/`)))return true;
   if (!normalizedItemPath || normalizedItemPath === '/') {
     return normalizedCurrentPath === normalizedItemPath;
@@ -163,8 +164,9 @@ const flattenNestedMenuItems = (items = []) =>
     }
     return item?.path ? [item] : [];
   });
+const matchesView = (item,path)=>matchesMenuPath(item?.path,path)||item?.viewPaths?.some(route=>matchesMenuPath(route,path))||false;
 const hasSelectedNestedMenuItem = (item, currentPath) => {
-  if (matchesMenuPath(item?.path, currentPath)) return true;
+  if (matchesView(item, currentPath)) return true;
   if (!hasNestedMenuChildren(item)) return false;
   return item.children.some((child) => hasSelectedNestedMenuItem(child, currentPath));
 };
@@ -962,6 +964,7 @@ const MainLayout = () => {
     return filterVisibleCompanyMenu(navigationBlueprint,hasPathAccess);
   }, [hasPathAccess, baseMenuBlueprint, menuStructureBlueprint, isSystemProfile, languageCode]);
 
+  const sidebarItems = useMemo(()=>isSystemProfile?menuItems:compactCompanyMenu(menuItems,key=>getUiMessage(key,key,languageCode)),[isSystemProfile,menuItems,languageCode]);
   const flattenedMenuItems = useMemo(
     () => flattenNestedMenuItems(menuItems),
     [menuItems]
@@ -1692,7 +1695,7 @@ const MainLayout = () => {
           );
         }
 
-        const isItemSelected = matchesMenuPath(item.path, currentPath)||(item.mergedEntry&&item.accessChildren.some(child=>matchesMenuPath(child.path,currentPath)));
+        const isItemSelected = matchesView(item, currentPath)||(item.mergedEntry&&item.accessChildren.some(child=>matchesMenuPath(child.path,currentPath)));
         const isItemDisabled = Boolean(item.disabled);
 
         return (
@@ -1730,13 +1733,13 @@ const MainLayout = () => {
   const sidebarContent = (
     <Box sx={{ width: DRAWER_WIDTH, height: '100%', display: 'flex', flexDirection: 'column' }}>
       <List sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', pt: { xs: 1, md: 0 } }}>
-        {menuItems.map((menu) => {
-          const isMenuSelected = !menu.isParent && matchesMenuPath(menu.path, currentPath);
+        {sidebarItems.map((menu) => {
+          const isMenuSelected = !menu.isParent && matchesView(menu, currentPath);
           const isMenuDisabled = Boolean(menu.disabled);
           const hasNotification = hasActiveMenuNotification(menu);
 
           return (
-            <Box component="li" key={menu.menuGroupKey || menu.path} sx={{ listStyle: 'none', flexShrink: 0, mt: !isSystemProfile && menuItems.at(-1)?.menuGroupKey === MENU_GROUP_KEYS.SETTINGS && menu.menuGroupKey === MENU_GROUP_KEYS.SETTINGS ? 'auto' : 0 }}>
+            <Box component="li" key={menu.menuGroupKey || menu.path} sx={{ listStyle: 'none', flexShrink: 0, mt: !isSystemProfile && sidebarItems.at(-1)?.menuGroupKey === MENU_GROUP_KEYS.SETTINGS && menu.menuGroupKey === MENU_GROUP_KEYS.SETTINGS ? 'auto' : 0 }}>
             <ListItemButton
               component="div"
               disabled={isMenuDisabled}
@@ -1996,16 +1999,16 @@ const MainLayout = () => {
                       minWidth: 0,
                     }}
                   >
-                    <PageNamingProvider path={currentPath === path ? currentRoutePath : openTabs.find(tab => tab.id === path)?.path || path}><WorkspaceDialogScope viewportRef={workspaceScrollRef} active={currentPath === path}><WorkspacePageBoundary>{element}</WorkspacePageBoundary></WorkspaceDialogScope></PageNamingProvider>
+                    <PageNamingProvider onSwitch={handleNavigation} path={currentPath === path ? currentRoutePath : openTabs.find(tab => tab.id === path)?.path || path}><WorkspaceDialogScope viewportRef={workspaceScrollRef} active={currentPath === path}><WorkspacePageBoundary>{element}</WorkspacePageBoundary></WorkspaceDialogScope></PageNamingProvider>
                   </Box>
                 </RequestScopeBoundary>
               ))}
               {shouldRenderLiveOutlet && isCurrentPathKeepAlive ? (
                 <RequestScopeBoundary scopeId={currentPath} active>
-                  <PageNamingProvider path={currentRoutePath}><WorkspaceDialogScope viewportRef={workspaceScrollRef} active><WorkspacePageBoundary>{routeOutlet}</WorkspacePageBoundary></WorkspaceDialogScope></PageNamingProvider>
+                  <PageNamingProvider onSwitch={handleNavigation} path={currentRoutePath}><WorkspaceDialogScope viewportRef={workspaceScrollRef} active><WorkspacePageBoundary>{routeOutlet}</WorkspacePageBoundary></WorkspaceDialogScope></PageNamingProvider>
                 </RequestScopeBoundary>
               ) : null}
-              {shouldRenderLiveOutlet && !isCurrentPathKeepAlive ? <PageNamingProvider path={currentRoutePath}><WorkspacePageBoundary key={currentPath}>{routeOutlet}</WorkspacePageBoundary></PageNamingProvider> : null}
+              {shouldRenderLiveOutlet && !isCurrentPathKeepAlive ? <PageNamingProvider onSwitch={handleNavigation} path={currentRoutePath}><WorkspacePageBoundary key={currentPath}>{routeOutlet}</WorkspacePageBoundary></PageNamingProvider> : null}
             </>
           )}
         </Box>
