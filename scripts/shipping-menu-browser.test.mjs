@@ -18,12 +18,28 @@ try{
   await page.route('**/approval-reviews?*',r=>r.fulfill({headers,json:{total:0}}));
   for(const path of ['expense-deletion-requests','change-approval-requests','customers','org-memberships'])await page.route('**/'+path+'?*',r=>r.fulfill({headers,json:[]}));
   await page.route('**/system/onboarding-requests',r=>r.fulfill({headers,json:{pendingCompanyRequests:[]}}));
+  const checkBadge=type==='MANUFACTURER'&&lang==='ko'&&themeName==='standard';
+  let counts=0;
+  if(checkBadge)await page.route('**/customers?*',r=>{
+   if(r.request().method()==='GET'&&new URL(r.request().url()).searchParams.has('countOnly'))counts++;
+   return r.fulfill({headers:{...headers,'Access-Control-Allow-Headers':'*'},json:{total:1}});
+  });
   await page.goto(`http://127.0.0.1:${port}/shipping-menu-acceptance.html?theme=${themeName}`,{timeout:90000});
   const [name,old]=await page.evaluate(async lang=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return [getUiMessage('menu.transportList','Transport',lang),getUiMessage('menu.transportExchange','Transport exchange',lang)];},lang);
   assert.equal(name.toLowerCase(),{ko:'운송',en:'Transport',vi:'Vận chuyển'}[lang].toLowerCase());
   const drawer=page.locator('.MuiDrawer-paper:visible');
   const logisticsLabel=await page.evaluate(async ({lang,type})=>{const {getUiMessage}=await import('/src/constants/uiMessages.js');return getUiMessage(type==='MANUFACTURER'?'menu.dispatchTransport':'menu.logistics','Logistics',lang);},{lang,type});
   await drawer.getByText(logisticsLabel,{exact:true}).waitFor();
+  if(checkBadge){
+   await page.waitForTimeout(400);assert.equal(counts,1,'initial quotation badge count');
+   await page.evaluate(async()=>{
+    const {emitWorkspaceDataChanged}=await import('/src/utils/workspaceDataEvents.js');
+    for(const topic of ['orders','styles','customers'])emitWorkspaceDataChanged({orgId:7,topics:[topic]});
+   });
+   await page.waitForTimeout(400);assert.equal(counts,2,'one additional count for three related events');
+   await page.evaluate(async()=>{const {emitWorkspaceDataChanged}=await import('/src/utils/workspaceDataEvents.js');emitWorkspaceDataChanged({orgId:8,topics:['orders']});});
+   await page.waitForTimeout(200);assert.equal(counts,2,'ignore other companies');
+  }
   assert.equal(await drawer.getByText(name,{exact:true}).isVisible(),false,'direct entry must not expand its menu group');
   await drawer.getByText(logisticsLabel,{exact:true}).click();
   await drawer.getByText(name,{exact:true}).waitFor();assert.equal(await drawer.getByText(name,{exact:true}).count(),1);assert.equal(await drawer.getByText(old,{exact:true}).count(),0);

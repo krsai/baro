@@ -387,3 +387,24 @@ test('a transient renewal failure can recover after cooldown', async t => {
   assert.deepEqual(await h.requestJSON('/work'),[]);
   assert.equal(h.getRequestContext().accessToken,'recovered');
 });
+
+test('GET snapshots are bounded and recent reads survive eviction',async()=>{
+ const h=harness();
+ const load=async path=>{
+  const index=h.calls.length,read=h.requestJSON(path);
+  h.reply(index,path);assert.equal(await read,path);
+ };
+ for(let n=0;n<128;n++)await load('/orders/'+n);
+ assert.equal(await h.requestJSON('/orders/0'),'/orders/0');
+ await load('/orders/128');
+ assert.equal(await h.requestJSON('/orders/0'),'/orders/0');
+ await load('/orders/1');
+ assert.equal(h.calls.length,130);
+});
+test('short cache TTL is respected between full sweeps',async()=>{
+ const h=harness();
+ const first=h.requestJSON('/styles',{cacheTtlMs:1});h.reply(0,'old');await first;
+ await new Promise(resolve=>setTimeout(resolve,10));
+ const second=h.requestJSON('/styles');assert.equal(h.calls.length,2);
+ h.reply(1,'fresh');assert.equal(await second,'fresh');
+});

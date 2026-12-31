@@ -20,6 +20,7 @@ let requestContextRevision = 0;
 const workspaceClientId=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():'';
 export const clearGetResponseCache = () => {
   getResponseCache.clear();
+  nextCacheSweep = 0;
   inFlightGetRequests.clear();
   getCacheWriteOwners.clear();
 };
@@ -53,7 +54,10 @@ export const fetchWorkspaceEvents = async (orgId, signal, accessToken) => {
 };
 const DEFAULT_REQUEST_SCOPE_GROUP = 'workspace';
 const DEFAULT_GET_CACHE_TTL_MS = 45_000;
+// Bound retained snapshots independently of requests that are still running.
+const MAX_CACHED_READS = 128;
 const getResponseCache = new Map();
+let nextCacheSweep = 0;
 const inFlightGetRequests = new Map();
 const getCacheWriteOwners = new Map();
 const activeRequestScopeByGroup = new Map();
@@ -539,8 +543,9 @@ const normalizeHeadersKey = (headersInit = {}) => {
   return entries.join('|');
 };
 
-const purgeExpiredGetCache = () => {
-  const now = Date.now();
+const purgeExpiredGetCache = (now) => {
+  if (now < nextCacheSweep) return;
+  nextCacheSweep = now + 5000;
   for (const [key, entry] of getResponseCache.entries()) {
     if (!entry || entry.expiresAt <= now) {
       getResponseCache.delete(key);
@@ -622,10 +627,13 @@ export const requestJSON = async (path, options = {}) => {
   const callerSignal = requestOptions.signal;
 
   if (shouldUseCache) {
-    purgeExpiredGetCache();
+    const now = Date.now();
+    purgeExpiredGetCache(now);
     if (!forceRefresh) {
       const cached = getResponseCache.get(cacheKey);
-      if (cached && cached.expiresAt > Date.now()) {
+      if (cached && cached.expiresAt > now) {
+        getResponseCache.delete(cacheKey);
+        getResponseCache.set(cacheKey, cached);
         return cloneResponseData(cached.data);
       }
       const inFlight = inFlightGetRequests.get(inFlightKey);
@@ -829,6 +837,10 @@ export const requestJSON = async (path, options = {}) => {
   read.promise = networkPromise.then(data => {
     requireStartingContext();
     if (!read.controller.signal.aborted && getCacheWriteOwners.get(cacheKey) === cacheWriteOwner) {
+      getResponseCache.delete(cacheKey);
+      if (getResponseCache.size >= MAX_CACHED_READS) {
+        getResponseCache.delete(getResponseCache.keys().next().value);
+      }
       getResponseCache.set(cacheKey, {
         data,
         expiresAt: Date.now() + effectiveCacheTtl,

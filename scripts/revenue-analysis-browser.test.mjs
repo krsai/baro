@@ -34,7 +34,7 @@ try{
   const styles=[{styleId:3,styleCode:'STYLE-A',styleName:'First style',quantity:100,salesAmount:1000,salePrice:10,currency:'USD',sources:{packedCbmPerPiece:.002,times:{ST:600,PT:500,AT:450},averages:[],costs:costs.map((row,index)=>({...row,exact:index===0}))}},{styleId:4,styleCode:'STYLE-B',styleName:'Second style',quantity:200,salesAmount:2000,salePrice:10,currency:'USD',sources:{times:{ST:300,PT:null,AT:250},averages:[],costs:costs.map((row,index)=>({...row,exact:index===1}))}}];
   await page.route('**/src/context/AuthContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({activeOrgId:7});'}));
   await page.route('**/src/context/LanguageContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:`export const useLanguage=()=>({languageCode:'${lang}'});`}));
-  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={navigateToPath:()=>{},showNotification:()=>{},removeNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
+  await page.route('**/src/context/AppContext.jsx*',r=>r.fulfill({contentType:'application/javascript',body:'const actions={markTabChanged:()=>{},clearTabChanged:()=>{},navigateToPath:()=>{},showNotification:()=>{},removeNotification:()=>{},setUnsavedChangesGuard:()=>{},clearUnsavedChangesGuard:()=>{}};export const useAppActions=()=>actions;'}));
   await page.route('**/src/lib/supabaseClient.js*',r=>r.fulfill({contentType:'application/javascript',body:'export const supabase=null;export const isSupabaseConfigured=false;'}));
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
   await page.route('**/revenue-analysis/catalog?*',r=>r.fulfill({headers,json:{orders:[order,{...order,id:5,orderNumber:'SAVED-ORDER-5',styleCount:0,salesAmount:null}],rows:[]}}));
@@ -58,6 +58,20 @@ try{
   await page.locator('[data-style-id="4"]').waitFor();
   await page.waitForFunction(()=>document.querySelector('[data-order-metric="profit"]')?.textContent!=='—');
   assert.equal(await page.locator('[data-style-id]').count(),2);assert.equal(writes.length,0);
+  if(lang==='ko'&&width===1440){
+   let catalogReads=0;
+   page.on('request',r=>{if(r.method()==='GET'&&r.url().includes('/revenue-analysis/catalog?'))catalogReads++;});
+   await page.evaluate(async()=>{
+    const {emitWorkspaceDataChanged}=await import('/src/utils/workspaceDataEvents.js');
+    Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});
+    for(const topic of ['holidays','orders','styles'])emitWorkspaceDataChanged({orgId:7,topics:[topic]});
+   });
+   await page.waitForTimeout(200);assert.equal(catalogReads,0);
+   const response=page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes('/revenue-analysis/catalog?'));
+   await page.evaluate(()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+   await response;await page.locator('[data-style-id="4"]').waitFor();
+   assert.equal(catalogReads,1);
+  }
   const expected=orderProfitTotals(styles.map(style=>orderStyleProfit(style,common,{},undefined,rates,laborBasis)));
   assert.equal(await page.locator('[data-order-metric="sales"]').textContent(),totalMoney(75000000));
   assert.equal(await page.locator('[data-order-metric="purchase"]').textContent(),totalMoney(400000));

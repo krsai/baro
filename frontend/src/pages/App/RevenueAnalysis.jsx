@@ -3,7 +3,7 @@ import {explainUserNotice} from '../../utils/userNotice';
 import {TableActionsCell,TableActionsHeader} from '../../components/TableActions';
 import VolumeInput from '../../components/VolumeInput';
 import GlobalNotice from "../../components/AppNotice";
-import {HOLIDAY_UPDATED_EVENT} from '../../utils/holidayApi';
+import {useRequestScopeContext} from '../../context/RequestScopeContext';
 import AnalysisNumberField from '../../components/AnalysisNumberField';
 import RevenueCostInputs from '../../components/RevenueCostInputs';
 import RevenuePackagingInputs from '../../components/RevenuePackagingInputs';
@@ -22,7 +22,7 @@ import {useAppActions} from '../../context/AppContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import {requestJSON,buildQueryString} from '../../utils/apiClient';
 import {formatCurrency} from '../../utils/currencyFormat';
-import {subscribeWorkspaceDataChanged} from '../../utils/workspaceDataEvents';
+import useWorkspaceRefreshOnEvent from '../../hooks/useWorkspaceRefreshOnEvent';
 import {profitScenarioText} from '../../constants/profitScenario';
 import {orderProfitText} from '../../constants/orderProfit';
 import {revenueUxText} from '../../constants/revenueUx';
@@ -52,7 +52,13 @@ function OrderAnalysis({orgId}){
  const live=useRef(true),lock=useRef(false),dirtyRef=useRef(false);
  dirtyRef.current=Boolean(config&&JSON.stringify(config)!==initial);useUnsavedChanges(dirtyRef.current);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- useEffect(()=>subscribeWorkspaceDataChanged(event=>{if(Number(event?.orgId)===Number(orgId)&&event.topics?.some(topic=>['orders','styles','issued-invoices','expense-requests','expense-approvals','bank-ledger','salary-system-settings','employees','category-packaging'].includes(topic)))setSourceReload(value=>value+1);}),[orgId]);
+ const {active}=useRequestScopeContext();
+ useWorkspaceRefreshOnEvent({
+  orgId,isActive:active,isBlocked:saving,
+  topics:['holidays','orders','styles','issued-invoices','expense-requests','expense-approvals','bank-ledger','salary-system-settings','employees','category-packaging'],
+  shouldHandle:event=>Number(event.orgId)===Number(orgId),
+  onRefresh:()=>setSourceReload(value=>value+1),
+ });
  useEffect(()=>{
   let alive=true;setLoading(true);setError('');
   Promise.all([requestJSON('/revenue-analysis/catalog'+buildQueryString({orgId}),{skipCache:true}),requestJSON('/revenue-analysis/scenarios'+buildQueryString({orgId}),{skipCache:true})]).then(([orders,settings])=>{
@@ -71,7 +77,6 @@ function OrderAnalysis({orgId}){
  const assignedFactory=report?.order.factoryIds?.length===1?report.order.factoryIds[0]:null;
  const basis=labor?.factories.find(row=>row.id===Number(configuredDefaults.factoryId))||labor?.factories.find(row=>row.id===assignedFactory)||labor?.factories.find(row=>row.directCount>0)||null;
  const defaults={...configuredDefaults,workdays:basis?.calendar?.regularWorkdays??'',hoursDay:basis?.calendar?basis.calendar.standardWorkMinutes/60:configuredDefaults.hoursDay};
- useEffect(()=>{const refresh=event=>{if(Number(event.detail?.orgId)===Number(orgId))setSourceReload(value=>value+1);};window.addEventListener(HOLIDAY_UPDATED_EVENT,refresh);return()=>window.removeEventListener(HOLIDAY_UPDATED_EVENT,refresh);},[orgId]);
  const analysisOrderId=mode==='ORDER'?orderId:null;
  const override=styleId=>config?.scenarios.find(row=>row.id===orderStyleRecordId(analysisOrderId,styleId))?.inputs||{};
  const autoCrew=regularOrderCrew(report?.styles,defaults,override);

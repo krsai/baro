@@ -1,7 +1,6 @@
 import {emitWorkspaceDataChanged} from './workspaceDataEvents';
 import { buildQueryString, requestJSON } from './apiClient';
 
-export const HOLIDAY_UPDATED_EVENT = 'baro:holidays-updated';
 
 const HOLIDAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,17 +18,8 @@ export const normalizeHolidayList = (list = []) =>
     )
   ).sort((left, right) => left.localeCompare(right));
 
-const emitHolidayUpdated = (orgId, holidays) => {
-  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+const emitHolidayUpdated = orgId => {
   emitWorkspaceDataChanged({orgId,topics:['holidays','salary-system-settings','payroll-sources'],source:'holidays'});
-  window.dispatchEvent(
-    new CustomEvent(HOLIDAY_UPDATED_EVENT, {
-      detail: {
-        orgId: Number(orgId) || null,
-        holidays: normalizeHolidayList(holidays),
-      },
-    })
-  );
 };
 
 const normalizeHolidayResponse = (payload) => {
@@ -58,7 +48,7 @@ const persistHolidayKeys = async ({
     }
   );
   const saved = normalizeHolidayResponse(response);
-  emitHolidayUpdated(normalizedOrgId, saved);
+  emitHolidayUpdated(normalizedOrgId);
   return saved;
 };
 
@@ -95,6 +85,6 @@ export const fetchHolidayDetails = async ({orgId,signal,forceRefresh=false}={}) 
 export const saveHolidayDetails = async ({orgId,holidayDetails}={}) => {
  const rows=normalizeHolidayDetails(holidayDetails);
  const result=normalizeHolidayDetails(await requestJSON('/holidays'+buildQueryString({orgId,details:1}),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({holidays:rows.map(row=>row.holidayDate),holidayDetails:rows})}));
- emitHolidayUpdated(orgId,result.map(row=>row.holidayDate));
+ emitHolidayUpdated(orgId);
  return result;
 };

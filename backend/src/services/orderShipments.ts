@@ -103,10 +103,16 @@ const prepareShipmentInput=(id:number,input:any)=>{
  return {clientKey,shipmentDate,remark,transportReference,lines,isFinal,requestHash};
 };
 async function createShipmentInTransaction(tx:any,orgId:number,actorId:number,id:number,prepared:any){
- const {clientKey,shipmentDate,remark,transportReference,lines,isFinal,requestHash}=prepared;
-
-  await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
+ await shippingActor(tx,orgId,actorId);
+ const row=await order(tx,orgId,id,true);
+ const {clientKey,requestHash}=prepared;
   const old=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,clientKey))[0];if(old){if(old.requestHash!==requestHash)fail('SHIPPING_CHANGED',409);return old;}
+ return insertLockedShipment(tx,orgId,actorId,row,prepared);
+}
+// Call only after authorizing the actor, locking this order and checking replay in this transaction.
+async function insertLockedShipment(tx:any,orgId:number,actorId:number,row:any,prepared:any){
+  const {id}=row;
+  const {clientKey,shipmentDate,remark,transportReference,lines,isFinal,requestHash}=prepared;
   if((await tx.$queryRawUnsafe('SELECT id FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND "isFinal" AND "cancelledAt" IS NULL',orgId,id)).length)fail('SHIPPING_ALREADY_FINAL',409);
   if((await policy(tx,orgId,id)).excluded)fail('SHIPPING_MANAGEMENT_EXCLUDED',409);
   const cells=shippingCells(row.workOrderItems,[],row.sizeSetCode);
@@ -126,7 +132,7 @@ export async function updateOrderShipment(db:any,orgId:number,actorId:number,id:
  const prepared=prepareShipmentInput(id,input);
  prepared.requestHash=hash({shipmentId,version:input.version,reason,requestHash:prepared.requestHash});
  return retryEditTransaction(db,async(tx:any)=>{
-  await shippingActor(tx,orgId,actorId);await order(tx,orgId,id,true);
+  await shippingActor(tx,orgId,actorId);const row=await order(tx,orgId,id,true);
   const receipt=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "clientKey"=$2',orgId,prepared.clientKey))[0];
   if(receipt){if(receipt.requestHash!==prepared.requestHash||receipt.createdByEmployeeId!==actorId)fail('SHIPPING_CHANGED',409);return receipt;}
   const before=(await tx.$queryRawUnsafe('SELECT * FROM "OrderShipment" WHERE "orgId"=$1 AND "workOrderId"=$2 AND id=$3',orgId,id,shipmentId))[0];
@@ -135,7 +141,7 @@ export async function updateOrderShipment(db:any,orgId:number,actorId:number,id:
   if(before.cancelledAt||before.version!==input.version)fail('SHIPPING_CHANGED',409);
   if((await tx.$queryRawUnsafe(`SELECT i.id FROM "Invoice" i JOIN "InvoiceOrder" o ON o."invoiceId"=i.id WHERE i."sellerOrgId"=$1 AND o."workOrderId"=$2 AND i.status='ISSUED' AND i.snapshot->'fields'->>'billingMode'='FINAL_SHIPMENT'`,orgId,id)).length)fail('SHIPPING_FINAL_INVOICE_LINKED',409);
   await tx.$queryRawUnsafe('UPDATE "OrderShipment" SET "cancelledAt"=CURRENT_TIMESTAMP,"cancelledByEmployeeId"=$1,"cancellationReason"=$2,version=version+1 WHERE id=$3 AND "orgId"=$4',actorId,'Correction: '+reason+' [replacement '+prepared.clientKey+']',shipmentId,orgId);
-  return createShipmentInTransaction(tx,orgId,actorId,id,prepared);
+  return insertLockedShipment(tx,orgId,actorId,row,prepared);
  });
 }
 export async function setOrderShipmentFinal(db:any,orgId:number,actorId:number,id:number,shipmentId:string,input:any){
@@ -250,7 +256,7 @@ export async function createShipmentBatch(db:any,orgId:number,actorId:number,inp
     const cell=cells.find(c=>c.itemId===line.itemId&&c.gender===line.gender&&c.size===line.size);
     if(!cell||line.quantity>cell.remaining)fail('SHIPPING_INVALID_LINES',409);
    }
-   await createShipmentInTransaction(tx,orgId,actorId,id,prepared);
+   await insertLockedShipment(tx,orgId,actorId,row,prepared);
   }
   return {batch};
  });

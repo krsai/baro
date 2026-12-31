@@ -590,22 +590,6 @@ const MainLayout = () => {
     }
   }, [canViewSystemOnboardingMenu]);
 
-  const fetchMissingSalesPriceCustomerCount = React.useCallback(async () => {
-    if (!canViewCustomerMenu || !activeOrgId) {
-      setMissingSalesPriceCustomerCount(0);
-      return;
-    }
-    try {
-      const data = await requestJSON(
-        `/customers${buildQueryString({ orgId: activeOrgId, quotation: '1', countOnly: 1 })}`,
-        { forceRefresh: true, skipGlobalLoading: true }
-      );
-      setMissingSalesPriceCustomerCount(data.total);
-    } catch (_error) {
-      setMissingSalesPriceCustomerCount(0);
-    }
-  }, [activeOrgId, canViewCustomerMenu]);
-
   const baseMenuBlueprint = useMemo(() => {
     return applyPageMenuNames([
       {
@@ -1011,29 +995,41 @@ const MainLayout = () => {
     ];
   }, [currentPath, currentRoutePath, openTabs, resolveTabLabel]);
   useEffect(() => {
-    if (!canViewCustomerMenu) {
-      setMissingSalesPriceCustomerCount(0);
-      return () => {};
-    }
-    fetchMissingSalesPriceCustomerCount();
-
-  }, [canViewCustomerMenu, fetchMissingSalesPriceCustomerCount]);
-  useEffect(() => subscribeWorkspaceDataChanged((detail) => {
-    if (![
-      WORKSPACE_DATA_TOPICS.SALES_PRICES,
-      WORKSPACE_DATA_TOPICS.ORDERS,
-      WORKSPACE_DATA_TOPICS.STYLES,
-      WORKSPACE_DATA_TOPICS.CUSTOMERS,
-    ].some((topic) => hasWorkspaceDataTopic(detail, topic))) return;
-    const changedOrgId = Number(detail?.orgId);
-    const currentOrgId = Number(activeOrgId);
-    if (
-      Number.isFinite(changedOrgId) && changedOrgId > 0 &&
-      Number.isFinite(currentOrgId) && currentOrgId > 0 &&
-      changedOrgId !== currentOrgId
-    ) return;
-    fetchMissingSalesPriceCustomerCount();
-  }), [activeOrgId, fetchMissingSalesPriceCustomerCount]);
+    setMissingSalesPriceCustomerCount(0);
+    if (!canViewCustomerMenu || !activeOrgId) return;
+    const controller = new AbortController();
+    const topics = [WORKSPACE_DATA_TOPICS.SALES_PRICES, WORKSPACE_DATA_TOPICS.ORDERS,
+      WORKSPACE_DATA_TOPICS.STYLES, WORKSPACE_DATA_TOPICS.CUSTOMERS];
+    let running = false, pending = false, timer;
+    // A burst of related changes only needs one fresh count. Changes during
+    // a read require a trailing fetch, not another concurrent snapshot.
+    const schedule = () => {
+      pending = true;
+      if (!running && !timer) timer = setTimeout(refresh, 100);
+    };
+    const refresh = async () => {
+      timer = null;
+      pending = false;
+      running = true;
+      try {
+        const data = await requestJSON('/customers' + buildQueryString({
+          orgId: activeOrgId, quotation: '1', countOnly: 1,
+        }), {forceRefresh:true, skipGlobalLoading:true, signal:controller.signal});
+        if (!controller.signal.aborted && !pending) setMissingSalesPriceCustomerCount(data.total);
+      } catch {
+        // Keep the last confirmed count on temporary network failures.
+      } finally {
+        running = false;
+        if (!controller.signal.aborted && pending) schedule();
+      }
+    };
+    const unsubscribe = subscribeWorkspaceDataChanged(detail => {
+      if (Number(detail?.orgId) > 0 && Number(detail.orgId) !== Number(activeOrgId)) return;
+      if (topics.some(topic => hasWorkspaceDataTopic(detail, topic))) schedule();
+    });
+    schedule();
+    return () => { unsubscribe(); clearTimeout(timer); controller.abort(); };
+  }, [activeOrgId, canViewCustomerMenu]);
   useEffect(() => {
     if (!canViewEmployeeMenu) {
       setPendingEmployeeCount(0);
