@@ -105,13 +105,17 @@ async function runRailwayPreflight({ env = process.env, run = spawnSync, createC
     await runExpenseMigrations({env,run,db,log});
     await runEntityProfileMigrations({env,run,db,log});
     if ((await missingSchema(db)).length) throw new Error('[railway-schema] Required expense schema is still missing after preparation. API will not start.');
-    const vatChange = await db.$queryRawUnsafe(`SELECT
-      (SELECT value->'orgIds' FROM "SystemSetting" WHERE key='VAT_CHANGE:20270101:BARO_DEX') AS changed,
-      count(*) FILTER (WHERE value->>'defaultVatRate'='10')::int AS "atTen"
-      FROM "SystemSetting" WHERE key IN ('APP_SETTINGS:1','APP_SETTINGS:1845')
-      HAVING EXISTS (SELECT 1 FROM "EntitySchemaMigration" WHERE version='20270101010000_baro_dex_default_vat'
-        AND "appliedAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`);
-    if (vatChange?.[0]?.atTen !== undefined) log('[vat-20270101] '+JSON.stringify(vatChange[0]));
+    const vatChange = await db.$queryRawUnsafe(`SELECT o.id,
+      s.value->>'defaultVatRate' AS local,
+      coalesce(s.value->>'defaultVatRate', d.value->>'defaultVatRate', '10') AS effective,
+      EXISTS (SELECT 1 FROM "SystemSetting" r WHERE r.key IN ('VAT_CHANGE:20270101:BARO_DEX','VAT_CHANGE:20270101:DEXL')
+        AND r.value->'orgIds' @> jsonb_build_array(o.id)) AS changed
+      FROM "Organization" o
+      LEFT JOIN "SystemSetting" s ON s.key='APP_SETTINGS:'||o.id
+      LEFT JOIN "SystemSetting" d ON d.key='APP_SETTINGS:DEFAULT'
+      WHERE o.id IN (1,1845) AND EXISTS (SELECT 1 FROM "EntitySchemaMigration" WHERE version='20270101020000_dexl_default_vat'
+        AND "appliedAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day') ORDER BY o.id`);
+    if (vatChange?.length) log('[vat-20270101] '+JSON.stringify(vatChange));
     const names=await db.$queryRawUnsafe(`SELECT origin,count(*)::int AS total,
       count(*) FILTER (WHERE n.name IS NULL)::int AS missing FROM baro_naming_sources v
       LEFT JOIN "DocumentName" n ON n."orgId"=v.company AND n.source=v.origin AND n."sourceId"=v.key_id GROUP BY origin`);

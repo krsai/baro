@@ -32,3 +32,21 @@ test('only BARO and DEXLOG local 8% defaults change once', async () => {
     assert.deepEqual(await values(),edited);
   } finally { await db.close(); }
 });
+
+test('current DEXL subscriber receives the correction without revisiting BARO', async () => {
+  const db = new PGlite();
+  const steps = migrations().filter(m => m.version.startsWith('20270101') && m.version.endsWith('_default_vat'));
+  try {
+    await db.exec(`CREATE TABLE "Organization"(id int PRIMARY KEY, code text, type text, "isActive" boolean, "ownerOrgId" int);
+      CREATE TABLE "SystemSetting"(key text PRIMARY KEY, value jsonb, "updatedAt" timestamp, "updatedByEmployeeId" int);
+      INSERT INTO "Organization" VALUES (1,'BARO','MANUFACTURER',true,NULL),(1845,'DEXL','SERVICE',true,NULL);
+      INSERT INTO "SystemSetting"(key,value) VALUES ('APP_SETTINGS:1','{"defaultVatRate":"8"}'),
+        ('APP_SETTINGS:1845','{"defaultVatRate":"8","latenessGraceMinutes":15}');`);
+    await db.exec(steps[0].sql);
+    await db.exec(`UPDATE "SystemSetting" SET value='{"defaultVatRate":"8"}' WHERE key='APP_SETTINGS:1';`);
+    await db.exec(steps[1].sql);
+    await db.exec(steps[1].sql);
+    const result = await db.query(`SELECT value FROM "SystemSetting" WHERE key LIKE 'APP_SETTINGS:%' ORDER BY key`);
+    assert.deepEqual(result.rows.map(r => r.value), [{defaultVatRate:'8'},{defaultVatRate:'10',latenessGraceMinutes:15}]);
+  } finally { await db.close(); }
+});
