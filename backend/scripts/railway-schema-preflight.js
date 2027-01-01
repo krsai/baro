@@ -39,6 +39,7 @@ columns.push(...['id','orgId','jobId','billId','kind','sourceHash','snapshot','s
 columns.push(...['sourceFile','sourceName','sourceHash','sourceJobId','sourceRole','sourceNumber','id','orgId','employeeId','mime','base64','status','attempts','leaseToken','leaseUntil','errorCode','result','createdAt'].map(column=>['SrAnalysis',column]));
 columns.push(['ExpenseEvidencePublication','nameVersion'],['EvidenceNamePublication','publishedKey']);
 columns.push(...['orgId','source','sourceId','name'].map(column=>['DocumentName',column]));
+columns.push(...['key','value','updatedAt','updatedByEmployeeId'].map(column=>['SystemSetting',column]));
 columns.push(['PartnerClassification','logisticsIndustryNote']);
 columns.push(...['id','orgId','employeeId','workOrderId','fileName','mime','content','status','result','errorCode','attempts','leaseToken','leaseUntil','createdAt'].map(column=>['OrderInstruction',column]));
 columns.push(...['id','orgId','jobId','kind','base64','status','result','leaseToken','leaseUntil','registration','registeredBillId','registrationError'].map(column=>['LocalAiBillImport',column]));
@@ -104,6 +105,13 @@ async function runRailwayPreflight({ env = process.env, run = spawnSync, createC
     await runExpenseMigrations({env,run,db,log});
     await runEntityProfileMigrations({env,run,db,log});
     if ((await missingSchema(db)).length) throw new Error('[railway-schema] Required expense schema is still missing after preparation. API will not start.');
+    const vatChange = await db.$queryRawUnsafe(`SELECT
+      (SELECT value->'orgIds' FROM "SystemSetting" WHERE key='VAT_CHANGE:20270101:BARO_DEX') AS changed,
+      count(*) FILTER (WHERE value->>'defaultVatRate'='10')::int AS "atTen"
+      FROM "SystemSetting" WHERE key IN ('APP_SETTINGS:1','APP_SETTINGS:1845')
+      HAVING EXISTS (SELECT 1 FROM "EntitySchemaMigration" WHERE version='20270101010000_baro_dex_default_vat'
+        AND "appliedAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`);
+    if (vatChange?.[0]?.atTen !== undefined) log('[vat-20270101] '+JSON.stringify(vatChange[0]));
     const names=await db.$queryRawUnsafe(`SELECT origin,count(*)::int AS total,
       count(*) FILTER (WHERE n.name IS NULL)::int AS missing FROM baro_naming_sources v
       LEFT JOIN "DocumentName" n ON n."orgId"=v.company AND n.source=v.origin AND n."sourceId"=v.key_id GROUP BY origin`);

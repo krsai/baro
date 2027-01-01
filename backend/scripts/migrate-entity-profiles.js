@@ -125,6 +125,7 @@ versions.push('20261228060000_paid_expense_evidence_lock');
 versions.push('20261229010000_purchase_review');
 versions.push('20261229020000_writeoff_code');
 versions.push('20261230010000_document_file_names');
+versions.push('20270101010000_baro_dex_default_vat');
 const literal = s => `'${s.replaceAll("'", "''")}'`;
 const migrations = () => versions.map(version => {
   const sql = fs.readFileSync(path.join(__dirname,'../prisma/migrations',version,'migration.sql'),'utf8').replace(/\r\n/g,'\n');
